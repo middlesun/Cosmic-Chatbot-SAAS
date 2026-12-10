@@ -5,9 +5,10 @@ import { getKnowledgeDiscoveryConfig } from '../services/platformSettings';
 import {
   buildLibraryDetailResponse,
   buildWatchDetailResponse,
-  loadEligibleCatalog,
+  loadChartTargetedCatalog,
 } from '../services/knowledgeCatalogService';
 import {
+  allowedPublicationStatusesForMode,
   assembleDiscoveryView,
   buildProfileSummary,
   extractVedicChartFacts,
@@ -130,13 +131,36 @@ router.get('/feed', async (req, res) => {
 
   try {
     const discoveryCfg = await getKnowledgeDiscoveryConfig();
-    const catalog = await loadEligibleCatalog(supabaseAdmin, discoveryCfg.publicationMode);
-    if (catalog.videosById.size === 0) {
-      res.json({ live: false });
-      return;
+    const { facts, summary } = getPreviewSampleFacts();
+    const catalog = await loadChartTargetedCatalog(supabaseAdmin, {
+      publicationMode: discoveryCfg.publicationMode,
+      facts,
+      lens,
+    });
+
+    if (
+      catalog.videosById.size === 0 &&
+      lens === 'my_chart' &&
+      activeCategory === 'all' &&
+      !activeTopicSlug &&
+      !search
+    ) {
+      const allowedStatuses = allowedPublicationStatusesForMode(discoveryCfg.publicationMode);
+      const { data: anyEligible } = await supabaseAdmin
+        .from('knowledge_videos')
+        .select('id')
+        .eq('embeddable', true)
+        .eq('yt_availability', 'ok')
+        .eq('is_short', false)
+        .eq('is_horoscope_or_ephemeral', false)
+        .in('publication_status', allowedStatuses)
+        .limit(1);
+      if (!Array.isArray(anyEligible) || anyEligible.length === 0) {
+        res.json({ live: false });
+        return;
+      }
     }
 
-    const { facts, summary } = getPreviewSampleFacts();
     const matchedLibraries = matchLibrariesToChartFacts(catalog.libraries, facts, 'vedic');
 
     const assembled = assembleDiscoveryView({
@@ -144,6 +168,7 @@ router.get('/feed', async (req, res) => {
       allActiveLibraries: catalog.libraries,
       videosById: catalog.videosById,
       linksByLibraryId: catalog.linksByLibraryId,
+      facts,
       watchLaterSet: EMPTY_SET,
       favouriteSet: EMPTY_SET,
       watchedSet: EMPTY_SET,
@@ -155,12 +180,14 @@ router.get('/feed', async (req, res) => {
       limitPerLibrarySection: 8,
       page,
       limit,
+      includeAllMatched: req.query.includeAllMatched === 'true',
     });
 
     res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
     res.json({
       live: true,
       profile: summary,
+      aboutMePillars: assembled.aboutMePillars ?? null,
       tradition: 'vedic',
       publicationMode: discoveryCfg.publicationMode,
       lens,

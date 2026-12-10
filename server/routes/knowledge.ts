@@ -7,7 +7,7 @@ import {
   buildLibraryDetailResponse,
   buildWatchDetailResponse,
   ELIGIBLE_VIDEO_COLS,
-  loadEligibleCatalog,
+  loadChartTargetedCatalog,
 } from '../services/knowledgeCatalogService';
 import {
   allowedPublicationStatusesForMode,
@@ -234,12 +234,17 @@ router.get('/feed', async (req: AuthenticatedRequest, res) => {
       return;
     }
 
-    const catalog = await loadEligibleCatalog(supabaseAdmin, discoveryCfg.publicationMode);
     const compiled = resolveProfileCompiledChart(profileLookup.profile);
     const facts = extractVedicChartFacts(compiled);
     const profileSummary = profileLookup.profile
       ? buildProfileSummary(profileLookup.profile, facts)
       : null;
+
+    const catalog = await loadChartTargetedCatalog(supabaseAdmin, {
+      publicationMode: discoveryCfg.publicationMode,
+      facts,
+      lens,
+    });
 
     const matchedLibraries = matchLibrariesToChartFacts(catalog.libraries, facts, 'vedic');
 
@@ -248,6 +253,7 @@ router.get('/feed', async (req: AuthenticatedRequest, res) => {
       allActiveLibraries: catalog.libraries,
       videosById: catalog.videosById,
       linksByLibraryId: catalog.linksByLibraryId,
+      facts,
       watchLaterSet: collections.watchLaterSet,
       favouriteSet: collections.favouriteSet,
       watchedSet: collections.watchedSet,
@@ -259,10 +265,12 @@ router.get('/feed', async (req: AuthenticatedRequest, res) => {
       limitPerLibrarySection: 8,
       page,
       limit,
+      includeAllMatched: req.query.includeAllMatched === 'true',
     });
 
     res.json({
       profile: profileSummary,
+      aboutMePillars: assembled.aboutMePillars ?? null,
       tradition: 'vedic',
       publicationMode: discoveryCfg.publicationMode,
       lens,

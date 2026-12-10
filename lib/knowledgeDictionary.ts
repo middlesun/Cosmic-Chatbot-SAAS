@@ -451,18 +451,50 @@ export const PRECOMPILED_PATTERNS = {
     `\\b(${SIGN_BUILT.alternation})\\s+(?:ascendant|lagna|rising(?:\\s+sign)?)\\b`,
     'gi'
   ),
+  divisionalAscendantRe: new RegExp(
+    `\\b(?:(${DIVISIONAL_BUILT.alternation})\\s+(${SIGN_BUILT.alternation})\\s+(?:ascendant|lagna|rising(?:\\s+sign)?)|(${SIGN_BUILT.alternation})\\s+(${DIVISIONAL_BUILT.alternation})\\s+(?:ascendant|lagna|rising(?:\\s+sign)?)|(${SIGN_BUILT.alternation})\\s+(?:ascendant|lagna|rising(?:\\s+sign)?)(?:\\s+chart)?\\s+(?:in|of)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation}))\\b`,
+    'gi'
+  ),
 
-  // Multi-subject comprehensive patterns
+  // Sky Transit, Station, Ingress & Dated Forecast Patterns (must run before natal sign/house extraction)
+  transitStationEventRe: new RegExp(
+    `\\b(${PLANET_BUILT.alternation})\\s+(?:goes|turns|is\\s+turning|turning|going|becomes)\\s+(direct|retrograde|vakri|margi)(?:\\s+(?:in|into)\\s+(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation}))?\\b`,
+    'gi'
+  ),
+  planetIngressTransitRe: new RegExp(
+    `\\b(${PLANET_BUILT.alternation})\\s+(?:enters|entering|transiting|transit\\s+in(?:to)?|moves\\s+into|moving\\s+into)\\s+(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?:\\s+(20\\d{2}(?:\\s*[-–—]\\s*20\\d{2})?))?\\b`,
+    'gi'
+  ),
+  transitPlanetInSignYearRe: new RegExp(
+    `\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in|entering|enters|transiting|transit\\s+in(?:to)?)\\s+(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})\\s+(20\\d{2}(?:\\s*(?:-|–|—|to)\\s*20\\d{2})?)\\b`,
+    'gi'
+  ),
+  datedTransitOrForecastRe: new RegExp(
+    `\\b(?:(${PLANET_BUILT.alternation})\\s+transit(?:\\s+(?:in|into)\\s+(${SIGN_BUILT.alternation}))?\\s*(20\\d{2}(?:\\s*(?:-|–|—|to)\\s*20\\d{2})?|(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\\s+20\\d{2}))\\b|\\b(20\\d{2}(?:\\s*(?:-|–|—|to)\\s*20\\d{2})?)\\s+(?:(${PLANET_BUILT.alternation})\\s+)?transits?(?:\\s+(?:predictions?|forecast|update))?\\b|\\b(?:new\\s+year\\s*(?:-|–|—|:)?\\s*)?(20\\d{2}(?:\\s*(?:-|–|—|to)\\s*20\\d{2})?)\\s+(?:astrology\\s+|vedic\\s+|yearly\\s+|annual\\s+)?(?:predictions?|forecasts?|outlook)\\b|\\b(?:yearly|annual)\\s+(?:predictions?|forecasts?)\\s+(?:for\\s+)?(?:all\\s+(?:12\\s+)?(?:zodiac\\s+)?signs?|20\\d{2})\\b|\\b(?:predictions?|forecasts?)\\s+for\\s+all\\s+(?:12\\s+)?(?:zodiac\\s+)?signs?\\b`,
+    'gi'
+  ),
+
+  // Multi-subject comprehensive survey patterns (must mask BEFORE single-house or single-lord rules)
+  houseLordInMultiHousesRe: new RegExp(
+    `\\b(?:(?:ascendant|lagna|chart)\\s+(?:lord|ruler)|lagnesh|(${HOUSE_NUM_OR_WORD_ALT})\\s*(?:house\\s+)?(?:lord|ruler)|lord\\s+of\\s+(?:the\\s+)?(${HOUSE_NUM_OR_WORD_ALT})(?:\\s+house|\\s+bhava)?)\\s+(?:in|placed\\s+in|through|across|for)\\s+(?:(?:all|different|various)\\s+(?:the\\s+)?(?:12|twelve)(?:\\s+(?:different|various))?|(?:12|twelve)(?:\\s+(?:different|various))?|all|different|various)\\s+(?:houses?|bhavas?)\\b`,
+    'gi'
+  ),
   planetAll12HousesRe: new RegExp(
-    `\\b(${PLANET_BUILT.alternation})\\s+(?:in|through|across|for)\\s+(?:all\\s+)?(?:the\\s+)?(?:12|twelve)\\s+(?:houses?|bhavas?)\\b|\\b(${PLANET_BUILT.alternation})\\s+in\\s+all\\s+houses?\\b|\\ball\\s+(?:12|twelve)\\s+(?:houses?|bhavas?)\\s+(?:for|of|with)\\s+(${PLANET_BUILT.alternation})\\b`,
+    `\\b(${PLANET_BUILT.alternation})\\s+(?:in|through|across|for)\\s+(?:all\\s+|different\\s+|various\\s+|each\\s+(?:of\\s+)?)?(?:the\\s+)?(?:12|twelve)(?:\\s+(?:different|various))?\\s+(?:houses?|bhavas?)\\b|\\b(${PLANET_BUILT.alternation})\\s+(?:in|through|across)\\s+(?:all|different|various)\\s+(?:houses?|bhavas?)\\b|\\b(?:all|different|various)\\s+(?:12|twelve)\\s+(?:houses?|bhavas?)\\s+(?:for|of|with)\\s+(${PLANET_BUILT.alternation})\\b`,
     'gi'
   ),
   allPlanetsInHouseRe: new RegExp(
     `\\b(?:all|every|nine|9)\\s+planets?\\s+(?:in|occupying|placed\\s+in)\\s+(?:the\\s+)?(${HOUSE_NUM_OR_WORD_ALT})\\s*(?:house|bhava)\\b`,
     'gi'
   ),
+  allNakshatrasSurveyRe: new RegExp(
+    `\\b(?:(?:(${PLANET_BUILT.alternation})|(?:ascendant|lagna|chart)\\s+(?:lord|ruler)|lagnesh|(${HOUSE_NUM_OR_WORD_ALT})\\s*(?:house\\s+)?(?:lord|ruler))\\s+)?(?:in|through|across|for)\\s+(?:the\\s+)?(?:all|different|various|27)(?:\\s+(?:different|various))?\\s+nakshatras?\\b|\\b(?:all|27|different)\\s+nakshatras?\\b`,
+    'gi'
+  ),
+  allAscendantsOrSignsSurveyRe:
+    /\b(?:for\s+|across\s+|of\s+|in\s+)?(?:all|12|twelve|different|various)\s+(?:the\s+)?(?:12\s+)?(?:different\s+)?(ascendants|lagnas|rising\s+signs|zodiac\s+signs|signs|rashis)\b/gi,
   planetMultiHousesRe: new RegExp(
-    `\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in|ruling)\\s+(?:the\\s+)?(?:houses?\\s+)?((?:(?:${HOUSE_NUM_OR_WORD_ALT})(?:\\s*,\\s*(?:and\\s+|&\\s*)?|\\s+(?:and|&)\\s+|\\s*&\\s*)){1,11}(?:${HOUSE_NUM_OR_WORD_ALT}))\\s*(?:houses?|bhavas?)?\\b`,
+    `\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in|ruling)\\s+(?:the\\s+)?(?:houses?\\s+)?((?:(?:${HOUSE_NUM_OR_WORD_ALT})(?:\\s*,\\s*(?:and\\s+|&\\s*)?|\\s+(?:and|&|or|\\/)\\s+|\\s*&\\s*)){1,11}(?:${HOUSE_NUM_OR_WORD_ALT}))\\s*(?:houses?|bhavas?)\\b`,
     'gi'
   ),
 
@@ -476,7 +508,7 @@ export const PRECOMPILED_PATTERNS = {
     'gi'
   ),
   vedicAspectToPlanetRe: new RegExp(
-    `\\b(${PLANET_BUILT.alternation})\\s+(?:aspects?|aspecting|drishti\\s+(?:on|to))\\s+(${PLANET_BUILT.alternation})\\b`,
+    `\\b(${PLANET_BUILT.alternation})\\s+(?:(?:\\d+(?:st|nd|rd|th)|special|full)\\s+)?(?:aspects?|aspecting|drishti\\s+(?:on|to|upon))\\s+(${PLANET_BUILT.alternation})\\b`,
     'gi'
   ),
   westernAspectBetweenPlanetsRe: new RegExp(
@@ -494,7 +526,11 @@ export const PRECOMPILED_PATTERNS = {
     'gi'
   ),
 
-  // Conjunctions
+  // Conjunctions (with optional 3rd planet & attached house/sign/divisional context)
+  planetConjunctionWithContextRe: new RegExp(
+    `\\b(${PLANET_BUILT.alternation})\\s*(?:\\+|and|&|with|conjunct|conjunction|,)?\\s*(${PLANET_BUILT.alternation})(?:\\s*(?:\\+|and|&|with|,)\\s*(${PLANET_BUILT.alternation}))?(?:\\s+(?:conjunction|yuti|together))?(?:\\s+in\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava)))?(?:\\s+in\\s+(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising)))?(?:\\s+(?:in|of)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)?\\b`,
+    'gi'
+  ),
   planetConjunctionRe: new RegExp(
     `\\b(${PLANET_BUILT.alternation})\\s*(?:\\+|and|&|with|conjunct|conjunction)\\s*(${PLANET_BUILT.alternation})(?:\\s+(?:conjunction|yuti|together))?\\b`,
     'gi'
@@ -523,12 +559,20 @@ export const PRECOMPILED_PATTERNS = {
   ),
 
   // Nakshatra + Pada + Planet-in-Nakshatra
-  nakshatraPadaRe: new RegExp(
-    `\\b(${NAKSHATRA_BUILT.alternation})\\s+(?:nakshatra\\s+)?(?:pada\\s*([1-4])|([1-4])(?:st|nd|rd|th)\\s+pada|quarter\\s*([1-4]))\\b`,
+  planetInNakshatraRe: new RegExp(
+    `\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in|sitting\\s+in)\\s+(?:the\\s+)?(${NAKSHATRA_BUILT.alternation})(?:\\s+(?:nakshatra|star))?(?:\\s+(?:pada\\s*([1-4])|([1-4])(?:st|nd|rd|th)\\s+pada|quarter\\s*([1-4])))?\\b`,
     'gi'
   ),
-  planetInNakshatraRe: new RegExp(
-    `\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in)\\s+(${NAKSHATRA_BUILT.alternation})(?:\\s+nakshatra)?\\b`,
+  nakshatraPlanetRe: new RegExp(
+    `\\b(${NAKSHATRA_BUILT.alternation})\\s+(?:(?:nakshatra|star)\\s+)?(?:pada\\s*([1-4])|([1-4])(?:st|nd|rd|th)\\s+pada|quarter\\s*([1-4]))\\s+(?:for\\s+|of\\s+|with\\s+)?(${PLANET_BUILT.alternation})\\b|\\b(${NAKSHATRA_BUILT.alternation})\\s+(?:nakshatra|star)\\s+(?:for\\s+|of\\s+|with\\s+)?(${PLANET_BUILT.alternation})\\b`,
+    'gi'
+  ),
+  nakshatraPadaRe: new RegExp(
+    `\\b(${NAKSHATRA_BUILT.alternation})\\s+(?:(?:nakshatra|star)\\s+)?(?:pada\\s*([1-4])|([1-4])(?:st|nd|rd|th)\\s+pada|quarter\\s*([1-4]))\\b`,
+    'gi'
+  ),
+  nakshatraWithSuffixRe: new RegExp(
+    `\\b(${NAKSHATRA_BUILT.alternation})\\s+(?:nakshatra|star)\\b`,
     'gi'
   ),
 
@@ -544,6 +588,12 @@ export const PRECOMPILED_PATTERNS = {
     'gi'
   ),
 
+  // Compound Planet + House + Sign (or Sign + House) BEFORE single planet_house / planet_sign!
+  planetHouseAndSignRe: new RegExp(
+    `\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in|sitting\\s+in|occupying)\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava))\\s+(?:in|of)\\s+(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising))\\b|\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in|sitting\\s+in|occupying)\\s+(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising))\\s+(?:in|inside|occupying)\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava))\\b`,
+    'gi'
+  ),
+
   // Standard placements: Planet in House, Planet in Sign, Sign in House
   planetInHouseRe: new RegExp(
     `\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in|sitting\\s+in|occupying)\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava))\\b`,
@@ -554,13 +604,27 @@ export const PRECOMPILED_PATTERNS = {
     'gi'
   ),
   planetInSignRe: new RegExp(
-    `\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in|sitting\\s+in|transiting)\\s+(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising))\\b`,
+    `\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in|sitting\\s+in)\\s+(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising))\\b`,
     'gi'
   ),
 
   // Western Sun / Moon / Rising foundation patterns
   westernSignRoleRe: new RegExp(
     `\\b(${SIGN_BUILT.alternation})\\s+(sun\\s+sign|moon\\s+sign|rising(?:\\s+sign)?)\\b|\\b(sun\\s+sign|moon\\s+sign|rising\\s+sign)\\s+(?:in\\s+)?(${SIGN_BUILT.alternation})\\b`,
+    'gi'
+  ),
+
+  // Explicit OR alternatives (e.g. "Jupiter in 5th or 9th House", "Saturn in Capricorn or Aquarius", "Aries or Scorpio Ascendant")
+  planetOrHousesRe: new RegExp(
+    `\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in)\\s+(?:the\\s+)?(${HOUSE_NUM_OR_WORD_ALT})\\s*(?:or|\\/)\\s*(${HOUSE_NUM_OR_WORD_ALT})\\s*(?:houses?|bhavas?)?\\b`,
+    'gi'
+  ),
+  planetOrSignsRe: new RegExp(
+    `\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in)\\s+(${SIGN_BUILT.alternation})\\s*(?:or|\\/)\\s*(${SIGN_BUILT.alternation})\\b`,
+    'gi'
+  ),
+  ascendantOrSignsRe: new RegExp(
+    `\\b(${SIGN_BUILT.alternation})\\s*(?:or|\\/)\\s*(${SIGN_BUILT.alternation})\\s+(?:ascendant|lagna|rising(?:\\s+sign)?)\\b`,
     'gi'
   ),
 

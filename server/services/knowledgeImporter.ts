@@ -18,9 +18,11 @@ import {
   syncMasterKnowledgeLibraries,
 } from './knowledgeTaxonomy';
 import type {
+  KnowledgeApplicabilityTransitMeta,
   KnowledgeAssignmentSource,
   KnowledgeClassificationEvidence,
   KnowledgeClassificationStatus,
+  KnowledgeContentChannel,
   KnowledgeImportCounters,
   KnowledgeImportJobRecord,
   KnowledgePreviewSourceSummary,
@@ -31,6 +33,7 @@ import type {
   KnowledgeTeachingCondition,
   KnowledgeTeachingScope,
   KnowledgeTradition,
+  KnowledgeVideoApplicabilityPredicate,
 } from '../../lib/knowledgeTypes';
 
 export interface ClassifyHookLibraryAssignment {
@@ -47,8 +50,32 @@ export interface ClassifyHookResult {
   tradition?: KnowledgeTradition;
   isShort?: boolean;
   isHoroscopeOrEphemeral?: boolean;
+  contentChannel?: KnowledgeContentChannel;
+  applicability?: KnowledgeVideoApplicabilityPredicate;
+  transitMeta?: KnowledgeApplicabilityTransitMeta;
   evidence: KnowledgeClassificationEvidence;
   libraryMatches: ClassifyHookLibraryAssignment[];
+}
+
+function isMissing035KnowledgeColumnError(
+  err: { message?: string; code?: string } | null | undefined
+): boolean {
+  if (!err) return false;
+  const msg = String(err.message || '').toLowerCase();
+  const code = String(err.code || '').toUpperCase();
+  const mentions035 =
+    msg.includes('applicability_json') ||
+    msg.includes('content_channel') ||
+    msg.includes('transit_meta_json');
+  return mentions035 && (code === '42703' || msg.includes('does not exist') || msg.includes('schema cache'));
+}
+
+function strip035VideoColumns<T extends Record<string, unknown>>(row: T): Omit<T, 'applicability_json' | 'content_channel' | 'transit_meta_json'> {
+  const copy = { ...row };
+  delete copy.applicability_json;
+  delete copy.content_channel;
+  delete copy.transit_meta_json;
+  return copy;
 }
 
 export type KnowledgeClassifyHook = (input: {
@@ -1178,6 +1205,9 @@ export async function stepKnowledgeImportJob(
             tradition: det.tradition,
             isShort: forceInclude ? false : det.isShort,
             isHoroscopeOrEphemeral: det.isHoroscopeOrEphemeral,
+            contentChannel: det.contentChannel,
+            applicability: det.applicability,
+            transitMeta: det.transitMeta,
             evidence: det.evidence,
             libraryMatches: det.libraryMatches,
           };
@@ -1276,11 +1306,27 @@ export async function stepKnowledgeImportJob(
                 ytPatch.publication_status = 'excluded';
                 ytPatch.classification_status = 'unmatched';
                 ytPatch.classification_evidence_json = item.evidence;
+                ytPatch.content_channel = item.hookResult?.contentChannel || (item.finalIsHoroscope ? 'transit_forecast' : 'foundational');
+                if (item.hookResult?.applicability) {
+                  ytPatch.applicability_json = item.hookResult.applicability;
+                }
+                if (item.hookResult?.transitMeta) {
+                  ytPatch.transit_meta_json = item.hookResult.transitMeta;
+                }
                 counters.excludedShortsOrHoroscopes += 1;
               } else if (item.hookResult) {
                 ytPatch.publication_status = item.hookResult.publicationStatus;
                 ytPatch.classification_status = item.hookResult.classificationStatus;
                 ytPatch.classification_evidence_json = item.hookResult.evidence;
+                if (item.hookResult.contentChannel) {
+                  ytPatch.content_channel = item.hookResult.contentChannel;
+                }
+                if (item.hookResult.applicability) {
+                  ytPatch.applicability_json = item.hookResult.applicability;
+                }
+                if (item.hookResult.transitMeta) {
+                  ytPatch.transit_meta_json = item.hookResult.transitMeta;
+                }
                 if (item.hookResult.publicationStatus === 'classified') {
                   counters.classified += 1;
                 } else if (item.hookResult.publicationStatus === 'needs_review') {
@@ -1289,10 +1335,16 @@ export async function stepKnowledgeImportJob(
               }
             }
 
-            await supabaseAdmin
+            const { error: updErr } = await supabaseAdmin
               .from('knowledge_videos')
               .update(ytPatch)
               .eq('id', existing.id);
+            if (updErr && isMissing035KnowledgeColumnError(updErr)) {
+              await supabaseAdmin
+                .from('knowledge_videos')
+                .update(strip035VideoColumns(ytPatch))
+                .eq('id', existing.id);
+            }
 
             completedItems.push(item);
           })
@@ -1321,12 +1373,31 @@ export async function stepKnowledgeImportJob(
         publication_status: item.pubStatus,
         classification_status: item.classStatus,
         classification_evidence_json: item.evidence,
+        content_channel:
+          item.hookResult?.contentChannel ||
+          (item.finalIsHoroscope ? 'transit_forecast' : 'personal_chart'),
+        applicability_json: item.hookResult?.applicability || {
+          version: 1,
+          mode: item.pubStatus === 'needs_review' ? 'ambiguous_needs_review' : 'general_educational',
+          chartScope: 'general',
+          requiredClauses: [],
+        },
+        transit_meta_json: item.hookResult?.transitMeta || {},
       }));
 
-      const { data: bulkInserted, error: bulkInsErr } = await supabaseAdmin
+      let { data: bulkInserted, error: bulkInsErr } = await supabaseAdmin
         .from('knowledge_videos')
         .insert(insertPayloads)
         .select('id, youtube_video_id');
+
+      if (bulkInsErr && isMissing035KnowledgeColumnError(bulkInsErr)) {
+        const retryRes = await supabaseAdmin
+          .from('knowledge_videos')
+          .insert(insertPayloads.map((row) => strip035VideoColumns(row)))
+          .select('id, youtube_video_id');
+        bulkInserted = retryRes.data;
+        bulkInsErr = retryRes.error;
+      }
 
       if (!bulkInsErr && Array.isArray(bulkInserted) && bulkInserted.length === preparedNew.length) {
         const idByYtId = new Map<string, string>();
@@ -1355,11 +1426,21 @@ export async function stepKnowledgeImportJob(
         for (let idx = 0; idx < preparedNew.length; idx++) {
           const item = preparedNew[idx];
           const payload = insertPayloads[idx];
-          const { data: insertedVideo, error: vidInsErr } = await supabaseAdmin
+          let { data: insertedVideo, error: vidInsErr } = await supabaseAdmin
             .from('knowledge_videos')
             .insert(payload)
             .select('id')
             .single();
+
+          if (vidInsErr && isMissing035KnowledgeColumnError(vidInsErr)) {
+            const retrySingle = await supabaseAdmin
+              .from('knowledge_videos')
+              .insert(strip035VideoColumns(payload))
+              .select('id')
+              .single();
+            insertedVideo = retrySingle.data;
+            vidInsErr = retrySingle.error;
+          }
 
           if (vidInsErr || !insertedVideo) {
             const isDupConflict =

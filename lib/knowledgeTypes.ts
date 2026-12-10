@@ -85,6 +85,103 @@ export type KnowledgeApiErrorCategory =
   | 'network_or_upstream'
   | 'invalid_source_url';
 
+export type KnowledgeContentChannel =
+  | 'personal_chart'
+  | 'transit_evergreen'
+  | 'transit_forecast'
+  | 'cosmic_library'
+  | 'foundational';
+
+export type KnowledgeApplicabilityMode =
+  | 'general_educational'
+  | 'exact_all'
+  | 'any_of'
+  | 'comprehensive_multi'
+  | 'transit_evergreen'
+  | 'transit_forecast'
+  | 'cosmic_curated'
+  | 'ambiguous_needs_review';
+
+export type KnowledgeApplicabilityChartScope =
+  | 'D1'
+  | 'D9'
+  | 'D10'
+  | 'mixed'
+  | 'general';
+
+export interface KnowledgeApplicabilityClause {
+  kind:
+    | 'planet'
+    | 'sign'
+    | 'house'
+    | 'ascendant'
+    | 'planet_house'
+    | 'planet_sign'
+    | 'sign_house'
+    | 'ascendant_lord'
+    | 'house_lordship'
+    | 'nakshatra'
+    | 'nakshatra_pada'
+    | 'planet_nakshatra'
+    | 'condition'
+    | 'conjunction'
+    | 'aspect'
+    | 'exchange'
+    | 'dispositor'
+    | 'yoga_dosha'
+    | 'divisional_concept'
+    | 'divisional_placement'
+    | 'divisional_ascendant'
+    | 'divisional_lordship'
+    | 'divisional_conjunction'
+    | 'mahadasha'
+    | 'mahadasha_antardasha'
+    | 'jaimini'
+    | 'ashtakavarga'
+    | 'kp'
+    | 'transit'
+    | 'concept';
+  divisionalChart?: string;
+  planet?: string;
+  secondaryPlanet?: string;
+  planets?: string[];
+  house?: number;
+  inHouse?: number;
+  lordOfHouse?: number;
+  sign?: string;
+  ascendantSign?: string;
+  nakshatra?: string;
+  pada?: number;
+  condition?: string;
+  aspectType?: string;
+  targetHouse?: number;
+  targetPlanet?: string;
+  yogaName?: string;
+  dashaPlanet?: string;
+  antardashaPlanet?: string;
+  methodTag?: string;
+  conceptKey?: string;
+}
+
+export interface KnowledgeApplicabilityTransitMeta {
+  year?: number | null;
+  scope?: 'evergreen' | 'retrograde_direct' | 'dated_forecast';
+  signs?: string[];
+  planets?: string[];
+  timeframeLabel?: string | null;
+}
+
+export interface KnowledgeVideoApplicabilityPredicate {
+  version: 1;
+  mode: KnowledgeApplicabilityMode;
+  chartScope: KnowledgeApplicabilityChartScope;
+  requiredClauses: KnowledgeApplicabilityClause[];
+  anyOfClauses?: KnowledgeApplicabilityClause[];
+  multiSubjectType?: 'all_houses' | 'all_signs' | 'all_nakshatras' | 'all_ascendants' | null;
+  transitMeta?: KnowledgeApplicabilityTransitMeta;
+  predicateSummary?: string;
+}
+
 export interface KnowledgeMatchSpec {
   kind:
     | 'planet'
@@ -109,6 +206,9 @@ export interface KnowledgeMatchSpec {
     | 'yoga_dosha'
     | 'divisional_concept'
     | 'divisional_placement'
+    | 'divisional_ascendant'
+    | 'divisional_lordship'
+    | 'divisional_conjunction'
     | 'mahadasha'
     | 'mahadasha_antardasha'
     | 'dasha_concept'
@@ -136,6 +236,8 @@ export interface KnowledgeMatchSpec {
   pada?: number;
   condition?: string;
   aspectType?: string;
+  targetHouse?: number;
+  targetPlanet?: string;
   yogaName?: string;
   divisionalChart?: string;
   dashaPlanet?: string;
@@ -312,6 +414,9 @@ export interface KnowledgeVideoRecord {
   publication_status: KnowledgePublicationStatus;
   classification_status: KnowledgeClassificationStatus;
   classification_evidence_json: KnowledgeClassificationEvidence;
+  applicability_json?: KnowledgeVideoApplicabilityPredicate;
+  content_channel?: KnowledgeContentChannel;
+  transit_meta_json?: KnowledgeApplicabilityTransitMeta;
   editorial_notes: string;
   editorial_manual_lock: boolean;
   created_at: string;
@@ -388,14 +493,17 @@ export interface KnowledgeDiscoveryConfig {
   publicationMode: KnowledgePublicationMode;
 }
 
-export type KnowledgeDiscoveryLens = 'my_chart' | 'life_areas' | 'astrology';
+export type KnowledgeDiscoveryLens = 'my_chart' | 'life_areas' | 'transits' | 'astrology';
 
 export function normalizeKnowledgeDiscoveryLens(
   raw: string | null | undefined
 ): KnowledgeDiscoveryLens {
   const val = String(raw || '').trim().toLowerCase();
   if (val === 'life_areas') return 'life_areas';
-  if (val === 'astrology' || val === 'learn' || val === 'cosmic') return 'astrology';
+  if (val === 'transits' || val === 'transit' || val === 'horoscopes') return 'transits';
+  if (val === 'astrology' || val === 'learn' || val === 'cosmic' || val === 'cosmic_library') {
+    return 'astrology';
+  }
   return 'my_chart';
 }
 
@@ -413,19 +521,28 @@ export function slugifyKnowledgeThemeGroupKey(
 
 export type KnowledgeDiscoveryViewMode = 'feed' | 'library' | 'grid';
 
+export type KnowledgeNavStyle = 'toggle' | 'grid';
+
+export type KnowledgePresentationMode = 'feed' | 'library';
+
 export type KnowledgeUserCollectionType = 'watch_later' | 'favourite' | 'watched';
 
 export type KnowledgeMatchTier = 1 | 2 | 3;
 
 export type KnowledgeTopicCardGroupKey =
   | 'ascendant'
+  | 'd9'
   | 'planets'
   | 'houses'
   | 'lordships'
   | 'nakshatras'
+  | 'conjunctions'
+  | 'aspects'
+  | 'special_placements'
   | 'yogas'
   | 'dashas'
   | 'divisional'
+  | 'transits'
   | 'foundations';
 
 export interface KnowledgeSeekerProfileSummary {
@@ -450,8 +567,11 @@ export interface KnowledgeSeekerCategoryTab {
 export interface KnowledgeSeekerTopicChip {
   slug: string;
   title: string;
+  shortTitle?: string;
+  beginnerCue?: string;
   subtitle: string;
   category: string;
+  browseCategories?: string[];
   lifeAreas: KnowledgeLifeArea[];
   tier: KnowledgeMatchTier;
   chartFactLabel: string | null;
@@ -463,10 +583,13 @@ export interface KnowledgeSeekerTopicChip {
 export interface KnowledgeSeekerTopicCard {
   slug: string;
   title: string;
+  shortTitle?: string;
+  beginnerCue?: string;
   subtitle: string;
   category: KnowledgeLibraryCategory;
   categoryKey: KnowledgeTopicCardGroupKey | string;
   categoryLabel: string;
+  browseCategories?: string[];
   chartFactLabel: string | null;
   tier: KnowledgeMatchTier;
   videoCount: number;
@@ -491,6 +614,7 @@ export interface KnowledgeSeekerVideoCard {
   isRecommendedStart: boolean;
   editorialRank: number;
   publicationStatus: KnowledgePublicationStatus;
+  transitScope?: 'evergreen_principles' | 'forecasts';
   isWatchLater: boolean;
   isFavourite: boolean;
   isWatched: boolean;
@@ -502,6 +626,7 @@ export interface KnowledgeSeekerLibrarySection {
   title: string;
   subtitle: string;
   category: KnowledgeLibraryCategory;
+  browseCategories?: string[];
   lifeAreas: KnowledgeLifeArea[];
   tier: KnowledgeMatchTier;
   chartFactLabel: string | null;
@@ -514,6 +639,21 @@ export interface KnowledgeSeekerLibrarySection {
   coverAccent?: string;
 }
 
+export interface KnowledgeAboutMePillarCard {
+  key: 'ascendant' | 'sun' | 'moon' | 'd9Ascendant';
+  title: string;
+  sign: string | null;
+  shortCue: string;
+  librarySlug?: string | null;
+}
+
+export interface KnowledgeAboutMePillars {
+  ascendant: KnowledgeAboutMePillarCard;
+  sun: KnowledgeAboutMePillarCard;
+  moon: KnowledgeAboutMePillarCard;
+  d9Ascendant: KnowledgeAboutMePillarCard;
+}
+
 export interface KnowledgeSeekerFeedResponse {
   profile: KnowledgeSeekerProfileSummary | null;
   tradition: 'vedic';
@@ -523,6 +663,7 @@ export interface KnowledgeSeekerFeedResponse {
   activeCategory: string;
   activeTopicSlug: string | null;
   seed: string;
+  aboutMePillars?: KnowledgeAboutMePillars | null;
   categories: KnowledgeSeekerCategoryTab[];
   topics: KnowledgeSeekerTopicChip[];
   topicCards: KnowledgeSeekerTopicCard[];
@@ -546,12 +687,27 @@ export interface KnowledgeChartApplicationFact {
   tier: KnowledgeMatchTier;
 }
 
+export interface KnowledgeAdminChartEvaluation {
+  matchesActiveChart: boolean;
+  reason: string;
+  libraryEvaluations?: Array<{
+    librarySlug: string;
+    libraryTitle: string;
+    satisfied: boolean;
+    reason: string;
+  }>;
+}
+
 export interface KnowledgeAdminVideoInspection {
   videoId: string;
   publicationStatus: KnowledgePublicationStatus;
   classificationStatus: KnowledgeClassificationStatus;
   classificationEvidence: KnowledgeClassificationEvidence;
   editorialManualLock: boolean;
+  applicability?: KnowledgeVideoApplicabilityPredicate | null;
+  contentChannel?: KnowledgeContentChannel | null;
+  transitMeta?: KnowledgeApplicabilityTransitMeta | null;
+  chartEvaluation?: KnowledgeAdminChartEvaluation;
   linkedLibraries: Array<{
     libraryId: string;
     slug: string;
@@ -667,8 +823,9 @@ function houseOrdinalForFoundation(houseNum: unknown): string | null {
 }
 
 /**
- * Deterministically resolves supporting beginner/foundational library slugs
- * ordered from closest parent/entity primers to general Vedic chart basics.
+ * Deterministically resolves pure supporting beginner/foundational library slugs
+ * ordered from closest parent/concept primers to general Vedic chart basics.
+ * Strictly points to pure foundational/concept primers (never compound or multi-placement mixes).
  */
 export function resolveSupportingFoundationSlugs(
   lib: Pick<KnowledgeLibraryRecord, 'slug' | 'category' | 'parent_slug' | 'match_spec_json'>
@@ -683,12 +840,19 @@ export function resolveSupportingFoundationSlugs(
     out.push(clean);
   };
 
-  if (lib.parent_slug) {
-    add(lib.parent_slug);
-  }
-
   const spec = lib.match_spec_json || ({} as KnowledgeMatchSpec);
   const houseNumbers: number[] = [];
+
+  const isPureFoundationParent =
+    typeof lib.parent_slug === 'string' &&
+    (lib.parent_slug.startsWith('vedic-concept-') ||
+      lib.parent_slug === 'vedic-ascendant-foundations' ||
+      /^vedic-(?:house|planet|sign|nakshatra|divisional|condition)-[a-z0-9-]+$/.test(lib.parent_slug) ||
+      lib.parent_slug === 'vedic-aspects-drishti-basics');
+
+  if (isPureFoundationParent) {
+    add(lib.parent_slug);
+  }
 
   const addHouse = (h: unknown) => {
     const ord = houseOrdinalForFoundation(h);
@@ -698,7 +862,38 @@ export function resolveSupportingFoundationSlugs(
     }
   };
 
-  if (spec.planet) add(`vedic-planet-${slugifyFoundationPart(spec.planet)}`);
+  // D9 / divisional placements & ascendants isolate to D9/divisional primers first
+  if (
+    spec.divisionalChart ||
+    spec.kind === 'divisional_concept' ||
+    spec.kind === 'divisional_placement' ||
+    spec.kind === 'divisional_ascendant' ||
+    spec.kind === 'divisional_lordship' ||
+    spec.kind === 'divisional_conjunction'
+  ) {
+    const divSlug = slugifyFoundationPart(spec.divisionalChart || 'd9');
+    if (divSlug) add(`vedic-divisional-${divSlug}`);
+    if (divSlug === 'd9') add('vedic-condition-vargottama');
+    add('vedic-concept-birth-chart-basics');
+    return out;
+  }
+
+  if (spec.kind === 'ascendant' || spec.kind === 'ascendant_lord' || spec.kind === 'ascendant_conditional') {
+    add('vedic-ascendant-foundations');
+    add('vedic-house-1st');
+  }
+
+  if (spec.kind === 'house_lordship') {
+    add('vedic-concept-functional-nature');
+    add('vedic-ascendant-foundations');
+  }
+
+  if (spec.house !== undefined) addHouse(spec.house);
+  if (spec.inHouse !== undefined) addHouse(spec.inHouse);
+  if (spec.lordOfHouse !== undefined) addHouse(spec.lordOfHouse);
+  if (spec.targetHouse !== undefined) addHouse(spec.targetHouse);
+
+  if (spec.planet && spec.kind !== 'planet') add(`vedic-planet-${slugifyFoundationPart(spec.planet)}`);
   if (spec.secondaryPlanet) add(`vedic-planet-${slugifyFoundationPart(spec.secondaryPlanet)}`);
   if (Array.isArray(spec.planets)) {
     for (const p of spec.planets) {
@@ -709,28 +904,24 @@ export function resolveSupportingFoundationSlugs(
   if (spec.dashaPlanet) add(`vedic-mahadasha-${slugifyFoundationPart(spec.dashaPlanet)}`);
   if (spec.antardashaPlanet) add(`vedic-planet-${slugifyFoundationPart(spec.antardashaPlanet)}`);
 
-  if (spec.house !== undefined) addHouse(spec.house);
-  if (spec.inHouse !== undefined) addHouse(spec.inHouse);
-  if (spec.lordOfHouse !== undefined) addHouse(spec.lordOfHouse);
-
-  if (spec.sign) add(`vedic-sign-${slugifyFoundationPart(spec.sign)}`);
+  if (spec.sign && spec.kind !== 'sign') add(`vedic-sign-${slugifyFoundationPart(spec.sign)}`);
   if (spec.ascendantSign) {
     add(`vedic-ascendant-${slugifyFoundationPart(spec.ascendantSign)}`);
-    add('vedic-house-1st');
+    add('vedic-ascendant-foundations');
   }
 
   if (spec.nakshatra && spec.kind !== 'nakshatra') {
     add(`vedic-nakshatra-${slugifyFoundationPart(spec.nakshatra)}`);
   }
 
-  if (spec.divisionalChart) {
-    const divSlug = slugifyFoundationPart(spec.divisionalChart);
-    if (divSlug) add(`vedic-divisional-${divSlug}`);
-    if (divSlug === 'd9') add('vedic-condition-vargottama');
-  }
-
   if (spec.kind === 'condition' && spec.condition) {
-    add(`vedic-condition-${slugifyFoundationPart(spec.condition)}`);
+    const baseCond = slugifyFoundationPart(spec.condition);
+    if (baseCond === 'exalted') add('vedic-condition-exaltation');
+    else if (baseCond === 'debilitated') add('vedic-condition-debilitation');
+    else if (baseCond === 'combust') add('vedic-condition-combustion');
+    else if (baseCond === 'retrograde') add('vedic-condition-retrogression');
+    else if (baseCond === 'own-sign' || baseCond === 'own_sign') add('vedic-condition-own-sign');
+    else add(`vedic-condition-${baseCond}`);
   }
 
   if (
@@ -743,18 +934,12 @@ export function resolveSupportingFoundationSlugs(
     add('vedic-dasha-sandhi');
   }
 
-  if (spec.kind === 'ascendant' || spec.kind === 'ascendant_lord' || spec.kind === 'ascendant_conditional') {
-    add('vedic-house-1st');
-    add('vedic-ascendant-foundations');
-  }
-
-  if (spec.kind === 'house_lordship') {
-    add('vedic-concept-functional-nature');
-    add('vedic-ascendant-foundations');
-  }
-
-  if (spec.kind === 'conjunction' || spec.kind === 'yoga_dosha') {
+  if (spec.kind === 'conjunction' || spec.kind === 'aspect' || spec.kind === 'yoga_dosha') {
     add('vedic-aspects-drishti-basics');
+  }
+
+  if (lib.category === 'transit_principles' || spec.kind === 'transit_concept') {
+    add('vedic-gochar-principles');
   }
 
   for (const h of houseNumbers) {

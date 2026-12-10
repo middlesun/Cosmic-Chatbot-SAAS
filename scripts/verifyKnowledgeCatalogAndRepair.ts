@@ -649,53 +649,37 @@ async function runTests() {
     assert.equal(directCatalog.diagnostics.unlinkedClassifiedCount, 3);
     assert.equal(directCatalog.diagnostics.selfHealedVideoCount, 3);
 
-    // 2B. Logged-in account (Chris) sees videos immediately despite empty knowledge_video_libraries!
-    const chrisFeedRes = await agent
+    // 2B. Logged-in GET endpoints do NOT run runtime classifyVideoDeterministic when join table is empty
+    const chrisFeedPre = await agent
       .get('/api/knowledge/feed?lens=my_chart&profileId=prof-chris')
       .set('Authorization', 'Bearer chris-token');
-    assert.equal(chrisFeedRes.status, 200);
-    assert.ok(
-      chrisFeedRes.body.feedVideos.length >= 2,
-      `Logged-in account must self-heal and populate videos even with empty join table, got ${chrisFeedRes.body.feedVideos.length}`
-    );
-    assert.ok(
-      chrisFeedRes.body.topics.length >= 1,
-      'Logged-in account topics must populate via synthetic taxonomy descriptors'
+    assert.equal(chrisFeedPre.status, 200);
+    assert.equal(
+      chrisFeedPre.body.feedVideos.length,
+      0,
+      'GET /feed must fail closed with 0 videos when join table is empty instead of running runtime classification'
     );
 
-    const chrisLifeAreasRes = await agent
-      .get('/api/knowledge/feed?lens=life_areas&profileId=prof-chris')
-      .set('Authorization', 'Bearer chris-token');
-    assert.equal(chrisLifeAreasRes.status, 200);
-    assert.ok(chrisLifeAreasRes.body.feedVideos.length >= 2, 'Life Areas lens must populate via self-healing');
-
-    // 2C. Watch page resolves chartApplicationFacts + relatedLibraries for an unlinked video
-    const chrisWatchRes = await agent
+    const chrisWatchPre = await agent
       .get(`/api/knowledge/video/${vidSunId}?profileId=prof-chris`)
       .set('Authorization', 'Bearer chris-token');
-    assert.equal(chrisWatchRes.status, 200);
-    assert.ok(
-      chrisWatchRes.body.chartApplicationFacts.length >= 1,
-      'Watch detail must resolve chartApplicationFacts via runtime fallback for unlinked classified video'
-    );
-    assert.ok(
-      chrisWatchRes.body.relatedLibraries.some((r: { slug: string }) => r.slug === 'vedic-planet-sun'),
-      'Watch detail must include vedic-planet-sun in relatedLibraries'
+    assert.equal(chrisWatchPre.status, 200);
+    assert.equal(
+      chrisWatchPre.body.chartApplicationFacts.length,
+      0,
+      'GET /video must not synthesize unpersisted runtime links before repair'
     );
 
-    // 2D. Public Preview endpoints return live=true catalog matched to sample Aarav profile without admin leaks
+    // 2D. Public Preview endpoints return cleanly without admin leaks
     const previewCtx = await agent.get('/api/public/knowledge/context');
     assert.equal(previewCtx.status, 200);
     assert.equal(previewCtx.body.live, true);
     assert.equal(previewCtx.body.isAdmin, false);
 
-    const previewFeed = await agent.get('/api/public/knowledge/feed?lens=my_chart');
-    assert.equal(previewFeed.status, 200);
-    assert.equal(previewFeed.body.live, true);
-    assert.ok(
-      previewFeed.body.feedVideos.length >= 2,
-      'Public Preview feed must return live DB catalog matched to sample chart'
-    );
+    const previewFeedPre = await agent.get('/api/public/knowledge/feed?lens=my_chart');
+    assert.equal(previewFeedPre.status, 200);
+    assert.equal(previewFeedPre.body.live, true);
+    assert.equal(previewFeedPre.body.feedVideos.length, 0);
 
     const previewWatch = await agent.get(`/api/public/knowledge/video/${vidSunId}`);
     assert.equal(previewWatch.status, 200);
@@ -807,8 +791,39 @@ async function runTests() {
       'unlinkedClassifiedCount must drop to 0 after Sync & Link All Videos'
     );
 
+    // 2H. After Admin repair (and automatic cache invalidation), GET endpoints return persisted videos immediately
+    const chrisFeedPost = await agent
+      .get('/api/knowledge/feed?lens=my_chart&profileId=prof-chris')
+      .set('Authorization', 'Bearer chris-token');
+    assert.equal(chrisFeedPost.status, 200);
+    assert.ok(
+      chrisFeedPost.body.feedVideos.length >= 2,
+      `Logged-in feed must return repaired videos immediately after Admin repair, got ${chrisFeedPost.body.feedVideos.length}`
+    );
+
+    const chrisWatchPost = await agent
+      .get(`/api/knowledge/video/${vidSunId}?profileId=prof-chris`)
+      .set('Authorization', 'Bearer chris-token');
+    assert.equal(chrisWatchPost.status, 200);
+    assert.ok(
+      chrisWatchPost.body.chartApplicationFacts.length >= 1,
+      'Watch detail must resolve chartApplicationFacts from persisted links'
+    );
+    assert.ok(
+      chrisWatchPost.body.relatedLibraries.some((r: { slug: string }) => r.slug === 'vedic-planet-sun'),
+      'Watch detail must include vedic-planet-sun in relatedLibraries after repair'
+    );
+
+    const previewFeedPost = await agent.get('/api/public/knowledge/feed?lens=my_chart');
+    assert.equal(previewFeedPost.status, 200);
+    assert.equal(previewFeedPost.body.live, true);
+    assert.ok(
+      previewFeedPost.body.feedVideos.length >= 2,
+      'Public Preview feed must return repaired live DB catalog after Admin repair'
+    );
+
     assert.equal(mockEnv.snapshotCalls(), 0, 'Zero profile_analytical_snapshots reads permitted');
-    console.log('✅ Self-healing catalog, Watch fallback, Public Preview & Admin Sync & Link All Videos verified!');
+    console.log('✅ Targeted catalog, Watch strictness, Public Preview & Admin Sync & Link All Videos verified!');
   } finally {
     setSupabaseAdminOverrideForTest(null);
   }

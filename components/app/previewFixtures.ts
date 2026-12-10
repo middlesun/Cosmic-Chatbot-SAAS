@@ -9982,17 +9982,24 @@ export interface PreviewDiscoverLibraryFixture {
   library: KnowledgeLibraryRecord;
   browseCategory:
     | 'ascendant'
+    | 'd9'
     | 'planets'
     | 'houses'
     | 'lordships'
     | 'nakshatras'
+    | 'conjunctions'
+    | 'aspects'
+    | 'special_placements'
     | 'yogas'
     | 'divisional'
     | 'dashas'
+    | 'transits'
     | 'learn'
     | 'astrology';
   tier: 1 | 2 | 3;
   chartFactLabel: string;
+  shortTitle?: string;
+  beginnerCue?: string;
   isLearnFoundation?: boolean;
 }
 
@@ -10164,6 +10171,176 @@ export const PREVIEW_DISCOVER_LIBRARIES: PreviewDiscoverLibraryFixture[] = [
     browseCategory: 'divisional',
     tier: 2,
     chartFactLabel: 'Divisional chart framework (D10)',
+  },
+  {
+    library: {
+      id: 'prev-lib-d9-asc-capricorn',
+      slug: 'vedic-d9-ascendant-capricorn',
+      title: 'D9 Capricorn Ascendant (Navamsa Lagna)',
+      subtitle: 'How Capricorn in the D9 Navamsa shapes inner commitment, relational maturity, and late-blooming strength.',
+      category: 'divisional',
+      tradition: 'vedic',
+      life_areas: ['identity', 'relationships', 'spirituality'],
+      match_spec_json: { kind: 'divisional_ascendant', divisionalChart: 'D9', ascendantSign: 'Capricorn' },
+      aliases: ['Capricorn Navamsa Lagna', 'D9 Capricorn Rising'],
+      search_keywords: ['d9 navamsa', 'capricorn navamsa lagna', 'navamsa ascendant'],
+      parent_slug: 'vedic-divisional-d9',
+      sort_order: 38,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'd9',
+    tier: 1,
+    shortTitle: 'D9 Capricorn Rising',
+    beginnerCue: 'Inner marriage lens',
+    chartFactLabel: 'D9 Navamsa Ascendant is Capricorn',
+  },
+  {
+    library: {
+      id: 'prev-lib-conj-sun-mercury',
+      slug: 'vedic-conjunction-sun-mercury',
+      title: 'Sun + Mercury Conjunction',
+      subtitle: 'Focused intellect, articulate expression, and strategic synthesis when Sun and Mercury unite.',
+      category: 'planetary_relationship',
+      tradition: 'vedic',
+      life_areas: ['career', 'education', 'identity'],
+      match_spec_json: {
+        kind: 'conjunction',
+        planet: 'Sun',
+        secondaryPlanet: 'Mercury',
+        planets: ['Sun', 'Mercury'],
+      },
+      aliases: ['Sun Mercury Conjunction', 'Budhaditya Blend'],
+      search_keywords: ['sun mercury conjunction vedic astrology', 'budha surya yuti'],
+      parent_slug: null,
+      sort_order: 33,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'conjunctions',
+    tier: 1,
+    shortTitle: 'Sun & Mercury',
+    beginnerCue: 'Sharp intellect blend',
+    chartFactLabel: 'Sun + Mercury share House 12 in Leo',
+  },
+  {
+    library: {
+      id: 'prev-lib-aspect-mars-sun',
+      slug: 'vedic-aspect-mars-on-sun',
+      title: 'Mars Aspecting Sun',
+      subtitle: 'How Mars Drishti energizes leadership conviction, initiative, and decisive clarity on the Sun.',
+      category: 'planetary_relationship',
+      tradition: 'vedic',
+      life_areas: ['career', 'identity'],
+      match_spec_json: {
+        kind: 'aspect',
+        planet: 'Mars',
+        targetPlanet: 'Sun',
+        secondaryPlanet: 'Sun',
+      },
+      aliases: ['Mars Aspect on Sun', 'Mars Drishti on Sun'],
+      search_keywords: ['mars aspecting sun vedic astrology', 'kuja drishti surya'],
+      parent_slug: 'vedic-aspects-drishti-basics',
+      sort_order: 34,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'aspects',
+    tier: 1,
+    shortTitle: 'Mars Drishti on Sun',
+    beginnerCue: 'Driven 4th-aspect link',
+    chartFactLabel: 'Mars in House 9 casts 4th aspect on Sun in House 12',
+  },
+  {
+    library: {
+      id: 'prev-lib-own-sign-saturn',
+      slug: 'vedic-condition-own-sign-saturn',
+      title: 'Saturn in Own Sign (Swakshetra)',
+      subtitle: 'Dignified, patient, and resilient expression of Saturn in Capricorn.',
+      category: 'planetary_condition',
+      tradition: 'vedic',
+      life_areas: ['career', 'education', 'timing'],
+      match_spec_json: {
+        kind: 'condition',
+        condition: 'own_sign',
+        planet: 'Saturn',
+      },
+      aliases: ['Swakshetra Saturn', 'Saturn in Capricorn Own Sign'],
+      search_keywords: ['saturn in own sign vedic astrology', 'swakshetra shani'],
+      parent_slug: 'vedic-condition-own-sign',
+      sort_order: 36,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'special_placements',
+    tier: 1,
+    shortTitle: 'Own Sign Saturn',
+    beginnerCue: 'Grounded self-reliance',
+    chartFactLabel: 'Saturn occupies its own sign Capricorn (House 5)',
+  },
+  {
+    library: {
+      id: 'prev-lib-transit-gochar',
+      slug: 'vedic-gochar-principles',
+      title: 'Gochar & Planetary Transit Principles',
+      subtitle: 'How current sky movements activate your natal Moon and Dasha promises without fatalism.',
+      category: 'transit_principles',
+      tradition: 'vedic',
+      life_areas: ['timing', 'spirituality'],
+      match_spec_json: { kind: 'transit_concept', conceptKey: 'gochar_principles' },
+      aliases: ['Vedic Transits', 'Gochar Basics'],
+      search_keywords: ['gochar vedic astrology', 'planetary transits moon chart'],
+      parent_slug: null,
+      sort_order: 42,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'transits',
+    tier: 2,
+    shortTitle: 'Gochar Foundations',
+    beginnerCue: 'How transits work',
+    chartFactLabel: 'Evergreen Gochar Principle',
+  },
+  {
+    library: {
+      id: 'prev-lib-transit-forecasts',
+      slug: 'vedic-transit-dated-forecasts',
+      title: 'Current Planetary Shifts & Retrograde Cycles',
+      subtitle: 'Dated ingresses, Sade Sati phases, and retrograde/direct cycles grounded in your Moon sign.',
+      category: 'transit_principles',
+      tradition: 'vedic',
+      life_areas: ['timing'],
+      match_spec_json: { kind: 'transit_concept', conceptKey: 'transit_dated_forecasts' },
+      aliases: ['Transit Forecasts', 'Planetary Ingresses'],
+      search_keywords: ['saturn transit', 'jupiter transit', 'retrograde vedic'],
+      parent_slug: 'vedic-gochar-principles',
+      sort_order: 44,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'transits',
+    tier: 2,
+    shortTitle: 'Dated Sky Shifts',
+    beginnerCue: 'Current transit updates',
+    chartFactLabel: 'Transit Forecast',
   },
   {
     library: {
@@ -10777,6 +10954,102 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
       { start_seconds: 440, label: 'Free will (Purushartha) and timing' },
     ],
   },
+  {
+    id: 'prev-vid-d9-1',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'D9 Navamsa Lagna in Capricorn: Inner Foundations, Vows & Long-Term Fruit',
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
+    durationSec: 880,
+    channelTitle: 'Observatory Jyotish Lectures',
+    publishedAt: '2026-08-18T10:00:00.000Z',
+    librarySlug: 'vedic-d9-ascendant-capricorn',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Why D9 reflects inner dharma & partnership' },
+      { start_seconds: 320, label: 'Capricorn rising in Navamsa' },
+    ],
+  },
+  {
+    id: 'prev-vid-transit-1',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'How to Read Gochar (Transits) From Your Moon Sign & Active Mahadasha',
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
+    durationSec: 760,
+    channelTitle: 'Classical Timing Studies',
+    publishedAt: '2026-07-04T10:00:00.000Z',
+    librarySlug: 'vedic-gochar-principles',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Why transits trigger only what Dasha promises' },
+      { start_seconds: 310, label: 'Reading Gochar from Chandra Lagna' },
+    ],
+  },
+  {
+    id: 'prev-vid-transit-2',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Saturn & Jupiter Transit Shifts: Navigating Retrograde & Direct Motion Calmly',
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
+    durationSec: 910,
+    channelTitle: 'Classical Timing Studies',
+    publishedAt: '2026-09-12T10:00:00.000Z',
+    librarySlug: 'vedic-transit-dated-forecasts',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Retrograde review vs direct momentum' },
+      { start_seconds: 400, label: 'Checking house strength before reacting' },
+    ],
+  },
+  {
+    id: 'prev-vid-conj-1',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Sun + Mercury Conjunction in the 12th House: Quiet Genius & Strategic Foresight',
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
+    durationSec: 845,
+    channelTitle: 'Observatory Jyotish Lectures',
+    publishedAt: '2026-08-05T10:00:00.000Z',
+    librarySlug: 'vedic-conjunction-sun-mercury',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Why Sun + Mercury sharpens synthesis' },
+      { start_seconds: 310, label: 'Checking combustion distance carefully' },
+    ],
+  },
+  {
+    id: 'prev-vid-aspect-1',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Mars 4th Aspect (Drishti) on Sun: Channeling Bold Drive Into Purposeful Action',
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
+    durationSec: 790,
+    channelTitle: 'Jyotish Mechanics Series',
+    publishedAt: '2026-07-19T10:00:00.000Z',
+    librarySlug: 'vedic-aspect-mars-on-sun',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'How Mars special 4th aspect operates' },
+      { start_seconds: 295, label: 'Balancing decisiveness with patience' },
+    ],
+  },
+  {
+    id: 'prev-vid-spec-1',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Saturn in Own Sign Capricorn (Swakshetra): Why Steady Craft Outlasts Shortcuts',
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
+    durationSec: 925,
+    channelTitle: 'Parashari Foundations',
+    publishedAt: '2026-08-22T10:00:00.000Z',
+    librarySlug: 'vedic-condition-own-sign-saturn',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'What Swakshetra planetary dignity means' },
+      { start_seconds: 360, label: 'Capricorn 5th-house craftsmanship' },
+    ],
+  },
 ];
 
 function previewProfileSummary() {
@@ -10840,6 +11113,8 @@ function resolvePreviewTopicCardGroup(
   switch (libFx.browseCategory) {
     case 'ascendant':
       return { categoryKey: 'ascendant', categoryLabel: 'Ascendant & Lord' };
+    case 'd9':
+      return { categoryKey: 'd9', categoryLabel: 'D9 Navamsa' };
     case 'planets':
       return { categoryKey: 'planets', categoryLabel: 'Planetary Placement' };
     case 'houses':
@@ -10848,14 +11123,65 @@ function resolvePreviewTopicCardGroup(
       return { categoryKey: 'lordships', categoryLabel: 'House Lordships' };
     case 'nakshatras':
       return { categoryKey: 'nakshatras', categoryLabel: 'Nakshatras' };
+    case 'conjunctions':
+      return { categoryKey: 'conjunctions', categoryLabel: 'Conjunctions' };
+    case 'aspects':
+      return { categoryKey: 'aspects', categoryLabel: 'Aspects & Drishti' };
+    case 'special_placements':
+      return { categoryKey: 'special_placements', categoryLabel: 'Special Placements' };
     case 'yogas':
       return { categoryKey: 'yogas', categoryLabel: 'Yogas & Doshas' };
     case 'divisional':
       return { categoryKey: 'divisional', categoryLabel: 'Divisional Charts' };
     case 'dashas':
       return { categoryKey: 'dashas', categoryLabel: 'Dashas & Timing' };
+    case 'transits':
+      return { categoryKey: 'transits', categoryLabel: 'Transits' };
     default:
       return { categoryKey: 'foundations', categoryLabel: 'Foundations' };
+  }
+}
+
+function resolvePreviewShortTitle(libFx: PreviewDiscoverLibraryFixture): string {
+  if (libFx.shortTitle) return libFx.shortTitle;
+  const clean = libFx.library.title
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/\s*–\s*/g, ' & ')
+    .trim();
+  return clean.length > 34 ? `${clean.slice(0, 32).trim()}…` : clean;
+}
+
+function resolvePreviewBeginnerCue(libFx: PreviewDiscoverLibraryFixture): string {
+  if (libFx.beginnerCue) return libFx.beginnerCue;
+  switch (libFx.browseCategory) {
+    case 'ascendant':
+      return 'Your outer path';
+    case 'd9':
+      return 'Inner marriage lens';
+    case 'planets':
+      return 'Core planetary drive';
+    case 'houses':
+      return 'Active life arena';
+    case 'lordships':
+      return 'Where energy flows';
+    case 'nakshatras':
+      return 'Lunar star imprint';
+    case 'conjunctions':
+      return 'Combined planet energy';
+    case 'aspects':
+      return 'Planetary sight & link';
+    case 'special_placements':
+      return 'Unique chart dignity';
+    case 'yogas':
+      return 'Planetary synergy';
+    case 'dashas':
+      return 'Current timing chapter';
+    case 'divisional':
+      return 'Career life lens';
+    case 'transits':
+      return 'Timing & sky cycles';
+    default:
+      return 'Astrology foundations';
   }
 }
 
@@ -10894,6 +11220,8 @@ export function buildPreviewDiscoverFeed(params: {
     const scope = item.library.collection_scope || 'placement';
     if (normalizedLens === 'astrology') return scope === 'astrology';
     if (scope === 'astrology') return false;
+    if (normalizedLens === 'transits') return item.browseCategory === 'transits';
+    if (item.browseCategory === 'transits') return false;
     if (normalizedLens === 'life_areas') return !item.isLearnFoundation;
     return true;
   }).sort((a, b) => {
@@ -10932,6 +11260,14 @@ export function buildPreviewDiscoverFeed(params: {
         })
         .map(({ vid, link }) => ({
           ...toPreviewVideoCard(vid, libFx),
+          ...(normalizedLens === 'transits'
+            ? {
+                transitScope:
+                  libFx.library.slug === 'vedic-transit-dated-forecasts'
+                    ? ('forecasts' as const)
+                    : ('evergreen_principles' as const),
+              }
+            : {}),
           editorialRank: link.editorialRank,
           isRecommendedStart: link.isRecommendedStart,
         }));
@@ -10939,14 +11275,20 @@ export function buildPreviewDiscoverFeed(params: {
     })
     .filter((entry) => entry.cards.length > 0);
 
+  const isPreviewAboutMe = (libFx: PreviewDiscoverLibraryFixture) =>
+    libFx.library.life_areas.includes('identity') ||
+    libFx.browseCategory === 'ascendant' ||
+    libFx.browseCategory === 'd9';
+
   let categories: KnowledgeSeekerFeedResponse['categories'];
   if (normalizedLens === 'life_areas') {
+    const aboutMeEntries = libWithCards.filter((e) => isPreviewAboutMe(e.libFx));
     categories = [
       {
-        key: 'all',
-        label: 'All',
-        videoCount: libWithCards.reduce((sum, e) => sum + e.cards.length, 0),
-        libraryCount: libWithCards.length,
+        key: 'about_me',
+        label: 'About Me',
+        videoCount: aboutMeEntries.reduce((s, e) => s + e.cards.length, 0),
+        libraryCount: aboutMeEntries.length,
       },
       ...(KNOWLEDGE_LIFE_AREAS as readonly KnowledgeLifeArea[])
         .map((area) => {
@@ -10962,6 +11304,47 @@ export function buildPreviewDiscoverFeed(params: {
           };
         })
         .filter((x): x is NonNullable<typeof x> => x !== null),
+      {
+        key: 'all',
+        label: 'All',
+        videoCount: libWithCards.reduce((sum, e) => sum + e.cards.length, 0),
+        libraryCount: libWithCards.length,
+      },
+    ];
+  } else if (normalizedLens === 'transits') {
+    const evergreenEntries = libWithCards.filter(
+      (e) => e.libFx.library.slug !== 'vedic-transit-dated-forecasts'
+    );
+    const forecastEntries = libWithCards.filter(
+      (e) => e.libFx.library.slug === 'vedic-transit-dated-forecasts'
+    );
+    categories = [
+      {
+        key: 'all',
+        label: 'All Transits',
+        videoCount: libWithCards.reduce((sum, e) => sum + e.cards.length, 0),
+        libraryCount: libWithCards.length,
+      },
+      ...(evergreenEntries.length > 0
+        ? [
+            {
+              key: 'evergreen_principles',
+              label: 'Evergreen Principles',
+              videoCount: evergreenEntries.reduce((s, e) => s + e.cards.length, 0),
+              libraryCount: evergreenEntries.length,
+            },
+          ]
+        : []),
+      ...(forecastEntries.length > 0
+        ? [
+            {
+              key: 'forecasts',
+              label: 'Forecasts & Ingresses',
+              videoCount: forecastEntries.reduce((s, e) => s + e.cards.length, 0),
+              libraryCount: forecastEntries.length,
+            },
+          ]
+        : []),
     ];
   } else if (normalizedLens === 'astrology') {
     const allIds = new Set<string>();
@@ -11009,13 +11392,18 @@ export function buildPreviewDiscoverFeed(params: {
       ...(
         [
           { key: 'ascendant', label: 'Ascendant' },
+          { key: 'd9', label: 'D9 Navamsa' },
           { key: 'planets', label: 'Planets' },
           { key: 'houses', label: 'Houses' },
           { key: 'lordships', label: 'Lordships' },
           { key: 'nakshatras', label: 'Nakshatras' },
+          { key: 'conjunctions', label: 'Conjunctions' },
+          { key: 'aspects', label: 'Aspects' },
+          { key: 'special_placements', label: 'Special Placements' },
           { key: 'yogas', label: 'Yogas' },
           { key: 'divisional', label: 'Divisional Charts' },
           { key: 'dashas', label: 'Dashas' },
+          { key: 'learn', label: 'Foundations' },
         ] as const
       )
         .map((c) => {
@@ -11036,8 +11424,16 @@ export function buildPreviewDiscoverFeed(params: {
     params.activeCategory === 'all'
       ? libWithCards
       : normalizedLens === 'life_areas'
+      ? params.activeCategory === 'about_me'
+        ? libWithCards.filter((e) => isPreviewAboutMe(e.libFx))
+        : libWithCards.filter((e) =>
+            e.libFx.library.life_areas.includes(params.activeCategory as KnowledgeLifeArea)
+          )
+      : normalizedLens === 'transits'
       ? libWithCards.filter((e) =>
-          e.libFx.library.life_areas.includes(params.activeCategory as KnowledgeLifeArea)
+          params.activeCategory === 'forecasts'
+            ? e.libFx.library.slug === 'vedic-transit-dated-forecasts'
+            : e.libFx.library.slug !== 'vedic-transit-dated-forecasts'
         )
       : normalizedLens === 'astrology'
       ? libWithCards.filter(
@@ -11045,6 +11441,25 @@ export function buildPreviewDiscoverFeed(params: {
             slugifyKnowledgeThemeGroupKey(e.libFx.library.theme_group) === params.activeCategory
         )
       : libWithCards.filter((e) => e.libFx.browseCategory === params.activeCategory);
+
+  const previewBrowseCats = (e: { libFx: PreviewDiscoverLibraryFixture }): string[] => {
+    if (normalizedLens === 'life_areas') {
+      return isPreviewAboutMe(e.libFx)
+        ? ['about_me', ...e.libFx.library.life_areas]
+        : [...e.libFx.library.life_areas];
+    }
+    if (normalizedLens === 'transits') {
+      return [
+        e.libFx.library.slug === 'vedic-transit-dated-forecasts'
+          ? 'forecasts'
+          : 'evergreen_principles',
+      ];
+    }
+    if (normalizedLens === 'astrology') {
+      return [slugifyKnowledgeThemeGroupKey(e.libFx.library.theme_group)];
+    }
+    return [e.libFx.browseCategory];
+  };
 
   const topics = catFiltered.map((e) => {
     const scope = e.libFx.library.collection_scope || 'placement';
@@ -11057,8 +11472,11 @@ export function buildPreviewDiscoverFeed(params: {
     return {
       slug: e.libFx.library.slug,
       title: e.libFx.library.title,
+      shortTitle: resolvePreviewShortTitle(e.libFx),
+      beginnerCue: resolvePreviewBeginnerCue(e.libFx),
       subtitle: e.libFx.library.subtitle,
       category: e.libFx.library.category,
+      browseCategories: previewBrowseCats(e),
       lifeAreas: e.libFx.library.life_areas,
       tier: e.libFx.tier,
       chartFactLabel: e.libFx.chartFactLabel,
@@ -11070,16 +11488,22 @@ export function buildPreviewDiscoverFeed(params: {
 
   const topicCards: KnowledgeSeekerTopicCard[] = catFiltered.map((e) => {
     const scope = e.libFx.library.collection_scope || 'placement';
+    const shortTitle = resolvePreviewShortTitle(e.libFx);
+    const beginnerCue = resolvePreviewBeginnerCue(e.libFx);
+    const browseCategories = previewBrowseCats(e);
     if (scope === 'astrology') {
       const themeLabel = e.libFx.library.theme_group?.trim() || 'General Astrology';
       const coverAccent = e.libFx.library.cover_accent?.trim() || '';
       return {
         slug: e.libFx.library.slug,
         title: e.libFx.library.title,
+        shortTitle,
+        beginnerCue,
         subtitle: e.libFx.library.subtitle,
         category: e.libFx.library.category,
         categoryKey: slugifyKnowledgeThemeGroupKey(themeLabel),
         categoryLabel: themeLabel,
+        browseCategories,
         chartFactLabel: coverAccent || e.libFx.library.subtitle || themeLabel,
         tier: e.libFx.tier,
         videoCount: e.cards.length,
@@ -11093,10 +11517,13 @@ export function buildPreviewDiscoverFeed(params: {
     return {
       slug: e.libFx.library.slug,
       title: e.libFx.library.title,
+      shortTitle,
+      beginnerCue,
       subtitle: e.libFx.library.subtitle,
       category: e.libFx.library.category,
       categoryKey: group.categoryKey,
       categoryLabel: group.categoryLabel,
+      browseCategories,
       chartFactLabel: e.libFx.chartFactLabel,
       tier: e.libFx.tier,
       videoCount: e.cards.length,
@@ -11127,6 +11554,7 @@ export function buildPreviewDiscoverFeed(params: {
       title: e.libFx.library.title,
       subtitle: e.libFx.library.subtitle,
       category: e.libFx.library.category,
+      browseCategories: previewBrowseCats(e),
       lifeAreas: e.libFx.library.life_areas,
       tier: e.libFx.tier,
       chartFactLabel: e.libFx.chartFactLabel,
@@ -11160,6 +11588,36 @@ export function buildPreviewDiscoverFeed(params: {
 
   return {
     profile,
+    aboutMePillars: {
+      ascendant: {
+        key: 'ascendant',
+        title: 'Lagna (Ascendant)',
+        sign: 'Virgo',
+        shortCue: 'Virgo Rising · Outer path & vitality',
+        librarySlug: 'vedic-ascendant-virgo',
+      },
+      sun: {
+        key: 'sun',
+        title: 'Surya (Sun Sign)',
+        sign: 'Leo',
+        shortCue: 'Leo · House 12 · Core purpose',
+        librarySlug: 'vedic-1st-lord-in-12th-house',
+      },
+      moon: {
+        key: 'moon',
+        title: 'Chandra (Moon Sign)',
+        sign: 'Virgo',
+        shortCue: 'Virgo · Hasta Nakshatra',
+        librarySlug: 'vedic-moon-in-nakshatra-hasta',
+      },
+      d9Ascendant: {
+        key: 'd9Ascendant',
+        title: 'D9 Navamsa Lagna',
+        sign: 'Capricorn',
+        shortCue: 'Capricorn · Inner maturation & Dharma',
+        librarySlug: 'vedic-d9-ascendant-capricorn',
+      },
+    },
     tradition: 'vedic',
     publicationMode: 'broad',
     lens: normalizedLens,
@@ -11189,7 +11647,14 @@ function resolvePreviewFoundationalVideos(
   for (const slug of candidateSlugs) {
     if (slug === targetLibFx.library.slug) continue;
     const foundLibFx = PREVIEW_DISCOVER_LIBRARIES.find((l) => l.library.slug === slug);
-    if (!foundLibFx || (foundLibFx.library.collection_scope || 'placement') === 'astrology') continue;
+    if (
+      !foundLibFx ||
+      (foundLibFx.library.collection_scope || 'placement') === 'astrology' ||
+      foundLibFx.browseCategory === 'transits' ||
+      (!foundLibFx.isLearnFoundation && foundLibFx.library.category !== 'foundations')
+    ) {
+      continue;
+    }
     const matchingVids = PREVIEW_DISCOVER_VIDEOS.filter((v) => v.librarySlug === slug).sort(
       (a, b) => a.editorialRank - b.editorialRank
     );
@@ -11213,6 +11678,7 @@ export function buildPreviewDiscoverLibraryDetail(
   const libFx = PREVIEW_DISCOVER_LIBRARIES.find((l) => l.library.slug === slug);
   if (!libFx) return null;
   const scope = libFx.library.collection_scope || 'placement';
+  const isTransitLib = libFx.browseCategory === 'transits';
   const videos = PREVIEW_DISCOVER_VIDEOS.map((v) => ({
     vid: v,
     link: resolvePreviewVideoForLibrary(v, slug),
@@ -11226,11 +11692,19 @@ export function buildPreviewDiscoverLibraryDetail(
     })
     .map(({ vid, link }) => ({
       ...toPreviewVideoCard(vid, libFx),
+      ...(isTransitLib
+        ? {
+            transitScope:
+              libFx.library.slug === 'vedic-transit-dated-forecasts'
+                ? ('forecasts' as const)
+                : ('evergreen_principles' as const),
+          }
+        : {}),
       editorialRank: link.editorialRank,
       isRecommendedStart: link.isRecommendedStart,
     }));
   const foundationalVideos =
-    scope === 'placement'
+    scope === 'placement' && !isTransitLib
       ? resolvePreviewFoundationalVideos(libFx, new Set(videos.map((v) => v.id)))
       : [];
   const themeLabel =
@@ -11272,6 +11746,7 @@ export function buildPreviewDiscoverWatch(
   const libFx =
     PREVIEW_DISCOVER_LIBRARIES.find((l) => l.library.slug === vid.librarySlug) ||
     PREVIEW_DISCOVER_LIBRARIES[0];
+  const isTransit = libFx.browseCategory === 'transits';
   const linkedSlugs = [
     vid.librarySlug,
     ...(vid.additionalLinks || []).map((al) => al.librarySlug),
@@ -11279,14 +11754,16 @@ export function buildPreviewDiscoverWatch(
   const linkedPlacementLibs = PREVIEW_DISCOVER_LIBRARIES.filter(
     (l) =>
       linkedSlugs.includes(l.library.slug) &&
-      (l.library.collection_scope || 'placement') !== 'astrology'
+      (l.library.collection_scope || 'placement') !== 'astrology' &&
+      l.browseCategory !== 'transits'
   );
   const libScope = libFx.library.collection_scope || 'placement';
 
   const related = PREVIEW_DISCOVER_LIBRARIES.filter(
     (l) =>
       l.library.slug !== libFx.library.slug &&
-      (l.library.collection_scope || 'placement') === libScope
+      (l.library.collection_scope || 'placement') === libScope &&
+      (l.browseCategory === 'transits') === isTransit
   )
     .slice(0, 3)
     .map((l) => ({
@@ -11300,7 +11777,7 @@ export function buildPreviewDiscoverWatch(
     }));
 
   const chartApplicationFacts =
-    linkedPlacementLibs.length > 0
+    !isTransit && linkedPlacementLibs.length > 0
       ? [
           ...linkedPlacementLibs.map((pl) => ({
             title: pl.library.title,

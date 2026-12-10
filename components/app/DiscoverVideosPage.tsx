@@ -4,10 +4,8 @@ import {
   ArrowLeft,
   Bookmark,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Clock,
   Copy,
   ExternalLink,
@@ -20,6 +18,7 @@ import {
   Play,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   User,
   X,
@@ -35,15 +34,25 @@ import {
 } from './previewFixtures';
 import {
   DISCOVER_ACTIVE_PROFILE_KEY,
+  DISCOVER_NAV_STYLE_PREF_KEY,
+  DISCOVER_PRESENTATION_PREF_KEY,
   DISCOVER_SAVED_STATE_KEY,
   DISCOVER_VIEW_MODE_PREF_KEY,
+  FRIENDLY_VIDEO_FETCH_ERROR,
   VIDEO_LANGUAGE_OPTIONS,
   buildExploreFurtherLinks,
+  deriveFilteredDiscoveryView,
   formatVideoDuration,
+  groupTopicCardsByCategory,
   normalizeKnowledgeDiscoveryLens,
+  orderDiscoveryCategories,
+  safeFetchJson,
   type DiscoverBrowseSavedState,
+  type KnowledgeAboutMePillarCard,
   type KnowledgeDiscoveryLens,
   type KnowledgeDiscoveryViewMode,
+  type KnowledgeNavStyle,
+  type KnowledgePresentationMode,
   type KnowledgeSeekerContextResponse,
   type KnowledgeSeekerFeedResponse,
   type KnowledgeSeekerLibraryDetailResponse,
@@ -57,10 +66,24 @@ function makeFreshSeed(): string {
   return `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function readStoredViewModePref(): KnowledgeDiscoveryViewMode | null {
+function readStoredNavStylePref(): KnowledgeNavStyle | null {
   try {
-    const raw = localStorage.getItem(DISCOVER_VIEW_MODE_PREF_KEY);
-    if (raw === 'feed' || raw === 'library' || raw === 'grid') return raw;
+    const raw = localStorage.getItem(DISCOVER_NAV_STYLE_PREF_KEY);
+    if (raw === 'toggle' || raw === 'grid') return raw;
+    const legacy = localStorage.getItem(DISCOVER_VIEW_MODE_PREF_KEY);
+    if (legacy === 'grid') return 'grid';
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function readStoredPresentationPref(): KnowledgePresentationMode | null {
+  try {
+    const raw = localStorage.getItem(DISCOVER_PRESENTATION_PREF_KEY);
+    if (raw === 'feed' || raw === 'library') return raw;
+    const legacy = localStorage.getItem(DISCOVER_VIEW_MODE_PREF_KEY);
+    if (legacy === 'feed' || legacy === 'library') return legacy;
   } catch {
     // ignore
   }
@@ -77,6 +100,23 @@ function readSavedBrowseState(): DiscoverBrowseSavedState | null {
   }
 }
 
+interface CachedFeedBucket {
+  base: KnowledgeSeekerFeedResponse;
+  extraFeedVideos: KnowledgeSeekerVideoCard[];
+  hasMore: boolean;
+  page: number;
+}
+
+function extractCompactPillarCue(pillar: KnowledgeAboutMePillarCard): string {
+  const raw = String(pillar.shortCue || '').trim();
+  if (!raw) return '';
+  const parts = raw.split('·').map((p) => p.trim()).filter(Boolean);
+  if (parts.length > 1) {
+    return parts.slice(1).join(' · ');
+  }
+  return raw;
+}
+
 const DiscoverVideosPage: React.FC = () => {
   const { appUser, isPreviewMode, getAccessToken } = useAuth();
   const navigate = useNavigate();
@@ -84,7 +124,8 @@ const DiscoverVideosPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const savedState = useMemo(() => readSavedBrowseState(), []);
-  const savedViewPref = useMemo(() => readStoredViewModePref(), []);
+  const savedNavPref = useMemo(() => readStoredNavStylePref(), []);
+  const savedPresPref = useMemo(() => readStoredPresentationPref(), []);
 
   const [contextData, setContextData] = useState<KnowledgeSeekerContextResponse | null>(null);
   const [profileId, setProfileId] = useState<string | null>(() => {
@@ -109,31 +150,50 @@ const DiscoverVideosPage: React.FC = () => {
     return 'my_chart';
   });
 
-  const [activeCategory, setActiveCategory] = useState<string>(
-    () => searchParams.get('category') || savedState?.activeCategory || 'all'
+  const lastAboutYouSubLensRef = useRef<'my_chart' | 'life_areas'>(
+    lens === 'life_areas' ? 'life_areas' : 'my_chart'
   );
+
+  const [activeCategory, setActiveCategory] = useState<string>(() => {
+    const urlCat = searchParams.get('category');
+    if (urlCat) return urlCat;
+    if (savedState?.activeCategory) return savedState.activeCategory;
+    return lens === 'life_areas' ? 'about_me' : 'all';
+  });
+
   const [activeTopicSlug, setActiveTopicSlug] = useState<string | null>(
     () => routeLibrarySlug || searchParams.get('topic') || savedState?.activeTopicSlug || null
   );
 
-  const [viewMode, setViewMode] = useState<KnowledgeDiscoveryViewMode>(() => {
-    if (routeLibrarySlug) return 'library';
-    if (savedViewPref) return savedViewPref;
-    if (savedState?.viewMode) return savedState.viewMode;
-    return lens === 'astrology' || activeCategory !== 'all' || Boolean(activeTopicSlug)
-      ? 'library'
-      : 'feed';
+  const [navStyle, setNavStyle] = useState<KnowledgeNavStyle>(() => {
+    if (routeLibrarySlug) return 'toggle';
+    if (savedState?.navStyle) return savedState.navStyle;
+    if (savedState?.viewMode === 'grid') return 'grid';
+    if (savedNavPref) return savedNavPref;
+    return 'toggle';
   });
-  const [topicStripExpanded, setTopicStripExpanded] = useState<boolean>(false);
+
+  const [presentationMode, setPresentationMode] = useState<KnowledgePresentationMode>(() => {
+    if (routeLibrarySlug) return 'library';
+    if (savedState?.presentationMode) return savedState.presentationMode;
+    if (savedState?.viewMode === 'feed' || savedState?.viewMode === 'library') {
+      return savedState.viewMode;
+    }
+    if (savedPresPref) return savedPresPref;
+    return lens === 'astrology' ? 'library' : 'feed';
+  });
 
   const [searchInput, setSearchInput] = useState<string>(() => savedState?.searchQuery || '');
   const [debouncedSearch, setDebouncedSearch] = useState<string>(() => savedState?.searchQuery || '');
   const [showSearchBar, setShowSearchBar] = useState<boolean>(() => Boolean(savedState?.searchQuery));
   const [seed, setSeed] = useState<string>(() => savedState?.seed || makeFreshSeed());
-  const [page, setPage] = useState<number>(1);
 
-  const [feedData, setFeedData] = useState<KnowledgeSeekerFeedResponse | null>(null);
-  const [accumulatedFeedVideos, setAccumulatedFeedVideos] = useState<KnowledgeSeekerVideoCard[]>([]);
+  // Base feed state + instant in-memory cache keyed by (mode, profileId, lens, debouncedSearch, seed)
+  const feedCacheRef = useRef<Map<string, CachedFeedBucket>>(new Map());
+  const [baseFeedData, setBaseFeedData] = useState<KnowledgeSeekerFeedResponse | null>(null);
+  const [extraFeedVideos, setExtraFeedVideos] = useState<KnowledgeSeekerVideoCard[]>([]);
+  const [baseHasMore, setBaseHasMore] = useState<boolean>(false);
+  const [basePage, setBasePage] = useState<number>(1);
   const [focusedLibraryDetail, setFocusedLibraryDetail] =
     useState<KnowledgeSeekerLibraryDetailResponse | null>(null);
 
@@ -163,6 +223,10 @@ const DiscoverVideosPage: React.FC = () => {
   const lastScrollYRef = useRef<number>(0);
   const restoredScrollRef = useRef<boolean>(false);
 
+  const baseCacheKey = `${isPreviewMode ? 'preview' : 'auth'}::${
+    profileId || 'default'
+  }::${lens}::${debouncedSearch}::${seed}`;
+
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     window.setTimeout(() => {
@@ -170,21 +234,26 @@ const DiscoverVideosPage: React.FC = () => {
     }, 2800);
   }, []);
 
+  // Track last About You sub-lens
+  useEffect(() => {
+    if (lens === 'my_chart' || lens === 'life_areas') {
+      lastAboutYouSubLensRef.current = lens;
+    }
+  }, [lens]);
+
   // Sync route param /:slug when navigating directly to /app/videos/library/:slug
   useEffect(() => {
     if (routeLibrarySlug) {
       setActiveTopicSlug(routeLibrarySlug);
-      setViewMode('library');
-    } else if (!searchParams.get('topic') && activeTopicSlug && !savedState?.activeTopicSlug) {
-      // keep state cleanly controlled
+      setNavStyle('toggle');
+      setPresentationMode('library');
     }
-  }, [routeLibrarySlug]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [routeLibrarySlug]);
 
   // Debounce search input
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedSearch(searchInput.trim());
-      setPage(1);
     }, 280);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
@@ -227,19 +296,17 @@ const DiscoverVideosPage: React.FC = () => {
     if (isPreviewMode) {
       setLoadingContext(true);
       try {
-        const res = await fetch('/api/public/knowledge/context');
-        if (res.ok) {
-          const body = await res.json();
-          if (body?.live === true) {
-            const ctx = body as KnowledgeSeekerContextResponse;
-            setContextData(ctx);
-            setPreviewLiveCatalog(true);
-            if (ctx.activeProfileId && ctx.activeProfileId !== profileId) {
-              setProfileId(ctx.activeProfileId);
-            }
-            setLoadingContext(false);
-            return;
+        const body = await safeFetchJson<
+          KnowledgeSeekerContextResponse & { live?: boolean }
+        >('/api/public/knowledge/context');
+        if (body?.live === true) {
+          setContextData(body);
+          setPreviewLiveCatalog(true);
+          if (body.activeProfileId && body.activeProfileId !== profileId) {
+            setProfileId(body.activeProfileId);
           }
+          setLoadingContext(false);
+          return;
         }
       } catch {
         // Fallback cleanly to local preview fixtures
@@ -253,6 +320,7 @@ const DiscoverVideosPage: React.FC = () => {
       setLoadingContext(false);
       return;
     }
+
     setLoadingContext(true);
     try {
       const token = await getAccessToken();
@@ -261,14 +329,10 @@ const DiscoverVideosPage: React.FC = () => {
         return;
       }
       const qs = profileId ? `?profileId=${encodeURIComponent(profileId)}` : '';
-      const res = await fetch(`/api/knowledge/context${qs}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || 'Failed to load profile context');
-      }
-      const data = (await res.json()) as KnowledgeSeekerContextResponse;
+      const data = await safeFetchJson<KnowledgeSeekerContextResponse>(
+        `/api/knowledge/context${qs}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
       setContextData(data);
       if (data.activeProfileId && data.activeProfileId !== profileId) {
         setProfileId(data.activeProfileId);
@@ -279,7 +343,7 @@ const DiscoverVideosPage: React.FC = () => {
         }
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to load video context.');
+      setErrorMsg(err instanceof Error ? err.message : FRIENDLY_VIDEO_FETCH_ERROR);
     } finally {
       setLoadingContext(false);
     }
@@ -289,59 +353,96 @@ const DiscoverVideosPage: React.FC = () => {
     void loadContext();
   }, [loadContext]);
 
-  // Load feed or focused library detail
-  const loadFeed = useCallback(
-    async (targetPage = 1, append = false) => {
+  // Load base feed (cached per profile/lens/search/seed with includeAllMatched=true) or focused library detail
+  const loadBaseFeedOrLibrary = useCallback(
+    async (opts?: { targetPage?: number; append?: boolean; bypassCache?: boolean }) => {
+      const targetPage = opts?.targetPage ?? 1;
+      const append = Boolean(opts?.append);
+      const bypassCache = Boolean(opts?.bypassCache);
+
+      // Instant in-memory cache hit for page 1 browse/lens switching
+      if (!routeLibrarySlug && !append && !bypassCache) {
+        const cached = feedCacheRef.current.get(baseCacheKey);
+        if (cached) {
+          setFocusedLibraryDetail(null);
+          setBaseFeedData(cached.base);
+          setExtraFeedVideos(cached.extraFeedVideos);
+          setBaseHasMore(cached.hasMore);
+          setBasePage(cached.page);
+          setErrorMsg(null);
+          setLoadingFeed(false);
+          setLoadingMore(false);
+          return;
+        }
+      }
+
       if (isPreviewMode) {
         if (append) setLoadingMore(true);
         else setLoadingFeed(true);
+        setErrorMsg(null);
 
         try {
           if (routeLibrarySlug) {
-            const res = await fetch(
-              `/api/public/knowledge/library/${encodeURIComponent(routeLibrarySlug)}`
-            );
-            if (res.ok) {
-              const body = await res.json();
-              if (body?.live === true && body.library) {
-                setFocusedLibraryDetail(body as KnowledgeSeekerLibraryDetailResponse);
-                setPreviewLiveCatalog(true);
-                setLoadingFeed(false);
-                setLoadingMore(false);
-                return;
-              }
+            const body = await safeFetchJson<
+              KnowledgeSeekerLibraryDetailResponse & { live?: boolean }
+            >(`/api/public/knowledge/library/${encodeURIComponent(routeLibrarySlug)}`);
+            if (body?.live === true && body.library) {
+              setFocusedLibraryDetail(body);
+              setPreviewLiveCatalog(true);
+              setLoadingFeed(false);
+              setLoadingMore(false);
+              return;
             }
           } else {
             const params = new URLSearchParams();
             params.set('lens', lens);
-            params.set('category', activeCategory);
-            if (activeTopicSlug) params.set('topicSlug', activeTopicSlug);
-            params.set('viewMode', viewMode);
+            params.set('category', 'all');
+            params.set('includeAllMatched', 'true');
+            params.set('viewMode', presentationMode);
             if (debouncedSearch) params.set('search', debouncedSearch);
             params.set('seed', seed);
             params.set('page', String(targetPage));
-            params.set('limit', '24');
+            params.set('limit', '48');
 
-            const res = await fetch(`/api/public/knowledge/feed?${params.toString()}`);
-            if (res.ok) {
-              const body = await res.json();
-              if (body?.live === true) {
-                const typed = body as KnowledgeSeekerFeedResponse;
-                setFocusedLibraryDetail(null);
-                setFeedData(typed);
-                setPreviewLiveCatalog(true);
-                if (append) {
-                  setAccumulatedFeedVideos((prev) => {
-                    const seen = new Set(prev.map((v) => v.id));
-                    return [...prev, ...typed.feedVideos.filter((v) => !seen.has(v.id))];
-                  });
-                } else {
-                  setAccumulatedFeedVideos(typed.feedVideos);
-                }
-                setLoadingFeed(false);
-                setLoadingMore(false);
-                return;
+            const body = await safeFetchJson<
+              KnowledgeSeekerFeedResponse & { live?: boolean }
+            >(`/api/public/knowledge/feed?${params.toString()}`);
+            if (body?.live === true) {
+              setFocusedLibraryDetail(null);
+              setPreviewLiveCatalog(true);
+              if (append) {
+                const prevBucket = feedCacheRef.current.get(baseCacheKey);
+                const prevAll =
+                  prevBucket?.extraFeedVideos && prevBucket.extraFeedVideos.length > 0
+                    ? prevBucket.extraFeedVideos
+                    : prevBucket?.base.feedVideos || [];
+                const seen = new Set(prevAll.map((v) => v.id));
+                const nextAll = [...prevAll, ...body.feedVideos.filter((v) => !seen.has(v.id))];
+                const nextBucket: CachedFeedBucket = {
+                  base: prevBucket?.base || body,
+                  extraFeedVideos: nextAll,
+                  hasMore: body.hasMoreFeed,
+                  page: targetPage,
+                };
+                feedCacheRef.current.set(baseCacheKey, nextBucket);
+                setExtraFeedVideos(nextAll);
+                setBaseHasMore(body.hasMoreFeed);
+                setBasePage(targetPage);
+              } else {
+                feedCacheRef.current.set(baseCacheKey, {
+                  base: body,
+                  extraFeedVideos: body.feedVideos,
+                  hasMore: body.hasMoreFeed,
+                  page: 1,
+                });
+                setBaseFeedData(body);
+                setExtraFeedVideos(body.feedVideos);
+                setBaseHasMore(body.hasMoreFeed);
+                setBasePage(1);
               }
+              setLoadingFeed(false);
+              setLoadingMore(false);
+              return;
             }
           }
         } catch {
@@ -354,21 +455,30 @@ const DiscoverVideosPage: React.FC = () => {
           setFocusedLibraryDetail(detail);
         } else {
           setFocusedLibraryDetail(null);
-          const previewFeed = buildPreviewDiscoverFeed({
+          const previewBase = buildPreviewDiscoverFeed({
             lens,
-            activeCategory,
-            activeTopicSlug,
-            viewMode,
+            activeCategory: 'all',
+            activeTopicSlug: null,
+            viewMode: presentationMode,
             searchQuery: debouncedSearch,
             seed,
           });
-          setFeedData(previewFeed);
-          setAccumulatedFeedVideos(previewFeed.feedVideos);
+          feedCacheRef.current.set(baseCacheKey, {
+            base: previewBase,
+            extraFeedVideos: previewBase.feedVideos,
+            hasMore: false,
+            page: 1,
+          });
+          setBaseFeedData(previewBase);
+          setExtraFeedVideos(previewBase.feedVideos);
+          setBaseHasMore(false);
+          setBasePage(1);
         }
         setLoadingFeed(false);
         setLoadingMore(false);
         return;
       }
+
       if (append) setLoadingMore(true);
       else setLoadingFeed(true);
       setErrorMsg(null);
@@ -379,66 +489,125 @@ const DiscoverVideosPage: React.FC = () => {
 
         if (routeLibrarySlug) {
           const qs = profileId ? `?profileId=${encodeURIComponent(profileId)}` : '';
-          const res = await fetch(
+          const body = await safeFetchJson<KnowledgeSeekerLibraryDetailResponse>(
             `/api/knowledge/library/${encodeURIComponent(routeLibrarySlug)}${qs}`,
             { headers: { Authorization: `Bearer ${token}` } }
           );
-          const body = await res.json();
-          if (!res.ok) throw new Error(body.error || 'Failed to load topic library.');
-          setFocusedLibraryDetail(body as KnowledgeSeekerLibraryDetailResponse);
+          setFocusedLibraryDetail(body);
         } else {
           setFocusedLibraryDetail(null);
           const params = new URLSearchParams();
           if (profileId) params.set('profileId', profileId);
           params.set('lens', lens);
-          params.set('category', activeCategory);
-          if (activeTopicSlug) params.set('topicSlug', activeTopicSlug);
-          params.set('viewMode', viewMode);
+          params.set('category', 'all');
+          params.set('includeAllMatched', 'true');
+          params.set('viewMode', presentationMode);
           if (debouncedSearch) params.set('search', debouncedSearch);
           params.set('seed', seed);
           params.set('page', String(targetPage));
-          params.set('limit', '24');
+          params.set('limit', '48');
 
-          const res = await fetch(`/api/knowledge/feed?${params.toString()}`, {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-          const body = await res.json();
-          if (!res.ok) throw new Error(body.error || 'Failed loading video library.');
-          const typed = body as KnowledgeSeekerFeedResponse;
-          setFeedData(typed);
+          const body = await safeFetchJson<KnowledgeSeekerFeedResponse>(
+            `/api/knowledge/feed?${params.toString()}`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+
           if (append) {
-            setAccumulatedFeedVideos((prev) => {
-              const seen = new Set(prev.map((v) => v.id));
-              return [...prev, ...typed.feedVideos.filter((v) => !seen.has(v.id))];
+            const prevBucket = feedCacheRef.current.get(baseCacheKey);
+            const prevAll =
+              prevBucket?.extraFeedVideos && prevBucket.extraFeedVideos.length > 0
+                ? prevBucket.extraFeedVideos
+                : prevBucket?.base.feedVideos || [];
+            const seen = new Set(prevAll.map((v) => v.id));
+            const nextAll = [...prevAll, ...body.feedVideos.filter((v) => !seen.has(v.id))];
+            feedCacheRef.current.set(baseCacheKey, {
+              base: prevBucket?.base || body,
+              extraFeedVideos: nextAll,
+              hasMore: body.hasMoreFeed,
+              page: targetPage,
             });
+            setExtraFeedVideos(nextAll);
+            setBaseHasMore(body.hasMoreFeed);
+            setBasePage(targetPage);
           } else {
-            setAccumulatedFeedVideos(typed.feedVideos);
+            feedCacheRef.current.set(baseCacheKey, {
+              base: body,
+              extraFeedVideos: body.feedVideos,
+              hasMore: body.hasMoreFeed,
+              page: 1,
+            });
+            setBaseFeedData(body);
+            setExtraFeedVideos(body.feedVideos);
+            setBaseHasMore(body.hasMoreFeed);
+            setBasePage(1);
           }
         }
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Unable to load videos.');
+        setErrorMsg(err instanceof Error ? err.message : FRIENDLY_VIDEO_FETCH_ERROR);
       } finally {
         setLoadingFeed(false);
         setLoadingMore(false);
       }
     },
     [
-      activeCategory,
-      activeTopicSlug,
+      baseCacheKey,
       debouncedSearch,
       getAccessToken,
       isPreviewMode,
       lens,
+      presentationMode,
       profileId,
       routeLibrarySlug,
       seed,
-      viewMode,
     ]
   );
 
+  // Trigger fetch only when base key dimensions or routeLibrarySlug change (NOT on category/topic/navStyle/presentationMode)
+  const lastFetchedBaseKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    void loadFeed(1, false);
-  }, [loadFeed]);
+    const fetchSig = routeLibrarySlug
+      ? `lib::${routeLibrarySlug}::${profileId || 'default'}::${isPreviewMode ? 'preview' : 'auth'}`
+      : baseCacheKey;
+    if (lastFetchedBaseKeyRef.current === fetchSig) return;
+    lastFetchedBaseKeyRef.current = fetchSig;
+    void loadBaseFeedOrLibrary({ targetPage: 1, append: false });
+  }, [baseCacheKey, isPreviewMode, loadBaseFeedOrLibrary, profileId, routeLibrarySlug]);
+
+  // Synchronously derive filtered categories, Row 2 topics, topic cards, library sections, and feed videos from cached base payload
+  const derivedFeed = useMemo<KnowledgeSeekerFeedResponse | null>(() => {
+    if (!baseFeedData) return null;
+    const filtered = deriveFilteredDiscoveryView(baseFeedData, {
+      activeCategory,
+      activeTopicSlug,
+      extraFeedVideos,
+    });
+    if (activeCategory === 'all' && !activeTopicSlug) {
+      return {
+        ...filtered,
+        hasMoreFeed: baseHasMore,
+      };
+    }
+    return filtered;
+  }, [activeCategory, activeTopicSlug, baseFeedData, baseHasMore, extraFeedVideos]);
+
+  const orderedCategories = useMemo(
+    () => orderDiscoveryCategories(lens, derivedFeed?.categories || []),
+    [derivedFeed?.categories, lens]
+  );
+
+  // Ensure life_areas falls back cleanly if activeCategory isn't present in returned categories
+  useEffect(() => {
+    if (!derivedFeed || orderedCategories.length === 0) return;
+    const exists = orderedCategories.some((c) => c.key === activeCategory);
+    if (!exists) {
+      const preferred =
+        lens === 'life_areas' && orderedCategories.some((c) => c.key === 'about_me')
+          ? 'about_me'
+          : orderedCategories[0]?.key || 'all';
+      setActiveCategory(preferred);
+      setActiveTopicSlug(null);
+    }
+  }, [activeCategory, derivedFeed, lens, orderedCategories]);
 
   // Restore scroll position once data loads after returning from Watch View
   useEffect(() => {
@@ -476,7 +645,9 @@ const DiscoverVideosPage: React.FC = () => {
       activeCategory,
       activeTopicSlug,
       libraryRouteSlug: routeLibrarySlug || null,
-      viewMode,
+      viewMode: navStyle === 'grid' ? 'grid' : presentationMode,
+      navStyle,
+      presentationMode,
       searchQuery: searchInput,
       seed,
       scrollTop,
@@ -486,7 +657,17 @@ const DiscoverVideosPage: React.FC = () => {
     } catch {
       // ignore
     }
-  }, [activeCategory, activeTopicSlug, lens, profileId, routeLibrarySlug, searchInput, seed, viewMode]);
+  }, [
+    activeCategory,
+    activeTopicSlug,
+    lens,
+    navStyle,
+    presentationMode,
+    profileId,
+    routeLibrarySlug,
+    searchInput,
+    seed,
+  ]);
 
   const openVideoWatchPage = useCallback(
     (video: KnowledgeSeekerVideoCard) => {
@@ -500,14 +681,15 @@ const DiscoverVideosPage: React.FC = () => {
   const handleSelectProfile = (nextId: string) => {
     setProfileId(nextId);
     setActiveTopicSlug(null);
-    setPage(1);
     try {
       localStorage.setItem(DISCOVER_ACTIVE_PROFILE_KEY, nextId);
     } catch {
       // ignore
     }
     if (routeLibrarySlug) {
-      navigate(`/app/videos/library/${encodeURIComponent(routeLibrarySlug)}?profileId=${encodeURIComponent(nextId)}`);
+      navigate(
+        `/app/videos/library/${encodeURIComponent(routeLibrarySlug)}?profileId=${encodeURIComponent(nextId)}`
+      );
     }
   };
 
@@ -516,12 +698,21 @@ const DiscoverVideosPage: React.FC = () => {
       navigate('/app/videos');
     }
     setLens(nextLens);
-    setActiveCategory('all');
+    setActiveCategory(nextLens === 'life_areas' ? 'about_me' : 'all');
     setActiveTopicSlug(null);
-    setPage(1);
-    if (!readStoredViewModePref()) {
-      setViewMode(nextLens === 'astrology' ? 'library' : 'feed');
+    if (!readStoredPresentationPref()) {
+      setPresentationMode(nextLens === 'astrology' ? 'library' : 'feed');
     }
+  };
+
+  const handleSelectTopChannel = (channel: 'about_you' | 'transits' | 'astrology') => {
+    if (channel === 'about_you') {
+      const targetSubLens =
+        lens === 'my_chart' || lens === 'life_areas' ? lens : lastAboutYouSubLensRef.current;
+      handleSelectLens(targetSubLens);
+      return;
+    }
+    handleSelectLens(channel);
   };
 
   const handleSelectCategory = (nextCat: string) => {
@@ -530,10 +721,6 @@ const DiscoverVideosPage: React.FC = () => {
     }
     setActiveCategory(nextCat);
     setActiveTopicSlug(null);
-    setPage(1);
-    if (!readStoredViewModePref()) {
-      setViewMode(lens === 'astrology' || nextCat !== 'all' ? 'library' : 'feed');
-    }
   };
 
   const handleSelectTopic = (nextTopicSlug: string | null) => {
@@ -541,28 +728,37 @@ const DiscoverVideosPage: React.FC = () => {
       navigate('/app/videos');
     }
     setActiveTopicSlug(nextTopicSlug);
-    setPage(1);
-    if (!readStoredViewModePref()) {
-      setViewMode(
-        lens === 'astrology' || nextTopicSlug !== null || activeCategory !== 'all'
-          ? 'library'
-          : 'feed'
-      );
+  };
+
+  const handleToggleNavStyle = (nextStyle: KnowledgeNavStyle) => {
+    setNavStyle(nextStyle);
+    try {
+      localStorage.setItem(DISCOVER_NAV_STYLE_PREF_KEY, nextStyle);
+    } catch {
+      // ignore
     }
   };
 
-  const handleToggleViewMode = (nextMode: KnowledgeDiscoveryViewMode) => {
-    setViewMode(nextMode);
+  const handleTogglePresentation = (nextMode: KnowledgePresentationMode) => {
+    setPresentationMode(nextMode);
+    if (navStyle === 'grid') {
+      setNavStyle('toggle');
+      try {
+        localStorage.setItem(DISCOVER_NAV_STYLE_PREF_KEY, 'toggle');
+      } catch {
+        // ignore
+      }
+    }
     try {
-      localStorage.setItem(DISCOVER_VIEW_MODE_PREF_KEY, nextMode);
+      localStorage.setItem(DISCOVER_PRESENTATION_PREF_KEY, nextMode);
     } catch {
       // ignore
     }
   };
 
   const handleRefreshFeed = () => {
-    setSeed(makeFreshSeed());
-    setPage(1);
+    const nextSeed = makeFreshSeed();
+    setSeed(nextSeed);
     showToast('Refreshed with new chart discoveries');
   };
 
@@ -609,7 +805,6 @@ const DiscoverVideosPage: React.FC = () => {
     const token = await getAccessToken();
     if (!token) return;
 
-    // Optimistic update across feed, library sections, focused library, and collection drawer
     const applyFlag = (list: KnowledgeSeekerVideoCard[]): KnowledgeSeekerVideoCard[] =>
       list.map((v) =>
         v.id !== videoId
@@ -621,22 +816,30 @@ const DiscoverVideosPage: React.FC = () => {
             }
       );
 
-    setAccumulatedFeedVideos(applyFlag);
-    setFeedData((prev) =>
-      prev
-        ? {
-            ...prev,
-            feedVideos: applyFlag(prev.feedVideos),
-            librarySections: prev.librarySections.map((sec) => ({
-              ...sec,
-              videos: applyFlag(sec.videos),
-              foundationalVideos: sec.foundationalVideos
-                ? applyFlag(sec.foundationalVideos)
-                : sec.foundationalVideos,
-            })),
-          }
-        : prev
-    );
+    setExtraFeedVideos(applyFlag);
+    setBaseFeedData((prev) => {
+      if (!prev) return prev;
+      const updated: KnowledgeSeekerFeedResponse = {
+        ...prev,
+        feedVideos: applyFlag(prev.feedVideos),
+        librarySections: prev.librarySections.map((sec) => ({
+          ...sec,
+          videos: applyFlag(sec.videos),
+          foundationalVideos: sec.foundationalVideos
+            ? applyFlag(sec.foundationalVideos)
+            : sec.foundationalVideos,
+        })),
+      };
+      const existingBucket = feedCacheRef.current.get(baseCacheKey);
+      if (existingBucket) {
+        feedCacheRef.current.set(baseCacheKey, {
+          ...existingBucket,
+          base: updated,
+          extraFeedVideos: applyFlag(existingBucket.extraFeedVideos),
+        });
+      }
+      return updated;
+    });
     setFocusedLibraryDetail((prev) =>
       prev
         ? {
@@ -704,7 +907,8 @@ const DiscoverVideosPage: React.FC = () => {
       );
     } catch {
       showToast('Could not update saved video status');
-      void loadFeed(1, false);
+      feedCacheRef.current.delete(baseCacheKey);
+      void loadBaseFeedOrLibrary({ targetPage: 1, append: false, bypassCache: true });
     }
   };
 
@@ -715,12 +919,12 @@ const DiscoverVideosPage: React.FC = () => {
       try {
         const token = await getAccessToken();
         if (!token) return;
-        const res = await fetch(`/api/knowledge/collections?type=${tab}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const body = await res.json();
-        if (res.ok && Array.isArray(body.items)) {
-          setCollectionVideos(body.items as KnowledgeSeekerVideoCard[]);
+        const body = await safeFetchJson<{ items?: KnowledgeSeekerVideoCard[] }>(
+          `/api/knowledge/collections?type=${tab}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (Array.isArray(body.items)) {
+          setCollectionVideos(body.items);
         }
       } catch {
         // ignore
@@ -786,25 +990,80 @@ const DiscoverVideosPage: React.FC = () => {
   }, [contextData?.profiles]);
 
   const activeProfileSummary =
-    focusedLibraryDetail?.profile || feedData?.profile || contextData?.profiles.find((p) => p.id === profileId) || null;
+    focusedLibraryDetail?.profile ||
+    derivedFeed?.profile ||
+    contextData?.profiles.find((p) => p.id === profileId) ||
+    null;
 
   const isAdminUser = Boolean(appUser?.is_admin && !isPreviewMode);
-  const categories = feedData?.categories || [];
-  const topics = feedData?.topics || [];
-  const topicCards = feedData?.topicCards || [];
-  const librarySections = feedData?.librarySections || [];
+  const isAboutYouActive = lens === 'my_chart' || lens === 'life_areas';
+  const topics = derivedFeed?.topics || [];
+  const topicCards = derivedFeed?.topicCards || [];
+  const groupedTopicCards = useMemo(
+    () => groupTopicCardsByCategory(topicCards, lens),
+    [lens, topicCards]
+  );
+  const librarySections = derivedFeed?.librarySections || [];
+  const feedVideos = derivedFeed?.feedVideos || [];
+
   const focusedFeedOrLibrarySection: KnowledgeSeekerLibrarySection | null =
     !routeLibrarySlug && activeTopicSlug
       ? librarySections.find((s) => s.slug === activeTopicSlug) || librarySections[0] || null
       : null;
+
   const savedCountTotal =
     (contextData?.collectionCounts.watchLater || 0) +
     (contextData?.collectionCounts.favourite || 0);
 
+  const pageHeadingTitle = routeLibrarySlug
+    ? focusedLibraryDetail?.library.title || 'Videos'
+    : lens === 'transits'
+    ? 'Transits'
+    : lens === 'astrology'
+    ? 'Cosmic Library'
+    : 'About You';
+
+  const pageHeadingSubtitle = routeLibrarySlug && focusedLibraryDetail?.library
+    ? focusedLibraryDetail.library.collectionScope === 'astrology'
+      ? focusedLibraryDetail.library.coverAccent
+        ? `${focusedLibraryDetail.library.coverAccent} · ${
+            focusedLibraryDetail.library.subtitle || focusedLibraryDetail.library.chartFactLabel
+          }`
+        : focusedLibraryDetail.library.subtitle || focusedLibraryDetail.library.chartFactLabel
+      : focusedLibraryDetail.library.chartFactLabel || focusedLibraryDetail.library.subtitle
+    : lens === 'astrology'
+    ? 'Curated collections across symbolism, psychology, mythology & inquiry'
+    : lens === 'transits'
+    ? 'Gochar principles, planetary retrogrades, and dated transit cycles'
+    : activeProfileSummary?.ascendantSign
+    ? `Personalised Vedic library for ${
+        activeProfileSummary.isDefault
+          ? 'your'
+          : `${activeProfileSummary.shortName || activeProfileSummary.name}'s`
+      } ${activeProfileSummary.ascendantSign} Ascendant chart`
+    : 'Your personal Vedic astrology video library';
+
+  // Critical Row 2 Rule: Hide Row 2 completely whenever Row 1 is 'all'; slide in dynamically only when a specific category is active
+  const showRow2TopicTabs =
+    navStyle === 'toggle' && activeCategory !== 'all' && topics.length > 0;
+
+  const showAboutMePillars =
+    !routeLibrarySlug &&
+    navStyle === 'toggle' &&
+    lens === 'life_areas' &&
+    activeCategory === 'about_me' &&
+    Boolean(derivedFeed?.aboutMePillars);
+
+  const aboutMePillarList: KnowledgeAboutMePillarCard[] = useMemo(() => {
+    const pillars = derivedFeed?.aboutMePillars;
+    if (!pillars) return [];
+    return [pillars.ascendant, pillars.sun, pillars.moon, pillars.d9Ascendant];
+  }, [derivedFeed?.aboutMePillars]);
+
   return (
     <div ref={rootContainerRef} className="w-full min-w-0 pb-14">
       {/* Header */}
-      <div className="flex flex-col gap-4 pb-4">
+      <div className="flex flex-col gap-3.5 pb-3.5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             {routeLibrarySlug ? (
@@ -817,32 +1076,14 @@ const DiscoverVideosPage: React.FC = () => {
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] mb-1.5 cursor-pointer"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Back to Discover Yourself</span>
+                <span>Back to Videos</span>
               </button>
             ) : null}
             <h1 className="font-cc-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-[#3D3830]">
-              {focusedLibraryDetail?.library.title || 'Discover Yourself'}
+              {pageHeadingTitle}
             </h1>
             <p className="mt-0.5 text-xs sm:text-sm text-[#5C5449]">
-              {focusedLibraryDetail?.library
-                ? focusedLibraryDetail.library.collectionScope === 'astrology'
-                  ? focusedLibraryDetail.library.coverAccent
-                    ? `${focusedLibraryDetail.library.coverAccent} · ${
-                        focusedLibraryDetail.library.subtitle ||
-                        focusedLibraryDetail.library.chartFactLabel
-                      }`
-                    : focusedLibraryDetail.library.subtitle ||
-                      focusedLibraryDetail.library.chartFactLabel
-                  : focusedLibraryDetail.library.chartFactLabel || focusedLibraryDetail.library.subtitle
-                : lens === 'astrology'
-                ? 'Curated collections across symbolism, psychology, mythology & astrological inquiry'
-                : activeProfileSummary?.ascendantSign
-                ? `Personalised Vedic library for ${
-                    activeProfileSummary.isDefault
-                      ? 'your'
-                      : `${activeProfileSummary.shortName || activeProfileSummary.name}'s`
-                  } ${activeProfileSummary.ascendantSign} Ascendant chart`
-                : 'Your personal Vedic astrology video library'}
+              {pageHeadingSubtitle}
             </p>
           </div>
 
@@ -853,7 +1094,7 @@ const DiscoverVideosPage: React.FC = () => {
               onClick={() => setShowSearchBar((prev) => !prev)}
               aria-label="Search videos"
               aria-expanded={showSearchBar}
-              className={`p-2.5 rounded-xl border transition-colors cursor-pointer ${
+              className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
                 showSearchBar || debouncedSearch
                   ? 'bg-[#4A453D] text-[#FAF7F2] border-[#4A453D]'
                   : 'bg-[#FDFBF7] text-[#3D3830] border-[#3D3830]/12 hover:bg-[#F1ECE3]'
@@ -866,7 +1107,7 @@ const DiscoverVideosPage: React.FC = () => {
               type="button"
               onClick={() => setShowCollectionsDrawer(true)}
               aria-label="Open My Video Library"
-              className="relative inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-3 py-2.5 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+              className="relative min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-3 py-2 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
             >
               <Bookmark className="h-4 w-4 text-[#8B7355]" />
               <span className="hidden sm:inline">My Library</span>
@@ -881,7 +1122,7 @@ const DiscoverVideosPage: React.FC = () => {
               type="button"
               onClick={() => setShowLanguageModal(true)}
               aria-label="Video caption & player language"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-2.5 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-2 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
             >
               <Globe className="h-4 w-4 text-[#8B7355]" />
               <span className="uppercase text-[11px] font-mono">
@@ -891,56 +1132,125 @@ const DiscoverVideosPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Profile Selector + Segmented Lens Bar */}
+        {/* Top-Level 3-Channel Segmented Bar: About You | Transits | Cosmic Library */}
         {!routeLibrarySlug && (
-          <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
-            {/* Segmented Lens: My Chart | Life Areas | Astrology */}
-            <ScrollableTabRow
-              rowName="view lenses"
-              ariaLabel="Scroll discovery lenses"
-              measureKey={lens}
-              className="max-w-full"
-              innerClassName="gap-1 rounded-2xl bg-[#F1ECE3] border border-[#3D3830]/10 p-1"
-            >
-              {(
-                [
-                  { key: 'my_chart', label: 'My Chart' },
-                  { key: 'life_areas', label: 'Life Areas' },
-                  { key: 'astrology', label: 'Astrology' },
-                ] as const
-              ).map((item) => {
-                const active = lens === item.key;
-                return (
+          <div className="flex flex-col gap-2.5 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
+              <div
+                role="tablist"
+                aria-label="Videos sections"
+                className="inline-flex items-center gap-1 rounded-2xl bg-[#F1ECE3] border border-[#3D3830]/10 p-1 max-w-full overflow-x-auto no-scrollbar"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isAboutYouActive}
+                  onClick={() => handleSelectTopChannel('about_you')}
+                  className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    isAboutYouActive
+                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
+                      : 'text-[#5C5449] hover:text-[#3D3830]'
+                  }`}
+                >
+                  About You
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={lens === 'transits'}
+                  onClick={() => handleSelectTopChannel('transits')}
+                  className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    lens === 'transits'
+                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
+                      : 'text-[#5C5449] hover:text-[#3D3830]'
+                  }`}
+                >
+                  Transits
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={lens === 'astrology'}
+                  onClick={() => handleSelectTopChannel('astrology')}
+                  className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    lens === 'astrology'
+                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
+                      : 'text-[#5C5449] hover:text-[#3D3830]'
+                  }`}
+                >
+                  Cosmic Library
+                </button>
+              </div>
+
+              {/* Compact Profile Switcher on right for Transits/About You */}
+              {lens !== 'astrology' && !isAboutYouActive && profileOptions.length > 0 && (
+                <div className="w-full sm:w-52 shrink-0">
+                  <CustomSelect
+                    value={profileId || ''}
+                    onChange={handleSelectProfile}
+                    options={profileOptions}
+                    placeholder="Select profile"
+                    ariaLabel="Active birth profile"
+                    size="sm"
+                    align="right"
+                    minMenuWidth={240}
+                    icon={<User className="h-3.5 w-3.5" />}
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Inner Sub-Toggle inside About You: My Chart | Life Areas + Profile Selector */}
+            {isAboutYouActive && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
+                <div
+                  role="tablist"
+                  aria-label="About You views"
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#EAE3D7]/70 border border-[#3D3830]/10 p-0.5"
+                >
                   <button
-                    key={item.key}
                     type="button"
-                    onClick={() => handleSelectLens(item.key)}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                      active
-                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
+                    role="tab"
+                    aria-selected={lens === 'my_chart'}
+                    onClick={() => handleSelectLens('my_chart')}
+                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                      lens === 'my_chart'
+                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
                         : 'text-[#5C5449] hover:text-[#3D3830]'
                     }`}
                   >
-                    {item.label}
+                    My Chart
                   </button>
-                );
-              })}
-            </ScrollableTabRow>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={lens === 'life_areas'}
+                    onClick={() => handleSelectLens('life_areas')}
+                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                      lens === 'life_areas'
+                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                        : 'text-[#5C5449] hover:text-[#3D3830]'
+                    }`}
+                  >
+                    Life Areas
+                  </button>
+                </div>
 
-            {/* Compact Profile Switcher (chart-matched lenses only) */}
-            {lens !== 'astrology' && profileOptions.length > 0 && (
-              <div className="w-44 sm:w-52 shrink-0">
-                <CustomSelect
-                  value={profileId || ''}
-                  onChange={handleSelectProfile}
-                  options={profileOptions}
-                  placeholder="Select profile"
-                  ariaLabel="Active birth profile"
-                  size="sm"
-                  align="right"
-                  minMenuWidth={240}
-                  icon={<User className="h-3.5 w-3.5" />}
-                />
+                {profileOptions.length > 0 && (
+                  <div className="w-full sm:w-52 shrink-0">
+                    <CustomSelect
+                      value={profileId || ''}
+                      onChange={handleSelectProfile}
+                      options={profileOptions}
+                      placeholder="Select profile"
+                      ariaLabel="Active birth profile"
+                      size="sm"
+                      align="right"
+                      minMenuWidth={240}
+                      icon={<User className="h-3.5 w-3.5" />}
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -956,7 +1266,9 @@ const DiscoverVideosPage: React.FC = () => {
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={
                 lens === 'astrology'
-                  ? 'Search Astrology collections, themes, or videos...'
+                  ? 'Search Cosmic Library collections, themes, or videos...'
+                  : lens === 'transits'
+                  ? 'Search Gochar transits, retrogrades, or forecasts...'
                   : 'Search videos, placements, dashas, yogas, or houses...'
               }
               className="w-full rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] pl-10 pr-10 py-2.5 text-sm text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#4A453D]"
@@ -975,129 +1287,78 @@ const DiscoverVideosPage: React.FC = () => {
         )}
       </div>
 
-      {/* Sticky Two-Row Horizontal Navigation (slides behind mobile header on scroll-down with zero layout jitter) */}
+      {/* Sticky Navigation Strip: Independent (Toggle | Grid), Row 1/Row 2, and (Feed | By Library) */}
       {!routeLibrarySlug && (
         <div
-          className={`sticky top-[58px] md:top-0 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 py-2.5 bg-[#FAF7F2]/92 backdrop-blur-md border-y border-[#3D3830]/10 transition-transform transition-opacity duration-200 will-change-transform ${
+          className={`sticky top-[58px] md:top-0 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 py-2.5 bg-[#FAF7F2]/94 backdrop-blur-md border-y border-[#3D3830]/10 transition-transform transition-opacity duration-200 will-change-transform ${
             mobileNavHidden
               ? '-translate-y-full opacity-0 pointer-events-none md:translate-y-0 md:opacity-100 md:pointer-events-auto'
               : 'translate-y-0 opacity-100'
           }`}
         >
           <div className="space-y-2">
-            {/* Row 1: Broad Categories / Life Areas */}
-            <ScrollableTabRow
-              rowName="category tabs"
-              ariaLabel="Scroll category tabs"
-              measureKey={`${lens}:${categories.map((c) => c.key).join('|')}:${activeCategory}`}
-              innerClassName="gap-1.5 pb-0.5"
-            >
-              {categories.map((cat) => {
-                const isActive = activeCategory === cat.key;
-                return (
-                  <button
-                    key={cat.key}
-                    type="button"
-                    onClick={() => handleSelectCategory(cat.key)}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                      isActive
-                        ? 'bg-[#4A453D] text-[#FAF7F2]'
-                        : 'bg-[#EAE3D7]/70 text-[#5C5449] hover:bg-[#EAE3D7] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                );
-              })}
-            </ScrollableTabRow>
-
-            {/* Row 2: Dynamic Chart-Matched Topics within Category */}
-            {topics.length > 0 && (
-              <ScrollableTabRow
-                rowName="topic tabs"
-                ariaLabel="Scroll topic tabs"
-                measureKey={`${lens}:${activeCategory}:${topics.map((t) => t.slug).join('|')}`}
-                innerClassName="gap-1.5 pb-0.5"
+            {/* Top Nav Control Row: Browse Mode (Toggle | Grid) & Presentation Switcher (Feed | By Library) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+              {/* Navigation Style: Toggle | Grid */}
+              <div
+                role="group"
+                aria-label="Topic navigation style"
+                className="inline-flex items-center rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 p-0.5 shrink-0"
               >
                 <button
                   type="button"
-                  onClick={() => handleSelectTopic(null)}
-                  className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
-                    activeTopicSlug === null
-                      ? 'bg-[#3D3830]/10 border-[#3D3830]/35 text-[#3D3830] font-semibold'
-                      : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#5C5449] hover:text-[#3D3830]'
+                  onClick={() => handleToggleNavStyle('toggle')}
+                  aria-pressed={navStyle === 'toggle'}
+                  className={`min-h-[34px] inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    navStyle === 'toggle'
+                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                      : 'text-[#5C5449] hover:text-[#3D3830]'
                   }`}
                 >
-                  All Topics
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>Toggle</span>
                 </button>
-                {topics.map((topic) => {
-                  const isActive = activeTopicSlug === topic.slug;
-                  return (
-                    <button
-                      key={topic.slug}
-                      type="button"
-                      onClick={() => handleSelectTopic(isActive ? null : topic.slug)}
-                      className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
-                        isActive
-                          ? 'bg-[#4A453D] border-[#4A453D] text-[#FAF7F2] font-semibold'
-                          : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#5C5449] hover:border-[#3D3830]/30 hover:text-[#3D3830]'
-                      }`}
-                    >
-                      {topic.title}
-                    </button>
-                  );
-                })}
-              </ScrollableTabRow>
-            )}
-
-            {/* Sub-bar: Mode Switcher (Feed | By Library | Grid) & Refresh */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-              <div className="text-[11px] font-medium text-[#8B8275] truncate">
-                {viewMode === 'feed'
-                  ? `${lens === 'astrology' ? 'Astrology discoveries' : 'Balanced discoveries'}${
-                      feedData?.totalFeedVideos ? ` · ${feedData.totalFeedVideos} videos` : ''
-                    }`
-                  : viewMode === 'grid'
-                  ? `${topicCards.length} ${
-                      lens === 'astrology'
-                        ? topicCards.length === 1
-                          ? 'curated collection'
-                          : 'curated collections'
-                        : topicCards.length === 1
-                        ? 'personalised topic'
-                        : 'personalised topics'
-                    }`
-                  : `${librarySections.length} ${
-                      lens === 'astrology'
-                        ? librarySections.length === 1
-                          ? 'curated collection'
-                          : 'curated collections'
-                        : librarySections.length === 1
-                        ? 'curated library'
-                        : 'curated libraries'
-                    }`}
+                <button
+                  type="button"
+                  onClick={() => handleToggleNavStyle('grid')}
+                  aria-pressed={navStyle === 'grid'}
+                  className={`min-h-[34px] inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    navStyle === 'grid'
+                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                      : 'text-[#5C5449] hover:text-[#3D3830]'
+                  }`}
+                >
+                  <Grid2x2 className="h-3.5 w-3.5" />
+                  <span>Grid</span>
+                </button>
               </div>
 
+              {/* Independent Video Presentation Switcher: Refresh + (Feed | By Library) */}
               <div className="flex items-center gap-1.5 shrink-0">
-                {viewMode === 'feed' && (
+                {navStyle === 'toggle' && presentationMode === 'feed' && (
                   <button
                     type="button"
                     onClick={handleRefreshFeed}
-                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]/60 transition-colors cursor-pointer"
+                    aria-label="Refresh video feed"
+                    className="min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]/60 transition-colors cursor-pointer"
                   >
-                    <RefreshCw className="h-3 w-3" />
+                    <RefreshCw className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Refresh</span>
                   </button>
                 )}
 
-                <div className="inline-flex items-center rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 p-0.5">
+                <div
+                  role="group"
+                  aria-label="Video presentation style"
+                  className="inline-flex items-center rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 p-0.5"
+                >
                   <button
                     type="button"
-                    onClick={() => handleToggleViewMode('feed')}
+                    onClick={() => handleTogglePresentation('feed')}
                     aria-label="Video feed view"
-                    aria-pressed={viewMode === 'feed'}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                      viewMode === 'feed'
+                    aria-pressed={navStyle === 'toggle' && presentationMode === 'feed'}
+                    className={`min-h-[34px] inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                      navStyle === 'toggle' && presentationMode === 'feed'
                         ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
                         : 'text-[#5C5449] hover:text-[#3D3830]'
                     }`}
@@ -1107,11 +1368,11 @@ const DiscoverVideosPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleToggleViewMode('library')}
+                    onClick={() => handleTogglePresentation('library')}
                     aria-label="Grouped by library view"
-                    aria-pressed={viewMode === 'library'}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                      viewMode === 'library'
+                    aria-pressed={navStyle === 'toggle' && presentationMode === 'library'}
+                    className={`min-h-[34px] inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                      navStyle === 'toggle' && presentationMode === 'library'
                         ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
                         : 'text-[#5C5449] hover:text-[#3D3830]'
                     }`}
@@ -1119,28 +1380,82 @@ const DiscoverVideosPage: React.FC = () => {
                     <ListTree className="h-3.5 w-3.5" />
                     <span>By Library</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleViewMode('grid')}
-                    aria-label="Personalised topic cards grid view"
-                    aria-pressed={viewMode === 'grid'}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                      viewMode === 'grid'
-                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                        : 'text-[#5C5449] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    <Grid2x2 className="h-3.5 w-3.5" />
-                    <span>Grid</span>
-                  </button>
                 </div>
               </div>
             </div>
+
+            {/* Toggle Mode: Row 1 Categories + Dynamic Row 2 Topic Tabs (Hidden when Row 1 === 'all') */}
+            {navStyle === 'toggle' && (
+              <>
+                <ScrollableTabRow
+                  rowName="category tabs"
+                  ariaLabel="Scroll category tabs"
+                  measureKey={`${lens}:${orderedCategories.map((c) => c.key).join('|')}:${activeCategory}`}
+                  innerClassName="gap-1.5 pb-0.5"
+                >
+                  {orderedCategories.map((cat) => {
+                    const isActive = activeCategory === cat.key;
+                    return (
+                      <button
+                        key={cat.key}
+                        type="button"
+                        onClick={() => handleSelectCategory(cat.key)}
+                        className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-[#4A453D] text-[#FAF7F2]'
+                            : 'bg-[#EAE3D7]/70 text-[#5C5449] hover:bg-[#EAE3D7] hover:text-[#3D3830]'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    );
+                  })}
+                </ScrollableTabRow>
+
+                {showRow2TopicTabs && (
+                  <ScrollableTabRow
+                    rowName="topic tabs"
+                    ariaLabel="Scroll topic tabs"
+                    measureKey={`${lens}:${activeCategory}:${topics.map((t) => t.slug).join('|')}`}
+                    innerClassName="gap-1.5 pb-0.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTopic(null)}
+                      className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                        activeTopicSlug === null
+                          ? 'bg-[#3D3830]/10 border-[#3D3830]/35 text-[#3D3830] font-semibold'
+                          : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#5C5449] hover:text-[#3D3830]'
+                      }`}
+                    >
+                      All Topics
+                    </button>
+                    {topics.map((topic) => {
+                      const isActive = activeTopicSlug === topic.slug;
+                      return (
+                        <button
+                          key={topic.slug}
+                          type="button"
+                          onClick={() => handleSelectTopic(isActive ? null : topic.slug)}
+                          className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                            isActive
+                              ? 'bg-[#4A453D] border-[#4A453D] text-[#FAF7F2] font-semibold'
+                              : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#5C5449] hover:border-[#3D3830]/30 hover:text-[#3D3830]'
+                          }`}
+                        >
+                          {topic.shortTitle || topic.title}
+                        </button>
+                      );
+                    })}
+                  </ScrollableTabRow>
+                )}
+              </>
+            )}
           </div>
         </div>
       )}
 
-      {/* Inline Preview Auth Prompt / Sample Notice Banner (shown without window.alert) */}
+      {/* Inline Preview Auth Prompt / Sample Notice Banner */}
       {isPreviewMode && (previewLoginPrompt || showPreviewSampleBanner) && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FDFBF7] border border-[#B8965A]/35 px-4 py-3 text-xs text-[#3D3830] shadow-xs">
           <div className="flex items-center gap-2 min-w-0">
@@ -1149,7 +1464,7 @@ const DiscoverVideosPage: React.FC = () => {
               {previewLoginPrompt ||
                 (previewLiveCatalog
                   ? 'Previewing the live video library for our sample Virgo chart. Sign in to personalise discoveries for your own birth chart.'
-                  : 'Preview mode shows a curated 18-video sample offline. Sign in to browse the full live video library matched to your birth chart.')}
+                  : 'Preview mode shows a curated sample library offline. Sign in to browse the full live video library matched to your birth chart.')}
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -1175,15 +1490,26 @@ const DiscoverVideosPage: React.FC = () => {
         </div>
       )}
 
-      {/* Error State */}
+      {/* Resilient Error State with Retry */}
       {errorMsg && !isPreviewMode && (
-        <div className="mt-5 rounded-2xl bg-[#7A3E36]/10 border border-[#7A3E36]/20 px-4 py-3 text-xs text-[#7A3E36]">
-          {errorMsg}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#7A3E36]/10 border border-[#7A3E36]/20 px-4 py-3 text-xs text-[#7A3E36]">
+          <span className="font-medium">{errorMsg || FRIENDLY_VIDEO_FETCH_ERROR}</span>
+          <button
+            type="button"
+            onClick={() => {
+              lastFetchedBaseKeyRef.current = null;
+              void loadBaseFeedOrLibrary({ targetPage: 1, append: false, bypassCache: true });
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#FDFBF7] border border-[#7A3E36]/25 px-3.5 py-1.5 text-xs font-semibold text-[#7A3E36] hover:bg-[#FAF7F2] transition-colors cursor-pointer shrink-0"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Retry</span>
+          </button>
         </div>
       )}
 
-      {/* Loading Skeleton */}
-      {(loadingFeed || loadingContext) && (!isPreviewMode || (!feedData && !focusedLibraryDetail)) && (
+      {/* Loading Skeleton (only on initial fetch or explicit Refresh/Profile/Search change, NEVER on category/tab switches) */}
+      {(loadingFeed || loadingContext) && (!isPreviewMode || (!derivedFeed && !focusedLibraryDetail)) && (
         <div className="mt-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[1, 2, 3, 4, 5, 6].map((n) => (
             <div key={n} className="space-y-2.5 animate-pulse">
@@ -1195,102 +1521,63 @@ const DiscoverVideosPage: React.FC = () => {
         </div>
       )}
 
-      {/* MAIN CONTENT BODY (Renders both authenticated and Preview Mode cleanly) */}
-      {(!loadingFeed || Boolean(feedData) || Boolean(focusedLibraryDetail)) && (
-        <div className="mt-4 space-y-5">
-          {/* Expandable / Collapsible Personalised Topic Card Grid inside Feed & Library */}
-          {!routeLibrarySlug &&
-            (viewMode === 'feed' || viewMode === 'library') &&
-            (lens === 'my_chart' || lens === 'life_areas') &&
-            topicCards.length > 0 && (
-              <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7]/90 px-4 py-3 shadow-xs">
-                <div className="flex items-center justify-between gap-3">
+      {/* MAIN CONTENT BODY */}
+      {(!loadingFeed || Boolean(derivedFeed) || Boolean(focusedLibraryDetail)) && (
+        <div className="mt-4 space-y-6">
+          {/* Compact 4-Card Chart Identity Header when Life Areas -> About Me is active */}
+          {showAboutMePillars && aboutMePillarList.length > 0 && (
+            <section
+              aria-label="Core chart pillars"
+              className="grid grid-cols-2 lg:grid-cols-4 gap-3"
+            >
+              {aboutMePillarList.map((pillar) => {
+                const slug = pillar.librarySlug || null;
+                const hasInlineTopic = Boolean(slug && topics.some((t) => t.slug === slug));
+                const isSelected = Boolean(slug && activeTopicSlug === slug);
+                const shortCue = extractCompactPillarCue(pillar);
+                return (
                   <button
+                    key={pillar.key}
                     type="button"
-                    onClick={() => setTopicStripExpanded((prev) => !prev)}
-                    aria-expanded={topicStripExpanded}
-                    className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer group"
+                    onClick={() => {
+                      if (!slug) return;
+                      if (hasInlineTopic) {
+                        handleSelectTopic(isSelected ? null : slug);
+                      } else {
+                        handleExploreLibrary(slug);
+                      }
+                    }}
+                    className={`rounded-2xl border p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between gap-1.5 min-w-0 ${
+                      isSelected
+                        ? 'bg-[#FDFBF7] border-[#B8965A] shadow-xs ring-1 ring-[#B8965A]/40'
+                        : 'bg-[#FDFBF7] border-[#3D3830]/12 hover:border-[#B8965A]/60 shadow-xs'
+                    }`}
                   >
-                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-[#F1ECE3] border border-[#3D3830]/10 text-[#B8965A] shrink-0">
-                      <Grid2x2 className="h-3.5 w-3.5" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-[#3D3830] group-hover:text-[#1F1C18] truncate">
-                        Your Chart Topics
-                        <span className="ml-1.5 font-mono tabular-nums text-[11px] font-normal text-[#8B8275]">
-                          ({topicCards.length})
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-[#8B8275] truncate">
-                        {topicStripExpanded
-                          ? 'Tap any placement card to open its full video library'
-                          : 'Expand placement cards for your selected chart'}
-                      </div>
+                    <div className="text-[11px] font-medium text-[#8B8275] truncate">
+                      {pillar.title}
                     </div>
+                    <div className="font-cc-display text-base sm:text-lg font-bold text-[#3D3830] truncate">
+                      {pillar.sign || '—'}
+                    </div>
+                    {shortCue && (
+                      <div className="text-[11px] text-[#5C5449] truncate">
+                        {shortCue}
+                      </div>
+                    )}
                   </button>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {topicStripExpanded && (
-                      <button
-                        type="button"
-                        onClick={() => handleToggleViewMode('grid')}
-                        className="hidden sm:inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#8B7355] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
-                      >
-                        <span>Full Grid</span>
-                        <ChevronRight className="h-3 w-3" />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setTopicStripExpanded((prev) => !prev)}
-                      aria-label={topicStripExpanded ? 'Collapse your chart topics' : 'Expand your chart topics'}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] hover:bg-[#F1ECE3] px-2.5 py-1.5 text-[11px] font-semibold text-[#3D3830] transition-colors cursor-pointer"
-                    >
-                      <span>{topicStripExpanded ? 'Hide' : 'Explore'}</span>
-                      {topicStripExpanded ? (
-                        <ChevronUp className="h-3.5 w-3.5" />
-                      ) : (
-                        <ChevronDown className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {topicStripExpanded && (
-                  <div className="mt-3.5 pt-3 border-t border-[#3D3830]/10">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-                      {topicCards.slice(0, 12).map((card) => (
-                        <PersonalisedTopicCardItem
-                          key={card.slug}
-                          card={card}
-                          compact
-                          onOpen={() => handleExploreLibrary(card.slug)}
-                        />
-                      ))}
-                    </div>
-                    {topicCards.length > 12 && (
-                      <div className="mt-3 flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleViewMode('grid')}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B7355] hover:text-[#3D3830] cursor-pointer"
-                        >
-                          <span>View all {topicCards.length} topic cards in Grid View</span>
-                          <ChevronRight className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </section>
-            )}
+                );
+              })}
+            </section>
+          )}
 
           {/* Focused Single Library Route (/app/videos/library/:slug) */}
           {routeLibrarySlug && focusedLibraryDetail ? (
             <div className="space-y-8">
               {focusedLibraryDetail.library.videos.length === 0 ? (
                 <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-2">
-                  <p className="text-sm font-semibold text-[#3D3830]">No published videos in this topic yet</p>
+                  <p className="text-sm font-semibold text-[#3D3830]">
+                    No published videos in this topic yet
+                  </p>
                   <p className="text-xs text-[#5C5449]">
                     Videos added and classified for this placement will appear here automatically.
                   </p>
@@ -1331,43 +1618,58 @@ const DiscoverVideosPage: React.FC = () => {
                 onCopied={() => showToast('Search phrase copied')}
               />
             </div>
-          ) : viewMode === 'grid' ? (
-            /* GRID VIEW MODE — Personalised Topic Cards or Curated Astrology Collections */
-            topicCards.length === 0 ? (
+          ) : navStyle === 'grid' ? (
+            /* GRID VIEW MODE — Grouped Clean Button-Style Topic Cards */
+            groupedTopicCards.length === 0 ? (
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-2">
                 <p className="text-sm font-semibold text-[#3D3830]">
                   {lens === 'astrology'
-                    ? 'No matching Astrology collections found'
+                    ? 'No matching collections found'
                     : 'No matching chart topics found'}
                 </p>
                 <p className="text-xs text-[#5C5449]">
-                  Try clearing your search filter or switching to All Categories.
+                  Try clearing your search filter or switching sections.
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
-                {topicCards.map((card) => (
-                  <PersonalisedTopicCardItem
-                    key={card.slug}
-                    card={card}
-                    onOpen={() => handleExploreLibrary(card.slug)}
-                  />
+              <div className="space-y-8">
+                {groupedTopicCards.map((group) => (
+                  <section key={group.key} className="space-y-3">
+                    <div className="flex items-baseline justify-between gap-3 border-b border-[#3D3830]/10 pb-1.5">
+                      <h2 className="font-cc-display text-base sm:text-lg font-bold text-[#3D3830] tracking-[-0.01em]">
+                        {group.label}
+                      </h2>
+                      <span className="text-[11px] font-mono tabular-nums text-[#8B8275] shrink-0">
+                        {group.cards.length} {group.cards.length === 1 ? 'topic' : 'topics'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                      {group.cards.map((card) => (
+                        <PersonalisedTopicCardItem
+                          key={card.slug}
+                          card={card}
+                          onOpen={() => handleExploreLibrary(card.slug)}
+                        />
+                      ))}
+                    </div>
+                  </section>
                 ))}
               </div>
             )
-          ) : viewMode === 'feed' ? (
+          ) : presentationMode === 'feed' ? (
             /* VIDEO FEED MODE — Mobile edge-to-edge thumbnails, Desktop clean responsive grid */
-            accumulatedFeedVideos.length === 0 ? (
+            feedVideos.length === 0 ? (
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-2">
                 <p className="text-sm font-semibold text-[#3D3830]">No matching videos found</p>
                 <p className="text-xs text-[#5C5449]">
-                  Try clearing your search filter or switching to All Categories.
+                  Try clearing your search filter or switching to All.
                 </p>
               </div>
             ) : (
               <div className="space-y-8">
                 <div className="-mx-4 sm:-mx-6 md:mx-0 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-y-6 md:gap-x-5 md:gap-y-7">
-                  {accumulatedFeedVideos.map((video) => (
+                  {feedVideos.map((video) => (
                     <VideoCardItem
                       key={video.id}
                       video={video}
@@ -1385,15 +1687,18 @@ const DiscoverVideosPage: React.FC = () => {
                   ))}
                 </div>
 
-                {feedData?.hasMoreFeed && (
+                {derivedFeed?.hasMoreFeed && (
                   <div className="mt-8 flex justify-center">
                     <button
                       type="button"
                       disabled={loadingMore}
                       onClick={() => {
-                        const nextPage = page + 1;
-                        setPage(nextPage);
-                        void loadFeed(nextPage, true);
+                        const nextPage = basePage + 1;
+                        void loadBaseFeedOrLibrary({
+                          targetPage: nextPage,
+                          append: true,
+                          bypassCache: true,
+                        });
                       }}
                       className="px-6 py-2.5 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] border border-[#3D3830]/15 text-xs font-semibold text-[#3D3830] transition-colors cursor-pointer"
                     >
@@ -1419,179 +1724,177 @@ const DiscoverVideosPage: React.FC = () => {
                 )}
               </div>
             )
-          ) : (
-            /* LIBRARY VIEW MODE — Respects strict editorial ranking, theme grouping for Astrology, mobile horizontal carousels, desktop rows */
-            librarySections.length === 0 ? (
-              <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-2">
-                <p className="text-sm font-semibold text-[#3D3830]">
-                  {lens === 'astrology'
-                    ? 'No curated collections populated in this filter yet'
-                    : 'No populated libraries in this filter yet'}
-                </p>
-                <p className="text-xs text-[#5C5449]">
-                  Empty collections are hidden automatically until curated videos arrive.
-                </p>
-              </div>
-            ) : lens === 'astrology' && activeCategory === 'all' && !activeTopicSlug ? (
-              <div className="space-y-10">
-                {(() => {
-                  const themeGroups: Array<{
-                    themeGroup: string;
-                    sections: KnowledgeSeekerLibrarySection[];
-                  }> = [];
-                  const groupIndexByName = new Map<string, number>();
-                  for (const sec of librarySections) {
-                    const groupName = sec.themeGroup?.trim() || 'General Astrology';
-                    const existingIdx = groupIndexByName.get(groupName);
-                    if (existingIdx === undefined) {
-                      groupIndexByName.set(groupName, themeGroups.length);
-                      themeGroups.push({ themeGroup: groupName, sections: [sec] });
-                    } else {
-                      themeGroups[existingIdx].sections.push(sec);
-                    }
+          ) : /* LIBRARY VIEW MODE — Editorial Sections, theme grouping for Cosmic Library */
+          librarySections.length === 0 ? (
+            <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-2">
+              <p className="text-sm font-semibold text-[#3D3830]">
+                {lens === 'astrology'
+                  ? 'No curated collections populated in this filter yet'
+                  : 'No populated libraries in this filter yet'}
+              </p>
+              <p className="text-xs text-[#5C5449]">
+                Empty collections are hidden automatically until curated videos arrive.
+              </p>
+            </div>
+          ) : lens === 'astrology' && activeCategory === 'all' && !activeTopicSlug ? (
+            <div className="space-y-10">
+              {(() => {
+                const themeGroups: Array<{
+                  themeGroup: string;
+                  sections: KnowledgeSeekerLibrarySection[];
+                }> = [];
+                const groupIndexByName = new Map<string, number>();
+                for (const sec of librarySections) {
+                  const groupName = sec.themeGroup?.trim() || 'General Astrology';
+                  const existingIdx = groupIndexByName.get(groupName);
+                  if (existingIdx === undefined) {
+                    groupIndexByName.set(groupName, themeGroups.length);
+                    themeGroups.push({ themeGroup: groupName, sections: [sec] });
+                  } else {
+                    themeGroups[existingIdx].sections.push(sec);
                   }
-                  return themeGroups.map((group) => (
-                    <div key={group.themeGroup} className="space-y-6">
-                      <div className="flex items-baseline justify-between gap-3 border-b border-[#B8965A]/30 pb-1.5">
-                        <h2 className="font-cc-display text-lg sm:text-xl font-bold text-[#3D3830] tracking-[-0.01em]">
-                          {group.themeGroup}
-                        </h2>
-                        <span className="text-[11px] font-mono tabular-nums text-[#8B8275] shrink-0">
-                          {group.sections.length}{' '}
-                          {group.sections.length === 1 ? 'collection' : 'collections'}
-                        </span>
-                      </div>
-
-                      <div className="space-y-7">
-                        {group.sections.map((section) => (
-                          <section key={section.libraryId} className="space-y-3">
-                            <div className="flex items-end justify-between gap-3 border-b border-[#3D3830]/10 pb-2">
-                              <div className="min-w-0">
-                                <h3 className="text-base sm:text-lg font-bold text-[#3D3830] truncate">
-                                  {section.title}
-                                </h3>
-                                <p className="text-xs text-[#5C5449] truncate">
-                                  {section.coverAccent
-                                    ? `${section.coverAccent} · ${section.subtitle}`
-                                    : section.subtitle || section.chartFactLabel}
-                                </p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => handleExploreLibrary(section.slug)}
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B7355] hover:text-[#3D3830] whitespace-nowrap shrink-0 cursor-pointer"
-                              >
-                                <span>View all {section.totalVideos}</span>
-                                <ChevronRight className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-
-                            <div className="-mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory md:grid md:grid-cols-3 xl:grid-cols-4 md:gap-5 md:overflow-visible">
-                              {section.videos.map((video) => (
-                                <div
-                                  key={`${section.libraryId}-${video.id}`}
-                                  className="w-[74vw] max-w-[290px] shrink-0 snap-start md:w-auto md:max-w-none"
-                                >
-                                  <VideoCardItem
-                                    video={video}
-                                    profileId={profileId}
-                                    isAdmin={isAdminUser}
-                                    isPreviewMode={isPreviewMode}
-                                    edgeToEdgeMobile={false}
-                                    showStartHereBadge={video.isRecommendedStart}
-                                    onOpen={() => openVideoWatchPage(video)}
-                                    onToggleCollection={handleToggleCollection}
-                                    onExploreLibrary={handleExploreLibrary}
-                                    onAskCouncil={handleAskCouncil}
-                                    onShare={handleShareVideo}
-                                    onInspectVideo={handleInspectVideo}
-                                  />
-                                </div>
-                              ))}
-                            </div>
-                          </section>
-                        ))}
-                      </div>
+                }
+                return themeGroups.map((group) => (
+                  <div key={group.themeGroup} className="space-y-6">
+                    <div className="flex items-baseline justify-between gap-3 border-b border-[#B8965A]/30 pb-1.5">
+                      <h2 className="font-cc-display text-lg sm:text-xl font-bold text-[#3D3830] tracking-[-0.01em]">
+                        {group.themeGroup}
+                      </h2>
+                      <span className="text-[11px] font-mono tabular-nums text-[#8B8275] shrink-0">
+                        {group.sections.length}{' '}
+                        {group.sections.length === 1 ? 'collection' : 'collections'}
+                      </span>
                     </div>
-                  ));
-                })()}
-              </div>
-            ) : (
-              <div className="space-y-8">
-                {librarySections.map((section: KnowledgeSeekerLibrarySection) => (
-                  <section key={section.libraryId} className="space-y-3">
-                    <div className="flex items-end justify-between gap-3 border-b border-[#3D3830]/10 pb-2">
-                      <div className="min-w-0">
-                        {section.collectionScope === 'astrology' && section.themeGroup && (
-                          <div className="text-[10px] font-bold uppercase tracking-wider text-[#8B7355] mb-0.5 truncate">
-                            {section.themeGroup}
+
+                    <div className="space-y-7">
+                      {group.sections.map((section) => (
+                        <section key={section.libraryId} className="space-y-3">
+                          <div className="flex items-end justify-between gap-3 border-b border-[#3D3830]/10 pb-2">
+                            <div className="min-w-0">
+                              <h3 className="text-base sm:text-lg font-bold text-[#3D3830] truncate">
+                                {section.title}
+                              </h3>
+                              <p className="text-xs text-[#5C5449] truncate">
+                                {section.coverAccent
+                                  ? `${section.coverAccent} · ${section.subtitle}`
+                                  : section.subtitle || section.chartFactLabel}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleExploreLibrary(section.slug)}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B7355] hover:text-[#3D3830] whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              <span>View all {section.totalVideos}</span>
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            </button>
                           </div>
-                        )}
-                        <h2 className="text-base sm:text-lg font-bold text-[#3D3830] truncate">
-                          {section.title}
-                        </h2>
-                        <p className="text-xs text-[#5C5449] truncate">
-                          {section.collectionScope === 'astrology'
-                            ? section.coverAccent
-                              ? `${section.coverAccent} · ${section.subtitle || section.chartFactLabel}`
-                              : section.subtitle || section.chartFactLabel
-                            : section.chartFactLabel || section.subtitle}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleExploreLibrary(section.slug)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B7355] hover:text-[#3D3830] whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <span>View all {section.totalVideos}</span>
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
 
-                    {/* Mobile horizontal carousel / Desktop 3–4 column row */}
-                    <div className="-mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory md:grid md:grid-cols-3 xl:grid-cols-4 md:gap-5 md:overflow-visible">
-                      {section.videos.map((video) => (
-                        <div
-                          key={`${section.libraryId}-${video.id}`}
-                          className="w-[74vw] max-w-[290px] shrink-0 snap-start md:w-auto md:max-w-none"
-                        >
-                          <VideoCardItem
-                            video={video}
-                            profileId={profileId}
-                            isAdmin={isAdminUser}
-                            isPreviewMode={isPreviewMode}
-                            edgeToEdgeMobile={false}
-                            showStartHereBadge={video.isRecommendedStart}
-                            onOpen={() => openVideoWatchPage(video)}
-                            onToggleCollection={handleToggleCollection}
-                            onExploreLibrary={handleExploreLibrary}
-                            onAskCouncil={handleAskCouncil}
-                            onShare={handleShareVideo}
-                            onInspectVideo={handleInspectVideo}
-                          />
-                        </div>
+                          <div className="-mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory md:grid md:grid-cols-3 xl:grid-cols-4 md:gap-5 md:overflow-visible">
+                            {section.videos.map((video) => (
+                              <div
+                                key={`${section.libraryId}-${video.id}`}
+                                className="w-[74vw] max-w-[290px] shrink-0 snap-start md:w-auto md:max-w-none"
+                              >
+                                <VideoCardItem
+                                  video={video}
+                                  profileId={profileId}
+                                  isAdmin={isAdminUser}
+                                  isPreviewMode={isPreviewMode}
+                                  edgeToEdgeMobile={false}
+                                  showStartHereBadge={video.isRecommendedStart}
+                                  onOpen={() => openVideoWatchPage(video)}
+                                  onToggleCollection={handleToggleCollection}
+                                  onExploreLibrary={handleExploreLibrary}
+                                  onAskCouncil={handleAskCouncil}
+                                  onShare={handleShareVideo}
+                                  onInspectVideo={handleInspectVideo}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        </section>
                       ))}
                     </div>
-                  </section>
-                ))}
+                  </div>
+                ));
+              })()}
+            </div>
+          ) : (
+            <div className="space-y-8">
+              {librarySections.map((section: KnowledgeSeekerLibrarySection) => (
+                <section key={section.libraryId} className="space-y-3">
+                  <div className="flex items-end justify-between gap-3 border-b border-[#3D3830]/10 pb-2">
+                    <div className="min-w-0">
+                      {section.collectionScope === 'astrology' && section.themeGroup && (
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#8B7355] mb-0.5 truncate">
+                          {section.themeGroup}
+                        </div>
+                      )}
+                      <h2 className="text-base sm:text-lg font-bold text-[#3D3830] truncate">
+                        {section.title}
+                      </h2>
+                      <p className="text-xs text-[#5C5449] truncate">
+                        {section.collectionScope === 'astrology'
+                          ? section.coverAccent
+                            ? `${section.coverAccent} · ${section.subtitle || section.chartFactLabel}`
+                            : section.subtitle || section.chartFactLabel
+                          : section.chartFactLabel || section.subtitle}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleExploreLibrary(section.slug)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B7355] hover:text-[#3D3830] whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <span>View all {section.totalVideos}</span>
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
 
-                {focusedFeedOrLibrarySection && (
-                  <TopicLibraryFooterBlock
-                    section={focusedFeedOrLibrarySection}
-                    profileId={profileId}
-                    isAdmin={isAdminUser}
-                    isPreviewMode={isPreviewMode}
-                    onOpenVideo={openVideoWatchPage}
-                    onToggleCollection={handleToggleCollection}
-                    onExploreLibrary={handleExploreLibrary}
-                    onAskCouncil={handleAskCouncil}
-                    onShare={handleShareVideo}
-                    onInspectVideo={handleInspectVideo}
-                    onCopied={() => showToast('Search phrase copied')}
-                  />
-                )}
-              </div>
-            )
+                  {/* Mobile horizontal carousel / Desktop 3–4 column row */}
+                  <div className="-mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory md:grid md:grid-cols-3 xl:grid-cols-4 md:gap-5 md:overflow-visible">
+                    {section.videos.map((video) => (
+                      <div
+                        key={`${section.libraryId}-${video.id}`}
+                        className="w-[74vw] max-w-[290px] shrink-0 snap-start md:w-auto md:max-w-none"
+                      >
+                        <VideoCardItem
+                          video={video}
+                          profileId={profileId}
+                          isAdmin={isAdminUser}
+                          isPreviewMode={isPreviewMode}
+                          edgeToEdgeMobile={false}
+                          showStartHereBadge={video.isRecommendedStart}
+                          onOpen={() => openVideoWatchPage(video)}
+                          onToggleCollection={handleToggleCollection}
+                          onExploreLibrary={handleExploreLibrary}
+                          onAskCouncil={handleAskCouncil}
+                          onShare={handleShareVideo}
+                          onInspectVideo={handleInspectVideo}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ))}
+
+              {focusedFeedOrLibrarySection && (
+                <TopicLibraryFooterBlock
+                  section={focusedFeedOrLibrarySection}
+                  profileId={profileId}
+                  isAdmin={isAdminUser}
+                  isPreviewMode={isPreviewMode}
+                  onOpenVideo={openVideoWatchPage}
+                  onToggleCollection={handleToggleCollection}
+                  onExploreLibrary={handleExploreLibrary}
+                  onAskCouncil={handleAskCouncil}
+                  onShare={handleShareVideo}
+                  onInspectVideo={handleInspectVideo}
+                  onCopied={() => showToast('Search phrase copied')}
+                />
+              )}
+            </div>
           )}
         </div>
       )}
@@ -1654,7 +1957,7 @@ const DiscoverVideosPage: React.FC = () => {
               <div>
                 <h2 className="text-base font-bold text-[#3D3830]">My Video Library</h2>
                 <p className="text-[11px] text-[#5C5449]">
-                  Saved exclusively inside Discover Yourself
+                  Saved exclusively inside Videos
                 </p>
               </div>
               <button
@@ -1809,7 +2112,9 @@ const DiscoverVideosPage: React.FC = () => {
           onClose={() => setInspectTarget(null)}
           onMutated={(summary) => {
             showToast(summary);
-            void loadFeed(1, false);
+            feedCacheRef.current.clear();
+            lastFetchedBaseKeyRef.current = null;
+            void loadBaseFeedOrLibrary({ targetPage: 1, append: false, bypassCache: true });
           }}
         />
       )}
@@ -1826,64 +2131,43 @@ const DiscoverVideosPage: React.FC = () => {
 
 interface PersonalisedTopicCardItemProps {
   card: KnowledgeSeekerTopicCard;
-  compact?: boolean;
   onOpen: () => void;
 }
 
 const PersonalisedTopicCardItem: React.FC<PersonalisedTopicCardItemProps> = ({
   card,
-  compact = false,
   onOpen,
 }) => {
   const isAstrologyCollection = card.collectionScope === 'astrology';
   const isDirectPlacement = !isAstrologyCollection && card.tier === 1;
+  const displayTitle = card.shortTitle || card.title;
+  const cue = card.beginnerCue?.trim() || '';
+
   return (
     <button
       type="button"
       onClick={onOpen}
-      className={`group w-full text-left rounded-2xl bg-[#FDFBF7] border transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
+      className={`group w-full min-h-[108px] rounded-2xl bg-[#FDFBF7] border px-4 py-4 transition-all cursor-pointer flex flex-col items-center justify-center text-center gap-1.5 ${
         isDirectPlacement
-          ? 'border-[#B8965A]/35 hover:border-[#B8965A]/70 shadow-xs'
+          ? 'border-[#B8965A]/40 hover:border-[#B8965A]/80 shadow-xs'
           : isAstrologyCollection
-          ? 'border-[#3D3830]/14 hover:border-[#B8965A]/55 shadow-xs'
+          ? 'border-[#3D3830]/15 hover:border-[#B8965A]/60 shadow-xs'
           : 'border-[#3D3830]/12 hover:border-[#3D3830]/30'
-      } ${compact ? 'p-3.5' : 'p-4'}`}
+      }`}
     >
-      <div className="space-y-1.5 min-w-0">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#8B7355] truncate">
-            {isDirectPlacement && (
-              <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 rounded-full bg-[#B8965A] shrink-0"
-              />
-            )}
-            <span className="truncate">
-              {isAstrologyCollection ? card.themeGroup || card.categoryLabel : card.categoryLabel}
-            </span>
-          </span>
-          <span className="text-[11px] font-mono tabular-nums text-[#8B8275] shrink-0">
-            {card.videoCount} {card.videoCount === 1 ? 'video' : 'videos'}
-          </span>
-        </div>
+      <h3 className="text-sm sm:text-[15px] font-bold leading-snug text-[#3D3830] group-hover:text-[#1F1C18] line-clamp-2">
+        {displayTitle}
+      </h3>
 
-        <h3 className="text-sm font-bold leading-snug text-[#3D3830] group-hover:text-[#1F1C18] line-clamp-2">
-          {card.title}
-        </h3>
-
-        <p className="text-xs leading-relaxed text-[#5C5449] line-clamp-2">
-          {isAstrologyCollection
-            ? card.coverAccent
-              ? `${card.coverAccent} · ${card.subtitle || card.chartFactLabel}`
-              : card.subtitle || card.chartFactLabel
-            : card.chartFactLabel || card.subtitle}
+      {cue && (
+        <p className="text-xs text-[#5C5449] line-clamp-1">
+          {cue}
         </p>
-      </div>
+      )}
 
-      <div className="pt-2 border-t border-[#3D3830]/8 flex items-center justify-between text-[11px] font-semibold text-[#5C5449] group-hover:text-[#3D3830]">
-        <span>{isAstrologyCollection ? 'Explore collection' : 'Open topic library'}</span>
-        <ChevronRight className="h-3.5 w-3.5 text-[#8B8275] group-hover:translate-x-0.5 transition-transform" />
-      </div>
+      <span className="mt-0.5 text-[11px] font-mono tabular-nums text-[#8B8275]">
+        {card.videoCount} {card.videoCount === 1 ? 'video' : 'videos'}
+      </span>
     </button>
   );
 };
@@ -1951,7 +2235,7 @@ const TopicLibraryFooterBlock: React.FC<TopicLibraryFooterBlockProps> = ({
 
   return (
     <div className="space-y-6 pt-2">
-      {/* Supporting Beginner / Foundational Videos strictly at end of library */}
+      {/* Supporting Beginner / Foundational Videos strictly at end of library ONLY when populated */}
       {foundationalVideos.length > 0 && (
         <section className="space-y-3 pt-4 border-t border-[#3D3830]/10">
           <div className="space-y-0.5">

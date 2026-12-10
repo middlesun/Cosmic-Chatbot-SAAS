@@ -464,6 +464,21 @@ export function buildMasterAstrologicalTaxonomy(): KnowledgeLibraryDefinition[] 
     );
   }
 
+  pushLib(
+    buildLibrary({
+      slug: 'vedic-ascendant-foundations',
+      title: 'What Is the Ascendant (Lagna & Lagnesh)?',
+      subtitle: 'Understanding your Rising Sign, 1st House & chart ruler basics',
+      category: 'foundations',
+      tradition: 'vedic',
+      life_areas: ['identity', 'education'],
+      match_spec_json: { kind: 'concept', conceptKey: 'ascendant-foundations' },
+      aliases: ['Ascendant Basics', 'What is Lagna', 'Rising Sign Basics', 'Ascendant Lord Basics'],
+      search_keywords: ['what is ascendant lagna vedic astrology', 'ascendant lord basics'],
+      sort_order: sortOrder++,
+    })
+  );
+
   // =========================================================================
   // B. PLANETS IN HOUSES (9 × 12 = 108)
   // =========================================================================
@@ -755,7 +770,7 @@ export function buildMasterAstrologicalTaxonomy(): KnowledgeLibraryDefinition[] 
     );
   }
 
-  // Own Sign & Vargottama
+  // Own Sign, Vargottama & Gandanta per-planet Special Placements
   for (const planet of CLASSICAL_SEVEN_PLANETS) {
     pushLib(
       buildLibrary({
@@ -768,6 +783,39 @@ export function buildMasterAstrologicalTaxonomy(): KnowledgeLibraryDefinition[] 
         match_spec_json: { kind: 'condition', condition: 'own_sign', planet },
         search_keywords: [`${planet} in own sign vedic astrology`],
         parent_slug: 'vedic-condition-own-sign',
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  for (const planet of VEDIC_PLANETS) {
+    pushLib(
+      buildLibrary({
+        slug: `vedic-condition-vargottama-${slugify(planet)}`,
+        title: `Vargottama ${planet}`,
+        subtitle: `${planet} occupying the same zodiac sign in D1 & D9 Navamsa`,
+        category: 'planetary_condition',
+        tradition: 'vedic',
+        life_areas: PLANET_THEMES[planet].lifeAreas,
+        match_spec_json: { kind: 'condition', condition: 'vargottama', planet },
+        aliases: [`${planet} Vargottama`],
+        search_keywords: [`vargottama ${planet} vedic astrology`],
+        parent_slug: 'vedic-condition-vargottama',
+        sort_order: sortOrder++,
+      })
+    );
+    pushLib(
+      buildLibrary({
+        slug: `vedic-condition-gandanta-${slugify(planet)}`,
+        title: `Gandanta ${planet}`,
+        subtitle: `${planet} near water-fire zodiacal & Nakshatra cusp junctions`,
+        category: 'planetary_condition',
+        tradition: 'vedic',
+        life_areas: PLANET_THEMES[planet].lifeAreas,
+        match_spec_json: { kind: 'condition', condition: 'gandanta', planet },
+        aliases: [`${planet} Gandanta`, `${planet} in Gandanta`],
+        search_keywords: [`gandanta ${planet} vedic astrology`],
+        parent_slug: 'vedic-condition-gandanta',
         sort_order: sortOrder++,
       })
     );
@@ -845,6 +893,45 @@ export function buildMasterAstrologicalTaxonomy(): KnowledgeLibraryDefinition[] 
         sort_order: sortOrder++,
       })
     );
+  }
+
+  // Directional Planetary Aspects (Graha Drishti pairs)
+  for (const aspector of VEDIC_PLANETS) {
+    for (const target of VEDIC_PLANETS) {
+      if (aspector === target) continue;
+      if ((aspector === 'Rahu' && target === 'Ketu') || (aspector === 'Ketu' && target === 'Rahu')) {
+        continue;
+      }
+      const aMeta = PLANET_THEMES[aspector];
+      const tMeta = PLANET_THEMES[target];
+      pushLib(
+        buildLibrary({
+          slug: `vedic-aspect-${slugify(aspector)}-on-${slugify(target)}`,
+          title: `${aspector} Aspecting ${target}`,
+          subtitle: `How ${aspector} Drishti shapes and modifies ${target} in a chart`,
+          category: 'planetary_relationship',
+          tradition: 'vedic',
+          life_areas: [...aMeta.lifeAreas, ...tMeta.lifeAreas],
+          match_spec_json: {
+            kind: 'aspect',
+            planet: aspector,
+            targetPlanet: target,
+            secondaryPlanet: target,
+          },
+          aliases: [
+            `${aspector} aspect on ${target}`,
+            `${aspector} aspecting ${target}`,
+            `${aspector} Drishti on ${target}`,
+          ],
+          search_keywords: [
+            `${aspector} aspecting ${target} vedic astrology`,
+            `${aspector} aspect on ${target}`,
+          ],
+          parent_slug: 'vedic-aspects-drishti-basics',
+          sort_order: sortOrder++,
+        })
+      );
+    }
   }
 
   // =========================================================================
@@ -927,18 +1014,113 @@ export function buildMasterAstrologicalTaxonomy(): KnowledgeLibraryDefinition[] 
     );
   }
 
-  // Key D9 Navamsa Planet-in-House & D10 Dashamsha Planet-in-House placements
+  // Complete D9 Navamsa Coverage (Strictly isolated from D1) + Key D10 Dashamsha
+  for (const sign of SIGNS) {
+    pushLib(
+      buildLibrary({
+        slug: `vedic-d9-ascendant-${slugify(sign)}`,
+        title: `D9 Navamsa Ascendant in ${sign}`,
+        subtitle: `${sign} D9 Lagna — deeper relationship, maturity & dharma lens`,
+        category: 'divisional',
+        tradition: 'vedic',
+        life_areas: ['relationships', 'spirituality', 'identity'],
+        match_spec_json: {
+          kind: 'divisional_ascendant',
+          divisionalChart: 'D9',
+          ascendantSign: sign,
+          sign,
+        },
+        aliases: [
+          `D9 ${sign} Ascendant`,
+          `Navamsa ${sign} Lagna`,
+          `${sign} Navamsa Ascendant`,
+        ],
+        search_keywords: [`${sign} navamsa ascendant d9 vedic astrology`],
+        parent_slug: 'vedic-divisional-d9',
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  for (let inH = 1; inH <= 12; inH++) {
+    const ordIn = HOUSE_ORDINALS[inH - 1];
+    const wordIn = HOUSE_WORDS[inH - 1];
+    pushLib(
+      buildLibrary({
+        slug: `vedic-d9-ascendant-lord-in-${ordIn}-house`,
+        title: `D9 Lagna Lord in ${wordIn} House`,
+        subtitle: `Navamsa chart ruler placed in the ${ordIn} house of D9`,
+        category: 'divisional',
+        tradition: 'vedic',
+        life_areas: ['relationships', 'spirituality', 'identity'],
+        match_spec_json: {
+          kind: 'divisional_lordship',
+          divisionalChart: 'D9',
+          lordOfHouse: 1,
+          inHouse: inH,
+        },
+        aliases: [
+          `D9 Navamsa Lagna Lord in ${ordIn} House`,
+          `Navamsa Ascendant Lord in ${ordIn} House`,
+          `D9 1st Lord in ${ordIn} House`,
+        ],
+        search_keywords: [`d9 navamsa lagna lord in ${ordIn} house vedic astrology`],
+        parent_slug: 'vedic-divisional-d9',
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
   for (const planet of VEDIC_PLANETS) {
-    for (const h of [1, 4, 7, 10]) {
+    for (let h = 1; h <= 12; h++) {
       pushLib(resolveCanonicalDivisionalLibrary('D9', planet, { house: h, sortOrder: sortOrder++ }));
+    }
+    for (const sign of SIGNS) {
+      pushLib(resolveCanonicalDivisionalLibrary('D9', planet, { sign, sortOrder: sortOrder++ }));
     }
     for (const h of [1, 6, 10, 11]) {
       pushLib(resolveCanonicalDivisionalLibrary('D10', planet, { house: h, sortOrder: sortOrder++ }));
     }
   }
 
+  for (let i = 0; i < VEDIC_PLANETS.length; i++) {
+    for (let j = i + 1; j < VEDIC_PLANETS.length; j++) {
+      const p1 = VEDIC_PLANETS[i];
+      const p2 = VEDIC_PLANETS[j];
+      if ((p1 === 'Rahu' && p2 === 'Ketu') || (p1 === 'Ketu' && p2 === 'Rahu')) {
+        continue;
+      }
+      const p1Meta = PLANET_THEMES[p1];
+      const p2Meta = PLANET_THEMES[p2];
+      pushLib(
+        buildLibrary({
+          slug: `vedic-d9-conjunction-${slugify(p1)}-${slugify(p2)}`,
+          title: `D9 ${p1} + ${p2} Conjunction`,
+          subtitle: `Combined Navamsa (D9) influence of ${p1} and ${p2}`,
+          category: 'divisional',
+          tradition: 'vedic',
+          life_areas: [...p1Meta.lifeAreas, ...p2Meta.lifeAreas, 'relationships'],
+          match_spec_json: {
+            kind: 'divisional_conjunction',
+            divisionalChart: 'D9',
+            planet: p1,
+            secondaryPlanet: p2,
+            planets: [p1, p2],
+          },
+          aliases: [
+            `D9 ${p1} ${p2} conjunction`,
+            `Navamsa ${p1} ${p2} conjunction`,
+          ],
+          search_keywords: [`d9 navamsa ${p1} ${p2} conjunction vedic astrology`],
+          parent_slug: 'vedic-divisional-d9',
+          sort_order: sortOrder++,
+        })
+      );
+    }
+  }
+
   // =========================================================================
-  // K. DASHAS & GENERAL TRANSIT PRINCIPLES (Evergreen Only — Zero Horoscopes)
+  // K. DASHAS & GENERAL TRANSIT PRINCIPLES (Evergreen & Forecast Channels)
   // =========================================================================
   for (const { lord, years } of VIMSHOTTARI_ORDER) {
     pushLib(
@@ -996,7 +1178,11 @@ export function buildMasterAstrologicalTaxonomy(): KnowledgeLibraryDefinition[] 
     { slug: 'vedic-jupiter-transit-principles', category: 'transit_principles', title: 'Jupiter Transit Principles (Guru Gochar)', subtitle: 'How 12-year Jupiter cycles activate houses and dasha promises', spec: { kind: 'transit_concept', conceptKey: 'jupiter-transit', planet: 'Jupiter' } },
     { slug: 'vedic-saturn-transit-principles', category: 'transit_principles', title: 'Saturn Transit Principles (Shani Gochar)', subtitle: 'How 30-year Saturn cycles test and solidify foundations', spec: { kind: 'transit_concept', conceptKey: 'saturn-transit', planet: 'Saturn' } },
     { slug: 'vedic-rahu-ketu-transit-principles', category: 'transit_principles', title: 'Rahu–Ketu 18-Month Nodal Axis Transits', subtitle: 'How shifting nodal axes redirect focus across houses', spec: { kind: 'transit_concept', conceptKey: 'nodal-transit', planet: 'Rahu' } },
+    { slug: 'vedic-mercury-transit-principles', category: 'transit_principles', title: 'Mercury Transits & Retrograde Cycles', subtitle: 'How Mercury stations direct or retrograde shift focus and communication', spec: { kind: 'transit_concept', conceptKey: 'mercury-transit', planet: 'Mercury' }, aliases: ['Mercury Direct Transit', 'Mercury Retrograde Transit'] },
+    { slug: 'vedic-venus-mars-transit-principles', category: 'transit_principles', title: 'Venus & Mars Transit Cycles', subtitle: 'How personal planets activate short-term drive and harmony shifts', spec: { kind: 'transit_concept', conceptKey: 'venus-mars-transit', planet: 'Venus' }, aliases: ['Venus Transit', 'Mars Transit'] },
+    { slug: 'vedic-retrograde-direct-transit-principles', category: 'transit_principles', title: 'Planetary Stations: Retrograde & Direct', subtitle: 'Understanding planets going retrograde or direct in sky transits', spec: { kind: 'transit_concept', conceptKey: 'retrograde-direct-transit' }, aliases: ['Planet Goes Direct', 'Transit Retrograde'] },
     { slug: 'vedic-double-transit-principle', category: 'transit_principles', title: 'Double Transit of Jupiter & Saturn', subtitle: 'Classical convergence principle for timing major events', spec: { kind: 'transit_concept', conceptKey: 'double-transit' } },
+    { slug: 'vedic-transit-dated-forecasts', category: 'transit_principles', title: 'Dated Transits & Yearly Predictions', subtitle: 'Time-bound transit updates, sign ingress forecasts & yearly outlooks', spec: { kind: 'transit_concept', conceptKey: 'dated-transit-forecast' }, aliases: ['Yearly Predictions', 'Transit Forecasts'] },
   ];
 
   for (const dt of dashaAndTransitConcepts) {
@@ -1350,3 +1536,226 @@ export async function syncMasterKnowledgeLibraries(
     preservedCustomCount,
   };
 }
+
+const SHORT_HOUSE_CUES: Record<number, string> = {
+  1: 'Self, body & path',
+  2: 'Voice, values & wealth',
+  3: 'Courage, skill & effort',
+  4: 'Home, roots & peace',
+  5: 'Joy, creativity & mind',
+  6: 'Work, health & grit',
+  7: 'Partners, love & trust',
+  8: 'Depth, change & rebirth',
+  9: 'Wisdom, faith & purpose',
+  10: 'Career, status & duty',
+  11: 'Gains, allies & goals',
+  12: 'Solitude, rest & release',
+};
+
+const SHORT_PLANET_CUES: Record<string, string> = {
+  Sun: 'Core self & authority',
+  Moon: 'Heart, calm & intuition',
+  Mars: 'Drive, courage & focus',
+  Mercury: 'Mind, voice & craft',
+  Jupiter: 'Wisdom, growth & grace',
+  Venus: 'Love, beauty & harmony',
+  Saturn: 'Discipline & steady time',
+  Rahu: 'Ambition & bold leaps',
+  Ketu: 'Insight & inner peace',
+};
+
+const SHORT_SIGN_CUES: Record<string, string> = {
+  Aries: 'Boldness & fresh starts',
+  Taurus: 'Steadiness, value & calm',
+  Gemini: 'Curiosity & expression',
+  Cancer: 'Care, intuition & roots',
+  Leo: 'Warmth, pride & heart',
+  Virgo: 'Precision, care & skill',
+  Libra: 'Balance, grace & bond',
+  Scorpio: 'Depth, truth & resolve',
+  Sagittarius: 'Vision, truth & quest',
+  Capricorn: 'Structure, climb & duty',
+  Aquarius: 'Ideals, networks & mind',
+  Pisces: 'Compassion & quiet depth',
+};
+
+function houseOrd(n: number | undefined): string {
+  if (!n || n < 1 || n > 12) return '';
+  return HOUSE_ORDINALS[n - 1];
+}
+
+/**
+ * Formats a concise, button-friendly short title (e.g. "1st in 12th", "Sun in 2nd",
+ * "Moon in Rohini", "D9 Lagna Scorpio") for clean Grid cards and beginner scanning.
+ */
+export function formatConciseTopicShortTitle(
+  lib: Pick<KnowledgeLibraryDefinition, 'slug' | 'title' | 'match_spec_json' | 'category'>
+): string {
+  const spec = lib.match_spec_json || ({} as KnowledgeMatchSpec);
+  switch (spec.kind) {
+    case 'ascendant':
+      return spec.ascendantSign ? `${spec.ascendantSign} Rising` : lib.title;
+    case 'ascendant_lord':
+      return spec.inHouse ? `1st in ${houseOrd(spec.inHouse)}` : lib.title;
+    case 'house_lordship':
+      return spec.lordOfHouse && spec.inHouse
+        ? `${houseOrd(spec.lordOfHouse)} in ${houseOrd(spec.inHouse)}`
+        : lib.title;
+    case 'planet_house':
+      return spec.planet && spec.house
+        ? `${spec.planet} in ${houseOrd(spec.house)}`
+        : lib.title;
+    case 'planet_sign':
+      return spec.planet && spec.sign ? `${spec.planet} in ${spec.sign}` : lib.title;
+    case 'sign_house':
+      return spec.sign && spec.house
+        ? `${spec.sign} in ${houseOrd(spec.house)}`
+        : lib.title;
+    case 'planet_nakshatra':
+      return spec.planet && spec.nakshatra
+        ? `${spec.planet} in ${spec.nakshatra}`
+        : lib.title;
+    case 'nakshatra':
+      return spec.nakshatra ? `${spec.nakshatra}` : lib.title;
+    case 'nakshatra_pada':
+      return spec.nakshatra && spec.pada
+        ? `${spec.nakshatra} · P${spec.pada}`
+        : lib.title;
+    case 'conjunction':
+      return spec.planet && spec.secondaryPlanet
+        ? `${spec.planet} + ${spec.secondaryPlanet}`
+        : lib.title;
+    case 'aspect':
+      if (spec.planet && (spec.targetPlanet || spec.secondaryPlanet)) {
+        return `${spec.planet} → ${spec.targetPlanet || spec.secondaryPlanet}`;
+      }
+      return spec.planet ? `${spec.planet} Aspects` : 'Planetary Aspects';
+    case 'divisional_ascendant':
+      return spec.ascendantSign || spec.sign
+        ? `D9 ${spec.ascendantSign || spec.sign} Rising`
+        : 'D9 Ascendant';
+    case 'divisional_lordship':
+      return spec.inHouse
+        ? `D9 1st in ${houseOrd(spec.inHouse)}`
+        : 'D9 Lagna Lord';
+    case 'divisional_conjunction':
+      return spec.planet && spec.secondaryPlanet
+        ? `D9 ${spec.planet} + ${spec.secondaryPlanet}`
+        : lib.title;
+    case 'divisional_placement':
+      if (spec.planet && spec.house) {
+        return `${spec.divisionalChart || 'D9'} ${spec.planet} in ${houseOrd(spec.house)}`;
+      }
+      if (spec.planet && spec.sign) {
+        return `${spec.divisionalChart || 'D9'} ${spec.planet} in ${spec.sign}`;
+      }
+      return lib.title;
+    case 'divisional_concept':
+      return spec.divisionalChart ? `${spec.divisionalChart} Navamsa` : lib.title;
+    case 'condition':
+      if (spec.planet && spec.condition) {
+        const condWord =
+          spec.condition === 'own_sign'
+            ? 'Own Sign'
+            : spec.condition.charAt(0).toUpperCase() + spec.condition.slice(1);
+        return `${condWord} ${spec.planet}`;
+      }
+      return lib.title.replace(/\s*\([^)]*\)/g, '').trim();
+    case 'jaimini':
+      if (spec.methodTag === 'atmakaraka') return 'Atmakaraka';
+      if (spec.methodTag === 'amatyakaraka') return 'Amatyakaraka';
+      if (spec.methodTag === 'darakaraka') return 'Darakaraka';
+      return lib.title.replace(/\s*\([^)]*\)/g, '').trim();
+    case 'mahadasha':
+      return spec.dashaPlanet ? `${spec.dashaPlanet} Dasha` : lib.title;
+    case 'mahadasha_antardasha':
+      return spec.dashaPlanet && spec.antardashaPlanet
+        ? `${spec.dashaPlanet} · ${spec.antardashaPlanet}`
+        : lib.title;
+    case 'house':
+      return spec.house ? `${houseOrd(spec.house)} House` : lib.title;
+    case 'planet':
+      return spec.planet || lib.title;
+    case 'sign':
+      return spec.sign || lib.title;
+    default:
+      return lib.title.replace(/\s*\([^)]*\)/g, '').trim();
+  }
+}
+
+/**
+ * Formats a quiet 2–4 word plain-English beginner cue deterministically from
+ * chart placement semantics so beginners never feel lost on Vedic terminology.
+ */
+export function formatPlainEnglishBeginnerCue(
+  lib: Pick<KnowledgeLibraryDefinition, 'slug' | 'subtitle' | 'match_spec_json' | 'category' | 'life_areas'>
+): string {
+  const spec = lib.match_spec_json || ({} as KnowledgeMatchSpec);
+
+  if (spec.kind === 'ascendant' && (spec.ascendantSign || spec.sign)) {
+    return SHORT_SIGN_CUES[spec.ascendantSign || spec.sign || ''] || 'Core chart lens';
+  }
+  if ((spec.kind === 'ascendant_lord' || spec.kind === 'house_lordship') && spec.inHouse) {
+    return SHORT_HOUSE_CUES[spec.inHouse] || 'House focus & themes';
+  }
+  if (spec.kind === 'planet_house' && spec.house) {
+    return SHORT_HOUSE_CUES[spec.house] || 'Planetary life arena';
+  }
+  if (spec.kind === 'sign_house' && spec.house) {
+    return SHORT_HOUSE_CUES[spec.house] || 'House tone & style';
+  }
+  if (spec.kind === 'planet_sign' && spec.sign) {
+    return SHORT_SIGN_CUES[spec.sign] || SHORT_PLANET_CUES[spec.planet || ''] || 'Sign expression';
+  }
+  if (spec.kind === 'divisional_ascendant') {
+    return 'Inner soul & marriage';
+  }
+  if (spec.kind === 'divisional_lordship' || spec.kind === 'divisional_placement' || spec.kind === 'divisional_conjunction') {
+    return spec.house ? (SHORT_HOUSE_CUES[spec.house] || 'Deeper chart strength') : 'Deeper bond & dharma';
+  }
+  if (spec.kind === 'nakshatra' || spec.kind === 'nakshatra_pada' || spec.kind === 'planet_nakshatra') {
+    return 'Lunar star & instinct';
+  }
+  if (spec.kind === 'conjunction') {
+    return 'Blended planetary energy';
+  }
+  if (spec.kind === 'aspect') {
+    return 'Planetary gaze & pull';
+  }
+  if (spec.kind === 'condition') {
+    if (spec.condition === 'vargottama') return 'Consistent D1–D9 strength';
+    if (spec.condition === 'gandanta') return 'Sensitive cusp transition';
+    if (spec.condition === 'retrograde') return 'Inward reflective drive';
+    if (spec.condition === 'combust') return 'Internalized solar focus';
+    if (spec.condition === 'exalted') return 'High natural expression';
+    if (spec.condition === 'debilitated') return 'Growth through contrast';
+    if (spec.condition === 'own_sign' || spec.condition === 'own-sign') return 'Grounded self-reliance';
+    return 'Planetary dignity cue';
+  }
+  if (spec.kind === 'jaimini') {
+    if (spec.methodTag === 'atmakaraka') return 'Primary soul lesson';
+    if (spec.methodTag === 'amatyakaraka') return 'Career & skill guide';
+    if (spec.methodTag === 'darakaraka') return 'Partner bond pattern';
+    return 'Degree-based chart cue';
+  }
+  if (spec.kind === 'yoga_dosha') {
+    return 'Pattern & life theme';
+  }
+  if (spec.kind === 'mahadasha' || spec.kind === 'mahadasha_antardasha' || spec.kind === 'dasha_concept') {
+    return 'Active life chapter';
+  }
+  if (spec.kind === 'transit_concept') {
+    return 'Sky cycle & timing';
+  }
+  if (spec.kind === 'house' && spec.house) {
+    return SHORT_HOUSE_CUES[spec.house] || 'Area of life';
+  }
+  if (spec.kind === 'planet' && spec.planet) {
+    return SHORT_PLANET_CUES[spec.planet] || 'Planetary archetype';
+  }
+  if (spec.kind === 'sign' && spec.sign) {
+    return SHORT_SIGN_CUES[spec.sign] || 'Zodiac sign tone';
+  }
+  return 'Core chart insight';
+}
+

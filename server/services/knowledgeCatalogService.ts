@@ -5,6 +5,9 @@ import { buildMasterAstrologicalTaxonomy } from './knowledgeTaxonomy';
 import {
   allowedPublicationStatusesForMode,
   assembleDiscoveryView,
+  computeTargetLibrarySlugsFromFacts,
+  doesVideoSatisfyChart,
+  explainVideoSatisfyChart,
   matchLibrariesToChartFacts,
   normalizeCollectionScope,
   resolveFoundationalVideosForLibrary,
@@ -15,6 +18,7 @@ import {
 import type {
   KnowledgeAdminVideoInspection,
   KnowledgeChartApplicationFact,
+  KnowledgeDiscoveryLens,
   KnowledgeLibraryRecord,
   KnowledgePublicationMode,
   KnowledgePublicationStatus,
@@ -22,6 +26,7 @@ import type {
   KnowledgeSeekerProfileSummary,
   KnowledgeSeekerWatchResponse,
 } from '../../lib/knowledgeTypes';
+import { resolveSupportingFoundationSlugs } from '../../lib/knowledgeTypes';
 
 export const KNOWLEDGE_LIBRARY_COLS =
   'id, slug, title, subtitle, category, tradition, collection_scope, theme_group, cover_accent, life_areas, match_spec_json, aliases, search_keywords, parent_slug, sort_order, is_system_generated, is_active, editorial_notes, created_at, updated_at';
@@ -29,11 +34,18 @@ export const KNOWLEDGE_LIBRARY_COLS =
 export const KNOWLEDGE_LIBRARY_BASE_COLS =
   'id, slug, title, subtitle, category, tradition, life_areas, match_spec_json, aliases, search_keywords, parent_slug, sort_order, is_system_generated, is_active, editorial_notes, created_at, updated_at';
 
+// Base 032 column list preserved for callers that append extra flags (e.g. /collections)
 export const ELIGIBLE_VIDEO_COLS =
   'id, youtube_video_id, title, thumbnail_url, duration_sec, channel_id, channel_title, published_at, publication_status, classification_status, editorial_manual_lock, created_at, updated_at';
 
+export const ELIGIBLE_VIDEO_COLS_032 =
+  'id, youtube_video_id, title, thumbnail_url, duration_sec, channel_id, channel_title, published_at, publication_status, classification_status, editorial_manual_lock, is_short, is_horoscope_or_ephemeral, created_at, updated_at';
+
+export const ELIGIBLE_VIDEO_COLS_035 =
+  'id, youtube_video_id, title, thumbnail_url, duration_sec, channel_id, channel_title, published_at, publication_status, classification_status, editorial_manual_lock, is_short, is_horoscope_or_ephemeral, applicability_json, content_channel, transit_meta_json, created_at, updated_at';
+
 const VIDEO_LINK_COLS =
-  'video_id, library_id, teaching_scope, assignment_source, is_locked_by_editor, editorial_rank, is_recommended_start, timestamps_json';
+  'video_id, library_id, teaching_scope, condition_json, assignment_source, is_locked_by_editor, editorial_rank, is_recommended_start, timestamps_json';
 
 export function isMissing034ColumnError(
   err: { message?: string; code?: string } | null | undefined
@@ -48,6 +60,19 @@ export function isMissing034ColumnError(
   return mentions034 && (code === '42703' || msg.includes('does not exist') || msg.includes('schema cache'));
 }
 
+export function isMissing035ColumnError(
+  err: { message?: string; code?: string } | null | undefined
+): boolean {
+  if (!err) return false;
+  const msg = String(err.message || '').toLowerCase();
+  const code = String(err.code || '').toUpperCase();
+  const mentions035 =
+    msg.includes('applicability_json') ||
+    msg.includes('content_channel') ||
+    msg.includes('transit_meta_json');
+  return mentions035 && (code === '42703' || msg.includes('does not exist') || msg.includes('schema cache'));
+}
+
 export function normalize034LibraryRow(row: any): KnowledgeLibraryRecord {
   return {
     ...row,
@@ -55,6 +80,17 @@ export function normalize034LibraryRow(row: any): KnowledgeLibraryRecord {
     theme_group: typeof row?.theme_group === 'string' ? row.theme_group : '',
     cover_accent: typeof row?.cover_accent === 'string' ? row.cover_accent : '',
   } as KnowledgeLibraryRecord;
+}
+
+export function normalize035VideoRow(row: any): EligibleVideoRow {
+  return {
+    ...row,
+    applicability_json: row?.applicability_json ?? null,
+    content_channel: row?.content_channel ?? null,
+    transit_meta_json: row?.transit_meta_json ?? null,
+    is_short: Boolean(row?.is_short),
+    is_horoscope_or_ephemeral: Boolean(row?.is_horoscope_or_ephemeral),
+  } as EligibleVideoRow;
 }
 
 export async function fetchAllRowsSafely<T>(
@@ -95,6 +131,26 @@ export async function fetchLibrariesWith034Fallback(
   );
   if (fallback.error) return fallback;
   return { data: fallback.data.map(normalize034LibraryRow), error: null };
+}
+
+async function fetchVideosWith035Fallback(
+  buildQuery: (cols: string) => any
+): Promise<{ data: EligibleVideoRow[]; error: { message: string; code?: string } | null }> {
+  const primary = await fetchAllRowsSafely<EligibleVideoRow>(() => buildQuery(ELIGIBLE_VIDEO_COLS_035));
+  if (!primary.error) {
+    return { data: primary.data.map(normalize035VideoRow), error: null };
+  }
+  if (!isMissing035ColumnError(primary.error)) {
+    return primary;
+  }
+  logger.warn('Knowledge videos missing migration 035 columns; falling back to 032 schema', {
+    error: primary.error.message,
+  });
+  const fallback = await fetchAllRowsSafely<EligibleVideoRow>(() =>
+    buildQuery(ELIGIBLE_VIDEO_COLS_032)
+  );
+  if (fallback.error) return fallback;
+  return { data: fallback.data.map(normalize035VideoRow), error: null };
 }
 
 const SLUG_TOKEN_RE = /\b(?:vedic|western)-[a-z0-9-]+\b/g;
@@ -163,6 +219,408 @@ export interface EligibleCatalogDiagnostics {
   selfHealedVideoCount: number;
 }
 
+export interface TargetedCatalogResult {
+  libraries: KnowledgeLibraryRecord[];
+  videosById: Map<string, EligibleVideoRow>;
+  linksByLibraryId: Map<string, EligibleVideoLibraryLinkRow[]>;
+  cacheHit: boolean;
+}
+
+// =========================================================================
+// BOUNDED PER-CLIENT TARGETED CATALOG TTL CACHE (ZERO FULL-CATALOG SCANS)
+// Keyed per SupabaseClient instance so isolated test mocks never bleed,
+// while production singleton reuses warm entries (<1 ms) until Admin invalidates.
+// =========================================================================
+const TARGETED_CACHE_TTL_MS = 45_000;
+const TARGETED_CACHE_MAX_ENTRIES = 60;
+let catalogCacheGeneration = 1;
+
+interface TargetedCacheEntry {
+  generation: number;
+  expiresAt: number;
+  libraries: KnowledgeLibraryRecord[];
+  videosById: Map<string, EligibleVideoRow>;
+  linksByLibraryId: Map<string, EligibleVideoLibraryLinkRow[]>;
+}
+
+const targetedCatalogCacheByClient = new WeakMap<
+  object,
+  Map<string, TargetedCacheEntry>
+>();
+
+export function invalidateKnowledgeCatalogCache(): void {
+  catalogCacheGeneration += 1;
+}
+
+function hashSlugFingerprint(slugs: string[]): string {
+  const sorted = [...slugs].sort();
+  let h = 2166136261;
+  for (const s of sorted) {
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    h ^= 124; // '|'
+    h = Math.imul(h, 16777619);
+  }
+  return `${sorted.length}:${(h >>> 0).toString(36)}`;
+}
+
+function chunkArray<T>(arr: T[], size: number): T[][] {
+  if (arr.length === 0) return [];
+  const chunks: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) {
+    chunks.push(arr.slice(i, i + size));
+  }
+  return chunks;
+}
+
+async function fetchLinksAndEligibleVideosForLibraryIds(
+  supabaseAdmin: SupabaseClient,
+  libraryIds: string[],
+  allowedStatuses: KnowledgePublicationStatus[]
+): Promise<{
+  videosById: Map<string, EligibleVideoRow>;
+  linksByLibraryId: Map<string, EligibleVideoLibraryLinkRow[]>;
+}> {
+  const videosById = new Map<string, EligibleVideoRow>();
+  const linksByLibraryId = new Map<string, EligibleVideoLibraryLinkRow[]>();
+  if (libraryIds.length === 0) {
+    return { videosById, linksByLibraryId };
+  }
+
+  const rawLinks: EligibleVideoLibraryLinkRow[] = [];
+  const libChunks = chunkArray(Array.from(new Set(libraryIds)), 100);
+  const linkChunkResults = await Promise.all(
+    libChunks.map((chunk) =>
+      fetchAllRowsSafely<EligibleVideoLibraryLinkRow>(() =>
+        supabaseAdmin
+          .from('knowledge_video_libraries')
+          .select(VIDEO_LINK_COLS)
+          .in('library_id', chunk)
+          .order('editorial_rank', { ascending: true })
+          .order('video_id', { ascending: true })
+      )
+    )
+  );
+
+  for (const res of linkChunkResults) {
+    if (res.error) {
+      throw new Error(res.error.message);
+    }
+    rawLinks.push(...res.data);
+  }
+
+  if (rawLinks.length === 0) {
+    return { videosById, linksByLibraryId };
+  }
+
+  const uniqueVideoIds = Array.from(new Set(rawLinks.map((l) => l.video_id)));
+  const vidChunks = chunkArray(uniqueVideoIds, 100);
+  const vidChunkResults = await Promise.all(
+    vidChunks.map((chunk) =>
+      fetchVideosWith035Fallback((cols) =>
+        supabaseAdmin
+          .from('knowledge_videos')
+          .select(cols)
+          .eq('embeddable', true)
+          .eq('yt_availability', 'ok')
+          .eq('is_short', false)
+          .eq('is_horoscope_or_ephemeral', false)
+          .in('publication_status', allowedStatuses)
+          .in('id', chunk)
+      )
+    )
+  );
+
+  for (const res of vidChunkResults) {
+    if (res.error) {
+      throw new Error(res.error.message);
+    }
+    for (const v of res.data) {
+      videosById.set(v.id, v);
+    }
+  }
+
+  const seenPair = new Set<string>();
+  for (const lnk of rawLinks) {
+    if (!videosById.has(lnk.video_id)) continue;
+    const pairKey = `${lnk.library_id}::${lnk.video_id}`;
+    if (seenPair.has(pairKey)) continue;
+    seenPair.add(pairKey);
+    const arr = linksByLibraryId.get(lnk.library_id) || [];
+    arr.push(lnk);
+    linksByLibraryId.set(lnk.library_id, arr);
+  }
+
+  return { videosById, linksByLibraryId };
+}
+
+/**
+ * Chart-first targeted SQL retrieval for seeker GET endpoints (/feed, /public/feed).
+ * Never scans all 3,500+ videos and NEVER invokes `classifyVideoDeterministic()` at runtime.
+ */
+export async function loadChartTargetedCatalog(
+  supabaseAdmin: SupabaseClient,
+  params: {
+    publicationMode: KnowledgePublicationMode;
+    facts: ExtractedVedicChartFacts;
+    lens: KnowledgeDiscoveryLens;
+    bypassCache?: boolean;
+  }
+): Promise<TargetedCatalogResult> {
+  const { publicationMode, facts, lens, bypassCache = false } = params;
+  const allowedStatuses = allowedPublicationStatusesForMode(publicationMode);
+
+  const targetSlugs =
+    lens === 'my_chart' || lens === 'life_areas'
+      ? computeTargetLibrarySlugsFromFacts(facts)
+      : [];
+
+  const scopeKey =
+    lens === 'astrology'
+      ? 'astrology'
+      : lens === 'transits'
+      ? 'transits'
+      : `placement:${hashSlugFingerprint(targetSlugs)}`;
+  const cacheKey = `${publicationMode}::${scopeKey}`;
+
+  let clientCache = targetedCatalogCacheByClient.get(supabaseAdmin as unknown as object);
+  if (!clientCache) {
+    clientCache = new Map<string, TargetedCacheEntry>();
+    targetedCatalogCacheByClient.set(supabaseAdmin as unknown as object, clientCache);
+  }
+
+  if (!bypassCache) {
+    const cached = clientCache.get(cacheKey);
+    if (
+      cached &&
+      cached.generation === catalogCacheGeneration &&
+      Date.now() < cached.expiresAt
+    ) {
+      return {
+        libraries: cached.libraries,
+        videosById: cached.videosById,
+        linksByLibraryId: cached.linksByLibraryId,
+        cacheHit: true,
+      };
+    }
+  }
+
+  const libById = new Map<string, KnowledgeLibraryRecord>();
+  let videosById = new Map<string, EligibleVideoRow>();
+  let linksByLibraryId = new Map<string, EligibleVideoLibraryLinkRow[]>();
+
+  if (lens === 'astrology') {
+    // Only fetch active curated Cosmic Library collections (`collection_scope = 'astrology'`)
+    const astroRes = await fetchLibrariesWith034Fallback((cols) => {
+      const has034 = cols.includes('collection_scope');
+      let q = supabaseAdmin
+        .from('knowledge_libraries')
+        .select(cols)
+        .eq('is_active', true)
+        .neq('tradition', 'western');
+      if (has034) {
+        q = q.eq('collection_scope', 'astrology');
+      }
+      return q.order('sort_order', { ascending: true }).order('id', { ascending: true });
+    });
+    if (astroRes.error) throw new Error(astroRes.error.message);
+
+    for (const lib of astroRes.data) {
+      if (normalizeCollectionScope(lib) === 'astrology') {
+        libById.set(lib.id, lib);
+      }
+    }
+    const fetched = await fetchLinksAndEligibleVideosForLibraryIds(
+      supabaseAdmin,
+      Array.from(libById.keys()),
+      allowedStatuses
+    );
+    videosById = fetched.videosById;
+    linksByLibraryId = fetched.linksByLibraryId;
+  } else if (lens === 'transits') {
+    // Targeted retrieval for transit_principles libraries + transit-channel videos
+    const transitLibRes = await fetchLibrariesWith034Fallback((cols) =>
+      supabaseAdmin
+        .from('knowledge_libraries')
+        .select(cols)
+        .eq('is_active', true)
+        .neq('tradition', 'western')
+        .eq('category', 'transit_principles')
+        .order('sort_order', { ascending: true })
+        .order('id', { ascending: true })
+    );
+    if (transitLibRes.error) throw new Error(transitLibRes.error.message);
+
+    for (const lib of transitLibRes.data) {
+      libById.set(lib.id, lib);
+    }
+
+    const fetched = await fetchLinksAndEligibleVideosForLibraryIds(
+      supabaseAdmin,
+      Array.from(libById.keys()),
+      allowedStatuses
+    );
+    videosById = fetched.videosById;
+    linksByLibraryId = fetched.linksByLibraryId;
+
+    // Also inspect videos explicitly marked with transit content_channel in case any transit library was linked dynamically
+    const channelRes = await fetchAllRowsSafely<EligibleVideoRow>(() =>
+      supabaseAdmin
+        .from('knowledge_videos')
+        .select(ELIGIBLE_VIDEO_COLS_035)
+        .eq('embeddable', true)
+        .eq('yt_availability', 'ok')
+        .eq('is_short', false)
+        .eq('is_horoscope_or_ephemeral', false)
+        .in('publication_status', allowedStatuses)
+        .in('content_channel', ['transit_evergreen', 'transit_forecast'])
+    );
+    if (!channelRes.error && channelRes.data.length > 0) {
+      const extraVidIds: string[] = [];
+      for (const rawVid of channelRes.data) {
+        const v = normalize035VideoRow(rawVid);
+        if (!videosById.has(v.id)) {
+          videosById.set(v.id, v);
+          extraVidIds.push(v.id);
+        }
+      }
+      if (extraVidIds.length > 0) {
+        const extraLinkChunks = await Promise.all(
+          chunkArray(extraVidIds, 100).map((chunk) =>
+            fetchAllRowsSafely<EligibleVideoLibraryLinkRow>(() =>
+              supabaseAdmin
+                .from('knowledge_video_libraries')
+                .select(VIDEO_LINK_COLS)
+                .in('video_id', chunk)
+            )
+          )
+        );
+        const missingLibIds = new Set<string>();
+        const extraLinks: EligibleVideoLibraryLinkRow[] = [];
+        for (const r of extraLinkChunks) {
+          if (r.error) continue;
+          for (const lnk of r.data) {
+            extraLinks.push(lnk);
+            if (!libById.has(lnk.library_id)) {
+              missingLibIds.add(lnk.library_id);
+            }
+          }
+        }
+        if (missingLibIds.size > 0) {
+          const extraLibsRes = await fetchLibrariesWith034Fallback((cols) =>
+            supabaseAdmin
+              .from('knowledge_libraries')
+              .select(cols)
+              .in('id', Array.from(missingLibIds))
+              .eq('is_active', true)
+              .neq('tradition', 'western')
+          );
+          if (!extraLibsRes.error) {
+            for (const l of extraLibsRes.data) {
+              libById.set(l.id, l);
+            }
+          }
+        }
+        for (const lnk of extraLinks) {
+          if (!libById.has(lnk.library_id)) continue;
+          const arr = linksByLibraryId.get(lnk.library_id) || [];
+          if (!arr.some((x) => x.video_id === lnk.video_id)) {
+            arr.push(lnk);
+            linksByLibraryId.set(lnk.library_id, arr);
+          }
+        }
+      }
+    } else if (channelRes.error && !isMissing035ColumnError(channelRes.error)) {
+      logger.warn('Transit channel auxiliary query failed', {
+        error: channelRes.error.message,
+      });
+    }
+  } else {
+    // my_chart / life_areas: strictly chart-targeted slugs + custom/conditional placement libraries
+    const slugChunks = chunkArray(targetSlugs, 100);
+    const [chunkResults, customRes, ascCondRes] = await Promise.all([
+      Promise.all(
+        slugChunks.map((chunk) =>
+          fetchLibrariesWith034Fallback((cols) =>
+            supabaseAdmin
+              .from('knowledge_libraries')
+              .select(cols)
+              .in('slug', chunk)
+              .eq('is_active', true)
+              .neq('tradition', 'western')
+          )
+        )
+      ),
+      fetchLibrariesWith034Fallback((cols) =>
+        supabaseAdmin
+          .from('knowledge_libraries')
+          .select(cols)
+          .eq('is_system_generated', false)
+          .eq('is_active', true)
+          .neq('tradition', 'western')
+      ),
+      fetchLibrariesWith034Fallback((cols) =>
+        supabaseAdmin
+          .from('knowledge_libraries')
+          .select(cols)
+          .eq('category', 'ascendant_conditional')
+          .eq('is_active', true)
+          .neq('tradition', 'western')
+      ),
+    ]);
+
+    for (const res of [...chunkResults, customRes, ascCondRes]) {
+      if (res.error) throw new Error(res.error.message);
+      for (const lib of res.data) {
+        if (normalizeCollectionScope(lib) === 'placement') {
+          libById.set(lib.id, lib);
+        }
+      }
+    }
+
+    const fetched = await fetchLinksAndEligibleVideosForLibraryIds(
+      supabaseAdmin,
+      Array.from(libById.keys()),
+      allowedStatuses
+    );
+    videosById = fetched.videosById;
+    linksByLibraryId = fetched.linksByLibraryId;
+  }
+
+  const libraries = Array.from(libById.values()).sort((a, b) => {
+    const orderDiff = (a.sort_order ?? 1000) - (b.sort_order ?? 1000);
+    if (orderDiff !== 0) return orderDiff;
+    return a.id.localeCompare(b.id);
+  });
+
+  if (clientCache.size >= TARGETED_CACHE_MAX_ENTRIES) {
+    const oldestKey = clientCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      clientCache.delete(oldestKey);
+    }
+  }
+  clientCache.set(cacheKey, {
+    generation: catalogCacheGeneration,
+    expiresAt: Date.now() + TARGETED_CACHE_TTL_MS,
+    libraries,
+    videosById,
+    linksByLibraryId,
+  });
+
+  return {
+    libraries,
+    videosById,
+    linksByLibraryId,
+    cacheHit: false,
+  };
+}
+
+/**
+ * Admin/diagnostic full-catalog loader retained exclusively for diagnostics & CLI maintenance tools.
+ * Seeker GET endpoints MUST use `loadChartTargetedCatalog` instead.
+ */
 export async function loadEligibleCatalog(
   supabaseAdmin: SupabaseClient,
   publicationMode: KnowledgePublicationMode
@@ -184,10 +642,10 @@ export async function loadEligibleCatalog(
         .order('sort_order', { ascending: true })
         .order('id', { ascending: true })
     ),
-    fetchAllRowsSafely<EligibleVideoRow>(() =>
+    fetchVideosWith035Fallback((cols) =>
       supabaseAdmin
         .from('knowledge_videos')
-        .select(ELIGIBLE_VIDEO_COLS)
+        .select(cols)
         .eq('embeddable', true)
         .eq('yt_availability', 'ok')
         .eq('is_short', false)
@@ -250,7 +708,6 @@ export async function loadEligibleCatalog(
   let selfHealedVideoCount = 0;
 
   if (unlinkedEligibleVideos.length > 0) {
-    // Supplement in-memory taxonomy descriptors for any missing system placement slugs
     const libBySlug = new Map<string, KnowledgeLibraryRecord>(
       libraries.map((l) => [l.slug, l])
     );
@@ -354,13 +811,6 @@ export async function loadEligibleCatalog(
         selfHealedVideoCount += 1;
       }
     }
-
-    if (selfHealedVideoCount > 0) {
-      logger.warn('Synthesized runtime library associations for unlinked classified videos', {
-        unlinkedCount: unlinkedEligibleVideos.length,
-        selfHealedVideoCount,
-      });
-    }
   }
 
   return {
@@ -387,13 +837,58 @@ export async function buildLibraryDetailResponse(params: {
   favouriteSet: Set<string>;
   watchedSet: Set<string>;
 }): Promise<KnowledgeSeekerLibraryDetailResponse | null> {
-  const catalog = await loadEligibleCatalog(params.supabaseAdmin, params.publicationMode);
-  const targetLib = catalog.libraries.find((l) => l.slug === params.slug);
+  const allowedStatuses = allowedPublicationStatusesForMode(params.publicationMode);
+
+  // Direct targeted lookup for the single library by slug (no full-catalog scan)
+  const targetRes = await fetchLibrariesWith034Fallback((cols) =>
+    params.supabaseAdmin
+      .from('knowledge_libraries')
+      .select(cols)
+      .eq('slug', params.slug)
+      .eq('is_active', true)
+      .neq('tradition', 'western')
+  );
+  if (targetRes.error) throw new Error(targetRes.error.message);
+
+  const targetLib = targetRes.data[0];
   if (!targetLib) {
     return null;
   }
 
   const isAstrologyCollection = normalizeCollectionScope(targetLib) === 'astrology';
+  const isTransitLib =
+    targetLib.category === 'transit_principles' ||
+    targetLib.match_spec_json?.kind === 'transit_concept';
+
+  let foundationLibs: KnowledgeLibraryRecord[] = [];
+  if (!isAstrologyCollection) {
+    const foundationSlugs = resolveSupportingFoundationSlugs(targetLib).filter(
+      (s) => s !== targetLib.slug
+    );
+    if (foundationSlugs.length > 0) {
+      const fRes = await fetchLibrariesWith034Fallback((cols) =>
+        params.supabaseAdmin
+          .from('knowledge_libraries')
+          .select(cols)
+          .in('slug', foundationSlugs)
+          .eq('is_active', true)
+          .neq('tradition', 'western')
+      );
+      if (!fRes.error) {
+        foundationLibs = fRes.data.filter(
+          (l) => l.id !== targetLib.id && normalizeCollectionScope(l) === 'placement'
+        );
+      }
+    }
+  }
+
+  const relevantLibraries = [targetLib, ...foundationLibs];
+  const { videosById, linksByLibraryId } = await fetchLinksAndEligibleVideosForLibraryIds(
+    params.supabaseAdmin,
+    relevantLibraries.map((l) => l.id),
+    allowedStatuses
+  );
+
   const matchedLibraries = isAstrologyCollection
     ? []
     : matchLibrariesToChartFacts([targetLib], params.facts, 'vedic');
@@ -407,15 +902,22 @@ export async function buildLibraryDetailResponse(params: {
     myChartCategories: isAstrologyCollection ? [] : ['learn' as const],
   };
 
+  const detailLens: KnowledgeDiscoveryLens = isAstrologyCollection
+    ? 'astrology'
+    : isTransitLib
+    ? 'transits'
+    : 'my_chart';
+
   const assembled = assembleDiscoveryView({
     matchedLibraries: [matched],
-    allActiveLibraries: catalog.libraries,
-    videosById: catalog.videosById,
-    linksByLibraryId: catalog.linksByLibraryId,
+    allActiveLibraries: relevantLibraries,
+    videosById,
+    linksByLibraryId,
+    facts: params.facts,
     watchLaterSet: params.watchLaterSet,
     favouriteSet: params.favouriteSet,
     watchedSet: params.watchedSet,
-    lens: isAstrologyCollection ? 'astrology' : 'my_chart',
+    lens: detailLens,
     activeCategory: 'all',
     activeTopicSlug: targetLib.slug,
     searchQuery: '',
@@ -427,9 +929,10 @@ export async function buildLibraryDetailResponse(params: {
     !assembled.librarySections[0] && !isAstrologyCollection
       ? resolveFoundationalVideosForLibrary({
           targetLibrary: targetLib,
-          allActiveLibraries: catalog.libraries,
-          videosById: catalog.videosById,
-          linksByLibraryId: catalog.linksByLibraryId,
+          allActiveLibraries: relevantLibraries,
+          videosById,
+          linksByLibraryId,
+          facts: params.facts,
           watchLaterSet: params.watchLaterSet,
           favouriteSet: params.favouriteSet,
           watchedSet: params.watchedSet,
@@ -483,25 +986,30 @@ export async function buildWatchDetailResponse(params: {
   const isUuid =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.videoIdParam);
 
-  const { data: videoRow, error: vidErr } = await params.supabaseAdmin
+  const selectVideoCols = (cols: string) =>
+    `${cols}, embeddable, yt_availability, classification_evidence_json`;
+
+  let videoQuery = await params.supabaseAdmin
     .from('knowledge_videos')
-    .select(
-      `${ELIGIBLE_VIDEO_COLS}, embeddable, yt_availability, is_short, is_horoscope_or_ephemeral, classification_evidence_json, description_excerpt, tags_excerpt`
-    )
+    .select(selectVideoCols(ELIGIBLE_VIDEO_COLS_035))
     .eq(isUuid ? 'id' : 'youtube_video_id', params.videoIdParam)
     .maybeSingle();
 
-  if (vidErr || !videoRow) {
+  if (videoQuery.error && isMissing035ColumnError(videoQuery.error)) {
+    videoQuery = await params.supabaseAdmin
+      .from('knowledge_videos')
+      .select(selectVideoCols(ELIGIBLE_VIDEO_COLS_032))
+      .eq(isUuid ? 'id' : 'youtube_video_id', params.videoIdParam)
+      .maybeSingle();
+  }
+
+  if (videoQuery.error || !videoQuery.data) {
     return { status: 404, error: 'Video not found' };
   }
 
-  const typedVideo = videoRow as EligibleVideoRow & {
+  const typedVideo = normalize035VideoRow(videoQuery.data) as EligibleVideoRow & {
     embeddable: boolean;
     yt_availability: string;
-    is_short: boolean;
-    is_horoscope_or_ephemeral: boolean;
-    description_excerpt?: string | null;
-    tags_excerpt?: string[] | null;
   };
 
   const isEligibleForSeekers =
@@ -520,76 +1028,44 @@ export async function buildWatchDetailResponse(params: {
     .select(VIDEO_LINK_COLS)
     .eq('video_id', typedVideo.id);
 
-  let typedLinks = (linkRows || []) as EligibleVideoLibraryLinkRow[];
-  const linkedLibIds = typedLinks.map((l) => l.library_id);
+  const typedLinks = (linkRows || []) as EligibleVideoLibraryLinkRow[];
+  const linkedLibIds = Array.from(new Set(typedLinks.map((l) => l.library_id)));
 
   let linkedLibraries: KnowledgeLibraryRecord[] = [];
   if (linkedLibIds.length > 0) {
     const { data: libRows } = await fetchLibrariesWith034Fallback((cols) =>
       params.supabaseAdmin.from('knowledge_libraries').select(cols).in('id', linkedLibIds)
     );
-    linkedLibraries = libRows;
+    linkedLibraries = libRows.filter((l) => l.is_active && l.tradition !== 'western');
   }
 
-  // Self-healing runtime fallback for unlinked classified/approved videos
-  if (
-    typedLinks.length === 0 &&
-    (typedVideo.publication_status === 'classified' || typedVideo.publication_status === 'approved')
-  ) {
-    const classified = classifyVideoDeterministic({
-      youtube_video_id: typedVideo.youtube_video_id,
-      title: typedVideo.title,
-      description_excerpt: typedVideo.description_excerpt || '',
-      tags_excerpt: Array.isArray(typedVideo.tags_excerpt) ? typedVideo.tags_excerpt : [],
-      duration_sec: typedVideo.duration_sec,
-      language: 'en',
-    });
-    const fallbackSlugs = Array.from(
-      new Set([
-        ...classified.libraryMatches.map((m) => m.librarySlug),
-        ...extractEvidenceLibrarySlugs(typedVideo.classification_evidence_json),
-      ])
+  // Filter links through unified fail-closed doesVideoSatisfyChart() before claiming chart applicability
+  const linksByLibId = new Map<string, EligibleVideoLibraryLinkRow>(
+    typedLinks.map((l) => [l.library_id, l])
+  );
+  const satisfiedPlacementLibraries = linkedLibraries.filter((lib) => {
+    const scope = normalizeCollectionScope(lib);
+    if (scope === 'astrology') return false;
+    const lnk = linksByLibId.get(lib.id);
+    const evalLens: KnowledgeDiscoveryLens =
+      lib.category === 'transit_principles' || lib.match_spec_json?.kind === 'transit_concept'
+        ? 'transits'
+        : 'my_chart';
+    return doesVideoSatisfyChart(
+      typedVideo,
+      params.facts,
+      lnk?.condition_json,
+      lib.match_spec_json,
+      evalLens,
+      scope
     );
+  });
 
-    if (fallbackSlugs.length > 0) {
-      const { data: dbMatchedLibs } = await fetchLibrariesWith034Fallback((cols) =>
-        params.supabaseAdmin
-          .from('knowledge_libraries')
-          .select(cols)
-          .in('slug', fallbackSlugs)
-          .eq('is_active', true)
-      );
-      const dbBySlug = new Map(dbMatchedLibs.map((l) => [l.slug, l]));
-      const taxDefs = new Map(
-        buildMasterAstrologicalTaxonomy().map((d) => [d.slug, d])
-      );
-
-      for (const slug of fallbackSlugs) {
-        let lib = dbBySlug.get(slug);
-        if (!lib) {
-          const def = taxDefs.get(slug);
-          if (def && def.tradition !== 'western') {
-            lib = buildSyntheticPlacementLibraryRecord(def);
-          }
-        }
-        if (lib && lib.is_active && lib.tradition !== 'western') {
-          linkedLibraries.push(lib);
-          typedLinks.push({
-            video_id: typedVideo.id,
-            library_id: lib.id,
-            teaching_scope: 'direct',
-            assignment_source: 'deterministic',
-            is_locked_by_editor: false,
-            editorial_rank: 100,
-            is_recommended_start: false,
-            timestamps_json: [],
-          });
-        }
-      }
-    }
-  }
-
-  const matchedLinked = matchLibrariesToChartFacts(linkedLibraries, params.facts, 'vedic');
+  const matchedLinked = matchLibrariesToChartFacts(
+    satisfiedPlacementLibraries,
+    params.facts,
+    'vedic'
+  );
   const matchedById = new Map(matchedLinked.map((m) => [m.library.id, m]));
 
   const chartApplicationFacts: KnowledgeChartApplicationFact[] = [];
@@ -627,40 +1103,39 @@ export async function buildWatchDetailResponse(params: {
     }
   }
 
-  // Skip DB count lookup for synthetic taxonomy IDs (`taxonomy:...`)
+  // Two-step indexed count lookup (compatible with both real PostgREST and lightweight test mocks)
   const realRelatedIds = Array.from(combinedRelatedMap.keys()).filter(
     (id) => !id.startsWith('taxonomy:')
   );
   const countMap = new Map<string, number>();
   if (realRelatedIds.length > 0) {
-    const { data: relCountRows } = await params.supabaseAdmin
+    const { data: relLinks } = await params.supabaseAdmin
       .from('knowledge_video_libraries')
-      .select(
-        'library_id, knowledge_videos!inner(publication_status, embeddable, yt_availability, is_short, is_horoscope_or_ephemeral)'
-      )
+      .select('library_id, video_id')
       .in('library_id', realRelatedIds);
 
-    for (const row of (relCountRows || []) as Array<{
-      library_id: string;
-      knowledge_videos?: {
-        publication_status?: KnowledgePublicationStatus;
-        embeddable?: boolean;
-        yt_availability?: string;
-        is_short?: boolean;
-        is_horoscope_or_ephemeral?: boolean;
-      };
-    }>) {
-      const kv = row.knowledge_videos;
-      if (
-        kv &&
-        kv.embeddable &&
-        kv.yt_availability === 'ok' &&
-        !kv.is_short &&
-        !kv.is_horoscope_or_ephemeral &&
-        kv.publication_status &&
-        allowedStatuses.includes(kv.publication_status)
-      ) {
-        countMap.set(row.library_id, (countMap.get(row.library_id) || 0) + 1);
+    const typedRelLinks = (relLinks || []) as Array<{ library_id: string; video_id: string }>;
+    const relVidIds = Array.from(new Set(typedRelLinks.map((r) => r.video_id)));
+    if (relVidIds.length > 0) {
+      const eligibleVidIdSet = new Set<string>();
+      for (const vidChunk of chunkArray(relVidIds, 100)) {
+        const { data: eligVids } = await params.supabaseAdmin
+          .from('knowledge_videos')
+          .select('id')
+          .in('id', vidChunk)
+          .eq('embeddable', true)
+          .eq('yt_availability', 'ok')
+          .eq('is_short', false)
+          .eq('is_horoscope_or_ephemeral', false)
+          .in('publication_status', allowedStatuses);
+        for (const ev of (eligVids || []) as Array<{ id: string }>) {
+          eligibleVidIdSet.add(ev.id);
+        }
+      }
+      for (const r of typedRelLinks) {
+        if (eligibleVidIdSet.has(r.video_id)) {
+          countMap.set(r.library_id, (countMap.get(r.library_id) || 0) + 1);
+        }
       }
     }
   }
@@ -713,6 +1188,63 @@ export async function buildWatchDetailResponse(params: {
     const libLookup = new Map<string, KnowledgeLibraryRecord>(
       linkedLibraries.map((l) => [l.id, l])
     );
+
+    const libraryEvaluations = typedLinks
+      .map((lnk) => {
+        const lib = libLookup.get(lnk.library_id);
+        if (!lib) return null;
+        const scope = normalizeCollectionScope(lib);
+        const evalLens: KnowledgeDiscoveryLens =
+          scope === 'astrology'
+            ? 'astrology'
+            : lib.category === 'transit_principles' || lib.match_spec_json?.kind === 'transit_concept'
+            ? 'transits'
+            : 'my_chart';
+        const res = explainVideoSatisfyChart(
+          typedVideo,
+          params.facts,
+          lnk.condition_json,
+          lib.match_spec_json,
+          evalLens,
+          scope
+        );
+        return {
+          librarySlug: lib.slug,
+          libraryTitle: lib.title,
+          satisfied: res.satisfied,
+          reason: res.reason,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    const overallEval =
+      libraryEvaluations.length > 0
+        ? {
+            matchesActiveChart: libraryEvaluations.some((e) => e.satisfied),
+            reason:
+              libraryEvaluations.find((e) => e.satisfied)?.reason ||
+              libraryEvaluations[0].reason,
+            libraryEvaluations,
+          }
+        : (() => {
+            const direct = explainVideoSatisfyChart(
+              typedVideo,
+              params.facts,
+              null,
+              null,
+              typedVideo.content_channel === 'transit_forecast' ||
+                typedVideo.content_channel === 'transit_evergreen'
+                ? 'transits'
+                : 'my_chart',
+              'placement'
+            );
+            return {
+              matchesActiveChart: direct.satisfied,
+              reason: direct.reason,
+              libraryEvaluations: [],
+            };
+          })();
+
     const adminInspection: KnowledgeAdminVideoInspection = {
       videoId: typedVideo.id,
       publicationStatus: typedVideo.publication_status,
@@ -723,6 +1255,10 @@ export async function buildWatchDetailResponse(params: {
         (typedVideo.classification_evidence_json as KnowledgeAdminVideoInspection['classificationEvidence']) ||
         {},
       editorialManualLock: Boolean(typedVideo.editorial_manual_lock),
+      applicability: typedVideo.applicability_json ?? null,
+      contentChannel: typedVideo.content_channel ?? null,
+      transitMeta: typedVideo.transit_meta_json ?? null,
+      chartEvaluation: overallEval,
       linkedLibraries: typedLinks
         .map((lnk) => {
           const lib = libLookup.get(lnk.library_id);

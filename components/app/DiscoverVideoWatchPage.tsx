@@ -19,8 +19,10 @@ import { useAuth } from './AuthContext';
 import AdminVideoInspectDrawer from './discover/AdminVideoInspectDrawer';
 import {
   DISCOVER_SAVED_STATE_KEY,
+  FRIENDLY_VIDEO_FETCH_ERROR,
   buildAskCouncilVideoPrompt,
   formatVideoDuration,
+  safeFetchJson,
   type DiscoverBrowseSavedState,
   type KnowledgeSeekerWatchResponse,
 } from './discover/discoverTypes';
@@ -62,15 +64,15 @@ const DiscoverVideoWatchPage: React.FC = () => {
     }
     if (isPreviewMode) {
       setLoading(true);
+      setErrorMsg(null);
       try {
-        const res = await fetch(`/api/public/knowledge/video/${encodeURIComponent(videoId)}`);
-        if (res.ok) {
-          const body = await res.json();
-          if (body?.live === true && body.video) {
-            setData(body as KnowledgeSeekerWatchResponse);
-            setLoading(false);
-            return;
-          }
+        const body = await safeFetchJson<
+          KnowledgeSeekerWatchResponse & { live?: boolean }
+        >(`/api/public/knowledge/video/${encodeURIComponent(videoId)}`);
+        if (body?.live === true && body.video) {
+          setData(body as KnowledgeSeekerWatchResponse);
+          setLoading(false);
+          return;
         }
       } catch {
         // Fallback cleanly to offline fixture
@@ -86,16 +88,13 @@ const DiscoverVideoWatchPage: React.FC = () => {
       const token = await getAccessToken();
       if (!token) return;
       const qs = profileId ? `?profileId=${encodeURIComponent(profileId)}` : '';
-      const res = await fetch(`/api/knowledge/video/${encodeURIComponent(videoId)}${qs}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const body = await res.json();
-      if (!res.ok) {
-        throw new Error(body.error || 'Video is currently unavailable.');
-      }
-      setData(body as KnowledgeSeekerWatchResponse);
+      const body = await safeFetchJson<KnowledgeSeekerWatchResponse>(
+        `/api/knowledge/video/${encodeURIComponent(videoId)}${qs}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setData(body);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to load video.');
+      setErrorMsg(err instanceof Error ? err.message : FRIENDLY_VIDEO_FETCH_ERROR);
     } finally {
       setLoading(false);
     }
@@ -306,7 +305,7 @@ const DiscoverVideoWatchPage: React.FC = () => {
           className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] hover:bg-[#F1ECE3] px-3.5 py-2 text-xs font-semibold text-[#3D3830] transition-colors cursor-pointer"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to Discover Yourself</span>
+          <span>Back to Videos</span>
         </button>
 
         {isAllowedAdmin && data?.video && (
@@ -358,13 +357,22 @@ const DiscoverVideoWatchPage: React.FC = () => {
       {errorMsg && !loading && (
         <div className="rounded-3xl bg-[#FDFBF7] border border-[#7A3E36]/20 p-8 text-center space-y-3">
           <p className="text-sm font-semibold text-[#7A3E36]">{errorMsg}</p>
-          <button
-            type="button"
-            onClick={() => navigate('/app/videos')}
-            className="rounded-xl bg-[#4A453D] px-5 py-2 text-xs font-semibold text-[#FAF7F2] cursor-pointer"
-          >
-            Return to Videos
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => void loadVideoDetail()}
+              className="rounded-xl border border-[#3D3830]/15 bg-[#F1ECE3] hover:bg-[#EAE3D7] px-5 py-2 text-xs font-semibold text-[#3D3830] cursor-pointer"
+            >
+              Try again
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/app/videos')}
+              className="rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-5 py-2 text-xs font-semibold text-[#FAF7F2] cursor-pointer"
+            >
+              Return to Videos
+            </button>
+          </div>
         </div>
       )}
 

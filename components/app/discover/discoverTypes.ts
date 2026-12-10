@@ -3,14 +3,23 @@ import {
   buildExploreFurtherQuery,
   normalizeKnowledgeDiscoveryLens,
   resolveSupportingFoundationSlugs,
+  slugifyKnowledgeThemeGroupKey,
+  type KnowledgeAboutMePillarCard,
+  type KnowledgeAboutMePillars,
+  type KnowledgeAdminChartEvaluation,
   type KnowledgeAdminVideoInspection,
+  type KnowledgeApplicabilityClause,
+  type KnowledgeApplicabilityTransitMeta,
   type KnowledgeChartApplicationFact,
   type KnowledgeCollectionScope,
+  type KnowledgeContentChannel,
   type KnowledgeDiscoveryLens,
   type KnowledgeDiscoveryViewMode,
   type KnowledgeLifeArea,
+  type KnowledgeNavStyle,
   type KnowledgePublicationMode,
   type KnowledgePublicationStatus,
+  type KnowledgePresentationMode,
   type KnowledgeSeekerCategoryTab,
   type KnowledgeSeekerContextResponse,
   type KnowledgeSeekerFeedResponse,
@@ -23,6 +32,7 @@ import {
   type KnowledgeSeekerWatchResponse,
   type KnowledgeTopicCardGroupKey,
   type KnowledgeUserCollectionType,
+  type KnowledgeVideoApplicabilityPredicate,
   type KnowledgeVideoTimestamp,
 } from '../../../lib/knowledgeTypes';
 
@@ -31,17 +41,26 @@ export {
   buildExploreFurtherQuery,
   normalizeKnowledgeDiscoveryLens,
   resolveSupportingFoundationSlugs,
+  slugifyKnowledgeThemeGroupKey,
 };
 
 export type {
+  KnowledgeAboutMePillarCard,
+  KnowledgeAboutMePillars,
+  KnowledgeAdminChartEvaluation,
   KnowledgeAdminVideoInspection,
+  KnowledgeApplicabilityClause,
+  KnowledgeApplicabilityTransitMeta,
   KnowledgeChartApplicationFact,
   KnowledgeCollectionScope,
+  KnowledgeContentChannel,
   KnowledgeDiscoveryLens,
   KnowledgeDiscoveryViewMode,
   KnowledgeLifeArea,
+  KnowledgeNavStyle,
   KnowledgePublicationMode,
   KnowledgePublicationStatus,
+  KnowledgePresentationMode,
   KnowledgeSeekerCategoryTab,
   KnowledgeSeekerContextResponse,
   KnowledgeSeekerFeedResponse,
@@ -54,6 +73,7 @@ export type {
   KnowledgeSeekerWatchResponse,
   KnowledgeTopicCardGroupKey,
   KnowledgeUserCollectionType,
+  KnowledgeVideoApplicabilityPredicate,
   KnowledgeVideoTimestamp,
 };
 
@@ -64,14 +84,385 @@ export interface DiscoverBrowseSavedState {
   activeTopicSlug: string | null;
   libraryRouteSlug?: string | null;
   viewMode: KnowledgeDiscoveryViewMode;
+  navStyle?: KnowledgeNavStyle;
+  presentationMode?: KnowledgePresentationMode;
   searchQuery: string;
   seed: string;
   scrollTop: number;
 }
 
 export const DISCOVER_VIEW_MODE_PREF_KEY = 'cc_discover_view_mode_pref_v1';
+export const DISCOVER_NAV_STYLE_PREF_KEY = 'cc_discover_nav_style_pref_v1';
+export const DISCOVER_PRESENTATION_PREF_KEY = 'cc_discover_presentation_pref_v1';
 export const DISCOVER_SAVED_STATE_KEY = 'cc_discover_browse_state_v1';
 export const DISCOVER_ACTIVE_PROFILE_KEY = 'cc_discover_active_profile_v1';
+
+export const FRIENDLY_VIDEO_FETCH_ERROR =
+  'Unable to refresh videos right now. Please try again.';
+
+export async function safeFetchJson<T>(
+  input: RequestInfo | URL,
+  init?: RequestInit
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(input, init);
+  } catch {
+    throw new Error(FRIENDLY_VIDEO_FETCH_ERROR);
+  }
+
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    throw new Error(FRIENDLY_VIDEO_FETCH_ERROR);
+  }
+
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    throw new Error(FRIENDLY_VIDEO_FETCH_ERROR);
+  }
+
+  if (!res.ok) {
+    const errMsg =
+      body &&
+      typeof body === 'object' &&
+      'error' in body &&
+      typeof (body as { error?: unknown }).error === 'string' &&
+      (body as { error: string }).error.trim()
+        ? (body as { error: string }).error.trim()
+        : FRIENDLY_VIDEO_FETCH_ERROR;
+    throw new Error(errMsg);
+  }
+
+  return body as T;
+}
+
+const LIFE_AREA_ORDER: readonly string[] = [
+  'about_me',
+  'relationships',
+  'career',
+  'wealth',
+  'family',
+  'health',
+  'education',
+  'spirituality',
+  'timing',
+  'identity',
+  'all',
+];
+
+export function orderDiscoveryCategories(
+  lens: KnowledgeDiscoveryLens,
+  categories: KnowledgeSeekerCategoryTab[]
+): KnowledgeSeekerCategoryTab[] {
+  if (lens !== 'life_areas') {
+    return categories;
+  }
+  const rankMap = new Map<string, number>();
+  LIFE_AREA_ORDER.forEach((k, idx) => rankMap.set(k, idx));
+  return [...categories].sort((a, b) => {
+    const ra = rankMap.get(a.key) ?? 50;
+    const rb = rankMap.get(b.key) ?? 50;
+    if (ra !== rb) return ra - rb;
+    return a.label.localeCompare(b.label);
+  });
+}
+
+function entryMatchesCategory(
+  item: {
+    browseCategories?: string[];
+    category?: string;
+    categoryKey?: string;
+    lifeAreas?: KnowledgeLifeArea[];
+    themeGroup?: string;
+  },
+  lens: KnowledgeDiscoveryLens,
+  activeCategory: string
+): boolean {
+  if (!activeCategory || activeCategory === 'all') return true;
+  if (Array.isArray(item.browseCategories) && item.browseCategories.length > 0) {
+    if (item.browseCategories.includes(activeCategory)) return true;
+  }
+  if (lens === 'life_areas') {
+    if (activeCategory === 'about_me') {
+      return (
+        item.lifeAreas?.includes('identity') ||
+        item.categoryKey === 'ascendant' ||
+        item.category === 'ascendant_lord' ||
+        item.category === 'divisional'
+      );
+    }
+    return Boolean(item.lifeAreas?.includes(activeCategory as KnowledgeLifeArea));
+  }
+  if (lens === 'astrology') {
+    return slugifyKnowledgeThemeGroupKey(item.themeGroup) === activeCategory;
+  }
+  if (lens === 'transits') {
+    return true;
+  }
+  if (item.categoryKey) {
+    return item.categoryKey === activeCategory;
+  }
+  return item.category === activeCategory;
+}
+
+function resolveClientFoundationalVideos(
+  section: KnowledgeSeekerLibrarySection,
+  allSections: KnowledgeSeekerLibrarySection[],
+  maxCount = 5
+): KnowledgeSeekerVideoCard[] {
+  if (section.foundationalVideos && section.foundationalVideos.length > 0) {
+    return section.foundationalVideos;
+  }
+  if (section.collectionScope === 'astrology') {
+    return [];
+  }
+  const bySlug = new Map<string, KnowledgeSeekerLibrarySection>();
+  for (const s of allSections) {
+    bySlug.set(s.slug, s);
+  }
+  const candidateSlugs = resolveSupportingFoundationSlugs({
+    slug: section.slug,
+    category: section.category,
+    parent_slug: null,
+    match_spec_json: {
+      kind:
+        section.category === 'house_lordship'
+          ? 'house_lordship'
+          : section.category === 'divisional'
+          ? 'divisional_concept'
+          : section.category === 'dasha_timing'
+          ? 'dasha_concept'
+          : section.category === 'transit_principles'
+          ? 'transit_concept'
+          : 'concept',
+      ...(section.category === 'divisional' ? { divisionalChart: 'D9' } : {}),
+    },
+  });
+  const excludeIds = new Set(section.videos.map((v) => v.id));
+  const seen = new Set<string>(excludeIds);
+  const out: KnowledgeSeekerVideoCard[] = [];
+
+  for (const slug of candidateSlugs) {
+    const found = bySlug.get(slug);
+    if (!found || found.collectionScope === 'astrology') continue;
+    for (const vid of found.videos) {
+      if (seen.has(vid.id)) continue;
+      seen.add(vid.id);
+      out.push({
+        ...vid,
+        chartFactLabel: `Foundational context · ${found.title}`,
+      });
+      if (out.length >= maxCount) return out;
+    }
+  }
+  return out;
+}
+
+export function deriveFilteredDiscoveryView(
+  base: KnowledgeSeekerFeedResponse,
+  opts: {
+    activeCategory: string;
+    activeTopicSlug: string | null;
+    extraFeedVideos?: KnowledgeSeekerVideoCard[];
+  }
+): KnowledgeSeekerFeedResponse {
+  const activeCategory = opts.activeCategory || 'all';
+  const activeTopicSlug = opts.activeTopicSlug || null;
+  const baseAllVideos =
+    opts.extraFeedVideos && opts.extraFeedVideos.length > 0
+      ? opts.extraFeedVideos
+      : base.feedVideos;
+
+  if (activeCategory === 'all' && !activeTopicSlug) {
+    return {
+      ...base,
+      activeCategory: 'all',
+      activeTopicSlug: null,
+      feedVideos: baseAllVideos,
+    };
+  }
+
+  const cardBySlug = new Map<string, KnowledgeSeekerTopicCard>();
+  for (const c of base.topicCards) {
+    cardBySlug.set(c.slug, c);
+  }
+
+  const filteredTopics = base.topics.filter((t) => {
+    const card = cardBySlug.get(t.slug);
+    return entryMatchesCategory(
+      {
+        browseCategories: t.browseCategories || card?.browseCategories,
+        category: t.category,
+        categoryKey: card?.categoryKey,
+        lifeAreas: t.lifeAreas,
+        themeGroup: t.themeGroup,
+      },
+      base.lens,
+      activeCategory
+    );
+  });
+
+  const filteredTopicCards = base.topicCards.filter((c) =>
+    entryMatchesCategory(c, base.lens, activeCategory)
+  );
+
+  let filteredSections = base.librarySections
+    .filter((sec) => {
+      const card = cardBySlug.get(sec.slug);
+      return entryMatchesCategory(
+        {
+          browseCategories: sec.browseCategories || card?.browseCategories,
+          category: sec.category,
+          categoryKey: card?.categoryKey,
+          lifeAreas: sec.lifeAreas,
+          themeGroup: sec.themeGroup,
+        },
+        base.lens,
+        activeCategory
+      );
+    })
+    .map((sec) => {
+      if (base.lens === 'transits' && (activeCategory === 'evergreen_principles' || activeCategory === 'forecasts')) {
+        const scopedVideos = sec.videos.filter((v) =>
+          activeCategory === 'forecasts'
+            ? v.transitScope === 'forecasts'
+            : v.transitScope !== 'forecasts'
+        );
+        return {
+          ...sec,
+          videos: scopedVideos,
+          totalVideos: scopedVideos.length,
+        };
+      }
+      return sec;
+    })
+    .filter((sec) => sec.videos.length > 0);
+
+  if (activeTopicSlug) {
+    filteredSections = filteredSections
+      .filter((sec) => sec.slug === activeTopicSlug)
+      .map((sec) => {
+        const foundational = resolveClientFoundationalVideos(sec, base.librarySections);
+        return foundational.length > 0
+          ? { ...sec, foundationalVideos: foundational }
+          : sec;
+      });
+  }
+
+  // Build deduplicated instant feedVideos matching the active category/topic
+  const allowedLibrarySlugs = new Set(filteredSections.map((s) => s.slug));
+  const sectionVideoById = new Map<string, KnowledgeSeekerVideoCard>();
+  for (const sec of filteredSections) {
+    for (const v of sec.videos) {
+      if (!sectionVideoById.has(v.id)) {
+        sectionVideoById.set(v.id, v);
+      }
+    }
+  }
+
+  const dedupedFeed = new Map<string, KnowledgeSeekerVideoCard>();
+  for (const v of baseAllVideos) {
+    if (
+      base.lens === 'transits' &&
+      (activeCategory === 'evergreen_principles' || activeCategory === 'forecasts')
+    ) {
+      const matchesScope =
+        activeCategory === 'forecasts'
+          ? v.transitScope === 'forecasts'
+          : v.transitScope !== 'forecasts';
+      if (!matchesScope) continue;
+    }
+    if (
+      allowedLibrarySlugs.has(v.primaryLibrarySlug) ||
+      sectionVideoById.has(v.id)
+    ) {
+      dedupedFeed.set(v.id, sectionVideoById.get(v.id) || v);
+    }
+  }
+  for (const [id, v] of sectionVideoById.entries()) {
+    if (!dedupedFeed.has(id)) {
+      dedupedFeed.set(id, v);
+    }
+  }
+
+  const filteredFeedVideos = Array.from(dedupedFeed.values());
+  const selectedCategoryTab = base.categories.find((c) => c.key === activeCategory);
+  const totalFeedVideos = activeTopicSlug
+    ? filteredSections.reduce((sum, s) => Math.max(sum, s.totalVideos), filteredFeedVideos.length)
+    : selectedCategoryTab
+    ? Math.max(selectedCategoryTab.videoCount, filteredFeedVideos.length)
+    : filteredFeedVideos.length;
+
+  return {
+    ...base,
+    activeCategory,
+    activeTopicSlug,
+    topics: filteredTopics,
+    topicCards: filteredTopicCards,
+    librarySections: filteredSections,
+    feedVideos: filteredFeedVideos,
+    totalFeedVideos,
+    hasMoreFeed: false,
+  };
+}
+
+const TOPIC_GROUP_ORDER: readonly string[] = [
+  'ascendant',
+  'd9',
+  'planets',
+  'houses',
+  'lordships',
+  'nakshatras',
+  'conjunctions',
+  'aspects',
+  'special_placements',
+  'yogas',
+  'dashas',
+  'divisional',
+  'transits',
+  'foundations',
+];
+
+export function groupTopicCardsByCategory(
+  cards: KnowledgeSeekerTopicCard[],
+  lens: KnowledgeDiscoveryLens
+): Array<{ key: string; label: string; cards: KnowledgeSeekerTopicCard[] }> {
+  const buckets = new Map<string, { key: string; label: string; cards: KnowledgeSeekerTopicCard[] }>();
+
+  for (const card of cards) {
+    const key =
+      lens === 'astrology'
+        ? slugifyKnowledgeThemeGroupKey(card.themeGroup || card.categoryLabel)
+        : String(card.categoryKey || 'foundations');
+    const label =
+      lens === 'astrology'
+        ? card.themeGroup || card.categoryLabel || 'Cosmic Library'
+        : card.categoryLabel || 'Chart Topics';
+
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { key, label, cards: [] };
+      buckets.set(key, bucket);
+    }
+    bucket.cards.push(card);
+  }
+
+  const groups = Array.from(buckets.values());
+  if (lens === 'astrology') {
+    return groups;
+  }
+
+  const orderMap = new Map<string, number>();
+  TOPIC_GROUP_ORDER.forEach((k, idx) => orderMap.set(k, idx));
+  return groups.sort((a, b) => {
+    const oa = orderMap.get(a.key) ?? 50;
+    const ob = orderMap.get(b.key) ?? 50;
+    if (oa !== ob) return oa - ob;
+    return a.label.localeCompare(b.label);
+  });
+}
 
 export const VIDEO_LANGUAGE_OPTIONS: ReadonlyArray<{
   value: string;

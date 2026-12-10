@@ -145,10 +145,13 @@ async function runTests() {
   });
   assert.equal(t7a.publicationStatus, 'classified');
   assert.equal(t7a.classificationStatus, 'multi_subject');
+  assert.equal(t7a.applicability.mode, 'comprehensive_multi');
+  assert.equal(t7a.applicability.multiSubjectType, 'all_houses');
   assert.ok(hasSlug(t7a, 'vedic-planet-mars'));
   assert.equal(
     t7a.libraryMatches.filter((m) => m.librarySlug.startsWith('vedic-mars-in-') && m.librarySlug.endsWith('-house')).length,
-    12
+    0,
+    'All-12-houses survey must NOT leak to single-house libraries'
   );
   assert.ok(t7a.libraryMatches.every((m) => m.teachingScope === 'comprehensive_multi'));
 
@@ -157,6 +160,7 @@ async function runTests() {
     duration_sec: 1400,
   });
   assert.equal(t7b.classificationStatus, 'multi_subject');
+  assert.equal(t7b.applicability.mode, 'any_of');
   assert.ok(hasSlug(t7b, 'vedic-mars-in-6th-house'));
   assert.ok(hasSlug(t7b, 'vedic-mars-in-8th-house'));
   assert.ok(hasSlug(t7b, 'vedic-mars-in-12th-house'));

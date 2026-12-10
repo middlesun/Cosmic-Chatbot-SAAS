@@ -105,6 +105,7 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
   const [signFilter, setSignFilter] = useState('');
   const [nakshatraFilter, setNakshatraFilter] = useState('');
   const [isShortFilter, setIsShortFilter] = useState('false');
+  const [contentChannelFilter, setContentChannelFilter] = useState('');
   const [showMoreFilters, setShowMoreFilters] = useState(false);
 
   const [sources, setSources] = useState<any[]>([]);
@@ -122,6 +123,8 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
   const [bulkLifeArea, setBulkLifeArea] = useState('career');
   const [bulkLanguage, setBulkLanguage] = useState('');
   const [reclassifyingId, setReclassifyingId] = useState<string | null>(null);
+  const [batchReclassifying, setBatchReclassifying] = useState(false);
+  const [batchProgressLabel, setBatchProgressLabel] = useState('');
   const [approvingFilteredTopic, setApprovingFilteredTopic] = useState(false);
 
   // Quick edit modal / drawer
@@ -170,6 +173,7 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
       if (signFilter) params.set('sign', signFilter);
       if (nakshatraFilter) params.set('nakshatra', nakshatraFilter);
       if (isShortFilter !== 'all') params.set('isShort', isShortFilter);
+      if (contentChannelFilter) params.set('contentChannel', contentChannelFilter);
 
       const [vidRes, srcRes, libRes] = await Promise.all([
         fetch(`/api/admin/knowledge/videos?${params.toString()}`, { headers }),
@@ -210,6 +214,7 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
     signFilter,
     nakshatraFilter,
     isShortFilter,
+    contentChannelFilter,
   ]);
 
   useEffect(() => {
@@ -377,6 +382,67 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
     }
   };
 
+  const handleBatchReclassifyAll = async () => {
+    setBatchReclassifying(true);
+    setBatchProgressLabel('Starting...');
+    setBanner(null);
+    try {
+      const token = await getAccessToken();
+      let offset = 0;
+      let totalProcessed = 0;
+      let totalUpdated = 0;
+      let totalSkippedLocked = 0;
+      let totalLinked = 0;
+
+      for (let guard = 0; guard < 200; guard++) {
+        const res = await fetch('/api/admin/knowledge/videos/reclassify-all', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            offset,
+            limit: 150,
+            onlyMissingLinks: false,
+            includeExcluded: false,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Batch reclassification failed.');
+        }
+
+        totalProcessed += Number(data.processedInBatch || 0);
+        totalUpdated += Number(data.updatedVideos || 0);
+        totalSkippedLocked += Number(data.skippedLocked || 0);
+        totalLinked += Number(data.linkedPairs || 0);
+
+        const totalVideos = Number(data.totalVideos || totalProcessed || 0);
+        setBatchProgressLabel(
+          `${Math.min(totalProcessed, totalVideos)}/${totalVideos} (${totalSkippedLocked} locked skipped)`
+        );
+
+        if (!data.hasMore) break;
+        offset = Number(data.nextOffset || offset + 150);
+      }
+
+      setBanner({
+        type: 'success',
+        message: `Batch reclassification complete: processed ${totalProcessed} video(s), updated ${totalUpdated}, synced ${totalLinked} link(s), preserved ${totalSkippedLocked} manually locked video(s).`,
+      });
+      await loadData();
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Batch reclassification failed.',
+      });
+    } finally {
+      setBatchReclassifying(false);
+      setBatchProgressLabel('');
+    }
+  };
+
   const handleAddLibraryLink = () => {
     if (!newLinkSlug) return;
     const libObj = libraries.find((l) => l.slug === newLinkSlug);
@@ -526,6 +592,20 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
             </div>
             <button
               type="button"
+              disabled={batchReclassifying}
+              onClick={() => void handleBatchReclassifyAll()}
+              className="px-3 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EAE3D7] text-[#3D3830] text-xs font-semibold border border-[#3D3830]/15 transition-colors flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
+              title="Re-run deterministic classifier across unlocked videos while preserving manual locks"
+            >
+              <Sparkles className={`h-3.5 w-3.5 text-[#B8965A] ${batchReclassifying ? 'animate-pulse' : ''}`} />
+              <span>
+                {batchReclassifying
+                  ? `Reclassifying ${batchProgressLabel}`
+                  : 'Batch Reclassify (Respect Locks)'}
+              </span>
+            </button>
+            <button
+              type="button"
               onClick={() => setShowMoreFilters((prev) => !prev)}
               className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${
                 showMoreFilters
@@ -547,7 +627,7 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
         </div>
 
         {/* Primary Filter Row */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-[#3D3830]/10">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-2 border-t border-[#3D3830]/10">
           <div>
             <label className="block text-[11px] font-semibold text-[#8B8275] mb-1">Publication Status</label>
             <CustomSelect
@@ -561,6 +641,21 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
                 { value: 'approved', label: 'Approved' },
                 { value: 'excluded', label: 'Excluded' },
                 { value: 'unavailable', label: 'Unavailable' },
+              ]}
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-[#8B8275] mb-1">Content Channel</label>
+            <CustomSelect
+              value={contentChannelFilter}
+              onChange={(v) => { setContentChannelFilter(v); setPage(1); }}
+              options={[
+                { value: '', label: 'All Channels' },
+                { value: 'personal_chart', label: 'Personal Chart' },
+                { value: 'transit_evergreen', label: 'Transits (Evergreen)' },
+                { value: 'transit_forecast', label: 'Transits (Forecasts)' },
+                { value: 'cosmic_library', label: 'Cosmic Library' },
+                { value: 'foundational', label: 'Foundational' },
               ]}
             />
           </div>
@@ -735,6 +830,7 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
                   setNakshatraFilter('');
                   setSelectedSourceId('');
                   setSelectedLibraryId('');
+                  setContentChannelFilter('');
                   setSearchQuery('');
                   setPage(1);
                 }}
@@ -991,6 +1087,18 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
                           </span>
                         )}
 
+                        {v.content_channel && (
+                          <span className="px-2 py-0.5 rounded-md bg-[#B8965A]/12 text-[#5C5449] font-mono text-[10px] font-semibold border border-[#B8965A]/25">
+                            {v.content_channel}
+                          </span>
+                        )}
+
+                        {v.applicability_json?.mode && (
+                          <span className="px-2 py-0.5 rounded-md bg-[#FAF7F2] text-[#8B8275] font-mono text-[10px] border border-[#3D3830]/10">
+                            {v.applicability_json.mode}
+                          </span>
+                        )}
+
                         {v.yt_availability && v.yt_availability !== 'ok' && v.yt_availability !== 'available' && (
                           <span className="px-2 py-0.5 rounded-md bg-[#A94438]/10 text-[#A94438] text-[10px] font-bold uppercase">
                             {v.yt_availability}
@@ -1019,9 +1127,21 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
                         </div>
                       )}
 
-                      {evidence.explanation && (
-                        <p className="text-[11px] text-[#8B8275] line-clamp-1">{String(evidence.explanation)}</p>
+                      {v.publication_status === 'needs_review' && (
+                        <div className="p-2 rounded-xl bg-[#B8965A]/10 border border-[#B8965A]/25 text-[#5C5449] text-[11px]">
+                          <span className="font-semibold text-[#7A3E36]">Fail-closed reason: </span>
+                          {v.applicability_json?.predicateSummary ||
+                            evidence.explanation ||
+                            `Held for manual review (${v.classification_status || 'ambiguous'}).`}
+                        </div>
                       )}
+
+                      {v.publication_status !== 'needs_review' &&
+                        (v.applicability_json?.predicateSummary || evidence.explanation) && (
+                          <p className="text-[11px] text-[#8B8275] line-clamp-1">
+                            {String(v.applicability_json?.predicateSummary || evidence.explanation)}
+                          </p>
+                        )}
 
                       {/* Linked Libraries Chips */}
                       <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
