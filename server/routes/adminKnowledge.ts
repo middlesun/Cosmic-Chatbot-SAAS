@@ -21,8 +21,12 @@ import {
   retryFailedImportJob,
   stepKnowledgeImportJob,
 } from '../services/knowledgeImporter';
-import { syncMasterKnowledgeLibraries } from '../services/knowledgeTaxonomy';
+import {
+  buildMasterAstrologicalTaxonomy,
+  syncMasterKnowledgeLibraries,
+} from '../services/knowledgeTaxonomy';
 import { classifyVideoDeterministic } from '../services/knowledgeClassifier';
+import { extractEvidenceLibrarySlugs } from '../services/knowledgeCatalogService';
 import {
   applyStructuredKnowledgeImport,
   exportStructuredKnowledgeData,
@@ -35,6 +39,39 @@ import {
 import type { AuthenticatedRequest } from '../middleware/auth';
 
 const router = Router();
+
+function isMissing034KnowledgeColumnError(
+  err: { message?: string; code?: string } | null | undefined
+): boolean {
+  if (!err) return false;
+  const msg = String(err.message || '').toLowerCase();
+  const code = String(err.code || '').toUpperCase();
+  const mentions034 =
+    msg.includes('collection_scope') ||
+    msg.includes('theme_group') ||
+    msg.includes('cover_accent');
+  return mentions034 && (code === '42703' || msg.includes('does not exist') || msg.includes('schema cache'));
+}
+
+async function fetchAllAdminRows<T>(
+  buildQuery: () => any
+): Promise<{ data: T[]; error: { message: string; code?: string } | null }> {
+  const probe = buildQuery();
+  if (probe && typeof probe.range === 'function') {
+    const out: T[] = [];
+    const pageSize = 1000;
+    for (let from = 0; from < 25000; from += pageSize) {
+      const { data, error } = await buildQuery().range(from, from + pageSize - 1);
+      if (error) return { data: [], error };
+      const batch = (data || []) as T[];
+      out.push(...batch);
+      if (batch.length < pageSize) break;
+    }
+    return { data: out, error: null };
+  }
+  const res = probe && typeof probe.limit === 'function' ? await probe.limit(5000) : await probe;
+  return { data: ((res?.data || []) as T[]), error: res?.error || null };
+}
 
 // --- YouTube Settings & Telemetry ---
 router.get('/youtube-settings', async (_req: AuthenticatedRequest, res) => {
@@ -242,7 +279,14 @@ router.get('/maintenance/stale-summary', async (_req: AuthenticatedRequest, res)
   }
 
   const cutoffIso = new Date(Date.now() - 25 * 24 * 60 * 60 * 1000).toISOString();
-  const [{ count: staleCount }, { count: unavailableCount }, { count: totalCount }] = await Promise.all([
+  const [
+    { count: staleCount },
+    { count: unavailableCount },
+    { count: totalCount },
+    libsRes,
+    eligibleVidRes,
+    linkVidRes,
+  ] = await Promise.all([
     supabaseAdmin
       .from('knowledge_videos')
       .select('id', { count: 'exact', head: true })
@@ -254,12 +298,59 @@ router.get('/maintenance/stale-summary', async (_req: AuthenticatedRequest, res)
     supabaseAdmin
       .from('knowledge_videos')
       .select('id', { count: 'exact', head: true }),
+    (async () => {
+      const primary = await fetchAllAdminRows<{ id: string; collection_scope?: string; is_active?: boolean }>(() =>
+        supabaseAdmin
+          .from('knowledge_libraries')
+          .select('id, collection_scope, is_active')
+          .order('id', { ascending: true })
+      );
+      if (primary.error && isMissing034KnowledgeColumnError(primary.error)) {
+        return fetchAllAdminRows<{ id: string; collection_scope?: string; is_active?: boolean }>(() =>
+          supabaseAdmin
+            .from('knowledge_libraries')
+            .select('id, is_active')
+            .order('id', { ascending: true })
+        );
+      }
+      return primary;
+    })(),
+    fetchAllAdminRows<{ id: string; publication_status: string }>(() =>
+      supabaseAdmin
+        .from('knowledge_videos')
+        .select('id, publication_status')
+        .eq('embeddable', true)
+        .eq('yt_availability', 'ok')
+        .eq('is_short', false)
+        .eq('is_horoscope_or_ephemeral', false)
+        .in('publication_status', ['classified', 'approved'])
+        .order('id', { ascending: true })
+    ),
+    fetchAllAdminRows<{ video_id: string }>(() =>
+      supabaseAdmin
+        .from('knowledge_video_libraries')
+        .select('video_id')
+        .order('video_id', { ascending: true })
+        .order('library_id', { ascending: true })
+    ),
   ]);
+
+  const activeLibs = (libsRes.data || []).filter((l) => l.is_active !== false);
+  const astrologyLibraries = activeLibs.filter((l) => l.collection_scope === 'astrology').length;
+  const placementLibraries = activeLibs.length - astrologyLibraries;
+  const linkedVideoIds = new Set((linkVidRes.data || []).map((r) => String(r.video_id)));
+  const eligibleClassified = eligibleVidRes.data || [];
+  const unlinkedClassifiedCount = eligibleClassified.filter((v) => !linkedVideoIds.has(v.id)).length;
 
   res.json({
     totalVideos: totalCount || 0,
     staleVideos: staleCount || 0,
     unavailableVideos: unavailableCount || 0,
+    totalLibraries: activeLibs.length,
+    placementLibraries,
+    astrologyLibraries,
+    classifiedOrApprovedCount: eligibleClassified.length,
+    unlinkedClassifiedCount,
   });
 });
 
@@ -706,39 +797,6 @@ router.post('/libraries/sync-taxonomy', async (_req: AuthenticatedRequest, res) 
     res.status(500).json({ error: err instanceof Error ? err.message : 'Taxonomy sync failed' });
   }
 });
-
-function isMissing034KnowledgeColumnError(
-  err: { message?: string; code?: string } | null | undefined
-): boolean {
-  if (!err) return false;
-  const msg = String(err.message || '').toLowerCase();
-  const code = String(err.code || '').toUpperCase();
-  const mentions034 =
-    msg.includes('collection_scope') ||
-    msg.includes('theme_group') ||
-    msg.includes('cover_accent');
-  return mentions034 && (code === '42703' || msg.includes('does not exist') || msg.includes('schema cache'));
-}
-
-async function fetchAllAdminRows<T>(
-  buildQuery: () => any
-): Promise<{ data: T[]; error: { message: string; code?: string } | null }> {
-  const probe = buildQuery();
-  if (probe && typeof probe.range === 'function') {
-    const out: T[] = [];
-    const pageSize = 1000;
-    for (let from = 0; from < 25000; from += pageSize) {
-      const { data, error } = await buildQuery().range(from, from + pageSize - 1);
-      if (error) return { data: [], error };
-      const batch = (data || []) as T[];
-      out.push(...batch);
-      if (batch.length < pageSize) break;
-    }
-    return { data: out, error: null };
-  }
-  const res = probe && typeof probe.limit === 'function' ? await probe.limit(5000) : await probe;
-  return { data: ((res?.data || []) as T[]), error: res?.error || null };
-}
 
 router.get('/libraries', async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
@@ -1351,13 +1409,15 @@ router.get('/videos', async (req: AuthenticatedRequest, res) => {
     tradition || lifeArea || planet || house || sign || nakshatra
   );
   if (hasLibraryAttributeFilters) {
-    let libQuery = supabaseAdmin
-      .from('knowledge_libraries')
-      .select('id, tradition, life_areas, match_spec_json');
-    if (tradition) libQuery = libQuery.eq('tradition', tradition);
-    if (lifeArea) libQuery = libQuery.contains('life_areas', [lifeArea]);
-
-    const { data: candidateLibs } = await libQuery;
+    const { data: candidateLibs } = await fetchAllAdminRows<any>(() => {
+      let libQuery = supabaseAdmin
+        .from('knowledge_libraries')
+        .select('id, tradition, life_areas, match_spec_json')
+        .order('id', { ascending: true });
+      if (tradition) libQuery = libQuery.eq('tradition', tradition);
+      if (lifeArea) libQuery = libQuery.contains('life_areas', [lifeArea]);
+      return libQuery;
+    });
     const matchedLibIds = (candidateLibs || [])
       .filter((lib: any) => {
         const spec = lib.match_spec_json || {};
@@ -1634,6 +1694,40 @@ router.patch('/videos/:id', async (req: AuthenticatedRequest, res) => {
   });
 });
 
+async function loadLibraryIdMapWithAutoSync(
+  supabaseAdmin: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  candidateSlugs: string[]
+): Promise<{
+  libIdBySlug: Map<string, string>;
+  taxonomySynced: Awaited<ReturnType<typeof syncMasterKnowledgeLibraries>> | null;
+}> {
+  const libRes = await fetchAllAdminRows<{ id: string; slug: string }>(() =>
+    supabaseAdmin.from('knowledge_libraries').select('id, slug').order('id', { ascending: true })
+  );
+  const libIdBySlug = new Map<string, string>(
+    (libRes.data || []).map((l) => [String(l.slug), String(l.id)])
+  );
+
+  const systemSlugs = new Set(buildMasterAstrologicalTaxonomy().map((t) => t.slug));
+  const needsSync =
+    libIdBySlug.size === 0 ||
+    candidateSlugs.some((slug) => slug && !libIdBySlug.has(slug) && systemSlugs.has(slug));
+
+  let taxonomySynced: Awaited<ReturnType<typeof syncMasterKnowledgeLibraries>> | null = null;
+  if (needsSync) {
+    taxonomySynced = await syncMasterKnowledgeLibraries(supabaseAdmin);
+    const refreshedRes = await fetchAllAdminRows<{ id: string; slug: string }>(() =>
+      supabaseAdmin.from('knowledge_libraries').select('id, slug').order('id', { ascending: true })
+    );
+    libIdBySlug.clear();
+    for (const l of refreshedRes.data || []) {
+      libIdBySlug.set(String(l.slug), String(l.id));
+    }
+  }
+
+  return { libIdBySlug, taxonomySynced };
+}
+
 router.post('/videos/:id/reclassify', async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) {
@@ -1657,14 +1751,34 @@ router.post('/videos/:id/reclassify', async (req: AuthenticatedRequest, res) => 
     return;
   }
 
-  const result = classifyVideoDeterministic({
-    youtube_video_id: video.youtube_video_id,
-    title: video.title,
-    description_excerpt: video.description_excerpt,
-    tags_excerpt: video.tags_excerpt,
-    duration_sec: video.duration_sec,
-    language: video.language,
-  });
+  const [{ data: sourceLinks }, { data: existingLinks }] = await Promise.all([
+    supabaseAdmin
+      .from('knowledge_source_videos')
+      .select('source_id, knowledge_sources(source_type, default_tradition, default_library_slug, title)')
+      .eq('video_id', videoId),
+    supabaseAdmin
+      .from('knowledge_video_libraries')
+      .select('library_id, assignment_source, is_locked_by_editor')
+      .eq('video_id', videoId),
+  ]);
+
+  const sourceMeta = ((sourceLinks || []) as any[])[0]?.knowledge_sources || {};
+  const result = classifyVideoDeterministic(
+    {
+      youtube_video_id: video.youtube_video_id,
+      title: video.title,
+      description_excerpt: video.description_excerpt,
+      tags_excerpt: video.tags_excerpt,
+      duration_sec: video.duration_sec,
+      language: video.language,
+    },
+    {
+      sourceType: sourceMeta.source_type,
+      defaultTradition: sourceMeta.default_tradition,
+      defaultLibrarySlug: sourceMeta.default_library_slug,
+      sourceTitle: sourceMeta.title,
+    }
+  );
 
   const nowIso = new Date().toISOString();
   await supabaseAdmin
@@ -1673,11 +1787,355 @@ router.post('/videos/:id/reclassify', async (req: AuthenticatedRequest, res) => 
       publication_status: result.publicationStatus,
       classification_status: result.classificationStatus,
       classification_evidence_json: result.evidence,
+      is_short: result.isShort,
+      is_horoscope_or_ephemeral: result.isHoroscopeOrEphemeral,
       updated_at: nowIso,
     })
     .eq('id', videoId);
 
-  res.json({ reclassified: true, result });
+  const matchedSlugs = result.libraryMatches.map((m) => m.librarySlug);
+  const { libIdBySlug } = await loadLibraryIdMapWithAutoSync(supabaseAdmin, matchedSlugs);
+
+  const lockedLibIds = new Set(
+    ((existingLinks || []) as any[])
+      .filter((l) => Boolean(l.is_locked_by_editor))
+      .map((l) => String(l.library_id))
+  );
+
+  const desiredLibRows: Array<Record<string, unknown>> = [];
+  const desiredLibIdSet = new Set<string>();
+  for (const match of result.libraryMatches) {
+    const libId = libIdBySlug.get(match.librarySlug);
+    if (!libId || desiredLibIdSet.has(libId)) continue;
+    desiredLibIdSet.add(libId);
+    if (lockedLibIds.has(libId)) continue;
+    desiredLibRows.push({
+      video_id: videoId,
+      library_id: libId,
+      teaching_scope: match.teachingScope,
+      condition_json: match.condition || {},
+      assignment_source: match.assignmentSource,
+      is_locked_by_editor: false,
+      editorial_note: match.editorialNote || '',
+      updated_at: nowIso,
+    });
+  }
+
+  // Remove stale unlocked auto links that no longer match
+  const staleUnlockedIds = ((existingLinks || []) as any[])
+    .filter(
+      (l) =>
+        !l.is_locked_by_editor &&
+        (l.assignment_source === 'deterministic' || l.assignment_source === 'playlist') &&
+        !desiredLibIdSet.has(String(l.library_id))
+    )
+    .map((l) => String(l.library_id));
+
+  if (staleUnlockedIds.length > 0) {
+    await supabaseAdmin
+      .from('knowledge_video_libraries')
+      .delete()
+      .eq('video_id', videoId)
+      .in('library_id', staleUnlockedIds);
+  }
+
+  if (desiredLibRows.length > 0) {
+    const { error: upsErr } = await supabaseAdmin
+      .from('knowledge_video_libraries')
+      .upsert(desiredLibRows, { onConflict: 'video_id,library_id' });
+    if (upsErr) {
+      res.status(500).json({ error: upsErr.message });
+      return;
+    }
+  }
+
+  res.json({
+    reclassified: true,
+    linkedCount: desiredLibRows.length + lockedLibIds.size,
+    result,
+  });
+});
+
+// Batch reclassify unlocked videos + repair missing library links across the registry
+router.post('/videos/reclassify-all', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const onlyMissingLinks = Boolean(req.body?.onlyMissingLinks);
+  const offset = Math.max(0, Number(req.body?.offset) || 0);
+  const batchLimit = Math.min(1000, Math.max(50, Number(req.body?.limit) || 500));
+
+  try {
+    let taxonomySynced: Awaited<ReturnType<typeof syncMasterKnowledgeLibraries>> | null = null;
+    if (offset === 0) {
+      taxonomySynced = await syncMasterKnowledgeLibraries(supabaseAdmin);
+    }
+
+    const [{ data: libRows }, totalVidCountRes, batchVideosRes] = await Promise.all([
+      fetchAllAdminRows<{ id: string; slug: string }>(() =>
+        supabaseAdmin.from('knowledge_libraries').select('id, slug').order('id', { ascending: true })
+      ),
+      supabaseAdmin
+        .from('knowledge_videos')
+        .select('id', { count: 'exact', head: true }),
+      supabaseAdmin
+        .from('knowledge_videos')
+        .select(
+          'id, youtube_video_id, title, description_excerpt, tags_excerpt, duration_sec, language, publication_status, classification_status, classification_evidence_json, editorial_manual_lock, yt_availability, is_short, is_horoscope_or_ephemeral'
+        )
+        .order('id', { ascending: true })
+        .range(offset, offset + batchLimit - 1),
+    ]);
+
+    if (batchVideosRes.error) {
+      res.status(500).json({ error: batchVideosRes.error.message });
+      return;
+    }
+
+    const videos = (batchVideosRes.data || []) as Array<{
+      id: string;
+      youtube_video_id: string;
+      title: string;
+      description_excerpt?: string | null;
+      tags_excerpt?: string[] | null;
+      duration_sec?: number | null;
+      language?: string | null;
+      publication_status: string;
+      classification_status: string;
+      classification_evidence_json?: Record<string, unknown> | null;
+      editorial_manual_lock: boolean;
+      yt_availability?: string;
+      is_short?: boolean;
+      is_horoscope_or_ephemeral?: boolean;
+    }>;
+
+    const totalVideos = totalVidCountRes.count ?? offset + videos.length;
+    if (videos.length === 0) {
+      res.json({
+        success: true,
+        taxonomySynced,
+        totalVideos,
+        processedInBatch: 0,
+        updatedVideos: 0,
+        linkedPairs: 0,
+        skippedLocked: 0,
+        offset,
+        nextOffset: offset,
+        hasMore: false,
+      });
+      return;
+    }
+
+    const libIdBySlug = new Map<string, string>(
+      (libRows || []).map((l) => [String(l.slug), String(l.id)])
+    );
+
+    const videoIds = videos.map((v) => v.id);
+    const sourceByVideoId = new Map<string, Record<string, any>>();
+    const existingLinksByVideoId = new Map<string, Array<{ library_id: string; is_locked_by_editor: boolean }>>();
+
+    for (let i = 0; i < videoIds.length; i += 250) {
+      const chunk = videoIds.slice(i, i + 250);
+      const [srcRes, lnkRes] = await Promise.all([
+        supabaseAdmin
+          .from('knowledge_source_videos')
+          .select('video_id, knowledge_sources(source_type, default_tradition, default_library_slug, title)')
+          .in('video_id', chunk),
+        supabaseAdmin
+          .from('knowledge_video_libraries')
+          .select('video_id, library_id, is_locked_by_editor')
+          .in('video_id', chunk),
+      ]);
+      for (const s of (srcRes.data || []) as any[]) {
+        if (!sourceByVideoId.has(String(s.video_id)) && s.knowledge_sources) {
+          sourceByVideoId.set(String(s.video_id), s.knowledge_sources);
+        }
+      }
+      for (const l of (lnkRes.data || []) as any[]) {
+        const vidId = String(l.video_id);
+        const arr = existingLinksByVideoId.get(vidId) || [];
+        arr.push({
+          library_id: String(l.library_id),
+          is_locked_by_editor: Boolean(l.is_locked_by_editor),
+        });
+        existingLinksByVideoId.set(vidId, arr);
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const videoStatusPatches: Array<{ id: string; patch: Record<string, unknown> }> = [];
+    const linkUpsertMap = new Map<string, Record<string, unknown>>();
+    let skippedLocked = 0;
+
+    for (const video of videos) {
+      if (video.yt_availability && video.yt_availability !== 'ok') {
+        continue;
+      }
+
+      const existingLinks = existingLinksByVideoId.get(video.id) || [];
+      const existingLibIds = new Set(existingLinks.map((l) => l.library_id));
+      const lockedLibIds = new Set(
+        existingLinks.filter((l) => l.is_locked_by_editor).map((l) => l.library_id)
+      );
+
+      if (onlyMissingLinks && existingLibIds.size > 0) {
+        continue;
+      }
+
+      const sourceMeta = sourceByVideoId.get(video.id) || {};
+      const result = classifyVideoDeterministic(
+        {
+          youtube_video_id: video.youtube_video_id,
+          title: video.title,
+          description_excerpt: video.description_excerpt || '',
+          tags_excerpt: Array.isArray(video.tags_excerpt) ? video.tags_excerpt : [],
+          duration_sec: video.duration_sec ?? null,
+          language: video.language || 'en',
+        },
+        {
+          sourceType: sourceMeta.source_type,
+          defaultTradition: sourceMeta.default_tradition,
+          defaultLibrarySlug: sourceMeta.default_library_slug,
+          sourceTitle: sourceMeta.title,
+        }
+      );
+
+      if (video.editorial_manual_lock) {
+        skippedLocked += 1;
+        // Even if manually locked, repair missing library links if video is classified/approved and currently has 0 links
+        if (
+          existingLibIds.size === 0 &&
+          (video.publication_status === 'classified' || video.publication_status === 'approved')
+        ) {
+          const fallbackSlugs = new Set([
+            ...result.libraryMatches.map((m) => m.librarySlug),
+            ...extractEvidenceLibrarySlugs(video.classification_evidence_json),
+          ]);
+          for (const slug of fallbackSlugs) {
+            const libId = libIdBySlug.get(slug);
+            if (!libId || existingLibIds.has(libId)) continue;
+            const pairKey = `${video.id}|${libId}`;
+            linkUpsertMap.set(pairKey, {
+              video_id: video.id,
+              library_id: libId,
+              teaching_scope: 'direct',
+              condition_json: {},
+              assignment_source: 'deterministic',
+              is_locked_by_editor: false,
+              editorial_note: '',
+              updated_at: nowIso,
+            });
+          }
+        }
+        continue;
+      }
+
+      if (!onlyMissingLinks) {
+        const existingExpl = String(video.classification_evidence_json?.explanation || '');
+        const statusChanged =
+          video.publication_status !== result.publicationStatus ||
+          video.classification_status !== result.classificationStatus ||
+          existingExpl !== result.evidenceExplanation;
+        if (statusChanged) {
+          videoStatusPatches.push({
+            id: video.id,
+            patch: {
+              publication_status: result.publicationStatus,
+              classification_status: result.classificationStatus,
+              classification_evidence_json: result.evidence,
+              is_short: result.isShort,
+              is_horoscope_or_ephemeral: result.isHoroscopeOrEphemeral,
+              updated_at: nowIso,
+            },
+          });
+        }
+      }
+
+      if (!result.isShort && !result.isHoroscopeOrEphemeral) {
+        const candidateMatches = [...result.libraryMatches];
+        for (const evSlug of extractEvidenceLibrarySlugs(video.classification_evidence_json)) {
+          if (!candidateMatches.some((m) => m.librarySlug === evSlug)) {
+            candidateMatches.push({
+              librarySlug: evSlug,
+              teachingScope: 'direct',
+              assignmentSource: 'deterministic',
+            });
+          }
+        }
+
+        for (const match of candidateMatches) {
+          const libId = libIdBySlug.get(match.librarySlug);
+          if (!libId || lockedLibIds.has(libId) || existingLibIds.has(libId)) continue;
+          const pairKey = `${video.id}|${libId}`;
+          if (!linkUpsertMap.has(pairKey)) {
+            linkUpsertMap.set(pairKey, {
+              video_id: video.id,
+              library_id: libId,
+              teaching_scope: match.teachingScope,
+              condition_json: match.condition || {},
+              assignment_source: match.assignmentSource,
+              is_locked_by_editor: false,
+              editorial_note: match.editorialNote || '',
+              updated_at: nowIso,
+            });
+          }
+        }
+      }
+    }
+
+    // Apply video status updates in bounded parallel chunks
+    let updatedVideos = 0;
+    for (let i = 0; i < videoStatusPatches.length; i += 15) {
+      const chunk = videoStatusPatches.slice(i, i + 15);
+      await Promise.all(
+        chunk.map(async (item) => {
+          const { error: uErr } = await supabaseAdmin
+            .from('knowledge_videos')
+            .update(item.patch)
+            .eq('id', item.id);
+          if (!uErr) updatedVideos += 1;
+        })
+      );
+    }
+
+    // Batch upsert all missing library associations
+    const linkUpsertRows = Array.from(linkUpsertMap.values());
+    let linkedPairs = 0;
+    for (let i = 0; i < linkUpsertRows.length; i += 250) {
+      const chunk = linkUpsertRows.slice(i, i + 250);
+      const { error: linkErr } = await supabaseAdmin
+        .from('knowledge_video_libraries')
+        .upsert(chunk, { onConflict: 'video_id,library_id' });
+      if (linkErr) {
+        res.status(500).json({ error: linkErr.message });
+        return;
+      }
+      linkedPairs += chunk.length;
+    }
+
+    const nextOffset = offset + videos.length;
+    const hasMore = videos.length === batchLimit && nextOffset < totalVideos;
+
+    res.json({
+      success: true,
+      taxonomySynced,
+      totalVideos,
+      processedInBatch: videos.length,
+      updatedVideos,
+      linkedPairs,
+      skippedLocked,
+      offset,
+      nextOffset,
+      hasMore,
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Bulk video link repair failed',
+    });
+  }
 });
 
 interface BulkApproveLibraryResult {

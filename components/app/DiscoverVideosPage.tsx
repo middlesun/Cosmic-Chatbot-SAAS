@@ -154,6 +154,7 @@ const DiscoverVideosPage: React.FC = () => {
   const [inspectTarget, setInspectTarget] = useState<KnowledgeSeekerVideoCard | null>(null);
   const [previewLoginPrompt, setPreviewLoginPrompt] = useState<string | null>(null);
   const [showPreviewSampleBanner, setShowPreviewSampleBanner] = useState<boolean>(true);
+  const [previewLiveCatalog, setPreviewLiveCatalog] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Mobile sticky nav scroll-down collapse / scroll-up reveal
@@ -221,11 +222,31 @@ const DiscoverVideosPage: React.FC = () => {
     };
   }, []);
 
-  // Load initial user context (profiles, preferred language, collection counts, admin status)
+  // Load initial user context (or public live preview context when unauthenticated in Preview mode)
   const loadContext = useCallback(async () => {
     if (isPreviewMode) {
+      setLoadingContext(true);
+      try {
+        const res = await fetch('/api/public/knowledge/context');
+        if (res.ok) {
+          const body = await res.json();
+          if (body?.live === true) {
+            const ctx = body as KnowledgeSeekerContextResponse;
+            setContextData(ctx);
+            setPreviewLiveCatalog(true);
+            if (ctx.activeProfileId && ctx.activeProfileId !== profileId) {
+              setProfileId(ctx.activeProfileId);
+            }
+            setLoadingContext(false);
+            return;
+          }
+        }
+      } catch {
+        // Fallback cleanly to local preview fixtures
+      }
       const previewCtx = buildPreviewDiscoverContext();
       setContextData(previewCtx);
+      setPreviewLiveCatalog(false);
       if (previewCtx.activeProfileId && previewCtx.activeProfileId !== profileId) {
         setProfileId(previewCtx.activeProfileId);
       }
@@ -272,6 +293,62 @@ const DiscoverVideosPage: React.FC = () => {
   const loadFeed = useCallback(
     async (targetPage = 1, append = false) => {
       if (isPreviewMode) {
+        if (append) setLoadingMore(true);
+        else setLoadingFeed(true);
+
+        try {
+          if (routeLibrarySlug) {
+            const res = await fetch(
+              `/api/public/knowledge/library/${encodeURIComponent(routeLibrarySlug)}`
+            );
+            if (res.ok) {
+              const body = await res.json();
+              if (body?.live === true && body.library) {
+                setFocusedLibraryDetail(body as KnowledgeSeekerLibraryDetailResponse);
+                setPreviewLiveCatalog(true);
+                setLoadingFeed(false);
+                setLoadingMore(false);
+                return;
+              }
+            }
+          } else {
+            const params = new URLSearchParams();
+            params.set('lens', lens);
+            params.set('category', activeCategory);
+            if (activeTopicSlug) params.set('topicSlug', activeTopicSlug);
+            params.set('viewMode', viewMode);
+            if (debouncedSearch) params.set('search', debouncedSearch);
+            params.set('seed', seed);
+            params.set('page', String(targetPage));
+            params.set('limit', '24');
+
+            const res = await fetch(`/api/public/knowledge/feed?${params.toString()}`);
+            if (res.ok) {
+              const body = await res.json();
+              if (body?.live === true) {
+                const typed = body as KnowledgeSeekerFeedResponse;
+                setFocusedLibraryDetail(null);
+                setFeedData(typed);
+                setPreviewLiveCatalog(true);
+                if (append) {
+                  setAccumulatedFeedVideos((prev) => {
+                    const seen = new Set(prev.map((v) => v.id));
+                    return [...prev, ...typed.feedVideos.filter((v) => !seen.has(v.id))];
+                  });
+                } else {
+                  setAccumulatedFeedVideos(typed.feedVideos);
+                }
+                setLoadingFeed(false);
+                setLoadingMore(false);
+                return;
+              }
+            }
+          }
+        } catch {
+          // Fall through cleanly to offline fixtures
+        }
+
+        setPreviewLiveCatalog(false);
         if (routeLibrarySlug) {
           const detail = buildPreviewDiscoverLibraryDetail(routeLibrarySlug);
           setFocusedLibraryDetail(detail);
@@ -1070,7 +1147,9 @@ const DiscoverVideosPage: React.FC = () => {
             <Sparkles className="h-4 w-4 text-[#B8965A] shrink-0" />
             <span>
               {previewLoginPrompt ||
-                'Preview mode shows a curated 18-video sample offline. Sign in to browse the full live video library matched to your birth chart.'}
+                (previewLiveCatalog
+                  ? 'Previewing the live video library for our sample Virgo chart. Sign in to personalise discoveries for your own birth chart.'
+                  : 'Preview mode shows a curated 18-video sample offline. Sign in to browse the full live video library matched to your birth chart.')}
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -1104,7 +1183,7 @@ const DiscoverVideosPage: React.FC = () => {
       )}
 
       {/* Loading Skeleton */}
-      {(loadingFeed || loadingContext) && !isPreviewMode && (
+      {(loadingFeed || loadingContext) && (!isPreviewMode || (!feedData && !focusedLibraryDetail)) && (
         <div className="mt-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[1, 2, 3, 4, 5, 6].map((n) => (
             <div key={n} className="space-y-2.5 animate-pulse">
@@ -1116,8 +1195,8 @@ const DiscoverVideosPage: React.FC = () => {
         </div>
       )}
 
-      {/* MAIN CONTENT BODY (Renders both authenticated and Preview Mode fixtures cleanly) */}
-      {(!loadingFeed || isPreviewMode) && (
+      {/* MAIN CONTENT BODY (Renders both authenticated and Preview Mode cleanly) */}
+      {(!loadingFeed || Boolean(feedData) || Boolean(focusedLibraryDetail)) && (
         <div className="mt-4 space-y-5">
           {/* Expandable / Collapsible Personalised Topic Card Grid inside Feed & Library */}
           {!routeLibrarySlug &&

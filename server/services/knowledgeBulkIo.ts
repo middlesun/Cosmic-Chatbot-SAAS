@@ -1,10 +1,31 @@
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { parseYouTubeSourceInput } from './youtubeEngine';
+import {
+  buildMasterAstrologicalTaxonomy,
+  syncMasterKnowledgeLibraries,
+} from './knowledgeTaxonomy';
 import type {
   KnowledgePublicationStatus,
   KnowledgeTeachingScope,
   KnowledgeTeachingCondition,
 } from '../../lib/knowledgeTypes';
+
+async function fetchAllBulkRows<T>(buildQuery: () => any): Promise<T[]> {
+  const probe = buildQuery();
+  if (probe && typeof probe.range === 'function') {
+    const out: T[] = [];
+    const pageSize = 1000;
+    for (let from = 0; from < 25000; from += pageSize) {
+      const { data, error } = await buildQuery().range(from, from + pageSize - 1);
+      if (error || !Array.isArray(data)) break;
+      out.push(...(data as T[]));
+      if (data.length < pageSize) break;
+    }
+    return out;
+  }
+  const { data } = await probe;
+  return (data || []) as T[];
+}
 
 export interface StructuredImportRow {
   youtube_url_or_id: string;
@@ -46,43 +67,44 @@ export async function exportStructuredKnowledgeData(
       ? 'id, youtube_video_id, title, channel_id, channel_title, duration_sec, yt_availability, published_at, language, is_short, is_horoscope_or_ephemeral, publication_status, classification_status, editorial_notes, editorial_manual_lock, created_at, updated_at'
       : 'id, youtube_video_id, title, language, is_short, is_horoscope_or_ephemeral, publication_status, classification_status, editorial_notes, editorial_manual_lock, created_at, updated_at';
 
-  const { data: videos, error: vErr } = await supabaseAdmin
-    .from('knowledge_videos')
-    .select(selectCols)
-    .limit(5000);
+  const videos = await fetchAllBulkRows<any>(() =>
+    supabaseAdmin
+      .from('knowledge_videos')
+      .select(selectCols)
+      .order('id', { ascending: true })
+  );
 
-  if (vErr) {
-    throw new Error(`Failed exporting videos: ${vErr.message}`);
+  const videoIds = videos.map((v: any) => v.id);
+
+  const linksData: any[] = [];
+  const sourceData: any[] = [];
+  for (let i = 0; i < videoIds.length; i += 250) {
+    const chunk = videoIds.slice(i, i + 250);
+    const [linksRes, sourceRes] = await Promise.all([
+      supabaseAdmin
+        .from('knowledge_video_libraries')
+        .select('video_id, library_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, timestamps_json, editorial_note, is_locked_by_editor')
+        .in('video_id', chunk),
+      supabaseAdmin
+        .from('knowledge_source_videos')
+        .select('video_id, source_id, knowledge_sources(youtube_source_id, normalized_url)')
+        .in('video_id', chunk),
+    ]);
+    if (Array.isArray(linksRes.data)) linksData.push(...linksRes.data);
+    if (Array.isArray(sourceRes.data)) sourceData.push(...sourceRes.data);
   }
 
-  const videoIds = (videos || []).map((v: any) => v.id);
-
-  const [linksRes, sourceRes] = await Promise.all([
-    videoIds.length > 0
-      ? supabaseAdmin
-          .from('knowledge_video_libraries')
-          .select('video_id, library_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, timestamps_json, editorial_note, is_locked_by_editor')
-          .in('video_id', videoIds)
-      : Promise.resolve({ data: [] }),
-    videoIds.length > 0
-      ? supabaseAdmin
-          .from('knowledge_source_videos')
-          .select('video_id, source_id, knowledge_sources(youtube_source_id, normalized_url)')
-          .in('video_id', videoIds)
-      : Promise.resolve({ data: [] }),
-  ]);
-
-  const { data: libraries } = await supabaseAdmin
-    .from('knowledge_libraries')
-    .select('id, slug');
+  const libraries = await fetchAllBulkRows<{ id: string; slug: string }>(() =>
+    supabaseAdmin.from('knowledge_libraries').select('id, slug').order('id', { ascending: true })
+  );
 
   const librarySlugById = new Map<string, string>();
-  for (const l of libraries || []) {
+  for (const l of libraries) {
     librarySlugById.set(String(l.id), String(l.slug));
   }
 
   const linksByVideoId = new Map<string, any[]>();
-  for (const l of (linksRes.data as any[]) || []) {
+  for (const l of linksData) {
     const arr = linksByVideoId.get(l.video_id) || [];
     arr.push({
       library_slug: librarySlugById.get(l.library_id) || l.library_id,
@@ -98,7 +120,7 @@ export async function exportStructuredKnowledgeData(
   }
 
   const sourcesByVideoId = new Map<string, string[]>();
-  for (const s of (sourceRes.data as any[]) || []) {
+  for (const s of sourceData) {
     const srcObj = s.knowledge_sources;
     const url = srcObj?.normalized_url || srcObj?.youtube_source_id;
     if (url) {
@@ -465,9 +487,25 @@ export async function applyStructuredKnowledgeImport(
   const errors: string[] = [];
 
   const libraryIdBySlug = new Map<string, string>();
-  const { data: allLibs } = await supabaseAdmin.from('knowledge_libraries').select('id, slug');
-  for (const l of allLibs || []) {
+  const allLibs = await fetchAllBulkRows<{ id: string; slug: string }>(() =>
+    supabaseAdmin.from('knowledge_libraries').select('id, slug').order('id', { ascending: true })
+  );
+  for (const l of allLibs) {
     libraryIdBySlug.set(String(l.slug), String(l.id));
+  }
+
+  const requestedSlugs = Array.from(
+    new Set(rows.flatMap((r) => (Array.isArray(r?.library_slugs) ? r.library_slugs : [])).filter(Boolean))
+  );
+  const systemSlugs = new Set(buildMasterAstrologicalTaxonomy().map((t) => t.slug));
+  if (requestedSlugs.some((slug) => !libraryIdBySlug.has(slug) && systemSlugs.has(slug))) {
+    await syncMasterKnowledgeLibraries(supabaseAdmin);
+    const refreshedLibs = await fetchAllBulkRows<{ id: string; slug: string }>(() =>
+      supabaseAdmin.from('knowledge_libraries').select('id, slug').order('id', { ascending: true })
+    );
+    for (const l of refreshedLibs) {
+      libraryIdBySlug.set(String(l.slug), String(l.id));
+    }
   }
 
   const nowIso = new Date().toISOString();

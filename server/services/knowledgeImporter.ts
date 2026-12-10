@@ -13,6 +13,10 @@ import {
   type YouTubeFetchedVideoMetadata,
 } from './youtubeEngine';
 import { classifyVideoDeterministic } from './knowledgeClassifier';
+import {
+  buildMasterAstrologicalTaxonomy,
+  syncMasterKnowledgeLibraries,
+} from './knowledgeTaxonomy';
 import type {
   KnowledgeAssignmentSource,
   KnowledgeClassificationEvidence,
@@ -76,6 +80,15 @@ interface InternalImportCursor {
 const activeBackgroundJobs = new Set<string>();
 const activeStepLocks = new Set<string>();
 const libSlugCacheByClient = new WeakMap<SupabaseClient, Map<string, string>>();
+const autoSyncedClients = new WeakSet<SupabaseClient>();
+let cachedSystemSlugSet: Set<string> | null = null;
+
+function getSystemSlugSet(): Set<string> {
+  if (!cachedSystemSlugSet) {
+    cachedSystemSlugSet = new Set(buildMasterAstrologicalTaxonomy().map((l) => l.slug));
+  }
+  return cachedSystemSlugSet;
+}
 
 function getClientLibraryCache(supabaseAdmin: SupabaseClient): Map<string, string> {
   let cache = libSlugCacheByClient.get(supabaseAdmin);
@@ -111,6 +124,41 @@ async function resolveLibraryIdsBySlugs(
       }
     }
   }
+
+  // If any classified system taxonomy slugs were missing (e.g. taxonomy not yet synced),
+  // auto-sync Master Taxonomy once and re-resolve them cleanly so links are never dropped silently.
+  const systemSet = getSystemSlugSet();
+  const stillMissingSystemSlugs = uniqueMissing.filter(
+    (s) => !cache.has(s) && systemSet.has(s)
+  );
+  if (stillMissingSystemSlugs.length > 0 && !autoSyncedClients.has(supabaseAdmin)) {
+    autoSyncedClients.add(supabaseAdmin);
+    try {
+      logger.warn('Auto-syncing master astrological taxonomy during import for missing library slugs', {
+        missingCount: stillMissingSystemSlugs.length,
+        sampleSlugs: stillMissingSystemSlugs.slice(0, 5),
+      });
+      await syncMasterKnowledgeLibraries(supabaseAdmin);
+      for (let i = 0; i < stillMissingSystemSlugs.length; i += 200) {
+        const chunk = stillMissingSystemSlugs.slice(i, i + 200);
+        const { data: syncedRows } = await supabaseAdmin
+          .from('knowledge_libraries')
+          .select('id, slug')
+          .in('slug', chunk);
+        for (const row of syncedRows || []) {
+          const r = row as { id?: string; slug?: string };
+          if (r.id && r.slug) {
+            cache.set(String(r.slug), String(r.id));
+          }
+        }
+      }
+    } catch (syncErr) {
+      logger.error('Failed auto-syncing master taxonomy during import', {
+        error: syncErr instanceof Error ? syncErr.message : String(syncErr),
+      });
+    }
+  }
+
   return cache;
 }
 
@@ -1423,9 +1471,17 @@ export async function stepKnowledgeImportJob(
 
       const libUpsertRows = Array.from(libLinkMap.values());
       for (let i = 0; i < libUpsertRows.length; i += 200) {
-        await supabaseAdmin
+        const batch = libUpsertRows.slice(i, i + 200);
+        const { error: linkErr } = await supabaseAdmin
           .from('knowledge_video_libraries')
-          .upsert(libUpsertRows.slice(i, i + 200), { onConflict: 'video_id,library_id' });
+          .upsert(batch, { onConflict: 'video_id,library_id' });
+        if (linkErr) {
+          counters.errors += 1;
+          logger.error('Failed upserting knowledge_video_libraries batch during import', {
+            jobId,
+            error: linkErr.message,
+          });
+        }
       }
     }
 

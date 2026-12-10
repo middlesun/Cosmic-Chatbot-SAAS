@@ -1,0 +1,277 @@
+import { Router } from 'express';
+import { getSupabaseAdmin } from '../lib/supabaseAdmin';
+import { logger } from '../lib/logger';
+import { getKnowledgeDiscoveryConfig } from '../services/platformSettings';
+import {
+  buildLibraryDetailResponse,
+  buildWatchDetailResponse,
+  loadEligibleCatalog,
+} from '../services/knowledgeCatalogService';
+import {
+  assembleDiscoveryView,
+  buildProfileSummary,
+  extractVedicChartFacts,
+  matchLibrariesToChartFacts,
+  resolveProfileCompiledChart,
+  type ExtractedVedicChartFacts,
+  type LightweightProfileRow,
+} from '../services/knowledgeProfileMatcher';
+import type {
+  KnowledgeDiscoveryLens,
+  KnowledgeDiscoveryViewMode,
+  KnowledgeSeekerProfileSummary,
+} from '../../lib/knowledgeTypes';
+import { normalizeKnowledgeDiscoveryLens } from '../../lib/knowledgeTypes';
+
+const router = Router();
+
+const SAMPLE_PREVIEW_PROFILE_ROW: LightweightProfileRow = {
+  id: 'preview-prof-1',
+  user_id: 'preview-user',
+  name: 'Aarav Mehta (Sample)',
+  short_name: 'Aarav',
+  is_default: true,
+  is_activated: true,
+  birth_date: '1992-08-14',
+  birth_time: '09:15:00',
+  birth_city: 'Mumbai',
+  birth_state: 'Maharashtra',
+  birth_country: 'India',
+  latitude: 19.076,
+  longitude: 72.8777,
+  timezone_offset: 5.5,
+  chart_json: null,
+};
+
+let cachedPreviewFacts: {
+  facts: ExtractedVedicChartFacts;
+  summary: KnowledgeSeekerProfileSummary;
+} | null = null;
+
+function getPreviewSampleFacts(): {
+  facts: ExtractedVedicChartFacts;
+  summary: KnowledgeSeekerProfileSummary;
+} {
+  if (!cachedPreviewFacts) {
+    const compiled = resolveProfileCompiledChart(SAMPLE_PREVIEW_PROFILE_ROW);
+    const facts = extractVedicChartFacts(compiled);
+    const summary = buildProfileSummary(SAMPLE_PREVIEW_PROFILE_ROW, facts);
+    cachedPreviewFacts = { facts, summary };
+  }
+  return cachedPreviewFacts;
+}
+
+const EMPTY_SET = new Set<string>();
+
+// GET /api/public/knowledge/context — public-safe preview context using sample chart
+router.get('/context', async (_req, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.json({ live: false });
+    return;
+  }
+
+  try {
+    const discoveryCfg = await getKnowledgeDiscoveryConfig();
+    const { summary } = getPreviewSampleFacts();
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
+    res.json({
+      live: true,
+      profiles: [summary],
+      activeProfileId: summary.id,
+      preferredVideoLanguage: 'en',
+      publicationMode: discoveryCfg.publicationMode,
+      isAdmin: false,
+      collectionCounts: {
+        watchLater: 0,
+        favourite: 0,
+        watched: 0,
+      },
+    });
+  } catch (err) {
+    logger.warn('Public knowledge context unavailable; preview will use fixtures', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    res.json({ live: false });
+  }
+});
+
+// GET /api/public/knowledge/feed — read-only live video catalog for Preview mode
+router.get('/feed', async (req, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.json({ live: false });
+    return;
+  }
+
+  const rawLens = String(req.query.lens || 'my_chart').trim();
+  const lens: KnowledgeDiscoveryLens = normalizeKnowledgeDiscoveryLens(rawLens);
+  const activeCategory = String(req.query.category || 'all').trim() || 'all';
+  const activeTopicSlug =
+    typeof req.query.topicSlug === 'string' && req.query.topicSlug.trim()
+      ? req.query.topicSlug.trim()
+      : null;
+
+  const rawViewMode = String(req.query.viewMode || '').trim();
+  const viewMode: KnowledgeDiscoveryViewMode =
+    rawViewMode === 'feed' || rawViewMode === 'library' || rawViewMode === 'grid'
+      ? rawViewMode
+      : activeCategory === 'all' && !activeTopicSlug
+      ? 'feed'
+      : 'library';
+
+  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 120) : '';
+  const seed =
+    typeof req.query.seed === 'string' && req.query.seed.trim()
+      ? req.query.seed.trim().slice(0, 64)
+      : 'preview-session';
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(48, Math.max(1, Number(req.query.limit) || 24));
+
+  try {
+    const discoveryCfg = await getKnowledgeDiscoveryConfig();
+    const catalog = await loadEligibleCatalog(supabaseAdmin, discoveryCfg.publicationMode);
+    if (catalog.videosById.size === 0) {
+      res.json({ live: false });
+      return;
+    }
+
+    const { facts, summary } = getPreviewSampleFacts();
+    const matchedLibraries = matchLibrariesToChartFacts(catalog.libraries, facts, 'vedic');
+
+    const assembled = assembleDiscoveryView({
+      matchedLibraries,
+      allActiveLibraries: catalog.libraries,
+      videosById: catalog.videosById,
+      linksByLibraryId: catalog.linksByLibraryId,
+      watchLaterSet: EMPTY_SET,
+      favouriteSet: EMPTY_SET,
+      watchedSet: EMPTY_SET,
+      lens,
+      activeCategory,
+      activeTopicSlug,
+      searchQuery: search,
+      seed,
+      limitPerLibrarySection: 8,
+      page,
+      limit,
+    });
+
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
+    res.json({
+      live: true,
+      profile: summary,
+      tradition: 'vedic',
+      publicationMode: discoveryCfg.publicationMode,
+      lens,
+      viewMode,
+      activeCategory,
+      activeTopicSlug,
+      seed,
+      categories: assembled.categories,
+      topics: assembled.topics,
+      topicCards: assembled.topicCards,
+      feedVideos: assembled.feedVideos,
+      librarySections: assembled.librarySections,
+      totalFeedVideos: assembled.totalFeedVideos,
+      hasMoreFeed: page * limit < assembled.totalFeedVideos,
+    });
+  } catch (err) {
+    logger.warn('Public knowledge feed unavailable; preview will use fixtures', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    res.json({ live: false });
+  }
+});
+
+// GET /api/public/knowledge/library/:slug — read-only live topic library for Preview mode
+router.get('/library/:slug', async (req, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.json({ live: false });
+    return;
+  }
+
+  const slug = String(req.params.slug || '').trim();
+  if (!slug) {
+    res.status(400).json({ error: 'Library slug is required' });
+    return;
+  }
+
+  try {
+    const discoveryCfg = await getKnowledgeDiscoveryConfig();
+    const { facts, summary } = getPreviewSampleFacts();
+    const detail = await buildLibraryDetailResponse({
+      supabaseAdmin,
+      publicationMode: discoveryCfg.publicationMode,
+      slug,
+      facts,
+      profileSummary: summary,
+      watchLaterSet: EMPTY_SET,
+      favouriteSet: EMPTY_SET,
+      watchedSet: EMPTY_SET,
+    });
+
+    if (!detail) {
+      res.json({ live: false });
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
+    res.json({ live: true, ...detail });
+  } catch (err) {
+    logger.warn('Public knowledge library unavailable; preview will use fixtures', {
+      slug,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    res.json({ live: false });
+  }
+});
+
+// GET /api/public/knowledge/video/:videoId — read-only live video watch detail for Preview mode
+router.get('/video/:videoId', async (req, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.json({ live: false });
+    return;
+  }
+
+  const videoIdParam = String(req.params.videoId || '').trim();
+  if (!videoIdParam) {
+    res.status(400).json({ error: 'videoId is required' });
+    return;
+  }
+
+  try {
+    const discoveryCfg = await getKnowledgeDiscoveryConfig();
+    const { facts, summary } = getPreviewSampleFacts();
+    const result = await buildWatchDetailResponse({
+      supabaseAdmin,
+      publicationMode: discoveryCfg.publicationMode,
+      videoIdParam,
+      facts,
+      profileSummary: summary,
+      preferredVideoLanguage: 'en',
+      watchLaterSet: EMPTY_SET,
+      favouriteSet: EMPTY_SET,
+      watchedSet: EMPTY_SET,
+      isAdmin: false,
+    });
+
+    if (result.status !== 200) {
+      res.json({ live: false });
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
+    res.json({ live: true, ...result.payload });
+  } catch (err) {
+    logger.warn('Public knowledge video watch unavailable; preview will use fixtures', {
+      videoId: videoIdParam,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    res.json({ live: false });
+  }
+});
+
+export default router;

@@ -30,6 +30,7 @@ export const MOUNTED_API_PREFIXES: readonly string[] = [
   '/api/intelligence',
   '/api/temporal-eval',
   '/api/knowledge',
+  '/api/public/knowledge',
 ] as const;
 
 const EXACT_API_SET = new Set<string>(EXACT_API_PATHS);

@@ -41,6 +41,8 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
   const [testResult, setTestResult] = useState<any | null>(null);
   const [refreshingStale, setRefreshingStale] = useState(false);
   const [syncingTaxonomy, setSyncingTaxonomy] = useState(false);
+  const [repairingLinks, setRepairingLinks] = useState(false);
+  const [repairProgress, setRepairProgress] = useState<string | null>(null);
   const [publicationMode, setPublicationMode] = useState<'broad' | 'curated'>('broad');
   const [savingPublicationMode, setSavingPublicationMode] = useState(false);
   const [showBulkIoModal, setShowBulkIoModal] = useState(false);
@@ -280,6 +282,7 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
         type: 'success',
         message: `Master taxonomy synced. Total generated: ${data.totalGenerated ?? 0}, Inserted: ${data.inserted ?? 0}.`,
       });
+      await loadHealthData();
     } catch (err) {
       setBanner({
         type: 'error',
@@ -287,6 +290,64 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
       });
     } finally {
       setSyncingTaxonomy(false);
+    }
+  };
+
+  const handleRepairAndLinkAll = async () => {
+    if (repairingLinks) return;
+    setRepairingLinks(true);
+    setRepairProgress('Syncing taxonomy & scanning videos...');
+    setBanner(null);
+
+    try {
+      const token = await getAccessToken();
+      let offset = 0;
+      let totalScanned = 0;
+      let totalLinked = 0;
+      let totalUpdated = 0;
+      let insertedLibraries = 0;
+
+      for (let step = 0; step < 50; step++) {
+        const res = await fetch('/api/admin/knowledge/videos/reclassify-all', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ offset, limit: 500 }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed linking videos to libraries.');
+        }
+
+        if (data.taxonomySynced && typeof data.taxonomySynced.inserted === 'number') {
+          insertedLibraries += data.taxonomySynced.inserted;
+        }
+        totalScanned += Number(data.processedInBatch || 0);
+        totalLinked += Number(data.linkedPairs || 0);
+        totalUpdated += Number(data.updatedVideos || 0);
+
+        const totalVideos = Number(data.totalVideos || totalScanned);
+        setRepairProgress(`Linking videos (${Math.min(totalScanned, totalVideos)} / ${totalVideos})...`);
+
+        if (!data.hasMore) break;
+        offset = Number(data.nextOffset || offset + 500);
+      }
+
+      await loadHealthData();
+      setBanner({
+        type: 'success',
+        message: `Synced taxonomy (+${insertedLibraries} new libraries) and created ${totalLinked} video-library links across ${totalScanned} videos (${totalUpdated} classifications updated).`,
+      });
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Bulk video link repair failed.',
+      });
+    } finally {
+      setRepairingLinks(false);
+      setRepairProgress(null);
     }
   };
 
@@ -305,7 +366,7 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
               type="button"
               disabled={refreshingStale}
               onClick={handleRefreshStale}
-              className="px-4 py-2.5 rounded-xl bg-[#B8965A]/15 border border-[#B8965A]/35 text-[#3D3830] font-semibold text-xs transition-colors flex items-center gap-2"
+              className="px-4 py-2.5 rounded-xl bg-[#B8965A]/15 border border-[#B8965A]/35 text-[#3D3830] font-semibold text-xs transition-colors flex items-center gap-2 cursor-pointer"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${refreshingStale ? 'animate-spin' : ''}`} />
               Refresh {Math.min(50, staleSummary.staleVideos)} Stale Videos
@@ -314,9 +375,9 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
 
           <button
             type="button"
-            disabled={syncingTaxonomy}
+            disabled={syncingTaxonomy || repairingLinks}
             onClick={handleSyncTaxonomy}
-            className="px-4 py-2.5 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] font-semibold text-xs transition-colors flex items-center gap-2 border border-[#3D3830]/15"
+            className="px-4 py-2.5 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] font-semibold text-xs transition-colors flex items-center gap-2 border border-[#3D3830]/15 cursor-pointer disabled:opacity-50"
           >
             <ShieldCheck className="h-3.5 w-3.5 text-[#2D6A4F]" />
             {syncingTaxonomy ? 'Syncing Taxonomy...' : 'Sync Master Taxonomy'}
@@ -324,14 +385,50 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
 
           <button
             type="button"
+            disabled={repairingLinks || syncingTaxonomy}
+            onClick={handleRepairAndLinkAll}
+            className="px-4 py-2.5 rounded-xl bg-[#2D6A4F] hover:bg-[#23533D] text-[#FAF7F2] font-semibold text-xs transition-colors shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${repairingLinks ? 'animate-spin' : ''}`} />
+            {repairingLinks ? (repairProgress || 'Linking Videos...') : 'Sync & Link All Videos'}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowBulkIoModal(true)}
-            className="px-4 py-2.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] font-semibold text-xs transition-colors shadow-md flex items-center gap-2"
+            className="px-4 py-2.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] font-semibold text-xs transition-colors shadow-md flex items-center gap-2 cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" />
             Export / Bulk Import
           </button>
         </div>
       </div>
+
+      {staleSummary && (staleSummary.unlinkedClassifiedCount > 0 || staleSummary.placementLibraries === 0) && (
+        <div className="p-4 rounded-2xl bg-[#B8965A]/15 border border-[#B8965A]/40 text-xs text-[#3D3830] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertTriangle className="h-4 w-4 text-[#8B6528] shrink-0 mt-0.5" />
+            <div>
+              <div className="font-bold text-[#3D3830]">
+                {staleSummary.placementLibraries === 0
+                  ? 'Master Astrological Taxonomy has not been synced to the database yet'
+                  : `${staleSummary.unlinkedClassifiedCount} classified video(s) have no saved library links`}
+              </div>
+              <p className="text-[11px] text-[#5C5449] mt-0.5">
+                Syncing taxonomy and repairing links saves all deterministic library tags cleanly in the database so Admin filters and seeker shelves match identically.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={repairingLinks}
+            onClick={handleRepairAndLinkAll}
+            className="px-4 py-2 rounded-xl bg-[#3D3830] hover:bg-[#292520] text-[#FAF7F2] font-semibold text-xs transition-colors shrink-0 cursor-pointer disabled:opacity-50"
+          >
+            {repairingLinks ? (repairProgress || 'Repairing...') : 'Fix Missing Library Links Now'}
+          </button>
+        </div>
+      )}
 
       {banner && (
         <div

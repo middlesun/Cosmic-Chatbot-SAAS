@@ -1237,18 +1237,40 @@ export async function syncMasterKnowledgeLibraries(
 ): Promise<SyncTaxonomySummary> {
   const generated = buildMasterAstrologicalTaxonomy();
 
-  const { data: existingRows, error: fetchErr } = await supabaseAdmin
+  let existingRows: Array<Record<string, unknown>> = [];
+  const probe = supabaseAdmin
     .from('knowledge_libraries')
-    .select('id, slug, is_system_generated');
+    .select('id, slug, is_system_generated') as any;
 
-  if (fetchErr) {
-    throw new Error(`Failed reading existing knowledge_libraries: ${fetchErr.message}`);
+  if (probe && typeof probe.range === 'function') {
+    const pageSize = 1000;
+    for (let from = 0; from < 25000; from += pageSize) {
+      let pageQuery: any = supabaseAdmin
+        .from('knowledge_libraries')
+        .select('id, slug, is_system_generated');
+      if (typeof pageQuery.order === 'function') {
+        pageQuery = pageQuery.order('id', { ascending: true });
+      }
+      const { data: batch, error: batchErr } = await pageQuery.range(from, from + pageSize - 1);
+      if (batchErr) {
+        throw new Error(`Failed reading existing knowledge_libraries: ${batchErr.message}`);
+      }
+      const typedBatch = (batch || []) as Array<Record<string, unknown>>;
+      existingRows.push(...typedBatch);
+      if (typedBatch.length < pageSize) break;
+    }
+  } else {
+    const { data, error: fetchErr } = await probe;
+    if (fetchErr) {
+      throw new Error(`Failed reading existing knowledge_libraries: ${fetchErr.message}`);
+    }
+    existingRows = (data || []) as Array<Record<string, unknown>>;
   }
 
   const existingBySlug = new Map<string, { id: string; is_system_generated: boolean }>();
   let preservedCustomCount = 0;
 
-  for (const row of existingRows || []) {
+  for (const row of existingRows) {
     const slug = String((row as { slug: string }).slug);
     const isSys = Boolean((row as { is_system_generated: boolean }).is_system_generated);
     existingBySlug.set(slug, { id: String((row as { id: string }).id), is_system_generated: isSys });

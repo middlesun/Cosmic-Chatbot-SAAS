@@ -61,6 +61,20 @@ const DiscoverVideoWatchPage: React.FC = () => {
       return;
     }
     if (isPreviewMode) {
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/public/knowledge/video/${encodeURIComponent(videoId)}`);
+        if (res.ok) {
+          const body = await res.json();
+          if (body?.live === true && body.video) {
+            setData(body as KnowledgeSeekerWatchResponse);
+            setLoading(false);
+            return;
+          }
+        }
+      } catch {
+        // Fallback cleanly to offline fixture
+      }
       const previewDetail = buildPreviewDiscoverWatch(videoId, 'en');
       setData(previewDetail);
       setLoading(false);

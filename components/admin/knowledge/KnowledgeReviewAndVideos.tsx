@@ -364,7 +364,7 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
       }
       setBanner({
         type: 'success',
-        message: `Reclassified video (${data.result?.libraryMatches?.length ?? 0} library matches detected).`,
+        message: `Reclassified video (${data.linkedCount ?? data.result?.libraryMatches?.length ?? 0} library link(s) saved).`,
       });
       await loadData();
     } catch (err) {
@@ -991,7 +991,7 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
                           </span>
                         )}
 
-                        {v.yt_availability && v.yt_availability !== 'available' && (
+                        {v.yt_availability && v.yt_availability !== 'ok' && v.yt_availability !== 'available' && (
                           <span className="px-2 py-0.5 rounded-md bg-[#A94438]/10 text-[#A94438] text-[10px] font-bold uppercase">
                             {v.yt_availability}
                           </span>
