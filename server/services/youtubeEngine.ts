@@ -1448,11 +1448,15 @@ export async function fetchVideosMetadataBatch(
       snippet.thumbnails?.default?.url ||
       `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
 
-    const rawLang = String(
-      snippet.defaultAudioLanguage || snippet.defaultLanguage || 'en'
+    const explicitLang = String(
+      snippet.defaultAudioLanguage || snippet.defaultLanguage || ''
     )
       .trim()
       .toLowerCase();
+
+    const inferredLang = explicitLang
+      ? explicitLang.slice(0, 12)
+      : inferLanguageFromYouTubeText(`${snippet.title || ''} ${rawDesc}`);
 
     found.push({
       youtube_video_id: id,
@@ -1464,7 +1468,7 @@ export async function fetchVideosMetadataBatch(
       published_at: snippet.publishedAt || null,
       embeddable: status.embeddable !== false,
       yt_availability: availability,
-      default_language: rawLang ? rawLang.slice(0, 12) : 'en',
+      default_language: inferredLang,
       raw_description: rawDesc,
       raw_tags: rawTags,
       description_excerpt: rawDesc.replace(/\s+/g, ' ').trim().slice(0, 800),
@@ -1474,4 +1478,31 @@ export async function fetchVideosMetadataBatch(
 
   const missingVideoIds = uniqueIds.filter((id) => !returnedSet.has(id));
   return { found, missingVideoIds };
+}
+
+export function inferLanguageFromYouTubeText(rawText: string): string {
+  const text = String(rawText || '');
+  if (/[\u0900-\u097F]/.test(text)) return 'hi';
+  if (/[\u0D00-\u0D7F]/.test(text)) return 'ml';
+  if (/[\u0B80-\u0BFF]/.test(text)) return 'ta';
+  if (/[\u0C00-\u0C7F]/.test(text)) return 'te';
+  if (/[\u0C80-\u0CFF]/.test(text)) return 'kn';
+  if (/[\u0A80-\u0AFF]/.test(text)) return 'gu';
+  if (/[\u0980-\u09FF]/.test(text)) return 'bn';
+  if (/[\u0A00-\u0A7F]/.test(text)) return 'pa';
+  if (/[\u0600-\u06FF]/.test(text)) return 'ur';
+  if (/[\u0400-\u04FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\u0E00-\u0E7F]/.test(text)) {
+    return 'non-en';
+  }
+  const hasHinglishInterrogative =
+    /\b(?:kya|kaise|kaun|kaisa|kyu|kyunki|kab|kahan|hamare|aapka|aapke|janam|kundali)\b/i.test(
+      text
+    );
+  const particleMatches = text.match(
+    /\b(?:mein|ka|ki|ke|ko|se|aur|hai|hain|hota|hoti|milega|banega|faladesh)\b/gi
+  );
+  if (hasHinglishInterrogative && (particleMatches?.length ?? 0) >= 2) {
+    return 'hi';
+  }
+  return 'en';
 }

@@ -679,6 +679,8 @@ export function buildMasterAstrologicalTaxonomy(): KnowledgeLibraryDefinition[] 
     { key: 'gandanta', title: 'Gandanta Degrees & Cusps', subtitle: 'Water-to-fire junction points in Nakshatras & signs', aliases: ['Gandanta'] },
     { key: 'pushkara', title: 'Pushkara Navamsha & Bhaga', subtitle: 'Nourishing healing degrees across the zodiac', aliases: ['Pushkara'] },
     { key: 'graha-yuddha', title: 'Planetary War (Graha Yuddha)', subtitle: 'Close degree conjunctions among the 5 star planets', aliases: ['Planetary War', 'Graha Yuddha'] },
+    { key: 'mrityu-bhaga', title: 'Mrityu Bhaga Degrees', subtitle: 'Sensitive degree zones requiring calm pacing and mindfulness', aliases: ['Mrityu Bhaga', 'Mrityubhaga'] },
+    { key: 'neecha-bhanga', title: 'Neecha Bhanga (Debilitation Cancellation)', subtitle: 'Structural cancellation turning weakness into earned resilience', aliases: ['Neecha Bhanga Condition', 'Cancellation of Debilitation'] },
     { key: 'avasthas', title: 'Planetary Avasthas (Baladi & Jagradadi)', subtitle: 'Age and alertness states modifying planetary delivery', aliases: ['Baladi Avastha', 'Avastha'] },
   ];
 
@@ -819,7 +821,134 @@ export function buildMasterAstrologicalTaxonomy(): KnowledgeLibraryDefinition[] 
         sort_order: sortOrder++,
       })
     );
+    pushLib(
+      buildLibrary({
+        slug: `vedic-condition-mrityu-bhaga-${slugify(planet)}`,
+        title: `Mrityu Bhaga ${planet}`,
+        subtitle: `${planet} near sensitive Mrityu Bhaga degree — balanced awareness & restraint`,
+        category: 'planetary_condition',
+        tradition: 'vedic',
+        life_areas: PLANET_THEMES[planet].lifeAreas,
+        match_spec_json: { kind: 'condition', condition: 'mrityu-bhaga', planet },
+        aliases: [`${planet} in Mrityu Bhaga`, `Mrityu Bhaga ${planet}`],
+        search_keywords: [`mrityu bhaga ${planet} vedic astrology`],
+        parent_slug: 'vedic-condition-mrityu-bhaga',
+        sort_order: sortOrder++,
+      })
+    );
+    pushLib(
+      buildLibrary({
+        slug: `vedic-condition-pushkara-${slugify(planet)}`,
+        title: `Pushkara ${planet}`,
+        subtitle: `${planet} placed in a nourishing Pushkara Navamsha or Pushkara Bhaga degree`,
+        category: 'planetary_condition',
+        tradition: 'vedic',
+        life_areas: PLANET_THEMES[planet].lifeAreas,
+        match_spec_json: { kind: 'condition', condition: 'pushkara', planet },
+        aliases: [`${planet} in Pushkara`, `Pushkara Navamsha ${planet}`],
+        search_keywords: [`pushkara ${planet} vedic astrology`],
+        parent_slug: 'vedic-condition-pushkara',
+        sort_order: sortOrder++,
+      })
+    );
   }
+
+  for (const planet of RETROGRADE_CAPABLE_PLANETS) {
+    pushLib(
+      buildLibrary({
+        slug: `vedic-condition-graha-yuddha-${slugify(planet)}`,
+        title: `Graha Yuddha (Planetary War) — ${planet}`,
+        subtitle: `Close degree conjunction involving ${planet} within 1° orb`,
+        category: 'planetary_condition',
+        tradition: 'vedic',
+        life_areas: PLANET_THEMES[planet].lifeAreas,
+        match_spec_json: { kind: 'condition', condition: 'graha-yuddha', planet },
+        aliases: [`Planetary War ${planet}`, `${planet} in Graha Yuddha`],
+        search_keywords: [`graha yuddha ${planet} vedic astrology`],
+        parent_slug: 'vedic-condition-graha-yuddha',
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  for (const planet of CLASSICAL_SEVEN_PLANETS) {
+    pushLib(
+      buildLibrary({
+        slug: `vedic-condition-neecha-bhanga-${slugify(planet)}`,
+        title: `Neecha Bhanga ${planet}`,
+        subtitle: `Cancelled debilitation strengthening ${planet} over time`,
+        category: 'planetary_condition',
+        tradition: 'vedic',
+        life_areas: PLANET_THEMES[planet].lifeAreas,
+        match_spec_json: { kind: 'condition', condition: 'neecha-bhanga', planet },
+        aliases: [`${planet} Neecha Bhanga`, `Neecha Bhanga Raja Yoga ${planet}`],
+        search_keywords: [`neecha bhanga ${planet} vedic astrology`],
+        parent_slug: 'vedic-condition-neecha-bhanga',
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  // Functional Chart Roles (Yogakaraka, Maraka, Badhaka)
+  pushLib(
+    buildLibrary({
+      slug: 'vedic-role-yogakaraka',
+      title: 'Yogakaraka Planet in Your Chart',
+      subtitle: 'Simultaneous Kendra & Trikona lord channeling aligned strength',
+      category: 'planetary_condition',
+      tradition: 'vedic',
+      life_areas: ['career', 'identity', 'wealth'],
+      match_spec_json: { kind: 'special_condition', functionalRole: 'yogakaraka' },
+      aliases: ['Yogakaraka Planet', 'Yogakaraka'],
+      search_keywords: ['yogakaraka planet vedic astrology'],
+      sort_order: sortOrder++,
+    })
+  );
+  for (const planet of CLASSICAL_SEVEN_PLANETS) {
+    pushLib(
+      buildLibrary({
+        slug: `vedic-role-yogakaraka-${slugify(planet)}`,
+        title: `Yogakaraka ${planet}`,
+        subtitle: `${planet} acting as dual Kendra–Trikona Yogakaraka for your Lagna`,
+        category: 'planetary_condition',
+        tradition: 'vedic',
+        life_areas: PLANET_THEMES[planet].lifeAreas,
+        match_spec_json: { kind: 'special_condition', planet, functionalRole: 'yogakaraka' },
+        aliases: [`${planet} Yogakaraka`],
+        search_keywords: [`yogakaraka ${planet} vedic astrology`],
+        parent_slug: 'vedic-role-yogakaraka',
+        sort_order: sortOrder++,
+      })
+    );
+  }
+  pushLib(
+    buildLibrary({
+      slug: 'vedic-role-maraka',
+      title: 'Maraka Planets & 2nd/7th Lordship',
+      subtitle: 'Calm structural analysis of Maraka (2nd & 7th house) planetary roles',
+      category: 'planetary_condition',
+      tradition: 'vedic',
+      life_areas: ['relationships', 'health', 'wealth'],
+      match_spec_json: { kind: 'special_condition', functionalRole: 'maraka' },
+      aliases: ['Maraka Planets'],
+      search_keywords: ['maraka planets vedic astrology'],
+      sort_order: sortOrder++,
+    })
+  );
+  pushLib(
+    buildLibrary({
+      slug: 'vedic-role-badhaka',
+      title: 'Badhaka & Badhakesh Dynamics',
+      subtitle: 'Understanding chart friction points & constructive breakthrough pacing',
+      category: 'planetary_condition',
+      tradition: 'vedic',
+      life_areas: ['timing', 'career', 'identity'],
+      match_spec_json: { kind: 'special_condition', functionalRole: 'badhaka' },
+      aliases: ['Badhaka Planet', 'Badhakesh'],
+      search_keywords: ['badhaka planet vedic astrology'],
+      sort_order: sortOrder++,
+    })
+  );
 
   // =========================================================================
   // H. PLANETARY RELATIONSHIPS (35 Valid Conjunctions + Aspects/Exchange/Dispositors)
@@ -968,6 +1097,14 @@ export function buildMasterAstrologicalTaxonomy(): KnowledgeLibraryDefinition[] 
     { key: 'angarak-yoga', title: 'Angarak Yoga (Mars + Rahu)', subtitle: 'Intense drive, courage & channeled ambition when Mars meets Rahu', lifeAreas: ['career', 'health'], aliases: ['Angarak Dosha', 'Angaraka Dosha'] },
     { key: 'vish-yoga', title: 'Vish Yoga (Saturn + Moon)', subtitle: 'Emotional resilience and structured introspection under Moon–Saturn', lifeAreas: ['identity', 'health'], aliases: ['Visha Yoga', 'Vish Dosha'] },
     { key: 'guru-chandal-yoga', title: 'Guru Chandal Yoga (Jupiter + Rahu)', subtitle: 'Unconventional wisdom, questioning orthodoxy & expansive curiosity', lifeAreas: ['education', 'spirituality'], aliases: ['Guru Chandal Dosha'] },
+    { key: 'saraswati-yoga', title: 'Saraswati Yoga', subtitle: 'Jupiter, Venus & Mercury strength — mastery in learning, arts & expression', lifeAreas: ['education', 'career'] },
+    { key: 'lakshmi-yoga', title: 'Lakshmi Yoga', subtitle: 'Strong 9th lord & Venus — grace, abundance and steady prosperity', lifeAreas: ['wealth', 'relationships'] },
+    { key: 'parvata-yoga', title: 'Parvata Yoga', subtitle: 'Benefics in Kendras with clean 6th/8th houses — enduring stature and rise', lifeAreas: ['career', 'identity'] },
+    { key: 'kahala-yoga', title: 'Kahala Yoga', subtitle: '4th and 9th lord mutual strength — bold leadership & conviction', lifeAreas: ['career', 'family'] },
+    { key: 'amala-yoga', title: 'Amala Yoga', subtitle: 'Natural benefic in 10th from Lagna or Moon — ethical reputation and craft', lifeAreas: ['career', 'identity'] },
+    { key: 'vasumati-yoga', title: 'Vasumati Yoga', subtitle: 'Benefics supporting Upachaya houses — steady accumulation through effort', lifeAreas: ['wealth', 'career'] },
+    { key: 'dharma-karmadhipati-yoga', title: 'Dharma-Karmadhipati Yoga', subtitle: '9th and 10th lord synergy — purpose aligned with career action', lifeAreas: ['career', 'spirituality'] },
+    { key: 'daridra-yoga', title: 'Daridra Yoga (Nuanced Financial Friction)', subtitle: '11th-house/resource stress patterns & practical financial pacing', lifeAreas: ['wealth', 'timing'] },
   ];
 
   for (const yd of yogasAndDoshas) {
@@ -1227,6 +1364,19 @@ export function buildMasterAstrologicalTaxonomy(): KnowledgeLibraryDefinition[] 
     { slug: 'vedic-ashtakavarga-sav-bav', title: 'Ashtakavarga (Sarva & Bhinna Bindus)', subtitle: 'Quantitative house strength points & transit filtering', lifeAreas: ['timing', 'education', 'wealth'], spec: { kind: 'ashtakavarga', methodTag: 'sav_bav' }, aliases: ['SAV', 'BAV', 'Ashtakavarga'] },
     { slug: 'vedic-kp-sub-lord-basics', title: 'KP Astrology & Cuspal Sub-Lords', subtitle: 'Krishnamurti Paddhati Placidus cusps and Nakshatra Sub-Lords', lifeAreas: ['timing', 'education'], spec: { kind: 'kp', methodTag: 'sub_lord' }, aliases: ['KP Astrology', 'KP Sub-Lord'] },
     { slug: 'vedic-kp-significators-ruling-planets', title: 'KP House Significators & Ruling Planets', subtitle: '4-step signification hierarchy for event promise & timing', lifeAreas: ['timing', 'career', 'relationships'], spec: { kind: 'kp', methodTag: 'significators' } },
+    ...SIGNS.map((sign) => ({
+      slug: `vedic-jaimini-karakamsha-${slugify(sign)}`,
+      title: `Karakamsha in ${sign}`,
+      subtitle: `Atmakaraka Navamsa sign (${sign}) illuminating deeper vocation & dharma`,
+      lifeAreas: ['spirituality', 'career', 'identity'] as KnowledgeLifeArea[],
+      spec: {
+        kind: 'karaka_in_varga',
+        karakaCode: 'AK',
+        targetVarga: 'Karakamsha',
+        sign,
+      } as KnowledgeMatchSpec,
+      aliases: [`Karakamsha ${sign}`, `${sign} Karakamsha`],
+    })),
   ];
 
   for (const sp of specialisedLibs) {
@@ -1755,6 +1905,36 @@ export function formatConciseTopicShortTitle(
       return spec.planet || lib.title;
     case 'sign':
       return spec.sign || lib.title;
+    case 'special_condition': {
+      const roleWord = spec.functionalRole
+        ? spec.functionalRole
+            .split('_')
+            .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+            .join(' ')
+        : spec.planetCondition || '';
+      if (roleWord && spec.planet) return `${roleWord} ${spec.planet}`;
+      if (roleWord) return roleWord;
+      return lib.title.replace(/\s*\([^)]*\)/g, '').trim();
+    }
+    case 'karaka_in_varga':
+      if (spec.targetVarga === 'Karakamsha' && spec.sign) {
+        return `Karakamsha ${spec.sign}`;
+      }
+      if (spec.karakaCode && spec.vargaHouse) {
+        return `${spec.karakaCode} in ${houseOrd(spec.vargaHouse)} (${spec.targetVarga || 'D9'})`;
+      }
+      if (spec.karakaCode && spec.sign) {
+        return `${spec.karakaCode} in ${spec.sign} (${spec.targetVarga || 'D9'})`;
+      }
+      return lib.title;
+    case 'cross_varga_lord':
+      return spec.lordOfHouse && spec.vargaHouse
+        ? `D1 ${houseOrd(spec.lordOfHouse)}L in ${spec.targetVarga || 'D9'} ${houseOrd(spec.vargaHouse)}`
+        : lib.title;
+    case 'varga_lord_d1_nakshatra':
+      return spec.lordOfHouse && spec.nakshatra
+        ? `${spec.divisionalChart || 'D9'} ${houseOrd(spec.lordOfHouse)}L · ${spec.nakshatra}`
+        : lib.title;
     default:
       return lib.title.replace(/\s*\([^)]*\)/g, '').trim();
   }
@@ -1835,6 +2015,20 @@ export function formatPlainEnglishBeginnerCue(
   }
   if (spec.kind === 'sign' && spec.sign) {
     return SHORT_SIGN_CUES[spec.sign] || 'Zodiac sign tone';
+  }
+  if (spec.kind === 'special_condition') {
+    if (spec.functionalRole === 'yogakaraka') return 'Dual Kendra–Trikona strength';
+    if (spec.functionalRole === 'maraka') return 'Relationships & boundary pacing';
+    if (spec.functionalRole === 'badhaka') return 'Friction turning into clarity';
+    return 'Functional chart role';
+  }
+  if (spec.kind === 'karaka_in_varga') {
+    return spec.targetVarga === 'Karakamsha'
+      ? 'Soul purpose & deeper vocation'
+      : 'Jaimini cross-chart focus';
+  }
+  if (spec.kind === 'cross_varga_lord' || spec.kind === 'varga_lord_d1_nakshatra') {
+    return 'Cross-divisional link';
   }
   return 'Core chart insight';
 }

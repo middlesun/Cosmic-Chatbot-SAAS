@@ -225,6 +225,14 @@ export const ENGLISH_LEXICON_PACK: LanguageLexiconPack = {
     'angarak-yoga': ['angarak yoga', 'angarak dosha', 'angaraka yoga', 'angaraka dosha'],
     'vish-yoga': ['vish yoga', 'visha yoga', 'vish dosha', 'visha dosha'],
     'guru-chandal-yoga': ['guru chandal', 'guru chandala', 'chandal yoga', 'chandal dosha'],
+    'saraswati-yoga': ['saraswati yoga', 'saraswathi yoga'],
+    'lakshmi-yoga': ['lakshmi yoga', 'mahalakshmi yoga'],
+    'parvata-yoga': ['parvata yoga', 'parvat yoga'],
+    'kahala-yoga': ['kahala yoga'],
+    'amala-yoga': ['amala yoga', 'amala kirti yoga'],
+    'vasumati-yoga': ['vasumati yoga', 'vasuman yoga'],
+    'dharma-karmadhipati-yoga': ['dharma karmadhipati', 'dharma-karmadhipati', 'dharma karma adhipati'],
+    'daridra-yoga': ['daridra yoga', 'daridraya yoga'],
   },
   conditionAliases: {
     exaltation: ['exaltation', 'exalted', 'uchcha', 'uccha'],
@@ -237,6 +245,7 @@ export const ENGLISH_LEXICON_PACK: LanguageLexiconPack = {
     gandanta: ['gandanta'],
     pushkara: ['pushkara navamsha', 'pushkara navamsa', 'pushkara bhaga', 'pushkara'],
     'graha-yuddha': ['graha yuddha', 'planetary war'],
+    'mrityu-bhaga': ['mrityu bhaga', 'mrityubhaga', 'mrityu degree'],
     avasthas: ['avastha', 'avasthas', 'baladi avastha', 'jagradadi'],
   },
   vedicCueTerms: [
@@ -588,6 +597,30 @@ export const PRECOMPILED_PATTERNS = {
   // Planetary conditions with planet
   conditionWithPlanetRe: new RegExp(
     `\\b(${CONDITION_BUILT.alternation})\\s+(${PLANET_BUILT.alternation})\\b|\\b(${PLANET_BUILT.alternation})\\s+(?:in\\s+)?(${CONDITION_BUILT.alternation})\\b`,
+    'gi'
+  ),
+
+  // Functional roles (with optional planet, e.g. "Yogakaraka Mars", "Badhaka Venus", "Maraka Saturn")
+  functionalRoleWithPlanetRe: new RegExp(
+    `\\b(yogakaraka|maraka|badhaka|badhak|functional\\s+benefic|functional\\s+malefic)\\s+(${PLANET_BUILT.alternation})\\b|\\b(${PLANET_BUILT.alternation})\\s+(?:as\\s+)?(yogakaraka|maraka|badhaka|badhak|functional\\s+benefic|functional\\s+malefic)\\b`,
+    'gi'
+  ),
+
+  // Cross-varga lordship (e.g. "D1 10th lord in 6th house of D10", "10th lord in 6th of D10")
+  crossVargaLordRe: new RegExp(
+    `\\b(?:(?:d1|rashi|lagna)\\s+)?(?:(${HOUSE_NUM_OR_WORD_ALT})\\s*(?:house\\s+)?(?:lord|ruler)|lord\\s+of\\s+(?:the\\s+)?(${HOUSE_NUM_OR_WORD_ALT})(?:\\s+house|\\s+bhava)?)\\s+(?:in|placed\\s+in|goes\\s+to)\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava))(?:\\s+(?:in|of)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)\\b`,
+    'gi'
+  ),
+
+  // Varga house lord in D1 Nakshatra (e.g. "D9 7th lord in Rohini nakshatra")
+  vargaLordD1NakshatraRe: new RegExp(
+    `\\b(${DIVISIONAL_BUILT.alternation})\\s+(?:(${HOUSE_NUM_OR_WORD_ALT})\\s*(?:house\\s+)?(?:lord|ruler)|lord\\s+of\\s+(?:the\\s+)?(${HOUSE_NUM_OR_WORD_ALT})(?:\\s+house|\\s+bhava)?)\\s+(?:in|placed\\s+in)\\s+(?:the\\s+)?(${NAKSHATRA_BUILT.alternation})(?:\\s+(?:nakshatra|star))?(?:\\s+(?:pada\\s*([1-4])|([1-4])(?:st|nd|rd|th)\\s+pada|quarter\\s*([1-4])))?\\b`,
+    'gi'
+  ),
+
+  // Jaimini Karaka in Varga / Karakamsha Sign (e.g. "Atmakaraka in Pisces D9", "Karakamsha in Pisces", "Amatyakaraka in 10th house of D10")
+  karakaInVargaRe: new RegExp(
+    `\\b(karakamsha|karakamsa)\\s+(?:in|sign\\s+of)\\s+(${SIGN_BUILT.alternation})\\b|\\b(atmakaraka|amatyakaraka|bhratrukaraka|matrikaraka|putrakaraka|gnatikaraka|darakaraka|ak|amk|dk)\\s+(?:in|placed\\s+in)\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?(?:\\s+(?:of|in)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)?|(${SIGN_BUILT.alternation})(?:\\s+(?:in|of)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)?)\\b`,
     'gi'
   ),
 

@@ -8,6 +8,7 @@ import {
   computeTargetLibrarySlugsFromFacts,
   doesVideoSatisfyChart,
   explainVideoSatisfyChart,
+  isEnglishCatalogVideo,
   matchLibrariesToChartFacts,
   normalizeCollectionScope,
   resolveFoundationalVideosForLibrary,
@@ -36,13 +37,13 @@ export const KNOWLEDGE_LIBRARY_BASE_COLS =
 
 // Base 032 column list preserved for callers that append extra flags (e.g. /collections)
 export const ELIGIBLE_VIDEO_COLS =
-  'id, youtube_video_id, title, thumbnail_url, duration_sec, channel_id, channel_title, published_at, publication_status, classification_status, editorial_manual_lock, created_at, updated_at';
+  'id, youtube_video_id, title, thumbnail_url, duration_sec, language, channel_id, channel_title, published_at, publication_status, classification_status, editorial_manual_lock, created_at, updated_at';
 
 export const ELIGIBLE_VIDEO_COLS_032 =
-  'id, youtube_video_id, title, thumbnail_url, duration_sec, channel_id, channel_title, published_at, publication_status, classification_status, editorial_manual_lock, is_short, is_horoscope_or_ephemeral, created_at, updated_at';
+  'id, youtube_video_id, title, thumbnail_url, duration_sec, language, channel_id, channel_title, published_at, publication_status, classification_status, editorial_manual_lock, is_short, is_horoscope_or_ephemeral, created_at, updated_at';
 
 export const ELIGIBLE_VIDEO_COLS_035 =
-  'id, youtube_video_id, title, thumbnail_url, duration_sec, channel_id, channel_title, published_at, publication_status, classification_status, editorial_manual_lock, is_short, is_horoscope_or_ephemeral, applicability_json, content_channel, transit_meta_json, created_at, updated_at';
+  'id, youtube_video_id, title, thumbnail_url, duration_sec, language, channel_id, channel_title, published_at, publication_status, classification_status, editorial_manual_lock, is_short, is_horoscope_or_ephemeral, applicability_json, content_channel, transit_meta_json, created_at, updated_at';
 
 const VIDEO_LINK_COLS =
   'video_id, library_id, teaching_scope, condition_json, assignment_source, is_locked_by_editor, editorial_rank, is_recommended_start, timestamps_json';
@@ -85,6 +86,10 @@ export function normalize034LibraryRow(row: any): KnowledgeLibraryRecord {
 export function normalize035VideoRow(row: any): EligibleVideoRow {
   return {
     ...row,
+    language:
+      typeof row?.language === 'string' && row.language.trim()
+        ? row.language.trim().toLowerCase()
+        : null,
     applicability_json: row?.applicability_json ?? null,
     content_channel: row?.content_channel ?? null,
     transit_meta_json: row?.transit_meta_json ?? null,
@@ -1035,6 +1040,7 @@ export async function buildWatchDetailResponse(params: {
     typedVideo.yt_availability === 'ok' &&
     !typedVideo.is_short &&
     !typedVideo.is_horoscope_or_ephemeral &&
+    isEnglishCatalogVideo(typedVideo) &&
     allowedStatuses.includes(typedVideo.publication_status);
 
   if (!isEligibleForSeekers && !params.isAdmin) {

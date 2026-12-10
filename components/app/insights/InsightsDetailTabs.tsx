@@ -725,6 +725,7 @@ export const ChallengesDetailView: React.FC<InsightsDetailSharedProps> = ({
           </h3>
           <InsightsComparisonTable
             primaryHeader="Dosha / Risk"
+            primaryColClassName="w-[26%] min-w-[200px] lg:min-w-[230px]"
             statusHeader="Status"
             surfaceTone="terracotta"
             columns={[
@@ -744,6 +745,7 @@ export const ChallengesDetailView: React.FC<InsightsDetailSharedProps> = ({
           </h3>
           <InsightsComparisonTable
             primaryHeader="Subject"
+            primaryColClassName="w-[26%] min-w-[200px] lg:min-w-[230px]"
             statusHeader="Status"
             surfaceTone="terracotta"
             columns={[
@@ -950,14 +952,15 @@ export const PlanetsDetailView: React.FC<InsightsDetailSharedProps> = ({
 
       <InsightsComparisonTable
         primaryHeader="Planet"
-        statusHeader="Health Index"
+        statusHeader="Health"
         surfaceTone="caramel"
+        nowrapHeaders
         columns={[
-          { key: 'd1SignDeg', label: 'D1 Sign & Deg' },
-          { key: 'houseChalit', label: 'House (Chalit)' },
-          { key: 'nakshatra', label: 'Nakshatra (Pada)' },
+          { key: 'd1SignDeg', label: 'D1' },
+          { key: 'houseChalit', label: 'House' },
+          { key: 'nakshatra', label: 'Nakshatra' },
           { key: 'd1Dignity', label: 'D1 Dignity' },
-          { key: 'd9Dignity', label: 'D9 Dignity' },
+          { key: 'd9Dignity', label: 'D9' },
           { key: 'conditions', label: 'Conditions' },
         ]}
         rows={planetRows}

@@ -19,6 +19,7 @@ import {
   type EligibleVideoRow,
   type LightweightProfileRow,
 } from '../services/knowledgeProfileMatcher';
+import type { NatalTruthDossierLayerA } from '../services/natalDossier';
 import type {
   KnowledgeDiscoveryLens,
   KnowledgeDiscoveryViewMode,
@@ -58,6 +59,26 @@ async function loadUserPreferredLanguage(
     return typeof lang === 'string' && lang.trim() ? lang.trim() : 'en';
   } catch {
     return 'en';
+  }
+}
+
+async function loadActiveProfileLayerA(
+  supabaseAdmin: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  profileId: string | null | undefined
+): Promise<NatalTruthDossierLayerA | null> {
+  if (!profileId) return null;
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('profiles')
+      .select('natal_truth_dossier_json')
+      .eq('id', profileId)
+      .maybeSingle();
+    if (error || !data) return null;
+    const raw = (data as { natal_truth_dossier_json?: unknown }).natal_truth_dossier_json;
+    if (!raw || typeof raw !== 'object') return null;
+    return raw as NatalTruthDossierLayerA;
+  } catch {
+    return null;
   }
 }
 
@@ -235,7 +256,8 @@ router.get('/feed', async (req: AuthenticatedRequest, res) => {
     }
 
     const compiled = resolveProfileCompiledChart(profileLookup.profile);
-    const facts = extractVedicChartFacts(compiled);
+    const layerA = await loadActiveProfileLayerA(supabaseAdmin, profileLookup.profile?.id);
+    const facts = extractVedicChartFacts(compiled, layerA);
     const profileSummary = profileLookup.profile
       ? buildProfileSummary(profileLookup.profile, facts)
       : null;
@@ -327,7 +349,8 @@ router.get('/library/:slug', async (req: AuthenticatedRequest, res) => {
     }
 
     const compiled = resolveProfileCompiledChart(profileLookup.profile);
-    const facts = extractVedicChartFacts(compiled);
+    const layerA = await loadActiveProfileLayerA(supabaseAdmin, profileLookup.profile?.id);
+    const facts = extractVedicChartFacts(compiled, layerA);
     const profileSummary = profileLookup.profile
       ? buildProfileSummary(profileLookup.profile, facts)
       : null;
@@ -392,7 +415,8 @@ router.get('/video/:videoId', async (req: AuthenticatedRequest, res) => {
     }
 
     const compiled = resolveProfileCompiledChart(profileLookup.profile);
-    const facts = extractVedicChartFacts(compiled);
+    const layerA = await loadActiveProfileLayerA(supabaseAdmin, profileLookup.profile?.id);
+    const facts = extractVedicChartFacts(compiled, layerA);
     const profileSummary = profileLookup.profile
       ? buildProfileSummary(profileLookup.profile, facts)
       : null;

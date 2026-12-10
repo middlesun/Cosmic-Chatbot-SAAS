@@ -8452,34 +8452,6 @@ const RAW_GENERATED_CHART_VIDEOS: RawGeneratedVideo[] = [
     ]
   },
   {
-    "id": "prev-chart-vid-023",
-    "youtubeVideoId": "tv6dr7mZ4Us",
-    "title": "Jupiter + Venus Conjunction: Navigating a Shared-House Planetary Synthesis",
-    "thumbCategoryKey": "conjunctions",
-    "thumbHeadline": "Jupiter + Venus",
-    "thumbFactLabel": "Jupiter + Venus share House 12",
-    "durationSec": 353,
-    "channelTitle": "Astrology Signs",
-    "publishedAt": "2026-07-22T10:00:00.000Z",
-    "librarySlug": "vedic-conjunction-jupiter-venus",
-    "editorialRank": 1,
-    "isRecommendedStart": true,
-    "timestamps": [
-      {
-        "start_seconds": 0,
-        "label": "Foundations of Jupiter + Venus Conjunction"
-      },
-      {
-        "start_seconds": 265,
-        "label": "Jupiter + Venus share House 12"
-      },
-      {
-        "start_seconds": 605,
-        "label": "Dasha timing & practical takeaways"
-      }
-    ]
-  },
-  {
     "id": "prev-chart-vid-024",
     "youtubeVideoId": "oqT0Fimd4RI",
     "title": "Jupiter + Venus Conjunction: Case Synthesis, Dasha Activation & Balanced Perspective",
@@ -8873,34 +8845,6 @@ const RAW_GENERATED_CHART_VIDEOS: RawGeneratedVideo[] = [
     ]
   },
   {
-    "id": "prev-chart-vid-037",
-    "youtubeVideoId": "uXN9R9X-8uE",
-    "title": "Venus in the Twelfth House: Core Psychology, House Fruit & Practical Expression",
-    "thumbCategoryKey": "planets",
-    "thumbHeadline": "Venus in 12th",
-    "thumbFactLabel": "Venus occupies House 12 in Leo",
-    "durationSec": 562,
-    "channelTitle": "Astrology Signs",
-    "publishedAt": "2026-01-07T10:00:00.000Z",
-    "librarySlug": "vedic-venus-in-12th-house",
-    "editorialRank": 1,
-    "isRecommendedStart": true,
-    "timestamps": [
-      {
-        "start_seconds": 0,
-        "label": "Foundations of Venus in the Twelfth House"
-      },
-      {
-        "start_seconds": 265,
-        "label": "Venus occupies House 12 in Leo"
-      },
-      {
-        "start_seconds": 605,
-        "label": "Dasha timing & practical takeaways"
-      }
-    ]
-  },
-  {
     "id": "prev-chart-vid-038",
     "youtubeVideoId": "e51n2isLI_0",
     "title": "Venus in the Twelfth House: Case Synthesis, Dasha Activation & Balanced Perspective",
@@ -8925,34 +8869,6 @@ const RAW_GENERATED_CHART_VIDEOS: RawGeneratedVideo[] = [
       },
       {
         "start_seconds": 710,
-        "label": "Dasha timing & practical takeaways"
-      }
-    ]
-  },
-  {
-    "id": "prev-chart-vid-039",
-    "youtubeVideoId": "klRwSdREJu4",
-    "title": "Mercury in Leo: How Planetary Dignity Colors Mood, Style & Effort",
-    "thumbCategoryKey": "planets",
-    "thumbHeadline": "Mercury in Leo",
-    "thumbFactLabel": "Mercury is placed in Leo (House 12)",
-    "durationSec": 482,
-    "channelTitle": "Astrology Signs",
-    "publishedAt": "2026-09-18T10:00:00.000Z",
-    "librarySlug": "vedic-mercury-in-leo",
-    "editorialRank": 1,
-    "isRecommendedStart": true,
-    "timestamps": [
-      {
-        "start_seconds": 0,
-        "label": "Foundations of Mercury in Leo"
-      },
-      {
-        "start_seconds": 315,
-        "label": "Mercury is placed in Leo (House 12)"
-      },
-      {
-        "start_seconds": 720,
         "label": "Dasha timing & practical takeaways"
       }
     ]
@@ -9098,62 +9014,6 @@ const RAW_GENERATED_CHART_VIDEOS: RawGeneratedVideo[] = [
     ]
   },
   {
-    "id": "prev-chart-vid-045",
-    "youtubeVideoId": "N7qo9M31En8",
-    "title": "Magha Nakshatra — Pada 4: Deity Symbolism, Motivation & Daily Alignment",
-    "thumbCategoryKey": "nakshatras",
-    "thumbHeadline": "Magha · P4",
-    "thumbFactLabel": "Mercury in Magha Pada 4",
-    "durationSec": 1321,
-    "channelTitle": "Dércio Lichucha",
-    "publishedAt": "2026-05-02T10:00:00.000Z",
-    "librarySlug": "vedic-nakshatra-magha-pada-4",
-    "editorialRank": 1,
-    "isRecommendedStart": true,
-    "timestamps": [
-      {
-        "start_seconds": 0,
-        "label": "Foundations of Magha Nakshatra — Pada 4"
-      },
-      {
-        "start_seconds": 265,
-        "label": "Mercury in Magha Pada 4"
-      },
-      {
-        "start_seconds": 605,
-        "label": "Dasha timing & practical takeaways"
-      }
-    ]
-  },
-  {
-    "id": "prev-chart-vid-046",
-    "youtubeVideoId": "I1QmjVaG8Zk",
-    "title": "Purva Phalguni Nakshatra — Pada 1: Deity Symbolism, Motivation & Daily Alignment",
-    "thumbCategoryKey": "nakshatras",
-    "thumbHeadline": "Purva Phalguni · P1",
-    "thumbFactLabel": "Venus in Purva Phalguni Pada 1",
-    "durationSec": 2319,
-    "channelTitle": "Speaking Tree和Dr. Shanker Adawal",
-    "publishedAt": "2026-07-03T10:00:00.000Z",
-    "librarySlug": "vedic-nakshatra-purva-phalguni-pada-1",
-    "editorialRank": 1,
-    "isRecommendedStart": true,
-    "timestamps": [
-      {
-        "start_seconds": 0,
-        "label": "Foundations of Purva Phalguni Nakshatra — Pada 1"
-      },
-      {
-        "start_seconds": 290,
-        "label": "Venus in Purva Phalguni Pada 1"
-      },
-      {
-        "start_seconds": 662,
-        "label": "Dasha timing & practical takeaways"
-      }
-    ]
-  },
-  {
     "id": "prev-chart-vid-047",
     "youtubeVideoId": "h-kyUqGkhnI",
     "title": "Purva Phalguni Nakshatra — Pada 4: Deity Symbolism, Motivation & Daily Alignment",
@@ -9261,34 +9121,6 @@ const RAW_GENERATED_CHART_VIDEOS: RawGeneratedVideo[] = [
       },
       {
         "start_seconds": 634,
-        "label": "Dasha timing & practical takeaways"
-      }
-    ]
-  },
-  {
-    "id": "prev-chart-vid-051",
-    "youtubeVideoId": "x9ZGrqHyZEc",
-    "title": "Shravana Nakshatra — Pada 4: Deity Symbolism, Motivation & Daily Alignment",
-    "thumbCategoryKey": "nakshatras",
-    "thumbHeadline": "Shravana · P4",
-    "thumbFactLabel": "Saturn in Shravana Pada 4",
-    "durationSec": 1993,
-    "channelTitle": "वैदिक ज्योतिष ज्ञान दर्शन | Astrologers' Favorite",
-    "publishedAt": "2026-02-15T10:00:00.000Z",
-    "librarySlug": "vedic-nakshatra-shravana-pada-4",
-    "editorialRank": 1,
-    "isRecommendedStart": true,
-    "timestamps": [
-      {
-        "start_seconds": 0,
-        "label": "Foundations of Shravana Nakshatra — Pada 4"
-      },
-      {
-        "start_seconds": 315,
-        "label": "Saturn in Shravana Pada 4"
-      },
-      {
-        "start_seconds": 720,
         "label": "Dasha timing & practical takeaways"
       }
     ]
@@ -9733,35 +9565,6 @@ const RAW_GENERATED_CHART_VIDEOS: RawGeneratedVideo[] = [
       },
       {
         "start_seconds": 634,
-        "label": "Dasha timing & practical takeaways"
-      }
-    ]
-  },
-  {
-    "id": "prev-chart-vid-067",
-    "youtubeVideoId": "VRLqoMEChgE",
-    "title": "Darakaraka (Spouse & Partnership Significator): Case Synthesis, Dasha Activation & Balanced Perspective",
-    "thumbCategoryKey": "special_placements",
-    "thumbHeadline": "Darakaraka",
-    "thumbFactLabel": "Mercury is your Darakaraka (DK)",
-    "thumbPartLabel": "DEEP DIVE · PART II",
-    "durationSec": 351,
-    "channelTitle": "अश्वनी त्यागी \\ Past & Future",
-    "publishedAt": "2026-11-15T10:00:00.000Z",
-    "librarySlug": "vedic-jaimini-darakaraka",
-    "editorialRank": 2,
-    "isRecommendedStart": false,
-    "timestamps": [
-      {
-        "start_seconds": 0,
-        "label": "Foundations of Darakaraka"
-      },
-      {
-        "start_seconds": 325,
-        "label": "Mercury is your Darakaraka (DK)"
-      },
-      {
-        "start_seconds": 742,
         "label": "Dasha timing & practical takeaways"
       }
     ]
@@ -11696,62 +11499,6 @@ const RAW_GENERATED_CHART_VIDEOS: RawGeneratedVideo[] = [
     ]
   },
   {
-    "id": "prev-chart-vid-136",
-    "youtubeVideoId": "eBqw1Pazu-0",
-    "title": "The Third House (3rd Bhava) — Chart Study (Ruled by Scorpio in your chart)",
-    "thumbCategoryKey": "houses",
-    "thumbHeadline": "3rd House",
-    "thumbFactLabel": "Ruled by Scorpio in your chart",
-    "durationSec": 2994,
-    "channelTitle": "AstroGuru Nikhil NikAstro",
-    "publishedAt": "2026-03-17T10:00:00.000Z",
-    "librarySlug": "vedic-house-3rd",
-    "editorialRank": 1,
-    "isRecommendedStart": true,
-    "timestamps": [
-      {
-        "start_seconds": 0,
-        "label": "Foundations of The Third House"
-      },
-      {
-        "start_seconds": 290,
-        "label": "Ruled by Scorpio in your chart"
-      },
-      {
-        "start_seconds": 662,
-        "label": "Dasha timing & practical takeaways"
-      }
-    ]
-  },
-  {
-    "id": "prev-chart-vid-137",
-    "youtubeVideoId": "zD6VlPLo5kY",
-    "title": "The Fourth House (4th Bhava) — Chart Study (Sagittarius · Occupied by Rahu)",
-    "thumbCategoryKey": "houses",
-    "thumbHeadline": "4th House",
-    "thumbFactLabel": "Sagittarius · Occupied by Rahu",
-    "durationSec": 1104,
-    "channelTitle": "BAKTHI INFINITY",
-    "publishedAt": "2026-11-19T10:00:00.000Z",
-    "librarySlug": "vedic-house-4th",
-    "editorialRank": 1,
-    "isRecommendedStart": true,
-    "timestamps": [
-      {
-        "start_seconds": 0,
-        "label": "Foundations of The Fourth House"
-      },
-      {
-        "start_seconds": 202,
-        "label": "Sagittarius · Occupied by Rahu"
-      },
-      {
-        "start_seconds": 461,
-        "label": "Dasha timing & practical takeaways"
-      }
-    ]
-  },
-  {
     "id": "prev-chart-vid-138",
     "youtubeVideoId": "d3Qb2H8DMTo",
     "title": "The Fifth House (5th Bhava) — Chart Study (Capricorn · Occupied by Saturn)",
@@ -11915,34 +11662,6 @@ const RAW_GENERATED_CHART_VIDEOS: RawGeneratedVideo[] = [
       },
       {
         "start_seconds": 374,
-        "label": "Dasha timing & practical takeaways"
-      }
-    ]
-  },
-  {
-    "id": "prev-chart-vid-144",
-    "youtubeVideoId": "fHOAaA04x6A",
-    "title": "The Eleventh House (11th Bhava) — Chart Study (Cancer · Occupied by Sun)",
-    "thumbCategoryKey": "houses",
-    "thumbHeadline": "11th House",
-    "thumbFactLabel": "Cancer · Occupied by Sun",
-    "durationSec": 586,
-    "channelTitle": "Accurate Fortune Astrology",
-    "publishedAt": "2026-05-11T10:00:00.000Z",
-    "librarySlug": "vedic-house-11th",
-    "editorialRank": 1,
-    "isRecommendedStart": true,
-    "timestamps": [
-      {
-        "start_seconds": 0,
-        "label": "Foundations of The Eleventh House"
-      },
-      {
-        "start_seconds": 328,
-        "label": "Cancer · Occupied by Sun"
-      },
-      {
-        "start_seconds": 749,
         "label": "Dasha timing & practical takeaways"
       }
     ]
@@ -12227,62 +11946,6 @@ const RAW_GENERATED_CHART_VIDEOS: RawGeneratedVideo[] = [
     ]
   },
   {
-    "id": "prev-chart-vid-153",
-    "youtubeVideoId": "iBxxk2IUcFk",
-    "title": "Mars in Vedic Astrology — Chart Study (In your chart: Mars in Taurus (House 9))",
-    "thumbCategoryKey": "planets",
-    "thumbHeadline": "Mars",
-    "thumbFactLabel": "In your chart: Mars in Taurus (House 9)",
-    "durationSec": 915,
-    "channelTitle": "Accurate Fortune Astrology",
-    "publishedAt": "2026-05-02T10:00:00.000Z",
-    "librarySlug": "vedic-planet-mars",
-    "editorialRank": 1,
-    "isRecommendedStart": true,
-    "timestamps": [
-      {
-        "start_seconds": 0,
-        "label": "Foundations of Mars in Vedic Astrology"
-      },
-      {
-        "start_seconds": 315,
-        "label": "In your chart: Mars in Taurus (House 9)"
-      },
-      {
-        "start_seconds": 720,
-        "label": "Dasha timing & practical takeaways"
-      }
-    ]
-  },
-  {
-    "id": "prev-chart-vid-154",
-    "youtubeVideoId": "FkmB6y36epU",
-    "title": "Ketu in Vedic Astrology — Chart Study (In your chart: Ketu in Gemini (House 10))",
-    "thumbCategoryKey": "planets",
-    "thumbHeadline": "Ketu",
-    "thumbFactLabel": "In your chart: Ketu in Gemini (House 10)",
-    "durationSec": 1128,
-    "channelTitle": "Sreebhairavi",
-    "publishedAt": "2026-11-08T10:00:00.000Z",
-    "librarySlug": "vedic-planet-ketu",
-    "editorialRank": 1,
-    "isRecommendedStart": true,
-    "timestamps": [
-      {
-        "start_seconds": 0,
-        "label": "Foundations of Ketu in Vedic Astrology"
-      },
-      {
-        "start_seconds": 290,
-        "label": "In your chart: Ketu in Gemini (House 10)"
-      },
-      {
-        "start_seconds": 662,
-        "label": "Dasha timing & practical takeaways"
-      }
-    ]
-  },
-  {
     "id": "prev-chart-vid-155",
     "youtubeVideoId": "YcaJ0liXxvI",
     "title": "Sun in Vedic Astrology — Chart Study (In your chart: Sun in Cancer (House 11))",
@@ -12306,34 +11969,6 @@ const RAW_GENERATED_CHART_VIDEOS: RawGeneratedVideo[] = [
       },
       {
         "start_seconds": 403,
-        "label": "Dasha timing & practical takeaways"
-      }
-    ]
-  },
-  {
-    "id": "prev-chart-vid-156",
-    "youtubeVideoId": "BNlXjOfffWg",
-    "title": "Mercury in Vedic Astrology — Chart Study (In your chart: Mercury in Leo (House 12))",
-    "thumbCategoryKey": "planets",
-    "thumbHeadline": "Mercury",
-    "thumbFactLabel": "In your chart: Mercury in Leo (House 12)",
-    "durationSec": 780,
-    "channelTitle": "Astroraja8",
-    "publishedAt": "2026-06-18T10:00:00.000Z",
-    "librarySlug": "vedic-planet-mercury",
-    "editorialRank": 1,
-    "isRecommendedStart": true,
-    "timestamps": [
-      {
-        "start_seconds": 0,
-        "label": "Foundations of Mercury in Vedic Astrology"
-      },
-      {
-        "start_seconds": 164,
-        "label": "In your chart: Mercury in Leo (House 12)"
-      },
-      {
-        "start_seconds": 374,
         "label": "Dasha timing & practical takeaways"
       }
     ]
@@ -12874,34 +12509,6 @@ const RAW_GENERATED_CHART_VIDEOS: RawGeneratedVideo[] = [
     ]
   },
   {
-    "id": "prev-chart-vid-175",
-    "youtubeVideoId": "rQihX9-PB88",
-    "title": "Functional Benefics, Malefics & Yogakarakas: Core Jyotish Principles Explained Clearly",
-    "thumbCategoryKey": "learn",
-    "thumbHeadline": "Functional Benefics, Malefics & Yogakarakas",
-    "thumbFactLabel": "Foundational Vedic concept",
-    "durationSec": 2239,
-    "channelTitle": "AstrooTripathi (Sandeep Tripathi Official)",
-    "publishedAt": "2026-08-16T10:00:00.000Z",
-    "librarySlug": "vedic-concept-functional-nature",
-    "editorialRank": 1,
-    "isRecommendedStart": true,
-    "timestamps": [
-      {
-        "start_seconds": 0,
-        "label": "Foundations of Functional Benefics, Malefics & Yogakarakas"
-      },
-      {
-        "start_seconds": 340,
-        "label": "Core principles in the Rashi chart"
-      },
-      {
-        "start_seconds": 778,
-        "label": "Dasha timing & practical takeaways"
-      }
-    ]
-  },
-  {
     "id": "prev-chart-vid-176",
     "youtubeVideoId": "Ps4HE5wD_Ws",
     "title": "Maraka Houses & Planets (2 & 7): Core Jyotish Principles Explained Clearly",
@@ -12982,37 +12589,6 @@ const RAW_GENERATED_CHART_VIDEOS: RawGeneratedVideo[] = [
       {
         "start_seconds": 518,
         "label": "Dasha timing & practical takeaways"
-      }
-    ]
-  },
-  {
-    "id": "prev-vid-9",
-    "youtubeVideoId": "A-Z3oaAtOqA",
-    "title": "Ascendant & House Lords Made Simple: A Beginner-Friendly Framework",
-    "thumbCategoryKey": "learn",
-    "thumbHeadline": "What Is the Ascendant?",
-    "thumbFactLabel": "Foundational Vedic concept",
-    "durationSec": 393,
-    "channelTitle": "Asardar Gharelu Upay",
-    "publishedAt": "2026-02-10T10:00:00.000Z",
-    "librarySlug": "vedic-ascendant-foundations",
-    "editorialRank": 1,
-    "isRecommendedStart": true,
-    "additionalLinks": [
-      {
-        "librarySlug": "astrology-foundations-of-jyotish",
-        "editorialRank": 10,
-        "isRecommendedStart": false
-      }
-    ],
-    "timestamps": [
-      {
-        "start_seconds": 0,
-        "label": "What a house lord actually delivers"
-      },
-      {
-        "start_seconds": 420,
-        "label": "Connecting signs, planets & houses"
       }
     ]
   },
@@ -13484,34 +13060,6 @@ const RAW_GENERATED_CHART_VIDEOS: RawGeneratedVideo[] = [
       },
       {
         "start_seconds": 576,
-        "label": "Dasha timing & practical takeaways"
-      }
-    ]
-  },
-  {
-    "id": "prev-chart-vid-196",
-    "youtubeVideoId": "v3OPeLcPaeI",
-    "title": "KP Astrology & Cuspal Sub-Lords: Core Jyotish Principles Explained Clearly",
-    "thumbCategoryKey": "special_placements",
-    "thumbHeadline": "KP Astrology & Cuspal Sub-Lords",
-    "thumbFactLabel": "Foundational Vedic concept",
-    "durationSec": 2174,
-    "channelTitle": "Astro Learn和Astro Vaibhav Gupta",
-    "publishedAt": "2026-06-06T10:00:00.000Z",
-    "librarySlug": "vedic-kp-sub-lord-basics",
-    "editorialRank": 1,
-    "isRecommendedStart": true,
-    "timestamps": [
-      {
-        "start_seconds": 0,
-        "label": "Foundations of KP Astrology & Cuspal Sub-Lords"
-      },
-      {
-        "start_seconds": 239,
-        "label": "Core principles in the Rashi chart"
-      },
-      {
-        "start_seconds": 547,
         "label": "Dasha timing & practical takeaways"
       }
     ]

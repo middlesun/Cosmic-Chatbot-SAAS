@@ -76,6 +76,7 @@ export interface EligibleVideoRow {
   channel_id: string | null;
   channel_title: string | null;
   published_at: string | null;
+  language?: string | null;
   publication_status: KnowledgePublicationStatus;
   classification_status: string;
   classification_evidence_json: Record<string, unknown>;
@@ -239,6 +240,7 @@ export interface ExtractedVedicChartFacts {
     sign: string;
     signIndex: number;
     house: number;
+    chalitHouse?: number;
     degreeInSign: number | null;
     nakshatra: string;
     pada: number;
@@ -378,7 +380,47 @@ function matchYogaKeyFromItemName(rawName: string): string[] {
     keys.push('vish-yoga');
   }
   if (s.includes('chandal')) keys.push('guru-chandal-yoga');
+  if (s.includes('saraswati') || s.includes('saraswathi')) keys.push('saraswati-yoga');
+  if (s.includes('lakshmi')) keys.push('lakshmi-yoga');
+  if (s.includes('parvata') || s.includes('parvat')) keys.push('parvata-yoga');
+  if (s.includes('kahala')) keys.push('kahala-yoga');
+  if (s.includes('amala')) keys.push('amala-yoga');
+  if (s.includes('vasumati') || s.includes('vasuman')) keys.push('vasumati-yoga');
+  if (s.includes('dharma-karmadhipati') || s.includes('dharmakarmadhipati')) {
+    keys.push('dharma-karmadhipati-yoga');
+  }
+  if (s.includes('daridra') || s.includes('daridraya')) keys.push('daridra-yoga');
   return keys;
+}
+
+const NON_LATIN_CATALOG_SCRIPT_RE =
+  /[\u0400-\u04FF\u0600-\u06FF\u0900-\u0DFF\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/;
+
+export function isEnglishCatalogVideo(video: {
+  language?: string | null;
+  title?: string | null;
+}): boolean {
+  const rawLang = typeof video.language === 'string' ? video.language.trim().toLowerCase() : '';
+  if (rawLang && rawLang !== 'und' && !/^en(?:[-_]|$)/.test(rawLang)) {
+    return false;
+  }
+  const title = typeof video.title === 'string' ? video.title : '';
+  if (title && NON_LATIN_CATALOG_SCRIPT_RE.test(title)) {
+    return false;
+  }
+  if (title) {
+    const hasHinglishCue =
+      /\b(?:kya|kaise|kaun|kaisa|kyu|kyunki|kab|kahan|hamare|aapka|aapke|janam|kundali)\b/i.test(
+        title
+      );
+    const particleMatches = title.match(
+      /\b(?:mein|ka|ki|ke|ko|se|aur|hai|hain|hota|hoti|milega|banega|faladesh)\b/gi
+    );
+    if (hasHinglishCue && (particleMatches?.length ?? 0) >= 2) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function allowedPublicationStatusesForMode(
@@ -539,33 +581,50 @@ export function extractVedicChartFacts(
       ? ((ascRow.signIndex % 12) + 12) % 12
       : null;
   const ascSign =
-    ascSignIndex !== null ? SIGNS[ascSignIndex] : ascRow?.sign || null;
-  const ascendantNakshatra = ascRow?.nakshatra ? String(ascRow.nakshatra).trim() : null;
+    (layerA?.ascendant_fact?.sign ? String(layerA.ascendant_fact.sign).trim() : null) ||
+    (ascSignIndex !== null ? SIGNS[ascSignIndex] : ascRow?.sign || null);
+  const ascendantNakshatra =
+    (layerA?.ascendant_fact?.nakshatra ? String(layerA.ascendant_fact.nakshatra).trim() : null) ||
+    (ascRow?.nakshatra ? String(ascRow.nakshatra).trim() : null);
   const ascendantPada =
-    typeof ascRow?.pada === 'number' && ascRow.pada >= 1 && ascRow.pada <= 4
+    typeof layerA?.ascendant_fact?.pada === 'number' &&
+    layerA.ascendant_fact.pada >= 1 &&
+    layerA.ascendant_fact.pada <= 4
+      ? layerA.ascendant_fact.pada
+      : typeof ascRow?.pada === 'number' && ascRow.pada >= 1 && ascRow.pada <= 4
       ? ascRow.pada
       : null;
-  const ascendantIsGandanta = isGandantaPlacement(
-    ascSignIndex,
-    resolveDegreeInSign(ascRow)
+  const ascendantIsGandanta =
+    typeof layerA?.ascendant_fact?.isGandanta === 'boolean'
+      ? layerA.ascendant_fact.isGandanta
+      : isGandantaPlacement(ascSignIndex, resolveDegreeInSign(ascRow));
+
+  const layerAPlanetaryByName = new Map(
+    Array.isArray(layerA?.planetary_facts)
+      ? layerA.planetary_facts.map((pf) => [pf.planet, pf])
+      : []
   );
 
   const planets = chart.planets
     .filter((p) => p.name !== 'Ascendant' && p.name !== 'Midheaven')
-    .map((p) => ({
-      name: p.name,
-      sign: p.sign,
-      signIndex:
-        typeof p.signIndex === 'number'
-          ? ((p.signIndex % 12) + 12) % 12
-          : Math.max(0, SIGNS.findIndex((s) => norm(s) === norm(p.sign))),
-      house: p.house,
-      degreeInSign: resolveDegreeInSign(p),
-      nakshatra: p.nakshatra,
-      pada: p.pada,
-      dignity: p.dignity || '',
-      isRetrograde: Boolean(p.isRetrograde),
-    }));
+    .map((p) => {
+      const pf = layerAPlanetaryByName.get(p.name);
+      return {
+        name: p.name,
+        sign: p.sign,
+        signIndex:
+          typeof p.signIndex === 'number'
+            ? ((p.signIndex % 12) + 12) % 12
+            : Math.max(0, SIGNS.findIndex((s) => norm(s) === norm(p.sign))),
+        house: p.house,
+        ...(typeof pf?.chalitHouse === 'number' ? { chalitHouse: pf.chalitHouse } : {}),
+        degreeInSign: resolveDegreeInSign(p),
+        nakshatra: pf?.nakshatra || p.nakshatra,
+        pada: typeof pf?.pada === 'number' && pf.pada >= 1 && pf.pada <= 4 ? pf.pada : p.pada,
+        dignity: pf?.dignity || p.dignity || '',
+        isRetrograde: typeof pf?.isRetrograde === 'boolean' ? pf.isRetrograde : Boolean(p.isRetrograde),
+      };
+    });
 
   const planetByName = new Map(planets.map((p) => [p.name, p]));
   const houseSigns = new Map<number, string>();
@@ -776,11 +835,36 @@ export function extractVedicChartFacts(
     }
   }
 
-  // Jaimini Chara Karakas (AK, AmK, DK) — supports both `code` and `karaka` keys
+  if (Array.isArray(layerA?.planetary_facts)) {
+    for (const pf of layerA.planetary_facts) {
+      const fNat = norm(pf.functionalNature);
+      if (fNat.includes('yogakaraka')) yogakarakaPlanets.add(pf.planet);
+      if (fNat.includes('benefic')) functionalBeneficPlanets.add(pf.planet);
+      if (fNat.includes('malefic')) functionalMaleficPlanets.add(pf.planet);
+      if (Array.isArray(pf.functionalRoles)) {
+        for (const r of pf.functionalRoles) {
+          const rn = norm(r);
+          if (rn.includes('yogakaraka')) yogakarakaPlanets.add(pf.planet);
+          if (rn.includes('maraka')) marakaPlanets.add(pf.planet);
+          if (rn.includes('badhaka') || rn.includes('badhak')) badhakaPlanets.add(pf.planet);
+        }
+      }
+    }
+  }
+
+  // Jaimini Chara Karakas (AK, AmK, DK) — supports Layer A + compiled chart
   let atmakaraka: string | null = null;
   let amatyakaraka: string | null = null;
   let darakaraka: string | null = null;
-  if (Array.isArray(chart.jaimini?.karakas) && chart.jaimini.karakas.length > 0) {
+  if (Array.isArray(layerA?.karaka_placements?.karakas) && layerA.karaka_placements.karakas.length > 0) {
+    for (const k of layerA.karaka_placements.karakas) {
+      const code = norm(k.code);
+      if (code === 'ak' && k.planet) atmakaraka = k.planet;
+      if (code === 'amk' && k.planet) amatyakaraka = k.planet;
+      if (code === 'dk' && k.planet) darakaraka = k.planet;
+    }
+  }
+  if ((!atmakaraka || !darakaraka) && Array.isArray(chart.jaimini?.karakas) && chart.jaimini.karakas.length > 0) {
     const findKarakaPlanet = (targets: string[]): string | null => {
       const hit = (chart.jaimini!.karakas as unknown as Array<Record<string, unknown>>).find((k) => {
         const tag = norm(k.code ?? k.karaka);
@@ -788,9 +872,9 @@ export function extractVedicChartFacts(
       });
       return hit && typeof hit.planet === 'string' && hit.planet.trim() ? hit.planet.trim() : null;
     };
-    atmakaraka = findKarakaPlanet(['ak', 'atmakaraka']);
-    amatyakaraka = findKarakaPlanet(['amk', 'amatyakaraka']);
-    darakaraka = findKarakaPlanet(['dk', 'darakaraka']);
+    atmakaraka = atmakaraka || findKarakaPlanet(['ak', 'atmakaraka']);
+    amatyakaraka = amatyakaraka || findKarakaPlanet(['amk', 'amatyakaraka']);
+    darakaraka = darakaraka || findKarakaPlanet(['dk', 'darakaraka']);
   }
   if (!atmakaraka || !darakaraka) {
     const ranked = planets
@@ -835,6 +919,43 @@ export function extractVedicChartFacts(
         detectedYogaKeys.add(key);
         if (!detectedYogaTitles.has(key)) {
           detectedYogaTitles.set(key, d.summary || d.name || rawName);
+        }
+      }
+    }
+  }
+
+  // Layer A Dossier enrichment: add validated yogas + doshas, strictly suppress downgraded/cosmetic yogas
+  if (layerA) {
+    const validatedKeys = new Set<string>();
+    if (Array.isArray(layerA.validated_yogas)) {
+      for (const vy of layerA.validated_yogas) {
+        if (!vy?.name) continue;
+        for (const key of matchYogaKeyFromItemName(vy.name)) {
+          validatedKeys.add(key);
+          detectedYogaKeys.add(key);
+          detectedYogaTitles.set(key, vy.real_world_expression || vy.formula_proof || vy.name);
+        }
+      }
+    }
+    if (Array.isArray(layerA.suppressed_or_cosmetic_yogas)) {
+      for (const sy of layerA.suppressed_or_cosmetic_yogas) {
+        if (!sy?.name) continue;
+        for (const key of matchYogaKeyFromItemName(sy.name)) {
+          if (!validatedKeys.has(key)) {
+            detectedYogaKeys.delete(key);
+            detectedYogaTitles.delete(key);
+          }
+        }
+      }
+    }
+    if (Array.isArray(layerA.doshas_and_hidden_risks)) {
+      for (const dr of layerA.doshas_and_hidden_risks) {
+        if (!dr?.name) continue;
+        for (const key of matchYogaKeyFromItemName(dr.name)) {
+          detectedYogaKeys.add(key);
+          if (!detectedYogaTitles.has(key)) {
+            detectedYogaTitles.set(key, dr.d1_trigger || dr.name);
+          }
         }
       }
     }
@@ -1404,11 +1525,43 @@ export function computeTargetLibrarySlugsFromFacts(
     add(`vedic-condition-own-sign-${slugPart(p)}`);
     add('vedic-condition-own-sign');
   }
-  if (facts.pushkaraNavamshaPlanets.size > 0 || facts.pushkaraBhagaPlanets.size > 0) {
+  for (const p of facts.pushkaraNavamshaPlanets) {
+    add(`vedic-condition-pushkara-${slugPart(p)}`);
     add('vedic-condition-pushkara');
   }
-  if (facts.grahaYuddhaPlanets.size > 0) {
+  for (const p of facts.pushkaraBhagaPlanets) {
+    add(`vedic-condition-pushkara-${slugPart(p)}`);
+    add('vedic-condition-pushkara');
+  }
+  for (const p of facts.mrityuBhagaPlanets) {
+    add(`vedic-condition-mrityu-bhaga-${slugPart(p)}`);
+    add('vedic-condition-mrityu-bhaga');
+  }
+  for (const p of facts.grahaYuddhaPlanets) {
+    add(`vedic-condition-graha-yuddha-${slugPart(p)}`);
     add('vedic-condition-graha-yuddha');
+  }
+  for (const p of facts.neechaBhangaPlanets) {
+    add(`vedic-condition-neecha-bhanga-${slugPart(p)}`);
+    add('vedic-condition-neecha-bhanga');
+    add('vedic-yoga-neecha-bhanga-raja-yoga');
+  }
+  if (facts.yogakarakaPlanets.size > 0) {
+    add('vedic-role-yogakaraka');
+    for (const p of facts.yogakarakaPlanets) {
+      add(`vedic-role-yogakaraka-${slugPart(p)}`);
+    }
+  }
+  if (facts.marakaPlanets.size > 0) {
+    add('vedic-role-maraka');
+  }
+  if (facts.badhakaPlanets.size > 0) {
+    add('vedic-role-badhaka');
+  }
+  for (const kp of facts.karakaPlacements) {
+    if (norm(kp.code) === 'ak' && kp.karakamshaSign) {
+      add(`vedic-jaimini-karakamsha-${slugPart(kp.karakamshaSign)}`);
+    }
   }
   if (facts.hasParivartana) {
     add('vedic-parivartana-yoga');
@@ -1444,6 +1597,20 @@ export function computeTargetLibrarySlugsFromFacts(
   for (const d10p of facts.d10Placements) {
     if (d10p.house >= 1 && d10p.house <= 12) {
       add(`vedic-d10-${slugPart(d10p.planet)}-in-${HOUSE_ORDINALS[d10p.house - 1]}-house`);
+    }
+  }
+
+  for (const [vCode, vPlacements] of facts.allVargaPlacements.entries()) {
+    if (vCode === 'D1' || vCode === 'D9') continue;
+    const vLower = vCode.toLowerCase();
+    for (const vp of vPlacements) {
+      const pSlug = slugPart(vp.planet);
+      if (vp.house >= 1 && vp.house <= 12) {
+        add(`vedic-${vLower}-${pSlug}-in-${HOUSE_ORDINALS[vp.house - 1]}-house`);
+      }
+      if (vp.sign) {
+        add(`vedic-${vLower}-${pSlug}-in-${slugPart(vp.sign)}`);
+      }
     }
   }
 
@@ -1716,9 +1883,30 @@ export function evaluateClauseAgainstChart(
   }
 
   const div = clause.divisionalChart ? clause.divisionalChart.toUpperCase() : null;
-  const isD9 = div === 'D9' || clause.kind.startsWith('divisional_');
+  const isLegacyDivKind =
+    clause.kind === 'divisional_ascendant' ||
+    clause.kind === 'divisional_lordship' ||
+    clause.kind === 'divisional_conjunction';
 
-  if (isD9 && div !== 'D10') {
+  if (clause.kind === 'divisional_concept') {
+    const targetDiv = div || 'D9';
+    if (targetDiv === 'D9') {
+      return Boolean(
+        facts.d9AscendantSign ||
+          facts.d9Placements.length > 0 ||
+          facts.allVargaPlacements.has('D9') ||
+          facts.ascendantSign ||
+          facts.planets.length > 0
+      );
+    }
+    return Boolean(
+      facts.allVargaPlacements.has(targetDiv) ||
+        facts.ascendantSign ||
+        facts.planets.length > 0
+    );
+  }
+
+  if (div === 'D9' || (!div && isLegacyDivKind)) {
     switch (clause.kind) {
       case 'divisional_ascendant':
       case 'ascendant': {
@@ -1774,27 +1962,55 @@ export function evaluateClauseAgainstChart(
         if (clause.sign && norm(d9p.sign) !== norm(clause.sign)) return false;
         return true;
       }
-      case 'divisional_concept': {
-        return Boolean(
-          facts.d9AscendantSign ||
-            facts.d9Placements.length > 0 ||
-            facts.ascendantSign ||
-            facts.planets.length > 0
-        );
-      }
       default:
         return false;
     }
   }
 
-  if (div === 'D10') {
-    if (!clause.planet) return false;
-    const d10p = facts.d10Placements.find((x) => norm(x.planet) === norm(clause.planet));
-    if (!d10p) return false;
-    if (!clause.house && !clause.sign) return false;
-    if (clause.house && d10p.house !== clause.house) return false;
-    if (clause.sign && norm(d10p.sign) !== norm(clause.sign)) return false;
-    return true;
+  // Strictly isolate D10, D2, D4, D7, D12, D24, D60 and other divisional charts from D1
+  if (div && div !== 'D1') {
+    const vPlacements =
+      facts.allVargaPlacements.get(div) ||
+      (div === 'D10'
+        ? facts.d10Placements.map((p) => ({
+            ...p,
+            signIndex: Math.max(0, SIGNS.findIndex((s) => norm(s) === norm(p.sign))),
+          }))
+        : undefined);
+    if (!vPlacements || vPlacements.length === 0) return false;
+
+    if (
+      clause.kind === 'divisional_placement' ||
+      clause.kind === 'planet_house' ||
+      clause.kind === 'planet_sign'
+    ) {
+      if (!clause.planet) return false;
+      const vp = vPlacements.find((x) => norm(x.planet) === norm(clause.planet));
+      if (!vp) return false;
+      if (!clause.house && !clause.sign) return false;
+      if (clause.house && vp.house !== clause.house) return false;
+      if (clause.sign && norm(vp.sign) !== norm(clause.sign)) return false;
+      return true;
+    }
+
+    if (clause.kind === 'divisional_conjunction' || clause.kind === 'conjunction') {
+      const list =
+        Array.isArray(clause.planets) && clause.planets.length >= 2
+          ? clause.planets
+          : clause.planet && clause.secondaryPlanet
+          ? [clause.planet, clause.secondaryPlanet]
+          : [];
+      if (list.length < 2) return false;
+      const mapped = list.map((pn) => vPlacements.find((x) => norm(x.planet) === norm(pn)));
+      if (mapped.some((x) => !x)) return false;
+      const firstHouse = mapped[0]!.house;
+      if (!mapped.every((x) => x!.house === firstHouse)) return false;
+      if (clause.house && firstHouse !== clause.house) return false;
+      if (clause.sign && !mapped.every((x) => norm(x!.sign) === norm(clause.sign))) return false;
+      return true;
+    }
+
+    return false;
   }
 
   // Optional ascendant constraint attached alongside a placement clause
@@ -1983,7 +2199,7 @@ export function doesVideoSatisfyChart(
     | 'content_channel'
     | 'is_short'
     | 'is_horoscope_or_ephemeral'
-  >,
+  > & { language?: string | null; title?: string | null },
   facts: ExtractedVedicChartFacts,
   linkConditionJson?: KnowledgeTeachingCondition | null,
   librarySpec?: KnowledgeMatchSpec | null,
@@ -1998,6 +2214,9 @@ export function doesVideoSatisfyChart(
     return false;
   }
   if (video.is_short || video.is_horoscope_or_ephemeral) {
+    return false;
+  }
+  if (!isEnglishCatalogVideo(video)) {
     return false;
   }
 
@@ -2085,9 +2304,32 @@ export function doesVideoSatisfyChart(
   }
 
   if (!pred) {
-    // Legacy pre-035 row without structured predicate
+    // Legacy pre-035 row without structured predicate:
+    // fail-closed unless video is explicitly foundational or its parent library itself matches the active chart.
     if (contextLens === 'my_chart' || contextLens === 'life_areas') {
       if (librarySpec?.kind === 'transit_concept') return false;
+      if (channel === 'foundational') return true;
+      if (
+        librarySpec &&
+        (librarySpec.kind === 'concept' ||
+          librarySpec.kind === 'dispositor' ||
+          librarySpec.kind === 'dasha_concept' ||
+          librarySpec.kind === 'ashtakavarga' ||
+          librarySpec.kind === 'kp' ||
+          librarySpec.kind === 'divisional_concept' ||
+          librarySpec.kind === 'exchange' ||
+          (librarySpec.kind === 'condition' && !librarySpec.planet) ||
+          (librarySpec.kind === 'jaimini' && !librarySpec.planet))
+      ) {
+        return true;
+      }
+      if (librarySpec) {
+        return evaluateClauseAgainstChart(
+          librarySpec as unknown as KnowledgeApplicabilityClause,
+          facts
+        );
+      }
+      return false;
     }
     return true;
   }
@@ -2166,7 +2408,7 @@ export function explainVideoSatisfyChart(
     | 'content_channel'
     | 'is_short'
     | 'is_horoscope_or_ephemeral'
-  >,
+  > & { language?: string | null; title?: string | null },
   facts: ExtractedVedicChartFacts,
   linkConditionJson?: KnowledgeTeachingCondition | null,
   librarySpec?: KnowledgeMatchSpec | null,
@@ -2192,6 +2434,12 @@ export function explainVideoSatisfyChart(
   }
   if (video.is_horoscope_or_ephemeral) {
     return { satisfied, reason: 'Blocked: flagged as ephemeral horoscope.' };
+  }
+  if (!isEnglishCatalogVideo(video)) {
+    return {
+      satisfied,
+      reason: `Blocked: non-English catalog video (language="${video.language || 'detected'}").`,
+    };
   }
   if (
     linkConditionJson?.ascendantSign &&
@@ -2252,8 +2500,8 @@ export function explainVideoSatisfyChart(
     return {
       satisfied,
       reason: satisfied
-        ? 'Allowed via legacy pre-035 library link (no structured predicate yet).'
-        : 'Excluded under library match rules.',
+        ? 'Allowed via chart-aligned library match (no structured predicate yet).'
+        : 'Fail-closed: missing structured applicability predicate for this chart/surface.',
     };
   }
 
@@ -2704,29 +2952,43 @@ export function matchLibrariesToChartFacts(
         }
         case 'divisional_placement': {
           const code = String(spec.divisionalChart || '').toUpperCase();
-          const set = code === 'D9' ? d9Set : code === 'D10' ? d10Set : null;
-          if (set && spec.planet) {
+          const vPlacements =
+            code === 'D9'
+              ? facts.d9Placements
+              : facts.allVargaPlacements.get(code) ||
+                (code === 'D10'
+                  ? facts.d10Placements.map((p) => ({
+                      ...p,
+                      signIndex: Math.max(0, SIGNS.findIndex((s) => norm(s) === norm(p.sign))),
+                    }))
+                  : undefined);
+          if (vPlacements && vPlacements.length > 0 && spec.planet) {
             const pNorm = norm(spec.planet);
-            const matchedEntry = Array.from(set).find((entry) => {
-              const [pn, hn, sn] = entry.split('|');
-              if (pn !== pNorm) return false;
-              if (spec.house && hn === `h${spec.house}`) return true;
-              if (spec.sign && sn === norm(spec.sign)) return true;
+            const vp = vPlacements.find((entry) => {
+              if (norm(entry.planet) !== pNorm) return false;
+              if (spec.house && entry.house === spec.house) return true;
+              if (spec.sign && norm(entry.sign) === norm(spec.sign)) return true;
               return false;
             });
-            if (matchedEntry) {
-              const [, hn, sn] = matchedEntry.split('|');
+            if (vp) {
               tier = 1;
               relevanceScore = 87;
-              chartFactLabel = `${spec.planet} in ${code} (${hn.replace('h', 'House ')}, ${sn.charAt(0).toUpperCase() + sn.slice(1)})`;
+              chartFactLabel = `${spec.planet} in ${code} (House ${vp.house}, ${vp.sign})`;
             }
           }
           break;
         }
         case 'divisional_concept': {
-          tier = 2;
-          relevanceScore = spec.divisionalChart === 'D9' || spec.divisionalChart === 'D10' ? 70 : 52;
-          chartFactLabel = `Divisional chart framework (${spec.divisionalChart || lib.title})`;
+          const code = String(spec.divisionalChart || '').toUpperCase();
+          const hasVarga = code === 'D9' || code === 'D10' || facts.allVargaPlacements.has(code);
+          tier = hasVarga ? 2 : 3;
+          relevanceScore =
+            code === 'D9' || code === 'D10'
+              ? 70
+              : facts.allVargaPlacements.has(code)
+              ? 64
+              : 52;
+          chartFactLabel = `Divisional chart framework (${code || lib.title})`;
           break;
         }
         case 'aspect': {
@@ -2843,9 +3105,31 @@ export function matchLibrariesToChartFacts(
           if (evaluateClauseAgainstChart(spec as unknown as KnowledgeApplicabilityClause, facts)) {
             tier = 1;
             relevanceScore = 90;
-            chartFactLabel = formatApplicabilityClauseLabel(
-              spec as unknown as KnowledgeApplicabilityClause
-            );
+            if (spec.kind === 'special_condition' && spec.functionalRole) {
+              const role = spec.functionalRole.toLowerCase();
+              const matchingSet =
+                role === 'yogakaraka'
+                  ? facts.yogakarakaPlanets
+                  : role === 'maraka'
+                  ? facts.marakaPlanets
+                  : role === 'badhaka'
+                  ? facts.badhakaPlanets
+                  : null;
+              if (spec.planet) {
+                chartFactLabel = `${spec.planet} acts as ${spec.functionalRole} in your chart`;
+              } else if (matchingSet && matchingSet.size > 0) {
+                chartFactLabel = `${Array.from(matchingSet).join(', ')} in your chart`;
+              }
+            } else if (spec.kind === 'karaka_in_varga' && spec.targetVarga === 'Karakamsha') {
+              chartFactLabel = facts.atmakaraka
+                ? `Karakamsha in ${spec.sign} (AK: ${facts.atmakaraka})`
+                : `Karakamsha in ${spec.sign}`;
+            }
+            if (!chartFactLabel) {
+              chartFactLabel = formatApplicabilityClauseLabel(
+                spec as unknown as KnowledgeApplicabilityClause
+              );
+            }
           }
           break;
         }

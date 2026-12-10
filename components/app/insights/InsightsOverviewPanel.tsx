@@ -82,27 +82,34 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
   const layerA = dossier?.layer_a ?? null;
   const insightsBundle = dossier?.insights_bundle ?? null;
 
-  // Block 1: Jaimini Karakas mini comparison rows
-  const karakaRows = useMemo<InsightsComparisonRow[]>(() => {
-    return vm.coreTriadAndKarakas.charaKarakas.map((k) => {
-      const theme = getPlanetColorTheme(k.planet);
-      return {
-        id: `karaka-${k.code}`,
-        primary: k.role,
-        primarySubtext: `${k.code} · ${k.dms}`,
-        accentColor: theme.accent,
-        mobileKeyFact: `${k.planet} · D1 ${k.d1Sign} H${k.d1House}`,
-        cells: {
-          planet: <span className="font-semibold text-[#3D3830]">{k.planet}</span>,
-          d1: `${k.d1Sign} · H${k.d1House}`,
-          d9: `${k.d9Sign}${k.d9House ? ` · H${k.d9House}` : ''}`,
-        },
-        statusText: k.karakamshaSign && k.karakamshaSign !== '—' ? `Km: ${k.karakamshaSign}` : undefined,
-        statusTone: 'neutral',
-        astrologicalDetails: k.astrologicalDetails,
-      };
-    });
+  // Block 1: Featured 3 Jaimini Karakas (AK, AmK, DK) for the top 6-card strip
+  const featuredKarakas = useMemo(() => {
+    const targets: Array<{ code: string; label: string; match: RegExp }> = [
+      { code: 'AK', label: 'Atmakaraka', match: /atma/i },
+      { code: 'AmK', label: 'Amatyakaraka', match: /amatya/i },
+      { code: 'DK', label: 'Darakaraka', match: /dara/i },
+    ];
+    return targets
+      .map((t) => {
+        const found = vm.coreTriadAndKarakas.charaKarakas.find(
+          (k) => k.code === t.code || t.match.test(k.role)
+        );
+        return found ? { ...found, shortRole: t.label } : null;
+      })
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
   }, [vm.coreTriadAndKarakas.charaKarakas]);
+
+  const reinforcedPlanets = useMemo(
+    () =>
+      vm.d9SnapshotAndMatrix.d1D9Matrix.filter(
+        (r) =>
+          r.shiftCategory === 'vargottama' ||
+          r.shiftCategory === 'elevated' ||
+          r.d9Dignity === 'Exalted' ||
+          r.d9Dignity === 'Own Sign'
+      ),
+    [vm.d9SnapshotAndMatrix.d1D9Matrix]
+  );
 
   // Block 3: D1-D9 Matrix rows
   const matrixRows = useMemo<InsightsComparisonRow[]>(() => {
@@ -558,153 +565,186 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left: Ascendant Condition & Synthesis */}
-          <div className="lg:col-span-6 space-y-4">
-            <div className="rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 border-b border-[#3D3830]/10 pb-3.5">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#8B8275]">
-                    Lagna Degree
-                  </p>
-                  <p className="font-mono tabular-nums text-sm font-semibold text-[#3D3830] mt-0.5">
-                    {ascendantSummary.sign} {ascendantSummary.dms}
-                  </p>
-                  <p className="text-xs text-[#5C5449]">
-                    {ascendantSummary.nakshatra}
-                    {ascendantSummary.pada ? ` P${ascendantSummary.pada}` : ''}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#8B8275]">
-                    Lagnesh D1 → D9
-                  </p>
-                  <p className="text-sm font-semibold text-[#3D3830] mt-0.5">
-                    {ascendantSummary.lagnesh}
-                  </p>
-                  <p className="text-xs text-[#5C5449]">
-                    {ascendantSummary.d1State} → {ascendantSummary.d9State}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#8B8275]">
-                    Lagnesh Health
-                  </p>
-                  <p className="font-mono tabular-nums text-sm font-semibold text-[#35674C] mt-0.5">
-                    {ascendantSummary.lagneshHealthScore !== null
-                      ? `${Math.round(ascendantSummary.lagneshHealthScore)}/100`
-                      : 'Verified'}
-                  </p>
-                  <p className="text-xs text-[#5C5449]">
-                    {ascendantSummary.isVargottama
-                      ? 'Vargottama Lagna'
-                      : `D9 ${ascendantSummary.d9Sign}`}
-                  </p>
-                </div>
+        {/* Top 6 Cards: Ascendant, Moon, Sun, Atmakaraka, Amatyakaraka, Darakaraka */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5">
+          {coreTriadAndKarakas.triad.map((item) => (
+            <div
+              key={item.body}
+              className="rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/12 px-3.5 py-3 min-w-0"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#7A634C] truncate">
+                  {item.body}
+                </span>
+                {item.isVargottama && (
+                  <span className="text-[11px] font-semibold text-[#35674C] shrink-0">
+                    Vargottama
+                  </span>
+                )}
               </div>
-
-              <p className="text-base text-[#3D3830] leading-relaxed">
-                {vm.chartAtAGlance}
+              <p className="font-cc-display text-lg font-semibold text-[#3D3830] mt-0.5 truncate">
+                {item.sign}
               </p>
-
-              <p className="text-base text-[#5C5449] leading-relaxed">
-                {ascendantSummary.coreImplication}
+              <p className="text-xs text-[#5C5449] leading-snug">
+                {item.nakshatra}
+                {item.pada ? ` P${item.pada}` : ''} · D9 {item.d9Sign}
               </p>
+            </div>
+          ))}
 
-              {ascendantSummary.birthTimeSensitivityCaution && (
-                <div className="rounded-xl border border-[#C0A36C]/45 bg-[#F5EBD6]/70 px-4 py-3 text-sm text-[#3D3830] flex items-start gap-2.5 leading-relaxed">
-                  <AlertTriangle className="h-4 w-4 text-[#7A5D28] shrink-0 mt-0.5" />
-                  <span>
-                    <strong className="font-semibold">Birth-Time Note: </strong>
-                    {ascendantSummary.birthTimeSensitivityCaution}
+          {featuredKarakas.map((k) => {
+            const theme = getPlanetColorTheme(k.planet);
+            return (
+              <div
+                key={k.code}
+                className="rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/12 px-3.5 py-3 min-w-0"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#7A634C] truncate">
+                    {k.shortRole}
+                  </span>
+                  <span className="text-[11px] font-semibold text-[#8B8275] shrink-0">
+                    {k.code}
                   </span>
                 </div>
-              )}
-
-              <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                <Link
-                  to={buildExploreVideosUrl({
-                    profileId,
-                    lens: 'my_chart',
-                    category: 'ascendant',
-                  })}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full border border-[#92775B]/40 bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#7A634C] hover:bg-[#E9DDCA]/60 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <PlayCircle className="h-4 w-4 text-[#92775B]" />
-                  <span>Explore Videos</span>
-                </Link>
-                <Link
-                  to={buildAskCouncilUrl({
-                    profileId,
-                    prompt: `Give me an executive overview of ${profileLabel}'s ${ascendantSummary.sign} Ascendant, Lagnesh ${ascendantSummary.lagnesh}, core strengths, and priorities.`,
-                    entityRef: ascendantSummary.factRef || 'ascendant:lagnesh',
-                  })}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-[#7A634C] px-4 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors whitespace-nowrap shrink-0"
-                >
-                  <MessageSquare className="h-4 w-4" />
-                  <span>Ask Council</span>
-                </Link>
+                <p className="font-cc-display text-lg font-semibold text-[#3D3830] mt-0.5 flex items-center gap-1.5 truncate">
+                  <span
+                    className="h-2 w-2 rounded-full shrink-0"
+                    style={{ backgroundColor: theme.accent }}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{k.planet}</span>
+                </p>
+                <p className="text-xs text-[#5C5449] leading-snug">
+                  D1 {k.d1Sign} H{k.d1House} · D9 {k.d9Sign}
+                </p>
               </div>
+            );
+          })}
+        </div>
+
+        {/* Full-Width Ascendant Condition & Synthesis Card */}
+        <div className="rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 sm:p-6 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-b border-[#3D3830]/10 pb-4">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#8B8275]">
+                Lagna Degree
+              </p>
+              <p className="font-mono tabular-nums text-sm font-semibold text-[#3D3830] mt-0.5">
+                {ascendantSummary.sign} {ascendantSummary.dms}
+              </p>
+              <p className="text-xs text-[#5C5449]">
+                {ascendantSummary.nakshatra}
+                {ascendantSummary.pada ? ` P${ascendantSummary.pada}` : ''}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#8B8275]">
+                Lagnesh D1 → D9
+              </p>
+              <p className="text-sm font-semibold text-[#3D3830] mt-0.5">
+                {ascendantSummary.lagnesh}
+              </p>
+              <p className="text-xs text-[#5C5449]">
+                {ascendantSummary.d1State} → {ascendantSummary.d9State}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#8B8275]">
+                Lagnesh Health
+              </p>
+              <p className="font-mono tabular-nums text-sm font-semibold text-[#35674C] mt-0.5">
+                {ascendantSummary.lagneshHealthScore !== null
+                  ? `${Math.round(ascendantSummary.lagneshHealthScore)}/100`
+                  : 'Verified'}
+              </p>
+              <p className="text-xs text-[#5C5449]">
+                {ascendantSummary.isVargottama
+                  ? 'Vargottama Lagna'
+                  : `D9 ${ascendantSummary.d9Sign}`}
+              </p>
             </div>
           </div>
 
-          {/* Right: Core Triad + Jaimini Karakas Mini Comparison Table */}
-          <div className="lg:col-span-6 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {coreTriadAndKarakas.triad.map((item) => (
-                <div
-                  key={item.body}
-                  className="rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/12 px-3.5 py-3"
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[#7A634C]">
-                      {item.body}
-                    </span>
-                    {item.isVargottama && (
-                      <span className="text-[11px] font-semibold text-[#35674C]">Vargottama</span>
-                    )}
-                  </div>
-                  <p className="font-cc-display text-lg font-semibold text-[#3D3830] mt-0.5">
-                    {item.sign}
-                  </p>
-                  <p className="text-xs text-[#5C5449]">
-                    {item.nakshatra}
-                    {item.pada ? ` P${item.pada}` : ''} · D9 {item.d9Sign}
-                  </p>
-                </div>
-              ))}
-            </div>
+          <p className="text-base text-[#3D3830] leading-relaxed">
+            {vm.chartAtAGlance}
+          </p>
 
-            {karakaRows.length > 0 && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#7A634C]">
-                    Jaimini Chara Karakas
-                  </h3>
-                  {coreTriadAndKarakas.karakamshaSign &&
-                    coreTriadAndKarakas.karakamshaSign !== '—' && (
-                      <span className="text-xs font-medium text-[#5C5449]">
-                        Karakamsha: <strong className="text-[#3D3830]">{coreTriadAndKarakas.karakamshaSign}</strong>
-                      </span>
-                    )}
-                </div>
-                <InsightsComparisonTable
-                  primaryHeader="Role"
-                  statusHeader="Focus"
-                  surfaceTone="parchment"
-                  columns={[
-                    { key: 'planet', label: 'Planet' },
-                    { key: 'd1', label: 'D1' },
-                    { key: 'd9', label: 'D9' },
-                  ]}
-                  rows={karakaRows}
-                />
-              </div>
-            )}
+          <p className="text-base text-[#5C5449] leading-relaxed">
+            {ascendantSummary.coreImplication}
+          </p>
+
+          {ascendantSummary.birthTimeSensitivityCaution && (
+            <div className="rounded-xl border border-[#C0A36C]/45 bg-[#F5EBD6]/70 px-4 py-3 text-sm text-[#3D3830] flex items-start gap-2.5 leading-relaxed">
+              <AlertTriangle className="h-4 w-4 text-[#7A5D28] shrink-0 mt-0.5" />
+              <span>
+                <strong className="font-semibold">Birth-Time Note: </strong>
+                {ascendantSummary.birthTimeSensitivityCaution}
+              </span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <Link
+              to={buildExploreVideosUrl({
+                profileId,
+                lens: 'my_chart',
+                category: 'ascendant',
+              })}
+              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full border border-[#92775B]/40 bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#7A634C] hover:bg-[#E9DDCA]/60 transition-colors whitespace-nowrap shrink-0"
+            >
+              <PlayCircle className="h-4 w-4 text-[#92775B]" />
+              <span>Explore Videos</span>
+            </Link>
+            <Link
+              to={buildAskCouncilUrl({
+                profileId,
+                prompt: `Give me an executive overview of ${profileLabel}'s ${ascendantSummary.sign} Ascendant, Lagnesh ${ascendantSummary.lagnesh}, core strengths, and priorities.`,
+                entityRef: ascendantSummary.factRef || 'ascendant:lagnesh',
+              })}
+              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-[#7A634C] px-4 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors whitespace-nowrap shrink-0"
+            >
+              <MessageSquare className="h-4 w-4" />
+              <span>Ask Council</span>
+            </Link>
           </div>
         </div>
+      </section>
+
+      {/* =====================================================================
+          CURRENT DASHA (Compact VimshottariDashaExplorer directly below Overview)
+         ===================================================================== */}
+      <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-4 sm:p-7 space-y-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7A634C]">
+              Active Planetary Timing
+            </p>
+            <h2 className="font-cc-display text-2xl sm:text-3xl font-semibold text-[#3D3830]">
+              Current Dasha
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab('life_chapters')}
+            className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#7A634C] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Layers className="h-4 w-4" />
+            <span>Explore Full Dasha</span>
+          </button>
+        </div>
+
+        <VimshottariDashaExplorer
+          variant="compact"
+          chart={chart}
+          profileId={profileId}
+          profileName={profileLabel}
+          birthDate={birthDate}
+          chartVersion={chart.meta?.ayanamsha}
+        />
       </section>
 
       {/* =====================================================================
@@ -712,65 +752,117 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
          ===================================================================== */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Planetary Health Index */}
-        <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-5 sm:p-6 space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#7A634C]">
-                D1 Structural Balance · Highest to Lowest
-              </p>
-              <h3 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
-                Planetary Health Index
-              </h3>
+        <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-5 sm:p-6 flex flex-col justify-between gap-5">
+          <div className="space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#7A634C]">
+                  D1 Structural Balance · Highest to Lowest
+                </p>
+                <h3 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
+                  Planetary Health Index
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => onSelectTab('planets')}
+                className="min-h-[40px] inline-flex items-center gap-1 text-xs font-semibold text-[#7A634C] hover:text-[#3D3830] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>All Planets</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => onSelectTab('planets')}
-              className="min-h-[40px] inline-flex items-center gap-1 text-xs font-semibold text-[#7A634C] hover:text-[#3D3830] whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <span>All Planets</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
+
+            <p className="text-sm text-[#5C5449] leading-relaxed">
+              Index (0–100) summarizes structural dignity, Shadbala/Ashtakavarga balance, and varga support — not empirical predictive probability.
+            </p>
+
+            <div className="space-y-3 pt-1">
+              {d1Rankings.planetsRanked.map((row) => {
+                const theme = getPlanetColorTheme(row.planet);
+                const score = row.healthScore !== null ? Math.round(row.healthScore) : 50;
+                return (
+                  <div key={row.planet} className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span className="font-semibold text-[#3D3830] flex items-center gap-2 min-w-0">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: theme.accent }}
+                          aria-hidden="true"
+                        />
+                        <span>{row.planet}</span>
+                        <span className="text-xs font-normal text-[#5C5449] truncate">
+                          {row.sign} · H{row.house}
+                        </span>
+                      </span>
+                      <span className="font-mono tabular-nums text-xs font-semibold text-[#3D3830] whitespace-nowrap shrink-0">
+                        {row.healthScore !== null ? `${score}/100` : '—'}{' '}
+                        <span className={bandToneClasses(row.band)}>· {row.band}</span>
+                      </span>
+                    </div>
+                    <div className="h-3 w-full rounded-full bg-[#E9DDCA] overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${Math.min(100, Math.max(5, score))}%`,
+                          backgroundColor: theme.bar,
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          <p className="text-sm text-[#5C5449] leading-relaxed">
-            Index (0–100) summarizes structural dignity, Shadbala/Ashtakavarga balance, and varga support — not empirical predictive probability.
-          </p>
+          {/* D1 & D9 Reinforcement Snapshot for complete planetary context */}
+          <div className="border-t border-[#3D3830]/12 pt-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#7A634C]">
+                D1 → D9 Reinforcement
+              </p>
+              <button
+                type="button"
+                onClick={() => onSelectTab('navamsa')}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#7A634C] hover:text-[#3D3830] cursor-pointer whitespace-nowrap"
+              >
+                <span>D9 Matrix</span>
+                <ArrowRight className="h-3 w-3" />
+              </button>
+            </div>
 
-          <div className="space-y-3 pt-1">
-            {d1Rankings.planetsRanked.map((row) => {
-              const theme = getPlanetColorTheme(row.planet);
-              const score = row.healthScore !== null ? Math.round(row.healthScore) : 50;
-              return (
-                <div key={row.planet} className="space-y-1">
-                  <div className="flex items-center justify-between gap-2 text-sm">
-                    <span className="font-semibold text-[#3D3830] flex items-center gap-2 min-w-0">
-                      <span
-                        className="h-2.5 w-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: theme.accent }}
-                        aria-hidden="true"
-                      />
-                      <span>{row.planet}</span>
-                      <span className="text-xs font-normal text-[#5C5449] truncate">
-                        {row.sign} · H{row.house}
-                      </span>
-                    </span>
-                    <span className="font-mono tabular-nums text-xs font-semibold text-[#3D3830] whitespace-nowrap shrink-0">
-                      {row.healthScore !== null ? `${score}/100` : '—'}{' '}
-                      <span className={bandToneClasses(row.band)}>· {row.band}</span>
-                    </span>
-                  </div>
-                  <div className="h-2 w-full rounded-full bg-[#E9DDCA] overflow-hidden">
+            {reinforcedPlanets.length > 0 ? (
+              <div className="space-y-2">
+                {reinforcedPlanets.map((row) => {
+                  const theme = getPlanetColorTheme(row.planet);
+                  return (
                     <div
-                      className="h-full rounded-full transition-all"
-                      style={{
-                        width: `${Math.min(100, Math.max(5, score))}%`,
-                        backgroundColor: theme.bar,
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
+                      key={`phi-reinforce-${row.planet}`}
+                      className="flex items-center justify-between gap-2 rounded-xl bg-[#FAF7F2] border border-[#3D3830]/10 px-3 py-2 text-xs"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="h-2 w-2 rounded-full shrink-0"
+                          style={{ backgroundColor: theme.accent }}
+                          aria-hidden="true"
+                        />
+                        <span className="font-semibold text-[#3D3830]">{row.planet}</span>
+                        <span className="text-[#5C5449] truncate">
+                          {row.d1Sign} H{row.d1House} → D9 {row.d9Sign} ({row.d9Dignity})
+                        </span>
+                      </span>
+                      <span className="font-semibold text-[#35674C] whitespace-nowrap shrink-0">
+                        {row.shiftLabel}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-xs text-[#5C5449]">
+                No single-planet Vargottama or D9 exaltation/own-sign shifts; support distributes steadily across D9 placements.
+              </p>
+            )}
           </div>
         </div>
 
@@ -799,7 +891,7 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
             Ranked by structural house promise, Sarvashtakavarga bindus, lord condition, and KP significator flow.
           </p>
 
-          <div className="space-y-2.5 pt-1">
+          <div className="space-y-3 pt-1">
             {d1Rankings.housesRanked.map((h) => {
               const score = Math.round(h.score);
               const barColor =
@@ -810,7 +902,7 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
                   : '#C0A36C';
 
               return (
-                <div key={h.house} className="space-y-1">
+                <div key={h.house} className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2 text-sm">
                     <span className="font-semibold text-[#3D3830] truncate min-w-0">
                       H{h.house} · {h.domainLabel}
@@ -820,7 +912,7 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
                       <span className="capitalize text-[#5C5449]">{h.kpVerdict}</span>
                     </span>
                   </div>
-                  <div className="h-1.5 w-full rounded-full bg-[#E9DDCA] overflow-hidden">
+                  <div className="h-3 w-full rounded-full bg-[#E9DDCA] overflow-hidden">
                     <div
                       className="h-full rounded-full transition-all"
                       style={{
@@ -964,47 +1056,10 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
           </div>
         </div>
 
-        {/* 4a. Special Planetary Strengths */}
+        {/* 4a. Validated Yogas, Parivartana Exchanges & Supportive Formations */}
         <div className="space-y-2.5">
           <h3 className="font-cc-display text-xl font-semibold text-[#35674C]">
-            a. Special Planetary Strengths
-          </h3>
-          <InsightsComparisonTable
-            primaryHeader="Strength"
-            statusHeader="Highlight"
-            surfaceTone="sage"
-            columns={[
-              { key: 'planets', label: 'Planets' },
-              { key: 'placement', label: 'Placement & Basis' },
-            ]}
-            rows={specialStrengthRows}
-            emptyMessage="No single-planet exaltation or Vargottama peaks recorded; strength distributes through house lordships."
-          />
-        </div>
-
-        {/* 4b. D1 -> D9 Reinforcement Comparison */}
-        {reinforcementRows.length > 0 && (
-          <div className="space-y-2.5">
-            <h3 className="font-cc-display text-xl font-semibold text-[#35674C]">
-              b. D1 → D9 Reinforcement Comparison
-            </h3>
-            <InsightsComparisonTable
-              primaryHeader="Planet"
-              statusHeader="Reinforcement"
-              surfaceTone="sage"
-              columns={[
-                { key: 'd1', label: 'D1 Rashi' },
-                { key: 'd9', label: 'D9 Navamsa' },
-              ]}
-              rows={reinforcementRows}
-            />
-          </div>
-        )}
-
-        {/* 4c. Validated Yogas, Parivartana Exchanges & Supportive Formations */}
-        <div className="space-y-2.5">
-          <h3 className="font-cc-display text-xl font-semibold text-[#35674C]">
-            c. Validated Yogas, Parivartana Exchanges &amp; Supportive Formations
+            a. Validated Yogas, Parivartana Exchanges &amp; Supportive Formations
           </h3>
           <InsightsComparisonTable
             primaryHeader="Combination"
@@ -1051,6 +1106,43 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
               )}
             </div>
           )}
+        </div>
+
+        {/* 4b. D1 -> D9 Reinforcement Comparison */}
+        {reinforcementRows.length > 0 && (
+          <div className="space-y-2.5">
+            <h3 className="font-cc-display text-xl font-semibold text-[#35674C]">
+              b. D1 → D9 Reinforcement Comparison
+            </h3>
+            <InsightsComparisonTable
+              primaryHeader="Planet"
+              statusHeader="Reinforcement"
+              surfaceTone="sage"
+              columns={[
+                { key: 'd1', label: 'D1 Rashi' },
+                { key: 'd9', label: 'D9 Navamsa' },
+              ]}
+              rows={reinforcementRows}
+            />
+          </div>
+        )}
+
+        {/* 4c. Special Planetary Strengths */}
+        <div className="space-y-2.5">
+          <h3 className="font-cc-display text-xl font-semibold text-[#35674C]">
+            c. Special Planetary Strengths
+          </h3>
+          <InsightsComparisonTable
+            primaryHeader="Strength"
+            statusHeader="Highlight"
+            surfaceTone="sage"
+            columns={[
+              { key: 'planets', label: 'Planets' },
+              { key: 'placement', label: 'Placement & Basis' },
+            ]}
+            rows={specialStrengthRows}
+            emptyMessage="No single-planet exaltation or Vargottama peaks recorded; strength distributes through house lordships."
+          />
         </div>
       </section>
 
@@ -1196,40 +1288,6 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
             {vm.finalSynthesis}
           </div>
         )}
-      </section>
-
-      {/* =====================================================================
-          BLOCK 7: CURRENT LIFE CHAPTER (Compact VimshottariDashaExplorer)
-         ===================================================================== */}
-      <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-4 sm:p-7 space-y-5">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7A634C]">
-              Active Planetary Timing
-            </p>
-            <h2 className="font-cc-display text-2xl sm:text-3xl font-semibold text-[#3D3830]">
-              Current Life Chapter
-            </h2>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onSelectTab('life_chapters')}
-            className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#7A634C] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Layers className="h-4 w-4" />
-            <span>Explore Full Life Chapters</span>
-          </button>
-        </div>
-
-        <VimshottariDashaExplorer
-          variant="compact"
-          chart={chart}
-          profileId={profileId}
-          profileName={profileLabel}
-          birthDate={birthDate}
-          chartVersion={chart.meta?.ayanamsha}
-        />
       </section>
     </div>
   );

@@ -170,6 +170,37 @@ function matchAllFresh(text: string, re: RegExp): RegExpMatchArray[] {
   return Array.from(text.matchAll(re));
 }
 
+function detectNonEnglishSignal(title: string, language?: string | null): string | null {
+  const explicit = String(language || '').trim().toLowerCase();
+  if (explicit && explicit !== 'und' && !/^en(?:[-_]|$)/.test(explicit)) {
+    return explicit;
+  }
+  const text = String(title || '');
+  if (/[\u0900-\u097F]/.test(text)) return 'hi';
+  if (/[\u0D00-\u0D7F]/.test(text)) return 'ml';
+  if (/[\u0B80-\u0BFF]/.test(text)) return 'ta';
+  if (/[\u0C00-\u0C7F]/.test(text)) return 'te';
+  if (/[\u0C80-\u0CFF]/.test(text)) return 'kn';
+  if (/[\u0A80-\u0AFF]/.test(text)) return 'gu';
+  if (/[\u0980-\u09FF]/.test(text)) return 'bn';
+  if (/[\u0A00-\u0A7F]/.test(text)) return 'pa';
+  if (/[\u0600-\u06FF]/.test(text)) return 'ur';
+  if (/[\u0400-\u04FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\u0E00-\u0E7F]/.test(text)) {
+    return 'non-en';
+  }
+  const hasHinglishInterrogative =
+    /\b(?:kya|kaise|kaun|kaisa|kyu|kyunki|kab|kahan|hamare|aapka|aapke|janam|kundali)\b/i.test(
+      text
+    );
+  const particleMatches = text.match(
+    /\b(?:mein|ka|ki|ke|ko|se|aur|hai|hain|hota|hoti|milega|banega|faladesh)\b/gi
+  );
+  if (hasHinglishInterrogative && (particleMatches?.length ?? 0) >= 2) {
+    return 'hi';
+  }
+  return null;
+}
+
 function maskMatchedSpans(clause: string, re: RegExp): {
   matches: RegExpMatchArray[];
   maskedClause: string;
@@ -1355,6 +1386,76 @@ function parseTextClauses(
     }
 
     // -------------------------------------------------------------------------
+    // 3B. Varga Lord -> D1 Nakshatra & Cross-Varga Lordship (must run BEFORE standard house lordship)
+    // -------------------------------------------------------------------------
+    const vargaLordNak = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.vargaLordD1NakshatraRe);
+    clause = vargaLordNak.maskedClause;
+    for (const m of vargaLordNak.matches) {
+      const vChart = resolveDivisionalAlias(m[1] || '');
+      const vHouse = resolveHouseToken(m[2] || m[3] || '');
+      const nak = resolveNakshatraAlias(m[4] || '');
+      const padaNum = Number(m[5] || m[6] || m[7] || 0);
+      if (vChart && vHouse && nak) {
+        detectedDivisionals.add(vChart);
+        detectedHouses.add(vHouse);
+        detectedNakshatras.add(nak);
+        hasChartGatedMatch = true;
+        const cond: KnowledgeTeachingCondition = { ...baseCondition, divisionalChart: vChart };
+        addMatch({
+          librarySlug: `vedic-divisional-${slugifyAstroEntity(vChart)}`,
+          teachingScope: 'specialized_conditional',
+          condition: cond,
+          assignmentSource,
+          editorialNote: `${vChart} ${houseNumberToOrdinal(vHouse)} lord in ${nak}`,
+        });
+        addMatch({
+          librarySlug: `vedic-nakshatra-${slugifyAstroEntity(nak)}`,
+          teachingScope: 'specialized_conditional',
+          condition: cond,
+          assignmentSource,
+        });
+        addRequiredClause({
+          kind: 'varga_lord_d1_nakshatra',
+          divisionalChart: vChart,
+          lordOfHouse: vHouse,
+          vargaHouse: vHouse,
+          nakshatra: nak,
+          ...(padaNum >= 1 && padaNum <= 4 ? { pada: padaNum } : {}),
+        });
+      }
+    }
+
+    const crossVargaLord = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.crossVargaLordRe);
+    clause = crossVargaLord.maskedClause;
+    for (const m of crossVargaLord.matches) {
+      const lordOfH = resolveHouseToken(m[1] || m[2] || '');
+      const vHouse = resolveHouseToken(m[3] || m[4] || m[5] || '');
+      const targetVarga = resolveDivisionalAlias(m[6] || '');
+      if (lordOfH && vHouse && targetVarga) {
+        detectedDivisionals.add(targetVarga);
+        detectedHouses.add(lordOfH);
+        detectedHouses.add(vHouse);
+        detectedLordships.push({ lordOfHouse: lordOfH, inHouse: vHouse });
+        hasChartGatedMatch = true;
+        const cond: KnowledgeTeachingCondition = { ...baseCondition, divisionalChart: targetVarga };
+        addMatch({
+          librarySlug: `vedic-divisional-${slugifyAstroEntity(targetVarga)}`,
+          teachingScope: 'specialized_conditional',
+          condition: cond,
+          assignmentSource,
+          editorialNote: `D1 ${houseNumberToOrdinal(lordOfH)} lord in ${houseNumberToOrdinal(vHouse)} of ${targetVarga}`,
+        });
+        addRequiredClause({
+          kind: 'cross_varga_lord',
+          divisionalChart: 'D1',
+          targetVarga,
+          lordOfHouse: lordOfH,
+          vargaHouse: vHouse,
+        });
+      }
+    }
+
+    // -------------------------------------------------------------------------
     // 4. House Lordship & Ascendant Lord Placements (before planet_house / sign_house)
     // -------------------------------------------------------------------------
     const ascLord = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.ascendantLordInHouseRe);
@@ -1741,6 +1842,95 @@ function parseTextClauses(
       }
     }
 
+    const karakaVargaMatches = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.karakaInVargaRe);
+    clause = karakaVargaMatches.maskedClause;
+    for (const m of karakaVargaMatches.matches) {
+      const isKarakamsha = Boolean(m[1]);
+      if (isKarakamsha) {
+        const sign = resolveSignAlias(m[2] || '');
+        if (sign) {
+          detectedSigns.add(sign);
+          hasChartGatedMatch = true;
+          addMatch({
+            librarySlug: `vedic-jaimini-karakamsha-${slugifyAstroEntity(sign)}`,
+            teachingScope: defaultScope,
+            condition: { ...baseCondition, divisionalChart: 'D9' },
+            assignmentSource,
+          });
+          addMatch({
+            librarySlug: 'vedic-jaimini-atmakaraka',
+            teachingScope: defaultScope,
+            condition: { ...baseCondition, divisionalChart: 'D9' },
+            assignmentSource,
+          });
+          addRequiredClause({
+            kind: 'karaka_in_varga',
+            karakaCode: 'AK',
+            targetVarga: 'Karakamsha',
+            sign,
+          });
+        }
+        continue;
+      }
+
+      const rawKaraka = (m[3] || '').toLowerCase();
+      const rawHouse = m[4] || '';
+      const rawDivH = m[5] || '';
+      const rawSign = m[6] || '';
+      const rawDivS = m[7] || '';
+      const karakaCode =
+        rawKaraka === 'atmakaraka' || rawKaraka === 'ak'
+          ? 'AK'
+          : rawKaraka === 'amatyakaraka' || rawKaraka === 'amk'
+          ? 'AmK'
+          : rawKaraka === 'darakaraka' || rawKaraka === 'dk'
+          ? 'DK'
+          : rawKaraka.slice(0, 3).toUpperCase();
+      const karakaSlug =
+        karakaCode === 'AK'
+          ? 'vedic-jaimini-atmakaraka'
+          : karakaCode === 'AmK'
+          ? 'vedic-jaimini-amatyakaraka'
+          : karakaCode === 'DK'
+          ? 'vedic-jaimini-darakaraka'
+          : 'vedic-jaimini-karakas';
+      const vHouse = rawHouse ? resolveHouseToken(rawHouse) : null;
+      const sign = rawSign ? resolveSignAlias(rawSign) : null;
+      const targetVarga =
+        resolveDivisionalAlias(rawDivH || rawDivS) || clauseDivisional || 'D1';
+
+      if (vHouse || sign) {
+        hasChartGatedMatch = true;
+        if (vHouse) detectedHouses.add(vHouse);
+        if (sign) detectedSigns.add(sign);
+        if (targetVarga !== 'D1') detectedDivisionals.add(targetVarga);
+        addMatch({
+          librarySlug: karakaSlug,
+          teachingScope: 'specialized_conditional',
+          condition: {
+            ...baseCondition,
+            ...(targetVarga !== 'D1' ? { divisionalChart: targetVarga } : {}),
+          },
+          assignmentSource,
+        });
+        if (targetVarga !== 'D1') {
+          addMatch({
+            librarySlug: `vedic-divisional-${slugifyAstroEntity(targetVarga)}`,
+            teachingScope: 'specialized_conditional',
+            condition: { ...baseCondition, divisionalChart: targetVarga },
+            assignmentSource,
+          });
+        }
+        addRequiredClause({
+          kind: 'karaka_in_varga',
+          karakaCode,
+          targetVarga,
+          ...(vHouse ? { vargaHouse: vHouse } : {}),
+          ...(sign ? { sign } : {}),
+        });
+      }
+    }
+
     for (const jp of JAIMINI_PATTERNS) {
       if (jp.re.test(clause)) {
         addMatch({ librarySlug: jp.slug, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
@@ -1904,6 +2094,12 @@ function parseTextClauses(
         addMatch({ librarySlug: `vedic-condition-vargottama-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
       } else if (condKey === 'gandanta' && VEDIC_PLANET_INDEX.has(planet)) {
         addMatch({ librarySlug: `vedic-condition-gandanta-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+      } else if (condKey === 'mrityu-bhaga' && VEDIC_PLANET_INDEX.has(planet)) {
+        addMatch({ librarySlug: `vedic-condition-mrityu-bhaga-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+      } else if (condKey === 'pushkara' && VEDIC_PLANET_INDEX.has(planet)) {
+        addMatch({ librarySlug: `vedic-condition-pushkara-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+      } else if (condKey === 'graha-yuddha' && RETROGRADE_PLANETS.has(planet)) {
+        addMatch({ librarySlug: `vedic-condition-graha-yuddha-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
       } else {
         addMatch({ librarySlug: `vedic-condition-${condKey}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
       }
@@ -1913,6 +2109,59 @@ function parseTextClauses(
         divisionalChart: clauseDivisional || 'D1',
         planet,
         condition: condKey,
+      });
+    }
+
+    // Functional Roles with Planet (e.g. "Yogakaraka Mars", "Badhaka Venus", "Maraka Saturn")
+    const rolePlanet = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.functionalRoleWithPlanetRe);
+    clause = rolePlanet.maskedClause;
+    for (const m of rolePlanet.matches) {
+      const rawRole = (m[1] || m[4] || '').toLowerCase().trim();
+      const rawPlanet = m[2] || m[3] || '';
+      const planet = resolvePlanetAlias(rawPlanet);
+      if (!rawRole || !planet || !VEDIC_PLANET_INDEX.has(planet)) continue;
+
+      detectedPlanets.add(planet);
+      hasChartGatedMatch = true;
+      const pSlug = slugifyAstroEntity(planet);
+      const canonicalRole = rawRole.startsWith('badhak')
+        ? 'badhaka'
+        : rawRole.replace(/\s+/g, '_');
+
+      if (canonicalRole === 'yogakaraka' && CLASSICAL_SEVEN_SET.has(planet)) {
+        addMatch({
+          librarySlug: `vedic-role-yogakaraka-${pSlug}`,
+          teachingScope: defaultScope,
+          condition: { ...baseCondition },
+          assignmentSource,
+        });
+        addMatch({
+          librarySlug: 'vedic-role-yogakaraka',
+          teachingScope: defaultScope,
+          condition: { ...baseCondition },
+          assignmentSource,
+        });
+      } else if (canonicalRole === 'maraka' || canonicalRole === 'badhaka') {
+        addMatch({
+          librarySlug: `vedic-role-${canonicalRole}`,
+          teachingScope: defaultScope,
+          condition: { ...baseCondition },
+          assignmentSource,
+        });
+      } else {
+        addMatch({
+          librarySlug: 'vedic-concept-functional-nature',
+          teachingScope: defaultScope,
+          condition: { ...baseCondition },
+          assignmentSource,
+        });
+      }
+
+      addRequiredClause({
+        kind: 'special_condition',
+        divisionalChart: 'D1',
+        planet,
+        functionalRole: canonicalRole,
       });
     }
 
@@ -2369,6 +2618,36 @@ export function classifyVideoDeterministic(
       classificationStatus: 'unmatched',
       tradition,
       isShort: true,
+      isHoroscopeOrEphemeral: false,
+      contentChannel: 'foundational',
+      applicability: {
+        version: 1,
+        mode: 'general_educational',
+        chartScope: 'general',
+        requiredClauses: [],
+        predicateSummary: reason,
+      },
+      transitMeta: {},
+      libraryMatches: [],
+      evidence: {
+        matchedFrom: ['title'],
+        exclusionReason: reason,
+        explanation: reason,
+      },
+      evidenceExplanation: reason,
+      detectedEntities: {},
+    };
+  }
+
+  // 1B. Non-English Catalog Guard (English-only catalog policy; captions stay user-selectable on Watch)
+  const nonEnglishLang = detectNonEnglishSignal(video.title || '', video.language);
+  if (nonEnglishLang) {
+    const reason = `Excluded: Non-English video (${nonEnglishLang}); catalog is currently English-only.`;
+    return {
+      publicationStatus: 'excluded',
+      classificationStatus: 'unmatched',
+      tradition,
+      isShort: false,
       isHoroscopeOrEphemeral: false,
       contentChannel: 'foundational',
       applicability: {

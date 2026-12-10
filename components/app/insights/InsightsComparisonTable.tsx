@@ -45,7 +45,9 @@ export interface InsightsComparisonTableProps {
   surfaceTone?: SurfaceTone;
   emptyMessage?: string;
   primaryHeader?: string;
+  primaryColClassName?: string;
   statusHeader?: string;
+  nowrapHeaders?: boolean;
   defaultExpandedIds?: string[];
 }
 
@@ -104,7 +106,9 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
   surfaceTone = 'parchment',
   emptyMessage = 'No items recorded for this section.',
   primaryHeader = 'Element',
+  primaryColClassName = '',
   statusHeader,
+  nowrapHeaders = false,
   defaultExpandedIds = [],
 }) => {
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>(() => {
@@ -248,14 +252,17 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
         <table className="w-full border-collapse text-left">
           <thead>
             <tr className={`text-xs font-semibold uppercase tracking-[0.1em] ${surface.thead}`}>
-              <th scope="col" className="py-3 pl-4 pr-3 sm:pl-5">
+              <th
+                scope="col"
+                className={`py-3 pl-4 pr-3 sm:pl-5 ${nowrapHeaders ? 'whitespace-nowrap' : ''} ${primaryColClassName}`}
+              >
                 {primaryHeader}
               </th>
               {columns.map((col) => (
                 <th
                   key={col.key}
                   scope="col"
-                  className={`py-3 px-3 ${
+                  className={`py-3 px-3 ${nowrapHeaders ? 'whitespace-nowrap' : ''} ${
                     col.align === 'right'
                       ? 'text-right'
                       : col.align === 'center'
@@ -267,7 +274,10 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
                 </th>
               ))}
               {showStatusColumn && (
-                <th scope="col" className="py-3 px-3 text-right">
+                <th
+                  scope="col"
+                  className={`py-3 px-3 text-right ${nowrapHeaders ? 'whitespace-nowrap' : ''}`}
+                >
                   {statusHeader || 'Status'}
                 </th>
               )}
@@ -294,7 +304,7 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
                     }`}
                     onClick={expandable ? () => toggleRow(row.id) : undefined}
                   >
-                    <td className="py-3.5 pl-4 pr-3 sm:pl-5 align-top">
+                    <td className={`py-3.5 pl-4 pr-3 sm:pl-5 align-top ${primaryColClassName}`}>
                       <div className="flex items-start gap-2.5 min-w-0">
                         {row.accentColor && (
                           <span

@@ -45,12 +45,13 @@ const INSIGHT_SECTIONS: Array<{ id: InsightSectionId; label: string }> = [
   { id: 'houses', label: 'Houses' },
   { id: 'navamsa', label: 'Navamsa' },
   { id: 'special_patterns', label: 'Special Patterns' },
-  { id: 'life_chapters', label: 'Life Chapters' },
+  { id: 'life_chapters', label: 'Dasha' },
 ];
 
 function normalizeTabParam(rawTab: string | null): InsightSectionId {
   if (!rawTab) return 'overview';
   if (rawTab === 'yogas') return 'strengths';
+  if (rawTab === 'dasha') return 'life_chapters';
   const match = INSIGHT_SECTIONS.find((s) => s.id === rawTab);
   return match ? match.id : 'overview';
 }
@@ -801,16 +802,10 @@ const ChartInsightsPage: React.FC = () => {
       {/* HEADER BAR + PROFILE SWITCHER + TRUE TABS */}
       <header className="border-b border-[#3D3830]/12 pb-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#7A634C]">
-              Personal Vedic Journal · Sidereal Observatory
-            </p>
+          <div className="min-w-0">
             <h1 className="font-cc-display text-3xl sm:text-4xl md:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em]">
               Chart Insights
             </h1>
-            <p className="text-base text-[#5C5449] max-w-2xl leading-relaxed">
-              Structured birth-chart guidance anchored in verified astronomical calculations, clear comparison tables, and interactive Vimshottari life chapters.
-            </p>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full lg:w-auto">
@@ -1021,7 +1016,7 @@ const ChartInsightsPage: React.FC = () => {
                     Planetary Timing Arc (Birth to Age 80+)
                   </p>
                   <h2 className="font-cc-display text-3xl font-semibold text-[#3D3830]">
-                    Life Chapters — Interactive Vimshottari Explorer
+                    Dasha — Interactive Vimshottari Explorer
                   </h2>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-[#5C5449]">
