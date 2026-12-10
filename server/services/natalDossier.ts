@@ -1,11 +1,20 @@
 import { enrichCompiledChart, type CompiledChartData } from './chartCompiler';
 import {
+  checkMrityuBhaga,
+  checkPushkaraStatus,
+  computeGrahaYuddhaPairs,
+  getDignity,
+  getLagnaFunctionalRoles,
+  isGandantaDegree,
+  SIGN_LORDS,
+  SIGNS,
   WESTERN_MODERN_RULERS,
   WESTERN_TRADITIONAL_RULERS,
   type BadhakaReport,
   type DoubleTransitHouseRow,
   type KPCusp,
   type KPSignificatorRow,
+  type PlanetaryConditionRow,
   type PlanetaryHealthRow,
   type PlanetPosition,
   type ScoredYogaItem,
@@ -34,7 +43,7 @@ import {
   getEnginePromptOverrides,
 } from './platformSettings';
 
-export const CURRENT_NATAL_DOSSIER_VERSION = 2;
+export const CURRENT_NATAL_DOSSIER_VERSION = 3;
 
 export type KpHouseVerdict = 'supportive' | 'conditional' | 'delayed' | 'mixed' | 'obstructed';
 
@@ -160,6 +169,181 @@ export interface NatalTruthDossierLayerA {
     };
   };
   unresolved_contradictions: string[];
+  // Phase B1 Citation-Addressable Relational Fact Graph (D1-authoritative, D9 strictly sign/house)
+  ascendant_fact?: {
+    factRef: string;
+    sign: string;
+    signIndex: number;
+    degreeInSign: number;
+    dms: string;
+    nakshatra: string;
+    pada: number;
+    nakshatraLord: string;
+    signLord: string;
+    lagnesh: string;
+    d9Sign: string;
+    d9SignIndex: number;
+    isGandanta: boolean;
+    isSandhi: boolean;
+    isPushkaraNavamsha: boolean;
+    isPushkaraBhaga: boolean;
+    isMrityuBhaga: boolean;
+    mrityuBhagaDegree: number | null;
+    sourceChart: 'D1';
+  };
+  planetary_facts?: Array<{
+    factRef: string;
+    planet: string;
+    sign: string;
+    signIndex: number;
+    house: number;
+    chalitHouse: number;
+    degreeInSign: number;
+    dms: string;
+    nakshatra: string;
+    pada: number;
+    nakshatraLord: string;
+    signDispositor: string;
+    nakshatraDispositor: string;
+    dignity: string;
+    isExalted: boolean;
+    isDebilitated: boolean;
+    isOwnSign: boolean;
+    isNeechaBhanga: boolean;
+    isRetrograde: boolean;
+    isCombust: boolean;
+    sunSeparationDeg: number | null;
+    combustionOrbDeg: number | null;
+    inGrahaYuddha: boolean;
+    grahaYuddhaWith: string[];
+    baladiAvastha: string;
+    jagradadiAvastha: string;
+    deeptaadiAvastha: string;
+    isVargottama: boolean;
+    isGandanta: boolean;
+    isPushkaraNavamsha: boolean;
+    isPushkaraBhaga: boolean;
+    isMrityuBhaga: boolean;
+    mrityuBhagaDegree: number | null;
+    functionalNature: string;
+    functionalRoles: string[];
+    aspectsHouses: number[];
+    aspectsPlanets: string[];
+    conjunctWith: string[];
+    conjunctionsWithOrbs: Array<{ planet: string; orbDeg: number }>;
+    shadbalaVirupas: number | null;
+    ashtakavargaBindusTotal: number | null;
+    sourceChart: 'D1';
+  }>;
+  house_lordships?: Array<{
+    factRef: string;
+    house: number;
+    houseSign: string;
+    houseSignIndex: number;
+    lordPlanet: string;
+    lordPlacedInHouse: number;
+    lordPlacedInSign: string;
+    lordDignity: string;
+    lordFunctionalRoles: string[];
+    occupants: string[];
+    aspectedByPlanets: string[];
+    mutualAspectWithLordPlanets: string[];
+  }>;
+  aspects_matrix?: {
+    planet_to_planet: Array<{
+      factRef: string;
+      from: string;
+      to: string;
+      houseFrom: number;
+      houseTo: number;
+      isMutual: boolean;
+    }>;
+    planet_to_house: Array<{
+      factRef: string;
+      planet: string;
+      house: number;
+    }>;
+    mutual_aspects: Array<{
+      factRef: string;
+      planets: [string, string];
+    }>;
+    conjunctions: Array<{
+      factRef: string;
+      house: number;
+      sign: string;
+      planets: string[];
+      pairsWithOrbs: Array<{ pair: [string, string]; orbDeg: number }>;
+    }>;
+    graha_yuddha: Array<{
+      factRef: string;
+      planets: [string, string];
+      orbDeg: number;
+      sign: string;
+      house: number;
+    }>;
+    parivartana_exchanges: Array<{
+      factRef: string;
+      planets: [string, string];
+      houses: [number, number];
+      signs: [string, string];
+    }>;
+  };
+  elemental_guna_modality_counts?: {
+    scope: 'ascendant_and_9_planets';
+    elements: Record<'Fire' | 'Earth' | 'Air' | 'Water', number>;
+    modalities: Record<'Movable' | 'Fixed' | 'Dual', number>;
+    gunas: Record<'Sattva' | 'Rajas' | 'Tamas', number>;
+  };
+  d1_lord_in_varga_house?: Array<{
+    factRef: string;
+    indexKey: string;
+    d1House: number;
+    lordPlanet: string;
+    varga: string;
+    vargaHouse: number;
+    vargaSign: string;
+    vargaSignIndex: number;
+    vargaDignity: string;
+  }>;
+  varga_lord_d1_nakshatra?: Array<{
+    factRef: string;
+    indexKey: string;
+    varga: string;
+    vargaHouse: number;
+    vargaHouseSign: string;
+    lordPlanet: string;
+    d1Nakshatra: string;
+    d1Pada: number;
+    d1NakshatraLord: string;
+    d1House: number;
+    d1Sign: string;
+    sourceChart: 'D1';
+  }>;
+  karaka_placements?: {
+    karakas: Array<{
+      factRef: string;
+      code: string;
+      title: string;
+      planet: string;
+      degreeInSign: number;
+      dms: string;
+      d1Sign: string;
+      d1House: number;
+      d1Nakshatra: string;
+      d1Pada: number;
+      d9Sign: string;
+      d9House: number;
+      karakamshaSign: string;
+      sourceChart: 'D1';
+    }>;
+    arudhas: Array<{
+      factRef: string;
+      code: string;
+      padaSign: string;
+      houseFromLagna: number;
+    }>;
+  };
+  fact_index?: Record<string, string>;
 }
 
 export interface NatalNarrativeKernel {
@@ -477,17 +661,19 @@ export function buildNatalTruthDossierLayerA(
   rawChart: CompiledChartData,
   lifeContext?: LifeContextData | null
 ): NatalTruthDossierLayerA {
-  // Ensure Phase 1 precision fields exist even for legacy saved charts (zero API calls)
-  const chart =
-    rawChart.planetaryHealth &&
-    rawChart.scoredYogas &&
-    rawChart.structuralFlags &&
-    rawChart.ascendantMaturity &&
-    rawChart.specialPoints &&
-    rawChart.bhavaChalit &&
-    rawChart.dispositorChain
-      ? rawChart
-      : enrichCompiledChart(rawChart).chartJson;
+  // Ensure Phase 1 + Phase B1 precision fields exist even for legacy saved charts (zero API calls)
+  const needsUpgrade =
+    !rawChart.planetaryHealth ||
+    !rawChart.scoredYogas ||
+    !rawChart.structuralFlags ||
+    !rawChart.ascendantMaturity ||
+    !rawChart.specialPoints ||
+    !rawChart.bhavaChalit ||
+    !rawChart.dispositorChain ||
+    !Array.isArray(rawChart.conditions) ||
+    rawChart.conditions.length === 0 ||
+    rawChart.conditions[0]?.deeptaadiAvastha === undefined;
+  const chart = needsUpgrade ? enrichCompiledChart(rawChart).chartJson : rawChart;
 
   const planets = chart.planets || [];
   const asc = planets.find((p) => p.name === 'Ascendant');
@@ -511,7 +697,7 @@ export function buildNatalTruthDossierLayerA(
 
   // 1. Birth-time sensitivity
   const ascDeg = maturity?.degreeInSign ?? asc?.degreeInSign ?? 15;
-  const lagnaNearSandhi = Boolean(maturity?.isSandhi || maturity?.birthTimeSensitivityWarning);
+  const lagnaNearSandhi = Boolean(maturity?.isSandhi || maturity?.isGandanta);
   // 3°20' per Navamsa (D9 boundary sensitivity ~0.25°); 3° per D10 boundary
   const d9SlotDist = Math.min(ascDeg % (30 / 9), 30 / 9 - (ascDeg % (30 / 9)));
   const d10SlotDist = Math.min(ascDeg % 3, 3 - (ascDeg % 3));
@@ -525,7 +711,12 @@ export function buildNatalTruthDossierLayerA(
     cautionNote =
       'Birth time is approximate/unknown; prioritize Chandra Lagna (Moon), active Mahadasha/Antardasha, and broad house signifiers over minute-sensitive KP Sub-Lords or borderline D9/D10 cusps.';
   } else if (lagnaNearSandhi || d9OrD10BoundaryRisk) {
-    cautionNote = `Ascendant sits near a ${lagnaNearSandhi ? 'sign/Gandanta' : 'D9/D10 Navamsa-Dasamsa'} boundary (${ascDeg.toFixed(2)}°); confirm past life anchors if timing precision matters.`;
+    const boundaryKind = maturity?.isGandanta
+      ? 'Gandanta junction'
+      : lagnaNearSandhi
+      ? 'sign/cusp'
+      : 'D9/D10 Navamsa-Dasamsa';
+    cautionNote = `Ascendant sits near a ${boundaryKind} boundary (${ascDeg.toFixed(2)}°); confirm past life anchors if timing precision matters.`;
   }
 
   // 2. Lagnesh Profile
@@ -840,6 +1031,435 @@ export function buildNatalTruthDossierLayerA(
   const badhaka: BadhakaReport | undefined = flags?.badhaka;
   const kendraNotes = (flags?.kendradhipati || []).map((k) => k.notes);
 
+  // 10. Phase B1 Citation-Addressable Relational Fact Graph
+  const factIndex: Record<string, string> = {};
+  const slugToken = (v: string) =>
+    v
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+
+  const functionalRoles = getLagnaFunctionalRoles(ascSignIdx);
+  const functionalByPlanet = new Map(functionalRoles.map((r) => [r.planet, r]));
+  const conditionByPlanet = new Map<string, PlanetaryConditionRow>(
+    (chart.conditions || []).map((c) => [c.planet, c])
+  );
+  const chalitByPlanet = new Map((chalit?.shifts || []).map((s) => [s.planet, s]));
+  const shadbalaByPlanet = new Map(
+    (chart.shadbala?.planets || []).map((r) => [r.planet, r])
+  );
+  const realPlanets = planets.filter((p) => p.name !== 'Ascendant' && p.name !== 'Midheaven');
+
+  const ascPushkara = checkPushkaraStatus(ascSignIdx, ascDeg);
+  const ascMrityu = checkMrityuBhaga('Ascendant', ascSignIdx, ascDeg);
+  const ascIsGandanta = Boolean(maturity?.isGandanta ?? isGandantaDegree(ascSignIdx, ascDeg));
+  const ascIsSandhi = Boolean(maturity?.isSandhi ?? (ascDeg < 1.0 || ascDeg > 29.0));
+  const d9AscIdx = d9?.ascendantSignIndex ?? ascSignIdx;
+  const ascendantFact: NonNullable<NatalTruthDossierLayerA['ascendant_fact']> = {
+    factRef: 'fact:ascendant',
+    sign: asc?.sign || SIGNS[ascSignIdx] || 'Aries',
+    signIndex: ascSignIdx,
+    degreeInSign: Number(ascDeg.toFixed(2)),
+    dms: asc?.dms || maturity?.dms || '',
+    nakshatra: asc?.nakshatra || maturity?.nakshatra || 'Ashwini',
+    pada: asc?.pada || maturity?.pada || 1,
+    nakshatraLord: asc?.nakshatraLord || maturity?.nakshatraLord || 'Ketu',
+    signLord: SIGN_LORDS[ascSignIdx],
+    lagnesh,
+    d9Sign: SIGNS[d9AscIdx] || 'Aries',
+    d9SignIndex: d9AscIdx,
+    isGandanta: ascIsGandanta,
+    isSandhi: ascIsSandhi,
+    isPushkaraNavamsha: ascPushkara.isPushkaraNavamsha,
+    isPushkaraBhaga: ascPushkara.isPushkaraBhaga,
+    isMrityuBhaga: ascMrityu.isMrityuBhaga,
+    mrityuBhagaDegree: ascMrityu.mrityuBhagaDegree,
+    sourceChart: 'D1',
+  };
+  factIndex[ascendantFact.factRef] = `Ascendant in ${ascendantFact.sign} ${ascendantFact.degreeInSign}° (${ascendantFact.nakshatra} P${ascendantFact.pada}), Lord ${ascendantFact.lagnesh}, D9 ${ascendantFact.d9Sign}`;
+
+  // Precompute planet-to-house & planet-to-planet aspect edges
+  const aspectHousesMap = new Map<string, number[]>();
+  for (const p of realPlanets) {
+    const cond = conditionByPlanet.get(p.name);
+    if (cond?.aspectsHouses && cond.aspectsHouses.length > 0) {
+      aspectHousesMap.set(p.name, cond.aspectsHouses);
+    } else {
+      const s = new Set<number>([((p.house + 6 - 1) % 12) + 1]);
+      if (p.name === 'Mars') {
+        s.add(((p.house + 3 - 1) % 12) + 1);
+        s.add(((p.house + 7 - 1) % 12) + 1);
+      } else if (p.name === 'Jupiter' || p.name === 'Rahu' || p.name === 'Ketu') {
+        s.add(((p.house + 4 - 1) % 12) + 1);
+        s.add(((p.house + 8 - 1) % 12) + 1);
+      } else if (p.name === 'Saturn') {
+        s.add(((p.house + 2 - 1) % 12) + 1);
+        s.add(((p.house + 9 - 1) % 12) + 1);
+      }
+      aspectHousesMap.set(p.name, Array.from(s).sort((a, b) => a - b));
+    }
+  }
+
+  const planetToPlanetDirected = new Set<string>();
+  const aspectsPlanetsMap = new Map<string, string[]>();
+  const aspectedByHouseMap = new Map<number, string[]>();
+
+  for (const p of realPlanets) {
+    const targetsH = aspectHousesMap.get(p.name) || [];
+    const hitPlanets: string[] = [];
+    for (const h of targetsH) {
+      const hList = aspectedByHouseMap.get(h) || [];
+      hList.push(p.name);
+      aspectedByHouseMap.set(h, hList);
+      for (const other of realPlanets) {
+        if (other.name !== p.name && other.house === h) {
+          hitPlanets.push(other.name);
+          planetToPlanetDirected.add(`${p.name}|${other.name}`);
+        }
+      }
+    }
+    aspectsPlanetsMap.set(p.name, hitPlanets);
+  }
+
+  const warPairs = computeGrahaYuddhaPairs(realPlanets);
+
+  const planetaryFacts: NonNullable<NatalTruthDossierLayerA['planetary_facts']> = realPlanets.map((p) => {
+    const cond = conditionByPlanet.get(p.name);
+    const func = functionalByPlanet.get(p.name);
+    const chalitRow = chalitByPlanet.get(p.name);
+    const isNode = p.name === 'Rahu' || p.name === 'Ketu';
+    const sb = !isNode ? shadbalaByPlanet.get(p.name) : undefined;
+    const bavRow = !isNode ? chart.ashtakavarga?.bhinna?.[p.name] : undefined;
+    const bavTotal =
+      !isNode && Array.isArray(bavRow)
+        ? bavRow.reduce((sum, n) => sum + (Number.isFinite(n) ? n : 0), 0)
+        : null;
+
+    const pushkara = checkPushkaraStatus(p.signIndex, p.degreeInSign);
+    const mrityu = checkMrityuBhaga(p.name, p.signIndex, p.degreeInSign);
+    const isGandanta = Boolean(cond?.isGandanta ?? isGandantaDegree(p.signIndex, p.degreeInSign));
+    const isPushkaraNavamsha = Boolean(cond?.isPushkaraNavamsha ?? pushkara.isPushkaraNavamsha);
+    const isPushkaraBhaga = Boolean(cond?.isPushkaraBhaga ?? pushkara.isPushkaraBhaga);
+    const isMrityuBhaga = Boolean(cond?.isMrityuBhaga ?? mrityu.isMrityuBhaga);
+    const mrityuBhagaDegree = cond?.mrityuBhagaDegree ?? mrityu.mrityuBhagaDegree;
+    const yuddhaWith =
+      cond?.grahaYuddhaWith ??
+      warPairs
+        .filter((pair) => pair.planets[0] === p.name || pair.planets[1] === p.name)
+        .map((pair) => (pair.planets[0] === p.name ? pair.planets[1] : pair.planets[0]));
+    const inGrahaYuddha = Boolean(cond?.inGrahaYuddha ?? yuddhaWith.length > 0);
+    const isNeechaBhanga = Boolean(flags?.neechaBhanga.some((n) => n.planet === p.name && n.isCancelled));
+    const d9Match = d9?.placements.find((pl) => pl.name === p.name);
+    const isVargottama = Boolean(cond?.isVargottama ?? (d9Match && d9Match.signIndex === p.signIndex));
+    const aspectsHouses = aspectHousesMap.get(p.name) || [];
+    const aspectsPlanets = aspectsPlanetsMap.get(p.name) || [];
+    const conjunctWith = cond?.conjunctWith || [];
+    const conjunctionsWithOrbs = cond?.conjunctionsWithOrbs || [];
+    const factRef = `fact:planet:${slugToken(p.name)}`;
+
+    const row = {
+      factRef,
+      planet: p.name,
+      sign: p.sign,
+      signIndex: p.signIndex,
+      house: p.house,
+      chalitHouse: chalitRow?.chalitHouse ?? p.house,
+      degreeInSign: Number(p.degreeInSign.toFixed(2)),
+      dms: p.dms,
+      nakshatra: p.nakshatra,
+      pada: p.pada,
+      nakshatraLord: p.nakshatraLord,
+      signDispositor: SIGN_LORDS[p.signIndex],
+      nakshatraDispositor: p.nakshatraLord,
+      dignity: p.dignity,
+      isExalted: p.dignity === 'Exalted',
+      isDebilitated: p.dignity === 'Debilitated',
+      isOwnSign: p.dignity === 'Own Sign',
+      isNeechaBhanga,
+      isRetrograde: Boolean(p.isRetrograde),
+      isCombust: Boolean(cond?.isCombust),
+      sunSeparationDeg: cond?.sunSeparationDeg ?? null,
+      combustionOrbDeg: cond?.combustionOrbDeg ?? null,
+      inGrahaYuddha,
+      grahaYuddhaWith: yuddhaWith,
+      baladiAvastha: cond?.baladiAvastha || 'Yuva (Adult)',
+      jagradadiAvastha: cond?.jagradadiAvastha || 'Swapna (Dreaming)',
+      deeptaadiAvastha: cond?.deeptaadiAvastha || 'Shanta (Composed)',
+      isVargottama,
+      isGandanta,
+      isPushkaraNavamsha,
+      isPushkaraBhaga,
+      isMrityuBhaga,
+      mrityuBhagaDegree,
+      functionalNature: func?.functionalNature || 'Mixed / Neutral',
+      functionalRoles: func?.roles || [],
+      aspectsHouses,
+      aspectsPlanets,
+      conjunctWith,
+      conjunctionsWithOrbs,
+      shadbalaVirupas: isNode ? null : sb ? Number(sb.totalVirupas.toFixed(1)) : null,
+      ashtakavargaBindusTotal: isNode ? null : bavTotal,
+      sourceChart: 'D1' as const,
+    };
+
+    factIndex[factRef] = `${p.name} in ${p.sign} (H${p.house}, ${row.degreeInSign}°), ${p.nakshatra} P${p.pada}, Dispositor ${row.signDispositor}, ${row.dignity}, ${row.deeptaadiAvastha}`;
+    return row;
+  });
+
+  // House Lordships
+  const houseLordships: NonNullable<NatalTruthDossierLayerA['house_lordships']> = [];
+  for (let h = 1; h <= 12; h++) {
+    const signIdx = (ascSignIdx + h - 1) % 12;
+    const lordName = SIGN_LORDS[signIdx];
+    const lordPos = findPlanet(lordName);
+    const lordFunc = functionalByPlanet.get(lordName);
+    const occupants = realPlanets.filter((p) => p.house === h).map((p) => p.name);
+    const aspectedBy = aspectedByHouseMap.get(h) || [];
+    const mutualAspectWithLordPlanets = realPlanets
+      .filter(
+        (other) =>
+          other.name !== lordName &&
+          planetToPlanetDirected.has(`${lordName}|${other.name}`) &&
+          planetToPlanetDirected.has(`${other.name}|${lordName}`)
+      )
+      .map((other) => other.name);
+    const factRef = `fact:house_lord:${h}`;
+    houseLordships.push({
+      factRef,
+      house: h,
+      houseSign: SIGNS[signIdx],
+      houseSignIndex: signIdx,
+      lordPlanet: lordName,
+      lordPlacedInHouse: lordPos?.house ?? h,
+      lordPlacedInSign: lordPos?.sign ?? SIGNS[signIdx],
+      lordDignity: lordPos?.dignity ?? 'Neutral',
+      lordFunctionalRoles: lordFunc?.roles || [],
+      occupants,
+      aspectedByPlanets: aspectedBy,
+      mutualAspectWithLordPlanets,
+    });
+    factIndex[factRef] = `H${h} (${SIGNS[signIdx]}) lord ${lordName} placed in H${lordPos?.house ?? h} (${lordPos?.sign ?? SIGNS[signIdx]}, ${lordPos?.dignity ?? 'Neutral'})`;
+  }
+
+  // Aspects Matrix, Conjunctions, Graha Yuddha, Parivartana
+  const planetToPlanetList: NonNullable<NatalTruthDossierLayerA['aspects_matrix']>['planet_to_planet'] = [];
+  const mutualAspects: NonNullable<NatalTruthDossierLayerA['aspects_matrix']>['mutual_aspects'] = [];
+  const seenMutual = new Set<string>();
+  const planetToHouseList: NonNullable<NatalTruthDossierLayerA['aspects_matrix']>['planet_to_house'] = [];
+
+  for (const p of realPlanets) {
+    const targetsH = aspectHousesMap.get(p.name) || [];
+    for (const h of targetsH) {
+      const factRef = `fact:aspect:${slugToken(p.name)}_house_${h}`;
+      planetToHouseList.push({ factRef, planet: p.name, house: h });
+    }
+    for (const target of aspectsPlanetsMap.get(p.name) || []) {
+      const targetPos = findPlanet(target);
+      if (!targetPos) continue;
+      const isMutual = planetToPlanetDirected.has(`${target}|${p.name}`);
+      const factRef = `fact:aspect:${slugToken(p.name)}_on_${slugToken(target)}`;
+      planetToPlanetList.push({
+        factRef,
+        from: p.name,
+        to: target,
+        houseFrom: p.house,
+        houseTo: targetPos.house,
+        isMutual,
+      });
+      factIndex[factRef] = `${p.name} (H${p.house}) aspects ${target} (H${targetPos.house})${isMutual ? ' [Mutual]' : ''}`;
+      if (isMutual) {
+        const pairKey = [p.name, target].sort().join('|');
+        if (!seenMutual.has(pairKey)) {
+          seenMutual.add(pairKey);
+          const sorted = [p.name, target].sort() as [string, string];
+          const mRef = `fact:mutual_aspect:${slugToken(sorted[0])}_${slugToken(sorted[1])}`;
+          mutualAspects.push({ factRef: mRef, planets: sorted });
+          factIndex[mRef] = `Mutual aspect between ${sorted[0]} and ${sorted[1]}`;
+        }
+      }
+    }
+  }
+
+  const conjunctionGroups: NonNullable<NatalTruthDossierLayerA['aspects_matrix']>['conjunctions'] = [];
+  const byHouse = new Map<number, PlanetPosition[]>();
+  for (const p of realPlanets) {
+    const arr = byHouse.get(p.house) || [];
+    arr.push(p);
+    byHouse.set(p.house, arr);
+  }
+  for (const [house, group] of byHouse.entries()) {
+    if (group.length < 2) continue;
+    const names = group.map((g) => g.name);
+    const pairsWithOrbs: Array<{ pair: [string, string]; orbDeg: number }> = [];
+    for (let i = 0; i < group.length; i++) {
+      for (let j = i + 1; j < group.length; j++) {
+        const rawDist = Math.abs(group[i].longitude - group[j].longitude);
+        const orbDeg = Number((rawDist > 180 ? 360 - rawDist : rawDist).toFixed(2));
+        pairsWithOrbs.push({ pair: [group[i].name, group[j].name], orbDeg });
+      }
+    }
+    const factRef = `fact:conjunction:h${house}:${names.map(slugToken).join('_')}`;
+    conjunctionGroups.push({
+      factRef,
+      house,
+      sign: group[0].sign,
+      planets: names,
+      pairsWithOrbs,
+    });
+    factIndex[factRef] = `Conjunction in H${house} (${group[0].sign}): ${names.join(' + ')}`;
+  }
+
+  const grahaYuddhaList = warPairs.map((pair) => {
+    const factRef = `fact:graha_yuddha:${slugToken(pair.planets[0])}_${slugToken(pair.planets[1])}`;
+    factIndex[factRef] = `Graha Yuddha (Planetary War) between ${pair.planets[0]} and ${pair.planets[1]} in ${pair.sign} H${pair.house} (orb ${pair.orbDeg}°)`;
+    return { factRef, ...pair };
+  });
+
+  const parivartanaExchanges: NonNullable<NatalTruthDossierLayerA['aspects_matrix']>['parivartana_exchanges'] = [];
+  for (const [pA, pB] of disp?.mutualReceptions || []) {
+    const posA = findPlanet(pA);
+    const posB = findPlanet(pB);
+    if (!posA || !posB) continue;
+    const factRef = `fact:parivartana:${slugToken(pA)}_${slugToken(pB)}`;
+    parivartanaExchanges.push({
+      factRef,
+      planets: [pA, pB],
+      houses: [posA.house, posB.house],
+      signs: [posA.sign, posB.sign],
+    });
+    factIndex[factRef] = `Parivartana exchange: ${pA} in ${posA.sign} (H${posA.house}) ↔ ${pB} in ${posB.sign} (H${posB.house})`;
+  }
+
+  // Elemental / Guna / Modality Counts (Ascendant + 9 Planets)
+  const elementsCount: Record<'Fire' | 'Earth' | 'Air' | 'Water', number> = {
+    Fire: 0,
+    Earth: 0,
+    Air: 0,
+    Water: 0,
+  };
+  const modalitiesCount: Record<'Movable' | 'Fixed' | 'Dual', number> = {
+    Movable: 0,
+    Fixed: 0,
+    Dual: 0,
+  };
+  const gunasCount: Record<'Sattva' | 'Rajas' | 'Tamas', number> = {
+    Sattva: 0,
+    Rajas: 0,
+    Tamas: 0,
+  };
+  const elemOrder = ['Fire', 'Earth', 'Air', 'Water'] as const;
+  const modOrder = ['Movable', 'Fixed', 'Dual'] as const;
+  const sattvaSigns = new Set([3, 4, 8, 11]);
+  const rajasSigns = new Set([1, 2, 5, 6]);
+  for (const body of [asc, ...realPlanets]) {
+    if (!body) continue;
+    const sIdx = ((body.signIndex % 12) + 12) % 12;
+    elementsCount[elemOrder[sIdx % 4]] += 1;
+    modalitiesCount[modOrder[sIdx % 3]] += 1;
+    if (sattvaSigns.has(sIdx)) gunasCount.Sattva += 1;
+    else if (rajasSigns.has(sIdx)) gunasCount.Rajas += 1;
+    else gunasCount.Tamas += 1;
+  }
+
+  // Cross-Divisional Links: d1_lord_in_varga_house + varga_lord_d1_nakshatra
+  const d1LordInVargaHouse: NonNullable<NatalTruthDossierLayerA['d1_lord_in_varga_house']> = [];
+  for (const vCode of ['D9', 'D10', 'D2', 'D4', 'D7', 'D12']) {
+    const vData = chart.vargas?.[vCode];
+    if (!vData || !Array.isArray(vData.placements)) continue;
+    for (let h = 1; h <= 12; h++) {
+      const lordPlanet = SIGN_LORDS[(ascSignIdx + h - 1) % 12];
+      const vPl = vData.placements.find((pl) => pl.name === lordPlanet);
+      if (!vPl) continue;
+      const vDig = getDignity(lordPlanet, vPl.signIndex);
+      const indexKey = `d1_${h}l_in_${vCode.toLowerCase()}_h${vPl.house}`;
+      const factRef = `fact:${indexKey}`;
+      d1LordInVargaHouse.push({
+        factRef,
+        indexKey,
+        d1House: h,
+        lordPlanet,
+        varga: vCode,
+        vargaHouse: vPl.house,
+        vargaSign: vPl.sign,
+        vargaSignIndex: vPl.signIndex,
+        vargaDignity: vDig,
+      });
+      if (vCode === 'D9' || vCode === 'D10') {
+        factIndex[factRef] = `D1 H${h} lord ${lordPlanet} sits in ${vCode} H${vPl.house} (${vPl.sign}, ${vDig})`;
+      }
+    }
+  }
+
+  const vargaLordD1Nakshatra: NonNullable<NatalTruthDossierLayerA['varga_lord_d1_nakshatra']> = [];
+  for (const vCode of ['D9', 'D10']) {
+    const vData = chart.vargas?.[vCode];
+    if (!vData) continue;
+    const vAscIdx = ((vData.ascendantSignIndex % 12) + 12) % 12;
+    for (let vh = 1; vh <= 12; vh++) {
+      const vSignIdx = (vAscIdx + vh - 1) % 12;
+      const vSign = SIGNS[vSignIdx];
+      const lordPlanet = SIGN_LORDS[vSignIdx];
+      const d1Pl = findPlanet(lordPlanet);
+      if (!d1Pl) continue;
+      const indexKey = `${vCode.toLowerCase()}_${vh}l_nak_${slugToken(d1Pl.nakshatra)}`;
+      const factRef = `fact:${vCode.toLowerCase()}_${vh}l_d1_nak`;
+      vargaLordD1Nakshatra.push({
+        factRef,
+        indexKey,
+        varga: vCode,
+        vargaHouse: vh,
+        vargaHouseSign: vSign,
+        lordPlanet,
+        d1Nakshatra: d1Pl.nakshatra,
+        d1Pada: d1Pl.pada,
+        d1NakshatraLord: d1Pl.nakshatraLord,
+        d1House: d1Pl.house,
+        d1Sign: d1Pl.sign,
+        sourceChart: 'D1',
+      });
+      factIndex[factRef] = `${vCode} H${vh} (${vSign}) lord ${lordPlanet} occupies D1 Natal Nakshatra ${d1Pl.nakshatra} Pada ${d1Pl.pada} (sourceChart: D1)`;
+    }
+  }
+
+  // Jaimini Karaka Placements (D1 + D9 + Karakamsha + Arudhas)
+  const karakamshaSign = chart.jaimini?.karakamshaSign || d9?.placements.find((pl) => pl.name === (chart.jaimini?.karakas?.[0]?.planet || ''))?.sign || asc?.sign || 'Aries';
+  const karakaList: NonNullable<NatalTruthDossierLayerA['karaka_placements']>['karakas'] = (
+    chart.jaimini?.karakas || []
+  ).map((k) => {
+    const d1Pl = findPlanet(k.planet);
+    const d9Pl = d9?.placements.find((pl) => pl.name === k.planet);
+    const factRef = `fact:karaka:${slugToken(k.code)}`;
+    factIndex[factRef] = `${k.code} (${k.title}): ${k.planet} in D1 ${d1Pl?.sign || k.sign} H${d1Pl?.house ?? '?'} (${d1Pl?.nakshatra || '—'} P${d1Pl?.pada ?? '?'}), D9 ${d9Pl?.sign || '—'} H${d9Pl?.house ?? '?'}`;
+    return {
+      factRef,
+      code: k.code,
+      title: k.title,
+      planet: k.planet,
+      degreeInSign: Number(k.degreeInSign.toFixed(2)),
+      dms: k.dms,
+      d1Sign: d1Pl?.sign || k.sign,
+      d1House: d1Pl?.house ?? 1,
+      d1Nakshatra: d1Pl?.nakshatra || 'Ashwini',
+      d1Pada: d1Pl?.pada ?? 1,
+      d9Sign: d9Pl?.sign || d1Pl?.sign || k.sign,
+      d9House: d9Pl?.house ?? 1,
+      karakamshaSign,
+      sourceChart: 'D1',
+    };
+  });
+
+  const arudhaList = (chart.jaimini?.arudhaPadas || []).map((a) => {
+    const factRef = `fact:arudha:${slugToken(a.code)}`;
+    factIndex[factRef] = `${a.code} in ${a.padaSign} (H${a.padaHouseFromLagna} from Lagna)`;
+    return {
+      factRef,
+      code: a.code,
+      padaSign: a.padaSign,
+      houseFromLagna: a.padaHouseFromLagna,
+    };
+  });
+
   return {
     schema_version: 'natal_truth_v1',
     birth_time_sensitivity: {
@@ -982,6 +1602,30 @@ export function buildNatalTruthDossierLayerA(
       },
     },
     unresolved_contradictions: contradictions,
+    ascendant_fact: ascendantFact,
+    planetary_facts: planetaryFacts,
+    house_lordships: houseLordships,
+    aspects_matrix: {
+      planet_to_planet: planetToPlanetList,
+      planet_to_house: planetToHouseList,
+      mutual_aspects: mutualAspects,
+      conjunctions: conjunctionGroups,
+      graha_yuddha: grahaYuddhaList,
+      parivartana_exchanges: parivartanaExchanges,
+    },
+    elemental_guna_modality_counts: {
+      scope: 'ascendant_and_9_planets',
+      elements: elementsCount,
+      modalities: modalitiesCount,
+      gunas: gunasCount,
+    },
+    d1_lord_in_varga_house: d1LordInVargaHouse,
+    varga_lord_d1_nakshatra: vargaLordD1Nakshatra,
+    karaka_placements: {
+      karakas: karakaList,
+      arudhas: arudhaList,
+    },
+    fact_index: factIndex,
   };
 }
 

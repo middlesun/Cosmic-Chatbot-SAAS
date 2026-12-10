@@ -965,6 +965,34 @@ export interface PlanetaryConditionRow {
   jagradadiAvastha: string;
   aspectsHouses: number[];
   conjunctWith: string[];
+  sunSeparationDeg?: number | null;
+  combustionOrbDeg?: number | null;
+  isGandanta?: boolean;
+  isPushkaraNavamsha?: boolean;
+  isPushkaraBhaga?: boolean;
+  isMrityuBhaga?: boolean;
+  mrityuBhagaDegree?: number | null;
+  inGrahaYuddha?: boolean;
+  grahaYuddhaWith?: string[];
+  deeptaadiAvastha?: string;
+  conjunctionsWithOrbs?: Array<{ planet: string; orbDeg: number }>;
+}
+
+export interface GrahaYuddhaPair {
+  planets: [string, string];
+  orbDeg: number;
+  sign: string;
+  house: number;
+}
+
+export interface LagnaFunctionalRoleEntry {
+  planet: string;
+  functionalNature: 'Yogakaraka' | 'Functional Benefic' | 'Functional Malefic' | 'Mixed / Neutral' | 'Nodal Ambiguous';
+  isYogakaraka: boolean;
+  isMaraka: boolean;
+  isBadhaka: boolean;
+  ownedHouses: number[];
+  roles: string[];
 }
 
 export interface VedicYogaItem {
@@ -1690,25 +1718,244 @@ const COMBUSTION_ORBS: Record<string, { direct: number; retro: number }> = {
   Saturn: { direct: 15, retro: 15 },
 };
 
+export const GANDANTA_SPAN_DEG = 3 + 20 / 60; // Exact 3°20' junction span
+
+/**
+ * Classical Water->Fire Gandanta junction check:
+ * - Water signs (Cancer=3, Scorpio=7, Pisces=11): 26°40'00" to 30°00'00"
+ * - Fire signs (Aries=0, Leo=4, Sagittarius=8): 0°00'00" to 3°20'00"
+ */
+export function isGandantaDegree(signIndex: number, degreeInSign: number): boolean {
+  if (!Number.isFinite(signIndex) || !Number.isFinite(degreeInSign)) return false;
+  const idx = ((Math.trunc(signIndex) % 12) + 12) % 12;
+  const deg = ((degreeInSign % 30) + 30) % 30;
+  if ((idx === 3 || idx === 7 || idx === 11) && deg >= 30 - GANDANTA_SPAN_DEG - 1e-9) {
+    return true;
+  }
+  if ((idx === 0 || idx === 4 || idx === 8) && deg <= GANDANTA_SPAN_DEG + 1e-9) {
+    return true;
+  }
+  return false;
+}
+
+const PUSHKARA_NAVAMSHA_PADAS_BY_MOD4: Record<number, readonly number[]> = {
+  0: [7, 9], // Fire: Aries, Leo, Sagittarius (20°00'-23°20', 26°40'-30°00')
+  1: [3, 5], // Earth: Taurus, Virgo, Capricorn (6°40'-10°00', 13°20'-16°40')
+  2: [6, 8], // Air: Gemini, Libra, Aquarius (16°40'-20°00', 23°20'-26°40')
+  3: [1, 3], // Water: Cancer, Scorpio, Pisces (0°00'-3°20', 6°40'-10°00')
+};
+
+// Classical Pushkara Bhaga degree per sign (Aries..Pisces)
+const PUSHKARA_BHAGA_DEG_BY_SIGN = [21, 14, 18, 8, 19, 9, 24, 11, 23, 14, 19, 9] as const;
+
+export function checkPushkaraStatus(
+  signIndex: number,
+  degreeInSign: number
+): {
+  navamshaPada: number;
+  isPushkaraNavamsha: boolean;
+  pushkaraPada: number | null;
+  isPushkaraBhaga: boolean;
+  pushkaraBhagaDegree: number;
+  pushkaraBhagaOrbDeg: number;
+} {
+  const idx = ((Math.trunc(signIndex) % 12) + 12) % 12;
+  const wrapped = ((degreeInSign % 30) + 30) % 30;
+  const navamshaPada = Math.min(9, Math.max(1, Math.floor(wrapped / (30 / 9)) + 1));
+  const isPushkaraNavamsha = (PUSHKARA_NAVAMSHA_PADAS_BY_MOD4[idx % 4] || []).includes(navamshaPada);
+  const pushkaraBhagaDegree = PUSHKARA_BHAGA_DEG_BY_SIGN[idx];
+  const orb = Math.abs(wrapped - pushkaraBhagaDegree);
+  return {
+    navamshaPada,
+    isPushkaraNavamsha,
+    pushkaraPada: isPushkaraNavamsha ? navamshaPada : null,
+    isPushkaraBhaga: orb <= 1.0,
+    pushkaraBhagaDegree,
+    pushkaraBhagaOrbDeg: Number(orb.toFixed(2)),
+  };
+}
+
+// Classical Phaladeepika Mrityu Bhaga table (Aries..Pisces)
+const MRITYU_BHAGA_DEGREES: Record<string, readonly number[]> = {
+  Ascendant: [1, 9, 22, 22, 25, 2, 4, 23, 18, 20, 24, 10],
+  Sun: [20, 9, 12, 6, 8, 24, 16, 17, 22, 2, 3, 23],
+  Moon: [26, 12, 13, 25, 24, 11, 26, 14, 13, 25, 5, 12],
+  Mars: [19, 28, 25, 23, 29, 28, 14, 21, 2, 15, 11, 6],
+  Mercury: [15, 14, 13, 12, 8, 18, 20, 10, 21, 22, 7, 5],
+  Jupiter: [19, 29, 12, 27, 6, 4, 13, 10, 17, 11, 15, 28],
+  Venus: [28, 15, 11, 17, 10, 13, 4, 6, 27, 12, 29, 19],
+  Saturn: [10, 4, 7, 9, 12, 16, 3, 18, 28, 14, 13, 15],
+  Rahu: [14, 13, 12, 11, 24, 23, 22, 21, 10, 20, 18, 8],
+  Ketu: [8, 18, 20, 10, 21, 22, 23, 24, 11, 12, 13, 14],
+};
+
+export function checkMrityuBhaga(
+  bodyName: string,
+  signIndex: number,
+  degreeInSign: number
+): {
+  isMrityuBhaga: boolean;
+  mrityuBhagaDegree: number | null;
+  orbDeg: number | null;
+} {
+  const row = MRITYU_BHAGA_DEGREES[bodyName];
+  if (!row || !Number.isFinite(signIndex) || !Number.isFinite(degreeInSign)) {
+    return { isMrityuBhaga: false, mrityuBhagaDegree: null, orbDeg: null };
+  }
+  const idx = ((Math.trunc(signIndex) % 12) + 12) % 12;
+  const wrapped = ((degreeInSign % 30) + 30) % 30;
+  const target = row[idx];
+  const orb = Math.abs(wrapped - target);
+  return {
+    isMrityuBhaga: orb <= 1.0,
+    mrityuBhagaDegree: target,
+    orbDeg: Number(orb.toFixed(2)),
+  };
+}
+
+const TARA_GRAHAS_FOR_WAR = ['Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn'] as const;
+
+export function computeGrahaYuddhaPairs(planets: PlanetPosition[]): GrahaYuddhaPair[] {
+  const warBodies = planets.filter((p) => (TARA_GRAHAS_FOR_WAR as readonly string[]).includes(p.name));
+  const pairs: GrahaYuddhaPair[] = [];
+  for (let i = 0; i < warBodies.length; i++) {
+    for (let j = i + 1; j < warBodies.length; j++) {
+      const a = warBodies[i];
+      const b = warBodies[j];
+      const orb = circularDist(a.longitude, b.longitude);
+      if (orb <= 1.0) {
+        pairs.push({
+          planets: [a.name, b.name],
+          orbDeg: Number(orb.toFixed(2)),
+          sign: a.sign,
+          house: a.house,
+        });
+      }
+    }
+  }
+  return pairs;
+}
+
+// BPHS Ch. 34 Lagna-specific Functional Benefic / Malefic / Yogakaraka matrix
+const LAGNA_FUNCTIONAL_TABLE: readonly {
+  yogakaraka: string[];
+  benefics: string[];
+  malefics: string[];
+  neutral: string[];
+}[] = [
+  // 0 Aries
+  { yogakaraka: [], benefics: ['Sun', 'Jupiter', 'Mars'], malefics: ['Mercury', 'Venus', 'Saturn'], neutral: ['Moon'] },
+  // 1 Taurus
+  { yogakaraka: ['Saturn'], benefics: ['Venus', 'Sun', 'Mercury', 'Saturn'], malefics: ['Jupiter', 'Mars', 'Moon'], neutral: [] },
+  // 2 Gemini
+  { yogakaraka: [], benefics: ['Mercury', 'Venus', 'Saturn'], malefics: ['Sun', 'Mars', 'Jupiter'], neutral: ['Moon'] },
+  // 3 Cancer
+  { yogakaraka: ['Mars'], benefics: ['Moon', 'Mars', 'Jupiter'], malefics: ['Mercury', 'Venus', 'Saturn'], neutral: ['Sun'] },
+  // 4 Leo
+  { yogakaraka: ['Mars'], benefics: ['Sun', 'Mars', 'Jupiter'], malefics: ['Mercury', 'Venus', 'Saturn'], neutral: ['Moon'] },
+  // 5 Virgo
+  { yogakaraka: [], benefics: ['Mercury', 'Venus'], malefics: ['Mars', 'Moon', 'Jupiter'], neutral: ['Sun', 'Saturn'] },
+  // 6 Libra
+  { yogakaraka: ['Saturn'], benefics: ['Venus', 'Mercury', 'Saturn'], malefics: ['Sun', 'Mars', 'Jupiter'], neutral: ['Moon'] },
+  // 7 Scorpio
+  { yogakaraka: [], benefics: ['Mars', 'Moon', 'Jupiter', 'Sun'], malefics: ['Mercury', 'Venus'], neutral: ['Saturn'] },
+  // 8 Sagittarius
+  { yogakaraka: [], benefics: ['Jupiter', 'Sun', 'Mars'], malefics: ['Venus', 'Saturn', 'Mercury'], neutral: ['Moon'] },
+  // 9 Capricorn
+  { yogakaraka: ['Venus'], benefics: ['Saturn', 'Venus', 'Mercury'], malefics: ['Mars', 'Moon', 'Jupiter'], neutral: ['Sun'] },
+  // 10 Aquarius
+  { yogakaraka: ['Venus'], benefics: ['Saturn', 'Venus', 'Sun'], malefics: ['Moon', 'Mars', 'Jupiter'], neutral: ['Mercury'] },
+  // 11 Pisces
+  { yogakaraka: [], benefics: ['Jupiter', 'Moon', 'Mars'], malefics: ['Sun', 'Mercury', 'Venus', 'Saturn'], neutral: [] },
+];
+
+export function getLagnaFunctionalRoles(ascSignIndex: number): LagnaFunctionalRoleEntry[] {
+  const ascIdx = ((Math.trunc(ascSignIndex) % 12) + 12) % 12;
+  const spec = LAGNA_FUNCTIONAL_TABLE[ascIdx];
+  const modality = ascIdx % 3; // 0 Movable -> 11H, 1 Fixed -> 9H, 2 Dual -> 7H
+  const badhakaHouse = modality === 0 ? 11 : modality === 1 ? 9 : 7;
+  const badhakesh = SIGN_LORDS[(ascIdx + badhakaHouse - 1) % 12];
+  const marakaSet = new Set<string>([
+    SIGN_LORDS[(ascIdx + 1) % 12],
+    SIGN_LORDS[(ascIdx + 6) % 12],
+  ]);
+
+  const ownedByPlanet: Record<string, number[]> = {};
+  for (let h = 1; h <= 12; h++) {
+    const lord = SIGN_LORDS[(ascIdx + h - 1) % 12];
+    if (!ownedByPlanet[lord]) ownedByPlanet[lord] = [];
+    ownedByPlanet[lord].push(h);
+  }
+
+  const allNine = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn', 'Rahu', 'Ketu'];
+  return allNine.map((planet) => {
+    if (planet === 'Rahu' || planet === 'Ketu') {
+      return {
+        planet,
+        functionalNature: 'Nodal Ambiguous',
+        isYogakaraka: false,
+        isMaraka: false,
+        isBadhaka: false,
+        ownedHouses: [],
+        roles: ['Nodal Agent'],
+      };
+    }
+    const isYogakaraka = spec.yogakaraka.includes(planet);
+    const functionalNature: LagnaFunctionalRoleEntry['functionalNature'] = isYogakaraka
+      ? 'Yogakaraka'
+      : spec.benefics.includes(planet)
+      ? 'Functional Benefic'
+      : spec.malefics.includes(planet)
+      ? 'Functional Malefic'
+      : 'Mixed / Neutral';
+    const isMaraka = marakaSet.has(planet);
+    const isBadhaka = badhakesh === planet;
+    const roles: string[] = [functionalNature];
+    if (isYogakaraka && !roles.includes('Yogakaraka')) roles.push('Yogakaraka');
+    if (isMaraka) roles.push('Maraka');
+    if (isBadhaka) roles.push('Badhaka');
+    return {
+      planet,
+      functionalNature,
+      isYogakaraka,
+      isMaraka,
+      isBadhaka,
+      ownedHouses: ownedByPlanet[planet] || [],
+      roles,
+    };
+  });
+}
+
 export function computePlanetaryConditions(
   planets: PlanetPosition[],
   vargas: Record<string, { ascendantSignIndex: number; placements: Array<{ name: string; signIndex: number; sign: string; house: number }> }>
 ): PlanetaryConditionRow[] {
   const sun = planets.find((p) => p.name === 'Sun');
   const d9 = vargas.D9;
+  const warPairs = computeGrahaYuddhaPairs(planets);
 
   return planets
     .filter((p) => p.name !== 'Ascendant')
     .map((p) => {
       const orbSpec = COMBUSTION_ORBS[p.name];
+      const sunSep =
+        sun && p.name !== 'Sun' && p.name !== 'Rahu' && p.name !== 'Ketu'
+          ? Number(circularDist(p.longitude, sun.longitude).toFixed(2))
+          : null;
+      const combustionOrbDeg = orbSpec ? (p.isRetrograde ? orbSpec.retro : orbSpec.direct) : null;
       const isCombust = Boolean(
-        orbSpec &&
-          sun &&
-          circularDist(p.longitude, sun.longitude) <= (p.isRetrograde ? orbSpec.retro : orbSpec.direct)
+        sunSep !== null && combustionOrbDeg !== null && sunSep <= combustionOrbDeg
       );
 
       const d9Match = d9?.placements.find((pl) => pl.name === p.name);
       const isVargottama = Boolean(d9Match && d9Match.signIndex === p.signIndex);
+      const isGandanta = isGandantaDegree(p.signIndex, p.degreeInSign);
+      const pushkara = checkPushkaraStatus(p.signIndex, p.degreeInSign);
+      const mrityu = checkMrityuBhaga(p.name, p.signIndex, p.degreeInSign);
+      const yuddhaPartners = warPairs
+        .filter((pair) => pair.planets[0] === p.name || pair.planets[1] === p.name)
+        .map((pair) => (pair.planets[0] === p.name ? pair.planets[1] : pair.planets[0]));
+      const inGrahaYuddha = yuddhaPartners.length > 0;
 
       const slice = Math.min(4, Math.floor(p.degreeInSign / 6)); // 0..4
       const oddSignStates = ['Bala (Infant)', 'Kumara (Youth)', 'Yuva (Adult)', 'Vriddha (Old)', 'Mrita (Dormant)'];
@@ -1722,6 +1969,27 @@ export function computePlanetaryConditions(
           ? 'Sushupta (Asleep)'
           : 'Swapna (Dreaming)';
 
+      const signDispositor = SIGN_LORDS[p.signIndex];
+      const friendSpec = NATURAL_FRIENDS[p.name];
+      let deeptaadiAvastha = 'Shanta (Composed)';
+      if (p.dignity === 'Exalted') {
+        deeptaadiAvastha = 'Dipta (Radiant)';
+      } else if (isCombust) {
+        deeptaadiAvastha = 'Vikala (Combust)';
+      } else if (inGrahaYuddha) {
+        deeptaadiAvastha = 'Nipidita (Planetary War)';
+      } else if (p.dignity === 'Debilitated') {
+        deeptaadiAvastha = 'Dina (Debilitated)';
+      } else if (p.dignity === 'Own Sign') {
+        deeptaadiAvastha = 'Swastha (Own Sign)';
+      } else if (p.isRetrograde && p.name !== 'Rahu' && p.name !== 'Ketu') {
+        deeptaadiAvastha = 'Shakta (Retrograde)';
+      } else if (friendSpec?.friends.includes(signDispositor)) {
+        deeptaadiAvastha = 'Mudita (Friend Sign)';
+      } else if (friendSpec?.enemies.includes(signDispositor)) {
+        deeptaadiAvastha = 'Khala (Enemy Sign)';
+      }
+
       const aspectsSet = new Set<number>([((p.house + 6 - 1) % 12) + 1]);
       if (p.name === 'Mars') {
         aspectsSet.add(((p.house + 3 - 1) % 12) + 1);
@@ -1734,9 +2002,14 @@ export function computePlanetaryConditions(
         aspectsSet.add(((p.house + 9 - 1) % 12) + 1);
       }
 
-      const conjunctWith = planets
-        .filter((other) => other.name !== 'Ascendant' && other.name !== p.name && other.signIndex === p.signIndex)
-        .map((other) => other.name);
+      const conjunctOthers = planets.filter(
+        (other) => other.name !== 'Ascendant' && other.name !== p.name && other.signIndex === p.signIndex
+      );
+      const conjunctWith = conjunctOthers.map((other) => other.name);
+      const conjunctionsWithOrbs = conjunctOthers.map((other) => ({
+        planet: other.name,
+        orbDeg: Number(circularDist(p.longitude, other.longitude).toFixed(2)),
+      }));
 
       return {
         planet: p.name,
@@ -1750,6 +2023,17 @@ export function computePlanetaryConditions(
         jagradadiAvastha,
         aspectsHouses: Array.from(aspectsSet).sort((a, b) => a - b),
         conjunctWith,
+        sunSeparationDeg: sunSep,
+        combustionOrbDeg,
+        isGandanta,
+        isPushkaraNavamsha: pushkara.isPushkaraNavamsha,
+        isPushkaraBhaga: pushkara.isPushkaraBhaga,
+        isMrityuBhaga: mrityu.isMrityuBhaga,
+        mrityuBhagaDegree: mrityu.mrityuBhagaDegree,
+        inGrahaYuddha,
+        grahaYuddhaWith: yuddhaPartners,
+        deeptaadiAvastha,
+        conjunctionsWithOrbs,
       };
     });
 }
@@ -1802,7 +2086,7 @@ export function computeMajorYogas(planets: PlanetPosition[]): VedicYogaItem[] {
     });
   }
 
-  // 4. Pancha Mahapurusha Yogas
+  // 4. Pancha Mahapurusha Yogas (strictly 5 star planets in Kendra houses 1, 4, 7, 10 in Own/Exalted sign — never 6/8/12)
   const mahapurushaChecks: Array<{ planet: PlanetPosition | undefined; yoga: string }> = [
     { planet: mars, yoga: 'Ruchaka Mahapurusha Yoga' },
     { planet: mercury, yoga: 'Bhadra Mahapurusha Yoga' },
@@ -1812,12 +2096,19 @@ export function computeMajorYogas(planets: PlanetPosition[]): VedicYogaItem[] {
   ];
   for (const item of mahapurushaChecks) {
     const pl = item.planet;
-    if (pl && [1, 4, 7, 10].includes(pl.house) && (pl.dignity === 'Exalted' || pl.dignity === 'Own Sign')) {
+    if (!pl) continue;
+    const wholeSignHouse = ((pl.signIndex - ascSign + 12) % 12) + 1;
+    const canonicalDig = getDignity(pl.name, pl.signIndex);
+    if (
+      [1, 4, 7, 10].includes(wholeSignHouse) &&
+      [1, 4, 7, 10].includes(pl.house) &&
+      (canonicalDig === 'Exalted' || canonicalDig === 'Own Sign')
+    ) {
       yogas.push({
         name: item.yoga,
         category: 'Mahapurusha',
         planets: [pl.name],
-        summary: `${pl.name} in ${pl.dignity.toLowerCase()} ${pl.sign} in Kendra House ${pl.house}.`,
+        summary: `${pl.name} in ${canonicalDig.toLowerCase()} ${pl.sign} in Kendra House ${wholeSignHouse}.`,
       });
     }
   }
@@ -3641,10 +3932,8 @@ export function computeAscendantMaturity(
     deg < 5 ? 'early_immature' : deg > 25 ? 'late_mature' : 'stable';
 
   const isSandhi = deg < 1.0 || deg > 29.0;
-  // Gandanta junctions: Water->Fire boundaries (Can->Leo, Sco->Sag, Pis->Ari) within 3.33 deg
-  const isWaterEnd = (signIdx === 3 || signIdx === 7 || signIdx === 11) && deg >= 26.67;
-  const isFireStart = (signIdx === 4 || signIdx === 8 || signIdx === 0) && deg <= 3.33;
-  const isGandanta = isWaterEnd || isFireStart;
+  // Exact Gandanta junctions: Water->Fire boundaries (Can->Leo, Sco->Sag, Pis->Ari) within 3°20'
+  const isGandanta = isGandantaDegree(signIdx, deg);
 
   const isStrongDig = (dig: string) => dig === 'Exalted' || dig === 'Own Sign';
   const lagneshD1D9Aligned =

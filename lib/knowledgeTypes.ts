@@ -141,20 +141,31 @@ export interface KnowledgeApplicabilityClause {
     | 'ashtakavarga'
     | 'kp'
     | 'transit'
-    | 'concept';
+    | 'concept'
+    | 'cross_varga_lord'
+    | 'varga_lord_d1_nakshatra'
+    | 'karaka_in_varga'
+    | 'aspect_relationship'
+    | 'special_condition';
   divisionalChart?: string;
+  targetVarga?: string;
   planet?: string;
   secondaryPlanet?: string;
   planets?: string[];
   house?: number;
   inHouse?: number;
+  vargaHouse?: number;
   lordOfHouse?: number;
   sign?: string;
   ascendantSign?: string;
   nakshatra?: string;
   pada?: number;
   condition?: string;
+  planetCondition?: string;
+  functionalRole?: string;
+  karakaCode?: string;
   aspectType?: string;
+  mutualAspect?: boolean;
   targetHouse?: number;
   targetPlanet?: string;
   yogaName?: string;
@@ -225,23 +236,34 @@ export interface KnowledgeMatchSpec {
     | 'western_aspect'
     | 'western_condition'
     | 'western_transit'
+    | 'cross_varga_lord'
+    | 'varga_lord_d1_nakshatra'
+    | 'karaka_in_varga'
+    | 'aspect_relationship'
+    | 'special_condition'
     | 'custom';
   planet?: string;
   secondaryPlanet?: string;
   planets?: string[];
   house?: number;
   inHouse?: number;
+  vargaHouse?: number;
   lordOfHouse?: number;
   sign?: string;
   ascendantSign?: string;
   nakshatra?: string;
   pada?: number;
   condition?: string;
+  planetCondition?: string;
+  functionalRole?: string;
+  karakaCode?: string;
   aspectType?: string;
+  mutualAspect?: boolean;
   targetHouse?: number;
   targetPlanet?: string;
   yogaName?: string;
   divisionalChart?: string;
+  targetVarga?: string;
   dashaPlanet?: string;
   antardashaPlanet?: string;
   element?: 'Fire' | 'Earth' | 'Air' | 'Water';

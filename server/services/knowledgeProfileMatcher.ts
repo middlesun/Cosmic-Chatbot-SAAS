@@ -34,7 +34,16 @@ import {
   hasMinimalBirthCoordinates,
   type CompiledChartData,
 } from './chartCompiler';
-import { SIGN_LORDS, SIGNS } from './jyotishMath';
+import {
+  checkMrityuBhaga,
+  checkPushkaraStatus,
+  computeGrahaYuddhaPairs,
+  getLagnaFunctionalRoles,
+  isGandantaDegree,
+  SIGN_LORDS,
+  SIGNS,
+} from './jyotishMath';
+import type { NatalTruthDossierLayerA } from './natalDossier';
 import {
   formatConciseTopicShortTitle,
   formatPlainEnglishBeginnerCue,
@@ -249,10 +258,22 @@ export interface ExtractedVedicChartFacts {
   combustPlanets: Set<string>;
   vargottamaPlanets: Set<string>;
   gandantaPlanets: Set<string>;
+  pushkaraNavamshaPlanets: Set<string>;
+  pushkaraBhagaPlanets: Set<string>;
+  mrityuBhagaPlanets: Set<string>;
+  grahaYuddhaPlanets: Set<string>;
+  neechaBhangaPlanets: Set<string>;
   exaltedPlanets: Set<string>;
   debilitatedPlanets: Set<string>;
   ownSignPlanets: Set<string>;
+  mutualAspects: Set<string>; // sorted `PlanetA|PlanetB`
+  parivartanaPairs: Set<string>; // sorted `PlanetA|PlanetB`
   hasParivartana: boolean;
+  yogakarakaPlanets: Set<string>;
+  functionalBeneficPlanets: Set<string>;
+  functionalMaleficPlanets: Set<string>;
+  marakaPlanets: Set<string>;
+  badhakaPlanets: Set<string>;
   atmakaraka: string | null;
   amatyakaraka: string | null;
   darakaraka: string | null;
@@ -270,6 +291,43 @@ export interface ExtractedVedicChartFacts {
   d9Conjunctions: Set<string>; // sorted `PlanetA|PlanetB` in D9
   d9Placements: Array<{ planet: string; house: number; sign: string; signIndex: number }>;
   d10Placements: Array<{ planet: string; house: number; sign: string }>;
+  allVargaPlacements: Map<
+    string,
+    Array<{ planet: string; house: number; sign: string; signIndex: number }>
+  >;
+  d1LordInVargaHouse: Array<{
+    d1House: number;
+    lordPlanet: string;
+    varga: string;
+    vargaHouse: number;
+    vargaSign: string;
+    indexKey: string;
+    factRef: string;
+  }>;
+  vargaLordD1Nakshatra: Array<{
+    varga: string;
+    vargaHouse: number;
+    vargaHouseSign: string;
+    lordPlanet: string;
+    d1Nakshatra: string;
+    d1Pada: number;
+    sourceChart: 'D1';
+    indexKey: string;
+    factRef: string;
+  }>;
+  karakaPlacements: Array<{
+    code: string;
+    planet: string;
+    d1House: number;
+    d1Sign: string;
+    d1Nakshatra: string;
+    d1Pada: number;
+    d9House: number;
+    d9Sign: string;
+    karakamshaSign: string;
+    sourceChart: 'D1';
+  }>;
+  factRefs: Set<string>;
   currentMahadasha: string | null;
   currentAntardasha: string | null;
   currentDashaLabel: string | null;
@@ -377,18 +435,7 @@ export function resolveProfileCompiledChart(
 
 function isGandantaPlacement(signIndex: number | null, degreeInSign: number | null): boolean {
   if (signIndex === null || degreeInSign === null || !Number.isFinite(degreeInSign)) return false;
-  const idx = ((signIndex % 12) + 12) % 12;
-  const deg = ((degreeInSign % 30) + 30) % 30;
-  const GANDANTA_SPAN = 3 + 20 / 60; // 3°20'
-  // Last 3°20' of Water signs: Cancer (3), Scorpio (7), Pisces (11)
-  if ((idx === 3 || idx === 7 || idx === 11) && deg >= 30 - GANDANTA_SPAN) {
-    return true;
-  }
-  // First 3°20' of Fire signs: Aries (0), Leo (4), Sagittarius (8)
-  if ((idx === 0 || idx === 4 || idx === 8) && deg <= GANDANTA_SPAN) {
-    return true;
-  }
-  return false;
+  return isGandantaDegree(signIndex, degreeInSign);
 }
 
 function resolveDegreeInSign(p: { degreeInSign?: number; longitude?: number } | null | undefined): number | null {
@@ -419,7 +466,8 @@ function computeParashariAspectsForPlanet(planetName: string, house: number): nu
 }
 
 export function extractVedicChartFacts(
-  chart: CompiledChartData | null
+  chart: CompiledChartData | null,
+  layerA?: NatalTruthDossierLayerA | null
 ): ExtractedVedicChartFacts {
   const empty: ExtractedVedicChartFacts = {
     ascendantSign: null,
@@ -444,10 +492,22 @@ export function extractVedicChartFacts(
     combustPlanets: new Set(),
     vargottamaPlanets: new Set(),
     gandantaPlanets: new Set(),
+    pushkaraNavamshaPlanets: new Set(),
+    pushkaraBhagaPlanets: new Set(),
+    mrityuBhagaPlanets: new Set(),
+    grahaYuddhaPlanets: new Set(),
+    neechaBhangaPlanets: new Set(),
     exaltedPlanets: new Set(),
     debilitatedPlanets: new Set(),
     ownSignPlanets: new Set(),
+    mutualAspects: new Set(),
+    parivartanaPairs: new Set(),
     hasParivartana: false,
+    yogakarakaPlanets: new Set(),
+    functionalBeneficPlanets: new Set(),
+    functionalMaleficPlanets: new Set(),
+    marakaPlanets: new Set(),
+    badhakaPlanets: new Set(),
     atmakaraka: null,
     amatyakaraka: null,
     darakaraka: null,
@@ -460,6 +520,11 @@ export function extractVedicChartFacts(
     d9Conjunctions: new Set(),
     d9Placements: [],
     d10Placements: [],
+    allVargaPlacements: new Map(),
+    d1LordInVargaHouse: [],
+    vargaLordD1Nakshatra: [],
+    karakaPlacements: [],
+    factRefs: new Set(),
     currentMahadasha: null,
     currentAntardasha: null,
     currentDashaLabel: null,
@@ -581,11 +646,16 @@ export function extractVedicChartFacts(
     }
   }
 
-  // Planetary conditions + Gandanta + Parivartana
+  // Planetary conditions + Gandanta + Pushkara + Mrityu Bhaga + Graha Yuddha + Parivartana + Functional Roles
   const retrogradePlanets = new Set<string>();
   const combustPlanets = new Set<string>();
   const vargottamaPlanets = new Set<string>();
   const gandantaPlanets = new Set<string>();
+  const pushkaraNavamshaPlanets = new Set<string>();
+  const pushkaraBhagaPlanets = new Set<string>();
+  const mrityuBhagaPlanets = new Set<string>();
+  const grahaYuddhaPlanets = new Set<string>();
+  const neechaBhangaPlanets = new Set<string>();
   const exaltedPlanets = new Set<string>();
   const debilitatedPlanets = new Set<string>();
   const ownSignPlanets = new Set<string>();
@@ -595,6 +665,13 @@ export function extractVedicChartFacts(
     if (isGandantaPlacement(p.signIndex, p.degreeInSign)) {
       gandantaPlanets.add(p.name);
     }
+    if (p.degreeInSign !== null) {
+      const pk = checkPushkaraStatus(p.signIndex, p.degreeInSign);
+      if (pk.isPushkaraNavamsha) pushkaraNavamshaPlanets.add(p.name);
+      if (pk.isPushkaraBhaga) pushkaraBhagaPlanets.add(p.name);
+      const mb = checkMrityuBhaga(p.name, p.signIndex, p.degreeInSign);
+      if (mb.isMrityuBhaga) mrityuBhagaPlanets.add(p.name);
+    }
     const d = norm(p.dignity);
     if (d.includes('exalt')) exaltedPlanets.add(p.name);
     if (d.includes('debilit')) debilitatedPlanets.add(p.name);
@@ -603,21 +680,67 @@ export function extractVedicChartFacts(
     }
   }
 
+  for (const pair of computeGrahaYuddhaPairs(chart.planets)) {
+    grahaYuddhaPlanets.add(pair.planets[0]);
+    grahaYuddhaPlanets.add(pair.planets[1]);
+  }
+
   if (Array.isArray(chart.conditions)) {
     for (const c of chart.conditions) {
       if (c.isRetrograde) retrogradePlanets.add(c.planet);
       if (c.isCombust) combustPlanets.add(c.planet);
       if (c.isVargottama) vargottamaPlanets.add(c.planet);
+      if (c.isGandanta) gandantaPlanets.add(c.planet);
+      if (c.isPushkaraNavamsha) pushkaraNavamshaPlanets.add(c.planet);
+      if (c.isPushkaraBhaga) pushkaraBhagaPlanets.add(c.planet);
+      if (c.isMrityuBhaga) mrityuBhagaPlanets.add(c.planet);
+      if (c.inGrahaYuddha) grahaYuddhaPlanets.add(c.planet);
       const d = norm(c.dignity);
       if (d.includes('exalt')) exaltedPlanets.add(c.planet);
       if (d.includes('debilit')) debilitatedPlanets.add(c.planet);
       if (d.includes('own') || d.includes('swakshetra') || d.includes('mool')) {
         ownSignPlanets.add(c.planet);
       }
+      if (d.includes('neecha bhanga')) {
+        neechaBhangaPlanets.add(c.planet);
+      }
     }
   }
 
-  let hasParivartana = false;
+  if (Array.isArray(chart.structuralFlags?.neechaBhanga)) {
+    for (const nb of chart.structuralFlags.neechaBhanga) {
+      if (nb.isCancelled && nb.planet) {
+        neechaBhangaPlanets.add(nb.planet);
+      }
+    }
+  }
+
+  if (Array.isArray(layerA?.planetary_facts)) {
+    for (const pf of layerA.planetary_facts) {
+      if (pf.isRetrograde) retrogradePlanets.add(pf.planet);
+      if (pf.isCombust) combustPlanets.add(pf.planet);
+      if (pf.isVargottama) vargottamaPlanets.add(pf.planet);
+      if (pf.isGandanta) gandantaPlanets.add(pf.planet);
+      if (pf.isPushkaraNavamsha) pushkaraNavamshaPlanets.add(pf.planet);
+      if (pf.isPushkaraBhaga) pushkaraBhagaPlanets.add(pf.planet);
+      if (pf.isMrityuBhaga) mrityuBhagaPlanets.add(pf.planet);
+      if (pf.inGrahaYuddha) grahaYuddhaPlanets.add(pf.planet);
+      if (pf.isNeechaBhanga) neechaBhangaPlanets.add(pf.planet);
+      if (pf.isExalted) exaltedPlanets.add(pf.planet);
+      if (pf.isDebilitated) debilitatedPlanets.add(pf.planet);
+      if (pf.isOwnSign) ownSignPlanets.add(pf.planet);
+    }
+  }
+
+  const mutualAspects = new Set<string>();
+  for (const edge of planetAspectsPlanet) {
+    const [fromP, toP] = edge.split('|');
+    if (fromP && toP && planetAspectsPlanet.has(`${toP}|${fromP}`)) {
+      mutualAspects.add([fromP, toP].sort().join('|'));
+    }
+  }
+
+  const parivartanaPairs = new Set<string>();
   const classicalSeven = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn'];
   for (let i = 0; i < planets.length; i++) {
     const a = planets[i];
@@ -628,8 +751,28 @@ export function extractVedicChartFacts(
     if (!b) continue;
     const lordOfB = SIGN_LORDS[b.signIndex];
     if (lordOfB === a.name) {
-      hasParivartana = true;
-      break;
+      parivartanaPairs.add([a.name, b.name].sort().join('|'));
+    }
+  }
+  const hasParivartana = parivartanaPairs.size > 0;
+
+  const yogakarakaPlanets = new Set<string>();
+  const functionalBeneficPlanets = new Set<string>();
+  const functionalMaleficPlanets = new Set<string>();
+  const marakaPlanets = new Set<string>();
+  const badhakaPlanets = new Set<string>();
+
+  if (ascSignIndex !== null) {
+    for (const info of getLagnaFunctionalRoles(ascSignIndex)) {
+      const planetName = info.planet;
+      if (info.isYogakaraka) yogakarakaPlanets.add(planetName);
+      if (info.functionalNature === 'Functional Benefic') {
+        functionalBeneficPlanets.add(planetName);
+      } else if (info.functionalNature === 'Functional Malefic') {
+        functionalMaleficPlanets.add(planetName);
+      }
+      if (info.isMaraka) marakaPlanets.add(planetName);
+      if (info.isBadhaka) badhakaPlanets.add(planetName);
     }
   }
 
@@ -775,6 +918,190 @@ export function extractVedicChartFacts(
         .map((p) => ({ planet: p.name, house: p.house, sign: p.sign }))
     : [];
 
+  // All available Varga placements (D1..D60) + Varga Ascendant signs
+  const allVargaPlacements = new Map<
+    string,
+    Array<{ planet: string; house: number; sign: string; signIndex: number }>
+  >();
+  const vargaAscSignIdxMap = new Map<string, number>();
+  if (chart.vargas && typeof chart.vargas === 'object') {
+    for (const [vKey, vChart] of Object.entries(chart.vargas)) {
+      if (!vChart || !Array.isArray(vChart.placements)) continue;
+      const code = vKey.toUpperCase();
+      if (typeof vChart.ascendantSignIndex === 'number') {
+        vargaAscSignIdxMap.set(code, ((vChart.ascendantSignIndex % 12) + 12) % 12);
+      } else {
+        const ascEntry = vChart.placements.find((pl) => pl.name === 'Ascendant');
+        if (typeof ascEntry?.signIndex === 'number') {
+          vargaAscSignIdxMap.set(code, ((ascEntry.signIndex % 12) + 12) % 12);
+        }
+      }
+      allVargaPlacements.set(
+        code,
+        vChart.placements
+          .filter((p) => p.name !== 'Ascendant' && p.name !== 'Midheaven')
+          .map((p) => ({
+            planet: p.name,
+            house: p.house,
+            sign: p.sign,
+            signIndex:
+              typeof p.signIndex === 'number'
+                ? ((p.signIndex % 12) + 12) % 12
+                : Math.max(0, SIGNS.findIndex((s) => norm(s) === norm(p.sign))),
+          }))
+      );
+    }
+  }
+
+  // Cross-divisional relational index: D1 House Lord placed inside target Varga house/sign
+  const d1LordInVargaHouse: ExtractedVedicChartFacts['d1LordInVargaHouse'] =
+    Array.isArray(layerA?.d1_lord_in_varga_house) && layerA.d1_lord_in_varga_house.length > 0
+      ? layerA.d1_lord_in_varga_house.map((row) => ({
+          d1House: row.d1House,
+          lordPlanet: row.lordPlanet,
+          varga: row.varga.toUpperCase(),
+          vargaHouse: row.vargaHouse,
+          vargaSign: row.vargaSign,
+          indexKey: row.indexKey,
+          factRef: row.factRef,
+        }))
+      : [];
+
+  if (d1LordInVargaHouse.length === 0 && houseLordPlacements.length > 0) {
+    for (const vCode of ['D9', 'D10', 'D2', 'D4', 'D7', 'D12']) {
+      const placements = allVargaPlacements.get(vCode);
+      if (!placements || placements.length === 0) continue;
+      const pMap = new Map(placements.map((pl) => [pl.planet, pl]));
+      for (const hl of houseLordPlacements) {
+        const vp = pMap.get(hl.lordPlanet);
+        if (!vp || vp.house < 1 || vp.house > 12) continue;
+        const vLower = vCode.toLowerCase();
+        d1LordInVargaHouse.push({
+          d1House: hl.lordOfHouse,
+          lordPlanet: hl.lordPlanet,
+          varga: vCode,
+          vargaHouse: vp.house,
+          vargaSign: vp.sign,
+          indexKey: `d1_${hl.lordOfHouse}l_in_${vLower}_h${vp.house}`,
+          factRef: `fact:cross_varga:d1_${hl.lordOfHouse}l:${vLower}`,
+        });
+      }
+    }
+  }
+
+  // Varga house lord -> D1 Natal Nakshatra (NEVER fabricates varga nakshatras; strictly sourceChart: 'D1')
+  const vargaLordD1Nakshatra: ExtractedVedicChartFacts['vargaLordD1Nakshatra'] =
+    Array.isArray(layerA?.varga_lord_d1_nakshatra) && layerA.varga_lord_d1_nakshatra.length > 0
+      ? layerA.varga_lord_d1_nakshatra.map((row) => ({
+          varga: row.varga.toUpperCase(),
+          vargaHouse: row.vargaHouse,
+          vargaHouseSign: row.vargaHouseSign,
+          lordPlanet: row.lordPlanet,
+          d1Nakshatra: row.d1Nakshatra,
+          d1Pada: row.d1Pada,
+          sourceChart: 'D1',
+          indexKey: row.indexKey,
+          factRef: row.factRef,
+        }))
+      : [];
+
+  if (vargaLordD1Nakshatra.length === 0) {
+    for (const vCode of ['D9', 'D10']) {
+      const vAscIdx = vargaAscSignIdxMap.get(vCode);
+      if (vAscIdx === undefined) continue;
+      for (let h = 1; h <= 12; h++) {
+        const signIdx = (vAscIdx + h - 1) % 12;
+        const lordPlanet = SIGN_LORDS[signIdx];
+        const d1Lord = planetByName.get(lordPlanet);
+        if (!d1Lord || !d1Lord.nakshatra) continue;
+        const vLower = vCode.toLowerCase();
+        vargaLordD1Nakshatra.push({
+          varga: vCode,
+          vargaHouse: h,
+          vargaHouseSign: SIGNS[signIdx],
+          lordPlanet,
+          d1Nakshatra: d1Lord.nakshatra,
+          d1Pada: d1Lord.pada,
+          sourceChart: 'D1',
+          indexKey: `${vLower}_${h}l_nak_${slugPart(d1Lord.nakshatra)}`,
+          factRef: `fact:varga_lord_d1_nakshatra:${vLower}:h${h}`,
+        });
+      }
+    }
+  }
+
+  // Jaimini Karaka Cross-Varga Placements
+  const karakaPlacements: ExtractedVedicChartFacts['karakaPlacements'] =
+    Array.isArray(layerA?.karaka_placements?.karakas) && layerA.karaka_placements.karakas.length > 0
+      ? layerA.karaka_placements.karakas.map((k) => ({
+          code: k.code,
+          planet: k.planet,
+          d1House: k.d1House,
+          d1Sign: k.d1Sign,
+          d1Nakshatra: k.d1Nakshatra,
+          d1Pada: k.d1Pada,
+          d9House: k.d9House,
+          d9Sign: k.d9Sign,
+          karakamshaSign: k.karakamshaSign,
+          sourceChart: 'D1',
+        }))
+      : [];
+
+  if (karakaPlacements.length === 0) {
+    const rawKarakas = Array.isArray(chart.jaimini?.karakas)
+      ? (chart.jaimini!.karakas as unknown as Array<Record<string, unknown>>)
+      : [];
+    const karakaMap = new Map<string, string>();
+    for (const rk of rawKarakas) {
+      const c = String(rk.code ?? '').trim();
+      const pl = String(rk.planet ?? '').trim();
+      if (c && pl) karakaMap.set(c, pl);
+    }
+    if (karakaMap.size === 0) {
+      const ranked = planets
+        .filter((p) => classicalSeven.includes(p.name) && typeof p.degreeInSign === 'number')
+        .sort((a, b) => (b.degreeInSign ?? 0) - (a.degreeInSign ?? 0));
+      const codes = ['AK', 'AmK', 'BK', 'MK', 'PK', 'GK', 'DK'];
+      ranked.slice(0, 7).forEach((p, idx) => {
+        if (codes[idx]) karakaMap.set(codes[idx], p.name);
+      });
+    }
+    const akPlanet = karakaMap.get('AK') || atmakaraka;
+    const karakamshaSign =
+      (akPlanet ? d9ByName.get(akPlanet)?.sign : null) ||
+      chart.jaimini?.karakamshaSign ||
+      '';
+    for (const [code, plName] of karakaMap.entries()) {
+      const d1p = planetByName.get(plName);
+      const d9p = d9ByName.get(plName);
+      if (!d1p) continue;
+      karakaPlacements.push({
+        code,
+        planet: plName,
+        d1House: d1p.house,
+        d1Sign: d1p.sign,
+        d1Nakshatra: d1p.nakshatra,
+        d1Pada: d1p.pada,
+        d9House: d9p?.house ?? 0,
+        d9Sign: d9p?.sign ?? '',
+        karakamshaSign,
+        sourceChart: 'D1',
+      });
+    }
+  }
+
+  const factRefs = new Set<string>();
+  if (layerA?.fact_index) {
+    for (const ref of Object.keys(layerA.fact_index)) {
+      if (ref) factRefs.add(ref);
+    }
+  }
+  if (ascSign) factRefs.add('fact:ascendant');
+  for (const p of planets) factRefs.add(`fact:planet:${slugPart(p.name)}`);
+  for (const hl of houseLordPlacements) factRefs.add(`fact:house_lord:${hl.lordOfHouse}`);
+  for (const cv of d1LordInVargaHouse) factRefs.add(cv.factRef);
+  for (const vn of vargaLordD1Nakshatra) factRefs.add(vn.factRef);
+
   const md = chart.vimshottari?.currentStack?.mahadasha || null;
   const ad = chart.vimshottari?.currentStack?.antardasha || null;
   const currentDashaLabel =
@@ -803,10 +1130,22 @@ export function extractVedicChartFacts(
     combustPlanets,
     vargottamaPlanets,
     gandantaPlanets,
+    pushkaraNavamshaPlanets,
+    pushkaraBhagaPlanets,
+    mrityuBhagaPlanets,
+    grahaYuddhaPlanets,
+    neechaBhangaPlanets,
     exaltedPlanets,
     debilitatedPlanets,
     ownSignPlanets,
+    mutualAspects,
+    parivartanaPairs,
     hasParivartana,
+    yogakarakaPlanets,
+    functionalBeneficPlanets,
+    functionalMaleficPlanets,
+    marakaPlanets,
+    badhakaPlanets,
     atmakaraka,
     amatyakaraka,
     darakaraka,
@@ -819,6 +1158,11 @@ export function extractVedicChartFacts(
     d9Conjunctions,
     d9Placements,
     d10Placements,
+    allVargaPlacements,
+    d1LordInVargaHouse,
+    vargaLordD1Nakshatra,
+    karakaPlacements,
+    factRefs,
     currentMahadasha: md,
     currentAntardasha: ad,
     currentDashaLabel,
@@ -1060,6 +1404,12 @@ export function computeTargetLibrarySlugsFromFacts(
     add(`vedic-condition-own-sign-${slugPart(p)}`);
     add('vedic-condition-own-sign');
   }
+  if (facts.pushkaraNavamshaPlanets.size > 0 || facts.pushkaraBhagaPlanets.size > 0) {
+    add('vedic-condition-pushkara');
+  }
+  if (facts.grahaYuddhaPlanets.size > 0) {
+    add('vedic-condition-graha-yuddha');
+  }
   if (facts.hasParivartana) {
     add('vedic-parivartana-yoga');
   }
@@ -1151,6 +1501,66 @@ function hasDirectedEdgeInSet(
   return false;
 }
 
+function normalizeKarakaCodeInput(raw: string | undefined): string {
+  const k = norm(raw);
+  if (k === 'ak' || k === 'atmakaraka') return 'AK';
+  if (k === 'amk' || k === 'amatyakaraka') return 'AmK';
+  if (k === 'bk' || k === 'bhratrukaraka') return 'BK';
+  if (k === 'mk' || k === 'matrikaraka') return 'MK';
+  if (k === 'pk' || k === 'putrakaraka') return 'PK';
+  if (k === 'gk' || k === 'gnatikaraka') return 'GK';
+  if (k === 'dk' || k === 'darakaraka') return 'DK';
+  return '';
+}
+
+function matchesSpecialPlanetCondition(
+  facts: ExtractedVedicChartFacts,
+  condRaw: string,
+  planetName?: string
+): boolean {
+  const cond = norm(condRaw).replace(/-/g, '_');
+  if (!cond) return false;
+  const check = (set: Set<string>): boolean =>
+    planetName ? hasSetPlanet(set, planetName) : set.size > 0;
+
+  if (cond === 'retrograde' || cond === 'retrogression') return check(facts.retrogradePlanets);
+  if (cond === 'combust' || cond === 'combustion') return check(facts.combustPlanets);
+  if (cond === 'vargottama') return check(facts.vargottamaPlanets);
+  if (cond === 'gandanta') {
+    return planetName
+      ? hasSetPlanet(facts.gandantaPlanets, planetName)
+      : facts.gandantaPlanets.size > 0 || facts.ascendantIsGandanta;
+  }
+  if (cond === 'pushkara' || cond === 'pushkara_navamsha') {
+    return check(facts.pushkaraNavamshaPlanets);
+  }
+  if (cond === 'pushkara_bhaga') return check(facts.pushkaraBhagaPlanets);
+  if (cond === 'mrityu_bhaga' || cond === 'mrityu') return check(facts.mrityuBhagaPlanets);
+  if (cond === 'graha_yuddha' || cond === 'planetary_war') return check(facts.grahaYuddhaPlanets);
+  if (cond === 'neecha_bhanga') return check(facts.neechaBhangaPlanets);
+  if (cond === 'exalted' || cond === 'exaltation') return check(facts.exaltedPlanets);
+  if (cond === 'debilitated' || cond === 'debilitation') return check(facts.debilitatedPlanets);
+  if (cond === 'own_sign') return check(facts.ownSignPlanets);
+  return false;
+}
+
+function matchesFunctionalRole(
+  facts: ExtractedVedicChartFacts,
+  roleRaw: string,
+  planetName?: string
+): boolean {
+  const role = norm(roleRaw).replace(/-/g, '_');
+  if (!role) return false;
+  const check = (set: Set<string>): boolean =>
+    planetName ? hasSetPlanet(set, planetName) : set.size > 0;
+  if (role === 'yogakaraka') return check(facts.yogakarakaPlanets);
+  if (role === 'functional_benefic') return check(facts.functionalBeneficPlanets);
+  if (role === 'functional_malefic') return check(facts.functionalMaleficPlanets);
+  if (role === 'maraka') return check(facts.marakaPlanets);
+  if (role === 'badhaka') return check(facts.badhakaPlanets);
+  return false;
+}
+
 /**
  * Evaluates one structured applicability clause against extracted Vedic chart facts.
  * Strictly isolates D9 Navamsa from D1 Rashi and fails closed on unknown/incomplete predicates.
@@ -1160,6 +1570,151 @@ export function evaluateClauseAgainstChart(
   facts: ExtractedVedicChartFacts
 ): boolean {
   if (!clause || !clause.kind) return false;
+
+  // Optional ascendant constraint attached alongside a placement/compound clause
+  if (
+    clause.ascendantSign &&
+    clause.kind !== 'ascendant' &&
+    clause.kind !== 'divisional_ascendant' &&
+    (!facts.ascendantSign || norm(facts.ascendantSign) !== norm(clause.ascendantSign))
+  ) {
+    return false;
+  }
+
+  // Phase B1 Extensible Compound Relational Clauses (evaluated before D9/D10 legacy guards)
+  if (clause.kind === 'cross_varga_lord') {
+    const lordH = clause.lordOfHouse;
+    if (!lordH || lordH < 1 || lordH > 12) return false;
+    const targetVarga = (clause.targetVarga || clause.divisionalChart || 'D9').toUpperCase();
+    const expectedH = clause.vargaHouse ?? clause.inHouse ?? clause.house;
+    if (!expectedH && !clause.sign) return false;
+    let hit = facts.d1LordInVargaHouse.find(
+      (entry) => entry.d1House === lordH && entry.varga === targetVarga
+    );
+    if (!hit) {
+      const hl = facts.houseLordPlacements.find((l) => l.lordOfHouse === lordH);
+      const vp = hl
+        ? facts.allVargaPlacements.get(targetVarga)?.find((p) => p.planet === hl.lordPlanet)
+        : undefined;
+      if (hl && vp) {
+        hit = {
+          d1House: lordH,
+          lordPlanet: hl.lordPlanet,
+          varga: targetVarga,
+          vargaHouse: vp.house,
+          vargaSign: vp.sign,
+          indexKey: `d1_${lordH}l_in_${targetVarga.toLowerCase()}_h${vp.house}`,
+          factRef: `fact:cross_varga:d1_${lordH}l:${targetVarga.toLowerCase()}`,
+        };
+      }
+    }
+    if (!hit) return false;
+    if (clause.planet && norm(hit.lordPlanet) !== norm(clause.planet)) return false;
+    if (expectedH && hit.vargaHouse !== expectedH) return false;
+    if (clause.sign && norm(hit.vargaSign) !== norm(clause.sign)) return false;
+    return true;
+  }
+
+  if (clause.kind === 'varga_lord_d1_nakshatra') {
+    const targetVarga = (clause.divisionalChart || clause.targetVarga || 'D9').toUpperCase();
+    const vargaH = clause.lordOfHouse ?? clause.vargaHouse ?? clause.house;
+    if (!vargaH || vargaH < 1 || vargaH > 12 || !clause.nakshatra) return false;
+    const hit = facts.vargaLordD1Nakshatra.find(
+      (entry) => entry.varga === targetVarga && entry.vargaHouse === vargaH
+    );
+    if (!hit) return false;
+    if (clause.planet && norm(hit.lordPlanet) !== norm(clause.planet)) return false;
+    if (norm(hit.d1Nakshatra) !== norm(clause.nakshatra)) return false;
+    if (clause.pada && hit.d1Pada !== clause.pada) return false;
+    return true;
+  }
+
+  if (clause.kind === 'karaka_in_varga') {
+    const canonicalCode = normalizeKarakaCodeInput(
+      clause.karakaCode || clause.methodTag || clause.condition
+    );
+    if (!canonicalCode) return false;
+    const entry = facts.karakaPlacements.find((k) => norm(k.code) === norm(canonicalCode));
+    if (!entry) return false;
+    if (clause.planet && norm(entry.planet) !== norm(clause.planet)) return false;
+
+    const targetVarga = (clause.targetVarga || clause.divisionalChart || 'D1').toUpperCase();
+    const expectedH = clause.vargaHouse ?? clause.inHouse ?? clause.house;
+    if (!expectedH && !clause.sign && !clause.nakshatra) return false;
+
+    if (targetVarga === 'KARAKAMSHA') {
+      if (!entry.karakamshaSign) return false;
+      if (clause.sign && norm(entry.karakamshaSign) !== norm(clause.sign)) return false;
+      return !clause.nakshatra;
+    }
+    if (targetVarga === 'D1') {
+      if (expectedH && entry.d1House !== expectedH) return false;
+      if (clause.sign && norm(entry.d1Sign) !== norm(clause.sign)) return false;
+      if (clause.nakshatra && norm(entry.d1Nakshatra) !== norm(clause.nakshatra)) return false;
+      if (clause.pada && entry.d1Pada !== clause.pada) return false;
+      return true;
+    }
+    // Divisional vargas (D9, D10, etc.) stay strictly sign & house level — never fabricate varga nakshatras
+    if (clause.nakshatra) return false;
+    if (targetVarga === 'D9') {
+      if (expectedH && entry.d9House !== expectedH) return false;
+      if (clause.sign && norm(entry.d9Sign) !== norm(clause.sign)) return false;
+      return entry.d9House > 0 || Boolean(entry.d9Sign);
+    }
+    const vPlacements = facts.allVargaPlacements.get(targetVarga);
+    const vp = vPlacements?.find((x) => norm(x.planet) === norm(entry.planet));
+    if (!vp) return false;
+    if (expectedH && vp.house !== expectedH) return false;
+    if (clause.sign && norm(vp.sign) !== norm(clause.sign)) return false;
+    return true;
+  }
+
+  if (clause.kind === 'aspect_relationship') {
+    const p1 = clause.planet;
+    if (!p1) return false;
+    const p2 = clause.targetPlanet || clause.secondaryPlanet;
+    if (clause.mutualAspect) {
+      return Boolean(p2 && hasPairInSet(facts.mutualAspects, p1, p2));
+    }
+    if (p2) {
+      return hasDirectedEdgeInSet(facts.planetAspectsPlanet, p1, p2);
+    }
+    const targetH = clause.targetHouse ?? clause.house;
+    if (targetH) {
+      return hasDirectedEdgeInSet(facts.planetAspectsHouse, p1, targetH);
+    }
+    return false;
+  }
+
+  if (clause.kind === 'special_condition') {
+    const condRaw = clause.planetCondition || clause.condition || '';
+    const roleRaw = clause.functionalRole || '';
+    if (!condRaw && !roleRaw) return false;
+
+    let targetPlanet = clause.planet;
+    if (!targetPlanet && clause.lordOfHouse) {
+      const hl = facts.houseLordPlacements.find((l) => l.lordOfHouse === clause.lordOfHouse);
+      if (!hl) return false;
+      targetPlanet = hl.lordPlanet;
+    }
+
+    if (targetPlanet) {
+      if (condRaw && !matchesSpecialPlanetCondition(facts, condRaw, targetPlanet)) return false;
+      if (roleRaw && !matchesFunctionalRole(facts, roleRaw, targetPlanet)) return false;
+      return true;
+    }
+
+    if (condRaw && roleRaw) {
+      return facts.planets.some(
+        (p) =>
+          matchesSpecialPlanetCondition(facts, condRaw, p.name) &&
+          matchesFunctionalRole(facts, roleRaw, p.name)
+      );
+    }
+    if (condRaw) return matchesSpecialPlanetCondition(facts, condRaw);
+    return matchesFunctionalRole(facts, roleRaw);
+  }
+
   const div = clause.divisionalChart ? clause.divisionalChart.toUpperCase() : null;
   const isD9 = div === 'D9' || clause.kind.startsWith('divisional_');
 
@@ -1353,30 +1908,7 @@ export function evaluateClauseAgainstChart(
     case 'condition': {
       const cond = norm(clause.condition);
       const pName = clause.planet;
-      if (cond === 'retrograde' || cond === 'retrogression') {
-        return pName ? hasSetPlanet(facts.retrogradePlanets, pName) : facts.retrogradePlanets.size > 0;
-      }
-      if (cond === 'combust' || cond === 'combustion') {
-        return pName ? hasSetPlanet(facts.combustPlanets, pName) : facts.combustPlanets.size > 0;
-      }
-      if (cond === 'vargottama') {
-        return pName ? hasSetPlanet(facts.vargottamaPlanets, pName) : facts.vargottamaPlanets.size > 0;
-      }
-      if (cond === 'gandanta') {
-        return pName
-          ? hasSetPlanet(facts.gandantaPlanets, pName)
-          : facts.gandantaPlanets.size > 0 || facts.ascendantIsGandanta;
-      }
-      if (cond === 'exalted' || cond === 'exaltation') {
-        return pName ? hasSetPlanet(facts.exaltedPlanets, pName) : facts.exaltedPlanets.size > 0;
-      }
-      if (cond === 'debilitated' || cond === 'debilitation') {
-        return pName ? hasSetPlanet(facts.debilitatedPlanets, pName) : facts.debilitatedPlanets.size > 0;
-      }
-      if (cond === 'own_sign' || cond === 'own-sign') {
-        return pName ? hasSetPlanet(facts.ownSignPlanets, pName) : facts.ownSignPlanets.size > 0;
-      }
-      return false;
+      return matchesSpecialPlanetCondition(facts, cond, pName);
     }
     case 'jaimini': {
       const tag = norm(clause.methodTag || clause.condition);
@@ -1597,20 +2129,27 @@ export function doesVideoSatisfyChart(
 export function formatApplicabilityClauseLabel(clause: KnowledgeApplicabilityClause): string {
   const parts: string[] = [clause.kind];
   if (clause.divisionalChart) parts.push(clause.divisionalChart);
+  if (clause.targetVarga && clause.targetVarga !== clause.divisionalChart) {
+    parts.push(`→${clause.targetVarga}`);
+  }
   if (clause.ascendantSign) parts.push(`Asc:${clause.ascendantSign}`);
+  if (clause.karakaCode) parts.push(clause.karakaCode);
   if (clause.planet) parts.push(clause.planet);
   if (clause.secondaryPlanet) parts.push(`+${clause.secondaryPlanet}`);
   if (Array.isArray(clause.planets) && clause.planets.length > 0) {
     parts.push(`[${clause.planets.join('+')}]`);
   }
-  if (clause.targetPlanet) parts.push(`→${clause.targetPlanet}`);
+  if (clause.targetPlanet) parts.push(`${clause.mutualAspect ? '↔' : '→'}${clause.targetPlanet}`);
   if (clause.lordOfHouse) parts.push(`${clause.lordOfHouse}L`);
+  if (clause.vargaHouse) parts.push(`VargaH${clause.vargaHouse}`);
   if (clause.inHouse) parts.push(`in H${clause.inHouse}`);
   if (clause.house && !clause.inHouse) parts.push(`H${clause.house}`);
   if (clause.targetHouse) parts.push(`→H${clause.targetHouse}`);
   if (clause.sign) parts.push(clause.sign);
   if (clause.nakshatra) parts.push(clause.nakshatra);
   if (clause.pada) parts.push(`P${clause.pada}`);
+  if (clause.planetCondition) parts.push(clause.planetCondition);
+  if (clause.functionalRole) parts.push(clause.functionalRole);
   if (clause.condition) parts.push(clause.condition);
   if (clause.yogaName) parts.push(clause.yogaName);
   if (clause.dashaPlanet) parts.push(`${clause.dashaPlanet}MD`);
@@ -1828,6 +2367,9 @@ function categoriesForLibrarySpec(
         cats.add('conjunctions');
       } else if (spec.kind === 'aspect') {
         cats.add('aspects');
+      } else if (spec.kind === 'exchange') {
+        cats.add('yogas');
+        cats.add('special_placements');
       } else {
         cats.add('special_placements');
       }
@@ -2098,6 +2640,16 @@ export function matchLibrariesToChartFacts(
             matchPlanetCondition(facts.vargottamaPlanets, 'Vargottama');
           } else if (cond === 'gandanta') {
             matchPlanetCondition(facts.gandantaPlanets, 'Gandanta');
+          } else if (cond === 'pushkara' || cond === 'pushkara_navamsha') {
+            matchPlanetCondition(facts.pushkaraNavamshaPlanets, 'Pushkara Navamsha');
+          } else if (cond === 'pushkara_bhaga') {
+            matchPlanetCondition(facts.pushkaraBhagaPlanets, 'Pushkara Bhaga');
+          } else if (cond === 'mrityu_bhaga' || cond === 'mrityu-bhaga' || cond === 'mrityu') {
+            matchPlanetCondition(facts.mrityuBhagaPlanets, 'Mrityu Bhaga');
+          } else if (cond === 'graha-yuddha' || cond === 'graha_yuddha' || cond === 'planetary_war') {
+            matchPlanetCondition(facts.grahaYuddhaPlanets, 'in Graha Yuddha');
+          } else if (cond === 'neecha_bhanga' || cond === 'neecha-bhanga') {
+            matchPlanetCondition(facts.neechaBhangaPlanets, 'Neecha Bhanga');
           } else if (cond === 'exalted' || cond === 'exaltation') {
             matchPlanetCondition(facts.exaltedPlanets, 'Exalted');
           } else if (cond === 'debilitated' || cond === 'debilitation') {
@@ -2283,6 +2835,20 @@ export function matchLibrariesToChartFacts(
           relevanceScore = 48;
           chartFactLabel = 'Foundational Vedic concept';
           break;
+        case 'cross_varga_lord':
+        case 'varga_lord_d1_nakshatra':
+        case 'karaka_in_varga':
+        case 'aspect_relationship':
+        case 'special_condition': {
+          if (evaluateClauseAgainstChart(spec as unknown as KnowledgeApplicabilityClause, facts)) {
+            tier = 1;
+            relevanceScore = 90;
+            chartFactLabel = formatApplicabilityClauseLabel(
+              spec as unknown as KnowledgeApplicabilityClause
+            );
+          }
+          break;
+        }
         default:
           break;
       }

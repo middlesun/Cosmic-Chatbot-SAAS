@@ -869,25 +869,14 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     current_timezone_offset: parsedCurrentTz,
   };
 
-  // Compile 1-time NatalTruthDossierV1 cleanly alongside birth chart creation
-  const initialDossier = await compileNatalTruthDossier(compiled.chartJson, {
-    includeNarrativeKernel: true,
-  }).catch(() => null);
-
-  const vedicInsertFields = initialDossier
-    ? {
-        natal_truth_dossier_json: initialDossier,
-        natal_dossier_version: CURRENT_NATAL_DOSSIER_VERSION,
-      }
-    : {};
-
+  // Phase B1 decoupling: never execute heavy dossier compilation or AI calls synchronously on POST /api/profiles.
+  // Deterministic NatalTruthDossierLayerA is built lazily on GET /:id or chat/inspection when needed.
   let { data, error } = await supabaseAdmin
     .from('profiles')
     .insert({
       ...basePayload,
       ...v2ExtraPayload,
       ...currentLocPayload,
-      ...vedicInsertFields,
     })
     .select(VEDIC_PROFILE_SUMMARY_COLUMNS)
     .single();
@@ -946,8 +935,8 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     }
   }
 
-  // Warm global daily transit cache in background (best effort)
-  getOrFetchDailyTransits().catch(() => null);
+  // Warm global daily transit cache in background (best effort via Worker-safe background scheduler)
+  scheduleBackgroundTask(() => getOrFetchDailyTransits().catch(() => null));
 
   res.status(201).json({ profile: data, chartReady: true });
 });

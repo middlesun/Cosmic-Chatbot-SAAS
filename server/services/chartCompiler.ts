@@ -391,6 +391,19 @@ export function compileBirthChartLocalDeterministicFallback(
  * KP Ruling Planets, Extended Jaimini (Arudhas/Chara Dasha/Argala), Lal Kitab,
  * and complete Tropical Western chart — requiring zero external API calls.
  */
+function hasFull3LevelVimshottari(
+  vim: CompiledChartData['vimshottari'] | undefined
+): boolean {
+  if (!vim || !Array.isArray(vim.timeline) || vim.timeline.length === 0) return false;
+  for (const md of vim.timeline) {
+    if (!Array.isArray(md.children) || md.children.length === 0) return false;
+    for (const ad of md.children) {
+      if (!Array.isArray(ad.children) || ad.children.length === 0) return false;
+    }
+  }
+  return true;
+}
+
 export function enrichCompiledChart(
   rawChart: CompiledChartData,
   options?: { includeTextContext?: boolean }
@@ -403,6 +416,12 @@ export function enrichCompiledChart(
     return { chartJson: rawChart, chartTextContext: '', wasEnriched: false };
   }
 
+  const needsVimshottariHydration = !hasFull3LevelVimshottari(rawChart.vimshottari);
+  const needsConditionUpgrade =
+    !Array.isArray(rawChart.conditions) ||
+    rawChart.conditions.length === 0 ||
+    rawChart.conditions[0]?.deeptaadiAvastha === undefined;
+
   const missingProFields =
     !rawChart.vargas?.D27 ||
     !rawChart.vargas?.D40 ||
@@ -410,6 +429,8 @@ export function enrichCompiledChart(
     !rawChart.shadbala ||
     !rawChart.panchang ||
     !rawChart.conditions ||
+    needsConditionUpgrade ||
+    needsVimshottariHydration ||
     !rawChart.yogas ||
     !rawChart.lalKitab ||
     !rawChart.western ||
@@ -443,6 +464,7 @@ export function enrichCompiledChart(
   const lon = rawChart.meta?.location?.longitude ?? 77.209;
   const tz = rawChart.meta?.location?.timezoneOffset ?? 5.5;
   const asc = rawChart.planets.find((p) => p.name === 'Ascendant');
+  const moon = rawChart.planets.find((p) => p.name === 'Moon');
 
   const vargas =
     rawChart.vargas?.D27 && rawChart.vargas?.D40 && rawChart.vargas?.D45
@@ -474,9 +496,16 @@ export function enrichCompiledChart(
     ? rawChart.ashtakavarga
     : computeAshtakavarga(rawChart.planets);
 
+  const vimshottari = needsVimshottariHydration
+    ? computeVimshottariTimeline(moon ? moon.longitude : 0, birthDate, birthTime, tz)
+    : rawChart.vimshottari;
+
   const shadbala = rawChart.shadbala || computeShadbala(rawChart.planets, birthDate, birthTime);
   const panchang = rawChart.panchang || computePanchangAndAvakhada(rawChart.planets, birthDate);
-  const conditions = rawChart.conditions || computePlanetaryConditions(rawChart.planets, vargas);
+  const conditions =
+    rawChart.conditions && !needsConditionUpgrade
+      ? rawChart.conditions
+      : computePlanetaryConditions(rawChart.planets, vargas);
   const yogas = rawChart.yogas || computeMajorYogas(rawChart.planets);
   const lalKitab = rawChart.lalKitab || computeLalKitab(rawChart.planets, birthDate);
   const western =
@@ -538,6 +567,7 @@ export function enrichCompiledChart(
       ...jaiminiExt,
     },
     ashtakavarga,
+    vimshottari,
     shadbala,
     panchang,
     conditions,
