@@ -43,6 +43,29 @@ const LIGHTWEIGHT_PROFILE_LIST_COLS =
 const KNOWLEDGE_LIBRARY_COLS =
   'id, slug, title, subtitle, category, tradition, collection_scope, theme_group, cover_accent, life_areas, match_spec_json, aliases, search_keywords, parent_slug, sort_order, is_system_generated, is_active, editorial_notes, created_at, updated_at';
 
+const KNOWLEDGE_LIBRARY_BASE_COLS =
+  'id, slug, title, subtitle, category, tradition, life_areas, match_spec_json, aliases, search_keywords, parent_slug, sort_order, is_system_generated, is_active, editorial_notes, created_at, updated_at';
+
+function isMissing034ColumnError(err: { message?: string; code?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const msg = String(err.message || '').toLowerCase();
+  const code = String(err.code || '').toUpperCase();
+  const mentions034 =
+    msg.includes('collection_scope') ||
+    msg.includes('theme_group') ||
+    msg.includes('cover_accent');
+  return mentions034 && (code === '42703' || msg.includes('does not exist') || msg.includes('schema cache'));
+}
+
+function normalize034LibraryRow(row: any): KnowledgeLibraryRecord {
+  return {
+    ...row,
+    collection_scope: row?.collection_scope === 'astrology' ? 'astrology' : 'placement',
+    theme_group: typeof row?.theme_group === 'string' ? row.theme_group : '',
+    cover_accent: typeof row?.cover_accent === 'string' ? row.cover_accent : '',
+  } as KnowledgeLibraryRecord;
+}
+
 const ELIGIBLE_VIDEO_COLS =
   'id, youtube_video_id, title, thumbnail_url, duration_sec, channel_id, channel_title, published_at, publication_status, classification_status, editorial_manual_lock, created_at, updated_at';
 
@@ -142,7 +165,7 @@ async function resolveOwnedProfile(
 
 async function fetchAllRowsSafely<T>(
   buildQuery: () => any
-): Promise<{ data: T[]; error: { message: string } | null }> {
+): Promise<{ data: T[]; error: { message: string; code?: string } | null }> {
   const probe = buildQuery();
   if (probe && typeof probe.range === 'function') {
     const out: T[] = [];
@@ -160,6 +183,26 @@ async function fetchAllRowsSafely<T>(
   return { data: ((res?.data || []) as T[]), error: res?.error || null };
 }
 
+async function fetchLibrariesWith034Fallback(
+  buildQuery: (cols: string) => any
+): Promise<{ data: KnowledgeLibraryRecord[]; error: { message: string; code?: string } | null }> {
+  const primary = await fetchAllRowsSafely<KnowledgeLibraryRecord>(() => buildQuery(KNOWLEDGE_LIBRARY_COLS));
+  if (!primary.error) {
+    return { data: primary.data.map(normalize034LibraryRow), error: null };
+  }
+  if (!isMissing034ColumnError(primary.error)) {
+    return primary;
+  }
+  logger.warn('Knowledge libraries missing migration 034 columns; falling back to 032 base schema', {
+    error: primary.error.message,
+  });
+  const fallback = await fetchAllRowsSafely<KnowledgeLibraryRecord>(() =>
+    buildQuery(KNOWLEDGE_LIBRARY_BASE_COLS)
+  );
+  if (fallback.error) return fallback;
+  return { data: fallback.data.map(normalize034LibraryRow), error: null };
+}
+
 async function loadEligibleCatalog(
   supabaseAdmin: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
   publicationMode: KnowledgePublicationMode
@@ -171,10 +214,10 @@ async function loadEligibleCatalog(
   const allowedStatuses = allowedPublicationStatusesForMode(publicationMode);
 
   const [libRes, vidRes] = await Promise.all([
-    fetchAllRowsSafely<KnowledgeLibraryRecord>(() =>
+    fetchLibrariesWith034Fallback((cols) =>
       supabaseAdmin
         .from('knowledge_libraries')
-        .select(KNOWLEDGE_LIBRARY_COLS)
+        .select(cols)
         .eq('is_active', true)
         .neq('tradition', 'western')
         .order('sort_order', { ascending: true })
@@ -193,6 +236,19 @@ async function loadEligibleCatalog(
     ),
   ]);
 
+  if (libRes.error) {
+    logger.error('Failed loading knowledge_libraries in loadEligibleCatalog', {
+      error: libRes.error.message,
+    });
+    throw new Error(libRes.error.message);
+  }
+  if (vidRes.error) {
+    logger.error('Failed loading knowledge_videos in loadEligibleCatalog', {
+      error: vidRes.error.message,
+    });
+    throw new Error(vidRes.error.message);
+  }
+
   const libraries = libRes.data;
   const videos = vidRes.data;
   const videosById = new Map<string, EligibleVideoRow>(videos.map((v) => [v.id, v]));
@@ -200,17 +256,28 @@ async function loadEligibleCatalog(
   const linksByLibraryId = new Map<string, EligibleVideoLibraryLinkRow[]>();
   const videoIds = videos.map((v) => v.id);
 
-  // Batch IN queries cleanly in chunks of 200 to stay well under PostgREST URL limits
-  for (let i = 0; i < videoIds.length; i += 200) {
-    const chunk = videoIds.slice(i, i + 200);
-    const { data: linkRows } = await supabaseAdmin
-      .from('knowledge_video_libraries')
-      .select(
-        'video_id, library_id, teaching_scope, assignment_source, is_locked_by_editor, editorial_rank, is_recommended_start, timestamps_json'
-      )
-      .in('video_id', chunk);
+  // Batch IN queries cleanly in chunks of 100 and page safely under PostgREST limits
+  for (let i = 0; i < videoIds.length; i += 100) {
+    const chunk = videoIds.slice(i, i + 100);
+    const { data: linkRows, error: linkErr } = await fetchAllRowsSafely<EligibleVideoLibraryLinkRow>(() =>
+      supabaseAdmin
+        .from('knowledge_video_libraries')
+        .select(
+          'video_id, library_id, teaching_scope, assignment_source, is_locked_by_editor, editorial_rank, is_recommended_start, timestamps_json'
+        )
+        .in('video_id', chunk)
+        .order('video_id', { ascending: true })
+        .order('library_id', { ascending: true })
+    );
 
-    for (const row of (linkRows || []) as EligibleVideoLibraryLinkRow[]) {
+    if (linkErr) {
+      logger.error('Failed loading knowledge_video_libraries chunk in loadEligibleCatalog', {
+        error: linkErr.message,
+      });
+      throw new Error(linkErr.message);
+    }
+
+    for (const row of linkRows) {
       const arr = linksByLibraryId.get(row.library_id) || [];
       arr.push(row);
       linksByLibraryId.set(row.library_id, arr);
@@ -583,13 +650,15 @@ router.get('/video/:videoId', async (req: AuthenticatedRequest, res) => {
 
     const { data: libRows } =
       linkedLibIds.length > 0
-        ? await supabaseAdmin
-            .from('knowledge_libraries')
-            .select(KNOWLEDGE_LIBRARY_COLS)
-            .in('id', linkedLibIds)
-        : { data: [] };
+        ? await fetchLibrariesWith034Fallback((cols) =>
+            supabaseAdmin
+              .from('knowledge_libraries')
+              .select(cols)
+              .in('id', linkedLibIds)
+          )
+        : { data: [] as KnowledgeLibraryRecord[] };
 
-    const linkedLibraries = (libRows || []) as KnowledgeLibraryRecord[];
+    const linkedLibraries: KnowledgeLibraryRecord[] = libRows;
     const compiled = resolveProfileCompiledChart(profileLookup.profile);
     const facts = extractVedicChartFacts(compiled);
     const profileSummary = profileLookup.profile
@@ -618,12 +687,14 @@ router.get('/video/:videoId', async (req: AuthenticatedRequest, res) => {
     );
     let parentLibraries: KnowledgeLibraryRecord[] = [];
     if (parentSlugs.length > 0) {
-      const { data: pRows } = await supabaseAdmin
-        .from('knowledge_libraries')
-        .select(KNOWLEDGE_LIBRARY_COLS)
-        .in('slug', parentSlugs)
-        .eq('is_active', true);
-      parentLibraries = (pRows || []) as KnowledgeLibraryRecord[];
+      const { data: pRows } = await fetchLibrariesWith034Fallback((cols) =>
+        supabaseAdmin
+          .from('knowledge_libraries')
+          .select(cols)
+          .in('slug', parentSlugs)
+          .eq('is_active', true)
+      );
+      parentLibraries = pRows;
     }
 
     const combinedRelatedMap = new Map<string, KnowledgeLibraryRecord>();
@@ -712,7 +783,9 @@ router.get('/video/:videoId', async (req: AuthenticatedRequest, res) => {
 
     // Strict admin-only inspection metadata
     if (req.appUser.is_admin === true) {
-      const libLookup = new Map(linkedLibraries.map((l) => [l.id, l]));
+      const libLookup = new Map<string, KnowledgeLibraryRecord>(
+        linkedLibraries.map((l) => [l.id, l])
+      );
       const adminInspection: KnowledgeAdminVideoInspection = {
         videoId: typedVideo.id,
         publicationStatus: typedVideo.publication_status,

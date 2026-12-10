@@ -707,9 +707,22 @@ router.post('/libraries/sync-taxonomy', async (_req: AuthenticatedRequest, res) 
   }
 });
 
+function isMissing034KnowledgeColumnError(
+  err: { message?: string; code?: string } | null | undefined
+): boolean {
+  if (!err) return false;
+  const msg = String(err.message || '').toLowerCase();
+  const code = String(err.code || '').toUpperCase();
+  const mentions034 =
+    msg.includes('collection_scope') ||
+    msg.includes('theme_group') ||
+    msg.includes('cover_accent');
+  return mentions034 && (code === '42703' || msg.includes('does not exist') || msg.includes('schema cache'));
+}
+
 async function fetchAllAdminRows<T>(
   buildQuery: () => any
-): Promise<{ data: T[]; error: { message: string } | null }> {
+): Promise<{ data: T[]; error: { message: string; code?: string } | null }> {
   const probe = buildQuery();
   if (probe && typeof probe.range === 'function') {
     const out: T[] = [];
@@ -751,13 +764,17 @@ router.get('/libraries', async (req: AuthenticatedRequest, res) => {
     ? 2000
     : 60;
 
-  const buildLibQuery = () => {
+  const buildLibQuery = (include034Cols: boolean) => {
     let query = supabaseAdmin
       .from('knowledge_libraries')
       .select(
         compact
-          ? 'id, slug, title, category, tradition, collection_scope, theme_group, sort_order, is_active'
-          : 'id, slug, title, subtitle, category, tradition, collection_scope, theme_group, cover_accent, life_areas, match_spec_json, aliases, search_keywords, parent_slug, sort_order, is_system_generated, is_active, editorial_notes, created_at, updated_at'
+          ? include034Cols
+            ? 'id, slug, title, category, tradition, collection_scope, theme_group, sort_order, is_active'
+            : 'id, slug, title, category, tradition, sort_order, is_active'
+          : include034Cols
+          ? 'id, slug, title, subtitle, category, tradition, collection_scope, theme_group, cover_accent, life_areas, match_spec_json, aliases, search_keywords, parent_slug, sort_order, is_system_generated, is_active, editorial_notes, created_at, updated_at'
+          : 'id, slug, title, subtitle, category, tradition, life_areas, match_spec_json, aliases, search_keywords, parent_slug, sort_order, is_system_generated, is_active, editorial_notes, created_at, updated_at'
       )
       .order('sort_order', { ascending: true })
       .order('title', { ascending: true })
@@ -765,20 +782,36 @@ router.get('/libraries', async (req: AuthenticatedRequest, res) => {
 
     if (category) query = query.eq('category', category);
     if (tradition) query = query.eq('tradition', tradition);
-    if (collectionScope === 'placement' || collectionScope === 'astrology') {
+    if (include034Cols && (collectionScope === 'placement' || collectionScope === 'astrology')) {
       query = query.eq('collection_scope', collectionScope);
     }
-    if (themeGroup) query = query.ilike('theme_group', themeGroup);
+    if (include034Cols && themeGroup) query = query.ilike('theme_group', themeGroup);
     if (lifeArea) query = query.contains('life_areas', [lifeArea]);
     if (search) {
       query = query.or(
-        `title.ilike.%${search}%,slug.ilike.%${search}%,subtitle.ilike.%${search}%,theme_group.ilike.%${search}%`
+        include034Cols
+          ? `title.ilike.%${search}%,slug.ilike.%${search}%,subtitle.ilike.%${search}%,theme_group.ilike.%${search}%`
+          : `title.ilike.%${search}%,slug.ilike.%${search}%,subtitle.ilike.%${search}%`
       );
     }
     return query;
   };
 
-  const { data: libs, error } = await fetchAllAdminRows<any>(buildLibQuery);
+  let { data: libs, error } = await fetchAllAdminRows<any>(() => buildLibQuery(true));
+  if (error && isMissing034KnowledgeColumnError(error)) {
+    if (collectionScope === 'astrology') {
+      res.json({ libraries: [], total: 0, page, limit });
+      return;
+    }
+    const fallbackRes = await fetchAllAdminRows<any>(() => buildLibQuery(false));
+    libs = (fallbackRes.data || []).map((l: any) => ({
+      ...l,
+      collection_scope: 'placement',
+      theme_group: '',
+      cover_accent: '',
+    }));
+    error = fallbackRes.error;
+  }
   if (error) {
     res.status(500).json({ error: error.message });
     return;
@@ -1416,13 +1449,26 @@ router.get('/videos', async (req: AuthenticatedRequest, res) => {
   }
 
   const vIds = (videos || []).map((v: any) => v.id);
-  const linkRes = vIds.length > 0
-    ? await supabaseAdmin
+  let allLinks: any[] = [];
+  if (vIds.length > 0) {
+    const linkRes = await supabaseAdmin
+      .from('knowledge_video_libraries')
+      .select(
+        'video_id, library_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, timestamps_json, editorial_note, is_locked_by_editor, knowledge_libraries(id, slug, title, category, tradition, collection_scope, theme_group)'
+      )
+      .in('video_id', vIds);
+    if (linkRes.error && isMissing034KnowledgeColumnError(linkRes.error)) {
+      const baseLinkRes = await supabaseAdmin
         .from('knowledge_video_libraries')
-        .select('video_id, library_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, timestamps_json, editorial_note, is_locked_by_editor, knowledge_libraries(id, slug, title, category, tradition, collection_scope, theme_group)')
-        .in('video_id', vIds)
-    : { data: [] };
-  const allLinks = linkRes.data || [];
+        .select(
+          'video_id, library_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, timestamps_json, editorial_note, is_locked_by_editor, knowledge_libraries(id, slug, title, category, tradition)'
+        )
+        .in('video_id', vIds);
+      allLinks = baseLinkRes.data || [];
+    } else {
+      allLinks = linkRes.data || [];
+    }
+  }
 
   const linksByVideo = new Map<string, any[]>();
   for (const l of (allLinks as any[]) || []) {
@@ -1552,10 +1598,23 @@ router.patch('/videos/:id', async (req: AuthenticatedRequest, res) => {
     }
   }
 
-  const { data: currentLinks } = await supabaseAdmin
+  const linkResAfter = await supabaseAdmin
     .from('knowledge_video_libraries')
-    .select('video_id, library_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, timestamps_json, editorial_note, is_locked_by_editor, knowledge_libraries(id, slug, title, category, tradition, collection_scope, theme_group)')
+    .select(
+      'video_id, library_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, timestamps_json, editorial_note, is_locked_by_editor, knowledge_libraries(id, slug, title, category, tradition, collection_scope, theme_group)'
+    )
     .eq('video_id', videoRowId);
+  const currentLinks =
+    linkResAfter.error && isMissing034KnowledgeColumnError(linkResAfter.error)
+      ? (
+          await supabaseAdmin
+            .from('knowledge_video_libraries')
+            .select(
+              'video_id, library_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, timestamps_json, editorial_note, is_locked_by_editor, knowledge_libraries(id, slug, title, category, tradition)'
+            )
+            .eq('video_id', videoRowId)
+        ).data
+      : linkResAfter.data;
 
   res.json({
     video: {

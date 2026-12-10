@@ -153,6 +153,7 @@ const DiscoverVideosPage: React.FC = () => {
 
   const [inspectTarget, setInspectTarget] = useState<KnowledgeSeekerVideoCard | null>(null);
   const [previewLoginPrompt, setPreviewLoginPrompt] = useState<string | null>(null);
+  const [showPreviewSampleBanner, setShowPreviewSampleBanner] = useState<boolean>(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Mobile sticky nav scroll-down collapse / scroll-up reveal
@@ -1062,12 +1063,15 @@ const DiscoverVideosPage: React.FC = () => {
         </div>
       )}
 
-      {/* Inline Preview Auth Prompt Banner (shown on save/personalize actions without window.alert) */}
-      {isPreviewMode && previewLoginPrompt && (
+      {/* Inline Preview Auth Prompt / Sample Notice Banner (shown without window.alert) */}
+      {isPreviewMode && (previewLoginPrompt || showPreviewSampleBanner) && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FDFBF7] border border-[#B8965A]/35 px-4 py-3 text-xs text-[#3D3830] shadow-xs">
           <div className="flex items-center gap-2 min-w-0">
             <Sparkles className="h-4 w-4 text-[#B8965A] shrink-0" />
-            <span>{previewLoginPrompt}</span>
+            <span>
+              {previewLoginPrompt ||
+                'Preview mode shows a curated 18-video sample offline. Sign in to browse the full live video library matched to your birth chart.'}
+            </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
@@ -1079,8 +1083,11 @@ const DiscoverVideosPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setPreviewLoginPrompt(null)}
-              aria-label="Dismiss sign in prompt"
+              onClick={() => {
+                if (previewLoginPrompt) setPreviewLoginPrompt(null);
+                else setShowPreviewSampleBanner(false);
+              }}
+              aria-label="Dismiss preview notice"
               className="p-1 rounded-full text-[#8B8275] hover:text-[#3D3830] cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
