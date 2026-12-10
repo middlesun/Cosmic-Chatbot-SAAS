@@ -20,8 +20,10 @@ import {
   assembleDiscoveryView,
   buildAboutMePillars,
   doesVideoSatisfyChart,
+  evaluateClauseAgainstChart,
   explainVideoSatisfyChart,
   extractVedicChartFacts,
+  matchLibrariesToChartFacts,
   VEDIC_BROWSE_CATEGORIES,
 } from '../server/services/knowledgeProfileMatcher';
 import {
@@ -31,6 +33,8 @@ import {
 import knowledgeRouter from '../server/routes/knowledge';
 import publicKnowledgeRouter from '../server/routes/publicKnowledge';
 import adminKnowledgeRouter from '../server/routes/adminKnowledge';
+import { buildExploreFurtherLinks } from '../lib/knowledgeTypes';
+import { TOPIC_GROUP_ORDER } from '../components/app/discover/discoverTypes';
 import {
   PREVIEW_DISCOVER_LIBRARIES,
   PREVIEW_DISCOVER_VIDEOS,
@@ -1234,10 +1238,197 @@ async function runTests() {
     assert.equal(scorpioPillars.moon.sign, 'Cancer');
     assert.equal(scorpioPillars.d9Ascendant.sign, 'Taurus');
 
-    // Verify 12 My Chart categories constant intact
+    // Verify 12 My Chart categories constant intact & D9 Navamsa strictly after Conjunctions
     assert.equal(
       VEDIC_BROWSE_CATEGORIES.filter((c) => c.key !== 'learn' && c.key !== 'divisional').length,
       12
+    );
+    const browseKeys = VEDIC_BROWSE_CATEGORIES.map((c) => c.key);
+    assert.ok(
+      browseKeys.indexOf('d9') > browseKeys.indexOf('conjunctions'),
+      'VEDIC_BROWSE_CATEGORIES must place D9 Navamsa strictly AFTER Conjunctions'
+    );
+    assert.ok(
+      TOPIC_GROUP_ORDER.indexOf('d9') > TOPIC_GROUP_ORDER.indexOf('conjunctions'),
+      'TOPIC_GROUP_ORDER must place D9 Navamsa strictly AFTER Conjunctions'
+    );
+    const previewKeys = previewMyChart.categories.map((c) => c.key);
+    assert.ok(
+      previewKeys.indexOf('d9') > previewKeys.indexOf('conjunctions'),
+      'Preview My Chart categories must place D9 Navamsa strictly AFTER Conjunctions'
+    );
+    const previewPlanetsCards = previewMyChart.topicCards.filter((tc) => tc.browseCategories?.includes('planets'));
+    assert.ok(previewPlanetsCards.length >= 2);
+    assert.equal(previewPlanetsCards[0]?.slug, 'vedic-moon-in-1st-house', 'Preview planets must order House 1 before House 5');
+    assert.equal(previewPlanetsCards[1]?.slug, 'vedic-saturn-in-5th-house');
+
+    // =========================================================================
+    // 4. PHASE A STRICT APPLICABILITY & ORDERING REGRESSIONS
+    // =========================================================================
+    // 4A. ascendant_nakshatra strict matching (only Natal Ascendant's exact Nakshatra)
+    const ascNakshatraCls = classifyVideoDeterministic({
+      title: 'Scorpio Ascendant in Anuradha Nakshatra: Deep Willpower',
+      description_excerpt: '',
+      tags_excerpt: [],
+    });
+    assert.equal(ascNakshatraCls.applicability.mode, 'exact_all');
+    assert.ok(
+      ascNakshatraCls.applicability.requiredClauses.some(
+        (c) => c.kind === 'ascendant_nakshatra' && c.nakshatra === 'Anuradha'
+      ),
+      'Classifier must emit strict ascendant_nakshatra clause'
+    );
+    const pureAscNakshatraCls = classifyVideoDeterministic({
+      title: 'Ascendant in Jyeshtha Nakshatra: Depth and Insight',
+    });
+    assert.equal(pureAscNakshatraCls.applicability.mode, 'exact_all');
+    assert.ok(
+      pureAscNakshatraCls.applicability.requiredClauses.some(
+        (c) => c.kind === 'ascendant_nakshatra' && c.nakshatra === 'Jyeshtha'
+      )
+    );
+    assert.equal(
+      evaluateClauseAgainstChart({ kind: 'ascendant_nakshatra', nakshatra: 'Anuradha' }, scorpioFacts),
+      true,
+      'Scorpio/Anuradha Ascendant must match ascendant_nakshatra=Anuradha'
+    );
+    assert.equal(
+      evaluateClauseAgainstChart({ kind: 'ascendant_nakshatra', nakshatra: 'Vishakha' }, scorpioFacts),
+      false,
+      'Scorpio/Anuradha Ascendant must reject ascendant_nakshatra=Vishakha'
+    );
+    assert.equal(
+      evaluateClauseAgainstChart({ kind: 'ascendant_nakshatra', nakshatra: 'Jyeshtha' }, scorpioFacts),
+      false,
+      'Scorpio/Anuradha Ascendant must reject ascendant_nakshatra=Jyeshtha'
+    );
+    assert.equal(
+      evaluateClauseAgainstChart({ kind: 'ascendant_nakshatra', nakshatra: 'Ashlesha' }, scorpioFacts),
+      false,
+      'Moon Nakshatra (Ashlesha) must NOT satisfy ascendant_nakshatra=Ashlesha when Ascendant is Anuradha'
+    );
+
+    // 4B. Jaimini Chara Karakas ({ karaka, planet }) + structuralFlags.doshas
+    const doshaChart = {
+      ...buildScorpioReferenceChart(),
+      structuralFlags: {
+        doshas: [
+          { name: 'Punarphoo Dosha', active: true },
+          { name: 'Kaal Sarp Dosha', active: false },
+        ],
+      },
+    } as unknown as CompiledChartData;
+    const doshaFacts = extractVedicChartFacts(doshaChart);
+    assert.equal(doshaFacts.atmakaraka, 'Moon');
+    assert.equal(doshaFacts.amatyakaraka, 'Saturn');
+    assert.equal(doshaFacts.darakaraka, 'Sun');
+    assert.ok(doshaFacts.detectedYogaKeys.has('punarphoo-dosha'), 'Active structuralFlags.doshas must be extracted');
+    assert.ok(
+      !doshaFacts.detectedYogaKeys.has('kaal-sarp-dosha') && !doshaFacts.detectedYogaKeys.has('kaal-sarpa-dosha'),
+      'Inactive structuralFlags.doshas must NOT match'
+    );
+    assert.equal(
+      evaluateClauseAgainstChart({ kind: 'jaimini', methodTag: 'atmakaraka', planet: 'Moon' }, doshaFacts),
+      true
+    );
+    assert.equal(
+      evaluateClauseAgainstChart({ kind: 'jaimini', methodTag: 'atmakaraka', planet: 'Saturn' }, doshaFacts),
+      false
+    );
+    assert.equal(
+      evaluateClauseAgainstChart({ kind: 'yoga_dosha', yogaName: 'Punarphoo Dosha' }, doshaFacts),
+      true
+    );
+    assert.equal(
+      evaluateClauseAgainstChart({ kind: 'yoga_dosha', yogaName: 'Kaal Sarp Dosha' }, doshaFacts),
+      false
+    );
+
+    // 4C. House-sequential ordering (1st -> 12th) + 1st-lordship duplicate chip suppression
+    const seqMasterLibs = knowledge_libraries as unknown as Parameters<typeof matchLibrariesToChartFacts>[0];
+    const seqMatched = matchLibrariesToChartFacts(seqMasterLibs, doshaFacts, 'vedic');
+    const planetOrderHouses = seqMatched
+      .filter((m) => m.library.match_spec_json?.kind === 'planet_house')
+      .map((m) => Number(m.library.match_spec_json?.house));
+    for (let i = 1; i < planetOrderHouses.length; i++) {
+      assert.ok(
+        planetOrderHouses[i] >= planetOrderHouses[i - 1],
+        `Planets must be ordered house-sequentially 1st->12th, got [${planetOrderHouses.join(', ')}]`
+      );
+    }
+    const houseOrderNums = seqMatched
+      .filter((m) => m.library.match_spec_json?.kind === 'house')
+      .map((m) => Number(m.library.match_spec_json?.house));
+    for (let i = 1; i < houseOrderNums.length; i++) {
+      assert.ok(
+        houseOrderNums[i] >= houseOrderNums[i - 1],
+        `Houses must be ordered sequentially 1st->12th, got [${houseOrderNums.join(', ')}]`
+      );
+    }
+    const ascLordAssembled = assembleDiscoveryView({
+      matchedLibraries: seqMatched,
+      allActiveLibraries: seqMasterLibs,
+      videosById: new Map(),
+      linksByLibraryId: new Map(),
+      facts: doshaFacts,
+      watchLaterSet: new Set(),
+      favouriteSet: new Set(),
+      watchedSet: new Set(),
+      lens: 'my_chart',
+      activeCategory: 'ascendant',
+      activeTopicSlug: null,
+      searchQuery: '',
+      seed: 'phase-a-dedup',
+    });
+    const shortTitles = ascLordAssembled.topics.map((t) => t.shortTitle);
+    assert.equal(
+      new Set(shortTitles).size,
+      shortTitles.length,
+      `Duplicate topic chip shortTitle detected inside Ascendant category: [${shortTitles.join(', ')}]`
+    );
+
+    // 4D. Explore Further links include YouTube Shorts URL + Cosmic Library fail-closed on personal charts
+    const linksOut = buildExploreFurtherLinks({ title: 'Virgo Ascendant' });
+    assert.ok(
+      linksOut.youtubeShortsUrl.includes('youtube.com/results') && linksOut.youtubeShortsUrl.includes('shorts'),
+      'buildExploreFurtherLinks must return valid youtubeShortsUrl'
+    );
+    assert.equal(
+      doesVideoSatisfyChart(
+        {
+          publication_status: 'approved',
+          content_channel: 'cosmic_library',
+          applicability_json: { version: 1, mode: 'comprehensive_multi', chartScope: 'general', requiredClauses: [] },
+          is_short: false,
+          is_horoscope_or_ephemeral: false,
+        },
+        scorpioFacts,
+        null,
+        null,
+        'my_chart',
+        'placement'
+      ),
+      false,
+      'cosmic_library / comprehensive_multi must stay excluded from My Chart'
+    );
+    assert.equal(
+      doesVideoSatisfyChart(
+        {
+          publication_status: 'approved',
+          content_channel: 'personal_chart',
+          applicability_json: { version: 1, mode: 'comprehensive_multi', chartScope: 'general', requiredClauses: [] },
+          is_short: false,
+          is_horoscope_or_ephemeral: false,
+        },
+        scorpioFacts,
+        null,
+        null,
+        'astrology',
+        'astrology',
+        'manual'
+      ),
+      true,
+      'Manually linked approved video must display inside Cosmic Library regardless of comprehensive_multi predicate'
     );
 
     console.log(

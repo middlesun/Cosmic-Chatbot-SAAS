@@ -408,20 +408,19 @@ export function deriveFilteredDiscoveryView(
   };
 }
 
-const TOPIC_GROUP_ORDER: readonly string[] = [
+export const TOPIC_GROUP_ORDER: readonly string[] = [
   'ascendant',
-  'd9',
   'planets',
   'houses',
   'lordships',
   'nakshatras',
   'conjunctions',
+  'd9',
   'aspects',
   'special_placements',
   'yogas',
   'dashas',
   'divisional',
-  'transits',
   'foundations',
 ];
 

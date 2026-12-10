@@ -10054,6 +10054,32 @@ export const PREVIEW_DISCOVER_LIBRARIES: PreviewDiscoverLibraryFixture[] = [
   },
   {
     library: {
+      id: 'prev-lib-moon-1h',
+      slug: 'vedic-moon-in-1st-house',
+      title: 'Moon in the First House',
+      subtitle: 'Emotional presence, intuitive responsiveness, and Virgo Chandra shaping first impressions.',
+      category: 'planet_house',
+      tradition: 'vedic',
+      life_areas: ['identity', 'relationships', 'health'],
+      match_spec_json: { kind: 'planet_house', planet: 'Moon', house: 1 },
+      aliases: ['Chandra in 1st House', 'Moon in Lagna'],
+      search_keywords: ['moon in 1st house vedic astrology', 'chandra lagna'],
+      parent_slug: null,
+      sort_order: 18,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'planets',
+    tier: 1,
+    shortTitle: 'Moon in 1st',
+    beginnerCue: 'Intuitive presence',
+    chartFactLabel: 'Moon occupies House 1 in Virgo (Hasta)',
+  },
+  {
+    library: {
       id: 'prev-lib-saturn-5h',
       slug: 'vedic-saturn-in-5th-house',
       title: 'Saturn in the Fifth House',
@@ -10074,6 +10100,8 @@ export const PREVIEW_DISCOVER_LIBRARIES: PreviewDiscoverLibraryFixture[] = [
     },
     browseCategory: 'planets',
     tier: 1,
+    shortTitle: 'Saturn in 5th',
+    beginnerCue: 'Disciplined creativity',
     chartFactLabel: 'Saturn occupies House 5 in Capricorn (Own Sign)',
   },
   {
@@ -11050,6 +11078,22 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
       { start_seconds: 360, label: 'Capricorn 5th-house craftsmanship' },
     ],
   },
+  {
+    id: 'prev-vid-14',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Moon in the 1st House in Virgo: Embodied Calm, Sensitivity & Discernment',
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
+    durationSec: 815,
+    channelTitle: 'Observatory Jyotish Lectures',
+    publishedAt: '2026-08-15T10:00:00.000Z',
+    librarySlug: 'vedic-moon-in-1st-house',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Chandra in Lagna shapes mood and presence' },
+      { start_seconds: 290, label: 'Grounding Virgo intuition in daily rhythm' },
+    ],
+  },
 ];
 
 function previewProfileSummary() {
@@ -11216,6 +11260,18 @@ export function buildPreviewDiscoverFeed(params: {
   const q = params.searchQuery.trim().toLowerCase();
   const profile = previewProfileSummary();
 
+  const resolvePreviewHouseOrder = (item: PreviewDiscoverLibraryFixture): number => {
+    const spec = item.library.match_spec_json;
+    if (!spec) return 99;
+    if (spec.kind === 'ascendant' || spec.kind === 'ascendant_nakshatra') return 1;
+    if (typeof spec.house === 'number' && spec.house >= 1 && spec.house <= 12) return spec.house;
+    if (typeof spec.inHouse === 'number' && spec.inHouse >= 1 && spec.inHouse <= 12) return spec.inHouse;
+    if (typeof spec.lordOfHouse === 'number' && spec.lordOfHouse >= 1 && spec.lordOfHouse <= 12) {
+      return spec.lordOfHouse;
+    }
+    return 99;
+  };
+
   const candidateLibs = PREVIEW_DISCOVER_LIBRARIES.filter((item) => {
     const scope = item.library.collection_scope || 'placement';
     if (normalizedLens === 'astrology') return scope === 'astrology';
@@ -11230,7 +11286,11 @@ export function buildPreviewDiscoverFeed(params: {
       if (diff !== 0) return diff;
       return a.library.title.localeCompare(b.library.title);
     }
-    return 0;
+    const tierDiff = a.tier - b.tier;
+    if (tierDiff !== 0) return tierDiff;
+    const houseDiff = resolvePreviewHouseOrder(a) - resolvePreviewHouseOrder(b);
+    if (houseDiff !== 0) return houseDiff;
+    return (a.library.sort_order ?? 1000) - (b.library.sort_order ?? 1000);
   });
 
   const libWithCards = candidateLibs
@@ -11392,12 +11452,12 @@ export function buildPreviewDiscoverFeed(params: {
       ...(
         [
           { key: 'ascendant', label: 'Ascendant' },
-          { key: 'd9', label: 'D9 Navamsa' },
           { key: 'planets', label: 'Planets' },
           { key: 'houses', label: 'Houses' },
           { key: 'lordships', label: 'Lordships' },
           { key: 'nakshatras', label: 'Nakshatras' },
           { key: 'conjunctions', label: 'Conjunctions' },
+          { key: 'd9', label: 'D9 Navamsa' },
           { key: 'aspects', label: 'Aspects' },
           { key: 'special_placements', label: 'Special Placements' },
           { key: 'yogas', label: 'Yogas' },

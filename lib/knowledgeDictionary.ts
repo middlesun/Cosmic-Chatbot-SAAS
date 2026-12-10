@@ -219,8 +219,12 @@ export const ENGLISH_LEXICON_PACK: LanguageLexiconPack = {
     'shrapit-yoga': ['shrapit yoga', 'shrapit dosha'],
     'grahan-yoga': ['grahan yoga', 'grahan dosha'],
     'pitru-dosha': ['pitru dosha', 'pitra dosha', 'pitri dosha'],
-    'kartari-yoga': ['shubha kartari', 'papa kartari', 'kartari yoga'],
+    'kartari-yoga': ['shubha kartari', 'papa kartari', 'shubhakartari', 'papakartari', 'kartari yoga'],
     'adhi-yoga': ['adhi yoga'],
+    'punarphoo-dosha': ['punarphoo', 'punarphoo yoga', 'punarphoo dosha', 'punarphu'],
+    'angarak-yoga': ['angarak yoga', 'angarak dosha', 'angaraka yoga', 'angaraka dosha'],
+    'vish-yoga': ['vish yoga', 'visha yoga', 'vish dosha', 'visha dosha'],
+    'guru-chandal-yoga': ['guru chandal', 'guru chandala', 'chandal yoga', 'chandal dosha'],
   },
   conditionAliases: {
     exaltation: ['exaltation', 'exalted', 'uchcha', 'uccha'],
@@ -558,6 +562,11 @@ export const PRECOMPILED_PATTERNS = {
     'gi'
   ),
 
+  // Ascendant in Nakshatra (must run before generic standalone nakshatra/ascendant rules)
+  ascendantInNakshatraRe: new RegExp(
+    `(?:\\b(${SIGN_BUILT.alternation})\\s+)?\\b(?:ascendant|lagna|rising(?:\\s+sign)?)\\s+(?:in|placed\\s+in)\\s+(?:the\\s+)?(${NAKSHATRA_BUILT.alternation})(?:\\s+(?:nakshatra|star))?(?:\\s+(?:pada\\s*([1-4])|([1-4])(?:st|nd|rd|th)\\s+pada|quarter\\s*([1-4])))?\\b|\\b(${NAKSHATRA_BUILT.alternation})(?:\\s+(?:nakshatra|star))?\\s+(?:ascendant|lagna|rising(?:\\s+sign)?)(?:\\s+(?:pada\\s*([1-4])|([1-4])(?:st|nd|rd|th)\\s+pada|quarter\\s*([1-4])))?\\b`,
+    'gi'
+  ),
   // Nakshatra + Pada + Planet-in-Nakshatra
   planetInNakshatraRe: new RegExp(
     `\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in|sitting\\s+in)\\s+(?:the\\s+)?(${NAKSHATRA_BUILT.alternation})(?:\\s+(?:nakshatra|star))?(?:\\s+(?:pada\\s*([1-4])|([1-4])(?:st|nd|rd|th)\\s+pada|quarter\\s*([1-4])))?\\b`,

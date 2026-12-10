@@ -48,9 +48,7 @@ import {
   orderDiscoveryCategories,
   safeFetchJson,
   type DiscoverBrowseSavedState,
-  type KnowledgeAboutMePillarCard,
   type KnowledgeDiscoveryLens,
-  type KnowledgeDiscoveryViewMode,
   type KnowledgeNavStyle,
   type KnowledgePresentationMode,
   type KnowledgeSeekerContextResponse,
@@ -58,9 +56,19 @@ import {
   type KnowledgeSeekerLibraryDetailResponse,
   type KnowledgeSeekerLibrarySection,
   type KnowledgeSeekerTopicCard,
-  type KnowledgeSeekerVideoCard,
   type KnowledgeUserCollectionType,
+  type KnowledgeSeekerVideoCard,
 } from './discover/discoverTypes';
+
+type SeekerUiLens = 'my_chart' | 'life_areas' | 'astrology';
+
+function normalizeSeekerUiLens(raw: string | null | undefined): SeekerUiLens {
+  const normalized = normalizeKnowledgeDiscoveryLens(raw);
+  if (normalized === 'life_areas' || normalized === 'astrology') {
+    return normalized;
+  }
+  return 'my_chart';
+}
 
 function makeFreshSeed(): string {
   return `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -107,16 +115,6 @@ interface CachedFeedBucket {
   page: number;
 }
 
-function extractCompactPillarCue(pillar: KnowledgeAboutMePillarCard): string {
-  const raw = String(pillar.shortCue || '').trim();
-  if (!raw) return '';
-  const parts = raw.split('·').map((p) => p.trim()).filter(Boolean);
-  if (parts.length > 1) {
-    return parts.slice(1).join(' · ');
-  }
-  return raw;
-}
-
 const DiscoverVideosPage: React.FC = () => {
   const { appUser, isPreviewMode, getAccessToken } = useAuth();
   const navigate = useNavigate();
@@ -139,20 +137,16 @@ const DiscoverVideosPage: React.FC = () => {
     }
   });
 
-  const [lens, setLens] = useState<KnowledgeDiscoveryLens>(() => {
+  const [lens, setLens] = useState<SeekerUiLens>(() => {
     const urlLens = searchParams.get('lens');
     if (urlLens) {
-      return normalizeKnowledgeDiscoveryLens(urlLens);
+      return normalizeSeekerUiLens(urlLens);
     }
     if (savedState?.lens) {
-      return normalizeKnowledgeDiscoveryLens(savedState.lens);
+      return normalizeSeekerUiLens(savedState.lens);
     }
     return 'my_chart';
   });
-
-  const lastAboutYouSubLensRef = useRef<'my_chart' | 'life_areas'>(
-    lens === 'life_areas' ? 'life_areas' : 'my_chart'
-  );
 
   const [activeCategory, setActiveCategory] = useState<string>(() => {
     const urlCat = searchParams.get('category');
@@ -233,13 +227,6 @@ const DiscoverVideosPage: React.FC = () => {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 2800);
   }, []);
-
-  // Track last About You sub-lens
-  useEffect(() => {
-    if (lens === 'my_chart' || lens === 'life_areas') {
-      lastAboutYouSubLensRef.current = lens;
-    }
-  }, [lens]);
 
   // Sync route param /:slug when navigating directly to /app/videos/library/:slug
   useEffect(() => {
@@ -693,26 +680,13 @@ const DiscoverVideosPage: React.FC = () => {
     }
   };
 
-  const handleSelectLens = (nextLens: KnowledgeDiscoveryLens) => {
+  const handleSelectLens = (nextLens: SeekerUiLens) => {
     if (routeLibrarySlug) {
       navigate('/app/videos');
     }
     setLens(nextLens);
     setActiveCategory(nextLens === 'life_areas' ? 'about_me' : 'all');
     setActiveTopicSlug(null);
-    if (!readStoredPresentationPref()) {
-      setPresentationMode(nextLens === 'astrology' ? 'library' : 'feed');
-    }
-  };
-
-  const handleSelectTopChannel = (channel: 'about_you' | 'transits' | 'astrology') => {
-    if (channel === 'about_you') {
-      const targetSubLens =
-        lens === 'my_chart' || lens === 'life_areas' ? lens : lastAboutYouSubLensRef.current;
-      handleSelectLens(targetSubLens);
-      return;
-    }
-    handleSelectLens(channel);
   };
 
   const handleSelectCategory = (nextCat: string) => {
@@ -741,14 +715,6 @@ const DiscoverVideosPage: React.FC = () => {
 
   const handleTogglePresentation = (nextMode: KnowledgePresentationMode) => {
     setPresentationMode(nextMode);
-    if (navStyle === 'grid') {
-      setNavStyle('toggle');
-      try {
-        localStorage.setItem(DISCOVER_NAV_STYLE_PREF_KEY, 'toggle');
-      } catch {
-        // ignore
-      }
-    }
     try {
       localStorage.setItem(DISCOVER_PRESENTATION_PREF_KEY, nextMode);
     } catch {
@@ -996,7 +962,6 @@ const DiscoverVideosPage: React.FC = () => {
     null;
 
   const isAdminUser = Boolean(appUser?.is_admin && !isPreviewMode);
-  const isAboutYouActive = lens === 'my_chart' || lens === 'life_areas';
   const topics = derivedFeed?.topics || [];
   const topicCards = derivedFeed?.topicCards || [];
   const groupedTopicCards = useMemo(
@@ -1015,57 +980,16 @@ const DiscoverVideosPage: React.FC = () => {
     (contextData?.collectionCounts.watchLater || 0) +
     (contextData?.collectionCounts.favourite || 0);
 
-  const pageHeadingTitle = routeLibrarySlug
-    ? focusedLibraryDetail?.library.title || 'Videos'
-    : lens === 'transits'
-    ? 'Transits'
-    : lens === 'astrology'
-    ? 'Cosmic Library'
-    : 'About You';
-
-  const pageHeadingSubtitle = routeLibrarySlug && focusedLibraryDetail?.library
-    ? focusedLibraryDetail.library.collectionScope === 'astrology'
-      ? focusedLibraryDetail.library.coverAccent
-        ? `${focusedLibraryDetail.library.coverAccent} · ${
-            focusedLibraryDetail.library.subtitle || focusedLibraryDetail.library.chartFactLabel
-          }`
-        : focusedLibraryDetail.library.subtitle || focusedLibraryDetail.library.chartFactLabel
-      : focusedLibraryDetail.library.chartFactLabel || focusedLibraryDetail.library.subtitle
-    : lens === 'astrology'
-    ? 'Curated collections across symbolism, psychology, mythology & inquiry'
-    : lens === 'transits'
-    ? 'Gochar principles, planetary retrogrades, and dated transit cycles'
-    : activeProfileSummary?.ascendantSign
-    ? `Personalised Vedic library for ${
-        activeProfileSummary.isDefault
-          ? 'your'
-          : `${activeProfileSummary.shortName || activeProfileSummary.name}'s`
-      } ${activeProfileSummary.ascendantSign} Ascendant chart`
-    : 'Your personal Vedic astrology video library';
-
   // Critical Row 2 Rule: Hide Row 2 completely whenever Row 1 is 'all'; slide in dynamically only when a specific category is active
   const showRow2TopicTabs =
     navStyle === 'toggle' && activeCategory !== 'all' && topics.length > 0;
 
-  const showAboutMePillars =
-    !routeLibrarySlug &&
-    navStyle === 'toggle' &&
-    lens === 'life_areas' &&
-    activeCategory === 'about_me' &&
-    Boolean(derivedFeed?.aboutMePillars);
-
-  const aboutMePillarList: KnowledgeAboutMePillarCard[] = useMemo(() => {
-    const pillars = derivedFeed?.aboutMePillars;
-    if (!pillars) return [];
-    return [pillars.ascendant, pillars.sun, pillars.moon, pillars.d9Ascendant];
-  }, [derivedFeed?.aboutMePillars]);
-
   return (
     <div ref={rootContainerRef} className="w-full min-w-0 pb-14">
-      {/* Header */}
-      <div className="flex flex-col gap-3.5 pb-3.5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
+      {/* Level 1 Header: Concise Permanent Heading + Profile, Search, My Library, Language Utilities */}
+      <div className="flex flex-col gap-2.5 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             {routeLibrarySlug ? (
               <button
                 type="button"
@@ -1073,28 +997,42 @@ const DiscoverVideosPage: React.FC = () => {
                   setSearchParams({});
                   navigate('/app/videos');
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] mb-1.5 cursor-pointer"
+                aria-label="Back to Videos"
+                className="inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] hover:bg-[#F1ECE3] px-2.5 py-1.5 text-xs font-semibold text-[#3D3830] transition-colors cursor-pointer shrink-0"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Back to Videos</span>
+                <span className="hidden sm:inline">Back</span>
               </button>
             ) : null}
-            <h1 className="font-cc-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-[#3D3830]">
-              {pageHeadingTitle}
+            <h1 className="font-cc-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-[#3D3830] truncate">
+              Videos
             </h1>
-            <p className="mt-0.5 text-xs sm:text-sm text-[#5C5449]">
-              {pageHeadingSubtitle}
-            </p>
           </div>
 
-          {/* Top Right Utility Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Top Right Utility Controls: Profile selector, Search, My Library, Language */}
+          <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 shrink-0 max-w-full">
+            {profileOptions.length > 0 && (
+              <div className="w-36 sm:w-44 shrink-0">
+                <CustomSelect
+                  value={profileId || ''}
+                  onChange={handleSelectProfile}
+                  options={profileOptions}
+                  placeholder="Select profile"
+                  ariaLabel="Active birth profile"
+                  size="sm"
+                  align="right"
+                  minMenuWidth={220}
+                  icon={<User className="h-3.5 w-3.5" />}
+                />
+              </div>
+            )}
+
             <button
               type="button"
               onClick={() => setShowSearchBar((prev) => !prev)}
               aria-label="Search videos"
               aria-expanded={showSearchBar}
-              className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+              className={`min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
                 showSearchBar || debouncedSearch
                   ? 'bg-[#4A453D] text-[#FAF7F2] border-[#4A453D]'
                   : 'bg-[#FDFBF7] text-[#3D3830] border-[#3D3830]/12 hover:bg-[#F1ECE3]'
@@ -1107,7 +1045,7 @@ const DiscoverVideosPage: React.FC = () => {
               type="button"
               onClick={() => setShowCollectionsDrawer(true)}
               aria-label="Open My Video Library"
-              className="relative min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-3 py-2 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+              className="relative min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
             >
               <Bookmark className="h-4 w-4 text-[#8B7355]" />
               <span className="hidden sm:inline">My Library</span>
@@ -1122,7 +1060,7 @@ const DiscoverVideosPage: React.FC = () => {
               type="button"
               onClick={() => setShowLanguageModal(true)}
               aria-label="Video caption & player language"
-              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-2 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+              className="min-h-[38px] inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-1.5 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
             >
               <Globe className="h-4 w-4 text-[#8B7355]" />
               <span className="uppercase text-[11px] font-mono">
@@ -1131,130 +1069,6 @@ const DiscoverVideosPage: React.FC = () => {
             </button>
           </div>
         </div>
-
-        {/* Top-Level 3-Channel Segmented Bar: About You | Transits | Cosmic Library */}
-        {!routeLibrarySlug && (
-          <div className="flex flex-col gap-2.5 min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
-              <div
-                role="tablist"
-                aria-label="Videos sections"
-                className="inline-flex items-center gap-1 rounded-2xl bg-[#F1ECE3] border border-[#3D3830]/10 p-1 max-w-full overflow-x-auto no-scrollbar"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={isAboutYouActive}
-                  onClick={() => handleSelectTopChannel('about_you')}
-                  className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                    isAboutYouActive
-                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
-                      : 'text-[#5C5449] hover:text-[#3D3830]'
-                  }`}
-                >
-                  About You
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={lens === 'transits'}
-                  onClick={() => handleSelectTopChannel('transits')}
-                  className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                    lens === 'transits'
-                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
-                      : 'text-[#5C5449] hover:text-[#3D3830]'
-                  }`}
-                >
-                  Transits
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={lens === 'astrology'}
-                  onClick={() => handleSelectTopChannel('astrology')}
-                  className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                    lens === 'astrology'
-                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
-                      : 'text-[#5C5449] hover:text-[#3D3830]'
-                  }`}
-                >
-                  Cosmic Library
-                </button>
-              </div>
-
-              {/* Compact Profile Switcher on right for Transits/About You */}
-              {lens !== 'astrology' && !isAboutYouActive && profileOptions.length > 0 && (
-                <div className="w-full sm:w-52 shrink-0">
-                  <CustomSelect
-                    value={profileId || ''}
-                    onChange={handleSelectProfile}
-                    options={profileOptions}
-                    placeholder="Select profile"
-                    ariaLabel="Active birth profile"
-                    size="sm"
-                    align="right"
-                    minMenuWidth={240}
-                    icon={<User className="h-3.5 w-3.5" />}
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Inner Sub-Toggle inside About You: My Chart | Life Areas + Profile Selector */}
-            {isAboutYouActive && (
-              <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
-                <div
-                  role="tablist"
-                  aria-label="About You views"
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#EAE3D7]/70 border border-[#3D3830]/10 p-0.5"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={lens === 'my_chart'}
-                    onClick={() => handleSelectLens('my_chart')}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                      lens === 'my_chart'
-                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                        : 'text-[#5C5449] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    My Chart
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={lens === 'life_areas'}
-                    onClick={() => handleSelectLens('life_areas')}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                      lens === 'life_areas'
-                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                        : 'text-[#5C5449] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    Life Areas
-                  </button>
-                </div>
-
-                {profileOptions.length > 0 && (
-                  <div className="w-full sm:w-52 shrink-0">
-                    <CustomSelect
-                      value={profileId || ''}
-                      onChange={handleSelectProfile}
-                      options={profileOptions}
-                      placeholder="Select profile"
-                      ariaLabel="Active birth profile"
-                      size="sm"
-                      align="right"
-                      minMenuWidth={240}
-                      icon={<User className="h-3.5 w-3.5" />}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
 
         {/* Expandable Search Input */}
         {showSearchBar && !routeLibrarySlug && (
@@ -1267,8 +1081,6 @@ const DiscoverVideosPage: React.FC = () => {
               placeholder={
                 lens === 'astrology'
                   ? 'Search Cosmic Library collections, themes, or videos...'
-                  : lens === 'transits'
-                  ? 'Search Gochar transits, retrogrades, or forecasts...'
                   : 'Search videos, placements, dashas, yogas, or houses...'
               }
               className="w-full rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] pl-10 pr-10 py-2.5 text-sm text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#4A453D]"
@@ -1287,7 +1099,7 @@ const DiscoverVideosPage: React.FC = () => {
         )}
       </div>
 
-      {/* Sticky Navigation Strip: Independent (Toggle | Grid), Row 1/Row 2, and (Feed | By Library) */}
+      {/* Level 2 + Level 3 Sticky Navigation Strip */}
       {!routeLibrarySlug && (
         <div
           className={`sticky top-[58px] md:top-0 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 py-2.5 bg-[#FAF7F2]/94 backdrop-blur-md border-y border-[#3D3830]/10 transition-transform transition-opacity duration-200 will-change-transform ${
@@ -1297,94 +1109,131 @@ const DiscoverVideosPage: React.FC = () => {
           }`}
         >
           <div className="space-y-2">
-            {/* Top Nav Control Row: Browse Mode (Toggle | Grid) & Presentation Switcher (Feed | By Library) */}
+            {/* Level 2: [ My Chart | Life Areas | Cosmic Library ] + Independent [ Toggle | Grid ] & [ Feed | By Library ] */}
             <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-              {/* Navigation Style: Toggle | Grid */}
               <div
-                role="group"
-                aria-label="Topic navigation style"
-                className="inline-flex items-center rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 p-0.5 shrink-0"
+                role="tablist"
+                aria-label="Videos sections"
+                className="inline-flex items-center gap-0.5 rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 p-0.5 max-w-full overflow-x-auto no-scrollbar"
               >
-                <button
-                  type="button"
-                  onClick={() => handleToggleNavStyle('toggle')}
-                  aria-pressed={navStyle === 'toggle'}
-                  className={`min-h-[34px] inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                    navStyle === 'toggle'
-                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                      : 'text-[#5C5449] hover:text-[#3D3830]'
-                  }`}
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  <span>Toggle</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleToggleNavStyle('grid')}
-                  aria-pressed={navStyle === 'grid'}
-                  className={`min-h-[34px] inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                    navStyle === 'grid'
-                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                      : 'text-[#5C5449] hover:text-[#3D3830]'
-                  }`}
-                >
-                  <Grid2x2 className="h-3.5 w-3.5" />
-                  <span>Grid</span>
-                </button>
+                {(
+                  [
+                    { key: 'my_chart', label: 'My Chart' },
+                    { key: 'life_areas', label: 'Life Areas' },
+                    { key: 'astrology', label: 'Cosmic Library' },
+                  ] as const
+                ).map((tab) => {
+                  const active = lens === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => handleSelectLens(tab.key)}
+                      className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                          : 'text-[#5C5449] hover:text-[#3D3830]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Independent Video Presentation Switcher: Refresh + (Feed | By Library) */}
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
                 {navStyle === 'toggle' && presentationMode === 'feed' && (
                   <button
                     type="button"
                     onClick={handleRefreshFeed}
                     aria-label="Refresh video feed"
-                    className="min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]/60 transition-colors cursor-pointer"
+                    title="Refresh feed"
+                    className="min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]/60 transition-colors cursor-pointer"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Refresh</span>
+                    <span className="hidden lg:inline">Refresh</span>
                   </button>
                 )}
 
+                {/* Independent Navigation Style: Toggle | Grid */}
+                <div
+                  role="group"
+                  aria-label="Topic navigation style"
+                  className="inline-flex items-center rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 p-0.5 shrink-0"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleToggleNavStyle('toggle')}
+                    aria-pressed={navStyle === 'toggle'}
+                    title="Toggle topic chips"
+                    className={`min-h-[32px] inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                      navStyle === 'toggle'
+                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                        : 'text-[#5C5449] hover:text-[#3D3830]'
+                    }`}
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Toggle</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleNavStyle('grid')}
+                    aria-pressed={navStyle === 'grid'}
+                    title="Grid topic directory"
+                    className={`min-h-[32px] inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                      navStyle === 'grid'
+                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                        : 'text-[#5C5449] hover:text-[#3D3830]'
+                    }`}
+                  >
+                    <Grid2x2 className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Grid</span>
+                  </button>
+                </div>
+
+                {/* Independent Video Presentation: Feed | By Library */}
                 <div
                   role="group"
                   aria-label="Video presentation style"
-                  className="inline-flex items-center rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 p-0.5"
+                  className="inline-flex items-center rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 p-0.5 shrink-0"
                 >
                   <button
                     type="button"
                     onClick={() => handleTogglePresentation('feed')}
                     aria-label="Video feed view"
-                    aria-pressed={navStyle === 'toggle' && presentationMode === 'feed'}
-                    className={`min-h-[34px] inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                      navStyle === 'toggle' && presentationMode === 'feed'
+                    aria-pressed={presentationMode === 'feed'}
+                    title="Feed presentation"
+                    className={`min-h-[32px] inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                      presentationMode === 'feed'
                         ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
                         : 'text-[#5C5449] hover:text-[#3D3830]'
                     }`}
                   >
                     <Film className="h-3.5 w-3.5" />
-                    <span>Feed</span>
+                    <span className="hidden sm:inline">Feed</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleTogglePresentation('library')}
                     aria-label="Grouped by library view"
-                    aria-pressed={navStyle === 'toggle' && presentationMode === 'library'}
-                    className={`min-h-[34px] inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                      navStyle === 'toggle' && presentationMode === 'library'
+                    aria-pressed={presentationMode === 'library'}
+                    title="Grouped by library presentation"
+                    className={`min-h-[32px] inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                      presentationMode === 'library'
                         ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
                         : 'text-[#5C5449] hover:text-[#3D3830]'
                     }`}
                   >
                     <ListTree className="h-3.5 w-3.5" />
-                    <span>By Library</span>
+                    <span className="hidden sm:inline">By Library</span>
                   </button>
                 </div>
               </div>
             </div>
 
-            {/* Toggle Mode: Row 1 Categories + Dynamic Row 2 Topic Tabs (Hidden when Row 1 === 'all') */}
+            {/* Level 3: Scrollable Category & Dynamic Topic Chips (Toggle Mode) */}
             {navStyle === 'toggle' && (
               <>
                 <ScrollableTabRow
@@ -1524,55 +1373,15 @@ const DiscoverVideosPage: React.FC = () => {
       {/* MAIN CONTENT BODY */}
       {(!loadingFeed || Boolean(derivedFeed) || Boolean(focusedLibraryDetail)) && (
         <div className="mt-4 space-y-6">
-          {/* Compact 4-Card Chart Identity Header when Life Areas -> About Me is active */}
-          {showAboutMePillars && aboutMePillarList.length > 0 && (
-            <section
-              aria-label="Core chart pillars"
-              className="grid grid-cols-2 lg:grid-cols-4 gap-3"
-            >
-              {aboutMePillarList.map((pillar) => {
-                const slug = pillar.librarySlug || null;
-                const hasInlineTopic = Boolean(slug && topics.some((t) => t.slug === slug));
-                const isSelected = Boolean(slug && activeTopicSlug === slug);
-                const shortCue = extractCompactPillarCue(pillar);
-                return (
-                  <button
-                    key={pillar.key}
-                    type="button"
-                    onClick={() => {
-                      if (!slug) return;
-                      if (hasInlineTopic) {
-                        handleSelectTopic(isSelected ? null : slug);
-                      } else {
-                        handleExploreLibrary(slug);
-                      }
-                    }}
-                    className={`rounded-2xl border p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between gap-1.5 min-w-0 ${
-                      isSelected
-                        ? 'bg-[#FDFBF7] border-[#B8965A] shadow-xs ring-1 ring-[#B8965A]/40'
-                        : 'bg-[#FDFBF7] border-[#3D3830]/12 hover:border-[#B8965A]/60 shadow-xs'
-                    }`}
-                  >
-                    <div className="text-[11px] font-medium text-[#8B8275] truncate">
-                      {pillar.title}
-                    </div>
-                    <div className="font-cc-display text-base sm:text-lg font-bold text-[#3D3830] truncate">
-                      {pillar.sign || '—'}
-                    </div>
-                    {shortCue && (
-                      <div className="text-[11px] text-[#5C5449] truncate">
-                        {shortCue}
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </section>
-          )}
-
           {/* Focused Single Library Route (/app/videos/library/:slug) */}
           {routeLibrarySlug && focusedLibraryDetail ? (
-            <div className="space-y-8">
+            <div className="space-y-6">
+              <PersonalisedTopicGalleryBanner
+                section={focusedLibraryDetail.library}
+                profile={activeProfileSummary}
+                onCopied={() => showToast('Search phrase copied')}
+              />
+
               {focusedLibraryDetail.library.videos.length === 0 ? (
                 <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-2">
                   <p className="text-sm font-semibold text-[#3D3830]">
@@ -1667,7 +1476,15 @@ const DiscoverVideosPage: React.FC = () => {
                 </p>
               </div>
             ) : (
-              <div className="space-y-8">
+              <div className="space-y-6">
+                {focusedFeedOrLibrarySection && (
+                  <PersonalisedTopicGalleryBanner
+                    section={focusedFeedOrLibrarySection}
+                    profile={activeProfileSummary}
+                    onCopied={() => showToast('Search phrase copied')}
+                  />
+                )}
+
                 <div className="-mx-4 sm:-mx-6 md:mx-0 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-y-6 md:gap-x-5 md:gap-y-7">
                   {feedVideos.map((video) => (
                     <VideoCardItem
@@ -1822,35 +1639,45 @@ const DiscoverVideosPage: React.FC = () => {
             </div>
           ) : (
             <div className="space-y-8">
+              {focusedFeedOrLibrarySection && (
+                <PersonalisedTopicGalleryBanner
+                  section={focusedFeedOrLibrarySection}
+                  profile={activeProfileSummary}
+                  onCopied={() => showToast('Search phrase copied')}
+                />
+              )}
+
               {librarySections.map((section: KnowledgeSeekerLibrarySection) => (
                 <section key={section.libraryId} className="space-y-3">
-                  <div className="flex items-end justify-between gap-3 border-b border-[#3D3830]/10 pb-2">
-                    <div className="min-w-0">
-                      {section.collectionScope === 'astrology' && section.themeGroup && (
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#8B7355] mb-0.5 truncate">
-                          {section.themeGroup}
-                        </div>
-                      )}
-                      <h2 className="text-base sm:text-lg font-bold text-[#3D3830] truncate">
-                        {section.title}
-                      </h2>
-                      <p className="text-xs text-[#5C5449] truncate">
-                        {section.collectionScope === 'astrology'
-                          ? section.coverAccent
-                            ? `${section.coverAccent} · ${section.subtitle || section.chartFactLabel}`
-                            : section.subtitle || section.chartFactLabel
-                          : section.chartFactLabel || section.subtitle}
-                      </p>
+                  {!focusedFeedOrLibrarySection && (
+                    <div className="flex items-end justify-between gap-3 border-b border-[#3D3830]/10 pb-2">
+                      <div className="min-w-0">
+                        {section.collectionScope === 'astrology' && section.themeGroup && (
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-[#8B7355] mb-0.5 truncate">
+                            {section.themeGroup}
+                          </div>
+                        )}
+                        <h2 className="text-base sm:text-lg font-bold text-[#3D3830] truncate">
+                          {section.title}
+                        </h2>
+                        <p className="text-xs text-[#5C5449] truncate">
+                          {section.collectionScope === 'astrology'
+                            ? section.coverAccent
+                              ? `${section.coverAccent} · ${section.subtitle || section.chartFactLabel}`
+                              : section.subtitle || section.chartFactLabel
+                            : section.chartFactLabel || section.subtitle}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleExploreLibrary(section.slug)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B7355] hover:text-[#3D3830] whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <span>View all {section.totalVideos}</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleExploreLibrary(section.slug)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B7355] hover:text-[#3D3830] whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <span>View all {section.totalVideos}</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  )}
 
                   {/* Mobile horizontal carousel / Desktop 3–4 column row */}
                   <div className="-mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory md:grid md:grid-cols-3 xl:grid-cols-4 md:gap-5 md:overflow-visible">
@@ -2172,6 +1999,165 @@ const PersonalisedTopicCardItem: React.FC<PersonalisedTopicCardItemProps> = ({
   );
 };
 
+interface ExploreFurtherActionButtonsProps {
+  slug: string;
+  title: string;
+  searchKeywords?: string[];
+  onCopied: () => void;
+}
+
+const ExploreFurtherActionButtons: React.FC<ExploreFurtherActionButtonsProps> = ({
+  slug,
+  title,
+  searchKeywords,
+  onCopied,
+}) => {
+  const [copied, setCopied] = useState(false);
+  const exploreLinks = useMemo(
+    () =>
+      buildExploreFurtherLinks({
+        title,
+        searchKeywords,
+      }),
+    [title, searchKeywords]
+  );
+
+  useEffect(() => {
+    setCopied(false);
+  }, [slug]);
+
+  const handleCopyPhrase = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(exploreLinks.query);
+      }
+      setCopied(true);
+      onCopied();
+      window.setTimeout(() => {
+        setCopied(false);
+      }, 2200);
+    } catch {
+      onCopied();
+    }
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 shrink-0">
+      <a
+        href={exploreLinks.googleUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/20 bg-white hover:bg-[#F5F2EC] px-3 py-1.5 text-xs font-semibold text-[#3D3830] whitespace-nowrap shrink-0 transition-colors shadow-2xs"
+      >
+        <Globe className="h-3.5 w-3.5 text-[#3D3830]" />
+        <span>Google</span>
+        <ExternalLink className="h-3 w-3 text-[#8B8275]" />
+      </a>
+
+      <a
+        href={exploreLinks.youtubeUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1.5 rounded-xl border border-[#FF0000] bg-[#FF0000] hover:bg-[#D90000] px-3 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors shadow-2xs"
+      >
+        <Play className="h-3.5 w-3.5 fill-white text-white" />
+        <span>YouTube</span>
+        <ExternalLink className="h-3 w-3 text-white/85" />
+      </a>
+
+      <a
+        href={exploreLinks.youtubeShortsUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#F1ECE3] hover:bg-[#EAE3D7] px-3 py-1.5 text-xs font-semibold text-[#3D3830] whitespace-nowrap shrink-0 transition-colors"
+      >
+        <Film className="h-3.5 w-3.5 text-[#7A3E36]" />
+        <span>Shorts</span>
+        <ExternalLink className="h-3 w-3 text-[#8B8275]" />
+      </a>
+
+      <button
+        type="button"
+        onClick={() => void handleCopyPhrase()}
+        className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] hover:bg-[#F1ECE3] px-3 py-1.5 text-xs font-semibold text-[#3D3830] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+      >
+        {copied ? (
+          <>
+            <Check className="h-3.5 w-3.5 text-[#2D6A4F]" />
+            <span className="text-[#2D6A4F]">Copied</span>
+          </>
+        ) : (
+          <>
+            <Copy className="h-3.5 w-3.5 text-[#8B7355]" />
+            <span>Copy</span>
+          </>
+        )}
+      </button>
+    </div>
+  );
+};
+
+interface PersonalisedTopicGalleryBannerProps {
+  section: KnowledgeSeekerLibrarySection;
+  profile: { name: string; shortName: string | null; isDefault: boolean; ascendantSign: string | null } | null;
+  onCopied: () => void;
+}
+
+const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerProps> = ({
+  section,
+  profile,
+  onCopied,
+}) => {
+  const isAstrologyCollection = section.collectionScope === 'astrology';
+  const ownerPossessive = profile
+    ? profile.isDefault
+      ? 'your'
+      : `${profile.shortName || profile.name}'s`
+    : 'your';
+
+  const contextHeading = isAstrologyCollection
+    ? section.themeGroup || 'Cosmic Library Collection'
+    : profile?.ascendantSign
+    ? `Personalised for ${ownerPossessive} ${profile.ascendantSign} Ascendant chart`
+    : 'Personalised chart topic';
+
+  const explanationText = isAstrologyCollection
+    ? section.coverAccent
+      ? `${section.coverAccent} · ${section.subtitle || section.chartFactLabel || ''}`
+      : section.subtitle || section.chartFactLabel || ''
+    : section.chartFactLabel || section.subtitle || '';
+
+  return (
+    <section
+      aria-label={`Gallery header for ${section.title}`}
+      className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-4 sm:px-5 sm:py-4.5 shadow-xs space-y-3"
+    >
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+        <div className="min-w-0 space-y-1">
+          <div className="text-[11px] font-semibold text-[#8B7355] truncate">
+            {contextHeading}
+          </div>
+          <h2 className="font-cc-display text-lg sm:text-xl font-bold text-[#3D3830] leading-snug">
+            {section.title}
+          </h2>
+          {explanationText && (
+            <p className="text-xs sm:text-sm text-[#5C5449] leading-relaxed">
+              {explanationText}
+            </p>
+          )}
+        </div>
+
+        <ExploreFurtherActionButtons
+          slug={section.slug}
+          title={section.title}
+          searchKeywords={section.searchKeywords}
+          onCopied={onCopied}
+        />
+      </div>
+    </section>
+  );
+};
+
 interface TopicLibraryFooterBlockProps {
   section: KnowledgeSeekerLibrarySection;
   profileId: string | null;
@@ -2203,39 +2189,19 @@ const TopicLibraryFooterBlock: React.FC<TopicLibraryFooterBlockProps> = ({
   onInspectVideo,
   onCopied,
 }) => {
-  const [copied, setCopied] = useState(false);
   const foundationalVideos = section.foundationalVideos || [];
-  const exploreLinks = useMemo(
+  const exploreQuery = useMemo(
     () =>
       buildExploreFurtherLinks({
         title: section.title,
         searchKeywords: section.searchKeywords,
-      }),
+      }).query,
     [section.title, section.searchKeywords]
   );
 
-  useEffect(() => {
-    setCopied(false);
-  }, [section.slug]);
-
-  const handleCopyPhrase = async () => {
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(exploreLinks.query);
-      }
-      setCopied(true);
-      onCopied();
-      window.setTimeout(() => {
-        setCopied(false);
-      }, 2200);
-    } catch {
-      onCopied();
-    }
-  };
-
   return (
     <div className="space-y-6 pt-2">
-      {/* Supporting Beginner / Foundational Videos strictly at end of library ONLY when populated */}
+      {/* Supporting Beginner / Foundational Videos strictly below topic videos ONLY when populated */}
       {foundationalVideos.length > 0 && (
         <section className="space-y-3 pt-4 border-t border-[#3D3830]/10">
           <div className="space-y-0.5">
@@ -2273,58 +2239,23 @@ const TopicLibraryFooterBlock: React.FC<TopicLibraryFooterBlockProps> = ({
         </section>
       )}
 
-      {/* Explore Further: deterministic Google | YouTube | Copy external links */}
+      {/* Explore Further: deterministic Google | YouTube | Shorts | Copy external links */}
       <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-xs font-bold uppercase tracking-wider text-[#3D3830]">
             Explore Further
           </h3>
           <p className="mt-0.5 text-xs text-[#5C5449] truncate">
-            Search topic: <span className="font-medium text-[#3D3830]">{exploreLinks.query}</span>
+            Search topic: <span className="font-medium text-[#3D3830]">{exploreQuery}</span>
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <a
-            href={exploreLinks.googleUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#F1ECE3] hover:bg-[#EAE3D7] px-3.5 py-2 text-xs font-semibold text-[#3D3830] whitespace-nowrap shrink-0 transition-colors"
-          >
-            <Globe className="h-3.5 w-3.5 text-[#8B7355]" />
-            <span>Google</span>
-            <ExternalLink className="h-3 w-3 text-[#8B8275]" />
-          </a>
-
-          <a
-            href={exploreLinks.youtubeUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#F1ECE3] hover:bg-[#EAE3D7] px-3.5 py-2 text-xs font-semibold text-[#3D3830] whitespace-nowrap shrink-0 transition-colors"
-          >
-            <Play className="h-3.5 w-3.5 text-[#8B7355]" />
-            <span>YouTube</span>
-            <ExternalLink className="h-3 w-3 text-[#8B8275]" />
-          </a>
-
-          <button
-            type="button"
-            onClick={() => void handleCopyPhrase()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] hover:bg-[#F1ECE3] px-3.5 py-2 text-xs font-semibold text-[#3D3830] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-          >
-            {copied ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-[#2D6A4F]" />
-                <span className="text-[#2D6A4F]">Copied</span>
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5 text-[#8B7355]" />
-                <span>Copy</span>
-              </>
-            )}
-          </button>
-        </div>
+        <ExploreFurtherActionButtons
+          slug={section.slug}
+          title={section.title}
+          searchKeywords={section.searchKeywords}
+          onCopied={onCopied}
+        />
       </section>
     </div>
   );
@@ -2368,26 +2299,76 @@ const VideoCardItem: React.FC<VideoCardItemProps> = ({
   return (
     <article className="group flex flex-col">
       {/* Thumbnail (edge-to-edge 16:9 on mobile feed, rounded-xl on desktop/carousels) */}
-      <button
-        type="button"
-        onClick={onOpen}
-        className={`relative aspect-video w-full overflow-hidden bg-[#EAE3D7] cursor-pointer text-left ${
+      <div
+        className={`relative aspect-video w-full overflow-hidden bg-[#EAE3D7] ${
           edgeToEdgeMobile ? 'rounded-none md:rounded-xl' : 'rounded-xl'
         }`}
       >
-        <VideoThumbnailImage
-          thumbnailUrl={video.thumbnailUrl}
-          youtubeVideoId={video.youtubeVideoId}
-          title={video.title}
-          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-        />
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Watch ${video.title}`}
+          className="block w-full h-full cursor-pointer text-left"
+        >
+          <VideoThumbnailImage
+            thumbnailUrl={video.thumbnailUrl}
+            youtubeVideoId={video.youtubeVideoId}
+            title={video.title}
+            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+          />
+        </button>
+
+        {/* Thumbnail Corner Quick-Toggles: Watch Later Bookmark & Favourite */}
+        <div className="absolute top-2 right-2 z-10 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleCollection(video.id, 'watch_later', video.isWatchLater);
+            }}
+            aria-label={video.isWatchLater ? 'Remove from Watch Later' : 'Save to Watch Later'}
+            aria-pressed={video.isWatchLater}
+            title={video.isWatchLater ? 'Saved to Watch Later' : 'Watch Later'}
+            className={`h-8 w-8 inline-flex items-center justify-center rounded-lg backdrop-blur-xs transition-colors cursor-pointer ${
+              video.isWatchLater
+                ? 'bg-[#2D6A4F]/90 text-white'
+                : 'bg-[#1F2229]/70 text-[#FAF7F2] hover:bg-[#1F2229]/90'
+            }`}
+          >
+            {video.isWatchLater ? (
+              <Check className="h-3.5 w-3.5" />
+            ) : (
+              <Bookmark className="h-3.5 w-3.5" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleCollection(video.id, 'favourite', video.isFavourite);
+            }}
+            aria-label={video.isFavourite ? 'Remove from Favourites' : 'Add to Favourites'}
+            aria-pressed={video.isFavourite}
+            title={video.isFavourite ? 'Favourited' : 'Favourite'}
+            className={`h-8 w-8 inline-flex items-center justify-center rounded-lg backdrop-blur-xs transition-colors cursor-pointer ${
+              video.isFavourite
+                ? 'bg-[#7A3E36]/92 text-white'
+                : 'bg-[#1F2229]/70 text-[#FAF7F2] hover:bg-[#1F2229]/90'
+            }`}
+          >
+            <Heart
+              className={`h-3.5 w-3.5 ${video.isFavourite ? 'fill-current' : ''}`}
+            />
+          </button>
+        </div>
 
         {durationLabel && (
-          <span className="absolute bottom-2 right-2 rounded-md bg-[#1F2229]/85 px-1.5 py-0.5 text-[11px] font-mono tabular-nums text-[#FAF7F2]">
+          <span className="pointer-events-none absolute bottom-2 right-2 rounded-md bg-[#1F2229]/85 px-1.5 py-0.5 text-[11px] font-mono tabular-nums text-[#FAF7F2]">
             {durationLabel}
           </span>
         )}
-      </button>
+      </div>
 
       {/* Text & 3-dot Menu (never displays channel name) */}
       <div

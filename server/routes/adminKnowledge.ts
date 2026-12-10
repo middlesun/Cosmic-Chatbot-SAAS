@@ -1072,6 +1072,7 @@ router.put('/libraries/reorder', async (req: AuthenticatedRequest, res) => {
     }
   }
 
+  invalidateKnowledgeCatalogCache();
   res.json({ success: true, updatedCount });
 });
 
@@ -1270,23 +1271,33 @@ router.post('/libraries/:id/videos', async (req: AuthenticatedRequest, res) => {
   }
 
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(libIdOrSlug);
-  let resolvedLibrary: { id: string; slug: string; title: string } | null = null;
+  let resolvedLibrary: { id: string; slug: string; title: string; collection_scope?: string | null } | null = null;
+
+  const lookupLibBy = async (field: 'id' | 'slug', value: string) => {
+    const primary = await supabaseAdmin
+      .from('knowledge_libraries')
+      .select('id, slug, title, collection_scope')
+      .eq(field, value)
+      .maybeSingle();
+    if (!primary.error) {
+      return (primary.data as { id: string; slug: string; title: string; collection_scope?: string | null } | null) || null;
+    }
+    if (!isMissing034KnowledgeColumnError(primary.error)) {
+      return null;
+    }
+    const fallback = await supabaseAdmin
+      .from('knowledge_libraries')
+      .select('id, slug, title')
+      .eq(field, value)
+      .maybeSingle();
+    return (fallback.data as { id: string; slug: string; title: string } | null) || null;
+  };
 
   if (isUuid) {
-    const { data } = await supabaseAdmin
-      .from('knowledge_libraries')
-      .select('id, slug, title')
-      .eq('id', libIdOrSlug)
-      .maybeSingle();
-    resolvedLibrary = (data as { id: string; slug: string; title: string } | null) || null;
+    resolvedLibrary = await lookupLibBy('id', libIdOrSlug);
   }
   if (!resolvedLibrary) {
-    const { data } = await supabaseAdmin
-      .from('knowledge_libraries')
-      .select('id, slug, title')
-      .eq('slug', libIdOrSlug)
-      .maybeSingle();
-    resolvedLibrary = (data as { id: string; slug: string; title: string } | null) || null;
+    resolvedLibrary = await lookupLibBy('slug', libIdOrSlug);
   }
 
   if (!resolvedLibrary) {
@@ -1308,7 +1319,7 @@ router.post('/libraries/:id/videos', async (req: AuthenticatedRequest, res) => {
 
   const { data: existingVideoRows, error: vidErr } = await supabaseAdmin
     .from('knowledge_videos')
-    .select('id')
+    .select('id, publication_status, yt_availability, is_short, is_horoscope_or_ephemeral')
     .in('id', uniqueRequestedIds);
 
   if (vidErr) {
@@ -1316,7 +1327,14 @@ router.post('/libraries/:id/videos', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  const validIdSet = new Set((existingVideoRows || []).map((r: any) => String(r.id)));
+  const validVideos = (existingVideoRows || []) as Array<{
+    id: string;
+    publication_status?: string;
+    yt_availability?: string;
+    is_short?: boolean;
+    is_horoscope_or_ephemeral?: boolean;
+  }>;
+  const validIdSet = new Set(validVideos.map((r) => String(r.id)));
   const validIds = uniqueRequestedIds.filter((id) => validIdSet.has(id));
   const skippedMissingIds = uniqueRequestedIds.filter((id) => !validIdSet.has(id));
 
@@ -1375,6 +1393,37 @@ router.post('/libraries/:id/videos', async (req: AuthenticatedRequest, res) => {
     addedCount += 1;
   }
 
+  let autoApprovedCount = 0;
+  const isAstrologyCollection = resolvedLibrary.collection_scope === 'astrology';
+  if (isAstrologyCollection && req.body?.approveOnLink !== false) {
+    const toAutoApproveIds = validVideos
+      .filter(
+        (v) =>
+          (v.publication_status === 'imported' ||
+            v.publication_status === 'classified' ||
+            v.publication_status === 'needs_review') &&
+          (!v.yt_availability || v.yt_availability === 'ok') &&
+          !v.is_short &&
+          !v.is_horoscope_or_ephemeral
+      )
+      .map((v) => String(v.id));
+
+    if (toAutoApproveIds.length > 0) {
+      const { data: appRows } = await supabaseAdmin
+        .from('knowledge_videos')
+        .update({
+          publication_status: 'approved',
+          editorial_manual_lock: true,
+          updated_at: nowIso,
+        })
+        .in('id', toAutoApproveIds)
+        .select('id');
+      autoApprovedCount = Array.isArray(appRows) ? appRows.length : toAutoApproveIds.length;
+    }
+  }
+
+  invalidateKnowledgeCatalogCache();
+
   const { data: refreshedLinks } = await supabaseAdmin
     .from('knowledge_video_libraries')
     .select('*, knowledge_videos(*)')
@@ -1388,6 +1437,7 @@ router.post('/libraries/:id/videos', async (req: AuthenticatedRequest, res) => {
     librarySlug: resolvedLibrary.slug,
     libraryTitle: resolvedLibrary.title,
     addedCount,
+    autoApprovedCount,
     skippedMissingIds,
     videos: refreshedLinks || [],
   });
@@ -2605,6 +2655,7 @@ router.post('/libraries/:id/approve-all', async (req: AuthenticatedRequest, res)
       return;
     }
 
+    invalidateKnowledgeCatalogCache();
     res.json({
       success: true,
       libraryId: result.libraryId,
@@ -2656,6 +2707,7 @@ router.post('/videos/bulk', async (req: AuthenticatedRequest, res) => {
         return;
       }
 
+      invalidateKnowledgeCatalogCache();
       res.json({
         success: true,
         action: 'approve',
@@ -2707,17 +2759,28 @@ router.post('/videos/bulk', async (req: AuthenticatedRequest, res) => {
       .select('id');
     affectedCount = Array.isArray(data) ? data.length : cappedIds.length;
   } else if (action === 'assign_library' && librarySlug) {
-    const { data: libRow } = await supabaseAdmin
+    const primaryLib = await supabaseAdmin
       .from('knowledge_libraries')
-      .select('id')
+      .select('id, collection_scope')
       .eq('slug', librarySlug)
       .maybeSingle();
+    const libRow =
+      primaryLib.error && isMissing034KnowledgeColumnError(primaryLib.error)
+        ? (
+            await supabaseAdmin
+              .from('knowledge_libraries')
+              .select('id')
+              .eq('slug', librarySlug)
+              .maybeSingle()
+          ).data
+        : primaryLib.data;
 
     if (!libRow) {
       res.status(400).json({ error: `Library slug '${librarySlug}' not found.` });
       return;
     }
     const libId = (libRow as any).id;
+    const libScope = (libRow as any).collection_scope;
     for (const vId of cappedIds) {
       await supabaseAdmin.from('knowledge_video_libraries').upsert(
         {
@@ -2731,6 +2794,35 @@ router.post('/videos/bulk', async (req: AuthenticatedRequest, res) => {
         { onConflict: 'video_id,library_id' }
       );
       affectedCount += 1;
+    }
+    if (libScope === 'astrology' && req.body?.approveOnLink !== false) {
+      const { data: vidRows } = await supabaseAdmin
+        .from('knowledge_videos')
+        .select('id, publication_status, yt_availability, is_short, is_horoscope_or_ephemeral')
+        .in('id', cappedIds);
+      const approveIds = ((vidRows || []) as Array<{
+        id: string;
+        publication_status?: string;
+        yt_availability?: string;
+        is_short?: boolean;
+        is_horoscope_or_ephemeral?: boolean;
+      }>)
+        .filter(
+          (v) =>
+            (v.publication_status === 'imported' ||
+              v.publication_status === 'classified' ||
+              v.publication_status === 'needs_review') &&
+            (!v.yt_availability || v.yt_availability === 'ok') &&
+            !v.is_short &&
+            !v.is_horoscope_or_ephemeral
+        )
+        .map((v) => String(v.id));
+      if (approveIds.length > 0) {
+        await supabaseAdmin
+          .from('knowledge_videos')
+          .update({ publication_status: 'approved', editorial_manual_lock: true, updated_at: nowIso })
+          .in('id', approveIds);
+      }
     }
   } else if (action === 'remove_library' && librarySlug) {
     const { data: libRow } = await supabaseAdmin
@@ -2781,6 +2873,7 @@ router.post('/videos/bulk', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
+  invalidateKnowledgeCatalogCache();
   res.json({ success: true, action, affectedCount });
 });
 
@@ -2816,6 +2909,7 @@ router.put('/libraries/:id/order', async (req: AuthenticatedRequest, res) => {
       .eq('video_id', item.videoId);
   }
 
+  invalidateKnowledgeCatalogCache();
   res.json({ success: true, updatedCount: items.length });
 });
 
@@ -2843,6 +2937,7 @@ router.delete('/libraries/:id/videos/:videoId', async (req: AuthenticatedRequest
     return;
   }
 
+  invalidateKnowledgeCatalogCache();
   res.json({ success: true, removedVideoId: videoId });
 });
 

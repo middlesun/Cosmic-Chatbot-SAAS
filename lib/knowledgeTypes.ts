@@ -115,6 +115,7 @@ export interface KnowledgeApplicabilityClause {
     | 'sign'
     | 'house'
     | 'ascendant'
+    | 'ascendant_nakshatra'
     | 'planet_house'
     | 'planet_sign'
     | 'sign_house'
@@ -188,6 +189,7 @@ export interface KnowledgeMatchSpec {
     | 'sign'
     | 'house'
     | 'ascendant'
+    | 'ascendant_nakshatra'
     | 'concept'
     | 'planet_house'
     | 'planet_sign'
@@ -792,6 +794,7 @@ export function buildExploreFurtherLinks(input: {
   query: string;
   googleUrl: string;
   youtubeUrl: string;
+  youtubeShortsUrl: string;
 } {
   const query = buildExploreFurtherQuery(input);
   const encoded = encodeURIComponent(query);
@@ -799,6 +802,7 @@ export function buildExploreFurtherLinks(input: {
     query,
     googleUrl: `https://www.google.com/search?q=${encoded}`,
     youtubeUrl: `https://www.youtube.com/results?search_query=${encoded}`,
+    youtubeShortsUrl: `https://www.youtube.com/results?search_query=${encoded}+%23shorts`,
   };
 }
 
@@ -878,7 +882,12 @@ export function resolveSupportingFoundationSlugs(
     return out;
   }
 
-  if (spec.kind === 'ascendant' || spec.kind === 'ascendant_lord' || spec.kind === 'ascendant_conditional') {
+  if (
+    spec.kind === 'ascendant' ||
+    spec.kind === 'ascendant_nakshatra' ||
+    spec.kind === 'ascendant_lord' ||
+    spec.kind === 'ascendant_conditional'
+  ) {
     add('vedic-ascendant-foundations');
     add('vedic-house-1st');
   }

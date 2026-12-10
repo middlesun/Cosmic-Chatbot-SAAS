@@ -940,8 +940,101 @@ async function runTests() {
     assert.equal(astroDetailRes.body.library.themeGroup, 'Synastry & Karma');
     assert.equal(astroDetailRes.body.library.videos[0].id, vidSharedId);
 
+    // Phase A: Pending eligible registry video linked to Cosmic Library collection auto-approves & invalidates cache
+    const pendingVidId = '00000000-0000-4000-9100-000000000099';
+    const bulkPendingVidId = '00000000-0000-4000-9100-000000000098';
+    store.knowledge_videos.push(
+      {
+        id: pendingVidId,
+        youtube_video_id: 'PENDASTRO99',
+        title: 'Comprehensive Houses & Synastry Study (Pending Registry Item)',
+        description: 'Survey of astrology themes.',
+        channel_title: 'Jyotish Studio',
+        thumbnail_url: 'https://i.ytimg.com/vi/PENDASTRO99/hqdefault.jpg',
+        duration_sec: 720,
+        language: 'en',
+        published_at: '2026-06-10T00:00:00.000Z',
+        publication_status: 'needs_review',
+        content_channel: 'cosmic_library',
+        applicability_json: {
+          version: 1,
+          mode: 'comprehensive_multi',
+          chartScope: 'concept',
+          requiredClauses: [],
+        },
+        editorial_manual_lock: false,
+        embeddable: true,
+        yt_availability: 'ok',
+        is_short: false,
+        is_horoscope_or_ephemeral: false,
+        is_active: true,
+      },
+      {
+        id: bulkPendingVidId,
+        youtube_video_id: 'BULKASTRO98',
+        title: 'Synastry Archetypes & Moon Polarity (Bulk Registry Item)',
+        description: 'Archetypal astrology themes.',
+        channel_title: 'Jyotish Studio',
+        thumbnail_url: 'https://i.ytimg.com/vi/BULKASTRO98/hqdefault.jpg',
+        duration_sec: 800,
+        language: 'en',
+        published_at: '2026-06-11T00:00:00.000Z',
+        publication_status: 'classified',
+        content_channel: 'cosmic_library',
+        applicability_json: {
+          version: 1,
+          mode: 'ambiguous_needs_review',
+          chartScope: 'concept',
+          requiredClauses: [],
+        },
+        editorial_manual_lock: false,
+        embeddable: true,
+        yt_availability: 'ok',
+        is_short: false,
+        is_horoscope_or_ephemeral: false,
+        is_active: true,
+      }
+    );
+    const pendingAttachRes = await agent
+      .post(`/api/admin/knowledge/libraries/${createdColId}/videos`)
+      .set('Authorization', 'Bearer admin-token')
+      .send({ videoIds: [pendingVidId] });
+    assert.equal(pendingAttachRes.status, 200);
+    assert.equal(pendingAttachRes.body.autoApprovedCount, 1);
+    assert.equal(
+      store.knowledge_videos.find((v) => v.id === pendingVidId)?.publication_status,
+      'approved',
+      'Pending video linked into Cosmic Library collection must be auto-approved'
+    );
+    const bulkAttachRes = await agent
+      .post('/api/admin/knowledge/videos/bulk')
+      .set('Authorization', 'Bearer admin-token')
+      .send({
+        action: 'assign_library',
+        videoIds: [bulkPendingVidId],
+        librarySlug: 'astrology-synastry-karma',
+      });
+    assert.equal(bulkAttachRes.status, 200);
+    assert.equal(
+      store.knowledge_videos.find((v) => v.id === bulkPendingVidId)?.publication_status,
+      'approved',
+      'Bulk assign_library into Cosmic Library collection must auto-approve eligible video'
+    );
+    const astroAfterPendingAttach = await agent
+      .get('/api/knowledge/library/astrology-synastry-karma?profileId=prof-1')
+      .set('Authorization', 'Bearer regular-token');
+    assert.equal(astroAfterPendingAttach.status, 200);
+    assert.ok(
+      (astroAfterPendingAttach.body.library.videos as Array<{ id: string }>).some((v) => v.id === pendingVidId),
+      'Cache invalidation must surface newly auto-approved Cosmic Library video immediately'
+    );
+    assert.ok(
+      (astroAfterPendingAttach.body.library.videos as Array<{ id: string }>).some((v) => v.id === bulkPendingVidId),
+      'Bulk assign_library auto-approved video must appear immediately in Cosmic Library'
+    );
+
     assert.equal(mockEnv.snapshotCalls(), 0, 'Zero analytical snapshot reads permitted');
-    console.log('✅ Admin authoring, reorder, zero-duplicate video linking & Seeker routes verified');
+    console.log('✅ Admin authoring, reorder, zero-duplicate video linking, Cosmic auto-approve & Seeker routes verified');
   } finally {
     setSupabaseAdminOverrideForTest(null);
   }

@@ -393,9 +393,13 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
         setLibVideos(data.videos);
       }
       setSelectedRegistryIds([]);
+      const autoAppSuffix =
+        typeof data.autoApprovedCount === 'number' && data.autoApprovedCount > 0
+          ? ` (${data.autoApprovedCount} auto-approved for Cosmic Library visibility)`
+          : '';
       setBanner({
         type: 'ok',
-        text: `Linked ${data.addedCount ?? 0} existing registry video(s) into "${activeLib.title}" (no duplicate video rows created).`,
+        text: `Linked ${data.addedCount ?? 0} existing registry video(s) into "${activeLib.title}"${autoAppSuffix}.`,
       });
       void loadData();
     } catch (err) {

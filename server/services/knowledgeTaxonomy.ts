@@ -964,6 +964,10 @@ export function buildMasterAstrologicalTaxonomy(): KnowledgeLibraryDefinition[] 
     { key: 'pitru-dosha', title: 'Pitru Dosha (Ancestral & 9th House Patterns)', subtitle: 'Grounded interpretation of Sun/9th-house karmic responsibilities', lifeAreas: ['family', 'spirituality'] },
     { key: 'kartari-yoga', title: 'Shubha & Papa Kartari Yoga', subtitle: 'Hemming of a house or planet between benefics or malefics', lifeAreas: ['identity', 'education'] },
     { key: 'adhi-yoga', title: 'Adhi Yoga', subtitle: 'Benefics in 6th, 7th, and 8th from Moon or Lagna', lifeAreas: ['career', 'wealth'] },
+    { key: 'punarphoo-dosha', title: 'Punarphoo Dosha (Saturn + Moon)', subtitle: 'Emotional discipline, second thoughts & steady pacing between Saturn and Moon', lifeAreas: ['relationships', 'identity'], aliases: ['Punarphoo Yoga'] },
+    { key: 'angarak-yoga', title: 'Angarak Yoga (Mars + Rahu)', subtitle: 'Intense drive, courage & channeled ambition when Mars meets Rahu', lifeAreas: ['career', 'health'], aliases: ['Angarak Dosha', 'Angaraka Dosha'] },
+    { key: 'vish-yoga', title: 'Vish Yoga (Saturn + Moon)', subtitle: 'Emotional resilience and structured introspection under Moon–Saturn', lifeAreas: ['identity', 'health'], aliases: ['Visha Yoga', 'Vish Dosha'] },
+    { key: 'guru-chandal-yoga', title: 'Guru Chandal Yoga (Jupiter + Rahu)', subtitle: 'Unconventional wisdom, questioning orthodoxy & expansive curiosity', lifeAreas: ['education', 'spirituality'], aliases: ['Guru Chandal Dosha'] },
   ];
 
   for (const yd of yogasAndDoshas) {
@@ -1666,6 +1670,8 @@ export function formatConciseTopicShortTitle(
   switch (spec.kind) {
     case 'ascendant':
       return spec.ascendantSign ? `${spec.ascendantSign} Rising` : lib.title;
+    case 'ascendant_nakshatra':
+      return spec.nakshatra ? `Asc · ${spec.nakshatra}` : lib.title;
     case 'ascendant_lord':
       return spec.inHouse ? `1st in ${houseOrd(spec.inHouse)}` : lib.title;
     case 'house_lordship':
@@ -1765,6 +1771,9 @@ export function formatPlainEnglishBeginnerCue(
 
   if (spec.kind === 'ascendant' && (spec.ascendantSign || spec.sign)) {
     return SHORT_SIGN_CUES[spec.ascendantSign || spec.sign || ''] || 'Core chart lens';
+  }
+  if (spec.kind === 'ascendant_nakshatra') {
+    return 'Rising star & instincts';
   }
   if ((spec.kind === 'ascendant_lord' || spec.kind === 'house_lordship') && spec.inHouse) {
     return SHORT_HOUSE_CUES[spec.inHouse] || 'House focus & themes';

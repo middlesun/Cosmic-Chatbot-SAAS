@@ -779,9 +779,6 @@ function parseTextClauses(
       baseCondition.ascendantSign = ascendantCondition;
     }
 
-    // Strip ascendant condition suffix/prefix inside clause so it doesn't confuse placement regexes
-    clause = clause.replace(PRECOMPILED_PATTERNS.ascendantConditionRe, (full) => ' '.repeat(full.length));
-
     let clauseDivisional = globalDivisional;
     for (const dm of matchAllFresh(clause, PRECOMPILED_PATTERNS.divisionalGlobalRe)) {
       const resolved = resolveDivisionalAlias(dm[1]);
@@ -797,6 +794,64 @@ function parseTextClauses(
     const defaultScope: KnowledgeTeachingScope = ascendantCondition
       ? 'specialized_conditional'
       : 'direct';
+
+    // Match explicit Ascendant-in-Nakshatra BEFORE ascendantConditionRe strips prefix/sign
+    const ascNakMatch = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.ascendantInNakshatraRe);
+    clause = ascNakMatch.maskedClause;
+    for (const m of ascNakMatch.matches) {
+      const inlineAscSign = m[1] ? resolveSignAlias(m[1]) : null;
+      const nak = resolveNakshatraAlias(m[2] || m[6] || '');
+      const padaNum = Number(m[3] || m[4] || m[5] || m[7] || m[8] || m[9] || 0);
+      const effAscSign = inlineAscSign || ascendantCondition;
+      if (nak) {
+        detectedNakshatras.add(nak);
+        hasChartGatedMatch = true;
+        if (effAscSign) {
+          detectedSigns.add(effAscSign);
+        }
+        addMatch({
+          librarySlug: `vedic-nakshatra-${slugifyAstroEntity(nak)}`,
+          teachingScope: effAscSign ? 'specialized_conditional' : defaultScope,
+          condition: {
+            ...baseCondition,
+            ...(effAscSign ? { ascendantSign: effAscSign } : {}),
+          },
+          assignmentSource,
+        });
+        if (padaNum >= 1 && padaNum <= 4) {
+          addMatch({
+            librarySlug: `vedic-nakshatra-${slugifyAstroEntity(nak)}-pada-${padaNum}`,
+            teachingScope: effAscSign ? 'specialized_conditional' : defaultScope,
+            condition: {
+              ...baseCondition,
+              ...(effAscSign ? { ascendantSign: effAscSign } : {}),
+            },
+            assignmentSource,
+          });
+        }
+        if (effAscSign) {
+          addMatch({
+            librarySlug: `vedic-ascendant-${slugifyAstroEntity(effAscSign)}`,
+            teachingScope: 'specialized_conditional',
+            condition: {
+              ...baseCondition,
+              ascendantSign: effAscSign,
+            },
+            assignmentSource,
+          });
+        }
+        addRequiredClause({
+          kind: 'ascendant_nakshatra',
+          divisionalChart: clauseDivisional || 'D1',
+          nakshatra: nak,
+          ...(padaNum >= 1 && padaNum <= 4 ? { pada: padaNum } : {}),
+          ...(effAscSign ? { ascendantSign: effAscSign } : {}),
+        });
+      }
+    }
+
+    // Strip ascendant condition suffix/prefix inside clause so it doesn't confuse placement regexes
+    clause = clause.replace(PRECOMPILED_PATTERNS.ascendantConditionRe, (full) => ' '.repeat(full.length));
 
     if (ascendantCondition) {
       addRequiredClause({
@@ -2046,6 +2101,7 @@ function parseTextClauses(
     // 11. Standalone Concepts & Foundations (when no specific relation consumed clause)
     // -------------------------------------------------------------------------
     if (matches.length === 0) {
+      const useAscendantNakshatra = Boolean(ascendantCondition && detectedPlanets.size === 0);
       const hasNakContext = NAKSHATRA_CONTEXT_RE.test(clause);
       for (const nakM of matchAllFresh(clause, PRECOMPILED_PATTERNS.nakshatraWithSuffixRe)) {
         const nak = resolveNakshatraAlias(nakM[1] || '');
@@ -2057,14 +2113,23 @@ function parseTextClauses(
             condition: { ...baseCondition },
             assignmentSource,
           });
-          addRequiredClause({ kind: 'nakshatra', divisionalChart: 'D1', nakshatra: nak });
+          addRequiredClause(
+            useAscendantNakshatra
+              ? {
+                  kind: 'ascendant_nakshatra',
+                  divisionalChart: 'D1',
+                  ascendantSign: ascendantCondition!,
+                  nakshatra: nak,
+                }
+              : { kind: 'nakshatra', divisionalChart: 'D1', nakshatra: nak }
+          );
         }
       }
 
       if (detectedNakshatras.size === 0) {
         for (const nakM of matchAllFresh(clause, PRECOMPILED_PATTERNS.nakshatraGlobalRe)) {
           const nak = resolveNakshatraAlias(nakM[1] || '');
-          if (nak && (!AMBIGUOUS_BARE_NAKSHATRAS.has(nak) || hasNakContext)) {
+          if (nak && (!AMBIGUOUS_BARE_NAKSHATRAS.has(nak) || hasNakContext || useAscendantNakshatra)) {
             detectedNakshatras.add(nak);
             addMatch({
               librarySlug: `vedic-nakshatra-${slugifyAstroEntity(nak)}`,
@@ -2072,7 +2137,16 @@ function parseTextClauses(
               condition: { ...baseCondition },
               assignmentSource,
             });
-            addRequiredClause({ kind: 'nakshatra', divisionalChart: 'D1', nakshatra: nak });
+            addRequiredClause(
+              useAscendantNakshatra
+                ? {
+                    kind: 'ascendant_nakshatra',
+                    divisionalChart: 'D1',
+                    ascendantSign: ascendantCondition!,
+                    nakshatra: nak,
+                  }
+                : { kind: 'nakshatra', divisionalChart: 'D1', nakshatra: nak }
+            );
           }
         }
       }
@@ -2255,6 +2329,9 @@ function buildPredicateSummary(
       if (c.kind === 'planet_sign') return `${c.planet} in ${c.sign}`;
       if (c.kind === 'ascendant' || c.kind === 'divisional_ascendant') {
         return `${c.divisionalChart && c.divisionalChart !== 'D1' ? `${c.divisionalChart} ` : ''}${c.ascendantSign || c.sign} Ascendant`;
+      }
+      if (c.kind === 'ascendant_nakshatra') {
+        return `${c.ascendantSign ? `${c.ascendantSign} ` : ''}Ascendant in ${c.nakshatra}${c.pada ? ` P${c.pada}` : ''}`;
       }
       if (c.kind === 'condition') return `${c.condition} ${c.planet}`;
       if (c.kind === 'aspect') return `${c.planet} -> ${c.targetPlanet || `H${c.targetHouse}`}`;

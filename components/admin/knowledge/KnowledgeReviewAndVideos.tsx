@@ -473,6 +473,23 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
     };
     setRemovedLibrarySlugs((prev) => prev.filter((s) => s !== newLinkSlug));
     setAddedLibraryLinks((prev) => [...prev.filter((p) => p.librarySlug !== newLinkSlug), linkEntry]);
+    if (
+      libObj?.collection_scope === 'astrology' &&
+      activeVideo &&
+      (activeVideo.publication_status === 'imported' ||
+        activeVideo.publication_status === 'classified' ||
+        activeVideo.publication_status === 'needs_review')
+    ) {
+      setActiveVideo((prev: any) =>
+        prev
+          ? {
+              ...prev,
+              publication_status: 'approved',
+              editorial_manual_lock: true,
+            }
+          : prev
+      );
+    }
     setNewLinkSlug('');
     setNewLinkAscendant('');
     setNewLinkTimeSec('');
