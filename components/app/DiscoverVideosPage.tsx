@@ -1313,7 +1313,7 @@ const DiscoverVideosPage: React.FC = () => {
               {previewLoginPrompt ||
                 (previewLiveCatalog
                   ? 'Previewing the live video library for our sample Virgo chart. Sign in to personalise discoveries for your own birth chart.'
-                  : 'Preview mode shows a curated sample library offline. Sign in to browse the full live video library matched to your birth chart.')}
+                  : "Preview mode displays the full chart-matched video library offline for Aarav's Virgo sample chart. Sign in to stream personalised YouTube videos for your own birth chart.")}
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -2385,21 +2385,11 @@ const VideoCardItem: React.FC<VideoCardItemProps> = ({
             {video.title}
           </button>
 
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-[#8B8275] truncate">
-            {showStartHereBadge && (
-              <>
-                <span className="font-semibold text-[#B8965A]">Start Here</span>
-                <span aria-hidden="true">·</span>
-              </>
-            )}
-            <span className="truncate">{video.primaryLibraryTitle}</span>
-            {video.primaryLifeAreaLabel && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="truncate">{video.primaryLifeAreaLabel.split(' & ')[0]}</span>
-              </>
-            )}
-          </div>
+          {showStartHereBadge && (
+            <div className="mt-1 flex items-center gap-1.5 text-xs text-[#8B8275] truncate">
+              <span className="font-semibold text-[#B8965A]">Start Here</span>
+            </div>
+          )}
         </div>
 
         <DiscoverVideoOptionsMenu

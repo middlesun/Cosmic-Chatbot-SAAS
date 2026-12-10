@@ -23,6 +23,8 @@ import type {
   KnowledgeSeekerProfileSummary,
 } from '../../lib/knowledgeTypes';
 import { normalizeKnowledgeDiscoveryLens } from '../../lib/knowledgeTypes';
+import { SAMPLE_PREVIEW_CHART_JSON } from '../../lib/previewSampleChart';
+import type { CompiledChartData } from '../services/chartCompiler';
 
 const router = Router();
 
@@ -41,7 +43,7 @@ const SAMPLE_PREVIEW_PROFILE_ROW: LightweightProfileRow = {
   latitude: 19.076,
   longitude: 72.8777,
   timezone_offset: 5.5,
-  chart_json: null,
+  chart_json: SAMPLE_PREVIEW_CHART_JSON as unknown as CompiledChartData,
 };
 
 let cachedPreviewFacts: {
