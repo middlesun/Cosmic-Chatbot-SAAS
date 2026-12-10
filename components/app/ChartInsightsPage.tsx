@@ -368,6 +368,107 @@ export interface ChartInsightsDossierV3 {
     generated_by?: 'llm' | 'deterministic_fallback';
   } | null;
   western_dossier?: Record<string, unknown> | null;
+  insights_investigation?: InsightsInvestigationClient | null;
+  insights_bundle?: InsightsBundleClient | null;
+  stage2_verification?: Stage2VerificationReportClient | null;
+  methodology_version?: number;
+  investigation_model?: string | null;
+  understanding_model?: string | null;
+}
+
+export type InsightVerificationStatus =
+  | 'verified_deterministic'
+  | 'ai_investigated'
+  | 'rejected_fact_mismatch';
+
+export interface InsightInvestigationItem {
+  id: string;
+  title: string;
+  category:
+    | 'yoga'
+    | 'dosha'
+    | 'hidden_weakness'
+    | 'special_formation'
+    | 'contradiction_resolved'
+    | 'functional_priority';
+  involvedPlanets: string[];
+  citedFactRefs: string[];
+  qualificationNotes: string;
+  mitigatingConditions: string[];
+  verificationStatus: InsightVerificationStatus;
+  rejectionReason?: string | null;
+}
+
+export interface InsightsInvestigationClient {
+  ysis_or_formations_version?: string;
+  yogas: InsightInvestigationItem[];
+  doshas: InsightInvestigationItem[];
+  hidden_weaknesses: InsightInvestigationItem[];
+  special_formations: InsightInvestigationItem[];
+  contradictions_resolved: InsightInvestigationItem[];
+  functional_priorities: InsightInvestigationItem[];
+  verification_summary?: {
+    total_checked: number;
+    verified_deterministic: number;
+    ai_investigated: number;
+    rejected_count: number;
+    latency_ms: number;
+  };
+}
+
+export interface Stage2VerificationReportClient {
+  passed: boolean;
+  checkedCount: number;
+  strippedClaimsCount: number;
+  strippedDetails: string[];
+  latencyMs: number;
+}
+
+export interface InsightsBundleClient {
+  chart_at_a_glance: string;
+  natural_strengths: Array<{
+    id: string;
+    title: string;
+    summary: string;
+    citedFactRefs: string[];
+  }>;
+  areas_to_navigate: Array<{
+    id: string;
+    title: string;
+    summary: string;
+    safeguard: string;
+    citedFactRefs: string[];
+  }>;
+  formation_insights_by_id: Record<
+    string,
+    {
+      summary: string;
+      practical_guidance: string;
+      citedFactRefs: string[];
+      verificationStatus: InsightVerificationStatus;
+    }
+  >;
+  dosha_insights_by_id: Record<
+    string,
+    {
+      summary: string;
+      mitigating_context: string;
+      practical_safeguard: string;
+      citedFactRefs: string[];
+    }
+  >;
+  planet_summaries_by_name: Record<string, string>;
+  house_summaries_by_num: Record<string, string>;
+  navamsa_summary: string;
+  life_areas: {
+    career: string;
+    wealth: string;
+    relationships: string;
+    health_and_mind: string;
+    growth_and_relocation: string;
+  };
+  final_synthesis: string;
+  suggested_questions_by_id: Record<string, string[]>;
 }
 
 interface ProfileSummaryItem {
@@ -391,13 +492,15 @@ interface InsightFindingCardProps {
   title: string;
   subtitle?: string;
   summary: string;
+  practicalGuidance?: string;
   badgeText?: string;
   accentColor?: string;
-  truthSource?: 'verified_engine' | 'ai_synthesis';
+  truthSource?: 'verified_engine' | 'verified_deterministic' | 'ai_investigated' | 'ai_synthesis';
   tone?: 'neutral' | 'emerald' | 'terracotta' | 'brass';
   technicalLines?: string[];
   factRefs?: string[];
   factIndex?: Record<string, string>;
+  suggestedQuestions?: Array<{ label: string; url: string }>;
   exploreVideosUrl?: string;
   askCouncilUrl?: string;
 }
@@ -406,6 +509,7 @@ const InsightFindingCard: React.FC<InsightFindingCardProps> = ({
   title,
   subtitle,
   summary,
+  practicalGuidance,
   badgeText,
   accentColor,
   truthSource = 'verified_engine',
@@ -413,6 +517,7 @@ const InsightFindingCard: React.FC<InsightFindingCardProps> = ({
   technicalLines = [],
   factRefs = [],
   factIndex,
+  suggestedQuestions = [],
   exploreVideosUrl,
   askCouncilUrl,
 }) => {
@@ -481,7 +586,12 @@ const InsightFindingCard: React.FC<InsightFindingCardProps> = ({
               </span>
             )}
             <span className="inline-flex items-center gap-1 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] px-2 py-1 text-[11px] font-medium text-[#5C5449] whitespace-nowrap">
-              {truthSource === 'ai_synthesis' ? (
+              {truthSource === 'ai_investigated' ? (
+                <>
+                  <Sparkles className="h-3 w-3 text-[#B8965A]" />
+                  <span>AI Investigated</span>
+                </>
+              ) : truthSource === 'ai_synthesis' ? (
                 <>
                   <Sparkles className="h-3 w-3 text-[#B8965A]" />
                   <span>AI Synthesis</span>
@@ -497,6 +607,25 @@ const InsightFindingCard: React.FC<InsightFindingCardProps> = ({
         </div>
 
         <p className="text-base text-[#5C5449] leading-relaxed">{summary}</p>
+        {practicalGuidance && (
+          <p className="text-base text-[#3D3830] leading-relaxed rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 px-3.5 py-2.5">
+            <strong className="font-semibold text-[#3D3830]">Guidance:</strong> {practicalGuidance}
+          </p>
+        )}
+        {suggestedQuestions.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {suggestedQuestions.slice(0, 2).map((sq, idx) => (
+              <Link
+                key={idx}
+                to={sq.url}
+                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/30 bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#F7F0E2] transition-colors"
+              >
+                <MessageSquare className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
+                <span>{sq.label}</span>
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
 
       {hasTechnicalDetails && expanded && (
@@ -606,6 +735,8 @@ const ChartInsightsPage: React.FC = () => {
   const [loadingProfiles, setLoadingProfiles] = useState(!isPreviewMode);
   const [loadingDetail, setLoadingDetail] = useState(!isPreviewMode);
   const [compilingInsights, setCompilingInsights] = useState(false);
+  const [staleMethodology, setStaleMethodology] = useState(false);
+  const [currentMethodologyVersion, setCurrentMethodologyVersion] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<InsightSectionId>(
     queryTab && INSIGHT_SECTIONS.some((s) => s.id === queryTab) ? queryTab : 'overview'
@@ -713,6 +844,8 @@ const ChartInsightsPage: React.FC = () => {
                 : p
             )
           );
+          setStaleMethodology(false);
+          setErrorMsg(null);
         } else if (!isAutoLazy) {
           setErrorMsg(data.error || 'Could not refresh Chart Insights.');
         }
@@ -734,6 +867,8 @@ const ChartInsightsPage: React.FC = () => {
         natal_truth_dossier_json: PREVIEW_NATAL_DOSSIER_V3,
         natal_dossier_version: 3,
       });
+      setStaleMethodology(false);
+      setCurrentMethodologyVersion(null);
       setLoadingDetail(false);
       return;
     }
@@ -756,15 +891,24 @@ const ChartInsightsPage: React.FC = () => {
         });
         const data = (await res.json().catch(() => ({}))) as {
           profile?: LoadedProfileDetail;
+          staleMethodology?: boolean;
+          currentMethodologyVersion?: number;
           error?: string;
         };
         if (!active) return;
         if (!res.ok || !data.profile) {
           setErrorMsg(data.error || 'Unable to load chart profile details.');
           setLoadedProfile(null);
+          setStaleMethodology(false);
           return;
         }
         setLoadedProfile(data.profile);
+        setStaleMethodology(Boolean(data.staleMethodology));
+        setCurrentMethodologyVersion(
+          typeof data.currentMethodologyVersion === 'number'
+            ? data.currentMethodologyVersion
+            : null
+        );
 
         // Preserve any existing valid v3 bundle cleanly; trigger lazy generation only if missing/older
         const hasValidV3 =
@@ -835,9 +979,18 @@ const ChartInsightsPage: React.FC = () => {
   const dossier = loadedProfile?.natal_truth_dossier_json ?? null;
   const layerA = dossier?.layer_a ?? null;
   const layerB = dossier?.layer_b ?? null;
+  const insightsInvestigation = dossier?.insights_investigation ?? null;
+  const insightsBundle = dossier?.insights_bundle ?? null;
   const factIndex = layerA?.fact_index;
   const profileLabel =
     loadedProfile?.short_name || loadedProfile?.name || 'Selected Profile';
+  const isAiHeroSynthesis = Boolean(
+    (insightsBundle &&
+      dossier?.understanding_model &&
+      dossier.understanding_model !== 'deterministic' &&
+      dossier.understanding_model !== 'deterministic_fallback') ||
+      layerB?.generated_by === 'llm'
+  );
 
   type ChartWithOptionalHealth = CompiledChartJson & {
     planetaryHealth?: Array<{
@@ -958,7 +1111,58 @@ const ChartInsightsPage: React.FC = () => {
         );
       }
     }
-    return { pushkara, gandanta, mrityu, combust };
+
+    const stelliums: Array<{
+      id: string;
+      house: number;
+      sign: string;
+      planets: string[];
+      factRef: string;
+      orbsSummary: string;
+    }> = [];
+    const matrixConjunctions = layerA?.aspects_matrix?.conjunctions || [];
+    for (const conj of matrixConjunctions) {
+      if (conj.planets.length >= 3) {
+        stelliums.push({
+          id: `stellium_h${conj.house}_${conj.sign.toLowerCase()}`,
+          house: conj.house,
+          sign: conj.sign,
+          planets: conj.planets,
+          factRef: conj.factRef,
+          orbsSummary: conj.pairsWithOrbs
+            .map((po) => `${po.pair[0]}–${po.pair[1]} ${po.orbDeg.toFixed(1)}°`)
+            .join(', '),
+        });
+      }
+    }
+    if (stelliums.length === 0 && facts.length > 0) {
+      const byHouseSign = new Map<string, { house: number; sign: string; planets: string[]; factRef: string }>();
+      for (const pf of facts) {
+        const key = `${pf.house}:${pf.sign}`;
+        const existing = byHouseSign.get(key) || {
+          house: pf.house,
+          sign: pf.sign,
+          planets: [],
+          factRef: pf.factRef,
+        };
+        existing.planets.push(pf.planet);
+        byHouseSign.set(key, existing);
+      }
+      for (const entry of byHouseSign.values()) {
+        if (entry.planets.length >= 3) {
+          stelliums.push({
+            id: `stellium_h${entry.house}_${entry.sign.toLowerCase()}`,
+            house: entry.house,
+            sign: entry.sign,
+            planets: entry.planets,
+            factRef: entry.factRef,
+            orbsSummary: '',
+          });
+        }
+      }
+    }
+
+    return { pushkara, gandanta, mrityu, combust, stelliums };
   }, [layerA]);
 
   // Empty / Unloaded State
@@ -1085,6 +1289,28 @@ const ChartInsightsPage: React.FC = () => {
         </div>
       )}
 
+      {staleMethodology && !isPreviewMode && !compilingInsights && !loadingDetail && Boolean(chart) && (
+        <div className="rounded-3xl border border-[#B8965A]/40 bg-[#F7F0E2] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5 min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#775B2B]">
+              Update available
+              {currentMethodologyVersion !== null ? ` · Methodology v${currentMethodologyVersion}` : ''}
+            </p>
+            <p className="text-base text-[#3D3830] leading-relaxed">
+              Your existing Chart Insights remain ready below. Refresh anytime to apply the latest insights methodology.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void recomputeDossier(selectedProfileId, false)}
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-5 py-2 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <RefreshCw className="h-4 w-4 text-[#B8965A]" />
+            <span>Refresh Insights</span>
+          </button>
+        </div>
+      )}
+
       {!loadingDetail && loadedProfile && !chart && (
         <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 p-8 text-center space-y-3">
           <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
@@ -1124,10 +1350,10 @@ const ChartInsightsPage: React.FC = () => {
                 </div>
 
                 <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/15 bg-[#2F2B26] px-3 py-1.5 text-xs font-medium text-[#E6D3B3]">
-                  {layerB?.generated_by === 'llm' ? (
+                  {isAiHeroSynthesis ? (
                     <>
                       <Sparkles className="h-3.5 w-3.5 text-[#B8965A]" />
-                      <span>AI Narrative Synthesis</span>
+                      <span>AI Synthesis</span>
                     </>
                   ) : (
                     <>
@@ -1139,7 +1365,8 @@ const ChartInsightsPage: React.FC = () => {
               </div>
 
               <p className="text-base sm:text-lg text-[#EAE3D7] leading-relaxed max-w-4xl">
-                {layerB?.narrative_kernel ||
+                {insightsBundle?.chart_at_a_glance ||
+                  layerB?.narrative_kernel ||
                   layerB?.core_identity_summary ||
                   layerA?.lagnesh_profile?.core_implication ||
                   'Your verified Sidereal chart architecture blends Ascendant dignity, planetary placements, and Navamsa maturation.'}
@@ -1203,8 +1430,8 @@ const ChartInsightsPage: React.FC = () => {
               </div>
 
               {layerA?.birth_time_sensitivity?.caution_note && (
-                <div className="rounded-2xl border border-[#B8965A]/40 bg-[#2F2B26] px-4 py-3 text-sm text-[#E6D3B3] flex items-start gap-2.5">
-                  <AlertTriangle className="h-4 w-4 text-[#B8965A] shrink-0 mt-0.5" />
+                <div className="rounded-2xl border border-[#B8965A]/40 bg-[#2F2B26] px-4 py-3 text-base text-[#E6D3B3] flex items-start gap-2.5">
+                  <AlertTriangle className="h-4 w-4 text-[#B8965A] shrink-0 mt-1" />
                   <span>
                     <strong>Birth-Time Sensitivity:</strong>{' '}
                     {layerA.birth_time_sensitivity.caution_note}
@@ -1214,7 +1441,7 @@ const ChartInsightsPage: React.FC = () => {
             </div>
 
             {/* Emerald Natural Strengths vs Terracotta Areas to Navigate */}
-            {layerA && (
+            {(layerA || insightsBundle) && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 <div className="rounded-3xl bg-[#FDFBF7] border border-[#2D6A4F]/25 p-5 sm:p-6 space-y-4">
                   <div className="flex items-center justify-between gap-2">
@@ -1230,22 +1457,68 @@ const ChartInsightsPage: React.FC = () => {
                   </div>
 
                   <ul className="space-y-3 text-base text-[#5C5449] leading-relaxed">
-                    {(layerA.command_hierarchy?.top_powerhouse_planets || []).slice(0, 3).map((tp) => (
-                      <li key={tp.planet} className="rounded-2xl bg-[#EBF4EE]/60 border border-[#2D6A4F]/15 p-3.5">
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <strong className="text-[#21523C]">{tp.planet} Authority</strong>
-                          <span className="font-mono tabular-nums text-xs font-semibold text-[#2D6A4F]">
-                            Index {Math.round(tp.composite_health_0_100)}/100
-                          </span>
-                        </div>
-                        <p className="text-sm text-[#3D3830]">{tp.why_dominant}</p>
-                      </li>
-                    ))}
-                    {layerA.domain_pre_audits?.career && (
-                      <li className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-3.5 text-sm text-[#3D3830]">
-                        <strong className="text-[#2D6A4F]">Career Direction:</strong>{' '}
-                        {layerA.domain_pre_audits.career.structural_verdict} ({layerA.domain_pre_audits.career.best_mode})
-                      </li>
+                    {insightsBundle?.natural_strengths?.length ? (
+                      insightsBundle.natural_strengths.slice(0, 4).map((ns) => {
+                        const followups = insightsBundle.suggested_questions_by_id?.[ns.id] || [];
+                        return (
+                          <li
+                            key={ns.id}
+                            className="rounded-2xl bg-[#EBF4EE]/60 border border-[#2D6A4F]/15 p-4 space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <strong className="text-[#21523C]">{ns.title}</strong>
+                              {ns.citedFactRefs[0] && (
+                                <span className="font-mono text-[11px] font-medium text-[#2D6A4F] whitespace-nowrap">
+                                  {ns.citedFactRefs[0]}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-base text-[#3D3830] leading-relaxed">{ns.summary}</p>
+                            {followups[0] && (
+                              <Link
+                                to={buildAskCouncilUrl({
+                                  profileId: loadedProfile?.id,
+                                  prompt: followups[0],
+                                  entityRef: ns.citedFactRefs[0] || `strength:${ns.id}`,
+                                  formationId: ns.id,
+                                })}
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2D6A4F] hover:underline"
+                              >
+                                <MessageSquare className="h-3.5 w-3.5" />
+                                <span>{followups[0]}</span>
+                              </Link>
+                            )}
+                          </li>
+                        );
+                      })
+                    ) : (
+                      <>
+                        {(layerA?.command_hierarchy?.top_powerhouse_planets || [])
+                          .slice(0, 3)
+                          .map((tp) => (
+                            <li
+                              key={tp.planet}
+                              className="rounded-2xl bg-[#EBF4EE]/60 border border-[#2D6A4F]/15 p-4"
+                            >
+                              <div className="flex items-center justify-between gap-2 mb-1">
+                                <strong className="text-[#21523C]">{tp.planet} Authority</strong>
+                                <span className="font-mono tabular-nums text-xs font-semibold text-[#2D6A4F]">
+                                  Index {Math.round(tp.composite_health_0_100)}/100
+                                </span>
+                              </div>
+                              <p className="text-base text-[#3D3830] leading-relaxed">
+                                {tp.why_dominant}
+                              </p>
+                            </li>
+                          ))}
+                        {layerA?.domain_pre_audits?.career && (
+                          <li className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-4 text-base text-[#3D3830] leading-relaxed">
+                            <strong className="text-[#2D6A4F]">Career Direction:</strong>{' '}
+                            {layerA.domain_pre_audits.career.structural_verdict} (
+                            {layerA.domain_pre_audits.career.best_mode})
+                          </li>
+                        )}
+                      </>
                     )}
                   </ul>
                 </div>
@@ -1264,25 +1537,78 @@ const ChartInsightsPage: React.FC = () => {
                   </div>
 
                   <ul className="space-y-3 text-base text-[#5C5449] leading-relaxed">
-                    {(layerA.command_hierarchy?.vulnerable_or_afflicted_planets || [])
-                      .slice(0, 2)
-                      .map((vp) => (
-                        <li key={vp.planet} className="rounded-2xl bg-[#F9ECEA]/65 border border-[#7A3E36]/15 p-3.5 space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <strong className="text-[#7A3E36]">{vp.planet} Sensitivity</strong>
-                            <span className="font-mono tabular-nums text-xs font-semibold text-[#7A3E36]">
-                              Index {Math.round(vp.composite_health_0_100)}/100
-                            </span>
-                          </div>
-                          <p className="text-sm text-[#3D3830]">{vp.primary_vulnerability}</p>
-                          <p className="text-xs text-[#5C5449]">Balance: {vp.offset_or_protection}</p>
-                        </li>
-                      ))}
-                    {(layerA.unresolved_contradictions || []).slice(0, 2).map((item, idx) => (
-                      <li key={idx} className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-3.5 text-sm text-[#3D3830]">
-                        {item}
-                      </li>
-                    ))}
+                    {insightsBundle?.areas_to_navigate?.length ? (
+                      insightsBundle.areas_to_navigate.slice(0, 4).map((an) => {
+                        const followups = insightsBundle.suggested_questions_by_id?.[an.id] || [];
+                        return (
+                          <li
+                            key={an.id}
+                            className="rounded-2xl bg-[#F9ECEA]/65 border border-[#7A3E36]/15 p-4 space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <strong className="text-[#7A3E36]">{an.title}</strong>
+                              {an.citedFactRefs[0] && (
+                                <span className="font-mono text-[11px] font-medium text-[#7A3E36] whitespace-nowrap">
+                                  {an.citedFactRefs[0]}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-base text-[#3D3830] leading-relaxed">{an.summary}</p>
+                            {an.safeguard && (
+                              <p className="text-base text-[#5C5449] leading-relaxed">
+                                <strong className="text-[#3D3830]">Safeguard:</strong> {an.safeguard}
+                              </p>
+                            )}
+                            {followups[0] && (
+                              <Link
+                                to={buildAskCouncilUrl({
+                                  profileId: loadedProfile?.id,
+                                  prompt: followups[0],
+                                  entityRef: an.citedFactRefs[0] || `navigate:${an.id}`,
+                                  formationId: an.id,
+                                })}
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7A3E36] hover:underline"
+                              >
+                                <MessageSquare className="h-3.5 w-3.5" />
+                                <span>{followups[0]}</span>
+                              </Link>
+                            )}
+                          </li>
+                        );
+                      })
+                    ) : (
+                      <>
+                        {(layerA?.command_hierarchy?.vulnerable_or_afflicted_planets || [])
+                          .slice(0, 2)
+                          .map((vp) => (
+                            <li
+                              key={vp.planet}
+                              className="rounded-2xl bg-[#F9ECEA]/65 border border-[#7A3E36]/15 p-4 space-y-1.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <strong className="text-[#7A3E36]">{vp.planet} Sensitivity</strong>
+                                <span className="font-mono tabular-nums text-xs font-semibold text-[#7A3E36]">
+                                  Index {Math.round(vp.composite_health_0_100)}/100
+                                </span>
+                              </div>
+                              <p className="text-base text-[#3D3830] leading-relaxed">
+                                {vp.primary_vulnerability}
+                              </p>
+                              <p className="text-sm text-[#5C5449]">
+                                Balance: {vp.offset_or_protection}
+                              </p>
+                            </li>
+                          ))}
+                        {(layerA?.unresolved_contradictions || []).slice(0, 2).map((item, idx) => (
+                          <li
+                            key={idx}
+                            className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-4 text-base text-[#3D3830] leading-relaxed"
+                          >
+                            {item}
+                          </li>
+                        ))}
+                      </>
+                    )}
                   </ul>
                 </div>
               </div>
@@ -1393,45 +1719,159 @@ const ChartInsightsPage: React.FC = () => {
                 </span>
               </div>
 
-              {layerA.validated_yogas.length === 0 ? (
-                <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-6 text-base text-[#5C5449]">
-                  This chart expresses strength primarily through individual house lordships and steady dasha pacing rather than dramatic classical Yoga stacks.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  {layerA.validated_yogas.map((yoga) => (
-                    <InsightFindingCard
-                      key={yoga.name}
-                      title={yoga.name}
-                      subtitle={`${yoga.classification} · ${yoga.status}`}
-                      summary={yoga.real_world_expression}
-                      badgeText={`YSI ${Math.round(yoga.ysi_score_0_110)}/110`}
-                      tone={yoga.ysi_score_0_110 >= 65 ? 'emerald' : 'brass'}
-                      technicalLines={[
-                        `Formula Proof: ${yoga.formula_proof}`,
-                        yoga.domains.length > 0 ? `Active Domains: ${yoga.domains.join(', ')}` : '',
-                      ].filter(Boolean)}
-                      exploreVideosUrl={buildExploreVideosUrl({
+              {(() => {
+                const matchedInvIds = new Set<string>();
+                const invYogas = insightsInvestigation?.yogas || [];
+                const extraAiYogas: InsightInvestigationItem[] = [];
+
+                const deterministicYogaCards = layerA.validated_yogas.map((yoga, idx) => {
+                  const invItem =
+                    invYogas.find(
+                      (iy) =>
+                        iy.id === `yoga_${idx + 1}` ||
+                        iy.title.trim().toLowerCase() === yoga.name.trim().toLowerCase()
+                    ) || null;
+                  if (invItem) matchedInvIds.add(invItem.id);
+                  const formationId = invItem?.id || `yoga_${idx + 1}`;
+                  const bundleEntry = insightsBundle?.formation_insights_by_id?.[formationId];
+                  const status =
+                    invItem?.verificationStatus || bundleEntry?.verificationStatus || 'verified_deterministic';
+                  const factRefs = bundleEntry?.citedFactRefs?.length
+                    ? bundleEntry.citedFactRefs
+                    : invItem?.citedFactRefs || [];
+                  const entityRef =
+                    factRefs[0] || `yoga:${yoga.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+                  const questions = (insightsBundle?.suggested_questions_by_id?.[formationId] || []).map(
+                    (q) => ({
+                      label: q,
+                      url: buildAskCouncilUrl({
                         profileId: loadedProfile?.id,
-                        lens: 'my_chart',
-                        category: 'yogas',
-                      })}
-                      askCouncilUrl={buildAskCouncilUrl({
-                        profileId: loadedProfile?.id,
-                        prompt: `How does ${yoga.name} (${yoga.formula_proof}) manifest in ${profileLabel}'s life, and which Dashas activate it strongest?`,
-                        entityRef: `yoga:${yoga.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-                      })}
-                    />
-                  ))}
-                </div>
-              )}
+                        prompt: q,
+                        entityRef,
+                        formationId,
+                      }),
+                    })
+                  );
+
+                  return {
+                    key: `${formationId}-${yoga.name}`,
+                    title: yoga.name,
+                    subtitle: `${yoga.classification} · ${yoga.status}`,
+                    summary: bundleEntry?.summary || yoga.real_world_expression,
+                    practicalGuidance: bundleEntry?.practical_guidance,
+                    badgeText: `YSI ${Math.round(yoga.ysi_score_0_110)}/110`,
+                    tone: (yoga.ysi_score_0_110 >= 65 ? 'emerald' : 'brass') as 'emerald' | 'brass',
+                    truthSource: (status === 'ai_investigated'
+                      ? 'ai_investigated'
+                      : 'verified_engine') as 'ai_investigated' | 'verified_engine',
+                    technicalLines: [
+                      `Formula Proof: ${yoga.formula_proof}`,
+                      yoga.domains.length > 0 ? `Active Domains: ${yoga.domains.join(', ')}` : '',
+                      invItem?.qualificationNotes && invItem.qualificationNotes !== bundleEntry?.summary
+                        ? invItem.qualificationNotes
+                        : '',
+                    ].filter(Boolean),
+                    factRefs,
+                    questions,
+                    askUrl: buildAskCouncilUrl({
+                      profileId: loadedProfile?.id,
+                      prompt: `How does ${yoga.name} (${yoga.formula_proof}) manifest in ${profileLabel}'s life, and which Dashas activate it strongest?`,
+                      entityRef,
+                      formationId,
+                    }),
+                  };
+                });
+
+                for (const iy of invYogas) {
+                  if (!matchedInvIds.has(iy.id)) {
+                    extraAiYogas.push(iy);
+                  }
+                }
+
+                const aiYogaCards = extraAiYogas.map((iy) => {
+                  const bundleEntry = insightsBundle?.formation_insights_by_id?.[iy.id];
+                  const factRefs = bundleEntry?.citedFactRefs?.length
+                    ? bundleEntry.citedFactRefs
+                    : iy.citedFactRefs || [];
+                  const entityRef =
+                    factRefs[0] || `yoga:${iy.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+                  const questions = (insightsBundle?.suggested_questions_by_id?.[iy.id] || []).map((q) => ({
+                    label: q,
+                    url: buildAskCouncilUrl({
+                      profileId: loadedProfile?.id,
+                      prompt: q,
+                      entityRef,
+                      formationId: iy.id,
+                    }),
+                  }));
+                  return {
+                    key: iy.id,
+                    title: iy.title,
+                    subtitle: iy.involvedPlanets.join(' · ') || 'Investigated Combination',
+                    summary: bundleEntry?.summary || iy.qualificationNotes,
+                    practicalGuidance: bundleEntry?.practical_guidance,
+                    badgeText: iy.involvedPlanets.slice(0, 3).join(' + ') || undefined,
+                    tone: 'brass' as const,
+                    truthSource: (iy.verificationStatus === 'ai_investigated'
+                      ? 'ai_investigated'
+                      : 'verified_engine') as 'ai_investigated' | 'verified_engine',
+                    technicalLines: [
+                      iy.qualificationNotes,
+                      ...iy.mitigatingConditions,
+                    ].filter(Boolean),
+                    factRefs,
+                    questions,
+                    askUrl: buildAskCouncilUrl({
+                      profileId: loadedProfile?.id,
+                      prompt: `How does ${iy.title} show up in ${profileLabel}'s chart, and what Dasha periods highlight it?`,
+                      entityRef,
+                      formationId: iy.id,
+                    }),
+                  };
+                });
+
+                const allYogaCards = [...deterministicYogaCards, ...aiYogaCards];
+                if (allYogaCards.length === 0) {
+                  return (
+                    <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-6 text-base text-[#5C5449]">
+                      This chart expresses strength primarily through individual house lordships and steady dasha pacing rather than dramatic classical Yoga stacks.
+                    </div>
+                  );
+                }
+                return (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {allYogaCards.map((card) => (
+                      <InsightFindingCard
+                        key={card.key}
+                        title={card.title}
+                        subtitle={card.subtitle}
+                        summary={card.summary}
+                        practicalGuidance={card.practicalGuidance}
+                        badgeText={card.badgeText}
+                        tone={card.tone}
+                        truthSource={card.truthSource}
+                        technicalLines={card.technicalLines}
+                        factRefs={card.factRefs}
+                        factIndex={factIndex}
+                        suggestedQuestions={card.questions}
+                        exploreVideosUrl={buildExploreVideosUrl({
+                          profileId: loadedProfile?.id,
+                          lens: 'my_chart',
+                          category: 'yogas',
+                        })}
+                        askCouncilUrl={card.askUrl}
+                      />
+                    ))}
+                  </div>
+                );
+              })()}
 
               {layerA.suppressed_or_cosmetic_yogas.length > 0 && (
                 <div className="rounded-2xl border border-[#3D3830]/12 bg-[#F1ECE3]/70 overflow-hidden">
                   <button
                     type="button"
                     onClick={() => setShowSuppressedYogas((prev) => !prev)}
-                    className="w-full px-5 py-3.5 flex items-center justify-between text-sm font-semibold text-[#3D3830] hover:bg-[#EAE3D7]/60 transition-colors cursor-pointer"
+                    className="w-full min-h-[44px] px-5 py-3.5 flex items-center justify-between text-sm font-semibold text-[#3D3830] hover:bg-[#EAE3D7]/60 transition-colors cursor-pointer"
                   >
                     <span>
                       Secondary &amp; Conditioned Yogas ({layerA.suppressed_or_cosmetic_yogas.length})
@@ -1445,9 +1885,11 @@ const ChartInsightsPage: React.FC = () => {
                   {showSuppressedYogas && (
                     <div className="px-5 pb-4 pt-1 space-y-2.5 border-t border-[#3D3830]/10">
                       {layerA.suppressed_or_cosmetic_yogas.map((sy) => (
-                        <div key={sy.name} className="rounded-xl bg-[#FDFBF7] border border-[#3D3830]/10 p-3.5 text-sm">
-                          <p className="font-semibold text-[#3D3830]">{sy.name}</p>
-                          <p className="text-[#5C5449] mt-0.5">{sy.reason_downgraded}</p>
+                        <div key={sy.name} className="rounded-xl bg-[#FDFBF7] border border-[#3D3830]/10 p-3.5">
+                          <p className="font-semibold text-base text-[#3D3830]">{sy.name}</p>
+                          <p className="text-base text-[#5C5449] mt-0.5 leading-relaxed">
+                            {sy.reason_downgraded}
+                          </p>
                         </div>
                       ))}
                     </div>
@@ -1458,50 +1900,235 @@ const ChartInsightsPage: React.FC = () => {
           )}
 
           {/* ===============================================================
-              SECTION 3: CHALLENGES (DOSHAS + EXALTATION/DEBILITATION)
+              SECTION 3: CHALLENGES (DOSHAS + HIDDEN WEAKNESSES + DIGNITIES)
              =============================================================== */}
           {layerA && (
             <section id="insight-section-challenges" className="scroll-mt-6 space-y-5 pt-4 border-t border-[#3D3830]/10">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7A3E36]">
-                  Friction Patterns &amp; Dignities
+                  Friction Patterns, Hidden Signals &amp; Dignities
                 </p>
                 <h2 className="font-cc-display text-3xl font-semibold text-[#3D3830]">
                   Challenges, Doshas &amp; Dignity Cancellations
                 </h2>
               </div>
 
-              {layerA.doshas_and_hidden_risks.length > 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  {layerA.doshas_and_hidden_risks.map((dosha) => (
-                    <InsightFindingCard
-                      key={dosha.name}
-                      title={dosha.name}
-                      subtitle={`Domains: ${dosha.domains.join(', ') || 'General'}`}
-                      summary={`${dosha.d1_trigger}. Mitigating factor: ${dosha.offset_present}.`}
-                      badgeText={`Severity ${dosha.severity_0_10}/10`}
-                      tone={dosha.severity_0_10 >= 6 ? 'terracotta' : 'neutral'}
-                      technicalLines={[
-                        `D1 Trigger: ${dosha.d1_trigger}`,
-                        `D9 Navamsa Status: ${dosha.d9_status}`,
-                        `Offset / Protection: ${dosha.offset_present}`,
-                      ]}
-                      exploreVideosUrl={buildExploreVideosUrl({
+              {(() => {
+                const matchedDoshaIds = new Set<string>();
+                const invDoshas = insightsInvestigation?.doshas || [];
+                const deterministicDoshaCards = layerA.doshas_and_hidden_risks.map((dosha, idx) => {
+                  const invItem =
+                    invDoshas.find(
+                      (idItem) =>
+                        idItem.id === `dosha_${idx + 1}` ||
+                        idItem.title.trim().toLowerCase() === dosha.name.trim().toLowerCase()
+                    ) || null;
+                  if (invItem) matchedDoshaIds.add(invItem.id);
+                  const formationId = invItem?.id || `dosha_${idx + 1}`;
+                  const bundleDosha = insightsBundle?.dosha_insights_by_id?.[formationId];
+                  const factRefs = bundleDosha?.citedFactRefs?.length
+                    ? bundleDosha.citedFactRefs
+                    : invItem?.citedFactRefs || [];
+                  const entityRef =
+                    factRefs[0] || `dosha:${dosha.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+                  const questions = (insightsBundle?.suggested_questions_by_id?.[formationId] || []).map(
+                    (q) => ({
+                      label: q,
+                      url: buildAskCouncilUrl({
                         profileId: loadedProfile?.id,
-                        lens: 'my_chart',
-                        category: 'yogas',
-                      })}
-                      askCouncilUrl={buildAskCouncilUrl({
+                        prompt: q,
+                        entityRef,
+                        formationId,
+                      }),
+                    })
+                  );
+                  return {
+                    key: `${formationId}-${dosha.name}`,
+                    title: dosha.name,
+                    subtitle: `Domains: ${dosha.domains.join(', ') || 'General'}`,
+                    summary:
+                      bundleDosha?.summary ||
+                      `${dosha.d1_trigger}. Mitigating factor: ${dosha.offset_present}.`,
+                    practicalGuidance:
+                      bundleDosha?.practical_safeguard || bundleDosha?.mitigating_context,
+                    badgeText: `Severity ${dosha.severity_0_10}/10`,
+                    tone: (dosha.severity_0_10 >= 6 ? 'terracotta' : 'neutral') as
+                      | 'terracotta'
+                      | 'neutral',
+                    truthSource: (invItem?.verificationStatus === 'ai_investigated'
+                      ? 'ai_investigated'
+                      : 'verified_engine') as 'ai_investigated' | 'verified_engine',
+                    technicalLines: [
+                      `D1 Trigger: ${dosha.d1_trigger}`,
+                      `D9 Navamsa Status: ${dosha.d9_status}`,
+                      `Offset / Protection: ${dosha.offset_present}`,
+                      bundleDosha?.mitigating_context &&
+                      bundleDosha.mitigating_context !== dosha.offset_present
+                        ? `Mitigating Context: ${bundleDosha.mitigating_context}`
+                        : '',
+                    ].filter(Boolean),
+                    factRefs,
+                    questions,
+                    askUrl: buildAskCouncilUrl({
+                      profileId: loadedProfile?.id,
+                      prompt: `Help me understand ${dosha.name} in ${profileLabel}'s chart (${dosha.d1_trigger}) without fear or fatalism, focusing on the offset (${dosha.offset_present}).`,
+                      entityRef,
+                      formationId,
+                    }),
+                  };
+                });
+
+                const extraDoshaCards = invDoshas
+                  .filter((idItem) => !matchedDoshaIds.has(idItem.id))
+                  .map((idItem) => {
+                    const bundleDosha = insightsBundle?.dosha_insights_by_id?.[idItem.id];
+                    const factRefs = bundleDosha?.citedFactRefs?.length
+                      ? bundleDosha.citedFactRefs
+                      : idItem.citedFactRefs || [];
+                    const entityRef =
+                      factRefs[0] || `dosha:${idItem.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+                    const questions = (insightsBundle?.suggested_questions_by_id?.[idItem.id] || []).map(
+                      (q) => ({
+                        label: q,
+                        url: buildAskCouncilUrl({
+                          profileId: loadedProfile?.id,
+                          prompt: q,
+                          entityRef,
+                          formationId: idItem.id,
+                        }),
+                      })
+                    );
+                    return {
+                      key: idItem.id,
+                      title: idItem.title,
+                      subtitle: idItem.involvedPlanets.join(' · ') || 'Dosha Signal',
+                      summary: bundleDosha?.summary || idItem.qualificationNotes,
+                      practicalGuidance:
+                        bundleDosha?.practical_safeguard || idItem.mitigatingConditions[0],
+                      badgeText: undefined,
+                      tone: 'terracotta' as const,
+                      truthSource: (idItem.verificationStatus === 'ai_investigated'
+                        ? 'ai_investigated'
+                        : 'verified_engine') as 'ai_investigated' | 'verified_engine',
+                      technicalLines: [
+                        idItem.qualificationNotes,
+                        ...idItem.mitigatingConditions,
+                      ].filter(Boolean),
+                      factRefs,
+                      questions,
+                      askUrl: buildAskCouncilUrl({
                         profileId: loadedProfile?.id,
-                        prompt: `Help me understand ${dosha.name} in ${profileLabel}'s chart (${dosha.d1_trigger}) without fear or fatalism, focusing on the offset (${dosha.offset_present}).`,
-                        entityRef: `dosha:${dosha.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-                      })}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="rounded-3xl border border-[#2D6A4F]/20 bg-[#EBF4EE]/50 p-5 text-base text-[#21523C]">
-                  No high-severity classical Dosha signatures detected in this chart’s Layer A structural audit.
+                        prompt: `Help me understand ${idItem.title} in ${profileLabel}'s chart constructively and practically.`,
+                        entityRef,
+                        formationId: idItem.id,
+                      }),
+                    };
+                  });
+
+                const allDoshaCards = [...deterministicDoshaCards, ...extraDoshaCards];
+                if (allDoshaCards.length === 0) {
+                  return (
+                    <div className="rounded-3xl border border-[#2D6A4F]/20 bg-[#EBF4EE]/50 p-5 text-base text-[#21523C]">
+                      No high-severity classical Dosha signatures detected in this chart’s Layer A structural audit.
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {allDoshaCards.map((card) => (
+                      <InsightFindingCard
+                        key={card.key}
+                        title={card.title}
+                        subtitle={card.subtitle}
+                        summary={card.summary}
+                        practicalGuidance={card.practicalGuidance}
+                        badgeText={card.badgeText}
+                        tone={card.tone}
+                        truthSource={card.truthSource}
+                        technicalLines={card.technicalLines}
+                        factRefs={card.factRefs}
+                        factIndex={factIndex}
+                        suggestedQuestions={card.questions}
+                        exploreVideosUrl={buildExploreVideosUrl({
+                          profileId: loadedProfile?.id,
+                          lens: 'my_chart',
+                          category: 'yogas',
+                        })}
+                        askCouncilUrl={card.askUrl}
+                      />
+                    ))}
+                  </div>
+                );
+              })()}
+
+              {(insightsInvestigation?.hidden_weaknesses?.length ?? 0) > 0 && (
+                <div className="space-y-4">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#7A3E36]">
+                      Subtle Chart Sensitivities
+                    </p>
+                    <h3 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
+                      Hidden Weaknesses &amp; Safeguards
+                    </h3>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {insightsInvestigation!.hidden_weaknesses.map((hw) => {
+                      const bundleDosha = insightsBundle?.dosha_insights_by_id?.[hw.id];
+                      const factRefs = bundleDosha?.citedFactRefs?.length
+                        ? bundleDosha.citedFactRefs
+                        : hw.citedFactRefs || [];
+                      const entityRef = factRefs[0] || `weakness:${hw.id}`;
+                      const questions = (insightsBundle?.suggested_questions_by_id?.[hw.id] || []).map(
+                        (q) => ({
+                          label: q,
+                          url: buildAskCouncilUrl({
+                            profileId: loadedProfile?.id,
+                            prompt: q,
+                            entityRef,
+                            formationId: hw.id,
+                          }),
+                        })
+                      );
+                      return (
+                        <InsightFindingCard
+                          key={hw.id}
+                          title={hw.title}
+                          subtitle={hw.involvedPlanets.join(' · ') || 'Hidden Sensitivity'}
+                          summary={bundleDosha?.summary || hw.qualificationNotes}
+                          practicalGuidance={
+                            bundleDosha?.practical_safeguard ||
+                            hw.mitigatingConditions[0] ||
+                            bundleDosha?.mitigating_context
+                          }
+                          tone="neutral"
+                          truthSource={
+                            hw.verificationStatus === 'ai_investigated'
+                              ? 'ai_investigated'
+                              : 'verified_engine'
+                          }
+                          technicalLines={[
+                            hw.qualificationNotes,
+                            ...hw.mitigatingConditions,
+                          ].filter(Boolean)}
+                          factRefs={factRefs}
+                          factIndex={factIndex}
+                          suggestedQuestions={questions}
+                          exploreVideosUrl={buildExploreVideosUrl({
+                            profileId: loadedProfile?.id,
+                            lens: 'my_chart',
+                            category: 'special_placements',
+                          })}
+                          askCouncilUrl={buildAskCouncilUrl({
+                            profileId: loadedProfile?.id,
+                            prompt: `Walk me through ${hw.title} (${hw.involvedPlanets.join(', ')}) in ${profileLabel}'s chart and how to work with it constructively.`,
+                            entityRef,
+                            formationId: hw.id,
+                          })}
+                        />
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
@@ -1534,7 +2161,7 @@ const ChartInsightsPage: React.FC = () => {
                               : pf.dignity}
                           </span>
                         </div>
-                        <p className="text-sm text-[#5C5449]">
+                        <p className="text-base text-[#3D3830]">
                           {pf.sign} · House {pf.house} ({pf.dms})
                         </p>
                         <p className="text-xs text-[#6B6256]">
@@ -1570,15 +2197,22 @@ const ChartInsightsPage: React.FC = () => {
                 if (pf.isRetrograde) statusNotes.push('Retrograde');
                 if (pf.isCombust) statusNotes.push('Combust');
                 if (pf.isNeechaBhanga) statusNotes.push('Neecha Bhanga');
+                const stage2PlanetSummary = insightsBundle?.planet_summaries_by_name?.[pf.planet];
 
                 return (
                   <InsightFindingCard
                     key={pf.factRef}
                     title={`${pf.planet} in ${pf.sign}`}
                     subtitle={`House ${pf.house} · ${pf.nakshatra} Pada ${pf.pada}`}
-                    summary={`${pf.planet} operates as a ${pf.functionalNature.toLowerCase()} influence here (${statusNotes.join(', ')}), disposed by ${pf.signDispositor} and star lord ${pf.nakshatraDispositor}.`}
+                    summary={
+                      stage2PlanetSummary ||
+                      `${pf.planet} operates as a ${pf.functionalNature.toLowerCase()} influence here (${statusNotes.join(', ')}), disposed by ${pf.signDispositor} and star lord ${pf.nakshatraDispositor}.`
+                    }
                     badgeText={pf.dms}
                     accentColor={pTheme.accent}
+                    truthSource={
+                      stage2PlanetSummary && isAiHeroSynthesis ? 'ai_synthesis' : 'verified_engine'
+                    }
                     technicalLines={[
                       `Chalit House: H${pf.chalitHouse} · Functional Roles: ${pf.functionalRoles.join(', ') || 'General'}`,
                       `Avasthas: ${pf.baladiAvastha} / ${pf.jagradadiAvastha} / ${pf.deeptaadiAvastha}`,
@@ -1698,10 +2332,17 @@ const ChartInsightsPage: React.FC = () => {
                                 }}
                               />
                             </div>
-                            <p className="text-sm text-[#5C5449] pt-1 leading-snug">
-                              {promise.note}
+                            <p className="text-base text-[#5C5449] pt-1 leading-relaxed">
+                              {insightsBundle?.house_summaries_by_num?.[String(hNum)] ||
+                                promise.note}
                             </p>
                           </div>
+                        )}
+
+                        {!promise && insightsBundle?.house_summaries_by_num?.[String(hNum)] && (
+                          <p className="text-base text-[#5C5449] pt-1 leading-relaxed">
+                            {insightsBundle.house_summaries_by_num[String(hNum)]}
+                          </p>
                         )}
 
                         {lordship && (
@@ -1771,12 +2412,18 @@ const ChartInsightsPage: React.FC = () => {
                   title="D1 Rashi vs D9 Navamsa Synthesis"
                   subtitle="Inner Strength & Relational Continuity"
                   summary={
+                    insightsBundle?.navamsa_summary ||
                     layerB?.d1_d9_contrast ||
                     layerA.domain_pre_audits?.marriage?.d1_vs_d9_contrast ||
                     'Compares surface Rashi placements with underlying D9 Navamsa maturation.'
                   }
                   badgeText={`${navamsaRows.vargottama.length} Vargottama`}
                   tone="brass"
+                  truthSource={
+                    insightsBundle?.navamsa_summary && isAiHeroSynthesis
+                      ? 'ai_synthesis'
+                      : 'verified_engine'
+                  }
                   technicalLines={[
                     navamsaRows.vargottama.length > 0
                       ? `Vargottama Planets (Same sign D1 & D9): ${navamsaRows.vargottama
@@ -1828,7 +2475,7 @@ const ChartInsightsPage: React.FC = () => {
                       {layerA.karaka_placements.karakas.map((k) => (
                         <div
                           key={k.code}
-                          className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] px-3.5 py-3 text-sm"
+                          className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] px-3.5 py-3"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-mono text-xs font-semibold text-[#B8965A]">
@@ -1838,7 +2485,7 @@ const ChartInsightsPage: React.FC = () => {
                               {k.dms}
                             </span>
                           </div>
-                          <p className="font-semibold text-[#3D3830] mt-0.5">
+                          <p className="font-semibold text-base text-[#3D3830] mt-0.5">
                             {k.planet} · {k.title}
                           </p>
                           <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1885,43 +2532,155 @@ const ChartInsightsPage: React.FC = () => {
                   <h3 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
                     Sensitive Degrees &amp; Planetary Meetings
                   </h3>
-                  <div className="space-y-2.5 text-sm text-[#5C5449]">
+                  <div className="space-y-3 text-base text-[#5C5449] leading-relaxed">
                     {specialFormationItems.pushkara.length > 0 && (
-                      <div className="rounded-2xl bg-[#EBF4EE]/60 border border-[#2D6A4F]/15 p-3">
-                        <p className="font-semibold text-[#21523C] mb-1">Pushkara Grace</p>
+                      <div className="rounded-2xl bg-[#EBF4EE]/60 border border-[#2D6A4F]/15 p-3.5 space-y-1">
+                        <p className="font-semibold text-[#21523C]">Pushkara Grace</p>
                         {specialFormationItems.pushkara.map((item, idx) => (
-                          <p key={idx}>{item}</p>
+                          <p key={idx} className="text-base text-[#3D3830]">
+                            {item}
+                          </p>
                         ))}
                       </div>
                     )}
                     {(specialFormationItems.gandanta.length > 0 ||
                       specialFormationItems.mrityu.length > 0 ||
                       specialFormationItems.combust.length > 0) && (
-                      <div className="rounded-2xl bg-[#F9ECEA]/55 border border-[#7A3E36]/15 p-3 space-y-1">
+                      <div className="rounded-2xl bg-[#F9ECEA]/55 border border-[#7A3E36]/15 p-3.5 space-y-1.5">
                         <p className="font-semibold text-[#7A3E36]">
                           Gandanta, Mrityu Bhaga &amp; Combustion
                         </p>
                         {specialFormationItems.gandanta.map((item, idx) => (
-                          <p key={`g-${idx}`}>{item}</p>
+                          <p key={`g-${idx}`} className="text-base text-[#3D3830]">
+                            {item}
+                          </p>
                         ))}
                         {specialFormationItems.mrityu.map((item, idx) => (
-                          <p key={`m-${idx}`}>{item}</p>
+                          <p key={`m-${idx}`} className="text-base text-[#3D3830]">
+                            {item}
+                          </p>
                         ))}
                         {specialFormationItems.combust.map((item, idx) => (
-                          <p key={`c-${idx}`}>{item}</p>
+                          <p key={`c-${idx}`} className="text-base text-[#3D3830]">
+                            {item}
+                          </p>
                         ))}
                       </div>
                     )}
-                    {(layerA.aspects_matrix?.conjunctions || []).map((c) => (
+                    {specialFormationItems.stelliums.map((st) => (
+                      <div
+                        key={st.id}
+                        className="rounded-2xl bg-[#F7F0E2]/70 border border-[#B8965A]/25 p-3.5 space-y-1.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="font-semibold text-[#3D3830]">
+                            Stellium in {st.sign} (House {st.house}): {st.planets.join(' + ')}
+                          </p>
+                          <Link
+                            to={buildAskCouncilUrl({
+                              profileId: loadedProfile?.id,
+                              prompt: `Explain the ${st.planets.length}-planet Stellium (${st.planets.join(', ')}) in ${st.sign} House ${st.house} for ${profileLabel}.`,
+                              entityRef: st.factRef,
+                              formationId: st.id,
+                            })}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#775B2B] hover:underline whitespace-nowrap"
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" />
+                            <span>Ask Council</span>
+                          </Link>
+                        </div>
+                        <p className="text-base text-[#5C5449]">
+                          Three or more planets concentrate priorities in {st.sign} House {st.house}.
+                        </p>
+                        {st.orbsSummary && (
+                          <p className="text-xs font-mono text-[#6B6256]">Orbs: {st.orbsSummary}</p>
+                        )}
+                      </div>
+                    ))}
+                    {(layerA.aspects_matrix?.graha_yuddha || []).map((gy, idx) => {
+                      const fId = `graha_yuddha_${idx + 1}`;
+                      return (
+                        <div
+                          key={gy.factRef || fId}
+                          className="rounded-2xl bg-[#F9ECEA]/65 border border-[#7A3E36]/20 p-3.5 space-y-1"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="font-semibold text-[#7A3E36]">
+                              Graha Yuddha (Planetary War): {gy.planets.join(' vs ')}
+                            </p>
+                            <Link
+                              to={buildAskCouncilUrl({
+                                profileId: loadedProfile?.id,
+                                prompt: `How does the Graha Yuddha (planetary war) between ${gy.planets.join(' and ')} (${gy.orbDeg.toFixed(2)}° orb in ${gy.sign} House ${gy.house}) work in ${profileLabel}'s chart?`,
+                                entityRef: gy.factRef,
+                                formationId: fId,
+                              })}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#7A3E36] hover:underline whitespace-nowrap"
+                            >
+                              <MessageSquare className="h-3.5 w-3.5" />
+                              <span>Ask Council</span>
+                            </Link>
+                          </div>
+                          <p className="text-base text-[#3D3830]">
+                            Tight proximity within {gy.orbDeg.toFixed(2)}° in {gy.sign} (House {gy.house}) highlights competing priorities requiring conscious balance.
+                          </p>
+                        </div>
+                      );
+                    })}
+                    {(layerA.aspects_matrix?.mutual_aspects || []).map((ma, idx) => {
+                      const fId = `mutual_aspect_${idx + 1}`;
+                      return (
+                        <div
+                          key={ma.factRef || fId}
+                          className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/12 p-3.5 space-y-1"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="font-semibold text-[#3D3830]">
+                              Mutual Aspect (Samasaptaka Drishti): {ma.planets[0]} ↔ {ma.planets[1]}
+                            </p>
+                            <Link
+                              to={buildAskCouncilUrl({
+                                profileId: loadedProfile?.id,
+                                prompt: `Interpret the mutual 7th-aspect link between ${ma.planets[0]} and ${ma.planets[1]} in ${profileLabel}'s chart.`,
+                                entityRef: ma.factRef,
+                                formationId: fId,
+                              })}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#3D3830] hover:underline whitespace-nowrap"
+                            >
+                              <MessageSquare className="h-3.5 w-3.5" />
+                              <span>Ask Council</span>
+                            </Link>
+                          </div>
+                          <p className="text-base text-[#5C5449]">
+                            Direct mutual planetary dialogue tying {ma.planets[0]} and {ma.planets[1]} themes together.
+                          </p>
+                        </div>
+                      );
+                    })}
+                    {(layerA.aspects_matrix?.conjunctions || []).map((c, idx) => (
                       <div
                         key={c.factRef}
-                        className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-3"
+                        className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-3.5 space-y-1"
                       >
-                        <p className="font-semibold text-[#3D3830]">
-                          House {c.house} Conjunction ({c.sign}): {c.planets.join(' + ')}
-                        </p>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="font-semibold text-[#3D3830]">
+                            House {c.house} Conjunction ({c.sign}): {c.planets.join(' + ')}
+                          </p>
+                          <Link
+                            to={buildAskCouncilUrl({
+                              profileId: loadedProfile?.id,
+                              prompt: `How do ${c.planets.join(', ')} blend in ${c.sign} House ${c.house} for ${profileLabel}?`,
+                              entityRef: c.factRef,
+                              formationId: `conjunction_${idx + 1}`,
+                            })}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#3D3830] hover:underline whitespace-nowrap"
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" />
+                            <span>Ask Council</span>
+                          </Link>
+                        </div>
                         {c.pairsWithOrbs.length > 0 && (
-                          <p className="text-xs font-mono text-[#6B6256] mt-0.5">
+                          <p className="text-xs font-mono text-[#6B6256]">
                             Orbs:{' '}
                             {c.pairsWithOrbs
                               .map((po) => `${po.pair[0]}–${po.pair[1]} ${po.orbDeg.toFixed(1)}°`)
@@ -1930,25 +2689,71 @@ const ChartInsightsPage: React.FC = () => {
                         )}
                       </div>
                     ))}
-                    {(layerA.aspects_matrix?.parivartana_exchanges || []).map((ex) => (
+                    {(layerA.aspects_matrix?.parivartana_exchanges || []).map((ex, idx) => (
                       <div
                         key={ex.factRef}
-                        className="rounded-2xl bg-[#F7F0E2] border border-[#B8965A]/25 p-3"
+                        className="rounded-2xl bg-[#F7F0E2] border border-[#B8965A]/25 p-3.5 flex flex-wrap items-center justify-between gap-2"
                       >
                         <p className="font-semibold text-[#775B2B]">
                           Parivartana Exchange: {ex.planets[0]} ↔ {ex.planets[1]} (Houses{' '}
                           {ex.houses[0]} &amp; {ex.houses[1]})
                         </p>
+                        <Link
+                          to={buildAskCouncilUrl({
+                            profileId: loadedProfile?.id,
+                            prompt: `Explain the Parivartana sign exchange between ${ex.planets[0]} (House ${ex.houses[0]}) and ${ex.planets[1]} (House ${ex.houses[1]}) in ${profileLabel}'s chart.`,
+                            entityRef: ex.factRef,
+                            formationId: `parivartana_${idx + 1}`,
+                          })}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#775B2B] hover:underline whitespace-nowrap"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" />
+                          <span>Ask Council</span>
+                        </Link>
                       </div>
                     ))}
+                    {(insightsInvestigation?.special_formations || [])
+                      .filter(
+                        (sf) =>
+                          !/^(parivartana|graha yuddha)/i.test(sf.title)
+                      )
+                      .map((sf) => {
+                        const sfBundle = insightsBundle?.formation_insights_by_id?.[sf.id];
+                        const entityRef = sf.citedFactRefs?.[0] || `formation:${sf.id}`;
+                        return (
+                          <div
+                            key={sf.id}
+                            className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/12 p-3.5 space-y-1.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="font-semibold text-[#3D3830]">{sf.title}</p>
+                              <Link
+                                to={buildAskCouncilUrl({
+                                  profileId: loadedProfile?.id,
+                                  prompt: `Tell me more about ${sf.title} in ${profileLabel}'s chart.`,
+                                  entityRef,
+                                  formationId: sf.id,
+                                })}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#3D3830] hover:underline whitespace-nowrap"
+                              >
+                                <MessageSquare className="h-3.5 w-3.5" />
+                                <span>Ask Council</span>
+                              </Link>
+                            </div>
+                            <p className="text-base text-[#5C5449]">
+                              {sfBundle?.summary || sf.qualificationNotes}
+                            </p>
+                          </div>
+                        );
+                      })}
                   </div>
                 </div>
 
-                <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-5 sm:p-6 space-y-3">
+                <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-5 sm:p-6 space-y-4">
                   <h3 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
                     Special Points &amp; Domain Synthesis
                   </h3>
-                  <div className="space-y-2 text-sm text-[#5C5449]">
+                  <div className="space-y-2.5 text-base text-[#5C5449] leading-relaxed">
                     <p>
                       <strong className="text-[#3D3830]">Indu Lagna:</strong>{' '}
                       {layerA.special_points_summary.indu_lagna}
@@ -1967,23 +2772,51 @@ const ChartInsightsPage: React.FC = () => {
                         {layerA.special_points_summary.kendradhipati_notes.join('; ')}
                       </p>
                     )}
-                    <div className="pt-2 border-t border-[#3D3830]/10 space-y-1.5">
-                      <p>
-                        <strong className="text-[#3D3830]">Marriage Audit:</strong>{' '}
-                        {layerA.domain_pre_audits.marriage.structural_verdict}
-                      </p>
-                      <p>
-                        <strong className="text-[#3D3830]">Wealth Audit:</strong>{' '}
-                        {layerA.domain_pre_audits.wealth.structural_verdict}
-                      </p>
-                      <p>
-                        <strong className="text-[#3D3830]">Mind &amp; Resilience:</strong>{' '}
-                        {layerA.domain_pre_audits.health_and_mind.mental_pattern}
-                      </p>
+                    <div className="pt-3 border-t border-[#3D3830]/10 space-y-2">
+                      {insightsBundle?.life_areas ? (
+                        <>
+                          <p>
+                            <strong className="text-[#3D3830]">Career:</strong>{' '}
+                            {insightsBundle.life_areas.career}
+                          </p>
+                          <p>
+                            <strong className="text-[#3D3830]">Wealth:</strong>{' '}
+                            {insightsBundle.life_areas.wealth}
+                          </p>
+                          <p>
+                            <strong className="text-[#3D3830]">Relationships:</strong>{' '}
+                            {insightsBundle.life_areas.relationships}
+                          </p>
+                          <p>
+                            <strong className="text-[#3D3830]">Mind &amp; Resilience:</strong>{' '}
+                            {insightsBundle.life_areas.health_and_mind}
+                          </p>
+                          <p>
+                            <strong className="text-[#3D3830]">Growth &amp; Relocation:</strong>{' '}
+                            {insightsBundle.life_areas.growth_and_relocation}
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <p>
+                            <strong className="text-[#3D3830]">Marriage Audit:</strong>{' '}
+                            {layerA.domain_pre_audits.marriage.structural_verdict}
+                          </p>
+                          <p>
+                            <strong className="text-[#3D3830]">Wealth Audit:</strong>{' '}
+                            {layerA.domain_pre_audits.wealth.structural_verdict}
+                          </p>
+                          <p>
+                            <strong className="text-[#3D3830]">Mind &amp; Resilience:</strong>{' '}
+                            {layerA.domain_pre_audits.health_and_mind.mental_pattern}
+                          </p>
+                        </>
+                      )}
                     </div>
-                    {layerB?.active_life_arc && (
-                      <div className="pt-2 border-t border-[#3D3830]/10 text-base text-[#3D3830]">
-                        <strong>Active Arc:</strong> {layerB.active_life_arc}
+                    {(insightsBundle?.final_synthesis || layerB?.active_life_arc) && (
+                      <div className="pt-3 border-t border-[#3D3830]/10 text-base text-[#3D3830] leading-relaxed">
+                        <strong>Final Synthesis:</strong>{' '}
+                        {insightsBundle?.final_synthesis || layerB?.active_life_arc}
                       </div>
                     )}
                   </div>

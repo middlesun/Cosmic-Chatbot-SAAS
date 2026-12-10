@@ -2796,6 +2796,348 @@ export const PREVIEW_NATAL_DOSSIER_V3: ChartInsightsDossierV3 = {
     "model_used": "deterministic",
     "generated_by": "deterministic_fallback"
   },
+  "methodology_version": 1,
+  "investigation_model": "deterministic",
+  "understanding_model": "deterministic",
+  "insights_investigation": {
+    "ysis_or_formations_version": "deterministic_v1",
+    "yogas": [
+      {
+        "id": "yoga_1",
+        "title": "Raja Yoga (Jupiter + Venus)",
+        "category": "yoga",
+        "involvedPlanets": ["Jupiter", "Venus"],
+        "citedFactRefs": ["fact:planet:jupiter", "fact:planet:venus", "fact:conjunction:h12:mercury_jupiter_venus"],
+        "qualificationNotes": "Raja Yoga: Conjunction of Kendra & Trikona lords in Leo (House 12), conferring leadership momentum (Foundational). Foundational combination (75/110 YSI) — expresses clearest during Dashas of Jupiter/Venus.",
+        "mitigatingConditions": ["Channel Leo H12 creative and advisory focus into structured behind-the-scenes or cross-border leadership."],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
+      },
+      {
+        "id": "yoga_2",
+        "title": "Raja Yoga (Mercury + Venus)",
+        "category": "yoga",
+        "involvedPlanets": ["Mercury", "Venus"],
+        "citedFactRefs": ["fact:planet:mercury", "fact:planet:venus", "fact:conjunction:h12:mercury_jupiter_venus"],
+        "qualificationNotes": "Raja Yoga: Conjunction of Kendra & Trikona lords in Leo (House 12), conferring leadership momentum (Active). Active combination (70/110 YSI) — expresses clearest during Dashas of Mercury/Venus.",
+        "mitigatingConditions": ["Pace communication and rest cycles so combust Mercury stays clear and deliberate."],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
+      }
+    ],
+    "doshas": [
+      {
+        "id": "dosha_1",
+        "title": "Papakartari on House 10",
+        "category": "dosha",
+        "involvedPlanets": ["Mars", "Sun"],
+        "citedFactRefs": ["fact:planet:mars", "fact:planet:sun", "fact:house_lord:10"],
+        "qualificationNotes": "House 10 is hemmed between malefics (Mars in H9, Sun in H11). Cross-checked against D9 Navamsa placements.",
+        "mitigatingConditions": ["Manageable through awareness and favorable Dasha timing"],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
+      },
+      {
+        "id": "dosha_2",
+        "title": "2nd Lord in 12th House (Outflow Leakage)",
+        "category": "dosha",
+        "involvedPlanets": ["Venus"],
+        "citedFactRefs": ["fact:planet:venus", "fact:house_lord:2"],
+        "qualificationNotes": "2nd lord Venus in 12th indicates high expenses or foreign/investment outflow unless structured. Cross-checked against D9 Navamsa placements.",
+        "mitigatingConditions": ["Manageable through awareness and favorable Dasha timing"],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
+      },
+      {
+        "id": "dosha_3",
+        "title": "10th Lord Combust",
+        "category": "dosha",
+        "involvedPlanets": ["Mercury", "Sun"],
+        "citedFactRefs": ["fact:planet:mercury", "fact:planet:sun", "fact:house_lord:10"],
+        "qualificationNotes": "Career lord Mercury is combust near Sun; public recognition may require behind-the-scenes leadership. Cross-checked against D9 Navamsa placements.",
+        "mitigatingConditions": ["Manageable through awareness and favorable Dasha timing"],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
+      },
+      {
+        "id": "dosha_4",
+        "title": "7th Lord in 12th House",
+        "category": "dosha",
+        "involvedPlanets": ["Jupiter"],
+        "citedFactRefs": ["fact:planet:jupiter", "fact:house_lord:7"],
+        "qualificationNotes": "7th lord Jupiter sits in H12 (Leo); interpret via D9 Venus & KP 7th CSL before assuming difficulty. Cross-checked against D9 Navamsa placements.",
+        "mitigatingConditions": ["Structural mitigation present — moderates harsh extremes"],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
+      }
+    ],
+    "hidden_weaknesses": [
+      {
+        "id": "weakness_1",
+        "title": "Sun: Gandanta junction",
+        "category": "hidden_weakness",
+        "involvedPlanets": ["Sun"],
+        "citedFactRefs": ["fact:planet:sun"],
+        "qualificationNotes": "Sun in D1 Cancer House 11 (27°48′ Ashlesha P4, Friendly): Gandanta junction near water-fire transition favors grounded decision-making.",
+        "mitigatingConditions": ["Anchor network commitments cleanly with clear written agreements."],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
+      },
+      {
+        "id": "weakness_2",
+        "title": "Mercury: Combust near Sun",
+        "category": "hidden_weakness",
+        "involvedPlanets": ["Mercury"],
+        "citedFactRefs": ["fact:planet:mercury"],
+        "qualificationNotes": "Mercury in D1 Leo House 12 (Friendly, Vikala Combust within 12.8°): Lagnesh and 10th lord benefits from quiet prep time before public launches.",
+        "mitigatingConditions": ["Protected by Jupiter conjunction in Leo H12 and Saturn H5 discipline."],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
+      },
+      {
+        "id": "weakness_3",
+        "title": "Rahu: Bhava Chalit shift H4->H3",
+        "category": "hidden_weakness",
+        "involvedPlanets": ["Rahu"],
+        "citedFactRefs": ["fact:planet:rahu", "fact:planet:ketu"],
+        "qualificationNotes": "Rahu shifts from H4 (Rashi) to H3 (Bhava Chalit) while Ketu shifts H10 to H9, channeling drive toward independent skill-building and research.",
+        "mitigatingConditions": ["Balance restless curiosity with steady H5 Saturn habits."],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
+      }
+    ],
+    "special_formations": [
+      {
+        "id": "formation_1",
+        "title": "Venus Vargottama in Leo (D1 H12 / D9)",
+        "category": "special_formation",
+        "involvedPlanets": ["Venus"],
+        "citedFactRefs": ["fact:planet:venus", "fact:d1_2l_in_d9_h5"],
+        "qualificationNotes": "Venus in Leo House 12 carries Vargottama reinforcement across D1 and D9, stabilizing creative values and relational continuity.",
+        "mitigatingConditions": [],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
+      },
+      {
+        "id": "formation_2",
+        "title": "H12 Stellium: Mercury + Jupiter + Venus in Leo",
+        "category": "special_formation",
+        "involvedPlanets": ["Mercury", "Jupiter", "Venus"],
+        "citedFactRefs": ["fact:conjunction:h12:mercury_jupiter_venus", "fact:planet:mercury", "fact:planet:jupiter", "fact:planet:venus"],
+        "qualificationNotes": "Three planets cluster in Leo House 12, uniting Ascendant, 2nd/9th, and 4th/7th lordships in behind-the-scenes research, design, or global scope.",
+        "mitigatingConditions": ["Maintain clear restorative routines to prevent mental overextension."],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
+      }
+    ],
+    "contradictions_resolved": [
+      {
+        "id": "contradiction_1",
+        "title": "Bhava-Chalit nodal shift (Rahu H4->H3, Ketu H10->H9)",
+        "category": "contradiction_resolved",
+        "involvedPlanets": ["Rahu", "Ketu"],
+        "citedFactRefs": ["fact:planet:rahu", "fact:planet:ketu"],
+        "qualificationNotes": "Rahu shifts from H4 (Rashi) to H3 (Bhava Chalit), moving focus from domestic restlessness toward self-directed initiative.",
+        "mitigatingConditions": ["Reconcile D1 visible structure with D9 inner maturation before forcing timing conclusions."],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
+      }
+    ],
+    "functional_priorities": [
+      {
+        "id": "priority_1",
+        "title": "Functional Anchor: Saturn",
+        "category": "functional_priority",
+        "involvedPlanets": ["Saturn"],
+        "citedFactRefs": ["fact:planet:saturn", "fact:house_lord:5"],
+        "qualificationNotes": "Saturn (Capricorn, House 5, Own Sign): anchors career patience, strategic intellect, and long-term endurance.",
+        "mitigatingConditions": ["Primary domains: career, longevity, endurance"],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
+      }
+    ],
+    "verification_summary": {
+      "total_checked": 13,
+      "verified_deterministic": 13,
+      "ai_investigated": 0,
+      "rejected_count": 0,
+      "latency_ms": 0
+    }
+  },
+  "insights_bundle": {
+    "chart_at_a_glance": "Your Virgo Ascendant is guided by Mercury in Leo (House 12) alongside Jupiter and Vargottama Venus, balanced by Saturn in its own sign Capricorn in House 5. Growth unfolds through steady, behind-the-scenes mastery, reflective depth, and patient discernment.",
+    "natural_strengths": [
+      {
+        "id": "strength_1",
+        "title": "Raja Yoga (Jupiter + Venus)",
+        "summary": "Conjunction of Kendra and Trikona lords in Leo (House 12) pairs ethical perspective with creative warmth, activating strongly during Jupiter and Venus windows.",
+        "citedFactRefs": ["fact:planet:jupiter", "fact:planet:venus", "fact:conjunction:h12:mercury_jupiter_venus"]
+      },
+      {
+        "id": "strength_2",
+        "title": "Raja Yoga (Mercury + Venus)",
+        "summary": "Ascendant and 10th lord Mercury meets 2nd and 9th lord Venus in Leo, blending analytical articulation with aesthetic poise.",
+        "citedFactRefs": ["fact:planet:mercury", "fact:planet:venus"]
+      },
+      {
+        "id": "strength_priority_1",
+        "title": "Functional Anchor: Saturn",
+        "summary": "Saturn in Own Sign Capricorn (House 5) acts as the chart's steadying anchor for long-horizon mastery, structured study, and endurance.",
+        "citedFactRefs": ["fact:planet:saturn", "fact:house_lord:5"]
+      }
+    ],
+    "areas_to_navigate": [
+      {
+        "id": "navigate_1",
+        "title": "Papakartari on House 10",
+        "summary": "House 10 sits hemmed between Mars in H9 and Sun in H11, making career milestones reward deliberate patience and niche clarity.",
+        "safeguard": "Focus on specialized craft and steady preparation rather than chasing rapid public applause.",
+        "citedFactRefs": ["fact:planet:mars", "fact:planet:sun", "fact:house_lord:10"]
+      },
+      {
+        "id": "navigate_2",
+        "title": "2nd Lord in 12th House (Outflow Leakage)",
+        "summary": "Venus ruling House 2 sits in House 12, inviting conscious budgeting around travel, generosity, and creative ventures.",
+        "safeguard": "Automate savings buffers and review recurring commitments regularly.",
+        "citedFactRefs": ["fact:planet:venus", "fact:house_lord:2"]
+      },
+      {
+        "id": "navigate_edge_2",
+        "title": "Mercury: Combust near Sun",
+        "summary": "Lagnesh Mercury in House 12 sits within 12.8° of Sun, so mental clarity shines brightest with protected quiet blocks and written preparation.",
+        "safeguard": "Take deliberate rest before major career conversations or high-stakes decisions.",
+        "citedFactRefs": ["fact:planet:mercury"]
+      }
+    ],
+    "formation_insights_by_id": {
+      "yoga_1": {
+        "summary": "Jupiter and Venus unite Kendra (H4/H7) and Trikona (H9) responsibilities in Leo House 12, rewarding advisory roles, global ties, and thoughtful artistry.",
+        "practical_guidance": "Lean into Jupiter/Venus Dasha periods for cross-cultural projects, mentoring, and partnership alignment.",
+        "citedFactRefs": ["fact:planet:jupiter", "fact:planet:venus", "fact:conjunction:h12:mercury_jupiter_venus"],
+        "verificationStatus": "verified_deterministic"
+      },
+      "yoga_2": {
+        "summary": "Mercury (H1/H10 lord) joins Venus (H2/H9 lord) in Leo House 12, aligning communication skill with strategic value creation.",
+        "practical_guidance": "Protect deep-work hours so combust Mercury translates ideas cleanly into durable output.",
+        "citedFactRefs": ["fact:planet:mercury", "fact:planet:venus", "fact:conjunction:h12:mercury_jupiter_venus"],
+        "verificationStatus": "verified_deterministic"
+      },
+      "formation_1": {
+        "summary": "Venus retains Leo across both D1 and D9 Navamsa (Vargottama), giving inner consistency to values and relationship commitments.",
+        "practical_guidance": "Build partnerships around shared creative purpose and clear expectations.",
+        "citedFactRefs": ["fact:planet:venus"],
+        "verificationStatus": "verified_deterministic"
+      },
+      "formation_2": {
+        "summary": "Mercury, Jupiter, and Venus form a three-planet Stellium in Leo House 12, concentrating career, partnership, and wisdom themes behind the scenes.",
+        "practical_guidance": "Schedule deliberate recharge cycles to keep mental output crisp.",
+        "citedFactRefs": ["fact:conjunction:h12:mercury_jupiter_venus"],
+        "verificationStatus": "verified_deterministic"
+      }
+    },
+    "dosha_insights_by_id": {
+      "dosha_1": {
+        "summary": "House 10 is hemmed by Mars (H9) and Sun (H11), creating healthy ambition alongside pressure to prove oneself prematurely.",
+        "mitigating_context": "Strong H10 SAV (39) and Saturn Own Sign (H5) provide long-term resilience.",
+        "practical_safeguard": "Pace public commitments deliberately and lean into domain specialization.",
+        "citedFactRefs": ["fact:planet:mars", "fact:planet:sun", "fact:house_lord:10"]
+      },
+      "dosha_2": {
+        "summary": "2nd lord Venus in House 12 links earned income with lifestyle outflow, foreign investments, or generous spending.",
+        "mitigating_context": "Vargottama Venus plus Jupiter companionship protects long-term value judgment.",
+        "practical_safeguard": "Keep clear separation between discretionary generosity and core reserves.",
+        "citedFactRefs": ["fact:planet:venus", "fact:house_lord:2"]
+      },
+      "dosha_3": {
+        "summary": "10th lord Mercury is combust near Sun in House 12, favoring quiet mastery and strategic counsel over noisy self-promotion.",
+        "mitigating_context": "Jupiter's close presence in Leo moderates combustion strain.",
+        "practical_safeguard": "Document key decisions in writing and allow buffer time before final sign-offs.",
+        "citedFactRefs": ["fact:planet:mercury", "fact:planet:sun"]
+      },
+      "dosha_4": {
+        "summary": "7th lord Jupiter sits in House 12 (Leo), highlighting partnership themes around privacy, growth, and cross-cultural resonance.",
+        "mitigating_context": "Evaluate alongside D9 Venus (Vargottama) and KP 7th CSL before assuming relational friction.",
+        "practical_safeguard": "Prioritize transparent communication around boundaries and shared rest.",
+        "citedFactRefs": ["fact:planet:jupiter", "fact:house_lord:7"]
+      },
+      "weakness_1": {
+        "summary": "Sun at 27°48′ Cancer occupies Ashlesha Gandanta, accentuating sensitivity around alliances and House 11 gains.",
+        "mitigating_context": "Saturn's mutual 7th aspect from House 5 adds grounding discipline.",
+        "practical_safeguard": "Verify terms clearly when joining collaborative networks.",
+        "citedFactRefs": ["fact:planet:sun"]
+      },
+      "weakness_2": {
+        "summary": "Mercury combust in House 12 calls for deliberate cognitive rest and structured communication habits.",
+        "mitigating_context": "Paired with Jupiter and Vargottama Venus in Leo.",
+        "practical_safeguard": "Protect morning focus hours from fragmented meetings.",
+        "citedFactRefs": ["fact:planet:mercury"]
+      },
+      "weakness_3": {
+        "summary": "Rahu shifts to House 3 and Ketu to House 9 in Bhava Chalit, emphasizing courageous hands-on skill building.",
+        "mitigating_context": "Saturn in House 5 steadies long-term creative execution.",
+        "practical_safeguard": "Channel restlessness into structured learning sprints.",
+        "citedFactRefs": ["fact:planet:rahu", "fact:planet:ketu"]
+      }
+    },
+    "planet_summaries_by_name": {
+      "Sun": "Sun in Cancer (House 11, Ashlesha Gandanta) drives principled social alliances and steady gains through mutual aspect with Saturn.",
+      "Moon": "Moon in Virgo (House 1, Hasta Pada 3) lends observant emotional intelligence and a keen instinct for practical craft.",
+      "Mars": "Mars in Taurus (House 9, Mrigashira) fuels patient conviction, tactical study, and persistent long-range action.",
+      "Mercury": "Lagnesh Mercury in Leo (House 12, Magha) blends reflective research with articulate counsel, asking for steady pacing due to combustion.",
+      "Jupiter": "Jupiter in Leo (House 12, Purva Phalguni) widens philosophical perspective across cross-border, advisory, and restorative domains.",
+      "Venus": "Vargottama Venus in Leo (House 12) steadies creative taste, values, and relational loyalty across D1 and D9.",
+      "Saturn": "Saturn in Capricorn (House 5, Own Sign, Shravana) anchors disciplined discernment, enduring craft, and structural patience.",
+      "Rahu": "Rahu in Sagittarius (H4 Rashi / H3 Bhava Chalit) stirs independent inquiry and adaptability around roots and daily skills.",
+      "Ketu": "Ketu in Gemini (H10 Rashi / H9 Bhava Chalit) detaches ego from empty titles while sharpening intuitive synthesis."
+    },
+    "house_summaries_by_num": {
+      "1": "Virgo Ascendant occupied by Moon in Hasta, steered by Lagnesh Mercury in H12 — thoughtful self-direction strengthened by quiet preparation.",
+      "2": "Libra on House 2 steered by Vargottama Venus in H12 — rewards intentional cash-flow structure and clear savings habits.",
+      "3": "Scorpio on House 3 ruled by Mars in H9 — channels courage and initiative into principled skill mastery.",
+      "4": "Sagittarius on House 4 with Rahu (Chalit H3), ruled by Jupiter in H12 — home evolves thoughtfully around learning and adaptability.",
+      "5": "Capricorn on House 5 strengthened by Own-Sign Saturn — enduring discernment, creative discipline, and long-term intellectual craft.",
+      "6": "Aquarius on House 6 co-steered by Own-Sign Saturn — patience and structured routines turn daily friction into competence.",
+      "7": "Pisces on House 7 ruled by Jupiter in H12 — partnership flourishes with emotional maturity, shared depth, and clear agreements.",
+      "8": "Aries on House 8 ruled by Mars in H9 — steady resilience through change guided by clear ethical anchors.",
+      "9": "Taurus on House 9 hosting Mars, steered by Vargottama Venus — practical dharma anchored in tangible craft.",
+      "10": "Gemini on House 10 hosting Ketu (39 SAV), ruled by Mercury — behind-the-scenes expertise builds durable vocational respect over time.",
+      "11": "Cancer on House 11 hosting Sun (33 SAV), ruled by Moon in H1 — thoughtful alliances and steady income growth.",
+      "12": "Leo on House 12 hosting Mercury, Jupiter, and Venus — fertile ground for deep research, global ties, and restorative focus."
+    },
+    "navamsa_summary": "Lagnesh Mercury moves from Leo H12 in D1 to Cancer in D9, while Venus stays Vargottama in Leo — rewarding relationships and vocations built on steady maturity rather than surface haste.",
+    "life_areas": {
+      "career": "Requires niche alignment and quiet consistency; 10th house carries strong 39 SAV backing as H10 lord Mercury matures behind the scenes.",
+      "wealth": "Disciplined cash-flow management helps balance 2nd lord Venus in H12; Sun in H11 and high SAV support steady earned income.",
+      "relationships": "Conditional partnership promise grows stronger with emotional maturity, supported by Vargottama Venus across D1 and D9.",
+      "health_and_mind": "Observant Virgo Moon and H12 stellium thrive with regular sleep schedules, quiet morning hours, and nervous-system grounding.",
+      "growth_and_relocation": "Moderate-high resonance with international work, retreat environments, and cross-cultural study (H9 supportive + H12 cluster)."
+    },
+    "final_synthesis": "Your chart anchors itself through Own-Sign Saturn in House 5 while translating a rich Leo House 12 Mercury–Jupiter–Venus stellium into deliberate craft. Progress builds steadily across your Vimshottari chapters as structure, rest, and focused expertise compound together.",
+    "suggested_questions_by_id": {
+      "strength_1": [
+        "How can I best activate Raja Yoga (Jupiter + Venus) in my current Dasha period?"
+      ],
+      "navigate_1": [
+        "How should I pace my career focus around Papakartari on House 10 without rushing?"
+      ],
+      "yoga_1": [
+        "Which Mahadasha or Antardasha windows bring out Jupiter + Venus Raja Yoga most clearly?"
+      ],
+      "dosha_2": [
+        "What practical financial habits balance 2nd lord Venus in the 12th house?"
+      ],
+      "weakness_2": [
+        "How can I work constructively with combust Mercury in House 12?"
+      ]
+    }
+  },
+  "stage2_verification": {
+    "passed": true,
+    "checkedCount": 14,
+    "strippedClaimsCount": 0,
+    "strippedDetails": [],
+    "latencyMs": 0
+  },
   "western_dossier": {
     "schema_version": "western_truth_v1",
     "sect_and_ruler": {

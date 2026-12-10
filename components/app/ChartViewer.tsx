@@ -292,6 +292,17 @@ export interface CompiledChartJson {
     strongestPlanet: string;
     weakestPlanet: string;
   };
+  planetaryHealth?: Array<{
+    planet: string;
+    d1Score?: number;
+    d9Modifier?: number;
+    multiVargaBonus?: number;
+    totalScore: number;
+    tier: string;
+    isNeechaBhanga?: boolean;
+    isPapakartari?: boolean;
+    factors?: string[];
+  }>;
   panchang?: {
     vara: string;
     tithi: { number: number; name: string; paksha: string };

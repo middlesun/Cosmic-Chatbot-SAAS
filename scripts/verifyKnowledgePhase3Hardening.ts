@@ -714,12 +714,12 @@ async function runTests() {
   assert.deepEqual(myChartKeys, [
     'all',
     'ascendant',
-    'd9',
     'planets',
     'houses',
     'lordships',
     'nakshatras',
     'conjunctions',
+    'd9',
     'aspects',
     'special_placements',
     'yogas',

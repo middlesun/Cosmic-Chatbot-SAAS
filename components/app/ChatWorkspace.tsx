@@ -504,6 +504,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   } | null>(null);
   const [seededEntityContext, setSeededEntityContext] = useState<{
     entityRef: string;
+    formationId?: string | null;
     chartVersion?: string | null;
     profileId?: string | null;
   } | null>(null);
@@ -1288,6 +1289,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     const seedSystem = searchParams.get('system');
     const seedCompanion = searchParams.get('companion');
     const seedEntityRef = searchParams.get('entityRef');
+    const seedFormationId = searchParams.get('formationId');
     const seedChartVersion = searchParams.get('chartVersion');
     const seedNew = searchParams.get('new') === '1';
     if (
@@ -1298,12 +1300,13 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       !seedSystem &&
       !seedCompanion &&
       !seedEntityRef &&
+      !seedFormationId &&
       !seedNew
     ) {
       return;
     }
 
-    const queryKey = `${seedProfileId || ''}::${seedPrompt || ''}::${seedPillar || ''}::${seedExpert || ''}::${seedSystem || ''}::${seedCompanion || ''}::${seedEntityRef || ''}::${seedChartVersion || ''}::${seedNew ? '1' : '0'}`;
+    const queryKey = `${seedProfileId || ''}::${seedPrompt || ''}::${seedPillar || ''}::${seedExpert || ''}::${seedSystem || ''}::${seedCompanion || ''}::${seedEntityRef || ''}::${seedFormationId || ''}::${seedChartVersion || ''}::${seedNew ? '1' : '0'}`;
     if (seededQueryRef.current === queryKey) return;
     seededQueryRef.current = queryKey;
 
@@ -1418,9 +1421,10 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     }
     if (seedPrompt) setDraftText(seedPrompt);
     if (seedProfileId) setPendingProfileId(seedProfileId);
-    if (seedEntityRef) {
+    if (seedEntityRef || seedFormationId) {
       setSeededEntityContext({
-        entityRef: seedEntityRef,
+        entityRef: seedEntityRef || (seedFormationId ? `formation:${seedFormationId}` : ''),
+        formationId: seedFormationId || null,
         chartVersion: seedChartVersion || null,
         profileId: seedProfileId || null,
       });
@@ -1434,6 +1438,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     nextParams.delete('system');
     nextParams.delete('companion');
     nextParams.delete('entityRef');
+    nextParams.delete('formationId');
     nextParams.delete('chartVersion');
     nextParams.delete('new');
     setSearchParams(nextParams, { replace: true });
@@ -6073,6 +6078,11 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                 <strong className="font-medium text-[#3D3830]">
                   {seededEntityContext.entityRef}
                 </strong>
+                {seededEntityContext.formationId && (
+                  <span className="ml-1.5 text-[#8B7355]">
+                    · {seededEntityContext.formationId}
+                  </span>
+                )}
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">

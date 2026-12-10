@@ -1367,31 +1367,32 @@ router.post('/libraries/:id/videos', async (req: AuthenticatedRequest, res) => {
   const editorialNote = typeof req.body?.editorialNote === 'string' ? req.body.editorialNote : '';
   const nowIso = new Date().toISOString();
 
-  let addedCount = 0;
-  for (const videoId of validIds) {
-    const { error: upsErr } = await supabaseAdmin.from('knowledge_video_libraries').upsert(
-      {
-        video_id: videoId,
-        library_id: resolvedLibrary.id,
-        teaching_scope: teachingScope,
-        assignment_source: 'manual',
-        is_locked_by_editor: true,
-        editorial_rank: explicitRank !== null ? explicitRank : nextRank,
-        is_recommended_start: isRecommendedStart,
-        editorial_note: editorialNote,
-        updated_at: nowIso,
-      },
-      { onConflict: 'video_id,library_id' }
-    );
-    if (upsErr) {
-      res.status(500).json({ error: upsErr.message });
-      return;
-    }
+  const upsertRows = validIds.map((videoId) => {
+    const rowRank = explicitRank !== null ? explicitRank : nextRank;
     if (explicitRank === null) {
       nextRank += 10;
     }
-    addedCount += 1;
+    return {
+      video_id: videoId,
+      library_id: resolvedLibrary!.id,
+      teaching_scope: teachingScope,
+      assignment_source: 'manual',
+      is_locked_by_editor: true,
+      editorial_rank: rowRank,
+      is_recommended_start: isRecommendedStart,
+      editorial_note: editorialNote,
+      updated_at: nowIso,
+    };
+  });
+
+  const { error: upsErr } = await supabaseAdmin
+    .from('knowledge_video_libraries')
+    .upsert(upsertRows, { onConflict: 'video_id,library_id' });
+  if (upsErr) {
+    res.status(500).json({ error: upsErr.message });
+    return;
   }
+  const addedCount = upsertRows.length;
 
   let autoApprovedCount = 0;
   const isAstrologyCollection = resolvedLibrary.collection_scope === 'astrology';
@@ -1727,21 +1728,29 @@ router.patch('/videos/:id', async (req: AuthenticatedRequest, res) => {
     }
   }
 
-  if (Array.isArray(libraryLinks)) {
-    for (const link of libraryLinks) {
-      const slug = link.librarySlug;
-      if (!slug) continue;
-      const { data: libRow } = await supabaseAdmin
+  if (Array.isArray(libraryLinks) && libraryLinks.length > 0) {
+    const linkSlugs = Array.from(
+      new Set(
+        libraryLinks
+          .map((l: any) => String(l?.librarySlug || '').trim())
+          .filter(Boolean)
+      )
+    );
+    if (linkSlugs.length > 0) {
+      const { data: matchedLibs } = await supabaseAdmin
         .from('knowledge_libraries')
-        .select('id')
-        .eq('slug', slug)
-        .maybeSingle();
-
-      if (!libRow) continue;
-      const libId = (libRow as any).id;
-
-      await supabaseAdmin.from('knowledge_video_libraries').upsert(
-        {
+        .select('id, slug')
+        .in('slug', linkSlugs);
+      const libIdBySlug = new Map<string, string>(
+        ((matchedLibs || []) as Array<{ id: string; slug: string }>).map((l) => [l.slug, l.id])
+      );
+      const linkTimestamp = new Date().toISOString();
+      const batchedByLibId = new Map<string, Record<string, unknown>>();
+      for (const link of libraryLinks) {
+        const slug = String(link?.librarySlug || '').trim();
+        const libId = libIdBySlug.get(slug);
+        if (!libId) continue;
+        batchedByLibId.set(libId, {
           video_id: videoRowId,
           library_id: libId,
           teaching_scope: link.teachingScope || 'direct',
@@ -1752,10 +1761,15 @@ router.patch('/videos/:id', async (req: AuthenticatedRequest, res) => {
           is_recommended_start: Boolean(link.isRecommendedStart),
           timestamps_json: Array.isArray(link.timestampsJson) ? link.timestampsJson : [],
           editorial_note: link.editorialNote || '',
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'video_id,library_id' }
-      );
+          updated_at: linkTimestamp,
+        });
+      }
+      const batchedRows = Array.from(batchedByLibId.values());
+      if (batchedRows.length > 0) {
+        await supabaseAdmin
+          .from('knowledge_video_libraries')
+          .upsert(batchedRows, { onConflict: 'video_id,library_id' });
+      }
     }
   }
 
@@ -2781,25 +2795,32 @@ router.post('/videos/bulk', async (req: AuthenticatedRequest, res) => {
     }
     const libId = (libRow as any).id;
     const libScope = (libRow as any).collection_scope;
-    for (const vId of cappedIds) {
-      await supabaseAdmin.from('knowledge_video_libraries').upsert(
-        {
-          video_id: vId,
-          library_id: libId,
-          teaching_scope: 'direct',
-          assignment_source: 'manual',
-          is_locked_by_editor: true,
-          updated_at: nowIso,
-        },
-        { onConflict: 'video_id,library_id' }
-      );
-      affectedCount += 1;
+    const uniqueBulkIds = Array.from(
+      new Set(cappedIds.map((v: unknown) => String(v || '').trim()).filter(Boolean))
+    );
+    const bulkUpsertRows = uniqueBulkIds.map((vId) => ({
+      video_id: vId,
+      library_id: libId,
+      teaching_scope: 'direct',
+      assignment_source: 'manual',
+      is_locked_by_editor: true,
+      updated_at: nowIso,
+    }));
+    if (bulkUpsertRows.length > 0) {
+      const { error: bulkUpsErr } = await supabaseAdmin
+        .from('knowledge_video_libraries')
+        .upsert(bulkUpsertRows, { onConflict: 'video_id,library_id' });
+      if (bulkUpsErr) {
+        res.status(500).json({ error: bulkUpsErr.message });
+        return;
+      }
+      affectedCount = bulkUpsertRows.length;
     }
-    if (libScope === 'astrology' && req.body?.approveOnLink !== false) {
+    if (libScope === 'astrology' && req.body?.approveOnLink !== false && uniqueBulkIds.length > 0) {
       const { data: vidRows } = await supabaseAdmin
         .from('knowledge_videos')
         .select('id, publication_status, yt_availability, is_short, is_horoscope_or_ephemeral')
-        .in('id', cappedIds);
+        .in('id', uniqueBulkIds);
       const approveIds = ((vidRows || []) as Array<{
         id: string;
         publication_status?: string;

@@ -185,6 +185,27 @@ export function safeExtractJson<T = unknown>(rawText: string, fallback: T): T {
   }
 }
 
+export interface OpenRouterUsageTelemetry {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  actualCostUsd: number | null;
+  latencyMs: number;
+}
+
+function parseFiniteCostUsd(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return raw;
+  }
+  if (typeof raw === 'string' && raw.trim() !== '') {
+    const parsed = Number(raw.trim());
+    if (Number.isFinite(parsed)) {
+      return parsed;
+    }
+  }
+  return null;
+}
+
 export async function createOpenRouterCompletion(params: {
   model?: string;
   system?: string;
@@ -194,7 +215,12 @@ export async function createOpenRouterCompletion(params: {
   jsonMode?: boolean;
   disableReasoning?: boolean;
   abortSignal?: AbortSignal;
-}): Promise<{ text: string; tokensIn: number; tokensOut: number }> {
+}): Promise<{
+  text: string;
+  tokensIn: number;
+  tokensOut: number;
+  usage: OpenRouterUsageTelemetry;
+}> {
   const runtime = await getResolvedOpenRouterRuntime();
   if (!runtime.apiKey) {
     throw new Error('OPENROUTER_API_KEY is not configured on the server.');
@@ -229,6 +255,7 @@ export async function createOpenRouterCompletion(params: {
     bodyPayload.reasoning = { effort: 'none' };
   }
 
+  const startedAt = Date.now();
   let response = await fetch(OPENROUTER_API_URL, {
     method: 'POST',
     headers: buildOpenRouterHeaders(runtime.apiKey),
@@ -268,19 +295,51 @@ export async function createOpenRouterCompletion(params: {
 
   const json = (await response.json()) as {
     choices?: Array<{ message?: { content?: unknown } }>;
-    usage?: { prompt_tokens?: number; completion_tokens?: number };
+    usage?: {
+      prompt_tokens?: number;
+      completion_tokens?: number;
+      total_tokens?: number;
+      cost?: number | string | null;
+      total_cost?: number | string | null;
+    };
+    total_cost?: number | string | null;
     error?: { message?: string };
   };
+  const latencyMs = Math.max(0, Date.now() - startedAt);
 
   if (json.error?.message) {
     throw new Error(`OpenRouter error: ${json.error.message}`);
   }
 
   const text = extractMessageText(json.choices?.[0]?.message?.content);
+  const promptTokens =
+    typeof json.usage?.prompt_tokens === 'number' && Number.isFinite(json.usage.prompt_tokens)
+      ? json.usage.prompt_tokens
+      : 0;
+  const completionTokens =
+    typeof json.usage?.completion_tokens === 'number' &&
+    Number.isFinite(json.usage.completion_tokens)
+      ? json.usage.completion_tokens
+      : 0;
+  const totalTokens =
+    typeof json.usage?.total_tokens === 'number' && Number.isFinite(json.usage.total_tokens)
+      ? json.usage.total_tokens
+      : promptTokens + completionTokens;
+  const actualCostUsd = parseFiniteCostUsd(
+    json.usage?.cost ?? json.usage?.total_cost ?? json.total_cost
+  );
+
   return {
     text,
-    tokensIn: json.usage?.prompt_tokens ?? 0,
-    tokensOut: json.usage?.completion_tokens ?? 0,
+    tokensIn: promptTokens,
+    tokensOut: completionTokens,
+    usage: {
+      promptTokens,
+      completionTokens,
+      totalTokens,
+      actualCostUsd,
+      latencyMs,
+    },
   };
 }
 

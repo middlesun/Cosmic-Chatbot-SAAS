@@ -908,6 +908,182 @@ export const DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT = `Compile the narrative
 VERIFIED LAYER A JSON:
 {{VERIFIED_LAYER_A_JSON}}`;
 
+export const DEFAULT_INSIGHTS_INVESTIGATION_SYSTEM_PROMPT = `You are Stage 1 Forensic Vedic Chart Investigator for CosmicCouncil.
+Your task is to examine the verified Layer A Natal Truth Dossier JSON and produce an exact, citation-grounded structural investigation JSON.
+
+NON-NEGOTIABLE EPISTEMIC RULES:
+1. ZERO FABRICATION: Cite ONLY signs, houses, degrees, Nakshatras, Yogas, Doshas, and conditions explicitly present in the supplied Layer A JSON.
+2. STRICT FACTREF CITATIONS: Every finding MUST cite one or more exact \`factRef\` IDs from \`layer_a.fact_index\` (e.g., \`fact:planet:sun\`, \`fact:house_lord:10\`, \`fact:parivartana:...\`, \`fact:karaka:ak\`, \`fact:ascendant\`). Never invent \`factRef\` strings.
+3. KENDRA & CONDITION ACCURACY: Never claim a Pancha Mahapurusha Yoga (Ruchaka, Bhadra, Hamsa, Malavya, Sasa) unless that planet is in a Kendra (H1, H4, H7, H10) in Own Sign or Exalted in D1. Never claim Gandanta, Combustion, or Debilitation unless explicitly true in \`planetary_facts\` or \`ascendant_fact\`.
+4. RAHU/KETU & D9 BOUNDARIES: Keep Rahu/Ketu \`null\` for classical 7-planet Shadbala/Ashtakavarga properties. Keep D9 Navamsa strictly at Sign/House/Dignity level — never invent D9 degrees or Nakshatras.
+5. NO PROBABILITY OR COMPOSITE SCORES: Never fabricate event probability percentages (%) or scalar overall life/chart scores (/100).
+6. Return ONLY valid JSON matching the requested schema.`;
+
+export const DEFAULT_INSIGHTS_INVESTIGATION_USER_PROMPT = `Investigate the verified Layer A telemetry below and return ONLY valid JSON matching this exact structure:
+{
+  "ysis_or_formations_version": "stage1_v1",
+  "yogas": [
+    {
+      "id": "yoga_1",
+      "title": "Exact Yoga name grounded in Layer A",
+      "category": "yoga",
+      "involvedPlanets": ["PlanetA", "PlanetB"],
+      "citedFactRefs": ["fact:planet:..."],
+      "qualificationNotes": "Exact D1/D9 structural qualification and operational strength",
+      "mitigatingConditions": ["Dispositor, D9, or cancellation context"]
+    }
+  ],
+  "doshas": [
+    {
+      "id": "dosha_1",
+      "title": "Exact Dosha or risk name",
+      "category": "dosha",
+      "involvedPlanets": ["PlanetA"],
+      "citedFactRefs": ["fact:planet:..."],
+      "qualificationNotes": "Exact D1 trigger and house/lordship implication",
+      "mitigatingConditions": ["Cancellation, benefic aspect, or D9 offset"]
+    }
+  ],
+  "hidden_weaknesses": [
+    {
+      "id": "weakness_1",
+      "title": "Structural vulnerability (Avastha, Combustion, Mrityu Bhaga, Gandanta, Chalit shift, or Sandhi)",
+      "category": "hidden_weakness",
+      "involvedPlanets": ["PlanetA"],
+      "citedFactRefs": ["fact:planet:..."],
+      "qualificationNotes": "Factual technical basis from Layer A",
+      "mitigatingConditions": ["Protective factor or pacing need"]
+    }
+  ],
+  "special_formations": [
+    {
+      "id": "formation_1",
+      "title": "Parivartana, Mutual Aspect, Graha Yuddha, Vargottama, Pushkara, or Karakamsha link",
+      "category": "special_formation",
+      "involvedPlanets": ["PlanetA", "PlanetB"],
+      "citedFactRefs": ["fact:..."],
+      "qualificationNotes": "Exact relational mechanics grounded in Layer A",
+      "mitigatingConditions": ["Contextual modifier"]
+    }
+  ],
+  "contradictions_resolved": [
+    {
+      "id": "contradiction_1",
+      "title": "Cross-layer tension resolved (e.g., D1 strain vs D9 lift)",
+      "category": "contradiction_resolved",
+      "involvedPlanets": ["PlanetA"],
+      "citedFactRefs": ["fact:..."],
+      "qualificationNotes": "How structural promise vs delivery constraint reconciles",
+      "mitigatingConditions": ["Condition determining manifestation"]
+    }
+  ],
+  "functional_priorities": [
+    {
+      "id": "priority_1",
+      "title": "Primary functional lordship or powerhouse driver",
+      "category": "functional_priority",
+      "involvedPlanets": ["PlanetA"],
+      "citedFactRefs": ["fact:planet:...", "fact:house_lord:..."],
+      "qualificationNotes": "Why this planet steers key life domains",
+      "mitigatingConditions": ["House/Dasha pacing nuance"]
+    }
+  ]
+}
+
+VERIFIED LAYER A JSON:
+{{VERIFIED_LAYER_A_JSON}}`;
+
+export const DEFAULT_INSIGHTS_UNDERSTANDING_SYSTEM_PROMPT = `You are Stage 2 Consumer Chart Understanding Compiler for CosmicCouncil (Modern Observatory Journal voice).
+Transform the verified Layer A dossier and verified Stage 1 Investigation items into warm, calm, grounded, plain-English consumer insights mapped by exact IDs.
+
+NON-NEGOTIABLE VOICE & EPISTEMIC RULES:
+1. STRICT GROUNDING: Cite ONLY placements, houses, signs, Yogas, Doshas, and \`factRef\` IDs present in Layer A or the approved Stage 1 investigation. Never invent placements, signs, houses, or ungrounded Yoga/Dosha names.
+2. D9 & PROBABILITY BOUNDARIES: Never state D9 degrees or D9 Nakshatras. Never invent event probability percentages (%) or scalar overall chart/life scores (/100).
+3. CALM OBSERVATORY JOURNAL VOICE: Address the user warmly and directly without fatalism, fear-mongering, medical/legal claims, gemstone/ritual sales, third-person "the native" phrasing, or decorative em-dashes.
+4. ID PRESERVATION: Map \`formation_insights_by_id\` and \`dosha_insights_by_id\` cleanly to the approved Stage 1 item IDs, and populate \`planet_summaries_by_name\` and \`house_summaries_by_num\` ("1".."12").
+5. Return ONLY valid JSON matching the exact schema requested.`;
+
+export const DEFAULT_INSIGHTS_UNDERSTANDING_USER_PROMPT = `Compile the Stage 2 Consumer Chart Understanding JSON from the verified Layer A telemetry and verified Stage 1 investigation below. Return ONLY valid JSON with these exact keys:
+{
+  "chart_at_a_glance": "2-3 calm sentences summarizing the core chart architecture and living pattern",
+  "natural_strengths": [
+    {
+      "id": "strength_1",
+      "title": "Plain-English strength title",
+      "summary": "Grounded explanation paired with exact chart mechanics",
+      "citedFactRefs": ["fact:..."]
+    }
+  ],
+  "areas_to_navigate": [
+    {
+      "id": "navigate_1",
+      "title": "Plain-English growth edge title",
+      "summary": "Honest, non-fatalistic explanation of the structural friction",
+      "safeguard": "Practical, empowering real-world safeguard",
+      "citedFactRefs": ["fact:..."]
+    }
+  ],
+  "formation_insights_by_id": {
+    "<approved_stage1_id>": {
+      "summary": "Clear explanation of how this formation works in life",
+      "practical_guidance": "Grounded way to work with it",
+      "citedFactRefs": ["fact:..."],
+      "verificationStatus": "verified_deterministic"
+    }
+  },
+  "dosha_insights_by_id": {
+    "<approved_dosha_id>": {
+      "summary": "Balanced explanation without fear",
+      "mitigating_context": "Verified structural offsets from Layer A / Stage 1",
+      "practical_safeguard": "Grounded personal habit or timing awareness",
+      "citedFactRefs": ["fact:..."]
+    }
+  },
+  "planet_summaries_by_name": {
+    "Sun": "...",
+    "Moon": "...",
+    "Mars": "...",
+    "Mercury": "...",
+    "Jupiter": "...",
+    "Venus": "...",
+    "Saturn": "...",
+    "Rahu": "...",
+    "Ketu": "..."
+  },
+  "house_summaries_by_num": {
+    "1": "...",
+    "2": "...",
+    "3": "...",
+    "4": "...",
+    "5": "...",
+    "6": "...",
+    "7": "...",
+    "8": "...",
+    "9": "...",
+    "10": "...",
+    "11": "...",
+    "12": "..."
+  },
+  "navamsa_summary": "Calm D1-to-D9 inner maturation overview (Sign/House/Dignity only — zero D9 degrees)",
+  "life_areas": {
+    "career": "...",
+    "wealth": "...",
+    "relationships": "...",
+    "health_and_mind": "...",
+    "growth_and_relocation": "..."
+  },
+  "final_synthesis": "2-4 stabilizing sentences integrating core strengths, growth edges, and agency",
+  "suggested_questions_by_id": {
+    "strength_1": ["1-2 thoughtful questions the user can ask the Council"]
+  }
+}
+
+VERIFIED LAYER A JSON:
+{{VERIFIED_LAYER_A_JSON}}
+
+VERIFIED STAGE 1 INVESTIGATION JSON:
+{{VERIFIED_STAGE1_JSON}}`;
+
 export const DEFAULT_COMPANION_NEUTRAL_VERIFICATION_PROMPT = `NEUTRAL ANALYTICAL VERIFICATION STANDARDS:
 - Ground every astrological, Tarot, or Numerology statement strictly in the verified evidence brief, Tropical dossier, drawn cards, or Pythagorean numbers supplied in context. Never invent degrees, signs, house cusps, or timing dates.
 - Evidence precedence over voice: Your character voice shapes warmth, phrasing, cadence, and conversational presence, NEVER overriding adjudicated K10 verdicts, downgrades, birth-time caveats, Tarot spreads, or Numerology calculations.
@@ -920,5 +1096,6 @@ export const DEFAULT_COMPANION_ANALYSIS_INVESTIGATION_PROMPT = '';
 export const DEFAULT_COMPANION_ANALYSIS_REFINE_PROMPT = '';
 export const DEFAULT_COMPANION_ANALYSIS_RESPONSE_STRATEGY_PROMPT = '';
 export const DEFAULT_COMPANION_ANALYSIS_MEMORY_EXTRACTION_PROMPT = '';
+
 
 

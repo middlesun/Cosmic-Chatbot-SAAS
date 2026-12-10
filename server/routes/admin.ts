@@ -123,6 +123,10 @@ import {
   DEFAULT_COMPANION_REALISM_BASELINE,
   DEFAULT_CORE_COUNCIL_CONSTITUTION,
   DEFAULT_FORMAT_CONTRACTS,
+  DEFAULT_INSIGHTS_INVESTIGATION_SYSTEM_PROMPT,
+  DEFAULT_INSIGHTS_INVESTIGATION_USER_PROMPT,
+  DEFAULT_INSIGHTS_UNDERSTANDING_SYSTEM_PROMPT,
+  DEFAULT_INSIGHTS_UNDERSTANDING_USER_PROMPT,
   DEFAULT_NATAL_NARRATIVE_KERNEL_SYSTEM_PROMPT,
   DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT,
   DEFAULT_VEDIC_ANTI_CLICHE_RULES,
@@ -175,16 +179,23 @@ import {
 } from '../services/companionV2Service';
 import { stripUnsafeJsonKeys } from '../../lib/companionV2Schema';
 import {
+  appendMethodologySnapshot,
+  BIRTH_CHART_METHODOLOGY_PROMPT_KEYS,
   BUILTIN_MODEL_SUGGESTIONS,
+  buildBirthChartMethodologyExportBundle,
+  createMethodologySnapshotEntry,
   DEFAULT_BIRTH_CHART_CONVERSION_CONFIG,
   DEFAULT_CONVERSATIONAL_RULES,
   DEFAULT_DEEPER_ANALYSIS_RULES,
   DEFAULT_FOLLOWUPS_RULES,
   DEFAULT_MINI_APPS_CONFIG,
   DEFAULT_SUGGESTIONS_CONFIG,
+  didBirthChartMethodologyChange,
+  ENGINE_PROMPT_OVERRIDE_MAX_CHARS,
   encryptSecret,
   getAiSettings,
   getBirthChartConversionConfig,
+  getBirthChartMethodologyVersions,
   getChatbotConfig,
   getEnginePromptDefaultsBundle,
   getEnginePromptOverrides,
@@ -199,8 +210,13 @@ import {
   invalidateAllPlatformCaches,
   invalidateRecipesCache,
   sanitizeBirthChartConversionConfig,
+  saveBirthChartMethodologyVersions,
   savePlatformSetting,
+  validateAndNormalizeMethodologyImportBundle,
+  validateBirthChartModelSelections,
   type BirthChartConversionConfig,
+  type BirthChartMethodologyPromptKey,
+  type BirthChartMethodologyVersionSnapshot,
   type EnginePromptOverrides,
   type GuideChatbotOverride,
   type MiniAppOverrideConfig,
@@ -211,6 +227,16 @@ import {
   type PlaybookOverridesMap,
   type PromptRecipeStep,
 } from '../services/platformSettings';
+import {
+  compileBirthChartLocalDeterministicFallback,
+  enrichCompiledChart,
+  type CompiledChartData,
+} from '../services/chartCompiler';
+import type { LifeContextData } from '../services/lifeContextGuard';
+import {
+  runInsightsDryRunComparison,
+  type InsightsDryRunVariantSpec,
+} from '../services/natalDossier';
 import {
   CANONICAL_PLAYBOOKS,
   getPlaybooksCatalogSummary,
@@ -3390,6 +3416,10 @@ router.put('/settings/chatbot/engine-prompts', async (req: AuthenticatedRequest,
     | 'western_stage4_fast_more_suggestions_prompt'
     | 'natal_narrative_kernel_system_prompt'
     | 'natal_narrative_kernel_user_prompt'
+    | 'insights_investigation_system_prompt'
+    | 'insights_investigation_user_prompt'
+    | 'insights_understanding_system_prompt'
+    | 'insights_understanding_user_prompt'
   > = [
     'core_council_constitution',
     'companion_constitution',
@@ -3430,13 +3460,17 @@ router.put('/settings/chatbot/engine-prompts', async (req: AuthenticatedRequest,
     'western_stage4_fast_more_suggestions_prompt',
     'natal_narrative_kernel_system_prompt',
     'natal_narrative_kernel_user_prompt',
+    'insights_investigation_system_prompt',
+    'insights_investigation_user_prompt',
+    'insights_understanding_system_prompt',
+    'insights_understanding_user_prompt',
   ];
 
   for (const key of scalarKeys) {
     if (body[key] !== undefined) {
       const val = typeof body[key] === 'string' ? body[key].trim() : '';
       if (val) {
-        next[key] = val.slice(0, 12000);
+        next[key] = val.slice(0, ENGINE_PROMPT_OVERRIDE_MAX_CHARS);
       } else {
         delete next[key];
       }
@@ -3710,23 +3744,59 @@ router.delete('/settings/chatbot/playbooks/:playbookId', async (req: Authenticat
   res.json({ deleted: true, playbookId, overrides: await getPlaybookOverrides() });
 });
 
-// 8B. Birth Chart Conversion & Natal Truth Dossier Settings
-router.get('/settings/birth-chart', async (_req: AuthenticatedRequest, res) => {
-  if (!getSupabaseAdmin()) {
-    res.status(503).json({ error: 'Backend unavailable' });
-    return;
-  }
+// 8B. Birth Chart Conversion & Dual-Stage Insights Methodology Studio
+const BIRTH_CHART_PROMPT_SPECS: Array<{
+  key:
+    | 'natal_narrative_kernel_system_prompt'
+    | 'natal_narrative_kernel_user_prompt'
+    | 'insights_investigation_system_prompt'
+    | 'insights_investigation_user_prompt'
+    | 'insights_understanding_system_prompt'
+    | 'insights_understanding_user_prompt';
+  defaultText: string;
+}> = [
+  {
+    key: 'natal_narrative_kernel_system_prompt',
+    defaultText: DEFAULT_NATAL_NARRATIVE_KERNEL_SYSTEM_PROMPT,
+  },
+  {
+    key: 'natal_narrative_kernel_user_prompt',
+    defaultText: DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT,
+  },
+  {
+    key: 'insights_investigation_system_prompt',
+    defaultText: DEFAULT_INSIGHTS_INVESTIGATION_SYSTEM_PROMPT,
+  },
+  {
+    key: 'insights_investigation_user_prompt',
+    defaultText: DEFAULT_INSIGHTS_INVESTIGATION_USER_PROMPT,
+  },
+  {
+    key: 'insights_understanding_system_prompt',
+    defaultText: DEFAULT_INSIGHTS_UNDERSTANDING_SYSTEM_PROMPT,
+  },
+  {
+    key: 'insights_understanding_user_prompt',
+    defaultText: DEFAULT_INSIGHTS_UNDERSTANDING_USER_PROMPT,
+  },
+];
 
-  const [config, engineOverrides, runtime] = await Promise.all([
+async function buildBirthChartStudioPayload(
+  extra?: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const [config, engineOverrides, runtime, versions] = await Promise.all([
     getBirthChartConversionConfig(),
     getEnginePromptOverrides(),
     getResolvedOpenRouterRuntime(),
+    getBirthChartMethodologyVersions(),
   ]);
 
-  res.json({
+  return {
+    ...(extra || {}),
     config,
     defaults: DEFAULT_BIRTH_CHART_CONVERSION_CONFIG,
     providers: listAstrologyProviderStatuses(),
+    versions,
     prompts: {
       natal_narrative_kernel_system_prompt:
         engineOverrides.natal_narrative_kernel_system_prompt ||
@@ -3734,6 +3804,18 @@ router.get('/settings/birth-chart', async (_req: AuthenticatedRequest, res) => {
       natal_narrative_kernel_user_prompt:
         engineOverrides.natal_narrative_kernel_user_prompt ||
         DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT,
+      insights_investigation_system_prompt:
+        engineOverrides.insights_investigation_system_prompt ||
+        DEFAULT_INSIGHTS_INVESTIGATION_SYSTEM_PROMPT,
+      insights_investigation_user_prompt:
+        engineOverrides.insights_investigation_user_prompt ||
+        DEFAULT_INSIGHTS_INVESTIGATION_USER_PROMPT,
+      insights_understanding_system_prompt:
+        engineOverrides.insights_understanding_system_prompt ||
+        DEFAULT_INSIGHTS_UNDERSTANDING_SYSTEM_PROMPT,
+      insights_understanding_user_prompt:
+        engineOverrides.insights_understanding_user_prompt ||
+        DEFAULT_INSIGHTS_UNDERSTANDING_USER_PROMPT,
       hasCustomSystemPrompt: Boolean(
         engineOverrides.natal_narrative_kernel_system_prompt &&
           engineOverrides.natal_narrative_kernel_system_prompt.trim() !==
@@ -3744,13 +3826,47 @@ router.get('/settings/birth-chart', async (_req: AuthenticatedRequest, res) => {
           engineOverrides.natal_narrative_kernel_user_prompt.trim() !==
             DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT.trim()
       ),
+      hasCustomInvestigationSystemPrompt: Boolean(
+        engineOverrides.insights_investigation_system_prompt &&
+          engineOverrides.insights_investigation_system_prompt.trim() !==
+            DEFAULT_INSIGHTS_INVESTIGATION_SYSTEM_PROMPT.trim()
+      ),
+      hasCustomInvestigationUserPrompt: Boolean(
+        engineOverrides.insights_investigation_user_prompt &&
+          engineOverrides.insights_investigation_user_prompt.trim() !==
+            DEFAULT_INSIGHTS_INVESTIGATION_USER_PROMPT.trim()
+      ),
+      hasCustomUnderstandingSystemPrompt: Boolean(
+        engineOverrides.insights_understanding_system_prompt &&
+          engineOverrides.insights_understanding_system_prompt.trim() !==
+            DEFAULT_INSIGHTS_UNDERSTANDING_SYSTEM_PROMPT.trim()
+      ),
+      hasCustomUnderstandingUserPrompt: Boolean(
+        engineOverrides.insights_understanding_user_prompt &&
+          engineOverrides.insights_understanding_user_prompt.trim() !==
+            DEFAULT_INSIGHTS_UNDERSTANDING_USER_PROMPT.trim()
+      ),
     },
     promptDefaults: {
       natal_narrative_kernel_system_prompt: DEFAULT_NATAL_NARRATIVE_KERNEL_SYSTEM_PROMPT,
       natal_narrative_kernel_user_prompt: DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT,
+      insights_investigation_system_prompt: DEFAULT_INSIGHTS_INVESTIGATION_SYSTEM_PROMPT,
+      insights_investigation_user_prompt: DEFAULT_INSIGHTS_INVESTIGATION_USER_PROMPT,
+      insights_understanding_system_prompt: DEFAULT_INSIGHTS_UNDERSTANDING_SYSTEM_PROMPT,
+      insights_understanding_user_prompt: DEFAULT_INSIGHTS_UNDERSTANDING_USER_PROMPT,
     },
     utilityModel: runtime.utilityModel,
-  });
+    consultationModel: runtime.consultationModel,
+  };
+}
+
+router.get('/settings/birth-chart', async (_req: AuthenticatedRequest, res) => {
+  if (!getSupabaseAdmin()) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  res.json(await buildBirthChartStudioPayload());
 });
 
 router.put('/settings/birth-chart', async (req: AuthenticatedRequest, res) => {
@@ -3760,11 +3876,14 @@ router.put('/settings/birth-chart', async (req: AuthenticatedRequest, res) => {
   }
 
   const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
-  const currentConfig = await getBirthChartConversionConfig();
-  const nextConfig = sanitizeBirthChartConversionConfig(
-    body.config && typeof body.config === 'object' ? body.config : body,
-    currentConfig
-  );
+  const [currentConfig, engineOverrides, existingVersions] = await Promise.all([
+    getBirthChartConversionConfig(),
+    getEnginePromptOverrides(),
+    getBirthChartMethodologyVersions(),
+  ]);
+
+  const rawCfgInput = body.config && typeof body.config === 'object' ? body.config : body;
+  const nextConfig = sanitizeBirthChartConversionConfig(rawCfgInput, currentConfig);
 
   if (
     nextConfig.astrology_provider !== currentConfig.astrology_provider &&
@@ -3777,6 +3896,43 @@ router.put('/settings/birth-chart', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
+  const retiredModelErr = validateBirthChartModelSelections(nextConfig);
+  if (retiredModelErr) {
+    res.status(400).json({ error: retiredModelErr });
+    return;
+  }
+
+  const nextEngine: EnginePromptOverrides = { ...engineOverrides };
+  const anyPromptProvided = BIRTH_CHART_PROMPT_SPECS.some((p) => typeof body[p.key] === 'string');
+  if (anyPromptProvided) {
+    for (const pair of BIRTH_CHART_PROMPT_SPECS) {
+      if (typeof body[pair.key] !== 'string') continue;
+      const cleaned = (body[pair.key] as string).trim();
+      if (cleaned && cleaned !== pair.defaultText.trim()) {
+        nextEngine[pair.key] = cleaned.slice(0, ENGINE_PROMPT_OVERRIDE_MAX_CHARS);
+      } else {
+        delete nextEngine[pair.key];
+      }
+    }
+  }
+
+  const methodologyChanged =
+    didBirthChartMethodologyChange({
+      prevConfig: currentConfig,
+      nextConfig,
+      prevEngineOverrides: engineOverrides,
+      nextEngineOverrides: nextEngine,
+    }) || body.bumpMethodologyVersion === true;
+
+  if (methodologyChanged) {
+    nextConfig.methodology_version = Math.max(
+      currentConfig.methodology_version + 1,
+      nextConfig.methodology_version
+    );
+  } else {
+    nextConfig.methodology_version = currentConfig.methodology_version;
+  }
+
   const savedCfg = await savePlatformSetting(
     'birth_chart_conversion_config',
     nextConfig,
@@ -3787,27 +3943,7 @@ router.put('/settings/birth-chart', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  const hasSysPrompt = typeof body.natal_narrative_kernel_system_prompt === 'string';
-  const hasUserPrompt = typeof body.natal_narrative_kernel_user_prompt === 'string';
-  if (hasSysPrompt || hasUserPrompt) {
-    const engineOverrides = await getEnginePromptOverrides();
-    const nextEngine: EnginePromptOverrides = { ...engineOverrides };
-    if (hasSysPrompt) {
-      const cleaned = (body.natal_narrative_kernel_system_prompt as string).trim();
-      if (cleaned && cleaned !== DEFAULT_NATAL_NARRATIVE_KERNEL_SYSTEM_PROMPT.trim()) {
-        nextEngine.natal_narrative_kernel_system_prompt = cleaned.slice(0, 12000);
-      } else {
-        delete nextEngine.natal_narrative_kernel_system_prompt;
-      }
-    }
-    if (hasUserPrompt) {
-      const cleaned = (body.natal_narrative_kernel_user_prompt as string).trim();
-      if (cleaned && cleaned !== DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT.trim()) {
-        nextEngine.natal_narrative_kernel_user_prompt = cleaned.slice(0, 12000);
-      } else {
-        delete nextEngine.natal_narrative_kernel_user_prompt;
-      }
-    }
+  if (anyPromptProvided) {
     const savedEngine = await savePlatformSetting(
       'engine_prompt_overrides',
       nextEngine,
@@ -3819,42 +3955,42 @@ router.put('/settings/birth-chart', async (req: AuthenticatedRequest, res) => {
     }
   }
 
-  invalidateAllPlatformCaches();
-  const [freshCfg, freshEngine, runtime] = await Promise.all([
-    getBirthChartConversionConfig(),
-    getEnginePromptOverrides(),
-    getResolvedOpenRouterRuntime(),
-  ]);
+  if (methodologyChanged) {
+    let nextVersions: BirthChartMethodologyVersionSnapshot[] = [...existingVersions];
+    if (nextVersions.length === 0) {
+      const baseline = createMethodologySnapshotEntry({
+        methodology_version: currentConfig.methodology_version,
+        savedBy: req.appUser.email || req.appUser.id,
+        label: `Baseline v${currentConfig.methodology_version}`,
+        config: currentConfig,
+        engineOverrides,
+      });
+      nextVersions = appendMethodologySnapshot(nextVersions, baseline);
+    }
+    const changeLabel =
+      typeof body.changeNote === 'string' && body.changeNote.trim()
+        ? body.changeNote.trim()
+        : typeof body.label === 'string' && body.label.trim()
+        ? body.label.trim()
+        : `Methodology v${nextConfig.methodology_version}`;
+    const entry = createMethodologySnapshotEntry({
+      methodology_version: nextConfig.methodology_version,
+      savedBy: req.appUser.email || req.appUser.id,
+      label: changeLabel,
+      config: nextConfig,
+      engineOverrides: nextEngine,
+    });
+    nextVersions = appendMethodologySnapshot(nextVersions, entry);
+    await saveBirthChartMethodologyVersions(nextVersions, req.appUser.id);
+  }
 
-  res.json({
-    saved: true,
-    config: freshCfg,
-    defaults: DEFAULT_BIRTH_CHART_CONVERSION_CONFIG,
-    providers: listAstrologyProviderStatuses(),
-    prompts: {
-      natal_narrative_kernel_system_prompt:
-        freshEngine.natal_narrative_kernel_system_prompt ||
-        DEFAULT_NATAL_NARRATIVE_KERNEL_SYSTEM_PROMPT,
-      natal_narrative_kernel_user_prompt:
-        freshEngine.natal_narrative_kernel_user_prompt ||
-        DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT,
-      hasCustomSystemPrompt: Boolean(
-        freshEngine.natal_narrative_kernel_system_prompt &&
-          freshEngine.natal_narrative_kernel_system_prompt.trim() !==
-            DEFAULT_NATAL_NARRATIVE_KERNEL_SYSTEM_PROMPT.trim()
-      ),
-      hasCustomUserPrompt: Boolean(
-        freshEngine.natal_narrative_kernel_user_prompt &&
-          freshEngine.natal_narrative_kernel_user_prompt.trim() !==
-            DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT.trim()
-      ),
-    },
-    promptDefaults: {
-      natal_narrative_kernel_system_prompt: DEFAULT_NATAL_NARRATIVE_KERNEL_SYSTEM_PROMPT,
-      natal_narrative_kernel_user_prompt: DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT,
-    },
-    utilityModel: runtime.utilityModel,
-  });
+  invalidateAllPlatformCaches();
+  res.json(
+    await buildBirthChartStudioPayload({
+      saved: true,
+      methodologyBumped: methodologyChanged,
+    })
+  );
 });
 
 router.post('/settings/birth-chart/reset', async (req: AuthenticatedRequest, res) => {
@@ -3864,50 +4000,484 @@ router.post('/settings/birth-chart/reset', async (req: AuthenticatedRequest, res
   }
 
   const scope = typeof req.body?.scope === 'string' ? req.body.scope : 'all';
+  const [currentConfig, engineOverrides, existingVersions] = await Promise.all([
+    getBirthChartConversionConfig(),
+    getEnginePromptOverrides(),
+    getBirthChartMethodologyVersions(),
+  ]);
+
+  let nextConfig: BirthChartConversionConfig = { ...currentConfig };
   if (scope === 'all' || scope === 'config') {
-    await savePlatformSetting(
-      'birth_chart_conversion_config',
-      DEFAULT_BIRTH_CHART_CONVERSION_CONFIG,
-      req.appUser.id
-    );
+    nextConfig = {
+      ...DEFAULT_BIRTH_CHART_CONVERSION_CONFIG,
+      methodology_version: currentConfig.methodology_version,
+    };
   }
-  if (scope === 'all' || scope === 'prompts' || scope === 'system_prompt' || scope === 'user_prompt') {
-    const engineOverrides = await getEnginePromptOverrides();
-    const nextEngine: EnginePromptOverrides = { ...engineOverrides };
-    if (scope !== 'user_prompt') delete nextEngine.natal_narrative_kernel_system_prompt;
-    if (scope !== 'system_prompt') delete nextEngine.natal_narrative_kernel_user_prompt;
+
+  const nextEngine: EnginePromptOverrides = { ...engineOverrides };
+  const promptTouched =
+    scope === 'all' ||
+    scope === 'prompts' ||
+    scope === 'system_prompt' ||
+    scope === 'user_prompt' ||
+    scope === 'insights_investigation_prompts' ||
+    scope === 'insights_understanding_prompts';
+
+  if (promptTouched) {
+    if (scope === 'all' || scope === 'prompts' || scope === 'system_prompt') {
+      delete nextEngine.natal_narrative_kernel_system_prompt;
+    }
+    if (scope === 'all' || scope === 'prompts' || scope === 'user_prompt') {
+      delete nextEngine.natal_narrative_kernel_user_prompt;
+    }
+    if (scope === 'all' || scope === 'prompts' || scope === 'insights_investigation_prompts') {
+      delete nextEngine.insights_investigation_system_prompt;
+      delete nextEngine.insights_investigation_user_prompt;
+    }
+    if (scope === 'all' || scope === 'prompts' || scope === 'insights_understanding_prompts') {
+      delete nextEngine.insights_understanding_system_prompt;
+      delete nextEngine.insights_understanding_user_prompt;
+    }
+  }
+
+  const methodologyChanged = didBirthChartMethodologyChange({
+    prevConfig: currentConfig,
+    nextConfig,
+    prevEngineOverrides: engineOverrides,
+    nextEngineOverrides: nextEngine,
+  });
+
+  if (methodologyChanged) {
+    // Keep methodology_version monotonic on reset so older cached dossiers stay lazily stale
+    nextConfig.methodology_version = currentConfig.methodology_version + 1;
+  }
+
+  if (scope === 'all' || scope === 'config' || methodologyChanged) {
+    await savePlatformSetting('birth_chart_conversion_config', nextConfig, req.appUser.id);
+  }
+  if (promptTouched) {
     await savePlatformSetting('engine_prompt_overrides', nextEngine, req.appUser.id);
   }
 
+  if (methodologyChanged) {
+    let nextVersions = [...existingVersions];
+    if (nextVersions.length === 0) {
+      nextVersions = appendMethodologySnapshot(
+        nextVersions,
+        createMethodologySnapshotEntry({
+          methodology_version: currentConfig.methodology_version,
+          savedBy: req.appUser.email || req.appUser.id,
+          label: `Baseline v${currentConfig.methodology_version}`,
+          config: currentConfig,
+          engineOverrides,
+        })
+      );
+    }
+    nextVersions = appendMethodologySnapshot(
+      nextVersions,
+      createMethodologySnapshotEntry({
+        methodology_version: nextConfig.methodology_version,
+        savedBy: req.appUser.email || req.appUser.id,
+        label: `Reset to Code Defaults (${scope})`,
+        config: nextConfig,
+        engineOverrides: nextEngine,
+      })
+    );
+    await saveBirthChartMethodologyVersions(nextVersions, req.appUser.id);
+  }
+
   invalidateAllPlatformCaches();
-  const [freshCfg, freshEngine, runtime] = await Promise.all([
+  res.json(
+    await buildBirthChartStudioPayload({
+      reset: true,
+      scope,
+      methodologyBumped: methodologyChanged,
+    })
+  );
+});
+
+router.post('/settings/birth-chart/rollback', async (req: AuthenticatedRequest, res) => {
+  if (!req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const versionId = typeof req.body?.versionId === 'string' ? req.body.versionId.trim() : '';
+  if (!versionId) {
+    res.status(400).json({ error: 'versionId is required for rollback.' });
+    return;
+  }
+
+  const [currentConfig, engineOverrides, versions] = await Promise.all([
     getBirthChartConversionConfig(),
     getEnginePromptOverrides(),
-    getResolvedOpenRouterRuntime(),
+    getBirthChartMethodologyVersions(),
   ]);
 
-  res.json({
-    reset: true,
-    scope,
-    config: freshCfg,
-    defaults: DEFAULT_BIRTH_CHART_CONVERSION_CONFIG,
-    providers: listAstrologyProviderStatuses(),
-    prompts: {
-      natal_narrative_kernel_system_prompt:
-        freshEngine.natal_narrative_kernel_system_prompt ||
-        DEFAULT_NATAL_NARRATIVE_KERNEL_SYSTEM_PROMPT,
-      natal_narrative_kernel_user_prompt:
-        freshEngine.natal_narrative_kernel_user_prompt ||
-        DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT,
-      hasCustomSystemPrompt: Boolean(freshEngine.natal_narrative_kernel_system_prompt),
-      hasCustomUserPrompt: Boolean(freshEngine.natal_narrative_kernel_user_prompt),
+  const target = versions.find((v) => v.versionId === versionId);
+  if (!target) {
+    res.status(404).json({ error: `Methodology snapshot "${versionId}" was not found.` });
+    return;
+  }
+
+  const restoredConfig = sanitizeBirthChartConversionConfig(
+    {
+      ...target.configSnapshot,
+      astrology_provider: currentConfig.astrology_provider,
+      observation_point: currentConfig.observation_point,
+      western_house_system: currentConfig.western_house_system,
+      fetch_api_shadbala: currentConfig.fetch_api_shadbala,
+      fetch_api_western_planets: currentConfig.fetch_api_western_planets,
+      methodology_version: currentConfig.methodology_version + 1,
     },
-    promptDefaults: {
-      natal_narrative_kernel_system_prompt: DEFAULT_NATAL_NARRATIVE_KERNEL_SYSTEM_PROMPT,
-      natal_narrative_kernel_user_prompt: DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT,
-    },
-    utilityModel: runtime.utilityModel,
+    currentConfig
+  );
+
+  const retiredModelErr = validateBirthChartModelSelections(restoredConfig);
+  if (retiredModelErr) {
+    res.status(400).json({
+      error: `Cannot rollback to snapshot v${target.methodology_version}: ${retiredModelErr}`,
+    });
+    return;
+  }
+
+  const nextEngine: EnginePromptOverrides = { ...engineOverrides };
+  for (const key of BIRTH_CHART_METHODOLOGY_PROMPT_KEYS) {
+    const snapVal = target.promptOverridesSnapshot?.[key];
+    if (typeof snapVal === 'string' && snapVal.trim()) {
+      nextEngine[key] = snapVal.trim().slice(0, ENGINE_PROMPT_OVERRIDE_MAX_CHARS);
+    } else {
+      delete nextEngine[key];
+    }
+  }
+
+  const savedCfg = await savePlatformSetting(
+    'birth_chart_conversion_config',
+    restoredConfig,
+    req.appUser.id
+  );
+  if (!savedCfg.ok) {
+    res.status(400).json({ error: savedCfg.error || 'Failed to save rolled-back methodology config.' });
+    return;
+  }
+
+  const savedEngine = await savePlatformSetting(
+    'engine_prompt_overrides',
+    nextEngine,
+    req.appUser.id
+  );
+  if (!savedEngine.ok) {
+    res.status(400).json({ error: savedEngine.error || 'Failed to restore rolled-back prompts.' });
+    return;
+  }
+
+  const rollbackEntry = createMethodologySnapshotEntry({
+    methodology_version: restoredConfig.methodology_version,
+    savedBy: req.appUser.email || req.appUser.id,
+    label: `Rollback to v${target.methodology_version} (${target.label})`,
+    config: restoredConfig,
+    engineOverrides: nextEngine,
   });
+  await saveBirthChartMethodologyVersions(
+    appendMethodologySnapshot(versions, rollbackEntry),
+    req.appUser.id
+  );
+
+  invalidateAllPlatformCaches();
+  res.json(
+    await buildBirthChartStudioPayload({
+      rolledBack: true,
+      restoredVersionId: target.versionId,
+      restoredFromVersion: target.methodology_version,
+    })
+  );
+});
+
+router.get('/settings/birth-chart/export', async (_req: AuthenticatedRequest, res) => {
+  if (!getSupabaseAdmin()) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const [config, engineOverrides, versions] = await Promise.all([
+    getBirthChartConversionConfig(),
+    getEnginePromptOverrides(),
+    getBirthChartMethodologyVersions(),
+  ]);
+
+  const bundle = buildBirthChartMethodologyExportBundle({
+    config,
+    engineOverrides,
+    versions,
+  });
+
+  setPrivateNoStoreHeaders(res);
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="cosmic-insights-methodology-v${config.methodology_version}.json"`
+  );
+  res.json(bundle);
+});
+
+router.post('/settings/birth-chart/import', async (req: AuthenticatedRequest, res) => {
+  if (!req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const [currentConfig, engineOverrides, versions] = await Promise.all([
+    getBirthChartConversionConfig(),
+    getEnginePromptOverrides(),
+    getBirthChartMethodologyVersions(),
+  ]);
+
+  const validated = validateAndNormalizeMethodologyImportBundle(req.body, currentConfig);
+  if (validated.ok === false) {
+    res.status(400).json({ error: validated.error });
+    return;
+  }
+
+  const nextEngine: EnginePromptOverrides = { ...engineOverrides };
+  for (const key of BIRTH_CHART_METHODOLOGY_PROMPT_KEYS) {
+    const val = validated.promptOverrides[key];
+    if (typeof val === 'string' && val.trim()) {
+      nextEngine[key] = val.trim().slice(0, ENGINE_PROMPT_OVERRIDE_MAX_CHARS);
+    } else {
+      delete nextEngine[key];
+    }
+  }
+
+  const savedCfg = await savePlatformSetting(
+    'birth_chart_conversion_config',
+    validated.config,
+    req.appUser.id
+  );
+  if (!savedCfg.ok) {
+    res.status(400).json({ error: savedCfg.error || 'Failed to save imported methodology config.' });
+    return;
+  }
+
+  const savedEngine = await savePlatformSetting(
+    'engine_prompt_overrides',
+    nextEngine,
+    req.appUser.id
+  );
+  if (!savedEngine.ok) {
+    res.status(400).json({ error: savedEngine.error || 'Failed to save imported prompts.' });
+    return;
+  }
+
+  const rawLabel =
+    req.body && typeof req.body === 'object' && typeof (req.body as Record<string, unknown>).label === 'string'
+      ? String((req.body as Record<string, unknown>).label).trim()
+      : '';
+  let nextVersions = [...versions];
+  if (nextVersions.length === 0) {
+    nextVersions = appendMethodologySnapshot(
+      nextVersions,
+      createMethodologySnapshotEntry({
+        methodology_version: currentConfig.methodology_version,
+        savedBy: req.appUser.email || req.appUser.id,
+        label: `Baseline v${currentConfig.methodology_version}`,
+        config: currentConfig,
+        engineOverrides,
+      })
+    );
+  }
+  nextVersions = appendMethodologySnapshot(
+    nextVersions,
+    createMethodologySnapshotEntry({
+      methodology_version: validated.config.methodology_version,
+      savedBy: req.appUser.email || req.appUser.id,
+      label: rawLabel || `Imported bundle (v${validated.config.methodology_version})`,
+      config: validated.config,
+      engineOverrides: nextEngine,
+    })
+  );
+  await saveBirthChartMethodologyVersions(nextVersions, req.appUser.id);
+
+  invalidateAllPlatformCaches();
+  res.json(
+    await buildBirthChartStudioPayload({
+      imported: true,
+      warnings: validated.warnings,
+    })
+  );
+});
+
+router.get('/settings/birth-chart/profiles', async (_req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  // Lightweight select only — NEVER select chart_json or heavy JSON blobs in list endpoints
+  const { data, error } = await supabaseAdmin
+    .from('profiles')
+    .select(
+      'id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_country, is_activated, natal_dossier_version, updated_at'
+    )
+    .order('updated_at', { ascending: false })
+    .limit(50);
+
+  if (error) {
+    res.status(500).json({ error: error.message || 'Unable to load profiles for dry-run selector.' });
+    return;
+  }
+
+  setPrivateNoStoreHeaders(res);
+  res.json({ profiles: data || [] });
+});
+
+router.post('/settings/birth-chart/dry-run', async (req: AuthenticatedRequest, res) => {
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  const profileId = typeof body.profileId === 'string' && body.profileId.trim()
+    ? body.profileId.trim()
+    : '__sample_fixture__';
+
+  const normalizeVariantSpec = (
+    raw: unknown,
+    fallbackMode: 'active' | 'draft' | 'version'
+  ): InsightsDryRunVariantSpec | null => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const obj = raw as Record<string, unknown>;
+    const mode =
+      obj.mode === 'version' || obj.mode === 'draft' || obj.mode === 'active'
+        ? obj.mode
+        : fallbackMode;
+    const spec: InsightsDryRunVariantSpec = {
+      mode,
+      versionId: typeof obj.versionId === 'string' ? obj.versionId.trim() : undefined,
+      label: typeof obj.label === 'string' ? obj.label.trim().slice(0, 120) : undefined,
+      config:
+        obj.config && typeof obj.config === 'object' && !Array.isArray(obj.config)
+          ? (obj.config as Partial<BirthChartConversionConfig>)
+          : undefined,
+      prompts:
+        obj.prompts && typeof obj.prompts === 'object' && !Array.isArray(obj.prompts)
+          ? (obj.prompts as Partial<Record<BirthChartMethodologyPromptKey, string>>)
+          : undefined,
+    };
+    return spec;
+  };
+
+  const variantA = normalizeVariantSpec(body.variantA, 'active') || { mode: 'active' };
+  const variantB = body.variantB ? normalizeVariantSpec(body.variantB, 'draft') : null;
+
+  for (const [tag, v] of [
+    ['Variant A', variantA],
+    ['Variant B', variantB],
+  ] as const) {
+    if (!v || v.mode !== 'draft' || !v.config) continue;
+    const modelErr = validateBirthChartModelSelections(v.config);
+    if (modelErr) {
+      res.status(400).json({ error: `${tag}: ${modelErr}` });
+      return;
+    }
+  }
+
+  let compiledChart: CompiledChartData;
+  let lifeContext: LifeContextData | null = null;
+  let profileSummary: {
+    id: string;
+    name: string;
+    birthDate: string;
+    birthPlace: string;
+    source: 'built_in_sample' | 'profile_readonly';
+  };
+
+  if (profileId === '__sample_fixture__') {
+    const sample = compileBirthChartLocalDeterministicFallback({
+      name: 'Sample Chart (New Delhi)',
+      birthDate: '1988-08-15',
+      birthTime: '09:30',
+      birthCity: 'New Delhi',
+      birthCountry: 'India',
+      latitude: 28.6139,
+      longitude: 77.209,
+      timezoneOffset: 5.5,
+      mode: 'vedic',
+    });
+    compiledChart = enrichCompiledChart(sample.chartJson).chartJson;
+    profileSummary = {
+      id: '__sample_fixture__',
+      name: 'Sample Vedic Chart (Built-in)',
+      birthDate: '1988-08-15 · 09:30',
+      birthPlace: 'New Delhi, India',
+      source: 'built_in_sample',
+    };
+  } else {
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      res.status(503).json({ error: 'Backend unavailable' });
+      return;
+    }
+    // Strictly read-only: NEVER write profiles.natal_truth_dossier_json or deduct credits during Admin Dry-Run
+    const { data: row, error } = await supabaseAdmin
+      .from('profiles')
+      .select('id, name, birth_date, birth_time, birth_city, birth_country, chart_json, life_context_json')
+      .eq('id', profileId)
+      .maybeSingle();
+
+    if (error || !row) {
+      res.status(404).json({ error: 'Selected profile was not found.' });
+      return;
+    }
+    if (!row.chart_json || typeof row.chart_json !== 'object') {
+      res.status(400).json({
+        error: 'Selected profile does not have a compiled birth chart yet.',
+      });
+      return;
+    }
+
+    compiledChart = enrichCompiledChart(row.chart_json as CompiledChartData).chartJson;
+    lifeContext =
+      row.life_context_json && typeof row.life_context_json === 'object'
+        ? (row.life_context_json as LifeContextData)
+        : null;
+    profileSummary = {
+      id: String(row.id),
+      name: String(row.name || 'Profile'),
+      birthDate: `${row.birth_date || '—'} · ${row.birth_time || '—'}`,
+      birthPlace: [row.birth_city, row.birth_country].filter(Boolean).join(', ') || '—',
+      source: 'profile_readonly',
+    };
+  }
+
+  try {
+    const [versions, baseConfig] = await Promise.all([
+      getBirthChartMethodologyVersions(),
+      getBirthChartConversionConfig(),
+    ]);
+
+    const comparison = await runInsightsDryRunComparison({
+      chart: compiledChart,
+      lifeContext,
+      variantA,
+      variantB,
+      versions,
+      baseConfig,
+    });
+
+    setPrivateNoStoreHeaders(res);
+    res.json({
+      ok: true,
+      readOnly: true,
+      profileSummary,
+      variantA: comparison.variantA,
+      variantB: comparison.variantB,
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Dry-run execution failed',
+    });
+  }
 });
 
 router.post('/settings/birth-chart/poc-benchmark', async (req: AuthenticatedRequest, res) => {
@@ -7011,6 +7581,10 @@ const ENGINE_BUNDLE_SCALAR_KEYS = [
   'western_stage4_fast_more_suggestions_prompt',
   'natal_narrative_kernel_system_prompt',
   'natal_narrative_kernel_user_prompt',
+  'insights_investigation_system_prompt',
+  'insights_investigation_user_prompt',
+  'insights_understanding_system_prompt',
+  'insights_understanding_user_prompt',
 ] as const;
 
 const ENGINE_BUNDLE_RECORD_KEYS = [
@@ -7194,7 +7768,7 @@ router.post('/settings/chatbot/import', async (req: AuthenticatedRequest, res) =
         } else if (prevVal.trim() !== val) {
           engineChanges.push({ key: sKey, action: 'update' });
         }
-        nextEngine[sKey] = val.slice(0, 12000);
+        nextEngine[sKey] = val.slice(0, ENGINE_PROMPT_OVERRIDE_MAX_CHARS);
       } else {
         if (currentEngine[sKey]) {
           engineChanges.push({ key: sKey, action: 'remove' });

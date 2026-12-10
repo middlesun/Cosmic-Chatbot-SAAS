@@ -15,7 +15,7 @@ import {
   checkRateLimit,
   computeChartFingerprint,
 } from '../services/abuseGuard';
-import { getPricingConfig } from '../services/platformSettings';
+import { getBirthChartConversionConfig, getPricingConfig } from '../services/platformSettings';
 import {
   mergeLifeContextPatch,
   sanitizeAnalystNotes,
@@ -27,10 +27,42 @@ import {
   buildNatalTruthDossierLayerA,
   buildWesternTruthDossier,
   compileNatalTruthDossier,
+  compileNatalTruthDossierSafe,
+  computeBirthSignature,
   CURRENT_NATAL_DOSSIER_VERSION,
+  type CompileDossierSafeResult,
+  type NatalTruthDossierV1,
 } from '../services/natalDossier';
 
 const router = Router();
+
+const inFlightDossierRecomputes = new Map<string, Promise<CompileDossierSafeResult>>();
+
+export async function executeCoalescedDossierRecompute(params: {
+  profileId: string;
+  birthSignature: string;
+  methodologyVersion: number;
+  task: () => Promise<CompileDossierSafeResult>;
+}): Promise<{ outcome: CompileDossierSafeResult; coalesced: boolean }> {
+  const key = `${params.profileId}:${params.birthSignature}:${params.methodologyVersion}`;
+  const existing = inFlightDossierRecomputes.get(key);
+  if (existing) {
+    const outcome = await existing;
+    return { outcome, coalesced: true };
+  }
+
+  const promise = (async () => {
+    try {
+      return await params.task();
+    } finally {
+      inFlightDossierRecomputes.delete(key);
+    }
+  })();
+
+  inFlightDossierRecomputes.set(key, promise);
+  const outcome = await promise;
+  return { outcome, coalesced: false };
+}
 
 const TIER_PROFILE_LIMITS: Record<string, number> = {
   personal: 10,
@@ -477,7 +509,7 @@ router.get('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
 
       const dossier = await compileNatalTruthDossier(compiled.chartJson, {
         lifeContext: profilePayload.life_context_json as LifeContextData,
-        includeNarrativeKernel: true,
+        includeNarrativeKernel: false,
       }).catch(() => null);
 
       const baseUpdatePayload = {
@@ -554,6 +586,30 @@ router.get('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
           layer_a: layerA,
           layer_b: existingDossier?.layer_b ?? null,
           western_dossier: westernDossier,
+          ...(existingDossier?.insights_investigation !== undefined
+            ? { insights_investigation: existingDossier.insights_investigation }
+            : {}),
+          ...(existingDossier?.insights_bundle !== undefined
+            ? { insights_bundle: existingDossier.insights_bundle }
+            : {}),
+          ...(existingDossier?.stage2_verification !== undefined
+            ? { stage2_verification: existingDossier.stage2_verification }
+            : {}),
+          ...(existingDossier?.methodology_version !== undefined
+            ? { methodology_version: existingDossier.methodology_version }
+            : {}),
+          ...(existingDossier?.birth_signature !== undefined
+            ? { birth_signature: existingDossier.birth_signature }
+            : {}),
+          ...(existingDossier?.investigation_model !== undefined
+            ? { investigation_model: existingDossier.investigation_model }
+            : {}),
+          ...(existingDossier?.understanding_model !== undefined
+            ? { understanding_model: existingDossier.understanding_model }
+            : {}),
+          ...(existingDossier?.cost_telemetry !== undefined
+            ? { cost_telemetry: existingDossier.cost_telemetry }
+            : {}),
         };
         profilePayload = {
           ...profilePayload,
@@ -634,11 +690,31 @@ router.get('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
     }
   }
 
+  const conversionCfg = await getBirthChartConversionConfig();
+  const activeDossier =
+    profilePayload.natal_truth_dossier_json &&
+    typeof profilePayload.natal_truth_dossier_json === 'object'
+      ? (profilePayload.natal_truth_dossier_json as Record<string, unknown>)
+      : null;
+  const dossierMethodology =
+    activeDossier && typeof activeDossier.methodology_version === 'number'
+      ? activeDossier.methodology_version
+      : null;
+  const staleMethodology = Boolean(
+    activeDossier &&
+      (dossierMethodology === null || dossierMethodology !== conversionCfg.methodology_version)
+  );
+
   if (includeChart && Boolean(profilePayload.is_activated) && Boolean(profilePayload.chart_json)) {
     res.setHeader('Cache-Control', 'private, max-age=60');
   }
 
-  res.json({ profile: profilePayload, dailyTransits });
+  res.json({
+    profile: profilePayload,
+    dailyTransits,
+    staleMethodology,
+    currentMethodologyVersion: conversionCfg.methodology_version,
+  });
 });
 
 router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
@@ -1323,7 +1399,7 @@ router.post('/:id/activate', requireAuth, async (req: AuthenticatedRequest, res)
     });
 
     const activationDossier = await compileNatalTruthDossier(compiled.chartJson, {
-      includeNarrativeKernel: true,
+      includeNarrativeKernel: false,
     }).catch(() => null);
 
     const activationPayload = {
@@ -1604,7 +1680,7 @@ router.patch('/:id/life-context', requireAuth, async (req: AuthenticatedRequest,
   });
 });
 
-// Explicit Vedic NatalTruthDossierV1 recomputation (Layer A + Layer B)
+// Explicit Vedic NatalTruthDossierV1 recomputation (Layer A + Two-Stage AI Insights Pipeline)
 router.post('/:id/recompute-dossier', requireAuth, async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin || !req.appUser) {
@@ -1622,16 +1698,18 @@ router.post('/:id/recompute-dossier', requireAuth, async (req: AuthenticatedRequ
 
   const { data: profile, error: fetchErr } = await supabaseAdmin
     .from('profiles')
-    .select('id, chart_json, life_context_json')
+    .select(
+      'id, chart_json, life_context_json, birth_date, birth_time, latitude, longitude, natal_truth_dossier_json, natal_dossier_version'
+    )
     .eq('id', req.params.id)
     .eq('user_id', req.appUser.id)
     .maybeSingle();
 
   if (fetchErr || !profile) {
-    // Fallback query if migration 011 column life_context_json doesn't exist yet
+    // Fallback query if migration 011 columns don't exist yet
     const fallbackProfile = await supabaseAdmin
       .from('profiles')
-      .select('id, chart_json')
+      .select('id, chart_json, birth_date, birth_time, latitude, longitude')
       .eq('id', req.params.id)
       .eq('user_id', req.appUser.id)
       .maybeSingle();
@@ -1647,13 +1725,40 @@ router.post('/:id/recompute-dossier', requireAuth, async (req: AuthenticatedRequ
     }
 
     const enrichedFallback = enrichCompiledChart(fallbackProfile.data.chart_json as CompiledChartData);
-    const dossierFallback = await compileNatalTruthDossier(enrichedFallback.chartJson, {
-      includeNarrativeKernel: true,
+    const conversionCfg = await getBirthChartConversionConfig();
+    const birthSig = computeBirthSignature({
+      birthDate: String(fallbackProfile.data.birth_date || enrichedFallback.chartJson.meta?.birthDate || ''),
+      birthTime: String(fallbackProfile.data.birth_time || enrichedFallback.chartJson.meta?.birthTime || ''),
+      latitude: Number(fallbackProfile.data.latitude ?? enrichedFallback.chartJson.meta?.location?.latitude ?? 0),
+      longitude: Number(fallbackProfile.data.longitude ?? enrichedFallback.chartJson.meta?.location?.longitude ?? 0),
+      ayanamsha: enrichedFallback.chartJson.meta?.ayanamsha || 'lahiri',
     });
+
+    const { outcome, coalesced } = await executeCoalescedDossierRecompute({
+      profileId: String(fallbackProfile.data.id),
+      birthSignature: birthSig,
+      methodologyVersion: conversionCfg.methodology_version,
+      task: () =>
+        compileNatalTruthDossierSafe(enrichedFallback.chartJson, {
+          includeNarrativeKernel: true,
+          birthSignature: birthSig,
+        }),
+    });
+
+    if (!outcome.ok) {
+      res.status(502).json({
+        error: outcome.error,
+        preservedExisting: outcome.preservedExisting,
+        coalesced,
+      });
+      return;
+    }
+
     res.json({
-      natal_truth_dossier_json: dossierFallback,
+      natal_truth_dossier_json: outcome.dossier,
       natal_dossier_version: CURRENT_NATAL_DOSSIER_VERSION,
       persisted: false,
+      coalesced,
     });
     return;
   }
@@ -1665,13 +1770,44 @@ router.post('/:id/recompute-dossier', requireAuth, async (req: AuthenticatedRequ
 
   try {
     const enriched = enrichCompiledChart(profile.chart_json as CompiledChartData);
-    const dossier = await compileNatalTruthDossier(enriched.chartJson, {
-      lifeContext: profile.life_context_json as LifeContextData,
-      includeNarrativeKernel: true,
+    const conversionCfg = await getBirthChartConversionConfig();
+    const existingDossier =
+      profile.natal_truth_dossier_json && typeof profile.natal_truth_dossier_json === 'object'
+        ? (profile.natal_truth_dossier_json as NatalTruthDossierV1)
+        : null;
+    const birthSignature = computeBirthSignature({
+      birthDate: String(profile.birth_date || enriched.chartJson.meta?.birthDate || ''),
+      birthTime: String(profile.birth_time || enriched.chartJson.meta?.birthTime || ''),
+      latitude: Number(profile.latitude ?? enriched.chartJson.meta?.location?.latitude ?? 0),
+      longitude: Number(profile.longitude ?? enriched.chartJson.meta?.location?.longitude ?? 0),
+      ayanamsha: enriched.chartJson.meta?.ayanamsha || 'lahiri',
     });
 
+    const { outcome, coalesced } = await executeCoalescedDossierRecompute({
+      profileId: String(profile.id),
+      birthSignature,
+      methodologyVersion: conversionCfg.methodology_version,
+      task: () =>
+        compileNatalTruthDossierSafe(enriched.chartJson, {
+          lifeContext: profile.life_context_json as LifeContextData,
+          includeNarrativeKernel: true,
+          existingDossier,
+          birthSignature,
+        }),
+    });
+
+    if (!outcome.ok) {
+      // Preserve existing natal_truth_dossier_json untouched — never overwrite on AI/verifier failure
+      res.status(502).json({
+        error: outcome.error,
+        preservedExisting: outcome.preservedExisting,
+        coalesced,
+      });
+      return;
+    }
+
     const patch: Record<string, unknown> = {
-      natal_truth_dossier_json: dossier,
+      natal_truth_dossier_json: outcome.dossier,
       natal_dossier_version: CURRENT_NATAL_DOSSIER_VERSION,
     };
     if (enriched.wasEnriched) {
@@ -1687,13 +1823,14 @@ router.post('/:id/recompute-dossier', requireAuth, async (req: AuthenticatedRequ
       .eq('user_id', req.appUser.id);
 
     res.json({
-      natal_truth_dossier_json: dossier,
+      natal_truth_dossier_json: outcome.dossier,
       natal_dossier_version: CURRENT_NATAL_DOSSIER_VERSION,
       persisted: !saveErr,
+      coalesced,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Failed to recompute dossier';
-    res.status(500).json({ error: msg });
+    res.status(500).json({ error: msg, preservedExisting: Boolean(profile.natal_truth_dossier_json) });
   }
 });
 

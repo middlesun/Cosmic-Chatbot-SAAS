@@ -819,6 +819,7 @@ export function buildAskCouncilUrl(params: {
   profileId?: string | null;
   prompt: string;
   entityRef?: string | null;
+  formationId?: string | null;
   chartVersion?: string | null;
   expert?: string;
 }): string {
@@ -834,6 +835,9 @@ export function buildAskCouncilUrl(params: {
   }
   if (params.entityRef) {
     qs.set('entityRef', params.entityRef);
+  }
+  if (params.formationId) {
+    qs.set('formationId', params.formationId);
   }
   if (params.chartVersion) {
     qs.set('chartVersion', params.chartVersion);

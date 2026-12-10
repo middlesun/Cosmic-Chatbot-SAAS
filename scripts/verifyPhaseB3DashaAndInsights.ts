@@ -254,7 +254,56 @@ async function run(): Promise<void> {
   assert.ok(viewerSrc.includes('VimshottariDashaExplorer'), 'ChartViewer mounts VimshottariDashaExplorer');
   assert.ok(viewerSrc.includes('Jaimini Chara Dasha'), 'ChartViewer preserves Jaimini Chara Dasha');
 
-  console.log('✓ Preview v3 dossier, routing, deep links, and UI constitution checks passed');
+  // 6. Phase 3 Consumer B2 Integration, Omitted Formations, Fixture Parity & Ask Council formationId checks
+  const previewChartHealth = (
+    PREVIEW_CHART_JSON as unknown as { planetaryHealth?: Array<{ planet: string; totalScore: number }> }
+  ).planetaryHealth;
+  assert.ok(Array.isArray(previewChartHealth), 'PREVIEW_CHART_JSON must include planetaryHealth');
+  assert.equal(previewChartHealth.length, 9, 'PREVIEW_CHART_JSON.planetaryHealth must cover all 9 Grahas');
+
+  assert.equal(PREVIEW_NATAL_DOSSIER_V3.methodology_version, 1, 'PREVIEW_NATAL_DOSSIER_V3 includes methodology_version');
+  assert.ok(PREVIEW_NATAL_DOSSIER_V3.insights_investigation, 'PREVIEW_NATAL_DOSSIER_V3 includes insights_investigation');
+  assert.ok(PREVIEW_NATAL_DOSSIER_V3.insights_bundle, 'PREVIEW_NATAL_DOSSIER_V3 includes insights_bundle');
+  assert.ok(PREVIEW_NATAL_DOSSIER_V3.stage2_verification?.passed, 'PREVIEW_NATAL_DOSSIER_V3 includes passing stage2_verification');
+  assert.ok(
+    (PREVIEW_NATAL_DOSSIER_V3.insights_investigation?.hidden_weaknesses?.length ?? 0) >= 1,
+    'PREVIEW_NATAL_DOSSIER_V3 includes hidden_weaknesses'
+  );
+  for (const ns of PREVIEW_NATAL_DOSSIER_V3.insights_bundle?.natural_strengths || []) {
+    for (const ref of ns.citedFactRefs) {
+      assert.ok(factIndex[ref], `insights_bundle natural_strength citedFactRef resolves: ${ref}`);
+    }
+  }
+  for (const hw of PREVIEW_NATAL_DOSSIER_V3.insights_investigation?.hidden_weaknesses || []) {
+    for (const ref of hw.citedFactRefs) {
+      assert.ok(factIndex[ref], `insights_investigation hidden_weakness citedFactRef resolves: ${ref}`);
+    }
+  }
+
+  const councilFormationUrl = buildAskCouncilUrl({
+    profileId: 'prof-123',
+    prompt: 'Analyze Raja Yoga',
+    entityRef: 'fact:planet:jupiter',
+    formationId: 'yoga_1',
+  });
+  assert.ok(councilFormationUrl.includes('entityRef=fact%3Aplanet%3Ajupiter'));
+  assert.ok(councilFormationUrl.includes('formationId=yoga_1'));
+
+  assert.ok(insightsSrc.includes('staleMethodology'), 'ChartInsightsPage handles staleMethodology from profile API');
+  assert.ok(insightsSrc.includes('ai_investigated'), 'ChartInsightsPage renders AI Investigated truth badge');
+  assert.ok(insightsSrc.includes('hidden_weaknesses'), 'ChartInsightsPage renders hidden_weaknesses cards');
+  assert.ok(insightsSrc.includes('graha_yuddha'), 'ChartInsightsPage renders Graha Yuddha in Special Formations');
+  assert.ok(insightsSrc.includes('mutual_aspects'), 'ChartInsightsPage renders Mutual Aspects in Special Formations');
+  assert.ok(insightsSrc.includes('Stellium'), 'ChartInsightsPage derives and renders Stellium formations');
+  assert.ok(insightsSrc.includes('formationId'), 'ChartInsightsPage passes formationId to Ask Council URLs');
+  assert.ok(insightsSrc.includes('insights_bundle'), 'ChartInsightsPage consumes insights_bundle');
+  assert.ok(insightsSrc.includes('text-base'), 'ChartInsightsPage enforces >=16px readable body prose');
+
+  const chatSrc = fs.readFileSync(path.join(ROOT_DIR, 'components/app/ChatWorkspace.tsx'), 'utf8');
+  assert.ok(chatSrc.includes("searchParams.get('formationId')"), 'ChatWorkspace reads formationId query parameter');
+  assert.ok(chatSrc.includes("nextParams.delete('formationId')"), 'ChatWorkspace cleans up formationId query parameter');
+
+  console.log('✓ Preview v3 dossier, Phase B2 insights wiring, Special Formations, formationId & 9-planet health checks passed');
   console.log('ALL PHASE B3 CHECKS PASSED');
 }
 

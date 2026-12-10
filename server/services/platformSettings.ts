@@ -34,6 +34,10 @@ import {
   DEFAULT_MEMORY_DEEP_PROFILE_EXTRACTOR_PROMPT,
   DEFAULT_MEMORY_PROFILE_SYNTHESIZER_PROMPT,
   DEFAULT_MEMORY_ROLLING_THREAD_COMPACTOR_PROMPT,
+  DEFAULT_INSIGHTS_INVESTIGATION_SYSTEM_PROMPT,
+  DEFAULT_INSIGHTS_INVESTIGATION_USER_PROMPT,
+  DEFAULT_INSIGHTS_UNDERSTANDING_SYSTEM_PROMPT,
+  DEFAULT_INSIGHTS_UNDERSTANDING_USER_PROMPT,
   DEFAULT_NATAL_NARRATIVE_KERNEL_SYSTEM_PROMPT,
   DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT,
   DEFAULT_OPENROUTER_MODEL,
@@ -59,6 +63,7 @@ import {
   DEFAULT_WESTERN_TURN_MODIFIER_PROMPT,
   getGuideCatalogMeta,
   GUIDE_SLUGS,
+  isRetiredOpenRouterModel,
   isValidGuideSlug,
   normalizeChatStyle,
   type ChatStyle,
@@ -216,6 +221,8 @@ export interface GuideChatbotOverride {
 
 export type PerGuideChatbotConfigMap = Partial<Record<GuideSlug, GuideChatbotOverride>>;
 
+export const ENGINE_PROMPT_OVERRIDE_MAX_CHARS = 32000;
+
 export interface EnginePromptOverrides {
   core_council_constitution?: string;
   companion_constitution?: string;
@@ -268,6 +275,10 @@ export interface EnginePromptOverrides {
   western_stage4_fast_more_suggestions_prompt?: string;
   natal_narrative_kernel_system_prompt?: string;
   natal_narrative_kernel_user_prompt?: string;
+  insights_investigation_system_prompt?: string;
+  insights_investigation_user_prompt?: string;
+  insights_understanding_system_prompt?: string;
+  insights_understanding_user_prompt?: string;
 }
 
 export interface BirthChartConversionConfig {
@@ -277,10 +288,19 @@ export interface BirthChartConversionConfig {
   western_house_system: 'Placidus' | 'Whole Sign';
   fetch_api_shadbala: boolean;
   fetch_api_western_planets: boolean;
+  methodology_version: number;
   narrative_kernel_enabled: boolean;
   narrative_kernel_model_id: string | null;
   narrative_kernel_temperature: number;
   narrative_kernel_max_tokens: number;
+  insights_investigation_enabled: boolean;
+  insights_investigation_model_id: string | null;
+  insights_investigation_temperature: number;
+  insights_investigation_max_tokens: number;
+  insights_understanding_enabled: boolean;
+  insights_understanding_model_id: string | null;
+  insights_understanding_temperature: number;
+  insights_understanding_max_tokens: number;
   include_validated_yogas_limit: number;
   include_suppressed_yogas_limit: number;
   include_doshas_limit: number;
@@ -293,10 +313,19 @@ export const DEFAULT_BIRTH_CHART_CONVERSION_CONFIG: BirthChartConversionConfig =
   western_house_system: 'Placidus',
   fetch_api_shadbala: true,
   fetch_api_western_planets: true,
+  methodology_version: 1,
   narrative_kernel_enabled: true,
   narrative_kernel_model_id: null,
   narrative_kernel_temperature: 0.15,
   narrative_kernel_max_tokens: 900,
+  insights_investigation_enabled: true,
+  insights_investigation_model_id: null,
+  insights_investigation_temperature: 0.15,
+  insights_investigation_max_tokens: 3200,
+  insights_understanding_enabled: true,
+  insights_understanding_model_id: null,
+  insights_understanding_temperature: 0.3,
+  insights_understanding_max_tokens: 4000,
   include_validated_yogas_limit: 5,
   include_suppressed_yogas_limit: 4,
   include_doshas_limit: 4,
@@ -674,6 +703,10 @@ let perGuideConfigCache: { value: PerGuideChatbotConfigMap; expiresAt: number } 
 let enginePromptsCache: { value: EnginePromptOverrides; expiresAt: number } | null = null;
 let playbookOverridesCache: { value: PlaybookOverridesMap; expiresAt: number } | null = null;
 let birthChartConversionCache: { value: BirthChartConversionConfig; expiresAt: number } | null = null;
+let birthChartMethodologyVersionsCache: {
+  value: BirthChartMethodologyVersionSnapshot[];
+  expiresAt: number;
+} | null = null;
 let knowledgeDiscoveryConfigCache: { value: { publicationMode: 'broad' | 'curated' }; expiresAt: number } | null = null;
 
 export function invalidateAllPlatformCaches(): void {
@@ -689,6 +722,7 @@ export function invalidateAllPlatformCaches(): void {
   enginePromptsCache = null;
   playbookOverridesCache = null;
   birthChartConversionCache = null;
+  birthChartMethodologyVersionsCache = null;
   knowledgeDiscoveryConfigCache = null;
 }
 
@@ -732,6 +766,7 @@ export type PlatformSettingKey =
   | 'engine_prompt_overrides'
   | 'playbook_overrides'
   | 'birth_chart_conversion_config'
+  | 'birth_chart_methodology_versions'
   | 'knowledge_discovery_config';
 
 export async function readPlatformSettingJson<T>(
@@ -793,6 +828,9 @@ export async function savePlatformSetting(
         normalizeAstrologyProviderId((value as { astrology_provider?: unknown }).astrology_provider)
       );
     }
+  }
+  if (key === 'birth_chart_methodology_versions') {
+    birthChartMethodologyVersionsCache = null;
   }
   if (key === 'knowledge_discovery_config') {
     knowledgeDiscoveryConfigCache = null;
@@ -1474,11 +1512,16 @@ export async function getEnginePromptOverrides(): Promise<EnginePromptOverrides>
   const cleaned: EnginePromptOverrides =
     stored && typeof stored === 'object' ? { ...(stored as EnginePromptOverrides) } : {};
   if (stored && typeof stored === 'object') {
+    for (const [k, v] of Object.entries(cleaned)) {
+      if (typeof v === 'string') {
+        (cleaned as Record<string, unknown>)[k] = v.slice(0, ENGINE_PROMPT_OVERRIDE_MAX_CHARS);
+      }
+    }
     if (!cleaned.vedic_tier1_reasoning_laws && typeof stored.sutra_tier1_reasoning_laws === 'string') {
-      cleaned.vedic_tier1_reasoning_laws = stored.sutra_tier1_reasoning_laws;
+      cleaned.vedic_tier1_reasoning_laws = stored.sutra_tier1_reasoning_laws.slice(0, ENGINE_PROMPT_OVERRIDE_MAX_CHARS);
     }
     if (!cleaned.vedic_anti_cliche_rules && typeof stored.sutra_anti_cliche_rules === 'string') {
-      cleaned.vedic_anti_cliche_rules = stored.sutra_anti_cliche_rules;
+      cleaned.vedic_anti_cliche_rules = stored.sutra_anti_cliche_rules.slice(0, ENGINE_PROMPT_OVERRIDE_MAX_CHARS);
     }
     // Sync canonical memory aliases bidirectionally
     if (!cleaned.memory_deep_profile_extractor_prompt && cleaned.profile_memory_extractor_prompt) {
@@ -1592,6 +1635,10 @@ export function getEnginePromptDefaultsBundle() {
     western_stage4_fast_more_suggestions_prompt: WESTERN_STAGE4_FAST_MORE_SUGGESTIONS_PROMPT,
     natal_narrative_kernel_system_prompt: DEFAULT_NATAL_NARRATIVE_KERNEL_SYSTEM_PROMPT,
     natal_narrative_kernel_user_prompt: DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT,
+    insights_investigation_system_prompt: DEFAULT_INSIGHTS_INVESTIGATION_SYSTEM_PROMPT,
+    insights_investigation_user_prompt: DEFAULT_INSIGHTS_INVESTIGATION_USER_PROMPT,
+    insights_understanding_system_prompt: DEFAULT_INSIGHTS_UNDERSTANDING_SYSTEM_PROMPT,
+    insights_understanding_user_prompt: DEFAULT_INSIGHTS_UNDERSTANDING_USER_PROMPT,
   };
 }
 
@@ -1609,6 +1656,11 @@ export function sanitizeBirthChartConversionConfig(
   const clampFloat = (val: unknown, min: number, max: number, def: number): number => {
     if (typeof val !== 'number' || !Number.isFinite(val)) return def;
     return Math.max(min, Math.min(max, Math.round(val * 100) / 100));
+  };
+  const sanitizeModelId = (val: unknown, def: string | null): string | null => {
+    if (val === null || val === '') return null;
+    if (typeof val === 'string' && val.trim()) return val.trim().slice(0, 140);
+    return def;
   };
   return {
     astrology_provider: normalizeAstrologyProviderId(
@@ -1632,18 +1684,20 @@ export function sanitizeBirthChartConversionConfig(
       typeof obj.fetch_api_western_planets === 'boolean'
         ? obj.fetch_api_western_planets
         : fallback.fetch_api_western_planets,
+    methodology_version: clampInt(
+      obj.methodology_version,
+      1,
+      9999,
+      fallback.methodology_version
+    ),
     narrative_kernel_enabled:
       typeof obj.narrative_kernel_enabled === 'boolean'
         ? obj.narrative_kernel_enabled
         : fallback.narrative_kernel_enabled,
-    narrative_kernel_model_id:
-      obj.narrative_kernel_model_id === null
-        ? null
-        : typeof obj.narrative_kernel_model_id === 'string' && obj.narrative_kernel_model_id.trim()
-        ? obj.narrative_kernel_model_id.trim().slice(0, 140)
-        : obj.narrative_kernel_model_id === ''
-        ? null
-        : fallback.narrative_kernel_model_id,
+    narrative_kernel_model_id: sanitizeModelId(
+      obj.narrative_kernel_model_id,
+      fallback.narrative_kernel_model_id
+    ),
     narrative_kernel_temperature: clampFloat(
       obj.narrative_kernel_temperature,
       0,
@@ -1655,6 +1709,46 @@ export function sanitizeBirthChartConversionConfig(
       300,
       3000,
       fallback.narrative_kernel_max_tokens
+    ),
+    insights_investigation_enabled:
+      typeof obj.insights_investigation_enabled === 'boolean'
+        ? obj.insights_investigation_enabled
+        : fallback.insights_investigation_enabled,
+    insights_investigation_model_id: sanitizeModelId(
+      obj.insights_investigation_model_id,
+      fallback.insights_investigation_model_id
+    ),
+    insights_investigation_temperature: clampFloat(
+      obj.insights_investigation_temperature,
+      0,
+      1,
+      fallback.insights_investigation_temperature
+    ),
+    insights_investigation_max_tokens: clampInt(
+      obj.insights_investigation_max_tokens,
+      400,
+      6000,
+      fallback.insights_investigation_max_tokens
+    ),
+    insights_understanding_enabled:
+      typeof obj.insights_understanding_enabled === 'boolean'
+        ? obj.insights_understanding_enabled
+        : fallback.insights_understanding_enabled,
+    insights_understanding_model_id: sanitizeModelId(
+      obj.insights_understanding_model_id,
+      fallback.insights_understanding_model_id
+    ),
+    insights_understanding_temperature: clampFloat(
+      obj.insights_understanding_temperature,
+      0,
+      1,
+      fallback.insights_understanding_temperature
+    ),
+    insights_understanding_max_tokens: clampInt(
+      obj.insights_understanding_max_tokens,
+      400,
+      6000,
+      fallback.insights_understanding_max_tokens
     ),
     include_validated_yogas_limit: clampInt(
       obj.include_validated_yogas_limit,
@@ -1688,6 +1782,414 @@ export async function getBirthChartConversionConfig(): Promise<BirthChartConvers
   setActiveAstrologyProviderSync(merged.astrology_provider);
   birthChartConversionCache = { value: merged, expiresAt: now + CACHE_TTL_MS };
   return merged;
+}
+
+export const BIRTH_CHART_METHODOLOGY_PROMPT_KEYS = [
+  'natal_narrative_kernel_system_prompt',
+  'natal_narrative_kernel_user_prompt',
+  'insights_investigation_system_prompt',
+  'insights_investigation_user_prompt',
+  'insights_understanding_system_prompt',
+  'insights_understanding_user_prompt',
+] as const;
+
+export type BirthChartMethodologyPromptKey =
+  (typeof BIRTH_CHART_METHODOLOGY_PROMPT_KEYS)[number];
+
+export type BirthChartMethodologyPromptOverridesSnapshot = Partial<
+  Record<BirthChartMethodologyPromptKey, string>
+>;
+
+export interface BirthChartMethodologyVersionSnapshot {
+  versionId: string;
+  methodology_version: number;
+  savedAt: string;
+  savedBy: string | null;
+  label: string;
+  configSnapshot: BirthChartConversionConfig;
+  promptOverridesSnapshot: BirthChartMethodologyPromptOverridesSnapshot;
+}
+
+export interface BirthChartMethodologyExportBundle {
+  schema: 'cosmic_insights_methodology_v1';
+  exportedAt: string;
+  methodology_version: number;
+  config: BirthChartConversionConfig;
+  prompts: Record<BirthChartMethodologyPromptKey, string>;
+  versions: BirthChartMethodologyVersionSnapshot[];
+}
+
+export const MAX_BIRTH_CHART_METHODOLOGY_VERSIONS = 30;
+
+const BIRTH_CHART_PROMPT_DEFAULTS_MAP: Record<BirthChartMethodologyPromptKey, string> = {
+  natal_narrative_kernel_system_prompt: DEFAULT_NATAL_NARRATIVE_KERNEL_SYSTEM_PROMPT,
+  natal_narrative_kernel_user_prompt: DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT,
+  insights_investigation_system_prompt: DEFAULT_INSIGHTS_INVESTIGATION_SYSTEM_PROMPT,
+  insights_investigation_user_prompt: DEFAULT_INSIGHTS_INVESTIGATION_USER_PROMPT,
+  insights_understanding_system_prompt: DEFAULT_INSIGHTS_UNDERSTANDING_SYSTEM_PROMPT,
+  insights_understanding_user_prompt: DEFAULT_INSIGHTS_UNDERSTANDING_USER_PROMPT,
+};
+
+export function extractBirthChartPromptOverrides(
+  engineOverrides: Partial<EnginePromptOverrides> | null | undefined
+): BirthChartMethodologyPromptOverridesSnapshot {
+  const out: BirthChartMethodologyPromptOverridesSnapshot = {};
+  if (!engineOverrides || typeof engineOverrides !== 'object') return out;
+  for (const key of BIRTH_CHART_METHODOLOGY_PROMPT_KEYS) {
+    const raw = engineOverrides[key];
+    if (typeof raw === 'string') {
+      const cleaned = raw.trim().slice(0, ENGINE_PROMPT_OVERRIDE_MAX_CHARS);
+      if (cleaned && cleaned !== BIRTH_CHART_PROMPT_DEFAULTS_MAP[key].trim()) {
+        out[key] = cleaned;
+      }
+    }
+  }
+  return out;
+}
+
+export function resolveBirthChartPromptsBundle(
+  engineOverrides: Partial<EnginePromptOverrides> | null | undefined
+): Record<BirthChartMethodologyPromptKey, string> {
+  return {
+    natal_narrative_kernel_system_prompt:
+      engineOverrides?.natal_narrative_kernel_system_prompt?.trim() ||
+      DEFAULT_NATAL_NARRATIVE_KERNEL_SYSTEM_PROMPT,
+    natal_narrative_kernel_user_prompt:
+      engineOverrides?.natal_narrative_kernel_user_prompt?.trim() ||
+      DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT,
+    insights_investigation_system_prompt:
+      engineOverrides?.insights_investigation_system_prompt?.trim() ||
+      DEFAULT_INSIGHTS_INVESTIGATION_SYSTEM_PROMPT,
+    insights_investigation_user_prompt:
+      engineOverrides?.insights_investigation_user_prompt?.trim() ||
+      DEFAULT_INSIGHTS_INVESTIGATION_USER_PROMPT,
+    insights_understanding_system_prompt:
+      engineOverrides?.insights_understanding_system_prompt?.trim() ||
+      DEFAULT_INSIGHTS_UNDERSTANDING_SYSTEM_PROMPT,
+    insights_understanding_user_prompt:
+      engineOverrides?.insights_understanding_user_prompt?.trim() ||
+      DEFAULT_INSIGHTS_UNDERSTANDING_USER_PROMPT,
+  };
+}
+
+export function validateBirthChartModelSelections(
+  config: Partial<BirthChartConversionConfig> | null | undefined
+): string | null {
+  if (!config || typeof config !== 'object') return null;
+  const checks: Array<{ field: string; label: string; value: unknown }> = [
+    {
+      field: 'insights_investigation_model_id',
+      label: 'Stage 1 (AI Chart Investigation) model',
+      value: config.insights_investigation_model_id,
+    },
+    {
+      field: 'insights_understanding_model_id',
+      label: 'Stage 2 (Consumer Chart Understanding) model',
+      value: config.insights_understanding_model_id,
+    },
+    {
+      field: 'narrative_kernel_model_id',
+      label: 'Legacy Narrative Kernel model',
+      value: config.narrative_kernel_model_id,
+    },
+  ];
+  for (const item of checks) {
+    if (typeof item.value === 'string' && item.value.trim()) {
+      const modelId = item.value.trim();
+      if (isRetiredOpenRouterModel(modelId)) {
+        return `${item.label} "${modelId}" is retired and cannot be saved or imported. Choose a currently supported OpenRouter model or inherit the active default.`;
+      }
+    }
+  }
+  return null;
+}
+
+export function didBirthChartMethodologyChange(params: {
+  prevConfig: BirthChartConversionConfig;
+  nextConfig: BirthChartConversionConfig;
+  prevEngineOverrides: Partial<EnginePromptOverrides>;
+  nextEngineOverrides: Partial<EnginePromptOverrides>;
+}): boolean {
+  const { prevConfig, nextConfig, prevEngineOverrides, nextEngineOverrides } = params;
+  const methodologyConfigKeys: Array<keyof BirthChartConversionConfig> = [
+    'narrative_kernel_enabled',
+    'narrative_kernel_model_id',
+    'narrative_kernel_temperature',
+    'narrative_kernel_max_tokens',
+    'insights_investigation_enabled',
+    'insights_investigation_model_id',
+    'insights_investigation_temperature',
+    'insights_investigation_max_tokens',
+    'insights_understanding_enabled',
+    'insights_understanding_model_id',
+    'insights_understanding_temperature',
+    'insights_understanding_max_tokens',
+    'include_validated_yogas_limit',
+    'include_suppressed_yogas_limit',
+    'include_doshas_limit',
+  ];
+
+  for (const key of methodologyConfigKeys) {
+    if (prevConfig[key] !== nextConfig[key]) {
+      return true;
+    }
+  }
+
+  const prevPrompts = extractBirthChartPromptOverrides(prevEngineOverrides);
+  const nextPrompts = extractBirthChartPromptOverrides(nextEngineOverrides);
+  for (const key of BIRTH_CHART_METHODOLOGY_PROMPT_KEYS) {
+    if ((prevPrompts[key] || '') !== (nextPrompts[key] || '')) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function createMethodologySnapshotEntry(params: {
+  methodology_version: number;
+  savedBy?: string | null;
+  label?: string | null;
+  config: BirthChartConversionConfig;
+  engineOverrides: Partial<EnginePromptOverrides>;
+  savedAt?: string;
+}): BirthChartMethodologyVersionSnapshot {
+  const cleanLabel =
+    typeof params.label === 'string' && params.label.trim()
+      ? params.label.trim().slice(0, 140)
+      : `Methodology v${params.methodology_version}`;
+  const randomSuffix =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  return {
+    versionId: `mv${params.methodology_version}_${Date.now()}_${randomSuffix}`,
+    methodology_version: params.methodology_version,
+    savedAt: params.savedAt || new Date().toISOString(),
+    savedBy: params.savedBy || null,
+    label: cleanLabel,
+    configSnapshot: sanitizeBirthChartConversionConfig(
+      { ...params.config, methodology_version: params.methodology_version },
+      DEFAULT_BIRTH_CHART_CONVERSION_CONFIG
+    ),
+    promptOverridesSnapshot: extractBirthChartPromptOverrides(params.engineOverrides),
+  };
+}
+
+export function appendMethodologySnapshot(
+  existingVersions: BirthChartMethodologyVersionSnapshot[],
+  entry: BirthChartMethodologyVersionSnapshot,
+  cap: number = MAX_BIRTH_CHART_METHODOLOGY_VERSIONS
+): BirthChartMethodologyVersionSnapshot[] {
+  const filtered = existingVersions.filter((v) => v.versionId !== entry.versionId);
+  return [entry, ...filtered].slice(0, Math.max(1, cap));
+}
+
+export function sanitizeBirthChartMethodologyVersions(
+  raw: unknown
+): BirthChartMethodologyVersionSnapshot[] {
+  const rawList = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as { versions?: unknown }).versions)
+    ? (raw as { versions: unknown[] }).versions
+    : [];
+  const cleaned: BirthChartMethodologyVersionSnapshot[] = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const versionId =
+      typeof obj.versionId === 'string' && obj.versionId.trim()
+        ? obj.versionId.trim().slice(0, 120)
+        : '';
+    if (!versionId) continue;
+    const cfg = sanitizeBirthChartConversionConfig(
+      obj.configSnapshot,
+      DEFAULT_BIRTH_CHART_CONVERSION_CONFIG
+    );
+    const mv =
+      typeof obj.methodology_version === 'number' && Number.isFinite(obj.methodology_version)
+        ? Math.max(1, Math.round(obj.methodology_version))
+        : cfg.methodology_version;
+    cleaned.push({
+      versionId,
+      methodology_version: mv,
+      savedAt:
+        typeof obj.savedAt === 'string' && obj.savedAt.trim()
+          ? obj.savedAt.trim()
+          : new Date().toISOString(),
+      savedBy:
+        typeof obj.savedBy === 'string' && obj.savedBy.trim() ? obj.savedBy.trim() : null,
+      label:
+        typeof obj.label === 'string' && obj.label.trim()
+          ? obj.label.trim().slice(0, 140)
+          : `Methodology v${mv}`,
+      configSnapshot: { ...cfg, methodology_version: mv },
+      promptOverridesSnapshot: extractBirthChartPromptOverrides(
+        obj.promptOverridesSnapshot as Partial<EnginePromptOverrides>
+      ),
+    });
+    if (cleaned.length >= MAX_BIRTH_CHART_METHODOLOGY_VERSIONS) break;
+  }
+  return cleaned;
+}
+
+export function buildBirthChartMethodologyExportBundle(params: {
+  config: BirthChartConversionConfig;
+  engineOverrides: Partial<EnginePromptOverrides>;
+  versions: BirthChartMethodologyVersionSnapshot[];
+}): BirthChartMethodologyExportBundle {
+  return {
+    schema: 'cosmic_insights_methodology_v1',
+    exportedAt: new Date().toISOString(),
+    methodology_version: params.config.methodology_version,
+    config: params.config,
+    prompts: resolveBirthChartPromptsBundle(params.engineOverrides),
+    versions: params.versions,
+  };
+}
+
+export function validateAndNormalizeMethodologyImportBundle(
+  rawBundle: unknown,
+  currentConfig: BirthChartConversionConfig
+):
+  | {
+      ok: true;
+      config: BirthChartConversionConfig;
+      promptOverrides: BirthChartMethodologyPromptOverridesSnapshot;
+      warnings: string[];
+      error?: undefined;
+    }
+  | { ok: false; error: string } {
+  if (!rawBundle || typeof rawBundle !== 'object' || Array.isArray(rawBundle)) {
+    return { ok: false, error: 'Import payload must be a JSON object.' };
+  }
+  const obj = rawBundle as Record<string, unknown>;
+  if (obj.schema !== 'cosmic_insights_methodology_v1') {
+    return {
+      ok: false,
+      error:
+        'Unsupported methodology bundle schema. Expected schema: "cosmic_insights_methodology_v1".',
+    };
+  }
+  if (!obj.config || typeof obj.config !== 'object' || Array.isArray(obj.config)) {
+    return { ok: false, error: 'Methodology import bundle is missing a valid "config" object.' };
+  }
+
+  const rawCfg = obj.config as Record<string, unknown>;
+  const modelError = validateBirthChartModelSelections({
+    insights_investigation_model_id:
+      typeof rawCfg.insights_investigation_model_id === 'string'
+        ? rawCfg.insights_investigation_model_id
+        : null,
+    insights_understanding_model_id:
+      typeof rawCfg.insights_understanding_model_id === 'string'
+        ? rawCfg.insights_understanding_model_id
+        : null,
+    narrative_kernel_model_id:
+      typeof rawCfg.narrative_kernel_model_id === 'string'
+        ? rawCfg.narrative_kernel_model_id
+        : null,
+  });
+  if (modelError) {
+    return { ok: false, error: modelError };
+  }
+
+  const warnings: string[] = [];
+  if (
+    typeof rawCfg.insights_investigation_max_tokens === 'number' &&
+    rawCfg.insights_investigation_max_tokens > 6000
+  ) {
+    warnings.push('Stage 1 max_tokens exceeded 6000 and was clamped to 6000.');
+  }
+  if (
+    typeof rawCfg.insights_understanding_max_tokens === 'number' &&
+    rawCfg.insights_understanding_max_tokens > 6000
+  ) {
+    warnings.push('Stage 2 max_tokens exceeded 6000 and was clamped to 6000.');
+  }
+
+  // Keep local ephemeris provider intact when importing methodology unless explicitly compatible,
+  // while preserving methodology parameters from imported config.
+  const mergedCfg = sanitizeBirthChartConversionConfig(
+    {
+      ...rawCfg,
+      astrology_provider: currentConfig.astrology_provider,
+      observation_point: currentConfig.observation_point,
+      western_house_system: currentConfig.western_house_system,
+      fetch_api_shadbala: currentConfig.fetch_api_shadbala,
+      fetch_api_western_planets: currentConfig.fetch_api_western_planets,
+      methodology_version: Math.max(
+        currentConfig.methodology_version + 1,
+        typeof rawCfg.methodology_version === 'number' && Number.isFinite(rawCfg.methodology_version)
+          ? Math.round(rawCfg.methodology_version)
+          : currentConfig.methodology_version + 1
+      ),
+    },
+    currentConfig
+  );
+
+  const rawPrompts =
+    obj.prompts && typeof obj.prompts === 'object' && !Array.isArray(obj.prompts)
+      ? (obj.prompts as Record<string, unknown>)
+      : {};
+  const promptOverrides: BirthChartMethodologyPromptOverridesSnapshot = {};
+  for (const key of BIRTH_CHART_METHODOLOGY_PROMPT_KEYS) {
+    const val = rawPrompts[key];
+    if (typeof val !== 'string') continue;
+    const trimmed = val.trim();
+    if (trimmed.length > ENGINE_PROMPT_OVERRIDE_MAX_CHARS) {
+      warnings.push(`${key} exceeded ${ENGINE_PROMPT_OVERRIDE_MAX_CHARS} chars and was truncated.`);
+    }
+    const capped = trimmed.slice(0, ENGINE_PROMPT_OVERRIDE_MAX_CHARS);
+    if (capped && capped !== BIRTH_CHART_PROMPT_DEFAULTS_MAP[key].trim()) {
+      promptOverrides[key] = capped;
+    }
+  }
+
+  return {
+    ok: true,
+    config: mergedCfg,
+    promptOverrides,
+    warnings,
+  };
+}
+
+export async function getBirthChartMethodologyVersions(): Promise<
+  BirthChartMethodologyVersionSnapshot[]
+> {
+  const now = Date.now();
+  if (
+    birthChartMethodologyVersionsCache &&
+    birthChartMethodologyVersionsCache.expiresAt > now
+  ) {
+    return birthChartMethodologyVersionsCache.value;
+  }
+  const stored = await readSettingRow<unknown>('birth_chart_methodology_versions');
+  const sanitized = sanitizeBirthChartMethodologyVersions(stored);
+  birthChartMethodologyVersionsCache = {
+    value: sanitized,
+    expiresAt: now + CACHE_TTL_MS,
+  };
+  return sanitized;
+}
+
+export async function saveBirthChartMethodologyVersions(
+  versions: BirthChartMethodologyVersionSnapshot[],
+  adminUserId?: string | null
+): Promise<{ ok: boolean; error?: string }> {
+  const normalized = sanitizeBirthChartMethodologyVersions(versions);
+  const res = await savePlatformSetting(
+    'birth_chart_methodology_versions',
+    { versions: normalized },
+    adminUserId
+  );
+  if (res.ok) {
+    birthChartMethodologyVersionsCache = {
+      value: normalized,
+      expiresAt: Date.now() + CACHE_TTL_MS,
+    };
+  }
+  return res;
 }
 
 export async function getPlaybookOverrides(): Promise<PlaybookOverridesMap> {

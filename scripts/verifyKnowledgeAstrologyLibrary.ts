@@ -48,8 +48,11 @@ interface MockStore {
 function createPhase3MockSupabase(store: MockStore): {
   client: SupabaseClient;
   snapshotCalls: () => number;
+  resetVideoLibUpsertCalls: () => void;
+  getVideoLibUpsertCalls: () => number;
 } {
   let snapshotAccessCount = 0;
+  let videoLibUpsertCount = 0;
 
   class QueryBuilder {
     private rows: Array<Record<string, unknown>>;
@@ -92,6 +95,9 @@ function createPhase3MockSupabase(store: MockStore): {
       data: Record<string, unknown> | Array<Record<string, unknown>>,
       opts?: { onConflict?: string }
     ) {
+      if (this.table === 'knowledge_video_libraries') {
+        videoLibUpsertCount += 1;
+      }
       this.mode = 'upsert';
       this.payload = data;
       this.onConflictCols = opts?.onConflict
@@ -342,6 +348,10 @@ function createPhase3MockSupabase(store: MockStore): {
   return {
     client,
     snapshotCalls: () => snapshotAccessCount,
+    resetVideoLibUpsertCalls: () => {
+      videoLibUpsertCount = 0;
+    },
+    getVideoLibUpsertCalls: () => videoLibUpsertCount,
   };
 }
 
@@ -1033,8 +1043,71 @@ async function runTests() {
       'Bulk assign_library auto-approved video must appear immediately in Cosmic Library'
     );
 
+    // Phase A subrequest-budget check: linking 55 videos at once must issue 1 batched upsert, not 55 sequential upserts
+    const batchVidIds: string[] = [];
+    for (let i = 0; i < 55; i += 1) {
+      const batchVidId = `00000000-0000-4000-9200-${String(i + 1).padStart(12, '0')}`;
+      batchVidIds.push(batchVidId);
+      store.knowledge_videos.push({
+        id: batchVidId,
+        youtube_video_id: `BATCH_${i + 1}`,
+        title: `Batch Curated Study #${i + 1}`,
+        description: 'Curated study item.',
+        channel_title: 'Jyotish Studio',
+        thumbnail_url: `https://i.ytimg.com/vi/BATCH_${i + 1}/hqdefault.jpg`,
+        duration_sec: 600,
+        language: 'en',
+        published_at: '2026-06-12T00:00:00.000Z',
+        publication_status: 'needs_review',
+        content_channel: 'cosmic_library',
+        applicability_json: {
+          version: 1,
+          mode: 'comprehensive_multi',
+          chartScope: 'concept',
+          requiredClauses: [],
+        },
+        editorial_manual_lock: false,
+        embeddable: true,
+        yt_availability: 'ok',
+        is_short: false,
+        is_horoscope_or_ephemeral: false,
+        is_active: true,
+      });
+    }
+
+    mockEnv.resetVideoLibUpsertCalls();
+    const batchAttachRes = await agent
+      .post(`/api/admin/knowledge/libraries/${createdColId}/videos`)
+      .set('Authorization', 'Bearer admin-token')
+      .send({ videoIds: batchVidIds });
+    assert.equal(batchAttachRes.status, 200);
+    assert.equal(batchAttachRes.body.addedCount, 55);
+    assert.equal(batchAttachRes.body.autoApprovedCount, 55);
+    assert.equal(
+      mockEnv.getVideoLibUpsertCalls(),
+      1,
+      'POST /libraries/:id/videos must batch upserts into 1 subrequest'
+    );
+
+    mockEnv.resetVideoLibUpsertCalls();
+    const bulkBatchAssignRes = await agent
+      .post('/api/admin/knowledge/videos/bulk')
+      .set('Authorization', 'Bearer admin-token')
+      .send({
+        action: 'assign_library',
+        videoIds: batchVidIds,
+        librarySlug: 'astrology-vedic-mythology',
+      });
+    assert.equal(bulkBatchAssignRes.status, 200);
+    assert.equal(bulkBatchAssignRes.body.affectedCount, 55);
+    assert.equal(
+      mockEnv.getVideoLibUpsertCalls(),
+      1,
+      'POST /videos/bulk assign_library must batch upserts into 1 subrequest'
+    );
+
     assert.equal(mockEnv.snapshotCalls(), 0, 'Zero analytical snapshot reads permitted');
-    console.log('✅ Admin authoring, reorder, zero-duplicate video linking, Cosmic auto-approve & Seeker routes verified');
+    console.log('✅ Admin authoring, reorder, zero-duplicate batched video linking, Cosmic auto-approve & Seeker routes verified');
   } finally {
     setSupabaseAdminOverrideForTest(null);
   }
