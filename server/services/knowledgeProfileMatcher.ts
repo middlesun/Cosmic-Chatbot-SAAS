@@ -3557,6 +3557,7 @@ export interface AssembledDiscoveryPayload {
   feedVideos: KnowledgeSeekerVideoCard[];
   librarySections: KnowledgeSeekerLibrarySection[];
   totalFeedVideos: number;
+  allFeedVideos?: KnowledgeSeekerVideoCard[];
 }
 
 function isPureFoundationalConceptLibrary(lib: KnowledgeLibraryRecord): boolean {
@@ -3773,6 +3774,8 @@ export function assembleDiscoveryView(params: {
   page?: number;
   limit?: number;
   includeAllMatched?: boolean;
+  feedOnly?: boolean;
+  includeFullFeedList?: boolean;
 }): AssembledDiscoveryPayload {
   const {
     matchedLibraries,
@@ -3792,6 +3795,8 @@ export function assembleDiscoveryView(params: {
     page = 1,
     limit = 24,
     includeAllMatched = false,
+    feedOnly = false,
+    includeFullFeedList = false,
   } = params;
 
   const evalFacts: ExtractedVedicChartFacts = facts || extractVedicChartFacts(null);
@@ -4031,165 +4036,167 @@ export function assembleDiscoveryView(params: {
     };
   }
 
-  // Row 1 categories with counts
+  // Row 1 categories with counts (skipped when feedOnly=true for pagination fast path)
   const categories: KnowledgeSeekerCategoryTab[] = [];
-  if (lens === 'life_areas') {
-    const allDistinct = new Set<string>();
-    for (const e of nonEmptyEntries) {
-      for (const c of e.cards) allDistinct.add(c.id);
-    }
-    categories.push({
-      key: 'all',
-      label: 'All',
-      videoCount: allDistinct.size,
-      libraryCount: nonEmptyEntries.length,
-    });
-
-    const aboutMeEntries = nonEmptyEntries.filter((e) =>
-      isAboutMeIdentityLibrary(e.match.library)
-    );
-    const aboutMeVids = new Set<string>();
-    for (const e of aboutMeEntries) {
-      for (const c of e.cards) aboutMeVids.add(c.id);
-    }
-    if (!q || aboutMeEntries.length > 0) {
+  if (!feedOnly) {
+    if (lens === 'life_areas') {
+      const allDistinct = new Set<string>();
+      for (const e of nonEmptyEntries) {
+        for (const c of e.cards) allDistinct.add(c.id);
+      }
       categories.push({
-        key: 'about_me',
-        label: 'About Me',
-        videoCount: aboutMeVids.size,
-        libraryCount: aboutMeEntries.length,
+        key: 'all',
+        label: 'All',
+        videoCount: allDistinct.size,
+        libraryCount: nonEmptyEntries.length,
       });
-    }
 
-    for (const area of KNOWLEDGE_LIFE_AREAS) {
-      const areaEntries = nonEmptyEntries.filter((e) =>
-        e.match.library.life_areas.includes(area)
+      const aboutMeEntries = nonEmptyEntries.filter((e) =>
+        isAboutMeIdentityLibrary(e.match.library)
       );
-      if (areaEntries.length === 0) continue;
-      const vidSet = new Set<string>();
-      for (const e of areaEntries) {
-        for (const c of e.cards) vidSet.add(c.id);
+      const aboutMeVids = new Set<string>();
+      for (const e of aboutMeEntries) {
+        for (const c of e.cards) aboutMeVids.add(c.id);
       }
-      categories.push({
-        key: area,
-        label: KNOWLEDGE_LIFE_AREA_LABELS[area].split(' & ')[0],
-        videoCount: vidSet.size,
-        libraryCount: areaEntries.length,
-      });
-    }
-  } else if (lens === 'transits') {
-    const allDistinct = new Set<string>();
-    const evergreenDistinct = new Set<string>();
-    const forecastDistinct = new Set<string>();
-    let evergreenLibCount = 0;
-    let forecastLibCount = 0;
-
-    for (const e of nonEmptyEntries) {
-      let hasEvergreen = false;
-      let hasForecast = false;
-      for (const c of e.cards) {
-        allDistinct.add(c.id);
-        const vid = videosById.get(c.id);
-        if (vid && isTransitForecastVideo(vid, e.match.library)) {
-          forecastDistinct.add(c.id);
-          hasForecast = true;
-        } else {
-          evergreenDistinct.add(c.id);
-          hasEvergreen = true;
-        }
-      }
-      if (hasEvergreen) evergreenLibCount += 1;
-      if (hasForecast) forecastLibCount += 1;
-    }
-
-    categories.push({
-      key: 'all',
-      label: 'All Transits',
-      videoCount: allDistinct.size,
-      libraryCount: nonEmptyEntries.length,
-    });
-    if (evergreenDistinct.size > 0) {
-      categories.push({
-        key: 'evergreen_principles',
-        label: 'Evergreen Principles',
-        videoCount: evergreenDistinct.size,
-        libraryCount: evergreenLibCount,
-      });
-    }
-    if (forecastDistinct.size > 0) {
-      categories.push({
-        key: 'forecasts',
-        label: 'Forecasts & Ingresses',
-        videoCount: forecastDistinct.size,
-        libraryCount: forecastLibCount,
-      });
-    }
-  } else if (lens === 'astrology') {
-    const allDistinct = new Set<string>();
-    const themeBuckets = new Map<
-      string,
-      { label: string; videoIds: Set<string>; libraryCount: number }
-    >();
-    for (const e of nonEmptyEntries) {
-      const rawTheme = e.match.library.theme_group?.trim() || 'General Astrology';
-      const themeKey = slugifyThemeGroupKey(rawTheme);
-      let bucket = themeBuckets.get(themeKey);
-      if (!bucket) {
-        bucket = { label: rawTheme, videoIds: new Set<string>(), libraryCount: 0 };
-        themeBuckets.set(themeKey, bucket);
-      }
-      bucket.libraryCount += 1;
-      for (const c of e.cards) {
-        allDistinct.add(c.id);
-        bucket.videoIds.add(c.id);
-      }
-    }
-    categories.push({
-      key: 'all',
-      label: 'All Themes',
-      videoCount: allDistinct.size,
-      libraryCount: nonEmptyEntries.length,
-    });
-    for (const [themeKey, bucket] of themeBuckets.entries()) {
-      categories.push({
-        key: themeKey,
-        label: bucket.label,
-        videoCount: bucket.videoIds.size,
-        libraryCount: bucket.libraryCount,
-        themeGroup: bucket.label,
-      });
-    }
-  } else {
-    for (const catDef of VEDIC_BROWSE_CATEGORIES) {
-      if (lens === 'my_chart' && catDef.key === 'learn') {
-        continue;
-      }
-      if (catDef.key === 'all') {
-        const allDistinct = new Set<string>();
-        for (const e of nonEmptyEntries) {
-          for (const c of e.cards) allDistinct.add(c.id);
-        }
+      if (!q || aboutMeEntries.length > 0) {
         categories.push({
-          key: 'all',
-          label: catDef.label,
-          videoCount: allDistinct.size,
-          libraryCount: nonEmptyEntries.length,
+          key: 'about_me',
+          label: 'About Me',
+          videoCount: aboutMeVids.size,
+          libraryCount: aboutMeEntries.length,
         });
-      } else {
-        const matchingEntries = nonEmptyEntries.filter((e) =>
-          e.match.myChartCategories.includes(catDef.key)
+      }
+
+      for (const area of KNOWLEDGE_LIFE_AREAS) {
+        const areaEntries = nonEmptyEntries.filter((e) =>
+          e.match.library.life_areas.includes(area)
         );
-        if (matchingEntries.length === 0) continue;
+        if (areaEntries.length === 0) continue;
         const vidSet = new Set<string>();
-        for (const e of matchingEntries) {
+        for (const e of areaEntries) {
           for (const c of e.cards) vidSet.add(c.id);
         }
         categories.push({
-          key: catDef.key,
-          label: catDef.label,
+          key: area,
+          label: KNOWLEDGE_LIFE_AREA_LABELS[area].split(' & ')[0],
           videoCount: vidSet.size,
-          libraryCount: matchingEntries.length,
+          libraryCount: areaEntries.length,
         });
+      }
+    } else if (lens === 'transits') {
+      const allDistinct = new Set<string>();
+      const evergreenDistinct = new Set<string>();
+      const forecastDistinct = new Set<string>();
+      let evergreenLibCount = 0;
+      let forecastLibCount = 0;
+
+      for (const e of nonEmptyEntries) {
+        let hasEvergreen = false;
+        let hasForecast = false;
+        for (const c of e.cards) {
+          allDistinct.add(c.id);
+          const vid = videosById.get(c.id);
+          if (vid && isTransitForecastVideo(vid, e.match.library)) {
+            forecastDistinct.add(c.id);
+            hasForecast = true;
+          } else {
+            evergreenDistinct.add(c.id);
+            hasEvergreen = true;
+          }
+        }
+        if (hasEvergreen) evergreenLibCount += 1;
+        if (hasForecast) forecastLibCount += 1;
+      }
+
+      categories.push({
+        key: 'all',
+        label: 'All Transits',
+        videoCount: allDistinct.size,
+        libraryCount: nonEmptyEntries.length,
+      });
+      if (evergreenDistinct.size > 0) {
+        categories.push({
+          key: 'evergreen_principles',
+          label: 'Evergreen Principles',
+          videoCount: evergreenDistinct.size,
+          libraryCount: evergreenLibCount,
+        });
+      }
+      if (forecastDistinct.size > 0) {
+        categories.push({
+          key: 'forecasts',
+          label: 'Forecasts & Ingresses',
+          videoCount: forecastDistinct.size,
+          libraryCount: forecastLibCount,
+        });
+      }
+    } else if (lens === 'astrology') {
+      const allDistinct = new Set<string>();
+      const themeBuckets = new Map<
+        string,
+        { label: string; videoIds: Set<string>; libraryCount: number }
+      >();
+      for (const e of nonEmptyEntries) {
+        const rawTheme = e.match.library.theme_group?.trim() || 'General Astrology';
+        const themeKey = slugifyThemeGroupKey(rawTheme);
+        let bucket = themeBuckets.get(themeKey);
+        if (!bucket) {
+          bucket = { label: rawTheme, videoIds: new Set<string>(), libraryCount: 0 };
+          themeBuckets.set(themeKey, bucket);
+        }
+        bucket.libraryCount += 1;
+        for (const c of e.cards) {
+          allDistinct.add(c.id);
+          bucket.videoIds.add(c.id);
+        }
+      }
+      categories.push({
+        key: 'all',
+        label: 'All Themes',
+        videoCount: allDistinct.size,
+        libraryCount: nonEmptyEntries.length,
+      });
+      for (const [themeKey, bucket] of themeBuckets.entries()) {
+        categories.push({
+          key: themeKey,
+          label: bucket.label,
+          videoCount: bucket.videoIds.size,
+          libraryCount: bucket.libraryCount,
+          themeGroup: bucket.label,
+        });
+      }
+    } else {
+      for (const catDef of VEDIC_BROWSE_CATEGORIES) {
+        if (lens === 'my_chart' && catDef.key === 'learn') {
+          continue;
+        }
+        if (catDef.key === 'all') {
+          const allDistinct = new Set<string>();
+          for (const e of nonEmptyEntries) {
+            for (const c of e.cards) allDistinct.add(c.id);
+          }
+          categories.push({
+            key: 'all',
+            label: catDef.label,
+            videoCount: allDistinct.size,
+            libraryCount: nonEmptyEntries.length,
+          });
+        } else {
+          const matchingEntries = nonEmptyEntries.filter((e) =>
+            e.match.myChartCategories.includes(catDef.key)
+          );
+          if (matchingEntries.length === 0) continue;
+          const vidSet = new Set<string>();
+          for (const e of matchingEntries) {
+            for (const c of e.cards) vidSet.add(c.id);
+          }
+          categories.push({
+            key: catDef.key,
+            label: catDef.label,
+            videoCount: vidSet.size,
+            libraryCount: matchingEntries.length,
+          });
+        }
       }
     }
   }
@@ -4276,41 +4283,63 @@ export function assembleDiscoveryView(params: {
     return [...entry.match.myChartCategories];
   };
 
-  // Row 2 topics derived from categoryFilteredEntries
-  const topics: KnowledgeSeekerTopicChip[] = categoryFilteredEntries.slice(0, topicLimit).map((e) => {
-    const scope = normalizeCollectionScope(e.match.library);
-    const themeLabel =
-      scope === 'astrology' ? e.match.library.theme_group?.trim() || 'General Astrology' : undefined;
-    const coverAccent =
-      scope === 'astrology' ? e.match.library.cover_accent?.trim() || '' : undefined;
-    return {
-      slug: e.match.library.slug,
-      title: e.match.library.title,
-      shortTitle: formatConciseTopicShortTitle(e.match.library),
-      beginnerCue: formatPlainEnglishBeginnerCue(e.match.library),
-      subtitle: e.match.library.subtitle,
-      category: e.match.library.category,
-      browseCategories: resolveEntryBrowseCategories(e),
-      lifeAreas: e.match.library.life_areas,
-      tier: e.match.tier,
-      chartFactLabel: e.match.chartFactLabel,
-      videoCount: e.cards.length,
-      ...(themeLabel ? { themeGroup: themeLabel } : {}),
-      ...(coverAccent ? { coverAccent } : {}),
-    };
-  });
+  // Row 2 topics derived from categoryFilteredEntries (skipped when feedOnly=true)
+  const topics: KnowledgeSeekerTopicChip[] = feedOnly
+    ? []
+    : categoryFilteredEntries.slice(0, topicLimit).map((e) => {
+        const scope = normalizeCollectionScope(e.match.library);
+        const themeLabel =
+          scope === 'astrology' ? e.match.library.theme_group?.trim() || 'General Astrology' : undefined;
+        const coverAccent =
+          scope === 'astrology' ? e.match.library.cover_accent?.trim() || '' : undefined;
+        return {
+          slug: e.match.library.slug,
+          title: e.match.library.title,
+          shortTitle: formatConciseTopicShortTitle(e.match.library),
+          beginnerCue: formatPlainEnglishBeginnerCue(e.match.library),
+          subtitle: e.match.library.subtitle,
+          category: e.match.library.category,
+          browseCategories: resolveEntryBrowseCategories(e),
+          lifeAreas: e.match.library.life_areas,
+          tier: e.match.tier,
+          chartFactLabel: e.match.chartFactLabel,
+          videoCount: e.cards.length,
+          ...(themeLabel ? { themeGroup: themeLabel } : {}),
+          ...(coverAccent ? { coverAccent } : {}),
+        };
+      });
 
-  // Personalised Topic Cards / Curated Astrology Cards for Grid View & Topic Cards strip
-  const topicCards: KnowledgeSeekerTopicCard[] = categoryFilteredEntries
-    .slice(0, cardLimit)
-    .map((e) => {
-      const scope = normalizeCollectionScope(e.match.library);
-      const shortTitle = formatConciseTopicShortTitle(e.match.library);
-      const beginnerCue = formatPlainEnglishBeginnerCue(e.match.library);
-      const browseCategories = resolveEntryBrowseCategories(e);
-      if (scope === 'astrology') {
-        const themeLabel = e.match.library.theme_group?.trim() || 'General Astrology';
-        const coverAccent = e.match.library.cover_accent?.trim() || '';
+  // Personalised Topic Cards / Curated Astrology Cards (skipped when feedOnly=true)
+  const topicCards: KnowledgeSeekerTopicCard[] = feedOnly
+    ? []
+    : categoryFilteredEntries.slice(0, cardLimit).map((e) => {
+        const scope = normalizeCollectionScope(e.match.library);
+        const shortTitle = formatConciseTopicShortTitle(e.match.library);
+        const beginnerCue = formatPlainEnglishBeginnerCue(e.match.library);
+        const browseCategories = resolveEntryBrowseCategories(e);
+        if (scope === 'astrology') {
+          const themeLabel = e.match.library.theme_group?.trim() || 'General Astrology';
+          const coverAccent = e.match.library.cover_accent?.trim() || '';
+          return {
+            slug: e.match.library.slug,
+            title: e.match.library.title,
+            shortTitle,
+            beginnerCue,
+            subtitle: e.match.library.subtitle,
+            category: e.match.library.category,
+            categoryKey: slugifyThemeGroupKey(themeLabel),
+            categoryLabel: themeLabel,
+            browseCategories,
+            chartFactLabel: coverAccent || e.match.library.subtitle || themeLabel,
+            tier: e.match.tier,
+            videoCount: e.cards.length,
+            lifeAreas: e.match.library.life_areas,
+            collectionScope: 'astrology',
+            themeGroup: themeLabel,
+            coverAccent,
+          };
+        }
+        const group = resolveTopicCardGroup(e.match.library);
         return {
           slug: e.match.library.slug,
           title: e.match.library.title,
@@ -4318,85 +4347,67 @@ export function assembleDiscoveryView(params: {
           beginnerCue,
           subtitle: e.match.library.subtitle,
           category: e.match.library.category,
-          categoryKey: slugifyThemeGroupKey(themeLabel),
-          categoryLabel: themeLabel,
+          categoryKey: group.categoryKey,
+          categoryLabel: group.categoryLabel,
           browseCategories,
-          chartFactLabel: coverAccent || e.match.library.subtitle || themeLabel,
+          chartFactLabel: e.match.chartFactLabel,
           tier: e.match.tier,
           videoCount: e.cards.length,
           lifeAreas: e.match.library.life_areas,
-          collectionScope: 'astrology',
-          themeGroup: themeLabel,
-          coverAccent,
+          collectionScope: 'placement',
         };
-      }
-      const group = resolveTopicCardGroup(e.match.library);
-      return {
-        slug: e.match.library.slug,
-        title: e.match.library.title,
-        shortTitle,
-        beginnerCue,
-        subtitle: e.match.library.subtitle,
-        category: e.match.library.category,
-        categoryKey: group.categoryKey,
-        categoryLabel: group.categoryLabel,
-        browseCategories,
-        chartFactLabel: e.match.chartFactLabel,
-        tier: e.match.tier,
-        videoCount: e.cards.length,
-        lifeAreas: e.match.library.life_areas,
-        collectionScope: 'placement',
-      };
-    });
+      });
 
   // Further filter by Row 2 activeTopicSlug
   const topicFilteredEntries = activeTopicSlug
     ? categoryFilteredEntries.filter((e) => e.match.library.slug === activeTopicSlug)
     : categoryFilteredEntries;
 
-  // Library View sections (STRICTLY editorial order inside each section)
-  const librarySections: KnowledgeSeekerLibrarySection[] = topicFilteredEntries.map((e) => {
-    const scope = normalizeCollectionScope(e.match.library);
-    const themeLabel =
-      scope === 'astrology' ? e.match.library.theme_group?.trim() || 'General Astrology' : undefined;
-    const coverAccent =
-      scope === 'astrology' ? e.match.library.cover_accent?.trim() || '' : undefined;
-    const sectionVideos = activeTopicSlug ? e.cards : e.cards.slice(0, limitPerLibrarySection);
-    const foundationalVideos =
-      activeTopicSlug && scope === 'placement'
-        ? resolveFoundationalVideosForLibrary({
-            targetLibrary: e.match.library,
-            allActiveLibraries,
-            videosById,
-            linksByLibraryId,
-            facts: evalFacts,
-            watchLaterSet,
-            favouriteSet,
-            watchedSet,
-            excludeVideoIds: new Set(e.cards.map((c) => c.id)),
-            maxCount: 5,
-          })
-        : undefined;
+  // Library View sections (skipped when feedOnly=true)
+  const librarySections: KnowledgeSeekerLibrarySection[] = feedOnly
+    ? []
+    : topicFilteredEntries.map((e) => {
+        const scope = normalizeCollectionScope(e.match.library);
+        const themeLabel =
+          scope === 'astrology' ? e.match.library.theme_group?.trim() || 'General Astrology' : undefined;
+        const coverAccent =
+          scope === 'astrology' ? e.match.library.cover_accent?.trim() || '' : undefined;
+        const sectionVideos = activeTopicSlug ? e.cards : e.cards.slice(0, limitPerLibrarySection);
+        const foundationalVideos =
+          activeTopicSlug && scope === 'placement'
+            ? resolveFoundationalVideosForLibrary({
+                targetLibrary: e.match.library,
+                allActiveLibraries,
+                videosById,
+                linksByLibraryId,
+                facts: evalFacts,
+                watchLaterSet,
+                favouriteSet,
+                watchedSet,
+                excludeVideoIds: new Set(e.cards.map((c) => c.id)),
+                maxCount: 5,
+              })
+            : undefined;
 
-    return {
-      libraryId: e.match.library.id,
-      slug: e.match.library.slug,
-      title: e.match.library.title,
-      subtitle: e.match.library.subtitle,
-      category: e.match.library.category,
-      browseCategories: resolveEntryBrowseCategories(e),
-      lifeAreas: e.match.library.life_areas,
-      tier: e.match.tier,
-      chartFactLabel: e.match.chartFactLabel,
-      searchKeywords: e.match.library.search_keywords,
-      totalVideos: e.cards.length,
-      videos: sectionVideos,
-      collectionScope: scope,
-      ...(themeLabel ? { themeGroup: themeLabel } : {}),
-      ...(coverAccent ? { coverAccent } : {}),
-      ...(foundationalVideos && foundationalVideos.length > 0 ? { foundationalVideos } : {}),
-    };
-  });
+        return {
+          libraryId: e.match.library.id,
+          slug: e.match.library.slug,
+          title: e.match.library.title,
+          subtitle: e.match.library.subtitle,
+          category: e.match.library.category,
+          browseCategories: resolveEntryBrowseCategories(e),
+          lifeAreas: e.match.library.life_areas,
+          tier: e.match.tier,
+          chartFactLabel: e.match.chartFactLabel,
+          searchKeywords: e.match.library.search_keywords,
+          totalVideos: e.cards.length,
+          videos: sectionVideos,
+          collectionScope: scope,
+          ...(themeLabel ? { themeGroup: themeLabel } : {}),
+          ...(coverAccent ? { coverAccent } : {}),
+          ...(foundationalVideos && foundationalVideos.length > 0 ? { foundationalVideos } : {}),
+        };
+      });
 
   // Video Feed Mode: balanced session-seeded diversity shuffle, deduplicated across libraries
   // Step 1: pick best-scoring association for each unique video ID
@@ -4479,9 +4490,10 @@ export function assembleDiscoveryView(params: {
   const pagedFeed = interleavedFeed.slice(offset, offset + safeLimit);
 
   const hasAnyFacts =
-    Boolean(evalFacts.ascendantSign) ||
-    Boolean(evalFacts.d9AscendantSign) ||
-    evalFacts.planets.length > 0;
+    !feedOnly &&
+    (Boolean(evalFacts.ascendantSign) ||
+      Boolean(evalFacts.d9AscendantSign) ||
+      evalFacts.planets.length > 0);
 
   return {
     aboutMePillars: hasAnyFacts ? buildAboutMePillars(evalFacts) : null,
@@ -4491,5 +4503,6 @@ export function assembleDiscoveryView(params: {
     feedVideos: pagedFeed,
     librarySections,
     totalFeedVideos: interleavedFeed.length,
+    ...(includeFullFeedList ? { allFeedVideos: interleavedFeed } : {}),
   };
 }

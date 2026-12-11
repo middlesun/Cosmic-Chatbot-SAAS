@@ -5,6 +5,7 @@ import express from 'express';
 import http from 'node:http';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import knowledgeRouter from '../server/routes/knowledge';
+import adminKnowledgeRouter from '../server/routes/adminKnowledge';
 import { setSupabaseAdminOverrideForTest } from '../server/lib/supabaseAdmin';
 import {
   invalidateKnowledgeCatalogCache,
@@ -40,6 +41,11 @@ interface ProfileQueryLog {
   eqFilters: Array<[string, unknown]>;
 }
 
+interface VideoQueryLog {
+  cols: string;
+  countOpt: string | null;
+}
+
 function createPhase2MockSupabase(
   store: StoreState,
   opts?: {
@@ -47,6 +53,8 @@ function createPhase2MockSupabase(
   }
 ) {
   const profileQueries: ProfileQueryLog[] = [];
+  const videoQueries: VideoQueryLog[] = [];
+  const videoLibraryInSizes: number[] = [];
   let tableSelectCount = 0;
   let rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
   const rpcMode = opts?.rpcMode ?? 'absent';
@@ -59,13 +67,15 @@ function createPhase2MockSupabase(
     private limitNum: number | null = null;
     private rangeBounds: [number, number] | null = null;
     private selectedCols = '*';
+    private countMode: string | null = null;
 
     constructor(private table: keyof StoreState) {
       this.rows = store[table] || [];
     }
 
-    select(cols = '*') {
+    select(cols = '*', selectOpts?: { count?: string }) {
       this.selectedCols = cols;
+      this.countMode = selectOpts?.count || null;
       tableSelectCount += 1;
       return this;
     }
@@ -86,8 +96,19 @@ function createPhase2MockSupabase(
     }
 
     in(col: string, vals: unknown[]) {
+      if (this.table === 'knowledge_video_libraries' && col === 'video_id') {
+        videoLibraryInSizes.push(vals.length);
+      }
       const set = new Set(vals);
       this.filters.push((r) => set.has(r[col]));
+      return this;
+    }
+
+    or(_expr: string) {
+      return this;
+    }
+
+    contains(_col: string, _vals: unknown[]) {
       return this;
     }
 
@@ -115,7 +136,7 @@ function createPhase2MockSupabase(
     }
 
     then<TResult1 = unknown, TResult2 = never>(
-      onfulfilled?: ((value: { data: unknown; error: null }) => TResult1 | PromiseLike<TResult1>) | null,
+      onfulfilled?: ((value: { data: unknown; count?: number; error: null }) => TResult1 | PromiseLike<TResult1>) | null,
       onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
     ) {
       return this.exec(false).then(onfulfilled, onrejected);
@@ -132,17 +153,27 @@ function createPhase2MockSupabase(
       for (const col of requested) {
         if (col in row) out[col] = row[col];
       }
+      if (this.table === 'knowledge_video_libraries' && this.selectedCols.includes('knowledge_libraries(')) {
+        const lib = (store.knowledge_libraries || []).find((l) => l.id === row.library_id) || null;
+        out.knowledge_libraries = lib;
+      }
       return out;
     }
 
-    private async exec(isSingle: boolean): Promise<{ data: unknown; error: null }> {
+    private async exec(isSingle: boolean): Promise<{ data: unknown; count?: number; error: null }> {
       if (this.table === 'profiles') {
         profileQueries.push({
           cols: this.selectedCols,
           eqFilters: [...this.eqFilters],
         });
+      } else if (this.table === 'knowledge_videos') {
+        videoQueries.push({
+          cols: this.selectedCols,
+          countOpt: this.countMode,
+        });
       }
       let out = this.rows.filter((r) => this.filters.every((fn) => fn(r)));
+      const totalMatched = out.length;
       for (let i = this.orderBys.length - 1; i >= 0; i -= 1) {
         const { col, asc } = this.orderBys[i];
         out = [...out].sort((a, b) => {
@@ -163,9 +194,9 @@ function createPhase2MockSupabase(
       }
       const projected = out.map((r) => this.projectRow(r));
       if (isSingle) {
-        return { data: projected[0] ?? null, error: null };
+        return { data: projected[0] ?? null, count: totalMatched, error: null };
       }
-      return { data: projected, error: null };
+      return { data: projected, count: totalMatched, error: null };
     }
   }
 
@@ -237,10 +268,14 @@ function createPhase2MockSupabase(
   return {
     client: client as unknown as SupabaseClient,
     profileQueries: () => [...profileQueries],
+    videoQueries: () => [...videoQueries],
+    videoLibraryInSizes: () => [...videoLibraryInSizes],
     tableSelectCount: () => tableSelectCount,
     rpcCalls: () => [...rpcCalls],
     resetTelemetry: () => {
       profileQueries.length = 0;
+      videoQueries.length = 0;
+      videoLibraryInSizes.length = 0;
       tableSelectCount = 0;
       rpcCalls = [];
     },
@@ -566,6 +601,43 @@ async function runTests() {
       headers: { Authorization: 'Bearer token-u1' },
     });
     assert.equal(forbiddenFeed.status, 403);
+
+    // 1f. Unified bootstrap: GET /feed?includeContext=1 returns lightweight context in one roundtrip
+    mockDb.resetTelemetry();
+    invalidateKnowledgeCatalogCache();
+    const bootstrapRes = await fetch(`${baseUrl}/feed?includeContext=1&limit=24`, {
+      headers: { Authorization: 'Bearer token-u1' },
+    });
+    assert.equal(bootstrapRes.status, 200);
+    const bootstrapJson = (await bootstrapRes.json()) as {
+      context?: {
+        activeProfileId: string;
+        profiles: Array<{ id: string; ascendantSign: string | null }>;
+        preferredVideoLanguage: string;
+        publicationMode: string;
+      };
+      feedVideos: unknown[];
+    };
+    assert.ok(bootstrapJson.context, '/feed?includeContext=1 must return embedded context');
+    assert.equal(bootstrapJson.context!.activeProfileId, 'p1-default');
+    assert.equal(bootstrapJson.context!.profiles.length, 2);
+    assert.equal(
+      bootstrapJson.context!.profiles.find((p) => p.id === 'p2-inactive')?.ascendantSign,
+      null,
+      'Embedded context must NOT query chart_json for inactive profiles'
+    );
+    const bootstrapMultiQueries = mockDb
+      .profileQueries()
+      .filter((q) => !q.eqFilters.some(([c]) => c === 'id'));
+    assert.ok(
+      bootstrapMultiQueries.every((q) => !q.cols.includes('chart_json')),
+      'Unified /feed?includeContext=1 multi-profile query must NEVER select chart_json'
+    );
+
+    const forbiddenBootstrap = await fetch(`${baseUrl}/feed?includeContext=1&profileId=p3-other`, {
+      headers: { Authorization: 'Bearer token-u1' },
+    });
+    assert.equal(forbiddenBootstrap.status, 403);
   } finally {
     setSupabaseAdminOverrideForTest(null);
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -879,7 +951,7 @@ async function runTests() {
   assert.equal(previewUnmatched.feedVideos.length, 0);
 
   // =========================================================================
-  // 4. FRONTEND MOUNT WATERFALL & PAYLOAD TRIM CONTRACT CHECK
+  // 4. FRONTEND MOUNT WATERFALL, FEED-ONLY & ADMIN PAGING CONTRACT CHECKS
   // =========================================================================
   const discoverSource = fs.readFileSync(
     path.resolve(process.cwd(), 'components/app/DiscoverVideosPage.tsx'),
@@ -901,8 +973,269 @@ async function runTests() {
     discoverSource.includes("params.set('limit', '24')"),
     'DiscoverVideosPage should request limit=24 for lighter initial feed payloads'
   );
+  assert.ok(
+    discoverSource.includes("params.set('includeContext', '1')"),
+    'DiscoverVideosPage should bootstrap context via /feed?includeContext=1 on initial mount'
+  );
+  assert.ok(
+    discoverSource.includes("params.set('feedOnly', '1')"),
+    'DiscoverVideosPage Load More must pass feedOnly=1'
+  );
 
-  console.log('verifyKnowledgePhase2Retrieval: PASS (egress, 036 RPC, chart-only search, and mount waterfall verified)');
+  const adminReviewSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'components/admin/knowledge/KnowledgeReviewAndVideos.tsx'),
+    'utf8'
+  );
+  assert.ok(
+    adminReviewSource.includes('metaLoadedRef'),
+    'KnowledgeReviewAndVideos must avoid re-fetching /sources and /libraries on every page/filter change'
+  );
+  assert.ok(
+    adminReviewSource.includes("value: '50'") && adminReviewSource.includes("value: '100'"),
+    'KnowledgeReviewAndVideos must expose 50 and 100 per-page options'
+  );
+
+  // =========================================================================
+  // 5. FEED-ONLY FAST PATH & ADMIN VIDEO LIBRARY LIMIT=100 + LEAN COLUMNS
+  // =========================================================================
+  const multiVideosMap = new Map(videosMap);
+  const multiLinksMap = new Map(linksMap);
+  const fullP1 = assembleDiscoveryView({
+    matchedLibraries: matchedLibs,
+    allActiveLibraries: allLibs,
+    videosById: multiVideosMap,
+    linksByLibraryId: multiLinksMap,
+    facts: customFacts,
+    watchLaterSet: new Set(),
+    favouriteSet: new Set(),
+    watchedSet: new Set(),
+    lens: 'my_chart',
+    activeCategory: 'all',
+    activeTopicSlug: null,
+    searchQuery: '',
+    seed: 'feedonly-seed',
+    page: 1,
+    limit: 2,
+    includeAllMatched: true,
+    feedOnly: false,
+  });
+  const fastP2 = assembleDiscoveryView({
+    matchedLibraries: matchedLibs,
+    allActiveLibraries: allLibs,
+    videosById: multiVideosMap,
+    linksByLibraryId: multiLinksMap,
+    facts: customFacts,
+    watchLaterSet: new Set(),
+    favouriteSet: new Set(),
+    watchedSet: new Set(),
+    lens: 'my_chart',
+    activeCategory: 'all',
+    activeTopicSlug: null,
+    searchQuery: '',
+    seed: 'feedonly-seed',
+    page: 2,
+    limit: 2,
+    includeAllMatched: true,
+    feedOnly: true,
+  });
+  const allCombined = assembleDiscoveryView({
+    matchedLibraries: matchedLibs,
+    allActiveLibraries: allLibs,
+    videosById: multiVideosMap,
+    linksByLibraryId: multiLinksMap,
+    facts: customFacts,
+    watchLaterSet: new Set(),
+    favouriteSet: new Set(),
+    watchedSet: new Set(),
+    lens: 'my_chart',
+    activeCategory: 'all',
+    activeTopicSlug: null,
+    searchQuery: '',
+    seed: 'feedonly-seed',
+    page: 1,
+    limit: 20,
+    includeAllMatched: true,
+    feedOnly: false,
+  });
+  assert.equal(fastP2.categories.length, 0, 'feedOnly must skip categories');
+  assert.equal(fastP2.topics.length, 0, 'feedOnly must skip topics');
+  assert.equal(fastP2.topicCards.length, 0, 'feedOnly must skip topicCards');
+  assert.equal(fastP2.librarySections.length, 0, 'feedOnly must skip librarySections');
+  assert.equal(fastP2.aboutMePillars, null, 'feedOnly must skip aboutMePillars');
+  assert.equal(fastP2.totalFeedVideos, allCombined.totalFeedVideos);
+  assert.deepEqual(
+    [...fullP1.feedVideos.map((v) => v.id), ...fastP2.feedVideos.map((v) => v.id)],
+    allCombined.feedVideos.slice(0, fullP1.feedVideos.length + fastP2.feedVideos.length).map((v) => v.id),
+    'feedOnly page 2 ordering must match full feed slice deterministically'
+  );
+
+  // Route-level feedOnly=1 warm-cache + fresh bookmark overlay + Admin /videos?limit=100
+  const bulkVideos: Array<Record<string, unknown>> = [];
+  const bulkLinks: Array<Record<string, unknown>> = [];
+  for (let i = 1; i <= 65; i++) {
+    const vidId = `bulk-v-${i}`;
+    bulkVideos.push({
+      ...makeVideo({
+        id: vidId,
+        youtube_video_id: `bulkYT${i}`,
+        title: `Birth Chart Lesson ${i}`,
+        applicability_json: {
+          version: 1,
+          chartScope: 'general',
+          mode: 'exact_all',
+          requiredClauses: [{ kind: 'concept', conceptKey: 'birth_chart_basics' }],
+        },
+      }),
+      embeddable: true,
+      yt_availability: 'ok',
+      description_excerpt: 'heavy-description-blob',
+      tags_excerpt: ['tag1', 'tag2'],
+    });
+    bulkLinks.push({
+      video_id: vidId,
+      library_id: libBasics.id,
+      teaching_scope: 'general',
+      condition_json: null,
+      assignment_source: 'manual',
+      is_locked_by_editor: true,
+      editorial_rank: i,
+      is_recommended_start: i === 1,
+      timestamps_json: [],
+      knowledge_libraries: libBasics,
+    });
+  }
+  const bulkStore: StoreState = {
+    ...store,
+    knowledge_videos: bulkVideos,
+    knowledge_video_libraries: bulkLinks,
+  };
+  const adminMockDb = createPhase2MockSupabase(bulkStore, { rpcMode: 'enabled' });
+  setSupabaseAdminOverrideForTest(adminMockDb.client);
+  const comboApp = express();
+  comboApp.use(express.json());
+  comboApp.use('/api/knowledge', knowledgeRouter);
+  comboApp.use(
+    '/api/admin/knowledge',
+    (req, _res, next) => {
+      (req as unknown as { appUser: Record<string, unknown> }).appUser = {
+        id: 'admin-1',
+        email: 'admin@example.com',
+        is_admin: true,
+      };
+      next();
+    },
+    adminKnowledgeRouter
+  );
+  const comboServer = http.createServer(comboApp);
+  await new Promise<void>((resolve) => comboServer.listen(0, '127.0.0.1', resolve));
+  const comboAddr = comboServer.address() as { port: number };
+  const comboBase = `http://127.0.0.1:${comboAddr.port}`;
+  try {
+    invalidateKnowledgeCatalogCache();
+    // Warm page 1 feed
+    const p1Res = await fetch(
+      `${comboBase}/api/knowledge/feed?lens=my_chart&page=1&limit=24&seed=s_warm`,
+      { headers: { Authorization: 'Bearer token-u1' } }
+    );
+    assert.equal(p1Res.status, 200);
+    const p1Json = (await p1Res.json()) as {
+      feedVideos: Array<{ id: string }>;
+      hasMoreFeed: boolean;
+      totalFeedVideos: number;
+    };
+    assert.equal(p1Json.feedVideos.length, 24);
+    assert.equal(p1Json.totalFeedVideos, 65);
+    assert.equal(p1Json.hasMoreFeed, true);
+
+    const allIdsRes = await fetch(
+      `${comboBase}/api/knowledge/feed?lens=my_chart&page=1&limit=48&seed=s_warm`,
+      { headers: { Authorization: 'Bearer token-u1' } }
+    );
+    const allIdsJson = (await allIdsRes.json()) as {
+      feedVideos: Array<{ id: string; isWatchLater: boolean }>;
+    };
+    const expectedP2Ids = allIdsJson.feedVideos.slice(24, 48).map((v) => v.id);
+
+    // Bookmark a page-2 video AFTER warming the ranked-feed cache to prove fresh overlay
+    bulkStore.knowledge_user_collections.push({
+      user_id: 'u1',
+      video_id: expectedP2Ids[0],
+      collection_type: 'watch_later',
+    });
+
+    adminMockDb.resetTelemetry();
+    const p2FastRes = await fetch(
+      `${comboBase}/api/knowledge/feed?lens=my_chart&page=2&limit=24&seed=s_warm&feedOnly=1`,
+      { headers: { Authorization: 'Bearer token-u1' } }
+    );
+    assert.equal(p2FastRes.status, 200);
+    const p2FastJson = (await p2FastRes.json()) as {
+      feedVideos: Array<{ id: string; isWatchLater: boolean }>;
+      categories: unknown[];
+      topics: unknown[];
+      topicCards: unknown[];
+      librarySections: unknown[];
+      aboutMePillars: unknown;
+    };
+    assert.equal(p2FastJson.categories.length, 0);
+    assert.equal(p2FastJson.topics.length, 0);
+    assert.equal(p2FastJson.topicCards.length, 0);
+    assert.equal(p2FastJson.librarySections.length, 0);
+    assert.equal(p2FastJson.aboutMePillars, null);
+    assert.deepEqual(
+      p2FastJson.feedVideos.map((v) => v.id),
+      expectedP2Ids,
+      'feedOnly=1 warm-cache page 2 must return exact page-2 slice matching page-1 seed order'
+    );
+    assert.equal(
+      p2FastJson.feedVideos[0]?.isWatchLater,
+      true,
+      'Warm feedOnly=1 page 2 cache hit must overlay fresh watch_later bookmark state'
+    );
+    assert.equal(
+      adminMockDb.rpcCalls().length,
+      0,
+      'Warm feedOnly=1 page 2 must NOT re-execute catalog RPC'
+    );
+
+    // Admin GET /api/admin/knowledge/videos?limit=100 explicit columns + chunked library lookup
+    adminMockDb.resetTelemetry();
+    const adminRes = await fetch(`${comboBase}/api/admin/knowledge/videos?page=1&limit=100`);
+    assert.equal(adminRes.status, 200);
+    const adminJson = (await adminRes.json()) as {
+      videos: Array<Record<string, unknown>>;
+      total: number;
+      limit: number;
+    };
+    assert.equal(adminJson.limit, 100);
+    assert.equal(adminJson.total, 65);
+    assert.equal(adminJson.videos.length, 65);
+    const adminVidQueries = adminMockDb.videoQueries();
+    assert.ok(adminVidQueries.length >= 1);
+    assert.ok(
+      adminVidQueries.every(
+        (q) =>
+          q.cols !== '*' &&
+          !q.cols.includes('description_excerpt') &&
+          !q.cols.includes('tags_excerpt') &&
+          !q.cols.includes('transit_meta_json')
+      ),
+      `Admin GET /videos must use explicit lightweight columns (no SELECT * / blobs): ${JSON.stringify(adminVidQueries)}`
+    );
+    assert.ok(
+      adminMockDb.videoLibraryInSizes().every((sz) => sz <= 50),
+      `Admin /videos must chunk video_id IN queries to <=50; got sizes: ${JSON.stringify(adminMockDb.videoLibraryInSizes())}`
+    );
+    assert.ok(
+      adminJson.videos.every((v) => Array.isArray(v.libraries) && v.libraries.length === 1),
+      'All 65 videos must retain joined libraries across chunks'
+    );
+  } finally {
+    setSupabaseAdminOverrideForTest(null);
+    await new Promise<void>((resolve) => comboServer.close(() => resolve()));
+  }
+
+  console.log('verifyKnowledgePhase2Retrieval: PASS (egress, 036 RPC, chart-only search, mount waterfall, feedOnly, and admin limit=100 verified)');
 }
 
 runTests().catch((err) => {

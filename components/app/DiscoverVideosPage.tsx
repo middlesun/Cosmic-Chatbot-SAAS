@@ -127,6 +127,8 @@ const DiscoverVideosPage: React.FC = () => {
   const savedPresPref = useMemo(() => readStoredPresentationPref(), []);
 
   const [contextData, setContextData] = useState<KnowledgeSeekerContextResponse | null>(null);
+  const contextDataRef = useRef<KnowledgeSeekerContextResponse | null>(null);
+  contextDataRef.current = contextData;
   const [profileId, setProfileId] = useState<string | null>(() => {
     const urlProf = searchParams.get('profileId');
     if (urlProf) return urlProf;
@@ -184,15 +186,19 @@ const DiscoverVideosPage: React.FC = () => {
   // Base feed state + instant in-memory cache keyed by (mode, profileId, lens, debouncedSearch, seed)
   const feedCacheRef = useRef<Map<string, CachedFeedBucket>>(new Map());
   const [baseFeedData, setBaseFeedData] = useState<KnowledgeSeekerFeedResponse | null>(null);
+  const baseFeedDataRef = useRef<KnowledgeSeekerFeedResponse | null>(null);
+  baseFeedDataRef.current = baseFeedData;
   const [extraFeedVideos, setExtraFeedVideos] = useState<KnowledgeSeekerVideoCard[]>([]);
   const [baseHasMore, setBaseHasMore] = useState<boolean>(false);
   const [basePage, setBasePage] = useState<number>(1);
   const [focusedLibraryDetail, setFocusedLibraryDetail] =
     useState<KnowledgeSeekerLibraryDetailResponse | null>(null);
 
-  const [loadingContext, setLoadingContext] = useState<boolean>(!isPreviewMode);
+  const [loadingContext, setLoadingContext] = useState<boolean>(
+    Boolean(routeLibrarySlug) && !isPreviewMode
+  );
   const [contextBootstrapped, setContextBootstrapped] = useState<boolean>(
-    () => isPreviewMode || Boolean(profileId)
+    () => isPreviewMode || Boolean(profileId) || !routeLibrarySlug
   );
   const [loadingFeed, setLoadingFeed] = useState<boolean>(!isPreviewMode);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
@@ -376,8 +382,10 @@ const DiscoverVideosPage: React.FC = () => {
   }, [getAccessToken, isPreviewMode]);
 
   useEffect(() => {
-    void loadContext();
-  }, [loadContext]);
+    if (routeLibrarySlug && !contextDataRef.current) {
+      void loadContext();
+    }
+  }, [loadContext, routeLibrarySlug]);
 
   // Load base feed (cached per profile/lens/search/seed with includeAllMatched=true) or focused library detail
   const loadBaseFeedOrLibrary = useCallback(
@@ -402,6 +410,8 @@ const DiscoverVideosPage: React.FC = () => {
         }
       }
 
+      const needContext = !routeLibrarySlug && !append && !contextDataRef.current;
+
       if (isPreviewMode) {
         if (append) setLoadingMore(true);
         else setLoadingFeed(true);
@@ -423,7 +433,14 @@ const DiscoverVideosPage: React.FC = () => {
             const params = new URLSearchParams();
             params.set('lens', lens);
             params.set('category', 'all');
-            params.set('includeAllMatched', 'true');
+            if (append) {
+              params.set('feedOnly', '1');
+            } else {
+              params.set('includeAllMatched', 'true');
+            }
+            if (needContext) {
+              params.set('includeContext', '1');
+            }
             params.set('viewMode', presentationMode);
             if (debouncedSearch) params.set('search', debouncedSearch);
             params.set('seed', seed);
@@ -436,16 +453,21 @@ const DiscoverVideosPage: React.FC = () => {
             if (body?.live === true) {
               setFocusedLibraryDetail(null);
               setPreviewLiveCatalog(true);
+              if (body.context) {
+                setContextData(body.context);
+                contextDataRef.current = body.context;
+              }
               if (append) {
                 const prevBucket = feedCacheRef.current.get(baseCacheKey);
                 const prevAll =
                   prevBucket?.extraFeedVideos && prevBucket.extraFeedVideos.length > 0
                     ? prevBucket.extraFeedVideos
-                    : prevBucket?.base.feedVideos || [];
+                    : prevBucket?.base.feedVideos || baseFeedDataRef.current?.feedVideos || [];
                 const seen = new Set(prevAll.map((v) => v.id));
                 const nextAll = [...prevAll, ...body.feedVideos.filter((v) => !seen.has(v.id))];
+                const basePayload = prevBucket?.base || baseFeedDataRef.current || body;
                 const nextBucket: CachedFeedBucket = {
-                  base: prevBucket?.base || body,
+                  base: basePayload,
                   extraFeedVideos: nextAll,
                   hasMore: body.hasMoreFeed,
                   page: targetPage,
@@ -455,12 +477,26 @@ const DiscoverVideosPage: React.FC = () => {
                 setBaseHasMore(body.hasMoreFeed);
                 setBasePage(targetPage);
               } else {
-                feedCacheRef.current.set(baseCacheKey, {
+                const resolvedProfileId =
+                  body.context?.activeProfileId ?? body.profile?.id ?? profileIdRef.current ?? null;
+                const resolvedBaseKey = `preview::${
+                  resolvedProfileId || 'default'
+                }::${lens}::${debouncedSearch}::${seed}`;
+                const nextBucket: CachedFeedBucket = {
                   base: body,
                   extraFeedVideos: body.feedVideos,
                   hasMore: body.hasMoreFeed,
                   page: 1,
-                });
+                };
+                feedCacheRef.current.set(resolvedBaseKey, nextBucket);
+                if (resolvedBaseKey !== baseCacheKey) {
+                  feedCacheRef.current.set(baseCacheKey, nextBucket);
+                }
+                if (resolvedProfileId && resolvedProfileId !== profileIdRef.current) {
+                  lastFetchedBaseKeyRef.current = resolvedBaseKey;
+                  profileIdRef.current = resolvedProfileId;
+                  setProfileId(resolvedProfileId);
+                }
                 setBaseFeedData(body);
                 setExtraFeedVideos(body.feedVideos);
                 setBaseHasMore(body.hasMoreFeed);
@@ -476,6 +512,17 @@ const DiscoverVideosPage: React.FC = () => {
         }
 
         setPreviewLiveCatalog(false);
+        if (!contextDataRef.current) {
+          const previewCtx = buildPreviewDiscoverContext();
+          setContextData(previewCtx);
+          contextDataRef.current = previewCtx;
+          if (previewCtx.activeProfileId && !profileIdRef.current) {
+            const resolvedBaseKey = `preview::${previewCtx.activeProfileId}::${lens}::${debouncedSearch}::${seed}`;
+            lastFetchedBaseKeyRef.current = resolvedBaseKey;
+            profileIdRef.current = previewCtx.activeProfileId;
+            setProfileId(previewCtx.activeProfileId);
+          }
+        }
         if (routeLibrarySlug) {
           const detail = buildPreviewDiscoverLibraryDetail(routeLibrarySlug);
           setFocusedLibraryDetail(detail);
@@ -523,31 +570,67 @@ const DiscoverVideosPage: React.FC = () => {
         } else {
           setFocusedLibraryDetail(null);
           const params = new URLSearchParams();
-          if (profileId) params.set('profileId', profileId);
+          const authProfileId =
+            profileId && !profileId.startsWith('preview-') ? profileId : null;
+          if (authProfileId) params.set('profileId', authProfileId);
           params.set('lens', lens);
           params.set('category', 'all');
-          params.set('includeAllMatched', 'true');
+          if (append) {
+            params.set('feedOnly', '1');
+          } else {
+            params.set('includeAllMatched', 'true');
+          }
+          if (needContext) {
+            params.set('includeContext', '1');
+          }
           params.set('viewMode', presentationMode);
           if (debouncedSearch) params.set('search', debouncedSearch);
           params.set('seed', seed);
           params.set('page', String(targetPage));
           params.set('limit', '24');
 
-          const body = await safeFetchJson<KnowledgeSeekerFeedResponse>(
-            `/api/knowledge/feed?${params.toString()}`,
-            { headers: { Authorization: `Bearer ${token}` } }
-          );
+          let body: KnowledgeSeekerFeedResponse;
+          try {
+            body = await safeFetchJson<KnowledgeSeekerFeedResponse>(
+              `/api/knowledge/feed?${params.toString()}`,
+              { headers: { Authorization: `Bearer ${token}` } }
+            );
+          } catch (firstErr) {
+            const msg = firstErr instanceof Error ? firstErr.message : '';
+            if (authProfileId && msg.includes('PROFILE_FORBIDDEN')) {
+              try {
+                localStorage.removeItem(DISCOVER_ACTIVE_PROFILE_KEY);
+              } catch {
+                // ignore
+              }
+              profileIdRef.current = null;
+              setProfileId(null);
+              params.delete('profileId');
+              body = await safeFetchJson<KnowledgeSeekerFeedResponse>(
+                `/api/knowledge/feed?${params.toString()}`,
+                { headers: { Authorization: `Bearer ${token}` } }
+              );
+            } else {
+              throw firstErr;
+            }
+          }
+
+          if (body.context) {
+            setContextData(body.context);
+            contextDataRef.current = body.context;
+          }
 
           if (append) {
             const prevBucket = feedCacheRef.current.get(baseCacheKey);
             const prevAll =
               prevBucket?.extraFeedVideos && prevBucket.extraFeedVideos.length > 0
                 ? prevBucket.extraFeedVideos
-                : prevBucket?.base.feedVideos || [];
+                : prevBucket?.base.feedVideos || baseFeedDataRef.current?.feedVideos || [];
             const seen = new Set(prevAll.map((v) => v.id));
             const nextAll = [...prevAll, ...body.feedVideos.filter((v) => !seen.has(v.id))];
+            const basePayload = prevBucket?.base || baseFeedDataRef.current || body;
             feedCacheRef.current.set(baseCacheKey, {
-              base: prevBucket?.base || body,
+              base: basePayload,
               extraFeedVideos: nextAll,
               hasMore: body.hasMoreFeed,
               page: targetPage,
@@ -556,12 +639,40 @@ const DiscoverVideosPage: React.FC = () => {
             setBaseHasMore(body.hasMoreFeed);
             setBasePage(targetPage);
           } else {
-            feedCacheRef.current.set(baseCacheKey, {
+            const resolvedProfileId =
+              body.context?.activeProfileId ?? body.profile?.id ?? null;
+            const resolvedBaseKey = `auth::${
+              resolvedProfileId || 'default'
+            }::${lens}::${debouncedSearch}::${seed}`;
+            const nextBucket: CachedFeedBucket = {
               base: body,
               extraFeedVideos: body.feedVideos,
               hasMore: body.hasMoreFeed,
               page: 1,
-            });
+            };
+            feedCacheRef.current.set(resolvedBaseKey, nextBucket);
+            if (resolvedBaseKey !== baseCacheKey) {
+              feedCacheRef.current.set(baseCacheKey, nextBucket);
+            }
+            if (resolvedProfileId && resolvedProfileId !== profileIdRef.current) {
+              lastFetchedBaseKeyRef.current = resolvedBaseKey;
+              profileIdRef.current = resolvedProfileId;
+              setProfileId(resolvedProfileId);
+              try {
+                localStorage.setItem(DISCOVER_ACTIVE_PROFILE_KEY, resolvedProfileId);
+              } catch {
+                // ignore
+              }
+            } else if (!resolvedProfileId && profileIdRef.current) {
+              lastFetchedBaseKeyRef.current = resolvedBaseKey;
+              profileIdRef.current = null;
+              setProfileId(null);
+              try {
+                localStorage.removeItem(DISCOVER_ACTIVE_PROFILE_KEY);
+              } catch {
+                // ignore
+              }
+            }
             setBaseFeedData(body);
             setExtraFeedVideos(body.feedVideos);
             setBaseHasMore(body.hasMoreFeed);
@@ -573,6 +684,8 @@ const DiscoverVideosPage: React.FC = () => {
       } finally {
         setLoadingFeed(false);
         setLoadingMore(false);
+        setLoadingContext(false);
+        setContextBootstrapped(true);
       }
     },
     [
@@ -1594,7 +1707,6 @@ const DiscoverVideosPage: React.FC = () => {
                         void loadBaseFeedOrLibrary({
                           targetPage: nextPage,
                           append: true,
-                          bypassCache: true,
                         });
                       }}
                       className="px-6 py-2.5 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] border border-[#3D3830]/15 text-xs font-semibold text-[#3D3830] transition-colors cursor-pointer"

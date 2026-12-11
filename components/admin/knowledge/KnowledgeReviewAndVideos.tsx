@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
   Search,
   CheckCircle2,
@@ -88,7 +88,7 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
   const [videos, setVideos] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [limit] = useState(25);
+  const [limit, setLimit] = useState<number>(25);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -149,6 +149,38 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
     setSelectedIds([]);
   }, [defaultMode]);
 
+  const metaLoadedRef = useRef(false);
+
+  const loadMetadata = useCallback(
+    async (force = false) => {
+      if (metaLoadedRef.current && !force) return;
+      try {
+        const token = await getAccessToken();
+        const headers = { Authorization: `Bearer ${token}` };
+        const [srcRes, libRes] = await Promise.all([
+          fetch('/api/admin/knowledge/sources', { headers }),
+          fetch('/api/admin/knowledge/libraries?compact=true', { headers }),
+        ]);
+        const [srcData, libData] = await Promise.all([
+          srcRes.ok ? srcRes.json() : null,
+          libRes.ok ? libRes.json() : null,
+        ]);
+        if (srcData) setSources(srcData.sources || []);
+        if (libData) setLibraries(libData.libraries || []);
+        if (srcData && libData) {
+          metaLoadedRef.current = true;
+        }
+      } catch {
+        // non-fatal metadata fetch failure; next explicit refresh can retry
+      }
+    },
+    [getAccessToken]
+  );
+
+  useEffect(() => {
+    void loadMetadata(false);
+  }, [loadMetadata]);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
@@ -175,22 +207,11 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
       if (isShortFilter !== 'all') params.set('isShort', isShortFilter);
       if (contentChannelFilter) params.set('contentChannel', contentChannelFilter);
 
-      const [vidRes, srcRes, libRes] = await Promise.all([
-        fetch(`/api/admin/knowledge/videos?${params.toString()}`, { headers }),
-        fetch('/api/admin/knowledge/sources', { headers }),
-        fetch('/api/admin/knowledge/libraries?compact=true', { headers }),
-      ]);
-
-      const [vidData, srcData, libData] = await Promise.all([
-        vidRes.ok ? vidRes.json() : { videos: [], total: 0 },
-        srcRes.ok ? srcRes.json() : { sources: [] },
-        libRes.ok ? libRes.json() : { libraries: [] },
-      ]);
+      const vidRes = await fetch(`/api/admin/knowledge/videos?${params.toString()}`, { headers });
+      const vidData = vidRes.ok ? await vidRes.json() : { videos: [], total: 0 };
 
       setVideos(vidData.videos || []);
       setTotal(vidData.total || 0);
-      setSources(srcData.sources || []);
-      setLibraries(libData.libraries || []);
     } catch {
       setBanner({ type: 'error', message: 'Failed to load videos from registry.' });
     } finally {
@@ -644,7 +665,10 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
             </button>
             <button
               type="button"
-              onClick={() => void loadData()}
+              onClick={() => {
+                void loadMetadata(true);
+                void loadData();
+              }}
               className="p-2 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] transition-colors"
               title="Refresh"
             >
@@ -1000,17 +1024,41 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
 
       {/* Videos List */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between px-2 text-xs text-[#8B8275]">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-2 text-xs text-[#8B8275]">
           <div>Showing page {page} of {Math.max(1, Math.ceil(total / limit))} ({total} total videos)</div>
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={selectedIds.length === videos.length && videos.length > 0}
-              onChange={handleSelectAll}
-              className="h-4 w-4 rounded border-[#3D3830]/30 text-[#4A453D]"
-            />
-            <span className="font-semibold text-[#3D3830]">Select All on Page</span>
-          </label>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-[#8B8275]">Per page</span>
+              <div className="w-24">
+                <CustomSelect
+                  value={String(limit)}
+                  onChange={(v) => {
+                    const nextLimit = Number(v);
+                    if (nextLimit === 25 || nextLimit === 50 || nextLimit === 100) {
+                      setLimit(nextLimit);
+                      setPage(1);
+                      setSelectedIds([]);
+                    }
+                  }}
+                  size="xs"
+                  options={[
+                    { value: '25', label: '25 / page' },
+                    { value: '50', label: '50 / page' },
+                    { value: '100', label: '100 / page' },
+                  ]}
+                />
+              </div>
+            </div>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={selectedIds.length === videos.length && videos.length > 0}
+                onChange={handleSelectAll}
+                className="h-4 w-4 rounded border-[#3D3830]/30 text-[#4A453D]"
+              />
+              <span className="font-semibold text-[#3D3830]">Select All on Page</span>
+            </label>
+          </div>
         </div>
 
         {loading ? (
@@ -1043,7 +1091,10 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
               )}
               <button
                 type="button"
-                onClick={() => void loadData()}
+                onClick={() => {
+                  void loadMetadata(true);
+                  void loadData();
+                }}
                 className="px-4 py-2 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] text-xs font-semibold border border-[#3D3830]/15 transition-colors"
               >
                 Refresh List

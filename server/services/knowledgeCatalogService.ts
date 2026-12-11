@@ -25,6 +25,7 @@ import type {
   KnowledgePublicationStatus,
   KnowledgeSeekerLibraryDetailResponse,
   KnowledgeSeekerProfileSummary,
+  KnowledgeSeekerVideoCard,
   KnowledgeSeekerWatchResponse,
 } from '../../lib/knowledgeTypes';
 import { resolveSupportingFoundationSlugs } from '../../lib/knowledgeTypes';
@@ -269,6 +270,98 @@ const targetedCatalogCacheByClient = new WeakMap<
 
 export function invalidateKnowledgeCatalogCache(): void {
   catalogCacheGeneration += 1;
+}
+
+// =========================================================================
+// BOUNDED PER-CLIENT RANKED-FEED SLICE CACHE (INSTANT "LOAD MORE" PAGINATION)
+// Stores the sorted/interleaved feed card list keyed by catalogCacheGeneration
+// and profile/lens/search/seed so page>1 (`feedOnly=1`) avoids re-running
+// catalog RPC, matchLibrariesToChartFacts(), and UI groupings.
+// Fresh user bookmark states are overlaid onto only the requested page slice.
+// =========================================================================
+const RANKED_FEED_CACHE_TTL_MS = 60_000;
+const RANKED_FEED_CACHE_MAX_ENTRIES = 64;
+
+interface RankedFeedCacheEntry {
+  generation: number;
+  expiresAt: number;
+  profileSummary: KnowledgeSeekerProfileSummary | null;
+  totalFeedVideos: number;
+  allFeedVideos: KnowledgeSeekerVideoCard[];
+}
+
+const rankedFeedCacheByClient = new WeakMap<
+  object,
+  Map<string, RankedFeedCacheEntry>
+>();
+
+export function getCachedRankedFeedSlice(
+  supabaseAdmin: SupabaseClient,
+  cacheKey: string,
+  params: {
+    page: number;
+    limit: number;
+    watchLaterSet: Set<string>;
+    favouriteSet: Set<string>;
+    watchedSet: Set<string>;
+  }
+): {
+  profileSummary: KnowledgeSeekerProfileSummary | null;
+  feedVideos: KnowledgeSeekerVideoCard[];
+  totalFeedVideos: number;
+} | null {
+  const clientCache = rankedFeedCacheByClient.get(supabaseAdmin as unknown as object);
+  if (!clientCache) return null;
+  const cached = clientCache.get(cacheKey);
+  if (!cached) return null;
+  if (cached.generation !== catalogCacheGeneration || Date.now() >= cached.expiresAt) {
+    clientCache.delete(cacheKey);
+    return null;
+  }
+
+  const safePage = Math.max(1, params.page);
+  const safeLimit = Math.min(60, Math.max(1, params.limit));
+  const offset = (safePage - 1) * safeLimit;
+  const sliced = cached.allFeedVideos.slice(offset, offset + safeLimit).map((card) => ({
+    ...card,
+    isWatchLater: params.watchLaterSet.has(card.id),
+    isFavourite: params.favouriteSet.has(card.id),
+    isWatched: params.watchedSet.has(card.id),
+  }));
+
+  return {
+    profileSummary: cached.profileSummary,
+    feedVideos: sliced,
+    totalFeedVideos: cached.totalFeedVideos,
+  };
+}
+
+export function setCachedRankedFeed(
+  supabaseAdmin: SupabaseClient,
+  cacheKey: string,
+  entry: {
+    profileSummary: KnowledgeSeekerProfileSummary | null;
+    allFeedVideos: KnowledgeSeekerVideoCard[];
+  }
+): void {
+  let clientCache = rankedFeedCacheByClient.get(supabaseAdmin as unknown as object);
+  if (!clientCache) {
+    clientCache = new Map<string, RankedFeedCacheEntry>();
+    rankedFeedCacheByClient.set(supabaseAdmin as unknown as object, clientCache);
+  }
+  if (clientCache.size >= RANKED_FEED_CACHE_MAX_ENTRIES) {
+    const oldestKey = clientCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      clientCache.delete(oldestKey);
+    }
+  }
+  clientCache.set(cacheKey, {
+    generation: catalogCacheGeneration,
+    expiresAt: Date.now() + RANKED_FEED_CACHE_TTL_MS,
+    profileSummary: entry.profileSummary,
+    totalFeedVideos: entry.allFeedVideos.length,
+    allFeedVideos: entry.allFeedVideos,
+  });
 }
 
 function hashSlugFingerprint(slugs: string[]): string {

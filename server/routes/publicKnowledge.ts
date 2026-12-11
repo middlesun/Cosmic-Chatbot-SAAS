@@ -5,7 +5,9 @@ import { getKnowledgeDiscoveryConfig } from '../services/platformSettings';
 import {
   buildLibraryDetailResponse,
   buildWatchDetailResponse,
+  getCachedRankedFeedSlice,
   loadChartTargetedCatalog,
+  setCachedRankedFeed,
 } from '../services/knowledgeCatalogService';
 import {
   allowedPublicationStatusesForMode,
@@ -132,10 +134,56 @@ router.get('/feed', async (req, res) => {
       : 'preview-session';
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(48, Math.max(1, Number(req.query.limit) || 24));
+  const feedOnly = req.query.feedOnly === '1' || req.query.feedOnly === 'true';
+  const includeContext =
+    !feedOnly && (req.query.includeContext === '1' || req.query.includeContext === 'true');
 
   try {
     const discoveryCfg = await getKnowledgeDiscoveryConfig();
     const { facts, summary } = getPreviewSampleFacts();
+    const rankedCacheKey = [
+      'public',
+      discoveryCfg.publicationMode,
+      lens,
+      activeCategory,
+      activeTopicSlug || '',
+      search,
+      seed,
+    ].join('::');
+
+    if (feedOnly) {
+      const warmSlice = getCachedRankedFeedSlice(supabaseAdmin, rankedCacheKey, {
+        page,
+        limit,
+        watchLaterSet: EMPTY_SET,
+        favouriteSet: EMPTY_SET,
+        watchedSet: EMPTY_SET,
+      });
+      if (warmSlice) {
+        res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
+        res.json({
+          live: true,
+          profile: warmSlice.profileSummary,
+          aboutMePillars: null,
+          tradition: 'vedic',
+          publicationMode: discoveryCfg.publicationMode,
+          lens,
+          viewMode,
+          activeCategory,
+          activeTopicSlug,
+          seed,
+          categories: [],
+          topics: [],
+          topicCards: [],
+          feedVideos: warmSlice.feedVideos,
+          librarySections: [],
+          totalFeedVideos: warmSlice.totalFeedVideos,
+          hasMoreFeed: page * limit < warmSlice.totalFeedVideos,
+        });
+        return;
+      }
+    }
+
     const catalog = await loadChartTargetedCatalog(supabaseAdmin, {
       publicationMode: discoveryCfg.publicationMode,
       facts,
@@ -184,8 +232,17 @@ router.get('/feed', async (req, res) => {
       limitPerLibrarySection: 8,
       page,
       limit,
-      includeAllMatched: req.query.includeAllMatched === 'true',
+      includeAllMatched: !feedOnly && req.query.includeAllMatched === 'true',
+      feedOnly,
+      includeFullFeedList: true,
     });
+
+    if (assembled.allFeedVideos) {
+      setCachedRankedFeed(supabaseAdmin, rankedCacheKey, {
+        profileSummary: summary,
+        allFeedVideos: assembled.allFeedVideos,
+      });
+    }
 
     res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
     res.json({
@@ -206,6 +263,22 @@ router.get('/feed', async (req, res) => {
       librarySections: assembled.librarySections,
       totalFeedVideos: assembled.totalFeedVideos,
       hasMoreFeed: page * limit < assembled.totalFeedVideos,
+      ...(includeContext
+        ? {
+            context: {
+              profiles: [summary],
+              activeProfileId: summary.id,
+              preferredVideoLanguage: 'en',
+              publicationMode: discoveryCfg.publicationMode,
+              isAdmin: false,
+              collectionCounts: {
+                watchLater: 0,
+                favourite: 0,
+                watched: 0,
+              },
+            },
+          }
+        : {}),
     });
   } catch (err) {
     logger.warn('Public knowledge feed unavailable; preview will use fixtures', {

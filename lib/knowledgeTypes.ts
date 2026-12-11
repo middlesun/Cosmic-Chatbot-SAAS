@@ -697,6 +697,7 @@ export interface KnowledgeSeekerFeedResponse {
   librarySections: KnowledgeSeekerLibrarySection[];
   totalFeedVideos: number;
   hasMoreFeed: boolean;
+  context?: KnowledgeSeekerContextResponse;
 }
 
 export interface KnowledgeSeekerLibraryDetailResponse {

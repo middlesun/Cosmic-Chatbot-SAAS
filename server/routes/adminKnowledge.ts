@@ -1444,6 +1444,11 @@ router.post('/libraries/:id/videos', async (req: AuthenticatedRequest, res) => {
   });
 });
 
+const ADMIN_VIDEOS_LIST_BASE_COLS =
+  'id, youtube_video_id, title, thumbnail_url, duration_sec, channel_title, language, publication_status, classification_status, classification_evidence_json, yt_availability, editorial_manual_lock, editorial_notes, is_short, is_horoscope_or_ephemeral, updated_at';
+
+const ADMIN_VIDEOS_LIST_035_COLS = `${ADMIN_VIDEOS_LIST_BASE_COLS}, content_channel, applicability_json`;
+
 // --- Central Video Registry & Review Queue ---
 router.get('/videos', async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
@@ -1452,7 +1457,7 @@ router.get('/videos', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 25));
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
   const page = Math.max(0, (Number(req.query.page) || 1) - 1);
   const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
   const publicationStatus = typeof req.query.publicationStatus === 'string' ? req.query.publicationStatus.trim() : '';
@@ -1579,10 +1584,12 @@ router.get('/videos', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  const buildVideosListQuery = (includeChannelFilter: boolean) => {
+  const buildVideosListQuery = (use035Cols: boolean, includeChannelFilter: boolean) => {
     let q = supabaseAdmin
       .from('knowledge_videos')
-      .select('*', { count: 'exact' })
+      .select(use035Cols ? ADMIN_VIDEOS_LIST_035_COLS : ADMIN_VIDEOS_LIST_BASE_COLS, {
+        count: 'exact',
+      })
       .order('updated_at', { ascending: false })
       .range(page * limit, (page + 1) * limit - 1);
 
@@ -1598,9 +1605,9 @@ router.get('/videos', async (req: AuthenticatedRequest, res) => {
     return q;
   };
 
-  let { data: videos, count, error } = await buildVideosListQuery(true);
-  if (error && contentChannel && isMissing035KnowledgeColumnError(error)) {
-    const retry = await buildVideosListQuery(false);
+  let { data: videos, count, error } = await buildVideosListQuery(true, true);
+  if (error && isMissing035KnowledgeColumnError(error)) {
+    const retry = await buildVideosListQuery(false, false);
     videos = retry.data;
     count = retry.count;
     error = retry.error;
@@ -1613,22 +1620,32 @@ router.get('/videos', async (req: AuthenticatedRequest, res) => {
   const vIds = (videos || []).map((v: any) => v.id);
   let allLinks: any[] = [];
   if (vIds.length > 0) {
-    const linkRes = await supabaseAdmin
-      .from('knowledge_video_libraries')
-      .select(
-        'video_id, library_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, timestamps_json, editorial_note, is_locked_by_editor, knowledge_libraries(id, slug, title, category, tradition, collection_scope, theme_group)'
-      )
-      .in('video_id', vIds);
-    if (linkRes.error && isMissing034KnowledgeColumnError(linkRes.error)) {
-      const baseLinkRes = await supabaseAdmin
-        .from('knowledge_video_libraries')
-        .select(
-          'video_id, library_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, timestamps_json, editorial_note, is_locked_by_editor, knowledge_libraries(id, slug, title, category, tradition)'
-        )
-        .in('video_id', vIds);
-      allLinks = baseLinkRes.data || [];
-    } else {
-      allLinks = linkRes.data || [];
+    const idChunks: string[][] = [];
+    for (let i = 0; i < vIds.length; i += 50) {
+      idChunks.push(vIds.slice(i, i + 50));
+    }
+    const linkResults = await Promise.all(
+      idChunks.map(async (chunk) => {
+        const linkRes = await supabaseAdmin
+          .from('knowledge_video_libraries')
+          .select(
+            'video_id, library_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, timestamps_json, editorial_note, is_locked_by_editor, knowledge_libraries(id, slug, title, category, tradition, collection_scope, theme_group)'
+          )
+          .in('video_id', chunk);
+        if (linkRes.error && isMissing034KnowledgeColumnError(linkRes.error)) {
+          const baseLinkRes = await supabaseAdmin
+            .from('knowledge_video_libraries')
+            .select(
+              'video_id, library_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, timestamps_json, editorial_note, is_locked_by_editor, knowledge_libraries(id, slug, title, category, tradition)'
+            )
+            .in('video_id', chunk);
+          return baseLinkRes.data || [];
+        }
+        return linkRes.data || [];
+      })
+    );
+    for (const rows of linkResults) {
+      allLinks.push(...rows);
     }
   }
 

@@ -7,7 +7,9 @@ import {
   buildLibraryDetailResponse,
   buildWatchDetailResponse,
   ELIGIBLE_VIDEO_COLS,
+  getCachedRankedFeedSlice,
   loadChartTargetedCatalog,
+  setCachedRankedFeed,
 } from '../services/knowledgeCatalogService';
 import {
   allowedPublicationStatusesForMode,
@@ -350,24 +352,81 @@ router.get('/feed', async (req: AuthenticatedRequest, res) => {
       : 'default-session';
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(48, Math.max(1, Number(req.query.limit) || 24));
+  const feedOnly = req.query.feedOnly === '1' || req.query.feedOnly === 'true';
+  const includeContext =
+    !feedOnly && (req.query.includeContext === '1' || req.query.includeContext === 'true');
 
   try {
-    const [profileLookup, discoveryCfg, collections] = await Promise.all([
-      resolveTargetOwnedProfile(supabaseAdmin, req.appUser.id, requestedProfileId),
+    const [profileOrCtx, discoveryCfg, collections, preferredVideoLanguage] = await Promise.all([
+      includeContext
+        ? resolveContextOwnedProfiles(supabaseAdmin, req.appUser.id, requestedProfileId)
+        : resolveTargetOwnedProfile(supabaseAdmin, req.appUser.id, requestedProfileId),
       getKnowledgeDiscoveryConfig(),
       loadUserCollectionSets(supabaseAdmin, req.appUser.id),
+      includeContext ? loadUserPreferredLanguage(supabaseAdmin, req.appUser.id) : Promise.resolve('en'),
     ]);
 
-    if (profileLookup.status === 'forbidden') {
+    if (profileOrCtx.status === 'forbidden') {
       res.status(403).json({ error: 'PROFILE_FORBIDDEN' });
       return;
     }
 
-    const compiled = resolveProfileCompiledChart(profileLookup.profile);
-    const layerA = await loadActiveProfileLayerA(supabaseAdmin, profileLookup.profile?.id);
+    const targetProfile =
+      'activeProfile' in profileOrCtx ? profileOrCtx.activeProfile : profileOrCtx.profile;
+    const allScalarProfiles =
+      'allScalarProfiles' in profileOrCtx ? profileOrCtx.allScalarProfiles : null;
+
+    const rankedCacheKey = [
+      'auth',
+      req.appUser.id,
+      discoveryCfg.publicationMode,
+      targetProfile?.id || 'none',
+      targetProfile?.birth_date || '',
+      targetProfile?.birth_time || '',
+      lens,
+      activeCategory,
+      activeTopicSlug || '',
+      search,
+      seed,
+      `w:${collections.watchedSet.size}`,
+    ].join('::');
+
+    if (feedOnly) {
+      const warmSlice = getCachedRankedFeedSlice(supabaseAdmin, rankedCacheKey, {
+        page,
+        limit,
+        watchLaterSet: collections.watchLaterSet,
+        favouriteSet: collections.favouriteSet,
+        watchedSet: collections.watchedSet,
+      });
+      if (warmSlice) {
+        res.json({
+          profile: warmSlice.profileSummary,
+          aboutMePillars: null,
+          tradition: 'vedic',
+          publicationMode: discoveryCfg.publicationMode,
+          lens,
+          viewMode,
+          activeCategory,
+          activeTopicSlug,
+          seed,
+          categories: [],
+          topics: [],
+          topicCards: [],
+          feedVideos: warmSlice.feedVideos,
+          librarySections: [],
+          totalFeedVideos: warmSlice.totalFeedVideos,
+          hasMoreFeed: page * limit < warmSlice.totalFeedVideos,
+        });
+        return;
+      }
+    }
+
+    const compiled = resolveProfileCompiledChart(targetProfile);
+    const layerA = await loadActiveProfileLayerA(supabaseAdmin, targetProfile?.id);
     const facts = extractVedicChartFacts(compiled, layerA);
-    const profileSummary = profileLookup.profile
-      ? buildProfileSummary(profileLookup.profile, facts)
+    const profileSummary = targetProfile
+      ? buildProfileSummary(targetProfile, facts)
       : null;
 
     const catalog = await loadChartTargetedCatalog(supabaseAdmin, {
@@ -395,8 +454,37 @@ router.get('/feed', async (req: AuthenticatedRequest, res) => {
       limitPerLibrarySection: 8,
       page,
       limit,
-      includeAllMatched: req.query.includeAllMatched === 'true',
+      includeAllMatched: !feedOnly && req.query.includeAllMatched === 'true',
+      feedOnly,
+      includeFullFeedList: true,
     });
+
+    if (assembled.allFeedVideos) {
+      setCachedRankedFeed(supabaseAdmin, rankedCacheKey, {
+        profileSummary,
+        allFeedVideos: assembled.allFeedVideos,
+      });
+    }
+
+    const contextPayload =
+      includeContext && allScalarProfiles
+        ? {
+            profiles: allScalarProfiles.map((p) =>
+              targetProfile && p.id === targetProfile.id
+                ? buildProfileSummary(targetProfile, facts)
+                : buildProfileSummary(p, null)
+            ),
+            activeProfileId: targetProfile?.id || null,
+            preferredVideoLanguage,
+            publicationMode: discoveryCfg.publicationMode,
+            isAdmin: Boolean(req.appUser.is_admin),
+            collectionCounts: {
+              watchLater: collections.watchLaterSet.size,
+              favourite: collections.favouriteSet.size,
+              watched: collections.watchedSet.size,
+            },
+          }
+        : undefined;
 
     res.json({
       profile: profileSummary,
@@ -415,6 +503,7 @@ router.get('/feed', async (req: AuthenticatedRequest, res) => {
       librarySections: assembled.librarySections,
       totalFeedVideos: assembled.totalFeedVideos,
       hasMoreFeed: page * limit < assembled.totalFeedVideos,
+      ...(contextPayload ? { context: contextPayload } : {}),
     });
   } catch (err) {
     logger.error('Failed loading knowledge feed', {
