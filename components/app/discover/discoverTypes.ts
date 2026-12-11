@@ -206,6 +206,12 @@ function entryMatchesCategory(
     return true;
   }
   if (item.categoryKey) {
+    if (
+      activeCategory === 'planets' &&
+      (item.categoryKey === 'planets_in_houses' || item.categoryKey === 'planets_in_signs')
+    ) {
+      return true;
+    }
     return item.categoryKey === activeCategory;
   }
   return item.category === activeCategory;
@@ -414,10 +420,12 @@ export function deriveFilteredDiscoveryView(
 
 export const TOPIC_GROUP_ORDER: readonly string[] = [
   'ascendant',
-  'planets',
+  'planets_in_houses',
+  'planets_in_signs',
   'houses',
   'lordships',
   'nakshatras',
+  'jaimini_karakas',
   'conjunctions',
   'd9',
   'aspects',
@@ -425,8 +433,48 @@ export const TOPIC_GROUP_ORDER: readonly string[] = [
   'yogas',
   'dashas',
   'divisional',
+  'transits',
   'foundations',
 ];
+
+const CLASSICAL_PLANET_ORDER: Record<string, number> = {
+  sun: 1,
+  moon: 2,
+  mars: 3,
+  mercury: 4,
+  jupiter: 5,
+  venus: 6,
+  saturn: 7,
+  rahu: 8,
+  ketu: 9,
+};
+
+function extractHouseOrderFromTopicCard(card: KnowledgeSeekerTopicCard): number {
+  const sources = [card.slug, card.shortTitle, card.title, card.chartFactLabel];
+  for (const raw of sources) {
+    if (!raw) continue;
+    const text = String(raw).toLowerCase();
+    const matchOrdinal = text.match(/(?:^|[^a-z0-9])(1[0-2]|[1-9])(?:st|nd|rd|th)(?:\s|-|$)/);
+    if (matchOrdinal) {
+      return Number(matchOrdinal[1]);
+    }
+    const matchHouseNum = text.match(/house[\s-]+(1[0-2]|[1-9])(?:[^0-9]|$)/);
+    if (matchHouseNum) {
+      return Number(matchHouseNum[1]);
+    }
+  }
+  return 99;
+}
+
+function extractPlanetRankFromTopicCard(card: KnowledgeSeekerTopicCard): number {
+  const text = `${card.slug || ''} ${card.shortTitle || ''} ${card.title || ''}`.toLowerCase();
+  for (const [planet, rank] of Object.entries(CLASSICAL_PLANET_ORDER)) {
+    if (new RegExp(`(?:^|[^a-z])${planet}(?:[^a-z]|$)`).test(text)) {
+      return rank;
+    }
+  }
+  return 99;
+}
 
 export function groupTopicCardsByCategory(
   cards: KnowledgeSeekerTopicCard[],
@@ -452,7 +500,20 @@ export function groupTopicCardsByCategory(
     bucket.cards.push(card);
   }
 
-  const groups = Array.from(buckets.values());
+  const planetsInHouses = buckets.get('planets_in_houses');
+  if (planetsInHouses && planetsInHouses.cards.length > 1) {
+    planetsInHouses.cards.sort((a, b) => {
+      const ha = extractHouseOrderFromTopicCard(a);
+      const hb = extractHouseOrderFromTopicCard(b);
+      if (ha !== hb) return ha - hb;
+      const pa = extractPlanetRankFromTopicCard(a);
+      const pb = extractPlanetRankFromTopicCard(b);
+      if (pa !== pb) return pa - pb;
+      return (a.shortTitle || a.title).localeCompare(b.shortTitle || b.title);
+    });
+  }
+
+  const groups = Array.from(buckets.values()).filter((g) => g.cards.length > 0);
   if (lens === 'astrology') {
     return groups;
   }

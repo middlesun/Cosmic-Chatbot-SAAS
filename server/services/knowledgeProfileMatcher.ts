@@ -146,6 +146,10 @@ export const VEDIC_BROWSE_CATEGORIES: ReadonlyArray<{
   { key: 'learn', label: 'Foundations' },
 ] as const;
 
+const VEDIC_BROWSE_CATEGORY_LABEL_BY_KEY = new Map<string, string>(
+  VEDIC_BROWSE_CATEGORIES.map((c) => [c.key, c.label])
+);
+
 export function normalizeCollectionScope(
   lib: Pick<KnowledgeLibraryRecord, 'collection_scope'> | null | undefined
 ): KnowledgeCollectionScope {
@@ -156,13 +160,27 @@ export function slugifyThemeGroupKey(themeGroup: string | null | undefined): str
   return slugifyKnowledgeThemeGroupKey(themeGroup);
 }
 
+const NON_KARAKA_JAIMINI_METHODS = new Set(['arudha_lagna', 'upapada_lagna', 'chara_dasha']);
+
 export function resolveTopicCardGroup(lib: KnowledgeLibraryRecord): {
   categoryKey: KnowledgeTopicCardGroupKey;
   categoryLabel: string;
 } {
   const spec = lib.match_spec_json || ({} as KnowledgeMatchSpec);
-  if (spec.kind === 'ascendant_nakshatra') {
+  if (
+    spec.kind === 'ascendant' ||
+    spec.kind === 'ascendant_nakshatra' ||
+    spec.kind === 'ascendant_lord' ||
+    spec.kind === 'ascendant_conditional' ||
+    (spec.kind === 'house_lordship' && spec.lordOfHouse === 1)
+  ) {
     return { categoryKey: 'ascendant', categoryLabel: 'Ascendant & Lord' };
+  }
+  if (
+    spec.kind === 'karaka_in_varga' ||
+    (spec.kind === 'jaimini' && !NON_KARAKA_JAIMINI_METHODS.has(String(spec.methodTag || '')))
+  ) {
+    return { categoryKey: 'jaimini_karakas', categoryLabel: 'Jaimini Karakas' };
   }
   switch (lib.category) {
     case 'ascendant_lord':
@@ -171,8 +189,9 @@ export function resolveTopicCardGroup(lib: KnowledgeLibraryRecord): {
     case 'house_lordship':
       return { categoryKey: 'lordships', categoryLabel: 'House Lordships' };
     case 'planet_house':
+      return { categoryKey: 'planets_in_houses', categoryLabel: 'Planets in Houses' };
     case 'planet_sign':
-      return { categoryKey: 'planets', categoryLabel: 'Planetary Placement' };
+      return { categoryKey: 'planets_in_signs', categoryLabel: 'Planets in Signs' };
     case 'planetary_condition':
       return { categoryKey: 'special_placements', categoryLabel: 'Special Placements' };
     case 'sign_house':
@@ -206,14 +225,8 @@ export function resolveTopicCardGroup(lib: KnowledgeLibraryRecord): {
       }
       return { categoryKey: 'divisional', categoryLabel: 'Divisional Charts' };
     case 'foundations':
-      if (spec.kind === 'ascendant') {
-        return { categoryKey: 'ascendant', categoryLabel: 'Ascendant & Lord' };
-      }
       if (spec.kind === 'house') {
         return { categoryKey: 'houses', categoryLabel: 'Houses & Signs' };
-      }
-      if (spec.kind === 'planet') {
-        return { categoryKey: 'planets', categoryLabel: 'Planets' };
       }
       return { categoryKey: 'foundations', categoryLabel: 'Foundations' };
     case 'specialised_method':
@@ -2177,7 +2190,7 @@ export function evaluateClauseAgainstChart(
       return matchesSpecialPlanetCondition(facts, cond, pName);
     }
     case 'jaimini': {
-      const tag = norm(clause.methodTag || clause.condition);
+      const tag = norm(clause.karakaCode || clause.methodTag || clause.condition);
       const karakaCode = normalizeKarakaCodeInput(tag);
       if (karakaCode) {
         const entry = facts.karakaPlacements.find((k) => norm(k.code) === norm(karakaCode));
@@ -3112,8 +3125,8 @@ export function matchLibrariesToChartFacts(
           break;
         }
         case 'jaimini': {
-          const tag = norm(spec.methodTag);
-          if (tag === 'atmakaraka' && facts.atmakaraka) {
+          const tag = norm(spec.karakaCode || spec.methodTag);
+          if ((tag === 'atmakaraka' || tag === 'ak') && facts.atmakaraka) {
             tier = 1;
             relevanceScore = 91;
             chartFactLabel = `${facts.atmakaraka} is your Atmakaraka (AK)`;
@@ -3239,9 +3252,24 @@ export function matchLibrariesToChartFacts(
     }
   }
 
-  const resolveSeqGroup = (lib: KnowledgeLibraryRecord): 'planets' | 'houses' | 'lordships' | null => {
+  const CLASSICAL_PLANET_RANK: Record<string, number> = {
+    sun: 1,
+    moon: 2,
+    mars: 3,
+    mercury: 4,
+    jupiter: 5,
+    venus: 6,
+    saturn: 7,
+    rahu: 8,
+    ketu: 9,
+  };
+
+  const resolveSeqGroup = (
+    lib: KnowledgeLibraryRecord
+  ): 'planets_in_houses' | 'planets_in_signs' | 'houses' | 'lordships' | null => {
     const kind = lib.match_spec_json?.kind;
-    if (kind === 'planet_house' || kind === 'planet_sign' || kind === 'planet') return 'planets';
+    if (kind === 'planet_house' || lib.category === 'planet_house') return 'planets_in_houses';
+    if (kind === 'planet_sign' || lib.category === 'planet_sign') return 'planets_in_signs';
     if (kind === 'house' || kind === 'sign_house') return 'houses';
     if (kind === 'ascendant_lord' || kind === 'house_lordship') return 'lordships';
     return null;
@@ -3261,6 +3289,11 @@ export function matchLibrariesToChartFacts(
     return 9999;
   };
 
+  const resolvePlanetOrderRank = (lib: KnowledgeLibraryRecord): number => {
+    const p = norm(lib.match_spec_json?.planet);
+    return CLASSICAL_PLANET_RANK[p] ?? 99;
+  };
+
   const resolvePlanetSubRank = (lib: KnowledgeLibraryRecord): number => {
     const kind = lib.match_spec_json?.kind;
     if (kind === 'planet_house') return 0;
@@ -3270,7 +3303,7 @@ export function matchLibrariesToChartFacts(
     return 2;
   };
 
-  // Sort strictly: Tier -> House-Sequential ordering (1st -> 12th) for placements/houses/lordships -> relevanceScore -> sort_order
+  // Sort strictly: Tier -> House-Sequential ordering (1st -> 12th) -> classical planet order -> relevanceScore -> sort_order
   results.sort((a, b) => {
     if (a.tier !== b.tier) return a.tier - b.tier;
     const grpA = resolveSeqGroup(a.library);
@@ -3278,6 +3311,8 @@ export function matchLibrariesToChartFacts(
     if (grpA && grpA === grpB) {
       const seqDiff = resolveSeqOrder(a.library) - resolveSeqOrder(b.library);
       if (seqDiff !== 0) return seqDiff;
+      const planetDiff = resolvePlanetOrderRank(a.library) - resolvePlanetOrderRank(b.library);
+      if (planetDiff !== 0) return planetDiff;
       const subDiff = resolvePlanetSubRank(a.library) - resolvePlanetSubRank(b.library);
       if (subDiff !== 0) return subDiff;
       return (a.library.sort_order ?? 1000) - (b.library.sort_order ?? 1000);
@@ -3682,11 +3717,15 @@ export function assembleDiscoveryView(params: {
 
       if (q) {
         const categoryLabels = match.myChartCategories.map(
-          (key) => VEDIC_BROWSE_CATEGORY_META[key]?.label || String(key)
+          (key) => VEDIC_BROWSE_CATEGORY_LABEL_BY_KEY.get(key) || String(key)
         );
         const lifeAreaLabels = match.library.life_areas.map(
           (area) => KNOWLEDGE_LIFE_AREA_LABELS[area] || String(area)
         );
+        const applicabilityClauses = [
+          ...(video.applicability_json?.requiredClauses || []),
+          ...(video.applicability_json?.anyOfClauses || []),
+        ];
         const matchesSearch = matchesChartSearchQuery(q, {
           videoTitle: video.title,
           libraryTitle: match.library.title,
@@ -3701,6 +3740,7 @@ export function assembleDiscoveryView(params: {
           lifeAreaLabels,
           beginnerCue: formatPlainEnglishBeginnerCue(match.library),
           matchSpec: match.library.match_spec_json,
+          applicabilityClauses,
         });
         if (!matchesSearch) continue;
       }
@@ -3834,12 +3874,14 @@ export function assembleDiscoveryView(params: {
     for (const e of aboutMeEntries) {
       for (const c of e.cards) aboutMeVids.add(c.id);
     }
-    categories.push({
-      key: 'about_me',
-      label: 'About Me',
-      videoCount: aboutMeVids.size,
-      libraryCount: aboutMeEntries.length,
-    });
+    if (!q || aboutMeEntries.length > 0) {
+      categories.push({
+        key: 'about_me',
+        label: 'About Me',
+        videoCount: aboutMeVids.size,
+        libraryCount: aboutMeEntries.length,
+      });
+    }
 
     for (const area of KNOWLEDGE_LIFE_AREAS) {
       const areaEntries = nonEmptyEntries.filter((e) =>

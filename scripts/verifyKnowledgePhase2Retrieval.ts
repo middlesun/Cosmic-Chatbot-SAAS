@@ -5,7 +5,7 @@ import express from 'express';
 import http from 'node:http';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import knowledgeRouter from '../server/routes/knowledge';
-import { setSupabaseAdminOverrideForTestForTest } from '../server/lib/supabaseAdmin';
+import { setSupabaseAdminOverrideForTest } from '../server/lib/supabaseAdmin';
 import {
   invalidateKnowledgeCatalogCache,
   loadChartTargetedCatalog,
@@ -283,6 +283,8 @@ function makeVideo(overrides: Partial<EligibleVideoRow> & { id: string; youtube_
     classification_evidence_json: {},
     editorial_manual_lock: false,
     applicability_json: {
+      version: 1,
+      chartScope: 'D1',
       mode: 'exact_all',
       requiredClauses: [],
     },
@@ -298,19 +300,25 @@ function makeVideo(overrides: Partial<EligibleVideoRow> & { id: string; youtube_
 
 async function runTests() {
   const chartOne = compileBirthChartLocalDeterministicFallback({
+    name: 'Aarav',
     birthDate: '1991-06-15',
     birthTime: '11:45',
+    birthCity: 'Delhi',
+    birthCountry: 'India',
     latitude: 28.6139,
     longitude: 77.209,
     timezoneOffset: 5.5,
-  });
-  const chartTwo = buildCompiledChartFromBirth({
+  }).chartJson;
+  const chartTwo = compileBirthChartLocalDeterministicFallback({
+    name: 'Meera',
     birthDate: '1986-01-05',
     birthTime: '04:10',
+    birthCity: 'Mumbai',
+    birthCountry: 'India',
     latitude: 19.076,
     longitude: 72.8777,
     timezoneOffset: 5.5,
-  });
+  }).chartJson;
 
   const libBasics = makeLib({
     id: 'lib-basics',
@@ -324,6 +332,8 @@ async function runTests() {
     youtube_video_id: 'basicsYT01',
     title: 'Reading the Lagna & Houses Cleanly',
     applicability_json: {
+      version: 1,
+      chartScope: 'general',
       mode: 'exact_all',
       requiredClauses: [{ kind: 'concept', conceptKey: 'birth_chart_basics' }],
     },
@@ -427,7 +437,7 @@ async function runTests() {
   // 1. MULTI-PROFILE CHART EGRESS ELIMINATION TESTS
   // =========================================================================
   const mockDb = createPhase2MockSupabase(store, { rpcMode: 'enabled' });
-  setSupabaseAdminOverride(mockDb.client);
+  setSupabaseAdminOverrideForTest(mockDb.client);
 
   const app = express();
   app.use(express.json());
@@ -557,7 +567,7 @@ async function runTests() {
     });
     assert.equal(forbiddenFeed.status, 403);
   } finally {
-    setSupabaseAdminOverride(null);
+    setSupabaseAdminOverrideForTest(null);
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
@@ -637,12 +647,15 @@ async function runTests() {
 
   // Synthetic Virgo chart check through full assembleDiscoveryView
   const saturn1stChart = compileBirthChartLocalDeterministicFallback({
+    name: 'Virgo Test',
     birthDate: '1991-06-15',
     birthTime: '11:45',
+    birthCity: 'Delhi',
+    birthCountry: 'India',
     latitude: 28.6139,
     longitude: 77.209,
     timezoneOffset: 5.5,
-  });
+  }).chartJson;
   const sFacts = extractVedicChartFacts(saturn1stChart);
   // Build deterministic placement facts explicitly matching:
   // Saturn in 1st, Rohini Moon, Atmakaraka Venus, Gajakesari Yoga, Vargottama Jupiter
@@ -654,20 +667,35 @@ async function runTests() {
     sunSign: 'Gemini',
     sunHouse: 10,
     atmakaraka: 'Venus',
+    karakaPlacements: [
+      {
+        code: 'AK',
+        planet: 'Venus',
+        d1House: 11,
+        d1Sign: 'Cancer',
+        d1Nakshatra: 'Pushya',
+        d1Pada: 2,
+        d9House: 1,
+        d9Sign: 'Taurus',
+        karakamshaSign: 'Taurus',
+        sourceChart: 'D1',
+      },
+      ...sFacts.karakaPlacements.filter((k) => k.code.toUpperCase() !== 'AK'),
+    ],
     vargottamaPlanets: new Set(['Jupiter']),
-    detectedYogaKeys: new Set(['gajakesari_yoga', 'gajakesari']),
-    detectedYogaTitles: new Map([['gajakesari_yoga', 'Gajakesari Yoga']]),
+    detectedYogaKeys: new Set(['gajakesari-yoga', 'gajakesari']),
+    detectedYogaTitles: new Map([['gajakesari-yoga', 'Gajakesari Yoga']]),
     planets: sFacts.planets.map((p) => {
-      if (p.planet === 'Saturn') {
+      if (p.name === 'Saturn') {
         return { ...p, house: 1, sign: 'Virgo', signIndex: 5 };
       }
-      if (p.planet === 'Jupiter') {
+      if (p.name === 'Jupiter') {
         return { ...p, house: 11, sign: 'Cancer', signIndex: 3, isVargottama: true };
       }
-      if (p.planet === 'Moon') {
+      if (p.name === 'Moon') {
         return { ...p, house: 9, sign: 'Taurus', signIndex: 1, nakshatra: 'Rohini' };
       }
-      if (p.planet === 'Sun') {
+      if (p.name === 'Sun') {
         return { ...p, house: 10, sign: 'Gemini', signIndex: 2 };
       }
       return p;
@@ -687,7 +715,7 @@ async function runTests() {
     title: 'Atmakaraka Venus',
     category: 'specialised_method',
     aliases: ['Soul Planet Venus'],
-    match_spec_json: { kind: 'jaimini', karaka: 'Atmakaraka', planet: 'Venus' },
+    match_spec_json: { kind: 'jaimini', methodTag: 'atmakaraka', karakaCode: 'AK', planet: 'Venus' },
   });
   const libRohini = makeLib({
     id: 'lib-rohini',
@@ -701,7 +729,7 @@ async function runTests() {
     slug: 'vedic-yoga-gajakesari',
     title: 'Gajakesari Yoga',
     category: 'yoga_dosha',
-    match_spec_json: { kind: 'yoga_dosha', yogaKey: 'gajakesari_yoga' },
+    match_spec_json: { kind: 'yoga_dosha', yogaName: 'Gajakesari Yoga' },
   });
   const libVarg = makeLib({
     id: 'lib-varg',
@@ -724,37 +752,37 @@ async function runTests() {
     id: 'v-sat1',
     youtube_video_id: 'sat1YT',
     title: 'Shani in Lagna Karma & Patience',
-    applicability_json: { mode: 'exact_all', requiredClauses: [{ kind: 'planet_house', planet: 'Saturn', house: 1 }] },
+    applicability_json: { version: 1, chartScope: 'D1', mode: 'exact_all', requiredClauses: [{ kind: 'planet_house', planet: 'Saturn', house: 1 }] },
   });
   const vidAk = makeVideo({
     id: 'v-ak',
     youtube_video_id: 'akYT',
     title: 'Soul Desire & Jaimini Karaka Study',
-    applicability_json: { mode: 'exact_all', requiredClauses: [{ kind: 'jaimini', karaka: 'Atmakaraka', planet: 'Venus' }] },
+    applicability_json: { version: 1, chartScope: 'D1', mode: 'exact_all', requiredClauses: [{ kind: 'jaimini', karakaCode: 'AK', methodTag: 'atmakaraka', planet: 'Venus' }] },
   });
   const vidRohini = makeVideo({
     id: 'v-rohini',
     youtube_video_id: 'rohYT',
     title: 'Lunar Fertility & Creation Star',
-    applicability_json: { mode: 'exact_all', requiredClauses: [{ kind: 'nakshatra', nakshatra: 'Rohini' }] },
+    applicability_json: { version: 1, chartScope: 'D1', mode: 'exact_all', requiredClauses: [{ kind: 'nakshatra', nakshatra: 'Rohini' }] },
   });
   const vidGaja = makeVideo({
     id: 'v-gaja',
     youtube_video_id: 'gajaYT',
     title: 'Jupiter Moon Wisdom Combination',
-    applicability_json: { mode: 'exact_all', requiredClauses: [{ kind: 'yoga_dosha', yogaName: 'Gajakesari Yoga' }] },
+    applicability_json: { version: 1, chartScope: 'D1', mode: 'exact_all', requiredClauses: [{ kind: 'yoga_dosha', yogaName: 'Gajakesari Yoga' }] },
   });
   const vidVarg = makeVideo({
     id: 'v-varg',
     youtube_video_id: 'vargYT',
     title: 'Same Sign in D1 and Navamsa',
-    applicability_json: { mode: 'exact_all', requiredClauses: [{ kind: 'condition', condition: 'vargottama', planet: 'Jupiter' }] },
+    applicability_json: { version: 1, chartScope: 'D1', mode: 'exact_all', requiredClauses: [{ kind: 'condition', condition: 'vargottama', planet: 'Jupiter' }] },
   });
   const vidSun12 = makeVideo({
     id: 'v-sun12',
     youtube_video_id: 'sun12YT',
     title: 'Sun in 12th House Foreign Lands',
-    applicability_json: { mode: 'exact_all', requiredClauses: [{ kind: 'planet_house', planet: 'Sun', house: 12 }] },
+    applicability_json: { version: 1, chartScope: 'D1', mode: 'exact_all', requiredClauses: [{ kind: 'planet_house', planet: 'Sun', house: 12 }] },
   });
 
   const videosMap = new Map<string, EligibleVideoRow>([

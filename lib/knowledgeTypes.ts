@@ -555,12 +555,14 @@ export type KnowledgeMatchTier = 1 | 2 | 3;
 
 export type KnowledgeTopicCardGroupKey =
   | 'ascendant'
-  | 'd9'
-  | 'planets'
+  | 'planets_in_houses'
+  | 'planets_in_signs'
   | 'houses'
   | 'lordships'
   | 'nakshatras'
+  | 'jaimini_karakas'
   | 'conjunctions'
+  | 'd9'
   | 'aspects'
   | 'special_placements'
   | 'yogas'
@@ -1050,9 +1052,9 @@ const CHART_SEARCH_TOKEN_SYNONYMS: Record<string, string[]> = {
   ak: ['ak', 'atmakaraka'],
   atmakaraka: ['atmakaraka', 'ak'],
   amk: ['amk', 'amatyakaraka'],
-  amatyakaraka: ['amatyakaraka'],
+  amatyakaraka: ['amatyakaraka', 'amk'],
   dk: ['dk', 'darakaraka'],
-  darakaraka: ['darakaraka'],
+  darakaraka: ['darakaraka', 'dk'],
   lord: ['lord', 'ruler'],
   ruler: ['ruler', 'lord'],
   mahadasha: ['mahadasha', 'dasha'],
@@ -1074,6 +1076,8 @@ const CHART_SEARCH_TOKEN_SYNONYMS: Record<string, string[]> = {
   chandra: ['chandra', 'moon'],
   sun: ['sun', 'surya'],
   surya: ['surya', 'sun'],
+  rahu: ['rahu', 'north node'],
+  ketu: ['ketu', 'south node'],
 };
 
 function normalizeSearchText(raw: string): string {
@@ -1099,33 +1103,64 @@ export interface ChartSearchCandidate {
   lifeAreaLabels?: string[] | null;
   beginnerCue?: string | null;
   matchSpec?: KnowledgeMatchSpec | null;
+  applicabilityClauses?: KnowledgeApplicabilityClause[] | null;
 }
 
-function collectMatchSpecSearchParts(spec?: KnowledgeMatchSpec | null): string[] {
-  if (!spec) return [];
+function collectSpecOrClauseParts(
+  item?: KnowledgeMatchSpec | KnowledgeApplicabilityClause | null
+): string[] {
+  if (!item) return [];
   const parts: string[] = [];
-  if (spec.kind) parts.push(spec.kind.replace(/_/g, ' '));
-  if (spec.planet) parts.push(spec.planet);
-  if (spec.secondaryPlanet) parts.push(spec.secondaryPlanet);
-  if (Array.isArray(spec.planets)) parts.push(...spec.planets);
-  for (const h of [spec.house, spec.inHouse, spec.lordOfHouse, spec.targetHouse]) {
+  if (item.kind) parts.push(item.kind.replace(/_/g, ' '));
+  if (item.kind === 'ascendant_lord') {
+    parts.push('ascendant lord', 'lagna lord', '1st lord', 'first lord');
+  }
+  if (item.planet) parts.push(item.planet);
+  if (item.secondaryPlanet) parts.push(item.secondaryPlanet);
+  if (item.targetPlanet) parts.push(item.targetPlanet);
+  if (Array.isArray(item.planets)) parts.push(...item.planets);
+  for (const h of [item.house, item.inHouse, item.lordOfHouse, item.targetHouse, item.vargaHouse]) {
     if (typeof h === 'number' && Number.isInteger(h) && h >= 1 && h <= 12) {
       parts.push(`house ${h}`, FOUNDATIONAL_HOUSE_ORDINALS[h - 1]);
     }
   }
-  if (spec.sign) parts.push(spec.sign);
-  if (spec.ascendantSign) parts.push(`${spec.ascendantSign} ascendant`, `${spec.ascendantSign} lagna`);
-  if (spec.nakshatra) parts.push(spec.nakshatra, `${spec.nakshatra} nakshatra`);
-  if (spec.pada) parts.push(`pada ${spec.pada}`);
-  if (spec.yogaKey) parts.push(spec.yogaKey.replace(/_/g, ' '));
-  if (spec.condition) parts.push(spec.condition.replace(/_/g, ' '));
-  if (spec.divisionalChart) parts.push(spec.divisionalChart);
-  if (spec.varga) parts.push(spec.varga);
-  if (spec.dashaPlanet) parts.push(spec.dashaPlanet, `${spec.dashaPlanet} mahadasha`);
-  if (spec.antardashaPlanet) parts.push(spec.antardashaPlanet, `${spec.antardashaPlanet} antardasha`);
-  if (spec.karaka) parts.push(spec.karaka);
-  if (spec.aspectType) parts.push(spec.aspectType);
-  if (spec.conceptKey) parts.push(spec.conceptKey.replace(/_/g, ' '));
+  if (typeof item.lordOfHouse === 'number' && item.lordOfHouse >= 1 && item.lordOfHouse <= 12) {
+    parts.push(
+      `${FOUNDATIONAL_HOUSE_ORDINALS[item.lordOfHouse - 1]} lord`,
+      `house ${item.lordOfHouse} lord`
+    );
+  }
+  if (item.sign) parts.push(item.sign);
+  if (item.ascendantSign) parts.push(`${item.ascendantSign} ascendant`, `${item.ascendantSign} lagna`);
+  if (item.nakshatra) parts.push(item.nakshatra, `${item.nakshatra} nakshatra`);
+  if (item.pada) parts.push(`pada ${item.pada}`);
+  if (item.yogaName) parts.push(item.yogaName.replace(/_/g, ' '));
+  if (item.condition) parts.push(item.condition.replace(/_/g, ' '));
+  if (item.planetCondition) parts.push(item.planetCondition.replace(/_/g, ' '));
+  if (item.functionalRole) parts.push(item.functionalRole.replace(/_/g, ' '));
+  if (item.divisionalChart) parts.push(item.divisionalChart);
+  if (item.targetVarga) parts.push(item.targetVarga);
+  if (item.dashaPlanet) parts.push(item.dashaPlanet, `${item.dashaPlanet} mahadasha`);
+  if (item.antardashaPlanet) parts.push(item.antardashaPlanet, `${item.antardashaPlanet} antardasha`);
+  if (item.karakaCode) parts.push(item.karakaCode);
+  if (item.methodTag) parts.push(item.methodTag.replace(/_/g, ' '));
+  if (item.aspectType) parts.push(item.aspectType);
+  if (item.conceptKey) parts.push(item.conceptKey.replace(/_/g, ' '));
+  return parts;
+}
+
+function collectMatchSpecSearchParts(spec?: KnowledgeMatchSpec | null): string[] {
+  return collectSpecOrClauseParts(spec);
+}
+
+function collectApplicabilityClauseSearchParts(
+  clauses?: KnowledgeApplicabilityClause[] | null
+): string[] {
+  if (!Array.isArray(clauses) || clauses.length === 0) return [];
+  const parts: string[] = [];
+  for (const clause of clauses) {
+    parts.push(...collectSpecOrClauseParts(clause));
+  }
   return parts;
 }
 
@@ -1155,6 +1190,7 @@ export function matchesChartSearchQuery(
     ...(candidate.categoryLabels || []),
     ...(candidate.lifeAreaLabels || []),
     ...collectMatchSpecSearchParts(candidate.matchSpec),
+    ...collectApplicabilityClauseSearchParts(candidate.applicabilityClauses),
   ];
 
   const rawJoined = rawFields.join(' ').toLowerCase();

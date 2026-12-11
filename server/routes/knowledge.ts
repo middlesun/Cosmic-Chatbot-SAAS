@@ -158,21 +158,26 @@ async function resolveContextOwnedProfiles(
   }
 
   const typedScalars = scalarRows as LightweightProfileRow[];
-  if (requestedProfileId && !typedScalars.some((p) => p.id === requestedProfileId)) {
-    const { data: exactRow } = await supabaseAdmin
-      .from('profiles')
-      .select('id, user_id')
-      .eq('id', requestedProfileId)
-      .maybeSingle();
-    if (exactRow && (exactRow as { user_id?: string }).user_id !== userId) {
-      return { status: 'forbidden' };
+  let chosenScalar: LightweightProfileRow | null = null;
+  if (requestedProfileId) {
+    const matchedScalar = typedScalars.find((p) => p.id === requestedProfileId) || null;
+    if (matchedScalar) {
+      chosenScalar = matchedScalar;
+    } else {
+      const { data: exactRow } = await supabaseAdmin
+        .from('profiles')
+        .select('id, user_id')
+        .eq('id', requestedProfileId)
+        .maybeSingle();
+      if (exactRow && (exactRow as { user_id?: string }).user_id !== userId) {
+        return { status: 'forbidden' };
+      }
+      // Deleted or stale requestedProfileId belonging to no one: fall back to user's default/first profile
+      chosenScalar = typedScalars.find((p) => p.is_default) || typedScalars[0] || null;
     }
-    return { status: 'ok', activeProfile: null, allScalarProfiles: typedScalars };
+  } else {
+    chosenScalar = typedScalars.find((p) => p.is_default) || typedScalars[0] || null;
   }
-
-  const chosenScalar = requestedProfileId
-    ? typedScalars.find((p) => p.id === requestedProfileId) || null
-    : typedScalars.find((p) => p.is_default) || typedScalars[0] || null;
 
   if (!chosenScalar) {
     return { status: 'ok', activeProfile: null, allScalarProfiles: typedScalars };
@@ -210,13 +215,13 @@ async function resolveTargetOwnedProfile(
       .select(SINGLE_PROFILE_CHART_COLS)
       .eq('id', requestedProfileId)
       .maybeSingle();
-    if (!exactRow) {
-      return { status: 'ok', profile: null };
+    if (exactRow) {
+      if ((exactRow as LightweightProfileRow).user_id !== userId) {
+        return { status: 'forbidden' };
+      }
+      return { status: 'ok', profile: exactRow as LightweightProfileRow };
     }
-    if ((exactRow as LightweightProfileRow).user_id !== userId) {
-      return { status: 'forbidden' };
-    }
-    return { status: 'ok', profile: exactRow as LightweightProfileRow };
+    // Requested profile does not exist (stale localStorage / deleted profile): fall back cleanly to default
   }
 
   const { data: scalarRows, error } = await supabaseAdmin

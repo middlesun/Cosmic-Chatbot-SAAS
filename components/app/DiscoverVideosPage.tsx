@@ -15,6 +15,7 @@ import {
   Heart,
   History,
   ListTree,
+  MessageSquare,
   Play,
   RefreshCw,
   Search,
@@ -156,11 +157,10 @@ const DiscoverVideosPage: React.FC = () => {
   });
 
   const [activeTopicSlug, setActiveTopicSlug] = useState<string | null>(
-    () => routeLibrarySlug || searchParams.get('topic') || savedState?.activeTopicSlug || null
+    () => searchParams.get('topic') || savedState?.activeTopicSlug || null
   );
 
   const [navStyle, setNavStyle] = useState<KnowledgeNavStyle>(() => {
-    if (routeLibrarySlug) return 'toggle';
     if (savedState?.navStyle) return savedState.navStyle;
     if (savedState?.viewMode === 'grid') return 'grid';
     if (savedNavPref) return savedNavPref;
@@ -168,7 +168,6 @@ const DiscoverVideosPage: React.FC = () => {
   });
 
   const [presentationMode, setPresentationMode] = useState<KnowledgePresentationMode>(() => {
-    if (routeLibrarySlug) return 'library';
     if (savedState?.presentationMode) return savedState.presentationMode;
     if (savedState?.viewMode === 'feed' || savedState?.viewMode === 'library') {
       return savedState.viewMode;
@@ -233,14 +232,8 @@ const DiscoverVideosPage: React.FC = () => {
     }, 2800);
   }, []);
 
-  // Sync route param /:slug when navigating directly to /app/videos/library/:slug
-  useEffect(() => {
-    if (routeLibrarySlug) {
-      setActiveTopicSlug(routeLibrarySlug);
-      setNavStyle('toggle');
-      setPresentationMode('library');
-    }
-  }, [routeLibrarySlug]);
+  // Note: /app/videos/library/:slug renders focusedLibraryDetail independently of navStyle & presentationMode
+  // so user preferences (Grid/Toggle, Feed/By Library) are never overwritten during focused drill-down.
 
   // Debounce search input
   useEffect(() => {
@@ -333,15 +326,43 @@ const DiscoverVideosPage: React.FC = () => {
         return;
       }
       const qs = authProfileId ? `?profileId=${encodeURIComponent(authProfileId)}` : '';
-      const data = await safeFetchJson<KnowledgeSeekerContextResponse>(
-        `/api/knowledge/context${qs}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+      let data: KnowledgeSeekerContextResponse;
+      try {
+        data = await safeFetchJson<KnowledgeSeekerContextResponse>(
+          `/api/knowledge/context${qs}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+      } catch (firstErr) {
+        const msg = firstErr instanceof Error ? firstErr.message : '';
+        if (authProfileId && msg.includes('PROFILE_FORBIDDEN')) {
+          try {
+            localStorage.removeItem(DISCOVER_ACTIVE_PROFILE_KEY);
+          } catch {
+            // ignore
+          }
+          lastFetchedBaseKeyRef.current = null;
+          setProfileId(null);
+          data = await safeFetchJson<KnowledgeSeekerContextResponse>(
+            '/api/knowledge/context',
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+        } else {
+          throw firstErr;
+        }
+      }
+      setErrorMsg(null);
       setContextData(data);
       if (data.activeProfileId && data.activeProfileId !== profileIdRef.current) {
         setProfileId(data.activeProfileId);
         try {
           localStorage.setItem(DISCOVER_ACTIVE_PROFILE_KEY, data.activeProfileId);
+        } catch {
+          // ignore
+        }
+      } else if (!data.activeProfileId && profileIdRef.current) {
+        setProfileId(null);
+        try {
+          localStorage.removeItem(DISCOVER_ACTIVE_PROFILE_KEY);
         } catch {
           // ignore
         }
@@ -602,19 +623,29 @@ const DiscoverVideosPage: React.FC = () => {
     [derivedFeed?.categories, lens]
   );
 
-  // Ensure life_areas falls back cleanly if activeCategory isn't present in returned categories
+  // Ensure category/topic falls back cleanly when activeCategory isn't present or active search narrows away the selected topic
   useEffect(() => {
     if (!derivedFeed || orderedCategories.length === 0) return;
     const exists = orderedCategories.some((c) => c.key === activeCategory);
     if (!exists) {
       const preferred =
-        lens === 'life_areas' && orderedCategories.some((c) => c.key === 'about_me')
+        !debouncedSearch &&
+        lens === 'life_areas' &&
+        orderedCategories.some((c) => c.key === 'about_me')
           ? 'about_me'
           : orderedCategories[0]?.key || 'all';
       setActiveCategory(preferred);
       setActiveTopicSlug(null);
+      return;
     }
-  }, [activeCategory, derivedFeed, lens, orderedCategories]);
+    if (
+      debouncedSearch &&
+      activeTopicSlug &&
+      !derivedFeed.topics.some((t) => t.slug === activeTopicSlug)
+    ) {
+      setActiveTopicSlug(null);
+    }
+  }, [activeCategory, activeTopicSlug, debouncedSearch, derivedFeed, lens, orderedCategories]);
 
   // Restore scroll position once data loads after returning from Watch View
   useEffect(() => {
@@ -1013,10 +1044,7 @@ const DiscoverVideosPage: React.FC = () => {
             {routeLibrarySlug ? (
               <button
                 type="button"
-                onClick={() => {
-                  setSearchParams({});
-                  navigate('/app/videos');
-                }}
+                onClick={() => navigate('/app/videos')}
                 aria-label="Back to Videos"
                 className="inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] hover:bg-[#F1ECE3] px-2.5 py-1.5 text-xs font-semibold text-[#3D3830] transition-colors cursor-pointer shrink-0"
               >
@@ -1399,6 +1427,7 @@ const DiscoverVideosPage: React.FC = () => {
               <PersonalisedTopicGalleryBanner
                 section={focusedLibraryDetail.library}
                 profile={activeProfileSummary}
+                onAskCouncil={handleAskCouncil}
                 onCopied={() => showToast('Search phrase copied')}
               />
 
@@ -1475,7 +1504,9 @@ const DiscoverVideosPage: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-8">
-                {groupedTopicCards.map((group) => (
+                {groupedTopicCards
+                  .filter((group) => group.cards.length > 0)
+                  .map((group) => (
                   <section key={group.key} className="space-y-3">
                     <div className="flex items-baseline justify-between gap-3 border-b border-[#3D3830]/10 pb-1.5">
                       <h2 className="font-cc-display text-base sm:text-lg font-bold text-[#3D3830] tracking-[-0.01em]">
@@ -1529,6 +1560,7 @@ const DiscoverVideosPage: React.FC = () => {
                   <PersonalisedTopicGalleryBanner
                     section={focusedFeedOrLibrarySection}
                     profile={activeProfileSummary}
+                    onAskCouncil={handleAskCouncil}
                     onCopied={() => showToast('Search phrase copied')}
                   />
                 )}
@@ -1704,6 +1736,7 @@ const DiscoverVideosPage: React.FC = () => {
                 <PersonalisedTopicGalleryBanner
                   section={focusedFeedOrLibrarySection}
                   profile={activeProfileSummary}
+                  onAskCouncil={handleAskCouncil}
                   onCopied={() => showToast('Search phrase copied')}
                 />
               )}
@@ -2017,6 +2050,153 @@ const DiscoverVideosPage: React.FC = () => {
   );
 };
 
+const TOPIC_PLANET_GLYPHS: ReadonlyArray<readonly [string, string]> = [
+  ['sun', '☉'],
+  ['moon', '☽'],
+  ['mars', '♂\uFE0E'],
+  ['mercury', '☿'],
+  ['jupiter', '♃'],
+  ['venus', '♀\uFE0E'],
+  ['saturn', '♄'],
+  ['rahu', '☊'],
+  ['ketu', '☋'],
+];
+
+const TOPIC_SIGN_GLYPHS: ReadonlyArray<readonly [string, string]> = [
+  ['aries', '♈\uFE0E'],
+  ['taurus', '♉\uFE0E'],
+  ['gemini', '♊\uFE0E'],
+  ['cancer', '♋\uFE0E'],
+  ['leo', '♌\uFE0E'],
+  ['virgo', '♍\uFE0E'],
+  ['libra', '♎\uFE0E'],
+  ['scorpio', '♏\uFE0E'],
+  ['sagittarius', '♐\uFE0E'],
+  ['capricorn', '♑\uFE0E'],
+  ['aquarius', '♒\uFE0E'],
+  ['pisces', '♓\uFE0E'],
+];
+
+function resolveTopicCardVisuals(card: KnowledgeSeekerTopicCard): {
+  glyph: string;
+  topRuleClass: string;
+  borderClass: string;
+  glyphClass: string;
+  surfaceTintClass: string;
+} {
+  const haystack = `${card.slug || ''} ${card.shortTitle || ''} ${card.title || ''}`.toLowerCase();
+  const planetHits: string[] = [];
+  for (const [token, sym] of TOPIC_PLANET_GLYPHS) {
+    if (new RegExp(`(?:^|[^a-z])${token}(?:[^a-z]|$)`).test(haystack)) {
+      planetHits.push(sym);
+      if (planetHits.length >= 2) break;
+    }
+  }
+  let signHit = '';
+  for (const [token, sym] of TOPIC_SIGN_GLYPHS) {
+    if (new RegExp(`(?:^|[^a-z])${token}(?:[^a-z]|$)`).test(haystack)) {
+      signHit = sym;
+      break;
+    }
+  }
+
+  let glyph = '';
+  if (planetHits.length > 0 && signHit) {
+    glyph = `${planetHits[0]} ${signHit}`;
+  } else if (planetHits.length >= 2) {
+    glyph = `${planetHits[0]} ${planetHits[1]}`;
+  } else if (planetHits.length === 1) {
+    glyph = planetHits[0];
+  } else if (signHit) {
+    glyph = signHit;
+  } else {
+    switch (card.categoryKey) {
+      case 'ascendant':
+        glyph = 'Asc';
+        break;
+      case 'jaimini_karakas':
+        glyph = '◈';
+        break;
+      case 'yogas':
+        glyph = '✦';
+        break;
+      case 'conjunctions':
+        glyph = '☌';
+        break;
+      case 'aspects':
+        glyph = '⚹\uFE0E';
+        break;
+      case 'nakshatras':
+        glyph = '✧';
+        break;
+      case 'd9':
+      case 'divisional':
+        glyph = '◇';
+        break;
+      case 'dashas':
+      case 'transits':
+        glyph = '◎';
+        break;
+      default:
+        glyph = '⊹';
+        break;
+    }
+  }
+
+  const isAstrologyCollection = card.collectionScope === 'astrology';
+  if (isAstrologyCollection) {
+    return {
+      glyph,
+      topRuleClass: 'bg-[#5C5449]/30',
+      borderClass: 'border-[#3D3830]/14 hover:border-[#B8965A]/55',
+      glyphClass: 'text-[#5C5449]',
+      surfaceTintClass: 'bg-[#FDFBF7] hover:bg-[#FAF6EE]',
+    };
+  }
+
+  if (card.categoryKey === 'jaimini_karakas' || card.categoryKey === 'special_placements') {
+    return {
+      glyph,
+      topRuleClass: 'bg-[#7A3E36]/45',
+      borderClass: 'border-[#7A3E36]/20 hover:border-[#7A3E36]/50',
+      glyphClass: 'text-[#7A3E36]',
+      surfaceTintClass: 'bg-[#FDFBF7] hover:bg-[#FAF6F2]',
+    };
+  }
+
+  if (
+    card.categoryKey === 'yogas' ||
+    card.categoryKey === 'conjunctions' ||
+    card.categoryKey === 'aspects'
+  ) {
+    return {
+      glyph,
+      topRuleClass: 'bg-[#2D6A4F]/45',
+      borderClass: 'border-[#2D6A4F]/20 hover:border-[#2D6A4F]/50',
+      glyphClass: 'text-[#2D6A4F]',
+      surfaceTintClass: 'bg-[#FDFBF7] hover:bg-[#F7F9F7]',
+    };
+  }
+
+  if (card.tier === 1 || card.categoryKey === 'ascendant' || card.categoryKey === 'd9') {
+    return {
+      glyph,
+      topRuleClass: 'bg-gradient-to-r from-[#B8965A]/70 via-[#B8965A]/30 to-transparent',
+      borderClass: 'border-[#B8965A]/35 hover:border-[#B8965A]/80 shadow-xs',
+      glyphClass: 'text-[#9A783D]',
+      surfaceTintClass: 'bg-[#FDFBF7] hover:bg-[#FAF6ED]',
+    };
+  }
+
+  return {
+    glyph,
+    topRuleClass: 'bg-[#8B8275]/25',
+    borderClass: 'border-[#3D3830]/12 hover:border-[#3D3830]/35',
+    glyphClass: 'text-[#5C5449]',
+    surfaceTintClass: 'bg-[#FDFBF7] hover:bg-[#F8F4EC]',
+  };
+}
+
 interface PersonalisedTopicCardItemProps {
   card: KnowledgeSeekerTopicCard;
   onOpen: () => void;
@@ -2026,36 +2206,43 @@ const PersonalisedTopicCardItem: React.FC<PersonalisedTopicCardItemProps> = ({
   card,
   onOpen,
 }) => {
-  const isAstrologyCollection = card.collectionScope === 'astrology';
-  const isDirectPlacement = !isAstrologyCollection && card.tier === 1;
   const displayTitle = card.shortTitle || card.title;
   const cue = card.beginnerCue?.trim() || '';
+  const visuals = resolveTopicCardVisuals(card);
 
   return (
     <button
       type="button"
       onClick={onOpen}
-      className={`group w-full min-h-[108px] rounded-2xl bg-[#FDFBF7] border px-4 py-4 transition-all cursor-pointer flex flex-col items-center justify-center text-center gap-1.5 ${
-        isDirectPlacement
-          ? 'border-[#B8965A]/40 hover:border-[#B8965A]/80 shadow-xs'
-          : isAstrologyCollection
-          ? 'border-[#3D3830]/15 hover:border-[#B8965A]/60 shadow-xs'
-          : 'border-[#3D3830]/12 hover:border-[#3D3830]/30'
-      }`}
+      className={`group relative overflow-hidden w-full min-h-[118px] sm:min-h-[124px] rounded-2xl border px-4 pt-4 pb-3.5 transition-all duration-150 cursor-pointer flex flex-col justify-between text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B8965A] hover:-translate-y-0.5 hover:shadow-sm ${visuals.surfaceTintClass} ${visuals.borderClass}`}
     >
-      <h3 className="text-sm sm:text-[15px] font-bold leading-snug text-[#3D3830] group-hover:text-[#1F1C18] line-clamp-2">
-        {displayTitle}
-      </h3>
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] ${visuals.topRuleClass}`}
+      />
 
-      {cue && (
-        <p className="text-xs text-[#5C5449] line-clamp-1">
-          {cue}
-        </p>
-      )}
+      <div className="flex items-center justify-between gap-2 w-full">
+        <span
+          aria-hidden="true"
+          className={`text-[15px] leading-none font-medium tracking-tight select-none ${visuals.glyphClass}`}
+        >
+          {visuals.glyph}
+        </span>
+        <span className="text-[11px] font-mono tabular-nums text-[#8B8275]">
+          {card.videoCount} {card.videoCount === 1 ? 'video' : 'videos'}
+        </span>
+      </div>
 
-      <span className="mt-0.5 text-[11px] font-mono tabular-nums text-[#8B8275]">
-        {card.videoCount} {card.videoCount === 1 ? 'video' : 'videos'}
-      </span>
+      <div className="mt-3 space-y-1">
+        <h3 className="text-[14px] sm:text-[15px] font-bold leading-snug text-[#3D3830] group-hover:text-[#1F1C18] line-clamp-2">
+          {displayTitle}
+        </h3>
+        {cue && (
+          <p className="text-xs leading-relaxed text-[#5C5449] line-clamp-1">
+            {cue}
+          </p>
+        )}
+      </div>
     </button>
   );
 };
@@ -2161,12 +2348,14 @@ const ExploreFurtherActionButtons: React.FC<ExploreFurtherActionButtonsProps> = 
 interface PersonalisedTopicGalleryBannerProps {
   section: KnowledgeSeekerLibrarySection;
   profile: { name: string; shortName: string | null; isDefault: boolean; ascendantSign: string | null } | null;
+  onAskCouncil: (prompt: string) => void;
   onCopied: () => void;
 }
 
 const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerProps> = ({
   section,
   profile,
+  onAskCouncil,
   onCopied,
 }) => {
   const isAstrologyCollection = section.collectionScope === 'astrology';
@@ -2188,6 +2377,15 @@ const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerPro
       : section.subtitle || section.chartFactLabel || ''
     : section.chartFactLabel || section.subtitle || '';
 
+  const handleAskTopicCouncil = () => {
+    const prompt = isAstrologyCollection
+      ? `Explain "${section.title}" (${section.subtitle || 'Vedic astrology'}) and how it applies specifically in my Vedic birth chart.`
+      : section.chartFactLabel
+      ? `Explain what "${section.title}" (${section.chartFactLabel}) means in my Vedic birth chart, how it interacts with the rest of my chart, and key practical takeaways.`
+      : `Explain what "${section.title}" means in my Vedic birth chart and how it interacts with the rest of my chart.`;
+    onAskCouncil(prompt);
+  };
+
   return (
     <section
       aria-label={`Gallery header for ${section.title}`}
@@ -2208,12 +2406,23 @@ const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerPro
           )}
         </div>
 
-        <ExploreFurtherActionButtons
-          slug={section.slug}
-          title={section.title}
-          searchKeywords={section.searchKeywords}
-          onCopied={onCopied}
-        />
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleAskTopicCouncil}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#7A634C] bg-[#7A634C] hover:bg-[#65513E] px-3 py-1.5 text-xs font-semibold text-[#FAF7F2] whitespace-nowrap shrink-0 transition-colors shadow-2xs cursor-pointer"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            <span>Ask Council</span>
+          </button>
+
+          <ExploreFurtherActionButtons
+            slug={section.slug}
+            title={section.title}
+            searchKeywords={section.searchKeywords}
+            onCopied={onCopied}
+          />
+        </div>
       </div>
     </section>
   );

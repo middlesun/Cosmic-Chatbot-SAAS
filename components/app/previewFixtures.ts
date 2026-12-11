@@ -3485,16 +3485,59 @@ export function buildPreviewDiscoverContext(): KnowledgeSeekerContextResponse {
   };
 }
 
+const PREVIEW_NON_KARAKA_JAIMINI = new Set(['arudha_lagna', 'upapada_lagna', 'chara_dasha']);
+
 function resolvePreviewTopicCardGroup(
   libFx: PreviewDiscoverLibraryFixture
 ): { categoryKey: KnowledgeTopicCardGroupKey; categoryLabel: string } {
+  const spec = libFx.library.match_spec_json;
+  const cat = libFx.library.category;
+  if (
+    spec?.kind === 'ascendant' ||
+    spec?.kind === 'ascendant_nakshatra' ||
+    spec?.kind === 'ascendant_lord' ||
+    spec?.kind === 'ascendant_conditional' ||
+    (spec?.kind === 'house_lordship' && spec?.lordOfHouse === 1) ||
+    cat === 'ascendant_lord' ||
+    cat === 'ascendant_conditional'
+  ) {
+    return { categoryKey: 'ascendant', categoryLabel: 'Ascendant & Lord' };
+  }
+  if (
+    spec?.kind === 'karaka_in_varga' ||
+    (spec?.kind === 'jaimini' && !PREVIEW_NON_KARAKA_JAIMINI.has(String(spec.methodTag || '')))
+  ) {
+    return { categoryKey: 'jaimini_karakas', categoryLabel: 'Jaimini Karakas' };
+  }
+  if (cat === 'planet_house' || spec?.kind === 'planet_house') {
+    return { categoryKey: 'planets_in_houses', categoryLabel: 'Planets in Houses' };
+  }
+  if (cat === 'planet_sign' || spec?.kind === 'planet_sign') {
+    return { categoryKey: 'planets_in_signs', categoryLabel: 'Planets in Signs' };
+  }
+  if (cat === 'foundations') {
+    if (spec?.kind === 'house') {
+      return { categoryKey: 'houses', categoryLabel: 'Houses & Signs' };
+    }
+    return { categoryKey: 'foundations', categoryLabel: 'Foundations' };
+  }
+  if (
+    cat === 'divisional' &&
+    (spec?.divisionalChart === 'D9' ||
+      spec?.kind === 'divisional_ascendant' ||
+      spec?.kind === 'divisional_lordship' ||
+      spec?.kind === 'divisional_conjunction')
+  ) {
+    return { categoryKey: 'd9', categoryLabel: 'D9 Navamsa' };
+  }
+
   switch (libFx.browseCategory) {
     case 'ascendant':
       return { categoryKey: 'ascendant', categoryLabel: 'Ascendant & Lord' };
     case 'd9':
       return { categoryKey: 'd9', categoryLabel: 'D9 Navamsa' };
     case 'planets':
-      return { categoryKey: 'planets', categoryLabel: 'Planetary Placement' };
+      return { categoryKey: 'planets_in_houses', categoryLabel: 'Planets in Houses' };
     case 'houses':
       return { categoryKey: 'houses', categoryLabel: 'Houses & Signs' };
     case 'lordships':
@@ -3606,6 +3649,22 @@ export function buildPreviewDiscoverFeed(params: {
     return 99;
   };
 
+  const PREVIEW_PLANET_ORDER: Record<string, number> = {
+    sun: 1,
+    moon: 2,
+    mars: 3,
+    mercury: 4,
+    jupiter: 5,
+    venus: 6,
+    saturn: 7,
+    rahu: 8,
+    ketu: 9,
+  };
+  const resolvePreviewPlanetOrder = (item: PreviewDiscoverLibraryFixture): number => {
+    const p = String(item.library.match_spec_json?.planet || '').trim().toLowerCase();
+    return PREVIEW_PLANET_ORDER[p] ?? 99;
+  };
+
   const candidateLibs = PREVIEW_DISCOVER_LIBRARIES.filter((item) => {
     const scope = item.library.collection_scope || 'placement';
     if (normalizedLens === 'astrology') return scope === 'astrology';
@@ -3624,6 +3683,8 @@ export function buildPreviewDiscoverFeed(params: {
     if (tierDiff !== 0) return tierDiff;
     const houseDiff = resolvePreviewHouseOrder(a) - resolvePreviewHouseOrder(b);
     if (houseDiff !== 0) return houseDiff;
+    const planetDiff = resolvePreviewPlanetOrder(a) - resolvePreviewPlanetOrder(b);
+    if (planetDiff !== 0) return planetDiff;
     return (a.library.sort_order ?? 1000) - (b.library.sort_order ?? 1000);
   });
 
