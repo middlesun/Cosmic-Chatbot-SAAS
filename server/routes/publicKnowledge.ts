@@ -25,6 +25,7 @@ import type {
 import { normalizeKnowledgeDiscoveryLens } from '../../lib/knowledgeTypes';
 import { SAMPLE_PREVIEW_CHART_JSON } from '../../lib/previewSampleChart';
 import type { CompiledChartData } from '../services/chartCompiler';
+import { buildNatalTruthDossierLayerA } from '../services/natalDossier';
 
 const router = Router();
 
@@ -57,7 +58,8 @@ function getPreviewSampleFacts(): {
 } {
   if (!cachedPreviewFacts) {
     const compiled = resolveProfileCompiledChart(SAMPLE_PREVIEW_PROFILE_ROW);
-    const facts = extractVedicChartFacts(compiled);
+    const layerA = compiled ? buildNatalTruthDossierLayerA(compiled) : null;
+    const facts = extractVedicChartFacts(compiled, layerA);
     const summary = buildProfileSummary(SAMPLE_PREVIEW_PROFILE_ROW, facts);
     cachedPreviewFacts = { facts, summary };
   }

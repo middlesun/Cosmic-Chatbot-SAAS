@@ -192,6 +192,9 @@ const DiscoverVideosPage: React.FC = () => {
     useState<KnowledgeSeekerLibraryDetailResponse | null>(null);
 
   const [loadingContext, setLoadingContext] = useState<boolean>(!isPreviewMode);
+  const [contextBootstrapped, setContextBootstrapped] = useState<boolean>(
+    () => isPreviewMode || Boolean(profileId)
+  );
   const [loadingFeed, setLoadingFeed] = useState<boolean>(!isPreviewMode);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -216,6 +219,8 @@ const DiscoverVideosPage: React.FC = () => {
   const rootContainerRef = useRef<HTMLDivElement | null>(null);
   const lastScrollYRef = useRef<number>(0);
   const restoredScrollRef = useRef<boolean>(false);
+  const profileIdRef = useRef<string | null>(profileId);
+  profileIdRef.current = profileId;
 
   const baseCacheKey = `${isPreviewMode ? 'preview' : 'auth'}::${
     profileId || 'default'
@@ -278,8 +283,11 @@ const DiscoverVideosPage: React.FC = () => {
     };
   }, []);
 
-  // Load initial user context (or public live preview context when unauthenticated in Preview mode)
+  // Load initial user context once per auth mode (or public live preview context)
+  // Does NOT depend on `profileId` so resolving default activeProfileId never triggers duplicate /context calls.
   const loadContext = useCallback(async () => {
+    const currentProfileId = profileIdRef.current;
+
     if (isPreviewMode) {
       setLoadingContext(true);
       try {
@@ -289,10 +297,11 @@ const DiscoverVideosPage: React.FC = () => {
         if (body?.live === true) {
           setContextData(body);
           setPreviewLiveCatalog(true);
-          if (body.activeProfileId && body.activeProfileId !== profileId) {
+          if (body.activeProfileId && body.activeProfileId !== currentProfileId) {
             setProfileId(body.activeProfileId);
           }
           setLoadingContext(false);
+          setContextBootstrapped(true);
           return;
         }
       } catch {
@@ -301,13 +310,21 @@ const DiscoverVideosPage: React.FC = () => {
       const previewCtx = buildPreviewDiscoverContext();
       setContextData(previewCtx);
       setPreviewLiveCatalog(false);
-      if (previewCtx.activeProfileId && previewCtx.activeProfileId !== profileId) {
+      if (previewCtx.activeProfileId && previewCtx.activeProfileId !== currentProfileId) {
         setProfileId(previewCtx.activeProfileId);
       }
       setLoadingContext(false);
+      setContextBootstrapped(true);
       return;
     }
 
+    const authProfileId =
+      currentProfileId && !currentProfileId.startsWith('preview-')
+        ? currentProfileId
+        : null;
+    if (!authProfileId) {
+      setContextBootstrapped(false);
+    }
     setLoadingContext(true);
     try {
       const token = await getAccessToken();
@@ -315,13 +332,13 @@ const DiscoverVideosPage: React.FC = () => {
         setLoadingContext(false);
         return;
       }
-      const qs = profileId ? `?profileId=${encodeURIComponent(profileId)}` : '';
+      const qs = authProfileId ? `?profileId=${encodeURIComponent(authProfileId)}` : '';
       const data = await safeFetchJson<KnowledgeSeekerContextResponse>(
         `/api/knowledge/context${qs}`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
       setContextData(data);
-      if (data.activeProfileId && data.activeProfileId !== profileId) {
+      if (data.activeProfileId && data.activeProfileId !== profileIdRef.current) {
         setProfileId(data.activeProfileId);
         try {
           localStorage.setItem(DISCOVER_ACTIVE_PROFILE_KEY, data.activeProfileId);
@@ -333,8 +350,9 @@ const DiscoverVideosPage: React.FC = () => {
       setErrorMsg(err instanceof Error ? err.message : FRIENDLY_VIDEO_FETCH_ERROR);
     } finally {
       setLoadingContext(false);
+      setContextBootstrapped(true);
     }
-  }, [getAccessToken, isPreviewMode, profileId]);
+  }, [getAccessToken, isPreviewMode]);
 
   useEffect(() => {
     void loadContext();
@@ -389,7 +407,7 @@ const DiscoverVideosPage: React.FC = () => {
             if (debouncedSearch) params.set('search', debouncedSearch);
             params.set('seed', seed);
             params.set('page', String(targetPage));
-            params.set('limit', '48');
+            params.set('limit', '24');
 
             const body = await safeFetchJson<
               KnowledgeSeekerFeedResponse & { live?: boolean }
@@ -492,7 +510,7 @@ const DiscoverVideosPage: React.FC = () => {
           if (debouncedSearch) params.set('search', debouncedSearch);
           params.set('seed', seed);
           params.set('page', String(targetPage));
-          params.set('limit', '48');
+          params.set('limit', '24');
 
           const body = await safeFetchJson<KnowledgeSeekerFeedResponse>(
             `/api/knowledge/feed?${params.toString()}`,
@@ -549,16 +567,18 @@ const DiscoverVideosPage: React.FC = () => {
     ]
   );
 
-  // Trigger fetch only when base key dimensions or routeLibrarySlug change (NOT on category/topic/navStyle/presentationMode)
+  // Trigger fetch only after context bootstrap resolves default profile (when profileId started null)
+  // and only when base key dimensions or routeLibrarySlug change (NOT on category/topic/navStyle/presentationMode)
   const lastFetchedBaseKeyRef = useRef<string | null>(null);
   useEffect(() => {
+    if (!contextBootstrapped) return;
     const fetchSig = routeLibrarySlug
       ? `lib::${routeLibrarySlug}::${profileId || 'default'}::${isPreviewMode ? 'preview' : 'auth'}`
       : baseCacheKey;
     if (lastFetchedBaseKeyRef.current === fetchSig) return;
     lastFetchedBaseKeyRef.current = fetchSig;
     void loadBaseFeedOrLibrary({ targetPage: 1, append: false });
-  }, [baseCacheKey, isPreviewMode, loadBaseFeedOrLibrary, profileId, routeLibrarySlug]);
+  }, [baseCacheKey, contextBootstrapped, isPreviewMode, loadBaseFeedOrLibrary, profileId, routeLibrarySlug]);
 
   // Synchronously derive filtered categories, Row 2 topics, topic cards, library sections, and feed videos from cached base payload
   const derivedFeed = useMemo<KnowledgeSeekerFeedResponse | null>(() => {
@@ -1081,7 +1101,7 @@ const DiscoverVideosPage: React.FC = () => {
               placeholder={
                 lens === 'astrology'
                   ? 'Search Cosmic Library collections, themes, or videos...'
-                  : 'Search videos, placements, dashas, yogas, or houses...'
+                  : 'Search your chart videos (e.g. Saturn in 1st, Atmakaraka, Rohini)...'
               }
               className="w-full rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] pl-10 pr-10 py-2.5 text-sm text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#4A453D]"
             />
@@ -1430,15 +1450,28 @@ const DiscoverVideosPage: React.FC = () => {
           ) : navStyle === 'grid' ? (
             /* GRID VIEW MODE — Grouped Clean Button-Style Topic Cards */
             groupedTopicCards.length === 0 ? (
-              <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-2">
+              <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-3">
                 <p className="text-sm font-semibold text-[#3D3830]">
-                  {lens === 'astrology'
+                  {debouncedSearch
+                    ? `No chart-matched topics found for "${debouncedSearch}"`
+                    : lens === 'astrology'
                     ? 'No matching collections found'
                     : 'No matching chart topics found'}
                 </p>
                 <p className="text-xs text-[#5C5449]">
-                  Try clearing your search filter or switching sections.
+                  {debouncedSearch
+                    ? 'Search only shows topics present in this birth chart. Try another placement or clear your search.'
+                    : 'Try clearing your search filter or switching sections.'}
                 </p>
+                {debouncedSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchInput('')}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
+                  >
+                    Clear search
+                  </button>
+                )}
               </div>
             ) : (
               <div className="space-y-8">
@@ -1469,11 +1502,26 @@ const DiscoverVideosPage: React.FC = () => {
           ) : presentationMode === 'feed' ? (
             /* VIDEO FEED MODE — Mobile edge-to-edge thumbnails, Desktop clean responsive grid */
             feedVideos.length === 0 ? (
-              <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-2">
-                <p className="text-sm font-semibold text-[#3D3830]">No matching videos found</p>
-                <p className="text-xs text-[#5C5449]">
-                  Try clearing your search filter or switching to All.
+              <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-3">
+                <p className="text-sm font-semibold text-[#3D3830]">
+                  {debouncedSearch
+                    ? `No chart-matched videos found for "${debouncedSearch}"`
+                    : 'No matching videos found'}
                 </p>
+                <p className="text-xs text-[#5C5449]">
+                  {debouncedSearch
+                    ? 'Search only filters within videos that match this birth chart. Try another placement or clear your search.'
+                    : 'Try clearing your search filter or switching to All.'}
+                </p>
+                {debouncedSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchInput('')}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
+                  >
+                    Clear search
+                  </button>
+                )}
               </div>
             ) : (
               <div className="space-y-6">
@@ -1543,15 +1591,28 @@ const DiscoverVideosPage: React.FC = () => {
             )
           ) : /* LIBRARY VIEW MODE — Editorial Sections, theme grouping for Cosmic Library */
           librarySections.length === 0 ? (
-            <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-2">
+            <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-3">
               <p className="text-sm font-semibold text-[#3D3830]">
-                {lens === 'astrology'
+                {debouncedSearch
+                  ? `No chart-matched libraries found for "${debouncedSearch}"`
+                  : lens === 'astrology'
                   ? 'No curated collections populated in this filter yet'
                   : 'No populated libraries in this filter yet'}
               </p>
               <p className="text-xs text-[#5C5449]">
-                Empty collections are hidden automatically until curated videos arrive.
+                {debouncedSearch
+                  ? 'Search only shows libraries and videos applicable to this birth chart. Try another term or clear your search.'
+                  : 'Empty collections are hidden automatically until curated videos arrive.'}
               </p>
+              {debouncedSearch && (
+                <button
+                  type="button"
+                  onClick={() => setSearchInput('')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
+                >
+                  Clear search
+                </button>
+              )}
             </div>
           ) : lens === 'astrology' && activeCategory === 'all' && !activeTopicSlug ? (
             <div className="space-y-10">

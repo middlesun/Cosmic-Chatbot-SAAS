@@ -1,9 +1,11 @@
 import {
   buildExploreFurtherLinks,
   buildExploreFurtherQuery,
+  matchesChartSearchQuery,
   normalizeKnowledgeDiscoveryLens,
   resolveSupportingFoundationSlugs,
   slugifyKnowledgeThemeGroupKey,
+  type ChartSearchCandidate,
   type KnowledgeAboutMePillarCard,
   type KnowledgeAboutMePillars,
   type KnowledgeAdminChartEvaluation,
@@ -39,12 +41,14 @@ import {
 export {
   buildExploreFurtherLinks,
   buildExploreFurtherQuery,
+  matchesChartSearchQuery,
   normalizeKnowledgeDiscoveryLens,
   resolveSupportingFoundationSlugs,
   slugifyKnowledgeThemeGroupKey,
 };
 
 export type {
+  ChartSearchCandidate,
   KnowledgeAboutMePillarCard,
   KnowledgeAboutMePillars,
   KnowledgeAdminChartEvaluation,

@@ -202,7 +202,13 @@ export const ENGLISH_LEXICON_PACK: LanguageLexiconPack = {
   },
   yogaAliases: {
     'gajakesari-yoga': ['gajakesari', 'gaja kesari', 'gaj kesari'],
-    'neecha-bhanga-raja-yoga': ['neecha bhanga', 'neechabhanga', 'neech bhanga', 'cancellation of debilitation'],
+    'neecha-bhanga-raja-yoga': [
+      'neecha bhanga raja yoga',
+      'neecha bhanga raj yoga',
+      'neechabhanga raja yoga',
+      'neechabhanga rajayoga',
+      'neecha bhanga yoga',
+    ],
     'vipreet-raja-yoga': ['vipreet raja', 'viparita raja', 'vipareeta raja', 'vipreet raj'],
     'budhaditya-yoga': ['budhaditya', 'budh aditya', 'budha aditya'],
     'ruchaka-yoga': ['ruchaka yoga', 'ruchaka mahapurusha'],
@@ -246,6 +252,7 @@ export const ENGLISH_LEXICON_PACK: LanguageLexiconPack = {
     pushkara: ['pushkara navamsha', 'pushkara navamsa', 'pushkara bhaga', 'pushkara'],
     'graha-yuddha': ['graha yuddha', 'planetary war'],
     'mrityu-bhaga': ['mrityu bhaga', 'mrityubhaga', 'mrityu degree'],
+    'neecha-bhanga': ['neecha bhanga', 'neechabhanga', 'neech bhanga', 'cancellation of debilitation'],
     avasthas: ['avastha', 'avasthas', 'baladi avastha', 'jagradadi'],
   },
   vedicCueTerms: [
@@ -620,7 +627,7 @@ export const PRECOMPILED_PATTERNS = {
 
   // Jaimini Karaka in Varga / Karakamsha Sign (e.g. "Atmakaraka in Pisces D9", "Karakamsha in Pisces", "Amatyakaraka in 10th house of D10")
   karakaInVargaRe: new RegExp(
-    `\\b(karakamsha|karakamsa)\\s+(?:in|sign\\s+of)\\s+(${SIGN_BUILT.alternation})\\b|\\b(atmakaraka|amatyakaraka|bhratrukaraka|matrikaraka|putrakaraka|gnatikaraka|darakaraka|ak|amk|dk)\\s+(?:in|placed\\s+in)\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?(?:\\s+(?:of|in)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)?|(${SIGN_BUILT.alternation})(?:\\s+(?:in|of)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)?)\\b`,
+    `\\b(karakamsha|karakamsa)\\s+(?:in|sign\\s+of)\\s+(${SIGN_BUILT.alternation})\\b|\\b(atmakaraka|amatyakaraka|bhratrukaraka|matrikaraka|putrakaraka|gnatikaraka|darakaraka|ak|amk|bk|mk|pk|gk|dk)\\s+(?:in|placed\\s+in)\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?(?:\\s+(?:of|in)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)?|(${SIGN_BUILT.alternation})(?:\\s+(?:in|of)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)?)\\b`,
     'gi'
   ),
 

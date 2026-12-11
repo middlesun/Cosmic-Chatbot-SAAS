@@ -28,6 +28,7 @@ import type {
 import {
   KNOWLEDGE_LIFE_AREAS,
   KNOWLEDGE_LIFE_AREA_LABELS,
+  matchesChartSearchQuery,
   normalizeKnowledgeDiscoveryLens,
   resolveSupportingFoundationSlugs,
   slugifyKnowledgeThemeGroupKey,
@@ -3635,15 +3636,21 @@ export function buildPreviewDiscoverFeed(params: {
         .filter((x): x is { vid: PreviewDiscoverVideoFixture; link: { editorialRank: number; isRecommendedStart: boolean } } => Boolean(x.link))
         .filter(({ vid }) => {
           if (!q) return true;
-          return (
-            vid.title.toLowerCase().includes(q) ||
-            libFx.library.title.toLowerCase().includes(q) ||
-            libFx.library.subtitle.toLowerCase().includes(q) ||
-            (libFx.library.theme_group || '').toLowerCase().includes(q) ||
-            (libFx.library.cover_accent || '').toLowerCase().includes(q) ||
-            libFx.library.aliases.some((a) => a.toLowerCase().includes(q)) ||
-            libFx.library.search_keywords.some((k) => k.toLowerCase().includes(q))
-          );
+          return matchesChartSearchQuery(q, {
+            videoTitle: vid.title,
+            libraryTitle: libFx.library.title,
+            librarySubtitle: libFx.library.subtitle,
+            librarySlug: libFx.library.slug,
+            themeGroup: libFx.library.theme_group,
+            coverAccent: libFx.library.cover_accent,
+            aliases: libFx.library.aliases,
+            searchKeywords: libFx.library.search_keywords,
+            chartFactLabel: libFx.chartFactLabel,
+            lifeAreaLabels: libFx.library.life_areas.map(
+              (a) => KNOWLEDGE_LIFE_AREA_LABELS[a] || String(a)
+            ),
+            matchSpec: libFx.library.match_spec_json,
+          });
         })
         .sort((a, b) => {
           if (a.link.isRecommendedStart !== b.link.isRecommendedStart) {

@@ -38,7 +38,13 @@ import { setSupabaseAdminOverrideForTest } from '../server/lib/supabaseAdmin';
 import { clearVerifiedTokenCacheForTests } from '../server/middleware/auth';
 import { invalidateAllPlatformCaches } from '../server/services/platformSettings';
 import knowledgeRouter from '../server/routes/knowledge';
+import publicKnowledgeRouter from '../server/routes/publicKnowledge';
 import { GENERATED_PREVIEW_CHART_VIDEOS } from '../components/app/previewDiscoverChartData';
+import {
+  buildPreviewDiscoverFeed,
+  PREVIEW_DISCOVER_LIBRARIES,
+  PREVIEW_DISCOVER_VIDEOS,
+} from '../components/app/previewFixtures';
 
 interface StoreState {
   users: Array<Record<string, unknown>>;
@@ -324,29 +330,48 @@ async function runTests() {
   // ---------------------------------------------------------------------------
   // 2. Preview catalog cleanup check (zero regional/mismatched channels left)
   // ---------------------------------------------------------------------------
-  const bannedPreviewChannels = [
-    'Asardar Gharelu',
-    'Accurate Fortune Astrology',
-    'Sreebhairavi',
-    'Astroraja8',
-    'Dércio Lichucha',
-    'Speaking Tree',
-    'AstroGuru Nikhil',
-    'BAKTHI INFINITY',
-    'AstrooTripathi',
-    'Astro Learn',
-    'Astro Vaibhav',
-    'वैदिक ज्योतिष',
-    'अश्वनी त्यागी',
-    'Astrology Signs',
-  ];
+  const trustedPreviewChannels = new Set([
+    'KRSchannel - Learn Astrology',
+    'Cooking Astrology',
+    'Vedic Astrology',
+    "Vic DiCara's Astrology",
+    'Academy of Indian Philosophy',
+  ]);
+  const seenPreviewIds = new Set<string>();
+  const seenPreviewYtIds = new Set<string>();
   for (const item of GENERATED_PREVIEW_CHART_VIDEOS) {
-    const ch = String(item.channelTitle || '');
-    for (const banned of bannedPreviewChannels) {
-      assert.ok(!ch.includes(banned), `Banned preview channel "${banned}" still present in previewDiscoverChartData.ts (${item.id})`);
-    }
+    const ch = String(item.channelTitle || '').trim();
+    assert.ok(
+      trustedPreviewChannels.has(ch),
+      `Unverified/regional preview channel "${ch}" present in previewDiscoverChartData.ts (${item.id})`
+    );
+    assert.ok(!seenPreviewIds.has(item.id), `Duplicate preview video id "${item.id}"`);
+    assert.ok(!seenPreviewYtIds.has(item.youtubeVideoId), `Duplicate preview youtubeVideoId "${item.youtubeVideoId}"`);
+    seenPreviewIds.add(item.id);
+    seenPreviewYtIds.add(item.youtubeVideoId);
+    assert.ok(!/\)\)|\(\(/.test(item.title), `Malformed double parentheses in preview title: "${item.title}"`);
+    assert.ok(!/—\s*Chart Study\s*\(/i.test(item.title), `Synthetic Chart Study template leaked in preview title: "${item.title}"`);
   }
-  console.log('✅ Preview catalog fixture cleanup verified');
+  assert.ok(PREVIEW_DISCOVER_LIBRARIES.length >= 15);
+  assert.ok(PREVIEW_DISCOVER_VIDEOS.length >= 12);
+  const previewFeed = buildPreviewDiscoverFeed({
+    lens: 'my_chart',
+    activeCategory: 'all',
+    activeTopicSlug: null,
+    viewMode: 'grid',
+    searchQuery: '',
+    seed: 'layer-a-preview-seed',
+  });
+  const previewCatSet = new Set(previewFeed.categories.map((c) => c.key));
+  for (const k of ['all', 'ascendant', 'd9', 'planets', 'houses', 'lordships', 'nakshatras', 'conjunctions', 'aspects', 'special_placements', 'yogas', 'dashas']) {
+    assert.ok(previewCatSet.has(k), `Preview catalog missing category '${k}' after cleanup`);
+  }
+  for (const uiFile of ['components/app/DiscoverVideosPage.tsx', 'components/app/DiscoverVideoWatchPage.tsx']) {
+    const uiSrc = fs.readFileSync(path.join(rootDir, uiFile), 'utf8');
+    // Every call to buildPreviewDiscover* must appear only after an isPreviewMode guard
+    assert.ok(!/catch\s*\{[^}]*buildPreviewDiscover/i.test(uiSrc), `${uiFile} must never fall back to buildPreviewDiscover* inside catch blocks`);
+  }
+  console.log('✅ Preview catalog fixture cleanup & auth preview isolation verified');
 
   // ---------------------------------------------------------------------------
   // 3. Language inference, classifier exclusion, and seeker Watch/Feed gating
@@ -397,8 +422,8 @@ async function runTests() {
   const nonEngVideoRow = {
     publication_status: 'approved' as const,
     applicability_json: {
-      version: 1,
-      chartScope: 'vedic' as const,
+      version: 1 as const,
+      chartScope: 'general' as const,
       mode: 'general_educational' as const,
       requiredClauses: [],
     },
@@ -415,8 +440,8 @@ async function runTests() {
   const malayalamTitleRow = {
     publication_status: 'approved' as const,
     applicability_json: {
-      version: 1,
-      chartScope: 'vedic' as const,
+      version: 1 as const,
+      chartScope: 'general' as const,
       mode: 'general_educational' as const,
       requiredClauses: [],
     },
@@ -504,6 +529,10 @@ async function runTests() {
     { title: 'D9 7th Lord in Rohini Nakshatra', expectedSlug: 'vedic-divisional-d9', expectedKind: 'varga_lord_d1_nakshatra' },
     { title: 'Karakamsha in Pisces — Jaimini Atmakaraka in Navamsa', expectedSlug: 'vedic-jaimini-karakamsha-pisces', expectedKind: 'karaka_in_varga' },
     { title: 'Saraswati Yoga in Vedic Astrology: Speech & Learning', expectedSlug: 'vedic-yoga-saraswati-yoga', expectedKind: 'yoga_dosha' },
+    { title: 'Neecha Bhanga Mars in Vedic Astrology Explained', expectedSlug: 'vedic-condition-neecha-bhanga-mars', expectedKind: 'condition' },
+    { title: 'Neecha Bhanga Raja Yoga in Vedic Astrology', expectedSlug: 'vedic-yoga-neecha-bhanga-raja-yoga', expectedKind: 'yoga_dosha' },
+    { title: 'Bhratrukaraka in Cancer (D9 Navamsa)', expectedSlug: 'vedic-jaimini-karakas', expectedKind: 'karaka_in_varga' },
+    { title: 'Putrakaraka in Pisces (D9 Navamsa)', expectedSlug: 'vedic-jaimini-karakas', expectedKind: 'karaka_in_varga' },
   ];
 
   for (const tc of classifierCases) {
@@ -537,7 +566,31 @@ async function runTests() {
       );
     }
   }
-  console.log('✅ Classifier enrichment coverage (Mrityu Bhaga, Pushkara, Graha Yuddha, Roles, Cross-Varga, Karakamsha, Saraswati Yoga) verified');
+
+  // Verify bare "Neecha Bhanga Mars" never requires neecha-bhanga-raja-yoga clause
+  const neechaMars = classifyVideoDeterministic({
+    title: 'Neecha Bhanga Mars in Vedic Astrology',
+    description_excerpt: 'Understanding Neecha Bhanga Mars placement',
+    tags_excerpt: [],
+    duration_sec: 720,
+    language: 'en',
+  });
+  assert.ok(
+    !(neechaMars.applicability?.requiredClauses || []).some(
+      (c) => c.kind === 'yoga_dosha' && c.yogaName.toLowerCase().includes('neecha')
+    ),
+    'Bare Neecha Bhanga Mars must NOT attach yoga_dosha: neecha-bhanga-raja-yoga'
+  );
+  const bkRes = classifyVideoDeterministic({
+    title: 'Bhratrukaraka in Cancer (D9 Navamsa)',
+    description_excerpt: 'Bhratrukaraka in Cancer Navamsa',
+    tags_excerpt: [],
+    duration_sec: 600,
+    language: 'en',
+  });
+  const bkClause = bkRes.applicability?.requiredClauses?.find((c) => c.kind === 'karaka_in_varga') as { karakaCode?: string } | undefined;
+  assert.equal(bkClause?.karakaCode, 'BK', 'Bhratrukaraka must normalize to BK, not BHR');
+  console.log('✅ Classifier enrichment coverage (Mrityu Bhaga, Pushkara, Graha Yuddha, Roles, Neecha Bhanga, BK/PK Karakamsha, Cross-Varga, Saraswati Yoga) verified');
 
   // ---------------------------------------------------------------------------
   // 6. Four diverse charts hydrated with Layer A + End-to-End Router verification
@@ -599,6 +652,29 @@ async function runTests() {
     created_at: '2026-11-01T00:00:00.000Z',
     updated_at: '2026-11-01T00:00:00.000Z',
   }));
+  for (const expectedVargaLib of [
+    'vedic-divisional-d2',
+    'vedic-divisional-d4',
+    'vedic-divisional-d7',
+    'vedic-divisional-d10',
+    'vedic-divisional-d12',
+    'vedic-divisional-d24',
+    'vedic-divisional-d60',
+    'vedic-d10-sun-in-10th-house',
+    'vedic-d2-sun-in-cancer',
+    'vedic-d4-venus-in-4th-house',
+    'vedic-d7-jupiter-in-5th-house',
+    'vedic-d12-moon-in-4th-house',
+    'vedic-d24-mercury-in-1st-house',
+    'vedic-d60-saturn-in-1st-house',
+    'vedic-condition-avasthas',
+    'vedic-condition-neecha-bhanga-mars',
+  ]) {
+    assert.ok(
+      masterTax.some((l) => l.slug === expectedVargaLib),
+      `Master taxonomy missing expected library "${expectedVargaLib}"`
+    );
+  }
 
   // Build synthetic multi-chart profiles hydrated with realistic Layer A dossiers
   const builtCharts = chartConfigs.map((cfg, idx) => {
@@ -662,6 +738,11 @@ async function runTests() {
       if (venusFact) {
         venusFact.functionalRoles = Array.from(new Set([...(venusFact.functionalRoles || []), 'Yogakaraka']));
       }
+      const saturnFact = dossier.planetary_facts?.find((p) => p.planet === 'Saturn');
+      if (saturnFact) {
+        saturnFact.baladiAvastha = 'Yuva';
+        saturnFact.jagradadiAvastha = 'Jagrat';
+      }
     }
 
     const facts = extractVedicChartFacts(enriched.chartJson, dossier);
@@ -696,6 +777,11 @@ async function runTests() {
   assert.ok(virgo.facts.pushkaraNavamshaPlanets.has('Sun'), 'Layer A Pushkara on Sun must hydrate');
   assert.ok(virgo.facts.grahaYuddhaPlanets.has('Mars'), 'Layer A Graha Yuddha on Mars must hydrate');
   assert.ok(virgo.facts.yogakarakaPlanets.has('Venus'), 'Layer A Yogakaraka role on Venus must hydrate');
+  assert.equal(virgo.facts.planetaryAvasthas.get('Saturn')?.baladi, 'Yuva', 'Layer A baladiAvastha on Saturn must hydrate');
+  assert.ok(
+    matchLibrariesToChartFacts(masterTax, virgo.facts, 'vedic').some((m) => m.library.slug === 'vedic-condition-avasthas'),
+    'Virgo chart with Layer A Avasthas must match vedic-condition-avasthas'
+  );
 
   // Divisional Isolation Check: Find Sun's D1 house vs Sun's D4/D24 house (pick a different house != D1 house)
   const sunD1 = virgo.facts.planets.find((p) => p.name === 'Sun')!;
@@ -709,7 +795,7 @@ async function runTests() {
             publication_status: 'approved',
             applicability_json: {
               version: 1,
-              chartScope: 'vedic' as const,
+              chartScope: 'mixed' as const,
               mode: 'exact_all',
               requiredClauses: [{ kind: 'divisional_placement', divisionalChart: 'D4', planet: 'Sun', house: wrongD4House }],
             },
@@ -730,7 +816,7 @@ async function runTests() {
           publication_status: 'approved',
           applicability_json: {
             version: 1,
-            chartScope: 'vedic' as const,
+            chartScope: 'mixed' as const,
             mode: 'exact_all',
             requiredClauses: [{ kind: 'divisional_placement', divisionalChart: 'D4', planet: 'Sun', house: sunD4.house }],
           },
@@ -780,7 +866,12 @@ async function runTests() {
         longitude: virgo.cfg.longitude,
         timezone_offset: virgo.cfg.timezoneOffset,
         chart_json: virgo.enriched.chartJson,
-        natal_truth_dossier_json: virgo.dossier,
+        // Store wrapped NatalTruthDossierV1 envelope matching production profiles.natal_truth_dossier_json
+        natal_truth_dossier_json: {
+          schema_version: 'natal_truth_v1',
+          generated_at: '2026-11-01T00:00:00.000Z',
+          layer_a: virgo.dossier,
+        },
       },
     ],
     platform_settings: [
@@ -936,7 +1027,15 @@ async function runTests() {
     const app = express();
     app.use(express.json());
     app.use('/api/knowledge', knowledgeRouter);
+    app.use('/api/public/knowledge', publicKnowledgeRouter);
     const agent = request(app);
+
+    // /api/public/knowledge/feed hydrates deterministic Layer A for the public sample profile
+    const pubFeedRes = await agent.get('/api/public/knowledge/feed?lens=my_chart');
+    assert.equal(pubFeedRes.status, 200);
+    assert.equal(pubFeedRes.body.live, true);
+    const pubFeedIds = (pubFeedRes.body.feedVideos as Array<{ id: string }>).map((v) => v.id);
+    assert.ok(!pubFeedIds.includes(vidNonEnglish), 'Public feed must exclude non-English video');
 
     // /context MUST NOT query natal_truth_dossier_json
     mockDb.resetTelemetry();

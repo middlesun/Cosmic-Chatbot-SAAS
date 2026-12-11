@@ -265,12 +265,33 @@ export function resolveCanonicalDivisionalLibrary(
 ): KnowledgeLibraryDefinition {
   const chartCode = divisionalChart.toUpperCase();
   const pSlug = slugify(planet);
-  const chartName =
+  const chartNameMap: Record<string, string> = {
+    D2: 'Hora (D2)',
+    D4: 'Chaturthamsha (D4)',
+    D7: 'Saptamsha (D7)',
+    D9: 'Navamsa (D9)',
+    D10: 'Dashamsha (D10)',
+    D12: 'Dwadashamsha (D12)',
+    D24: 'Chaturvimshamsha (D24)',
+    D60: 'Shashtiamsha (D60)',
+  };
+  const chartName = chartNameMap[chartCode] || chartCode;
+  const chartLifeAreasMap: Record<string, KnowledgeLifeArea[]> = {
+    D2: ['wealth'],
+    D4: ['family', 'wealth'],
+    D7: ['family', 'relationships'],
+    D9: ['relationships', 'spirituality'],
+    D10: ['career'],
+    D12: ['family'],
+    D24: ['education'],
+    D60: ['spirituality', 'education'],
+  };
+  const chartSearchKeywordName =
     chartCode === 'D9'
-      ? 'Navamsa (D9)'
+      ? 'navamsa'
       : chartCode === 'D10'
-      ? 'Dashamsha (D10)'
-      : chartCode;
+      ? 'dashamsha'
+      : chartName.split(' ')[0].toLowerCase();
 
   if (options.house && options.house >= 1 && options.house <= 12) {
     const ord = HOUSE_ORDINALS[options.house - 1];
@@ -281,12 +302,7 @@ export function resolveCanonicalDivisionalLibrary(
       subtitle: `${chartName} divisional placement of ${planet} in House ${options.house}`,
       category: 'divisional',
       tradition: 'vedic',
-      life_areas:
-        chartCode === 'D9'
-          ? ['relationships', 'spirituality']
-          : chartCode === 'D10'
-          ? ['career']
-          : hTheme.lifeAreas,
+      life_areas: chartLifeAreasMap[chartCode] || hTheme.lifeAreas,
       match_spec_json: {
         kind: 'divisional_placement',
         divisionalChart: chartCode,
@@ -298,7 +314,7 @@ export function resolveCanonicalDivisionalLibrary(
         `${planet} in ${HOUSE_WORDS[options.house - 1]} house ${chartCode}`,
       ],
       search_keywords: [
-        `${planet} in ${ord} house ${chartCode} ${chartCode === 'D9' ? 'navamsa' : 'dashamsha'}`,
+        `${planet} in ${ord} house ${chartCode} ${chartSearchKeywordName}`,
         `${chartCode} ${planet} ${ord} house vedic astrology`,
       ],
       parent_slug: `vedic-divisional-${slugify(chartCode)}`,
@@ -313,7 +329,7 @@ export function resolveCanonicalDivisionalLibrary(
     subtitle: `${chartName} zodiac sign placement of ${planet} in ${sign}`,
     category: 'divisional',
     tradition: 'vedic',
-    life_areas: chartCode === 'D9' ? ['relationships', 'spirituality'] : ['career'],
+    life_areas: chartLifeAreasMap[chartCode] || ['career'],
     match_spec_json: {
       kind: 'divisional_placement',
       divisionalChart: chartCode,
@@ -1219,8 +1235,25 @@ export function buildMasterAstrologicalTaxonomy(): KnowledgeLibraryDefinition[] 
     for (const sign of SIGNS) {
       pushLib(resolveCanonicalDivisionalLibrary('D9', planet, { sign, sortOrder: sortOrder++ }));
     }
-    for (const h of [1, 6, 10, 11]) {
+    for (let h = 1; h <= 12; h++) {
       pushLib(resolveCanonicalDivisionalLibrary('D10', planet, { house: h, sortOrder: sortOrder++ }));
+    }
+    for (const sign of SIGNS) {
+      pushLib(resolveCanonicalDivisionalLibrary('D10', planet, { sign, sortOrder: sortOrder++ }));
+    }
+    for (let h = 1; h <= 12; h++) {
+      pushLib(resolveCanonicalDivisionalLibrary('D2', planet, { house: h, sortOrder: sortOrder++ }));
+    }
+    for (const horaSign of ['Cancer', 'Leo'] as const) {
+      pushLib(resolveCanonicalDivisionalLibrary('D2', planet, { sign: horaSign, sortOrder: sortOrder++ }));
+    }
+    for (const divCode of ['D4', 'D7', 'D12', 'D24', 'D60'] as const) {
+      for (let h = 1; h <= 12; h++) {
+        pushLib(resolveCanonicalDivisionalLibrary(divCode, planet, { house: h, sortOrder: sortOrder++ }));
+      }
+      for (const sign of SIGNS) {
+        pushLib(resolveCanonicalDivisionalLibrary(divCode, planet, { sign, sortOrder: sortOrder++ }));
+      }
     }
   }
 

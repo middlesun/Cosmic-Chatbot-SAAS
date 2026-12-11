@@ -377,8 +377,27 @@ async function fetchLinksAndEligibleVideosForLibraryIds(
   return { videosById, linksByLibraryId };
 }
 
+const missing036RpcClients = new WeakSet<object>();
+
+function isMissing036RpcError(
+  err: { message?: string; code?: string } | null | undefined
+): boolean {
+  if (!err) return false;
+  const msg = String(err.message || '').toLowerCase();
+  const code = String(err.code || '').toUpperCase();
+  return (
+    code === '42883' ||
+    code === 'PGRST202' ||
+    msg.includes('could not find the function') ||
+    msg.includes('get_knowledge_chart_catalog') ||
+    msg.includes('does not exist')
+  );
+}
+
 /**
  * Chart-first targeted SQL retrieval for seeker GET endpoints (/feed, /public/feed).
+ * Uses single-roundtrip SQL RPC (`get_knowledge_chart_catalog` from migration 036)
+ * when available, falling back seamlessly to targeted multi-stage queries if unapplied.
  * Never scans all 3,500+ videos and NEVER invokes `classifyVideoDeterministic()` at runtime.
  */
 export async function loadChartTargetedCatalog(
@@ -431,8 +450,99 @@ export async function loadChartTargetedCatalog(
   const libById = new Map<string, KnowledgeLibraryRecord>();
   let videosById = new Map<string, EligibleVideoRow>();
   let linksByLibraryId = new Map<string, EligibleVideoLibraryLinkRow[]>();
+  let hydratedViaRpc = false;
 
-  if (lens === 'astrology') {
+  const canTry036Rpc =
+    !missing036RpcClients.has(supabaseAdmin as unknown as object) &&
+    typeof (supabaseAdmin as unknown as { rpc?: unknown }).rpc === 'function';
+
+  if (canTry036Rpc) {
+    try {
+      const rpcRes = await (
+        supabaseAdmin as unknown as {
+          rpc: (
+            fn: string,
+            args: Record<string, unknown>
+          ) => Promise<{
+            data: {
+              libraries?: unknown[];
+              links?: unknown[];
+              videos?: unknown[];
+            } | null;
+            error: { message?: string; code?: string } | null;
+          }>;
+        }
+      ).rpc('get_knowledge_chart_catalog', {
+        p_target_slugs: targetSlugs,
+        p_allowed_statuses: allowedStatuses,
+        p_lens: lens,
+        p_language: 'en',
+      });
+
+      if (!rpcRes.error && rpcRes.data && typeof rpcRes.data === 'object') {
+        const rawLibs = Array.isArray(rpcRes.data.libraries) ? rpcRes.data.libraries : [];
+        const rawLinks = Array.isArray(rpcRes.data.links) ? rpcRes.data.links : [];
+        const rawVideos = Array.isArray(rpcRes.data.videos) ? rpcRes.data.videos : [];
+
+        for (const rawLib of rawLibs) {
+          const lib = normalize034LibraryRow(rawLib);
+          if (!lib.id || !lib.is_active || lib.tradition === 'western') continue;
+          if (lens === 'astrology' && normalizeCollectionScope(lib) !== 'astrology') continue;
+          if (
+            lens !== 'astrology' &&
+            lens !== 'transits' &&
+            normalizeCollectionScope(lib) !== 'placement'
+          ) {
+            continue;
+          }
+          libById.set(lib.id, lib);
+        }
+
+        for (const rawVid of rawVideos) {
+          const v = normalize035VideoRow(rawVid);
+          if (
+            v.id &&
+            !v.is_short &&
+            !v.is_horoscope_or_ephemeral &&
+            allowedStatuses.includes(v.publication_status)
+          ) {
+            videosById.set(v.id, v);
+          }
+        }
+
+        const seenPair = new Set<string>();
+        for (const rawLnk of rawLinks) {
+          const lnk = rawLnk as EligibleVideoLibraryLinkRow;
+          if (!lnk || !lnk.library_id || !lnk.video_id) continue;
+          if (!libById.has(lnk.library_id) || !videosById.has(lnk.video_id)) continue;
+          const pairKey = `${lnk.library_id}::${lnk.video_id}`;
+          if (seenPair.has(pairKey)) continue;
+          seenPair.add(pairKey);
+          const arr = linksByLibraryId.get(lnk.library_id) || [];
+          arr.push(lnk);
+          linksByLibraryId.set(lnk.library_id, arr);
+        }
+
+        hydratedViaRpc = true;
+      } else if (rpcRes.error) {
+        if (isMissing036RpcError(rpcRes.error)) {
+          missing036RpcClients.add(supabaseAdmin as unknown as object);
+        }
+        logger.warn('get_knowledge_chart_catalog RPC unavailable; falling back to multi-stage query', {
+          error: rpcRes.error.message,
+          code: rpcRes.error.code,
+        });
+      }
+    } catch (rpcErr) {
+      logger.warn('get_knowledge_chart_catalog RPC threw; falling back to multi-stage query', {
+        error: rpcErr instanceof Error ? rpcErr.message : String(rpcErr),
+      });
+    }
+  }
+
+  if (hydratedViaRpc) {
+    // Hydrated cleanly in 1 DB roundtrip
+  } else if (lens === 'astrology') {
     // Only fetch active curated Cosmic Library collections (`collection_scope = 'astrology'`)
     const astroRes = await fetchLibrariesWith034Fallback((cols) => {
       const has034 = cols.includes('collection_scope');

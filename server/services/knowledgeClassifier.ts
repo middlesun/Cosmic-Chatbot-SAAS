@@ -1883,6 +1883,14 @@ function parseTextClauses(
           ? 'AK'
           : rawKaraka === 'amatyakaraka' || rawKaraka === 'amk'
           ? 'AmK'
+          : rawKaraka === 'bhratrukaraka' || rawKaraka === 'bk'
+          ? 'BK'
+          : rawKaraka === 'matrikaraka' || rawKaraka === 'mk'
+          ? 'MK'
+          : rawKaraka === 'putrakaraka' || rawKaraka === 'pk'
+          ? 'PK'
+          : rawKaraka === 'gnatikaraka' || rawKaraka === 'gk'
+          ? 'GK'
           : rawKaraka === 'darakaraka' || rawKaraka === 'dk'
           ? 'DK'
           : rawKaraka.slice(0, 3).toUpperCase();
@@ -2100,6 +2108,8 @@ function parseTextClauses(
         addMatch({ librarySlug: `vedic-condition-pushkara-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
       } else if (condKey === 'graha-yuddha' && RETROGRADE_PLANETS.has(planet)) {
         addMatch({ librarySlug: `vedic-condition-graha-yuddha-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+      } else if (condKey === 'neecha-bhanga' && CLASSICAL_SEVEN_SET.has(planet)) {
+        addMatch({ librarySlug: `vedic-condition-neecha-bhanga-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
       } else {
         addMatch({ librarySlug: `vedic-condition-${condKey}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
       }

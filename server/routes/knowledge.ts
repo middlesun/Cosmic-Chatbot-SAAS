@@ -35,7 +35,10 @@ import {
 const router = Router();
 router.use(requireAuth);
 
-const LIGHTWEIGHT_PROFILE_LIST_COLS =
+const SCALAR_PROFILE_LIST_COLS =
+  'id, user_id, name, short_name, is_default, is_activated, birth_date';
+
+const SINGLE_PROFILE_CHART_COLS =
   'id, user_id, name, short_name, is_default, is_activated, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, chart_json';
 
 const VALID_COLLECTION_TYPES = new Set<KnowledgeUserCollectionType>([
@@ -76,6 +79,13 @@ async function loadActiveProfileLayerA(
     if (error || !data) return null;
     const raw = (data as { natal_truth_dossier_json?: unknown }).natal_truth_dossier_json;
     if (!raw || typeof raw !== 'object') return null;
+    const maybeEnvelope = raw as { layer_a?: unknown; schema_version?: unknown };
+    if (maybeEnvelope.layer_a && typeof maybeEnvelope.layer_a === 'object') {
+      return maybeEnvelope.layer_a as NatalTruthDossierLayerA;
+    }
+    if (typeof maybeEnvelope.schema_version === 'string') {
+      return null;
+    }
     return raw as NatalTruthDossierLayerA;
   } catch {
     return null;
@@ -114,42 +124,129 @@ async function loadUserCollectionSets(
   return { watchLaterSet, favouriteSet, watchedSet };
 }
 
-async function resolveOwnedProfile(
+/**
+ * Fetches lightweight scalar metadata for ALL owned profiles and fetches heavy
+ * chart_json ONLY for the single active profile (never for inactive profiles).
+ */
+async function resolveContextOwnedProfiles(
   supabaseAdmin: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
   userId: string,
   requestedProfileId: string | null
 ): Promise<
-  | { status: 'ok'; profile: LightweightProfileRow | null; allProfiles: LightweightProfileRow[] }
+  | { status: 'ok'; activeProfile: LightweightProfileRow | null; allScalarProfiles: LightweightProfileRow[] }
+  | { status: 'forbidden' }
+> {
+  const { data: scalarRows, error } = await supabaseAdmin
+    .from('profiles')
+    .select(SCALAR_PROFILE_LIST_COLS)
+    .eq('user_id', userId)
+    .order('is_default', { ascending: false })
+    .order('created_at', { ascending: true });
+
+  if (error || !Array.isArray(scalarRows)) {
+    if (requestedProfileId) {
+      const { data: exactRow } = await supabaseAdmin
+        .from('profiles')
+        .select('id, user_id')
+        .eq('id', requestedProfileId)
+        .maybeSingle();
+      if (exactRow && (exactRow as { user_id?: string }).user_id !== userId) {
+        return { status: 'forbidden' };
+      }
+    }
+    return { status: 'ok', activeProfile: null, allScalarProfiles: [] };
+  }
+
+  const typedScalars = scalarRows as LightweightProfileRow[];
+  if (requestedProfileId && !typedScalars.some((p) => p.id === requestedProfileId)) {
+    const { data: exactRow } = await supabaseAdmin
+      .from('profiles')
+      .select('id, user_id')
+      .eq('id', requestedProfileId)
+      .maybeSingle();
+    if (exactRow && (exactRow as { user_id?: string }).user_id !== userId) {
+      return { status: 'forbidden' };
+    }
+    return { status: 'ok', activeProfile: null, allScalarProfiles: typedScalars };
+  }
+
+  const chosenScalar = requestedProfileId
+    ? typedScalars.find((p) => p.id === requestedProfileId) || null
+    : typedScalars.find((p) => p.is_default) || typedScalars[0] || null;
+
+  if (!chosenScalar) {
+    return { status: 'ok', activeProfile: null, allScalarProfiles: typedScalars };
+  }
+
+  const { data: activeRow } = await supabaseAdmin
+    .from('profiles')
+    .select(SINGLE_PROFILE_CHART_COLS)
+    .eq('id', chosenScalar.id)
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  return {
+    status: 'ok',
+    activeProfile: (activeRow as LightweightProfileRow | null) || chosenScalar,
+    allScalarProfiles: typedScalars,
+  };
+}
+
+/**
+ * Fetches heavy chart columns ONLY for the single target profile needed by
+ * /feed, /library/:slug, or /video/:videoId (zero inactive-profile chart egress).
+ */
+async function resolveTargetOwnedProfile(
+  supabaseAdmin: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  userId: string,
+  requestedProfileId: string | null
+): Promise<
+  | { status: 'ok'; profile: LightweightProfileRow | null }
   | { status: 'forbidden' }
 > {
   if (requestedProfileId) {
     const { data: exactRow } = await supabaseAdmin
       .from('profiles')
-      .select(LIGHTWEIGHT_PROFILE_LIST_COLS)
+      .select(SINGLE_PROFILE_CHART_COLS)
       .eq('id', requestedProfileId)
       .maybeSingle();
-    if (exactRow && (exactRow as LightweightProfileRow).user_id !== userId) {
+    if (!exactRow) {
+      return { status: 'ok', profile: null };
+    }
+    if ((exactRow as LightweightProfileRow).user_id !== userId) {
       return { status: 'forbidden' };
     }
+    return { status: 'ok', profile: exactRow as LightweightProfileRow };
   }
 
-  const { data: rows, error } = await supabaseAdmin
+  const { data: scalarRows, error } = await supabaseAdmin
     .from('profiles')
-    .select(LIGHTWEIGHT_PROFILE_LIST_COLS)
+    .select(SCALAR_PROFILE_LIST_COLS)
     .eq('user_id', userId)
     .order('is_default', { ascending: false })
     .order('created_at', { ascending: true });
 
-  if (error || !Array.isArray(rows)) {
-    return { status: 'ok', profile: null, allProfiles: [] };
+  if (error || !Array.isArray(scalarRows) || scalarRows.length === 0) {
+    return { status: 'ok', profile: null };
   }
 
-  const typed = rows as LightweightProfileRow[];
-  const chosen = requestedProfileId
-    ? typed.find((p) => p.id === requestedProfileId) || null
-    : typed.find((p) => p.is_default) || typed[0] || null;
+  const typedScalars = scalarRows as LightweightProfileRow[];
+  const chosenScalar = typedScalars.find((p) => p.is_default) || typedScalars[0] || null;
+  if (!chosenScalar) {
+    return { status: 'ok', profile: null };
+  }
 
-  return { status: 'ok', profile: chosen, allProfiles: typed };
+  const { data: activeRow } = await supabaseAdmin
+    .from('profiles')
+    .select(SINGLE_PROFILE_CHART_COLS)
+    .eq('id', chosenScalar.id)
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  return {
+    status: 'ok',
+    profile: (activeRow as LightweightProfileRow | null) || chosenScalar,
+  };
 }
 
 // GET /api/knowledge/context — user's lightweight profiles, preferred language, publication mode & bookmark counts
@@ -167,7 +264,7 @@ router.get('/context', async (req: AuthenticatedRequest, res) => {
 
   try {
     const [profileLookup, discoveryCfg, preferredVideoLanguage, collections] = await Promise.all([
-      resolveOwnedProfile(supabaseAdmin, req.appUser.id, requestedProfileId),
+      resolveContextOwnedProfiles(supabaseAdmin, req.appUser.id, requestedProfileId),
       getKnowledgeDiscoveryConfig(),
       loadUserPreferredLanguage(supabaseAdmin, req.appUser.id),
       loadUserCollectionSets(supabaseAdmin, req.appUser.id),
@@ -178,15 +275,21 @@ router.get('/context', async (req: AuthenticatedRequest, res) => {
       return;
     }
 
-    const profiles: KnowledgeSeekerProfileSummary[] = profileLookup.allProfiles.map((p) => {
-      const compiled = resolveProfileCompiledChart(p);
-      const facts = extractVedicChartFacts(compiled);
-      return buildProfileSummary(p, facts);
+    const activeProfile = profileLookup.activeProfile;
+    const activeFacts = activeProfile
+      ? extractVedicChartFacts(resolveProfileCompiledChart(activeProfile))
+      : null;
+
+    const profiles: KnowledgeSeekerProfileSummary[] = profileLookup.allScalarProfiles.map((p) => {
+      if (activeProfile && p.id === activeProfile.id) {
+        return buildProfileSummary(activeProfile, activeFacts);
+      }
+      return buildProfileSummary(p, null);
     });
 
     res.json({
       profiles,
-      activeProfileId: profileLookup.profile?.id || null,
+      activeProfileId: activeProfile?.id || null,
       preferredVideoLanguage,
       publicationMode: discoveryCfg.publicationMode,
       isAdmin: Boolean(req.appUser.is_admin),
@@ -245,7 +348,7 @@ router.get('/feed', async (req: AuthenticatedRequest, res) => {
 
   try {
     const [profileLookup, discoveryCfg, collections] = await Promise.all([
-      resolveOwnedProfile(supabaseAdmin, req.appUser.id, requestedProfileId),
+      resolveTargetOwnedProfile(supabaseAdmin, req.appUser.id, requestedProfileId),
       getKnowledgeDiscoveryConfig(),
       loadUserCollectionSets(supabaseAdmin, req.appUser.id),
     ]);
@@ -338,7 +441,7 @@ router.get('/library/:slug', async (req: AuthenticatedRequest, res) => {
 
   try {
     const [profileLookup, discoveryCfg, collections] = await Promise.all([
-      resolveOwnedProfile(supabaseAdmin, req.appUser.id, requestedProfileId),
+      resolveTargetOwnedProfile(supabaseAdmin, req.appUser.id, requestedProfileId),
       getKnowledgeDiscoveryConfig(),
       loadUserCollectionSets(supabaseAdmin, req.appUser.id),
     ]);
@@ -403,7 +506,7 @@ router.get('/video/:videoId', async (req: AuthenticatedRequest, res) => {
 
   try {
     const [profileLookup, discoveryCfg, preferredVideoLanguage, collections] = await Promise.all([
-      resolveOwnedProfile(supabaseAdmin, req.appUser.id, requestedProfileId),
+      resolveTargetOwnedProfile(supabaseAdmin, req.appUser.id, requestedProfileId),
       getKnowledgeDiscoveryConfig(),
       loadUserPreferredLanguage(supabaseAdmin, req.appUser.id),
       loadUserCollectionSets(supabaseAdmin, req.appUser.id),

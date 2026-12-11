@@ -986,4 +986,204 @@ export function resolveSupportingFoundationSlugs(
   return out;
 }
 
+const CHART_SEARCH_STOP_TOKENS = new Set([
+  'in',
+  'of',
+  'the',
+  'for',
+  'and',
+  'or',
+  'to',
+  'on',
+  'with',
+  'at',
+  'by',
+  'my',
+  'chart',
+]);
 
+const CHART_SEARCH_TOKEN_SYNONYMS: Record<string, string[]> = {
+  '1': ['1st', 'first', 'house 1'],
+  '1st': ['1st', 'first', 'house 1'],
+  first: ['first', '1st', 'house 1'],
+  '2': ['2nd', 'second', 'house 2'],
+  '2nd': ['2nd', 'second', 'house 2'],
+  second: ['second', '2nd', 'house 2'],
+  '3': ['3rd', 'third', 'house 3'],
+  '3rd': ['3rd', 'third', 'house 3'],
+  third: ['third', '3rd', 'house 3'],
+  '4': ['4th', 'fourth', 'house 4'],
+  '4th': ['4th', 'fourth', 'house 4'],
+  fourth: ['fourth', '4th', 'house 4'],
+  '5': ['5th', 'fifth', 'house 5'],
+  '5th': ['5th', 'fifth', 'house 5'],
+  fifth: ['fifth', '5th', 'house 5'],
+  '6': ['6th', 'sixth', 'house 6'],
+  '6th': ['6th', 'sixth', 'house 6'],
+  sixth: ['sixth', '6th', 'house 6'],
+  '7': ['7th', 'seventh', 'house 7'],
+  '7th': ['7th', 'seventh', 'house 7'],
+  seventh: ['seventh', '7th', 'house 7'],
+  '8': ['8th', 'eighth', 'house 8'],
+  '8th': ['8th', 'eighth', 'house 8'],
+  eighth: ['eighth', '8th', 'house 8'],
+  '9': ['9th', 'ninth', 'house 9'],
+  '9th': ['9th', 'ninth', 'house 9'],
+  ninth: ['ninth', '9th', 'house 9'],
+  '10': ['10th', 'tenth', 'house 10'],
+  '10th': ['10th', 'tenth', 'house 10'],
+  tenth: ['tenth', '10th', 'house 10'],
+  '11': ['11th', 'eleventh', 'house 11'],
+  '11th': ['11th', 'eleventh', 'house 11'],
+  eleventh: ['eleventh', '11th', 'house 11'],
+  '12': ['12th', 'twelfth', 'house 12'],
+  '12th': ['12th', 'twelfth', 'house 12'],
+  twelfth: ['twelfth', '12th', 'house 12'],
+  lagna: ['lagna', 'ascendant'],
+  ascendant: ['ascendant', 'lagna'],
+  asc: ['ascendant', 'lagna'],
+  d1: ['d1', 'rashi', 'lagna'],
+  d9: ['d9', 'navamsa'],
+  navamsa: ['navamsa', 'd9'],
+  d10: ['d10', 'dashamsa'],
+  dashamsa: ['dashamsa', 'd10'],
+  ak: ['ak', 'atmakaraka'],
+  atmakaraka: ['atmakaraka', 'ak'],
+  amk: ['amk', 'amatyakaraka'],
+  amatyakaraka: ['amatyakaraka'],
+  dk: ['dk', 'darakaraka'],
+  darakaraka: ['darakaraka'],
+  lord: ['lord', 'ruler'],
+  ruler: ['ruler', 'lord'],
+  mahadasha: ['mahadasha', 'dasha'],
+  antardasha: ['antardasha', 'bhukti'],
+  bhukti: ['bhukti', 'antardasha'],
+  vakri: ['vakri', 'retrograde'],
+  retrograde: ['retrograde', 'vakri'],
+  saturn: ['saturn', 'shani'],
+  shani: ['shani', 'saturn'],
+  jupiter: ['jupiter', 'guru', 'brihaspati'],
+  guru: ['guru', 'jupiter'],
+  mars: ['mars', 'mangal', 'mangala'],
+  mangal: ['mangal', 'mars'],
+  venus: ['venus', 'shukra'],
+  shukra: ['shukra', 'venus'],
+  mercury: ['mercury', 'budha'],
+  budha: ['budha', 'mercury'],
+  moon: ['moon', 'chandra'],
+  chandra: ['chandra', 'moon'],
+  sun: ['sun', 'surya'],
+  surya: ['surya', 'sun'],
+};
+
+function normalizeSearchText(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/[-–—_/:,.()]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export interface ChartSearchCandidate {
+  videoTitle?: string | null;
+  libraryTitle?: string | null;
+  librarySubtitle?: string | null;
+  librarySlug?: string | null;
+  themeGroup?: string | null;
+  coverAccent?: string | null;
+  aliases?: string[] | null;
+  searchKeywords?: string[] | null;
+  chartFactLabel?: string | null;
+  categoryLabels?: string[] | null;
+  lifeAreaLabels?: string[] | null;
+  beginnerCue?: string | null;
+  matchSpec?: KnowledgeMatchSpec | null;
+}
+
+function collectMatchSpecSearchParts(spec?: KnowledgeMatchSpec | null): string[] {
+  if (!spec) return [];
+  const parts: string[] = [];
+  if (spec.kind) parts.push(spec.kind.replace(/_/g, ' '));
+  if (spec.planet) parts.push(spec.planet);
+  if (spec.secondaryPlanet) parts.push(spec.secondaryPlanet);
+  if (Array.isArray(spec.planets)) parts.push(...spec.planets);
+  for (const h of [spec.house, spec.inHouse, spec.lordOfHouse, spec.targetHouse]) {
+    if (typeof h === 'number' && Number.isInteger(h) && h >= 1 && h <= 12) {
+      parts.push(`house ${h}`, FOUNDATIONAL_HOUSE_ORDINALS[h - 1]);
+    }
+  }
+  if (spec.sign) parts.push(spec.sign);
+  if (spec.ascendantSign) parts.push(`${spec.ascendantSign} ascendant`, `${spec.ascendantSign} lagna`);
+  if (spec.nakshatra) parts.push(spec.nakshatra, `${spec.nakshatra} nakshatra`);
+  if (spec.pada) parts.push(`pada ${spec.pada}`);
+  if (spec.yogaKey) parts.push(spec.yogaKey.replace(/_/g, ' '));
+  if (spec.condition) parts.push(spec.condition.replace(/_/g, ' '));
+  if (spec.divisionalChart) parts.push(spec.divisionalChart);
+  if (spec.varga) parts.push(spec.varga);
+  if (spec.dashaPlanet) parts.push(spec.dashaPlanet, `${spec.dashaPlanet} mahadasha`);
+  if (spec.antardashaPlanet) parts.push(spec.antardashaPlanet, `${spec.antardashaPlanet} antardasha`);
+  if (spec.karaka) parts.push(spec.karaka);
+  if (spec.aspectType) parts.push(spec.aspectType);
+  if (spec.conceptKey) parts.push(spec.conceptKey.replace(/_/g, ' '));
+  return parts;
+}
+
+/**
+ * Chart-only multi-token semantic search matcher.
+ * Assumes candidate video has ALREADY been filtered through chart applicability
+ * (`doesVideoSatisfyChart()` / matched libraries) for the selected profile.
+ */
+export function matchesChartSearchQuery(
+  rawQuery: string,
+  candidate: ChartSearchCandidate
+): boolean {
+  const trimmedLower = rawQuery.trim().toLowerCase();
+  if (!trimmedLower) return true;
+
+  const rawFields = [
+    candidate.videoTitle || '',
+    candidate.libraryTitle || '',
+    candidate.librarySubtitle || '',
+    candidate.librarySlug || '',
+    candidate.themeGroup || '',
+    candidate.coverAccent || '',
+    candidate.chartFactLabel || '',
+    candidate.beginnerCue || '',
+    ...(candidate.aliases || []),
+    ...(candidate.searchKeywords || []),
+    ...(candidate.categoryLabels || []),
+    ...(candidate.lifeAreaLabels || []),
+    ...collectMatchSpecSearchParts(candidate.matchSpec),
+  ];
+
+  const rawJoined = rawFields.join(' ').toLowerCase();
+  if (rawJoined.includes(trimmedLower)) {
+    return true;
+  }
+
+  const normalizedCorpus = normalizeSearchText(rawJoined);
+  if (!normalizedCorpus) return false;
+
+  const normalizedQuery = normalizeSearchText(trimmedLower);
+  if (!normalizedQuery) return true;
+  if (normalizedCorpus.includes(normalizedQuery)) {
+    return true;
+  }
+
+  const paddedCorpus = ` ${normalizedCorpus} `;
+  const rawTokens = normalizedQuery.split(' ').filter(Boolean);
+  const meaningfulTokens = rawTokens.filter((t) => !CHART_SEARCH_STOP_TOKENS.has(t));
+  const tokensToCheck = meaningfulTokens.length > 0 ? meaningfulTokens : rawTokens;
+
+  return tokensToCheck.every((token) => {
+    const variants = CHART_SEARCH_TOKEN_SYNONYMS[token] || [token];
+    return variants.some((variant) => {
+      // Short or house-digit variants require token boundaries so 'house 1' never matches 'house 10'
+      if (variant.length <= 2 || /\d$/.test(variant) || /^\d+(?:st|nd|rd|th)$/.test(variant)) {
+        return paddedCorpus.includes(` ${variant} `);
+      }
+      return normalizedCorpus.includes(variant);
+    });
+  });
+}
