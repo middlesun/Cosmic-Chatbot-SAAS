@@ -131,7 +131,7 @@ const SidebarAccordion: React.FC<SidebarAccordionProps> = ({
           } ${
             depth === 0
               ? 'space-y-0.5 pt-0.5 pb-1'
-              : 'ml-6 pl-2 border-l border-[#3D3830]/10 space-y-0.5 pt-0.5 pb-1'
+              : 'ml-[27px] pl-2 border-l border-[#3D3830]/10 space-y-0.5 pt-0.5 pb-1'
           }`}
         >
           {children}
@@ -255,7 +255,20 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
     }
 
     const paddingClass =
-      depth === 0 ? 'px-3 py-2 text-[13px]' : depth === 1 ? 'pl-8 pr-2.5 py-1.5 text-[12.5px]' : 'pl-3 pr-2 py-1.5 text-[12.5px]';
+      depth === 0
+        ? 'px-3 py-2 text-[13px]'
+        : depth === 1
+        ? 'pl-6 pr-2.5 py-1.5 text-[12.5px]'
+        : 'pl-2.5 pr-2 py-1.5 text-[12.5px]';
+
+    const weightClass =
+      depth === 0
+        ? 'font-bold'
+        : depth === 1
+        ? 'font-semibold'
+        : active
+        ? 'font-medium'
+        : 'font-normal';
 
     return (
       <Link
@@ -264,15 +277,27 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
         onClick={onNavigate}
         aria-current={active ? 'page' : undefined}
         data-nav-active={active ? 'true' : undefined}
-        className={`group w-full flex items-center gap-2.5 rounded-xl transition-colors whitespace-nowrap ${paddingClass} ${
+        className={`group w-full flex items-center ${depth === 0 ? 'gap-2.5' : 'gap-2'} rounded-xl transition-colors whitespace-nowrap ${paddingClass} ${weightClass} ${
           active
-            ? 'bg-[#FAF7F2] text-[#3D3830] font-semibold shadow-xs border border-[#3D3830]/12'
+            ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/12'
             : depth === 0
-            ? 'text-[#3D3830] font-semibold hover:bg-[#FAF7F2]/65 border border-transparent'
-            : 'text-[#5C5449] font-medium hover:bg-[#FAF7F2]/60 hover:text-[#3D3830] border border-transparent'
+            ? 'text-[#3D3830] hover:bg-[#FAF7F2]/65 border border-transparent'
+            : 'text-[#5C5449] hover:bg-[#FAF7F2]/60 hover:text-[#3D3830] border border-transparent'
         }`}
       >
         {depth === 0 && node.icon && renderSidebarIcon(node.icon)}
+        {depth >= 1 && (
+          <span
+            aria-hidden="true"
+            className={`shrink-0 rounded-full transition-colors ${
+              depth === 1 ? 'h-1.5 w-1.5' : 'h-1 w-1'
+            } ${
+              active
+                ? 'bg-[#B8965A]'
+                : 'bg-[#8B8275]/65 group-hover:bg-[#5C5449]'
+            }`}
+          />
+        )}
         <span className="whitespace-nowrap">{node.label}</span>
       </Link>
     );
@@ -322,23 +347,45 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
       depth === 0
         ? 'pl-3 pr-1 py-2 text-[13px]'
         : depth === 1
-        ? 'pl-8 pr-1 py-1.5 text-[12.5px]'
-        : 'pl-3 pr-1 py-1.5 text-[12.5px]';
+        ? 'pl-6 pr-1 py-1.5 text-[12.5px]'
+        : 'pl-2.5 pr-1 py-1.5 text-[12.5px]';
+
+    const groupWeightClass =
+      depth === 0
+        ? 'font-bold'
+        : depth === 1
+        ? 'font-semibold'
+        : isDirectlyActive || hasActiveDescendant
+        ? 'font-medium'
+        : 'font-normal';
 
     const panelId = `sidebar-group-panel-${node.id}`;
+
+    const groupBullet = depth >= 1 && (
+      <span
+        aria-hidden="true"
+        className={`shrink-0 rounded-full transition-colors ${
+          depth === 1 ? 'h-1.5 w-1.5' : 'h-1 w-1'
+        } ${
+          isDirectlyActive || hasActiveDescendant
+            ? 'bg-[#B8965A]'
+            : 'bg-[#8B8275]/65 group-hover/link:bg-[#5C5449]'
+        }`}
+      />
+    );
 
     return (
       <div key={node.id} className="space-y-0.5">
         <div
           data-nav-active={showSolidPill ? 'true' : undefined}
-          className={`w-full flex items-stretch rounded-xl border transition-colors whitespace-nowrap ${
+          className={`w-full flex items-stretch rounded-xl border transition-colors whitespace-nowrap ${groupWeightClass} ${
             showSolidPill
-              ? 'bg-[#FAF7F2] text-[#3D3830] font-semibold shadow-xs border-[#3D3830]/12'
+              ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border-[#3D3830]/12'
               : hasActiveDescendant
-              ? 'border-transparent text-[#3D3830] font-semibold'
+              ? 'border-transparent text-[#3D3830]'
               : depth === 0
-              ? 'border-transparent text-[#3D3830] font-semibold'
-              : 'border-transparent text-[#5C5449] font-medium'
+              ? 'border-transparent text-[#3D3830]'
+              : 'border-transparent text-[#5C5449]'
           }`}
         >
           {node.to ? (
@@ -346,7 +393,9 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
               to={node.to}
               onClick={onNavigate}
               aria-current={isDirectlyActive ? 'page' : undefined}
-              className={`flex-1 min-w-0 flex items-center gap-2.5 rounded-l-xl transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-inset ${linkPaddingClass} ${
+              className={`group/link flex-1 min-w-0 flex items-center ${
+                depth === 0 ? 'gap-2.5' : 'gap-2'
+              } rounded-l-xl transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-inset ${linkPaddingClass} ${
                 showSolidPill
                   ? 'text-[#3D3830] hover:bg-[#F4EFE6]/60'
                   : hasActiveDescendant || depth === 0
@@ -355,13 +404,16 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
               }`}
             >
               {depth === 0 && node.icon && renderSidebarIcon(node.icon)}
+              {groupBullet}
               <span className="whitespace-nowrap">{node.label}</span>
             </Link>
           ) : (
             <button
               type="button"
               onClick={() => toggleGroup(node.id)}
-              className={`flex-1 min-w-0 flex items-center gap-2.5 rounded-l-xl text-left transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-inset ${linkPaddingClass} ${
+              className={`group/link flex-1 min-w-0 flex items-center ${
+                depth === 0 ? 'gap-2.5' : 'gap-2'
+              } rounded-l-xl text-left transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-inset ${linkPaddingClass} ${
                 showSolidPill
                   ? 'text-[#3D3830]'
                   : hasActiveDescendant || depth === 0
@@ -370,6 +422,7 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
               }`}
             >
               {depth === 0 && node.icon && renderSidebarIcon(node.icon)}
+              {groupBullet}
               <span className="whitespace-nowrap">{node.label}</span>
             </button>
           )}
@@ -446,7 +499,7 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
               className={({ isActive }) =>
                 `w-full flex items-center ${
                   collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
-                } rounded-xl py-2 text-[13px] font-semibold transition-colors whitespace-nowrap ${
+                } rounded-xl py-2 text-[13px] font-bold transition-colors whitespace-nowrap ${
                   isActive
                     ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/12'
                     : 'text-[#5C5449] hover:bg-[#FAF7F2]/65 hover:text-[#3D3830]'
