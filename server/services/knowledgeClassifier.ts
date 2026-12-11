@@ -2,7 +2,15 @@ import {
   DICTIONARY_VEDIC_PLANETS,
   DICTIONARY_WESTERN_OUTER_PLANETS,
   PRECOMPILED_PATTERNS,
+  extractExtendedPlanetConditionMatches,
+  extractFirstDateWindowLabel,
+  extractPlanetKarakaMatches,
+  hasCalendarYear2018To2030,
+  hasExplicitTransitOrGocharWording,
+  hasMonthOrDateForecastSignal,
   houseNumberToOrdinal,
+  isComprehensiveMultiSurveyTitle,
+  isConceptualKarakaOverviewTitle,
   normalizeAstroText,
   resolveConditionAlias,
   resolveDivisionalAlias,
@@ -100,6 +108,14 @@ const SIGN_HOROSCOPE_RE = new RegExp(
   `\\b(${PRECOMPILED_PATTERNS.signPattern})\\b.*\\b(horoscope|rashifal|weekly\\s+forecast|monthly\\s+forecast|daily\\s+forecast)\\b`,
   'i'
 );
+const SIGN_HOROSCOPE_EXPLICIT_RE = new RegExp(
+  `\\b(${PRECOMPILED_PATTERNS.signPattern})\\b.*\\b(rashifal|weekly\\s+forecast|monthly\\s+forecast|daily\\s+forecast)\\b`,
+  'i'
+);
+const NATAL_IN_HOROSCOPE_RE = new RegExp(
+  `\\b(?:${PRECOMPILED_PATTERNS.planetPattern})\\b.*\\bin\\s+(?:the\\s+|your\\s+|a\\s+)?horoscope\\b`,
+  'i'
+);
 const MONTH_YEAR_RE =
   /\b(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\s+20[2-3]\d\b/i;
 const EPHEMERAL_TIME_WORD_RE =
@@ -107,7 +123,7 @@ const EPHEMERAL_TIME_WORD_RE =
 const PROMO_OR_NON_ASTRO_RE =
   /\b(?:book\s+(?:a|your)?\s*(?:private\s+)?(?:consultation|reading|session|appointment)|website\s+launch|channel\s+update|patreon|giveaway|discount\s+code|merchandise|subscribe\s+now|meditation\s+music|sleep\s+sounds|yoga\s+flow|unboxing)\b/i;
 const NAKSHATRA_CONTEXT_RE = /\b(?:nakshatra|star|pada|jyotish|vedic|moon|lagna|ascendant)\b/i;
-const YEAR_EXTRACT_RE = /\b(20\d{2})\b/;
+const YEAR_EXTRACT_RE = /\b(201[89]|20[2-9]\d)\b/;
 
 // Pre-compiled description sanitizer & concept patterns
 const URL_RE = /https?:\/\/\S+|www\.\S+/gi;
@@ -474,14 +490,27 @@ function evaluateTransitOrForecastTitle(
   title: string,
   tradition: KnowledgeTradition
 ): TransitPreCheckResult | null {
-  const isEvergreenPrinciple = EVERGREEN_PRINCIPLE_GUARD_RE.test(title);
+  const hasDatedSignal =
+    hasCalendarYear2018To2030(title) || hasMonthOrDateForecastSignal(title);
+  const hasExplicitTransitWording = hasExplicitTransitOrGocharWording(title);
+  const isEvergreenPrinciple =
+    EVERGREEN_PRINCIPLE_GUARD_RE.test(title) && !hasDatedSignal;
 
-  // A. Explicit daily/weekly/monthly horoscopes & month-year forecasts remain excluded
+  // A. Explicit daily/weekly/monthly horoscopes & non-transit month-year predictions remain excluded
+  const hasSignHoroscope =
+    SIGN_HOROSCOPE_EXPLICIT_RE.test(title) ||
+    (SIGN_HOROSCOPE_RE.test(title) && !(NATAL_IN_HOROSCOPE_RE.test(title) && !hasDatedSignal));
   const hasExplicitHoroscope =
     EXPLICIT_HOROSCOPE_RE.test(title) ||
-    SIGN_HOROSCOPE_RE.test(title) ||
-    (MONTH_YEAR_RE.test(title) && !isEvergreenPrinciple && !PRECOMPILED_PATTERNS.transitStationEventRe.test(title) && !PRECOMPILED_PATTERNS.planetIngressTransitRe.test(title)) ||
-    (EPHEMERAL_TIME_WORD_RE.test(title) && !isEvergreenPrinciple);
+    hasSignHoroscope ||
+    (MONTH_YEAR_RE.test(title) &&
+      !isEvergreenPrinciple &&
+      !hasExplicitTransitWording &&
+      !PRECOMPILED_PATTERNS.transitStationEventRe.test(title) &&
+      !PRECOMPILED_PATTERNS.planetIngressTransitRe.test(title)) ||
+    (EPHEMERAL_TIME_WORD_RE.test(title) &&
+      !isEvergreenPrinciple &&
+      !hasExplicitTransitWording);
 
   // Extract transit entities if present
   const detectedPlanets = new Set<string>();
@@ -516,7 +545,11 @@ function evaluateTransitOrForecastTitle(
         scope: 'dated_forecast',
         signs: Array.from(detectedSigns),
         planets: [],
-        timeframeLabel: monthMatch ? monthMatch[0] : yearMatch ? yearMatch[1] : null,
+        timeframeLabel: monthMatch
+          ? monthMatch[0]
+          : yearMatch
+          ? yearMatch[1]
+          : extractFirstDateWindowLabel(title),
       },
       libraryMatches: [],
       detectedPlanets: [],
@@ -531,6 +564,12 @@ function evaluateTransitOrForecastTitle(
     let yearNum: number | null = null;
     const yearM = title.match(YEAR_EXTRACT_RE);
     if (yearM) yearNum = Number(yearM[1]);
+    const hasDatedWindow = Boolean(yearNum) || hasMonthOrDateForecastSignal(title);
+    const windowLabel = yearNum
+      ? String(yearNum)
+      : hasDatedWindow
+      ? extractFirstDateWindowLabel(title)
+      : null;
 
     for (const m of stationMatches) {
       const planet = resolvePlanetAlias(m[1] || '');
@@ -551,21 +590,21 @@ function evaluateTransitOrForecastTitle(
       }
     }
 
-    if (yearNum) {
-      addTransitMatch('vedic-transit-dated-forecasts');
+    if (hasDatedWindow) {
+      addTransitMatch('vedic-transit-dated-forecasts', windowLabel || undefined);
     }
 
     const transitMeta: KnowledgeApplicabilityTransitMeta = {
       year: yearNum,
-      scope: yearNum ? 'dated_forecast' : 'retrograde_direct',
+      scope: hasDatedWindow ? 'dated_forecast' : 'retrograde_direct',
       planets: Array.from(detectedPlanets),
       signs: Array.from(detectedSigns),
-      timeframeLabel: yearNum ? String(yearNum) : null,
+      timeframeLabel: windowLabel,
     };
     return {
       matched: true,
       isExcludedHoroscope: false,
-      channel: yearNum ? 'transit_forecast' : 'transit_evergreen',
+      channel: hasDatedWindow ? 'transit_forecast' : 'transit_evergreen',
       transitMeta,
       libraryMatches: matches,
       detectedPlanets: Array.from(detectedPlanets),
@@ -641,6 +680,11 @@ function evaluateTransitOrForecastTitle(
       isDated = true;
     }
 
+    if (hasDatedSignal && !isDated) {
+      isDated = true;
+      timeframeLabel = timeframeLabel || extractFirstDateWindowLabel(title);
+    }
+
     if (isDated && !isEvergreenPrinciple) {
       addTransitMatch('vedic-transit-dated-forecasts', timeframeLabel || undefined);
       for (const p of detectedPlanets) {
@@ -699,6 +743,87 @@ function evaluateTransitOrForecastTitle(
         explanation: `Classified evergreen transit cycle (${buildTransitMetaSummary(transitMeta)}) in Transits channel.`,
       };
     }
+  }
+
+  // D. Hard Catch-All for ANY remaining dated titles (2018-2030, full/abbreviated months, month-day windows)
+  //    or explicit "Transit" / "Gochar" titles so none can ever leak into natal My Chart / Retrograde / Nakshatra libraries
+  if (hasDatedSignal || hasExplicitTransitWording) {
+    for (const pm of matchAllFresh(title, PRECOMPILED_PATTERNS.planetGlobalRe)) {
+      const p = resolvePlanetAlias(pm[1] || '');
+      if (p) detectedPlanets.add(p);
+    }
+    for (const sm of matchAllFresh(title, PRECOMPILED_PATTERNS.signGlobalRe)) {
+      const s = resolveSignAlias(sm[1] || '');
+      if (s) detectedSigns.add(s);
+    }
+
+    if (SADE_SATI_RE.test(title)) {
+      detectedPlanets.add('Saturn');
+      addTransitMatch('vedic-sade-sati-principles');
+    }
+    if (DOUBLE_TRANSIT_RE.test(title)) {
+      detectedPlanets.add('Jupiter');
+      detectedPlanets.add('Saturn');
+      addTransitMatch('vedic-double-transit-principle');
+    }
+    if (/\b(?:retrograde|vakri|direct|margi)\b/i.test(title)) {
+      addTransitMatch('vedic-retrograde-direct-transit-principles');
+    }
+    for (const p of detectedPlanets) {
+      if (tradition === 'western' || WESTERN_OUTER_SET.has(p)) {
+        addTransitMatch('western-transit-principles');
+      } else {
+        addTransitMatch(resolvePlanetTransitPrincipleSlug(p));
+      }
+    }
+    if (matches.length === 0) {
+      addTransitMatch('vedic-gochar-principles');
+    }
+
+    const fallbackYearM = title.match(YEAR_EXTRACT_RE);
+    const yearNum = fallbackYearM ? Number(fallbackYearM[1]) : null;
+    const windowLabel = hasDatedSignal
+      ? extractFirstDateWindowLabel(title) || (yearNum ? String(yearNum) : null)
+      : null;
+
+    if (hasDatedSignal) {
+      addTransitMatch('vedic-transit-dated-forecasts', windowLabel || undefined);
+      const transitMeta: KnowledgeApplicabilityTransitMeta = {
+        year: yearNum,
+        scope: 'dated_forecast',
+        planets: Array.from(detectedPlanets),
+        signs: Array.from(detectedSigns),
+        timeframeLabel: windowLabel,
+      };
+      return {
+        matched: true,
+        isExcludedHoroscope: false,
+        channel: 'transit_forecast',
+        transitMeta,
+        libraryMatches: matches,
+        detectedPlanets: Array.from(detectedPlanets),
+        detectedSigns: Array.from(detectedSigns),
+        explanation: `Classified dated transit/forecast (${buildTransitMetaSummary(transitMeta)}) in Transits channel.`,
+      };
+    }
+
+    const transitMeta: KnowledgeApplicabilityTransitMeta = {
+      year: null,
+      scope: 'evergreen',
+      planets: Array.from(detectedPlanets),
+      signs: Array.from(detectedSigns),
+      timeframeLabel: null,
+    };
+    return {
+      matched: true,
+      isExcludedHoroscope: false,
+      channel: 'transit_evergreen',
+      transitMeta,
+      libraryMatches: matches,
+      detectedPlanets: Array.from(detectedPlanets),
+      detectedSigns: Array.from(detectedSigns),
+      explanation: `Classified evergreen transit principle (${buildTransitMetaSummary(transitMeta)}) in Transits channel.`,
+    };
   }
 
   return null;
@@ -896,6 +1021,7 @@ function parseTextClauses(
     // 0. Multi-Subject Comprehensive Surveys (MUST mask BEFORE single rules!)
     //    Guarantees ZERO single-house leakage (e.g. "12" never becomes House 12)
     // -------------------------------------------------------------------------
+    const anyOfCountBefore = anyOfClauses.length;
     const lordMulti = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.houseLordInMultiHousesRe);
     clause = lordMulti.maskedClause;
     for (const m of lordMulti.matches) {
@@ -1082,6 +1208,53 @@ function parseTextClauses(
           }
         }
       }
+    }
+
+    const multiMatchedInSection0 =
+      lordMulti.matches.length > 0 ||
+      all12.matches.length > 0 ||
+      allNaks.matches.length > 0 ||
+      allAscOrSigns.matches.length > 0 ||
+      allPlanets.matches.length > 0;
+    const isSurveyClause = isComprehensiveMultiSurveyTitle(originalClause);
+
+    if (!multiMatchedInSection0 && anyOfClauses.length === anyOfCountBefore && isSurveyClause) {
+      isComprehensiveMulti = true;
+      multiSubjectType = multiSubjectType || 'all_houses';
+
+      const condM = matchAllFresh(clause, PRECOMPILED_PATTERNS.conditionGlobalRe)
+        .map((cm) => resolveConditionAlias(cm[1] || ''))
+        .find((c): c is string => Boolean(c));
+
+      let fallbackSurveySlug = 'vedic-concept-birth-chart-basics';
+      if (clauseDivisional) {
+        fallbackSurveySlug = `vedic-divisional-${slugifyAstroEntity(clauseDivisional)}`;
+      } else if (/\b(?:atmakaraka|atmakarka|amatyakaraka|amatyakarka|darakaraka|darakarka|chara\s+karaka|jaimini\s+karaka)\b/i.test(originalClause)) {
+        fallbackSurveySlug = 'vedic-jaimini-karakas';
+      } else if (/\b(?:aspects?|drishti)\b/i.test(originalClause)) {
+        fallbackSurveySlug = 'vedic-aspects-drishti-basics';
+      } else if (condM) {
+        fallbackSurveySlug = `vedic-condition-${condM}`;
+      } else if (/\b(?:ascendant|lagna)\b/i.test(originalClause)) {
+        fallbackSurveySlug = 'vedic-ascendant-foundations';
+      }
+
+      addMatch({
+        librarySlug: fallbackSurveySlug,
+        teachingScope: 'comprehensive_multi',
+        condition: {
+          ...baseCondition,
+          ...(clauseDivisional ? { divisionalChart: clauseDivisional } : {}),
+        },
+        assignmentSource,
+        editorialNote: 'Comprehensive multi-house / multi-planet survey (Cosmic Library only)',
+      });
+    }
+
+    // If this clause is a multi-house / multi-planet survey (and NOT an explicit 2-4 house anyOf clause),
+    // skip Rules 1–11 so zero single-house, lordship, Jaimini, or condition clauses leak!
+    if ((multiMatchedInSection0 || isSurveyClause) && anyOfClauses.length === anyOfCountBefore) {
+      continue;
     }
 
     // -------------------------------------------------------------------------
@@ -1842,6 +2015,72 @@ function parseTextClauses(
       }
     }
 
+    // Planet + Karaka (optionally with House / Ascendant / Sign / Varga) MUST run & mask before karakaInVargaRe and single D1 placement rules!
+    const pkMatches = extractPlanetKarakaMatches(clause, { preserveSpacing: true });
+    if (pkMatches.length > 0) {
+      let maskedPk = clause;
+      for (const km of [...pkMatches].sort((a, b) => b.start - a.start)) {
+        maskedPk =
+          maskedPk.slice(0, km.start) +
+          ' '.repeat(km.end - km.start) +
+          maskedPk.slice(km.end);
+      }
+      clause = maskedPk;
+
+      for (const km of pkMatches) {
+        hasChartGatedMatch = true;
+        detectedPlanets.add(km.planet);
+        if (km.house) detectedHouses.add(km.house);
+        if (km.sign) detectedSigns.add(km.sign);
+        const effVarga = km.targetVarga || clauseDivisional || 'D1';
+        if (effVarga !== 'D1') detectedDivisionals.add(effVarga);
+
+        if (km.house || km.sign) {
+          addMatch({
+            librarySlug: km.librarySlug,
+            teachingScope: 'specialized_conditional',
+            condition: {
+              ...baseCondition,
+              ...(effVarga !== 'D1' ? { divisionalChart: effVarga } : {}),
+            },
+            assignmentSource,
+            editorialNote: `${km.planet} as ${km.karakaCode}${km.house ? ` in H${km.house}` : ''}${km.sign ? ` in ${km.sign}` : ''}`,
+          });
+          if (effVarga !== 'D1') {
+            addMatch({
+              librarySlug: `vedic-divisional-${slugifyAstroEntity(effVarga)}`,
+              teachingScope: 'specialized_conditional',
+              condition: { ...baseCondition, divisionalChart: effVarga },
+              assignmentSource,
+            });
+          }
+          addRequiredClause({
+            kind: 'karaka_in_varga',
+            karakaCode: km.karakaCode,
+            targetVarga: effVarga,
+            planet: km.planet,
+            ...(km.house ? { vargaHouse: km.house } : {}),
+            ...(km.sign ? { sign: km.sign } : {}),
+          });
+        } else {
+          addMatch({
+            librarySlug: km.librarySlug,
+            teachingScope: defaultScope,
+            condition: { ...baseCondition },
+            assignmentSource,
+            editorialNote: `${km.planet} as ${km.karakaCode}`,
+          });
+          addRequiredClause({
+            kind: 'jaimini',
+            divisionalChart: 'D1',
+            methodTag: km.methodTag,
+            karakaCode: km.karakaCode,
+            planet: km.planet,
+          });
+        }
+      }
+    }
+
     const karakaVargaMatches = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.karakaInVargaRe);
     clause = karakaVargaMatches.maskedClause;
     for (const m of karakaVargaMatches.matches) {
@@ -1879,19 +2118,19 @@ function parseTextClauses(
       const rawSign = m[6] || '';
       const rawDivS = m[7] || '';
       const karakaCode =
-        rawKaraka === 'atmakaraka' || rawKaraka === 'ak'
+        rawKaraka === 'atmakaraka' || rawKaraka === 'atmakarka' || rawKaraka === 'ak'
           ? 'AK'
-          : rawKaraka === 'amatyakaraka' || rawKaraka === 'amk'
+          : rawKaraka === 'amatyakaraka' || rawKaraka === 'amatyakarka' || rawKaraka === 'amk'
           ? 'AmK'
-          : rawKaraka === 'bhratrukaraka' || rawKaraka === 'bk'
+          : rawKaraka === 'bhratrukaraka' || rawKaraka === 'bhratrukarka' || rawKaraka === 'bk'
           ? 'BK'
-          : rawKaraka === 'matrikaraka' || rawKaraka === 'mk'
+          : rawKaraka === 'matrikaraka' || rawKaraka === 'matrikarka' || rawKaraka === 'mk'
           ? 'MK'
-          : rawKaraka === 'putrakaraka' || rawKaraka === 'pk'
+          : rawKaraka === 'putrakaraka' || rawKaraka === 'putrakarka' || rawKaraka === 'pk'
           ? 'PK'
-          : rawKaraka === 'gnatikaraka' || rawKaraka === 'gk'
+          : rawKaraka === 'gnatikaraka' || rawKaraka === 'gnatikarka' || rawKaraka === 'gk'
           ? 'GK'
-          : rawKaraka === 'darakaraka' || rawKaraka === 'dk'
+          : rawKaraka === 'darakaraka' || rawKaraka === 'darakarka' || rawKaraka === 'dk'
           ? 'DK'
           : rawKaraka.slice(0, 3).toUpperCase();
       const karakaSlug =
@@ -1939,14 +2178,24 @@ function parseTextClauses(
       }
     }
 
-    for (const jp of JAIMINI_PATTERNS) {
-      if (jp.re.test(clause)) {
-        addMatch({ librarySlug: jp.slug, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
-        addRequiredClause({
-          kind: 'jaimini',
-          divisionalChart: 'D1',
-          methodTag: jp.methodTag,
-        });
+    if (pkMatches.length === 0 && isConceptualKarakaOverviewTitle(originalClause)) {
+      addMatch({
+        librarySlug: 'vedic-jaimini-karakas',
+        teachingScope: defaultScope,
+        condition: { ...baseCondition },
+        assignmentSource,
+        editorialNote: 'Conceptual / comparative Karaka overview (Foundational)',
+      });
+    } else {
+      for (const jp of JAIMINI_PATTERNS) {
+        if (jp.re.test(clause)) {
+          addMatch({ librarySlug: jp.slug, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+          addRequiredClause({
+            kind: 'jaimini',
+            divisionalChart: 'D1',
+            methodTag: jp.methodTag,
+          });
+        }
       }
     }
     if (ASHTAKAVARGA_RE.test(clause)) {
@@ -2066,14 +2315,7 @@ function parseTextClauses(
     // -------------------------------------------------------------------------
     // 9. Planetary Conditions (Exalted, Debilitated, Combust, Retrograde, Own Sign, Vargottama, Gandanta)
     // -------------------------------------------------------------------------
-    const condPlanet = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.conditionWithPlanetRe);
-    clause = condPlanet.maskedClause;
-    for (const m of condPlanet.matches) {
-      const rawCond = m[1] || m[4] || '';
-      const rawPlanet = m[2] || m[3] || '';
-      const condKey = resolveConditionAlias(rawCond);
-      const planet = resolvePlanetAlias(rawPlanet);
-      if (!condKey || !planet) continue;
+    const emitPlanetConditionMatch = (planet: string, condKey: string) => {
       detectedPlanets.add(planet);
       hasChartGatedMatch = true;
 
@@ -2084,7 +2326,7 @@ function parseTextClauses(
           addMatch({ librarySlug: 'western-condition-cazimi-combust', teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
         }
         addRequiredClause({ kind: 'condition', divisionalChart: 'D1', planet, condition: condKey });
-        continue;
+        return;
       }
 
       const pSlug = slugifyAstroEntity(planet);
@@ -2120,6 +2362,32 @@ function parseTextClauses(
         planet,
         condition: condKey,
       });
+    };
+
+    const condPlanet = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.conditionWithPlanetRe);
+    clause = condPlanet.maskedClause;
+    for (const m of condPlanet.matches) {
+      const rawCond = m[1] || m[4] || '';
+      const rawPlanet = m[2] || m[3] || '';
+      const condKey = resolveConditionAlias(rawCond);
+      const planet = resolvePlanetAlias(rawPlanet);
+      if (!condKey || !planet) continue;
+      emitPlanetConditionMatch(planet, condKey);
+    }
+
+    const extCondMatches = extractExtendedPlanetConditionMatches(clause, { preserveSpacing: true });
+    if (extCondMatches.length > 0) {
+      let maskedExt = clause;
+      for (const em of [...extCondMatches].sort((a, b) => b.start - a.start)) {
+        maskedExt =
+          maskedExt.slice(0, em.start) +
+          ' '.repeat(em.end - em.start) +
+          maskedExt.slice(em.end);
+      }
+      clause = maskedExt;
+      for (const em of extCondMatches) {
+        emitPlanetConditionMatch(em.planet, em.conditionKey);
+      }
     }
 
     // Functional Roles with Planet (e.g. "Yogakaraka Mars", "Badhaka Venus", "Maraka Saturn")

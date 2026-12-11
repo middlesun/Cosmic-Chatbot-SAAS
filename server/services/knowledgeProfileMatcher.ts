@@ -49,6 +49,13 @@ import {
   formatConciseTopicShortTitle,
   formatPlainEnglishBeginnerCue,
 } from './knowledgeTaxonomy';
+import {
+  extractPlanetKarakaMatches,
+  extractTitlePlanetConditionClauses,
+  hasNonTransitForbiddenDateOrTransitTitle,
+  isComprehensiveMultiSurveyTitle,
+  isConceptualKarakaOverviewTitle,
+} from '../../lib/knowledgeDictionary';
 
 export interface LightweightProfileRow {
   id: string;
@@ -2252,6 +2259,138 @@ export function evaluateClauseAgainstChart(
   }
 }
 
+function evaluateTitleAndScopePurity(
+  video: Pick<
+    EligibleVideoRow,
+    | 'applicability_json'
+    | 'content_channel'
+  > & { title?: string | null },
+  facts: ExtractedVedicChartFacts,
+  linkConditionJson?: KnowledgeTeachingCondition | null,
+  librarySpec?: KnowledgeMatchSpec | null,
+  contextLens: KnowledgeDiscoveryLens | 'foundational_context' = 'my_chart',
+  linkTeachingScope?: string | null
+): { ok: true; reason?: string } | { ok: false; reason: string } {
+  const title = video.title || '';
+  const pred = video.applicability_json || null;
+
+  if (
+    contextLens === 'foundational_context' ||
+    contextLens === 'my_chart' ||
+    contextLens === 'life_areas'
+  ) {
+    if (
+      pred?.mode === 'comprehensive_multi' ||
+      linkTeachingScope === 'comprehensive_multi' ||
+      isComprehensiveMultiSurveyTitle(title)
+    ) {
+      return {
+        ok: false,
+        reason:
+          'Routed to Cosmic Library only: comprehensive multi-house / multi-planet survey.',
+      };
+    }
+    if (hasNonTransitForbiddenDateOrTransitTitle(title)) {
+      return {
+        ok: false,
+        reason:
+          'Isolated to Transits channel: contains calendar year, month/date window, or explicit Transit/Gochar wording.',
+      };
+    }
+  }
+
+  if (contextLens === 'my_chart' || contextLens === 'life_areas') {
+    // Reject conceptual / comparative Karaka overviews ("Which Darakaraka?", "Darakaraka Compatibility Mistakes")
+    // from chart-specific AK / AmK / DK libraries while allowing "Atmakaraka in Jaimini Astrology"
+    if (librarySpec?.kind === 'jaimini') {
+      const libTag = norm(librarySpec.karakaCode || librarySpec.methodTag);
+      if (
+        libTag === 'atmakaraka' ||
+        libTag === 'ak' ||
+        libTag === 'amatyakaraka' ||
+        libTag === 'amk' ||
+        libTag === 'darakaraka' ||
+        libTag === 'dk'
+      ) {
+        if (
+          pred?.mode === 'general_educational' ||
+          isConceptualKarakaOverviewTitle(title)
+        ) {
+          return {
+            ok: false,
+            reason:
+              'Excluded conceptual/comparative Karaka video from chart-specific Karaka library.',
+          };
+        }
+      }
+    }
+
+    // Defense-in-depth for any title naming an explicit Planet + Karaka (AK / AmK / DK)
+    const titleKarakaMatches = extractPlanetKarakaMatches(title);
+    for (const km of titleKarakaMatches) {
+      const karakaClause: KnowledgeApplicabilityClause =
+        km.house || km.sign
+          ? {
+              kind: 'karaka_in_varga',
+              karakaCode: km.karakaCode,
+              targetVarga: km.targetVarga || linkConditionJson?.divisionalChart || 'D1',
+              planet: km.planet,
+              ...(km.house ? { vargaHouse: km.house } : {}),
+              ...(km.sign ? { sign: km.sign } : {}),
+            }
+          : {
+              kind: 'jaimini',
+              divisionalChart: 'D1',
+              methodTag: km.methodTag,
+              karakaCode: km.karakaCode,
+              planet: km.planet,
+            };
+      if (!evaluateClauseAgainstChart(karakaClause, facts)) {
+        return {
+          ok: false,
+          reason: `Excluded: ${km.planet} as ${km.karakaCode} does not match active chart.`,
+        };
+      }
+    }
+
+    // Defense-in-depth for planet-specific conditions (Exalted, Debilitated, Retrograde, Combust, etc.)
+    if (
+      !pred ||
+      pred.mode === 'general_educational' ||
+      librarySpec?.kind === 'condition'
+    ) {
+      const titleCondClauses = extractTitlePlanetConditionClauses(title);
+      if (titleCondClauses.length > 0) {
+        const failedCond = titleCondClauses.find(
+          (c) => !evaluateClauseAgainstChart(c, facts)
+        );
+        if (failedCond) {
+          return {
+            ok: false,
+            reason: `Excluded: ${failedCond.planet} ${failedCond.condition} is not present in active chart.`,
+          };
+        }
+      }
+      if (librarySpec?.kind === 'condition' && librarySpec.condition) {
+        if (
+          !matchesSpecialPlanetCondition(
+            facts,
+            librarySpec.condition,
+            librarySpec.planet
+          )
+        ) {
+          return {
+            ok: false,
+            reason: `Excluded: ${librarySpec.planet ? `${librarySpec.planet} ` : ''}${librarySpec.condition} is not present in active chart.`,
+          };
+        }
+      }
+    }
+  }
+
+  return { ok: true };
+}
+
 /**
  * Shared fail-closed video applicability evaluator enforced across every discovery surface
  * (Feed, Library View, Grid, Library Detail, Watch Detail, Foundational Context, Public Preview).
@@ -2270,7 +2409,8 @@ export function doesVideoSatisfyChart(
   librarySpec?: KnowledgeMatchSpec | null,
   contextLens: KnowledgeDiscoveryLens | 'foundational_context' = 'my_chart',
   collectionScope: KnowledgeCollectionScope = 'placement',
-  linkAssignmentSource?: string | null
+  linkAssignmentSource?: string | null,
+  linkTeachingScope?: string | null
 ): boolean {
   if (
     video.publication_status !== 'approved' &&
@@ -2297,6 +2437,19 @@ export function doesVideoSatisfyChart(
 
   const pred = video.applicability_json || null;
   const channel = video.content_channel || null;
+
+  // Hard non-transit / survey / special-placement purity guards
+  const purityCheck = evaluateTitleAndScopePurity(
+    video,
+    facts,
+    linkConditionJson,
+    librarySpec,
+    contextLens,
+    linkTeachingScope
+  );
+  if (!purityCheck.ok) {
+    return false;
+  }
 
   // Dedicated Foundational Context strict purity
   if (contextLens === 'foundational_context') {
@@ -2374,6 +2527,13 @@ export function doesVideoSatisfyChart(
     if (contextLens === 'my_chart' || contextLens === 'life_areas') {
       if (librarySpec?.kind === 'transit_concept') return false;
       if (channel === 'foundational') return true;
+      if (librarySpec?.kind === 'condition') {
+        return matchesSpecialPlanetCondition(
+          facts,
+          librarySpec.condition || '',
+          librarySpec.planet
+        );
+      }
       if (
         librarySpec &&
         (librarySpec.kind === 'concept' ||
@@ -2382,9 +2542,7 @@ export function doesVideoSatisfyChart(
           librarySpec.kind === 'ashtakavarga' ||
           librarySpec.kind === 'kp' ||
           librarySpec.kind === 'divisional_concept' ||
-          librarySpec.kind === 'exchange' ||
-          (librarySpec.kind === 'condition' && !librarySpec.planet) ||
-          (librarySpec.kind === 'jaimini' && !librarySpec.planet))
+          librarySpec.kind === 'exchange')
       ) {
         return true;
       }
@@ -2479,7 +2637,8 @@ export function explainVideoSatisfyChart(
   librarySpec?: KnowledgeMatchSpec | null,
   contextLens: KnowledgeDiscoveryLens | 'foundational_context' = 'my_chart',
   collectionScope: KnowledgeCollectionScope = 'placement',
-  linkAssignmentSource?: string | null
+  linkAssignmentSource?: string | null,
+  linkTeachingScope?: string | null
 ): { satisfied: boolean; reason: string } {
   const satisfied = doesVideoSatisfyChart(
     video,
@@ -2488,7 +2647,8 @@ export function explainVideoSatisfyChart(
     librarySpec,
     contextLens,
     collectionScope,
-    linkAssignmentSource
+    linkAssignmentSource,
+    linkTeachingScope
   );
 
   if (video.publication_status !== 'approved' && video.publication_status !== 'classified') {
@@ -2513,6 +2673,21 @@ export function explainVideoSatisfyChart(
     return {
       satisfied,
       reason: `Excluded: link requires ${linkConditionJson.ascendantSign} Lagna (active chart: ${facts.ascendantSign || 'none'}).`,
+    };
+  }
+
+  const purityCheck = evaluateTitleAndScopePurity(
+    video,
+    facts,
+    linkConditionJson,
+    librarySpec,
+    contextLens,
+    linkTeachingScope
+  );
+  if (!purityCheck.ok) {
+    return {
+      satisfied: false,
+      reason: 'reason' in purityCheck && purityCheck.reason ? purityCheck.reason : 'Excluded by Phase 1 purity guard.',
     };
   }
 
@@ -3130,11 +3305,11 @@ export function matchLibrariesToChartFacts(
             tier = 1;
             relevanceScore = 91;
             chartFactLabel = `${facts.atmakaraka} is your Atmakaraka (AK)`;
-          } else if (tag === 'amatyakaraka' && facts.amatyakaraka) {
+          } else if ((tag === 'amatyakaraka' || tag === 'amk') && facts.amatyakaraka) {
             tier = 1;
             relevanceScore = 86;
             chartFactLabel = `${facts.amatyakaraka} is your Amatyakaraka (AmK)`;
-          } else if (tag === 'darakaraka' && facts.darakaraka) {
+          } else if ((tag === 'darakaraka' || tag === 'dk') && facts.darakaraka) {
             tier = 1;
             relevanceScore = 88;
             chartFactLabel = `${facts.darakaraka} is your Darakaraka (DK)`;
@@ -3483,7 +3658,9 @@ export function resolveFoundationalVideosForLibrary(params: {
           link.condition_json,
           foundLib.match_spec_json,
           'foundational_context',
-          'placement'
+          'placement',
+          link.assignment_source,
+          link.teaching_scope
         )
       ) {
         continue;
@@ -3709,7 +3886,8 @@ export function assembleDiscoveryView(params: {
           match.library.match_spec_json,
           lens,
           scope,
-          link.assignment_source
+          link.assignment_source,
+          link.teaching_scope
         )
       ) {
         continue;

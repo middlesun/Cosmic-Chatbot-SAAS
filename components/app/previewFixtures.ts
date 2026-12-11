@@ -35,6 +35,11 @@ import {
 } from '../../lib/knowledgeTypes';
 import { SAMPLE_PREVIEW_CHART_JSON } from '../../lib/previewSampleChart';
 import {
+  hasNonTransitForbiddenDateOrTransitTitle,
+  isComprehensiveMultiSurveyTitle,
+  isConceptualKarakaOverviewTitle,
+} from '../../lib/knowledgeDictionary';
+import {
   GENERATED_PREVIEW_CHART_LIBRARIES,
   GENERATED_PREVIEW_CHART_VIDEOS,
 } from './previewDiscoverChartData';
@@ -3398,33 +3403,33 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
   },
   {
     id: 'prev-vid-transit-1',
-    youtubeVideoId: 'f_BEGiog5eE',
-    title: 'How to Read Gochar (Transits) From Your Moon Sign & Active Mahadasha',
-    thumbnailUrl: YOUTUBE_THUMB('f_BEGiog5eE'),
-    durationSec: 2578,
-    channelTitle: 'ASTROLOGER AMMIT KAPUR ',
+    youtubeVideoId: 'aZLTKRDOfYQ',
+    title: 'Timing of an Event: Importance of Jupiter & Saturn Transits & Sade Sati Principles',
+    thumbnailUrl: YOUTUBE_THUMB('aZLTKRDOfYQ'),
+    durationSec: 2293,
+    channelTitle: 'Leena From RedAstrologer',
     publishedAt: '2026-07-04T10:00:00.000Z',
     librarySlug: 'vedic-gochar-principles',
     editorialRank: 1,
     isRecommendedStart: true,
     timestamps: [
       { start_seconds: 0, label: 'Why transits trigger only what Dasha promises' },
-      { start_seconds: 310, label: 'Reading Gochar from Chandra Lagna' },
+      { start_seconds: 310, label: 'Jupiter & Saturn double transit timing' },
     ],
   },
   {
     id: 'prev-vid-transit-2',
-    youtubeVideoId: 'aZLTKRDOfYQ',
-    title: 'Saturn & Jupiter Transit Shifts: Navigating Retrograde & Direct Motion Calmly',
-    thumbnailUrl: YOUTUBE_THUMB('aZLTKRDOfYQ'),
-    durationSec: 2293,
-    channelTitle: 'Leena From RedAstrologer',
+    youtubeVideoId: 'i3XRiuyfZ04',
+    title: 'Jupiter Hit on Saturn in 2026 for All 12 Ascendants',
+    thumbnailUrl: YOUTUBE_THUMB('i3XRiuyfZ04'),
+    durationSec: 1200,
+    channelTitle: 'KRSchannel - Learn Astrology',
     publishedAt: '2026-09-12T10:00:00.000Z',
     librarySlug: 'vedic-transit-dated-forecasts',
     editorialRank: 1,
     isRecommendedStart: true,
     timestamps: [
-      { start_seconds: 0, label: 'Retrograde review vs direct momentum' },
+      { start_seconds: 0, label: '2026 Jupiter-Saturn aspect overview' },
       { start_seconds: 400, label: 'Checking house strength before reacting' },
     ],
   },
@@ -3607,6 +3612,29 @@ function resolvePreviewBeginnerCue(libFx: PreviewDiscoverLibraryFixture): string
 }
 
 
+const PREVIEW_SINGLE_KARAKA_SLUGS = new Set([
+  'vedic-jaimini-atmakaraka',
+  'vedic-jaimini-amatyakaraka',
+  'vedic-jaimini-darakaraka',
+]);
+
+function isPreviewVideoPureForPlacementLibrary(
+  vid: PreviewDiscoverVideoFixture,
+  libFx: PreviewDiscoverLibraryFixture
+): boolean {
+  const scope = libFx.library.collection_scope || 'placement';
+  if (scope !== 'placement' || libFx.browseCategory === 'transits') return true;
+  if (hasNonTransitForbiddenDateOrTransitTitle(vid.title)) return false;
+  if (isComprehensiveMultiSurveyTitle(vid.title)) return false;
+  if (
+    PREVIEW_SINGLE_KARAKA_SLUGS.has(libFx.library.slug) &&
+    isConceptualKarakaOverviewTitle(vid.title)
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function resolvePreviewVideoForLibrary(
   vid: PreviewDiscoverVideoFixture,
   slug: string
@@ -3696,6 +3724,9 @@ export function buildPreviewDiscoverFeed(params: {
       }))
         .filter((x): x is { vid: PreviewDiscoverVideoFixture; link: { editorialRank: number; isRecommendedStart: boolean } } => Boolean(x.link))
         .filter(({ vid }) => {
+          if (normalizedLens === 'my_chart' || normalizedLens === 'life_areas') {
+            if (!isPreviewVideoPureForPlacementLibrary(vid, libFx)) return false;
+          }
           if (!q) return true;
           return matchesChartSearchQuery(q, {
             videoTitle: vid.title,
@@ -4126,9 +4157,9 @@ function resolvePreviewFoundationalVideos(
     ) {
       continue;
     }
-    const matchingVids = PREVIEW_DISCOVER_VIDEOS.filter((v) => v.librarySlug === slug).sort(
-      (a, b) => a.editorialRank - b.editorialRank
-    );
+    const matchingVids = PREVIEW_DISCOVER_VIDEOS.filter((v) => v.librarySlug === slug)
+      .filter((v) => isPreviewVideoPureForPlacementLibrary(v, foundLibFx))
+      .sort((a, b) => a.editorialRank - b.editorialRank);
     for (const v of matchingVids) {
       if (seen.has(v.id)) continue;
       seen.add(v.id);
@@ -4155,6 +4186,7 @@ export function buildPreviewDiscoverLibraryDetail(
     link: resolvePreviewVideoForLibrary(v, slug),
   }))
     .filter((x): x is { vid: PreviewDiscoverVideoFixture; link: { editorialRank: number; isRecommendedStart: boolean } } => Boolean(x.link))
+    .filter(({ vid }) => isPreviewVideoPureForPlacementLibrary(vid, libFx))
     .sort((a, b) => {
       if (a.link.isRecommendedStart !== b.link.isRecommendedStart) {
         return a.link.isRecommendedStart ? -1 : 1;

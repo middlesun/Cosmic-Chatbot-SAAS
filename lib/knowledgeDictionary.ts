@@ -496,7 +496,7 @@ export const PRECOMPILED_PATTERNS = {
 
   // Multi-subject comprehensive survey patterns (must mask BEFORE single-house or single-lord rules)
   houseLordInMultiHousesRe: new RegExp(
-    `\\b(?:(?:ascendant|lagna|chart)\\s+(?:lord|ruler)|lagnesh|(${HOUSE_NUM_OR_WORD_ALT})\\s*(?:house\\s+)?(?:lord|ruler)|lord\\s+of\\s+(?:the\\s+)?(${HOUSE_NUM_OR_WORD_ALT})(?:\\s+house|\\s+bhava)?)\\s+(?:in|placed\\s+in|through|across|for)\\s+(?:(?:all|different|various)\\s+(?:the\\s+)?(?:12|twelve)(?:\\s+(?:different|various))?|(?:12|twelve)(?:\\s+(?:different|various))?|all|different|various)\\s+(?:houses?|bhavas?)\\b`,
+    `\\b(?:(?:ascendant|lagna|chart)\\s+(?:lords?|rulers?)|lagnesh|house\\s+(?:lords?|rulers?)|(${HOUSE_NUM_OR_WORD_ALT})\\s*(?:house\\s+)?(?:lords?|rulers?)|lords?\\s+of\\s+(?:the\\s+)?(${HOUSE_NUM_OR_WORD_ALT})(?:\\s+house|\\s+bhava)?)(?:\\s+and\\s+their\\s+[a-z\\s]{1,28})?\\s+(?:in|placed\\s+in|through|across|for)\\s+(?:(?:all|different|various)\\s+(?:the\\s+)?(?:12|twelve)(?:\\s+(?:different|various))?(?:\\s+(?:houses?|bhavas?))?|(?:(?:12|twelve)(?:\\s+(?:different|various))?|all|different|various)\\s+(?:houses?|bhavas?))\\b`,
     'gi'
   ),
   planetAll12HousesRe: new RegExp(
@@ -627,7 +627,7 @@ export const PRECOMPILED_PATTERNS = {
 
   // Jaimini Karaka in Varga / Karakamsha Sign (e.g. "Atmakaraka in Pisces D9", "Karakamsha in Pisces", "Amatyakaraka in 10th house of D10")
   karakaInVargaRe: new RegExp(
-    `\\b(karakamsha|karakamsa)\\s+(?:in|sign\\s+of)\\s+(${SIGN_BUILT.alternation})\\b|\\b(atmakaraka|amatyakaraka|bhratrukaraka|matrikaraka|putrakaraka|gnatikaraka|darakaraka|ak|amk|bk|mk|pk|gk|dk)\\s+(?:in|placed\\s+in)\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?(?:\\s+(?:of|in)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)?|(${SIGN_BUILT.alternation})(?:\\s+(?:in|of)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)?)\\b`,
+    `\\b(karakamsha|karakamsa)\\s+(?:in|sign\\s+of)\\s+(${SIGN_BUILT.alternation})\\b|\\b(atmakaraka|atmakarka|amatyakaraka|amatyakarka|bhratrukaraka|bhratrukarka|matrikaraka|matrikarka|putrakaraka|putrakarka|gnatikaraka|gnatikarka|darakaraka|darakarka|ak|amk|bk|mk|pk|gk|dk)\\s+(?:in|placed\\s+in)\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?(?:\\s+(?:of|in)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)?|(${SIGN_BUILT.alternation})(?:\\s+(?:in|of)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)?)\\b`,
     'gi'
   ),
 
@@ -754,3 +754,398 @@ export function splitAstroClauses(text: string): string[] {
     .map((part) => part.trim())
     .filter(Boolean);
 }
+
+// ---------------------------------------------------------------------------
+// Phase 1 Strict Non-Transit / Survey / Karaka / Condition Purity Helpers
+// ---------------------------------------------------------------------------
+
+export const CALENDAR_YEAR_2018_2030_RE = /\b(?:201[89]|202\d|2030)\b/;
+
+export const EXPLICIT_TRANSIT_OR_GOCHAR_RE = /\b(?:transits?|transiting|gochar)\b/i;
+
+const UNAMBIGUOUS_FULL_MONTH_RE =
+  /\b(?:january|february|april|june|july|august|september|october|november|december)\b/i;
+
+const STANDALONE_ABBREV_MONTH_RE =
+  /\b(?:jan|feb|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?(?=\b|\s|$|[)\],])/i;
+
+const CONTEXTUAL_MONTH_DATE_PATTERNS: readonly RegExp[] = [
+  // Month + Day ("May 13", "March 5th", "May 13-June 25")
+  /\b(?:jan|feb|mar|march|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+\d{1,2}(?:st|nd|rd|th)?\b/i,
+  // Day + Month ("13 May", "2nd June")
+  /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|march|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)\b/i,
+  // Month + Year ("May 2025", "Mar 2026")
+  /\b(?:jan|feb|mar|march|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+(?:201[89]|202\d|2030)\b/i,
+  // Month-to-Month range ("May-June", "May to June", "Jan-Dec")
+  /\b(?:jan|feb|mar|march|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s*(?:-|\/|to)\s*(?:jan|feb|mar|march|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)\b/i,
+  // Preposition + Month ("in May", "during March", "from May", "until June")
+  /\b(?:in|during|from|through|thru|until|till)\s+(?:jan|feb|mar|march|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)\b/i,
+  // Parenthesized / bracketed month ("(May 13 - June 25)", "(May)")
+  /(?:\(|\[)\s*(?:jan|feb|mar|march|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)\.?\b/i,
+  // Month + Forecast/Transit noun ("May transit", "March retrograde", "May horoscope") without catching modal "Saturn may direct/retrograde"
+  /\b(?:jan|feb|mar|march|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+(?:transits?|horoscope|forecast|predictions?|retrograde|direct|update|eclipse|full\s+moon|new\s+moon)\b|(?<!\b(?:sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu|planets?|houses?|lords?|it|you|we|they|he|she|this|that|which|who|also)\s+)\bmay\s+(?:transits?|horoscope|forecast|predictions?|retrograde|eclipse|full\s+moon|new\s+moon)\b/i,
+];
+
+export function hasCalendarYear2018To2030(title: string): boolean {
+  return CALENDAR_YEAR_2018_2030_RE.test(String(title || ''));
+}
+
+export function hasMonthOrDateForecastSignal(title: string): boolean {
+  const normalized = normalizeAstroText(title);
+  if (!normalized) return false;
+  if (UNAMBIGUOUS_FULL_MONTH_RE.test(normalized)) return true;
+  if (STANDALONE_ABBREV_MONTH_RE.test(normalized)) return true;
+  return CONTEXTUAL_MONTH_DATE_PATTERNS.some((re) => re.test(normalized));
+}
+
+export function hasExplicitTransitOrGocharWording(title: string): boolean {
+  return EXPLICIT_TRANSIT_OR_GOCHAR_RE.test(normalizeAstroText(title));
+}
+
+export function hasNonTransitForbiddenDateOrTransitTitle(title: string): boolean {
+  return (
+    hasCalendarYear2018To2030(title) ||
+    hasMonthOrDateForecastSignal(title) ||
+    hasExplicitTransitOrGocharWording(title)
+  );
+}
+
+export function extractFirstDateWindowLabel(title: string): string | null {
+  const normalized = normalizeAstroText(title);
+  if (!normalized) return null;
+  const spanParen = normalized.match(/\(([^)]*(?:jan|feb|mar|march|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|20\d{2})[^)]*)\)/i);
+  if (spanParen?.[1]) return spanParen[1].trim();
+  for (const re of CONTEXTUAL_MONTH_DATE_PATTERNS) {
+    const m = normalized.match(re);
+    if (m?.[0]) return m[0].trim();
+  }
+  const fullMonth = normalized.match(UNAMBIGUOUS_FULL_MONTH_RE);
+  if (fullMonth?.[0]) return fullMonth[0].trim();
+  const abbrevMonth = normalized.match(STANDALONE_ABBREV_MONTH_RE);
+  if (abbrevMonth?.[0]) return abbrevMonth[0].trim();
+  const yr = normalized.match(CALENDAR_YEAR_2018_2030_RE);
+  if (yr?.[0]) return yr[0].trim();
+  return null;
+}
+
+const COMPREHENSIVE_SURVEY_TITLE_PATTERNS: readonly RegExp[] = [
+  // "12 houses", "all 12 houses", "12 different houses", "all twelve houses", "12 signs", etc. (never "12th house")
+  /\b(?:all\s+(?:the\s+)?(?:12|twelve)|(?:12|twelve))\s+(?:different\s+|various\s+)?(?:houses?|bhavas?|signs?|rashis?|zodiac\s+signs?|ascendants?|lagnas?|rising\s+signs?)\b/i,
+  // Truncated "... in all 12..." / "connections in all 12..."
+  /\b(?:in|on|of|for|across|through)\s+all\s+(?:the\s+)?(?:12|twelve)\b/i,
+  // "in different houses", "through different houses", "in various signs", etc.
+  /\b(?:in|through|across|for|on)\s+(?:all|different|various)\s+(?:the\s+)?(?:houses?|bhavas?|signs?|rashis?|ascendants?|lagnas?|nakshatras?)\b/i,
+  // "all nakshatras", "27 nakshatras", "different nakshatras"
+  /\b(?:all|27|different|various)\s+nakshatras?\b/i,
+  // "of all planets", "for all signs", "energies of All..." (including truncated trailing "of All...")
+  /\b(?:of|for|across|among)\s+all\s+(?:the\s+)?(?:(?:9|nine|7|seven|12|twelve)\s+)?(?:planets?|grahas?|signs?|rashis?|houses?|bhavas?|ascendants?|lagnas?)\b/i,
+  /\b(?:energies|results|effects|secrets|power)\s+of\s+all(?:\s+(?:the\s+)?(?:planets?|grahas?|signs?|houses?)|\s*\.\.\.|\s*…|\s*$)/i,
+  // "all 9 planets in ..."
+  /\b(?:all|every|nine|9)\s+planets?\s+(?:in|occupying|placed\s+in)\b/i,
+];
+
+export function isComprehensiveMultiSurveyTitle(title: string): boolean {
+  const normalized = normalizeAstroText(title);
+  if (!normalized) return false;
+  return COMPREHENSIVE_SURVEY_TITLE_PATTERNS.some((re) => re.test(normalized));
+}
+
+const KARAKA_ANY_WORD_RE =
+  /\b(?:atmakaraka|atmakarka|amatyakaraka|amatyakarka|bhratrukaraka|bhratrukarka|matrikaraka|matrikarka|putrakaraka|putrakarka|gnatikaraka|gnatikarka|darakaraka|darakarka|chara\s+karakas?|jaimini\s+karakas?)\b/gi;
+const KARAKA_CONCEPT_QUESTION_OR_COMPARE_RE =
+  /\b(?:which|what|who|how|why|mistakes?|myths?|compatibility|compare|comparison|difference|versus|vs|understanding|basics?|explained|guide|secrets?|finding|calculate|meaning)\b/i;
+
+export function isConceptualKarakaOverviewTitle(title: string): boolean {
+  const normalized = normalizeAstroText(title);
+  if (!normalized) return false;
+  KARAKA_ANY_WORD_RE.lastIndex = 0;
+  const karakaHits = Array.from(normalized.matchAll(KARAKA_ANY_WORD_RE));
+  if (karakaHits.length === 0) return false;
+  // Never mark if title specifies an explicit planet, sign, house, or divisional placement
+  if (extractPlanetKarakaMatches(normalized).length > 0) return false;
+  PRECOMPILED_PATTERNS.planetGlobalRe.lastIndex = 0;
+  if (PRECOMPILED_PATTERNS.planetGlobalRe.test(normalized)) return false;
+  PRECOMPILED_PATTERNS.karakaInVargaRe.lastIndex = 0;
+  if (PRECOMPILED_PATTERNS.karakaInVargaRe.test(normalized)) return false;
+  PRECOMPILED_PATTERNS.signGlobalRe.lastIndex = 0;
+  if (PRECOMPILED_PATTERNS.signGlobalRe.test(normalized)) return false;
+  PRECOMPILED_PATTERNS.divisionalGlobalRe.lastIndex = 0;
+  if (PRECOMPILED_PATTERNS.divisionalGlobalRe.test(normalized)) return false;
+
+  if (karakaHits.length >= 2) return true;
+  if (normalized.trim().endsWith('?')) return true;
+  return KARAKA_CONCEPT_QUESTION_OR_COMPARE_RE.test(normalized);
+}
+
+export type CanonicalKarakaCode = 'AK' | 'AmK' | 'BK' | 'MK' | 'PK' | 'GK' | 'DK';
+
+export interface ExtractedPlanetKarakaMatch {
+  start: number;
+  end: number;
+  planet: string;
+  karakaCode: CanonicalKarakaCode;
+  methodTag: string;
+  librarySlug: string;
+  house?: number;
+  sign?: string;
+  targetVarga?: string;
+}
+
+const KARAKA_WORD_ALT =
+  'atmakaraka|atmakarka|amatyakaraka|amatyakarka|bhratrukaraka|bhratrukarka|matrikaraka|matrikarka|putrakaraka|putrakarka|gnatikaraka|gnatikarka|darakaraka|darakarka|ak|amk|bk|mk|pk|gk|dk';
+
+function canonicalizeKarakaWord(raw: string): {
+  code: CanonicalKarakaCode;
+  methodTag: string;
+  librarySlug: string;
+} | null {
+  const k = raw.trim().toLowerCase();
+  if (k === 'atmakaraka' || k === 'atmakarka' || k === 'ak') {
+    return { code: 'AK', methodTag: 'atmakaraka', librarySlug: 'vedic-jaimini-atmakaraka' };
+  }
+  if (k === 'amatyakaraka' || k === 'amatyakarka' || k === 'amk') {
+    return { code: 'AmK', methodTag: 'amatyakaraka', librarySlug: 'vedic-jaimini-amatyakaraka' };
+  }
+  if (k === 'bhratrukaraka' || k === 'bhratrukarka' || k === 'bk') {
+    return { code: 'BK', methodTag: 'chara_karakas', librarySlug: 'vedic-jaimini-karakas' };
+  }
+  if (k === 'matrikaraka' || k === 'matrikarka' || k === 'mk') {
+    return { code: 'MK', methodTag: 'chara_karakas', librarySlug: 'vedic-jaimini-karakas' };
+  }
+  if (k === 'putrakaraka' || k === 'putrakarka' || k === 'pk') {
+    return { code: 'PK', methodTag: 'chara_karakas', librarySlug: 'vedic-jaimini-karakas' };
+  }
+  if (k === 'gnatikaraka' || k === 'gnatikarka' || k === 'gk') {
+    return { code: 'GK', methodTag: 'chara_karakas', librarySlug: 'vedic-jaimini-karakas' };
+  }
+  if (k === 'darakaraka' || k === 'darakarka' || k === 'dk') {
+    return { code: 'DK', methodTag: 'darakaraka', librarySlug: 'vedic-jaimini-darakaraka' };
+  }
+  return null;
+}
+
+const LOCATION_BEFORE_KARAKA_PART =
+  `(?:in|placed\\s+in|sitting\\s+in)?\\s*(?:the\\s+)?(?:ascendant|lagna|(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava)|(?:sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising)))`;
+
+const LOCATION_AFTER_KARAKA_PART =
+  `(?:in|placed\\s+in|sitting\\s+in)\\s+(?:the\\s+)?(?:(ascendant|lagna)|(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava)|(?:sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising)))(?:\\s+(?:of|in)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)?`;
+
+const PLANET_THEN_KARAKA_RE = new RegExp(
+  `\\b(${PLANET_BUILT.alternation})(?:\\s+${LOCATION_BEFORE_KARAKA_PART})?(?:\\s+(?:as(?:\\s+(?:the|your|a|an))?|is(?:\\s+(?:the|your|a|an))?|becomes))?\\s+(${KARAKA_WORD_ALT})(?:\\s+${LOCATION_AFTER_KARAKA_PART})?\\b`,
+  'gi'
+);
+
+const KARAKA_THEN_PLANET_RE = new RegExp(
+  `\\b(${KARAKA_WORD_ALT})\\s+(?:(?:planet|is|as)(?:\\s+(?:the|your))?\\s+)?(${PLANET_BUILT.alternation})(?:\\s+${LOCATION_AFTER_KARAKA_PART})?\\b`,
+  'gi'
+);
+
+export function extractPlanetKarakaMatches(
+  text: string,
+  options?: { preserveSpacing?: boolean }
+): ExtractedPlanetKarakaMatch[] {
+  const normalized = options?.preserveSpacing ? String(text || '') : normalizeAstroText(text);
+  if (!normalized) return [];
+  const out: ExtractedPlanetKarakaMatch[] = [];
+  const occupied: Array<[number, number]> = [];
+
+  const overlaps = (start: number, end: number) =>
+    occupied.some(([s, e]) => start < e && end > s);
+
+  const parseLocationFromFragment = (
+    rawHouseOrSign: { asc?: boolean; houseTok?: string; signTok?: string; vargaTok?: string }
+  ): { house?: number; sign?: string; targetVarga?: string } => {
+    const house = rawHouseOrSign.asc
+      ? 1
+      : rawHouseOrSign.houseTok
+      ? resolveHouseToken(rawHouseOrSign.houseTok) ?? undefined
+      : undefined;
+    const sign = rawHouseOrSign.signTok
+      ? resolveSignAlias(rawHouseOrSign.signTok) ?? undefined
+      : undefined;
+    const targetVarga = rawHouseOrSign.vargaTok
+      ? resolveDivisionalAlias(rawHouseOrSign.vargaTok) ?? undefined
+      : undefined;
+    return {
+      ...(house ? { house } : {}),
+      ...(sign ? { sign } : {}),
+      ...(targetVarga ? { targetVarga } : {}),
+    };
+  };
+
+  PLANET_THEN_KARAKA_RE.lastIndex = 0;
+  for (const m of normalized.matchAll(PLANET_THEN_KARAKA_RE)) {
+    const full = m[0] || '';
+    const start = m.index ?? 0;
+    const end = start + full.length;
+    const planet = resolvePlanetAlias(m[1] || '');
+    const karakaInfo = canonicalizeKarakaWord(m[6] || '');
+    if (!planet || !karakaInfo) continue;
+
+    // Group breakdown for PLANET_THEN_KARAKA_RE:
+    // m[1]=planet, m[2]=pre-house-strict, m[3]=pre-house-N, m[4]=pre-N-house, m[5]=pre-sign
+    // m[6]=karaka, m[7]=post-asc/lagna, m[8]=post-house-strict, m[9]=post-house-N, m[10]=post-N-house, m[11]=post-sign, m[12]=post-varga
+    const preAsc = !m[2] && !m[3] && !m[4] && !m[5] && /\b(?:ascendant|lagna)\b/i.test(full.slice(0, full.toLowerCase().indexOf((m[6] || '').toLowerCase())));
+    const preLoc = parseLocationFromFragment({
+      asc: preAsc,
+      houseTok: m[2] || m[3] || m[4],
+      signTok: m[5],
+    });
+    const postLoc = parseLocationFromFragment({
+      asc: Boolean(m[7]),
+      houseTok: m[8] || m[9] || m[10],
+      signTok: m[11],
+      vargaTok: m[12],
+    });
+
+    const house = postLoc.house ?? preLoc.house;
+    const sign = postLoc.sign ?? preLoc.sign;
+    const targetVarga = postLoc.targetVarga;
+
+    occupied.push([start, end]);
+    out.push({
+      start,
+      end,
+      planet,
+      karakaCode: karakaInfo.code,
+      methodTag: karakaInfo.methodTag,
+      librarySlug: karakaInfo.librarySlug,
+      ...(house ? { house } : {}),
+      ...(sign ? { sign } : {}),
+      ...(targetVarga ? { targetVarga } : {}),
+    });
+  }
+
+  KARAKA_THEN_PLANET_RE.lastIndex = 0;
+  for (const m of normalized.matchAll(KARAKA_THEN_PLANET_RE)) {
+    const full = m[0] || '';
+    const start = m.index ?? 0;
+    const end = start + full.length;
+    if (overlaps(start, end)) continue;
+    const karakaInfo = canonicalizeKarakaWord(m[1] || '');
+    const planet = resolvePlanetAlias(m[2] || '');
+    if (!planet || !karakaInfo) continue;
+
+    // m[3]=post-asc, m[4]=post-house-strict, m[5]=post-house-N, m[6]=post-N-house, m[7]=post-sign, m[8]=post-varga
+    const loc = parseLocationFromFragment({
+      asc: Boolean(m[3]),
+      houseTok: m[4] || m[5] || m[6],
+      signTok: m[7],
+      vargaTok: m[8],
+    });
+
+    occupied.push([start, end]);
+    out.push({
+      start,
+      end,
+      planet,
+      karakaCode: karakaInfo.code,
+      methodTag: karakaInfo.methodTag,
+      librarySlug: karakaInfo.librarySlug,
+      ...loc,
+    });
+  }
+
+  return out.sort((a, b) => a.start - b.start);
+}
+
+export interface ExtractedPlanetConditionMatch {
+  start: number;
+  end: number;
+  planet: string;
+  conditionKey: string;
+}
+
+const PLANET_TO_EXTENDED_COND_RE = new RegExp(
+  `\\b(${PLANET_BUILT.alternation})(?:'s)?(?:(?:\\s+|\\s*,\\s*)[a-z]+){0,4}(?:\\s+|\\s*,\\s*)(${CONDITION_BUILT.alternation})\\b`,
+  'gi'
+);
+const COND_TO_EXTENDED_PLANET_RE = new RegExp(
+  `\\b(${CONDITION_BUILT.alternation})\\s+(?:(?:of|for|in|results?\\s+of|effects?\\s+of|planet)\\s+){1,3}(${PLANET_BUILT.alternation})\\b`,
+  'gi'
+);
+const GAP_DISALLOWED_JOIN_RE = /[;|?!():]|\b(?:vs|versus|and|or|not|never|neither|nor|without)\b/i;
+
+export function extractExtendedPlanetConditionMatches(
+  text: string,
+  options?: { preserveSpacing?: boolean }
+): ExtractedPlanetConditionMatch[] {
+  const normalized = options?.preserveSpacing ? String(text || '') : normalizeAstroText(text);
+  if (!normalized) return [];
+  const results: ExtractedPlanetConditionMatch[] = [];
+  const occupied: Array<[number, number]> = [];
+  const overlaps = (start: number, end: number) =>
+    occupied.some(([s, e]) => start < e && end > s);
+
+  PLANET_TO_EXTENDED_COND_RE.lastIndex = 0;
+  for (const m of normalized.matchAll(PLANET_TO_EXTENDED_COND_RE)) {
+    const full = m[0] || '';
+    const start = m.index ?? 0;
+    const end = start + full.length;
+    const planetRaw = m[1] || '';
+    const condRaw = m[2] || '';
+    const planet = resolvePlanetAlias(planetRaw);
+    const conditionKey = resolveConditionAlias(condRaw);
+    if (!planet || !conditionKey) continue;
+
+    const gapStart = planetRaw.length;
+    const gapEnd = full.length - condRaw.length;
+    const gap = full.slice(gapStart, gapEnd);
+    if (GAP_DISALLOWED_JOIN_RE.test(gap)) continue;
+    PRECOMPILED_PATTERNS.planetGlobalRe.lastIndex = 0;
+    if (PRECOMPILED_PATTERNS.planetGlobalRe.test(gap)) continue;
+
+    occupied.push([start, end]);
+    results.push({ start, end, planet, conditionKey });
+  }
+
+  COND_TO_EXTENDED_PLANET_RE.lastIndex = 0;
+  for (const m of normalized.matchAll(COND_TO_EXTENDED_PLANET_RE)) {
+    const full = m[0] || '';
+    const start = m.index ?? 0;
+    const end = start + full.length;
+    if (overlaps(start, end)) continue;
+    const condRaw = m[1] || '';
+    const planetRaw = m[2] || '';
+    const planet = resolvePlanetAlias(planetRaw);
+    const conditionKey = resolveConditionAlias(condRaw);
+    if (!planet || !conditionKey) continue;
+
+    occupied.push([start, end]);
+    results.push({ start, end, planet, conditionKey });
+  }
+
+  return results.sort((a, b) => a.start - b.start);
+}
+
+export function extractTitlePlanetConditionClauses(
+  title: string
+): Array<{ kind: 'condition'; divisionalChart: string; planet: string; condition: string }> {
+  const normalized = normalizeAstroText(title);
+  if (!normalized) return [];
+  const out: Array<{ kind: 'condition'; divisionalChart: string; planet: string; condition: string }> = [];
+  const seen = new Set<string>();
+
+  const pushClause = (planet: string | null, conditionKey: string | null) => {
+    if (!planet || !conditionKey) return;
+    const key = `${planet.toLowerCase()}|${conditionKey.toLowerCase()}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({
+      kind: 'condition',
+      divisionalChart: 'D1',
+      planet,
+      condition: conditionKey,
+    });
+  };
+
+  PRECOMPILED_PATTERNS.conditionWithPlanetRe.lastIndex = 0;
+  for (const m of normalized.matchAll(PRECOMPILED_PATTERNS.conditionWithPlanetRe)) {
+    pushClause(resolvePlanetAlias(m[2] || m[3] || ''), resolveConditionAlias(m[1] || m[4] || ''));
+  }
+  for (const m of extractExtendedPlanetConditionMatches(normalized)) {
+    pushClause(m.planet, m.conditionKey);
+  }
+  return out;
+}
+

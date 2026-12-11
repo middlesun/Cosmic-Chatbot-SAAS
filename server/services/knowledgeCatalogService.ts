@@ -1192,7 +1192,8 @@ export async function buildWatchDetailResponse(params: {
       lib.match_spec_json,
       evalLens,
       scope,
-      lnk?.assignment_source
+      lnk?.assignment_source,
+      lnk?.teaching_scope
     );
   });
 
@@ -1342,7 +1343,8 @@ export async function buildWatchDetailResponse(params: {
           lib.match_spec_json,
           evalLens,
           scope,
-          lnk.assignment_source
+          lnk.assignment_source,
+          lnk.teaching_scope
         );
         return {
           librarySlug: lib.slug,
