@@ -26,6 +26,7 @@ import {
 } from '../server/services/knowledgeProfileMatcher';
 import knowledgeRouter from '../server/routes/knowledge';
 import adminKnowledgeRouter from '../server/routes/adminKnowledge';
+import { COSMIC_LIBRARY_ROOT_SLUG } from '../server/services/knowledgeTaxonomy';
 import {
   PREVIEW_DISCOVER_LIBRARIES,
   PREVIEW_DISCOVER_VIDEOS,
@@ -1106,8 +1107,144 @@ async function runTests() {
       'POST /videos/bulk assign_library must batch upserts into 1 subrequest'
     );
 
+    // Phase 3 Admin UX Overhaul checks: Cosmic Library Root auto-seeded, includeCounts, sortBy, bulk-action
+    const rootLibRow = store.knowledge_libraries.find((l) => l.slug === COSMIC_LIBRARY_ROOT_SLUG);
+    assert.ok(rootLibRow, 'GET /libraries?collectionScope=astrology must auto-seed cosmic-library-root');
+
+    const rootPendingVidId = '00000000-0000-4000-9300-000000000001';
+    store.knowledge_videos.push({
+      id: rootPendingVidId,
+      youtube_video_id: 'ROOTASTRO1',
+      title: 'General Cosmic Wisdom Talk (Root)',
+      description: 'Standalone general Cosmic Library video.',
+      channel_title: 'Cosmic Studio',
+      thumbnail_url: 'https://i.ytimg.com/vi/ROOTASTRO1/hqdefault.jpg',
+      duration_sec: 540,
+      language: 'en',
+      published_at: '2026-06-15T00:00:00.000Z',
+      publication_status: 'needs_review',
+      content_channel: 'cosmic_library',
+      applicability_json: {
+        version: 1,
+        mode: 'comprehensive_multi',
+        chartScope: 'concept',
+        requiredClauses: [],
+      },
+      editorial_manual_lock: false,
+      embeddable: true,
+      yt_availability: 'ok',
+      is_short: false,
+      is_horoscope_or_ephemeral: false,
+      is_active: true,
+    });
+
+    const rootAttachRes = await agent
+      .post(`/api/admin/knowledge/libraries/${COSMIC_LIBRARY_ROOT_SLUG}/videos`)
+      .set('Authorization', 'Bearer admin-token')
+      .send({ videoIds: [rootPendingVidId] });
+    assert.equal(rootAttachRes.status, 200);
+    assert.equal(rootAttachRes.body.autoApprovedCount, 1);
+
+    const seekerWithRootRes = await agent
+      .get('/api/knowledge/feed?lens=astrology&viewMode=library&profileId=prof-1')
+      .set('Authorization', 'Bearer regular-token');
+    assert.equal(seekerWithRootRes.status, 200);
+    assert.ok(
+      (seekerWithRootRes.body.librarySections as Array<{ slug: string }>).some(
+        (s) => s.slug === COSMIC_LIBRARY_ROOT_SLUG
+      ),
+      'Cosmic Library Root must surface on seeker Cosmic Library feed once populated without a named subfolder'
+    );
+
+    const compactCountsRes = await agent
+      .get('/api/admin/knowledge/libraries?compact=true&includeCounts=true')
+      .set('Authorization', 'Bearer admin-token');
+    assert.equal(compactCountsRes.status, 200);
+    const compactCreated = (compactCountsRes.body.libraries as Array<any>).find(
+      (l) => l.id === createdColId
+    );
+    assert.ok(
+      compactCreated && typeof compactCreated.approved_videos_count === 'number',
+      'compact=true&includeCounts=true must include video counts'
+    );
+
+    const emptyPlacementPendingVidId = '00000000-0000-4000-9300-000000000002';
+    store.knowledge_videos.push({
+      id: emptyPlacementPendingVidId,
+      youtube_video_id: 'PLACPEND2',
+      title: 'Saturn Basics Pending Review',
+      description: 'Foundations study.',
+      channel_title: 'Cosmic Studio',
+      thumbnail_url: 'https://i.ytimg.com/vi/PLACPEND2/hqdefault.jpg',
+      duration_sec: 420,
+      language: 'en',
+      published_at: '2026-06-16T00:00:00.000Z',
+      publication_status: 'needs_review',
+      content_channel: 'placement',
+      applicability_json: { version: 1, mode: 'single_placement', chartScope: 'd1', requiredClauses: [] },
+      editorial_manual_lock: false,
+      embeddable: true,
+      yt_availability: 'ok',
+      is_short: false,
+      is_horoscope_or_ephemeral: false,
+      is_active: true,
+    });
+    store.knowledge_video_libraries.push({
+      video_id: emptyPlacementPendingVidId,
+      library_id: libPlanetSaturnId,
+      teaching_scope: 'direct',
+      assignment_source: 'deterministic',
+      is_locked_by_editor: false,
+      editorial_rank: 100,
+      is_recommended_start: false,
+      timestamps_json: [],
+    });
+
+    const sortedPendingRes = await agent
+      .get('/api/admin/knowledge/libraries?collectionScope=placement&sortBy=pending_desc')
+      .set('Authorization', 'Bearer admin-token');
+    assert.equal(sortedPendingRes.status, 200);
+    assert.equal(
+      sortedPendingRes.body.libraries[0]?.id,
+      libPlanetSaturnId,
+      'sortBy=pending_desc must order libraries with pending videos first'
+    );
+
+    const bulkApproveRes = await agent
+      .post('/api/admin/knowledge/libraries/bulk-action')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ libraryIds: [libPlanetSaturnId], action: 'approve_pending' });
+    assert.equal(bulkApproveRes.status, 200);
+    assert.equal(bulkApproveRes.body.updatedVideosCount, 1);
+    assert.equal(
+      store.knowledge_videos.find((v) => v.id === emptyPlacementPendingVidId)?.publication_status,
+      'approved',
+      'POST /libraries/bulk-action approve_pending must approve eligible pending videos'
+    );
+
+    const bulkHideRes = await agent
+      .post('/api/admin/knowledge/libraries/bulk-action')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ libraryIds: [libAstroBeautyId], action: 'set_hidden' });
+    assert.equal(bulkHideRes.status, 200);
+    assert.equal(
+      store.knowledge_libraries.find((l) => l.id === libAstroBeautyId)?.is_active,
+      false,
+      'POST /libraries/bulk-action set_hidden must mark selected libraries inactive'
+    );
+
+    const bulkRestoreRes = await agent
+      .post('/api/admin/knowledge/libraries/bulk-action')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ libraryIds: [libAstroBeautyId], action: 'set_active' });
+    assert.equal(bulkRestoreRes.status, 200);
+    assert.equal(
+      store.knowledge_libraries.find((l) => l.id === libAstroBeautyId)?.is_active,
+      true
+    );
+
     assert.equal(mockEnv.snapshotCalls(), 0, 'Zero analytical snapshot reads permitted');
-    console.log('✅ Admin authoring, reorder, zero-duplicate batched video linking, Cosmic auto-approve & Seeker routes verified');
+    console.log('✅ Admin authoring, reorder, zero-duplicate batched video linking, Cosmic Root, sorting, bulk-action & Seeker routes verified');
   } finally {
     setSupabaseAdminOverrideForTest(null);
   }

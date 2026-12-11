@@ -17,6 +17,15 @@ import {
   AlertTriangle,
   Trash2,
   ExternalLink,
+  Play,
+  Download,
+  Loader2,
+  Ban,
+  Eye,
+  EyeOff,
+  CheckSquare,
+  Square,
+  LayoutGrid,
 } from 'lucide-react';
 import CustomSelect from '../../app/CustomSelect';
 import {
@@ -68,6 +77,34 @@ function slugify(val: string): string {
   return val.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
+function formatDurationShort(durationSec?: number | null): string {
+  if (!durationSec || !Number.isFinite(durationSec) || durationSec <= 0) return '';
+  const total = Math.round(durationSec);
+  const hrs = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+function getPublicationBadgeStyle(status?: string): string {
+  switch (status) {
+    case 'approved':
+      return 'bg-[#2D6A4F]/15 text-[#2D6A4F] border-[#2D6A4F]/30';
+    case 'classified':
+    case 'needs_review':
+    case 'imported':
+      return 'bg-[#B8965A]/15 text-[#8B6528] border-[#B8965A]/35';
+    case 'excluded':
+    case 'unavailable':
+      return 'bg-[#A94438]/12 text-[#A94438] border-[#A94438]/25';
+    default:
+      return 'bg-[#F1ECE3] text-[#5C5449] border-[#3D3830]/15';
+  }
+}
+
 function getCellColorClass(approved: number, pending: number): string {
   if (approved >= 3) return 'bg-[#2D6A4F]/15 border-[#2D6A4F]/35 text-[#2D6A4F]';
   if (approved >= 1 || pending >= 1) return 'bg-[#B8965A]/15 border-[#B8965A]/40 text-[#8B6528]';
@@ -79,6 +116,8 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
 }) => {
   const [scopeFilter, setScopeFilter] = useState<'placement' | 'astrology'>('placement');
   const [viewMode, setViewMode] = useState<'list' | 'coverage'>('list');
+  const [cardLayout, setCardLayout] = useState<'grid' | 'list'>('grid');
+  const [sortBy, setSortBy] = useState<'default' | 'most_videos' | 'pending_desc' | 'empty_first' | 'approved_desc'>('default');
   const [matrixTab, setMatrixTab] = useState<MatrixKey>('planet_house');
   const [libraries, setLibraries] = useState<any[]>([]);
   const [knownThemeGroups, setKnownThemeGroups] = useState<string[]>([...STARTER_ASTROLOGY_THEMES]);
@@ -94,6 +133,8 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
   const [loading, setLoading] = useState(true);
   const [savingCollectionOrder, setSavingCollectionOrder] = useState(false);
   const [collectionOrderDirty, setCollectionOrderDirty] = useState(false);
+  const [selectedLibraryIds, setSelectedLibraryIds] = useState<string[]>([]);
+  const [bulkActionRunning, setBulkActionRunning] = useState(false);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Library Detail Drawer
@@ -103,6 +144,19 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
   const [savingMeta, setSavingMeta] = useState(false);
   const [savingOrder, setSavingOrder] = useState(false);
   const [approvingAll, setApprovingAll] = useState(false);
+  const [updatingVideoId, setUpdatingVideoId] = useState<string | null>(null);
+  const [previewVideo, setPreviewVideo] = useState<{
+    youtubeVideoId: string;
+    title: string;
+    channelTitle?: string;
+  } | null>(null);
+
+  // Direct YouTube Importer inside Library Detail Drawer
+  const [showDrawerImporter, setShowDrawerImporter] = useState(false);
+  const [drawerImportUrls, setDrawerImportUrls] = useState('');
+  const [drawerImportTradition, setDrawerImportTradition] = useState('vedic');
+  const [drawerImportStarting, setDrawerImportStarting] = useState(false);
+  const [drawerImportJob, setDrawerImportJob] = useState<any | null>(null);
 
   // Editable library fields inside drawer
   const [editTitle, setEditTitle] = useState('');
@@ -126,7 +180,7 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
   const [selectedRegistryIds, setSelectedRegistryIds] = useState<string[]>([]);
   const [linkingVideos, setLinkingVideos] = useState(false);
 
-  // New Custom Library / Astrology Collection modal
+  // New Custom Library / Cosmic Library Folder modal
   const [showNewModal, setShowNewModal] = useState(false);
   const [newScope, setNewScope] = useState<'placement' | 'astrology'>('placement');
   const [newSlug, setNewSlug] = useState('');
@@ -149,6 +203,7 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
       const params = new URLSearchParams({
         collectionScope: scopeFilter,
         populatedOnly,
+        sortBy,
         page: String(page),
         limit: String(effectiveLimit),
       });
@@ -195,6 +250,7 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
     themeFilter,
     traditionFilter,
     populatedOnly,
+    sortBy,
     searchQuery,
     page,
     limit,
@@ -219,6 +275,10 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
     setEditActive(true);
     setLibVideos([]);
     setShowRegistryPicker(false);
+    setShowDrawerImporter(false);
+    setDrawerImportUrls('');
+    setDrawerImportJob(null);
+    setDrawerImportTradition('vedic');
     setRegistryPage(1);
     setSelectedRegistryIds([]);
     try {
@@ -240,6 +300,11 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
         setEditNotes(data.library.editorial_notes || '');
         setEditLifeAreas(Array.isArray(data.library.life_areas) ? data.library.life_areas : []);
         setEditActive(data.library.is_active !== false);
+        setDrawerImportTradition(
+          data.library.tradition === 'western' || data.library.tradition === 'shared'
+            ? data.library.tradition
+            : 'vedic'
+        );
         setLibVideos(data.videos || []);
       } else {
         setBanner({ type: 'err', text: data.error || 'Library not found in database yet. Run Sync Master Taxonomy first.' });
@@ -539,6 +604,207 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
     }
   };
 
+  const handleUpdateVideoStatus = async (
+    videoId: string,
+    nextStatus: 'approved' | 'excluded',
+    title?: string
+  ) => {
+    if (!videoId) return;
+    setUpdatingVideoId(videoId);
+    setBanner(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch(`/api/admin/knowledge/videos/${encodeURIComponent(videoId)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          publicationStatus: nextStatus,
+          editorialManualLock: true,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Failed marking video as ${nextStatus}`);
+
+      setLibVideos((prev) =>
+        prev.map((item) =>
+          item.video_id === videoId
+            ? {
+                ...item,
+                knowledge_videos: {
+                  ...(item.knowledge_videos || {}),
+                  publication_status: nextStatus,
+                  editorial_manual_lock: true,
+                },
+              }
+            : item
+        )
+      );
+      setBanner({
+        type: 'ok',
+        text:
+          nextStatus === 'approved'
+            ? `Approved "${title || videoId}".`
+            : `Excluded "${title || videoId}".`,
+      });
+      void loadData();
+    } catch (err) {
+      setBanner({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed updating video status',
+      });
+    } finally {
+      setUpdatingVideoId(null);
+    }
+  };
+
+  const handleStartDrawerImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeLib?.slug || !drawerImportUrls.trim()) return;
+    setDrawerImportStarting(true);
+    setBanner(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/knowledge/imports', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          urls: drawerImportUrls.trim(),
+          defaultTradition: drawerImportTradition,
+          defaultLibrarySlug: activeLib.slug,
+          forceDirectLibrarySlug: activeLib.slug,
+          linkExistingToTarget: true,
+          skipDuplicates: true,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to start library import');
+      setDrawerImportJob(data.job || null);
+      setDrawerImportUrls('');
+      if (data.job?.status === 'completed') {
+        const detailRes = await fetch(
+          `/api/admin/knowledge/libraries/${encodeURIComponent(activeLib.id || activeLib.slug)}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        const detailData = await detailRes.json().catch(() => ({}));
+        if (detailRes.ok && Array.isArray(detailData.videos)) {
+          setLibVideos(detailData.videos);
+        }
+        setBanner({
+          type: 'ok',
+          text: `Import finished into "${activeLib.title}": ${data.job.newly_added_count ?? 0} added, ${data.job.duplicates_skipped ?? 0} existing linked/checked.`,
+        });
+        void loadData();
+      }
+    } catch (err) {
+      setBanner({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to start library import',
+      });
+    } finally {
+      setDrawerImportStarting(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!drawerImportJob?.id || !activeLib) return;
+    if (drawerImportJob.status !== 'pending' && drawerImportJob.status !== 'running') return;
+
+    const timer = window.setInterval(async () => {
+      try {
+        const token = await getAccessToken();
+        const res = await fetch(`/api/admin/knowledge/imports/${encodeURIComponent(drawerImportJob.id)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.job) return;
+        setDrawerImportJob(data.job);
+        if (data.job.status === 'completed' || data.job.status === 'failed') {
+          window.clearInterval(timer);
+          const detailRes = await fetch(
+            `/api/admin/knowledge/libraries/${encodeURIComponent(activeLib.id || activeLib.slug)}`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          const detailData = await detailRes.json().catch(() => ({}));
+          if (detailRes.ok && Array.isArray(detailData.videos)) {
+            setLibVideos(detailData.videos);
+          }
+          if (data.job.status === 'completed') {
+            setBanner({
+              type: 'ok',
+              text: `Import completed into "${activeLib.title}": ${data.job.newly_added_count ?? 0} new video(s), ${data.job.duplicates_skipped ?? 0} existing checked/linked.`,
+            });
+          } else {
+            setBanner({
+              type: 'err',
+              text: data.job.last_error_message || 'Direct library import failed.',
+            });
+          }
+          void loadData();
+        }
+      } catch {
+        // ignore transient poll error
+      }
+    }, 1500);
+
+    return () => window.clearInterval(timer);
+  }, [drawerImportJob?.id, drawerImportJob?.status, activeLib, getAccessToken, loadData]);
+
+  const toggleLibrarySelection = (libraryId: string) => {
+    setSelectedLibraryIds((prev) =>
+      prev.includes(libraryId) ? prev.filter((id) => id !== libraryId) : [...prev, libraryId]
+    );
+  };
+
+  const handleBulkLibraryAction = async (
+    action: 'approve_pending' | 'set_active' | 'set_hidden'
+  ) => {
+    if (selectedLibraryIds.length === 0) return;
+    setBulkActionRunning(true);
+    setBanner(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/knowledge/libraries/bulk-action', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          libraryIds: selectedLibraryIds,
+          action,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Bulk folder action failed');
+      if (action === 'approve_pending') {
+        setBanner({
+          type: 'ok',
+          text: `Approved ${data.updatedVideosCount ?? 0} eligible pending video(s) across ${data.affectedLibrariesCount ?? selectedLibraryIds.length} selected folder(s).`,
+        });
+      } else {
+        setBanner({
+          type: 'ok',
+          text: `Updated ${data.affectedLibrariesCount ?? selectedLibraryIds.length} folder(s) to ${action === 'set_active' ? 'Active' : 'Hidden'}.`,
+        });
+      }
+      setSelectedLibraryIds([]);
+      await loadData();
+    } catch (err) {
+      setBanner({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Bulk folder action failed',
+      });
+    } finally {
+      setBulkActionRunning(false);
+    }
+  };
+
   const openCreateModal = () => {
     const defaultScope = scopeFilter;
     setNewScope(defaultScope);
@@ -590,7 +856,7 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
         setNewCoverAccent('');
         setBanner({
           type: 'ok',
-          text: `Created ${newScope === 'astrology' ? 'Astrology collection' : 'library'} '${data.library?.title || newTitle}'.`,
+          text: `Created ${newScope === 'astrology' ? 'Cosmic Library folder' : 'Placement library'} '${data.library?.title || newTitle}'.`,
         });
         await loadData();
       } else {
@@ -684,13 +950,14 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
       <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 p-6 shadow-sm space-y-4">
         <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-3">
-            {/* Scope Toggle: Placement Taxonomy vs Astrology Curated Collections */}
+            {/* Scope Toggle: Placements vs Cosmic Library */}
             <div className="flex items-center gap-1.5 bg-[#EAE3D7]/80 p-1 rounded-2xl border border-[#3D3830]/10">
               <button
                 type="button"
                 onClick={() => {
                   setScopeFilter('placement');
                   setThemeFilter('');
+                  setSelectedLibraryIds([]);
                   setPage(1);
                 }}
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
@@ -699,7 +966,7 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                     : 'text-[#5C5449] hover:text-[#3D3830]'
                 }`}
               >
-                Placement Taxonomy
+                Placements
               </button>
               <button
                 type="button"
@@ -707,6 +974,7 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                   setScopeFilter('astrology');
                   setViewMode('list');
                   setCategoryFilter('');
+                  setSelectedLibraryIds([]);
                   setPage(1);
                 }}
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
@@ -715,7 +983,7 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                     : 'text-[#5C5449] hover:text-[#3D3830]'
                 }`}
               >
-                Astrology Curated Collections
+                Cosmic Library
               </button>
             </div>
 
@@ -761,23 +1029,24 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
               className="px-5 py-2.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] font-semibold text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
             >
               <Plus className="h-4 w-4" />
-              {scopeFilter === 'astrology' ? 'New Astrology Collection' : 'New Custom Library'}
+              {scopeFilter === 'astrology' ? 'New Cosmic Library Folder' : 'New Placement Library'}
             </button>
           </div>
         </div>
 
         {scopeFilter === 'astrology' && (
           <div className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 px-4 py-3 text-xs text-[#5C5449]">
-            Curated <strong className="text-[#3D3830]">Astrology</strong> collections power the{' '}
-            <strong className="text-[#3D3830]">Astrology</strong> discovery tab separately from chart-matched Placements. Group them under any theme label, set display order, and attach existing registry videos without duplicating rows.
+            <strong className="text-[#3D3830]">Cosmic Library</strong> folders power the seeker-facing{' '}
+            <strong className="text-[#3D3830]">Cosmic Library</strong> tab separately from chart-matched Placements. Use{' '}
+            <strong className="text-[#3D3830]">Cosmic Library (Root)</strong> for general videos without a named subfolder, or organize custom folders by theme and display order.
           </div>
         )}
 
         {viewMode === 'list' && (
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-[#3D3830]/10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-2 border-t border-[#3D3830]/10">
             <div>
               <label className="block text-[11px] font-semibold text-[#8B8275] mb-1">
-                {scopeFilter === 'astrology' ? 'Search Collections' : 'Search Libraries'}
+                {scopeFilter === 'astrology' ? 'Search Cosmic Library' : 'Search Placements'}
               </label>
               <div className="relative">
                 <Search className="absolute left-3.5 top-3 h-3.5 w-3.5 text-[#8B8275]" />
@@ -848,14 +1117,31 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-[#8B8275] mb-1">Population Filter</label>
+              <label className="block text-[11px] font-semibold text-[#8B8275] mb-1">Population</label>
               <CustomSelect
                 value={populatedOnly}
                 onChange={(v) => { setPopulatedOnly(v); setPage(1); }}
                 options={[
-                  { value: 'all', label: scopeFilter === 'astrology' ? 'All Collections' : 'All Libraries' },
+                  { value: 'all', label: scopeFilter === 'astrology' ? 'All Folders' : 'All Libraries' },
                   { value: 'populated', label: 'Populated Only (>0 Videos)' },
                   { value: 'empty', label: 'Empty Only (0 Videos)' },
+                ]}
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[#8B8275] mb-1">Sort</label>
+              <CustomSelect
+                value={sortBy}
+                onChange={(v) => {
+                  setSortBy(v as any);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'default', label: 'Default Order' },
+                  { value: 'most_videos', label: 'Most Videos' },
+                  { value: 'pending_desc', label: 'Pending Videos (High → Low)' },
+                  { value: 'empty_first', label: 'Zero Videos (Empty First)' },
+                  { value: 'approved_desc', label: 'Approved Videos (High → Low)' },
                 ]}
               />
             </div>
@@ -866,101 +1152,326 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
       {/* View Content */}
       {viewMode === 'list' ? (
         <div className="space-y-4">
-          <div className="flex items-center justify-between px-2 text-xs text-[#8B8275]">
-            <div>
-              Showing page {page} of {Math.max(1, Math.ceil(total / limit))} ({total} matching{' '}
-              {scopeFilter === 'astrology' ? 'collections' : 'libraries'})
+          {/* Directory Toolbar: Count, Select All, Grid/List Toggle */}
+          <div className="flex flex-wrap items-center justify-between gap-3 px-2 text-xs text-[#8B8275]">
+            <div className="flex items-center gap-3">
+              <span>
+                Showing page {page} of {Math.max(1, Math.ceil(total / (scopeFilter === 'astrology' ? 200 : limit)))} ({total} matching{' '}
+                {scopeFilter === 'astrology' ? 'folders' : 'libraries'})
+              </span>
+              {libraries.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const visibleIds = libraries.map((l) => String(l.id)).filter(Boolean);
+                    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedLibraryIds.includes(id));
+                    if (allSelected) {
+                      setSelectedLibraryIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+                    } else {
+                      setSelectedLibraryIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] font-semibold transition-colors cursor-pointer"
+                >
+                  {libraries.length > 0 && libraries.every((l) => selectedLibraryIds.includes(String(l.id))) ? (
+                    <CheckSquare className="h-3.5 w-3.5 text-[#2D6A4F]" />
+                  ) : (
+                    <Square className="h-3.5 w-3.5 text-[#8B8275]" />
+                  )}
+                  <span>
+                    {libraries.length > 0 && libraries.every((l) => selectedLibraryIds.includes(String(l.id)))
+                      ? 'Deselect Page'
+                      : 'Select Page'}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1 bg-[#EAE3D7]/80 p-1 rounded-xl border border-[#3D3830]/10">
+              <button
+                type="button"
+                onClick={() => setCardLayout('grid')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                  cardLayout === 'grid'
+                    ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                    : 'text-[#5C5449] hover:text-[#3D3830]'
+                }`}
+                title="Grid View"
+              >
+                <LayoutGrid className="h-3.5 w-3.5" /> Grid
+              </button>
+              <button
+                type="button"
+                onClick={() => setCardLayout('list')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                  cardLayout === 'list'
+                    ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                    : 'text-[#5C5449] hover:text-[#3D3830]'
+                }`}
+                title="List View"
+              >
+                <List className="h-3.5 w-3.5" /> List
+              </button>
             </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {loading ? (
-              <div className="col-span-full py-20 text-center text-[#8B8275]">Loading libraries...</div>
-            ) : libraries.length === 0 ? (
-              <div className="col-span-full rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 py-20 text-center text-[#8B8275]">
-                {scopeFilter === 'astrology'
-                  ? 'No Astrology curated collections match these filters yet. Click "New Astrology Collection" to create one.'
-                  : 'No libraries found. Click "Sync Master Taxonomy" above if the database has not been seeded yet.'}
+
+          {/* Warm Obsidian Bulk Action Bar */}
+          {selectedLibraryIds.length > 0 && (
+            <div className="rounded-2xl bg-[#25221E] text-[#F4EFE6] px-4 py-3 shadow-lg border border-[#B8965A]/30 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs font-semibold flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-md bg-[#B8965A]/20 text-[#B8965A] font-mono">
+                  {selectedLibraryIds.length}
+                </span>
+                <span>selected folder{selectedLibraryIds.length === 1 ? '' : 's'}</span>
               </div>
-            ) : (
-              libraries.map((l, idx) => (
-                <div
-                  key={l.id}
-                  onClick={() => void handleOpenLibrary(l)}
-                  className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 p-5 shadow-sm hover:border-[#B8965A] transition-all cursor-pointer flex flex-col justify-between gap-4 group"
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={bulkActionRunning}
+                  onClick={() => void handleBulkLibraryAction('approve_pending')}
+                  className="px-3 py-1.5 rounded-xl bg-[#2D6A4F] hover:bg-[#23533D] text-[#FAF7F2] text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase bg-[#F1ECE3] text-[#5C5449] truncate">
-                        {l.collection_scope === 'astrology'
-                          ? l.theme_group || 'General Astrology'
-                          : l.category}
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {l.is_active === false && (
-                          <span className="text-[10px] font-bold uppercase text-[#A94438]">Hidden</span>
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>Approve All Pending Videos</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkActionRunning}
+                  onClick={() => void handleBulkLibraryAction('set_active')}
+                  className="px-3 py-1.5 rounded-xl bg-[#3D3830] hover:bg-[#4A453D] text-[#F4EFE6] text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  <span>Set Active</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkActionRunning}
+                  onClick={() => void handleBulkLibraryAction('set_hidden')}
+                  className="px-3 py-1.5 rounded-xl bg-[#3D3830] hover:bg-[#4A453D] text-[#F4EFE6] text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <EyeOff className="h-3.5 w-3.5" />
+                  <span>Set Hidden</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkActionRunning}
+                  onClick={() => setSelectedLibraryIds([])}
+                  className="px-2.5 py-1.5 rounded-xl text-[#8B8275] hover:text-[#F4EFE6] text-xs font-semibold cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          )}
+
+          {loading ? (
+            <div className="py-20 text-center text-[#8B8275] text-xs">Loading libraries...</div>
+          ) : libraries.length === 0 ? (
+            <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 py-20 text-center text-[#8B8275] text-xs">
+              {scopeFilter === 'astrology'
+                ? 'No Cosmic Library folders match these filters yet. Click "New Cosmic Library Folder" to create one.'
+                : 'No libraries found. Click "Sync Master Taxonomy" above if the database has not been seeded yet.'}
+            </div>
+          ) : cardLayout === 'grid' ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {libraries.map((l, idx) => {
+                const isSelected = selectedLibraryIds.includes(String(l.id));
+                const isRoot = l.slug === 'cosmic-library-root';
+                return (
+                  <div
+                    key={l.id}
+                    onClick={() => void handleOpenLibrary(l)}
+                    className={`rounded-3xl bg-[#FDFBF7] border p-5 shadow-sm hover:border-[#B8965A] transition-all cursor-pointer flex flex-col justify-between gap-4 group ${
+                      isSelected ? 'border-[#B8965A] ring-1 ring-[#B8965A]/40' : 'border-[#3D3830]/15'
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={() => toggleLibrarySelection(String(l.id))}
+                            aria-label={`Select ${l.title}`}
+                            className="h-4 w-4 rounded border-[#3D3830]/30 shrink-0 cursor-pointer accent-[#4A453D]"
+                          />
+                          <span
+                            className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase truncate ${
+                              isRoot
+                                ? 'bg-[#B8965A]/20 text-[#8B6528]'
+                                : 'bg-[#F1ECE3] text-[#5C5449]'
+                            }`}
+                          >
+                            {isRoot
+                              ? 'Cosmic Library (Root)'
+                              : l.collection_scope === 'astrology'
+                              ? l.theme_group || 'General Cosmic Library'
+                              : l.category}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {l.is_active === false && (
+                            <span className="text-[10px] font-bold uppercase text-[#A94438]">Hidden</span>
+                          )}
+                          <span className="text-[11px] font-mono text-[#8B8275]">
+                            #{l.sort_order ?? 1000}
+                          </span>
+                        </div>
+                      </div>
+
+                      <h4 className="text-sm font-bold text-[#3D3830] group-hover:text-[#B8965A] transition-colors">
+                        {l.title}
+                      </h4>
+                      <p className="text-xs text-[#5C5449] line-clamp-2">
+                        {l.cover_accent ? `${l.cover_accent} — ${l.subtitle}` : l.subtitle}
+                      </p>
+                    </div>
+
+                    <div className="pt-3 border-t border-[#3D3830]/10 flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-bold text-[#2D6A4F]">{l.approved_videos_count || 0} approved</span>
+                        {l.pending_videos_count > 0 && (
+                          <span className="font-bold text-[#B8965A]">({l.pending_videos_count} pending)</span>
                         )}
-                        <span className="text-[11px] font-mono text-[#8B8275]">
-                          #{l.sort_order ?? 1000}
-                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        {scopeFilter === 'astrology' &&
+                          sortBy === 'default' &&
+                          !searchQuery &&
+                          !themeFilter &&
+                          populatedOnly === 'all' &&
+                          total <= libraries.length && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMoveCollection(idx, -1);
+                                }}
+                                className="p-1.5 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] hover:bg-[#F1ECE3] text-[#5C5449] disabled:opacity-35 cursor-pointer"
+                                title="Move collection up"
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === libraries.length - 1}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMoveCollection(idx, 1);
+                                }}
+                                className="p-1.5 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] hover:bg-[#F1ECE3] text-[#5C5449] disabled:opacity-35 cursor-pointer"
+                                title="Move collection down"
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
+                        <ChevronRight className="h-4 w-4 text-[#8B8275] group-hover:translate-x-1 transition-transform" />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 divide-y divide-[#3D3830]/10 overflow-hidden shadow-sm">
+              {libraries.map((l, idx) => {
+                const isSelected = selectedLibraryIds.includes(String(l.id));
+                const isRoot = l.slug === 'cosmic-library-root';
+                return (
+                  <div
+                    key={l.id}
+                    onClick={() => void handleOpenLibrary(l)}
+                    className={`px-4 py-3.5 hover:bg-[#FAF7F2] transition-colors cursor-pointer flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 ${
+                      isSelected ? 'bg-[#B8965A]/8' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={() => toggleLibrarySelection(String(l.id))}
+                        aria-label={`Select ${l.title}`}
+                        className="h-4 w-4 rounded border-[#3D3830]/30 shrink-0 cursor-pointer accent-[#4A453D]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-bold text-[#3D3830] truncate">{l.title}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase shrink-0 ${
+                              isRoot
+                                ? 'bg-[#B8965A]/20 text-[#8B6528]'
+                                : 'bg-[#F1ECE3] text-[#5C5449]'
+                            }`}
+                          >
+                            {isRoot
+                              ? 'Cosmic Library (Root)'
+                              : l.collection_scope === 'astrology'
+                              ? l.theme_group || 'General'
+                              : l.category}
+                          </span>
+                          {l.is_active === false && (
+                            <span className="text-[10px] font-bold uppercase text-[#A94438]">Hidden</span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[#8B8275] truncate font-mono mt-0.5">
+                          {l.slug} · #{l.sort_order ?? 1000}
+                        </div>
                       </div>
                     </div>
 
-                    <h4 className="text-sm font-bold text-[#3D3830] group-hover:text-[#B8965A] transition-colors">
-                      {l.title}
-                    </h4>
-                    <p className="text-xs text-[#5C5449] line-clamp-2">
-                      {l.cover_accent ? `${l.cover_accent} — ${l.subtitle}` : l.subtitle}
-                    </p>
-                  </div>
-
-                  <div className="pt-3 border-t border-[#3D3830]/10 flex items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-bold text-[#2D6A4F]">{l.approved_videos_count || 0} approved</span>
-                      {l.pending_videos_count > 0 && (
-                        <span className="font-bold text-[#B8965A]">({l.pending_videos_count} pending)</span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-3 shrink-0 text-xs">
+                      <div className="text-right">
+                        <span className="font-bold text-[#2D6A4F]">{l.approved_videos_count || 0} approved</span>
+                        {l.pending_videos_count > 0 && (
+                          <span className="ml-1.5 font-bold text-[#B8965A]">
+                            ({l.pending_videos_count} pending)
+                          </span>
+                        )}
+                      </div>
                       {scopeFilter === 'astrology' &&
+                        sortBy === 'default' &&
                         !searchQuery &&
                         !themeFilter &&
                         populatedOnly === 'all' &&
                         total <= libraries.length && (
-                        <>
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleMoveCollection(idx, -1);
-                            }}
-                            className="p-1.5 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] hover:bg-[#F1ECE3] text-[#5C5449] disabled:opacity-35 cursor-pointer"
-                            title="Move collection up"
-                          >
-                            <ArrowUp className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === libraries.length - 1}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleMoveCollection(idx, 1);
-                            }}
-                            className="p-1.5 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] hover:bg-[#F1ECE3] text-[#5C5449] disabled:opacity-35 cursor-pointer"
-                            title="Move collection down"
-                          >
-                            <ArrowDown className="h-3.5 w-3.5" />
-                          </button>
-                        </>
-                      )}
-                      <ChevronRight className="h-4 w-4 text-[#8B8275] group-hover:translate-x-1 transition-transform" />
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleMoveCollection(idx, -1);
+                              }}
+                              className="p-1.5 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] hover:bg-[#F1ECE3] text-[#5C5449] disabled:opacity-35 cursor-pointer"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === libraries.length - 1}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleMoveCollection(idx, 1);
+                              }}
+                              className="p-1.5 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] hover:bg-[#F1ECE3] text-[#5C5449] disabled:opacity-35 cursor-pointer"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      <ChevronRight className="h-4 w-4 text-[#8B8275]" />
                     </div>
                   </div>
-                </div>
-              ))
-            )}
-          </div>
+                );
+              })}
+            </div>
+          )}
 
           {total > (scopeFilter === 'astrology' ? 200 : limit) && (
             <div className="flex items-center justify-center gap-3 pt-4">
@@ -1236,8 +1747,8 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                         value={editScope}
                         onChange={(v) => setEditScope(v === 'astrology' ? 'astrology' : 'placement')}
                         options={[
-                          { value: 'placement', label: 'Placement Taxonomy' },
-                          { value: 'astrology', label: 'Astrology Curated' },
+                          { value: 'placement', label: 'Placements' },
+                          { value: 'astrology', label: 'Cosmic Library' },
                         ]}
                       />
                     </div>
@@ -1352,18 +1863,32 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                   </h4>
                   <div className="flex flex-wrap items-center gap-2">
                     {activeLib.id && (
-                      <button
-                        type="button"
-                        onClick={() => setShowRegistryPicker((prev) => !prev)}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-colors cursor-pointer ${
-                          showRegistryPicker
-                            ? 'bg-[#3D3830] text-[#FAF7F2] border-[#3D3830]'
-                            : 'bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] border-[#3D3830]/15'
-                        }`}
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>Add Videos from Registry</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setShowDrawerImporter((prev) => !prev)}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                            showDrawerImporter
+                              ? 'bg-[#3D3830] text-[#FAF7F2] border-[#3D3830]'
+                              : 'bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] border-[#3D3830]/15'
+                          }`}
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Import from YouTube to This Library</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowRegistryPicker((prev) => !prev)}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                            showRegistryPicker
+                              ? 'bg-[#3D3830] text-[#FAF7F2] border-[#3D3830]'
+                              : 'bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] border-[#3D3830]/15'
+                          }`}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>Add Videos from Registry</span>
+                        </button>
+                      </>
                     )}
 
                     {libVideos.length > 0 && activeLib.id && (
@@ -1378,7 +1903,7 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                           <span>
                             {approvingAll
                               ? 'Approving...'
-                              : `Approve All Pending/Classified Videos in Topic (${eligiblePendingCount})`}
+                              : `Approve All Pending (${eligiblePendingCount})`}
                           </span>
                         </button>
 
@@ -1395,6 +1920,74 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                     )}
                   </div>
                 </div>
+
+                {/* Direct YouTube Importer inside Drawer */}
+                {showDrawerImporter && activeLib.slug && (
+                  <form
+                    onSubmit={handleStartDrawerImport}
+                    className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#2D6A4F]/25 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold text-[#3D3830]">
+                          Direct YouTube Import → {activeLib.title}
+                        </div>
+                        <div className="text-[11px] text-[#5C5449]">
+                          Paste YouTube video, playlist, or channel URLs. New and already-imported videos will link straight into this folder.
+                        </div>
+                      </div>
+                    </div>
+
+                    <textarea
+                      rows={3}
+                      value={drawerImportUrls}
+                      onChange={(e) => setDrawerImportUrls(e.target.value)}
+                      placeholder="https://www.youtube.com/watch?v=...&#10;https://www.youtube.com/playlist?list=..."
+                      className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] p-3 text-xs font-mono text-[#3D3830]"
+                    />
+
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="w-48">
+                        <CustomSelect
+                          value={drawerImportTradition}
+                          onChange={setDrawerImportTradition}
+                          size="xs"
+                          options={[
+                            { value: 'vedic', label: 'Vedic Sidereal' },
+                            { value: 'western', label: 'Western Tropical' },
+                            { value: 'shared', label: 'Shared' },
+                          ]}
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={drawerImportStarting || !drawerImportUrls.trim()}
+                        className="px-4 py-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-xs font-semibold flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+                      >
+                        {drawerImportStarting ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        <span>{drawerImportStarting ? 'Starting...' : 'Import to This Library'}</span>
+                      </button>
+                    </div>
+
+                    {drawerImportJob && (
+                      <div className="rounded-xl bg-[#FDFBF7] border border-[#3D3830]/12 px-3 py-2 text-[11px] text-[#5C5449] flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-[#3D3830] flex items-center gap-1.5">
+                          {(drawerImportJob.status === 'running' || drawerImportJob.status === 'pending') && (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#B8965A]" />
+                          )}
+                          Status: <span className="uppercase">{drawerImportJob.status}</span>
+                        </span>
+                        <span className="font-mono">
+                          Discovered {drawerImportJob.discovered_count ?? 0} · Added {drawerImportJob.newly_added_count ?? 0} · Existing/Skipped {drawerImportJob.duplicates_skipped ?? 0}
+                        </span>
+                      </div>
+                    )}
+                  </form>
+                )}
 
                 {/* Inline Registry Video Picker */}
                 {showRegistryPicker && activeLib.id && (
@@ -1537,115 +2130,276 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                     No videos linked to this library yet.
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
-                    {libVideos.map((lv: any, idx: number) => (
-                      <div
-                        key={lv.video_id || idx}
-                        className="p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 space-y-2.5 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-bold text-[#3D3830] truncate">
-                                {lv.knowledge_videos?.title || lv.video_id}
-                              </span>
-                              {lv.knowledge_videos?.youtube_video_id && (
-                                <a
-                                  href={`https://www.youtube.com/watch?v=${lv.knowledge_videos.youtube_video_id}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="text-[#8B8275] hover:text-[#3D3830] shrink-0"
-                                  title="Watch on YouTube"
+                  <div className="space-y-3">
+                    {libVideos.map((lv: any, idx: number) => {
+                      const kv = lv.knowledge_videos || {};
+                      const ytId = kv.youtube_video_id || '';
+                      const thumbUrl =
+                        kv.thumbnail_url ||
+                        (ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : '');
+                      const durationLabel = formatDurationShort(kv.duration_sec);
+                      const pubStatus = String(kv.publication_status || 'unknown');
+                      const isRowUpdating = updatingVideoId === lv.video_id;
+
+                      return (
+                        <div
+                          key={lv.video_id || idx}
+                          className="p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 space-y-2.5 text-xs"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                            <div className="flex items-start gap-3 min-w-0 flex-1">
+                              {/* 16:9 Thumbnail + Duration Badge + Inline Preview Trigger */}
+                              <button
+                                type="button"
+                                disabled={!ytId}
+                                onClick={() => {
+                                  if (!ytId) return;
+                                  setPreviewVideo({
+                                    youtubeVideoId: ytId,
+                                    title: kv.title || lv.video_id,
+                                    channelTitle: kv.channel_title,
+                                  });
+                                }}
+                                className="relative w-32 aspect-video rounded-xl overflow-hidden bg-[#25221E] shrink-0 group border border-[#3D3830]/15 cursor-pointer disabled:cursor-default"
+                                title={ytId ? 'Watch inline preview' : 'No YouTube ID'}
+                              >
+                                {thumbUrl ? (
+                                  <img
+                                    src={thumbUrl}
+                                    alt={kv.title || 'Video thumbnail'}
+                                    className="w-full h-full object-cover"
+                                    loading="lazy"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-[#8B8275]">
+                                    <Video className="h-5 w-5" />
+                                  </div>
+                                )}
+                                {ytId && (
+                                  <div className="absolute inset-0 bg-[#25221E]/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                    <span className="w-7 h-7 rounded-full bg-[#FAF7F2]/90 text-[#25221E] flex items-center justify-center shadow">
+                                      <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
+                                    </span>
+                                  </div>
+                                )}
+                                {durationLabel && (
+                                  <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-[#25221E]/85 text-[#FAF7F2] font-mono text-[10px] font-semibold">
+                                    {durationLabel}
+                                  </span>
+                                )}
+                              </button>
+
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex items-start gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (!ytId) return;
+                                      setPreviewVideo({
+                                        youtubeVideoId: ytId,
+                                        title: kv.title || lv.video_id,
+                                        channelTitle: kv.channel_title,
+                                      });
+                                    }}
+                                    className="font-bold text-[#3D3830] hover:text-[#B8965A] text-left leading-snug line-clamp-2 cursor-pointer"
+                                  >
+                                    {kv.title || lv.video_id}
+                                  </button>
+                                  {ytId && (
+                                    <a
+                                      href={`https://www.youtube.com/watch?v=${ytId}`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="text-[#8B8275] hover:text-[#3D3830] shrink-0 mt-0.5"
+                                      title="Open on YouTube"
+                                    >
+                                      <ExternalLink className="h-3.5 w-3.5" />
+                                    </a>
+                                  )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#8B8275]">
+                                  <span
+                                    className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${getPublicationBadgeStyle(
+                                      pubStatus
+                                    )}`}
+                                  >
+                                    {pubStatus}
+                                  </span>
+                                  {kv.channel_title && (
+                                    <span className="font-medium text-[#5C5449]">{kv.channel_title}</span>
+                                  )}
+                                  {ytId && (
+                                    <span className="font-mono text-[10px] text-[#8B8275]">
+                                      · {ytId}
+                                    </span>
+                                  )}
+                                  <span className="text-[10px]">· {lv.teaching_scope}</span>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                              {pubStatus !== 'approved' && pubStatus !== 'unavailable' && (
+                                <button
+                                  type="button"
+                                  disabled={isRowUpdating}
+                                  onClick={() =>
+                                    void handleUpdateVideoStatus(lv.video_id, 'approved', kv.title)
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-[#2D6A4F] hover:bg-[#23533D] text-[#FAF7F2] text-[10px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                                  title="Approve video immediately"
                                 >
-                                  <ExternalLink className="h-3.5 w-3.5" />
-                                </a>
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  <span>Approve</span>
+                                </button>
                               )}
-                            </div>
-                            <div className="text-[11px] text-[#8B8275]">
-                              Status: <strong className="uppercase">{lv.knowledge_videos?.publication_status || 'unknown'}</strong> · Scope: {lv.teaching_scope}
+
+                              {pubStatus !== 'excluded' && pubStatus !== 'unavailable' && (
+                                <button
+                                  type="button"
+                                  disabled={isRowUpdating}
+                                  onClick={() =>
+                                    void handleUpdateVideoStatus(lv.video_id, 'excluded', kv.title)
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-[#A94438]/12 hover:bg-[#A94438]/20 text-[#A94438] border border-[#A94438]/25 text-[10px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                                  title="Exclude video from Knowledge Library"
+                                >
+                                  <Ban className="h-3 w-3" />
+                                  <span>Exclude</span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setLibVideos((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, is_recommended_start: !item.is_recommended_start } : item
+                                    )
+                                  )
+                                }
+                                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 border cursor-pointer ${
+                                  lv.is_recommended_start
+                                    ? 'bg-[#2D6A4F]/15 text-[#2D6A4F] border-[#2D6A4F]/30'
+                                    : 'bg-[#FDFBF7] text-[#8B8275] border-[#3D3830]/15'
+                                }`}
+                              >
+                                <Star className="h-3 w-3" /> Start Here
+                              </button>
+
+                              <input
+                                type="number"
+                                value={lv.editorial_rank ?? 100}
+                                onChange={(e) =>
+                                  setLibVideos((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, editorial_rank: Number(e.target.value) } : item
+                                    )
+                                  )
+                                }
+                                className="w-16 rounded-lg border border-[#3D3830]/15 bg-[#FDFBF7] px-2 py-1 text-center font-mono text-[11px]"
+                                title="Editorial Rank"
+                              />
+
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => handleMoveVideo(idx, -1)}
+                                className="p-1.5 rounded-lg bg-[#FDFBF7] border border-[#3D3830]/15 disabled:opacity-40 cursor-pointer"
+                                title="Move Up"
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === libVideos.length - 1}
+                                onClick={() => handleMoveVideo(idx, 1)}
+                                className="p-1.5 rounded-lg bg-[#FDFBF7] border border-[#3D3830]/15 disabled:opacity-40 cursor-pointer"
+                                title="Move Down"
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleRemoveVideoFromLibrary(lv.video_id, kv.title)
+                                }
+                                className="p-1.5 rounded-lg bg-[#A94438]/10 hover:bg-[#A94438]/20 text-[#A94438] border border-[#A94438]/25 transition-colors cursor-pointer"
+                                title="Remove unrelated video from this topic library"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setLibVideos((prev) =>
-                                  prev.map((item, i) =>
-                                    i === idx ? { ...item, is_recommended_start: !item.is_recommended_start } : item
-                                  )
-                                )
-                              }
-                              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 border ${
-                                lv.is_recommended_start
-                                  ? 'bg-[#2D6A4F]/15 text-[#2D6A4F] border-[#2D6A4F]/30'
-                                  : 'bg-[#FDFBF7] text-[#8B8275] border-[#3D3830]/15'
-                              }`}
-                            >
-                              <Star className="h-3 w-3" /> Start Here
-                            </button>
-
-                            <input
-                              type="number"
-                              value={lv.editorial_rank ?? 100}
-                              onChange={(e) =>
-                                setLibVideos((prev) =>
-                                  prev.map((item, i) =>
-                                    i === idx ? { ...item, editorial_rank: Number(e.target.value) } : item
-                                  )
-                                )
-                              }
-                              className="w-16 rounded-lg border border-[#3D3830]/15 bg-[#FDFBF7] px-2 py-1 text-center font-mono text-[11px]"
-                              title="Editorial Rank"
-                            />
-
-                            <button
-                              type="button"
-                              disabled={idx === 0}
-                              onClick={() => handleMoveVideo(idx, -1)}
-                              className="p-1.5 rounded-lg bg-[#FDFBF7] border border-[#3D3830]/15 disabled:opacity-40"
-                              title="Move Up"
-                            >
-                              <ArrowUp className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === libVideos.length - 1}
-                              onClick={() => handleMoveVideo(idx, 1)}
-                              className="p-1.5 rounded-lg bg-[#FDFBF7] border border-[#3D3830]/15 disabled:opacity-40"
-                              title="Move Down"
-                            >
-                              <ArrowDown className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleRemoveVideoFromLibrary(lv.video_id, lv.knowledge_videos?.title)
-                              }
-                              className="p-1.5 rounded-lg bg-[#A94438]/10 hover:bg-[#A94438]/20 text-[#A94438] border border-[#A94438]/25 transition-colors"
-                              title="Remove unrelated video from this topic library"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
+                          <input
+                            type="text"
+                            value={lv.editorial_note || ''}
+                            onChange={(e) =>
+                              setLibVideos((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, editorial_note: e.target.value } : item))
+                              )
+                            }
+                            placeholder="Library-specific note for learners..."
+                            className="w-full rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-1.5 text-[11px] text-[#3D3830]"
+                          />
                         </div>
-
-                        <input
-                          type="text"
-                          value={lv.editorial_note || ''}
-                          onChange={(e) =>
-                            setLibVideos((prev) =>
-                              prev.map((item, i) => (i === idx ? { ...item, editorial_note: e.target.value } : item))
-                            )
-                          }
-                          placeholder="Library-specific note for learners..."
-                          className="w-full rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-1.5 text-[11px] text-[#3D3830]"
-                        />
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Inline YouTube Embed Preview Modal */}
+      {previewVideo && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#25221E]/75 backdrop-blur-sm p-4"
+          onClick={() => setPreviewVideo(null)}
+        >
+          <div
+            className="w-full max-w-3xl rounded-3xl bg-[#25221E] border border-[#B8965A]/30 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 flex items-center justify-between gap-3 border-b border-[#F4EFE6]/10">
+              <div className="min-w-0">
+                <h4 className="text-sm font-bold text-[#F4EFE6] truncate">{previewVideo.title}</h4>
+                <p className="text-[11px] text-[#8B8275] truncate">
+                  {previewVideo.channelTitle ? `${previewVideo.channelTitle} · ` : ''}
+                  {previewVideo.youtubeVideoId}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={`https://www.youtube.com/watch?v=${previewVideo.youtubeVideoId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-1.5 rounded-xl bg-[#3D3830] hover:bg-[#4A453D] text-[#F4EFE6] text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>YouTube</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewVideo(null)}
+                  className="p-2 rounded-xl hover:bg-[#F4EFE6]/10 text-[#F4EFE6] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <div className="aspect-video bg-[#25221E]">
+              <iframe
+                src={`https://www.youtube.com/embed/${encodeURIComponent(previewVideo.youtubeVideoId)}?autoplay=1&rel=0`}
+                title={previewVideo.title}
+                className="w-full h-full border-0"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
             </div>
           </div>
         </div>
@@ -1657,7 +2411,7 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
           <div className="w-full max-w-lg rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 shadow-2xl p-6 space-y-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-base font-bold text-[#3D3830]">
-                {newScope === 'astrology' ? 'Create Curated Astrology Collection' : 'Create Custom Library'}
+                {newScope === 'astrology' ? 'Create Cosmic Library Folder' : 'Create Placement Library'}
               </h3>
               <button
                 type="button"
@@ -1675,8 +2429,8 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                     value={newScope}
                     onChange={(v) => setNewScope(v === 'astrology' ? 'astrology' : 'placement')}
                     options={[
-                      { value: 'astrology', label: 'Astrology Curated' },
-                      { value: 'placement', label: 'Placement Taxonomy' },
+                      { value: 'astrology', label: 'Cosmic Library' },
+                      { value: 'placement', label: 'Placements' },
                     ]}
                   />
                 </div>

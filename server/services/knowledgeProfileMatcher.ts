@@ -2274,6 +2274,16 @@ function evaluateTitleAndScopePurity(
   const title = video.title || '';
   const pred = video.applicability_json || null;
 
+  if (contextLens !== 'transits') {
+    if (hasNonTransitForbiddenDateOrTransitTitle(title)) {
+      return {
+        ok: false,
+        reason:
+          'Isolated to Transits channel: contains calendar year, month/date window, or explicit Transit/Gochar wording.',
+      };
+    }
+  }
+
   if (
     contextLens === 'foundational_context' ||
     contextLens === 'my_chart' ||
@@ -2288,13 +2298,6 @@ function evaluateTitleAndScopePurity(
         ok: false,
         reason:
           'Routed to Cosmic Library only: comprehensive multi-house / multi-planet survey.',
-      };
-    }
-    if (hasNonTransitForbiddenDateOrTransitTitle(title)) {
-      return {
-        ok: false,
-        reason:
-          'Isolated to Transits channel: contains calendar year, month/date window, or explicit Transit/Gochar wording.',
       };
     }
   }

@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Clock,
   Compass,
+  CornerDownRight,
   FlaskConical,
   GitBranch,
   Grid2X2,
@@ -399,7 +400,7 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
                 </div>
 
                 {isExpanded && (
-                  <div className="grid grid-cols-1 gap-1 px-1.5 pb-2 pt-0.5">
+                  <div className="grid grid-cols-1 gap-1 pl-6 pr-2 pb-2 pt-0.5">
                     {menuRows.map((row) => (
                       <button
                         key={row.key}
@@ -411,7 +412,7 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
                             row.vedicTab ? { vedicTab: row.vedicTab } : undefined
                           )
                         }
-                        className={`w-full min-h-[40px] text-left rounded-xl px-3 py-2 text-xs flex items-center justify-between gap-2 transition-[background-color,color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                        className={`w-full min-h-[40px] text-left rounded-xl px-2.5 py-2 text-xs flex items-center justify-between gap-2 transition-[background-color,color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                           row.isActive
                             ? isLab
                               ? 'bg-[#5D3A58] text-[#FAF7F2] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.06)]'
@@ -421,7 +422,21 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
                             : 'text-[#3D3830] font-semibold hover:bg-[#EBE5DA]/80'
                         }`}
                       >
-                        <span className="truncate">{row.label}</span>
+                        <span className="flex items-center gap-2 min-w-0 flex-1">
+                          <CornerDownRight
+                            className={`h-3.5 w-3.5 shrink-0 ${
+                              row.isActive
+                                ? isLab
+                                  ? 'text-[#FAF7F2]/90'
+                                  : 'text-[#B8965A]'
+                                : isLab
+                                ? 'text-[#7B4B75]/80'
+                                : 'text-[#B8965A]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{row.label}</span>
+                        </span>
                         {row.isActive && (
                           <Check className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden="true" />
                         )}

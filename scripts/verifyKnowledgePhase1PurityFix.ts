@@ -163,6 +163,25 @@ async function main() {
       false,
       `Must block '${title}' from foundational_context`
     );
+    const cosmicRootLib = makeLibrary(
+      'cosmic-library-root',
+      'foundations',
+      { kind: 'concept', conceptKey: 'general' },
+      'astrology'
+    );
+    assert.equal(
+      doesVideoSatisfyChart(
+        row,
+        aaravFacts,
+        null,
+        cosmicRootLib.match_spec_json,
+        'astrology',
+        'astrology',
+        'manual'
+      ),
+      false,
+      `Must block dated/transit '${title}' from astrology (Cosmic Library) even when manually linked`
+    );
   }
 
   assert.equal(hasCalendarYear2018To2030('Venus in Leo 2025'), true);
@@ -267,6 +286,26 @@ async function main() {
       ),
       false,
       `Must reject comprehensive_multi survey '${title}' in foundational_context`
+    );
+    const cosmicSurveyLib = makeLibrary(
+      'cosmic-library-root',
+      'foundations',
+      { kind: 'concept', conceptKey: 'general' },
+      'astrology'
+    );
+    assert.equal(
+      doesVideoSatisfyChart(
+        row,
+        aaravFacts,
+        null,
+        cosmicSurveyLib.match_spec_json,
+        'astrology',
+        'astrology',
+        'manual',
+        'comprehensive_multi'
+      ),
+      true,
+      `Must still allow comprehensive_multi survey '${title}' inside astrology (Cosmic Library)`
     );
   }
 

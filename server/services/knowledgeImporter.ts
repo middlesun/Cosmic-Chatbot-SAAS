@@ -13,8 +13,11 @@ import {
   type YouTubeFetchedVideoMetadata,
 } from './youtubeEngine';
 import { classifyVideoDeterministic } from './knowledgeClassifier';
+import { invalidateKnowledgeCatalogCache } from './knowledgeCatalogService';
 import {
   buildMasterAstrologicalTaxonomy,
+  COSMIC_LIBRARY_ROOT_SLUG,
+  ensureCosmicLibraryRoot,
   syncMasterKnowledgeLibraries,
 } from './knowledgeTaxonomy';
 import type {
@@ -102,6 +105,8 @@ interface InternalImportCursor {
   pendingItems: PendingQueueItem[];
   skipAlreadyImported: boolean;
   fromExplicitSelection: boolean;
+  forceDirectLibrarySlug: string | null;
+  linkExistingToTarget: boolean;
 }
 
 const activeBackgroundJobs = new Set<string>();
@@ -189,6 +194,56 @@ async function resolveLibraryIdsBySlugs(
   return cache;
 }
 
+interface ResolvedLibraryMeta {
+  id: string;
+  slug: string;
+  collection_scope: string;
+}
+
+async function resolveLibraryMetaBySlugs(
+  supabaseAdmin: SupabaseClient,
+  rawSlugs: Array<string | null | undefined>
+): Promise<Map<string, ResolvedLibraryMeta>> {
+  const uniqueSlugs = Array.from(
+    new Set(rawSlugs.map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean))
+  );
+  const result = new Map<string, ResolvedLibraryMeta>();
+  if (uniqueSlugs.length === 0) return result;
+
+  if (uniqueSlugs.includes(COSMIC_LIBRARY_ROOT_SLUG)) {
+    await ensureCosmicLibraryRoot(supabaseAdmin);
+  }
+
+  for (let i = 0; i < uniqueSlugs.length; i += 200) {
+    const chunk = uniqueSlugs.slice(i, i + 200);
+    const primary = await supabaseAdmin
+      .from('knowledge_libraries')
+      .select('id, slug, collection_scope')
+      .in('slug', chunk);
+
+    let rows = primary.data as Array<{ id?: string; slug?: string; collection_scope?: string }> | null;
+    if (primary.error && String(primary.error.message || '').toLowerCase().includes('collection_scope')) {
+      const fallback = await supabaseAdmin
+        .from('knowledge_libraries')
+        .select('id, slug')
+        .in('slug', chunk);
+      rows = (fallback.data || []).map((r: any) => ({ ...r, collection_scope: 'placement' }));
+    }
+
+    for (const r of rows || []) {
+      if (r.id && r.slug) {
+        result.set(String(r.slug), {
+          id: String(r.id),
+          slug: String(r.slug),
+          collection_scope: r.collection_scope === 'astrology' ? 'astrology' : 'placement',
+        });
+      }
+    }
+  }
+
+  return result;
+}
+
 export function isImportJobWorkerActive(jobId: string): boolean {
   return activeBackgroundJobs.has(jobId) || activeStepLocks.has(jobId);
 }
@@ -230,6 +285,11 @@ function normalizeCursor(raw: unknown): InternalImportCursor {
       : [],
     skipAlreadyImported: Boolean(obj.skipAlreadyImported),
     fromExplicitSelection: Boolean(obj.fromExplicitSelection),
+    forceDirectLibrarySlug:
+      typeof obj.forceDirectLibrarySlug === 'string' && obj.forceDirectLibrarySlug.trim()
+        ? obj.forceDirectLibrarySlug.trim()
+        : null,
+    linkExistingToTarget: Boolean(obj.linkExistingToTarget),
   };
 }
 
@@ -596,6 +656,8 @@ export async function createKnowledgeImportJob(
     sourceId?: string;
     defaultTradition?: KnowledgeTradition;
     defaultLibrarySlug?: string | null;
+    forceDirectLibrarySlug?: string | null;
+    linkExistingToTarget?: boolean;
     editorialNotes?: string;
     selectedVideos?: SelectedVideoInput[];
     skipDuplicates?: boolean;
@@ -609,6 +671,22 @@ export async function createKnowledgeImportJob(
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) {
     throw new Error('Supabase admin client is unavailable.');
+  }
+
+  const normalizedForceSlug =
+    typeof options.forceDirectLibrarySlug === 'string' && options.forceDirectLibrarySlug.trim()
+      ? options.forceDirectLibrarySlug.trim()
+      : null;
+  const normalizedDefaultSlug =
+    typeof options.defaultLibrarySlug === 'string' && options.defaultLibrarySlug.trim()
+      ? options.defaultLibrarySlug.trim()
+      : normalizedForceSlug;
+
+  if (
+    normalizedDefaultSlug === COSMIC_LIBRARY_ROOT_SLUG ||
+    normalizedForceSlug === COSMIC_LIBRARY_ROOT_SLUG
+  ) {
+    await ensureCosmicLibraryRoot(supabaseAdmin);
   }
 
   const sources: KnowledgeSourceRecord[] = [];
@@ -687,6 +765,76 @@ export async function createKnowledgeImportJob(
       }
     }
 
+    const explicitTargetSlug = normalizedForceSlug || normalizedDefaultSlug || sources[0]?.default_library_slug || null;
+    if (options.linkExistingToTarget && explicitTargetSlug && existingIds.size > 0) {
+      const targetMetaMap = await resolveLibraryMetaBySlugs(supabaseAdmin, [explicitTargetSlug]);
+      const targetMeta = targetMetaMap.get(explicitTargetSlug);
+      if (targetMeta) {
+        const existingYtList = Array.from(existingIds);
+        const nowLinkIso = new Date().toISOString();
+        const eligibleExistingRows: Array<{
+          id: string;
+          publication_status?: string;
+          yt_availability?: string;
+          is_short?: boolean;
+          is_horoscope_or_ephemeral?: boolean;
+        }> = [];
+        for (let i = 0; i < existingYtList.length; i += 200) {
+          const chunk = existingYtList.slice(i, i + 200);
+          const { data: exVids } = await supabaseAdmin
+            .from('knowledge_videos')
+            .select('id, publication_status, yt_availability, is_short, is_horoscope_or_ephemeral')
+            .in('youtube_video_id', chunk);
+          for (const ev of (exVids as any[]) || []) {
+            if (
+              (!ev.yt_availability || ev.yt_availability === 'ok') &&
+              !ev.is_short &&
+              !ev.is_horoscope_or_ephemeral
+            ) {
+              eligibleExistingRows.push(ev);
+            }
+          }
+        }
+        if (eligibleExistingRows.length > 0) {
+          const linkRows = eligibleExistingRows.map((ev) => ({
+            video_id: ev.id,
+            library_id: targetMeta.id,
+            teaching_scope: 'direct',
+            assignment_source: 'manual',
+            is_locked_by_editor: true,
+            editorial_note: '',
+            updated_at: nowLinkIso,
+          }));
+          for (let i = 0; i < linkRows.length; i += 200) {
+            await supabaseAdmin
+              .from('knowledge_video_libraries')
+              .upsert(linkRows.slice(i, i + 200), { onConflict: 'video_id,library_id' });
+          }
+          if (targetMeta.collection_scope === 'astrology') {
+            const toApprove = eligibleExistingRows
+              .filter(
+                (ev) =>
+                  ev.publication_status === 'imported' ||
+                  ev.publication_status === 'classified' ||
+                  ev.publication_status === 'needs_review'
+              )
+              .map((ev) => ev.id);
+            for (let i = 0; i < toApprove.length; i += 200) {
+              await supabaseAdmin
+                .from('knowledge_videos')
+                .update({
+                  publication_status: 'approved',
+                  editorial_manual_lock: true,
+                  updated_at: nowLinkIso,
+                })
+                .in('id', toApprove.slice(i, i + 200));
+            }
+          }
+          invalidateKnowledgeCatalogCache();
+        }
+      }
+    }
+
     const fallbackSourceId = sources[0]?.id;
     pendingItems = dedupedInputs
       .filter((sel) => !existingIds.has(sel.videoId))
@@ -721,6 +869,8 @@ export async function createKnowledgeImportJob(
     pendingItems,
     skipAlreadyImported: skipDuplicates,
     fromExplicitSelection: hasSelected,
+    forceDirectLibrarySlug: normalizedForceSlug,
+    linkExistingToTarget: Boolean(options.linkExistingToTarget),
   };
 
   const initialStatus =
@@ -1012,6 +1162,9 @@ export async function stepKnowledgeImportJob(
         publication_status: KnowledgePublicationStatus;
         classification_status: KnowledgeClassificationStatus;
         editorial_manual_lock: boolean;
+        yt_availability?: string;
+        is_short?: boolean;
+        is_horoscope_or_ephemeral?: boolean;
       }
     >();
 
@@ -1022,7 +1175,7 @@ export async function stepKnowledgeImportJob(
         const { data: existingRows } = await supabaseAdmin
           .from('knowledge_videos')
           .select(
-            'id, youtube_video_id, publication_status, classification_status, editorial_manual_lock'
+            'id, youtube_video_id, publication_status, classification_status, editorial_manual_lock, yt_availability, is_short, is_horoscope_or_ephemeral'
           )
           .in('youtube_video_id', chunk);
 
@@ -1033,6 +1186,9 @@ export async function stepKnowledgeImportJob(
             publication_status: KnowledgePublicationStatus;
             classification_status: KnowledgeClassificationStatus;
             editorial_manual_lock: boolean;
+            yt_availability?: string;
+            is_short?: boolean;
+            is_horoscope_or_ephemeral?: boolean;
           };
           existingByYtId.set(r.youtube_video_id, r);
         }
@@ -1099,12 +1255,31 @@ export async function stepKnowledgeImportJob(
     const getSourceForItem = (itemSourceId?: string): KnowledgeSourceRecord =>
       (itemSourceId && sourceCache.get(itemSourceId)) || source;
 
-    // Bulk upsert source links for all skipped duplicates in this step
+    // Resolve any target destination library metadata (Cosmic Library vs Placement)
+    const candidateTargetSlugs = Array.from(
+      new Set(
+        [
+          cursor.forceDirectLibrarySlug,
+          ...Array.from(sourceCache.values()).map((s) => s.default_library_slug),
+        ].filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      )
+    );
+    const targetLibMetaBySlug =
+      candidateTargetSlugs.length > 0
+        ? await resolveLibraryMetaBySlugs(supabaseAdmin, candidateTargetSlugs)
+        : new Map<string, ResolvedLibraryMeta>();
+
+    let linkedExistingDuplicatesCount = 0;
+
+    // Bulk upsert source links (and optional direct target library links) for all skipped duplicates in this step
     if (skippedDuplicates.length > 0) {
       const dupLinkMap = new Map<
         string,
         { source_id: string; video_id: string; position_in_source: number; discovered_at: string }
       >();
+      const dupTargetLibMap = new Map<string, Record<string, unknown>>();
+      const dupAutoApproveIds = new Set<string>();
+
       for (const { item, existingId } of skippedDuplicates) {
         const src = getSourceForItem(item.sourceId);
         const key = `${src.id}|${existingId}`;
@@ -1116,12 +1291,73 @@ export async function stepKnowledgeImportJob(
             discovered_at: nowIso,
           });
         }
+
+        const dupTargetSlug = cursor.forceDirectLibrarySlug || src.default_library_slug || null;
+        const dupTargetMeta = dupTargetSlug ? targetLibMetaBySlug.get(dupTargetSlug) : undefined;
+        const shouldLinkExisting = Boolean(
+          dupTargetMeta &&
+            (cursor.linkExistingToTarget || dupTargetMeta.collection_scope === 'astrology')
+        );
+        if (shouldLinkExisting && dupTargetMeta) {
+          const exMeta = existingByYtId.get(item.videoId);
+          const eligibleExisting =
+            exMeta &&
+            (!exMeta.yt_availability || exMeta.yt_availability === 'ok') &&
+            !exMeta.is_short &&
+            !exMeta.is_horoscope_or_ephemeral;
+          if (eligibleExisting) {
+            const pairKey = `${existingId}|${dupTargetMeta.id}`;
+            if (!dupTargetLibMap.has(pairKey)) {
+              dupTargetLibMap.set(pairKey, {
+                video_id: existingId,
+                library_id: dupTargetMeta.id,
+                teaching_scope: 'direct',
+                assignment_source: 'manual',
+                is_locked_by_editor: true,
+                editorial_note: '',
+                updated_at: nowIso,
+              });
+            }
+            if (
+              dupTargetMeta.collection_scope === 'astrology' &&
+              (exMeta.publication_status === 'imported' ||
+                exMeta.publication_status === 'classified' ||
+                exMeta.publication_status === 'needs_review')
+            ) {
+              dupAutoApproveIds.add(existingId);
+            }
+          }
+        }
       }
       const dupLinks = Array.from(dupLinkMap.values());
       for (let i = 0; i < dupLinks.length; i += 250) {
         await supabaseAdmin
           .from('knowledge_source_videos')
           .upsert(dupLinks.slice(i, i + 250), { onConflict: 'source_id,video_id' });
+      }
+
+      const dupTargetRows = Array.from(dupTargetLibMap.values());
+      if (dupTargetRows.length > 0) {
+        for (let i = 0; i < dupTargetRows.length; i += 200) {
+          await supabaseAdmin
+            .from('knowledge_video_libraries')
+            .upsert(dupTargetRows.slice(i, i + 200), { onConflict: 'video_id,library_id' });
+        }
+        linkedExistingDuplicatesCount = dupTargetRows.length;
+      }
+
+      const approveDupList = Array.from(dupAutoApproveIds);
+      if (approveDupList.length > 0) {
+        for (let i = 0; i < approveDupList.length; i += 200) {
+          await supabaseAdmin
+            .from('knowledge_videos')
+            .update({
+              publication_status: 'approved',
+              editorial_manual_lock: true,
+              updated_at: nowIso,
+            })
+            .in('id', approveDupList.slice(i, i + 200));
+        }
       }
     }
 
@@ -1153,6 +1389,12 @@ export async function stepKnowledgeImportJob(
       classStatus: KnowledgeClassificationStatus;
       evidence: KnowledgeClassificationEvidence;
       shouldApplyLinks: boolean;
+      directTargetMatch: {
+        librarySlug: string;
+        libraryId: string;
+        isAstrology: boolean;
+      } | null;
+      shouldApplyDirectLink: boolean;
       videoRowId?: string;
     }
 
@@ -1221,6 +1463,9 @@ export async function stepKnowledgeImportJob(
       let classStatus: KnowledgeClassificationStatus = 'unmatched';
       let evidence: KnowledgeClassificationEvidence = {};
 
+      let directTargetMatch: PreparedItem['directTargetMatch'] = null;
+      let shouldApplyDirectLink = false;
+
       if (isUnavailable) {
         pubStatus = 'unavailable';
       } else if (finalIsShort || finalIsHoroscope) {
@@ -1237,6 +1482,65 @@ export async function stepKnowledgeImportJob(
         pubStatus = hookResult.publicationStatus;
         classStatus = hookResult.classificationStatus;
         evidence = hookResult.evidence;
+
+        // Direct folder / Cosmic Library Root targeting (preserves classifier purity)
+        const targetSlug = cursor.forceDirectLibrarySlug || itemSource.default_library_slug || null;
+        const targetMeta = targetSlug ? targetLibMetaBySlug.get(targetSlug) : undefined;
+        const shouldDirectLink = Boolean(
+          targetMeta &&
+            (targetMeta.collection_scope === 'astrology' ||
+              cursor.forceDirectLibrarySlug === targetMeta.slug)
+        );
+        if (shouldDirectLink && targetMeta) {
+          directTargetMatch = {
+            librarySlug: targetMeta.slug,
+            libraryId: targetMeta.id,
+            isAstrology: targetMeta.collection_scope === 'astrology',
+          };
+          shouldApplyDirectLink = Boolean(
+            targetMeta.collection_scope === 'astrology' ||
+              cursor.linkExistingToTarget ||
+              !existing ||
+              !existing.editorial_manual_lock
+          );
+          const withoutTarget = hookResult.libraryMatches.filter(
+            (m) => m.librarySlug !== targetMeta.slug
+          );
+          hookResult = {
+            ...hookResult,
+            libraryMatches: [
+              ...withoutTarget,
+              {
+                librarySlug: targetMeta.slug,
+                teachingScope: 'direct',
+                assignmentSource: 'manual',
+              },
+            ],
+          };
+          if (targetMeta.collection_scope === 'astrology') {
+            if (evidence.playlistConflictReason) {
+              evidence = { ...evidence, playlistConflictReason: null };
+            }
+            if (classStatus === 'playlist_conflict' || classStatus === 'unmatched') {
+              classStatus = 'clear';
+            }
+            pubStatus = 'approved';
+            hookResult.publicationStatus = 'approved';
+            hookResult.classificationStatus = classStatus;
+          } else if (cursor.forceDirectLibrarySlug === targetMeta.slug) {
+            if (evidence.playlistConflictReason) {
+              evidence = { ...evidence, playlistConflictReason: null };
+            }
+            if (classStatus === 'playlist_conflict') {
+              classStatus = 'clear';
+            }
+            if (pubStatus === 'needs_review' || pubStatus === 'imported') {
+              pubStatus = 'classified';
+            }
+            hookResult.publicationStatus = pubStatus;
+            hookResult.classificationStatus = classStatus;
+          }
+        }
       }
 
       const shouldApplyLinks = Boolean(
@@ -1260,6 +1564,8 @@ export async function stepKnowledgeImportJob(
         classStatus,
         evidence,
         shouldApplyLinks,
+        directTargetMatch,
+        shouldApplyDirectLink,
       };
 
       if (existing) {
@@ -1334,6 +1640,14 @@ export async function stepKnowledgeImportJob(
                   counters.needsReview += 1;
                 }
               }
+            } else if (
+              item.shouldApplyDirectLink &&
+              item.directTargetMatch?.isAstrology &&
+              (existing.publication_status === 'imported' ||
+                existing.publication_status === 'classified' ||
+                existing.publication_status === 'needs_review')
+            ) {
+              ytPatch.publication_status = 'approved';
             }
 
             const { error: updErr } = await supabaseAdmin
@@ -1418,7 +1732,7 @@ export async function stepKnowledgeImportJob(
           counters.newlyAdded += 1;
           if (item.pubStatus === 'unavailable') counters.unavailable += 1;
           else if (item.pubStatus === 'excluded') counters.excludedShortsOrHoroscopes += 1;
-          else if (item.pubStatus === 'classified') counters.classified += 1;
+          else if (item.pubStatus === 'classified' || item.pubStatus === 'approved') counters.classified += 1;
           else if (item.pubStatus === 'needs_review') counters.needsReview += 1;
           completedItems.push(item);
         }
@@ -1472,7 +1786,7 @@ export async function stepKnowledgeImportJob(
             counters.newlyAdded += 1;
             if (item.pubStatus === 'unavailable') counters.unavailable += 1;
             else if (item.pubStatus === 'excluded') counters.excludedShortsOrHoroscopes += 1;
-            else if (item.pubStatus === 'classified') counters.classified += 1;
+            else if (item.pubStatus === 'classified' || item.pubStatus === 'approved') counters.classified += 1;
             else if (item.pubStatus === 'needs_review') counters.needsReview += 1;
             item.videoRowId = String((insertedVideo as { id: string }).id);
             completedItems.push(item);
@@ -1508,10 +1822,20 @@ export async function stepKnowledgeImportJob(
     }
 
     // 4) Bulk resolve & upsert classifier / playlist library links (respecting locked links)
-    const linkItems = completedItems.filter((item) => item.shouldApplyLinks && item.videoRowId && item.hookResult);
+    const linkItems = completedItems.filter(
+      (item) =>
+        (item.shouldApplyLinks || item.shouldApplyDirectLink) &&
+        item.videoRowId &&
+        item.hookResult
+    );
     if (linkItems.length > 0) {
       const linkVideoIds = linkItems.map((i) => i.videoRowId!);
-      const allSlugs = linkItems.flatMap((i) => i.hookResult!.libraryMatches.map((m) => m.librarySlug));
+      const allSlugs = linkItems.flatMap((i) => [
+        ...(i.shouldApplyLinks ? i.hookResult!.libraryMatches.map((m) => m.librarySlug) : []),
+        ...(i.shouldApplyDirectLink && i.directTargetMatch
+          ? [i.directTargetMatch.librarySlug]
+          : []),
+      ]);
 
       const [{ data: lockedLinks }, libCache] = await Promise.all([
         supabaseAdmin
@@ -1532,6 +1856,22 @@ export async function stepKnowledgeImportJob(
       const libLinkMap = new Map<string, Record<string, unknown>>();
       for (const item of linkItems) {
         const vidRowId = item.videoRowId!;
+        if (item.shouldApplyDirectLink && item.directTargetMatch) {
+          const directLibId =
+            libCache.get(item.directTargetMatch.librarySlug) || item.directTargetMatch.libraryId;
+          const directPairKey = `${vidRowId}|${directLibId}`;
+          libLinkMap.set(directPairKey, {
+            video_id: vidRowId,
+            library_id: directLibId,
+            teaching_scope: 'direct',
+            condition_json: {},
+            assignment_source: 'manual',
+            is_locked_by_editor: true,
+            editorial_note: '',
+            updated_at: nowIso,
+          });
+        }
+        if (!item.shouldApplyLinks) continue;
         for (const match of item.hookResult!.libraryMatches) {
           const libId = libCache.get(match.librarySlug);
           if (!libId) continue;
@@ -1544,7 +1884,7 @@ export async function stepKnowledgeImportJob(
             teaching_scope: match.teachingScope,
             condition_json: match.condition || {},
             assignment_source: match.assignmentSource,
-            is_locked_by_editor: false,
+            is_locked_by_editor: match.assignmentSource === 'manual',
             editorial_note: match.editorialNote || '',
             updated_at: nowIso,
           });
@@ -1565,6 +1905,10 @@ export async function stepKnowledgeImportJob(
           });
         }
       }
+    }
+
+    if (completedItems.length > 0 || linkedExistingDuplicatesCount > 0) {
+      invalidateKnowledgeCatalogCache();
     }
 
     // 5) Handle missing/deleted/private IDs absent from videos.list response in one bulk update

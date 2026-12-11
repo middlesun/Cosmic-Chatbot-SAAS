@@ -323,7 +323,24 @@ async function runTests() {
   const store: MemoryStore = {
     platform_settings: [],
     knowledge_libraries: [
-      { id: 'lib-1', slug: 'vedic-mars-in-9th-house', title: 'Mars in the Ninth House' },
+      {
+        id: 'lib-1',
+        slug: 'vedic-mars-in-9th-house',
+        title: 'Mars in the Ninth House',
+        collection_scope: 'placement',
+      },
+      {
+        id: 'lib-2',
+        slug: 'vedic-saturn-in-10th-house',
+        title: 'Saturn in the Tenth House',
+        collection_scope: 'placement',
+      },
+      {
+        id: 'lib-cosmic-root',
+        slug: 'cosmic-library-root',
+        title: 'Cosmic Library — General',
+        collection_scope: 'astrology',
+      },
     ],
     knowledge_sources: [],
     knowledge_videos: [],
@@ -560,6 +577,65 @@ async function runTests() {
     assert.equal(store.knowledge_videos.length, 3, 'Re-import must not duplicate canonical videos');
     assert.equal(marsVideo.publication_status, 'approved');
     assert.equal(marsVideo.editorial_notes, 'Founder locked teaching note');
+
+    // 5b. Direct folder import with skipDuplicates=false on locked existing video must still link target folder
+    const satVideoPreLock = store.knowledge_videos.find((v) => v.youtube_video_id === 'vidSat10003')!;
+    satVideoPreLock.publication_status = 'needs_review';
+    satVideoPreLock.editorial_manual_lock = true;
+
+    const directPlacementJob = await createKnowledgeImportJob(
+      'admin-1',
+      'https://www.youtube.com/@ObservatoryJyotish',
+      {
+        forceDirectLibrarySlug: 'vedic-saturn-in-10th-house',
+        linkExistingToTarget: true,
+        skipDuplicates: false,
+      }
+    );
+    for (let guard = 0; guard < 10; guard++) {
+      const step = await stepKnowledgeImportJob(directPlacementJob.job.id, { batchSize: 15 });
+      if (step.job.status === 'completed') break;
+    }
+    assert.ok(
+      store.knowledge_video_libraries.some(
+        (l) =>
+          l.video_id === marsVideo.id &&
+          l.library_id === 'lib-2' &&
+          l.assignment_source === 'manual' &&
+          l.is_locked_by_editor === true
+      ),
+      'Direct placement import with skipDuplicates=false must still create manual locked link on editorial_manual_lock=true videos'
+    );
+    assert.equal(marsVideo.editorial_notes, 'Founder locked teaching note');
+
+    const directCosmicJob = await createKnowledgeImportJob(
+      'admin-1',
+      'https://www.youtube.com/@ObservatoryJyotish',
+      {
+        forceDirectLibrarySlug: 'cosmic-library-root',
+        linkExistingToTarget: true,
+        skipDuplicates: false,
+      }
+    );
+    for (let guard = 0; guard < 10; guard++) {
+      const step = await stepKnowledgeImportJob(directCosmicJob.job.id, { batchSize: 15 });
+      if (step.job.status === 'completed') break;
+    }
+    assert.ok(
+      store.knowledge_video_libraries.some(
+        (l) =>
+          l.video_id === satVideoPreLock.id &&
+          l.library_id === 'lib-cosmic-root' &&
+          l.assignment_source === 'manual' &&
+          l.is_locked_by_editor === true
+      ),
+      'Cosmic Library import with skipDuplicates=false must link locked existing videos'
+    );
+    assert.equal(
+      satVideoPreLock.publication_status,
+      'approved',
+      'Cosmic Library direct import must auto-approve eligible pending videos even when editorial_manual_lock=true'
+    );
 
     // 6. Stale Refresh & Missing/Private Video Handling
     marsVideo.yt_metadata_fetched_at = '2025-01-01T00:00:00Z';

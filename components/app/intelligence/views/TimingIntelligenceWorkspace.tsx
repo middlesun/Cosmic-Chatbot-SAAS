@@ -758,10 +758,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               'period:mahadasha'
             )
           }
-          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#25221E] px-3 py-1.5 text-[11px] font-extrabold text-[#FAF7F2] hover:bg-[#332E28] transition-[background-color] duration-150 cursor-pointer whitespace-nowrap"
+          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-[#7A634C] px-4 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <MessageSquare className="h-3.5 w-3.5 text-[#B8965A]" />
-          <span>Ask Astrologer about this period</span>
+          <MessageSquare className="h-4 w-4" />
+          <span>Ask Council</span>
         </button>
       </div>
     </div>
@@ -1700,10 +1700,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                             `window:${wId}`
                           )
                         }
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#4A453D] px-3 py-1 text-[11px] font-extrabold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                        className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-[#7A634C] px-4 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        <MessageSquare className="h-3 w-3 text-[#B8965A]" />
-                        <span>Ask Astrologer about this window</span>
+                        <MessageSquare className="h-3.5 w-3.5" />
+                        <span>Ask Council</span>
                       </button>
                     </div>
                   </div>
@@ -2090,10 +2090,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                             `phase:${phId}`
                           )
                         }
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#4A453D] px-3 py-1 text-[11px] font-extrabold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                        className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-[#7A634C] px-4 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        <MessageSquare className="h-3 w-3 text-[#B8965A]" />
-                        <span>Ask Astrologer about this phase</span>
+                        <MessageSquare className="h-3.5 w-3.5" />
+                        <span>Ask Council</span>
                       </button>
                     </div>
                   </div>

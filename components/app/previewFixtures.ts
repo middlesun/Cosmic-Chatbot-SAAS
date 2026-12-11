@@ -3618,13 +3618,14 @@ const PREVIEW_SINGLE_KARAKA_SLUGS = new Set([
   'vedic-jaimini-darakaraka',
 ]);
 
-function isPreviewVideoPureForPlacementLibrary(
+function isPreviewVideoPureForLibrary(
   vid: PreviewDiscoverVideoFixture,
   libFx: PreviewDiscoverLibraryFixture
 ): boolean {
   const scope = libFx.library.collection_scope || 'placement';
-  if (scope !== 'placement' || libFx.browseCategory === 'transits') return true;
+  if (libFx.browseCategory === 'transits') return true;
   if (hasNonTransitForbiddenDateOrTransitTitle(vid.title)) return false;
+  if (scope !== 'placement') return true;
   if (isComprehensiveMultiSurveyTitle(vid.title)) return false;
   if (
     PREVIEW_SINGLE_KARAKA_SLUGS.has(libFx.library.slug) &&
@@ -3724,8 +3725,12 @@ export function buildPreviewDiscoverFeed(params: {
       }))
         .filter((x): x is { vid: PreviewDiscoverVideoFixture; link: { editorialRank: number; isRecommendedStart: boolean } } => Boolean(x.link))
         .filter(({ vid }) => {
-          if (normalizedLens === 'my_chart' || normalizedLens === 'life_areas') {
-            if (!isPreviewVideoPureForPlacementLibrary(vid, libFx)) return false;
+          if (
+            normalizedLens === 'my_chart' ||
+            normalizedLens === 'life_areas' ||
+            normalizedLens === 'astrology'
+          ) {
+            if (!isPreviewVideoPureForLibrary(vid, libFx)) return false;
           }
           if (!q) return true;
           return matchesChartSearchQuery(q, {
@@ -4158,7 +4163,7 @@ function resolvePreviewFoundationalVideos(
       continue;
     }
     const matchingVids = PREVIEW_DISCOVER_VIDEOS.filter((v) => v.librarySlug === slug)
-      .filter((v) => isPreviewVideoPureForPlacementLibrary(v, foundLibFx))
+      .filter((v) => isPreviewVideoPureForLibrary(v, foundLibFx))
       .sort((a, b) => a.editorialRank - b.editorialRank);
     for (const v of matchingVids) {
       if (seen.has(v.id)) continue;
@@ -4186,7 +4191,7 @@ export function buildPreviewDiscoverLibraryDetail(
     link: resolvePreviewVideoForLibrary(v, slug),
   }))
     .filter((x): x is { vid: PreviewDiscoverVideoFixture; link: { editorialRank: number; isRecommendedStart: boolean } } => Boolean(x.link))
-    .filter(({ vid }) => isPreviewVideoPureForPlacementLibrary(vid, libFx))
+    .filter(({ vid }) => isPreviewVideoPureForLibrary(vid, libFx))
     .sort((a, b) => {
       if (a.link.isRecommendedStart !== b.link.isRecommendedStart) {
         return a.link.isRecommendedStart ? -1 : 1;

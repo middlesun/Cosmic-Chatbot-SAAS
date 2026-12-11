@@ -23,6 +23,8 @@ import {
 } from '../services/knowledgeImporter';
 import {
   buildMasterAstrologicalTaxonomy,
+  COSMIC_LIBRARY_ROOT_SLUG,
+  ensureCosmicLibraryRoot,
   syncMasterKnowledgeLibraries,
 } from '../services/knowledgeTaxonomy';
 import { classifyVideoDeterministic } from '../services/knowledgeClassifier';
@@ -724,6 +726,8 @@ router.post('/imports', async (req: AuthenticatedRequest, res) => {
     sourceId,
     defaultTradition,
     defaultLibrarySlug,
+    forceDirectLibrarySlug,
+    linkExistingToTarget,
     editorialNotes,
     selectedVideos,
     skipDuplicates,
@@ -739,6 +743,10 @@ router.post('/imports', async (req: AuthenticatedRequest, res) => {
       sourceId,
       defaultTradition,
       defaultLibrarySlug,
+      forceDirectLibrarySlug:
+        typeof forceDirectLibrarySlug === 'string' ? forceDirectLibrarySlug : undefined,
+      linkExistingToTarget:
+        typeof linkExistingToTarget === 'boolean' ? linkExistingToTarget : undefined,
       editorialNotes,
       selectedVideos: Array.isArray(selectedVideos) ? selectedVideos : undefined,
       skipDuplicates: typeof skipDuplicates === 'boolean' ? skipDuplicates : undefined,
@@ -849,7 +857,9 @@ router.get('/libraries', async (req: AuthenticatedRequest, res) => {
   const lifeArea = typeof req.query.lifeArea === 'string' ? req.query.lifeArea.trim() : '';
   const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
   const populatedOnly = typeof req.query.populatedOnly === 'string' ? req.query.populatedOnly.trim() : 'all';
+  const sortBy = typeof req.query.sortBy === 'string' ? req.query.sortBy.trim() : 'default';
   const compact = req.query.compact === 'true';
+  const includeCounts = req.query.includeCounts === 'true';
   const hasExplicitPaging = req.query.page !== undefined || req.query.limit !== undefined;
   const page = Math.max(1, Number(req.query.page) || 1);
   const maxAllowedLimit = compact ? 2000 : 200;
@@ -858,6 +868,10 @@ router.get('/libraries', async (req: AuthenticatedRequest, res) => {
     : compact
     ? 2000
     : 60;
+
+  if (collectionScope === 'astrology' || (compact && !collectionScope)) {
+    await ensureCosmicLibraryRoot(supabaseAdmin);
+  }
 
   const buildLibQuery = (include034Cols: boolean) => {
     let query = supabaseAdmin
@@ -912,7 +926,7 @@ router.get('/libraries', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  if (compact && populatedOnly === 'all') {
+  if (compact && populatedOnly === 'all' && !includeCounts && sortBy === 'default') {
     const sliced = (libs || []).slice((page - 1) * limit, page * limit);
     res.json({
       libraries: sliced,
@@ -963,6 +977,45 @@ router.get('/libraries', async (req: AuthenticatedRequest, res) => {
     filtered = enriched.filter((l: any) => l.approved_videos_count > 0 || l.pending_videos_count > 0);
   } else if (populatedOnly === 'empty') {
     filtered = enriched.filter((l: any) => l.approved_videos_count === 0 && l.pending_videos_count === 0);
+  }
+
+  if (sortBy === 'most_videos') {
+    filtered.sort((a: any, b: any) => {
+      const totalB = (b.approved_videos_count || 0) + (b.pending_videos_count || 0);
+      const totalA = (a.approved_videos_count || 0) + (a.pending_videos_count || 0);
+      if (totalB !== totalA) return totalB - totalA;
+      const ordDiff = Number(a.sort_order ?? 1000) - Number(b.sort_order ?? 1000);
+      if (ordDiff !== 0) return ordDiff;
+      return String(a.title || '').localeCompare(String(b.title || ''));
+    });
+  } else if (sortBy === 'pending_desc') {
+    filtered.sort((a: any, b: any) => {
+      const pendDiff = (b.pending_videos_count || 0) - (a.pending_videos_count || 0);
+      if (pendDiff !== 0) return pendDiff;
+      const totalDiff =
+        (b.approved_videos_count || 0) +
+        (b.pending_videos_count || 0) -
+        ((a.approved_videos_count || 0) + (a.pending_videos_count || 0));
+      if (totalDiff !== 0) return totalDiff;
+      return Number(a.sort_order ?? 1000) - Number(b.sort_order ?? 1000);
+    });
+  } else if (sortBy === 'empty_first') {
+    filtered.sort((a: any, b: any) => {
+      const totalA = (a.approved_videos_count || 0) + (a.pending_videos_count || 0);
+      const totalB = (b.approved_videos_count || 0) + (b.pending_videos_count || 0);
+      if (totalA !== totalB) return totalA - totalB;
+      const ordDiff = Number(a.sort_order ?? 1000) - Number(b.sort_order ?? 1000);
+      if (ordDiff !== 0) return ordDiff;
+      return String(a.title || '').localeCompare(String(b.title || ''));
+    });
+  } else if (sortBy === 'approved_desc') {
+    filtered.sort((a: any, b: any) => {
+      const appDiff = (b.approved_videos_count || 0) - (a.approved_videos_count || 0);
+      if (appDiff !== 0) return appDiff;
+      const pendDiff = (b.pending_videos_count || 0) - (a.pending_videos_count || 0);
+      if (pendDiff !== 0) return pendDiff;
+      return Number(a.sort_order ?? 1000) - Number(b.sort_order ?? 1000);
+    });
   }
 
   const total = filtered.length;
@@ -1076,6 +1129,128 @@ router.put('/libraries/reorder', async (req: AuthenticatedRequest, res) => {
   res.json({ success: true, updatedCount });
 });
 
+router.post('/libraries/bulk-action', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const rawIds = Array.isArray(req.body?.libraryIds)
+    ? req.body.libraryIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)
+    : [];
+  const uniqueLibraryIds = Array.from(new Set(rawIds)).slice(0, 100);
+  const action = typeof req.body?.action === 'string' ? req.body.action.trim() : '';
+
+  if (uniqueLibraryIds.length === 0) {
+    res.status(400).json({ error: 'Provide non-empty libraryIds array.' });
+    return;
+  }
+  if (!['approve_pending', 'set_active', 'set_hidden'].includes(action)) {
+    res.status(400).json({ error: 'Unsupported bulk library action.' });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  let updatedVideosCount = 0;
+
+  if (action === 'set_active' || action === 'set_hidden') {
+    const { error } = await supabaseAdmin
+      .from('knowledge_libraries')
+      .update({
+        is_active: action === 'set_active',
+        updated_at: nowIso,
+      })
+      .in('id', uniqueLibraryIds);
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    invalidateKnowledgeCatalogCache();
+    res.json({
+      success: true,
+      action,
+      affectedLibrariesCount: uniqueLibraryIds.length,
+      updatedVideosCount: 0,
+    });
+    return;
+  }
+
+  // approve_pending across selected libraries
+  const candidateVideoIds = new Set<string>();
+  for (let i = 0; i < uniqueLibraryIds.length; i += 200) {
+    const chunk = uniqueLibraryIds.slice(i, i + 200);
+    const { data: linkRows, error: linkErr } = await supabaseAdmin
+      .from('knowledge_video_libraries')
+      .select('video_id')
+      .in('library_id', chunk);
+
+    if (linkErr) {
+      res.status(500).json({ error: linkErr.message });
+      return;
+    }
+    for (const r of (linkRows as Array<{ video_id?: string }> | null) || []) {
+      if (r.video_id) candidateVideoIds.add(String(r.video_id));
+    }
+  }
+
+  const uniqueVideoIds = Array.from(candidateVideoIds);
+  const eligibleVideoIds: string[] = [];
+  for (let i = 0; i < uniqueVideoIds.length; i += 200) {
+    const chunk = uniqueVideoIds.slice(i, i + 200);
+    const { data: vidRows, error: vidErr } = await supabaseAdmin
+      .from('knowledge_videos')
+      .select('id, publication_status, yt_availability, is_short, is_horoscope_or_ephemeral, editorial_manual_lock')
+      .in('id', chunk);
+
+    if (vidErr) {
+      res.status(500).json({ error: vidErr.message });
+      return;
+    }
+    for (const v of (vidRows as any[]) || []) {
+      const st = v.publication_status;
+      if (
+        (st === 'imported' || st === 'classified' || st === 'needs_review') &&
+        (!v.yt_availability || v.yt_availability === 'ok') &&
+        !v.is_short &&
+        !v.is_horoscope_or_ephemeral &&
+        !v.editorial_manual_lock
+      ) {
+        eligibleVideoIds.push(String(v.id));
+      }
+    }
+  }
+
+  for (let i = 0; i < eligibleVideoIds.length; i += 200) {
+    const chunk = eligibleVideoIds.slice(i, i + 200);
+    const { data: updatedRows, error: updErr } = await supabaseAdmin
+      .from('knowledge_videos')
+      .update({
+        publication_status: 'approved',
+        editorial_manual_lock: true,
+        updated_at: nowIso,
+      })
+      .in('id', chunk)
+      .select('id');
+
+    if (updErr) {
+      res.status(500).json({ error: updErr.message });
+      return;
+    }
+    updatedVideosCount += Array.isArray(updatedRows) ? updatedRows.length : chunk.length;
+  }
+
+  invalidateKnowledgeCatalogCache();
+  res.json({
+    success: true,
+    action,
+    affectedLibrariesCount: uniqueLibraryIds.length,
+    updatedVideosCount,
+  });
+});
+
 router.get('/libraries/:id', async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) {
@@ -1102,6 +1277,16 @@ router.get('/libraries/:id', async (req: AuthenticatedRequest, res) => {
       .eq('slug', libIdOrSlug)
       .maybeSingle();
     resolvedLibrary = libBySlug;
+  }
+
+  if (!resolvedLibrary && libIdOrSlug === COSMIC_LIBRARY_ROOT_SLUG) {
+    await ensureCosmicLibraryRoot(supabaseAdmin);
+    const { data: seededRoot } = await supabaseAdmin
+      .from('knowledge_libraries')
+      .select('*')
+      .eq('slug', COSMIC_LIBRARY_ROOT_SLUG)
+      .maybeSingle();
+    resolvedLibrary = seededRoot;
   }
 
   if (!resolvedLibrary) {
@@ -1298,6 +1483,10 @@ router.post('/libraries/:id/videos', async (req: AuthenticatedRequest, res) => {
   }
   if (!resolvedLibrary) {
     resolvedLibrary = await lookupLibBy('slug', libIdOrSlug);
+  }
+  if (!resolvedLibrary && libIdOrSlug === COSMIC_LIBRARY_ROOT_SLUG) {
+    await ensureCosmicLibraryRoot(supabaseAdmin);
+    resolvedLibrary = await lookupLibBy('slug', COSMIC_LIBRARY_ROOT_SLUG);
   }
 
   if (!resolvedLibrary) {

@@ -76,6 +76,7 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
   // Import source form state
   const [inputUrls, setInputUrls] = useState('');
   const [defaultTradition, setDefaultTradition] = useState('vedic');
+  const [destinationMode, setDestinationMode] = useState<'auto' | 'placement' | 'cosmic'>('auto');
   const [defaultLibrarySlug, setDefaultLibrarySlug] = useState('');
   const [libraryFilter, setLibraryFilter] = useState('');
   const [editorialNotes, setEditorialNotes] = useState('');
@@ -95,6 +96,7 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
   // Source inline delete & edit state
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editingSource, setEditingSource] = useState<any | null>(null);
+  const [editDestinationMode, setEditDestinationMode] = useState<'auto' | 'placement' | 'cosmic'>('auto');
   const [editLibraryFilter, setEditLibraryFilter] = useState('');
   const [savingSource, setSavingSource] = useState(false);
 
@@ -109,7 +111,7 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
       const [srcRes, jobRes, libRes] = await Promise.all([
         fetch('/api/admin/knowledge/sources', { headers }),
         fetch('/api/admin/knowledge/imports', { headers }),
-        fetch('/api/admin/knowledge/libraries?compact=true', { headers }),
+        fetch('/api/admin/knowledge/libraries?compact=true&includeCounts=true', { headers }),
       ]);
       const [srcData, jobData, libData] = await Promise.all([
         srcRes.ok ? srcRes.json() : { sources: [] },
@@ -133,25 +135,93 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
     void loadData();
   }, [loadData]);
 
+  const placementLibraries = useMemo(
+    () => libraries.filter((l) => (l.collection_scope || 'placement') === 'placement'),
+    [libraries]
+  );
+
+  const cosmicLibraries = useMemo(
+    () => libraries.filter((l) => l.collection_scope === 'astrology'),
+    [libraries]
+  );
+
+  const libraryBySlug = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const l of libraries) {
+      map.set(String(l.slug), l);
+    }
+    return map;
+  }, [libraries]);
+
+  const formatFolderOption = useCallback((l: any) => {
+    const approved = Number(l.approved_videos_count || 0);
+    const pending = Number(l.pending_videos_count || 0);
+    const totalCount = approved + pending;
+    const isRoot = l.slug === 'cosmic-library-root';
+    const label = isRoot ? `Cosmic Library (Root) — ${l.title}` : l.title;
+    const scopeMeta =
+      l.collection_scope === 'astrology'
+        ? l.theme_group || 'Cosmic Library'
+        : l.category || 'Placement';
+    return {
+      value: String(l.slug),
+      label,
+      hint: `${scopeMeta} · ${totalCount} video${totalCount === 1 ? '' : 's'} (${approved} approved, ${pending} pending)`,
+    };
+  }, []);
+
+  const scopedCreateLibraries = useMemo(() => {
+    if (destinationMode === 'cosmic') return cosmicLibraries;
+    if (destinationMode === 'placement') return placementLibraries;
+    return libraries;
+  }, [destinationMode, cosmicLibraries, placementLibraries, libraries]);
+
   const filteredCreateLibraries = useMemo(() => {
     const q = libraryFilter.trim().toLowerCase();
     const list = q
-      ? libraries.filter(
-          (l) => l.title.toLowerCase().includes(q) || l.slug.toLowerCase().includes(q)
-        )
-      : libraries;
-    return list.slice(0, 150);
-  }, [libraries, libraryFilter]);
+      ? scopedCreateLibraries.filter((l) => {
+          const hay = `${l.title || ''} ${l.slug || ''} ${l.theme_group || ''} ${l.category || ''}`.toLowerCase();
+          return hay.includes(q);
+        })
+      : scopedCreateLibraries;
+    return list.slice(0, 200);
+  }, [scopedCreateLibraries, libraryFilter]);
+
+  const scopedEditLibraries = useMemo(() => {
+    if (editDestinationMode === 'cosmic') return cosmicLibraries;
+    if (editDestinationMode === 'placement') return placementLibraries;
+    return libraries;
+  }, [editDestinationMode, cosmicLibraries, placementLibraries, libraries]);
 
   const filteredEditLibraries = useMemo(() => {
     const q = editLibraryFilter.trim().toLowerCase();
     const list = q
-      ? libraries.filter(
-          (l) => l.title.toLowerCase().includes(q) || l.slug.toLowerCase().includes(q)
-        )
-      : libraries;
-    return list.slice(0, 150);
-  }, [libraries, editLibraryFilter]);
+      ? scopedEditLibraries.filter((l) => {
+          const hay = `${l.title || ''} ${l.slug || ''} ${l.theme_group || ''} ${l.category || ''}`.toLowerCase();
+          return hay.includes(q);
+        })
+      : scopedEditLibraries;
+    return list.slice(0, 200);
+  }, [scopedEditLibraries, editLibraryFilter]);
+
+  const handleChangeDestinationMode = (nextMode: 'auto' | 'placement' | 'cosmic') => {
+    setDestinationMode(nextMode);
+    setLibraryFilter('');
+    if (nextMode === 'auto') {
+      setDefaultLibrarySlug('');
+    } else if (nextMode === 'cosmic') {
+      const currentIsCosmic = cosmicLibraries.some((l) => l.slug === defaultLibrarySlug);
+      if (!currentIsCosmic) {
+        const rootLib = cosmicLibraries.find((l) => l.slug === 'cosmic-library-root');
+        setDefaultLibrarySlug(rootLib?.slug || cosmicLibraries[0]?.slug || 'cosmic-library-root');
+      }
+    } else {
+      const currentIsPlacement = placementLibraries.some((l) => l.slug === defaultLibrarySlug);
+      if (!currentIsPlacement) {
+        setDefaultLibrarySlug(placementLibraries[0]?.slug || '');
+      }
+    }
+  };
 
   // Fetch Videos (Pre-import discovery & duplicate detection)
   const handleFetchVideos = async (e?: React.FormEvent, urlsOverride?: string) => {
@@ -318,6 +388,11 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
       const totalInSource =
         totalTotals.length > 0 ? totalTotals.reduce((a, b) => a + b, 0) : null;
 
+      const resolvedTargetSlug =
+        destinationMode === 'auto'
+          ? null
+          : defaultLibrarySlug || (destinationMode === 'cosmic' ? 'cosmic-library-root' : null);
+
       const token = await getAccessToken();
       const res = await fetch('/api/admin/knowledge/imports', {
         method: 'POST',
@@ -328,7 +403,9 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
         body: JSON.stringify({
           urls: previewUrlSnapshot || inputUrls,
           defaultTradition,
-          defaultLibrarySlug: defaultLibrarySlug || null,
+          defaultLibrarySlug: resolvedTargetSlug,
+          forceDirectLibrarySlug: resolvedTargetSlug,
+          linkExistingToTarget: Boolean(resolvedTargetSlug),
           editorialNotes,
           skipDuplicates: true,
           totalInSource,
@@ -382,6 +459,17 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
       });
       return;
     }
+    const resolvedTargetSlug =
+      destinationMode === 'auto'
+        ? null
+        : defaultLibrarySlug || (destinationMode === 'cosmic' ? 'cosmic-library-root' : null);
+    if (destinationMode === 'placement' && !resolvedTargetSlug) {
+      setBanner({
+        type: 'error',
+        message: 'Select a Placement folder before starting a direct placement import.',
+      });
+      return;
+    }
     setStartingImport(true);
     setBanner(null);
     try {
@@ -395,7 +483,9 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
         body: JSON.stringify({
           urls: inputUrls,
           defaultTradition,
-          defaultLibrarySlug: defaultLibrarySlug || null,
+          defaultLibrarySlug: resolvedTargetSlug,
+          forceDirectLibrarySlug: resolvedTargetSlug,
+          linkExistingToTarget: Boolean(resolvedTargetSlug),
           editorialNotes,
           skipDuplicates: true,
         }),
@@ -869,39 +959,136 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-[#5C5449] mb-1.5">Default Tradition</label>
-              <CustomSelect
-                value={defaultTradition}
-                onChange={setDefaultTradition}
-                options={[
-                  { value: 'vedic', label: 'Vedic Sidereal' },
-                  { value: 'western', label: 'Western Tropical' },
-                  { value: 'shared', label: 'Shared / Foundational' },
-                ]}
-              />
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1.5 gap-2">
-                <label className="block text-xs font-semibold text-[#5C5449]">Default Library Assignment (Optional)</label>
-                <input
-                  type="text"
-                  value={libraryFilter}
-                  onChange={(e) => setLibraryFilter(e.target.value)}
-                  placeholder="Filter libraries..."
-                  className="w-36 rounded-lg border border-[#3D3830]/15 bg-[#FAF7F2] px-2.5 py-1 text-[11px] text-[#3D3830] focus:outline-none"
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#5C5449] mb-1.5">Default Tradition</label>
+                <CustomSelect
+                  value={defaultTradition}
+                  onChange={setDefaultTradition}
+                  options={[
+                    { value: 'vedic', label: 'Vedic Sidereal' },
+                    { value: 'western', label: 'Western Tropical' },
+                    { value: 'shared', label: 'Shared / Foundational' },
+                  ]}
                 />
               </div>
-              <CustomSelect
-                value={defaultLibrarySlug}
-                onChange={setDefaultLibrarySlug}
-                options={[
-                  { value: '', label: 'None (Classifier determines automatically)' },
-                  ...filteredCreateLibraries.map((l) => ({ value: l.slug, label: l.title, hint: l.slug })),
-                ]}
-              />
+              <div>
+                <label className="block text-xs font-semibold text-[#5C5449] mb-1.5">Destination Mode</label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {[
+                    {
+                      value: 'auto' as const,
+                      title: 'Auto-classify (Placements)',
+                      desc: 'Classifier routes by chart topic',
+                    },
+                    {
+                      value: 'placement' as const,
+                      title: 'Specific Placement Folder',
+                      desc: 'Pin directly to a placement',
+                    },
+                    {
+                      value: 'cosmic' as const,
+                      title: 'Cosmic Library',
+                      desc: 'Root or curated collection',
+                    },
+                  ].map((opt) => {
+                    const selected = destinationMode === opt.value;
+                    return (
+                      <label
+                        key={opt.value}
+                        className={`flex items-start gap-2 rounded-xl border px-3 py-2 cursor-pointer transition-colors ${
+                          selected
+                            ? 'bg-[#3D3830] text-[#FAF7F2] border-[#3D3830] shadow-xs'
+                            : 'bg-[#FAF7F2] text-[#3D3830] border-[#3D3830]/15 hover:bg-[#F1ECE3]'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="knowledge-import-destination"
+                          value={opt.value}
+                          checked={selected}
+                          onChange={() => handleChangeDestinationMode(opt.value)}
+                          className="mt-0.5 accent-[#B8965A]"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-bold leading-tight">{opt.title}</div>
+                          <div
+                            className={`text-[10px] mt-0.5 leading-tight ${
+                              selected ? 'text-[#FAF7F2]/75' : 'text-[#8B8275]'
+                            }`}
+                          >
+                            {opt.desc}
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
+
+            {destinationMode !== 'auto' && (
+              <div className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/15 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-[#3D3830]">
+                    {destinationMode === 'cosmic'
+                      ? 'Choose Cosmic Library Folder'
+                      : 'Choose Placement Folder'}
+                  </label>
+                  <span className="text-[11px] text-[#8B8275] tabular-nums">
+                    Showing {filteredCreateLibraries.length} of {scopedCreateLibraries.length} folder
+                    {scopedCreateLibraries.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+
+                <div className="relative">
+                  <Search className="h-4 w-4 text-[#8B8275] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={libraryFilter}
+                    onChange={(e) => setLibraryFilter(e.target.value)}
+                    placeholder={
+                      destinationMode === 'cosmic'
+                        ? 'Search Cosmic Library folders by title, theme, or slug...'
+                        : 'Search Placements by planet, sign, house, nakshatra, or slug...'
+                    }
+                    className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] pl-10 pr-9 py-2.5 text-xs text-[#3D3830] focus:outline-none focus:ring-2 focus:ring-[#B8965A]/40"
+                  />
+                  {libraryFilter && (
+                    <button
+                      type="button"
+                      onClick={() => setLibraryFilter('')}
+                      aria-label="Clear folder search"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8B8275] hover:text-[#3D3830]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <CustomSelect
+                  value={defaultLibrarySlug}
+                  onChange={setDefaultLibrarySlug}
+                  placeholder={
+                    destinationMode === 'cosmic'
+                      ? 'Select Cosmic Library folder...'
+                      : 'Select Placement folder...'
+                  }
+                  options={
+                    filteredCreateLibraries.length > 0
+                      ? filteredCreateLibraries.map(formatFolderOption)
+                      : [
+                          {
+                            value: '',
+                            label: 'No folders match your filter',
+                            disabled: true,
+                          },
+                        ]
+                  }
+                />
+              </div>
+            )}
           </div>
 
           <div>
@@ -1307,7 +1494,7 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
                     onClick={() => onNavigateTab('registry')}
                     className="px-3.5 py-2 rounded-xl bg-[#2D6A4F] hover:bg-[#23533D] text-white font-semibold text-xs transition-colors"
                   >
-                    Open Video Library
+                    Open Videos
                   </button>
                 </>
               )}
@@ -1565,8 +1752,12 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
                         <div className="font-semibold uppercase text-[11px] text-[#3D3830]">
                           {s.default_tradition}
                         </div>
-                        <div className="text-[11px] text-[#8B8275] font-mono truncate max-w-[160px]">
-                          {s.default_library_slug || 'Auto-classify'}
+                        <div className="text-[11px] text-[#8B8275] truncate max-w-[200px]">
+                          {s.default_library_slug === 'cosmic-library-root'
+                            ? 'Cosmic Library (Root)'
+                            : libraryBySlug.get(String(s.default_library_slug || ''))?.title ||
+                              s.default_library_slug ||
+                              'Auto-classify'}
                         </div>
                       </td>
 
@@ -1707,6 +1898,14 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
                             <button
                               type="button"
                               onClick={() => {
+                                const slug = String(s.default_library_slug || '');
+                                const matched = libraryBySlug.get(slug);
+                                const mode: 'auto' | 'placement' | 'cosmic' = !slug
+                                  ? 'auto'
+                                  : slug === 'cosmic-library-root' || matched?.collection_scope === 'astrology'
+                                  ? 'cosmic'
+                                  : 'placement';
+                                setEditDestinationMode(mode);
                                 setEditingSource({ ...s });
                                 setEditLibraryFilter('');
                               }}
@@ -1786,25 +1985,85 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
                 />
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1 gap-2">
-                  <label className="block text-xs font-semibold text-[#5C5449]">Default Library Assignment</label>
-                  <input
-                    type="text"
-                    value={editLibraryFilter}
-                    onChange={(e) => setEditLibraryFilter(e.target.value)}
-                    placeholder="Filter libraries..."
-                    className="w-36 rounded-lg border border-[#3D3830]/15 bg-[#FAF7F2] px-2.5 py-1 text-[11px] text-[#3D3830] focus:outline-none"
-                  />
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#5C5449] mb-1.5">
+                    Default Destination
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { value: 'auto' as const, label: 'Auto-classify' },
+                      { value: 'placement' as const, label: 'Placement' },
+                      { value: 'cosmic' as const, label: 'Cosmic Library' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          setEditDestinationMode(opt.value);
+                          setEditLibraryFilter('');
+                          if (opt.value === 'auto') {
+                            setEditingSource({ ...editingSource, default_library_slug: '' });
+                          } else if (opt.value === 'cosmic') {
+                            const isCosmic = cosmicLibraries.some(
+                              (l) => l.slug === editingSource.default_library_slug
+                            );
+                            if (!isCosmic) {
+                              setEditingSource({
+                                ...editingSource,
+                                default_library_slug:
+                                  cosmicLibraries.find((l) => l.slug === 'cosmic-library-root')?.slug ||
+                                  cosmicLibraries[0]?.slug ||
+                                  'cosmic-library-root',
+                              });
+                            }
+                          } else {
+                            const isPlacement = placementLibraries.some(
+                              (l) => l.slug === editingSource.default_library_slug
+                            );
+                            if (!isPlacement) {
+                              setEditingSource({
+                                ...editingSource,
+                                default_library_slug: placementLibraries[0]?.slug || '',
+                              });
+                            }
+                          }
+                        }}
+                        className={`px-3 py-2 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
+                          editDestinationMode === opt.value
+                            ? 'bg-[#3D3830] text-[#FAF7F2] border-[#3D3830]'
+                            : 'bg-[#FAF7F2] text-[#5C5449] border-[#3D3830]/15 hover:bg-[#F1ECE3]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <CustomSelect
-                  value={editingSource.default_library_slug || ''}
-                  onChange={(v) => setEditingSource({ ...editingSource, default_library_slug: v })}
-                  options={[
-                    { value: '', label: 'None (Classifier determines automatically)' },
-                    ...filteredEditLibraries.map((l) => ({ value: l.slug, label: l.title, hint: l.slug })),
-                  ]}
-                />
+
+                {editDestinationMode !== 'auto' && (
+                  <div className="space-y-2 rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/12 p-3">
+                    <div className="relative">
+                      <Search className="h-3.5 w-3.5 text-[#8B8275] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={editLibraryFilter}
+                        onChange={(e) => setEditLibraryFilter(e.target.value)}
+                        placeholder="Search folders by title, theme, or slug..."
+                        className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] pl-8 pr-3 py-2 text-xs text-[#3D3830] focus:outline-none"
+                      />
+                    </div>
+                    <CustomSelect
+                      value={editingSource.default_library_slug || ''}
+                      onChange={(v) => setEditingSource({ ...editingSource, default_library_slug: v })}
+                      options={
+                        filteredEditLibraries.length > 0
+                          ? filteredEditLibraries.map(formatFolderOption)
+                          : [{ value: '', label: 'No folders match your filter', disabled: true }]
+                      }
+                    />
+                  </div>
+                )}
               </div>
 
               <div>

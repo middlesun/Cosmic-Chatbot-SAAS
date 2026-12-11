@@ -1312,7 +1312,7 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
 
             <div className="p-6 overflow-y-auto space-y-6 flex-1">
               {/* YouTube No-Cookie Embed Player (Loaded on demand, zero dangerouslySetInnerHTML) */}
-              <div className="aspect-video w-full rounded-2xl bg-black overflow-hidden shadow-inner border border-[#3D3830]/20">
+              <div className="aspect-video w-full rounded-2xl bg-[#25221E] overflow-hidden shadow-inner border border-[#3D3830]/20">
                 <iframe
                   src={`https://www.youtube-nocookie.com/embed/${activeVideo.youtube_video_id}`}
                   title={activeVideo.title}

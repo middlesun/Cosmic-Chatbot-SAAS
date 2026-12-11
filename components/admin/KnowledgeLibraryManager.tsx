@@ -473,58 +473,58 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
       <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-[#3D3830]/10">
         <button
           type="button"
-          onClick={() => setActiveSubTab('health')}
-          className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
-            activeSubTab === 'health'
-              ? 'bg-[#3D3830] text-[#FAF7F2] shadow-md'
-              : 'bg-[#FDFBF7] text-[#5C5449] hover:bg-[#F1ECE3]'
-          }`}
-        >
-          <Server className="h-4 w-4" /> API & Health
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('sources')}
-          className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
-            activeSubTab === 'sources'
-              ? 'bg-[#3D3830] text-[#FAF7F2] shadow-md'
-              : 'bg-[#FDFBF7] text-[#5C5449] hover:bg-[#F1ECE3]'
-          }`}
-        >
-          <Video className="h-4 w-4" /> Sources & Imports
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('review')}
-          className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
-            activeSubTab === 'review'
-              ? 'bg-[#3D3830] text-[#FAF7F2] shadow-md'
-              : 'bg-[#FDFBF7] text-[#5C5449] hover:bg-[#F1ECE3]'
-          }`}
-        >
-          <ListFilter className="h-4 w-4" /> Review Queue
-        </button>
-        <button
-          type="button"
           onClick={() => setActiveSubTab('registry')}
-          className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+          className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
             activeSubTab === 'registry'
               ? 'bg-[#3D3830] text-[#FAF7F2] shadow-md'
               : 'bg-[#FDFBF7] text-[#5C5449] hover:bg-[#F1ECE3]'
           }`}
         >
-          <Video className="h-4 w-4" /> Video Library
+          <Video className="h-4 w-4" /> Videos
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('sources')}
+          className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
+            activeSubTab === 'sources'
+              ? 'bg-[#3D3830] text-[#FAF7F2] shadow-md'
+              : 'bg-[#FDFBF7] text-[#5C5449] hover:bg-[#F1ECE3]'
+          }`}
+        >
+          <Plus className="h-4 w-4" /> Import
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('review')}
+          className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
+            activeSubTab === 'review'
+              ? 'bg-[#3D3830] text-[#FAF7F2] shadow-md'
+              : 'bg-[#FDFBF7] text-[#5C5449] hover:bg-[#F1ECE3]'
+          }`}
+        >
+          <ListFilter className="h-4 w-4" /> Review
         </button>
         <button
           type="button"
           onClick={() => setActiveSubTab('libraries')}
-          className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+          className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
             activeSubTab === 'libraries'
               ? 'bg-[#3D3830] text-[#FAF7F2] shadow-md'
               : 'bg-[#FDFBF7] text-[#5C5449] hover:bg-[#F1ECE3]'
           }`}
         >
-          <BookOpen className="h-4 w-4" /> Master Libraries & Coverage
+          <BookOpen className="h-4 w-4" /> Libraries
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('health')}
+          className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
+            activeSubTab === 'health'
+              ? 'bg-[#3D3830] text-[#FAF7F2] shadow-md'
+              : 'bg-[#FDFBF7] text-[#5C5449] hover:bg-[#F1ECE3]'
+          }`}
+        >
+          <Server className="h-4 w-4" /> API
         </button>
       </div>
 

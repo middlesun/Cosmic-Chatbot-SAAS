@@ -167,6 +167,9 @@ function buildLibrary(input: {
   search_keywords: string[];
   parent_slug?: string | null;
   sort_order: number;
+  collection_scope?: 'placement' | 'astrology';
+  theme_group?: string;
+  cover_accent?: string;
 }): KnowledgeLibraryDefinition {
   return {
     slug: input.slug,
@@ -174,6 +177,9 @@ function buildLibrary(input: {
     subtitle: input.subtitle,
     category: input.category,
     tradition: input.tradition,
+    collection_scope: input.collection_scope ?? 'placement',
+    theme_group: input.theme_group ?? '',
+    cover_accent: input.cover_accent ?? '',
     life_areas: dedupeLifeAreas(input.life_areas.length > 0 ? input.life_areas : ['identity']),
     match_spec_json: input.match_spec_json,
     aliases: dedupeStrings(input.aliases || []),
@@ -185,6 +191,24 @@ function buildLibrary(input: {
     editorial_notes: '',
   };
 }
+
+export const COSMIC_LIBRARY_ROOT_SLUG = 'cosmic-library-root';
+
+export const COSMIC_LIBRARY_ROOT_DEFINITION: KnowledgeLibraryDefinition = buildLibrary({
+  slug: COSMIC_LIBRARY_ROOT_SLUG,
+  title: 'Cosmic Library — General',
+  subtitle: 'Open curated Cosmic Library videos not yet filed under a named theme collection',
+  category: 'custom',
+  tradition: 'shared',
+  collection_scope: 'astrology',
+  theme_group: 'Cosmic Library (Root)',
+  cover_accent: 'General Collection',
+  life_areas: ['education', 'identity', 'spirituality'],
+  match_spec_json: { kind: 'custom', conceptKey: COSMIC_LIBRARY_ROOT_SLUG },
+  aliases: ['cosmic library root', 'cosmic library general', 'general cosmic library'],
+  search_keywords: ['cosmic library', 'general astrology', 'astrology library'],
+  sort_order: 1,
+});
 
 /**
  * Generates an Ascendant-scoped conditional match descriptor without duplicating
@@ -365,6 +389,9 @@ export function buildMasterAstrologicalTaxonomy(): KnowledgeLibraryDefinition[] 
   const pushLib = (lib: KnowledgeLibraryDefinition) => {
     libraries.push(lib);
   };
+
+  // Canonical Cosmic Library Root (unclassified / general Cosmic Library destination)
+  pushLib(COSMIC_LIBRARY_ROOT_DEFINITION);
 
   // =========================================================================
   // A. VEDIC FOUNDATIONS (Planets, Signs, Houses, Ascendants, Core Concepts)
@@ -1715,10 +1742,39 @@ export async function syncMasterKnowledgeLibraries(
     }
   }
 
+  const isMissing034Error = (err: { message?: string; code?: string } | null | undefined): boolean => {
+    if (!err) return false;
+    const msg = String(err.message || '').toLowerCase();
+    return (
+      msg.includes('collection_scope') ||
+      msg.includes('theme_group') ||
+      msg.includes('cover_accent')
+    );
+  };
+
+  const strip034Fields = <T extends Record<string, unknown>>(row: T): Omit<T, 'collection_scope' | 'theme_group' | 'cover_accent'> => {
+    const copy = { ...row };
+    delete copy.collection_scope;
+    delete copy.theme_group;
+    delete copy.cover_accent;
+    return copy;
+  };
+
   // Batch inserts (chunk size 350 keeps ~1,800 inserts to ~6 subrequests)
   for (let i = 0; i < toInsert.length; i += 350) {
     const chunk = toInsert.slice(i, i + 350);
-    const { error: insertErr } = await supabaseAdmin.from('knowledge_libraries').insert(chunk);
+    let { error: insertErr } = await supabaseAdmin.from('knowledge_libraries').insert(chunk);
+    if (insertErr && isMissing034Error(insertErr)) {
+      const strippedChunk = chunk
+        .filter((item) => item.slug !== COSMIC_LIBRARY_ROOT_SLUG)
+        .map((item) => strip034Fields(item as unknown as Record<string, unknown>));
+      if (strippedChunk.length > 0) {
+        const retryRes = await supabaseAdmin.from('knowledge_libraries').insert(strippedChunk);
+        insertErr = retryRes.error;
+      } else {
+        insertErr = null;
+      }
+    }
     if (insertErr) {
       throw new Error(`Failed inserting knowledge_libraries batch: ${insertErr.message}`);
     }
@@ -1793,6 +1849,58 @@ export async function syncMasterKnowledgeLibraries(
     updatedStructural: toUpdateStructural.length,
     preservedCustomCount,
   };
+}
+
+/**
+ * Idempotently ensures the canonical Cosmic Library Root folder (`cosmic-library-root`)
+ * exists in `knowledge_libraries` without requiring a destructive migration.
+ */
+export async function ensureCosmicLibraryRoot(
+  supabaseAdmin: SupabaseClient
+): Promise<{ id: string; slug: string; title: string; collection_scope: string } | null> {
+  try {
+    const { data: existing, error: selErr } = await supabaseAdmin
+      .from('knowledge_libraries')
+      .select('id, slug, title, collection_scope')
+      .eq('slug', COSMIC_LIBRARY_ROOT_SLUG)
+      .maybeSingle();
+
+    if (selErr) {
+      const msg = String(selErr.message || '').toLowerCase();
+      if (msg.includes('collection_scope') || msg.includes('schema cache')) {
+        return null;
+      }
+    }
+
+    if (existing && (existing as { id?: string }).id) {
+      return existing as { id: string; slug: string; title: string; collection_scope: string };
+    }
+
+    const nowIso = new Date().toISOString();
+    const { data: inserted, error: insErr } = await supabaseAdmin
+      .from('knowledge_libraries')
+      .insert({
+        ...COSMIC_LIBRARY_ROOT_DEFINITION,
+        created_at: nowIso,
+        updated_at: nowIso,
+      })
+      .select('id, slug, title, collection_scope')
+      .maybeSingle();
+
+    if (!insErr && inserted) {
+      return inserted as { id: string; slug: string; title: string; collection_scope: string };
+    }
+
+    const { data: refetched } = await supabaseAdmin
+      .from('knowledge_libraries')
+      .select('id, slug, title, collection_scope')
+      .eq('slug', COSMIC_LIBRARY_ROOT_SLUG)
+      .maybeSingle();
+
+    return (refetched as { id: string; slug: string; title: string; collection_scope: string } | null) || null;
+  } catch {
+    return null;
+  }
 }
 
 const SHORT_HOUSE_CUES: Record<number, string> = {
