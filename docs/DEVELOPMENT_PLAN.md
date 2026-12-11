@@ -9,10 +9,11 @@
 
 All claims below separate repository evidence (`IMPLEMENTED` / `VERIFIED_OFFLINE`) from `VERIFIED_PRODUCTION`, `HISTORICAL_REPORT`, `ESTIMATE`, and `PROPOSED` design:
 - **Reconciliation Note vs. `/ROADMAP.md`:** `/ROADMAP.md` documented the initial 6-phase SaaS buildout (Express, Ephemeris, Chat, Radar/Payments, Reports, Admin/Blog) and marked all 6 complete. Since then, CosmicCouncil expanded through `V2`/`K01–K10`/`Q01–Q08`/`T01–T08`/`AT01–AT08`/`O01–O12` (`P0–P8`), `DEV09`–`DEV10` CI upgrades, snapshot/queue optimisations (`025–031`), and live consultation audits. `/ROADMAP.md` now defers to this document as the active roadmap.
-- **Key Repo Discrepancies Resolved in Reconciliation (Verified `2026-12-09`):**
-  - Domain: Codebase uses `cosmiccouncil.pro` (`package.json`, `metadata.json`, `App.tsx`, `wrangler.jsonc`, `support@cosmiccouncil.pro`), while `cosmiccouncil.chat` also appears in prior docs/UA strings (consolidation pending founder decision).
+- **Key Repo Discrepancies Resolved in Reconciliation (Verified `2026-12-11`):**
+  - Domain: Codebase uses `cosmiccouncil.pro` (`package.json`, `metadata.json`, `App.tsx`, `support@cosmiccouncil.pro`), while `cosmiccouncil.chat` also appears in docs/production references (consolidation pending founder decision).
   - Active Homepage: `App.tsx` serves `components/Home22CopyLandingPage.tsx` behind `ComingSoonPage` (`localStorage` gate); `NewLandingPage.tsx` and archived landing routes remain in repo.
-  - Database Migrations on Disk: `supabase/migrations/001` through `031_preparation_queue_hardening.sql` (`31` files). Proposed transit precomputation migration `032` does **not** exist yet (`PROPOSED`).
+  - Database Migrations on Disk: `supabase/migrations/001` through `036_knowledge_targeted_retrieval_rpc.sql` (`36` files). Any future daily-transit schema migration beyond `036` does **not** exist yet (`PROPOSED`).
+  - Worker / Deployment Configs on Disk: `worker.ts`, `wrangler.jsonc` (`"name": "cosmiccouncil-pro"`, alignment to live `cosmic-chatbot-saas` scheduled for `I2-4`), `vite.config.ts` (`excludeNonImageAiStudioAssets` restored), `package.json` (100% matched to canonical GitHub; `wrangler` is omitted upstream as well), `worker.prep.ts`, and `wrangler.prep.jsonc` (`I2-1`) exist on disk; `vercel.json` is absent and unreferenced in code/tests (`0` references). Remaining environment differences: no `.git` history in AI Studio import and `bun.lock` present (`package-lock.json` absent).
   - Report PDF Renderer: `server/services/pdfGenerator.ts` uses `pdf-lib` (`pdfkit` is also present in `package.json`).
 
 ---
@@ -121,13 +122,13 @@ Built with Warm Obsidian telemetry (`DEV09`), `@container ci-panel` 5-tier conta
    - Verify actual Cloudflare Paid limits, `/api/transits/today` root cause (`8.71–11.12 ms` local math vs live logs), lease renewal, retry ownership, stale writes, and idempotency.
 3. Run **read-only physical storage audit** in Supabase (`pg_total_relation_size()` across tables/TOAST/indexes + rows in `profiles`, `profile_analytical_snapshots`, `profile_temporal_snapshots`, `messages`, `pipeline_logs`) to reconcile the `477 KB` compressed payload vs `800–1,100 KB` physical `ESTIMATE` and model `500 / 1,000 / 5,000 / 10,000` profile capacity. *(No R2 migration or Supabase Pro upgrade now.)*
 
-### Stage I2 — Approved Repository Implementation
-- Split CLI helpers from `snapshotArtifactBuilder.ts` -> build slim prep Worker entry & Wrangler config (dedicated queue/cron bindings) + bounded compression hygiene.
-- Implement precomputed `daily_transits` (`slowTransitPairs` + `westernPlanets` + version/date provenance + Cron warm-up; additive `032` migration if schema expansion is needed).
-- Implement `GET /api/intelligence/profiles/:id/status` + calm adaptive polling in `IntelligenceContext.tsx` (`OPS-013`).
-- Add Admin Queue observability & authorized retry (`OPS-015`).
-- Preserve `03B` snapshot freshness isolation, `snapshot_pending` analytical boundary, and privacy-safe Inspector fixes.
-- Run `npm run lint`, `npm run build`, and offline `verify*.ts` regressions (`0` unapproved prod changes).
+### Stage I2 — Repository Implementation *(Checkpoint I2-1 `IMPLEMENTED / VERIFIED_OFFLINE`, `2026-12-11`)*
+- **Checkpoint I2-1 (COMPLETE — `VERIFIED_OFFLINE`):** Isolated CLI helpers (`scripts/lib/cliEnv.ts`) and Express/PDFKit/OpenRouter/Sanity dependencies out of the preparation path; extracted pure Web-Standard modules (`chartEnrichment.ts`, `natalDossierDeterministic.ts`, `timingRadarProjection.ts`, `0 node:*`); extracted shared Web-Standard `server/services/preparationJobProcessor.ts` powering both CLI `runPreparationWorker.ts` and slim `worker.prep.ts` + `wrangler.prep.jsonc` (`3.42 MiB` raw / `909.36 KiB` gzipped); switched snapshot compression to sequential gzip + early ref release; preserved reproducible full-decompressed equivalence verification in `scripts/verifyAnalyticalEquivalence.ts` (`partial_bridged` verified only; `full_canonical` `UNRESOLVED`). (`64 MB` V8 heap still OOMs; local Node V8/RSS metrics do not prove live `workerd` isolate memory safety.)
+- **Remaining Approved `I2` Checkpoints *(Paused Pending Repository Discrepancy Reconciliation & Founder Approval)*:**
+  - **`I2-2`:** Cloudflare Queue processing signals + Cron bounded catch-up/recovery + existing Supabase authoritative lifecycle (`profile_preparation_queue`, non-overlapping concurrency/leasing/retry/dedup/stale-write protection, analytical freshness without generic `updated_at` churn, additive DB changes only where justified, offline lifecycle & failure-recovery verification). *Excludes UI/status/admin (`OPS-013`, `OPS-015` reserved for `I3`).*
+  - **`I2-3`–`I2-5` / `I2-6`:** Precomputed `daily_transits` & `/api/transits/today`, main Worker dispatch reconciliation (`wrangler.jsonc`/`worker.ts`), deployment readiness (`I2-5`), and founder-approved controlled production runtime verification (`I2-6`).
+- **`I3` Reserved Scope:** `OPS-013` (preparation status endpoint & adaptive polling), `OPS-015` (Admin Queue visibility & retry UI), and Chart Intelligence UX/pillar completion.
+- Verify offline via `npm run lint`, `npm run build`, `npx tsx scripts/verifyAnalyticalEquivalence.ts`, `esbuild --platform=browser`, and `verify*.ts` regressions (`0` unapproved prod changes).
 
 ### Stage I3 — Founder-Controlled Rollout & Operational Acceptance Gate
 - Deliver exact browser-based Cloudflare/Supabase steps, cost ceiling, and rollback instructions (founder has zero local CLI setup).

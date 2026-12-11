@@ -1,16 +1,19 @@
 # Cosmic Council — Autonomous Analytical Preparation Service Guide
 
 > **Master Operational Reference:** For complete hosting architecture, limits, data lifecycle, runbooks, and governance, see [`/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`](./OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md).  
-> **Verification Status (`2026-12-08`):** `VERIFIED_OFFLINE` — **not yet verified in live production**. Defects **`OPS-004`** (shared side-effect-free builder), **`OPS-005`** (`service_role`-only RPC/table grants), **`OPS-006`** (retry backoff, off-by-one `attempts`, lease recovery & fencing), and **`OPS-007`** (stale-provenance abort, atomic repair persistence, narrowed trigger scope, `sb_secret_` support) have been fixed and verified offline via `scripts/verifyOperationalFixes.ts`. **Apply both `030` and forward migration `031_preparation_queue_hardening.sql` before running against cloud Supabase** (see Master Reference §9 & §13.3).
+> **Verification Status (`2026-12-11` — Checkpoint I2-1):** `IMPLEMENTED` / `VERIFIED_OFFLINE` — **not yet verified in live production**. Shared Web-Standard queue processing (`server/services/preparationJobProcessor.ts`), pure analytical submodules (`0 node:*`), sequential gzip + ref release, and the slim Cloudflare Worker skeleton (`worker.prep.ts` + `wrangler.prep.jsonc`, `ADR-009`) are implemented and verified offline (`3.42 MiB` raw / `909.36 KiB` gzipped). Cloudflare Queue/Cron wiring (`I2-2`) and live `128 MB` `workerd` telemetry remain pending founder approval. Apply Migrations `030` + `031` before running against cloud Supabase.
 
 ## Overview
-The **Cosmic Council Analytical Preparation Service** is a hosting-independent background daemon designed to ensure that newly created or modified user profiles automatically generate and persist their full Chart Intelligence analytical snapshots without manual CLI intervention or violating Cloudflare Workers Free CPU limits (10 ms).
+The **Cosmic Council Analytical Preparation Service** generates and persists full Chart Intelligence analytical snapshots off the hot HTTP read path so newly created or modified user profiles complete preparation automatically without hitting read-path CPU limits. Under **`ADR-009`** (Checkpoint `I2-1`), the core claiming, provenance, repair, compression, and upsert engine runs through a shared Web-Standard module (`server/services/preparationJobProcessor.ts`) usable both by the dedicated slim Cloudflare Worker (`worker.prep.ts`) and the standalone Node.js CLI runner (`scripts/runPreparationWorker.ts`).
 
 ---
 
 ## 1. Architecture & Design Principles
 
-1. **Reused Analytical Pipeline**: Both the worker and backfill CLI import `buildSnapshotArtifactsForProfile()` from the side-effect-free module `scripts/lib/snapshotArtifactBuilder.ts`, leveraging the 100% pure TypeScript V2 analytical engines (`K01–K09`, `Q01–Q08`, `T01–T08`, multi-frame Sripati/Placidus pre-projection, compact `NatalTemporalCore`, and native gzip compression).
+1. **Shared Web-Standard Processor & Pure Analytical Pipeline (`0 node:*`)**:
+   - Queue orchestration (`claim`, stale-provenance guard, `apply_worker_profile_repair`, sequential gzip snapshot build & upsert, lease-fenced `complete`/`fail`, retry backoff) lives in `server/services/preparationJobProcessor.ts`.
+   - `scripts/runPreparationWorker.ts` is a thin Node CLI wrapper loading optional `.env` files via `scripts/lib/cliEnv.ts`, while `worker.prep.ts` (`wrangler.prep.jsonc`) exposes Cloudflare `fetch` / `queue` / `scheduled` entrypoints with `0` Express, PDFKit, OpenRouter, or Sanity imports.
+   - `scripts/lib/snapshotArtifactBuilder.ts` composes `buildSnapshotArtifactsForProfile()` from pure Web-Standard extraction modules (`chartEnrichment.ts`, `natalDossierDeterministic.ts`, `timingRadarProjection.ts`, `v2Engine`, `analyticalKernel`, `chartIntelligence`, native `CompressionStream('gzip')`) using sequential gzip encoding and explicit reference release.
 2. **Persistent Queue & Atomic Claiming**: 
    - Managed via the Supabase table `profile_preparation_queue` (direct writes revoked from `anon`/`authenticated`; owner-scoped `SELECT` RLS preserved).
    - Uses Postgres atomic row-locking (`FOR UPDATE SKIP LOCKED`) via the `service_role`-only RPC `claim_next_preparation_job()` to prevent duplicate work across concurrent worker instances.
@@ -25,12 +28,12 @@ The **Cosmic Council Analytical Preparation Service** is a hosting-independent b
 
 ---
 
-## 2. Operational Limitations & Realistic Capacity
+## 2. Operational Deployment & Resource Profile
 
-* **Initial Environment**: Runs locally on your computer via Node.js (`npx tsx scripts/runPreparationWorker.ts`).
-* **Cloud Portability**: Fully portable to any cloud container, VPS (Render, Fly.io, AWS EC2), or Supabase Edge Functions / Database Webhooks without architectural redesign.
-* **Preparation Time**: ~1.5 to 2.5 seconds of CPU time per profile snapshot.
-* **Throughput Capacity**: A single worker thread processes ~1,440–2,400 profiles per hour *(theoretical estimate at 1.5–2.5 s/profile)*, far exceeding Supabase Free tier storage limits (`500 MB` DB ≈ `~1,250` theoretical snapshot-JSON-only / **`~300–450` sustainable active profiles** including Postgres TOAST, indexes, base `profiles` rows, and temporal cache — see Master Reference §10.1) at **$0 additional cost**.
+* **Production Target (`ADR-009`, `I2-1 Implemented / I2-2 Pending`):** Dedicated slim Cloudflare Workers Paid (`$5/mo` base, `30s` CPU ceiling) entry (`worker.prep.ts` + `wrangler.prep.jsonc`, `3.42 MiB` raw / `909.36 KiB` gzipped), intended for single-job isolation (`max_batch_size: 1`, `max_concurrency: 1`) wired in `I2-2`. Live `128 MB` `workerd` isolate memory margin (`peakHeapMB` `~70–82 MB` in Node V8 `--max-old-space-size=75/128`, OOM at `64 MB`) still requires live `I2-2` telemetry.
+* **Local / Standalone CLI Runner:** Continues to run on Node.js v22+ (`npx tsx scripts/runPreparationWorker.ts`) or any container/VPS (Render, Fly.io, systemd/PM2) using the exact same `preparationJobProcessor.ts` core.
+* **Preparation Time:** ~1.5 to 2.8 seconds per profile snapshot (`ESTIMATE` / `VERIFIED_OFFLINE`).
+* **Throughput Capacity:** A single worker thread processes ~1,440–2,400 profiles per hour *(theoretical estimate)*, far exceeding Supabase Free tier storage limits (`500 MB` DB ≈ `~300–450` sustainable active profiles — see Master Reference §10.1).
 
 ---
 

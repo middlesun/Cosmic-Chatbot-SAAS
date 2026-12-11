@@ -293,19 +293,12 @@ export async function persistSnapshotToSupabase(
   const supabaseAdmin = resolveSnapshotSupabase();
   if (!supabaseAdmin) return;
 
-  const [
-    compressedSlices,
-    compressedFrameSlices,
-    compressedLineage,
-    compressedTemporalCore,
-  ] = await Promise.all([
-    compressSliceMapForStorage(record.natalSlices ?? {}),
-    compressFrameSlicesMapForStorage(record.frameSlices ?? {}),
-    compressJsonForStorage(record.lineageIndex ?? {}),
-    record.natalTemporalCore
-      ? compressJsonForStorage(record.natalTemporalCore)
-      : Promise.resolve(null),
-  ]);
+  const compressedSlices = await compressSliceMapForStorage(record.natalSlices ?? {});
+  const compressedFrameSlices = await compressFrameSlicesMapForStorage(record.frameSlices ?? {});
+  const compressedLineage = await compressJsonForStorage(record.lineageIndex ?? {});
+  const compressedTemporalCore = record.natalTemporalCore
+    ? await compressJsonForStorage(record.natalTemporalCore)
+    : null;
 
   const birthInputRevision =
     record.birthInputRevision ?? record.natalTemporalCore?.birthInputRevision ?? null;

@@ -1,23 +1,20 @@
 /**
- * Side-effect-free Snapshot Artifact Builder & CLI Helpers (`scripts/lib/snapshotArtifactBuilder.ts`)
+ * Pure Web-Standard Snapshot Artifact Builder (`scripts/lib/snapshotArtifactBuilder.ts`)
  *
- * Shared reusable boundary imported by both `scripts/backfillSnapshots.ts` and
- * `scripts/runPreparationWorker.ts` (resolves OPS-004: prevents unintended top-level CLI
- * execution when importing snapshot-building utilities).
+ * Shared reusable boundary imported by `scripts/backfillSnapshots.ts`,
+ * `scripts/runPreparationWorker.ts`, `server/services/preparationJobProcessor.ts`,
+ * and `worker.prep.ts`.
  *
- * ZERO top-level execution side effects on import.
+ * ZERO `node:*` imports and ZERO top-level execution side effects on import.
  */
 
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { enrichCompiledChart, type CompiledChartData } from '../../server/services/chartCompiler';
+import { enrichCompiledChart, type CompiledChartData } from '../../server/services/chartEnrichment';
 import {
   buildNatalTruthDossierLayerA,
   buildWesternTruthDossier,
   CURRENT_NATAL_DOSSIER_VERSION,
-} from '../../server/services/natalDossier';
+} from '../../server/services/natalDossierDeterministic';
 import type { LifeContextData } from '../../server/services/lifeContextGuard';
 import {
   buildAllNatalSlicesMap,
@@ -25,9 +22,7 @@ import {
   buildLineageIndex,
   buildMultiFrameSlicesMap,
   CHART_INTELLIGENCE_BUNDLE_VERSION,
-  compressFrameSlicesMapForStorage,
   compressJsonForStorage,
-  compressSliceMapForStorage,
   extractNatalTemporalCore,
   projectChartIntelligenceSlice,
   projectOverviewTimingOverlay,
@@ -37,7 +32,7 @@ import {
   type SavedProfileBridgeInput,
 } from '../../server/services/chartIntelligence';
 import { computeTemporalSnapshotExpiresAtIso } from '../../server/services/chartIntelligenceSnapshotStore';
-import { projectTimingRadarFromEngine } from '../../server/services/timingRadar';
+import { projectTimingRadarFromEngine } from '../../server/services/timingRadarProjection';
 
 export interface BackfillProfileRow {
   id: string;
@@ -127,28 +122,6 @@ export const PROFILE_PREPARATION_COLUMNS = [
 ].join(', ');
 
 /**
- * Returns true only when the module identified by `importMetaUrl` is the direct
- * CLI entrypoint executed via Node / tsx (`process.argv[1]`).
- */
-export function isExecutedDirectly(
-  importMetaUrl: string,
-  argv: readonly string[] = process.argv
-): boolean {
-  const entryArg = argv[1];
-  if (!entryArg) return false;
-  try {
-    const modulePath = fileURLToPath(importMetaUrl);
-    const resolvedEntry = path.resolve(entryArg);
-    if (modulePath === resolvedEntry) return true;
-    const realModule = fs.existsSync(modulePath) ? fs.realpathSync(modulePath) : modulePath;
-    const realEntry = fs.existsSync(resolvedEntry) ? fs.realpathSync(resolvedEntry) : resolvedEntry;
-    return realModule === realEntry;
-  } catch {
-    return false;
-  }
-}
-
-/**
  * Compares two Postgres/ISO timestamp strings by exact text or parsed UTC instant,
  * avoiding false staleness mismatches between `+00:00` and `.000Z` formatting.
  */
@@ -163,39 +136,6 @@ export function timestampsEqual(
   const msA = Date.parse(normA);
   const msB = Date.parse(normB);
   return Number.isFinite(msA) && Number.isFinite(msB) && msA === msB;
-}
-
-/**
- * Loads optional `.env.local` and `.env` files into `process.env` without overwriting
- * variables already provided by the host environment.
- */
-export function loadOptionalEnvFiles(cwd: string = process.cwd()): void {
-  const candidates = ['.env.local', '.env'];
-  for (const relPath of candidates) {
-    const absPath = path.resolve(cwd, relPath);
-    if (!fs.existsSync(absPath)) continue;
-    try {
-      const content = fs.readFileSync(absPath, 'utf8');
-      for (const rawLine of content.split(/\r?\n/)) {
-        const line = rawLine.trim();
-        if (!line || line.startsWith('#')) continue;
-        const eqIdx = line.indexOf('=');
-        if (eqIdx <= 0) continue;
-        const key = line.slice(0, eqIdx).trim();
-        if (!key || Object.prototype.hasOwnProperty.call(process.env, key)) continue;
-        let val = line.slice(eqIdx + 1).trim();
-        if (
-          (val.startsWith('"') && val.endsWith('"')) ||
-          (val.startsWith("'") && val.endsWith("'"))
-        ) {
-          val = val.slice(1, -1);
-        }
-        process.env[key] = val;
-      }
-    } catch {
-      // Non-fatal: continue with existing process.env
-    }
-  }
 }
 
 export async function buildSnapshotArtifactsForProfile(
@@ -256,39 +196,40 @@ export async function buildSnapshotArtifactsForProfile(
     chart_json: enriched.chartJson,
   };
 
-  const natalBundle = runChartIntelligenceNatalPipeline(bridgeInput);
-  const transitSnapshot = buildDeterministicTransitSnapshotForDate(todayIso);
-  const engine = runChartIntelligenceTemporalStage(natalBundle, {
-    targetDateIso: todayIso,
-    transitSnapshot,
-    suppliedDailyPlanets: null,
-    suppliedProviderSource: null,
-  });
+  let natalBundle: ReturnType<typeof runChartIntelligenceNatalPipeline> | null =
+    runChartIntelligenceNatalPipeline(bridgeInput);
+  const birthInputRevision = natalBundle.birthInputRevision;
+  const chartInputRevision = natalBundle.chartInputRevision;
 
-  const overviewProjection = projectChartIntelligenceSlice(engine, 'overview', {
-    houseFrame: 'whole_sign',
-    laboratoryActive: false,
-  });
-  const natalSlicesRaw = buildAllNatalSlicesMap(engine);
-  const natalSlicesSerializable: Record<string, Record<string, unknown>> = {};
-  for (const [k, v] of Object.entries(natalSlicesRaw)) {
-    natalSlicesSerializable[k] = {
-      epistemic: v.epistemic,
-      data: v.data,
-    };
-  }
-  const frameSlices = buildMultiFrameSlicesMap(engine);
-  const natalTemporalCore = extractNatalTemporalCore(natalBundle);
-  const lineageIndex = buildLineageIndex(engine);
+  let transitSnapshot: ReturnType<typeof buildDeterministicTransitSnapshotForDate> | null =
+    buildDeterministicTransitSnapshotForDate(todayIso);
+  let engine: ReturnType<typeof runChartIntelligenceTemporalStage> | null =
+    runChartIntelligenceTemporalStage(natalBundle, {
+      targetDateIso: todayIso,
+      transitSnapshot,
+      suppliedDailyPlanets: null,
+      suppliedProviderSource: null,
+    });
+  transitSnapshot = null;
 
-  const temporalProj = projectChartIntelligenceSlice(engine, 'temporal', {
-    houseFrame: 'whole_sign',
-    laboratoryActive: false,
-  });
-  const domainsProj = projectChartIntelligenceSlice(engine, 'domains', {
-    houseFrame: 'whole_sign',
-    laboratoryActive: false,
-  });
+  let natalTemporalCore: ReturnType<typeof extractNatalTemporalCore> | null =
+    extractNatalTemporalCore(natalBundle);
+  natalBundle = null;
+  const compressedTemporalCore = await compressJsonForStorage(natalTemporalCore);
+  natalTemporalCore = null;
+
+  const natalCacheIdentityHash = engine.natalCacheIdentityHash;
+  const bridgeReport = engine.bridge.bridgeReport;
+  const bridgeStatus = bridgeReport.bridgeStatus;
+
+  let overviewProj: ReturnType<typeof projectChartIntelligenceSlice> | null =
+    projectChartIntelligenceSlice(engine, 'overview', {
+      houseFrame: 'whole_sign',
+      laboratoryActive: false,
+    });
+  const summaryProjectionData = overviewProj.data;
+  overviewProj = null;
+
   const overviewTiming = projectOverviewTimingOverlay(engine);
   const timingRadar = projectTimingRadarFromEngine({
     engine,
@@ -296,27 +237,69 @@ export async function buildSnapshotArtifactsForProfile(
     transitsDate: todayIso,
   });
 
-  const [
-    compressedSlices,
-    compressedFrameSlices,
-    compressedTemporalCore,
-    compressedLineageIndex,
-    compressedTemporalSlice,
-    compressedDomainsSlice,
-  ] = await Promise.all([
-    compressSliceMapForStorage(natalSlicesSerializable),
-    compressFrameSlicesMapForStorage(frameSlices),
-    compressJsonForStorage(natalTemporalCore),
-    compressJsonForStorage(lineageIndex),
-    compressJsonForStorage({
-      epistemic: temporalProj.epistemic,
-      data: temporalProj.data,
-    }),
-    compressJsonForStorage({
-      epistemic: domainsProj.epistemic,
-      data: domainsProj.data,
-    }),
-  ]);
+  let lineageIndex: Record<string, unknown> | null = buildLineageIndex(engine);
+  const compressedLineageIndex = await compressJsonForStorage(lineageIndex);
+  lineageIndex = null;
+
+  let temporalProj: ReturnType<typeof projectChartIntelligenceSlice> | null =
+    projectChartIntelligenceSlice(engine, 'temporal', {
+      houseFrame: 'whole_sign',
+      laboratoryActive: false,
+    });
+  const compressedTemporalSlice = await compressJsonForStorage({
+    epistemic: temporalProj.epistemic,
+    data: temporalProj.data,
+  });
+  temporalProj = null;
+
+  let domainsProj: ReturnType<typeof projectChartIntelligenceSlice> | null =
+    projectChartIntelligenceSlice(engine, 'domains', {
+      houseFrame: 'whole_sign',
+      laboratoryActive: false,
+    });
+  const compressedDomainsSlice = await compressJsonForStorage({
+    epistemic: domainsProj.epistemic,
+    data: domainsProj.data,
+  });
+  domainsProj = null;
+
+  let natalSlicesSerializable: Record<string, Record<string, unknown>> | null = {};
+  {
+    let natalSlicesRaw: Record<
+      string,
+      { epistemic: unknown; data: Record<string, unknown> }
+    > | null = buildAllNatalSlicesMap(engine);
+    for (const [k, v] of Object.entries(natalSlicesRaw)) {
+      natalSlicesSerializable[k] = {
+        epistemic: v.epistemic,
+        data: v.data,
+      };
+    }
+    natalSlicesRaw = null;
+  }
+
+  let frameSlices: Record<string, Record<string, unknown>> | null = buildMultiFrameSlicesMap(engine);
+  engine = null;
+
+  const compressedSlices: Record<string, CompressedJsonEnvelope> = {};
+  for (const key of Object.keys(natalSlicesSerializable)) {
+    compressedSlices[key] = await compressJsonForStorage(natalSlicesSerializable[key]);
+    delete natalSlicesSerializable[key];
+  }
+  natalSlicesSerializable = null;
+
+  const compressedFrameSlices: Record<string, Record<string, CompressedJsonEnvelope>> = {};
+  for (const frame of Object.keys(frameSlices)) {
+    const sliceMap = frameSlices[frame] ?? {};
+    const compressedFrameMap: Record<string, CompressedJsonEnvelope> = {};
+    for (const sliceKey of Object.keys(sliceMap)) {
+      compressedFrameMap[sliceKey] = await compressJsonForStorage(sliceMap[sliceKey]);
+      delete sliceMap[sliceKey];
+    }
+    compressedFrameSlices[frame] = compressedFrameMap;
+    delete frameSlices[frame];
+  }
+  frameSlices = null;
 
   return {
     needsChartEnrich: enriched.wasEnriched,
@@ -328,16 +311,16 @@ export async function buildSnapshotArtifactsForProfile(
     snapshotPayload: {
       profile_id: row.id,
       user_id: row.user_id,
-      natal_cache_identity_hash: engine.natalCacheIdentityHash,
+      natal_cache_identity_hash: natalCacheIdentityHash,
       engine_bundle_version: CHART_INTELLIGENCE_BUNDLE_VERSION,
-      bridge_status: engine.bridge.bridgeReport.bridgeStatus,
+      bridge_status: bridgeStatus,
       dataset_provenance_json: {
         profileUpdatedAt: effectiveUpdatedAt,
-        ...(natalBundle.birthInputRevision ? { birthInputRevision: natalBundle.birthInputRevision } : {}),
-        ...(natalBundle.chartInputRevision ? { chartInputRevision: natalBundle.chartInputRevision } : {}),
-        bridgeReport: engine.bridge.bridgeReport,
+        ...(birthInputRevision ? { birthInputRevision } : {}),
+        ...(chartInputRevision ? { chartInputRevision } : {}),
+        bridgeReport,
       },
-      summary_projection_json: overviewProjection.data,
+      summary_projection_json: summaryProjectionData,
       slices_json: compressedSlices,
       frame_slices_json: compressedFrameSlices,
       natal_temporal_core_json: compressedTemporalCore,
@@ -347,7 +330,7 @@ export async function buildSnapshotArtifactsForProfile(
     temporalSnapshotPayload: {
       profile_id: row.id,
       user_id: row.user_id,
-      natal_cache_identity_hash: engine.natalCacheIdentityHash,
+      natal_cache_identity_hash: natalCacheIdentityHash,
       target_date_iso: todayIso,
       house_frame: 'whole_sign',
       transit_variant_key: 'deterministic_local',

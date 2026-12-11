@@ -22,13 +22,12 @@ import {
 } from '../server/services/chartIntelligence';
 import {
   buildSnapshotArtifactsForProfile,
-  isExecutedDirectly,
-  loadOptionalEnvFiles,
   PROFILE_PREPARATION_COLUMNS,
   upsertSnapshotArtifactsToSupabase,
   type BackfillProfileRow,
   type BuiltSnapshotArtifacts,
 } from './lib/snapshotArtifactBuilder';
+import { isExecutedDirectly, loadOptionalEnvFiles } from './lib/cliEnv';
 
 export { buildSnapshotArtifactsForProfile, type BackfillProfileRow, type BuiltSnapshotArtifacts };
 

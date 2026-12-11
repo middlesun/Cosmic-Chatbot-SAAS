@@ -209,35 +209,41 @@ export function createSupabaseToolkitRepository(
           houseFrame: 'whole_sign',
           laboratoryActive: false,
         });
-        const natalSlicesRaw = buildAllNatalSlicesMap(snapshot.engineResult);
-        const natalSlicesSerializable: Record<string, Record<string, unknown>> = {};
-        for (const [k, v] of Object.entries(natalSlicesRaw)) {
-          natalSlicesSerializable[k] = {
-            epistemic: v.epistemic,
-            data: v.data,
-          };
+        let natalSlicesSerializable: Record<string, Record<string, unknown>> | null = {};
+        {
+          let natalSlicesRaw: Record<
+            string,
+            { epistemic: unknown; data: Record<string, unknown> }
+          > | null = buildAllNatalSlicesMap(snapshot.engineResult);
+          for (const [k, v] of Object.entries(natalSlicesRaw)) {
+            natalSlicesSerializable[k] = {
+              epistemic: v.epistemic,
+              data: v.data,
+            };
+          }
+          natalSlicesRaw = null;
         }
-        const frameSlices = buildMultiFrameSlicesMap(snapshot.engineResult);
-        const natalTemporalCore = extractNatalTemporalCore(snapshot.natalBundle);
-        const lineageIndex = buildLineageIndex(snapshot.engineResult);
+        let frameSlices: Record<string, Record<string, unknown>> | null = buildMultiFrameSlicesMap(
+          snapshot.engineResult
+        );
+        let natalTemporalCore: ReturnType<typeof extractNatalTemporalCore> | null =
+          extractNatalTemporalCore(snapshot.natalBundle);
+        let lineageIndex: Record<string, unknown> | null = buildLineageIndex(snapshot.engineResult);
 
-        const [
-          compressedSlices,
-          compressedFrameSlices,
-          compressedLineage,
-          compressedTemporalCore,
-        ] = await Promise.all([
-          compressSliceMapForStorage(natalSlicesSerializable),
-          compressFrameSlicesMapForStorage(frameSlices),
-          compressJsonForStorage(lineageIndex),
-          compressJsonForStorage(natalTemporalCore),
-        ]);
-
-        const persistedUpdatedAt = String(snapshot.natalBundle.profileUpdatedAt || '').trim();
+        const compressedSlices = await compressSliceMapForStorage(natalSlicesSerializable);
+        natalSlicesSerializable = null;
+        const compressedFrameSlices = await compressFrameSlicesMapForStorage(frameSlices);
+        frameSlices = null;
+        const compressedLineage = await compressJsonForStorage(lineageIndex);
+        lineageIndex = null;
+        const compressedTemporalCore = await compressJsonForStorage(natalTemporalCore);
         const birthInputRevision =
           snapshot.natalBundle.birthInputRevision ?? natalTemporalCore.birthInputRevision ?? null;
         const chartInputRevision =
           snapshot.natalBundle.chartInputRevision ?? natalTemporalCore.chartInputRevision ?? null;
+        natalTemporalCore = null;
+
+        const persistedUpdatedAt = String(snapshot.natalBundle.profileUpdatedAt || '').trim();
         const basePayload = {
           profile_id: snapshot.profileId,
           user_id: snapshot.ownerUserId,

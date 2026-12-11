@@ -99,23 +99,22 @@ export async function decompressJsonFromStorage<T = unknown>(raw: unknown): Prom
 export async function compressSliceMapForStorage(
   slices: Record<string, unknown>
 ): Promise<Record<string, CompressedJsonEnvelope>> {
-  const entries = await Promise.all(
-    Object.entries(slices).map(async ([key, val]) => [key, await compressJsonForStorage(val)] as const)
-  );
-  return Object.fromEntries(entries);
+  const compressed: Record<string, CompressedJsonEnvelope> = {};
+  for (const [key, val] of Object.entries(slices)) {
+    compressed[key] = await compressJsonForStorage(val);
+  }
+  return compressed;
 }
 
 export async function compressFrameSlicesMapForStorage(
   frameSlices: Record<string, Record<string, unknown>> | undefined | null
 ): Promise<Record<string, Record<string, CompressedJsonEnvelope>>> {
   if (!frameSlices || typeof frameSlices !== 'object') return {};
-  const frameEntries = await Promise.all(
-    Object.entries(frameSlices).map(async ([frame, sliceMap]) => [
-      frame,
-      await compressSliceMapForStorage(sliceMap ?? {}),
-    ] as const)
-  );
-  return Object.fromEntries(frameEntries);
+  const compressed: Record<string, Record<string, CompressedJsonEnvelope>> = {};
+  for (const [frame, sliceMap] of Object.entries(frameSlices)) {
+    compressed[frame] = await compressSliceMapForStorage(sliceMap ?? {});
+  }
+  return compressed;
 }
 
 export function utf8JsonByteLength(value: unknown): number {

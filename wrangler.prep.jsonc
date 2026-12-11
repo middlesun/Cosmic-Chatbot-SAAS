@@ -1,0 +1,41 @@
+// Cloudflare Workers Paid — Dedicated Analytical Preparation Worker Configuration
+// Activated in stages:
+//   - I2-1 (current): Slim entrypoint isolation, CPU limit (30s), observability, no live bindings yet.
+//   - I2-2 (next):    Queue consumer (`max_batch_size: 1`, `max_concurrency: 1`) + 5-min catch-up Cron.
+//   - I2-3 (later):   Daily transit acquisition Cron.
+{
+  "name": "cosmiccouncil-prep",
+  "main": "./worker.prep.ts",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "minify": true,
+  "keep_vars": true,
+  "limits": {
+    "cpu_ms": 30000
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    },
+    "issues": {
+      "enabled": true
+    }
+  }
+  // Planned Queue consumer binding (to be enabled in Checkpoint I2-2):
+  // "queues": {
+  //   "consumers": [
+  //     {
+  //       "queue": "cosmiccouncil-prep-queue",
+  //       "max_batch_size": 1,
+  //       "max_concurrency": 1,
+  //       "max_retries": 5
+  //     }
+  //   ]
+  // },
+  // Planned Cron triggers (catch-up queue drain in I2-2, daily transits in I2-3):
+  // "triggers": {
+  //   "crons": ["*/5 * * * *"]
+  // }
+}
