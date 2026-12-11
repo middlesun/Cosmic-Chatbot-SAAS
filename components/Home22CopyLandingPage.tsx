@@ -221,7 +221,7 @@ const HOW_TO_USE_MENU_ITEMS = getShowcaseItemsByIds([
   'professional_use',
 ]);
 
-const AI_ADVANTAGE_CARDS = [
+export const AI_ADVANTAGE_CARDS = [
   {
     number: '01',
     title: 'The whole chart, not just its highlights',
@@ -260,7 +260,7 @@ const AI_ADVANTAGE_CARDS = [
   },
 ] as const;
 
-const AiAdvantageIcon: React.FC<{ index: number }> = ({ index }) => {
+export const AiAdvantageIcon: React.FC<{ index: number }> = ({ index }) => {
   const commonProps = {
     viewBox: '0 0 24 24',
     fill: 'none',
@@ -331,7 +331,7 @@ const AiAdvantageIcon: React.FC<{ index: number }> = ({ index }) => {
   }
 };
 
-const LANDING_BENEFITS = [
+export const LANDING_BENEFITS = [
   {
     title: 'An astrologer who knows your story',
     description:
@@ -394,13 +394,13 @@ const LANDING_BENEFITS = [
   },
 ] as const;
 
-const COMPARISON_METRICS = [
+export const COMPARISON_METRICS = [
   { value: '600+', label: 'Astrological data points' },
   { value: '6', label: 'Astrological methodologies' },
   { value: '24/7', label: 'Personal consultations' },
 ] as const;
 
-const COMPARISON_ROWS = [
+export const COMPARISON_ROWS = [
   {
     capability: 'Depth of analysis',
     icon: Layers,
@@ -475,9 +475,9 @@ const COMPARISON_ROWS = [
   },
 ] as const;
 
-type ObjectionComparisonTabId = 'human' | 'ai' | 'apps' | 'paid';
+export type ObjectionComparisonTabId = 'human' | 'ai' | 'apps' | 'paid';
 
-interface ObjectionComparisonTab {
+export interface ObjectionComparisonTab {
   id: ObjectionComparisonTabId;
   tabLabel: string;
   menuLabel: string;
@@ -502,7 +502,7 @@ const COMPARISON_MENU_ICONS: Record<ObjectionComparisonTabId, ShowcaseIconKey> =
   paid: 'wallet',
 };
 
-const OBJECTION_COMPARISON_TABS: readonly ObjectionComparisonTab[] = [
+export const OBJECTION_COMPARISON_TABS: readonly ObjectionComparisonTab[] = [
   {
     id: 'human',
     tabLabel: 'Human astrologers',
@@ -717,7 +717,7 @@ const OBJECTION_COMPARISON_TABS: readonly ObjectionComparisonTab[] = [
   },
 ];
 
-const ConsultationBenefitIcon: React.FC<{ index: number }> = ({ index }) => {
+export const ConsultationBenefitIcon: React.FC<{ index: number }> = ({ index }) => {
   const commonProps = {
     viewBox: '0 0 24 24',
     fill: 'none',

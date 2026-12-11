@@ -511,6 +511,41 @@ export const KNOWLEDGE_LIFE_AREA_LABELS: Record<KnowledgeLifeArea, string> = {
   timing: 'Timing & Life Chapters',
 };
 
+export type VedicBrowseCategoryKey =
+  | 'all'
+  | 'ascendant'
+  | 'd9'
+  | 'planets'
+  | 'houses'
+  | 'lordships'
+  | 'nakshatras'
+  | 'conjunctions'
+  | 'aspects'
+  | 'special_placements'
+  | 'yogas'
+  | 'dashas'
+  | 'divisional'
+  | 'learn';
+
+export const VEDIC_BROWSE_CATEGORIES: ReadonlyArray<{
+  key: VedicBrowseCategoryKey;
+  label: string;
+}> = [
+  { key: 'all', label: 'All' },
+  { key: 'ascendant', label: 'Ascendant' },
+  { key: 'planets', label: 'Planets' },
+  { key: 'houses', label: 'Houses' },
+  { key: 'lordships', label: 'Lordships' },
+  { key: 'nakshatras', label: 'Nakshatras' },
+  { key: 'conjunctions', label: 'Conjunctions' },
+  { key: 'd9', label: 'D9 Navamsa' },
+  { key: 'aspects', label: 'Aspects' },
+  { key: 'special_placements', label: 'Special Placements' },
+  { key: 'yogas', label: 'Yogas' },
+  { key: 'dashas', label: 'Dashas' },
+  { key: 'learn', label: 'Foundations' },
+] as const;
+
 export type KnowledgePublicationMode = 'broad' | 'curated';
 
 export interface KnowledgeDiscoveryConfig {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -18,6 +18,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { useOptionalActiveProfile } from './ActiveProfileContext';
 import AstrologyModeToggle from './AstrologyModeToggle';
 import CustomSelect from './CustomSelect';
 import CustomDatePicker from './CustomDatePicker';
@@ -107,6 +108,8 @@ const MiniAppRunner: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { isPreviewMode, getAccessToken, astrologyMode, setAstrologyMode } = useAuth();
+  const activeProfileCtx = useOptionalActiveProfile();
+  const hasSharedProfilesCtx = Boolean(activeProfileCtx);
 
   const [dynamicApps, setDynamicApps] = useState<MiniAppDefinition[]>(CLIENT_MINI_APPS);
   const [catalogLoaded, setCatalogLoaded] = useState<boolean>(isPreviewMode);
@@ -119,7 +122,16 @@ const MiniAppRunner: React.FC = () => {
   );
 
   const [profiles, setProfiles] = useState<ProfileOption[]>(() =>
-    isPreviewMode
+    hasSharedProfilesCtx
+      ? (activeProfileCtx?.profiles || []).map((p) => ({
+          id: p.id,
+          name: p.name,
+          short_name: p.short_name,
+          is_default: p.is_default,
+          is_activated: p.is_activated,
+          birth_date: p.birth_date || undefined,
+        }))
+      : isPreviewMode
       ? PREVIEW_PROFILES.map((p) => ({
           id: p.id,
           name: p.name,
@@ -130,10 +142,19 @@ const MiniAppRunner: React.FC = () => {
         }))
       : []
   );
-  const [profilesLoaded, setProfilesLoaded] = useState<boolean>(isPreviewMode);
-  const [selectedProfileId, setSelectedProfileId] = useState<string>(
-    () => searchParams.get('profileId') || (isPreviewMode ? PREVIEW_PROFILES[0]?.id || '' : '')
+  const [profilesLoaded, setProfilesLoaded] = useState<boolean>(
+    hasSharedProfilesCtx ? !activeProfileCtx?.isLoading : isPreviewMode
   );
+  const queryProfileId = searchParams.get('profileId');
+  const [selectedProfileId, setSelectedProfileId] = useState<string>(
+    () =>
+      queryProfileId ||
+      activeProfileCtx?.activeProfileId ||
+      (isPreviewMode ? PREVIEW_PROFILES[0]?.id || '' : '')
+  );
+  const prevCtxProfileIdRef = useRef<string>(activeProfileCtx?.activeProfileId || '');
+  const selectedProfileIdRef = useRef<string>(selectedProfileId);
+  selectedProfileIdRef.current = selectedProfileId;
 
   const [isFavorite, setIsFavorite] = useState<boolean>(() => {
     try {
@@ -189,10 +210,71 @@ const MiniAppRunner: React.FC = () => {
   const [quizAnswers, setQuizAnswers] = useState<Array<{ question: string; answer: string; score: number }>>([]);
   const [planetNatalMeta, setPlanetNatalMeta] = useState<MiniAppRunResponse['planetNatalContext']>(null);
 
-  // Load dynamic catalog & profiles on mount
+  // Sync profiles from shared ActiveProfileContext (skipping redundant /api/profiles)
+  useEffect(() => {
+    if (!activeProfileCtx) return;
+    const mapped: ProfileOption[] = activeProfileCtx.profiles.map((p) => ({
+      id: p.id,
+      name: p.name,
+      short_name: p.short_name,
+      is_default: p.is_default,
+      is_activated: p.is_activated,
+      birth_date: p.birth_date || undefined,
+    }));
+    setProfiles(mapped);
+    setProfilesLoaded(!activeProfileCtx.isLoading);
+
+    const ctxId = activeProfileCtx.activeProfileId;
+    const ctxChangedExternally = Boolean(ctxId && ctxId !== prevCtxProfileIdRef.current);
+    if (ctxChangedExternally) {
+      prevCtxProfileIdRef.current = ctxId;
+      if (ctxId !== selectedProfileIdRef.current) {
+        setSelectedProfileId(ctxId);
+        setResult(null);
+        setSavedToNotes(false);
+        setBreakdownLocalCache({});
+        setActiveTopicId(null);
+      }
+      if (queryProfileId && queryProfileId !== ctxId) {
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.delete('profileId');
+        setSearchParams(nextParams, { replace: true });
+      }
+      return;
+    }
+
+    if (queryProfileId && mapped.some((p) => p.id === queryProfileId)) {
+      if (selectedProfileIdRef.current !== queryProfileId) {
+        setSelectedProfileId(queryProfileId);
+      }
+      return;
+    }
+
+    if (!selectedProfileIdRef.current && mapped.length > 0) {
+      const preferred =
+        (ctxId && mapped.some((p) => p.id === ctxId) && ctxId) ||
+        mapped.find((p) => p.is_default)?.id ||
+        mapped.find((p) => p.is_activated)?.id ||
+        mapped[0]?.id ||
+        '';
+      if (preferred) {
+        setSelectedProfileId(preferred);
+      }
+    }
+  }, [
+    activeProfileCtx,
+    activeProfileCtx?.activeProfileId,
+    activeProfileCtx?.isLoading,
+    activeProfileCtx?.profiles,
+    queryProfileId,
+    searchParams,
+    setSearchParams,
+  ]);
+
+  // Load dynamic catalog on mount (and fallback /api/profiles only if ActiveProfileContext absent)
   useEffect(() => {
     if (isPreviewMode) {
-      setProfilesLoaded(true);
+      if (!hasSharedProfilesCtx) setProfilesLoaded(true);
       setCatalogLoaded(true);
       return;
     }
@@ -202,7 +284,7 @@ const MiniAppRunner: React.FC = () => {
       const token = await getAccessToken();
       if (!token) {
         if (!cancelled) {
-          setProfilesLoaded(true);
+          if (!hasSharedProfilesCtx) setProfilesLoaded(true);
           setCatalogLoaded(true);
         }
         return;
@@ -211,9 +293,11 @@ const MiniAppRunner: React.FC = () => {
         fetch('/api/apps/catalog', { headers: { Authorization: `Bearer ${token}` } }).catch(
           () => null
         ),
-        fetch('/api/profiles', { headers: { Authorization: `Bearer ${token}` } }).catch(
-          () => null
-        ),
+        hasSharedProfilesCtx
+          ? Promise.resolve(null)
+          : fetch('/api/profiles', { headers: { Authorization: `Bearer ${token}` } }).catch(
+              () => null
+            ),
       ]);
       if (catRes && catRes.ok && !cancelled) {
         const cData = await catRes.json();
@@ -240,13 +324,14 @@ const MiniAppRunner: React.FC = () => {
           '';
         setSelectedProfileId(preferred);
       }
-      if (!cancelled) setProfilesLoaded(true);
+      if (!cancelled && !hasSharedProfilesCtx) setProfilesLoaded(true);
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [appSlug, getAccessToken, isPreviewMode, searchParams]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appSlug, getAccessToken, hasSharedProfilesCtx, isPreviewMode]);
 
   const loadPastReadings = useCallback(async () => {
     if (!appDef || isPreviewMode) {
@@ -384,7 +469,9 @@ const MiniAppRunner: React.FC = () => {
   );
 
   const handleProfileChange = (nextPid: string) => {
+    prevCtxProfileIdRef.current = nextPid;
     setSelectedProfileId(nextPid);
+    activeProfileCtx?.setActiveProfileId(nextPid);
     setResult(null);
     setSavedToNotes(false);
     setBreakdownLocalCache({});

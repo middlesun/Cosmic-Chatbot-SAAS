@@ -108,11 +108,78 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     closeInspector,
     fontSizeMode,
     isWorkstationMode,
+    setIsWorkstationMode,
     workstationState,
     updateWorkstationState,
     chartStyle,
     setChartStyle,
   } = useIntelligence();
+
+  const routeKey = `${pillarParam || ''}:${viewParam || ''}:${routeCategoryCandidate || ''}`;
+  const prevRouteKeyRef = useRef<string>(routeKey);
+  const prevWorkstationParamRef = useRef<string | null>(searchParams.get('workstation'));
+  const prevWorkstationModeRef = useRef<boolean>(isWorkstationMode);
+
+  useEffect(() => {
+    const paramVal = searchParams.get('workstation');
+    const routeChanged = routeKey !== prevRouteKeyRef.current;
+    if (routeChanged) {
+      prevRouteKeyRef.current = routeKey;
+    }
+
+    if (paramVal !== prevWorkstationParamRef.current) {
+      const prevParamVal = prevWorkstationParamRef.current;
+      prevWorkstationParamRef.current = paramVal;
+      if (paramVal === '1' && !isWorkstationMode) {
+        prevWorkstationModeRef.current = true;
+        setIsWorkstationMode(true);
+        return;
+      }
+      if (paramVal === '0' && isWorkstationMode) {
+        prevWorkstationModeRef.current = false;
+        setIsWorkstationMode(false);
+        return;
+      }
+      if (paramVal === null && prevParamVal === '1' && isWorkstationMode) {
+        prevWorkstationModeRef.current = false;
+        setIsWorkstationMode(false);
+        return;
+      }
+    }
+
+    if (
+      routeChanged &&
+      (pillarParam || viewParam || routeCategoryCandidate) &&
+      paramVal !== '1' &&
+      isWorkstationMode
+    ) {
+      prevWorkstationModeRef.current = false;
+      setIsWorkstationMode(false);
+      return;
+    }
+
+    if (isWorkstationMode !== prevWorkstationModeRef.current) {
+      prevWorkstationModeRef.current = isWorkstationMode;
+      if (paramVal === '1' || paramVal === '0') {
+        const nextVal = isWorkstationMode ? '1' : '0';
+        if (paramVal !== nextVal) {
+          prevWorkstationParamRef.current = nextVal;
+          const next = new URLSearchParams(searchParams);
+          next.set('workstation', nextVal);
+          setSearchParams(next, { replace: true });
+        }
+      }
+    }
+  }, [
+    isWorkstationMode,
+    pillarParam,
+    routeCategoryCandidate,
+    routeKey,
+    searchParams,
+    setIsWorkstationMode,
+    setSearchParams,
+    viewParam,
+  ]);
 
   const effectiveLabMode = Boolean(isLabMode && canUseLabMode && !isPreviewMode);
 
@@ -1262,11 +1329,19 @@ const ChartIntelligenceWorkspace: React.FC = () => {
     }
   }
 
+  const rawWorkstation = searchParams.get('workstation');
+  const hasExplicitViewRoute = Boolean(pillarParam || routeCategoryCandidate || viewParam);
   let initialWorkstationMode = false;
-  try {
-    initialWorkstationMode = localStorage.getItem('cc_ci_workstation_mode') === 'true';
-  } catch {
+  if (rawWorkstation === '1') {
+    initialWorkstationMode = true;
+  } else if (rawWorkstation === '0' || hasExplicitViewRoute) {
     initialWorkstationMode = false;
+  } else {
+    try {
+      initialWorkstationMode = localStorage.getItem('cc_ci_workstation_mode') === 'true';
+    } catch {
+      initialWorkstationMode = false;
+    }
   }
 
   const { view: initialView } = resolvePillarAndView(
@@ -1295,6 +1370,7 @@ const ChartIntelligenceWorkspace: React.FC = () => {
       initialTargetDate={initialTargetDate}
       initialHouseFrame={initialHouseFrame}
       initialSliceKey={initialSliceKey}
+      initialWorkstationMode={initialWorkstationMode}
     >
       <WorkspaceShellInner routeCategoryCandidate={routeCategoryCandidate} />
     </IntelligenceProvider>

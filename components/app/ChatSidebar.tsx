@@ -1,28 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   Bookmark,
   ChevronDown,
   ChevronRight,
-  ChevronUp,
-  Coins,
-  Database,
   FolderOpen,
   HeartHandshake,
-  Home,
   Layers,
-  LayoutGrid,
-  LifeBuoy,
   Lightbulb,
   Lock,
-  LogOut,
   MessageSquarePlus,
   PanelLeftClose,
   Pencil,
-  ScrollText,
   Search,
-  Settings,
-  ShieldCheck,
   Sparkles,
   Star,
   Trash2,
@@ -31,8 +21,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useAppShell } from './AppLayout';
-import { useAuth } from './AuthContext';
 import {
   COMPANION_LABEL_PLURAL,
   COMPANION_LABEL_SINGULAR,
@@ -58,9 +46,6 @@ interface ChatSidebarProps {
   isLocked: boolean;
   isCollapsed: boolean;
   showMobileDrawer: boolean;
-  isPreviewMode?: boolean;
-  creditsBalance?: number;
-  onSignOut?: () => void;
   onCloseMobileDrawer: () => void;
   onToggleCollapse: () => void;
   onToggleLock: () => void;
@@ -99,9 +84,6 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
   isLocked,
   isCollapsed,
   showMobileDrawer,
-  isPreviewMode = false,
-  creditsBalance = 0,
-  onSignOut,
   onCloseMobileDrawer,
   onToggleCollapse,
   onToggleLock,
@@ -118,8 +100,6 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
   onLoadFavorites,
   onOpenAddChartModal,
 }) => {
-  const { openSupport, openBackup, openAccountSettings } = useAppShell();
-  const { appUser } = useAuth();
   const [sidebarTab, setSidebarTab] = useState<'folders' | 'favorites'>('folders');
   const [pillarFilter, setPillarFilter] = useState<'all' | 'council' | 'companion'>('all');
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({
@@ -132,14 +112,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
   const [editingConvTitle, setEditingConvTitle] = useState<string>('');
   const [favFilterProfile, setFavFilterProfile] = useState<string>('');
   const [showNewMenu, setShowNewMenu] = useState(false);
-  const [mobileFooterExpanded, setMobileFooterExpanded] = useState(false);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    if (!showMobileDrawer) {
-      setMobileFooterExpanded(false);
-    }
-  }, [showMobileDrawer]);
 
   const companionCatalogBySlug = useMemo(() => {
     const map = new Map<string, PublicCompanionCard>();
@@ -452,13 +425,6 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
       </div>
     );
   };
-
-  const mobileNavLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
-      isActive
-        ? 'bg-[#FAF7F2] text-[#3D3830] border border-[#3D3830]/10'
-        : 'text-[#5C5449] hover:bg-[#EAE3D7]/60 hover:text-[#3D3830]'
-    }`;
 
   const sidebarBody = (
     <aside className="flex h-full w-full flex-col bg-[#F1ECE3] border-r border-[#3D3830]/10">
@@ -1115,202 +1081,6 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
           </div>
         </div>
       )}
-
-      {/* Mobile Workspace Navigation Footer (collapsed by default; expands upward) */}
-      <div className="md:hidden border-t border-[#3D3830]/12 bg-[#EAE3D7]/65 px-3 py-2.5">
-        <div
-          className={`grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out ${
-            mobileFooterExpanded
-              ? 'grid-rows-[1fr] opacity-100 mb-2'
-              : 'grid-rows-[0fr] opacity-0 mb-0 pointer-events-none'
-          }`}
-          aria-hidden={!mobileFooterExpanded}
-        >
-          <div className="overflow-hidden min-h-0">
-            <nav className="grid grid-cols-2 gap-1 pb-1">
-              <NavLink
-                to="/app/home"
-                onClick={onCloseMobileDrawer}
-                tabIndex={mobileFooterExpanded ? 0 : -1}
-                className={mobileNavLinkClass}
-              >
-                <Home className="h-3.5 w-3.5 text-[#8B8275]" />
-                <span>Home</span>
-              </NavLink>
-              <NavLink
-                to="/app/companions"
-                onClick={onCloseMobileDrawer}
-                tabIndex={mobileFooterExpanded ? 0 : -1}
-                className={mobileNavLinkClass}
-              >
-                <HeartHandshake className="h-3.5 w-3.5 text-[#8B8275]" />
-                <span>{COMPANION_LABEL_PLURAL}</span>
-              </NavLink>
-              <NavLink
-                to="/app/apps"
-                onClick={onCloseMobileDrawer}
-                tabIndex={mobileFooterExpanded ? 0 : -1}
-                className={mobileNavLinkClass}
-              >
-                <LayoutGrid className="h-3.5 w-3.5 text-[#8B8275]" />
-                <span>Apps</span>
-              </NavLink>
-              <NavLink
-                to="/app/profiles"
-                onClick={onCloseMobileDrawer}
-                tabIndex={mobileFooterExpanded ? 0 : -1}
-                className={mobileNavLinkClass}
-              >
-                <Users className="h-3.5 w-3.5 text-[#8B8275]" />
-                <span>Profiles</span>
-              </NavLink>
-              <NavLink
-                to="/app/reports"
-                onClick={onCloseMobileDrawer}
-                tabIndex={mobileFooterExpanded ? 0 : -1}
-                className={mobileNavLinkClass}
-              >
-                <ScrollText className="h-3.5 w-3.5 text-[#8B8275]" />
-                <span>Reports</span>
-              </NavLink>
-              <NavLink
-                to="/app/billing"
-                onClick={onCloseMobileDrawer}
-                tabIndex={mobileFooterExpanded ? 0 : -1}
-                className={mobileNavLinkClass}
-              >
-                <Coins className="h-3.5 w-3.5 text-[#8B8275]" />
-                <span>Credits</span>
-              </NavLink>
-              <button
-                type="button"
-                tabIndex={mobileFooterExpanded ? 0 : -1}
-                onClick={() => {
-                  onCloseMobileDrawer();
-                  openSupport();
-                }}
-                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#5C5449] hover:bg-[#EAE3D7]/60 hover:text-[#3D3830] transition-colors"
-              >
-                <LifeBuoy className="h-3.5 w-3.5 text-[#8B8275]" />
-                <span>Support</span>
-              </button>
-              <button
-                type="button"
-                tabIndex={mobileFooterExpanded ? 0 : -1}
-                onClick={() => {
-                  onCloseMobileDrawer();
-                  openAccountSettings();
-                }}
-                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#5C5449] hover:bg-[#EAE3D7]/60 hover:text-[#3D3830] transition-colors"
-              >
-                <Settings className="h-3.5 w-3.5 text-[#8B8275]" />
-                <span>Settings</span>
-              </button>
-              <button
-                type="button"
-                tabIndex={mobileFooterExpanded ? 0 : -1}
-                onClick={() => {
-                  onCloseMobileDrawer();
-                  openBackup();
-                }}
-                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#5C5449] hover:bg-[#EAE3D7]/60 hover:text-[#3D3830] transition-colors"
-              >
-                <Database className="h-3.5 w-3.5 text-[#8B8275]" />
-                <span>Backup</span>
-              </button>
-              {appUser?.is_admin && !isPreviewMode && (
-                <NavLink
-                  to="/app/admin"
-                  onClick={onCloseMobileDrawer}
-                  tabIndex={mobileFooterExpanded ? 0 : -1}
-                  className={mobileNavLinkClass}
-                >
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#8B7355]" />
-                  <span>Admin</span>
-                </NavLink>
-              )}
-              {onSignOut && (
-                <button
-                  type="button"
-                  tabIndex={mobileFooterExpanded ? 0 : -1}
-                  onClick={() => {
-                    onCloseMobileDrawer();
-                    onSignOut();
-                  }}
-                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#7A3E36] hover:bg-[#FAF7F2]/70 transition-colors"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span>{isPreviewMode ? 'Exit Preview' : 'Sign Out'}</span>
-                </button>
-              )}
-            </nav>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-2 px-1">
-          <button
-            type="button"
-            onClick={() => setMobileFooterExpanded((v) => !v)}
-            aria-expanded={mobileFooterExpanded}
-            aria-label={mobileFooterExpanded ? 'Collapse workspace menu' : 'Expand workspace menu'}
-            className="flex items-center gap-2 min-w-0 text-left py-0.5 cursor-pointer"
-          >
-            <span className="font-cc-display text-base font-medium text-[#3D3830] truncate">
-              Cosmic Council
-            </span>
-          </button>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {(() => {
-              const tierBaseline =
-                appUser?.tier === 'guru' ? 8000 : appUser?.tier === 'pro' ? 2500 : 500;
-              const isLowCredits =
-                !isPreviewMode &&
-                (creditsBalance <= 0 || creditsBalance / tierBaseline < 0.1);
-              return (
-                <Tooltip
-                  content={
-                    isLowCredits
-                      ? 'Under 10% credits remaining — tap to top up'
-                      : `${creditsBalance.toLocaleString()} credits remaining`
-                  }
-                  placement="top"
-                >
-                  <Link
-                    to="/app/billing"
-                    onClick={onCloseMobileDrawer}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-mono tabular-nums transition-colors ${
-                      isLowCredits
-                        ? 'bg-[#FAF0EE] border-[#7A3E36]/30 text-[#7A3E36] font-medium'
-                        : 'bg-[#FAF7F2] border-[#3D3830]/10 text-[#3D3830]'
-                    }`}
-                  >
-                    <Coins
-                      className={`h-3 w-3 ${isLowCredits ? 'text-[#7A3E36]' : 'text-[#8B7355]'}`}
-                    />
-                    {isLowCredits && <span className="text-[10px] font-semibold">Low ·</span>}
-                    <span>{creditsBalance.toLocaleString()}</span>
-                  </Link>
-                </Tooltip>
-              );
-            })()}
-
-            <button
-              type="button"
-              onClick={() => setMobileFooterExpanded((v) => !v)}
-              aria-expanded={mobileFooterExpanded}
-              aria-label={mobileFooterExpanded ? 'Collapse workspace menu' : 'Expand workspace menu'}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2]/80 text-[#5C5449] hover:text-[#3D3830] hover:bg-[#FAF7F2] transition-colors cursor-pointer"
-            >
-              <ChevronUp
-                className={`h-4 w-4 transition-transform duration-200 ${
-                  mobileFooterExpanded ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-          </div>
-        </div>
-      </div>
     </aside>
   );
 

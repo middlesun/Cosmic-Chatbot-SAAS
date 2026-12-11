@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth, type AstrologyMode } from './AuthContext';
+import { useOptionalActiveProfile } from './ActiveProfileContext';
 import { useAppShell } from './AppLayout';
 import AstrologyModeToggle from './AstrologyModeToggle';
 import ChatSidebar from './ChatSidebar';
@@ -354,14 +355,14 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   const {
     appUser,
     isPreviewMode,
-    exitPreviewMode,
-    signOut,
     getAccessToken,
     refreshUser,
     astrologyMode,
     setAstrologyMode,
   } = useAuth();
-  const { openAccountSettings } = useAppShell();
+  const { openAccountSettings, openMobileNav } = useAppShell();
+  const activeProfileCtx = useOptionalActiveProfile();
+  const sharedActiveProfileId = activeProfileCtx?.activeProfileId || '';
 
   const [catalog, setCatalog] = useState<ChatCatalog | null>(null);
   const [chatbotConfig, setChatbotConfig] = useState<PublicChatbotUiConfig | null>(null);
@@ -530,6 +531,8 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   const previewConvStoreRef = useRef<Record<string, ConversationRecord>>({});
   const previewMsgStoreRef = useRef<Record<string, ChatMessageRecord[]>>({});
   const didHydrateDbTabsRef = useRef(false);
+  const prevSharedProfileIdRef = useRef<string>(sharedActiveProfileId);
+  const hasExplicitSeedProfileRef = useRef<boolean>(Boolean(searchParams.get('profileId')));
 
   const activeTab = useMemo(
     () => tabs.find((t) => t.tabId === activeTabId) || tabs[0] || DEFAULT_CORE_TABS[0],
@@ -1477,6 +1480,61 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     conversations,
     activeTab.conversationId,
     loadConversationMessages,
+  ]);
+
+  // Sync global ActiveProfileContext changes into pendingProfileId ONLY when no active conversation is open
+  // (preserves Chat's strict conversation-context integrity lock on existing threads)
+  useEffect(() => {
+    if (embeddedPreview) return;
+    if (!sharedActiveProfileId) return;
+
+    const changedExternally = sharedActiveProfileId !== prevSharedProfileIdRef.current;
+    if (changedExternally) {
+      prevSharedProfileIdRef.current = sharedActiveProfileId;
+    }
+
+    if (activeConversation || generalReadyMode) return;
+    if (profiles.length > 0 && !profiles.some((p) => p.id === sharedActiveProfileId)) {
+      return;
+    }
+
+    if (changedExternally) {
+      setPendingProfileId(sharedActiveProfileId);
+    } else if (
+      !pendingProfileId &&
+      !routeConversationId &&
+      !hasExplicitSeedProfileRef.current &&
+      !seededQueryRef.current &&
+      profiles.length > 0
+    ) {
+      setPendingProfileId(sharedActiveProfileId);
+    } else {
+      return;
+    }
+
+    if (activePillar === 'council') {
+      const selectedProf = profiles.find((p) => p.id === sharedActiveProfileId) || null;
+      const previewTitle = buildClientCouncilTitle(selectedProf, expertSlug, catalog);
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.tabId === activeTabId && t.pillar === 'council' && !t.conversationId && !t.customLabel
+            ? { ...t, label: previewTitle }
+            : t
+        )
+      );
+    }
+  }, [
+    activeConversation,
+    activePillar,
+    activeTabId,
+    catalog,
+    embeddedPreview,
+    expertSlug,
+    generalReadyMode,
+    pendingProfileId,
+    profiles,
+    routeConversationId,
+    sharedActiveProfileId,
   ]);
 
   const effectiveProfileId = activeConversation
@@ -4462,6 +4520,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         createdProfile,
         ...prev.filter((p) => p.id !== createdProfile.id),
       ]);
+      void activeProfileCtx?.refreshProfiles();
       setInlineChartCreation({
         status: 'success',
         name: createdProfile.name,
@@ -4493,6 +4552,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         : prev;
       return [createdProfile, ...cleaned.filter((p) => p.id !== createdProfile.id)];
     });
+    void activeProfileCtx?.refreshProfiles();
 
     const originalQuestion = addChartInitialValues?.original_question;
     const wasEditingChatDraft = editingPendingChatDraft;
@@ -5158,15 +5218,6 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     }
   };
 
-  const handleMobileDrawerSignOut = async () => {
-    if (isPreviewMode) {
-      exitPreviewMode();
-    } else {
-      await signOut();
-    }
-    navigate('/app/login');
-  };
-
   const headerProfileName = getHeaderProfileLabel(
     activeProfile,
     activeConversation?.mode_type ||
@@ -5237,9 +5288,6 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         isLocked={isSidebarLocked}
         isCollapsed={isSidebarCollapsed}
         showMobileDrawer={showMobileDrawer}
-        isPreviewMode={isPreviewMode}
-        creditsBalance={appUser?.credits_balance ?? 0}
-        onSignOut={handleMobileDrawerSignOut}
         onCloseMobileDrawer={() => setShowMobileDrawer(false)}
         onToggleCollapse={() => setIsSidebarCollapsed(true)}
         onToggleLock={handleToggleLock}
@@ -5273,11 +5321,21 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
             <button
               type="button"
-              onClick={() => setShowMobileDrawer(true)}
-              className="lg:hidden p-1.5 rounded-xl border border-[#3D3830]/12 text-[#3D3830] active:scale-[0.97] transition-all shrink-0"
-              aria-label="Open consultation menu"
+              onClick={openMobileNav}
+              className="md:hidden p-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] text-[#3D3830] active:scale-[0.97] transition-all shrink-0"
+              aria-label="Open navigation menu"
             >
               <Menu className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowMobileDrawer(true)}
+              className="lg:hidden p-1.5 rounded-xl border border-[#3D3830]/12 text-[#5C5449] hover:text-[#3D3830] active:scale-[0.97] transition-all shrink-0"
+              aria-label="Open consultation threads"
+              title="Conversations & starred messages"
+            >
+              <PanelLeftOpen className="h-4 w-4" />
             </button>
 
             {isSidebarCollapsed && (

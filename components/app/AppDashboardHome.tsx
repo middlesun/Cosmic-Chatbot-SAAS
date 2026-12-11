@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Brain,
@@ -18,7 +18,9 @@ import {
 import { countLivingContextSignals } from '../../lib/lifeContextSchema';
 import { DEFAULT_COMPANION_SPECIALIZATIONS } from '../../lib/companionV2Schema';
 import { useAuth } from './AuthContext';
+import { useOptionalActiveProfile } from './ActiveProfileContext';
 import AstrologyModeToggle from './AstrologyModeToggle';
+import type { CompiledChartJson } from './ChartViewer';
 import CompanionAvatar from './CompanionAvatar';
 import CompanionDiscoveryControls from './CompanionDiscoveryControls';
 import LifeContextModal from './LifeContextModal';
@@ -31,7 +33,7 @@ import {
   matchesCompanionDiscoveryFilter,
   type CompanionDiscoveryTabId,
 } from './chatTypes';
-import { PREVIEW_PUBLIC_COMPANIONS } from './previewFixtures';
+import { PREVIEW_CHART_JSON, PREVIEW_PUBLIC_COMPANIONS } from './previewFixtures';
 import {
   CLIENT_MINI_APPS,
   PREVIEW_HOME_SUMMARY,
@@ -62,10 +64,32 @@ const formatRelativeDate = (iso: string): string => {
 
 const AppDashboardHome: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { appUser, stats, isPreviewMode, getAccessToken, astrologyMode, setAstrologyMode } = useAuth();
+  const activeProfileCtx = useOptionalActiveProfile();
+  const activeCtxProfile = activeProfileCtx?.activeProfile || null;
   const [summary, setSummary] = useState<HomeSummaryResponse | null>(() =>
     isPreviewMode ? PREVIEW_HOME_SUMMARY : null
   );
+  const profileDetailCacheRef = useRef<
+    Map<
+      string,
+      {
+        chart_json?: CompiledChartJson | null;
+        life_context_json?: HomeSummaryResponse['primaryProfile'] extends infer T
+          ? T extends { life_context_json?: infer L }
+            ? L
+            : never
+          : never;
+        life_context_completeness?: number;
+      }
+    >
+  >(new Map());
+  const [activeProfileDetail, setActiveProfileDetail] = useState<{
+    profileId: string;
+    chart_json: CompiledChartJson | null;
+  } | null>(null);
+  const [loadingActiveProfileDetail, setLoadingActiveProfileDetail] = useState(false);
   const [catalogApps, setCatalogApps] = useState<MiniAppDefinition[]>(CLIENT_MINI_APPS);
   const [appCategories, setAppCategories] = useState<MiniAppCategoryRecord[]>(
     DEFAULT_MINI_APP_CATEGORY_RECORDS
@@ -98,6 +122,18 @@ const AppDashboardHome: React.FC = () => {
       setActiveAppCategory('all');
     }
   }, [isPreviewMode]);
+
+  useEffect(() => {
+    if (location.hash === '#timing-radar') {
+      const timer = window.setTimeout(() => {
+        const el = document.getElementById('timing-radar');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 60);
+      return () => window.clearTimeout(timer);
+    }
+  }, [location.hash, summaryLoading]);
 
   const loadHomeSummary = useCallback(async () => {
     if (isPreviewMode) {
@@ -156,6 +192,109 @@ const AppDashboardHome: React.FC = () => {
   useEffect(() => {
     void loadHomeSummary();
   }, [loadHomeSummary]);
+
+  // Load chart_json only when active profile differs from summary.primaryProfile (reusing in-memory cache)
+  useEffect(() => {
+    const targetId = activeCtxProfile?.id || '';
+    if (!targetId) {
+      setActiveProfileDetail(null);
+      setLoadingActiveProfileDetail(false);
+      return;
+    }
+    if (isPreviewMode) {
+      setActiveProfileDetail(
+        targetId === PREVIEW_HOME_SUMMARY.primaryProfile?.id
+          ? null
+          : { profileId: targetId, chart_json: PREVIEW_CHART_JSON }
+      );
+      setLoadingActiveProfileDetail(false);
+      return;
+    }
+    if (summaryLoading) return;
+    if (summary?.primaryProfile?.id && targetId === summary.primaryProfile.id) {
+      setActiveProfileDetail(null);
+      setLoadingActiveProfileDetail(false);
+      return;
+    }
+    const cached = profileDetailCacheRef.current.get(targetId);
+    if (cached) {
+      setActiveProfileDetail({ profileId: targetId, chart_json: cached.chart_json ?? null });
+      setLoadingActiveProfileDetail(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingActiveProfileDetail(true);
+    (async () => {
+      try {
+        const token = await getAccessToken();
+        if (!token || cancelled) return;
+        const res = await fetch(`/api/profiles/${encodeURIComponent(targetId)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json().catch(() => ({}))) as {
+          profile?: {
+            chart_json?: CompiledChartJson | null;
+            life_context_json?: NonNullable<HomeSummaryResponse['primaryProfile']>['life_context_json'];
+            life_context_completeness?: number;
+          };
+        };
+        if (data.profile && !cancelled) {
+          profileDetailCacheRef.current.set(targetId, {
+            chart_json: data.profile.chart_json ?? null,
+            life_context_json: data.profile.life_context_json ?? null,
+            life_context_completeness: data.profile.life_context_completeness,
+          });
+          setActiveProfileDetail({
+            profileId: targetId,
+            chart_json: data.profile.chart_json ?? null,
+          });
+        }
+      } catch {
+        // Non-fatal fallback
+      } finally {
+        if (!cancelled) setLoadingActiveProfileDetail(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCtxProfile?.id, getAccessToken, isPreviewMode, summary?.primaryProfile?.id, summaryLoading]);
+
+  const effectivePrimaryProfile = useMemo<HomeSummaryResponse['primaryProfile']>(() => {
+    const baseSummaryProfile = isPreviewMode
+      ? PREVIEW_HOME_SUMMARY.primaryProfile
+      : summary?.primaryProfile ?? null;
+
+    if (!activeCtxProfile) return baseSummaryProfile;
+    if (baseSummaryProfile && activeCtxProfile.id === baseSummaryProfile.id) {
+      return {
+        ...baseSummaryProfile,
+        name: activeCtxProfile.name || baseSummaryProfile.name,
+        short_name: activeCtxProfile.short_name ?? baseSummaryProfile.short_name,
+        life_context_json: activeCtxProfile.life_context_json ?? baseSummaryProfile.life_context_json,
+        life_context_completeness:
+          activeCtxProfile.life_context_completeness ?? baseSummaryProfile.life_context_completeness,
+      };
+    }
+
+    const cached = profileDetailCacheRef.current.get(activeCtxProfile.id);
+    return {
+      id: activeCtxProfile.id,
+      name: activeCtxProfile.name,
+      short_name: activeCtxProfile.short_name ?? null,
+      birth_date: activeCtxProfile.birth_date || undefined,
+      life_context_json: cached?.life_context_json ?? activeCtxProfile.life_context_json ?? null,
+      life_context_completeness:
+        cached?.life_context_completeness ?? activeCtxProfile.life_context_completeness ?? 0,
+    };
+  }, [activeCtxProfile, isPreviewMode, summary?.primaryProfile]);
+
+  const activeChatHref = effectivePrimaryProfile?.id
+    ? `/app/chat?profileId=${encodeURIComponent(effectivePrimaryProfile.id)}`
+    : '/app/chat';
 
   useEffect(() => {
     if (activeAppCategory === 'favorites' && favoriteSlugs.length === 0) {
@@ -287,7 +426,7 @@ const AppDashboardHome: React.FC = () => {
               <span>New Chart</span>
             </Link>
             <Link
-              to="/app/chat"
+              to={activeChatHref}
               className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-6 py-3 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#38342E] whitespace-nowrap shrink-0"
             >
               <span>Open Chat</span>
@@ -300,7 +439,7 @@ const AppDashboardHome: React.FC = () => {
       {/* SECTION 0: PRIMARY QUICK-ACTION CARD BUTTONS (Chat, BirthCharts, Apps, Reports) */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Link
-          to="/app/chat"
+          to={activeChatHref}
           className="group rounded-3xl bg-[#DDD4C5] hover:bg-[#D5CBB9] active:scale-[0.985] p-5 sm:p-6 border border-[#3D3830]/20 hover:border-[#3D3830]/35 text-[#3D3830] hover:-translate-y-1 hover:shadow-[0_20px_44px_-22px_rgba(61,56,48,0.18)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between gap-4"
         >
           <div className="flex items-center justify-between gap-2">
@@ -369,27 +508,40 @@ const AppDashboardHome: React.FC = () => {
       </section>
 
       {/* SECTION 0B: COMPACT LIVE VIMSHOTTARI DASHA CHAPTER (Snapshot-independent) */}
-      <VimshottariDashaExplorer
-        variant="compact"
-        summary={
-          isPreviewMode
-            ? PREVIEW_HOME_SUMMARY.primaryDashaSummary
-            : summary?.primaryDashaSummary ?? null
-        }
-        profileId={
-          isPreviewMode
-            ? PREVIEW_HOME_SUMMARY.primaryProfile?.id
-            : summary?.primaryProfile?.id
-        }
-        profileName={
-          isPreviewMode
-            ? PREVIEW_HOME_SUMMARY.primaryProfile?.short_name ||
-              PREVIEW_HOME_SUMMARY.primaryProfile?.name
-            : summary?.primaryProfile?.short_name ||
-              summary?.primaryProfile?.name
-        }
-        loading={!isPreviewMode && summaryLoading}
-      />
+      {(() => {
+        const usePrimarySummary =
+          !effectivePrimaryProfile?.id ||
+          effectivePrimaryProfile.id ===
+            (isPreviewMode
+              ? PREVIEW_HOME_SUMMARY.primaryProfile?.id
+              : summary?.primaryProfile?.id);
+        const matchingChart =
+          activeProfileDetail?.profileId === effectivePrimaryProfile?.id
+            ? activeProfileDetail?.chart_json ?? null
+            : null;
+        return (
+          <VimshottariDashaExplorer
+            variant="compact"
+            summary={
+              usePrimarySummary
+                ? isPreviewMode
+                  ? PREVIEW_HOME_SUMMARY.primaryDashaSummary
+                  : summary?.primaryDashaSummary ?? null
+                : null
+            }
+            chart={!usePrimarySummary ? matchingChart : null}
+            profileId={effectivePrimaryProfile?.id}
+            profileName={
+              effectivePrimaryProfile?.short_name || effectivePrimaryProfile?.name
+            }
+            birthDate={effectivePrimaryProfile?.birth_date}
+            loading={
+              (!isPreviewMode && summaryLoading) ||
+              (!usePrimarySummary && loadingActiveProfileDetail)
+            }
+          />
+        );
+      })()}
 
       {/* SECTION 1: CONTINUE CONVERSATIONS (Distinct Chat-Bubble Cards) */}
       <section className="space-y-4">
@@ -401,7 +553,7 @@ const AppDashboardHome: React.FC = () => {
             </h2>
           </div>
           <Link
-            to="/app/chat"
+            to={activeChatHref}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] transition-colors whitespace-nowrap"
           >
             <span>Open Chat</span>
@@ -470,7 +622,7 @@ const AppDashboardHome: React.FC = () => {
               </div>
             </div>
             <Link
-              to="/app/chat"
+              to={activeChatHref}
               className="min-h-[42px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap shrink-0"
             >
               <MessageSquare className="h-3.5 w-3.5" />
@@ -741,16 +893,16 @@ const AppDashboardHome: React.FC = () => {
       })()}
 
       {/* Gentle Living Context & Memory Inspector Card (Charted & Chartless Users) */}
-      {summary?.primaryProfile ? (
-        (summary.primaryProfile.life_context_completeness ?? 0) < 80 ? (
+      {effectivePrimaryProfile ? (
+        (effectivePrimaryProfile.life_context_completeness ?? 0) < 80 ? (
           <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-2 min-w-0 flex-1">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8B7355]">
-                  Life Context Calibration · {summary.primaryProfile.short_name || summary.primaryProfile.name}
+                  Life Context Calibration · {effectivePrimaryProfile.short_name || effectivePrimaryProfile.name}
                 </p>
                 <span className="font-mono tabular-nums text-xs font-medium text-[#3D3830]">
-                  {summary.primaryProfile.life_context_completeness ?? 0}%
+                  {effectivePrimaryProfile.life_context_completeness ?? 0}%
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-[#5C5449] leading-relaxed">
@@ -758,7 +910,7 @@ const AppDashboardHome: React.FC = () => {
               </p>
               <div className="h-1.5 w-full max-w-md rounded-full bg-[#3D3830]/10 overflow-hidden">
                 <div
-                  style={{ width: `${summary.primaryProfile.life_context_completeness ?? 0}%` }}
+                  style={{ width: `${effectivePrimaryProfile.life_context_completeness ?? 0}%` }}
                   className="h-full rounded-full bg-[#8B7355] transition-all duration-300"
                 />
               </div>
@@ -1024,25 +1176,25 @@ const AppDashboardHome: React.FC = () => {
       <LifeContextModal
         isOpen={calibrationOpen}
         profileId={
-          calibrationTab === 'memory' || !summary?.primaryProfile
+          calibrationTab === 'memory' || !effectivePrimaryProfile
             ? null
-            : summary.primaryProfile.id
+            : effectivePrimaryProfile.id
         }
         profileName={
-          summary?.primaryProfile?.short_name ||
-          summary?.primaryProfile?.name ||
+          effectivePrimaryProfile?.short_name ||
+          effectivePrimaryProfile?.name ||
           getUserProfileDisplayLabel(appUser)
         }
         mode={
-          calibrationTab === 'memory' || !summary?.primaryProfile
+          calibrationTab === 'memory' || !effectivePrimaryProfile
             ? 'user_memory'
             : undefined
         }
         initialTab={calibrationTab}
         initialContext={
-          calibrationTab === 'memory' || !summary?.primaryProfile
+          calibrationTab === 'memory' || !effectivePrimaryProfile
             ? undefined
-            : summary.primaryProfile.life_context_json
+            : effectivePrimaryProfile.life_context_json
         }
         getAccessToken={getAccessToken}
         isPreviewMode={isPreviewMode}
@@ -1063,8 +1215,19 @@ const AppDashboardHome: React.FC = () => {
         }}
         onSaved={(updatedCtx, nextScore) => {
           const nextSignals = countLivingContextSignals(updatedCtx);
+          const editedProfileId = effectivePrimaryProfile?.id;
+          if (editedProfileId) {
+            const existing = profileDetailCacheRef.current.get(editedProfileId);
+            profileDetailCacheRef.current.set(editedProfileId, {
+              ...existing,
+              life_context_json: updatedCtx,
+              life_context_completeness: nextScore,
+            });
+          }
           setSummary((prev) => {
             if (!prev) return prev;
+            const matchesSummaryPrimary =
+              Boolean(editedProfileId) && prev.primaryProfile?.id === editedProfileId;
             return {
               ...prev,
               livingContextSummary: {
@@ -1073,15 +1236,17 @@ const AppDashboardHome: React.FC = () => {
                 allowCrossCompanionMemory:
                   prev.livingContextSummary?.allowCrossCompanionMemory ?? true,
               },
-              primaryProfile: prev.primaryProfile
-                ? {
-                    ...prev.primaryProfile,
-                    life_context_json: updatedCtx,
-                    life_context_completeness: nextScore,
-                  }
-                : null,
+              primaryProfile:
+                matchesSummaryPrimary && prev.primaryProfile
+                  ? {
+                      ...prev.primaryProfile,
+                      life_context_json: updatedCtx,
+                      life_context_completeness: nextScore,
+                    }
+                  : prev.primaryProfile,
             };
           });
+          void activeProfileCtx?.refreshProfiles();
         }}
       />
     </div>

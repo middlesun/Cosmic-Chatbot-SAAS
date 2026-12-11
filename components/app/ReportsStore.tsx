@@ -13,6 +13,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { useOptionalActiveProfile } from './ActiveProfileContext';
 import AstrologyModeToggle from './AstrologyModeToggle';
 import CustomSelect from './CustomSelect';
 
@@ -59,6 +60,8 @@ type ReportsSortOption = 'newest' | 'oldest' | 'profile_name';
 
 const ReportsStore: React.FC = () => {
   const { appUser, getAccessToken, refreshUser, astrologyMode, setAstrologyMode } = useAuth();
+  const activeProfileCtx = useOptionalActiveProfile();
+  const sharedActiveProfileId = activeProfileCtx?.activeProfileId || '';
   const navigate = useNavigate();
 
   const [catalog, setCatalog] = useState<ReportCatalogItem[]>([]);
@@ -72,7 +75,7 @@ const ReportsStore: React.FC = () => {
 
   // Order Modal state
   const [selectedReport, setSelectedReport] = useState<ReportCatalogItem | null>(null);
-  const [selectedProfileId, setSelectedProfileId] = useState<string>('');
+  const [selectedProfileId, setSelectedProfileId] = useState<string>(sharedActiveProfileId);
   const [modalMode, setModalMode] = useState<'vedic' | 'western'>(astrologyMode);
   const [userQuestions, setUserQuestions] = useState<string>('');
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
@@ -95,6 +98,8 @@ const ReportsStore: React.FC = () => {
         setFavoriteReportIds(Array.isArray(data.favoriteReportIds) ? data.favoriteReportIds : []);
         if (loadedProfiles.length > 0) {
           const preferred =
+            (sharedActiveProfileId &&
+              loadedProfiles.find((p) => p.id === sharedActiveProfileId)) ||
             loadedProfiles.find((p) => p.is_default) ||
             loadedProfiles.find((p) => p.is_activated) ||
             loadedProfiles[0];
@@ -106,11 +111,19 @@ const ReportsStore: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [getAccessToken]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (!sharedActiveProfileId || selectedReport || profiles.length === 0) return;
+    if (profiles.some((p) => p.id === sharedActiveProfileId)) {
+      setSelectedProfileId(sharedActiveProfileId);
+    }
+  }, [profiles, selectedReport, sharedActiveProfileId]);
 
   const handleToggleFavoriteReport = async (
     e: React.MouseEvent,
@@ -188,7 +201,9 @@ const ReportsStore: React.FC = () => {
     setOrderError(null);
     setUserQuestions('');
     setModalMode(astrologyMode);
-    if (!selectedProfileId && profiles.length > 0) {
+    if (sharedActiveProfileId && profiles.some((p) => p.id === sharedActiveProfileId)) {
+      setSelectedProfileId(sharedActiveProfileId);
+    } else if (!selectedProfileId && profiles.length > 0) {
       setSelectedProfileId(profiles[0].id);
     }
   };

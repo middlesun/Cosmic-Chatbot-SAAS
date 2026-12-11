@@ -8,6 +8,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { useOptionalActiveProfile } from './ActiveProfileContext';
 import CustomSelect, { type CustomSelectOption } from './CustomSelect';
 import { VimshottariDashaExplorer } from './dasha/VimshottariDashaExplorer';
 import type { CompiledChartJson } from './ChartViewer';
@@ -494,6 +495,8 @@ interface LoadedProfileDetail extends ProfileSummaryItem {
 
 const ChartInsightsPage: React.FC = () => {
   const { isPreviewMode, getAccessToken } = useAuth();
+  const activeProfileCtx = useOptionalActiveProfile();
+  const hasSharedProfilesCtx = Boolean(activeProfileCtx);
   const navigate = useNavigate();
   const { profileId: routeProfileId } = useParams<{ profileId?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -502,12 +505,17 @@ const ChartInsightsPage: React.FC = () => {
   const queryTab = useMemo(() => normalizeTabParam(rawQueryTab), [rawQueryTab]);
 
   const [profiles, setProfiles] = useState<ProfileSummaryItem[]>(() =>
-    isPreviewMode ? PREVIEW_PROFILES : []
+    hasSharedProfilesCtx
+      ? (activeProfileCtx?.profiles as ProfileSummaryItem[]) || []
+      : isPreviewMode
+      ? PREVIEW_PROFILES
+      : []
   );
   const [selectedProfileId, setSelectedProfileId] = useState<string>(
     () =>
       routeProfileId ||
       queryProfileId ||
+      activeProfileCtx?.activeProfileId ||
       (isPreviewMode ? PREVIEW_PROFILES[0]?.id || 'preview-prof-1' : '')
   );
   const [loadedProfile, setLoadedProfile] = useState<LoadedProfileDetail | null>(() =>
@@ -520,7 +528,9 @@ const ChartInsightsPage: React.FC = () => {
         }
       : null
   );
-  const [loadingProfiles, setLoadingProfiles] = useState(!isPreviewMode);
+  const [loadingProfiles, setLoadingProfiles] = useState(
+    hasSharedProfilesCtx ? Boolean(activeProfileCtx?.isLoading) : !isPreviewMode
+  );
   const [loadingDetail, setLoadingDetail] = useState(!isPreviewMode);
   const [compilingInsights, setCompilingInsights] = useState(false);
   const [staleMethodology, setStaleMethodology] = useState(false);
@@ -531,8 +541,19 @@ const ChartInsightsPage: React.FC = () => {
   );
 
   const autoCompiledIdsRef = useRef<Set<string>>(new Set());
+  const detailCacheRef = useRef<
+    Map<
+      string,
+      {
+        profile: LoadedProfileDetail;
+        staleMethodology: boolean;
+        currentMethodologyVersion: number | null;
+      }
+    >
+  >(new Map());
+  const prevCtxProfileIdRef = useRef<string>(activeProfileCtx?.activeProfileId || '');
 
-  // Sync URL params cleanly
+  // Sync URL params cleanly (both explicit route/query overrides and Back/Forward ?tab= transitions)
   useEffect(() => {
     if (routeProfileId && routeProfileId !== selectedProfileId) {
       setSelectedProfileId(routeProfileId);
@@ -542,13 +563,57 @@ const ChartInsightsPage: React.FC = () => {
   }, [routeProfileId, queryProfileId, selectedProfileId]);
 
   useEffect(() => {
-    if (rawQueryTab) {
-      setActiveTab(queryTab);
-    }
-  }, [rawQueryTab, queryTab]);
+    setActiveTab(queryTab);
+  }, [queryTab]);
 
-  // 1. Load Profile Summaries
+  // 1. Reuse ActiveProfileContext metadata when present (only fall back to /api/profiles if absent)
   useEffect(() => {
+    if (!activeProfileCtx) return;
+    const list = activeProfileCtx.profiles as ProfileSummaryItem[];
+    setProfiles(list);
+    setLoadingProfiles(activeProfileCtx.isLoading);
+    if (activeProfileCtx.error && !errorMsg) {
+      setErrorMsg(activeProfileCtx.error);
+    }
+
+    const ctxId = activeProfileCtx.activeProfileId;
+    const ctxChangedExternally = Boolean(ctxId && ctxId !== prevCtxProfileIdRef.current);
+    if (ctxChangedExternally) {
+      prevCtxProfileIdRef.current = ctxId;
+      if (ctxId !== selectedProfileId) {
+        setSelectedProfileId(ctxId);
+        if (routeProfileId) {
+          const nextSearch = rawQueryTab ? `?tab=${encodeURIComponent(activeTab)}` : '';
+          navigate(`/app/insights/${encodeURIComponent(ctxId)}${nextSearch}`, { replace: true });
+        }
+      }
+      return;
+    }
+
+    if (!selectedProfileId && list.length > 0) {
+      const desired =
+        (routeProfileId && list.find((p) => p.id === routeProfileId)?.id) ||
+        (queryProfileId && list.find((p) => p.id === queryProfileId)?.id) ||
+        (ctxId && list.find((p) => p.id === ctxId)?.id) ||
+        list.find((p) => p.is_default)?.id ||
+        list[0].id;
+      if (desired) {
+        setSelectedProfileId(desired);
+      }
+    }
+  }, [
+    activeProfileCtx,
+    activeTab,
+    errorMsg,
+    navigate,
+    queryProfileId,
+    rawQueryTab,
+    routeProfileId,
+    selectedProfileId,
+  ]);
+
+  useEffect(() => {
+    if (hasSharedProfilesCtx) return;
     if (isPreviewMode) {
       setProfiles(PREVIEW_PROFILES);
       setLoadingProfiles(false);
@@ -590,7 +655,7 @@ const ChartInsightsPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [isPreviewMode, getAccessToken, routeProfileId, queryProfileId]);
+  }, [hasSharedProfilesCtx, isPreviewMode, getAccessToken, routeProfileId, queryProfileId]);
 
   const recomputeDossier = useCallback(
     async (targetProfileId: string, isAutoLazy = false) => {
@@ -613,6 +678,18 @@ const ChartInsightsPage: React.FC = () => {
           error?: string;
         };
         if (res.ok && data.natal_truth_dossier_json) {
+          const cached = detailCacheRef.current.get(targetProfileId);
+          if (cached) {
+            detailCacheRef.current.set(targetProfileId, {
+              ...cached,
+              profile: {
+                ...cached.profile,
+                natal_truth_dossier_json: data.natal_truth_dossier_json,
+                natal_dossier_version: data.natal_dossier_version ?? 3,
+              },
+              staleMethodology: false,
+            });
+          }
           setLoadedProfile((prev) =>
             prev && prev.id === targetProfileId
               ? {
@@ -643,11 +720,13 @@ const ChartInsightsPage: React.FC = () => {
     [getAccessToken, isPreviewMode]
   );
 
-  // 2. Load Selected Profile Detail + Lazy First-Open v3 Generation
+  // 2. Load Selected Profile Detail + Lazy First-Open v3 Generation (using in-memory detailCacheRef)
   useEffect(() => {
     if (isPreviewMode) {
+      const matched =
+        PREVIEW_PROFILES.find((p) => p.id === selectedProfileId) || PREVIEW_PROFILES[0];
       setLoadedProfile({
-        ...PREVIEW_PROFILES[0],
+        ...matched,
         chart_json: PREVIEW_CHART_JSON,
         natal_truth_dossier_json: PREVIEW_NATAL_DOSSIER_V3,
         natal_dossier_version: 3,
@@ -658,6 +737,15 @@ const ChartInsightsPage: React.FC = () => {
       return;
     }
     if (!selectedProfileId) {
+      setLoadingDetail(false);
+      return;
+    }
+    const cached = detailCacheRef.current.get(selectedProfileId);
+    if (cached) {
+      setLoadedProfile(cached.profile);
+      setStaleMethodology(cached.staleMethodology);
+      setCurrentMethodologyVersion(cached.currentMethodologyVersion);
+      setErrorMsg(null);
       setLoadingDetail(false);
       return;
     }
@@ -687,13 +775,19 @@ const ChartInsightsPage: React.FC = () => {
           setStaleMethodology(false);
           return;
         }
-        setLoadedProfile(data.profile);
-        setStaleMethodology(Boolean(data.staleMethodology));
-        setCurrentMethodologyVersion(
+        const staleFlag = Boolean(data.staleMethodology);
+        const methVer =
           typeof data.currentMethodologyVersion === 'number'
             ? data.currentMethodologyVersion
-            : null
-        );
+            : null;
+        detailCacheRef.current.set(selectedProfileId, {
+          profile: data.profile,
+          staleMethodology: staleFlag,
+          currentMethodologyVersion: methVer,
+        });
+        setLoadedProfile(data.profile);
+        setStaleMethodology(staleFlag);
+        setCurrentMethodologyVersion(methVer);
 
         const hasValidV3 =
           (data.profile.natal_dossier_version ?? 0) >= 3 &&
@@ -733,7 +827,9 @@ const ChartInsightsPage: React.FC = () => {
   );
 
   const handleProfileChange = (nextId: string) => {
+    prevCtxProfileIdRef.current = nextId;
     setSelectedProfileId(nextId);
+    activeProfileCtx?.setActiveProfileId(nextId);
     const nextSearch = activeTab !== 'overview' ? `?tab=${encodeURIComponent(activeTab)}` : '';
     navigate(`/app/insights/${encodeURIComponent(nextId)}${nextSearch}`);
   };

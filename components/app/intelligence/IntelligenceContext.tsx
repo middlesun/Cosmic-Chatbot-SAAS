@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../AuthContext';
+import { useOptionalActiveProfile } from '../ActiveProfileContext';
 import type {
   CompiledChartJson,
   DailyTransitsPayload,
@@ -307,13 +308,39 @@ export const IntelligenceProvider: React.FC<{
   initialTargetDate?: string;
   initialHouseFrame?: ChartIntelligenceHouseFrame;
   initialSliceKey?: ChartIntelligenceSliceKey;
+  initialWorkstationMode?: boolean;
   children: React.ReactNode;
-}> = ({ initialProfileId, initialTargetDate, initialHouseFrame, initialSliceKey, children }) => {
+}> = ({
+  initialProfileId,
+  initialTargetDate,
+  initialHouseFrame,
+  initialSliceKey,
+  initialWorkstationMode,
+  children,
+}) => {
   const { appUser, isPreviewMode, getAccessToken } = useAuth();
+  const sharedProfileCtx = useOptionalActiveProfile();
   const canUseLabMode = Boolean(appUser?.is_admin && !isPreviewMode);
 
   const [profiles, setProfiles] = useState<IntelligenceProfileMeta[]>([]);
-  const [activeProfileId, setActiveProfileId] = useState<string>(initialProfileId || '');
+  const [activeProfileId, setActiveProfileIdState] = useState<string>(
+    initialProfileId || sharedProfileCtx?.activeProfileId || ''
+  );
+  const sharedProfileIdRef = useRef<string>(sharedProfileCtx?.activeProfileId || '');
+  sharedProfileIdRef.current = sharedProfileCtx?.activeProfileId || '';
+  const prevSharedProfileIdRef = useRef<string>(sharedProfileCtx?.activeProfileId || '');
+
+  const setActiveProfileId = useCallback(
+    (id: string) => {
+      const trimmed = id.trim();
+      if (!trimmed) return;
+      prevSharedProfileIdRef.current = trimmed;
+      setActiveProfileIdState(trimmed);
+      sharedProfileCtx?.setActiveProfileId(trimmed);
+    },
+    [sharedProfileCtx]
+  );
+
   const [targetDate, setTargetDate] = useState<string>(initialTargetDate || getTodayIso);
   const [houseFrame, setHouseFrame] = useState<ChartIntelligenceHouseFrame>(
     initialHouseFrame || 'whole_sign'
@@ -369,6 +396,9 @@ export const IntelligenceProvider: React.FC<{
   }, []);
 
   const [isWorkstationMode, setIsWorkstationMode] = useState<boolean>(() => {
+    if (typeof initialWorkstationMode === 'boolean') {
+      return initialWorkstationMode;
+    }
     if (typeof window === 'undefined') return false;
     try {
       return localStorage.getItem('cc_ci_workstation_mode') === 'true';
@@ -982,9 +1012,19 @@ export const IntelligenceProvider: React.FC<{
   // Sync external initialProfileId / initialTargetDate / initialHouseFrame if provided
   useEffect(() => {
     if (initialProfileId && profiles.some((p) => p.id === initialProfileId)) {
-      setActiveProfileId(initialProfileId);
+      setActiveProfileIdState(initialProfileId);
     }
   }, [initialProfileId, profiles]);
+
+  // Sync external ActiveProfileContext changes (e.g., global sidebar profile switcher)
+  useEffect(() => {
+    const sharedId = sharedProfileCtx?.activeProfileId || '';
+    if (!sharedId || sharedId === prevSharedProfileIdRef.current) return;
+    prevSharedProfileIdRef.current = sharedId;
+    if (profiles.length === 0 || profiles.some((p) => p.id === sharedId)) {
+      setActiveProfileIdState(sharedId);
+    }
+  }, [profiles, sharedProfileCtx?.activeProfileId]);
 
   useEffect(() => {
     if (initialTargetDate && /^\d{4}-\d{2}-\d{2}$/.test(initialTargetDate)) {
@@ -1007,11 +1047,19 @@ export const IntelligenceProvider: React.FC<{
     setLoadingProfiles(true);
     if (isPreviewMode) {
       setProfiles(PREVIEW_INTELLIGENCE_PROFILES);
-      setActiveProfileId((prev) =>
-        prev && PREVIEW_INTELLIGENCE_PROFILES.some((p) => p.id === prev)
-          ? prev
-          : PREVIEW_INTELLIGENCE_PROFILES[0]?.id || ''
-      );
+      const sharedId = sharedProfileIdRef.current;
+      setActiveProfileIdState((prev) => {
+        if (initialProfileId && PREVIEW_INTELLIGENCE_PROFILES.some((p) => p.id === initialProfileId)) {
+          return initialProfileId;
+        }
+        if (prev && PREVIEW_INTELLIGENCE_PROFILES.some((p) => p.id === prev)) {
+          return prev;
+        }
+        if (sharedId && PREVIEW_INTELLIGENCE_PROFILES.some((p) => p.id === sharedId)) {
+          return sharedId;
+        }
+        return PREVIEW_INTELLIGENCE_PROFILES[0]?.id || '';
+      });
       setProfilesError(null);
       setLoadingProfiles(false);
       return;
@@ -1034,12 +1082,14 @@ export const IntelligenceProvider: React.FC<{
       }
       const list = (json.profiles || []) as IntelligenceProfileMeta[];
       setProfiles(list);
+      const sharedId = sharedProfileIdRef.current;
       const preferred =
         (initialProfileId && list.some((p) => p.id === initialProfileId) && initialProfileId) ||
+        (sharedId && list.some((p) => p.id === sharedId) && sharedId) ||
         json.defaultProfileId ||
         list[0]?.id ||
         '';
-      setActiveProfileId(preferred);
+      setActiveProfileIdState(preferred);
       setProfilesError(null);
     } catch {
       setProfilesError('Network error loading Chart Intelligence profiles.');
@@ -1962,6 +2012,7 @@ export const IntelligenceProvider: React.FC<{
     [
       profiles,
       activeProfileId,
+      setActiveProfileId,
       targetDate,
       houseFrame,
       isLabMode,

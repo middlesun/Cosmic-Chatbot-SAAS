@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Heart, Search, UserPlus } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { useOptionalActiveProfile } from './ActiveProfileContext';
 import AstrologyModeToggle from './AstrologyModeToggle';
 import CustomSelect from './CustomSelect';
 import {
@@ -29,7 +30,10 @@ const FAVORITES_STORAGE_KEY = 'cc_favorite_apps_v1';
 
 const AppsHub: React.FC = () => {
   const { isPreviewMode, getAccessToken, astrologyMode, setAstrologyMode } = useAuth();
+  const activeProfileCtx = useOptionalActiveProfile();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlCategoryParam = searchParams.get('category');
 
   const [apps, setApps] = useState<MiniAppDefinition[]>(CLIENT_MINI_APPS);
   const [categories, setCategories] = useState<MiniAppCategoryRecord[]>(
@@ -57,14 +61,64 @@ const AppsHub: React.FC = () => {
         }))
       : []
   );
-  const [selectedProfileId, setSelectedProfileId] = useState<string>(() =>
-    isPreviewMode ? PREVIEW_PROFILES[0]?.id || '' : ''
+  const hasSharedProfilesCtx = Boolean(activeProfileCtx);
+  const urlProfileId = searchParams.get('profileId');
+  const [selectedProfileId, setSelectedProfileId] = useState<string>(
+    () =>
+      urlProfileId ||
+      activeProfileCtx?.activeProfileId ||
+      (isPreviewMode ? PREVIEW_PROFILES[0]?.id || '' : '')
   );
 
   const [activeCategory, setActiveCategory] = useState<
     'all' | 'popular' | MiniAppCategory | 'favorites'
-  >('all');
+  >(() => (urlCategoryParam as 'all' | 'popular' | MiniAppCategory | 'favorites') || 'all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    if (urlCategoryParam) {
+      setActiveCategory(urlCategoryParam as 'all' | 'popular' | MiniAppCategory | 'favorites');
+    } else {
+      setActiveCategory('all');
+    }
+  }, [urlCategoryParam]);
+
+  useEffect(() => {
+    if (!activeProfileCtx) return;
+    setProfiles(
+      activeProfileCtx.profiles.map((p) => ({
+        id: p.id,
+        name: p.name,
+        short_name: p.short_name,
+        is_default: p.is_default,
+        is_activated: p.is_activated,
+      }))
+    );
+  }, [activeProfileCtx, activeProfileCtx?.profiles]);
+
+  useEffect(() => {
+    if (urlProfileId && profiles.some((p) => p.id === urlProfileId)) {
+      setSelectedProfileId(urlProfileId);
+      return;
+    }
+    if (activeProfileCtx?.activeProfileId) {
+      setSelectedProfileId(activeProfileCtx.activeProfileId);
+    }
+  }, [activeProfileCtx?.activeProfileId, profiles, urlProfileId]);
+
+  const handleSelectCategoryTab = useCallback(
+    (nextCat: 'all' | 'popular' | MiniAppCategory | 'favorites') => {
+      setActiveCategory(nextCat);
+      const next = new URLSearchParams(searchParams);
+      if (nextCat === 'all') {
+        next.delete('category');
+      } else {
+        next.set('category', nextCat);
+      }
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
 
   const loadHubData = useCallback(async () => {
     if (isPreviewMode) {
@@ -79,7 +133,9 @@ const AppsHub: React.FC = () => {
 
     const [catRes, profRes] = await Promise.all([
       fetch('/api/apps/catalog', { headers: { Authorization: `Bearer ${token}` } }),
-      fetch('/api/profiles', { headers: { Authorization: `Bearer ${token}` } }),
+      hasSharedProfilesCtx
+        ? Promise.resolve(null)
+        : fetch('/api/profiles', { headers: { Authorization: `Bearer ${token}` } }),
     ]);
 
     if (catRes.ok) {
@@ -105,7 +161,7 @@ const AppsHub: React.FC = () => {
       }
     }
 
-    if (profRes.ok) {
+    if (profRes && profRes.ok) {
       const pData = await profRes.json();
       const list = (pData.profiles || []) as ProfileOption[];
       setProfiles(list);
@@ -115,7 +171,7 @@ const AppsHub: React.FC = () => {
         setSelectedProfileId((prev) => prev || preferred.id);
       }
     }
-  }, [getAccessToken, isPreviewMode]);
+  }, [getAccessToken, hasSharedProfilesCtx, isPreviewMode]);
 
   useEffect(() => {
     void loadHubData();
@@ -252,7 +308,10 @@ const AppsHub: React.FC = () => {
               <div className="w-48">
                 <CustomSelect
                   value={selectedProfileId}
-                  onChange={setSelectedProfileId}
+                  onChange={(nextId) => {
+                    setSelectedProfileId(nextId);
+                    activeProfileCtx?.setActiveProfileId(nextId);
+                  }}
                   options={profileOptions}
                   ariaLabel="Select birth profile for mini-apps"
                   size="sm"
@@ -287,7 +346,7 @@ const AppsHub: React.FC = () => {
                 type="button"
                 role="tab"
                 aria-selected={isActive}
-                onClick={() => setActiveCategory(cat.id)}
+                onClick={() => handleSelectCategoryTab(cat.id)}
                 className={`px-3.5 py-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isActive
                     ? 'bg-[#4A453D] text-[#FAF7F2] shadow-xs'
@@ -356,7 +415,7 @@ const AppsHub: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              setActiveCategory('all');
+              handleSelectCategoryTab('all');
               setSearchQuery('');
             }}
             className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"

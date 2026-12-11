@@ -22,14 +22,17 @@ import type {
   KnowledgeTopicCardGroupKey,
   KnowledgeVideoApplicabilityPredicate,
   KnowledgeVideoTimestamp,
+  VedicBrowseCategoryKey,
 } from '../../lib/knowledgeTypes';
 import {
   KNOWLEDGE_LIFE_AREAS,
   KNOWLEDGE_LIFE_AREA_LABELS,
+  VEDIC_BROWSE_CATEGORIES,
   matchesChartSearchQuery,
   resolveSupportingFoundationSlugs,
   slugifyKnowledgeThemeGroupKey,
 } from '../../lib/knowledgeTypes';
+export { VEDIC_BROWSE_CATEGORIES, type VedicBrowseCategoryKey };
 import {
   compileBirthChartLocalDeterministicFallback,
   hasMinimalBirthCoordinates,
@@ -117,41 +120,6 @@ export interface MatchedLibraryResult {
   chartFactLabel: string | null;
   myChartCategories: VedicBrowseCategoryKey[];
 }
-
-export type VedicBrowseCategoryKey =
-  | 'all'
-  | 'ascendant'
-  | 'd9'
-  | 'planets'
-  | 'houses'
-  | 'lordships'
-  | 'nakshatras'
-  | 'conjunctions'
-  | 'aspects'
-  | 'special_placements'
-  | 'yogas'
-  | 'dashas'
-  | 'divisional'
-  | 'learn';
-
-export const VEDIC_BROWSE_CATEGORIES: ReadonlyArray<{
-  key: VedicBrowseCategoryKey;
-  label: string;
-}> = [
-  { key: 'all', label: 'All' },
-  { key: 'ascendant', label: 'Ascendant' },
-  { key: 'planets', label: 'Planets' },
-  { key: 'houses', label: 'Houses' },
-  { key: 'lordships', label: 'Lordships' },
-  { key: 'nakshatras', label: 'Nakshatras' },
-  { key: 'conjunctions', label: 'Conjunctions' },
-  { key: 'd9', label: 'D9 Navamsa' },
-  { key: 'aspects', label: 'Aspects' },
-  { key: 'special_placements', label: 'Special Placements' },
-  { key: 'yogas', label: 'Yogas' },
-  { key: 'dashas', label: 'Dashas' },
-  { key: 'learn', label: 'Foundations' },
-] as const;
 
 const VEDIC_BROWSE_CATEGORY_LABEL_BY_KEY = new Map<string, string>(
   VEDIC_BROWSE_CATEGORIES.map((c) => [c.key, c.label])

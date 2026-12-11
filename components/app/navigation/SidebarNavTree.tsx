@@ -1,0 +1,466 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import {
+  ChevronRight,
+  Clock,
+  Compass,
+  HeartHandshake,
+  Home,
+  Info,
+  LayoutGrid,
+  MessageSquare,
+  NotebookPen,
+  Orbit,
+  PlaySquare,
+  ScrollText,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  Users,
+} from 'lucide-react';
+import Tooltip from '../Tooltip';
+import {
+  SIDEBAR_NAV_SCHEMA,
+  findActiveAncestorGroupIds,
+  isSidebarGroupDirectlyActive,
+  isSidebarLinkActive,
+  type SidebarGroupNode,
+  type SidebarIconName,
+  type SidebarLinkNode,
+  type SidebarNavSchema,
+  type SidebarTreeNode,
+} from './sidebarNavSchema';
+
+const SIDEBAR_EXPANDED_GROUPS_KEY = 'cc_sidebar_expanded_groups_v1';
+
+function readStoredExpandedGroups(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = localStorage.getItem(SIDEBAR_EXPANDED_GROUPS_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return new Set(parsed.filter((item): item is string => typeof item === 'string'));
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return new Set();
+}
+
+function writeStoredExpandedGroups(ids: Set<string>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(SIDEBAR_EXPANDED_GROUPS_KEY, JSON.stringify(Array.from(ids)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function renderSidebarIcon(icon: SidebarIconName | undefined, className = 'h-4 w-4 shrink-0 text-[#8B7355]') {
+  switch (icon) {
+    case 'home':
+      return <Home className={className} />;
+    case 'play-square':
+      return <PlaySquare className={className} />;
+    case 'message-square':
+      return <MessageSquare className={className} />;
+    case 'users':
+      return <Users className={className} />;
+    case 'compass':
+      return <Compass className={className} />;
+    case 'sparkles':
+      return <Sparkles className={className} />;
+    case 'clock':
+      return <Clock className={className} />;
+    case 'orbit':
+      return <Orbit className={className} />;
+    case 'heart-handshake':
+      return <HeartHandshake className={className} />;
+    case 'layout-grid':
+      return <LayoutGrid className={className} />;
+    case 'scroll-text':
+      return <ScrollText className={className} />;
+    case 'notebook-pen':
+      return <NotebookPen className={className} />;
+    case 'star':
+      return <Star className={className} />;
+    case 'info':
+      return <Info className={className} />;
+    default:
+      return null;
+  }
+}
+
+interface SidebarAccordionProps {
+  id: string;
+  isExpanded: boolean;
+  depth: number;
+  children: React.ReactNode;
+}
+
+const SidebarAccordion: React.FC<SidebarAccordionProps> = ({
+  id,
+  isExpanded,
+  depth,
+  children,
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    (el as HTMLDivElement & { inert: boolean }).inert = !isExpanded;
+  }, [isExpanded]);
+
+  return (
+    <div
+      id={id}
+      ref={containerRef}
+      aria-hidden={!isExpanded}
+      className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+        isExpanded
+          ? 'grid-rows-[1fr] opacity-100'
+          : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+      }`}
+    >
+      <div className="overflow-hidden min-h-0">
+        <div
+          className={`transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+            isExpanded ? 'translate-y-0' : '-translate-y-1.5'
+          } ${
+            depth === 0
+              ? 'space-y-0.5 pt-0.5 pb-1'
+              : 'ml-6 pl-2 border-l border-[#3D3830]/10 space-y-0.5 pt-0.5 pb-1'
+          }`}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export interface SidebarNavTreeProps {
+  schema?: SidebarNavSchema;
+  collapsed?: boolean;
+  showAdminLink?: boolean;
+  onNavigate?: () => void;
+  /** Called when a user clicks an expandable icon in collapsed desktop rail mode */
+  onRequestExpandSidebar?: () => void;
+  /** True when inside mobile drawer so active item scrolls into view on open */
+  scrollActiveIntoView?: boolean;
+}
+
+const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
+  schema = SIDEBAR_NAV_SCHEMA,
+  collapsed = false,
+  showAdminLink = false,
+  onNavigate,
+  onRequestExpandSidebar,
+  scrollActiveIntoView = false,
+}) => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const navRef = useRef<HTMLElement | null>(null);
+
+  const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(() =>
+    readStoredExpandedGroups()
+  );
+
+  const activeAncestors = useMemo(
+    () =>
+      findActiveAncestorGroupIds(
+        schema,
+        location.pathname,
+        location.search,
+        location.hash
+      ),
+    [schema, location.pathname, location.search, location.hash]
+  );
+
+  // Scroll active link into view when mobile drawer opens
+  useEffect(() => {
+    if (!scrollActiveIntoView) return;
+    const timer = window.setTimeout(() => {
+      const container = navRef.current;
+      if (!container) return;
+      const activeEl = container.querySelector('[data-nav-active="true"]');
+      if (activeEl && 'scrollIntoView' in activeEl) {
+        (activeEl as HTMLElement).scrollIntoView({ block: 'nearest' });
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [scrollActiveIntoView, location.pathname, location.search, location.hash]);
+
+  const toggleGroup = useCallback((groupId: string) => {
+    setExpandedGroupIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) {
+        next.delete(groupId);
+      } else {
+        next.add(groupId);
+      }
+      writeStoredExpandedGroups(next);
+      return next;
+    });
+  }, []);
+
+  const handleCollapsedGroupClick = useCallback(
+    (group: SidebarGroupNode) => {
+      if (group.to) {
+        navigate(group.to);
+      } else if (onRequestExpandSidebar) {
+        setExpandedGroupIds((prev) => {
+          const next = new Set(prev);
+          next.add(group.id);
+          writeStoredExpandedGroups(next);
+          return next;
+        });
+        onRequestExpandSidebar();
+      }
+    },
+    [navigate, onRequestExpandSidebar]
+  );
+
+  const activeAncestorSet = useMemo(() => new Set(activeAncestors), [activeAncestors]);
+
+  const renderLeafLink = (node: SidebarLinkNode, depth: number) => {
+    const active = isSidebarLinkActive(
+      node,
+      location.pathname,
+      location.search,
+      location.hash
+    );
+
+    if (collapsed && depth === 0) {
+      return (
+        <Tooltip key={node.id} content={node.label} placement="right" className="w-full">
+          <Link
+            to={node.to}
+            onClick={onNavigate}
+            aria-label={node.label}
+            aria-current={active ? 'page' : undefined}
+            data-nav-active={active ? 'true' : undefined}
+            className={`w-full flex items-center justify-center px-0 rounded-xl py-2.5 transition-colors whitespace-nowrap ${
+              active
+                ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/12'
+                : 'text-[#5C5449] hover:bg-[#FAF7F2]/65 hover:text-[#3D3830] border border-transparent'
+            }`}
+          >
+            {renderSidebarIcon(node.icon)}
+          </Link>
+        </Tooltip>
+      );
+    }
+
+    const paddingClass =
+      depth === 0 ? 'px-3 py-2 text-[13px]' : depth === 1 ? 'pl-8 pr-2.5 py-1.5 text-[12.5px]' : 'pl-3 pr-2 py-1.5 text-[12.5px]';
+
+    return (
+      <Link
+        key={node.id}
+        to={node.to}
+        onClick={onNavigate}
+        aria-current={active ? 'page' : undefined}
+        data-nav-active={active ? 'true' : undefined}
+        className={`group w-full flex items-center gap-2.5 rounded-xl transition-colors whitespace-nowrap ${paddingClass} ${
+          active
+            ? 'bg-[#FAF7F2] text-[#3D3830] font-semibold shadow-xs border border-[#3D3830]/12'
+            : depth === 0
+            ? 'text-[#3D3830] font-semibold hover:bg-[#FAF7F2]/65 border border-transparent'
+            : 'text-[#5C5449] font-medium hover:bg-[#FAF7F2]/60 hover:text-[#3D3830] border border-transparent'
+        }`}
+      >
+        {depth === 0 && node.icon && renderSidebarIcon(node.icon)}
+        <span className="whitespace-nowrap">{node.label}</span>
+      </Link>
+    );
+  };
+
+  const renderTreeNode = (node: SidebarTreeNode, depth: number): React.ReactNode => {
+    if (node.kind === 'link') {
+      return renderLeafLink(node, depth);
+    }
+
+    const isDirectlyActive = isSidebarGroupDirectlyActive(
+      node,
+      location.pathname,
+      location.search,
+      location.hash
+    );
+    const hasActiveDescendant = activeAncestorSet.has(node.id);
+
+    if (collapsed && depth === 0) {
+      const isRailActive = isDirectlyActive || hasActiveDescendant;
+      return (
+        <Tooltip key={node.id} content={node.label} placement="right" className="w-full">
+          <button
+            type="button"
+            onClick={() => handleCollapsedGroupClick(node)}
+            aria-label={node.label}
+            aria-current={isDirectlyActive ? 'page' : undefined}
+            data-nav-active={isRailActive ? 'true' : undefined}
+            className={`w-full flex items-center justify-center px-0 rounded-xl py-2.5 transition-colors whitespace-nowrap cursor-pointer ${
+              isRailActive
+                ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/12'
+                : 'text-[#5C5449] hover:bg-[#FAF7F2]/65 hover:text-[#3D3830] border border-transparent'
+            }`}
+          >
+            {renderSidebarIcon(node.icon)}
+          </button>
+        </Tooltip>
+      );
+    }
+
+    const isExpanded = expandedGroupIds.has(node.id);
+    const showSolidPill =
+      (!isExpanded && (isDirectlyActive || hasActiveDescendant)) ||
+      (isExpanded && isDirectlyActive && !hasActiveDescendant);
+
+    const linkPaddingClass =
+      depth === 0
+        ? 'pl-3 pr-1 py-2 text-[13px]'
+        : depth === 1
+        ? 'pl-8 pr-1 py-1.5 text-[12.5px]'
+        : 'pl-3 pr-1 py-1.5 text-[12.5px]';
+
+    const panelId = `sidebar-group-panel-${node.id}`;
+
+    return (
+      <div key={node.id} className="space-y-0.5">
+        <div
+          data-nav-active={showSolidPill ? 'true' : undefined}
+          className={`w-full flex items-stretch rounded-xl border transition-colors whitespace-nowrap ${
+            showSolidPill
+              ? 'bg-[#FAF7F2] text-[#3D3830] font-semibold shadow-xs border-[#3D3830]/12'
+              : hasActiveDescendant
+              ? 'border-transparent text-[#3D3830] font-semibold'
+              : depth === 0
+              ? 'border-transparent text-[#3D3830] font-semibold'
+              : 'border-transparent text-[#5C5449] font-medium'
+          }`}
+        >
+          {node.to ? (
+            <Link
+              to={node.to}
+              onClick={onNavigate}
+              aria-current={isDirectlyActive ? 'page' : undefined}
+              className={`flex-1 min-w-0 flex items-center gap-2.5 rounded-l-xl transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-inset ${linkPaddingClass} ${
+                showSolidPill
+                  ? 'text-[#3D3830] hover:bg-[#F4EFE6]/60'
+                  : hasActiveDescendant || depth === 0
+                  ? 'text-[#3D3830] hover:bg-[#FAF7F2]/65'
+                  : 'text-[#5C5449] hover:bg-[#FAF7F2]/60 hover:text-[#3D3830]'
+              }`}
+            >
+              {depth === 0 && node.icon && renderSidebarIcon(node.icon)}
+              <span className="whitespace-nowrap">{node.label}</span>
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => toggleGroup(node.id)}
+              className={`flex-1 min-w-0 flex items-center gap-2.5 rounded-l-xl text-left transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-inset ${linkPaddingClass} ${
+                showSolidPill
+                  ? 'text-[#3D3830]'
+                  : hasActiveDescendant || depth === 0
+                  ? 'text-[#3D3830] hover:bg-[#FAF7F2]/65'
+                  : 'text-[#5C5449] hover:bg-[#FAF7F2]/60 hover:text-[#3D3830]'
+              }`}
+            >
+              {depth === 0 && node.icon && renderSidebarIcon(node.icon)}
+              <span className="whitespace-nowrap">{node.label}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => toggleGroup(node.id)}
+            aria-expanded={isExpanded}
+            aria-controls={panelId}
+            aria-label={isExpanded ? `Collapse ${node.label}` : `Expand ${node.label}`}
+            className={`shrink-0 w-9 flex items-center justify-center rounded-r-xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-inset ${
+              showSolidPill
+                ? 'text-[#8B8275] hover:text-[#3D3830] hover:bg-[#EAE3D7]/55'
+                : 'text-[#8B8275] hover:text-[#3D3830] hover:bg-[#FAF7F2]/75'
+            }`}
+          >
+            <ChevronRight
+              className={`h-3.5 w-3.5 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                isExpanded ? 'rotate-90 text-[#3D3830]' : 'rotate-0'
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+
+        <SidebarAccordion id={panelId} isExpanded={isExpanded} depth={depth}>
+          {node.children.map((child) => renderTreeNode(child, depth + 1))}
+        </SidebarAccordion>
+      </div>
+    );
+  };
+
+  return (
+    <nav
+      ref={navRef}
+      aria-label="Primary sidebar navigation"
+      className="flex-1 overflow-y-auto px-2.5 py-2 space-y-2"
+    >
+      {/* Top 4 Standalone Shortcuts */}
+      <div className="space-y-0.5">
+        {schema.topShortcuts.map((item) => renderLeafLink(item, 0))}
+      </div>
+
+      {/* Labeled Domain Sections */}
+      {schema.sections.map((section) => (
+        <div
+          key={section.id}
+          className="pt-2.5 mt-2 border-t border-[#3D3830]/10 space-y-1"
+        >
+          {!collapsed && (
+            <p className="px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#8B8275] whitespace-nowrap">
+              {section.label}
+            </p>
+          )}
+          <div className="space-y-0.5">
+            {section.children.map((node) => renderTreeNode(node, 0))}
+          </div>
+        </div>
+      ))}
+
+      {/* Bottom About CosmicCouncil Group */}
+      <div className="pt-2.5 mt-2 border-t border-[#3D3830]/10 space-y-0.5">
+        {schema.bottomGroups.map((node) => renderTreeNode(node, 0))}
+      </div>
+
+      {/* Conditional Admin Panel Link */}
+      {showAdminLink && (
+        <div className="pt-2 mt-2 border-t border-[#3D3830]/10">
+          <Tooltip content={collapsed ? 'Admin panel' : undefined} placement="right" className="w-full">
+            <NavLink
+              to="/app/admin"
+              onClick={onNavigate}
+              aria-label="Admin"
+              className={({ isActive }) =>
+                `w-full flex items-center ${
+                  collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
+                } rounded-xl py-2 text-[13px] font-semibold transition-colors whitespace-nowrap ${
+                  isActive
+                    ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/12'
+                    : 'text-[#5C5449] hover:bg-[#FAF7F2]/65 hover:text-[#3D3830]'
+                }`
+              }
+            >
+              <ShieldCheck className="h-4 w-4 shrink-0 text-[#8B7355]" />
+              {!collapsed && <span className="whitespace-nowrap">Admin</span>}
+            </NavLink>
+          </Tooltip>
+        </div>
+      )}
+    </nav>
+  );
+};
+
+export default SidebarNavTree;

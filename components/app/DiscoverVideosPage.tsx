@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { useOptionalActiveProfile } from './ActiveProfileContext';
 import CustomSelect, { type CustomSelectOption } from './CustomSelect';
 import AdminVideoInspectDrawer from './discover/AdminVideoInspectDrawer';
 import DiscoverVideoOptionsMenu from './discover/DiscoverVideoOptionsMenu';
@@ -116,8 +117,27 @@ interface CachedFeedBucket {
   page: number;
 }
 
+function normalizeCollectionParam(raw: string | null): KnowledgeUserCollectionType | null {
+  if (!raw) return null;
+  const val = raw.trim().toLowerCase();
+  if (val === 'watch_later') return 'watch_later';
+  if (val === 'favourite' || val === 'favourites') return 'favourite';
+  if (val === 'watched') return 'watched';
+  return null;
+}
+
+function resolveCollectionFromParams(params: URLSearchParams): KnowledgeUserCollectionType | null {
+  const directCol = normalizeCollectionParam(params.get('collection'));
+  if (directCol) return directCol;
+  if (params.get('drawer') === 'collections') {
+    return normalizeCollectionParam(params.get('tab')) || 'watch_later';
+  }
+  return null;
+}
+
 const DiscoverVideosPage: React.FC = () => {
   const { appUser, isPreviewMode, getAccessToken } = useAuth();
+  const activeProfileCtx = useOptionalActiveProfile();
   const navigate = useNavigate();
   const { slug: routeLibrarySlug } = useParams<{ slug?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -132,6 +152,7 @@ const DiscoverVideosPage: React.FC = () => {
   const [profileId, setProfileId] = useState<string | null>(() => {
     const urlProf = searchParams.get('profileId');
     if (urlProf) return urlProf;
+    if (activeProfileCtx?.activeProfileId) return activeProfileCtx.activeProfileId;
     if (savedState?.profileId) return savedState.profileId;
     try {
       return localStorage.getItem(DISCOVER_ACTIVE_PROFILE_KEY);
@@ -207,9 +228,12 @@ const DiscoverVideosPage: React.FC = () => {
   // Utility Popovers & Drawers
   const [showLanguageModal, setShowLanguageModal] = useState(false);
   const [savingLanguage, setSavingLanguage] = useState(false);
-  const [showCollectionsDrawer, setShowCollectionsDrawer] = useState(false);
-  const [activeCollectionTab, setActiveCollectionTab] =
-    useState<KnowledgeUserCollectionType>('watch_later');
+  const [showCollectionsDrawer, setShowCollectionsDrawer] = useState<boolean>(() =>
+    Boolean(resolveCollectionFromParams(searchParams))
+  );
+  const [activeCollectionTab, setActiveCollectionTab] = useState<KnowledgeUserCollectionType>(
+    () => resolveCollectionFromParams(searchParams) || 'watch_later'
+  );
   const [collectionVideos, setCollectionVideos] = useState<KnowledgeSeekerVideoCard[]>([]);
   const [loadingCollections, setLoadingCollections] = useState(false);
 
@@ -237,6 +261,70 @@ const DiscoverVideosPage: React.FC = () => {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 2800);
   }, []);
+
+  // React to URL query param changes triggered by global sidebar navigation & Back/Forward history
+  const urlQueryKey = searchParams.toString();
+  const lastSyncedSearchRef = useRef<string>(urlQueryKey);
+  useEffect(() => {
+    if (urlQueryKey === lastSyncedSearchRef.current) return;
+    lastSyncedSearchRef.current = urlQueryKey;
+    const urlLens = searchParams.get('lens');
+    const urlCat = searchParams.get('category');
+    const urlTopic = searchParams.get('topic');
+    const urlCol = resolveCollectionFromParams(searchParams);
+    const urlProf = searchParams.get('profileId');
+    if (urlProf && urlProf !== profileIdRef.current) {
+      setProfileId(urlProf);
+    }
+    if (urlLens) {
+      const normalized = normalizeSeekerUiLens(urlLens);
+      setLens(normalized);
+      setActiveCategory(urlCat || (normalized === 'life_areas' ? 'about_me' : 'all'));
+      setActiveTopicSlug(urlTopic || null);
+    } else if (urlCat) {
+      setActiveCategory(urlCat);
+      setActiveTopicSlug(urlTopic || null);
+    } else if (urlTopic) {
+      setActiveTopicSlug(urlTopic);
+    } else if (!urlCol && !urlProf) {
+      setLens('my_chart');
+      setActiveCategory('all');
+      setActiveTopicSlug(null);
+    }
+    if (urlCol) {
+      setActiveCollectionTab(urlCol);
+      setShowCollectionsDrawer(true);
+    } else {
+      setShowCollectionsDrawer(false);
+    }
+  }, [urlQueryKey, searchParams]);
+
+  // Sync with shared ActiveProfileContext when sidebar profile switcher changes
+  useEffect(() => {
+    const sharedId = activeProfileCtx?.activeProfileId;
+    if (!sharedId || sharedId === profileIdRef.current) return;
+    setProfileId(sharedId);
+    setActiveTopicSlug(null);
+    try {
+      localStorage.setItem(DISCOVER_ACTIVE_PROFILE_KEY, sharedId);
+    } catch {
+      // ignore
+    }
+  }, [activeProfileCtx?.activeProfileId]);
+
+  const closeCollectionsDrawer = useCallback(() => {
+    setShowCollectionsDrawer(false);
+    if (searchParams.has('collection') || searchParams.get('drawer') === 'collections') {
+      const next = new URLSearchParams(searchParams);
+      next.delete('collection');
+      if (next.get('drawer') === 'collections') {
+        next.delete('drawer');
+        next.delete('tab');
+      }
+      lastSyncedSearchRef.current = next.toString();
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   // Note: /app/videos/library/:slug renders focusedLibraryDetail independently of navStyle & presentationMode
   // so user preferences (Grid/Toggle, Feed/By Library) are never overwritten during focused drill-down.
@@ -832,6 +920,7 @@ const DiscoverVideosPage: React.FC = () => {
   const handleSelectProfile = (nextId: string) => {
     setProfileId(nextId);
     setActiveTopicSlug(null);
+    activeProfileCtx?.setActiveProfileId(nextId);
     try {
       localStorage.setItem(DISCOVER_ACTIVE_PROFILE_KEY, nextId);
     } catch {
@@ -1983,7 +2072,7 @@ const DiscoverVideosPage: React.FC = () => {
         <div className="fixed inset-0 z-50 flex justify-end bg-[#1F2229]/45 backdrop-blur-xs">
           <div
             className="fixed inset-0"
-            onClick={() => setShowCollectionsDrawer(false)}
+            onClick={closeCollectionsDrawer}
           />
           <aside className="relative z-10 flex w-full max-w-md h-full flex-col bg-[#FAF7F2] border-l border-[#3D3830]/15 shadow-2xl">
             <div className="flex items-center justify-between px-5 py-4 border-b border-[#3D3830]/10 bg-[#F1ECE3]/80">
@@ -1995,7 +2084,7 @@ const DiscoverVideosPage: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setShowCollectionsDrawer(false)}
+                onClick={closeCollectionsDrawer}
                 aria-label="Close My Video Library"
                 className="p-2 rounded-full text-[#8B8275] hover:text-[#3D3830] cursor-pointer"
               >

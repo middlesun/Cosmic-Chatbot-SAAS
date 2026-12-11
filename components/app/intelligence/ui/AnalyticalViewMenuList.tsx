@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Check,
-  ChevronDown,
   ChevronRight,
   Clock,
   Compass,
@@ -390,60 +389,75 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
                       onClick={() => toggleModule(pillar.id)}
                       className="shrink-0 min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-[#8B8275] hover:bg-[#EBE5DA]/60 hover:text-[#3D3830] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
                     >
-                      {isExpanded ? (
-                        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                      ) : (
-                        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
+                      <ChevronRight
+                        className={`h-3.5 w-3.5 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                          isExpanded ? 'rotate-90 text-[#3D3830]' : 'rotate-0'
+                        }`}
+                        aria-hidden="true"
+                      />
                     </button>
                   )}
                 </div>
 
-                {isExpanded && (
-                  <div className="grid grid-cols-1 gap-1 pl-6 pr-2 pb-2 pt-0.5">
-                    {menuRows.map((row) => (
-                      <button
-                        key={row.key}
-                        type="button"
-                        onClick={() =>
-                          onSelectView(
-                            pillar.id,
-                            row.viewId,
-                            row.vedicTab ? { vedicTab: row.vedicTab } : undefined
-                          )
-                        }
-                        className={`w-full min-h-[40px] text-left rounded-xl px-2.5 py-2 text-xs flex items-center justify-between gap-2 transition-[background-color,color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                          row.isActive
-                            ? isLab
-                              ? 'bg-[#5D3A58] text-[#FAF7F2] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.06)]'
-                              : 'bg-[#25221E] text-[#F4EFE6] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.06)]'
-                            : isLab
-                            ? 'text-[#5D3A58] font-semibold hover:bg-[#F6EEF4]'
-                            : 'text-[#3D3830] font-semibold hover:bg-[#EBE5DA]/80'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2 min-w-0 flex-1">
-                          <CornerDownRight
-                            className={`h-3.5 w-3.5 shrink-0 ${
-                              row.isActive
-                                ? isLab
-                                  ? 'text-[#FAF7F2]/90'
+                <div
+                  aria-hidden={!isExpanded}
+                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                    isExpanded
+                      ? 'grid-rows-[1fr] opacity-100'
+                      : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                  }`}
+                >
+                  <div className="overflow-hidden min-h-0">
+                    <div
+                      className={`grid grid-cols-1 gap-1 pl-6 pr-2 pb-2 pt-0.5 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                        isExpanded ? 'translate-y-0' : '-translate-y-1.5'
+                      }`}
+                    >
+                      {menuRows.map((row) => (
+                        <button
+                          key={row.key}
+                          type="button"
+                          tabIndex={isExpanded ? 0 : -1}
+                          onClick={() =>
+                            onSelectView(
+                              pillar.id,
+                              row.viewId,
+                              row.vedicTab ? { vedicTab: row.vedicTab } : undefined
+                            )
+                          }
+                          className={`w-full min-h-[40px] text-left rounded-xl px-2.5 py-2 text-xs flex items-center justify-between gap-2 transition-[background-color,color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                            row.isActive
+                              ? isLab
+                                ? 'bg-[#5D3A58] text-[#FAF7F2] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.06)]'
+                                : 'bg-[#25221E] text-[#F4EFE6] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.06)]'
+                              : isLab
+                              ? 'text-[#5D3A58] font-semibold hover:bg-[#F6EEF4]'
+                              : 'text-[#3D3830] font-semibold hover:bg-[#EBE5DA]/80'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0 flex-1">
+                            <CornerDownRight
+                              className={`h-3.5 w-3.5 shrink-0 ${
+                                row.isActive
+                                  ? isLab
+                                    ? 'text-[#FAF7F2]/90'
+                                    : 'text-[#B8965A]'
+                                  : isLab
+                                  ? 'text-[#7B4B75]/80'
                                   : 'text-[#B8965A]'
-                                : isLab
-                                ? 'text-[#7B4B75]/80'
-                                : 'text-[#B8965A]'
-                            }`}
-                            aria-hidden="true"
-                          />
-                          <span className="truncate">{row.label}</span>
-                        </span>
-                        {row.isActive && (
-                          <Check className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden="true" />
-                        )}
-                      </button>
-                    ))}
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{row.label}</span>
+                          </span>
+                          {row.isActive && (
+                            <Check className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden="true" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                )}
+                </div>
               </div>
             );
           })

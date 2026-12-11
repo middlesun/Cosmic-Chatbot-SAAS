@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Compass, CalendarClock, Sparkles } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { useOptionalActiveProfile } from './ActiveProfileContext';
 import {
   PREVIEW_RADAR_SNAPSHOT,
   PREVIEW_WESTERN_RADAR_SNAPSHOT,
@@ -420,8 +421,12 @@ const SkyBalancePie: React.FC<SkyBalancePieProps> = ({ supportive, neutral, inte
 
 const TimingRadarDashboard: React.FC = () => {
   const { isPreviewMode, getAccessToken, astrologyMode } = useAuth();
+  const activeProfileCtx = useOptionalActiveProfile();
+  const sharedActiveProfileId = activeProfileCtx?.activeProfileId || '';
+  const lastSyncedCtxIdRef = useRef<string>(sharedActiveProfileId);
+
   const [profiles, setProfiles] = useState<ProfileOption[]>([]);
-  const [selectedProfileId, setSelectedProfileId] = useState<string>('');
+  const [selectedProfileId, setSelectedProfileId] = useState<string>(sharedActiveProfileId);
   const [radar, setRadar] = useState<TimingRadarSnapshot | null>(null);
   const [hasActivated, setHasActivated] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -432,17 +437,40 @@ const TimingRadarDashboard: React.FC = () => {
       if (isPreviewMode) {
         const previewSnap =
           astrologyMode === 'western' ? PREVIEW_WESTERN_RADAR_SNAPSHOT : PREVIEW_RADAR_SNAPSHOT;
+        const ctxProfiles = activeProfileCtx?.profiles || [];
+        const options: ProfileOption[] =
+          ctxProfiles.length > 0
+            ? ctxProfiles.map((p) => ({
+                id: p.id,
+                name: p.name,
+                short_name: p.short_name,
+                is_default: p.is_default,
+                birth_date: p.birth_date || undefined,
+                birth_city: p.birth_city || undefined,
+              }))
+            : [
+                {
+                  id: previewSnap.profileId,
+                  name: previewSnap.profileName,
+                  short_name: 'Aarav',
+                  is_default: true,
+                },
+              ];
+        const targetId = profileId || sharedActiveProfileId || previewSnap.profileId;
+        const matched = options.find((p) => p.id === targetId) || options[0];
+        const resolvedName =
+          matched && matched.id !== previewSnap.profileId
+            ? matched.short_name?.trim() || matched.name
+            : previewSnap.profileName;
+
         setHasActivated(true);
-        setProfiles([
-          {
-            id: previewSnap.profileId,
-            name: previewSnap.profileName,
-            short_name: 'Aarav',
-            is_default: true,
-          },
-        ]);
-        setRadar(previewSnap);
-        setSelectedProfileId(previewSnap.profileId);
+        setProfiles(options);
+        setRadar({
+          ...previewSnap,
+          profileId: matched?.id || previewSnap.profileId,
+          profileName: resolvedName,
+        });
+        setSelectedProfileId(matched?.id || previewSnap.profileId);
         setIsLoading(false);
         return;
       }
@@ -474,18 +502,29 @@ const TimingRadarDashboard: React.FC = () => {
         setIsLoading(false);
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [astrologyMode, getAccessToken, isPreviewMode]
   );
 
   useEffect(() => {
-    void fetchRadar();
+    lastSyncedCtxIdRef.current = sharedActiveProfileId;
+    void fetchRadar(sharedActiveProfileId || undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchRadar]);
+
+  useEffect(() => {
+    if (!sharedActiveProfileId || sharedActiveProfileId === lastSyncedCtxIdRef.current) return;
+    lastSyncedCtxIdRef.current = sharedActiveProfileId;
+    if (sharedActiveProfileId !== selectedProfileId) {
+      void fetchRadar(sharedActiveProfileId);
+    }
+  }, [sharedActiveProfileId, selectedProfileId, fetchRadar]);
 
   const isWesternView = (radar?.mode || astrologyMode) === 'western';
 
   if (isLoading) {
     return (
-      <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-7 md:p-9 text-[#3D3830]">
+      <section id="timing-radar" className="scroll-mt-6 rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-7 md:p-9 text-[#3D3830]">
         <p className="text-xs text-[#8B8275]">Planetary Overview</p>
         <p className="mt-2 font-cc-display text-2xl font-medium text-[#3D3830]">
           Loading your current life cycles and sky positions...
@@ -496,7 +535,7 @@ const TimingRadarDashboard: React.FC = () => {
 
   if (!hasActivated || !radar) {
     return (
-      <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-7 md:p-9 text-[#3D3830]">
+      <section id="timing-radar" className="scroll-mt-6 rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-7 md:p-9 text-[#3D3830]">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2 max-w-xl">
             <div className="flex items-center gap-2 text-xs text-[#8B8275]">
@@ -566,7 +605,7 @@ const TimingRadarDashboard: React.FC = () => {
   const intenseCount = radar.slowPlanetShifts.filter((t) => t.signal === 'intense').length;
 
   return (
-    <section className="space-y-5">
+    <section id="timing-radar" className="scroll-mt-6 space-y-5">
       <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-6 sm:p-7 md:p-9 text-[#3D3830] space-y-7">
         {/* Header & Profile Switcher */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#3D3830]/10 pb-5">
@@ -597,7 +636,11 @@ const TimingRadarDashboard: React.FC = () => {
                       role="tab"
                       aria-selected={isActive}
                       onClick={() => {
-                        if (!isActive) void fetchRadar(p.id);
+                        if (!isActive) {
+                          lastSyncedCtxIdRef.current = p.id;
+                          activeProfileCtx?.setActiveProfileId(p.id);
+                          void fetchRadar(p.id);
+                        }
                       }}
                       className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs transition-colors ${
                         isActive

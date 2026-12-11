@@ -5,11 +5,13 @@ import {
   FlaskConical,
   FolderOpen,
   LayoutGrid,
+  Menu,
   RefreshCw,
   Save,
   SlidersHorizontal,
 } from 'lucide-react';
 import CustomSelect, { type CustomSelectOption } from '../CustomSelect';
+import { useAppShell } from '../AppLayout';
 import Tooltip from '../Tooltip';
 import type { VedicTabId } from '../ChartViewer';
 import { useIntelligence } from './IntelligenceContext';
@@ -67,6 +69,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
     overwriteSavedWorkspace,
   } = useIntelligence();
 
+  const { openMobileNav } = useAppShell();
   const [fontDropdownOpen, setFontDropdownOpen] = useState(false);
   const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
   const [quickSavedPulse, setQuickSavedPulse] = useState(false);
@@ -122,8 +125,17 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
       className="sticky top-0 z-20 shrink-0 border-b border-[#DED6C8] bg-[#EBE5DA]/90 backdrop-blur-md px-2.5 py-1.5 sm:px-5 sm:py-2.5 text-[#302E29]"
     >
       <div className="mx-auto flex max-w-[1480px] flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 sm:gap-2">
-        {/* Row 1 (mobile) / Left group (desktop): Top Nav Menu + Profile Switcher + Refresh */}
+        {/* Row 1 (mobile) / Left group (desktop): Mobile Nav Menu + Top Nav Menu + Profile Switcher + Refresh */}
         <div className="flex min-w-0 w-full sm:w-auto sm:flex-1 items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={openMobileNav}
+            aria-label="Open navigation menu"
+            className="md:hidden inline-flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#302E29] hover:border-[#A68B5E] active:scale-[0.97] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+
           <TopAnalyticalNavMenu
             activePillarId={activePillarId}
             activeViewId={activeViewId}
