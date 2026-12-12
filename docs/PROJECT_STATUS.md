@@ -1,14 +1,16 @@
 # CosmicCouncil — Living Project Status & Restart Checkpoint
 
-> **Last Updated:** `2026-12-12` *(Live Supabase Migrations `036`–`038`, Cloudflare Queues, `cosmiccouncil-prep` Secrets/Canary Gates & GitHub Build Link Confirmed Live; Worker Canary/Cron Gates `VERIFIED_OFFLINE`; Awaiting First Git-Triggered Build & Stage 1 Single-Profile Canary Execution)*  
+> **Last Updated:** `2026-12-12` *(Checkpoints `C1` & `C2-B` `VERIFIED_OFFLINE` (`C2-B` mocked HTTP only — not deployed); Next Step: `C2-C` upon Founder Approval)*  
 > **Repository:** `middlesun/Cosmic-Chatbot-SAAS`  
-> **Mandatory Pre-Read:** Read `/AGENTS.md`, `/docs/DEVELOPMENT_PLAN.md`, and `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md` before modifying code. Keep this file free of secrets, personal profile UUIDs, emails, birth data, or raw consultation traces.
+> **Mandatory Pre-Read:** Read `/AGENTS.md`, `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md` (controlling `C0–C9` sequence), `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md` (full chronological ledger), `/docs/DEVELOPMENT_PLAN.md`, and `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md` before modifying code. Keep this file concise and free of secrets, personal profile UUIDs, emails, birth data, or raw consultation traces.
 
 ---
 
 ## 1. Current State & Active Gate
 
 - **Active Phase:**
+  - **Controlling Execution Sequence:** Governed by `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md` (`C0–C9` + `I3`/`I4`); full verification logs and recoverable source details reside in `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`.
+  - **Checkpoint `C0` (`VERIFIED_OFFLINE`, Accepted Baseline) & Checkpoint `C1` (`VERIFIED_OFFLINE`, Accepted Offline — Not Deployed, `2026-12-12`):** Confirmed `877/877` tracked files match `12a95f8e378a4ec646021c88d3c92`; fixed `worker.prep.ts` `queue()` cold-isolate `syncPrepWorkerEnv(env)` invocation + non-object `env` guards (`11/11` `verifyOperationalFixes.ts`, `verifyCloudflareOptimizations.ts`, `esbuild worker.prep.ts`, `tsc --noEmit`, `vite build` pass offline). Remaining module-load `FREE_ASTRO_RATE_MS` (`freeAstroApiAdapter.ts:22`) is deferred to `C2`. See `CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md` for complete `C0`/`C1` entries.
   - **Pre-Canary Infrastructure Setup & Safety Hardening (`IMPLEMENTED` / `VERIFIED_OFFLINE` + Live Cloud Setup `VERIFIED_PRODUCTION`, `2026-12-12`):**
     - **Live Supabase (`VERIFIED_PRODUCTION`):** Pre-flight schema audit (`17` tables, `9` schema columns, `6` triggers) passed; expected database objects confirmed for Migrations **`036`** (`public.get_knowledge_chart_catalog`), **`037`** (`claim_preparation_job_by_profile`, `enqueue_missing_profile_preparations`, `idx_profile_preparation_queue_bundle_status`, with `service_role`-only RPC permissions verified), and **`038`** (`analytical_updated_at`, `trg_profiles_maintain_analytical_updated_at`, and updated `enqueue_missing_profile_preparations` isolating catch-up freshness from metadata/`life_context_json` edits).
     - **Live Cloudflare Setup (`VERIFIED_PRODUCTION`):** Created `cosmiccouncil-prep-dlq` and `cosmiccouncil-prep-queue`; created `cosmiccouncil-prep` Worker (`Hello World` template) with `SUPABASE_URL`, encrypted secrets (`SUPABASE_SERVICE_ROLE_KEY`, `FREE_ASTROLOGY_API_KEY`, `FREE_ASTRO_API_KEY`), and canary lock vars (`PREP_CRON_CATCHUP_ENABLED=false`, `PREP_CANARY_PROFILE_ID` scoped to `Chris 6`); connected `cosmiccouncil-prep` to GitHub (`main`, Deploy command `npx wrangler deploy --config wrangler.prep.jsonc`, preview builds disabled). Queue consumers and Cron triggers remain unactivated until the first Git-triggered build completes.
@@ -69,14 +71,11 @@
 
 ## 3. Exact Next Action for Incoming Agent
 
-1. **Push Commit to `main` & Verify First `cosmiccouncil-prep` Build (`I2-6` Entry Gate):**
-   - Push this commit (`supabase/migrations/038_profile_analytical_updated_at.sql`, `worker.prep.ts`, `wrangler.prep.jsonc`, `scripts/verifyOperationalFixes.ts`, `.env.example`, `/docs/PROJECT_STATUS.md`) to GitHub `main` so Cloudflare runs the first `cosmiccouncil-prep` deploy (`npx wrangler deploy --config wrangler.prep.jsonc`), activating `cosmiccouncil-prep-queue` consumer (`max_batch_size: 1`, `max_concurrency: 1`, DLQ) + Cron triggers (`*/5 * * * *`, `5 0 * * *`) under `PREP_CRON_CATCHUP_ENABLED=false` and `PREP_CANARY_PROFILE_ID` (`Chris 6`).
-   - Verify `GET /health` on `cosmiccouncil-prep` returns `200` with `"cronCatchupEnabled": false, "canaryLockActive": true`, and confirm `cosmic-chatbot-saas` (`wrangler.jsonc`) binds `PREP_QUEUE -> cosmiccouncil-prep-queue`.
-2. **Execute Controlled Stage 1 Canary (`Chris 6`) & Stage 2 Drills:**
-   - Trigger a refresh / Chart Intelligence bootstrap on `Chris 6`; confirm `< 128 MB` memory headroom (`0` Error `1102`), `< 30000 ms` CPU, populated `profile_analytical_snapshots` row, and `0` premature drain of the `3` pre-existing `pending` rows.
-   - Verify metadata (`short_name` / `is_default`) and `life_context_json` updates enqueue `0` jobs/messages, and test birth-time edit invalidation + duplicate Queue delivery idempotency.
-3. **Stage 3 Controlled Drain & Acceptance Gate (`§4`) After Founder Sign-Off:**
-   - Only after Stage 1–2 pass, clear `PREP_CANARY_PROFILE_ID` and set `PREP_CRON_CATCHUP_ENABLED=true` on `cosmiccouncil-prep`, verify `*/5 * * * *` drains remaining pending/historical profiles cleanly, confirm live `/api/transits/today` HTTP `200` (`OPS-012`), and complete all §4 items before unblocking Phase `03C`. (`OPS-013` status polling and `OPS-015` Admin Queue UI remain strictly reserved for **`I3`**.)
+1. **Await Founder Approval for Checkpoint `C2-C` *(Canonical Persistence, Reuse & Recovery — Do Not Edit App Code or Deploy Before Approval)*:**
+   - Checkpoints `C1` (cold-isolate `queue()` env propagation) and **`C2-B`** (lazy `FREE_ASTRO_RATE_MS` with `0 ms` production guard + `0 node:*` `assessCanonicalLayerARecord` / `acquireCanonicalLayerAIfNeeded` 4-endpoint acquisition & partial-resume helper; `12/12` `verifyOperationalFixes.ts` + `verifyCloudflareOptimizations.ts` + `esbuild worker.prep.ts` + `tsc --noEmit` + `vite build` pass) are **`VERIFIED_OFFLINE`** (mocked HTTP only; `0` live calls, `0` DB writes, not deployed).
+   - Next gated step (`C2-C`): decide `OPS-003`-safe persistence layout (isolated column/storage vs compressed `chart_json` subkey), wire `preparationJobProcessor.ts` & `profileBridge.ts` (preserving `partial_bridged` fallback), and test recovery/invalidation offline before bounded `C2-D` live sanitized capture.
+2. **Live Canary & Rollout Sequencing (Executed Only at `C7–C9` Gates With Separate Founder Authorization):**
+   - Preserve `PREP_CRON_CATCHUP_ENABLED=false` and `PREP_CANARY_PROFILE_ID` (`Chris 6` canary profile) across `C7`/`C8` until canonical telemetry (`< 128 MB`, `< 30000 ms` CPU, `full_canonical`), metadata/`life_context_json` non-enqueue (`038` / `analytical_updated_at`), and birth-time invalidation drills pass and founder signs off on `C9` staged rollout. (`OPS-013` status polling and `OPS-015` Admin Queue UI remain scoped to `I3`.)
 
 ---
 
@@ -103,16 +102,8 @@
 
 ---
 
-## 6. Checkpoint Update Template *(Replace Current Entry on Each Accepted Checkpoint)*
+## 6. Current Checkpoint Pointer *(Full Ledger in `CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`)*
 
-```markdown
-- Date/time and agent:
-- Branch/commit and working tree:
-- Approved scope / decisions:
-- Implemented changes and files:
-- Verification commands and actual results (VERIFIED_OFFLINE vs VERIFIED_PRODUCTION):
-- Applied migrations / deployed versions / environment (names only — zero secrets):
-- Remaining blockers and risks:
-- Next exact action and required founder approval:
-- Updated OPS/ADR/roadmap references:
-```
+- **Latest verified offline checkpoint:** `C2-B` — Canonical Astronomical Acquisition Integration (`2026-12-12`, `VERIFIED_OFFLINE` with mocked HTTP fixtures only, not deployed; builds cleanly atop accepted `C1` & `C2-A`).
+- **Full chronological record & recoverable manifest:** See `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md` (`C0`, baseline partial canary note, `C1`, `C2-A`, `C2-B`) and `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md` (`C0–C9`, `I3`, `I4`).
+- **Next exact action and required founder approval:** Founder approval to execute **`C2-C` — Canonical Persistence, Reuse & Recovery** (followed by separately authorized bounded `C2-D` live fixture capture).

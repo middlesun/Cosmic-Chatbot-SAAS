@@ -1,7 +1,7 @@
 # AGENTS.md — CosmicCouncil Agent Operating Constitution
 
 > **Audience:** Every AI coding agent, strategic assistant, and engineer working on `middlesun/Cosmic-Chatbot-SAAS` (CosmicCouncil).  
-> **Mandatory Pre-Read Rule:** Read this constitution completely, alongside `/docs/PROJECT_STATUS.md`, `/docs/DEVELOPMENT_PLAN.md`, `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`, `/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md`, `/docs/AUTONOMOUS_PREPARATION_SERVICE.md`, and `/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md` before planning or modifying substantial work. Founder owns all product decisions, commercial claims, and infrastructure expenditure.
+> **Mandatory Pre-Read Rule:** Read this constitution completely, alongside `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`, `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, `/docs/PROJECT_STATUS.md`, `/docs/DEVELOPMENT_PLAN.md`, `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`, `/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md`, `/docs/AUTONOMOUS_PREPARATION_SERVICE.md`, and `/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md` before planning or modifying substantial work (especially any Chart Intelligence, preparation worker, analytical kernel, or consultation integration task). Founder owns all product decisions, commercial claims, and infrastructure expenditure.
 
 ---
 
@@ -118,11 +118,13 @@
 
 ### 5.1 Required Pre-Work & Approval Gate
 1. **Mandatory Onboarding Read:** Before substantial analysis or code changes, read:
-   - `/AGENTS.md` (this file)
-   - `/docs/PROJECT_STATUS.md` (current checkpoint, blockers, exact next action)
-   - `/docs/DEVELOPMENT_PLAN.md` (product scope, sequence, backlog)
-   - `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md` (infra limits, `OPS-001`–`OPS-016`, ADRs, runbooks)
-   - `/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md` (frozen `P0–P8` analytical & toolkit ledger)
+   - `/AGENTS.md` *(this file)*
+   - `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md` *(binding architectural preservation mandate, `C0–C9` + `I3`/`I4` execution sequence, boundaries, acceptance gates)*
+   - `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md` *(chronological verification ledger, exact changed files, caveats, recoverable references)*
+   - `/docs/PROJECT_STATUS.md` *(concise living state, active operational acceptance gate, exact next action)*
+   - `/docs/DEVELOPMENT_PLAN.md` *(broader product & engineering roadmap `03C–05`, backlog)*
+   - `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md` *(infra limits, budgets, `OPS-001`–`OPS-016`, `ADR` register, runbooks)*
+   - `/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md` *(frozen `P0–P8` analytical & toolkit ledger)*
    - `/docs/AUTONOMOUS_PREPARATION_SERVICE.md` & `/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md` as relevant.
    *(If any referenced file appears missing or outdated, verify on disk — never invent status.)*
 2. **Analyse First:** Report existing code paths, root causes, options, dependencies, risks, scope, expected acceptance tests, and decisions required before editing when scope, architecture, UX, or spending is non-trivial. Wait for founder approval on scope or expenditure.
@@ -131,6 +133,15 @@
    - **Observed Evidence:** Initial imported workspace inventory in AI Studio contained **exactly `1,000` files** excluding `bun.lock` (`1,001` files on disk prior to recovery), omitting critical source, configuration, and migration files (`worker.prep.ts`, `worker.ts`, `wrangler.jsonc`, `wrangler.prep.jsonc`, `vite.config.ts`, `tsconfig.json`, `types.ts`, `supabase/migrations/035*`, `supabase/migrations/036*`, `tarot cards.json`, and prior `.aistudio/artifacts/` notes) right after `supabase/migrations/034_knowledge_astrology_curated.sql` when compared against canonical GitHub (`middlesun/Cosmic-Chatbot-SAAS` commit `35289d56ce` at `1,012` files).
    - **Root-Cause Posture:** AI Studio import truncation is strongly suspected, though the precise underlying platform mechanism remains unconfirmed. Targeted restoration recovered the previous `VERIFIED_OFFLINE` `I2-1` deliverables (`1,008` files on disk; `866/871` `main` files matched byte-for-byte), while `035`, `036`, and `tarot cards.json` remain pending authoritative restoration.
    - **Mandatory Handover Rule:** Future agent handovers **must** reconcile any imported workspace against a trusted external canonical GitHub tracked-file inventory before beginning implementation. **Missing files must never automatically be treated as intentional deletions**, and a passing `vite build`/`tsc --noEmit` or local file count (such as `1,008`) must **never** be treated as proof of complete repository integrity.
+5. **Mandatory 7-Step Agent Handover Procedure:**
+   Every incoming/outgoing agent handling Chart Intelligence operationalisation must execute all 7 steps in `docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md` §2:
+   1. Verify repository identity (`middlesun/Cosmic-Chatbot-SAAS`), baseline revision, workspace changes, and import completeness before modifying files.
+   2. Read `/AGENTS.md`, `CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`, `CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, `OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`, `PROJECT_STATUS.md`, and `DEVELOPMENT_PLAN.md`.
+   3. Confirm latest founder-accepted checkpoint, recoverable source files, active caveats, and single next permitted assignment.
+   4. Verify migrations, runtime config, and listed dependencies on disk before proposing or writing code.
+   5. Propose small subphases (`C2-A`, `C2-B`, etc.) for non-trivial scope without renumbering `C0–C9`; obtain founder approval first.
+   6. Execute strictly within approved scope and run targeted offline verification (`0` unapproved deploy/DB/API spend).
+   7. Append a complete 14-field entry to `CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, update concise pointers in `CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md` and `PROJECT_STATUS.md` (plus `OPS-*`/`ADR-*` if changed), ensure changed files/manifests are recoverable, and **STOP** awaiting founder review.
 
 ### 5.2 Evidentiary Tagging Discipline
 Every technical or status claim in code handoffs and documentation must distinguish reality honestly using these tags:
@@ -150,15 +161,18 @@ Avoid duplicate or conflicting sources of truth. Update affected documents **in 
 | Document | Authoritative Ownership |
 | :--- | :--- |
 | **`/AGENTS.md`** *(this file)* | Enduring philosophy, analytical invariants, design/UX contracts, security/engineering rules, agent collaboration protocol |
-| **`/docs/PROJECT_STATUS.md`** | Living current state, verified offline vs. live evidence, active blockers, operational acceptance gate, exact next action & restart brief |
-| **`/docs/DEVELOPMENT_PLAN.md`** | Canonical product & engineering roadmap: existing capabilities, completed checkpoints, immediate infra plan, post-gate phases (`03C–05`), future R&D backlog |
-| **`/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`** | Single operational master: limits, budgets, caching, `OPS-001`–`OPS-016` register, `ADR` register, SQL audits, runbooks, verification register |
+| **`/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`** | Controlling Chart Intelligence execution plan: Binding Architectural Preservation Mandate (§0), `C0–C9` + `I3`/`I4` sequence, dependencies, boundaries, release gates, and current checkpoint status *(supersedes proposed `CHART_INTELLIGENCE_DEVELOPMENT_MASTER_PLAN.md`)* |
+| **`/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`** | Permanent append-only chronological ledger of Chart Intelligence checkpoint implementations, verification commands/results, limitations, and recoverable source references (14 mandatory fields per entry) |
+| **`/docs/PROJECT_STATUS.md`** | Concise living summary of current state, verified offline vs. live evidence, Operational Acceptance Gate (§4), and exact next action (referencing Master Plan & Changelog without duplicating lengthy history) |
+| **`/docs/DEVELOPMENT_PLAN.md`** | Canonical product & engineering roadmap: existing capabilities, completed checkpoints, post-gate phases (`03C–05`), future R&D backlog |
+| **`/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`** | Single operational master: infra limits, budgets, caching contracts, `OPS-001`–`OPS-016` register, `ADR` register, SQL audits, runbooks, verification register |
 | **`/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md`** | Frozen `P0–P8` analytical kernels (`K01–K10`, `Q01–Q08`, `T01–T08`, `AT01–AT08`, `O01–O12`) & traceability matrix |
 | **`/docs/AUTONOMOUS_PREPARATION_SERVICE.md`** | Preparation queue/worker service architecture & runner operational guide |
 | **`/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md`** | Numerical parity & astronomical convention discrepancies (`Issues #1–#8`, `OAR-01`–`OAR-10`) |
 | **`/ROADMAP.md`** | Preserved historical record of initial Phases 1–6 SaaS buildout; defers active product/engineering direction to `/docs/DEVELOPMENT_PLAN.md` |
 
 Rules when updating documentation:
+- Keep the separate parallel UX track (`UX-01` / `DESIGN_CHANGE_REGISTER.md`) independent from primary engineering recovery docs; merge only at agreed checkpoints.
 - Preserve stable `OPS-001`–`OPS-016` and `ADR` IDs; mark superseded decisions explicitly rather than erasing history.
 - Record branch/commit, applied migrations vs. disk migrations, deployment state, remaining blockers, and next approval required.
 - **Never commit real API keys, secret tokens, passwords, personal profile UUIDs, personal emails, birth dates/times/coordinates, or raw private consultation traces into any Markdown file.**

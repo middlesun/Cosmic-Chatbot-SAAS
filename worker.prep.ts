@@ -93,6 +93,7 @@ export function setPrepWorkerSupabaseOverrideForTest(
 }
 
 function syncPrepWorkerEnv(env: PrepWorkerEnv): void {
+  if (!env || typeof env !== 'object') return;
   const stringKeys: Array<keyof PrepWorkerEnv> = [
     'FREE_ASTROLOGY_API_KEY',
     'FREE_ASTRO_API_KEY',
@@ -111,6 +112,7 @@ function resolveSupabaseConfig(env: PrepWorkerEnv): {
   supabaseUrl: string;
   serviceRoleKey: string;
 } | null {
+  if (!env || typeof env !== 'object') return null;
   const supabaseUrl = String(env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').trim();
   const serviceRoleKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   if (!supabaseUrl || !serviceRoleKey) return null;
@@ -180,6 +182,8 @@ export default {
       batch.retryAll({ delaySeconds: 60 });
       return;
     }
+
+    syncPrepWorkerEnv(env);
 
     const supabase =
       testPrepSupabaseOverride ?? createSupabaseAdminClient(cfg.supabaseUrl, cfg.serviceRoleKey);

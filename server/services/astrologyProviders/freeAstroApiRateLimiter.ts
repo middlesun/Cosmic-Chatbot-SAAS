@@ -17,10 +17,49 @@ import { getSupabaseAdmin } from '../../lib/supabaseAdmin';
 const RATE_LIMIT_SETTINGS_KEY = 'rate_limit:freeastroapi';
 const DIAGNOSTIC_LOCK_SETTINGS_KEY = 'lock:v2_diagnostic_run';
 const DEFAULT_MIN_INTERVAL_MS = 1150;
+export const FREE_ASTRO_PRODUCTION_DEFAULT_RATE_MS = DEFAULT_MIN_INTERVAL_MS;
+export const FREE_ASTRO_ADAPTER_DEFAULT_RATE_MS = 1100;
 const CAS_MAX_ATTEMPTS = 8;
 const LOCK_TTL_MS = 45_000;
 const STALE_HEARTBEAT_MS = 20_000;
 const SAME_SESSION_ACTIVE_HEARTBEAT_MS = 3_000;
+
+/**
+ * Lazily resolves the FreeAstroAPI inter-request interval (ms) after Cloudflare
+ * Worker env sync. Empty/invalid env values fall back safely to production
+ * defaults, and zero-delay is permitted only when `allowZeroDelay` is explicitly
+ * enabled (e.g. isolated mocked transport tests).
+ */
+export function resolveFreeAstroRateMs(options?: {
+  explicitRateMs?: number;
+  defaultMs?: number;
+  allowZeroDelay?: boolean;
+}): number {
+  const fallback =
+    typeof options?.defaultMs === 'number' && Number.isFinite(options.defaultMs) && options.defaultMs > 0
+      ? options.defaultMs
+      : DEFAULT_MIN_INTERVAL_MS;
+
+  if (typeof options?.explicitRateMs === 'number' && Number.isFinite(options.explicitRateMs)) {
+    if (options.explicitRateMs > 0) return options.explicitRateMs;
+    if (options.explicitRateMs === 0 && options.allowZeroDelay) return 0;
+    return fallback;
+  }
+
+  const rawEnv =
+    typeof process !== 'undefined' && process.env
+      ? process.env.FREE_ASTRO_RATE_MS
+      : undefined;
+  const trimmed = typeof rawEnv === 'string' ? rawEnv.trim() : '';
+  if (!trimmed) return fallback;
+
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < 0) return fallback;
+  if (parsed === 0) {
+    return options?.allowZeroDelay ? 0 : fallback;
+  }
+  return parsed;
+}
 
 export type RateLimitCoordinationMode = 'global_supabase_cas' | 'isolate_memory_only';
 
@@ -70,6 +109,10 @@ function currentNowMs(): number {
 
 export function setV2DiagnosticLockClockOffsetForTests(offsetMs: number): void {
   testClockOffsetMs = offsetMs;
+}
+
+export function resetFreeAstroApiRateLimiterForTests(): void {
+  isolateNextAvailableMs = 0;
 }
 
 export function resetV2DiagnosticLockForTests(): void {

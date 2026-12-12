@@ -15,12 +15,17 @@
 
 import {
   coordinateFreeAstroApiSlot,
+  FREE_ASTRO_PRODUCTION_DEFAULT_RATE_MS,
   reportFreeAstroApi429Backoff,
+  resolveFreeAstroRateMs,
   type RateLimitCoordinationMode,
 } from '../astrologyProviders/freeAstroApiRateLimiter';
 import {
+  BirthInstantTimezoneError,
+  BirthInstantValidationError,
   formatUtcOffsetString,
   normalizeDeg360,
+  resolveCanonicalBirthInstant,
   toModeALocalTimeFields,
   toModeBUtcTimeFields,
 } from './birthInstant';
@@ -31,6 +36,7 @@ import {
   redactSecretsInText,
 } from './secretEnv';
 import type {
+  CanonicalBirthInput,
   CanonicalBirthInstant,
   EphemerisTimestampCheck,
   LayerARawProviderRecord,
@@ -40,6 +46,17 @@ import type {
   TimezoneEquivalenceCheck,
   V2EndpointId,
 } from './types';
+
+export function getV2FreeAstroRateWaitMs(options?: {
+  explicitRateMs?: number;
+  allowZeroDelay?: boolean;
+}): number {
+  return resolveFreeAstroRateMs({
+    explicitRateMs: options?.explicitRateMs,
+    defaultMs: FREE_ASTRO_PRODUCTION_DEFAULT_RATE_MS,
+    allowZeroDelay: options?.allowZeroDelay,
+  });
+}
 
 export const FREE_ASTRO_API_BASE_URL = 'https://api.freeastroapi.com';
 
@@ -288,7 +305,10 @@ async function executeProviderPost(
   options?: { rateWaitMs?: number; maxRetries?: number; fetchFn?: typeof fetch }
 ): Promise<SanitizedProviderCallRecord> {
   const sanitizedRequest = redactSecretsDeep(structuredClone(body), [apiKey]);
-  const minIntervalMs = options?.rateWaitMs ?? 1150;
+  const minIntervalMs = getV2FreeAstroRateWaitMs({
+    explicitRateMs: options?.rateWaitMs,
+    allowZeroDelay: Boolean(options?.fetchFn),
+  });
   const maxRetries = options?.maxRetries ?? 1;
   const fetchImpl = options?.fetchFn ?? fetch;
 
@@ -1231,7 +1251,8 @@ export function compareModeAVsModeBResponses(
 async function runTimezoneEquivalenceProbeInternal(
   instant: CanonicalBirthInstant,
   apiKey: string,
-  rateWaitMs: number
+  rateWaitMs: number,
+  fetchFn?: typeof fetch
 ): Promise<{
   check: TimezoneEquivalenceCheck;
   callA: SanitizedProviderCallRecord;
@@ -1242,9 +1263,11 @@ async function runTimezoneEquivalenceProbeInternal(
 
   const callA = await executeProviderPost('timezone_probe_mode_a', reqA.endpoint, reqA.body, apiKey, {
     rateWaitMs,
+    fetchFn,
   });
   const callB = await executeProviderPost('timezone_probe_mode_b', reqB.endpoint, reqB.body, apiKey, {
     rateWaitMs,
+    fetchFn,
   });
 
   const check = compareModeAVsModeBResponses(callA, callB, instant);
@@ -1257,14 +1280,22 @@ async function runTimezoneEquivalenceProbeInternal(
  */
 export async function verifyTimezoneEquivalenceLive(
   instant: CanonicalBirthInstant,
-  options?: { apiKey?: string; rateWaitMs?: number }
+  options?: { apiKey?: string; rateWaitMs?: number; fetchFn?: typeof fetch }
 ): Promise<TimezoneEquivalenceCheck> {
   const apiKey = (options?.apiKey || getFreeAstroApiKey() || '').trim();
   if (!apiKey) {
     throw new Error('FREE_ASTRO_API_KEY is not configured in server environment secrets.');
   }
-  const rateWaitMs = options?.rateWaitMs ?? 1150;
-  const { check } = await runTimezoneEquivalenceProbeInternal(instant, apiKey, rateWaitMs);
+  const rateWaitMs = getV2FreeAstroRateWaitMs({
+    explicitRateMs: options?.rateWaitMs,
+    allowZeroDelay: Boolean(options?.fetchFn),
+  });
+  const { check } = await runTimezoneEquivalenceProbeInternal(
+    instant,
+    apiKey,
+    rateWaitMs,
+    options?.fetchFn
+  );
   return check;
 }
 
@@ -1363,133 +1394,405 @@ export function summarizeObservedQuotaHeaders(
   };
 }
 
-/**
- * Executes the complete 4-request natal acquisition bundle against live FreeAstroAPI.
- * Zero silent fallbacks: preserves all successful endpoints even when another fails,
- * uses global provider-wide rate-limit coordination, and measures exact HTTP counts.
- */
-export async function acquireV2NatalBundle(
-  instant: CanonicalBirthInstant,
-  options?: {
-    apiKey?: string;
-    rateWaitMs?: number;
-    timeMode?: 'local_iana' | 'utc';
-    includeTimezoneEquivalenceProbe?: boolean;
-    onProgress?: (msg: string) => void;
+export const CANONICAL_REQUIRED_V2_ENDPOINTS = [
+  'vedic_calculate',
+  'vedic_kp',
+  'western_natal',
+  'ephemeris',
+] as const;
+
+export type CanonicalRequiredV2Endpoint = (typeof CANONICAL_REQUIRED_V2_ENDPOINTS)[number];
+
+const CANONICAL_ENDPOINT_PATHS: Record<CanonicalRequiredV2Endpoint, string> = {
+  vedic_calculate: '/api/v2/vedic/calculate',
+  vedic_kp: '/api/v2/vedic/kp',
+  western_natal: '/api/v1/natal/calculate',
+  ephemeris: '/api/v1/ephemeris/calculate',
+};
+
+function isPlainRecordObject(val: unknown): val is Record<string, unknown> {
+  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
+
+function approxEqualCoord(a: unknown, b: number, tolerance = 1e-5): boolean {
+  return typeof a === 'number' && Number.isFinite(a) && Math.abs(a - b) <= tolerance;
+}
+
+function validateCanonicalEndpointCall(
+  endpointId: CanonicalRequiredV2Endpoint,
+  rawCall: unknown,
+  instant: CanonicalBirthInstant
+): {
+  contractIssues: string[];
+  okReusable: boolean;
+  callRecord: SanitizedProviderCallRecord | null;
+} {
+  const contractIssues: string[] = [];
+  if (!isPlainRecordObject(rawCall)) {
+    return {
+      contractIssues: [`${endpointId}:call_not_plain_object`],
+      okReusable: false,
+      callRecord: null,
+    };
   }
-): Promise<LayerARawProviderRecord> {
-  const apiKey = (options?.apiKey || getFreeAstroApiKey() || '').trim();
-  if (!apiKey) {
-    throw new Error(
-      'FREE_ASTRO_API_KEY is not configured in server environment secrets. Live acquisition aborted (no silent fallback).'
-    );
+
+  const call = rawCall as unknown as SanitizedProviderCallRecord;
+  if (call.method !== 'POST') {
+    contractIssues.push(`${endpointId}:method_not_post`);
   }
-
-  const built = buildAndValidateV2Requests(instant, {
-    timeMode: options?.timeMode,
-  });
-  if (built.validationErrors.length > 0) {
-    throw new Error(`OpenAPI preflight validation failed: ${built.validationErrors.join('; ')}`);
+  if (call.endpoint !== CANONICAL_ENDPOINT_PATHS[endpointId]) {
+    contractIssues.push(`${endpointId}:endpoint_path_mismatch`);
   }
+  if (!isPlainRecordObject(call.sanitizedRequest)) {
+    contractIssues.push(`${endpointId}:missing_sanitized_request`);
+  } else {
+    const req = call.sanitizedRequest;
+    if (!approxEqualCoord(req.lat, instant.input.latitude)) {
+      contractIssues.push(`${endpointId}:sanitizedRequest.lat_mismatch`);
+    }
+    if (!approxEqualCoord(req.lng, instant.input.longitude)) {
+      contractIssues.push(`${endpointId}:sanitizedRequest.lng_mismatch`);
+    }
 
-  const rateWaitMs = options?.rateWaitMs ?? 1150;
-  const calls: Record<string, SanitizedProviderCallRecord> = {};
-  const runProbe = Boolean(
-    options?.includeTimezoneEquivalenceProbe && instant.timezone.ianaTimezone
-  );
-  const plannedRequestsCount = runProbe ? 6 : 4;
-
-  const run = async (id: V2EndpointId, endpoint: string, body: Record<string, unknown>) => {
-    options?.onProgress?.(`[V2 Acquisition] POST ${endpoint} (${id}) ...`);
-    const rec = await executeProviderPost(id, endpoint, body, apiKey, { rateWaitMs });
-    calls[id] = rec;
-    options?.onProgress?.(
-      `                 -> HTTP ${rec.httpStatus} | ${rec.latencyMs}ms | ${rec.payloadBytes} bytes | coord=${rec.coordinationMode}`
-    );
-    return rec;
-  };
-
-  const r1 = await run(
-    'vedic_calculate',
-    built.request1VedicCalculate.endpoint,
-    built.request1VedicCalculate.body
-  );
-  const r2 = await run('vedic_kp', built.request2VedicKp.endpoint, built.request2VedicKp.body);
-  const r3 = await run(
-    'western_natal',
-    built.request3WesternNatal.endpoint,
-    built.request3WesternNatal.body
-  );
-  const ephRec = await run(
-    'ephemeris',
-    built.request4Ephemeris.endpoint,
-    built.request4Ephemeris.body
-  );
-
-  const ephemerisTimestampCheck = ephRec.ok
-    ? evaluateEphemerisTimestampCheck(instant, built.request4Ephemeris.body, ephRec.rawResponse)
-    : null;
-
-  let timezoneEquivalenceCheck: TimezoneEquivalenceCheck | null = null;
-  const validationFailures: string[] = [];
-
-  if (runProbe) {
-    try {
-      options?.onProgress?.('[V2 Acquisition] Running Mode A (IANA) vs Mode B (UTC) probe...');
-      const probe = await runTimezoneEquivalenceProbeInternal(instant, apiKey, rateWaitMs);
-      timezoneEquivalenceCheck = probe.check;
-      calls.timezone_probe_mode_a = probe.callA;
-      calls.timezone_probe_mode_b = probe.callB;
-      if (!probe.check.equivalent) {
-        validationFailures.push(
-          `Timezone equivalence probe failed or incomplete: ${probe.check.notes.join(' ')}`
-        );
+    if (endpointId === 'vedic_calculate') {
+      if (req.ayanamsha !== 'lahiri') contractIssues.push('vedic_calculate:ayanamsha_mismatch');
+      if (req.house_system !== 'whole_sign') contractIssues.push('vedic_calculate:house_system_mismatch');
+      if (req.node_type !== instant.input.nodeConvention) {
+        contractIssues.push('vedic_calculate:node_type_mismatch');
       }
-    } catch (err) {
-      validationFailures.push(
-        `Timezone equivalence probe error: ${err instanceof Error ? err.message : 'unknown error'}`
-      );
+      if (!Array.isArray(req.vargas) || req.vargas.length < ALL_V2_VARGAS.length) {
+        contractIssues.push('vedic_calculate:vargas_incomplete');
+      }
+      if (!Number.isFinite(Number(req.dasha_levels)) || Number(req.dasha_levels) < 3) {
+        contractIssues.push('vedic_calculate:dasha_levels_incomplete');
+      }
+      const requiredFlags = [
+        'include_panchang',
+        'include_shadbala',
+        'include_ashtakavarga',
+        'include_bhava_chalit',
+        'include_avastha',
+        'include_yogas',
+      ] as const;
+      for (const flag of requiredFlags) {
+        if (req[flag] !== true) {
+          contractIssues.push(`vedic_calculate:${flag}_disabled`);
+        }
+      }
+    } else if (endpointId === 'vedic_kp') {
+      if (req.ayanamsha !== 'kp') contractIssues.push('vedic_kp:ayanamsha_mismatch');
+      if (req.house_system !== 'placidus') contractIssues.push('vedic_kp:house_system_mismatch');
+      if (req.node_type !== instant.input.nodeConvention) {
+        contractIssues.push('vedic_kp:node_type_mismatch');
+      }
+      if (!Number.isFinite(Number(req.dasha_levels)) || Number(req.dasha_levels) < 3) {
+        contractIssues.push('vedic_kp:dasha_levels_incomplete');
+      }
+    } else if (endpointId === 'western_natal') {
+      if (req.zodiac_type !== 'tropical') contractIssues.push('western_natal:zodiac_type_mismatch');
+      if (req.house_system !== 'placidus') contractIssues.push('western_natal:house_system_mismatch');
+      const expectedTrueNode = instant.input.nodeConvention === 'true';
+      const expectedMeanNode = instant.input.nodeConvention === 'mean';
+      if (req.true_node !== expectedTrueNode || req.mean_node !== expectedMeanNode) {
+        contractIssues.push('western_natal:node_convention_mismatch');
+      }
+    } else if (endpointId === 'ephemeris') {
+      if (req.zodiac_type !== 'sidereal') contractIssues.push('ephemeris:zodiac_type_mismatch');
+      if (req.sidereal_ayanamsa !== 'lahiri') {
+        contractIssues.push('ephemeris:sidereal_ayanamsa_mismatch');
+      }
+      if (req.house_system !== 'whole_sign') contractIssues.push('ephemeris:house_system_mismatch');
     }
   }
 
+  if (call.ok === true) {
+    if (!isPlainRecordObject(call.rawResponse) || Object.keys(call.rawResponse).length === 0) {
+      contractIssues.push(`${endpointId}:empty_or_invalid_rawResponse`);
+    }
+  }
+
+  if (contractIssues.length > 0) {
+    return { contractIssues, okReusable: false, callRecord: null };
+  }
+
+  return {
+    contractIssues: [],
+    okReusable: call.ok === true,
+    callRecord: call.ok === true ? call : null,
+  };
+}
+
+export interface CanonicalLayerAAssessment {
+  classification:
+    | 'missing'
+    | 'complete_reusable'
+    | 'incomplete_acquisition'
+    | 'incompatible_contract'
+    | 'changed_birth_inputs'
+    | 'prior_failed';
+  reusableCalls: Partial<Record<CanonicalRequiredV2Endpoint, SanitizedProviderCallRecord>>;
+  validEndpoints: CanonicalRequiredV2Endpoint[];
+  missingOrFailedEndpoints: CanonicalRequiredV2Endpoint[];
+  contractIssues: string[];
+}
+
+export function assessCanonicalLayerARecord(
+  instant: CanonicalBirthInstant,
+  existingRecord: unknown
+): CanonicalLayerAAssessment {
+  if (existingRecord === null || existingRecord === undefined) {
+    return {
+      classification: 'missing',
+      reusableCalls: {},
+      validEndpoints: [],
+      missingOrFailedEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+      contractIssues: [],
+    };
+  }
+
+  if (!isPlainRecordObject(existingRecord)) {
+    return {
+      classification: 'incompatible_contract',
+      reusableCalls: {},
+      validEndpoints: [],
+      missingOrFailedEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+      contractIssues: ['record:not_plain_object'],
+    };
+  }
+
+  const topContractIssues: string[] = [];
+  if (existingRecord.schemaVersion !== 'v2.raw.1.0') {
+    topContractIssues.push('schemaVersion:unsupported');
+  }
+  if (existingRecord.providerId !== 'freeastroapi') {
+    topContractIssues.push('providerId:incompatible');
+  }
+  if (!isPlainRecordObject(existingRecord.calls)) {
+    topContractIssues.push('calls:missing_or_invalid');
+  }
+
+  if (topContractIssues.length > 0) {
+    return {
+      classification: 'incompatible_contract',
+      reusableCalls: {},
+      validEndpoints: [],
+      missingOrFailedEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+      contractIssues: topContractIssues,
+    };
+  }
+
+  if (
+    existingRecord.inputFingerprint !== instant.inputFingerprint ||
+    existingRecord.canonicalUtcIso !== instant.utc.iso
+  ) {
+    return {
+      classification: 'changed_birth_inputs',
+      reusableCalls: {},
+      validEndpoints: [],
+      missingOrFailedEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+      contractIssues: ['identity:birth_inputs_changed'],
+    };
+  }
+
+  const rawCalls = existingRecord.calls as Record<string, unknown>;
+  const contractIssues: string[] = [];
+  const reusableCalls: Partial<Record<CanonicalRequiredV2Endpoint, SanitizedProviderCallRecord>> = {};
+  const validEndpoints: CanonicalRequiredV2Endpoint[] = [];
+  const missingOrFailedEndpoints: CanonicalRequiredV2Endpoint[] = [];
+  let sawFailedCallRecord = false;
+
+  for (const endpointId of CANONICAL_REQUIRED_V2_ENDPOINTS) {
+    const rawCall = rawCalls[endpointId];
+    if (rawCall === undefined || rawCall === null) {
+      missingOrFailedEndpoints.push(endpointId);
+      continue;
+    }
+
+    const checked = validateCanonicalEndpointCall(endpointId, rawCall, instant);
+    if (checked.contractIssues.length > 0) {
+      contractIssues.push(...checked.contractIssues);
+      continue;
+    }
+
+    if (checked.okReusable && checked.callRecord) {
+      reusableCalls[endpointId] = checked.callRecord;
+      validEndpoints.push(endpointId);
+    } else {
+      sawFailedCallRecord = true;
+      missingOrFailedEndpoints.push(endpointId);
+    }
+  }
+
+  if (contractIssues.length > 0) {
+    return {
+      classification: 'incompatible_contract',
+      reusableCalls: {},
+      validEndpoints: [],
+      missingOrFailedEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+      contractIssues,
+    };
+  }
+
+  if (validEndpoints.length === CANONICAL_REQUIRED_V2_ENDPOINTS.length) {
+    if (existingRecord.acquisitionStatus !== 'complete') {
+      return {
+        classification: 'incompatible_contract',
+        reusableCalls: {},
+        validEndpoints: [],
+        missingOrFailedEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+        contractIssues: ['acquisitionStatus:expected_complete_for_4_valid_calls'],
+      };
+    }
+    return {
+      classification: 'complete_reusable',
+      reusableCalls,
+      validEndpoints,
+      missingOrFailedEndpoints: [],
+      contractIssues: [],
+    };
+  }
+
+  if (existingRecord.acquisitionStatus === 'complete') {
+    return {
+      classification: 'incompatible_contract',
+      reusableCalls: {},
+      validEndpoints: [],
+      missingOrFailedEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+      contractIssues: ['acquisitionStatus:claimed_complete_with_missing_calls'],
+    };
+  }
+
+  if (validEndpoints.length > 0) {
+    return {
+      classification: 'incomplete_acquisition',
+      reusableCalls,
+      validEndpoints,
+      missingOrFailedEndpoints,
+      contractIssues: [],
+    };
+  }
+
+  if (existingRecord.acquisitionStatus === 'failed' || sawFailedCallRecord) {
+    return {
+      classification: 'prior_failed',
+      reusableCalls: {},
+      validEndpoints: [],
+      missingOrFailedEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+      contractIssues: [],
+    };
+  }
+
+  return {
+    classification: 'incomplete_acquisition',
+    reusableCalls: {},
+    validEndpoints: [],
+    missingOrFailedEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+    contractIssues: [],
+  };
+}
+
+function buildCanonicalMissingDatasets(
+  calls: Record<string, SanitizedProviderCallRecord | undefined>
+): string[] {
   const missingDatasets: string[] = [];
-  if (!r1.ok) {
+  const r1 = calls.vedic_calculate;
+  const r2 = calls.vedic_kp;
+  const r3 = calls.western_natal;
+  const ephRec = calls.ephemeris;
+
+  if (!r1 || !r1.ok) {
     missingDatasets.push(
-      `vedic_calculate (${r1.endpoint}): Vedic Lahiri D1, 17 Vargas, Bhava Chalit, Ashtakavarga, Shadbala, Yogas, Panchang, Dasha unavailable (HTTP ${r1.httpStatus}${r1.errorMessage ? `: ${r1.errorMessage}` : ''})`
+      `vedic_calculate (/api/v2/vedic/calculate): Vedic Lahiri D1, 17 Vargas, Bhava Chalit, Ashtakavarga, Shadbala, Yogas, Panchang, Dasha unavailable (${
+        r1 ? `HTTP ${r1.httpStatus}${r1.errorMessage ? `: ${r1.errorMessage}` : ''}` : 'not acquired'
+      })`
     );
   }
-  if (!r2.ok) {
+  if (!r2 || !r2.ok) {
     missingDatasets.push(
-      `vedic_kp (${r2.endpoint}): KP Placidus cusps, sub-lords, 4-level significators & ruling planets unavailable (HTTP ${r2.httpStatus}${r2.errorMessage ? `: ${r2.errorMessage}` : ''})`
+      `vedic_kp (/api/v2/vedic/kp): KP Placidus cusps, sub-lords, 4-level significators & ruling planets unavailable (${
+        r2 ? `HTTP ${r2.httpStatus}${r2.errorMessage ? `: ${r2.errorMessage}` : ''}` : 'not acquired'
+      })`
     );
   }
-  if (!r3.ok) {
+  if (!r3 || !r3.ok) {
     missingDatasets.push(
-      `western_natal (${r3.endpoint}): Western Tropical Placidus chart, aspects & outer bodies unavailable (HTTP ${r3.httpStatus}${r3.errorMessage ? `: ${r3.errorMessage}` : ''})`
+      `western_natal (/api/v1/natal/calculate): Western Tropical Placidus chart, aspects & outer bodies unavailable (${
+        r3 ? `HTTP ${r3.httpStatus}${r3.errorMessage ? `: ${r3.errorMessage}` : ''}` : 'not acquired'
+      })`
     );
   }
-  if (!ephRec.ok) {
+  if (!ephRec || !ephRec.ok) {
     missingDatasets.push(
-      `ephemeris (${ephRec.endpoint}): Geocentric astronomical telemetry & timestamp verification unavailable (HTTP ${ephRec.httpStatus}${ephRec.errorMessage ? `: ${ephRec.errorMessage}` : ''})`
+      `ephemeris (/api/v1/ephemeris/calculate): Geocentric astronomical telemetry & timestamp verification unavailable (${
+        ephRec
+          ? `HTTP ${ephRec.httpStatus}${ephRec.errorMessage ? `: ${ephRec.errorMessage}` : ''}`
+          : 'not acquired'
+      })`
     );
   }
 
+  return missingDatasets;
+}
+
+function assembleLayerARecordFromCalls(params: {
+  instant: CanonicalBirthInstant;
+  calls: Record<string, SanitizedProviderCallRecord>;
+  plannedRequestsCount: number;
+  callsExecutedThisRun: SanitizedProviderCallRecord[];
+  ephemerisRequestBody: Record<string, unknown>;
+  timezoneEquivalenceCheck: TimezoneEquivalenceCheck | null;
+  probeValidationFailures?: string[];
+}): LayerARawProviderRecord {
+  const { instant, calls, ephemerisRequestBody } = params;
+  const r1 = calls.vedic_calculate;
+  const r2 = calls.vedic_kp;
+  const r3 = calls.western_natal;
+  const ephRec = calls.ephemeris;
+
+  const ephemerisTimestampCheck =
+    ephRec && ephRec.ok
+      ? evaluateEphemerisTimestampCheck(
+          instant,
+          isPlainRecordObject(ephRec.sanitizedRequest) && Object.keys(ephRec.sanitizedRequest).length > 0
+            ? ephRec.sanitizedRequest
+            : ephemerisRequestBody,
+          ephRec.rawResponse
+        )
+      : null;
+
+  const validationFailures: string[] = [...(params.probeValidationFailures || [])];
   if (ephemerisTimestampCheck && !ephemerisTimestampCheck.exactTimestampMatch) {
     validationFailures.push(
       `Ephemeris timestamp delta=${ephemerisTimestampCheck.deltaSecondsFromCanonical ?? 'N/A'}s (${ephemerisTimestampCheck.limitationNotes.join(' ')})`
     );
   }
 
-  const mainCalls = [r1, r2, r3, ephRec];
+  const missingDatasets = buildCanonicalMissingDatasets(calls);
+  const mainCalls = CANONICAL_REQUIRED_V2_ENDPOINTS.map((id) => calls[id]).filter(
+    (c): c is SanitizedProviderCallRecord => Boolean(c)
+  );
   const mainSuccessCount = mainCalls.filter((c) => c.ok).length;
   const acquisitionStatus: LayerARawProviderRecord['acquisitionStatus'] =
-    mainSuccessCount === 4 ? 'complete' : mainSuccessCount > 0 ? 'partial' : 'failed';
+    mainSuccessCount === CANONICAL_REQUIRED_V2_ENDPOINTS.length
+      ? 'complete'
+      : mainSuccessCount > 0
+      ? 'partial'
+      : 'failed';
 
   const allCallValues = Object.values(calls);
   const successfulCalls = allCallValues.filter((c) => c.ok).length;
-  const actualHttpRequestsSent = allCallValues.reduce((s, c) => s + (c.attempts || 1), 0);
-  const retryCount = allCallValues.reduce((s, c) => s + Math.max(0, (c.attempts || 1) - 1), 0);
-  const totalRateWaitMs = allCallValues.reduce((s, c) => s + (c.rateWaitMs || 0), 0);
+  const actualHttpRequestsSent = params.callsExecutedThisRun.reduce(
+    (sum, c) => sum + (c.attempts || 1),
+    0
+  );
+  const retryCount = params.callsExecutedThisRun.reduce(
+    (sum, c) => sum + Math.max(0, (c.attempts || 1) - 1),
+    0
+  );
+  const totalRateWaitMs = params.callsExecutedThisRun.reduce(
+    (sum, c) => sum + (c.rateWaitMs || 0),
+    0
+  );
   const coordinationModesObserved = Array.from(
     new Set(allCallValues.map((c) => c.coordinationMode))
   );
@@ -1506,20 +1809,435 @@ export async function acquireV2NatalBundle(
     missingDatasets,
     validationFailures,
     calls,
-    timezoneEquivalenceCheck,
+    timezoneEquivalenceCheck: params.timezoneEquivalenceCheck,
     ephemerisTimestampCheck,
     quotaAndPerformanceSummary: {
-      plannedRequestsCount,
+      plannedRequestsCount: params.plannedRequestsCount,
       totalCalls: allCallValues.length,
       actualHttpRequestsSent,
       retryCount,
       successfulCalls,
       failedCalls: allCallValues.length - successfulCalls,
-      totalLatencyMs: allCallValues.reduce((s, c) => s + c.latencyMs, 0),
+      totalLatencyMs: allCallValues.reduce((sum, c) => sum + c.latencyMs, 0),
       totalRateWaitMs,
-      totalPayloadBytes: allCallValues.reduce((s, c) => s + c.payloadBytes, 0),
+      totalPayloadBytes: allCallValues.reduce((sum, c) => sum + c.payloadBytes, 0),
       coordinationModesObserved,
       quotaHeadersObserved: summarizeObservedQuotaHeaders(allCallValues),
+    },
+  };
+}
+
+/**
+ * Executes the complete 4-request natal acquisition bundle against live FreeAstroAPI.
+ * Zero silent fallbacks: preserves all successful endpoints even when another fails,
+ * uses global provider-wide rate-limit coordination, and measures exact HTTP counts.
+ */
+export async function acquireV2NatalBundle(
+  instant: CanonicalBirthInstant,
+  options?: {
+    apiKey?: string;
+    rateWaitMs?: number;
+    timeMode?: 'local_iana' | 'utc';
+    includeTimezoneEquivalenceProbe?: boolean;
+    onProgress?: (msg: string) => void;
+    fetchFn?: typeof fetch;
+    maxRetries?: number;
+  }
+): Promise<LayerARawProviderRecord> {
+  const apiKey = (options?.apiKey || getFreeAstroApiKey() || '').trim();
+  if (!apiKey) {
+    throw new Error(
+      'FREE_ASTRO_API_KEY is not configured in server environment secrets. Live acquisition aborted (no silent fallback).'
+    );
+  }
+
+  const built = buildAndValidateV2Requests(instant, {
+    timeMode: options?.timeMode,
+  });
+  if (built.validationErrors.length > 0) {
+    throw new Error(`OpenAPI preflight validation failed: ${built.validationErrors.join('; ')}`);
+  }
+
+  const rateWaitMs = getV2FreeAstroRateWaitMs({
+    explicitRateMs: options?.rateWaitMs,
+    allowZeroDelay: Boolean(options?.fetchFn),
+  });
+  const calls: Record<string, SanitizedProviderCallRecord> = {};
+  const callsExecutedThisRun: SanitizedProviderCallRecord[] = [];
+  const runProbe = Boolean(
+    options?.includeTimezoneEquivalenceProbe && instant.timezone.ianaTimezone
+  );
+  const plannedRequestsCount = runProbe ? 6 : 4;
+
+  const run = async (id: V2EndpointId, endpoint: string, body: Record<string, unknown>) => {
+    options?.onProgress?.(`[V2 Acquisition] POST ${endpoint} (${id}) ...`);
+    const rec = await executeProviderPost(id, endpoint, body, apiKey, {
+      rateWaitMs,
+      maxRetries: options?.maxRetries,
+      fetchFn: options?.fetchFn,
+    });
+    calls[id] = rec;
+    callsExecutedThisRun.push(rec);
+    options?.onProgress?.(
+      `                 -> HTTP ${rec.httpStatus} | ${rec.latencyMs}ms | ${rec.payloadBytes} bytes | coord=${rec.coordinationMode}`
+    );
+    return rec;
+  };
+
+  await run(
+    'vedic_calculate',
+    built.request1VedicCalculate.endpoint,
+    built.request1VedicCalculate.body
+  );
+  await run('vedic_kp', built.request2VedicKp.endpoint, built.request2VedicKp.body);
+  await run(
+    'western_natal',
+    built.request3WesternNatal.endpoint,
+    built.request3WesternNatal.body
+  );
+  await run(
+    'ephemeris',
+    built.request4Ephemeris.endpoint,
+    built.request4Ephemeris.body
+  );
+
+  let timezoneEquivalenceCheck: TimezoneEquivalenceCheck | null = null;
+  const probeValidationFailures: string[] = [];
+
+  if (runProbe) {
+    try {
+      options?.onProgress?.('[V2 Acquisition] Running Mode A (IANA) vs Mode B (UTC) probe...');
+      const probe = await runTimezoneEquivalenceProbeInternal(
+        instant,
+        apiKey,
+        rateWaitMs,
+        options?.fetchFn
+      );
+      timezoneEquivalenceCheck = probe.check;
+      calls.timezone_probe_mode_a = probe.callA;
+      calls.timezone_probe_mode_b = probe.callB;
+      callsExecutedThisRun.push(probe.callA, probe.callB);
+      if (!probe.check.equivalent) {
+        probeValidationFailures.push(
+          `Timezone equivalence probe failed or incomplete: ${probe.check.notes.join(' ')}`
+        );
+      }
+    } catch (err) {
+      probeValidationFailures.push(
+        `Timezone equivalence probe error: ${err instanceof Error ? err.message : 'unknown error'}`
+      );
+    }
+  }
+
+  return assembleLayerARecordFromCalls({
+    instant,
+    calls,
+    plannedRequestsCount,
+    callsExecutedThisRun,
+    ephemerisRequestBody: built.request4Ephemeris.body,
+    timezoneEquivalenceCheck,
+    probeValidationFailures,
+  });
+}
+
+export interface CanonicalLayerAAcquisitionDiagnostics {
+  inputFingerprint: string | null;
+  priorClassification: CanonicalLayerAAssessment['classification'] | 'not_assessed';
+  status: CanonicalLayerAAcquisitionResult['status'];
+  reusedEndpoints: CanonicalRequiredV2Endpoint[];
+  fetchedEndpoints: CanonicalRequiredV2Endpoint[];
+  missingEndpoints: CanonicalRequiredV2Endpoint[];
+  contractIssues: string[];
+  rateWaitMsApplied: number | null;
+  probeExecuted: false;
+  errorCode: string | null;
+}
+
+export interface CanonicalLayerAAcquisitionResult {
+  status:
+    | 'reused_complete'
+    | 'acquired_complete'
+    | 'reused_partial_and_completed'
+    | 'partial_failure'
+    | 'provider_failure'
+    | 'blocked_missing_api_key'
+    | 'invalid_input';
+  instant: CanonicalBirthInstant | null;
+  layerARecord: LayerARawProviderRecord | null;
+  actualHttpRequestsSentThisRun: number;
+  reusedEndpoints: CanonicalRequiredV2Endpoint[];
+  fetchedEndpoints: CanonicalRequiredV2Endpoint[];
+  missingEndpoints: CanonicalRequiredV2Endpoint[];
+  diagnostics: CanonicalLayerAAcquisitionDiagnostics;
+}
+
+/**
+ * Reusable canonical Layer A astronomical acquisition helper for profile preparation.
+ * Reuses complete compatible records with 0 provider HTTP calls, selectively completes
+ * compatible partial records without re-fetching valid endpoints, permanently disables
+ * diagnostic timezone probes (`includeTimezoneEquivalenceProbe` is not exposed/used),
+ * and guards against empty/missing env rate limits and secret/PII leakage.
+ */
+export async function acquireCanonicalLayerAIfNeeded(params: {
+  birthInput?: CanonicalBirthInput;
+  instant?: CanonicalBirthInstant;
+  existingRecord?: unknown;
+  apiKey?: string;
+  rateWaitMs?: number;
+  maxRetries?: number;
+  timeMode?: 'local_iana' | 'utc';
+  referenceDateIso?: string;
+  reusePartialSuccesses?: boolean;
+  fetchFn?: typeof fetch;
+}): Promise<CanonicalLayerAAcquisitionResult> {
+  let instant: CanonicalBirthInstant | null = params.instant ?? null;
+
+  if (!instant) {
+    if (!params.birthInput) {
+      return {
+        status: 'invalid_input',
+        instant: null,
+        layerARecord: null,
+        actualHttpRequestsSentThisRun: 0,
+        reusedEndpoints: [],
+        fetchedEndpoints: [],
+        missingEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+        diagnostics: {
+          inputFingerprint: null,
+          priorClassification: 'not_assessed',
+          status: 'invalid_input',
+          reusedEndpoints: [],
+          fetchedEndpoints: [],
+          missingEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+          contractIssues: ['birthInput:missing'],
+          rateWaitMsApplied: null,
+          probeExecuted: false,
+          errorCode: 'MISSING_BIRTH_INPUT',
+        },
+      };
+    }
+
+    try {
+      instant = resolveCanonicalBirthInstant(params.birthInput);
+    } catch (err) {
+      const errorCode =
+        err instanceof BirthInstantTimezoneError
+          ? err.code
+          : err instanceof BirthInstantValidationError
+          ? 'BIRTH_INSTANT_VALIDATION_ERROR'
+          : 'BIRTH_INSTANT_RESOLUTION_ERROR';
+      return {
+        status: 'invalid_input',
+        instant: null,
+        layerARecord: null,
+        actualHttpRequestsSentThisRun: 0,
+        reusedEndpoints: [],
+        fetchedEndpoints: [],
+        missingEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+        diagnostics: {
+          inputFingerprint: null,
+          priorClassification: 'not_assessed',
+          status: 'invalid_input',
+          reusedEndpoints: [],
+          fetchedEndpoints: [],
+          missingEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+          contractIssues: [`birthInstant:${errorCode}`],
+          rateWaitMsApplied: null,
+          probeExecuted: false,
+          errorCode,
+        },
+      };
+    }
+  }
+
+  const assessment = assessCanonicalLayerARecord(instant, params.existingRecord);
+
+  if (assessment.classification === 'complete_reusable') {
+    const existingTyped = params.existingRecord as LayerARawProviderRecord;
+    return {
+      status: 'reused_complete',
+      instant,
+      layerARecord: existingTyped,
+      actualHttpRequestsSentThisRun: 0,
+      reusedEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+      fetchedEndpoints: [],
+      missingEndpoints: [],
+      diagnostics: {
+        inputFingerprint: instant.inputFingerprint,
+        priorClassification: 'complete_reusable',
+        status: 'reused_complete',
+        reusedEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+        fetchedEndpoints: [],
+        missingEndpoints: [],
+        contractIssues: [],
+        rateWaitMsApplied: null,
+        probeExecuted: false,
+        errorCode: null,
+      },
+    };
+  }
+
+  const built = buildAndValidateV2Requests(instant, {
+    timeMode: params.timeMode,
+    referenceDateIso: params.referenceDateIso,
+  });
+  if (built.validationErrors.length > 0) {
+    return {
+      status: 'invalid_input',
+      instant,
+      layerARecord: null,
+      actualHttpRequestsSentThisRun: 0,
+      reusedEndpoints: [],
+      fetchedEndpoints: [],
+      missingEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+      diagnostics: {
+        inputFingerprint: instant.inputFingerprint,
+        priorClassification: assessment.classification,
+        status: 'invalid_input',
+        reusedEndpoints: [],
+        fetchedEndpoints: [],
+        missingEndpoints: [...CANONICAL_REQUIRED_V2_ENDPOINTS],
+        contractIssues: ['openapi_preflight:validation_failed'],
+        rateWaitMsApplied: null,
+        probeExecuted: false,
+        errorCode: 'OPENAPI_PREFLIGHT_FAILED',
+      },
+    };
+  }
+
+  const reusePartial = params.reusePartialSuccesses !== false;
+  const reusedEndpoints: CanonicalRequiredV2Endpoint[] =
+    reusePartial && assessment.classification === 'incomplete_acquisition'
+      ? [...assessment.validEndpoints]
+      : [];
+  const endpointsToFetch: CanonicalRequiredV2Endpoint[] =
+    reusePartial && assessment.classification === 'incomplete_acquisition'
+      ? [...assessment.missingOrFailedEndpoints]
+      : [...CANONICAL_REQUIRED_V2_ENDPOINTS];
+
+  const apiKey = (params.apiKey ?? getFreeAstroApiKey() ?? '').trim();
+  if (!apiKey) {
+    const blockedPartialRecord =
+      reusedEndpoints.length > 0
+        ? assembleLayerARecordFromCalls({
+            instant,
+            calls: Object.fromEntries(
+              reusedEndpoints.map((id) => [id, assessment.reusableCalls[id]!])
+            ),
+            plannedRequestsCount: 0,
+            callsExecutedThisRun: [],
+            ephemerisRequestBody: built.request4Ephemeris.body,
+            timezoneEquivalenceCheck: null,
+          })
+        : null;
+
+    return {
+      status: 'blocked_missing_api_key',
+      instant,
+      layerARecord: blockedPartialRecord,
+      actualHttpRequestsSentThisRun: 0,
+      reusedEndpoints,
+      fetchedEndpoints: [],
+      missingEndpoints: endpointsToFetch,
+      diagnostics: {
+        inputFingerprint: instant.inputFingerprint,
+        priorClassification: assessment.classification,
+        status: 'blocked_missing_api_key',
+        reusedEndpoints,
+        fetchedEndpoints: [],
+        missingEndpoints: endpointsToFetch,
+        contractIssues: assessment.contractIssues,
+        rateWaitMsApplied: null,
+        probeExecuted: false,
+        errorCode: 'MISSING_FREE_ASTRO_API_KEY',
+      },
+    };
+  }
+
+  const rateWaitMs = getV2FreeAstroRateWaitMs({
+    explicitRateMs: params.rateWaitMs,
+    allowZeroDelay: Boolean(params.fetchFn),
+  });
+
+  const requestMap: Record<
+    CanonicalRequiredV2Endpoint,
+    { endpoint: string; body: Record<string, unknown> }
+  > = {
+    vedic_calculate: built.request1VedicCalculate,
+    vedic_kp: built.request2VedicKp,
+    western_natal: built.request3WesternNatal,
+    ephemeris: built.request4Ephemeris,
+  };
+
+  const mergedCalls: Record<string, SanitizedProviderCallRecord> = {};
+  for (const id of reusedEndpoints) {
+    const existingCall = assessment.reusableCalls[id];
+    if (existingCall) {
+      mergedCalls[id] = existingCall;
+    }
+  }
+
+  const callsExecutedThisRun: SanitizedProviderCallRecord[] = [];
+  const fetchedEndpoints: CanonicalRequiredV2Endpoint[] = [];
+
+  for (const id of endpointsToFetch) {
+    const req = requestMap[id];
+    const rec = await executeProviderPost(id, req.endpoint, req.body, apiKey, {
+      rateWaitMs,
+      maxRetries: params.maxRetries,
+      fetchFn: params.fetchFn,
+    });
+    mergedCalls[id] = rec;
+    callsExecutedThisRun.push(rec);
+    fetchedEndpoints.push(id);
+  }
+
+  // Diagnostic timezone equivalence probe is permanently disabled in production acquisition.
+  const layerARecord = assembleLayerARecordFromCalls({
+    instant,
+    calls: mergedCalls,
+    plannedRequestsCount: endpointsToFetch.length,
+    callsExecutedThisRun,
+    ephemerisRequestBody: built.request4Ephemeris.body,
+    timezoneEquivalenceCheck: null,
+  });
+
+  const actualHttpRequestsSentThisRun = callsExecutedThisRun.reduce(
+    (sum, c) => sum + (c.attempts || 1),
+    0
+  );
+  const missingEndpoints = CANONICAL_REQUIRED_V2_ENDPOINTS.filter(
+    (id) => !mergedCalls[id] || !mergedCalls[id].ok
+  );
+
+  const status: CanonicalLayerAAcquisitionResult['status'] =
+    layerARecord.acquisitionStatus === 'complete'
+      ? reusedEndpoints.length > 0
+        ? 'reused_partial_and_completed'
+        : 'acquired_complete'
+      : layerARecord.acquisitionStatus === 'partial'
+      ? 'partial_failure'
+      : 'provider_failure';
+
+  return {
+    status,
+    instant,
+    layerARecord,
+    actualHttpRequestsSentThisRun,
+    reusedEndpoints,
+    fetchedEndpoints,
+    missingEndpoints,
+    diagnostics: {
+      inputFingerprint: instant.inputFingerprint,
+      priorClassification: assessment.classification,
+      status,
+      reusedEndpoints,
+      fetchedEndpoints,
+      missingEndpoints,
+      contractIssues: assessment.contractIssues,
+      rateWaitMsApplied: rateWaitMs,
+      probeExecuted: false,
+      errorCode: status === 'provider_failure' ? 'PROVIDER_BUNDLE_FAILED' : null,
     },
   };
 }
@@ -1604,13 +2322,18 @@ export async function acquireFreeAstroApiSupplementaryVedicCalculate(
     };
   }
 
+  const rateWaitMs = getV2FreeAstroRateWaitMs({
+    explicitRateMs: options?.rateWaitMs,
+    allowZeroDelay: Boolean(options?.fetchFn),
+  });
+
   const call = await executeProviderPost(
     'vedic_calculate',
     req.endpoint,
     req.body,
     apiKey,
     {
-      rateWaitMs: options?.rateWaitMs ?? 1150,
+      rateWaitMs,
       maxRetries: options?.maxRetries ?? 1,
       fetchFn: options?.fetchFn,
     }

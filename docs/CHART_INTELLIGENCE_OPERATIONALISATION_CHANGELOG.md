@@ -1,0 +1,178 @@
+# CosmicCouncil — Chart Intelligence Operationalisation Changelog
+
+**Repository:** `middlesun/Cosmic-Chatbot-SAAS`  
+**Companion Controlling Plan:** `docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`  
+**Document Role:** Permanent, chronological engineering ledger for Chart Intelligence operationalisation, verification, integration, and source recoverability (`C0–C9`, `I3`, `I4`).
+
+---
+
+## Ledger Rules & Required Entry Format
+
+1. **Append-Only / Explicit Amendment Discipline:** Never erase, rewrite, or silently alter prior checkpoint entries or failed runs. Record corrections or newer evidence as subsequent notes or explicitly marked amendments.
+2. **Privacy & Secret Safety (`AGENTS.md` §5.3):** Never commit real API keys, tokens, passwords, **personal profile UUIDs**, personal emails, birth dates/times/coordinates, or raw private consultation traces. Refer to the canary profile using its operational label (`Chris 6` canary profile scoped via live `PREP_CANARY_PROFILE_ID`) rather than raw UUIDs.
+3. **Evidentiary Discipline:** Separate `IMPLEMENTED`, `VERIFIED_OFFLINE`, `VERIFIED_PRODUCTION`, `HISTORICAL_REPORT`, `ESTIMATE`, `PROPOSED`, and `UNRESOLVED` / `UNVERIFIED_EXTERNAL`. Local mocked/Node checks are never proof of live `workerd` production behaviour.
+4. **Mandatory 14 Fields Per Checkpoint Entry:** Every checkpoint or subphase entry must record all 14 fields below:
+   1. Date, checkpoint ID, and status
+   2. Approved assignment and objective
+   3. Starting repository revision / baseline
+   4. Exact files created, modified, deleted, or renamed
+   5. Summary of implementation and scope boundaries respected
+   6. Important engineering decisions and rationale
+   7. Actual verification commands executed and actual results
+   8. Failed checks, skipped tests, or unsuccessful attempts
+   9. Known limitations, residual risks, and unresolved dependencies
+   10. Confirmation of compliance with Binding Architectural Preservation Mandate (§0)
+   11. Offline verification vs production verification status
+   12. Deployment, migration, or runtime environment status
+   13. Recoverable implementation revision / diff / source package reference
+   14. Remaining work and exact next approved checkpoint
+
+---
+
+## Baseline Context — Pre-Recovery Partial-Bridged Production Canary (`HISTORICAL_REPORT` Only — NOT `C8`)
+
+> *Recorded as baseline context prior to `C0`; represents an earlier partial-bridged production observation rather than completion of `C8` or full canonical readiness.*
+
+- **Status & Classification:** `HISTORICAL_REPORT` *(partial production baseline only — NOT `C8` canonical acceptance)*.
+- **Observed Production Topology:** Main production domain references `cosmiccouncil.chat` alongside codebase default `cosmiccouncil.pro`; root `wrangler.jsonc` targets main HTTP Worker **`cosmic-chatbot-saas`** (`main: "./worker.ts"`, `limits.cpu_ms: 30000`); dedicated `wrangler.prep.jsonc` targets **`cosmiccouncil-prep`** (`main: "./worker.prep.ts"`), queue `cosmiccouncil-prep-queue`, DLQ `cosmiccouncil-prep-dlq` (`npx wrangler deploy --config wrangler.prep.jsonc`). Workers Paid is active, while the `128 MB` isolate memory ceiling remains enforced.
+- **Confirmed Live DB / Canary State:** Live Supabase objects confirmed for Migrations `001–038` (`036` catalog RPC, `037` queue claim/catch-up RPCs, `038` `analytical_updated_at` column/trigger/catch-up). Live Worker canary lock active on **`Chris 6` canary profile (scoped via `PREP_CANARY_PROFILE_ID`)** with `PREP_CRON_CATCHUP_ENABLED=false`. Code inspection (`worker.prep.ts:269-288`, `038`, `030`) confirms `scheduled()` catch-up (`runBoundedCronRecoverySweep`) does **not** filter by `PREP_CANARY_PROFILE_ID` when enabled.
+- **Observed Earlier Canary Telemetry:** Health reported bundle `chart_intelligence.dev08b.1.1`, canary active, catch-up disabled. One queue job completed (`repaired=true`, `attempts=1`, wall `1867 ms`), producing **`bridge: partial_bridged`** and **`strength: provisional_local`** with persisted natal and temporal snapshots (`total natal 380,616 B`, `slices 140,771 B`, `frame slices 116,388 B`, `temporal core 44,599 B`, `lineage 52,167 B`, `temporal snapshot 104,223 B` — byte counts only, not CPU or `workerd` memory). Queried `Chris 6` `sunrise`/`sunset`/`birth_balance` paths were `null` and astronomical telemetry was absent; UI was partially available with strength and operating capacity incomplete. Earlier point-in-time inventory counts (`3` other pending jobs, `7` activated profiles) are historical only and must be re-queried before rollout.
+
+---
+
+## Checkpoint `C0` — Repository Integrity Audit & Baseline Verification
+
+1. **Date, checkpoint ID, and status:** `2026-12-12` | **`C0`** | `VERIFIED_OFFLINE` *(Founder Accepted Baseline)*
+2. **Approved assignment and objective:** Read-only repository integrity verification prior to Chart Intelligence completion (`C1–C9`) — verify whether imported AI Studio workspace matches authoritative GitHub `main`, inspect whether `038` / `analytical_updated_at` was lost or never integrated in TS, and establish clean recoverable baseline without modifying code.
+3. **Starting repository revision / baseline:** Authoritative repository `middlesun/Cosmic-Chatbot-SAAS`, `main` commit `12a95f8e378a4ec646021c88d3c92` (`12 December 2026`). AI Studio workspace lacks `.git` directory.
+4. **Exact files created, modified, deleted, or renamed:** None (`0` files created, modified, deleted, or renamed during `C0` audit).
+5. **Summary of implementation and scope boundaries respected:** Pure read-only inspection and file-level comparison. Confirmed `877/877` tracked files match canonical commit `12a95f8e378a4ec646021c88d3c92` with `0` missing files and `0` SHA-256 content diffs (local `bun.lock` retained as environment-generated extra). Confirmed Migrations `001–038` present on disk. Confirmed `analytical_updated_at` exists in `supabase/migrations/038_profile_analytical_updated_at.sql` and live SQL checks, while having `0` TypeScript references across server source (`unfinished integration` in `C3`, not lost committed work).
+6. **Important engineering decisions and rationale:** Treated `C0` as a strict non-mutating baseline audit so subsequent checkpoints start from verified ground truth instead of assuming workspace completeness or reimplementing unverified claims.
+7. **Actual verification commands executed and actual results:**
+   - Tracked file inventory & SHA-256 comparison against `middlesun/Cosmic-Chatbot-SAAS` `main` `12a95f8e378a4ec646021c88d3c92`: **PASS** (`877/877` tracked files identical; `0` missing; `0` diffs).
+   - Operational baseline regression (`verifyOperationalFixes.ts`): **`10/10` PASS** (`VERIFIED_OFFLINE`).
+   - TypeScript & Vite build (`npm run lint`, `npm run build`): **PASS** (`0` errors).
+   - Prior baseline reports referenced at audit (`HISTORICAL_REPORT` — not newly re-executed in `C0`): `Q03/Q04 134/134`, `DEV08b` acceptance, toolkit `82/82` (`82` registered `toolId` entries in `capabilityRegistry.ts`).
+8. **Failed checks, skipped tests, or unsuccessful attempts:** No test suite failures in `C0` checks; however, audit explicitly flagged that prior `Q03` `134/134` tests bypass the defective `N06` (`structural_density`) path via earlier upstream exclusions (`q01Normalization.ts:592-640` blocking `q03Registry.ts:354,361,391,398,467`), so `134/134` does **not** prove `Q03` correctness.
+9. **Known limitations, residual risks, and unresolved dependencies:** AI Studio lacks `.git` history; `worker.prep.ts` `queue()` lacked `syncPrepWorkerEnv(env)` (handed to `C1`); `analytical_updated_at` unintegrated in TS (`C3`); canonical astronomical inputs incomplete (`C2`); `Q03` `N06` defect open (`C4`).
+10. **Confirmation of compliance with Binding Architectural Preservation Mandate (§0):** Confirmed — `0` analytical or code modifications performed.
+11. **Offline verification vs production verification status:** `VERIFIED_OFFLINE` (workspace parity + build + `10/10` operational checks); `0` live production actions performed.
+12. **Deployment, migration, or runtime environment status:** No GitHub pushes, Cloudflare deployments, or live SQL migrations executed. Disk has `001–038`.
+13. **Recoverable implementation revision / diff / source package reference:** Authoritative GitHub `middlesun/Cosmic-Chatbot-SAAS` `main` commit `12a95f8e378a4ec646021c88d3c92` (`0` local diffs at `C0` completion).
+14. **Remaining work and exact next approved checkpoint:** Proceed to **`C1` — Preparation Worker Runtime Environment Correctness** (upon founder approval).
+
+---
+
+## Checkpoint `C1` — Preparation Worker Runtime Environment Correctness
+
+1. **Date, checkpoint ID, and status:** `2026-12-12` | **`C1`** | `VERIFIED_OFFLINE` *(Founder Accepted Offline — Not Deployed)*
+2. **Approved assignment and objective:** Fix the identified runtime environment propagation defect in `worker.prep.ts` where `scheduled()` invoked `syncPrepWorkerEnv(env)` while `queue()` did not, causing cold Cloudflare Worker isolates handling queue deliveries to lack provider env configuration in `process.env`.
+3. **Starting repository revision / baseline:** `middlesun/Cosmic-Chatbot-SAAS` `main` commit `12a95f8e378a4ec646021c88d3c92` (`877/877` tracked files verified in `C0`).
+4. **Exact files created, modified, deleted, or renamed:**
+   - Modified: `worker.prep.ts`
+   - Modified: `scripts/verifyOperationalFixes.ts`
+   - Modified: `docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md` (§6 & §14.9)
+   - Modified: `docs/PROJECT_STATUS.md` (§1, §3, §6)
+   - Created/Deleted/Renamed: None (`0` files).
+5. **Summary of implementation and scope boundaries respected:**
+   - Added `syncPrepWorkerEnv(env)` invocation inside `worker.prep.ts` `queue()` immediately after `resolveSupabaseConfig(env)`, matching `scheduled()` initialization order so `FREE_ASTROLOGY_API_KEY`, `FREE_ASTRO_API_KEY`, `FREE_ASTROLOGY_RATE_MS`, and `FREE_ASTRO_RATE_MS` populate `process.env` before `createSupabaseAdminClient`, `ensureBundleVersionSynced`, or `handlePreparationQueueSignal` run.
+   - Added defensive non-object `env` guards inside `syncPrepWorkerEnv` and `resolveSupabaseConfig`.
+   - Added `testC1PrepWorkerQueueEnvPropagation` to `scripts/verifyOperationalFixes.ts` verifying cold-isolate `queue()` execution without prior `scheduled()`, canary exclusions, duplicate-delivery idempotency, preserved `scheduled()` behaviour, and zero secret exposure in logs or `/health`.
+   - Left `PREP_CANARY_PROFILE_ID`, `PREP_CRON_CATCHUP_ENABLED=false`, lease fencing, retry/backoff, and `0 node:*` web-purity intact; avoided touching provider adapters (`C2`), snapshot freshness (`C3`), or mathematical kernels (`C4`).
+6. **Important engineering decisions and rationale:** Called `syncPrepWorkerEnv(env)` synchronously after `resolveSupabaseConfig(env)` inside `queue()` rather than rewriting provider adapters prematurely inside `C1`, preserving clean checkpoint boundaries (`C2` owns lazy adapter/rate-limiter fixes). Kept defensive `env` object guards so malformed bindings fail gracefully without throwing type errors.
+7. **Actual verification commands executed and actual results:**
+   - `npx tsx scripts/verifyOperationalFixes.ts`: **PASS** (`11/11` checks including `C1:prep_worker_queue_cold_isolate_env_propagation_and_secret_redaction`; `37,305 ms`).
+   - `npx tsx scripts/verifyCloudflareOptimizations.ts`: **PASS** (`ALL CLOUDFLARE OPTIMIZATION REGRESSION CHECKS PASSED`).
+   - `npx esbuild worker.prep.ts --bundle --format=esm --platform=browser --minify`: **PASS** (`218` inputs, `3,615,365 B` [`3.45 MiB`] raw / `944,122 B` [`921.99 KiB`] gzipped, `nodeImports: []`).
+   - `npm run lint` (`tsc --noEmit`): **PASS** (`0` errors).
+   - `npm run build` (`vite build`): **PASS** (`0` errors).
+8. **Failed checks, skipped tests, or unsuccessful attempts:** None within approved `C1` scope; full analytical kernel/UI suites (`C5`/`C6`) and live Cloudflare Worker canary tests (`C8`) were explicitly out of scope for `C1` and not executed.
+9. **Known limitations, residual risks, and unresolved dependencies:**
+   - `C1` offline tests use mocked Worker bindings and mocked Supabase clients in Node.js — not live Cloudflare `workerd` runtime proof (`C8`).
+   - `server/services/astrologyProviders/freeAstroApiAdapter.ts:22` evaluates `FREE_ASTRO_RATE_MS` once at module import time (defaulting to `1100` in cold isolates) whereas `FREE_ASTRO_API_KEY` is read lazily; left untouched in `C1` and handed directly to `C2`.
+   - `C1` changes reside in the local AI Studio workspace and are **not** committed/pushed to GitHub `main`.
+10. **Confirmation of compliance with Binding Architectural Preservation Mandate (§0):** Confirmed — `0` changes to V2 A/B/C, `K01–K10`, `Q01–Q08`, `T01–T08`, `R01–R09`, `AT01–AT08`, `O01–O12`, formulas, gates, or UI pillars.
+11. **Offline verification vs production verification status:** `VERIFIED_OFFLINE` only (`0` live production tests or deployments).
+12. **Deployment, migration, or runtime environment status:** `0` GitHub pushes, `0` Cloudflare deployments, `0` SQL migrations, `0` live API/DB mutations. Live `cosmiccouncil-prep` runtime verification awaits coordinated `C7`/`C8` release after `C2–C6`.
+13. **Recoverable implementation revision / diff / source package reference:** Local workspace layered cleanly atop GitHub `middlesun/Cosmic-Chatbot-SAAS` `main` `12a95f8e378a4ec646021c88d3c92`; exact modified source files on disk: `worker.prep.ts`, `scripts/verifyOperationalFixes.ts`, `docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`, `docs/PROJECT_STATUS.md`. *(Must be preserved/committed cleanly or exported prior to switching workspaces.)*
+14. **Remaining work and exact next approved checkpoint:** Next approved assignment (pending separate founder authorization) is **`C2-A` — Read-Only Acquisition Assessment**.
+
+---
+
+## Documentation Note — `2026-12-12` Operationalisation Governance Package
+
+- **Action:** Created `docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md` (reconciled v1.1; superseding any proposed `CHART_INTELLIGENCE_DEVELOPMENT_MASTER_PLAN.md`) and `docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md` (this ledger); updated `AGENTS.md`, `docs/PROJECT_STATUS.md`, and cross-references in `docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`.
+- **Scope Boundary:** Documentation only (`0` application code edits, `0` mathematical edits, `0` deployments, `0` live DB/provider calls).
+
+---
+
+## Checkpoint `C2-A` — Read-Only Acquisition Assessment
+
+1. **Date, checkpoint ID, and status:** `2026-12-12` | **`C2-A`** | `VERIFIED_OFFLINE` *(Read-Only Assessment Complete — Awaiting Founder Approval for `C2-B`)*
+2. **Approved assignment and objective:** Inspect the existing V2 acquisition/normalization pipeline, legacy provider adapter, chart compiler, preparation worker pipeline, `FREE_ASTRO_RATE_MS` module-load initialization defect carried over from `C1`, and on-disk fixtures (strictly read-only) to produce concise answers and an implementation-ready `C2-B`/`C2-C`/`C2-D` plan.
+3. **Starting repository revision / baseline:** GitHub `middlesun/Cosmic-Chatbot-SAAS` `main` `12a95f8e378a4ec646021c88d3c92` + accepted local `C1` (`worker.prep.ts`, `scripts/verifyOperationalFixes.ts`) + `2026-12-12` governance docs.
+4. **Exact files created, modified, deleted, or renamed:**
+   - Modified (documentation only): `docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`, `docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, `docs/PROJECT_STATUS.md`.
+   - Application/SQL/config files touched: None (`0` files).
+5. **Summary of implementation and scope boundaries respected:**
+   - Inspected `v2Engine/acquisition.ts`, `v2Engine/normalizer.ts`, `v2Engine/compiler.ts`, `v2Engine/birthInstant.ts`, `v2Engine/datasetManifest.ts`, `v2Engine/secretEnv.ts`, `v2Engine/canonicalStrength/inputResolver.ts`, `astrologyProviders/registry.ts`, `astrologyProviders/freeAstroApiAdapter.ts`, `astrologyProviders/freeAstroApiRateLimiter.ts`, `astrologyApi.ts`, `dailyTransitsService.ts`, `chartCompiler.ts`, `preparationJobProcessor.ts`, `scripts/lib/snapshotArtifactBuilder.ts`, `chartIntelligence/pipelineRunner.ts`, `chartIntelligence/profileBridge.ts`, `server/routes/profiles.ts`, `server/routes/admin.ts`, `supabase/migrations/025` & `031` & `038`, and `scripts/fixtures/*`.
+   - Confirmed `0 node:*` imports across `server/services/v2Engine/` and `server/services/astrologyProviders/`.
+   - Confirmed exact cause of `partial_bridged` / `provisional_local` canary behavior: HTTP `fetchChartFreeAstroApi` uses `vargas: [1], dasha_levels: 0` without `include_panchang`, `vedic_kp`, or `ephemeris`; `chartCompiler.ts` discards Western cusps/angles/aspects and omits `sunrise`/`sunset`; `profileBridge.ts` synthesizes only 2 incomplete calls (`vedic_calculate`, `vedic_kp`), omits `vimshottari_dasha.birth_balance` (`profileBridge.ts:282-317`), and omits `astronomicalTelemetry` (`ephemeris`) & `western_natal`.
+   - Confirmed `freeAstroApiAdapter.ts:22` reads `FREE_ASTRO_RATE_MS` eagerly at module import time (`|| 1100`), whereas `v2Engine/acquisition.ts:146,291` defaults `rateWaitMs ?? 1150` and reads `FREE_ASTRO_API_KEY` lazily via `secretEnv.ts`.
+   - Confirmed zero genuine 4-endpoint FreeAstroAPI `LayerARawProviderRecord` fixtures exist on disk offline (`scripts/fixtures/charts/*` and `v2-offline-verification-fixtures.json` contain legacy `CompiledChartData` exports without telemetry/sunrise/birth_balance; `astroway-chris4-sanitized.json` is AstroWay).
+6. **Important engineering decisions and rationale:**
+   - Keep `POST /api/profiles` and `POST /api/profiles/:id/activate` fast (`compileBirthChart`), and run the 4-call V2 canonical acquisition (`acquireV2NatalBundle` with `includeTimezoneEquivalenceProbe: false`) asynchronously inside `preparationJobProcessor.ts` only when matching `inputFingerprint` data is absent.
+   - Flagged `OPS-003` client egress risk in `C2-C`: avoid bloating `profiles.chart_json` returned to `/api/profiles/:id?includeChart=1` (compare compressed/stripped `chart_json` subkey vs isolated nullable `profiles.canonical_layer_a_json` column omitted from `PROFILE_DETAIL_COLUMNS` in `C2-C`).
+   - Kept `C2-B`, `C2-C`, and `C2-D` as cleanly separated checkpoints while tightening `C2-D` to explicitly cover the single bounded 4-call sanitized fixture capture before `C3–C7`.
+7. **Actual verification commands executed and actual results:**
+   - Read-only code/fixture/migration inspections via `view_file`, `list_dir`, and read-only `node -e` / `grep` inspection commands (`ZERO_NODE_IMPORTS` confirmed across `server/services/v2Engine/` and `server/services/astrologyProviders/`).
+   - No build/test suites altered or re-run because zero application code changed since `C1`.
+8. **Failed checks, skipped tests, or unsuccessful attempts:** None (read-only assessment only; live API calls and DB writes explicitly prohibited).
+9. **Known limitations, residual risks, and unresolved dependencies:**
+   - No genuine complete 4-endpoint FreeAstroAPI `LayerARawProviderRecord` fixture exists offline — `C2-B`/`C2-C` can verify logic with mocked HTTP fixtures, while `C2-D` requires separate bounded approval for one sanitized 4-call capture to verify live FreeAstroAPI payload shapes (`sunrise`/`sunset`, `birth_balance`, `ephemeris` units).
+   - `full_canonical` `workerd` `128 MB` isolate memory headroom remains `UNRESOLVED` until `C5`/`C8`.
+10. **Confirmation of compliance with Binding Architectural Preservation Mandate (§0):** Confirmed — `0` changes to application code, math formulas, gates, or architecture.
+11. **Offline verification vs production verification status:** `VERIFIED_OFFLINE` (code/fixture inspection only; `0` live provider calls, `0` DB writes).
+12. **Deployment, migration, or runtime environment status:** `0` pushes, `0` deployments, `0` migrations, `0` app edits.
+13. **Recoverable implementation revision / diff / source package reference:** Baseline `12a95f8e378a4ec646021c88d3c92` + local `C1` + `2026-12-12` documentation governance updates (`docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`, `docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, `docs/PROJECT_STATUS.md`).
+14. **Remaining work and exact next approved checkpoint:** Await founder review and explicit authorization for **`C2-B` — Canonical Acquisition and Provider Runtime**.
+
+---
+
+## Checkpoint `C2-B` — Canonical Astronomical Acquisition Integration
+
+1. **Date, checkpoint ID, and status:** `2026-12-12` | **`C2-B`** | `VERIFIED_OFFLINE` *(Mocked Offline Tests Only — Not Deployed)*
+2. **Approved assignment and objective:** Resolve the `FREE_ASTRO_RATE_MS` module-load initialization defect carried forward from `C1`, preserve production rate-limit protections across `freeAstroApiAdapter.ts`, `freeAstroApiRateLimiter.ts`, and `v2Engine/acquisition.ts`, and implement the reusable canonical 4-endpoint `LayerARawProviderRecord` acquisition & reuse helper (`assessCanonicalLayerARecord` + `acquireCanonicalLayerAIfNeeded`) without touching `profileBridge.ts`, `preparationJobProcessor.ts`, DB migrations, or analytical formulas.
+3. **Starting repository revision / baseline:** GitHub `middlesun/Cosmic-Chatbot-SAAS` `main` `12a95f8e378a4ec646021c88d3c92` + local accepted `C1` (`worker.prep.ts`, `scripts/verifyOperationalFixes.ts`) + `C2-A` governance/assessment docs.
+4. **Exact files created, modified, deleted, or renamed:**
+   - Modified (application runtime): `server/services/astrologyProviders/freeAstroApiRateLimiter.ts`, `server/services/astrologyProviders/freeAstroApiAdapter.ts`, `server/services/v2Engine/acquisition.ts`
+   - Modified (tests & docs): `scripts/verifyOperationalFixes.ts`, `docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`, `docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, `docs/PROJECT_STATUS.md`
+   - Created/Deleted/Renamed: None (`0` files).
+5. **Summary of implementation and scope boundaries respected:**
+   - Added `FREE_ASTRO_PRODUCTION_DEFAULT_RATE_MS` (`1150`), `FREE_ASTRO_ADAPTER_DEFAULT_RATE_MS` (`1100`), `resolveFreeAstroRateMs`, and `resetFreeAstroApiRateLimiterForTests` to `server/services/astrologyProviders/freeAstroApiRateLimiter.ts`. Safely trims `process.env.FREE_ASTRO_RATE_MS` (fixing JS `Number('') === 0` bypass), rejects negative/NaN values, blocks `0` delay when `allowZeroDelay !== true`, and resolves lazily on each dispatch after `syncPrepWorkerEnv(env)` / `syncWorkerEnvOnce(env)`.
+   - Replaced eager module-load `FREE_ASTRO_RATE_MS` read in `server/services/astrologyProviders/freeAstroApiAdapter.ts` with exported `getFreeAstroRateMs()` resolving per request with `allowZeroDelay: false`.
+   - Added `getV2FreeAstroRateWaitMs()`, optional `fetchFn?: typeof fetch` on `acquireV2NatalBundle` / `verifyTimezoneEquivalenceLive`, shared `assembleLayerARecordFromCalls()`, `CANONICAL_REQUIRED_V2_ENDPOINTS`, `assessCanonicalLayerARecord()`, and `acquireCanonicalLayerAIfNeeded()` in `server/services/v2Engine/acquisition.ts` (`0 node:*` web-standard).
+   - Enforced complete reuse semantics: `'complete_reusable'` (`0` HTTP calls, works even with `FREE_ASTRO_API_KEY` unset), `'incomplete_acquisition'` (reuses valid calls and fetches only missing/failed endpoints when `reusePartialSuccesses !== false`), `'incompatible_contract'` (rejects bad `schemaVersion`, wrong `providerId`, wrong/incomplete `sanitizedRequest` params, empty `rawResponse`, or mismatched `acquisitionStatus`), `'changed_birth_inputs'`, `'prior_failed'`, `'blocked_missing_api_key'`, and `'invalid_input'`. Diagnostic `timezoneEquivalenceCheck` probe is permanently disabled (`probeExecuted: false`).
+   - Added `testC2B_CanonicalAcquisitionIntegration` to `scripts/verifyOperationalFixes.ts` covering all 10 scenarios with contract-shaped mocked `fetchFn` transports.
+   - Left `profileBridge.ts`, `preparationJobProcessor.ts`, `chartCompiler.ts`, mathematical kernels, and Supabase migrations untouched (`0` live calls, `0` DB writes).
+6. **Important engineering decisions and rationale:**
+   - Chose strict `allowZeroDelay` gating in `resolveFreeAstroRateMs` rather than plain `Number(val) >= 0` parsing because JS coerces empty/whitespace env strings (`""`) to `0` and an accidental `FREE_ASTRO_RATE_MS=0` config in Cloudflare could exhaust FreeAstroAPI quotas. Only explicit mocked `fetchFn` test transports allow `0 ms`.
+   - Validated per-endpoint `sanitizedRequest` invariants and non-empty `rawResponse` in `assessCanonicalLayerARecord` so matching `inputFingerprint` alone cannot pass incomplete (`vargas: [1]`, `dasha_levels: 0`) or non-FreeAstroAPI (`providerId: 'astroway'`) records as reusable `full_canonical` inputs.
+   - Returned strictly non-PII, non-secret `diagnostics` (`inputFingerprint`, endpoint IDs, sanitized field error codes only).
+7. **Actual verification commands executed and actual results:**
+   - `npx tsx scripts/verifyOperationalFixes.ts`: **PASS** (`12/12` offline suites including `C2-B:canonical_acquisition_runtime_and_reuse`; `38,969 ms`).
+   - `npx tsx scripts/verifyCloudflareOptimizations.ts`: **PASS** (`ALL CLOUDFLARE OPTIMIZATION REGRESSION CHECKS PASSED`).
+   - `npx esbuild worker.prep.ts --bundle --format=esm --platform=browser --minify`: **PASS** (`3,615,933 B` [`3.45 MiB`] minified; unminified bundle `node:` import check returned `realNodeImports: []`).
+   - `npm run lint` (`tsc --noEmit`): **PASS** (`0` errors).
+   - `npm run build` (`vite build`): **PASS** (`0` errors; `2,993` modules).
+8. **Failed checks, skipped tests, or unsuccessful attempts:** Initial run of `verifyOperationalFixes.ts` failed with `ReferenceError: makeBatch is not defined` inside the new `testC2B_CanonicalAcquisitionIntegration` helper; resolved immediately by scoping `makeBatch` and `db.users` seed cleanly inside `testC2B_CanonicalAcquisitionIntegration`, after which all `12/12` suites passed cleanly. Live provider/DB checks were intentionally excluded (`0` live calls).
+9. **Known limitations, residual risks, and unresolved dependencies:**
+   - Mocked HTTP fixtures validate runtime env resolution, rate-limiter gating, reuse/invalidation state transitions, and privacy redaction, **not** genuine live FreeAstroAPI response payload completeness (`sunrise`/`sunset`, `birth_balance`, `ephemeris` units remain unverified against live FreeAstroAPI until bounded `C2-D`).
+   - Persistence wiring into Supabase/prep pipeline (`OPS-003`-safe storage + `profileBridge.ts` consumption) awaits `C2-C`.
+   - Changes remain uncommitted on local AI Studio disk (`git` metadata absent in AI Studio import).
+10. **Confirmation of compliance with Binding Architectural Preservation Mandate (§0):** Confirmed — `0` changes to analytical formulas, `K01–K10`, `Q01–Q08`, `T01–T08`, `R01–R09`, `AT01–AT08`, `O01–O12`, `profileBridge.ts`, or UI pillars.
+11. **Offline verification vs production verification status:** `VERIFIED_OFFLINE` only (mocked HTTP transport & mocked Worker/Supabase bindings; `0` live API calls, `0` live DB queries/writes, `0` deploys).
+12. **Deployment, migration, or runtime environment status:** `0` GitHub pushes, `0` Cloudflare deployments, `0` SQL migrations, `0` Cron catch-up activations.
+13. **Recoverable implementation revision / diff / source package reference:** Local workspace atop `middlesun/Cosmic-Chatbot-SAAS` `main` `12a95f8e378a4ec646021c88d3c92`; modified `C2-B` files: `server/services/astrologyProviders/freeAstroApiRateLimiter.ts`, `server/services/astrologyProviders/freeAstroApiAdapter.ts`, `server/services/v2Engine/acquisition.ts`, `scripts/verifyOperationalFixes.ts`, `docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`, `docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, `docs/PROJECT_STATUS.md`.
+14. **Remaining work and exact next approved checkpoint:** Await founder review of `C2-B` and explicit authorization for **`C2-C` — Persistence, Reuse and Recovery**.
+

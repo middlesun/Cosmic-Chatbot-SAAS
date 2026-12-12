@@ -87,6 +87,20 @@ import {
   resetDailyTransitsCacheForTests,
   setDailyTransitsErrorOverrideForTest,
 } from '../server/services/dailyTransitsService';
+import {
+  getFreeAstroRateMs,
+  isFreeAstroApiConfigured,
+} from '../server/services/astrologyProviders/freeAstroApiAdapter';
+import { resetFreeAstroApiRateLimiterForTests } from '../server/services/astrologyProviders/freeAstroApiRateLimiter';
+import { isAstrologyProviderEnvConfigured } from '../server/services/astrologyProviders/registry';
+import { getFreeAstroApiKey } from '../server/services/v2Engine/secretEnv';
+import {
+  acquireCanonicalLayerAIfNeeded,
+  assessCanonicalLayerARecord,
+  CANONICAL_REQUIRED_V2_ENDPOINTS,
+  getV2FreeAstroRateWaitMs,
+} from '../server/services/v2Engine/acquisition';
+import { resolveCanonicalBirthInstant } from '../server/services/v2Engine/birthInstant';
 import { createExpressApp } from '../server/app';
 
 interface QueueRow {
@@ -2735,6 +2749,852 @@ async function testI2_4ConfigHygieneAndWorkerRouting() {
   }
 }
 
+async function testC1PrepWorkerQueueEnvPropagation(chris4Chart: CompiledChartData) {
+  const db = createInMemorySupabaseState(Date.parse('2026-12-12T10:00:00.000Z'));
+  const userId = '00000000-0000-4000-8000-0000000000c1';
+  const canaryProfileId = '00000000-0000-4000-8000-000000000c11';
+  const nonCanaryProfileId = '00000000-0000-4000-8000-000000000c12';
+
+  const mockServiceRoleKey = 'sb_secret_c1_mock_service_key';
+  const mockAstrologyKey = 'c1_mock_freeastrology_secret_val';
+  const mockFreeAstroKey = 'c1_mock_freeastro_v2_secret_val';
+  const mockSecrets = [mockServiceRoleKey, mockAstrologyKey, mockFreeAstroKey];
+
+  const prevAstrologyKey = process.env.FREE_ASTROLOGY_API_KEY;
+  const prevAstroKey = process.env.FREE_ASTRO_API_KEY;
+  const prevAstrologyRate = process.env.FREE_ASTROLOGY_RATE_MS;
+  const prevAstroRate = process.env.FREE_ASTRO_RATE_MS;
+
+  const originalFetch = globalThis.fetch;
+  const origConsoleLog = console.log;
+  const origConsoleInfo = console.info;
+  const origConsoleWarn = console.warn;
+  const origConsoleError = console.error;
+  const capturedLogs: string[] = [];
+
+  const captureLog =
+    (orig: (...args: unknown[]) => void) =>
+    (...args: unknown[]) => {
+      capturedLogs.push(
+        args
+          .map((arg) => {
+            if (typeof arg === 'string') return arg;
+            try {
+              return JSON.stringify(arg);
+            } catch {
+              return String(arg);
+            }
+          })
+          .join(' ')
+      );
+      orig(...args);
+    };
+
+  const makeBatch = (
+    body: PrepQueueMessageBody,
+    msgId: string,
+    attempts = 1
+  ): {
+    batch: CfMessageBatch<PrepQueueMessageBody>;
+    acked: string[];
+    retried: Array<{ id: string; delaySeconds?: number }>;
+    batchRetriedAll: Array<{ delaySeconds?: number }>;
+  } => {
+    const acked: string[] = [];
+    const retried: Array<{ id: string; delaySeconds?: number }> = [];
+    const batchRetriedAll: Array<{ delaySeconds?: number }> = [];
+    const msg: CfMessage<PrepQueueMessageBody> = {
+      id: msgId,
+      timestamp: new Date(db.getNowMs()),
+      body,
+      attempts,
+      ack: () => acked.push(msgId),
+      retry: (opts) => retried.push({ id: msgId, delaySeconds: opts?.delaySeconds }),
+    };
+    return {
+      batch: {
+        queue: 'cosmiccouncil-prep-queue',
+        messages: [msg],
+        ackAll: () => acked.push(msgId),
+        retryAll: (opts) => batchRetriedAll.push({ delaySeconds: opts?.delaySeconds }),
+      },
+      acked,
+      retried,
+      batchRetriedAll,
+    };
+  };
+
+  try {
+    console.log = captureLog(origConsoleLog);
+    console.info = captureLog(origConsoleInfo);
+    console.warn = captureLog(origConsoleWarn);
+    console.error = captureLog(origConsoleError);
+
+    resetDailyTransitsCacheForTests();
+    resetPrepWorkerStateForTests();
+    clearVerifiedTokenCacheForTests();
+    setSupabaseAdminOverrideForTest(db.client);
+    setSnapshotStoreSupabaseOverrideForTest(db.client);
+    setPrepWorkerSupabaseOverrideForTest(db.client);
+
+    // Simulate cold Worker isolate: clear all provider env keys BEFORE any scheduled() call
+    delete process.env.FREE_ASTROLOGY_API_KEY;
+    delete process.env.FREE_ASTRO_API_KEY;
+    delete process.env.FREE_ASTROLOGY_RATE_MS;
+    delete process.env.FREE_ASTRO_RATE_MS;
+
+    assert.equal(isFreeAstroApiConfigured(), false);
+    assert.equal(getFreeAstroApiKey(), null);
+    assert.equal(isAstrologyProviderEnvConfigured('freeastrologyapi'), false);
+    assert.equal(isAstrologyProviderEnvConfigured('freeastroapi'), false);
+
+    db.users.set(userId, { id: userId, credits_balance: 5, account_status: 'active', is_admin: false });
+    const baseProfile = {
+      user_id: userId,
+      short_name: 'C1',
+      is_default: false,
+      birth_date: '1985-12-25',
+      birth_time: '04:33:00',
+      birth_city: 'Bardhaman',
+      birth_state: 'West Bengal',
+      birth_country: 'India',
+      latitude: 23.25572,
+      longitude: 87.85691,
+      timezone_offset: 5.5,
+      is_activated: true,
+      updated_at: '2026-12-12T09:30:00.000Z',
+      created_at: '2026-12-12T09:30:00.000Z',
+      chart_json: chris4Chart,
+    };
+    db.profiles.set(canaryProfileId, { ...baseProfile, id: canaryProfileId, name: 'Canary C1' });
+    db.profiles.set(nonCanaryProfileId, {
+      ...baseProfile,
+      id: nonCanaryProfileId,
+      name: 'Non-Canary C1',
+    });
+
+    db.queue.set('job_c1_canary', {
+      id: 'job_c1_canary',
+      profile_id: canaryProfileId,
+      user_id: userId,
+      profile_updated_at: '2026-12-12T09:30:00.000Z',
+      engine_bundle_version: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      status: 'pending',
+      attempts: 0,
+      max_attempts: 5,
+      error_message: null,
+      locked_at: null,
+      locked_by: null,
+      next_retry_at: '2026-12-12T09:30:00.000Z',
+      created_at: '2026-12-12T09:30:00.000Z',
+      updated_at: '2026-12-12T09:30:00.000Z',
+    });
+    db.queue.set('job_c1_non_canary', {
+      id: 'job_c1_non_canary',
+      profile_id: nonCanaryProfileId,
+      user_id: userId,
+      profile_updated_at: '2026-12-12T09:30:00.000Z',
+      engine_bundle_version: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      status: 'pending',
+      attempts: 0,
+      max_attempts: 5,
+      error_message: null,
+      locked_at: null,
+      locked_by: null,
+      next_retry_at: '2026-12-12T09:30:00.000Z',
+      created_at: '2026-12-12T09:30:00.000Z',
+      updated_at: '2026-12-12T09:30:00.000Z',
+    });
+
+    const prepEnvColdCanary = {
+      SUPABASE_URL: 'https://example.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: mockServiceRoleKey,
+      FREE_ASTROLOGY_API_KEY: `  ${mockAstrologyKey}  `,
+      FREE_ASTRO_API_KEY: `  ${mockFreeAstroKey}  `,
+      FREE_ASTROLOGY_RATE_MS: '0',
+      FREE_ASTRO_RATE_MS: '25',
+      PREP_CRON_CATCHUP_ENABLED: 'false',
+      PREP_CANARY_PROFILE_ID: canaryProfileId,
+    };
+    const prepCtx = {
+      waitUntil: () => {},
+      passThroughOnException: () => {},
+    } as unknown as WorkerExecutionContext;
+
+    const observedDuringQueue: Array<{
+      astrologyKey?: string;
+      freeAstroKey?: string;
+      astrologyRateMs?: string;
+      freeAstroRateMs?: string;
+      freeAstroConfigured: boolean;
+      secretEnvKey: string | null;
+      registryAstrologyConfigured: boolean;
+      registryFreeAstroConfigured: boolean;
+    }> = [];
+
+    let pipelineCalls = 0;
+    setNatalPipelineObserverForTest(() => {
+      pipelineCalls += 1;
+      observedDuringQueue.push({
+        astrologyKey: process.env.FREE_ASTROLOGY_API_KEY,
+        freeAstroKey: process.env.FREE_ASTRO_API_KEY,
+        astrologyRateMs: process.env.FREE_ASTROLOGY_RATE_MS,
+        freeAstroRateMs: process.env.FREE_ASTRO_RATE_MS,
+        freeAstroConfigured: isFreeAstroApiConfigured(),
+        secretEnvKey: getFreeAstroApiKey(),
+        registryAstrologyConfigured: isAstrologyProviderEnvConfigured('freeastrologyapi'),
+        registryFreeAstroConfigured: isAstrologyProviderEnvConfigured('freeastroapi'),
+      });
+    });
+
+    // 1. Missing Supabase config fails cleanly without touching process.env
+    const missingCfgDelivery = makeBatch(
+      { profileId: canaryProfileId, bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION },
+      'msg-c1-missing-cfg'
+    );
+    await workerPrep.queue(missingCfgDelivery.batch, { FREE_ASTRO_API_KEY: mockFreeAstroKey }, prepCtx);
+    assert.deepStrictEqual(missingCfgDelivery.batchRetriedAll, [{ delaySeconds: 60 }]);
+    assert.equal(process.env.FREE_ASTRO_API_KEY, undefined);
+
+    // 2. Non-canary message is acked & skipped while canary lock is active
+    const nonCanaryDelivery = makeBatch(
+      { profileId: nonCanaryProfileId, bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION },
+      'msg-c1-non-canary'
+    );
+    await workerPrep.queue(nonCanaryDelivery.batch, prepEnvColdCanary, prepCtx);
+    assert.deepStrictEqual(nonCanaryDelivery.acked, ['msg-c1-non-canary']);
+    assert.equal(pipelineCalls, 0);
+    assert.equal(db.queue.get('job_c1_non_canary')?.status, 'pending');
+
+    // 3. Cold-isolate queue() WITHOUT prior scheduled(): env must be synced BEFORE dependent code runs
+    //    Reset env keys again to verify the target queue execution itself propagates them.
+    delete process.env.FREE_ASTROLOGY_API_KEY;
+    delete process.env.FREE_ASTRO_API_KEY;
+    delete process.env.FREE_ASTROLOGY_RATE_MS;
+    delete process.env.FREE_ASTRO_RATE_MS;
+    resetPrepWorkerStateForTests();
+    setPrepWorkerSupabaseOverrideForTest(db.client);
+
+    const canaryDelivery = makeBatch(
+      { profileId: canaryProfileId, bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION },
+      'msg-c1-canary'
+    );
+    await workerPrep.queue(canaryDelivery.batch, prepEnvColdCanary, prepCtx);
+
+    assert.deepStrictEqual(canaryDelivery.acked, ['msg-c1-canary']);
+    assert.deepStrictEqual(canaryDelivery.retried, []);
+    assert.equal(pipelineCalls, 1);
+    assert.equal(observedDuringQueue.length, 1);
+    assert.deepStrictEqual(observedDuringQueue[0], {
+      astrologyKey: mockAstrologyKey,
+      freeAstroKey: mockFreeAstroKey,
+      astrologyRateMs: '0',
+      freeAstroRateMs: '25',
+      freeAstroConfigured: true,
+      secretEnvKey: mockFreeAstroKey,
+      registryAstrologyConfigured: true,
+      registryFreeAstroConfigured: true,
+    });
+    assert.equal(db.queue.get('job_c1_canary')?.status, 'completed');
+    assert.equal(db.snapshots.size, 1);
+
+    // 4. Duplicate queue delivery remains idempotent
+    const dupCanaryDelivery = makeBatch(
+      { profileId: canaryProfileId, bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION },
+      'msg-c1-canary-dup'
+    );
+    await workerPrep.queue(dupCanaryDelivery.batch, prepEnvColdCanary, prepCtx);
+    assert.deepStrictEqual(dupCanaryDelivery.acked, ['msg-c1-canary-dup']);
+    assert.equal(pipelineCalls, 1, 'Duplicate queue delivery must not recompute');
+
+    // 5. Existing scheduled() remains functional (gated cron leaves non-canary pending, while daily prewarm works)
+    let transitPrewarmAuthHeader: string | null = null;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const urlStr =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (urlStr.startsWith('https://json.freeastrologyapi.com/')) {
+        const headers = new Headers(init?.headers);
+        transitPrewarmAuthHeader = headers.get('x-api-key');
+        return new Response(
+          JSON.stringify({
+            output: [
+              {
+                Sun: { name: 'Sun', fullDegree: 235.5, isRetro: 'false' },
+                Moon: { name: 'Moon', fullDegree: 42.1, isRetro: 'false' },
+                Mars: { name: 'Mars', fullDegree: 98.4, isRetro: 'false' },
+                Mercury: { name: 'Mercury', fullDegree: 244.8, isRetro: 'false' },
+                Jupiter: { name: 'Jupiter', fullDegree: 74.25, isRetro: 'true' },
+                Venus: { name: 'Venus', fullDegree: 279.6, isRetro: 'false' },
+                Saturn: { name: 'Saturn', fullDegree: 332.15, isRetro: 'false' },
+                Rahu: { name: 'Rahu', fullDegree: 318.7, isRetro: 'true' },
+                Ketu: { name: 'Ketu', fullDegree: 138.7, isRetro: 'true' },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return originalFetch(input, init);
+    }) as typeof fetch;
+
+    await workerPrep.scheduled(
+      { scheduledTime: Date.parse('2026-12-12T00:05:00.000Z'), cron: '5 0 * * *', noRetry: () => {} },
+      prepEnvColdCanary,
+      prepCtx
+    );
+    assert.equal(transitPrewarmAuthHeader, mockAstrologyKey);
+    assert.equal(db.dailyTransits.has('2026-12-12'), true);
+    assert.equal(
+      db.queue.get('job_c1_non_canary')?.status,
+      'pending',
+      'Gated scheduled() must keep non-canary job pending when PREP_CRON_CATCHUP_ENABLED=false'
+    );
+
+    const healthRes = await workerPrep.fetch(
+      new Request('https://prep.local/health'),
+      prepEnvColdCanary,
+      prepCtx
+    );
+    assert.equal(healthRes.status, 200);
+    const healthBody = await healthRes.text();
+
+    for (const secret of mockSecrets) {
+      assert.equal(
+        healthBody.includes(secret),
+        false,
+        'Prep worker /health response must never expose secrets'
+      );
+      for (const line of capturedLogs) {
+        assert.equal(
+          line.includes(secret),
+          false,
+          'Prep worker logs must never leak secrets'
+        );
+      }
+    }
+  } finally {
+    console.log = origConsoleLog;
+    console.info = origConsoleInfo;
+    console.warn = origConsoleWarn;
+    console.error = origConsoleError;
+    globalThis.fetch = originalFetch;
+
+    if (prevAstrologyKey === undefined) delete process.env.FREE_ASTROLOGY_API_KEY;
+    else process.env.FREE_ASTROLOGY_API_KEY = prevAstrologyKey;
+    if (prevAstroKey === undefined) delete process.env.FREE_ASTRO_API_KEY;
+    else process.env.FREE_ASTRO_API_KEY = prevAstroKey;
+    if (prevAstrologyRate === undefined) delete process.env.FREE_ASTROLOGY_RATE_MS;
+    else process.env.FREE_ASTROLOGY_RATE_MS = prevAstrologyRate;
+    if (prevAstroRate === undefined) delete process.env.FREE_ASTRO_RATE_MS;
+    else process.env.FREE_ASTRO_RATE_MS = prevAstroRate;
+
+    setNatalPipelineObserverForTest(null);
+    resetDailyTransitsCacheForTests();
+    resetPrepWorkerStateForTests();
+    clearVerifiedTokenCacheForTests();
+    setSupabaseAdminOverrideForTest(null);
+    setSnapshotStoreSupabaseOverrideForTest(null);
+    setPrepWorkerSupabaseOverrideForTest(null);
+  }
+}
+
+async function testC2B_CanonicalAcquisitionIntegration(chris4Chart: CompiledChartData) {
+  const prevRateMs = process.env.FREE_ASTRO_RATE_MS;
+  const prevApiKey = process.env.FREE_ASTRO_API_KEY;
+  const prevAstrologyKey = process.env.FREE_ASTROLOGY_API_KEY;
+
+  const mockApiKey = 'secret_c2b_free_astro_test_token';
+  const mockServiceRole = 'secret_c2b_supabase_role_token';
+
+  try {
+    // 1. Cold-isolate rate-limit config before vs after syncPrepWorkerEnv, plus 0ms bypass protection
+    delete process.env.FREE_ASTRO_RATE_MS;
+    delete process.env.FREE_ASTRO_API_KEY;
+    resetFreeAstroApiRateLimiterForTests();
+
+    assert.equal(getFreeAstroRateMs(), 1100);
+    assert.equal(getV2FreeAstroRateWaitMs(), 1150);
+
+    for (const unsafeVal of ['', '   ', '-15', 'invalid', '0']) {
+      process.env.FREE_ASTRO_RATE_MS = unsafeVal;
+      assert.equal(
+        getFreeAstroRateMs(),
+        1100,
+        `Adapter rate limit must ignore unsafe "${unsafeVal}" when allowZeroDelay is false`
+      );
+      assert.equal(
+        getV2FreeAstroRateWaitMs(),
+        1150,
+        `V2 rate limit must ignore unsafe "${unsafeVal}" when allowZeroDelay is false`
+      );
+    }
+
+    process.env.FREE_ASTRO_RATE_MS = '0';
+    assert.equal(getFreeAstroRateMs({ allowZeroDelay: false }), 1100);
+    assert.equal(getV2FreeAstroRateWaitMs({ allowZeroDelay: false }), 1150);
+    assert.equal(getFreeAstroRateMs({ allowZeroDelay: true }), 0);
+    assert.equal(getV2FreeAstroRateWaitMs({ allowZeroDelay: true }), 0);
+
+    // Cold workerPrep.queue() updates process.env lazily and adapter + v2Engine read the synced value
+    delete process.env.FREE_ASTRO_RATE_MS;
+    delete process.env.FREE_ASTRO_API_KEY;
+    const db = createInMemorySupabaseState(Date.parse('2026-12-12T10:00:00.000Z'));
+    const userId = '00000000-0000-4000-8000-000000000c2b';
+    const canaryProfileId = '00000000-0000-4000-8000-000000000c2a';
+    db.users.set(userId, { id: userId, credits_balance: 5, account_status: 'active', is_admin: false });
+    db.profiles.set(canaryProfileId, {
+      id: canaryProfileId,
+      user_id: userId,
+      short_name: 'C2B',
+      is_default: false,
+      name: 'Canary C2B',
+      birth_date: '1985-12-25',
+      birth_time: '04:33:00',
+      birth_city: 'Bardhaman',
+      birth_state: 'West Bengal',
+      birth_country: 'India',
+      latitude: 23.25572,
+      longitude: 87.85691,
+      timezone_offset: 5.5,
+      is_activated: true,
+      updated_at: '2026-12-12T10:00:00.000Z',
+      created_at: '2026-12-12T10:00:00.000Z',
+      chart_json: chris4Chart,
+    });
+    db.queue.set('job_c2b_canary', {
+      id: 'job_c2b_canary',
+      profile_id: canaryProfileId,
+      user_id: userId,
+      profile_updated_at: '2026-12-12T10:00:00.000Z',
+      engine_bundle_version: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      status: 'pending',
+      attempts: 0,
+      max_attempts: 5,
+      error_message: null,
+      locked_at: null,
+      locked_by: null,
+      next_retry_at: '2026-12-12T10:00:00.000Z',
+      created_at: '2026-12-12T10:00:00.000Z',
+      updated_at: '2026-12-12T10:00:00.000Z',
+    });
+
+    const makeBatch = (
+      body: PrepQueueMessageBody,
+      msgId: string,
+      attempts = 1
+    ): {
+      batch: CfMessageBatch<PrepQueueMessageBody>;
+      acked: string[];
+      retried: Array<{ id: string; delaySeconds?: number }>;
+      batchRetriedAll: Array<{ delaySeconds?: number }>;
+    } => {
+      const acked: string[] = [];
+      const retried: Array<{ id: string; delaySeconds?: number }> = [];
+      const batchRetriedAll: Array<{ delaySeconds?: number }> = [];
+      const msg: CfMessage<PrepQueueMessageBody> = {
+        id: msgId,
+        timestamp: new Date(db.getNowMs()),
+        body,
+        attempts,
+        ack: () => acked.push(msgId),
+        retry: (opts) => retried.push({ id: msgId, delaySeconds: opts?.delaySeconds }),
+      };
+      return {
+        batch: {
+          queue: 'cosmiccouncil-prep-queue',
+          messages: [msg],
+          ackAll: () => acked.push(msgId),
+          retryAll: (opts) => batchRetriedAll.push({ delaySeconds: opts?.delaySeconds }),
+        },
+        acked,
+        retried,
+        batchRetriedAll,
+      };
+    };
+
+    resetPrepWorkerStateForTests();
+    setSupabaseAdminOverrideForTest(db.client);
+    setSnapshotStoreSupabaseOverrideForTest(db.client);
+    setPrepWorkerSupabaseOverrideForTest(db.client);
+
+    let syncedAdapterRateMs: number | null = null;
+    let syncedV2RateMs: number | null = null;
+    let syncedApiKey: string | null = null;
+    setNatalPipelineObserverForTest(() => {
+      syncedAdapterRateMs = getFreeAstroRateMs();
+      syncedV2RateMs = getV2FreeAstroRateWaitMs();
+      syncedApiKey = getFreeAstroApiKey();
+    });
+
+    const prepCtx = {
+      waitUntil: () => {},
+      passThroughOnException: () => {},
+    } as unknown as WorkerExecutionContext;
+    const coldDelivery = makeBatch(
+      { profileId: canaryProfileId, bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION },
+      'msg-c2b-cold-sync'
+    );
+    await workerPrep.queue(
+      coldDelivery.batch,
+      {
+        SUPABASE_URL: 'https://example.supabase.co',
+        SUPABASE_SERVICE_ROLE_KEY: mockServiceRole,
+        FREE_ASTRO_API_KEY: mockApiKey,
+        FREE_ASTRO_RATE_MS: '42',
+        PREP_CRON_CATCHUP_ENABLED: 'false',
+        PREP_CANARY_PROFILE_ID: canaryProfileId,
+      },
+      prepCtx
+    );
+    assert.deepStrictEqual(coldDelivery.acked, ['msg-c2b-cold-sync']);
+    assert.equal(syncedAdapterRateMs, 42);
+    assert.equal(syncedV2RateMs, 42);
+    assert.equal(syncedApiKey, mockApiKey);
+    assert.equal(db.queue.get('job_c2b_canary')?.status, 'completed');
+
+    // Canonical birth input + contract-shaped mock provider
+    const baseBirthInput = {
+      profileId: 'prof_c2b_subject',
+      name: 'Canary C2B Subject',
+      birthDate: '1985-12-25',
+      birthTime: '04:33:00',
+      latitude: 23.25572,
+      longitude: 87.85691,
+      city: 'Bardhaman',
+      state: 'West Bengal',
+      country: 'India',
+      ianaTimezone: 'Asia/Kolkata',
+      nodeConvention: 'mean' as const,
+    };
+    const canonicalInstant = resolveCanonicalBirthInstant(baseBirthInput);
+
+    const makeMockResponses = (overrides?: Partial<Record<string, { status: number; body: unknown }>>) => {
+      const invokedPaths: string[] = [];
+      let sawApiKeyHeader = false;
+      const fetchFn: typeof fetch = async (input, init) => {
+        const urlStr =
+          typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        const pathName = new URL(urlStr).pathname;
+        invokedPaths.push(pathName);
+        const headers = new Headers(init?.headers);
+        if (headers.get('x-api-key') === mockApiKey) {
+          sawApiKeyHeader = true;
+        }
+
+        const override = overrides?.[pathName];
+        if (override) {
+          return new Response(JSON.stringify(override.body), {
+            status: override.status,
+            headers: { 'Content-Type': 'application/json', 'x-ratelimit-remaining': '97' },
+          });
+        }
+
+        if (pathName === '/api/v2/vedic/calculate') {
+          return new Response(
+            JSON.stringify({
+              chart: { ascendant: { degree: 221.45 }, planets: [] },
+              vargas: { d1: {}, d9: {} },
+              shadbala: { Sun: { total: 410 } },
+              ashtakavarga: { sav: [28, 30, 29, 27, 31, 26, 28, 30, 25, 29, 32, 27] },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json', 'x-ratelimit-remaining': '99' } }
+          );
+        }
+        if (pathName === '/api/v2/vedic/kp') {
+          return new Response(
+            JSON.stringify({
+              cusps: [{ house: 1, degree: 221.45, sub_lord: 'Mars' }],
+              planets: [{ name: 'Moon', sub_lord: 'Saturn' }],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json', 'x-ratelimit-remaining': '98' } }
+          );
+        }
+        if (pathName === '/api/v1/natal/calculate') {
+          return new Response(
+            JSON.stringify({
+              planets: [{ name: 'Sun', abs_pos: 273.5 }],
+              aspects: [],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json', 'x-ratelimit-remaining': '97' } }
+          );
+        }
+        if (pathName === '/api/v1/ephemeris/calculate') {
+          return new Response(
+            JSON.stringify({
+              data: {
+                resolved_time: { utc_instant: canonicalInstant.utc.iso },
+                subject: { settings: { julian_day: canonicalInstant.utc.julianDayUt } },
+                planets: [{ name: 'Sun', speed: 1.019 }],
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json', 'x-ratelimit-remaining': '96' } }
+          );
+        }
+
+        return new Response(JSON.stringify({ error: 'unexpected endpoint' }), { status: 404 });
+      };
+
+      return { fetchFn, invokedPaths, didSeeApiKeyHeader: () => sawApiKeyHeader };
+    };
+
+    // 2. Shared rate-limit coordinator remains active on real positive interval
+    resetFreeAstroApiRateLimiterForTests();
+    process.env.FREE_ASTRO_RATE_MS = '15';
+    const rateCheckMock = makeMockResponses();
+    const rateCheckedResult = await acquireCanonicalLayerAIfNeeded({
+      birthInput: baseBirthInput,
+      apiKey: mockApiKey,
+      fetchFn: rateCheckMock.fetchFn,
+    });
+    assert.equal(rateCheckedResult.status, 'acquired_complete');
+    assert.ok(
+      (rateCheckedResult.layerARecord?.quotaAndPerformanceSummary.totalRateWaitMs ?? 0) >= 20,
+      'Sequential 4-endpoint run with 15ms rate interval must engage isolate rate-limit coordinator'
+    );
+
+    // 3. Complete miss with isolated 0ms mocked delay -> exactly 4 endpoints, 0 probes
+    resetFreeAstroApiRateLimiterForTests();
+    process.env.FREE_ASTRO_RATE_MS = '0';
+    const fullMissMock = makeMockResponses();
+    const completeResult = await acquireCanonicalLayerAIfNeeded({
+      birthInput: baseBirthInput,
+      apiKey: mockApiKey,
+      fetchFn: fullMissMock.fetchFn,
+    });
+
+    assert.equal(completeResult.status, 'acquired_complete');
+    assert.equal(completeResult.actualHttpRequestsSentThisRun, 4);
+    assert.deepStrictEqual(completeResult.reusedEndpoints, []);
+    assert.deepStrictEqual(completeResult.fetchedEndpoints, [...CANONICAL_REQUIRED_V2_ENDPOINTS]);
+    assert.deepStrictEqual(completeResult.missingEndpoints, []);
+    assert.deepStrictEqual(fullMissMock.invokedPaths, [
+      '/api/v2/vedic/calculate',
+      '/api/v2/vedic/kp',
+      '/api/v1/natal/calculate',
+      '/api/v1/ephemeris/calculate',
+    ]);
+    assert.equal(fullMissMock.didSeeApiKeyHeader(), true);
+    assert.equal(completeResult.layerARecord?.acquisitionStatus, 'complete');
+    assert.equal(completeResult.layerARecord?.timezoneEquivalenceCheck, null);
+    assert.equal(completeResult.layerARecord?.ephemerisTimestampCheck?.exactTimestampMatch, true);
+    assert.equal(completeResult.layerARecord?.quotaAndPerformanceSummary.plannedRequestsCount, 4);
+    assert.equal(completeResult.layerARecord?.quotaAndPerformanceSummary.actualHttpRequestsSent, 4);
+    assert.equal(completeResult.diagnostics.probeExecuted, false);
+
+    // 4. Complete compatible existing record -> 0 provider calls even when FREE_ASTRO_API_KEY is unset
+    delete process.env.FREE_ASTRO_API_KEY;
+    const throwingFetch: typeof fetch = async () => {
+      throw new Error('Must NOT invoke HTTP fetch when LayerARawProviderRecord is complete & reusable');
+    };
+    const reuseComplete = await acquireCanonicalLayerAIfNeeded({
+      birthInput: baseBirthInput,
+      existingRecord: completeResult.layerARecord,
+      fetchFn: throwingFetch,
+    });
+    assert.equal(reuseComplete.status, 'reused_complete');
+    assert.equal(reuseComplete.actualHttpRequestsSentThisRun, 0);
+    assert.deepStrictEqual(reuseComplete.reusedEndpoints, [...CANONICAL_REQUIRED_V2_ENDPOINTS]);
+    assert.deepStrictEqual(reuseComplete.fetchedEndpoints, []);
+    assert.deepStrictEqual(reuseComplete.missingEndpoints, []);
+    assert.equal(reuseComplete.diagnostics.priorClassification, 'complete_reusable');
+
+    // 5. Incompatible contracts & incomplete records are NEVER accepted as complete
+    const badSchema = { ...(completeResult.layerARecord as object), schemaVersion: 'v1.0' };
+    assert.equal(
+      assessCanonicalLayerARecord(canonicalInstant, badSchema).classification,
+      'incompatible_contract'
+    );
+    const badProvider = { ...(completeResult.layerARecord as object), providerId: 'astroway' };
+    assert.equal(
+      assessCanonicalLayerARecord(canonicalInstant, badProvider).classification,
+      'incompatible_contract'
+    );
+    const badParams = structuredClone(completeResult.layerARecord!);
+    badParams.calls.vedic_calculate.sanitizedRequest.vargas = [1];
+    assert.equal(
+      assessCanonicalLayerARecord(canonicalInstant, badParams).classification,
+      'incompatible_contract'
+    );
+    const emptyRawResponse = structuredClone(completeResult.layerARecord!);
+    emptyRawResponse.calls.ephemeris.rawResponse = {};
+    assert.equal(
+      assessCanonicalLayerARecord(canonicalInstant, emptyRawResponse).classification,
+      'incompatible_contract'
+    );
+    const lyingComplete = structuredClone(completeResult.layerARecord!);
+    delete lyingComplete.calls.western_natal;
+    assert.equal(
+      assessCanonicalLayerARecord(canonicalInstant, lyingComplete).classification,
+      'incompatible_contract'
+    );
+
+    // Triggering acquireCanonicalLayerAIfNeeded on incompatible record re-fetches all 4 cleanly
+    resetFreeAstroApiRateLimiterForTests();
+    const refetchedBadSchema = makeMockResponses();
+    const badSchemaRes = await acquireCanonicalLayerAIfNeeded({
+      birthInput: baseBirthInput,
+      existingRecord: badSchema,
+      apiKey: mockApiKey,
+      fetchFn: refetchedBadSchema.fetchFn,
+    });
+    assert.equal(badSchemaRes.status, 'acquired_complete');
+    assert.equal(badSchemaRes.actualHttpRequestsSentThisRun, 4);
+    assert.equal(badSchemaRes.diagnostics.priorClassification, 'incompatible_contract');
+
+    // 6. Changed birth inputs (time +1 min / coord / nodeConvention) invalidate reuse
+    const shiftedTimeRes = await acquireCanonicalLayerAIfNeeded({
+      birthInput: { ...baseBirthInput, birthTime: '04:34:00' },
+      existingRecord: completeResult.layerARecord,
+      apiKey: mockApiKey,
+      fetchFn: makeMockResponses().fetchFn,
+    });
+    assert.equal(shiftedTimeRes.diagnostics.priorClassification, 'changed_birth_inputs');
+    assert.equal(shiftedTimeRes.status, 'acquired_complete');
+    assert.equal(shiftedTimeRes.actualHttpRequestsSentThisRun, 4);
+
+    assert.equal(
+      assessCanonicalLayerARecord(
+        resolveCanonicalBirthInstant({ ...baseBirthInput, nodeConvention: 'true' }),
+        completeResult.layerARecord
+      ).classification,
+      'changed_birth_inputs'
+    );
+
+    // 7. Partial failure preserves valid responses without fabricating missing datasets; retry completes in 2 calls
+    resetFreeAstroApiRateLimiterForTests();
+    const partialFailMock = makeMockResponses({
+      '/api/v2/vedic/kp': { status: 500, body: { detail: `Upstream fault for ${mockApiKey}` } },
+      '/api/v1/ephemeris/calculate': { status: 429, body: { detail: 'rate limit' } },
+    });
+    const partialRes = await acquireCanonicalLayerAIfNeeded({
+      birthInput: baseBirthInput,
+      apiKey: mockApiKey,
+      maxRetries: 0,
+      fetchFn: partialFailMock.fetchFn,
+    });
+    assert.equal(partialRes.status, 'partial_failure');
+    assert.equal(partialRes.actualHttpRequestsSentThisRun, 4);
+    assert.equal(partialRes.layerARecord?.acquisitionStatus, 'partial');
+    assert.deepStrictEqual(partialRes.missingEndpoints, ['vedic_kp', 'ephemeris']);
+    assert.equal(partialRes.layerARecord?.missingDatasets.length, 2);
+    assert.equal(partialRes.layerARecord?.calls.vedic_kp.ok, false);
+    assert.equal(partialRes.layerARecord?.calls.ephemeris.ok, false);
+
+    // Subsequent retry reuses vedic_calculate + western_natal and fetches ONLY vedic_kp + ephemeris
+    resetFreeAstroApiRateLimiterForTests();
+    const resumeMock = makeMockResponses();
+    const resumedRes = await acquireCanonicalLayerAIfNeeded({
+      birthInput: baseBirthInput,
+      existingRecord: partialRes.layerARecord,
+      apiKey: mockApiKey,
+      fetchFn: resumeMock.fetchFn,
+    });
+    assert.equal(resumedRes.status, 'reused_partial_and_completed');
+    assert.equal(resumedRes.diagnostics.priorClassification, 'incomplete_acquisition');
+    assert.equal(resumedRes.actualHttpRequestsSentThisRun, 2);
+    assert.deepStrictEqual(resumedRes.reusedEndpoints, ['vedic_calculate', 'western_natal']);
+    assert.deepStrictEqual(resumedRes.fetchedEndpoints, ['vedic_kp', 'ephemeris']);
+    assert.deepStrictEqual(resumedRes.missingEndpoints, []);
+    assert.deepStrictEqual(resumeMock.invokedPaths, [
+      '/api/v2/vedic/kp',
+      '/api/v1/ephemeris/calculate',
+    ]);
+    assert.equal(resumedRes.layerARecord?.acquisitionStatus, 'complete');
+    assert.equal(resumedRes.layerARecord?.quotaAndPerformanceSummary.actualHttpRequestsSent, 2);
+    assert.equal(resumedRes.layerARecord?.ephemerisTimestampCheck?.exactTimestampMatch, true);
+    assert.equal(resumedRes.layerARecord?.timezoneEquivalenceCheck, null);
+
+    // Total failure classification -> prior_failed forces 4 fresh requests
+    const totalFailMock = makeMockResponses({
+      '/api/v2/vedic/calculate': { status: 502, body: { detail: 'bad gateway' } },
+      '/api/v2/vedic/kp': { status: 502, body: { detail: 'bad gateway' } },
+      '/api/v1/natal/calculate': { status: 502, body: { detail: 'bad gateway' } },
+      '/api/v1/ephemeris/calculate': { status: 502, body: { detail: 'bad gateway' } },
+    });
+    const failedRes = await acquireCanonicalLayerAIfNeeded({
+      birthInput: baseBirthInput,
+      apiKey: mockApiKey,
+      maxRetries: 0,
+      fetchFn: totalFailMock.fetchFn,
+    });
+    assert.equal(failedRes.status, 'provider_failure');
+    assert.equal(failedRes.layerARecord?.acquisitionStatus, 'failed');
+    assert.equal(
+      assessCanonicalLayerARecord(canonicalInstant, failedRes.layerARecord).classification,
+      'prior_failed'
+    );
+
+    // Missing API key when fetch is needed -> blocked_missing_api_key, 0 HTTP calls
+    delete process.env.FREE_ASTRO_API_KEY;
+    const blockedRes = await acquireCanonicalLayerAIfNeeded({
+      birthInput: baseBirthInput,
+      fetchFn: throwingFetch,
+    });
+    assert.equal(blockedRes.status, 'blocked_missing_api_key');
+    assert.equal(blockedRes.actualHttpRequestsSentThisRun, 0);
+    assert.equal(blockedRes.layerARecord, null);
+
+    // Invalid birth input -> invalid_input, 0 HTTP calls
+    const invalidInputRes = await acquireCanonicalLayerAIfNeeded({
+      birthInput: { ...baseBirthInput, latitude: 999 },
+      apiKey: mockApiKey,
+      fetchFn: throwingFetch,
+    });
+    assert.equal(invalidInputRes.status, 'invalid_input');
+    assert.equal(invalidInputRes.actualHttpRequestsSentThisRun, 0);
+
+    // 8 & 9. Zero secrets and zero PII in diagnostics, missingDatasets, and record telemetry
+    const serializedDiagnostics = JSON.stringify([
+      completeResult.diagnostics,
+      partialRes.diagnostics,
+      resumedRes.diagnostics,
+      blockedRes.diagnostics,
+      invalidInputRes.diagnostics,
+    ]);
+    for (const piiToken of [
+      mockApiKey,
+      'Canary C2B Subject',
+      'Bardhaman',
+      '1985-12-25',
+      '04:33:00',
+      '23.25572',
+      '87.85691',
+    ]) {
+      assert.equal(
+        serializedDiagnostics.includes(piiToken),
+        false,
+        `Privacy-safe diagnostics must never expose secret or PII token: ${piiToken}`
+      );
+    }
+
+    const serializedPartialRecord = JSON.stringify({
+      missingDatasets: partialRes.layerARecord?.missingDatasets,
+      validationFailures: partialRes.layerARecord?.validationFailures,
+      quota: partialRes.layerARecord?.quotaAndPerformanceSummary,
+      calls: partialRes.layerARecord?.calls,
+    });
+    assert.equal(
+      serializedPartialRecord.includes(mockApiKey),
+      false,
+      'Sanitized LayerA record and error messages must redact FREE_ASTRO_API_KEY'
+    );
+  } finally {
+    if (prevRateMs === undefined) delete process.env.FREE_ASTRO_RATE_MS;
+    else process.env.FREE_ASTRO_RATE_MS = prevRateMs;
+    if (prevApiKey === undefined) delete process.env.FREE_ASTRO_API_KEY;
+    else process.env.FREE_ASTRO_API_KEY = prevApiKey;
+    if (prevAstrologyKey === undefined) delete process.env.FREE_ASTROLOGY_API_KEY;
+    else process.env.FREE_ASTROLOGY_API_KEY = prevAstrologyKey;
+
+    resetFreeAstroApiRateLimiterForTests();
+    setNatalPipelineObserverForTest(null);
+    resetPrepWorkerStateForTests();
+    setSupabaseAdminOverrideForTest(null);
+    setSnapshotStoreSupabaseOverrideForTest(null);
+    setPrepWorkerSupabaseOverrideForTest(null);
+  }
+}
+
 async function run() {
   const startedAt = Date.now();
   const chris4Path = path.resolve(
@@ -2753,6 +3613,8 @@ async function run() {
   await testI2_2AutonomousQueueAndCronLifecycle(chris4Chart);
   await testI2_3TransitInfrastructureAndPrewarm(chris4Chart);
   await testI2_4ConfigHygieneAndWorkerRouting();
+  await testC1PrepWorkerQueueEnvPropagation(chris4Chart);
+  await testC2B_CanonicalAcquisitionIntegration(chris4Chart);
 
   // Confirm positive pipeline observer still works after all suites
   let obsHits = 0;
@@ -2792,6 +3654,8 @@ async function run() {
           'I2-2:migration_037_queue_signals_dedup_overlap_cron_catchup_and_recovery',
           'I2-3:admin_transit_date_query_provenance_recovery_defensive_math_route_and_cron_prewarm',
           'I2-4:wrangler_alignment_limits_env_hygiene_and_worker_fast_paths',
+          'C1:prep_worker_queue_cold_isolate_env_propagation_and_secret_redaction',
+          'C2-B:canonical_acquisition_runtime_and_reuse',
         ],
         durationMs: Date.now() - startedAt,
       },

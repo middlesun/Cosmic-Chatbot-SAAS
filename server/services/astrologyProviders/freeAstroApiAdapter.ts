@@ -15,11 +15,23 @@ import type {
 
 import {
   coordinateFreeAstroApiSlot,
+  FREE_ASTRO_ADAPTER_DEFAULT_RATE_MS,
   reportFreeAstroApi429Backoff,
+  resolveFreeAstroRateMs,
 } from './freeAstroApiRateLimiter';
 
 const FREE_ASTRO_BASE_URL = 'https://api.freeastroapi.com';
-const FREE_ASTRO_RATE_MS = Number(process.env.FREE_ASTRO_RATE_MS) || 1100;
+
+export function getFreeAstroRateMs(options?: {
+  explicitRateMs?: number;
+  allowZeroDelay?: boolean;
+}): number {
+  return resolveFreeAstroRateMs({
+    explicitRateMs: options?.explicitRateMs,
+    defaultMs: FREE_ASTRO_ADAPTER_DEFAULT_RATE_MS,
+    allowZeroDelay: options?.allowZeroDelay,
+  });
+}
 
 export function isFreeAstroApiConfigured(): boolean {
   return Boolean((process.env.FREE_ASTRO_API_KEY || '').trim());
@@ -42,6 +54,7 @@ async function requestFreeAstroApi<T = unknown>(
   const retries = options?.retries ?? 2;
 
   for (let attempt = 0; attempt <= retries; attempt++) {
+    const minIntervalMs = getFreeAstroRateMs({ allowZeroDelay: false });
     const { result: response } = await coordinateFreeAstroApiSlot(
       () =>
         fetch(`${FREE_ASTRO_BASE_URL}${endpointPath}`, {
@@ -53,7 +66,7 @@ async function requestFreeAstroApi<T = unknown>(
           ...(method === 'POST' && options?.body ? { body: JSON.stringify(options.body) } : {}),
         }),
       {
-        minIntervalMs: FREE_ASTRO_RATE_MS,
+        minIntervalMs,
         callerTag: `prod:${endpointPath}`,
       }
     );
