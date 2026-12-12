@@ -12,6 +12,8 @@
 
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { logger } from '../lib/logger';
+import { dispatchPreparationQueueWakeupNonBlocking } from '../lib/prepQueueDispatch';
+import type { PrepQueueWakeupReason } from '../lib/prepQueueProducer';
 import {
   CHART_INTELLIGENCE_BUNDLE_VERSION,
   compressFrameSlicesMapForStorage,
@@ -1283,12 +1285,15 @@ export async function enqueueProfilePreparationJob(params: {
   profileUpdatedAt?: string | null;
   bundleVersion?: string;
   forceReset?: boolean;
+  reason?: PrepQueueWakeupReason;
 }): Promise<boolean> {
   const supabaseAdmin = resolveSnapshotSupabase();
   if (!supabaseAdmin) return false;
 
   const nowIso = new Date().toISOString();
   const bundleVersion = params.bundleVersion || CHART_INTELLIGENCE_BUNDLE_VERSION;
+  const wakeupReason: PrepQueueWakeupReason =
+    params.reason || (params.forceReset ? 'explicit_refresh' : 'snapshot_pending_miss');
   const profileUpdatedAt =
     params.profileUpdatedAt && params.profileUpdatedAt.trim()
       ? params.profileUpdatedAt.trim()
@@ -1319,7 +1324,16 @@ export async function enqueueProfilePreparationJob(params: {
           String(row.profile_updated_at || ''),
           profileUpdatedAt
         );
-        if (sameVersion && (row.status === 'pending' || row.status === 'processing')) {
+        if (sameVersion && row.status === 'processing') {
+          return true;
+        }
+        if (sameVersion && row.status === 'pending') {
+          // Ensure a missed wake-up signal can still nudge the queue (protected by isolate cooldown)
+          dispatchPreparationQueueWakeupNonBlocking({
+            profileId: params.profileId,
+            bundleVersion,
+            reason: wakeupReason,
+          });
           return true;
         }
       }
@@ -1352,6 +1366,13 @@ export async function enqueueProfilePreparationJob(params: {
       }
       return false;
     }
+
+    dispatchPreparationQueueWakeupNonBlocking({
+      profileId: params.profileId,
+      bundleVersion,
+      reason: wakeupReason,
+      forceReset: Boolean(params.forceReset),
+    });
 
     return true;
   } catch (err) {

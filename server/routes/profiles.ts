@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { scheduleBackgroundTask } from '../lib/backgroundTask';
 import { logger } from '../lib/logger';
+import { dispatchPreparationQueueWakeupNonBlocking } from '../lib/prepQueueDispatch';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import {
@@ -8,6 +9,10 @@ import {
   getOrFetchDailyTransits,
   searchBirthPlaces,
 } from '../services/astrologyApi';
+import {
+  CHART_INTELLIGENCE_BUNDLE_VERSION,
+  invalidateProfileChartIntelligenceCache,
+} from '../services/chartIntelligence';
 import { compileBirthChart, enrichCompiledChart, type CompiledChartData } from '../services/chartCompiler';
 import { rewardReferralIfEligible } from '../services/referralReward';
 import {
@@ -554,6 +559,16 @@ router.get('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
           profilePayload = withDefaultMetaFields(updated as unknown as Record<string, unknown>);
         }
       }
+
+      if (profilePayload.is_activated && profilePayload.chart_json) {
+        invalidateProfileChartIntelligenceCache(String(profilePayload.id));
+        dispatchPreparationQueueWakeupNonBlocking({
+          profileId: String(profilePayload.id),
+          bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+          reason: 'profile_activated',
+          forceReset: true,
+        });
+      }
     } catch {
       // Return existing record gracefully if ephemeris call temporarily fails
     }
@@ -1014,6 +1029,15 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
   // Warm global daily transit cache in background (best effort via Worker-safe background scheduler)
   scheduleBackgroundTask(() => getOrFetchDailyTransits().catch(() => null));
 
+  // Notify preparation Queue non-blockingly so newly created profile builds snapshots immediately
+  if (data && (data as { id?: string }).id) {
+    dispatchPreparationQueueWakeupNonBlocking({
+      profileId: String((data as { id: string }).id),
+      bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      reason: 'profile_created',
+    });
+  }
+
   res.status(201).json({ profile: data, chartReady: true });
 });
 
@@ -1235,6 +1259,33 @@ router.patch('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
     }
   }
 
+  const didAnalyticalBirthChange =
+    !existing.is_activated &&
+    (updates.birth_date !== undefined ||
+      updates.birth_time !== undefined ||
+      updates.birth_city !== undefined ||
+      updates.birth_state !== undefined ||
+      updates.birth_country !== undefined);
+
+  if (didAnalyticalBirthChange) {
+    invalidateProfileChartIntelligenceCache(existing.id);
+    // Migration 031 trigger skips NULL chart_json drafts; only wake queue if a compiled chart already exists
+    const { data: hasChartRow } = await supabaseAdmin
+      .from('profiles')
+      .select('id')
+      .eq('id', existing.id)
+      .not('chart_json', 'is', null)
+      .maybeSingle();
+    if (hasChartRow) {
+      dispatchPreparationQueueWakeupNonBlocking({
+        profileId: existing.id,
+        bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+        reason: 'profile_birth_updated',
+        forceReset: true,
+      });
+    }
+  }
+
   res.json({ profile: data });
 });
 
@@ -1255,6 +1306,8 @@ router.delete('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
     res.status(500).json({ error: 'Failed to delete profile' });
     return;
   }
+
+  invalidateProfileChartIntelligenceCache(String(req.params.id));
 
   res.json({ deleted: true });
 });
@@ -1467,6 +1520,14 @@ router.post('/:id/activate', requireAuth, async (req: AuthenticatedRequest, res)
     if (activationCost > 0) {
       void rewardReferralIfEligible(req.appUser.id);
     }
+
+    invalidateProfileChartIntelligenceCache(profile.id);
+    dispatchPreparationQueueWakeupNonBlocking({
+      profileId: profile.id,
+      bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      reason: 'profile_activated',
+      forceReset: true,
+    });
 
     res.json({ profile: updated, creditsCharged: activationCost });
   } catch (err) {
@@ -1821,6 +1882,16 @@ router.post('/:id/recompute-dossier', requireAuth, async (req: AuthenticatedRequ
       .update(patch)
       .eq('id', profile.id)
       .eq('user_id', req.appUser.id);
+
+    if (!saveErr && enriched.wasEnriched) {
+      invalidateProfileChartIntelligenceCache(profile.id);
+      dispatchPreparationQueueWakeupNonBlocking({
+        profileId: profile.id,
+        bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+        reason: 'profile_birth_updated',
+        forceReset: true,
+      });
+    }
 
     res.json({
       natal_truth_dossier_json: outcome.dossier,

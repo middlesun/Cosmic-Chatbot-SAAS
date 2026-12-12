@@ -8153,7 +8153,7 @@ router.get('/chatbot-settings/runtime-manifest', async (req: AuthenticatedReques
     supabaseAdmin
       .from('system_prompts')
       .select('id, slug, category, display_name, prompt_body, model_id, is_active'),
-    supabaseAdmin.from('daily_transits').select('date', { count: 'exact', head: true }),
+    supabaseAdmin.from('daily_transits').select('transit_date', { count: 'exact', head: true }),
     supabaseAdmin.from('profiles').select('id', { count: 'exact', head: true }),
     supabaseAdmin.from('conversations').select('id', { count: 'exact', head: true }),
     supabaseAdmin.from('messages').select('id', { count: 'exact', head: true }),

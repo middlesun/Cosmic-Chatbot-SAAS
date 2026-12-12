@@ -31,8 +31,16 @@ import {
   type CompressedJsonEnvelope,
   type SavedProfileBridgeInput,
 } from '../../server/services/chartIntelligence';
-import { computeTemporalSnapshotExpiresAtIso } from '../../server/services/chartIntelligenceSnapshotStore';
 import { projectTimingRadarFromEngine } from '../../server/services/timingRadarProjection';
+
+const TEMPORAL_TODAY_TTL_MS = 12 * 60 * 60 * 1000;
+const TEMPORAL_OTHER_DAY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function computeTemporalSnapshotExpiresAtIso(targetDateIso: string, nowMs = Date.now()): string {
+  const todayIso = new Date(nowMs).toISOString().slice(0, 10);
+  const ttlMs = targetDateIso === todayIso ? TEMPORAL_TODAY_TTL_MS : TEMPORAL_OTHER_DAY_TTL_MS;
+  return new Date(nowMs + ttlMs).toISOString();
+}
 
 export interface BackfillProfileRow {
   id: string;

@@ -673,19 +673,21 @@ export function createExpressApp(): Express {
   });
 
   app.get('/api/transits/today', lazyRequireAuth, async (_req, res) => {
-    const { getOrFetchDailyTransits, isAstrologyApiConfigured } = await import(
-      './services/astrologyApi'
-    );
-    if (!isAstrologyApiConfigured()) {
-      res.status(503).json({ error: 'FREE_ASTROLOGY_API_KEY not configured' });
-      return;
-    }
     try {
+      const { getOrFetchDailyTransits, isDailyTransitProviderConfigured } = await import(
+        './services/dailyTransitsService'
+      );
+      const { configured, envKeyName } = await isDailyTransitProviderConfigured();
+      if (!configured) {
+        res.status(503).json({ error: `${envKeyName} not configured` });
+        return;
+      }
       const data = await getOrFetchDailyTransits();
       res.json(data);
     } catch (err) {
+      logger.error('[api/transits/today] Failed to serve daily transits', { error: err });
       res.status(500).json({
-        error: err instanceof Error ? err.message : 'Failed to fetch daily transits',
+        error: 'Failed to fetch daily transits',
       });
     }
   });

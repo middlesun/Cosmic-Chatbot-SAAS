@@ -39,6 +39,22 @@ import {
 } from '../server/services/analyticalToolkit/v2UpgradeBridge';
 import { buildTimingRadarForProfile } from '../server/services/timingRadar';
 import intelligenceRouter, { hasWarmFullNatalBundle } from '../server/routes/intelligence';
+import profilesRouter from '../server/routes/profiles';
+import { runWithWaitUntil } from '../server/lib/backgroundTask';
+import {
+  getPrepQueueBinding,
+  notifyPreparationQueueWakeup,
+  resetPrepQueueProducerStateForTests,
+  setPrepQueueBinding,
+  type PrepQueueBinding,
+  type PrepQueueWakeupMessage,
+} from '../server/lib/prepQueueProducer';
+import {
+  claimJobByProfile,
+  enqueueMissingProfilePreparations,
+  handlePreparationQueueSignal,
+  runBoundedCronRecoverySweep,
+} from '../server/services/preparationJobProcessor';
 import {
   claimJob,
   computeRetryBackoffMinutes,
@@ -46,12 +62,32 @@ import {
   processJob,
   syncActiveBundleVersion,
 } from './runPreparationWorker';
+import workerMain, { resetWorkerStateForTests } from '../worker';
+import workerPrep, {
+  resetPrepWorkerStateForTests,
+  setPrepWorkerSupabaseOverrideForTest,
+  type CfMessage,
+  type CfMessageBatch,
+  type CfScheduledController,
+  type PrepQueueMessageBody,
+} from '../worker.prep';
 import {
   timestampsEqual,
   type BackfillProfileRow,
 } from './lib/snapshotArtifactBuilder';
 import { clearVerifiedTokenCacheForTests } from '../server/middleware/auth';
 import type { CompiledChartData } from '../server/services/chartCompiler';
+import {
+  computeSlowPlanetTransitPairs,
+  computeWesternDailyTransits,
+  type PlanetPosition,
+} from '../server/services/jyotishMath';
+import {
+  getOrFetchDailyTransits,
+  resetDailyTransitsCacheForTests,
+  setDailyTransitsErrorOverrideForTest,
+} from '../server/services/dailyTransitsService';
+import { createExpressApp } from '../server/app';
 
 interface QueueRow {
   id: string;
@@ -95,6 +131,8 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
   const queue = new Map<string, QueueRow>();
   const snapshots = new Map<string, Record<string, unknown>>();
   const temporalSnapshots = new Map<string, Record<string, unknown>>();
+  const dailyTransits = new Map<string, Record<string, unknown>>();
+  const platformSettings = new Map<string, Record<string, unknown>>();
 
   const applyFilters = (
     rows: Record<string, unknown>[],
@@ -167,6 +205,8 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
     if (table === 'profile_analytical_snapshots') return snapshots;
     if (table === 'profile_temporal_snapshots') return temporalSnapshots;
     if (table === 'preparation_engine_config') return configRows as unknown as Map<string, Record<string, unknown>>;
+    if (table === 'daily_transits') return dailyTransits;
+    if (table === 'platform_settings') return platformSettings;
     throw new Error(`Unsupported mock table: ${table}`);
   };
 
@@ -258,6 +298,149 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
           ],
           error: null,
         };
+      }
+
+      if (fnName === 'claim_preparation_job_by_profile') {
+        if (jwtRole && jwtRole !== 'service_role') {
+          return {
+            data: null,
+            error: {
+              code: '42501',
+              message: 'permission denied for function claim_preparation_job_by_profile',
+            },
+          };
+        }
+        const workerId = String(args.p_worker_id || '').trim();
+        const profileId = String(args.p_profile_id || '').trim();
+        const bundleVersion = String(args.p_bundle_version || '').trim();
+        if (!workerId || !profileId || !bundleVersion) {
+          return { data: null, error: { code: '22023', message: 'invalid parameter' } };
+        }
+        const leaseSec = Math.max(30, Number(args.p_lease_duration_sec ?? 300));
+        const leaseCutoff = nowMs - leaseSec * 1000;
+
+        for (const q of queue.values()) {
+          if (
+            q.profile_id === profileId &&
+            q.engine_bundle_version === bundleVersion &&
+            q.status === 'processing' &&
+            q.locked_at &&
+            Date.parse(q.locked_at) < leaseCutoff &&
+            q.attempts >= q.max_attempts
+          ) {
+            q.status = 'failed';
+            q.error_message = q.error_message || 'Lease expired after reaching max_attempts';
+            q.locked_at = null;
+            q.locked_by = null;
+            q.updated_at = new Date(nowMs).toISOString();
+          }
+        }
+
+        const chosen = Array.from(queue.values()).find((q) => {
+          if (q.profile_id !== profileId || q.engine_bundle_version !== bundleVersion) return false;
+          if (q.attempts >= q.max_attempts) return false;
+          if (q.status === 'pending' && Date.parse(q.next_retry_at) <= nowMs) return true;
+          if (q.status === 'processing' && q.locked_at && Date.parse(q.locked_at) < leaseCutoff)
+            return true;
+          if (q.status === 'failed' && Date.parse(q.next_retry_at) <= nowMs) return true;
+          return false;
+        });
+
+        if (!chosen) return { data: [], error: null };
+        chosen.status = 'processing';
+        chosen.locked_at = new Date(nowMs).toISOString();
+        chosen.locked_by = workerId;
+        chosen.attempts += 1;
+        chosen.updated_at = new Date(nowMs).toISOString();
+
+        return {
+          data: [
+            {
+              job_id: chosen.id,
+              profile_id: chosen.profile_id,
+              user_id: chosen.user_id,
+              profile_updated_at: chosen.profile_updated_at,
+              engine_bundle_version: chosen.engine_bundle_version,
+              attempts: chosen.attempts,
+              max_attempts: chosen.max_attempts,
+            },
+          ],
+          error: null,
+        };
+      }
+
+      if (fnName === 'enqueue_missing_profile_preparations') {
+        if (jwtRole && jwtRole !== 'service_role') {
+          return {
+            data: null,
+            error: {
+              code: '42501',
+              message: 'permission denied for function enqueue_missing_profile_preparations',
+            },
+          };
+        }
+        const bundleVersion = String(args.p_bundle_version || '').trim();
+        if (!bundleVersion) {
+          return { data: null, error: { code: '22023', message: 'invalid parameter' } };
+        }
+        const limit = Math.min(100, Math.max(1, Number(args.p_limit ?? 20)));
+        const nowIso = new Date(nowMs).toISOString();
+
+        const candidates = Array.from(profiles.values())
+          .filter((p) => {
+            if (p.is_activated !== true || p.chart_json == null) return false;
+            const profUpdatedAt = String(p.updated_at || p.created_at || nowIso);
+            const hasFreshSnapshot = Array.from(snapshots.values()).some((s) => {
+              if (s.profile_id !== p.id || s.engine_bundle_version !== bundleVersion) return false;
+              const prov = (s.dataset_provenance_json ?? {}) as Record<string, unknown>;
+              const snapUpdatedAt =
+                typeof prov.profileUpdatedAt === 'string' ? prov.profileUpdatedAt : '';
+              return timestampsEqual(snapUpdatedAt, profUpdatedAt);
+            });
+            if (hasFreshSnapshot) return false;
+
+            const existingJob = Array.from(queue.values()).find(
+              (q) => q.profile_id === p.id && q.engine_bundle_version === bundleVersion
+            );
+            if (existingJob && ['pending', 'processing', 'failed'].includes(existingJob.status)) {
+              return false;
+            }
+            return true;
+          })
+          .sort((a, b) =>
+            String(b.updated_at || b.created_at || '').localeCompare(
+              String(a.updated_at || a.created_at || '')
+            )
+          )
+          .slice(0, limit);
+
+        let enqueued = 0;
+        for (const p of candidates) {
+          const profUpdatedAt = String(p.updated_at || p.created_at || nowIso);
+          const existing = Array.from(queue.values()).find(
+            (q) => q.profile_id === p.id && q.engine_bundle_version === bundleVersion
+          );
+          if (existing && existing.status !== 'completed') continue;
+          const id = existing?.id ?? `job_${queue.size + 1}`;
+          queue.set(id, {
+            id,
+            profile_id: String(p.id),
+            user_id: String(p.user_id),
+            profile_updated_at: profUpdatedAt,
+            engine_bundle_version: bundleVersion,
+            status: 'pending',
+            attempts: 0,
+            max_attempts: existing?.max_attempts ?? 5,
+            error_message: null,
+            locked_at: null,
+            locked_by: null,
+            next_retry_at: nowIso,
+            created_at: existing?.created_at ?? nowIso,
+            updated_at: nowIso,
+          });
+          enqueued += 1;
+        }
+        return { data: enqueued, error: null };
       }
 
       if (fnName === 'apply_worker_profile_repair') {
@@ -394,6 +577,12 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
           if (table === 'profile_temporal_snapshots') {
             key = `${patch.profile_id}::${patch.natal_cache_identity_hash}::${patch.target_date_iso}::${patch.house_frame}::${patch.transit_variant_key}`;
           }
+          if (table === 'daily_transits') {
+            key = String(patch.transit_date);
+          }
+          if (table === 'platform_settings') {
+            key = String(patch.key);
+          }
           const old = store.get(key) ?? null;
           const next = { ...(old ?? {}), ...patch };
           store.set(key, next);
@@ -499,6 +688,8 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
     queue,
     snapshots,
     temporalSnapshots,
+    dailyTransits,
+    platformSettings,
     configRows,
     getNowMs: () => nowMs,
     advanceMs: (ms: number) => {
@@ -1188,6 +1379,1275 @@ async function testOps009IntelligenceRouteGuards(chris4Chart: CompiledChartData)
   }
 }
 
+function testI2_2Migration037AndWranglerAudit() {
+  const root = process.cwd();
+  const mig037 = fs.readFileSync(
+    path.resolve(root, 'supabase/migrations/037_preparation_queue_catchup.sql'),
+    'utf8'
+  );
+
+  assert.ok(
+    /REVOKE ALL ON FUNCTION public\.claim_preparation_job_by_profile\(text, uuid, text, integer\) FROM PUBLIC, anon, authenticated;/i.test(
+      mig037
+    ) &&
+      /GRANT EXECUTE ON FUNCTION public\.claim_preparation_job_by_profile\(text, uuid, text, integer\) TO service_role;/i.test(
+        mig037
+      ),
+    'Migration 037 must restrict claim_preparation_job_by_profile strictly to service_role'
+  );
+  assert.ok(
+    /REVOKE ALL ON FUNCTION public\.enqueue_missing_profile_preparations\(text, integer\) FROM PUBLIC, anon, authenticated;/i.test(
+      mig037
+    ) &&
+      /GRANT EXECUTE ON FUNCTION public\.enqueue_missing_profile_preparations\(text, integer\) TO service_role;/i.test(
+        mig037
+      ),
+    'Migration 037 must restrict enqueue_missing_profile_preparations strictly to service_role'
+  );
+  assert.ok(
+    (mig037.match(/USING ERRCODE = '42501'/g) ?? []).length >= 2,
+    'Migration 037 must enforce defense-in-depth 42501 JWT role guards on both RPCs'
+  );
+  assert.ok(
+    mig037.includes('FOR UPDATE SKIP LOCKED') &&
+      mig037.includes('p.is_activated IS TRUE') &&
+      mig037.includes('p.chart_json IS NOT NULL'),
+    'Migration 037 must preserve SKIP LOCKED and eligible activated+chart_json filters'
+  );
+
+  const wranglerMain = JSON.parse(fs.readFileSync(path.resolve(root, 'wrangler.jsonc'), 'utf8'));
+  assert.equal(
+    wranglerMain.name,
+    'cosmic-chatbot-saas',
+    'I2-4: Main wrangler.jsonc worker name must match live cosmic-chatbot-saas'
+  );
+  assert.equal(wranglerMain.keep_vars, true, 'wrangler.jsonc must preserve keep_vars: true');
+  assert.equal(
+    wranglerMain.limits?.cpu_ms,
+    30000,
+    'I2-4: wrangler.jsonc must set Workers Paid limits.cpu_ms = 30000'
+  );
+  assert.deepStrictEqual(wranglerMain.queues?.producers, [
+    { binding: 'PREP_QUEUE', queue: 'cosmiccouncil-prep-queue' },
+  ]);
+
+  const wranglerPrepStripped = fs
+    .readFileSync(path.resolve(root, 'wrangler.prep.jsonc'), 'utf8')
+    .replace(/^\s*\/\/.*$/gm, '');
+  const wranglerPrep = JSON.parse(wranglerPrepStripped);
+  assert.equal(wranglerPrep.name, 'cosmiccouncil-prep');
+  assert.deepStrictEqual(wranglerPrep.queues?.consumers, [
+    {
+      queue: 'cosmiccouncil-prep-queue',
+      max_batch_size: 1,
+      max_concurrency: 1,
+      max_retries: 5,
+      dead_letter_queue: 'cosmiccouncil-prep-dlq',
+    },
+  ]);
+  assert.deepStrictEqual(wranglerPrep.triggers?.crons, ['*/5 * * * *', '5 0 * * *']);
+
+  const profilesRouteSrc = fs.readFileSync(path.resolve(root, 'server/routes/profiles.ts'), 'utf8');
+  for (const reason of ['profile_created', 'profile_birth_updated', 'profile_activated']) {
+    assert.ok(
+      profilesRouteSrc.includes(`reason: '${reason}'`),
+      `server/routes/profiles.ts must wire Queue dispatch reason '${reason}'`
+    );
+  }
+  assert.ok(
+    (profilesRouteSrc.match(/dispatchPreparationQueueWakeupNonBlocking\(/g) ?? []).length >= 5,
+    'server/routes/profiles.ts must dispatch on create, lazy activation, birth edit, activate, and recompute-dossier'
+  );
+}
+
+async function testI2_2AutonomousQueueAndCronLifecycle(chris4Chart: CompiledChartData) {
+  const db = createInMemorySupabaseState(Date.now());
+  resetWorkerStateForTests();
+  resetPrepWorkerStateForTests();
+  resetPrepQueueProducerStateForTests();
+  clearVerifiedTokenCacheForTests();
+  setSupabaseAdminOverrideForTest(db.client);
+  setSnapshotStoreSupabaseOverrideForTest(db.client);
+  setPrepWorkerSupabaseOverrideForTest(db.client);
+
+  const sentSignals: PrepQueueWakeupMessage[] = [];
+  let shouldFailQueueSend = false;
+  const mockPrepQueue: PrepQueueBinding = {
+    async send(msg) {
+      if (shouldFailQueueSend) {
+        throw new Error('CF queue producer transient outage');
+      }
+      sentSignals.push(msg);
+    },
+  };
+
+  const userId = '00000000-0000-4000-8000-0000000000a1';
+  const profDraftId = '00000000-0000-4000-8000-0000000000b1';
+  const profActiveId = '00000000-0000-4000-8000-0000000000b2';
+  const profHistoricId = '00000000-0000-4000-8000-0000000000b3';
+  const profFreshId = '00000000-0000-4000-8000-0000000000b4';
+
+  db.users.set(userId, {
+    id: userId,
+    email: 'i22@example.test',
+    full_name: 'I22 Seeker',
+    tier: 'pro',
+    credits_balance: 500,
+    currency_pref: 'USD',
+    default_expert: 'vedic_astrologer',
+    default_output: 'balanced',
+    default_language: 'english',
+    referral_code: 'REF-I22',
+    referred_by: null,
+    must_change_password: false,
+    is_admin: false,
+    account_status: 'active',
+    location_country: null,
+    location_city: null,
+    last_active_at: null,
+    created_at: '2026-12-08T00:00:00.000Z',
+  });
+
+  // 1. Verify Migration 037 RPC role guards (42501 for non-service_role)
+  db.setJwtRole('authenticated');
+  const deniedTargetClaim = await claimJobByProfile(
+    db.client,
+    'evil',
+    profActiveId,
+    CHART_INTELLIGENCE_BUNDLE_VERSION,
+    300
+  );
+  assert.equal(deniedTargetClaim.job, null);
+  assert.equal(deniedTargetClaim.transientError, false);
+  const deniedCatchup = await enqueueMissingProfilePreparations(
+    db.client,
+    CHART_INTELLIGENCE_BUNDLE_VERSION,
+    10
+  );
+  assert.equal(deniedCatchup.enqueuedCount, 0);
+  assert.equal(deniedCatchup.transientError, false);
+  db.setJwtRole('service_role');
+
+  // 2. Verify worker.ts syncs PREP_QUEUE binding on fetch without Node/Express bloat
+  const workerEnv = {
+    VITE_SUPABASE_URL: 'https://example.supabase.co',
+    VITE_SUPABASE_ANON_KEY: 'anon-key',
+    PREP_QUEUE: mockPrepQueue,
+  };
+  const workerCtx = {
+    waitUntil: () => {},
+    passThroughOnException: () => {},
+  } as unknown as WorkerExecutionContext;
+  const healthRes = await workerMain.fetch(
+    new Request('https://cosmiccouncil.pro/api/health'),
+    workerEnv,
+    workerCtx
+  );
+  assert.equal(healthRes.status, 200);
+  assert.equal(getPrepQueueBinding(), mockPrepQueue, 'worker.ts must bind env.PREP_QUEUE');
+
+  // 3. Producer cooldown deduplication, forceReset bypass, payload budget, & clean failure fallback
+  assert.equal(
+    await notifyPreparationQueueWakeup({
+      profileId: profActiveId,
+      reason: 'profile_created',
+      nowMs: 1_000,
+    }),
+    'sent'
+  );
+  assert.equal(sentSignals.length, 1);
+  assert.ok(Buffer.byteLength(JSON.stringify(sentSignals[0]), 'utf8') < 512);
+  assert.equal(
+    await notifyPreparationQueueWakeup({
+      profileId: profActiveId,
+      reason: 'snapshot_pending_miss',
+      nowMs: 5_000,
+    }),
+    'deduped'
+  );
+  assert.equal(sentSignals.length, 1, 'Duplicate signal within 20s cooldown must be deduplicated');
+  assert.equal(
+    await notifyPreparationQueueWakeup({
+      profileId: profActiveId,
+      reason: 'explicit_refresh',
+      forceReset: true,
+      nowMs: 6_000,
+    }),
+    'sent'
+  );
+  assert.equal(sentSignals.length, 2, 'forceReset must bypass dedup cooldown');
+
+  shouldFailQueueSend = true;
+  assert.equal(
+    await notifyPreparationQueueWakeup({
+      profileId: profHistoricId,
+      reason: 'profile_created',
+      nowMs: 7_000,
+    }),
+    'failed',
+    'Queue send failure must return failed cleanly without throwing'
+  );
+  shouldFailQueueSend = false;
+
+  resetPrepQueueProducerStateForTests();
+  assert.equal(
+    await notifyPreparationQueueWakeup({
+      profileId: profActiveId,
+      reason: 'profile_created',
+    }),
+    'unavailable',
+    'Missing PREP_QUEUE binding in Node dev must degrade cleanly to unavailable'
+  );
+  setPrepQueueBinding(mockPrepQueue);
+  sentSignals.length = 0;
+
+  // 4. Real Express Route Dispatch & Zero Metadata Churn
+  const pendingWaitUntil: Promise<unknown>[] = [];
+  const app = express();
+  app.use(express.json());
+  app.use((_req, _res, next) => {
+    runWithWaitUntil((p) => {
+      pendingWaitUntil.push(p);
+    }, () => next());
+  });
+  app.use('/api/profiles', profilesRouter);
+  app.use('/api/intelligence', intelligenceRouter);
+
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address() as { port: number };
+  const baseApi = `http://127.0.0.1:${addr.port}/api`;
+
+  const flushWaitUntil = async () => {
+    while (pendingWaitUntil.length > 0) {
+      const batch = pendingWaitUntil.splice(0, pendingWaitUntil.length);
+      await Promise.all(batch);
+    }
+  };
+
+  let pipelineCalls = 0;
+  setNatalPipelineObserverForTest(() => {
+    pipelineCalls += 1;
+  });
+  const prevCf = process.env.CLOUDFLARE_WORKER;
+
+  try {
+    db.profiles.set(profActiveId, {
+      id: profActiveId,
+      user_id: userId,
+      name: 'Active Test Chart',
+      short_name: 'ATC',
+      is_default: true,
+      birth_date: chris4Chart.meta?.birthDate || '1985-12-25',
+      birth_time: chris4Chart.meta?.birthTime || '04:33:00',
+      birth_city: 'Bardhaman',
+      birth_state: 'West Bengal',
+      birth_country: 'India',
+      latitude: 23.25572,
+      longitude: 87.85691,
+      timezone_offset: 5.5,
+      is_activated: true,
+      updated_at: '2026-12-08T09:00:00.000Z',
+      created_at: '2026-12-08T09:00:00.000Z',
+      chart_json: chris4Chart,
+    });
+
+    // Metadata-only PATCH + life-context PATCH -> 0 queue rows, 0 CF Queue wakeups!
+    const metaPatch = await fetch(`${baseApi}/profiles/${profActiveId}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer token-${userId}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ short_name: 'Renamed', is_starred: true, tags: ['family'] }),
+    });
+    assert.equal(metaPatch.status, 200);
+    const lcPatch = await fetch(`${baseApi}/profiles/${profActiveId}/life-context`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer token-${userId}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ patch: { marital_status: 'married' } }),
+    });
+    assert.equal(lcPatch.status, 200);
+    await flushWaitUntil();
+    assert.equal(db.queue.size, 0, 'Metadata and life-context edits must enqueue 0 DB jobs');
+    assert.equal(sentSignals.length, 0, 'Metadata and life-context edits must emit 0 Queue wakeups');
+
+    // Unactivated draft WITH chart_json receives birth_time edit -> DB job + Queue wakeup!
+    const profBirthEditId = '00000000-0000-4000-8000-0000000000b5';
+    db.profiles.set(profBirthEditId, {
+      id: profBirthEditId,
+      user_id: userId,
+      name: 'Birth Edit Target',
+      short_name: 'BET',
+      is_default: false,
+      birth_date: '1985-12-25',
+      birth_time: '04:33:00',
+      birth_city: 'Bardhaman',
+      birth_state: 'West Bengal',
+      birth_country: 'India',
+      latitude: 23.25572,
+      longitude: 87.85691,
+      timezone_offset: 5.5,
+      is_activated: false,
+      updated_at: '2026-12-08T09:10:00.000Z',
+      created_at: '2026-12-08T09:10:00.000Z',
+      chart_json: chris4Chart,
+    });
+    const birthPatch = await fetch(`${baseApi}/profiles/${profBirthEditId}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer token-${userId}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ birth_time: '04:45:00' }),
+    });
+    assert.equal(birthPatch.status, 200);
+    await flushWaitUntil();
+    assert.equal(db.queue.size, 1, 'Birth-time edit must enqueue DB preparation job');
+    assert.equal(sentSignals.length, 1);
+    assert.equal(sentSignals[0].profileId, profBirthEditId);
+    assert.equal(sentSignals[0].reason, 'profile_birth_updated');
+
+    // Clear queue & test POST /api/intelligence/profiles/:id/refresh on CF Worker -> 202 + wakeup!
+    db.queue.clear();
+    sentSignals.length = 0;
+    process.env.CLOUDFLARE_WORKER = '1';
+    const refreshRes = await fetch(`${baseApi}/intelligence/profiles/${profActiveId}/refresh`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer token-${userId}` },
+    });
+    assert.equal(refreshRes.status, 202);
+    await flushWaitUntil();
+    assert.equal(db.queue.size, 1);
+    assert.equal(sentSignals.length, 1);
+    assert.equal(sentSignals[0].profileId, profActiveId);
+    assert.equal(sentSignals[0].reason, 'explicit_refresh');
+
+    // 5. Real worker.prep.ts Queue Consumer Execution + Duplicate Delivery Idempotency
+    const makeBatch = (
+      body: PrepQueueMessageBody,
+      msgId: string,
+      attempts = 1
+    ): {
+      batch: CfMessageBatch<PrepQueueMessageBody>;
+      acked: string[];
+      retried: Array<{ id: string; delaySeconds?: number }>;
+    } => {
+      const acked: string[] = [];
+      const retried: Array<{ id: string; delaySeconds?: number }> = [];
+      const msg: CfMessage<PrepQueueMessageBody> = {
+        id: msgId,
+        timestamp: new Date(db.getNowMs()),
+        body,
+        attempts,
+        ack: () => acked.push(msgId),
+        retry: (opts) => retried.push({ id: msgId, delaySeconds: opts?.delaySeconds }),
+      };
+      return {
+        batch: {
+          queue: 'cosmiccouncil-prep-queue',
+          messages: [msg],
+          ackAll: () => acked.push(msgId),
+          retryAll: (opts) => retried.push({ id: msgId, delaySeconds: opts?.delaySeconds }),
+        },
+        acked,
+        retried,
+      };
+    };
+
+    const prepEnv = {
+      SUPABASE_URL: 'https://example.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_mock',
+    };
+    const prepCtx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as WorkerExecutionContext;
+
+    db.advanceMs(Math.max(1_000, Date.now() - db.getNowMs() + 1_000));
+    pipelineCalls = 0;
+    const firstDelivery = makeBatch(sentSignals[0], 'msg-first-1111');
+    await workerPrep.queue(firstDelivery.batch, prepEnv, prepCtx);
+    assert.deepStrictEqual(firstDelivery.acked, ['msg-first-1111']);
+    assert.equal(firstDelivery.retried.length, 0);
+    assert.equal(pipelineCalls, 1, 'Queue delivery should execute preparation once');
+    assert.equal(Array.from(db.queue.values())[0]?.status, 'completed');
+    assert.equal(db.snapshots.size, 1);
+
+    // Duplicate delivery for same profileId -> idempotent ack with 0 recomputation!
+    pipelineCalls = 0;
+    const dupDelivery = makeBatch(sentSignals[0], 'msg-dup-2222');
+    await workerPrep.queue(dupDelivery.batch, prepEnv, prepCtx);
+    assert.deepStrictEqual(dupDelivery.acked, ['msg-dup-2222']);
+    assert.equal(pipelineCalls, 0, 'Duplicate queue delivery must perform 0 recomputation');
+
+    // Overlap guard: while job is actively 'processing' (Cron claimed), Queue delivery acks safely with 0 compute!
+    const qEntry = Array.from(db.queue.values())[0]!;
+    qEntry.status = 'processing';
+    qEntry.locked_by = 'cf-prep-cron-active';
+    qEntry.locked_at = new Date(db.getNowMs()).toISOString();
+    qEntry.attempts = 1;
+    pipelineCalls = 0;
+    const overlapDelivery = makeBatch({ profileId: profActiveId, bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION }, 'msg-overlap-3333');
+    await workerPrep.queue(overlapDelivery.batch, prepEnv, prepCtx);
+    assert.deepStrictEqual(overlapDelivery.acked, ['msg-overlap-3333']);
+    assert.equal(pipelineCalls, 0, 'Overlapping Queue delivery must NOT double-run an active Cron job');
+    qEntry.status = 'completed';
+    qEntry.locked_by = null;
+    qEntry.locked_at = null;
+
+    // 6. Cron Recovery & Historical Pre-030 Catch-Up (via worker.prep.ts scheduled)
+    db.profiles.set(profDraftId, {
+      id: profDraftId,
+      user_id: userId,
+      name: 'Uncompiled Draft',
+      birth_date: '1992-01-01',
+      birth_time: '10:00:00',
+      birth_city: 'Pune',
+      birth_country: 'India',
+      latitude: 18.52,
+      longitude: 73.85,
+      timezone_offset: 5.5,
+      is_activated: false,
+      updated_at: '2026-12-01T00:00:00.000Z',
+      chart_json: null,
+    });
+    // Historical activated profile without queue row or snapshot (pre-030 simulation)
+    db.profiles.set(profHistoricId, {
+      id: profHistoricId,
+      user_id: userId,
+      name: 'Historical Pre-030 Activated',
+      birth_date: '1985-12-25',
+      birth_time: '04:33:00',
+      birth_city: 'Bardhaman',
+      birth_country: 'India',
+      latitude: 23.25572,
+      longitude: 87.85691,
+      timezone_offset: 5.5,
+      is_activated: true,
+      updated_at: '2026-11-15T00:00:00.000Z',
+      chart_json: chris4Chart,
+    });
+    // Already up-to-date profile -> catch-up must NOT enqueue it
+    db.profiles.set(profFreshId, {
+      id: profFreshId,
+      user_id: userId,
+      name: 'Already Fresh',
+      birth_date: '1985-12-25',
+      birth_time: '04:33:00',
+      birth_city: 'Bardhaman',
+      birth_country: 'India',
+      latitude: 23.25572,
+      longitude: 87.85691,
+      timezone_offset: 5.5,
+      is_activated: true,
+      updated_at: '2026-12-01T00:00:00.000Z',
+      chart_json: chris4Chart,
+    });
+    db.snapshots.set(`${profFreshId}::h_fresh::${CHART_INTELLIGENCE_BUNDLE_VERSION}`, {
+      profile_id: profFreshId,
+      user_id: userId,
+      natal_cache_identity_hash: 'h_fresh',
+      engine_bundle_version: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      bridge_status: 'partial_bridged',
+      dataset_provenance_json: {
+        profileUpdatedAt: '2026-12-01T00:00:00.000Z',
+        bridgeReport: { bridgeStatus: 'partial_bridged', missingInputs: [], caveats: [] },
+      },
+      updated_at: '2026-12-01T00:00:00.000Z',
+    });
+
+    // Missed queue send simulation: existing pending row from failed PREP_QUEUE.send
+    db.queue.set('job_missed_send', {
+      id: 'job_missed_send',
+      profile_id: profBirthEditId,
+      user_id: userId,
+      profile_updated_at: '2026-12-08T09:10:00.000Z',
+      engine_bundle_version: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      status: 'pending',
+      attempts: 0,
+      max_attempts: 5,
+      error_message: null,
+      locked_at: null,
+      locked_by: null,
+      next_retry_at: new Date(db.getNowMs()).toISOString(),
+      created_at: new Date(db.getNowMs()).toISOString(),
+      updated_at: new Date(db.getNowMs()).toISOString(),
+    });
+
+    pipelineCalls = 0;
+    const cronController: CfScheduledController = {
+      scheduledTime: db.getNowMs(),
+      cron: '*/5 * * * *',
+      noRetry: () => {},
+    };
+    await workerPrep.scheduled(cronController, prepEnv, prepCtx);
+
+    assert.equal(pipelineCalls, 2, 'Cron tick must recover missed pending job AND historical pre-030 profile');
+    assert.equal(db.queue.get('job_missed_send')?.status, 'completed');
+    const histQueue = Array.from(db.queue.values()).find((q) => q.profile_id === profHistoricId);
+    assert.equal(histQueue?.status, 'completed', 'Historical pre-030 profile must complete via Cron');
+    assert.equal(
+      Array.from(db.queue.values()).some((q) => q.profile_id === profDraftId),
+      false,
+      'NULL chart_json draft must NEVER be enqueued by catch-up'
+    );
+    assert.equal(
+      Array.from(db.queue.values()).some((q) => q.profile_id === profFreshId),
+      false,
+      'Up-to-date snapshot profile must NEVER be re-enqueued by catch-up'
+    );
+
+    // Second Cron tick (idle) -> 0 compute, 0 enqueues!
+    pipelineCalls = 0;
+    await workerPrep.scheduled(
+      { ...cronController, scheduledTime: db.getNowMs() + 300_000 },
+      prepEnv,
+      prepCtx
+    );
+    assert.equal(pipelineCalls, 0, 'Idle Cron tick must perform 0 computations');
+
+    // 7. Cron boundedness + Expired lease recovery + Stale concurrent edit + Queue failure backoff
+    // (a) Bounded drain: 5 pending jobs -> maxJobsPerTick=3 processes 3 then 2
+    for (let i = 1; i <= 5; i += 1) {
+      const pid = `00000000-0000-4000-8000-0000000000c${i}`;
+      db.profiles.set(pid, {
+        ...db.profiles.get(profActiveId)!,
+        id: pid,
+        name: `Batch Bound ${i}`,
+        updated_at: '2026-12-08T10:00:00.000Z',
+      });
+      db.queue.set(`job_bound_${i}`, {
+        id: `job_bound_${i}`,
+        profile_id: pid,
+        user_id: userId,
+        profile_updated_at: '2026-12-08T10:00:00.000Z',
+        engine_bundle_version: CHART_INTELLIGENCE_BUNDLE_VERSION,
+        status: 'pending',
+        attempts: 0,
+        max_attempts: 5,
+        error_message: null,
+        locked_at: null,
+        locked_by: null,
+        next_retry_at: new Date(db.getNowMs()).toISOString(),
+        created_at: new Date(db.getNowMs() + i).toISOString(),
+        updated_at: new Date(db.getNowMs()).toISOString(),
+      });
+    }
+    const sweep1 = await runBoundedCronRecoverySweep(db.client, {
+      workerId: 'cron-bound-1',
+      maxJobsPerTick: 3,
+    });
+    assert.equal(sweep1.claimedCount, 3);
+    assert.equal(sweep1.completedCount, 3);
+    const sweep2 = await runBoundedCronRecoverySweep(db.client, {
+      workerId: 'cron-bound-2',
+      maxJobsPerTick: 3,
+    });
+    assert.equal(sweep2.claimedCount, 2);
+    assert.equal(sweep2.completedCount, 2);
+
+    // (b) Stale concurrent edit during handlePreparationQueueSignal -> reschedules with delaySeconds: 2 and re-runs cleanly!
+    const stalePid = '00000000-0000-4000-8000-0000000000c1';
+    db.profiles.get(stalePid)!.updated_at = '2026-12-08T12:00:00.000Z';
+    const staleJob = Array.from(db.queue.values()).find((q) => q.profile_id === stalePid)!;
+    staleJob.status = 'pending';
+    staleJob.attempts = 0;
+    staleJob.profile_updated_at = '2026-12-08T12:00:00.000Z';
+
+    const staleSigOut = await handlePreparationQueueSignal(db.client, {
+      workerId: 'q-stale-test',
+      profileId: stalePid,
+      msgAttempts: 1,
+      beforePublishHook: async () => {
+        db.profiles.get(stalePid)!.updated_at = '2026-12-08T12:05:00.000Z';
+      },
+    });
+    assert.equal(staleSigOut.action, 'retry');
+    assert.equal(staleSigOut.delaySeconds, 2);
+    assert.equal(staleSigOut.disposition, 'stale_profile_rescheduled');
+    assert.equal(staleJob.status, 'pending');
+    assert.equal(staleJob.profile_updated_at, '2026-12-08T12:05:00.000Z');
+
+    // Simulate CF Queue 2-second retry delay before re-delivery
+    db.advanceMs(Math.max(2_000, Date.now() - db.getNowMs() + 2_000));
+    const redeliveredOut = await handlePreparationQueueSignal(db.client, {
+      workerId: 'q-stale-retry',
+      profileId: stalePid,
+      msgAttempts: 2,
+    });
+    assert.equal(redeliveredOut.action, 'ack');
+    assert.equal(redeliveredOut.disposition, 'completed');
+    assert.equal(staleJob.status, 'completed');
+
+    // (c) Expired abandoned lease recovered by Cron
+    staleJob.status = 'processing';
+    staleJob.locked_by = 'crashed-worker';
+    staleJob.locked_at = new Date(db.getNowMs() - 600_000).toISOString();
+    staleJob.attempts = 1;
+    const sweepLease = await runBoundedCronRecoverySweep(db.client, {
+      workerId: 'cron-lease-recover',
+      leaseSec: 300,
+    });
+    assert.equal(sweepLease.claimedCount, 1);
+    assert.equal(sweepLease.completedCount, 1);
+    assert.equal(staleJob.status, 'completed');
+
+    // (d) Transient processing failure -> backoff delay & terminal failure ack (no DLQ strand)
+    const missingProfJobId = 'job_missing_prof';
+    db.queue.set(missingProfJobId, {
+      id: missingProfJobId,
+      profile_id: '00000000-0000-4000-8000-0000000000ff',
+      user_id: userId,
+      profile_updated_at: '2026-12-08T10:00:00.000Z',
+      engine_bundle_version: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      status: 'pending',
+      attempts: 0,
+      max_attempts: 5,
+      error_message: null,
+      locked_at: null,
+      locked_by: null,
+      next_retry_at: new Date(db.getNowMs()).toISOString(),
+      created_at: new Date(db.getNowMs()).toISOString(),
+      updated_at: new Date(db.getNowMs()).toISOString(),
+    });
+    const fail1 = await handlePreparationQueueSignal(db.client, {
+      workerId: 'q-fail-1',
+      profileId: '00000000-0000-4000-8000-0000000000ff',
+      msgAttempts: 1,
+      maxQueueRetries: 5,
+      nowMs: db.getNowMs(),
+    });
+    assert.equal(fail1.action, 'retry');
+    assert.equal(fail1.disposition, 'failed_retryable');
+    assert.equal(fail1.delaySeconds, 62);
+
+    // Exhaust attempts -> terminal failed acks cleanly without DLQ poison pill
+    const fRow = db.queue.get(missingProfJobId)!;
+    fRow.attempts = 4;
+    fRow.next_retry_at = new Date(db.getNowMs()).toISOString();
+    const fail5 = await handlePreparationQueueSignal(db.client, {
+      workerId: 'q-fail-5',
+      profileId: '00000000-0000-4000-8000-0000000000ff',
+      msgAttempts: 5,
+      maxQueueRetries: 5,
+      nowMs: db.getNowMs(),
+    });
+    assert.equal(fail5.action, 'ack');
+    assert.equal(fail5.disposition, 'failed_terminal');
+    assert.equal(fRow.status, 'failed');
+  } finally {
+    if (prevCf === undefined) delete process.env.CLOUDFLARE_WORKER;
+    else process.env.CLOUDFLARE_WORKER = prevCf;
+    setNatalPipelineObserverForTest(null);
+    setSupabaseAdminOverrideForTest(null);
+    setSnapshotStoreSupabaseOverrideForTest(null);
+    setPrepWorkerSupabaseOverrideForTest(null);
+    resetWorkerStateForTests();
+    resetPrepWorkerStateForTests();
+    resetPrepQueueProducerStateForTests();
+    clearVerifiedTokenCacheForTests();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+async function testI2_3TransitInfrastructureAndPrewarm(chris4Chart: CompiledChartData) {
+  const root = process.cwd();
+
+  // 1. Static audits: admin query column fix, dailyTransitsService purity, /api/transits/today hardening
+  const adminSrc = fs.readFileSync(path.resolve(root, 'server/routes/admin.ts'), 'utf8');
+  assert.ok(
+    adminSrc.includes("from('daily_transits').select('transit_date', { count: 'exact', head: true })"),
+    'admin.ts must query transit_date on daily_transits'
+  );
+  assert.equal(
+    /from\(['"]daily_transits['"]\)\.select\(['"]date['"]/.test(adminSrc),
+    false,
+    'admin.ts must not contain legacy daily_transits.select("date") defect'
+  );
+
+  const dailyServiceSrc = fs.readFileSync(
+    path.resolve(root, 'server/services/dailyTransitsService.ts'),
+    'utf8'
+  );
+  assert.equal(
+    /['"]node:[^'"]+['"]/.test(dailyServiceSrc),
+    false,
+    'dailyTransitsService.ts must have 0 node:* imports'
+  );
+  assert.equal(
+    /from\s+['"][^'"]*(?:platformSettings|enginePromptDefaults)/.test(dailyServiceSrc),
+    false,
+    'dailyTransitsService.ts must not import platformSettings or enginePromptDefaults'
+  );
+
+  const serverAppSrc = fs.readFileSync(path.resolve(root, 'server/app.ts'), 'utf8');
+  assert.ok(
+    serverAppSrc.includes("import(\n        './services/dailyTransitsService'\n      )") &&
+      serverAppSrc.includes("logger.error('[api/transits/today]"),
+    'server/app.ts /api/transits/today must use dailyTransitsService and logger.error'
+  );
+
+  // 2. Prepare mocked DB, fetch interceptor, and clean env
+  const db = createInMemorySupabaseState(Date.now());
+  resetDailyTransitsCacheForTests();
+  resetPrepWorkerStateForTests();
+  clearVerifiedTokenCacheForTests();
+  setSupabaseAdminOverrideForTest(db.client);
+  setSnapshotStoreSupabaseOverrideForTest(db.client);
+  setPrepWorkerSupabaseOverrideForTest(db.client);
+
+  const prevAstrologyKey = process.env.FREE_ASTROLOGY_API_KEY;
+  const prevAstroKey = process.env.FREE_ASTRO_API_KEY;
+  const prevAstrologyRate = process.env.FREE_ASTROLOGY_RATE_MS;
+  const prevAstroRate = process.env.FREE_ASTRO_RATE_MS;
+  const prevNodeEnv = process.env.NODE_ENV;
+  const originalFetch = globalThis.fetch;
+
+  const sampleApiPlanetsPayload = {
+    output: [
+      {
+        Ascendant: { name: 'Ascendant', fullDegree: 15.2, isRetro: 'false' },
+        Sun: { name: 'Sun', fullDegree: 235.5, isRetro: 'false' },
+        Moon: { name: 'Moon', fullDegree: 42.1, isRetro: 'false' },
+        Mars: { name: 'Mars', fullDegree: 98.4, isRetro: 'false' },
+        Mercury: { name: 'Mercury', fullDegree: 244.8, isRetro: 'false' },
+        Jupiter: { name: 'Jupiter', fullDegree: 74.25, isRetro: 'true' },
+        Venus: { name: 'Venus', fullDegree: 279.6, isRetro: 'false' },
+        Saturn: { name: 'Saturn', fullDegree: 332.15, isRetro: 'false' },
+        Rahu: { name: 'Rahu', fullDegree: 318.7, isRetro: 'true' },
+        Ketu: { name: 'Ketu', fullDegree: 138.7, isRetro: 'true' },
+      },
+    ],
+  };
+
+  const sampleV2FreeAstroPayload = {
+    chart: {
+      planets: [
+        { name: 'Sun', absolute_degree: 236.1, is_retrograde: false },
+        { name: 'Moon', absolute_degree: 55.2, is_retrograde: false },
+        { name: 'Mars', absolute_degree: 99.4, is_retrograde: false },
+        { name: 'Mercury', absolute_degree: 245.1, is_retrograde: false },
+        { name: 'Jupiter', absolute_degree: 74.5, is_retrograde: true },
+        { name: 'Venus', absolute_degree: 280.2, is_retrograde: false },
+        { name: 'Saturn', absolute_degree: 332.3, is_retrograde: false },
+        { name: 'Rahu', absolute_degree: 318.6, is_retrograde: true },
+        { name: 'Ketu', absolute_degree: 138.6, is_retrograde: true },
+      ],
+    },
+  };
+
+  let externalFetchCalls = 0;
+  let externalShouldFail = false;
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (urlStr.startsWith('https://json.freeastrologyapi.com/')) {
+      externalFetchCalls += 1;
+      if (externalShouldFail) {
+        return new Response('Upstream outage secret=FREE_ASTROLOGY_TEST_KEY_SHOULD_NOT_LEAK', {
+          status: 502,
+        });
+      }
+      return new Response(JSON.stringify(sampleApiPlanetsPayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (urlStr.startsWith('https://api.freeastroapi.com/')) {
+      externalFetchCalls += 1;
+      if (externalShouldFail) {
+        return new Response('Upstream V2 outage', { status: 503 });
+      }
+      return new Response(JSON.stringify(sampleV2FreeAstroPayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+
+  try {
+    process.env.FREE_ASTROLOGY_API_KEY = 'FREE_ASTROLOGY_TEST_KEY_SHOULD_NOT_LEAK';
+    delete process.env.FREE_ASTRO_API_KEY;
+    process.env.FREE_ASTROLOGY_RATE_MS = '0';
+    process.env.FREE_ASTRO_RATE_MS = '0';
+
+    // 3. Authoritative DB hit -> 0 external calls & preserves provenance
+    const dayHit = '2026-12-10';
+    db.dailyTransits.set(dayHit, {
+      transit_date: dayHit,
+      transits_json: sampleApiPlanetsPayload.output[0]
+        ? Object.entries(sampleApiPlanetsPayload.output[0])
+            .filter(([k]) => k !== 'Ascendant')
+            .map(([k, v]) => ({
+              name: k,
+              longitude: v.fullDegree,
+              signIndex: Math.floor(v.fullDegree / 30) % 12,
+              degreeInSign: v.fullDegree % 30,
+              isRetrograde: v.isRetro === 'true',
+            }))
+        : [],
+      transits_text: `GLOBAL GOCHAR (TRANSITS) FOR ${dayHit} (Sidereal Lahiri · Provider: freeastrologyapi):\n- Sun: Scorpio`,
+    });
+    externalFetchCalls = 0;
+    const hitRes = await getOrFetchDailyTransits({
+      supabase: db.client,
+      todayIso: dayHit,
+      nowMs: Date.parse(`${dayHit}T10:00:00.000Z`),
+    });
+    assert.equal(externalFetchCalls, 0, 'Authoritative DB hit must perform 0 external API calls');
+    assert.equal(hitRes.source, 'provider_api');
+    assert.equal(hitRes.providerId, 'freeastrologyapi');
+    assert.equal(hitRes.slowTransitPairs.length, 4);
+    assert.ok(hitRes.westernPlanets.length >= 9);
+
+    // 4. Outage -> deterministic fallback cached with short TTL (never overwrites DB) -> auto-upgrade on recovery!
+    resetDailyTransitsCacheForTests();
+    const dayOutage = '2026-12-12';
+    const t0 = Date.parse(`${dayOutage}T08:00:00.000Z`);
+    externalShouldFail = true;
+    externalFetchCalls = 0;
+
+    const fallbackRes1 = await getOrFetchDailyTransits({
+      supabase: db.client,
+      todayIso: dayOutage,
+      nowMs: t0,
+    });
+    assert.equal(externalFetchCalls, 1);
+    assert.equal(fallbackRes1.source, 'deterministic_fallback');
+    assert.equal(fallbackRes1.providerId, 'deterministic_ephemeris');
+    assert.equal(
+      db.dailyTransits.has(dayOutage),
+      false,
+      'Deterministic fallback must NOT be written into authoritative daily_transits DB cache'
+    );
+
+    // Within 12-min TTL: returns cached fallback without hammering failing external API
+    const fallbackRes2 = await getOrFetchDailyTransits({
+      supabase: db.client,
+      todayIso: dayOutage,
+      nowMs: t0 + 5 * 60_000,
+    });
+    assert.equal(externalFetchCalls, 1, 'Fallback within short TTL must not re-call external API');
+    assert.equal(fallbackRes2.source, 'deterministic_fallback');
+
+    // Past 12-min TTL + provider recovered -> upgrades automatically to provider_api & persists DB row!
+    externalShouldFail = false;
+    const recoveredRes = await getOrFetchDailyTransits({
+      supabase: db.client,
+      todayIso: dayOutage,
+      nowMs: t0 + 13 * 60_000,
+    });
+    assert.equal(externalFetchCalls, 2);
+    assert.equal(recoveredRes.source, 'provider_api');
+    assert.equal(recoveredRes.providerId, 'freeastrologyapi');
+    assert.ok(db.dailyTransits.has(dayOutage), 'Recovered authoritative transit must persist to DB');
+
+    // Existing legacy fallback DB row ("— Ephemeris") must also automatically upgrade when provider recovers
+    resetDailyTransitsCacheForTests();
+    const dayUpgradeDb = '2026-12-13';
+    db.dailyTransits.set(dayUpgradeDb, {
+      transit_date: dayUpgradeDb,
+      transits_json: [{ name: 'Jupiter', longitude: 74.25, signIndex: 2, degreeInSign: 14.25 }],
+      transits_text: `GLOBAL GOCHAR (TRANSITS) FOR ${dayUpgradeDb} (Sidereal Lahiri — Ephemeris):\n- Jupiter: Gemini`,
+    });
+    externalFetchCalls = 0;
+    const upgradedDbRes = await getOrFetchDailyTransits({
+      supabase: db.client,
+      todayIso: dayUpgradeDb,
+      nowMs: Date.parse(`${dayUpgradeDb}T01:00:00.000Z`),
+    });
+    assert.equal(externalFetchCalls, 1, 'Legacy fallback DB row should attempt authoritative upgrade');
+    assert.equal(upgradedDbRes.source, 'provider_api');
+    assert.ok(
+      String(db.dailyTransits.get(dayUpgradeDb)?.transits_text || '').includes('Provider: freeastrologyapi')
+    );
+
+    // 5. Defensive math hardening on malformed/stringified/null fields
+    const malformedPlanets = [
+      null,
+      {
+        name: 'Jupiter',
+        longitude: '74.25',
+        signIndex: '2',
+        degreeInSign: '14.25',
+        isRetrograde: 'R',
+      },
+      {
+        name: 'Saturn',
+        longitude: 'not-a-number',
+        signIndex: null,
+        degreeInSign: { bad: true },
+        isRetrograde: 'false',
+      },
+      {
+        name: 'Rahu',
+        longitude: null,
+        signIndex: 10,
+        degreeInSign: 18.7,
+        isRetrograde: 1,
+      },
+    ] as unknown as PlanetPosition[];
+
+    const safeSlow = computeSlowPlanetTransitPairs(malformedPlanets, '2026-12-11');
+    assert.equal(safeSlow.length, 4);
+    for (const pair of safeSlow) {
+      assert.equal(Number.isFinite(pair.currentDegreeInSign), true);
+      assert.equal(Number.isFinite(pair.currentSignIndex), true);
+      assert.equal(Number.isFinite(pair.daysUntilIngress), true);
+    }
+
+    const safeWestern = computeWesternDailyTransits(malformedPlanets, '2026-12-11');
+    assert.ok(safeWestern.length >= 6);
+    for (const wp of safeWestern) {
+      assert.equal(Number.isFinite(wp.longitude), true);
+      assert.equal(Number.isFinite(wp.degreeInSign), true);
+      assert.equal(Number.isFinite(wp.signIndex), true);
+    }
+
+    // 6. Real Express /api/transits/today route test (including freeastroapi DB selection + 503 + sanitized 500)
+    const userId = '00000000-0000-4000-8000-0000000000e3';
+    db.users.set(userId, {
+      id: userId,
+      email: 'i23@example.test',
+      full_name: 'I23 Tester',
+      tier: 'pro',
+      credits_balance: 100,
+      currency_pref: 'USD',
+      default_expert: 'vedic_astrologer',
+      default_output: 'balanced',
+      default_language: 'english',
+      referral_code: 'REF-I23',
+      referred_by: null,
+      must_change_password: false,
+      is_admin: false,
+      account_status: 'active',
+      location_country: null,
+      location_city: null,
+      last_active_at: null,
+      created_at: '2026-12-08T00:00:00.000Z',
+    });
+
+    const app = createExpressApp();
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as { port: number }).port;
+    const todayUrl = `http://127.0.0.1:${port}/api/transits/today`;
+
+    try {
+      // (a) Active DB provider = freeastroapi with ONLY FREE_ASTRO_API_KEY set -> 200 (no false 503!)
+      resetDailyTransitsCacheForTests();
+      delete process.env.FREE_ASTROLOGY_API_KEY;
+      process.env.FREE_ASTRO_API_KEY = 'FREE_ASTRO_TEST_KEY_SHOULD_NOT_LEAK';
+      db.platformSettings.set('birth_chart_conversion_config', {
+        key: 'birth_chart_conversion_config',
+        value_json: { astrology_provider: 'freeastroapi' },
+      });
+
+      const okRes = await originalFetch(todayUrl, {
+        headers: { Authorization: `Bearer token-${userId}` },
+      });
+      assert.equal(okRes.status, 200);
+      const okJson = (await okRes.json()) as { source: string; providerId: string };
+      assert.equal(okJson.source, 'provider_api');
+      assert.equal(okJson.providerId, 'freeastroapi');
+
+      // (b) Missing key for active provider -> 503
+      resetDailyTransitsCacheForTests();
+      delete process.env.FREE_ASTRO_API_KEY;
+      const missingRes = await originalFetch(todayUrl, {
+        headers: { Authorization: `Bearer token-${userId}` },
+      });
+      assert.equal(missingRes.status, 503);
+      const missingJson = (await missingRes.json()) as { error: string };
+      assert.ok(missingJson.error.includes('FREE_ASTRO_API_KEY'));
+
+      // (c) Caught route error logs via logger.error and returns sanitized 500 (zero secret leakage)
+      resetDailyTransitsCacheForTests();
+      process.env.FREE_ASTRO_API_KEY = 'FREE_ASTRO_TEST_KEY_SHOULD_NOT_LEAK';
+      const loggedErrors: string[] = [];
+      const origConsoleError = console.error;
+      console.error = (...args: unknown[]) => {
+        loggedErrors.push(args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+      };
+
+      setDailyTransitsErrorOverrideForTest(
+        new Error('Upstream failure FREE_ASTRO_TEST_KEY_SHOULD_NOT_LEAK')
+      );
+      const errRes = await originalFetch(todayUrl, {
+        headers: { Authorization: `Bearer token-${userId}` },
+      });
+      setDailyTransitsErrorOverrideForTest(null);
+      console.error = origConsoleError;
+
+      assert.equal(errRes.status, 500);
+      const errJson = (await errRes.json()) as { error: string };
+      assert.equal(errJson.error, 'Failed to fetch daily transits');
+      assert.equal(JSON.stringify(errJson).includes('FREE_ASTRO_TEST_KEY_SHOULD_NOT_LEAK'), false);
+      assert.ok(
+        loggedErrors.some((line) => line.includes('[api/transits/today]')),
+        'Route error must be logged via logger.error for CF issues visibility'
+      );
+      assert.equal(
+        loggedErrors.some((line) => line.includes('FREE_ASTRO_TEST_KEY_SHOULD_NOT_LEAK')),
+        false,
+        'Logger must redact FREE_ASTRO_API_KEY in logs'
+      );
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+
+    // 7. worker.prep.ts scheduled() UTC-daily prewarm ("5 0 * * *") + rollout/outage non-fatal recovery
+    resetDailyTransitsCacheForTests();
+    resetPrepWorkerStateForTests();
+    setPrepWorkerSupabaseOverrideForTest(db.client);
+    db.dailyTransits.clear();
+    db.platformSettings.clear();
+    process.env.FREE_ASTROLOGY_API_KEY = 'FREE_ASTROLOGY_TEST_KEY_SHOULD_NOT_LEAK';
+    delete process.env.FREE_ASTRO_API_KEY;
+
+    const prepEnv = {
+      SUPABASE_URL: 'https://example.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_mock',
+      FREE_ASTROLOGY_API_KEY: 'FREE_ASTROLOGY_TEST_KEY_SHOULD_NOT_LEAK',
+    };
+    const prepCtx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as WorkerExecutionContext;
+
+    const day1Iso = '2026-12-14';
+    const day1Ms = Date.parse(`${day1Iso}T00:05:00.000Z`);
+    externalShouldFail = false;
+    externalFetchCalls = 0;
+
+    await workerPrep.scheduled(
+      { scheduledTime: day1Ms, cron: '5 0 * * *', noRetry: () => {} },
+      prepEnv,
+      prepCtx
+    );
+    assert.equal(externalFetchCalls, 1, 'Daily 5 0 * * * cron must prewarm today UTC transits once');
+    assert.ok(db.dailyTransits.has(day1Iso));
+
+    // Subsequent 5-min cron on same UTC day performs 0 extra transit API calls
+    await workerPrep.scheduled(
+      { scheduledTime: day1Ms + 5 * 60_000, cron: '*/5 * * * *', noRetry: () => {} },
+      prepEnv,
+      prepCtx
+    );
+    assert.equal(externalFetchCalls, 1, 'Same UTC day */5 cron must reuse warm transit state with 0 API calls');
+
+    // Rollover to day2 during provider outage -> non-fatal! Queue job MUST still be processed!
+    const day2Iso = '2026-12-15';
+    const day2Ms = Date.parse(`${day2Iso}T00:05:00.000Z`);
+    const prepProfId = '00000000-0000-4000-8000-0000000000d2';
+    const jobReadyIso = new Date(db.getNowMs() - 1_000).toISOString();
+    db.profiles.set(prepProfId, {
+      id: prepProfId,
+      user_id: userId,
+      name: 'Prewarm Outage Queue Safety',
+      birth_date: chris4Chart.meta?.birthDate || '1985-12-25',
+      birth_time: chris4Chart.meta?.birthTime || '04:33:00',
+      birth_city: 'Bardhaman',
+      birth_country: 'India',
+      latitude: 23.25572,
+      longitude: 87.85691,
+      timezone_offset: 5.5,
+      is_activated: true,
+      updated_at: jobReadyIso,
+      chart_json: chris4Chart,
+    });
+    db.queue.clear();
+    db.queue.set('job_outage_resilient', {
+      id: 'job_outage_resilient',
+      profile_id: prepProfId,
+      user_id: userId,
+      profile_updated_at: jobReadyIso,
+      engine_bundle_version: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      status: 'pending',
+      attempts: 0,
+      max_attempts: 5,
+      error_message: null,
+      locked_at: null,
+      locked_by: null,
+      next_retry_at: jobReadyIso,
+      created_at: jobReadyIso,
+      updated_at: jobReadyIso,
+    });
+
+    externalShouldFail = true;
+    externalFetchCalls = 0;
+    await workerPrep.scheduled(
+      { scheduledTime: day2Ms, cron: '*/5 * * * *', noRetry: () => {} },
+      prepEnv,
+      prepCtx
+    );
+    assert.equal(externalFetchCalls, 1);
+    assert.equal(
+      db.queue.get('job_outage_resilient')?.status,
+      'completed',
+      'Transit outage must NEVER block queue catch-up sweep in worker.prep.ts'
+    );
+    assert.equal(db.dailyTransits.has(day2Iso), false);
+
+    // Recover external API and advance past 12m TTL -> */5 cron upgrades day2 daily_transits cleanly!
+    externalShouldFail = false;
+    await workerPrep.scheduled(
+      { scheduledTime: day2Ms + 13 * 60_000, cron: '*/5 * * * *', noRetry: () => {} },
+      prepEnv,
+      prepCtx
+    );
+    assert.equal(externalFetchCalls, 2);
+    assert.ok(
+      db.dailyTransits.has(day2Iso),
+      'After provider recovery past fallback TTL, worker.prep.ts must upgrade daily_transits'
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (prevAstrologyKey === undefined) delete process.env.FREE_ASTROLOGY_API_KEY;
+    else process.env.FREE_ASTROLOGY_API_KEY = prevAstrologyKey;
+    if (prevAstroKey === undefined) delete process.env.FREE_ASTRO_API_KEY;
+    else process.env.FREE_ASTRO_API_KEY = prevAstroKey;
+    if (prevAstrologyRate === undefined) delete process.env.FREE_ASTROLOGY_RATE_MS;
+    else process.env.FREE_ASTROLOGY_RATE_MS = prevAstrologyRate;
+    if (prevAstroRate === undefined) delete process.env.FREE_ASTRO_RATE_MS;
+    else process.env.FREE_ASTRO_RATE_MS = prevAstroRate;
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+
+    resetDailyTransitsCacheForTests();
+    resetPrepWorkerStateForTests();
+    clearVerifiedTokenCacheForTests();
+    setSupabaseAdminOverrideForTest(null);
+    setSnapshotStoreSupabaseOverrideForTest(null);
+    setPrepWorkerSupabaseOverrideForTest(null);
+  }
+}
+
+async function testI2_4ConfigHygieneAndWorkerRouting() {
+  const root = process.cwd();
+
+  const wranglerMain = JSON.parse(fs.readFileSync(path.resolve(root, 'wrangler.jsonc'), 'utf8'));
+  assert.equal(wranglerMain.name, 'cosmic-chatbot-saas');
+  assert.equal(wranglerMain.main, './worker.ts');
+  assert.equal(wranglerMain.compatibility_date, '2026-09-01');
+  assert.deepStrictEqual(wranglerMain.compatibility_flags, ['nodejs_compat']);
+  assert.equal(wranglerMain.minify, true);
+  assert.equal(wranglerMain.keep_vars, true);
+  assert.equal(wranglerMain.limits?.cpu_ms, 30000);
+  assert.deepStrictEqual(wranglerMain.assets, {
+    directory: './dist',
+    binding: 'ASSETS',
+    not_found_handling: 'single-page-application',
+    run_worker_first: ['/api/*'],
+  });
+  assert.deepStrictEqual(wranglerMain.queues?.producers, [
+    { binding: 'PREP_QUEUE', queue: 'cosmiccouncil-prep-queue' },
+  ]);
+  assert.equal(wranglerMain.observability?.enabled, true);
+  assert.equal(wranglerMain.observability?.redact_query_string, true);
+
+  const wranglerPrepRaw = fs.readFileSync(path.resolve(root, 'wrangler.prep.jsonc'), 'utf8');
+  const wranglerPrep = JSON.parse(wranglerPrepRaw.replace(/^\s*\/\/.*$/gm, ''));
+  assert.equal(wranglerPrep.name, 'cosmiccouncil-prep');
+  assert.equal(wranglerPrep.main, './worker.prep.ts');
+  assert.equal(wranglerPrep.keep_vars, true);
+  assert.equal(wranglerPrep.limits?.cpu_ms, 30000);
+  assert.equal(wranglerPrep.queues?.consumers?.[0]?.queue, 'cosmiccouncil-prep-queue');
+  assert.ok(
+    wranglerPrepRaw.includes('SUPABASE_SERVICE_ROLE_KEY') &&
+      wranglerPrepRaw.includes('FREE_ASTROLOGY_API_KEY'),
+    'wrangler.prep.jsonc must document required secret/var names cleanly'
+  );
+
+  const pkg = JSON.parse(fs.readFileSync(path.resolve(root, 'package.json'), 'utf8'));
+  for (const scriptName of [
+    'dev',
+    'start',
+    'build',
+    'preview',
+    'lint',
+    'cf:dev',
+    'cf:deploy',
+    'cf:prep:dev',
+    'cf:prep:deploy',
+    'verify:i2',
+  ]) {
+    assert.ok(
+      typeof pkg.scripts?.[scriptName] === 'string' && pkg.scripts[scriptName].length > 0,
+      `package.json missing script '${scriptName}'`
+    );
+  }
+
+  const envExample = fs.readFileSync(path.resolve(root, '.env.example'), 'utf8');
+  assert.ok(envExample.includes('ENABLE_KERNEL_INVARIANT_CHECKS='));
+  assert.ok(envExample.includes('FREE_ASTROLOGY_RATE_MS='));
+  assert.ok(envExample.includes('FREE_ASTRO_RATE_MS='));
+  for (const rawLine of envExample.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    assert.ok(trimmed.endsWith('='), `.env.example must not hardcode values (${trimmed})`);
+  }
+
+  // Verify worker.ts forwards env.PREP_QUEUE without blocking static assets or fast paths
+  resetWorkerStateForTests();
+  resetPrepQueueProducerStateForTests();
+  try {
+    let assetFetchCalls = 0;
+    const fakeBinding: PrepQueueBinding = {
+      async send() {},
+    };
+    const fakeEnv = {
+      PREP_QUEUE: fakeBinding,
+      SUPABASE_URL: 'https://example.supabase.co',
+      SUPABASE_ANON_KEY: 'anon-test-key',
+      ASSETS: {
+        async fetch(req: Request) {
+          assetFetchCalls += 1;
+          return new Response(`asset:${new URL(req.url).pathname}`, { status: 200 });
+        },
+      },
+    };
+    const fakeCtx = {
+      waitUntil() {},
+      passThroughOnException() {},
+    };
+
+    const healthRes = await workerMain.fetch(
+      new Request('https://cosmiccouncil.chat/api/health'),
+      fakeEnv,
+      fakeCtx
+    );
+    assert.equal(healthRes.status, 200);
+    assert.equal(getPrepQueueBinding(), fakeBinding);
+
+    const cfgRes = await workerMain.fetch(
+      new Request('https://cosmiccouncil.chat/api/config/public'),
+      fakeEnv,
+      fakeCtx
+    );
+    assert.equal(cfgRes.status, 200);
+
+    const assetRes = await workerMain.fetch(
+      new Request('https://cosmiccouncil.chat/app/chat'),
+      fakeEnv,
+      fakeCtx
+    );
+    assert.equal(assetRes.status, 200);
+    assert.equal(assetFetchCalls, 1);
+
+    const manifestSrc = fs.readFileSync(
+      path.resolve(root, 'server/lib/apiRoutesManifest.ts'),
+      'utf8'
+    );
+    assert.ok(
+      manifestSrc.includes("'/api/payments/webhook'"),
+      'apiRoutesManifest must preserve /api/payments/webhook'
+    );
+  } finally {
+    resetWorkerStateForTests();
+    resetPrepQueueProducerStateForTests();
+  }
+}
+
 async function run() {
   const startedAt = Date.now();
   const chris4Path = path.resolve(
@@ -1202,6 +2662,10 @@ async function run() {
   await testOps007WorkerRepairProvenanceTriggerAndSecretKey(chris4Chart);
   await testOps008ColdIsolatePersistentSnapshotRetrieval(chris4Chart);
   await testOps009IntelligenceRouteGuards(chris4Chart);
+  testI2_2Migration037AndWranglerAudit();
+  await testI2_2AutonomousQueueAndCronLifecycle(chris4Chart);
+  await testI2_3TransitInfrastructureAndPrewarm(chris4Chart);
+  await testI2_4ConfigHygieneAndWorkerRouting();
 
   // Confirm positive pipeline observer still works after all suites
   let obsHits = 0;
@@ -1238,6 +2702,9 @@ async function run() {
           'OPS-008:cold_cf_worker_persistent_snapshot_and_pending_fallback',
           'OPS-009:all_cold_intelligence_routes_202_and_access_control',
           'OPS-014:real_pipeline_observer',
+          'I2-2:migration_037_queue_signals_dedup_overlap_cron_catchup_and_recovery',
+          'I2-3:admin_transit_date_query_provenance_recovery_defensive_math_route_and_cron_prewarm',
+          'I2-4:wrangler_alignment_limits_env_hygiene_and_worker_fast_paths',
         ],
         durationMs: Date.now() - startedAt,
       },

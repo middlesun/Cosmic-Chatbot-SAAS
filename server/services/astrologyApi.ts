@@ -1,96 +1,42 @@
 // Rate-limited FreeAstrologyAPI client (1 req/sec safe queue on free developer tier)
 // Handles Geo Location, Timezone with DST, Planets Extended, Vargas, Vimsottari, Shad Bala, and Daily Gochar cache.
 
-import { getSupabaseAdmin } from '../lib/supabaseAdmin';
-import { logger } from '../lib/logger';
 import {
-  computeDeterministicSiderealPlanets,
-  computeSlowPlanetTransitPairs,
-  computeWesternDailyTransits,
-  formatDMS,
-  getDignity,
-  getNakshatraAndSubs,
   normalizeDeg,
-  SIGNS,
   type PlanetPosition,
-  type SlowPlanetTransitPair,
-  type WesternPlanetPosition,
 } from './jyotishMath';
-
-import {
-  getActiveAstrologyProviderSync,
-  isAstrologyProviderEnvConfigured,
-} from './astrologyProviders/registry';
 import {
   fetchChartFreeAstroApi,
-  fetchDailyTransitPlanetsFreeAstroApi,
   geocodeBirthLocationFreeAstroApi,
   isFreeAstroApiConfigured,
   resolveHistoricalTimezoneOffsetFreeAstroApi,
   searchBirthPlacesFreeAstroApi,
 } from './astrologyProviders/freeAstroApiAdapter';
 import { getBirthChartConversionConfig } from './platformSettings';
+import {
+  buildApiPayload,
+  getOrFetchDailyTransits,
+  isAstrologyApiConfigured,
+  normalizeExtendedPlanets,
+  postAstrologyEndpoint,
+  type BirthApiPayload,
+  type DailyTransitProviderId,
+  type DailyTransitSource,
+  type DailyTransitsFetchOptions,
+  type DailyTransitsResult,
+} from './dailyTransitsService';
 
-const BASE_URL = 'https://json.freeastrologyapi.com';
-const RATE_LIMIT_INTERVAL_MS = Number(process.env.FREE_ASTROLOGY_RATE_MS) || 1100;
-
-let nextAvailableSlotMs = 0;
-
-export function isAstrologyApiConfigured(): boolean {
-  const active = getActiveAstrologyProviderSync();
-  return isAstrologyProviderEnvConfigured(active);
-}
-
-async function scheduleRateLimited<T>(fn: () => Promise<T>): Promise<T> {
-  const now = Date.now();
-  const reservedAtMs = Math.max(now, nextAvailableSlotMs);
-  nextAvailableSlotMs = reservedAtMs + RATE_LIMIT_INTERVAL_MS;
-  const waitMs = Math.max(0, reservedAtMs - now);
-  if (waitMs > 0) {
-    await new Promise((r) => setTimeout(r, waitMs));
-  }
-  return fn();
-}
-
-async function postAstrologyEndpoint<T = unknown>(
-  endpointPath: string,
-  payload: Record<string, unknown>,
-  retries = 2
-): Promise<T> {
-  const apiKey = process.env.FREE_ASTROLOGY_API_KEY;
-  if (!apiKey) {
-    throw new Error('FREE_ASTROLOGY_API_KEY is not configured on the server.');
-  }
-
-  return scheduleRateLimited(async () => {
-    for (let attempt = 0; attempt <= retries; attempt++) {
-      const response = await fetch(`${BASE_URL}${endpointPath}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': apiKey,
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (response.status === 429 && attempt < retries) {
-        const backoff = 1500 * (attempt + 1);
-        await new Promise((r) => setTimeout(r, backoff));
-        continue;
-      }
-
-      if (!response.ok) {
-        const text = await response.text().catch(() => '');
-        throw new Error(`FreeAstrologyAPI ${endpointPath} failed (${response.status}): ${text.slice(0, 200)}`);
-      }
-
-      const json = await response.json();
-      return json as T;
-    }
-
-    throw new Error(`FreeAstrologyAPI ${endpointPath} exceeded retries`);
-  });
-}
+export {
+  buildApiPayload,
+  getOrFetchDailyTransits,
+  isAstrologyApiConfigured,
+  normalizeExtendedPlanets,
+  type BirthApiPayload,
+  type DailyTransitProviderId,
+  type DailyTransitSource,
+  type DailyTransitsFetchOptions,
+  type DailyTransitsResult,
+};
 
 export interface BirthLocationResolved {
   latitude: number;
@@ -761,154 +707,7 @@ export async function geocodeBirthLocation(
   };
 }
 
-export interface BirthApiPayload {
-  year: number;
-  month: number;
-  date: number;
-  hours: number;
-  minutes: number;
-  seconds: number;
-  latitude: number;
-  longitude: number;
-  timezone: number;
-  config: {
-    observation_point: 'topocentric' | 'geocentric';
-    ayanamsha: 'lahiri';
-    language: 'en';
-  };
-}
-
-export function buildApiPayload(
-  birthDateISO: string,
-  birthTimeStr: string,
-  lat: number,
-  lon: number,
-  tz: number,
-  options?: {
-    observationPoint?: 'topocentric' | 'geocentric';
-  }
-): BirthApiPayload {
-  const [year, month, date] = birthDateISO.split('-').map(Number);
-  const [hours, minutes, seconds] = birthTimeStr.split(':').map(Number);
-
-  return {
-    year,
-    month,
-    date,
-    hours: hours || 0,
-    minutes: minutes || 0,
-    seconds: seconds || 0,
-    latitude: lat,
-    longitude: lon,
-    timezone: tz,
-    config: {
-      observation_point: options?.observationPoint === 'topocentric' ? 'topocentric' : 'geocentric',
-      ayanamsha: 'lahiri',
-      language: 'en',
-    },
-  };
-}
-
-// Parse FreeAstrologyAPI /planets/extended response across slight schema variations
-export function normalizeExtendedPlanets(raw: unknown): PlanetPosition[] {
-  const root = raw as Record<string, unknown>;
-  const output = (root?.output ?? root) as unknown;
-
-  const entries: Array<Record<string, unknown>> = [];
-
-  if (Array.isArray(output)) {
-    for (const item of output) {
-      if (item && typeof item === 'object') {
-        const obj = item as Record<string, unknown>;
-        // Sometimes FreeAstrologyAPI returns array with single keyed object {"0": {...}, "Ascendant": {...}}
-        if ('name' in obj || 'fullDegree' in obj || 'normDegree' in obj) {
-          entries.push(obj);
-        } else {
-          for (const [k, v] of Object.entries(obj)) {
-            if (v && typeof v === 'object') {
-              entries.push({ name: k, ...(v as Record<string, unknown>) });
-            }
-          }
-        }
-      }
-    }
-  } else if (output && typeof output === 'object') {
-    for (const [k, v] of Object.entries(output as Record<string, unknown>)) {
-      if (v && typeof v === 'object') {
-        entries.push({ name: k, ...(v as Record<string, unknown>) });
-      }
-    }
-  }
-
-  const wanted = new Set([
-    'Ascendant', 'Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn', 'Rahu', 'Ketu',
-  ]);
-
-  const mapped: PlanetPosition[] = [];
-  let ascSignIdx = 0;
-
-  for (const row of entries) {
-    const rawName = String(row.planet_name || row.name || row.localized_name || '').trim();
-    const canonicalName =
-      rawName.toLowerCase() === 'lagna' || rawName.toLowerCase() === 'ascendant'
-        ? 'Ascendant'
-        : rawName.charAt(0).toUpperCase() + rawName.slice(1).toLowerCase();
-
-    if (!wanted.has(canonicalName)) continue;
-
-    const fullDegRaw = Number(row.fullDegree ?? row.longitude ?? row.full_degree ?? NaN);
-    const signNumRaw = Number(row.current_sign ?? row.sign_number ?? row.rasi_no ?? NaN);
-    const normDegRaw = Number(row.normDegree ?? row.degree ?? NaN);
-
-    let lon = fullDegRaw;
-    if (Number.isNaN(lon) && !Number.isNaN(signNumRaw) && !Number.isNaN(normDegRaw)) {
-      lon = ((signNumRaw - 1) % 12) * 30 + normDegRaw;
-    }
-    if (Number.isNaN(lon)) continue;
-
-    lon = normalizeDeg(lon);
-    const signIndex = Math.floor(lon / 30) % 12;
-    const degreeInSign = lon % 30;
-    const nak = getNakshatraAndSubs(lon);
-
-    if (canonicalName === 'Ascendant') {
-      ascSignIdx = signIndex;
-    }
-
-    const retroVal = row.isRetro ?? row.is_retrograde ?? row.retrograde;
-    const isRetrograde =
-      retroVal === true || retroVal === 'true' || retroVal === 'R' || retroVal === 1;
-
-    mapped.push({
-      name: canonicalName,
-      longitude: Number(lon.toFixed(4)),
-      signIndex,
-      sign: SIGNS[signIndex],
-      degreeInSign: Number(degreeInSign.toFixed(4)),
-      dms: formatDMS(degreeInSign),
-      nakshatra: nak.nakshatra,
-      nakshatraIndex: nak.nakshatraIndex,
-      nakshatraLord: nak.nakshatraLord,
-      pada: nak.pada,
-      subLord: nak.subLord,
-      subSubLord: nak.subSubLord,
-      isRetrograde,
-      house: Number(row.house_number) || 1,
-      dignity: getDignity(canonicalName, signIndex),
-    });
-  }
-
-  // Ensure Whole-Sign house number relative to Ascendant is accurate
-  const ascItem = mapped.find((p) => p.name === 'Ascendant');
-  if (ascItem) {
-    ascSignIdx = ascItem.signIndex;
-  }
-
-  return mapped.map((p) => ({
-    ...p,
-    house: ((p.signIndex - ascSignIdx + 12) % 12) + 1,
-  }));
-}
+// BirthApiPayload, buildApiPayload, and normalizeExtendedPlanets are implemented in ./dailyTransitsService and re-exported above.
 
 function parseWesternApiPlanets(
   raw: unknown
@@ -1006,194 +805,4 @@ export async function fetchChartFromApi(
   };
 }
 
-let dailyTransitsMemoryCache: {
-  transitDate: string;
-  planets: PlanetPosition[];
-  transitsText: string;
-  slowTransitPairs: SlowPlanetTransitPair[];
-  upcomingTransitionsText: string;
-  westernPlanets: WesternPlanetPosition[];
-  westernTransitsText: string;
-} | null = null;
-
-function buildUpcomingTransitionsText(pairs: SlowPlanetTransitPair[]): string {
-  return [
-    'SLOW-PLANET SIGN TRANSIT WINDOWS (Estimated Sidereal Lahiri):',
-    ...pairs.map(
-      (p) =>
-        `- ${p.planet}: currently ${p.currentSign} (${p.currentDegreeInSign.toFixed(1)}°${p.isRetrograde ? ' Rx' : ''}${p.currentSignEntryApproxDate ? `, entered ~${p.currentSignEntryApproxDate}` : ''}) -> next enters ${p.nextSign} (${p.direction}) around ${p.nextIngressApproxDate} (~${p.daysUntilIngress}d)`
-    ),
-  ].join('\n');
-}
-
-function buildWesternTransitsText(westernPlanets: WesternPlanetPosition[], dateISO: string): string {
-  return [
-    `GLOBAL WESTERN TRANSITS FOR ${dateISO} (Tropical Zodiac):`,
-    ...westernPlanets.map(
-      (p) => `- ${p.name}: ${p.sign} ${p.dms}${p.isRetrograde ? ' [Rx]' : ''}`
-    ),
-  ].join('\n');
-}
-
-let dailyTransitsInFlight: {
-  transitDate: string;
-  promise: Promise<{
-    transitDate: string;
-    planets: PlanetPosition[];
-    transitsText: string;
-    slowTransitPairs: SlowPlanetTransitPair[];
-    upcomingTransitionsText: string;
-    westernPlanets: WesternPlanetPosition[];
-    westernTransitsText: string;
-  }>;
-} | null = null;
-
-// Global Daily Transit (Gochar + Western Tropical) Cache — maximum 1 API call per UTC day across ALL users
-export async function getOrFetchDailyTransits(): Promise<{
-  transitDate: string;
-  planets: PlanetPosition[];
-  transitsText: string;
-  slowTransitPairs: SlowPlanetTransitPair[];
-  upcomingTransitionsText: string;
-  westernPlanets: WesternPlanetPosition[];
-  westernTransitsText: string;
-}> {
-  const todayISO = new Date().toISOString().slice(0, 10);
-
-  if (dailyTransitsMemoryCache && dailyTransitsMemoryCache.transitDate === todayISO) {
-    return dailyTransitsMemoryCache;
-  }
-
-  if (dailyTransitsInFlight && dailyTransitsInFlight.transitDate === todayISO) {
-    return dailyTransitsInFlight.promise;
-  }
-
-  const task = (async () => {
-    const supabaseAdmin = getSupabaseAdmin();
-
-    if (supabaseAdmin) {
-      const { data: cached } = await supabaseAdmin
-        .from('daily_transits')
-        .select('transits_json, transits_text')
-        .eq('transit_date', todayISO)
-        .maybeSingle();
-
-      if (
-        cached &&
-        Array.isArray(cached.transits_json) &&
-        cached.transits_json.length > 0 &&
-        typeof cached.transits_text === 'string' &&
-        cached.transits_text.trim().length > 0
-      ) {
-        const planets = cached.transits_json as PlanetPosition[];
-        const slowTransitPairs = computeSlowPlanetTransitPairs(planets, todayISO);
-        const upcomingTransitionsText = buildUpcomingTransitionsText(slowTransitPairs);
-        const westernPlanets = computeWesternDailyTransits(planets, todayISO);
-        dailyTransitsMemoryCache = {
-          transitDate: todayISO,
-          planets,
-          transitsText: cached.transits_text as string,
-          slowTransitPairs,
-          upcomingTransitionsText,
-          westernPlanets,
-          westernTransitsText: buildWesternTransitsText(westernPlanets, todayISO),
-        };
-        return dailyTransitsMemoryCache;
-      }
-    }
-
-    let planets: PlanetPosition[] | null = null;
-    let fetchedFromApi = false;
-
-    const cfg = await getBirthChartConversionConfig().catch(() => null);
-    const activeProvider = cfg?.astrology_provider || getActiveAstrologyProviderSync();
-
-    if (activeProvider === 'freeastroapi' && isFreeAstroApiConfigured()) {
-      try {
-        const parsed = await fetchDailyTransitPlanetsFreeAstroApi(todayISO);
-        if (parsed.length > 0) {
-          planets = parsed;
-          fetchedFromApi = true;
-        }
-      } catch (err) {
-        logger.warn(
-          '[astrologyApi] FreeAstroAPI daily transits fetch failed; using deterministic Sidereal Lahiri ephemeris fallback',
-          { error: err }
-        );
-      }
-    } else if (isAstrologyApiConfigured()) {
-      try {
-        const payload = buildApiPayload(todayISO, '12:00:00', 28.6139, 77.209, 5.5);
-        const raw = await postAstrologyEndpoint(
-          '/planets/extended',
-          payload as unknown as Record<string, unknown>
-        );
-        const parsed = normalizeExtendedPlanets(raw).filter((p) => p.name !== 'Ascendant');
-        if (parsed.length > 0) {
-          planets = parsed;
-          fetchedFromApi = true;
-        }
-      } catch (err) {
-        logger.warn(
-          '[astrologyApi] Daily transits API fetch failed; using deterministic Sidereal Lahiri ephemeris fallback',
-          { error: err }
-        );
-      }
-    }
-
-    if (!planets) {
-      planets = computeDeterministicSiderealPlanets(todayISO);
-    }
-
-    const slowTransitPairs = computeSlowPlanetTransitPairs(planets, todayISO);
-    const upcomingTransitionsText = buildUpcomingTransitionsText(slowTransitPairs);
-
-    const transitsText = [
-      `GLOBAL GOCHAR (TRANSITS) FOR ${todayISO} (Sidereal Lahiri${fetchedFromApi ? '' : ' — Ephemeris'}):`,
-      ...planets.map(
-        (p) =>
-          `- ${p.name}: ${p.sign} ${p.dms} | ${p.nakshatra} (Pada ${p.pada})${p.isRetrograde ? ' [Retrograde]' : ''}`
-      ),
-      '',
-      upcomingTransitionsText,
-    ].join('\n');
-
-    const westernPlanets = computeWesternDailyTransits(planets, todayISO);
-    const westernTransitsText = buildWesternTransitsText(westernPlanets, todayISO);
-
-    if (supabaseAdmin && fetchedFromApi) {
-      try {
-        await supabaseAdmin
-          .from('daily_transits')
-          .upsert(
-            {
-              transit_date: todayISO,
-              transits_json: planets,
-              transits_text: transitsText,
-            },
-            { onConflict: 'transit_date' }
-          );
-      } catch {
-        // Non-fatal DB cache write failure
-      }
-    }
-
-    dailyTransitsMemoryCache = {
-      transitDate: todayISO,
-      planets,
-      transitsText,
-      slowTransitPairs,
-      upcomingTransitionsText,
-      westernPlanets,
-      westernTransitsText,
-    };
-    return dailyTransitsMemoryCache;
-  })().finally(() => {
-    if (dailyTransitsInFlight?.transitDate === todayISO) {
-      dailyTransitsInFlight = null;
-    }
-  });
-
-  dailyTransitsInFlight = { transitDate: todayISO, promise: task };
-  return task;
-}
+// getOrFetchDailyTransits is implemented in ./dailyTransitsService and re-exported above.

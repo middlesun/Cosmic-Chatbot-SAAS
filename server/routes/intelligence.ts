@@ -699,6 +699,7 @@ function sendSnapshotPending202(
         userId: p.user_id,
         profileUpdatedAt: p.updated_at ?? null,
         bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+        reason: 'snapshot_pending_miss',
       });
     });
   }
@@ -2253,6 +2254,7 @@ router.post('/profiles/:profileId/refresh', requireAuth, async (req: Authenticat
         profileUpdatedAt: profileMeta.updated_at,
         bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
         forceReset: true,
+        reason: 'explicit_refresh',
       });
       sendSnapshotPending202(res, {
         enqueued,

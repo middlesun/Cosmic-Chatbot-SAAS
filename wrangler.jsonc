@@ -1,16 +1,27 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "cosmiccouncil-pro",
+  "name": "cosmic-chatbot-saas",
   "main": "./worker.ts",
   "compatibility_date": "2026-09-01",
   "compatibility_flags": ["nodejs_compat"],
   "minify": true,
   "keep_vars": true,
+  "limits": {
+    "cpu_ms": 30000
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
+  },
+  "queues": {
+    "producers": [
+      {
+        "binding": "PREP_QUEUE",
+        "queue": "cosmiccouncil-prep-queue"
+      }
+    ]
   },
   "observability": {
     "enabled": true,

@@ -3513,22 +3513,85 @@ function computeHellenisticData(params: {
   };
 }
 
+function toTransitFiniteNumber(val: unknown): number | null {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  if (typeof val === 'string' && val.trim().length > 0) {
+    const parsed = Number(val);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function parseTransitRetrograde(val: unknown): boolean | null {
+  if (val === undefined || val === null) return null;
+  if (typeof val === 'boolean') return val;
+  if (val === 1 || val === '1' || val === 'true' || val === 'R' || val === 'r') return true;
+  if (val === 0 || val === '0' || val === 'false') return false;
+  return null;
+}
+
+function resolveTransitDateParts(transitDateISO: unknown): {
+  iso: string;
+  year: number;
+  month: number;
+  day: number;
+} {
+  const fallbackIso = new Date().toISOString().slice(0, 10);
+  const candidate =
+    typeof transitDateISO === 'string' && /^\d{4}-\d{2}-\d{2}/.test(transitDateISO.trim())
+      ? transitDateISO.trim().slice(0, 10)
+      : fallbackIso;
+  const [y, m, d] = candidate.split('-').map(Number);
+  return {
+    iso: candidate,
+    year: Number.isFinite(y) && y > 0 ? y : 2026,
+    month: Number.isFinite(m) && m >= 1 && m <= 12 ? m : 1,
+    day: Number.isFinite(d) && d >= 1 && d <= 31 ? d : 1,
+  };
+}
+
 export function computeWesternDailyTransits(
   siderealTransitPlanets: PlanetPosition[],
   transitDateISO: string
 ): WesternPlanetPosition[] {
-  const [y, m, d] = (transitDateISO || new Date().toISOString().slice(0, 10)).split('-').map(Number);
-  const jd = toJulianDay(y || 2026, m || 1, d || 1, 12);
+  const { year: y, month: m, day: d } = resolveTransitDateParts(transitDateISO);
+  const jd = toJulianDay(y, m, d, 12);
   const lahiri = getLahiriAyanamsaApprox(jd);
 
+  const safeList = Array.isArray(siderealTransitPlanets) ? siderealTransitPlanets : [];
+  let detByName: Map<string, PlanetPosition> | null = null;
+
   const bodies: Array<{ name: string; longitude: number; isRetrograde: boolean }> = [];
-  for (const sp of siderealTransitPlanets) {
-    if (sp.name === 'Ascendant') continue;
-    const wName = sp.name === 'Rahu' ? 'North Node' : sp.name === 'Ketu' ? 'South Node' : sp.name;
+  for (const sp of safeList) {
+    if (!sp || typeof sp !== 'object') continue;
+    const rawName = typeof sp.name === 'string' ? sp.name.trim() : '';
+    if (!rawName || rawName === 'Ascendant') continue;
+
+    let siderealLon = toTransitFiniteNumber((sp as unknown as Record<string, unknown>).longitude);
+    if (siderealLon === null) {
+      const signIdxRaw = toTransitFiniteNumber((sp as unknown as Record<string, unknown>).signIndex);
+      const degInSignRaw = toTransitFiniteNumber((sp as unknown as Record<string, unknown>).degreeInSign);
+      if (signIdxRaw !== null && degInSignRaw !== null) {
+        const sIdx = ((Math.trunc(signIdxRaw) % 12) + 12) % 12;
+        const clampedDeg = Math.max(0, Math.min(29.9999, degInSignRaw));
+        siderealLon = sIdx * 30 + clampedDeg;
+      }
+    }
+    if (siderealLon === null) {
+      if (!detByName) {
+        detByName = new Map(computeDeterministicSidereal9PlanetsAtJD(jd).map((p) => [p.name, p]));
+      }
+      const fallbackBody = detByName.get(rawName);
+      if (!fallbackBody) continue;
+      siderealLon = fallbackBody.longitude;
+    }
+
+    const wName = rawName === 'Rahu' ? 'North Node' : rawName === 'Ketu' ? 'South Node' : rawName;
+    const retroParsed = parseTransitRetrograde((sp as unknown as Record<string, unknown>).isRetrograde);
     bodies.push({
       name: wName,
-      longitude: normalizeDeg(sp.longitude + lahiri),
-      isRetrograde: sp.isRetrograde,
+      longitude: normalizeDeg(siderealLon + lahiri),
+      isRetrograde: retroParsed ?? (rawName === 'Rahu' || rawName === 'Ketu'),
     });
   }
   for (const outer of computeOuterAndMinorTropicalBodies(jd)) {
@@ -4769,17 +4832,41 @@ export function computeSlowPlanetTransitPairs(
   siderealTransitPlanets: PlanetPosition[],
   transitDateISO: string
 ): SlowPlanetTransitPair[] {
-  const [y, m, d] = (transitDateISO || new Date().toISOString().slice(0, 10)).split('-').map(Number);
-  const baseJd = toJulianDay(y || 2026, m || 1, d || 1, 12);
+  const { iso: resolvedIso, year: y, month: m, day: d } = resolveTransitDateParts(transitDateISO);
+  const baseJd = toJulianDay(y, m, d, 12);
   const targetNames: Array<'Jupiter' | 'Saturn' | 'Rahu' | 'Ketu'> = ['Jupiter', 'Saturn', 'Rahu', 'Ketu'];
   const maxDays = 1150; // ~3.15 years lookahead covers Saturn & Rahu/Ketu ingresses cleanly
+  const safeList = Array.isArray(siderealTransitPlanets) ? siderealTransitPlanets : [];
+  const baseMath = computeSiderealSlowLongitudesAtJD(baseJd);
+  const parsedBaseMs = Date.parse(`${resolvedIso}T12:00:00Z`);
+  const baseMs = Number.isFinite(parsedBaseMs) ? parsedBaseMs : Date.now();
 
   return targetNames.map((pName) => {
-    const apiPos = siderealTransitPlanets.find((p) => p.name === pName);
-    const baseMath = computeSiderealSlowLongitudesAtJD(baseJd);
-    const currentSignIndex = apiPos?.signIndex ?? Math.floor(baseMath[pName] / 30) % 12;
-    const currentDegreeInSign = apiPos?.degreeInSign ?? Number((baseMath[pName] % 30).toFixed(2));
-    const isRetrograde = apiPos?.isRetrograde ?? (pName === 'Rahu' || pName === 'Ketu');
+    const apiPos = safeList.find((p) => p && typeof p === 'object' && p.name === pName) as
+      | (PlanetPosition & Record<string, unknown>)
+      | undefined;
+
+    const apiLonRaw = apiPos ? toTransitFiniteNumber(apiPos.longitude) : null;
+    const apiLon = apiLonRaw !== null ? normalizeDeg(apiLonRaw) : null;
+    const apiSignRaw = apiPos ? toTransitFiniteNumber(apiPos.signIndex) : null;
+    const apiDegRaw = apiPos ? toTransitFiniteNumber(apiPos.degreeInSign) : null;
+
+    const currentSignIndex =
+      apiSignRaw !== null
+        ? ((Math.trunc(apiSignRaw) % 12) + 12) % 12
+        : apiLon !== null
+        ? Math.floor(apiLon / 30) % 12
+        : Math.floor(baseMath[pName] / 30) % 12;
+
+    const currentDegreeInSign =
+      apiDegRaw !== null
+        ? Math.max(0, Math.min(29.9999, apiDegRaw))
+        : apiLon !== null
+        ? apiLon % 30
+        : baseMath[pName] % 30;
+
+    const retroParsed = apiPos ? parseTransitRetrograde(apiPos.isRetrograde) : null;
+    const isRetrograde = retroParsed ?? (pName === 'Rahu' || pName === 'Ketu');
 
     let daysUntilIngress = 365;
     let nextSignIndex = (currentSignIndex + (pName === 'Rahu' || pName === 'Ketu' ? 11 : 1)) % 12;
@@ -4828,7 +4915,6 @@ export function computeSlowPlanetTransitPairs(
       }
     }
 
-    const baseMs = Date.parse(`${transitDateISO}T12:00:00Z`) || Date.now();
     const ingressDate = new Date(baseMs + daysUntilIngress * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const entryDate =
       daysSinceEntry !== null

@@ -1,11 +1,13 @@
 import { isKnownApiPath, normalizeApiPathname } from './server/lib/apiRoutesManifest';
 import { runWithWaitUntil } from './server/lib/backgroundTask';
 import { logger } from './server/lib/logger';
+import { setPrepQueueBinding, type PrepQueueBinding } from './server/lib/prepQueueProducer';
 
 interface WorkerEnv {
   ASSETS?: {
     fetch: (request: Request) => Promise<Response>;
   };
+  PREP_QUEUE?: PrepQueueBinding;
   [key: string]: unknown;
 }
 
@@ -35,6 +37,7 @@ function syncWorkerEnvOnce(env: WorkerEnv): void {
     return;
   }
   syncedEnvRef = env;
+  setPrepQueueBinding(env.PREP_QUEUE ?? null);
   for (const [key, value] of Object.entries(env)) {
     if (typeof value === 'string' && value.length > 0 && !process.env[key]) {
       process.env[key] = value;
@@ -150,6 +153,7 @@ async function getNodeHandler(): Promise<NodeHandler> {
 export function resetWorkerStateForTests(): void {
   syncedEnvRef = null;
   nodeHandlerPromise = null;
+  setPrepQueueBinding(null);
 }
 
 export default {

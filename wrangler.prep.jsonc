@@ -1,8 +1,13 @@
 // Cloudflare Workers Paid — Dedicated Analytical Preparation Worker Configuration
 // Activated in stages:
-//   - I2-1 (current): Slim entrypoint isolation, CPU limit (30s), observability, no live bindings yet.
-//   - I2-2 (next):    Queue consumer (`max_batch_size: 1`, `max_concurrency: 1`) + 5-min catch-up Cron.
-//   - I2-3 (later):   Daily transit acquisition Cron.
+//   - I2-1: Slim entrypoint isolation, CPU limit (30s), observability.
+//   - I2-2: Queue consumer (`max_batch_size: 1`, `max_concurrency: 1`, DLQ) + 5-min catch-up Cron.
+//   - I2-3: UTC-daily transit prewarming Cron (`5 0 * * *`).
+//   - I2-4 (current): Config hygiene (`keep_vars: true` preserves Dashboard secrets across deploys).
+// Required Dashboard Secrets (never hardcode values):
+//   - SUPABASE_URL (or VITE_SUPABASE_URL), SUPABASE_SERVICE_ROLE_KEY
+// Optional Transit Provider Secrets / Vars:
+//   - FREE_ASTROLOGY_API_KEY, FREE_ASTRO_API_KEY, FREE_ASTROLOGY_RATE_MS, FREE_ASTRO_RATE_MS
 {
   "name": "cosmiccouncil-prep",
   "main": "./worker.prep.ts",
@@ -22,20 +27,19 @@
     "issues": {
       "enabled": true
     }
+  },
+  "queues": {
+    "consumers": [
+      {
+        "queue": "cosmiccouncil-prep-queue",
+        "max_batch_size": 1,
+        "max_concurrency": 1,
+        "max_retries": 5,
+        "dead_letter_queue": "cosmiccouncil-prep-dlq"
+      }
+    ]
+  },
+  "triggers": {
+    "crons": ["*/5 * * * *", "5 0 * * *"]
   }
-  // Planned Queue consumer binding (to be enabled in Checkpoint I2-2):
-  // "queues": {
-  //   "consumers": [
-  //     {
-  //       "queue": "cosmiccouncil-prep-queue",
-  //       "max_batch_size": 1,
-  //       "max_concurrency": 1,
-  //       "max_retries": 5
-  //     }
-  //   ]
-  // },
-  // Planned Cron triggers (catch-up queue drain in I2-2, daily transits in I2-3):
-  // "triggers": {
-  //   "crons": ["*/5 * * * *"]
-  // }
 }

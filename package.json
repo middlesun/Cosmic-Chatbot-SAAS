@@ -10,7 +10,10 @@
     "preview": "vite preview",
     "lint": "tsc --noEmit",
     "cf:dev": "wrangler dev",
-    "cf:deploy": "npm run build && wrangler deploy"
+    "cf:deploy": "npm run build && wrangler deploy",
+    "cf:prep:dev": "wrangler dev --config wrangler.prep.jsonc",
+    "cf:prep:deploy": "wrangler deploy --config wrangler.prep.jsonc",
+    "verify:i2": "npx tsx scripts/verifyOperationalFixes.ts && npx tsx scripts/verifyCloudflareOptimizations.ts && npx tsx scripts/verifyProductionBudgets.ts && npx tsx scripts/verifyAnalyticalEquivalence.ts && npx tsx scripts/verifyPhase2SnapshotIsolation.ts"
   },
   "dependencies": {
     "@google/genai": "^3.5.0",

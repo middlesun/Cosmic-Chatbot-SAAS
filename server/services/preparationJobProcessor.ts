@@ -119,36 +119,15 @@ export async function syncActiveBundleVersion(
   return true;
 }
 
-export async function claimJob(
-  supabase: SupabaseClient,
-  workerId: string,
-  bundleVersion: string,
-  leaseSec: number
-): Promise<ClaimedPreparationJob | null> {
-  const { data, error } = await supabase.rpc('claim_next_preparation_job', {
-    p_worker_id: workerId,
-    p_bundle_version: bundleVersion,
-    p_lease_duration_sec: leaseSec,
-  });
+export interface ClaimJobOutcome {
+  job: ClaimedPreparationJob | null;
+  transientError: boolean;
+}
 
-  if (error) {
-    if (isMissingRpcError(error)) {
-      console.warn(
-        '[PreparationWorker] claim_next_preparation_job RPC not found. Ensure migrations 030 and 031 are applied.'
-      );
-    } else {
-      console.error('[PreparationWorker] Error claiming job via RPC:', error.message);
-    }
-    return null;
-  }
-
-  const rows = Array.isArray(data) ? data : data ? [data] : [];
-  if (rows.length === 0) return null;
-  const row = rows[0] as Record<string, unknown>;
+function mapClaimedJobRow(row: Record<string, unknown>): ClaimedPreparationJob {
   const rawAttempts = Number(row.attempts);
-  // Migration 031 returns post-increment attempts (1..max_attempts).
-  // If running temporarily against unpatched Migration 030 (which returned 0 on attempt 1),
-  // clamp < 1 up to 1 cleanly without shifting valid >= 1 counts.
+  // Migration 031/037 return post-increment attempts (1..max_attempts).
+  // Clamp < 1 up to 1 cleanly if ever run against unpatched Migration 030.
   const attempts = Number.isFinite(rawAttempts) && rawAttempts >= 1 ? Math.floor(rawAttempts) : 1;
   const rawMax = Number(row.max_attempts);
   const maxAttempts =
@@ -162,6 +141,120 @@ export async function claimJob(
     engineBundleVersion: String(row.engine_bundle_version),
     attempts,
     maxAttempts,
+  };
+}
+
+export async function claimJobWithOutcome(
+  supabase: SupabaseClient,
+  workerId: string,
+  bundleVersion: string,
+  leaseSec: number
+): Promise<ClaimJobOutcome> {
+  const { data, error } = await supabase.rpc('claim_next_preparation_job', {
+    p_worker_id: workerId,
+    p_bundle_version: bundleVersion,
+    p_lease_duration_sec: leaseSec,
+  });
+
+  if (error) {
+    if (isMissingRpcError(error)) {
+      console.warn(
+        '[PreparationWorker] claim_next_preparation_job RPC not found. Ensure migrations 030 and 031 are applied.'
+      );
+      return { job: null, transientError: false };
+    }
+    console.error('[PreparationWorker] Error claiming job via RPC:', error.message);
+    return { job: null, transientError: error.code !== '42501' };
+  }
+
+  const rows = Array.isArray(data) ? data : data ? [data] : [];
+  if (rows.length === 0) return { job: null, transientError: false };
+  return {
+    job: mapClaimedJobRow(rows[0] as Record<string, unknown>),
+    transientError: false,
+  };
+}
+
+export async function claimJob(
+  supabase: SupabaseClient,
+  workerId: string,
+  bundleVersion: string,
+  leaseSec: number
+): Promise<ClaimedPreparationJob | null> {
+  const outcome = await claimJobWithOutcome(supabase, workerId, bundleVersion, leaseSec);
+  return outcome.job;
+}
+
+export async function claimJobByProfile(
+  supabase: SupabaseClient,
+  workerId: string,
+  profileId: string,
+  bundleVersion: string,
+  leaseSec: number
+): Promise<ClaimJobOutcome> {
+  const { data, error } = await supabase.rpc('claim_preparation_job_by_profile', {
+    p_worker_id: workerId,
+    p_profile_id: profileId,
+    p_bundle_version: bundleVersion,
+    p_lease_duration_sec: leaseSec,
+  });
+
+  if (error) {
+    if (isMissingRpcError(error)) {
+      console.warn(
+        '[PreparationWorker] claim_preparation_job_by_profile RPC not found (Migration 037 pending); falling back to general queue claim.'
+      );
+      return claimJobWithOutcome(supabase, workerId, bundleVersion, leaseSec);
+    }
+    console.error('[PreparationWorker] Error claiming targeted job via RPC:', error.message);
+    return { job: null, transientError: error.code !== '42501' };
+  }
+
+  const rows = Array.isArray(data) ? data : data ? [data] : [];
+  if (rows.length === 0) return { job: null, transientError: false };
+  return {
+    job: mapClaimedJobRow(rows[0] as Record<string, unknown>),
+    transientError: false,
+  };
+}
+
+export async function enqueueMissingProfilePreparations(
+  supabase: SupabaseClient,
+  bundleVersion: string = CHART_INTELLIGENCE_BUNDLE_VERSION,
+  limit = 10
+): Promise<{ enqueuedCount: number; transientError: boolean }> {
+  const { data, error } = await supabase.rpc('enqueue_missing_profile_preparations', {
+    p_bundle_version: bundleVersion,
+    p_limit: limit,
+  });
+
+  if (error) {
+    if (isMissingRpcError(error)) {
+      console.warn(
+        '[PreparationWorker] enqueue_missing_profile_preparations RPC not found (Migration 037 pending).'
+      );
+      return { enqueuedCount: 0, transientError: false };
+    }
+    console.error('[PreparationWorker] Error enqueueing missing profile preparations:', error.message);
+    return { enqueuedCount: 0, transientError: error.code !== '42501' };
+  }
+
+  let enqueuedCount = 0;
+  if (typeof data === 'number') {
+    enqueuedCount = data;
+  } else if (Array.isArray(data) && data.length > 0) {
+    const first = data[0] as Record<string, unknown> | number;
+    if (typeof first === 'number') {
+      enqueuedCount = first;
+    } else if (first && typeof first === 'object') {
+      enqueuedCount = Number(
+        first.enqueued_count ?? first.enqueue_missing_profile_preparations ?? 0
+      );
+    }
+  }
+  return {
+    enqueuedCount: Number.isFinite(enqueuedCount) ? Math.max(0, Math.floor(enqueuedCount)) : 0,
+    transientError: false,
   };
 }
 
@@ -509,3 +602,266 @@ export async function markJobFailed(
   const updated = Array.isArray(data) ? data.length > 0 : Boolean(data);
   return { updated, status: nextStatus, nextRetryAt };
 }
+
+export type QueueSignalDisposition =
+  | 'completed'
+  | 'already_fresh_or_claimed'
+  | 'stale_profile_rescheduled'
+  | 'lease_lost'
+  | 'failed_retryable'
+  | 'failed_terminal'
+  | 'transient_claim_error';
+
+export interface QueueSignalOutcome {
+  action: 'ack' | 'retry';
+  delaySeconds?: number;
+  disposition: QueueSignalDisposition;
+  jobId?: string;
+  profileId?: string;
+  processResult?: ProcessJobResult;
+  nextRetryAt?: string;
+}
+
+export async function handlePreparationQueueSignal(
+  supabase: SupabaseClient,
+  params: {
+    workerId: string;
+    profileId?: string;
+    bundleVersion?: string;
+    leaseSec?: number;
+    msgAttempts?: number;
+    maxQueueRetries?: number;
+    todayIso?: string;
+    nowMs?: number;
+    beforePublishHook?: () => Promise<void>;
+  }
+): Promise<QueueSignalOutcome> {
+  const activeBundleVersion = CHART_INTELLIGENCE_BUNDLE_VERSION;
+  const requestedBundleVersion = String(params.bundleVersion || '').trim();
+  if (requestedBundleVersion && requestedBundleVersion !== activeBundleVersion) {
+    return { action: 'ack', disposition: 'already_fresh_or_claimed' };
+  }
+
+  const leaseSec = params.leaseSec ?? 300;
+  const profileId = String(params.profileId || '').trim();
+  const claimOutcome = profileId
+    ? await claimJobByProfile(supabase, params.workerId, profileId, activeBundleVersion, leaseSec)
+    : await claimJobWithOutcome(supabase, params.workerId, activeBundleVersion, leaseSec);
+
+  if (claimOutcome.transientError) {
+    return { action: 'retry', delaySeconds: 30, disposition: 'transient_claim_error' };
+  }
+
+  const claimed = claimOutcome.job;
+  if (!claimed) {
+    return { action: 'ack', disposition: 'already_fresh_or_claimed', profileId: profileId || undefined };
+  }
+
+  const msgAttempts = params.msgAttempts ?? 1;
+  const maxQueueRetries = params.maxQueueRetries ?? DEFAULT_MAX_PREPARATION_ATTEMPTS;
+
+  try {
+    const result = await processJob(supabase, claimed, params.workerId, {
+      todayIso: params.todayIso,
+      beforePublishHook: params.beforePublishHook,
+    });
+
+    console.info('[PrepWorker] Queue job finished', {
+      jobId: claimed.jobId,
+      profileId: claimed.profileId,
+      workerId: params.workerId,
+      attempts: claimed.attempts,
+      outcome: result.outcome,
+      repaired: result.repaired,
+      durationMs: result.durationMs,
+      bridgeStatus: result.bridgeStatus,
+      snapshotBytes: result.snapshotBytes,
+    });
+
+    if (result.outcome === 'aborted_stale_profile') {
+      if (msgAttempts < maxQueueRetries) {
+        return {
+          action: 'retry',
+          delaySeconds: 2,
+          disposition: 'stale_profile_rescheduled',
+          jobId: claimed.jobId,
+          profileId: claimed.profileId,
+          processResult: result,
+        };
+      }
+      return {
+        action: 'ack',
+        disposition: 'stale_profile_rescheduled',
+        jobId: claimed.jobId,
+        profileId: claimed.profileId,
+        processResult: result,
+      };
+    }
+
+    if (result.outcome === 'aborted_lease_lost') {
+      return {
+        action: 'ack',
+        disposition: 'lease_lost',
+        jobId: claimed.jobId,
+        profileId: claimed.profileId,
+        processResult: result,
+      };
+    }
+
+    return {
+      action: 'ack',
+      disposition: 'completed',
+      jobId: claimed.jobId,
+      profileId: claimed.profileId,
+      processResult: result,
+    };
+  } catch (err) {
+    const failRes = await markJobFailed(
+      supabase,
+      claimed.jobId,
+      params.workerId,
+      claimed.attempts,
+      err,
+      { maxAttempts: claimed.maxAttempts, nowMs: params.nowMs }
+    );
+
+    console.error('[PrepWorker] Queue job failed', {
+      jobId: claimed.jobId,
+      profileId: claimed.profileId,
+      workerId: params.workerId,
+      attempts: claimed.attempts,
+      nextStatus: failRes.status,
+      leaseUpdated: failRes.updated,
+      error: err instanceof Error ? err.message : String(err),
+    });
+
+    if (!failRes.updated) {
+      return {
+        action: 'ack',
+        disposition: 'lease_lost',
+        jobId: claimed.jobId,
+        profileId: claimed.profileId,
+      };
+    }
+
+    if (failRes.status === 'failed') {
+      return {
+        action: 'ack',
+        disposition: 'failed_terminal',
+        jobId: claimed.jobId,
+        profileId: claimed.profileId,
+        nextRetryAt: failRes.nextRetryAt,
+      };
+    }
+
+    // DB row stays 'pending' with next_retry_at backoff.
+    // If CF queue message attempts reached maxQueueRetries, ack cleanly so Cron resumes it
+    // after next_retry_at without stranding the message in DLQ.
+    if (msgAttempts >= maxQueueRetries) {
+      return {
+        action: 'ack',
+        disposition: 'failed_retryable',
+        jobId: claimed.jobId,
+        profileId: claimed.profileId,
+        nextRetryAt: failRes.nextRetryAt,
+      };
+    }
+
+    const delaySeconds = Math.max(60, computeRetryBackoffMinutes(claimed.attempts) * 60 + 2);
+    return {
+      action: 'retry',
+      delaySeconds,
+      disposition: 'failed_retryable',
+      jobId: claimed.jobId,
+      profileId: claimed.profileId,
+      nextRetryAt: failRes.nextRetryAt,
+    };
+  }
+}
+
+export interface CronRecoverySweepResult {
+  enqueuedMissingCount: number;
+  claimedCount: number;
+  completedCount: number;
+  abortedStaleCount: number;
+  abortedLeaseCount: number;
+  failedCount: number;
+  stoppedByBudget: boolean;
+}
+
+export async function runBoundedCronRecoverySweep(
+  supabase: SupabaseClient,
+  params: {
+    workerId: string;
+    bundleVersion?: string;
+    leaseSec?: number;
+    catchupLimit?: number;
+    maxJobsPerTick?: number;
+    maxWallMs?: number;
+    todayIso?: string;
+    nowMs?: number;
+  }
+): Promise<CronRecoverySweepResult> {
+  const startedAtMs = Date.now();
+  const bundleVersion = params.bundleVersion || CHART_INTELLIGENCE_BUNDLE_VERSION;
+  const leaseSec = params.leaseSec ?? 300;
+  const catchupLimit = Math.max(1, Math.min(100, params.catchupLimit ?? 10));
+  const maxJobsPerTick = Math.max(1, Math.min(10, params.maxJobsPerTick ?? 3));
+  const maxWallMs = Math.max(1_000, params.maxWallMs ?? 20_000);
+
+  const catchup = await enqueueMissingProfilePreparations(supabase, bundleVersion, catchupLimit);
+
+  let claimedCount = 0;
+  let completedCount = 0;
+  let abortedStaleCount = 0;
+  let abortedLeaseCount = 0;
+  let failedCount = 0;
+  let stoppedByBudget = false;
+
+  for (let i = 0; i < maxJobsPerTick; i += 1) {
+    if (i > 0 && Date.now() - startedAtMs >= maxWallMs) {
+      stoppedByBudget = true;
+      break;
+    }
+
+    const claimed = await claimJob(supabase, params.workerId, bundleVersion, leaseSec);
+    if (!claimed) {
+      break;
+    }
+    claimedCount += 1;
+
+    try {
+      const res = await processJob(supabase, claimed, params.workerId, {
+        todayIso: params.todayIso,
+      });
+      if (res.outcome === 'completed') {
+        completedCount += 1;
+      } else if (res.outcome === 'aborted_stale_profile') {
+        abortedStaleCount += 1;
+      } else if (res.outcome === 'aborted_lease_lost') {
+        abortedLeaseCount += 1;
+      }
+    } catch (err) {
+      failedCount += 1;
+      await markJobFailed(
+        supabase,
+        claimed.jobId,
+        params.workerId,
+        claimed.attempts,
+        err,
+        { maxAttempts: claimed.maxAttempts, nowMs: params.nowMs }
+      );
+    }
+  }
+
+  return {
+    enqueuedMissingCount: catchup.enqueuedCount,
+    claimedCount,
+    completedCount,
+    abortedStaleCount,
+    abortedLeaseCount,
+    failedCount,
+    stoppedByBudget,
+  };
+}
+
