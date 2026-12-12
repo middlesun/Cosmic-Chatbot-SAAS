@@ -33,6 +33,8 @@ export interface PrepWorkerEnv {
   FREE_ASTRO_API_KEY?: string;
   FREE_ASTROLOGY_RATE_MS?: string;
   FREE_ASTRO_RATE_MS?: string;
+  PREP_CRON_CATCHUP_ENABLED?: string;
+  PREP_CANARY_PROFILE_ID?: string;
   ENVIRONMENT?: string;
 }
 
@@ -115,6 +117,21 @@ function resolveSupabaseConfig(env: PrepWorkerEnv): {
   return { supabaseUrl, serviceRoleKey };
 }
 
+function isPrepCronCatchupEnabled(env: PrepWorkerEnv): boolean {
+  const raw = String(env.PREP_CRON_CATCHUP_ENABLED || '').trim().toLowerCase();
+  return raw === 'true' || raw === '1' || raw === 'yes';
+}
+
+function parseCanaryProfileAllowlist(env: PrepWorkerEnv): Set<string> | null {
+  const raw = String(env.PREP_CANARY_PROFILE_ID || '').trim();
+  if (!raw) return null;
+  const ids = raw
+    .split(',')
+    .map((part) => part.trim().toLowerCase())
+    .filter((part) => part.length > 0);
+  return ids.length > 0 ? new Set(ids) : null;
+}
+
 async function ensureBundleVersionSynced(
   supabase: ReturnType<typeof createSupabaseAdminClient>
 ): Promise<void> {
@@ -126,7 +143,7 @@ async function ensureBundleVersionSynced(
 export default {
   async fetch(
     request: Request,
-    _env: PrepWorkerEnv,
+    env: PrepWorkerEnv,
     _ctx: WorkerExecutionContext
   ): Promise<Response> {
     const url = new URL(request.url);
@@ -136,6 +153,8 @@ export default {
           ok: true,
           worker: 'cosmiccouncil-prep',
           bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+          cronCatchupEnabled: isPrepCronCatchupEnabled(env),
+          canaryLockActive: parseCanaryProfileAllowlist(env) !== null,
         }),
         {
           status: 200,
@@ -165,15 +184,26 @@ export default {
     const supabase =
       testPrepSupabaseOverride ?? createSupabaseAdminClient(cfg.supabaseUrl, cfg.serviceRoleKey);
     await ensureBundleVersionSynced(supabase);
+    const canaryAllowlist = parseCanaryProfileAllowlist(env);
 
     for (const msg of batch.messages) {
       const workerId = `cf-prep-q-${msg.id.slice(0, 8)}`;
       const body =
         msg.body && typeof msg.body === 'object' ? (msg.body as PrepQueueMessageBody) : {};
+      const rawProfileId = typeof body.profileId === 'string' ? body.profileId.trim() : '';
+
+      if (canaryAllowlist && (!rawProfileId || !canaryAllowlist.has(rawProfileId.toLowerCase()))) {
+        console.info('[PrepWorker] Skipping non-canary queue message during canary lock', {
+          msgId: msg.id,
+          hasProfileId: Boolean(rawProfileId),
+        });
+        msg.ack();
+        continue;
+      }
 
       const outcome = await handlePreparationQueueSignal(supabase, {
         workerId,
-        profileId: typeof body.profileId === 'string' ? body.profileId : undefined,
+        profileId: rawProfileId || undefined,
         bundleVersion: typeof body.bundleVersion === 'string' ? body.bundleVersion : undefined,
         leaseSec: DEFAULT_PREP_LEASE_SEC,
         msgAttempts: typeof msg.attempts === 'number' ? msg.attempts : 1,
@@ -234,6 +264,17 @@ export default {
           transitDate: todayIso,
         });
       }
+    }
+
+    if (!isPrepCronCatchupEnabled(env)) {
+      console.info(
+        '[PrepWorker] Scheduled catch-up sweep skipped (PREP_CRON_CATCHUP_ENABLED != true)',
+        {
+          cron: controller.cron,
+          todayIso,
+        }
+      );
+      return;
     }
 
     const workerId = `cf-prep-cron-${controller.scheduledTime}`;

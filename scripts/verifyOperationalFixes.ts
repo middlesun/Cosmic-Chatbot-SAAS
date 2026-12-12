@@ -1415,6 +1415,39 @@ function testI2_2Migration037AndWranglerAudit() {
     'Migration 037 must preserve SKIP LOCKED and eligible activated+chart_json filters'
   );
 
+  const mig036 = fs.readFileSync(
+    path.resolve(root, 'supabase/migrations/036_knowledge_targeted_retrieval_rpc.sql'),
+    'utf8'
+  );
+  assert.ok(
+    mig036.includes('public.get_knowledge_chart_catalog(') &&
+      /REVOKE ALL ON FUNCTION public\.get_knowledge_chart_catalog\(text\[\], text\[\], text, text\) FROM PUBLIC, anon, authenticated;/i.test(
+        mig036
+      ) &&
+      /GRANT EXECUTE ON FUNCTION public\.get_knowledge_chart_catalog\(text\[\], text\[\], text, text\) TO service_role;/i.test(
+        mig036
+      ),
+    'Migration 036 must define service_role-only public.get_knowledge_chart_catalog'
+  );
+
+  const mig038 = fs.readFileSync(
+    path.resolve(root, 'supabase/migrations/038_profile_analytical_updated_at.sql'),
+    'utf8'
+  );
+  assert.ok(
+    mig038.includes('ADD COLUMN IF NOT EXISTS analytical_updated_at timestamptz;') &&
+      mig038.includes('trg_profiles_maintain_analytical_updated_at') &&
+      mig038.includes('>= COALESCE(p.analytical_updated_at, p.updated_at, p.created_at, now())') &&
+      /REVOKE ALL ON FUNCTION public\.enqueue_missing_profile_preparations\(text, integer\) FROM PUBLIC, anon, authenticated;/i.test(
+        mig038
+      ) &&
+      /GRANT EXECUTE ON FUNCTION public\.enqueue_missing_profile_preparations\(text, integer\) TO service_role;/i.test(
+        mig038
+      ) &&
+      mig038.includes("USING ERRCODE = '42501'"),
+    'Migration 038 must isolate analytical_updated_at, guard enqueue_missing_profile_preparations, and enforce 42501/service_role'
+  );
+
   const wranglerMain = JSON.parse(fs.readFileSync(path.resolve(root, 'wrangler.jsonc'), 'utf8'));
   assert.equal(
     wranglerMain.name,
@@ -1758,19 +1791,56 @@ async function testI2_2AutonomousQueueAndCronLifecycle(chris4Chart: CompiledChar
       };
     };
 
+    const prepEnvGated = {
+      SUPABASE_URL: 'https://example.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_mock',
+      PREP_CRON_CATCHUP_ENABLED: 'false',
+      PREP_CANARY_PROFILE_ID: profActiveId.toUpperCase(),
+    };
     const prepEnv = {
       SUPABASE_URL: 'https://example.supabase.co',
       SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_mock',
+      PREP_CRON_CATCHUP_ENABLED: 'true',
     };
     const prepCtx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as WorkerExecutionContext;
 
+    const gatedHealth = await workerPrep.fetch(
+      new Request('https://prep.local/health'),
+      prepEnvGated,
+      prepCtx
+    );
+    assert.equal(gatedHealth.status, 200);
+    const gatedHealthJson = (await gatedHealth.json()) as {
+      cronCatchupEnabled: boolean;
+      canaryLockActive: boolean;
+    };
+    assert.equal(gatedHealthJson.cronCatchupEnabled, false);
+    assert.equal(gatedHealthJson.canaryLockActive, true);
+
     db.advanceMs(Math.max(1_000, Date.now() - db.getNowMs() + 1_000));
+
+    // Canary Queue gate: non-canary profileId (and empty payload) must ack with 0 compute, preserving DB pending job
+    pipelineCalls = 0;
+    const nonCanaryDelivery = makeBatch(
+      { profileId: profBirthEditId, bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION },
+      'msg-non-canary-0001'
+    );
+    await workerPrep.queue(nonCanaryDelivery.batch, prepEnvGated, prepCtx);
+    assert.deepStrictEqual(nonCanaryDelivery.acked, ['msg-non-canary-0001']);
+    assert.equal(pipelineCalls, 0, 'Canary lock must skip non-canary profile queue messages');
+
+    const emptyCanaryDelivery = makeBatch({}, 'msg-non-canary-empty');
+    await workerPrep.queue(emptyCanaryDelivery.batch, prepEnvGated, prepCtx);
+    assert.deepStrictEqual(emptyCanaryDelivery.acked, ['msg-non-canary-empty']);
+    assert.equal(pipelineCalls, 0, 'Canary lock must skip queue messages missing profileId');
+
+    // Allowed canary profileId executes cleanly even while PREP_CANARY_PROFILE_ID is active
     pipelineCalls = 0;
     const firstDelivery = makeBatch(sentSignals[0], 'msg-first-1111');
-    await workerPrep.queue(firstDelivery.batch, prepEnv, prepCtx);
+    await workerPrep.queue(firstDelivery.batch, prepEnvGated, prepCtx);
     assert.deepStrictEqual(firstDelivery.acked, ['msg-first-1111']);
     assert.equal(firstDelivery.retried.length, 0);
-    assert.equal(pipelineCalls, 1, 'Queue delivery should execute preparation once');
+    assert.equal(pipelineCalls, 1, 'Queue delivery for matching canary profile must execute preparation once');
     assert.equal(Array.from(db.queue.values())[0]?.status, 'completed');
     assert.equal(db.snapshots.size, 1);
 
@@ -1875,15 +1945,30 @@ async function testI2_2AutonomousQueueAndCronLifecycle(chris4Chart: CompiledChar
       updated_at: new Date(db.getNowMs()).toISOString(),
     });
 
+    // Cron catch-up gate: when PREP_CRON_CATCHUP_ENABLED is unset/'false', scheduled() skips queue drain
     pipelineCalls = 0;
     const cronController: CfScheduledController = {
       scheduledTime: db.getNowMs(),
       cron: '*/5 * * * *',
       noRetry: () => {},
     };
+    await workerPrep.scheduled(cronController, prepEnvGated, prepCtx);
+    assert.equal(pipelineCalls, 0, 'Gated Cron tick must perform 0 queue/catch-up computations');
+    assert.equal(
+      db.queue.get('job_missed_send')?.status,
+      'pending',
+      'Gated Cron tick must leave pre-existing pending jobs untouched'
+    );
+    assert.equal(
+      Array.from(db.queue.values()).some((q) => q.profile_id === profHistoricId),
+      false,
+      'Gated Cron tick must NOT enqueue historical profiles'
+    );
+
+    // Enabling PREP_CRON_CATCHUP_ENABLED='true' recovers missed pending job & historical profile
     await workerPrep.scheduled(cronController, prepEnv, prepCtx);
 
-    assert.equal(pipelineCalls, 2, 'Cron tick must recover missed pending job AND historical pre-030 profile');
+    assert.equal(pipelineCalls, 2, 'Enabled Cron tick must recover missed pending job AND historical pre-030 profile');
     assert.equal(db.queue.get('job_missed_send')?.status, 'completed');
     const histQueue = Array.from(db.queue.values()).find((q) => q.profile_id === profHistoricId);
     assert.equal(histQueue?.status, 'completed', 'Historical pre-030 profile must complete via Cron');
@@ -2338,6 +2423,7 @@ async function testI2_3TransitInfrastructureAndPrewarm(chris4Chart: CompiledChar
     try {
       // (a) Active DB provider = freeastroapi with ONLY FREE_ASTRO_API_KEY set -> 200 (no false 503!)
       resetDailyTransitsCacheForTests();
+      db.dailyTransits.clear();
       delete process.env.FREE_ASTROLOGY_API_KEY;
       process.env.FREE_ASTRO_API_KEY = 'FREE_ASTRO_TEST_KEY_SHOULD_NOT_LEAK';
       db.platformSettings.set('birth_chart_conversion_config', {
@@ -2411,6 +2497,7 @@ async function testI2_3TransitInfrastructureAndPrewarm(chris4Chart: CompiledChar
       SUPABASE_URL: 'https://example.supabase.co',
       SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_mock',
       FREE_ASTROLOGY_API_KEY: 'FREE_ASTROLOGY_TEST_KEY_SHOULD_NOT_LEAK',
+      PREP_CRON_CATCHUP_ENABLED: 'true',
     };
     const prepCtx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as WorkerExecutionContext;
 

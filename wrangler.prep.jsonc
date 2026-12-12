@@ -6,8 +6,10 @@
 //   - I2-4 (current): Config hygiene (`keep_vars: true` preserves Dashboard secrets across deploys).
 // Required Dashboard Secrets (never hardcode values):
 //   - SUPABASE_URL (or VITE_SUPABASE_URL), SUPABASE_SERVICE_ROLE_KEY
-// Optional Transit Provider Secrets / Vars:
+// Optional Transit Provider & Canary Gate Vars:
 //   - FREE_ASTROLOGY_API_KEY, FREE_ASTRO_API_KEY, FREE_ASTROLOGY_RATE_MS, FREE_ASTRO_RATE_MS
+//   - PREP_CRON_CATCHUP_ENABLED ("true" enables Cron queue drain/catch-up; unset/"false" skips sweep)
+//   - PREP_CANARY_PROFILE_ID (optional UUID allowlist restricting Queue consumer during canary)
 {
   "name": "cosmiccouncil-prep",
   "main": "./worker.prep.ts",
