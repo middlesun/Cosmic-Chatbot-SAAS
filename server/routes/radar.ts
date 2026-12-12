@@ -108,14 +108,32 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
   const targetMeta =
     (requestedProfileId ? list.find((p) => p.id === requestedProfileId) : null) || list[0];
 
-  const { data: targetMetaRow } = await supabaseAdmin
+  const radarMetaColumnsLegacy =
+    'id, user_id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, is_activated, updated_at';
+  const radarMetaColumns = `${radarMetaColumnsLegacy}, analytical_updated_at`;
+
+  let { data: targetMetaRow, error: targetMetaErr } = await supabaseAdmin
     .from('profiles')
-    .select(
-      'id, user_id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, is_activated, updated_at'
-    )
+    .select(radarMetaColumns)
     .eq('id', targetMeta.id)
     .eq('user_id', req.appUser.id)
     .maybeSingle();
+
+  if (
+    targetMetaErr &&
+    (targetMetaErr.code === '42703' ||
+      targetMetaErr.code === 'PGRST204' ||
+      /analytical_updated_at/i.test(String(targetMetaErr.message || '')))
+  ) {
+    const legacyMeta = await supabaseAdmin
+      .from('profiles')
+      .select(radarMetaColumnsLegacy)
+      .eq('id', targetMeta.id)
+      .eq('user_id', req.appUser.id)
+      .maybeSingle();
+    targetMetaRow = legacyMeta.data as typeof targetMetaRow;
+    targetMetaErr = legacyMeta.error;
+  }
 
   const serializedProfiles = list.map((p) => ({
     id: p.id,
@@ -126,7 +144,7 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     birth_city: p.birth_city,
   }));
 
-  if (!targetMetaRow) {
+  if (targetMetaErr || !targetMetaRow) {
     res.json({
       hasActivatedProfile: false,
       profiles: serializedProfiles,
@@ -139,12 +157,32 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
   let compilationSource: 'stored' | 'live_lazy_compiled' | 'local_deterministic_fallback' = 'stored';
 
   const lazyLoadOrCompileChartJson = async (): Promise<CompiledChartData | null> => {
-    const { data: chartRow } = await supabaseAdmin
+    let { data: chartRow, error: chartRowErr } = await supabaseAdmin
       .from('profiles')
-      .select('chart_json')
+      .select('chart_json, canonical_layer_a_json')
       .eq('id', targetMetaRow.id)
       .eq('user_id', req.appUser!.id)
       .maybeSingle();
+
+    if (
+      chartRowErr &&
+      (chartRowErr.code === '42703' ||
+        chartRowErr.code === 'PGRST204' ||
+        /canonical_layer_a_json/i.test(String(chartRowErr.message || '')))
+    ) {
+      const legacyChart = await supabaseAdmin
+        .from('profiles')
+        .select('chart_json')
+        .eq('id', targetMetaRow.id)
+        .eq('user_id', req.appUser!.id)
+        .maybeSingle();
+      chartRow = legacyChart.data as typeof chartRow;
+    }
+
+    if (chartRow && (chartRow as Record<string, unknown>).canonical_layer_a_json !== undefined) {
+      (targetMetaRow as Record<string, unknown>).canonical_layer_a_json =
+        (chartRow as Record<string, unknown>).canonical_layer_a_json ?? null;
+    }
 
     let resolvedChartJson = (chartRow?.chart_json as CompiledChartData | null) ?? null;
 

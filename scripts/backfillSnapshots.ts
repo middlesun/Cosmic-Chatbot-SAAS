@@ -24,6 +24,8 @@ import {
   buildSnapshotArtifactsForProfile,
   PROFILE_PREPARATION_COLUMNS,
   PROFILE_PREPARATION_COLUMNS_LEGACY,
+  PROFILE_PREPARATION_COLUMNS_WITH_ANALYTICAL_TS,
+  PROFILE_PREPARATION_COLUMNS_WITH_CANONICAL_ONLY,
   upsertSnapshotArtifactsToSupabase,
   type BackfillProfileRow,
   type BuiltSnapshotArtifacts,
@@ -259,10 +261,33 @@ async function main() {
     };
 
     let { data, error } = await runBatchQuery(PROFILE_PREPARATION_COLUMNS);
-    if (error && (error.code === '42703' || /canonical_layer_a_json/i.test(String(error.message || '')))) {
-      const legacyRes = await runBatchQuery(PROFILE_PREPARATION_COLUMNS_LEGACY);
-      data = legacyRes.data;
-      error = legacyRes.error;
+    if (
+      error &&
+      (error.code === '42703' ||
+        error.code === 'PGRST204' ||
+        /(canonical_layer_a_json|analytical_updated_at)/i.test(String(error.message || '')))
+    ) {
+      const msg = String(error.message || '');
+      const missingTs = /analytical_updated_at/i.test(msg);
+      const missingCan = /canonical_layer_a_json/i.test(msg);
+      const retryCols =
+        missingTs && !missingCan
+          ? PROFILE_PREPARATION_COLUMNS_WITH_CANONICAL_ONLY
+          : missingCan && !missingTs
+            ? PROFILE_PREPARATION_COLUMNS_WITH_ANALYTICAL_TS
+            : PROFILE_PREPARATION_COLUMNS_LEGACY;
+      const retryRes = await runBatchQuery(retryCols);
+      data = retryRes.data;
+      error = retryRes.error;
+      if (
+        error &&
+        (error.code === '42703' || error.code === 'PGRST204') &&
+        retryCols !== PROFILE_PREPARATION_COLUMNS_LEGACY
+      ) {
+        const legacyRes = await runBatchQuery(PROFILE_PREPARATION_COLUMNS_LEGACY);
+        data = legacyRes.data;
+        error = legacyRes.error;
+      }
     }
     if (error) {
       console.error('[backfillSnapshots] Failed to fetch profile batch:', {

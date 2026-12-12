@@ -114,7 +114,7 @@ export function extractYogaHouseAndTimingEvidence(
     ...normalizedYogaEvalItems,
     ...asObjArr(rawYogasParashara?.items ?? rawYogasParashara?.yogas),
     ...synthesizedParasharaFallback,
-  ];
+  ].filter((y) => strOrNull(y.type ?? y.category)?.toLowerCase() !== 'dosha');
 
   const seenYogaSlugs = new Set<string>();
   for (let i = 0; i < rawYogaItems.length; i++) {
@@ -127,7 +127,16 @@ export function extractYogaHouseAndTimingEvidence(
 
     const isJaiminiSchool = strOrNull(y.school)?.toLowerCase() === 'jaimini';
     const yId = isJaiminiSchool ? `JaiminiYoga_${nameSlug}` : `Yoga_${nameSlug}`;
-    const isPresent = typeof y.isPresent === 'boolean' ? y.isPresent : typeof y.present === 'boolean' ? y.present : true;
+    const isPresent =
+      typeof y.isPresent === 'boolean'
+        ? y.isPresent
+        : typeof y.present === 'boolean'
+        ? y.present
+        : typeof y.is_present === 'boolean'
+        ? y.is_present
+        : typeof y.active === 'boolean'
+        ? y.active
+        : true;
     const category = strOrNull(y.category ?? y.type) ?? (isJaiminiSchool ? 'jaimini_yoga' : 'parashari_yoga');
     const singlePlanet = strOrNull(y.planetName ?? y.graha ?? y.planet);
     const planets = extractPlanetRefs(
@@ -256,11 +265,21 @@ export function extractYogaHouseAndTimingEvidence(
   }
 
   // 2. Parashari & KP Doshas -> `modification`
+  const vedicDoshaItems = asObjArr(vedicEnv?.data?.yogas?.doshaItems);
   const doshaSources: Array<{
     frame: 'vedic_lahiri' | 'kp_placidus';
     ruleCode: string;
     obj: Record<string, unknown> | null;
   }> = [
+    ...(vedicDoshaItems.length > 0
+      ? [
+          {
+            frame: 'vedic_lahiri' as const,
+            ruleCode: 'PARASHARI_DOSHA_EVALUATION',
+            obj: { items: vedicDoshaItems } as Record<string, unknown>,
+          },
+        ]
+      : []),
     { frame: 'vedic_lahiri', ruleCode: 'PARASHARI_DOSHA_EVALUATION', obj: asObj(ydExt?.doshasParashara) },
     { frame: 'kp_placidus', ruleCode: 'KP_DOSHA_EVALUATION', obj: asObj(ydExt?.doshasKp) },
   ];
@@ -710,6 +729,7 @@ export function extractYogaHouseAndTimingEvidence(
     const mahadashas = asObjArr(
       asObj(vimObj.natalTimeline)?.mahadashas ??
         vimObj.mahadashas ??
+        vimObj.timeline ??
         vimObj.dashaPeriods ??
         vimObj.periods
     );

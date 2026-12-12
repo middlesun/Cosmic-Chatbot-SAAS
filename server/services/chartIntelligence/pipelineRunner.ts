@@ -45,6 +45,7 @@ import type { CompiledV2FoundationalChartResult } from '../v2Engine/types';
 import {
   bridgeSavedProfileToV2Chart,
   computeProfileAnalyticalRevisions,
+  resolveProfileAnalyticalUpdatedAt,
   type ProfileBridgeResult,
   type SavedProfileBridgeInput,
 } from './profileBridge';
@@ -220,7 +221,7 @@ export function runChartIntelligenceNatalPipeline(
     return {
       engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
       profileId: profile.id,
-      profileUpdatedAt: String(profile.updated_at || ''),
+      profileUpdatedAt: resolveProfileAnalyticalUpdatedAt(profile),
       birthInputRevision: revisions.birthInputRevision,
       chartInputRevision: revisions.chartInputRevision,
       natalCacheIdentityHash: fallbackHash,
@@ -305,7 +306,7 @@ export function runChartIntelligenceNatalPipeline(
   return {
     engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
     profileId: profile.id,
-    profileUpdatedAt: String(profile.updated_at || ''),
+    profileUpdatedAt: resolveProfileAnalyticalUpdatedAt(profile),
     birthInputRevision: revisions.birthInputRevision,
     chartInputRevision: revisions.chartInputRevision,
     natalCacheIdentityHash,

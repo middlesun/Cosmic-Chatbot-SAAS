@@ -24,6 +24,7 @@ import {
 } from '../chartIntelligence/pipelineRunner';
 import {
   computeProfileAnalyticalRevisions,
+  resolveProfileAnalyticalUpdatedAt,
   type SavedProfileBridgeInput,
 } from '../chartIntelligence/profileBridge';
 import {
@@ -77,7 +78,10 @@ export function deriveStableChartVersion(
   profile: SavedProfileBridgeInput
 ): string {
   const hashPrefix = natalBundle.natalCacheIdentityHash.slice(0, 16);
-  const rev = String(natalBundle.profileUpdatedAt || profile.updated_at || 'v0').trim() || 'v0';
+  const rev =
+    String(
+      natalBundle.profileUpdatedAt || resolveProfileAnalyticalUpdatedAt(profile) || 'v0'
+    ).trim() || 'v0';
   return `${CHART_INTELLIGENCE_BUNDLE_VERSION}:${hashPrefix}:${rev}`;
 }
 
@@ -101,7 +105,7 @@ export async function resolveOrBridgeSnapshotBundle(params: {
   const { authorized, repository } = params;
   const profile = authorized.profile;
   const referenceDateIso = normalizeTargetDateIso(params.referenceDateIso);
-  const profileUpdatedAt = String(profile.updated_at || '');
+  const profileUpdatedAt = resolveProfileAnalyticalUpdatedAt(profile);
   const revisions = computeProfileAnalyticalRevisions(profile);
   const allowBridge = params.allowLazyV2Bridge !== false;
   const cfRuntime = isCloudflareWorkerEnv();

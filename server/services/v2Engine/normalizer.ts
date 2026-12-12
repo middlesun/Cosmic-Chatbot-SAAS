@@ -230,6 +230,129 @@ function asObjArr(val: unknown): Array<Record<string, unknown>> {
     : [];
 }
 
+function asObjArrOrKeyedMap(val: unknown, keyField: string): Array<Record<string, unknown>> {
+  if (Array.isArray(val)) return asObjArr(val);
+  const obj = asObj(val);
+  if (!obj) return [];
+  const rows: Array<Record<string, unknown>> = [];
+  for (const [k, v] of Object.entries(obj)) {
+    const child = asObj(v);
+    if (child) {
+      rows.push({ [keyField]: k, ...child });
+    }
+  }
+  return rows;
+}
+
+function computeIsoDateDiffYears(startVal: unknown, endVal: unknown): number | null {
+  if (typeof startVal !== 'string' || typeof endVal !== 'string') return null;
+  const startMs = Date.parse(startVal.trim());
+  const endMs = Date.parse(endVal.trim());
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return null;
+  return Number(((endMs - startMs) / (365.2425 * 86400 * 1000)).toFixed(6));
+}
+
+function normalizeFreeAstroVimshottariNode(node: Record<string, unknown>): Record<string, unknown> {
+  const existingDur = Number(node.durationYears ?? node.duration_years ?? NaN);
+  const derivedDur = Number.isFinite(existingDur)
+    ? existingDur
+    : computeIsoDateDiffYears(node.start_date ?? node.startDate ?? node.start, node.end_date ?? node.endDate ?? node.end);
+  const rawSub =
+    node.subPeriods ??
+    node.sub_periods ??
+    node.subDashas ??
+    node.subdashas ??
+    node.antardashas ??
+    node.bhuktis ??
+    node.pratyantardashas;
+  const subArr = asObjArr(rawSub).map((child) => normalizeFreeAstroVimshottariNode(child));
+  const out: Record<string, unknown> = { ...node };
+  if (derivedDur !== null && Number.isFinite(derivedDur)) {
+    if (out.duration_years === undefined) out.duration_years = derivedDur;
+    if (out.durationYears === undefined) out.durationYears = derivedDur;
+  }
+  if (subArr.length > 0 && out.subPeriods === undefined) {
+    out.subPeriods = subArr;
+  }
+  return out;
+}
+
+function normalizeFreeAstroVimshottariDasha(
+  rawDasha: Record<string, unknown> | null
+): Record<string, unknown> | null {
+  if (!rawDasha) return null;
+  const rawMahas = asObjArr(rawDasha.mahadashas ?? rawDasha.timeline);
+  const normalizedMahas = rawMahas.map((m) => normalizeFreeAstroVimshottariNode(m));
+  return {
+    ...rawDasha,
+    ...(normalizedMahas.length > 0 && rawDasha.mahadashas === undefined
+      ? { mahadashas: normalizedMahas }
+      : {}),
+  };
+}
+
+function resolveVimshottariPeriodAtDateIso(
+  mahadashas: Array<Record<string, unknown>>,
+  refDateIso: string
+): Record<string, unknown> | null {
+  const refMs = Date.parse(`${refDateIso.slice(0, 10)}T00:00:00.000Z`);
+  if (!Number.isFinite(refMs) || mahadashas.length === 0) return null;
+
+  const findInList = (
+    list: Array<Record<string, unknown>>
+  ): Record<string, unknown> | null => {
+    for (const item of list) {
+      const sRaw = String(item.start_date ?? item.startDate ?? item.start ?? '').trim();
+      const eRaw = String(item.end_date ?? item.endDate ?? item.end ?? '').trim();
+      if (!sRaw || !eRaw) continue;
+      const sMs = Date.parse(sRaw.length === 10 ? `${sRaw}T00:00:00.000Z` : sRaw);
+      const eMs = Date.parse(eRaw.length === 10 ? `${eRaw}T00:00:00.000Z` : eRaw);
+      if (Number.isFinite(sMs) && Number.isFinite(eMs) && refMs >= sMs && refMs < eMs) {
+        return item;
+      }
+    }
+    return null;
+  };
+
+  const md = findInList(mahadashas);
+  if (!md) return null;
+  const mdSub = asObjArr(md.subPeriods ?? md.sub_periods ?? md.antardashas);
+  const ad = mdSub.length > 0 ? findInList(mdSub) : null;
+  const adSub = ad ? asObjArr(ad.subPeriods ?? ad.sub_periods ?? ad.pratyantardashas) : [];
+  const pd = adSub.length > 0 ? findInList(adSub) : null;
+
+  return {
+    reference_date: refDateIso,
+    source: 'normalized_natal_timeline_interval',
+    mahadasha: md.lord ?? md.planet ?? md.planetName ?? null,
+    antardasha: ad ? ad.lord ?? ad.planet ?? ad.planetName ?? null : null,
+    pratyantardasha: pd ? pd.lord ?? pd.planet ?? pd.planetName ?? null : null,
+    mahadasha_period: {
+      lord: md.lord ?? md.planet ?? null,
+      start_date: md.start_date ?? md.start ?? null,
+      end_date: md.end_date ?? md.end ?? null,
+    },
+    ...(ad
+      ? {
+          antardasha_period: {
+            lord: ad.lord ?? ad.planet ?? null,
+            start_date: ad.start_date ?? ad.start ?? null,
+            end_date: ad.end_date ?? ad.end ?? null,
+          },
+        }
+      : {}),
+    ...(pd
+      ? {
+          pratyantardasha_period: {
+            lord: pd.lord ?? pd.planet ?? null,
+            start_date: pd.start_date ?? pd.start ?? null,
+            end_date: pd.end_date ?? pd.end ?? null,
+          },
+        }
+      : {}),
+  };
+}
+
 const BPHS_SHADBALA_MIN_RUPAS: Record<string, number> = {
   Sun: 6.5,
   Moon: 6.0,
@@ -2096,6 +2219,72 @@ export function buildLayerBMasterChartRecord(params: {
       expectedLahiriDeg: instant.astronomy.lahiriAyanamsaApproxDeg,
     });
 
+    const normalizedYogasBlock = (() => {
+      if (!yogasRaw) return null;
+      const baseSummary = asObj(yogasRaw.summary) ? { ...asObj(yogasRaw.summary)! } : {};
+      const explicitItems = asObjArr(yogasRaw.items);
+      const rawCombined = asObjArr(yogasRaw.yogas);
+      const doshaRows: Array<Record<string, unknown>> = [];
+      const evaluatedNonDoshaRows: Array<Record<string, unknown>> = [];
+
+      for (const row of rawCombined) {
+        const typeStr = String(row.type ?? row.category ?? '').trim().toLowerCase();
+        if (typeStr === 'dosha') {
+          doshaRows.push(row);
+        } else {
+          evaluatedNonDoshaRows.push(row);
+        }
+      }
+
+      const activeYogaItems =
+        explicitItems.length > 0
+          ? explicitItems
+          : evaluatedNonDoshaRows.filter((row) => {
+              const flag = row.isPresent ?? row.present ?? row.is_present ?? row.active;
+              return flag !== false;
+            });
+
+      if (
+        evaluatedNonDoshaRows.length > 0 &&
+        !Array.isArray((baseSummary as Record<string, unknown>).evaluatedItems)
+      ) {
+        (baseSummary as Record<string, unknown>).evaluatedItems = evaluatedNonDoshaRows;
+      }
+
+      const sadeSatiObj = asObj(yogasRaw.sade_sati) || asObj(chart.sade_sati);
+      const hasSadeSatiEntry = doshaRows.some((d) =>
+        String(d.name ?? d.dosha ?? d.id ?? '')
+          .toLowerCase()
+          .includes('sade_sati') ||
+        String(d.name ?? d.dosha ?? d.id ?? '')
+          .toLowerCase()
+          .includes('sade sati')
+      );
+      if (sadeSatiObj && !hasSadeSatiEntry) {
+        doshaRows.push({
+          id: 'sade_sati',
+          name: 'Sade Sati',
+          type: 'dosha',
+          active:
+            typeof sadeSatiObj.active === 'boolean'
+              ? sadeSatiObj.active
+              : typeof sadeSatiObj.is_active === 'boolean'
+              ? sadeSatiObj.is_active
+              : null,
+          ...sadeSatiObj,
+        });
+      }
+
+      return {
+        summary: Object.keys(baseSummary).length > 0 ? baseSummary : null,
+        items: activeYogaItems,
+        ...(doshaRows.length > 0 ? { doshaItems: doshaRows } : {}),
+        metadata: asObj(yogasRaw.metadata),
+      };
+    })();
+
+    const normalizedDashaBlock = normalizeFreeAstroVimshottariDasha(dashaRaw);
+
     const frameData: VedicLahiriFrame = {
       ayanamshaLabel: faAyDescriptor.id,
       ayanamshaValueDegrees: faAyDescriptor.valueDegrees,
@@ -2114,7 +2303,7 @@ export function buildLayerBMasterChartRecord(params: {
       ascendant: asObj(chart.ascendant),
       planets: asObjArr(chart.planets),
       houses: asObjArr(chart.houses),
-      sadeSati: asObj(chart.sade_sati),
+      sadeSati: asObj(chart.sade_sati) || asObj(yogasRaw?.sade_sati),
       vargas: vargasRaw
         ? {
             supportedCount: Object.keys(vargaChartsRaw).length,
@@ -2137,15 +2326,9 @@ export function buildLayerBMasterChartRecord(params: {
             totalPoints: Number(avRaw.total_points ?? 0),
           }
         : null,
-      yogas: yogasRaw
-        ? {
-            summary: asObj(yogasRaw.summary),
-            items: asObjArr(yogasRaw.yogas),
-            metadata: asObj(yogasRaw.metadata),
-          }
-        : null,
+      yogas: normalizedYogasBlock,
       panchang: panchangRaw,
-      vimshottariDasha: dashaRaw,
+      vimshottariDasha: normalizedDashaBlock,
       providerMetadata: asObj(raw.metadata) || asObj(chart.metadata),
     };
 
@@ -2230,8 +2413,8 @@ export function buildLayerBMasterChartRecord(params: {
       planets: asObjArr(raw.planets),
       cusps: asObjArr(raw.cusps),
       cuspalSubLordTable: asObjArr(raw.cuspal_sub_lord_table),
-      planetSignificators: asObjArr(raw.planet_significators),
-      houseSignificators: asObjArr(raw.house_significators),
+      planetSignificators: asObjArrOrKeyedMap(raw.planet_significators, 'planet'),
+      houseSignificators: asObjArrOrKeyedMap(raw.house_significators, 'house'),
       rulingPlanets: asObj(raw.ruling_planets),
       dasha: asObj(raw.dasha),
       metadata: asObj(raw.metadata),
@@ -2457,6 +2640,62 @@ export function buildLayerBMasterChartRecord(params: {
     };
 
     const exactOk = tsCheck ? tsCheck.exactTimestampMatch : false;
+    const ephLimitations: string[] = [...(tsCheck?.limitationNotes || [])];
+    const bodyValues = Object.values(frameData.bodies || {});
+    const bodyKeysLower = new Set(Object.keys(frameData.bodies || {}).map((k) => k.toLowerCase()));
+    const hasExplicitSiderealTime = Boolean(
+      asObj(frameData.astrology)?.sidereal_time ??
+        asObj(frameData.angles)?.sidereal_time ??
+        dataNode.sidereal_time
+    );
+    if (!hasExplicitSiderealTime) {
+      ephLimitations.push(
+        'Provider /api/v1/ephemeris/calculate omitted explicit sidereal_time.'
+      );
+    }
+    const hasRightAscension = bodyValues.some((b) => {
+      const bo = asObj(b);
+      return bo && typeof bo.right_ascension === 'number' && Number.isFinite(bo.right_ascension);
+    });
+    if (bodyValues.length > 0 && !hasRightAscension) {
+      ephLimitations.push(
+        'Provider /api/v1/ephemeris/calculate omitted per-body right_ascension.'
+      );
+    }
+    if (
+      bodyValues.length > 0 &&
+      !bodyKeysLower.has('ketu') &&
+      !bodyKeysLower.has('south_node') &&
+      !bodyKeysLower.has('south node')
+    ) {
+      ephLimitations.push(
+        'Provider /api/v1/ephemeris/calculate omitted Ketu (South Node) body telemetry.'
+      );
+    }
+    if (vedicLahiri.data && bodyValues.length > 0) {
+      const vedicHouseByName = new Map<string, number>();
+      for (const vp of vedicLahiri.data.planets) {
+        const pName = String(vp.name ?? vp.planet ?? '').trim().toLowerCase();
+        const hNum = Number(vp.house ?? NaN);
+        if (pName && Number.isInteger(hNum) && hNum >= 1 && hNum <= 12) {
+          vedicHouseByName.set(pName, hNum);
+        }
+      }
+      const houseDiffBodies: string[] = [];
+      for (const [bName, bVal] of Object.entries(frameData.bodies || {})) {
+        const bHouse = Number(asObj(bVal)?.house ?? NaN);
+        const vHouse = vedicHouseByName.get(bName.toLowerCase());
+        if (Number.isInteger(bHouse) && vHouse !== undefined && bHouse !== vHouse) {
+          houseDiffBodies.push(`${bName}(eph=H${bHouse},vedic=H${vHouse})`);
+        }
+      }
+      if (houseDiffBodies.length > 0) {
+        ephLimitations.push(
+          `Provider /api/v1/ephemeris/calculate bodies[*].house reflects Tropical Ascendant house counting rather than Sidereal Whole-Sign (${houseDiffBodies.slice(0, 4).join(', ')}).`
+        );
+      }
+    }
+
     astronomicalTelemetry = {
       source: 'freeastroapi:/api/v1/ephemeris/calculate',
       calculationMethod: 'FreeAstroAPI V1 Ephemeris Snapshot',
@@ -2479,7 +2718,7 @@ export function buildLayerBMasterChartRecord(params: {
           : exactOk
           ? 'internally_verified'
           : 'provisional',
-      limitations: tsCheck?.limitationNotes || [],
+      limitations: ephLimitations,
       data: frameData,
     };
   } else {
@@ -2586,19 +2825,61 @@ export function buildLayerBMasterChartRecord(params: {
 
   const effectiveRefDateIso = inferReferenceDateIso(rawLayerA, referenceDateIso);
   const kpRuling = kpPlacidus.data?.rulingPlanets ?? null;
+  const vedicDashaData = asObj(vedicLahiri.data?.vimshottariDasha);
+  const reqRefRaw =
+    calcCall?.sanitizedRequest?.reference_date ??
+    calcCall?.sanitizedRequest?.referenceDate ??
+    calcCall?.sanitizedRequest?.targetDate;
+  const calcReqRefDateIso =
+    typeof reqRefRaw === 'string' && /^\d{4}-\d{2}-\d{2}/.test(reqRefRaw.trim())
+      ? reqRefRaw.trim().slice(0, 10)
+      : null;
+
+  let resolvedActiveVimshottari: Record<string, unknown> | null =
+    asObj(vedicDashaData?.current_dasha) ?? null;
+  const refTimingLimitations: string[] = [];
+
+  if (!resolvedActiveVimshottari && effectiveRefDateIso) {
+    const providerActive = asObj(vedicDashaData?.active_periods);
+    if (providerActive && Object.keys(providerActive).length > 0 && calcReqRefDateIso === effectiveRefDateIso) {
+      resolvedActiveVimshottari = {
+        ...providerActive,
+        reference_date: calcReqRefDateIso,
+        source: 'freeastroapi_active_periods',
+      };
+    } else {
+      const mds = asObjArr(vedicDashaData?.mahadashas ?? vedicDashaData?.timeline);
+      const timelineMatch = resolveVimshottariPeriodAtDateIso(mds, effectiveRefDateIso);
+      if (timelineMatch) {
+        resolvedActiveVimshottari = timelineMatch;
+        if (providerActive && calcReqRefDateIso && calcReqRefDateIso !== effectiveRefDateIso) {
+          refTimingLimitations.push(
+            `Provider active_periods were computed for reference_date=${calcReqRefDateIso}; active timeline periods were re-indexed strictly for targetDate=${effectiveRefDateIso}.`
+          );
+        }
+      } else if (providerActive && calcReqRefDateIso && calcReqRefDateIso !== effectiveRefDateIso) {
+        refTimingLimitations.push(
+          `Provider active_periods belong to ${calcReqRefDateIso} rather than targetDate=${effectiveRefDateIso} and timeline lacked matching interval.`
+        );
+      }
+    }
+  } else if (!effectiveRefDateIso && kpRuling) {
+    refTimingLimitations.push(
+      'KP ruling planets captured without an explicit targetDate in sanitizedRequest.'
+    );
+  }
+
   const referenceDateTiming: ReferenceDateTimingSnapshot | null =
     effectiveRefDateIso || kpRuling
       ? {
           temporalScope: 'reference_date_dependent',
           referenceDateIso: effectiveRefDateIso,
           targetAgeYears: null,
-          activeVimshottari: asObj(vedicLahiri.data?.vimshottariDasha?.current_dasha) ?? null,
+          activeVimshottari: resolvedActiveVimshottari,
           activeAlternativeDashas: null,
           kpRulingPlanets: kpRuling,
           westernProfections: null,
-          limitations: effectiveRefDateIso
-            ? []
-            : ['KP ruling planets captured without an explicit targetDate in sanitizedRequest.'],
+          limitations: refTimingLimitations,
         }
       : null;
 

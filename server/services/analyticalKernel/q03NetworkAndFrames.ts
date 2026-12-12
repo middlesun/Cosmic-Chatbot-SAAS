@@ -508,6 +508,9 @@ export function evaluateQ03AhD05FoundationalNetwork(
     normalizationContext: {
       minValue: 0,
       maxValue: 1,
+      saturationModelId: 'hyperbolic_saturation',
+      saturationRateK: 1,
+      asymptoteL: 1,
       provenanceNote:
         'Deduplicated Kendra [1,4,7,10] and Trikona [1,5,9] structural support fraction across the 6 unique houses (House 1 counted once via IG_KENDRA_TRIKONA_H1_OVERLAP).',
     },
@@ -1221,6 +1224,9 @@ export function evaluateQ03AhD06DependencyIntegrity(
     normalizationContext: {
       minValue: 0,
       maxValue: 1,
+      saturationModelId: 'hyperbolic_saturation',
+      saturationRateK: 1,
+      asymptoteL: 1,
       provenanceNote:
         'Herfindahl concentration across unique foundational D1 dependency terminal basins (AHL12; neutral descriptor).',
     },

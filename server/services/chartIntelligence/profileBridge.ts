@@ -38,9 +38,17 @@ export interface SavedProfileBridgeInput {
   timezone_offset: number | string | null;
   is_activated?: boolean | null;
   updated_at?: string | null;
+  analytical_updated_at?: string | null;
   chart_json?: CompiledChartData | Record<string, unknown> | null;
-  /** Stored C2-C Layer A canonical acquisition contract prepared for C3 bridge integration */
+  /** Stored C2-C Layer A canonical acquisition contract integrated into C3 bridge */
   canonical_layer_a_json?: LayerARawProviderRecord | Record<string, unknown> | null;
+}
+
+export function resolveProfileAnalyticalUpdatedAt(profile?: {
+  analytical_updated_at?: string | null;
+  updated_at?: string | null;
+} | null): string {
+  return String(profile?.analytical_updated_at || profile?.updated_at || '');
 }
 
 export interface ProfileBridgeResult {
@@ -571,6 +579,131 @@ function buildSynthesizedKpCall(
   };
 }
 
+function timestampsMatchIso(a: unknown, b: unknown): boolean {
+  const sA = String(a ?? '').trim();
+  const sB = String(b ?? '').trim();
+  if (!sA || !sB) return false;
+  if (sA === sB) return true;
+  const msA = Date.parse(sA);
+  const msB = Date.parse(sB);
+  return Number.isFinite(msA) && Number.isFinite(msB) && Math.abs(msA - msB) <= 1000;
+}
+
+function isUsableCanonicalCall(
+  endpointId: 'vedic_calculate' | 'vedic_kp' | 'western_natal' | 'ephemeris',
+  callVal: unknown
+): callVal is SanitizedProviderCallRecord {
+  const call = asObj(callVal);
+  if (!call || call.ok !== true) return false;
+  const raw = asObj(call.rawResponse);
+  if (!raw) return false;
+
+  if (endpointId === 'vedic_calculate') {
+    const chart = asObj(raw.chart);
+    const planets = Array.isArray(chart?.planets) ? chart.planets : [];
+    const asc = asObj(chart?.ascendant);
+    const ascDeg = asFiniteNumber(asc?.degree ?? asc?.absolute_degree ?? asc?.longitude);
+    return planets.length >= 9 && ascDeg !== null;
+  }
+  if (endpointId === 'vedic_kp') {
+    const cusps = Array.isArray(raw.cusps) ? raw.cusps : [];
+    const planets = Array.isArray(raw.planets) ? raw.planets : [];
+    return cusps.length === 12 && planets.length >= 9;
+  }
+  if (endpointId === 'western_natal') {
+    const planets = Array.isArray(raw.planets) ? raw.planets : [];
+    const houses = Array.isArray(raw.houses) ? raw.houses : [];
+    return planets.length >= 10 && houses.length === 12;
+  }
+  // ephemeris
+  const dataNode =
+    asObj(raw.data) || (Array.isArray(raw.data) ? asObj(raw.data[0]) : null);
+  const bodies = asObj(dataNode?.bodies);
+  return bodies !== null && Object.keys(bodies).length >= 7;
+}
+
+function extractUsableCanonicalLayerA(
+  rawCanonical: unknown,
+  instant?: CanonicalBirthInstant | null
+): {
+  aligned: boolean;
+  mismatchReason: string | null;
+  usableCalls: Partial<
+    Record<
+      'vedic_calculate' | 'vedic_kp' | 'western_natal' | 'ephemeris',
+      SanitizedProviderCallRecord
+    >
+  >;
+  ephemerisTimestampCheck: LayerARawProviderRecord['ephemerisTimestampCheck'] | null;
+  rawRecord: Record<string, unknown> | null;
+} {
+  const rec = asObj(rawCanonical);
+  if (!rec) {
+    return {
+      aligned: false,
+      mismatchReason: null,
+      usableCalls: {},
+      ephemerisTimestampCheck: null,
+      rawRecord: null,
+    };
+  }
+  const callsObj = asObj(rec.calls);
+  if (!callsObj) {
+    return {
+      aligned: false,
+      mismatchReason: null,
+      usableCalls: {},
+      ephemerisTimestampCheck: null,
+      rawRecord: rec,
+    };
+  }
+
+  if (instant) {
+    const hasFp = typeof rec.inputFingerprint === 'string' && rec.inputFingerprint.length > 0;
+    const hasUtc = typeof rec.canonicalUtcIso === 'string' && rec.canonicalUtcIso.length > 0;
+    const fpMatch = hasFp && rec.inputFingerprint === instant.inputFingerprint;
+    const utcMatch = hasUtc && timestampsMatchIso(rec.canonicalUtcIso, instant.utc.iso);
+    if ((hasFp || hasUtc) && !fpMatch && !utcMatch) {
+      return {
+        aligned: false,
+        mismatchReason:
+          'Stored canonical_layer_a_json does not match current birth instant fingerprint and was excluded.',
+        usableCalls: {},
+        ephemerisTimestampCheck: null,
+        rawRecord: rec,
+      };
+    }
+  }
+
+  const usableCalls: Partial<
+    Record<
+      'vedic_calculate' | 'vedic_kp' | 'western_natal' | 'ephemeris',
+      SanitizedProviderCallRecord
+    >
+  > = {};
+  for (const endpointId of [
+    'vedic_calculate',
+    'vedic_kp',
+    'western_natal',
+    'ephemeris',
+  ] as const) {
+    const candidate = callsObj[endpointId];
+    if (isUsableCanonicalCall(endpointId, candidate)) {
+      usableCalls[endpointId] = candidate;
+    }
+  }
+
+  return {
+    aligned: true,
+    mismatchReason: null,
+    usableCalls,
+    ephemerisTimestampCheck:
+      (asObj(rec.ephemerisTimestampCheck) as LayerARawProviderRecord['ephemerisTimestampCheck'] | null) ??
+      null,
+    rawRecord: rec,
+  };
+}
+
 /**
  * Non-destructively bridges a saved profile into a V2 Foundational Chart + Canonical Strength bundle.
  */
@@ -601,17 +734,27 @@ export function bridgeSavedProfileToV2Chart(
     (p) => !isAscendantEntry(asObj(p)) && resolveFiniteLongitude(asObj(p)) !== null
   ).length;
 
-  if (!chartObj) missingInputs.push('chart_json');
-  if (!hasAscendant) missingInputs.push('ascendant_longitude');
-  if (classicalAndNodesCount < 9) missingInputs.push('nine_graha_longitudes');
+  const preCanonCheck = extractUsableCanonicalLayerA(profile.canonical_layer_a_json, null);
+  const hasUsableCanonicalVedic = Boolean(preCanonCheck.usableCalls.vedic_calculate);
 
-  if (missingInputs.length > 0 || !chartObj) {
+  if (!hasUsableCanonicalVedic) {
+    if (!chartObj) missingInputs.push('chart_json');
+    if (!hasAscendant) missingInputs.push('ascendant_longitude');
+    if (classicalAndNodesCount < 9) missingInputs.push('nine_graha_longitudes');
+  }
+
+  if (missingInputs.length > 0 || (!chartObj && !hasUsableCanonicalVedic)) {
     return {
       instant: null,
       compiledFoundationalChart: null,
       bridgeReport: {
         bridgeStatus: 'insufficient_inputs',
-        provenanceSource: chartObj?.meta?.astrologyProviderLabel || chartObj?.meta?.astrologyProvider || 'none',
+        provenanceSource:
+          chartObj?.meta?.astrologyProviderLabel ||
+          chartObj?.meta?.astrologyProvider ||
+          (hasUsableCanonicalVedic ? 'FreeAstroAPI Canonical Layer A' : 'none'),
+        canonicalLayerAUsed: false,
+        canonicalEndpointsUsed: [],
         upgradedStrengthLocally: false,
         canonicalStrengthStatus: 'blocked_missing_inputs',
         nodeConvention: 'unspecified',
@@ -658,30 +801,102 @@ export function bridgeSavedProfileToV2Chart(
     }
   );
 
-  const calcCall = buildSynthesizedVedicCalculateCall(chartObj, instant, nodeConvention);
-  const kpCall = buildSynthesizedKpCall(chartObj, instant, nodeConvention);
+  const canonExtraction = extractUsableCanonicalLayerA(profile.canonical_layer_a_json, instant);
+  const usableCanon = canonExtraction.usableCalls;
+  const canonicalEndpointsUsed = (
+    ['vedic_calculate', 'vedic_kp', 'western_natal', 'ephemeris'] as const
+  ).filter((k) => Boolean(usableCanon[k]));
+
+  const calcCall =
+    usableCanon.vedic_calculate ??
+    (chartObj ? buildSynthesizedVedicCalculateCall(chartObj, instant, nodeConvention) : null);
+  if (!calcCall) {
+    return {
+      instant: null,
+      compiledFoundationalChart: null,
+      bridgeReport: {
+        bridgeStatus: 'insufficient_inputs',
+        provenanceSource: chartObj?.meta?.astrologyProviderLabel || 'none',
+        canonicalLayerAUsed: false,
+        canonicalEndpointsUsed: [],
+        upgradedStrengthLocally: false,
+        canonicalStrengthStatus: 'blocked_missing_inputs',
+        nodeConvention: 'unspecified',
+        ayanamsa: chartObj?.meta?.ayanamsha || 'Lahiri',
+        houseFrameSupport: {
+          wholeSign: false,
+          sripati: false,
+          placidusKp: false,
+        },
+        missingInputs: ['vedic_calculate'],
+        caveats: [
+          canonExtraction.mismatchReason ||
+            'Saved profile lacks usable Vedic astronomical positions for bridging.',
+        ],
+        datasetReadiness: {
+          minimumChartReady: false,
+          comprehensiveFoundationalReady: false,
+          completenessRatio: 0,
+        },
+      },
+    };
+  }
+
+  const kpCall =
+    usableCanon.vedic_kp ??
+    (chartObj ? buildSynthesizedKpCall(chartObj, instant, nodeConvention) : null);
+  const westCall = usableCanon.western_natal ?? null;
+  const ephCall = usableCanon.ephemeris ?? null;
 
   const calls: Record<string, SanitizedProviderCallRecord> = {
     vedic_calculate: calcCall,
     ...(kpCall ? { vedic_kp: kpCall } : {}),
+    ...(westCall ? { western_natal: westCall } : {}),
+    ...(ephCall ? { ephemeris: ephCall } : {}),
   };
+
+  const missingCanonicalEndpoints = (
+    ['vedic_calculate', 'vedic_kp', 'western_natal', 'ephemeris'] as const
+  ).filter((k) => !usableCanon[k]);
+
+  const hasAllFourCanonical = canonicalEndpointsUsed.length === 4;
 
   const layerA: LayerARawProviderRecord = {
     schemaVersion: 'v2.raw.1.0',
-    capturedAtUtc: chartObj.meta?.generatedAt || new Date().toISOString(),
+    capturedAtUtc:
+      (typeof canonExtraction.rawRecord?.capturedAtUtc === 'string' &&
+      canonExtraction.rawRecord.capturedAtUtc
+        ? canonExtraction.rawRecord.capturedAtUtc
+        : chartObj?.meta?.generatedAt) || new Date().toISOString(),
     providerId: 'freeastroapi',
-    providerLabel:
-      chartObj.meta?.astrologyProviderLabel ||
-      chartObj.meta?.astrologyProvider ||
-      'Saved Profile Chart Bridge',
-    providerBaseUrl: 'bridge://saved_profile',
+    providerLabel: hasAllFourCanonical
+      ? 'FreeAstroAPI V2 Canonical Layer A'
+      : canonicalEndpointsUsed.length > 0
+      ? `Partial Canonical Layer A (${canonicalEndpointsUsed.length}/4) + Saved Profile Bridge`
+      : chartObj?.meta?.astrologyProviderLabel ||
+        chartObj?.meta?.astrologyProvider ||
+        'Saved Profile Chart Bridge',
+    providerBaseUrl:
+      typeof canonExtraction.rawRecord?.providerBaseUrl === 'string' &&
+      canonicalEndpointsUsed.length > 0
+        ? canonExtraction.rawRecord.providerBaseUrl
+        : 'bridge://saved_profile',
     inputFingerprint: instant.inputFingerprint,
     canonicalUtcIso: instant.utc.iso,
     canonicalJulianDayUt: instant.utc.julianDayUt,
-    acquisitionStatus: kpCall ? 'complete' : 'partial',
-    missingDatasets: kpCall ? [] : ['kp_placidus'],
+    acquisitionStatus: hasAllFourCanonical ? 'complete' : 'partial',
+    missingDatasets: hasAllFourCanonical
+      ? []
+      : missingCanonicalEndpoints.length > 0
+      ? [...missingCanonicalEndpoints]
+      : kpCall
+      ? []
+      : ['kp_placidus'],
     validationFailures: [],
     calls,
+    ...(ephCall && canonExtraction.ephemerisTimestampCheck
+      ? { ephemerisTimestampCheck: canonExtraction.ephemerisTimestampCheck }
+      : {}),
     quotaAndPerformanceSummary: {
       plannedRequestsCount: 0,
       totalCalls: Object.keys(calls).length,
@@ -698,7 +913,10 @@ export function bridgeSavedProfileToV2Chart(
         observedHeadersByEndpoint: {},
         remainingQuotaObserved: null,
         rateLimitObserved: null,
-        note: 'Bridged locally from saved profile',
+        note:
+          canonicalEndpointsUsed.length > 0
+            ? `Bridged with ${canonicalEndpointsUsed.length}/4 persisted canonical endpoints`
+            : 'Bridged locally from saved profile',
       },
     },
   };
@@ -730,13 +948,25 @@ export function bridgeSavedProfileToV2Chart(
     !compiledFoundationalChart.layerBMaster.canonicalStrength?.normalized_canonical;
 
   const caveats: string[] = [];
-  if (!nodeExplicit) {
+  if (canonExtraction.mismatchReason) {
+    caveats.push(canonExtraction.mismatchReason);
+  }
+  if (!nodeExplicit && !usableCanon.vedic_calculate) {
     caveats.push(
       'Node convention was not explicitly tagged on the saved profile chart; bridged under default Mean Node convention (OAR-10).'
     );
   }
   if (!kpCall) {
-    caveats.push('KP Placidus cusps were absent in saved profile chart_json; KP frame marked unavailable.');
+    caveats.push('KP Placidus cusps were absent in saved profile chart_json and canonical Layer A; KP frame marked unavailable.');
+  } else if (!usableCanon.vedic_kp) {
+    caveats.push('KP Placidus frame relies on synthesized legacy chart_json rather than acquired canonical /api/v2/vedic/kp output.');
+  }
+  if (!hasAllFourCanonical) {
+    caveats.push(
+      canonicalEndpointsUsed.length > 0
+        ? `Canonical Layer A is partial (${canonicalEndpointsUsed.length}/4 endpoints acquired; missing ${missingCanonicalEndpoints.join(', ')}); bridge remains partial_bridged.`
+        : 'No full canonical 4-endpoint Layer A record is attached; bridged strictly as partial_bridged from saved chart_json.'
+    );
   }
   if (policyCaveats.length > 0) {
     caveats.push(...Array.from(new Set(policyCaveats)).slice(0, 4));
@@ -745,8 +975,9 @@ export function bridgeSavedProfileToV2Chart(
     'Shadbala & Bhavabala computed deterministically via the Local V2 Canonical Strength Engine from verified saved planetary longitudes (legacy approximate Shadbala excluded).'
   );
 
+  // Strict C3.5 gate: full_canonical ONLY when all 4 canonical endpoints were acquired & verified usable
   const bridgeStatus: BridgeStatus =
-    manifest.minimumChartReadiness.ready && !hasBlockedStrength && kpCall
+    hasAllFourCanonical && manifest.minimumChartReadiness.ready && !hasBlockedStrength && Boolean(kpCall)
       ? 'full_canonical'
       : 'partial_bridged';
 
@@ -757,25 +988,36 @@ export function bridgeSavedProfileToV2Chart(
       ? 'provisional_local'
       : 'verified_local';
 
+  const bridgeMissingInputs: string[] = [];
+  if (!kpCall) bridgeMissingInputs.push('kp_placidus_cusps');
+  for (const ep of missingCanonicalEndpoints) {
+    bridgeMissingInputs.push(`canonical_${ep}`);
+  }
+
   return {
     instant,
     compiledFoundationalChart,
     bridgeReport: {
       bridgeStatus,
-      provenanceSource:
-        chartObj.meta?.astrologyProviderLabel ||
-        chartObj.meta?.astrologyProvider ||
-        'Saved Profile + V2 Canonical Strength Engine',
+      provenanceSource: hasAllFourCanonical
+        ? 'FreeAstroAPI V2 Canonical Layer A'
+        : canonicalEndpointsUsed.length > 0
+        ? `Partial Canonical Layer A (${canonicalEndpointsUsed.length}/4) + Saved Profile`
+        : chartObj?.meta?.astrologyProviderLabel ||
+          chartObj?.meta?.astrologyProvider ||
+          'Saved Profile + V2 Canonical Strength Engine',
+      canonicalLayerAUsed: canonicalEndpointsUsed.length > 0,
+      canonicalEndpointsUsed,
       upgradedStrengthLocally: !hasBlockedStrength,
       canonicalStrengthStatus,
       nodeConvention,
-      ayanamsa: chartObj.meta?.ayanamsha || 'Lahiri',
+      ayanamsa: chartObj?.meta?.ayanamsha || 'Lahiri',
       houseFrameSupport: {
         wholeSign: Boolean(compiledFoundationalChart.layerBMaster.frames.vedicLahiri?.data),
         sripati: Boolean(compiledFoundationalChart.layerBMaster.frames.bhavaChalit?.data),
         placidusKp: Boolean(compiledFoundationalChart.layerBMaster.frames.kpPlacidus?.data),
       },
-      missingInputs: kpCall ? [] : ['kp_placidus_cusps'],
+      missingInputs: bridgeMissingInputs,
       caveats,
       datasetReadiness: {
         minimumChartReady: manifest.minimumChartReadiness.ready,
@@ -813,6 +1055,7 @@ export function computeProfileAnalyticalRevisions(profile: {
   timezone_offset?: number | string | null;
   is_activated?: boolean | null;
   chart_json?: CompiledChartData | Record<string, unknown> | null;
+  canonical_layer_a_json?: LayerARawProviderRecord | Record<string, unknown> | null;
 }): ProfileAnalyticalRevisions {
   const birthPayload = {
     birthDate: String(profile.birth_date || '').trim(),
@@ -824,8 +1067,40 @@ export function computeProfileAnalyticalRevisions(profile: {
   };
   const birthInputRevision = `bir_${sha256Hex(JSON.stringify(birthPayload)).slice(0, 24)}`;
 
+  const canonCheck = extractUsableCanonicalLayerA(profile.canonical_layer_a_json, null);
+  const usableEndpointEntries = (
+    ['vedic_calculate', 'vedic_kp', 'western_natal', 'ephemeris'] as const
+  )
+    .map((endpointId) => {
+      const call = canonCheck.usableCalls[endpointId];
+      if (!call) return null;
+      return [
+        endpointId,
+        sha256Hex(JSON.stringify(call.rawResponse ?? {})).slice(0, 16),
+      ] as const;
+    })
+    .filter((x): x is readonly [string, string] => x !== null);
+  const canonicalLayerARevision =
+    usableEndpointEntries.length > 0
+      ? sha256Hex(
+          JSON.stringify({
+            inputFingerprint: canonCheck.rawRecord?.inputFingerprint ?? null,
+            canonicalUtcIso: canonCheck.rawRecord?.canonicalUtcIso ?? null,
+            endpoints: usableEndpointEntries,
+          })
+        ).slice(0, 16)
+      : null;
+
   const chartObj = asObj(profile.chart_json);
   if (!chartObj) {
+    if (canonicalLayerARevision) {
+      return {
+        birthInputRevision,
+        chartInputRevision: `cir_${sha256Hex(
+          JSON.stringify({ birthInputRevision, canonicalLayerARevision })
+        ).slice(0, 24)}`,
+      };
+    }
     return { birthInputRevision, chartInputRevision: null };
   }
 
@@ -868,7 +1143,7 @@ export function computeProfileAnalyticalRevisions(profile: {
         })
     : null;
 
-  const chartPayload = {
+  const chartPayload: Record<string, unknown> = {
     birthInputRevision,
     meta: meta
       ? {
@@ -883,6 +1158,9 @@ export function computeProfileAnalyticalRevisions(profile: {
     planets: normalizedPlanets,
     vargas: vargaSummary,
   };
+  if (canonicalLayerARevision) {
+    chartPayload.canonicalLayerARevision = canonicalLayerARevision;
+  }
 
   const chartInputRevision = `cir_${sha256Hex(JSON.stringify(chartPayload)).slice(0, 24)}`;
   return { birthInputRevision, chartInputRevision };
@@ -896,6 +1174,7 @@ export function computeNatalInputRevisionHash(profile: {
   timezone_offset?: number | string | null;
   is_activated?: boolean | null;
   chart_json?: CompiledChartData | Record<string, unknown> | null;
+  canonical_layer_a_json?: LayerARawProviderRecord | Record<string, unknown> | null;
 }): string {
   const rev = computeProfileAnalyticalRevisions(profile);
   return rev.chartInputRevision ?? rev.birthInputRevision;

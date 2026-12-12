@@ -838,8 +838,9 @@ export function resolveCanonicalStrengthInputs(
     ascendantSiderealLonDeg !== null ? ascendantSiderealLonDeg % 30 : null;
 
   const westAngles = asObj(westernFrame?.angles);
-  const westAscObj = asObj(westAngles?.ascendant);
-  const ascTropRaw = finiteOrNull(westAscObj?.abs_pos ?? westAscObj?.degree ?? westAngles?.ascendant);
+  const westAscRaw = westAngles?.ascendant ?? westAngles?.asc;
+  const westAscObj = asObj(westAscRaw);
+  const ascTropRaw = finiteOrNull(westAscObj?.abs_pos ?? westAscObj?.degree ?? westAscRaw);
   const ascendantTropicalLonDeg = ascTropRaw !== null ? normalizeAngle360(ascTropRaw) : null;
 
   // House Geometry Resolution (never conflates Whole-Sign, Sripati Bhava, or Placidus)
@@ -984,9 +985,15 @@ export function resolveCanonicalStrengthInputs(
       }
     }
 
-    const eclipticLatitudeDeg = finiteOrNull(tp?.latitude_deg ?? vp?.latitude_deg ?? vp?.latitude);
-    const declinationDeg = finiteOrNull(tp?.declination ?? vp?.declination);
-    const speedDegPerDay = finiteOrNull(tp?.speed_deg_per_day ?? vp?.speed_deg_per_day ?? vp?.speed);
+    const eclipticLatitudeDeg = finiteOrNull(
+      tp?.latitude_deg ?? tp?.latitude ?? vp?.latitude_deg ?? vp?.latitude
+    );
+    const declinationDeg = finiteOrNull(
+      tp?.declination_deg ?? tp?.declination ?? vp?.declination_deg ?? vp?.declination
+    );
+    const speedDegPerDay = finiteOrNull(
+      tp?.speed_deg_per_day ?? tp?.speed ?? vp?.speed_deg_per_day ?? vp?.speed
+    );
 
     const rawRetro = vp?.is_retrograde ?? vp?.isRetrograde ?? tp?.is_retrograde;
     const isRetrograde = typeof rawRetro === 'boolean' ? rawRetro : null;

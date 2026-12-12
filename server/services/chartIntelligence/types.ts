@@ -60,6 +60,8 @@ export interface EpistemicEnvelope {
 export interface BridgeProvenanceReport {
   bridgeStatus: BridgeStatus;
   provenanceSource: string;
+  canonicalLayerAUsed?: boolean;
+  canonicalEndpointsUsed?: string[];
   upgradedStrengthLocally: boolean;
   canonicalStrengthStatus: 'verified_local' | 'provisional_local' | 'provider_verified' | 'blocked_missing_inputs';
   nodeConvention: 'mean' | 'true' | 'unspecified';
@@ -100,6 +102,7 @@ export interface ChartIntelligenceProfileMeta {
   timezone_offset: number;
   is_activated: boolean;
   updated_at: string;
+  analytical_updated_at?: string | null;
 }
 
 export interface ChartIntelligenceCacheMeta {

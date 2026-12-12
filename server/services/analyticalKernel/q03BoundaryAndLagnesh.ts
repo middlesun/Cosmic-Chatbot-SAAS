@@ -32,6 +32,7 @@ import type {
   Q01GatingAuditRecord,
   Q01IndependenceAuditRecord,
   Q01MeasurementState,
+  Q01ScaleContract,
   Q01UsagePolicyTier,
   QuantitativeDimensionRecord,
   QuantitativeIndicatorRecord,
@@ -184,6 +185,16 @@ export function buildStableQ03Id(prefix: string, parts: Array<string | number>):
   return `${prefix}_${fastIdHex(parts.map((p) => String(p)).join('|')).slice(0, 16)}`;
 }
 
+function toQ03N06CompatibleScale(scale: Q01ScaleContract): Q01ScaleContract {
+  if (scale.scaleType === 'structural_density') {
+    return {
+      ...scale,
+      scaleType: 'ratio',
+    };
+  }
+  return scale;
+}
+
 export function makeCatalogFallbackSpec(
   indicatorKey: string,
   property: 'integrity' | 'capacity' | 'influence' | 'resilience'
@@ -193,7 +204,7 @@ export function makeCatalogFallbackSpec(
     return {
       indicatorKey: cat.indicatorKey,
       property: cat.property,
-      scale: cat.scale,
+      scale: cat.normalizationMethodId === 'N06' ? toQ03N06CompatibleScale(cat.scale) : cat.scale,
       normalizationMethodId: cat.normalizationMethodId,
     };
   }
@@ -226,13 +237,14 @@ export function evaluateSimpleQ03Gate(params: {
   const cat = getQ03IndicatorCatalogEntry(params.indicatorKey);
   const normId = cat?.normalizationMethodId ?? 'k05_three_valued_qualification';
   const prop = cat?.property ?? 'integrity';
-  const scale = cat?.scale ?? {
+  const rawScale = cat?.scale ?? {
     scaleType: 'binary',
     unit: 'three_valued_logic_non_cardinal',
     polarity: 'neutral',
     orientation: 'non_directional',
     isCardinalized: false,
   };
+  const scale = normId === 'N06' ? toQ03N06CompatibleScale(rawScale) : rawScale;
 
   const candidate: Q01EligibilityCandidate = {
     indexId: Q03_AHI_IMD_ID,
@@ -2510,6 +2522,9 @@ export function evaluateQ03AhD04Alignment(
     normalizationContext: {
       minValue: 0,
       maxValue: 12,
+      saturationModelId: 'hyperbolic_saturation',
+      saturationRateK: 1,
+      asymptoteL: 1,
       provenanceNote:
         'Descriptive count of distinct qualified pathways linking Ascendant and Lagnesh; count never equated with strength.',
     },

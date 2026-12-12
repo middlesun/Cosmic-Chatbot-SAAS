@@ -396,6 +396,7 @@ export interface VedicLahiriFrame {
   yogas: {
     summary: Record<string, unknown> | null;
     items: Array<Record<string, unknown>>;
+    doshaItems?: Array<Record<string, unknown>>;
     metadata: Record<string, unknown> | null;
   } | null;
   panchang: Record<string, unknown> | null;

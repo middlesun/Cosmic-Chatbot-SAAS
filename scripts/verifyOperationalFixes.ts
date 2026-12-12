@@ -20,9 +20,13 @@ import {
   setSupabaseAdminOverrideForTest,
 } from '../server/lib/supabaseAdmin';
 import {
+  bridgeSavedProfileToV2Chart,
   CHART_INTELLIGENCE_BUNDLE_VERSION,
+  computeProfileAnalyticalRevisions,
   invalidateProfileChartIntelligenceCache,
+  resolveProfileAnalyticalUpdatedAt,
   runChartIntelligenceNatalPipeline,
+  runChartIntelligenceTemporalStage,
   setCachedSnapshotRecord,
   setNatalPipelineObserverForTest,
   utf8JsonByteLength,
@@ -93,7 +97,12 @@ import {
   getFreeAstroRateMs,
   isFreeAstroApiConfigured,
 } from '../server/services/astrologyProviders/freeAstroApiAdapter';
-import { resetFreeAstroApiRateLimiterForTests } from '../server/services/astrologyProviders/freeAstroApiRateLimiter';
+import {
+  coordinateFreeAstroApiSlot,
+  parseFreeAstroRetryAfterMs,
+  reportFreeAstroApi429Backoff,
+  resetFreeAstroApiRateLimiterForTests,
+} from '../server/services/astrologyProviders/freeAstroApiRateLimiter';
 import { isAstrologyProviderEnvConfigured } from '../server/services/astrologyProviders/registry';
 import { getFreeAstroApiKey } from '../server/services/v2Engine/secretEnv';
 import {
@@ -265,7 +274,7 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
       id,
       profile_id: String(newRow.id),
       user_id: String(newRow.user_id),
-      profile_updated_at: String(newRow.updated_at || nowIso),
+      profile_updated_at: String(newRow.analytical_updated_at || newRow.updated_at || nowIso),
       engine_bundle_version: bundleVersion,
       status: 'pending',
       attempts: 0,
@@ -473,12 +482,18 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
         const candidates = Array.from(profiles.values())
           .filter((p) => {
             if (p.is_activated !== true || p.chart_json == null) return false;
-            const profUpdatedAt = String(p.updated_at || p.created_at || nowIso);
+            const profUpdatedAt = String(p.analytical_updated_at || p.updated_at || p.created_at || nowIso);
+            const profMs = Date.parse(profUpdatedAt);
             const hasFreshSnapshot = Array.from(snapshots.values()).some((s) => {
               if (s.profile_id !== p.id || s.engine_bundle_version !== bundleVersion) return false;
               const prov = (s.dataset_provenance_json ?? {}) as Record<string, unknown>;
               const snapUpdatedAt =
                 typeof prov.profileUpdatedAt === 'string' ? prov.profileUpdatedAt : '';
+              if (!snapUpdatedAt) return false;
+              const snapMs = Date.parse(snapUpdatedAt);
+              if (Number.isFinite(snapMs) && Number.isFinite(profMs)) {
+                return snapMs >= profMs;
+              }
               return timestampsEqual(snapUpdatedAt, profUpdatedAt);
             });
             if (hasFreshSnapshot) return false;
@@ -492,15 +507,15 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
             return true;
           })
           .sort((a, b) =>
-            String(b.updated_at || b.created_at || '').localeCompare(
-              String(a.updated_at || a.created_at || '')
+            String(b.analytical_updated_at || b.updated_at || b.created_at || '').localeCompare(
+              String(a.analytical_updated_at || a.updated_at || a.created_at || '')
             )
           )
           .slice(0, limit);
 
         let enqueued = 0;
         for (const p of candidates) {
-          const profUpdatedAt = String(p.updated_at || p.created_at || nowIso);
+          const profUpdatedAt = String(p.analytical_updated_at || p.updated_at || p.created_at || nowIso);
           const existing = Array.from(queue.values()).find(
             (q) => q.profile_id === p.id && q.engine_bundle_version === bundleVersion
           );
@@ -4904,10 +4919,11 @@ async function testC2D_GenuineSanitizedFixtureAndAudit() {
       true
     );
 
-    // Authoritative manifest & external validation honesty gates (must NOT claim full_canonical)
-    assert.equal(compiled.manifest.minimumChartReadiness.ready, false);
-    assert.equal(compiled.manifest.minimumChartReadiness.satisfiedCount, 4);
-    assert.ok(compiled.manifest.minimumChartReadiness.missingKeys.includes('vimshottari_natal_timeline'));
+    // Authoritative manifest & external validation honesty gates (C3.3 resolves Vimshottari 5/5 readiness,
+    // while comprehensive completeness & external validation remain honestly incomplete/not validated)
+    assert.equal(compiled.manifest.minimumChartReadiness.ready, true);
+    assert.equal(compiled.manifest.minimumChartReadiness.satisfiedCount, 5);
+    assert.deepStrictEqual(compiled.manifest.minimumChartReadiness.missingKeys, []);
     assert.equal(compiled.manifest.comprehensiveFoundationalCompleteness.ready, false);
     assert.equal(compiled.manifest.countsByStatus.independently_validated, 0);
     assert.ok(compiled.externalValidationBlockers.length >= 1);
@@ -4916,24 +4932,426 @@ async function testC2D_GenuineSanitizedFixtureAndAudit() {
     assert.ok(strengthInputs.temporal.localAstronomicalDay.sunriseUtcIso);
     assert.ok(strengthInputs.temporal.localAstronomicalDay.sunsetUtcIso);
     assert.equal(strengthInputs.temporal.dayNightClassification.classification, 'day');
-    assert.equal(strengthInputs.planets.Sun.declinationDeg, null);
-    assert.equal(strengthInputs.planets.Sun.speedDegPerDay, null);
+    assert.equal(strengthInputs.planets.Sun.declinationDeg, -0.054912);
+    assert.equal(strengthInputs.planets.Sun.speedDegPerDay, 0.9938);
+    assert.equal(strengthInputs.planets.Ketu.declinationDeg, null);
+    assert.equal(strengthInputs.planets.Ketu.speedDegPerDay, null);
 
     const strengthEngine = compileCanonicalStrengthEngine(compiled);
     const strengthPolicy = evaluateCanonicalStrengthSelectionPolicy(strengthEngine, compiled.layerBMaster);
     assert.equal(strengthPolicy.empiricalStatus, 'not_validated');
-    assert.equal(strengthPolicy.datasetSummaries.shadbala.recommendedManifestState, 'provisional');
-    assert.equal(strengthPolicy.datasetSummaries.minimum_strength.recommendedManifestState, 'unavailable');
+    assert.equal(strengthEngine.shadbala.byPlanet.Sun.applicabilityStatus, 'COMPLETE');
+    assert.equal(strengthEngine.bhavabala.canonical.byHouse[1].applicabilityStatus, 'COMPLETE');
+    assert.equal(strengthEngine.shadbala.excludedEntities.Ketu.rawResult, null);
 
     const layerCInput = prepareLayerCAnalyticalInput(compiled);
     assert.equal(layerCInput.epistemicTrustBoundary.externalValidationAchieved, false);
-    assert.equal(layerCInput.readinessSummary.minimumChartReady, false);
+    assert.equal(layerCInput.readinessSummary.minimumChartReady, true);
     assert.equal(layerCInput.layerCShell.status, 'deferred_by_scope');
   } finally {
     if (prevApiKey === undefined) delete process.env.FREE_ASTRO_API_KEY;
     else process.env.FREE_ASTRO_API_KEY = prevApiKey;
     if (prevAstrologyKey === undefined) delete process.env.FREE_ASTROLOGY_API_KEY;
     else process.env.FREE_ASTROLOGY_API_KEY = prevAstrologyKey;
+  }
+}
+
+async function testC3CanonicalBridgeRateLimitAndFreshness(chris4Chart: CompiledChartData) {
+  // ---------------------------------------------------------------------------
+  // C3.1: Provider rate limiter FIFO serialization, post-completion pacing, Retry-After & 429 lease
+  // ---------------------------------------------------------------------------
+  resetFreeAstroApiRateLimiterForTests();
+  const prevRateEnv = process.env.FREE_ASTRO_RATE_MS;
+  delete process.env.FREE_ASTRO_RATE_MS;
+  try {
+    // 1. FIFO serialization & post-completion pacing (no Supabase -> isolate_memory_only)
+    setSupabaseAdminOverrideForTest(null);
+    const events: Array<{ slot: number; phase: 'start' | 'end'; t: number }> = [];
+    const delayMs = 60;
+
+    const p1 = coordinateFreeAstroApiSlot(
+      async () => {
+        events.push({ slot: 1, phase: 'start', t: Date.now() });
+        await new Promise((r) => setTimeout(r, 45));
+        events.push({ slot: 1, phase: 'end', t: Date.now() });
+        return 'ok1';
+      },
+      { callerTag: 'c3_test_1', minIntervalMs: delayMs }
+    );
+    const p2 = coordinateFreeAstroApiSlot(
+      async () => {
+        events.push({ slot: 2, phase: 'start', t: Date.now() });
+        events.push({ slot: 2, phase: 'end', t: Date.now() });
+        return 'ok2';
+      },
+      { callerTag: 'c3_test_2', minIntervalMs: delayMs }
+    );
+
+    const [r1, r2] = await Promise.all([p1, p2]);
+    assert.equal(r1.result, 'ok1');
+    assert.equal(r2.result, 'ok2');
+    const slot1End = events.find((e) => e.slot === 1 && e.phase === 'end')!.t;
+    const slot2Start = events.find((e) => e.slot === 2 && e.phase === 'start')!.t;
+    assert.ok(
+      slot2Start - slot1End >= delayMs - 10,
+      `Expected slot 2 to start >= ${delayMs}ms after slot 1 completion (got ${slot2Start - slot1End}ms)`
+    );
+
+    // 2. Error recovery: failing callback must NOT stall isolateSlotChain
+    let errCaught = false;
+    const pFail = coordinateFreeAstroApiSlot(
+      async () => {
+        throw new Error('SIMULATED_PROVIDER_FAIL');
+      },
+      { callerTag: 'c3_fail', minIntervalMs: 30 }
+    ).catch((err) => {
+      errCaught = true;
+      assert.match(String(err), /SIMULATED_PROVIDER_FAIL/);
+    });
+    const pAfterFail = coordinateFreeAstroApiSlot(
+      async () => 'recovered',
+      { callerTag: 'c3_after_fail', minIntervalMs: 30 }
+    );
+    await pFail;
+    const recovered = await pAfterFail;
+    assert.equal(errCaught, true);
+    assert.equal(recovered.result, 'recovered');
+
+    // 3. Retry-After parsing (seconds header, HTTP date header, JSON body, default floor)
+    assert.equal(
+      parseFreeAstroRetryAfterMs({
+        retryAfterHeader: '3',
+        fallbackMs: 2500,
+      }),
+      3000
+    );
+    assert.equal(
+      parseFreeAstroRetryAfterMs({
+        retryAfterHeader: null,
+        body: { retry_after: 4.5 },
+        fallbackMs: 2500,
+      }),
+      4500
+    );
+    const futureIso = new Date(Date.now() + 5000).toUTCString();
+    const parsedHttpDateMs = parseFreeAstroRetryAfterMs({
+      retryAfterHeader: futureIso,
+      fallbackMs: 1000,
+    });
+    assert.ok(parsedHttpDateMs >= 3000 && parsedHttpDateMs <= 6500);
+
+    // 4. Global CAS 429 lease extension
+    const db = makeMockDb(new Map());
+    setSupabaseAdminOverrideForTest(db.client);
+    await reportFreeAstroApi429Backoff(1500);
+    const leaseRow = Array.from(db.platformSettings.values()).find(
+      (r) => r.setting_key === 'rate_limit:freeastroapi'
+    ) as { setting_value?: { next_available_ms?: number } } | undefined;
+    assert.ok(leaseRow?.setting_value && typeof leaseRow.setting_value.next_available_ms === 'number');
+    assert.ok(leaseRow.setting_value.next_available_ms >= Date.now() + 1000);
+  } finally {
+    resetFreeAstroApiRateLimiterForTests();
+    setSupabaseAdminOverrideForTest(null);
+    if (prevRateEnv === undefined) delete process.env.FREE_ASTRO_RATE_MS;
+    else process.env.FREE_ASTRO_RATE_MS = prevRateEnv;
+  }
+
+  // ---------------------------------------------------------------------------
+  // C3.3 / C3.4: Genuine partial fixture schema compatibility & missing/conflicting guards
+  // ---------------------------------------------------------------------------
+  const fixturePath = path.resolve(
+    process.cwd(),
+    'scripts/fixtures/freeastroapi-v2-synthetic-layer-a-sanitized.json'
+  );
+  const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8')) as {
+    targetDateIso: string;
+    canonicalInput: {
+      birthDate: string;
+      birthTime: string;
+      latitude: number;
+      longitude: number;
+      city: string;
+      country: string;
+      ianaTimezone: string;
+      timezoneOffsetHours?: number;
+      birthTimePrecision: 'exact';
+      nodeConvention: 'mean';
+    };
+    layerA: Parameters<typeof compileV2FoundationalChart>[0]['primaryLayerA'];
+  };
+  const instant = resolveCanonicalBirthInstant(fixture.canonicalInput);
+  const compiledGenuine = compileV2FoundationalChart({
+    instant,
+    primaryLayerA: fixture.layerA,
+    options: { targetDateIso: fixture.targetDateIso, includeLocalModules: true },
+  });
+
+  // C3.3: 5/5 minimum chart readiness achieved from genuine partial fixture
+  assert.equal(compiledGenuine.manifest.minimumChartReadiness.ready, true);
+  assert.equal(compiledGenuine.manifest.minimumChartReadiness.satisfiedCount, 5);
+  assert.deepStrictEqual(compiledGenuine.manifest.minimumChartReadiness.missingKeys, []);
+
+  // C3.3: Vimshottari 5-level normalization & date-bound active_periods
+  const vedicData = compiledGenuine.layerBMaster.frames.vedicLahiri.data!;
+  assert.equal(vedicData.vimshottariDasha?.mahadashas.length, 9);
+  assert.equal(vedicData.vimshottariDasha?.active_periods?.[0]?.lord, 'Venus');
+  assert.equal(vedicData.vimshottariDasha?.active_periods?.[1]?.lord, 'Moon');
+  assert.equal(vedicData.vimshottariDasha?.active_periods?.[2]?.lord, 'Mercury');
+
+  // Date-bound safety: out-of-range targetDateIso must NOT leak cached 2026 active_periods!
+  const compiledFutureDate = compileV2FoundationalChart({
+    instant,
+    primaryLayerA: fixture.layerA,
+    options: { targetDateIso: '2055-06-01', includeLocalModules: true },
+  });
+  const futureActive = compiledFutureDate.layerBMaster.frames.vedicLahiri.data?.vimshottariDasha?.active_periods || [];
+  assert.equal(futureActive[0]?.lord, 'Moon');
+  assert.notEqual(futureActive[0]?.lord, 'Venus');
+
+  // C3.3: Dosha vs Yoga separation & Sade Sati preservation
+  assert.equal(vedicData.yogas?.items.length, 6);
+  assert.equal(vedicData.yogas?.doshaItems?.length, 3);
+  assert.equal(vedicData.yogas?.sadeSati?.active, false);
+
+  // C3.3 / C3.4: Verifier checks remain honest (Vimshottari fixed; D4/D5 & Western errors kept failing)
+  const checkById = new Map(compiledGenuine.verification.checks.map((c) => [c.id, c]));
+  assert.equal(checkById.get('vimshottari_balance_consistency')?.passed, true);
+  assert.equal(checkById.get('vimshottari_nakshatra_arc_and_5level_sums')?.passed, true);
+  assert.equal(checkById.get('cross_endpoint_vedic_ephemeris_delta')?.severity, 'info');
+  assert.equal(checkById.get('vargas_d4_d5_methodology_audit')?.passed, false);
+  assert.equal(checkById.get('western_angles_occupancy_aspects')?.passed, false);
+
+  // C3.4: FreeAstroAPI Sun telemetry resolves cleanly while missing Ketu & nodal Shadbala stay null (never 0)
+  const strengthInputs = resolveCanonicalStrengthInputs(compiledGenuine);
+  assert.equal(strengthInputs.planets.Sun.declinationDeg, -0.054912);
+  assert.equal(strengthInputs.planets.Sun.speedDegPerDay, 0.9938);
+  assert.equal(strengthInputs.planets.Sun.eclipticLatitudeDeg, 0.000096);
+  assert.equal(strengthInputs.planets.Ketu.declinationDeg, null);
+  assert.equal(strengthInputs.planets.Ketu.speedDegPerDay, null);
+  const strengthEngine = compileCanonicalStrengthEngine(compiledGenuine);
+  assert.equal(strengthEngine.shadbala.byPlanet.Sun.applicabilityStatus, 'COMPLETE');
+  assert.equal(strengthEngine.bhavabala.canonical.byHouse[1].applicabilityStatus, 'COMPLETE');
+  assert.equal(strengthEngine.shadbala.excludedEntities.Rahu.rawResult, null);
+  assert.equal(strengthEngine.shadbala.excludedEntities.Ketu.rawResult, null);
+
+  // ---------------------------------------------------------------------------
+  // C3.5: Canonical Bridge Precedence & Strict 4-Endpoint Gating + Q03 N06 Compatibility
+  // ---------------------------------------------------------------------------
+  const partialProfileInput = {
+    id: 'c3-partial-profile',
+    name: 'Synthetic C3',
+    birth_date: fixture.canonicalInput.birthDate,
+    birth_time: fixture.canonicalInput.birthTime,
+    birth_city: fixture.canonicalInput.city,
+    birth_country: fixture.canonicalInput.country,
+    latitude: fixture.canonicalInput.latitude,
+    longitude: fixture.canonicalInput.longitude,
+    timezone_offset: fixture.canonicalInput.timezoneOffsetHours ?? 5.5,
+    is_activated: true,
+    updated_at: '2026-12-12T00:00:00.000Z',
+    analytical_updated_at: '2026-12-10T00:00:00.000Z',
+    chart_json: null,
+    canonical_layer_a_json: fixture.layerA,
+  };
+
+  const bridgedPartial = bridgeSavedProfileToV2Chart(partialProfileInput, fixture.targetDateIso);
+  assert.equal(bridgedPartial.bridgeReport.canonicalLayerAUsed, true);
+  assert.deepStrictEqual(bridgedPartial.bridgeReport.canonicalEndpointsUsed, [
+    'vedic_calculate',
+    'western_natal',
+    'ephemeris',
+  ]);
+  assert.equal(bridgedPartial.bridgeReport.bridgeStatus, 'partial_bridged');
+
+  // Full end-to-end Chart Intelligence natal + temporal pipeline on genuine partial canonical fixture
+  const natalCanonical = runChartIntelligenceNatalPipeline(partialProfileInput, fixture.targetDateIso);
+  assert.equal(natalCanonical.profileUpdatedAt, '2026-12-10T00:00:00.000Z');
+  const temporalCanonical = runChartIntelligenceTemporalStage(natalCanonical, {
+    targetDateIso: fixture.targetDateIso,
+  });
+  assert.ok(temporalCanonical.k10Adjudication);
+
+  // 4-endpoint complete canonical record (adding valid non-stub 12-cusp + 9-planet KP endpoint) -> full_canonical
+  const fullLayerA = JSON.parse(JSON.stringify(fixture.layerA)) as Record<string, unknown>;
+  const fullEndpoints = (fullLayerA.endpoints as Record<string, Record<string, unknown>>);
+  fullEndpoints.vedic_kp = {
+    endpointId: 'vedic_kp',
+    provider: 'freeastroapi',
+    url: 'https://astro-api-1qnc.onrender.com/api/v1/vedic/kp',
+    httpStatus: 200,
+    ok: true,
+    fetchedAtUtc: '2026-12-12T00:00:00.000Z',
+    durationMs: 100,
+    responseJson: {
+      success: true,
+      data: {
+        house_cusps: Array.from({ length: 12 }, (_, i) => ({
+          house: i + 1,
+          longitude: (42.7471 + i * 30) % 360,
+          sign: 'Aries',
+          star_lord: 'Sun',
+          sub_lord: 'Moon',
+        })),
+        planets: [
+          'Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn', 'Rahu', 'Ketu',
+        ].map((name, idx) => ({
+          name,
+          longitude: (idx * 35 + 10) % 360,
+          house: (idx % 12) + 1,
+          sign_lord: 'Mars',
+          star_lord: 'Sun',
+          sub_lord: 'Venus',
+        })),
+      },
+    },
+    errorMessage: null,
+  };
+  const fullBridge = bridgeSavedProfileToV2Chart(
+    { ...partialProfileInput, canonical_layer_a_json: fullLayerA },
+    fixture.targetDateIso
+  );
+  assert.equal(fullBridge.bridgeReport.canonicalLayerAUsed, true);
+  assert.equal(fullBridge.bridgeReport.canonicalEndpointsUsed?.length, 4);
+  assert.equal(fullBridge.bridgeReport.bridgeStatus, 'full_canonical');
+
+  // Stub canonical payload must NOT override chart_json or promote to canonicalLayerAUsed=true
+  const stubLayerA = {
+    schemaVersion: 'v2.layerA.1.0',
+    canonicalInputFingerprint: instant.inputFingerprint,
+    endpoints: {
+      vedic_calculate: {
+        ok: true,
+        httpStatus: 200,
+        responseJson: { data: { planets: [{ name: 'Sun', sign: 'Sagittarius' }] } },
+      },
+    },
+  };
+  const stubBridge = bridgeSavedProfileToV2Chart(
+    {
+      ...partialProfileInput,
+      birth_date: '1985-12-25',
+      birth_time: '04:33:00',
+      latitude: 23.25572,
+      longitude: 87.85691,
+      timezone_offset: 5.5,
+      chart_json: chris4Chart,
+      canonical_layer_a_json: stubLayerA,
+    },
+    '2026-12-12'
+  );
+  assert.equal(stubBridge.bridgeReport.canonicalLayerAUsed, false);
+  assert.equal(stubBridge.bridgeReport.bridgeStatus, 'partial_bridged');
+
+  // Pre-canonical revision hash stability on chris4Chart
+  const baseRevLegacy = computeProfileAnalyticalRevisions({
+    birth_date: '1985-12-25',
+    birth_time: '04:33:00',
+    latitude: 23.25572,
+    longitude: 87.85691,
+    timezone_offset: 5.5,
+    is_activated: true,
+    chart_json: chris4Chart,
+    canonical_layer_a_json: null,
+  });
+  const revWithStub = computeProfileAnalyticalRevisions({
+    birth_date: '1985-12-25',
+    birth_time: '04:33:00',
+    latitude: 23.25572,
+    longitude: 87.85691,
+    timezone_offset: 5.5,
+    is_activated: true,
+    chart_json: chris4Chart,
+    canonical_layer_a_json: stubLayerA,
+  });
+  assert.equal(revWithStub.chartInputRevision, baseRevLegacy.chartInputRevision);
+
+  const revWithUsable = computeProfileAnalyticalRevisions({
+    ...partialProfileInput,
+    chart_json: chris4Chart,
+    canonical_layer_a_json: fixture.layerA,
+  });
+  assert.notEqual(revWithUsable.chartInputRevision, baseRevLegacy.chartInputRevision);
+
+  // ---------------------------------------------------------------------------
+  // C3.6: Analytical freshness isolation (`analytical_updated_at`) & `42703` fallback
+  // ---------------------------------------------------------------------------
+  assert.equal(
+    resolveProfileAnalyticalUpdatedAt({
+      analytical_updated_at: '2026-12-01T00:00:00.000Z',
+      updated_at: '2026-12-12T00:00:00.000Z',
+    }),
+    '2026-12-01T00:00:00.000Z'
+  );
+  assert.equal(
+    resolveProfileAnalyticalUpdatedAt({
+      analytical_updated_at: null,
+      updated_at: '2026-12-12T00:00:00.000Z',
+    }),
+    '2026-12-12T00:00:00.000Z'
+  );
+
+  // Toolkit repository 42703 fallback when DB lacks analytical_updated_at / canonical_layer_a_json
+  const toolkitDb = {
+    from(table: string) {
+      assert.equal(table, 'profiles');
+      let selectedCols = '';
+      const chain = {
+        select(cols: string) {
+          selectedCols = cols;
+          return chain;
+        },
+        eq() {
+          return chain;
+        },
+        async maybeSingle() {
+          if (selectedCols.includes('analytical_updated_at') || selectedCols.includes('canonical_layer_a_json')) {
+            return {
+              data: null,
+              error: { code: '42703', message: 'column profiles.analytical_updated_at does not exist' },
+            };
+          }
+          return {
+            data: {
+              id: 'p-42703',
+              user_id: 'u-42703',
+              name: 'Legacy Profile',
+              short_name: 'Leg',
+              is_default: true,
+              birth_date: '1985-12-25',
+              birth_time: '04:33:00',
+              birth_city: 'Bardhaman',
+              birth_state: null,
+              birth_country: 'India',
+              latitude: 23.25572,
+              longitude: 87.85691,
+              timezone_offset: 5.5,
+              is_activated: true,
+              updated_at: '2026-12-08T00:00:00.000Z',
+              chart_json: chris4Chart,
+            },
+            error: null,
+          };
+        },
+      };
+      return chain;
+    },
+  } as unknown as SupabaseClient;
+
+  setSupabaseAdminOverrideForTest(toolkitDb);
+  try {
+    const repo = createSupabaseToolkitRepository();
+    const resolved = await repo.resolveAuthorizedProfile({
+      profileId: 'p-42703',
+      actorUserId: 'u-42703',
+      actorIsAdmin: false,
+    });
+    assert.equal(resolved.ok, true);
+    if (resolved.ok) {
+      assert.equal(resolved.record.profile.id, 'p-42703');
+      assert.equal(resolved.record.profile.analytical_updated_at, null);
+    }
+  } finally {
+    setSupabaseAdminOverrideForTest(null);
   }
 }
 
@@ -4959,6 +5377,7 @@ async function run() {
   await testC2B_CanonicalAcquisitionIntegration(chris4Chart);
   await testC2C_CanonicalPersistenceReuseAndRecovery(chris4Chart);
   await testC2D_GenuineSanitizedFixtureAndAudit();
+  await testC3CanonicalBridgeRateLimitAndFreshness(chris4Chart);
 
   // Confirm positive pipeline observer still works after all suites
   let obsHits = 0;
@@ -5002,6 +5421,7 @@ async function run() {
           'C2-B:canonical_acquisition_runtime_and_reuse',
           'C2-C:canonical_persistence_reuse_and_recovery',
           'C2-D:genuine_sanitized_fixture_and_completeness_audit',
+          'C3:rate_limiter_schema_compat_canonical_bridge_and_analytical_freshness',
         ],
         durationMs: Date.now() - startedAt,
       },

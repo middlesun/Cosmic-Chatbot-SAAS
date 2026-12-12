@@ -306,7 +306,7 @@ function buildManifestDescriptors(): ManifestDescriptor[] {
         const env = m.frames.vedicLahiri;
         const vd = asObj(env?.data?.vimshottariDasha);
         const bb = asObj(vd?.birth_balance);
-        const mds = asObjArr(vd?.mahadashas);
+        const mds = asObjArr(vd?.mahadashas ?? vd?.timeline);
         const valid =
           vd !== null &&
           typeof bb?.lord === 'string' &&
@@ -1082,8 +1082,20 @@ function buildManifestDescriptors(): ManifestDescriptor[] {
       evaluate: (m) => {
         const yogas = m.frames.vedicLahiri?.data?.yogas;
         const ydExt = asObj(m.providerExtendedDatasets?.yogasAndDoshas);
-        const hasYogas = yogas !== null && yogas !== undefined;
-        const hasDoshas = hasNonEmptyKeys(ydExt?.doshasParashara) || hasNonEmptyKeys(ydExt?.doshasKp);
+        const hasYogas =
+          yogas !== null &&
+          yogas !== undefined &&
+          (asObjArr(yogas.items).length > 0 ||
+            asObjArr(asObj(yogas.summary)?.evaluatedItems).length > 0);
+        const doshaSummaryCount = Number(
+          asObj(asObj(yogas?.summary)?.by_type)?.dosha ?? NaN
+        );
+        const hasDoshas =
+          asObjArr(yogas?.doshaItems).length > 0 ||
+          (Number.isFinite(doshaSummaryCount) && doshaSummaryCount > 0) ||
+          asObj(m.frames.vedicLahiri?.data?.sadeSati) !== null ||
+          hasNonEmptyKeys(ydExt?.doshasParashara) ||
+          hasNonEmptyKeys(ydExt?.doshasKp);
         if (!hasYogas && !hasDoshas) {
           return {
             status: 'unavailable',

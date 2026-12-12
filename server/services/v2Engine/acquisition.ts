@@ -16,6 +16,7 @@
 import {
   coordinateFreeAstroApiSlot,
   FREE_ASTRO_PRODUCTION_DEFAULT_RATE_MS,
+  parseFreeAstroRetryAfterMs,
   reportFreeAstroApi429Backoff,
   resolveFreeAstroRateMs,
   type RateLimitCoordinationMode,
@@ -389,8 +390,11 @@ async function executeProviderPost(
       };
 
       if (res.status === 429 && attempt < maxRetries) {
-        const retryAfterSec = Number(res.headers.get('retry-after') || '0');
-        const backoff = retryAfterSec > 0 ? retryAfterSec * 1000 : 1800 * (attempt + 1);
+        const backoff = parseFreeAstroRetryAfterMs({
+          retryAfterHeader: res.headers.get('retry-after'),
+          body: redactedParsed,
+          fallbackMs: 1800 * (attempt + 1),
+        });
         await reportFreeAstroApi429Backoff(backoff);
         continue;
       }

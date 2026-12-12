@@ -20,6 +20,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   buildCanonicalBirthInputFromProfile,
   CHART_INTELLIGENCE_BUNDLE_VERSION,
+  resolveProfileAnalyticalUpdatedAt,
   utf8JsonByteLength,
 } from './chartIntelligence';
 import {
@@ -33,6 +34,8 @@ import {
   CURRENT_NATAL_DOSSIER_VERSION,
   PROFILE_PREPARATION_COLUMNS,
   PROFILE_PREPARATION_COLUMNS_LEGACY,
+  PROFILE_PREPARATION_COLUMNS_WITH_ANALYTICAL_TS,
+  PROFILE_PREPARATION_COLUMNS_WITH_CANONICAL_ONLY,
   timestampsEqual,
   upsertSnapshotArtifactsToSupabase,
   type BackfillProfileRow,
@@ -595,7 +598,7 @@ export async function processJob(
   const startedAtMs = Date.now();
   const todayIso = options?.todayIso ?? new Date(startedAtMs).toISOString().slice(0, 10);
 
-  // 1. Fetch authoritative profile record (with pre-039 column fallback)
+  // 1. Fetch authoritative profile record (with pre-038 / pre-039 column fallback)
   let hasCanonicalColumn = true;
   let { data: profileRow, error: profileErr } = await supabase
     .from('profiles')
@@ -604,14 +607,39 @@ export async function processJob(
     .maybeSingle();
 
   if (profileErr && isMissingColumnError(profileErr)) {
-    hasCanonicalColumn = false;
-    const legacyRes = await supabase
-      .from('profiles')
-      .select(PROFILE_PREPARATION_COLUMNS_LEGACY)
-      .eq('id', job.profileId)
-      .maybeSingle();
-    profileRow = legacyRes.data as typeof profileRow;
-    profileErr = legacyRes.error;
+    const errMsg = String(profileErr.message || '');
+    const missingCanonical = /canonical_layer_a_json/i.test(errMsg);
+    const missingAnalyticalTs = /analytical_updated_at/i.test(errMsg);
+
+    if (missingAnalyticalTs && !missingCanonical) {
+      const retryCanonOnly = await supabase
+        .from('profiles')
+        .select(PROFILE_PREPARATION_COLUMNS_WITH_CANONICAL_ONLY)
+        .eq('id', job.profileId)
+        .maybeSingle();
+      profileRow = retryCanonOnly.data as typeof profileRow;
+      profileErr = retryCanonOnly.error;
+    } else if (missingCanonical && !missingAnalyticalTs) {
+      hasCanonicalColumn = false;
+      const retryTsOnly = await supabase
+        .from('profiles')
+        .select(PROFILE_PREPARATION_COLUMNS_WITH_ANALYTICAL_TS)
+        .eq('id', job.profileId)
+        .maybeSingle();
+      profileRow = retryTsOnly.data as typeof profileRow;
+      profileErr = retryTsOnly.error;
+    }
+
+    if (profileErr && isMissingColumnError(profileErr)) {
+      hasCanonicalColumn = false;
+      const legacyRes = await supabase
+        .from('profiles')
+        .select(PROFILE_PREPARATION_COLUMNS_LEGACY)
+        .eq('id', job.profileId)
+        .maybeSingle();
+      profileRow = legacyRes.data as typeof profileRow;
+      profileErr = legacyRes.error;
+    }
   }
 
   if (profileErr || !profileRow) {
@@ -626,6 +654,7 @@ export async function processJob(
   }
 
   const fetchedUpdatedAt = typedProfile.updated_at ? String(typedProfile.updated_at) : null;
+  const fetchedAnalyticalUpdatedAt = resolveProfileAnalyticalUpdatedAt(typedProfile) || null;
   const expectedBirthDate = String(typedProfile.birth_date || '').trim();
   const expectedBirthTime = String(typedProfile.birth_time || '').trim();
   const expectedLatitude = finiteNumOrNull(typedProfile.latitude);
@@ -857,8 +886,10 @@ export async function processJob(
     };
   }
 
-  // 5. Persist repaired chart / dossier fields atomically so DB `profiles.updated_at` matches provenance
-  let finalProfileUpdatedAt = fetchedUpdatedAt ?? artifacts.effectiveUpdatedAt;
+  // 5. Persist repaired chart / dossier fields atomically so DB `profiles.updated_at` & trigger-synced
+  //    `analytical_updated_at` match snapshot provenance
+  let finalAnalyticalUpdatedAt =
+    fetchedAnalyticalUpdatedAt ?? fetchedUpdatedAt ?? artifacts.effectiveUpdatedAt;
   if (willRepair) {
     const repairOutcome = await persistRepairedProfileFields({
       supabase,
@@ -894,10 +925,10 @@ export async function processJob(
       };
     }
 
-    finalProfileUpdatedAt = repairOutcome.persistedUpdatedAt || artifacts.effectiveUpdatedAt;
+    finalAnalyticalUpdatedAt = repairOutcome.persistedUpdatedAt || artifacts.effectiveUpdatedAt;
   }
 
-  alignSnapshotProvenanceUpdatedAt(artifacts, finalProfileUpdatedAt);
+  alignSnapshotProvenanceUpdatedAt(artifacts, finalAnalyticalUpdatedAt);
 
   const bridgeStatus = String(artifacts.snapshotPayload.bridge_status || '');
   const snapshotBytes: PreparationSnapshotByteSizes = {
@@ -917,7 +948,7 @@ export async function processJob(
     .from('profile_preparation_queue')
     .update({
       status: 'completed',
-      profile_updated_at: finalProfileUpdatedAt,
+      profile_updated_at: finalAnalyticalUpdatedAt,
       error_message: null,
       locked_at: null,
       locked_by: null,
@@ -943,7 +974,7 @@ export async function processJob(
     return {
       outcome: 'aborted_lease_lost',
       repaired: willRepair,
-      persistedUpdatedAt: finalProfileUpdatedAt,
+      persistedUpdatedAt: finalAnalyticalUpdatedAt,
       durationMs: Date.now() - startedAtMs,
       bridgeStatus,
       snapshotBytes,
@@ -953,7 +984,7 @@ export async function processJob(
   return {
     outcome: 'completed',
     repaired: willRepair,
-    persistedUpdatedAt: finalProfileUpdatedAt,
+    persistedUpdatedAt: finalAnalyticalUpdatedAt,
     durationMs: Date.now() - startedAtMs,
     bridgeStatus,
     snapshotBytes,

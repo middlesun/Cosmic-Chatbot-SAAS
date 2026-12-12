@@ -27,6 +27,7 @@ import {
   extractNatalTemporalCore,
   projectChartIntelligenceSlice,
   projectOverviewTimingOverlay,
+  resolveProfileAnalyticalUpdatedAt,
   runChartIntelligenceNatalPipeline,
   runChartIntelligenceTemporalStage,
   type CompressedJsonEnvelope,
@@ -59,6 +60,7 @@ export interface BackfillProfileRow {
   timezone_offset: number | string;
   is_activated: boolean | null;
   updated_at: string | null;
+  analytical_updated_at?: string | null;
   chart_json: CompiledChartData | null;
   life_context_json?: LifeContextData | null;
   natal_truth_dossier_json?: Record<string, unknown> | null;
@@ -131,7 +133,9 @@ export const PROFILE_PREPARATION_COLUMNS_LEGACY = [
   'natal_dossier_version',
 ].join(', ');
 
-export const PROFILE_PREPARATION_COLUMNS = `${PROFILE_PREPARATION_COLUMNS_LEGACY}, canonical_layer_a_json`;
+export const PROFILE_PREPARATION_COLUMNS_WITH_ANALYTICAL_TS = `${PROFILE_PREPARATION_COLUMNS_LEGACY}, analytical_updated_at`;
+export const PROFILE_PREPARATION_COLUMNS_WITH_CANONICAL_ONLY = `${PROFILE_PREPARATION_COLUMNS_LEGACY}, canonical_layer_a_json`;
+export const PROFILE_PREPARATION_COLUMNS = `${PROFILE_PREPARATION_COLUMNS_LEGACY}, analytical_updated_at, canonical_layer_a_json`;
 
 /**
  * Compares two Postgres/ISO timestamp strings by exact text or parsed UTC instant,
@@ -188,7 +192,9 @@ export async function buildSnapshotArtifactsForProfile(
 
   const willRepairProfile = enriched.wasEnriched || needsDossier;
   const nowIso = new Date().toISOString();
-  const effectiveUpdatedAt = willRepairProfile ? nowIso : String(row.updated_at || nowIso);
+  const effectiveUpdatedAt = willRepairProfile
+    ? nowIso
+    : resolveProfileAnalyticalUpdatedAt(row) || nowIso;
 
   const bridgeInput: SavedProfileBridgeInput = {
     id: row.id,
@@ -204,7 +210,8 @@ export async function buildSnapshotArtifactsForProfile(
     longitude: Number(row.longitude),
     timezone_offset: Number(row.timezone_offset),
     is_activated: Boolean(row.is_activated),
-    updated_at: effectiveUpdatedAt,
+    updated_at: String(row.updated_at || effectiveUpdatedAt),
+    analytical_updated_at: effectiveUpdatedAt,
     chart_json: enriched.chartJson,
     canonical_layer_a_json: row.canonical_layer_a_json ?? null,
   };

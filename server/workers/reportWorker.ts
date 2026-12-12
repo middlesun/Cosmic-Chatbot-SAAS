@@ -70,7 +70,9 @@ export interface ReportProfileRecord {
   timezone_offset?: number | string | null;
   is_activated?: boolean | null;
   updated_at?: string | null;
+  analytical_updated_at?: string | null;
   chart_json?: Record<string, unknown> | null;
+  canonical_layer_a_json?: Record<string, unknown> | null;
   chart_text_context?: string | null;
 }
 
@@ -161,8 +163,11 @@ const REPORT_ORDER_COLUMNS =
   'id, user_id, profile_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, linked_conversation_id, created_at';
 const REPORT_ORDER_COLUMNS_LEGACY =
   'id, user_id, profile_id, report_catalog_id, user_questions, credits_charged, status, progress_step, linked_conversation_id, created_at';
-const REPORT_PROFILE_COLUMNS =
+const REPORT_PROFILE_COLUMNS_LEGACY =
   'id, user_id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, is_activated, updated_at, chart_json';
+const REPORT_PROFILE_COLUMNS_WITH_ANALYTICAL_TS = `${REPORT_PROFILE_COLUMNS_LEGACY}, analytical_updated_at`;
+const REPORT_PROFILE_COLUMNS_WITH_CANONICAL_ONLY = `${REPORT_PROFILE_COLUMNS_LEGACY}, canonical_layer_a_json`;
+const REPORT_PROFILE_COLUMNS = `${REPORT_PROFILE_COLUMNS_LEGACY}, analytical_updated_at, canonical_layer_a_json`;
 const REPORT_CATALOG_COLUMNS = 'id, name, category, prompt_chain_json, model_id';
 
 const activeWorkers = new Set<string>();
@@ -232,7 +237,7 @@ export async function buildReportAnalyticalDossierContext(params: {
   const toolCallsExecuted: string[] = [];
   const provenanceNotices: string[] = [];
   const sections: string[] = [];
-  let chartVersion = String(profile.updated_at || 'v2');
+  let chartVersion = String(profile.analytical_updated_at || profile.updated_at || 'v2');
   let k10Hash: string | null = null;
   let t08Hash: string | null = null;
   let conclusionClass: string | null = null;
@@ -570,11 +575,48 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
     },
 
     async getProfile(profileId) {
-      const { data } = await supabaseAdmin
+      let { data, error } = await supabaseAdmin
         .from('profiles')
         .select(REPORT_PROFILE_COLUMNS)
         .eq('id', profileId)
         .maybeSingle();
+
+      if (
+        error &&
+        (error.code === '42703' ||
+          error.code === 'PGRST204' ||
+          (/column/i.test(String(error.message || '')) &&
+            /(does not exist|schema cache)/i.test(String(error.message || ''))))
+      ) {
+        const msg = String(error.message || '');
+        const missingTs = /analytical_updated_at/i.test(msg);
+        const missingCan = /canonical_layer_a_json/i.test(msg);
+        const retryCols =
+          missingTs && !missingCan
+            ? REPORT_PROFILE_COLUMNS_WITH_CANONICAL_ONLY
+            : missingCan && !missingTs
+              ? REPORT_PROFILE_COLUMNS_WITH_ANALYTICAL_TS
+              : REPORT_PROFILE_COLUMNS_LEGACY;
+        const retry = await supabaseAdmin
+          .from('profiles')
+          .select(retryCols)
+          .eq('id', profileId)
+          .maybeSingle();
+        data = retry.data as typeof data;
+        error = retry.error;
+        if (
+          error &&
+          (error.code === '42703' || error.code === 'PGRST204') &&
+          retryCols !== REPORT_PROFILE_COLUMNS_LEGACY
+        ) {
+          const legacy = await supabaseAdmin
+            .from('profiles')
+            .select(REPORT_PROFILE_COLUMNS_LEGACY)
+            .eq('id', profileId)
+            .maybeSingle();
+          data = legacy.data as typeof data;
+        }
+      }
       return (data as unknown as ReportProfileRecord | null) ?? null;
     },
 

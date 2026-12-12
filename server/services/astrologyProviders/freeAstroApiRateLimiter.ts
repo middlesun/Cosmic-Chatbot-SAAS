@@ -100,6 +100,7 @@ interface IsolateLockEntry {
 }
 
 let isolateNextAvailableMs = 0;
+let isolateSlotChain: Promise<void> = Promise.resolve();
 const activeIsolateDiagnosticLocks = new Map<string, IsolateLockEntry>();
 let testClockOffsetMs = 0;
 
@@ -113,6 +114,7 @@ export function setV2DiagnosticLockClockOffsetForTests(offsetMs: number): void {
 
 export function resetFreeAstroApiRateLimiterForTests(): void {
   isolateNextAvailableMs = 0;
+  isolateSlotChain = Promise.resolve();
 }
 
 export function resetV2DiagnosticLockForTests(): void {
@@ -139,10 +141,20 @@ function randomToken(): string {
 async function reserveGlobalSupabaseSlot(
   minIntervalMs: number,
   callerTag: string
-): Promise<{ slotAtMs: number; mode: RateLimitCoordinationMode }> {
+): Promise<{
+  slotAtMs: number;
+  mode: RateLimitCoordinationMode;
+  reservedNextMs: number;
+  leaseToken: string | null;
+}> {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) {
-    return { slotAtMs: Date.now(), mode: 'isolate_memory_only' };
+    return {
+      slotAtMs: Date.now(),
+      mode: 'isolate_memory_only',
+      reservedNextMs: Date.now() + minIntervalMs,
+      leaseToken: null,
+    };
   }
 
   for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
@@ -155,14 +167,21 @@ async function reserveGlobalSupabaseSlot(
         .maybeSingle();
 
       if (selectErr) {
-        return { slotAtMs: now, mode: 'isolate_memory_only' };
+        return {
+          slotAtMs: now,
+          mode: 'isolate_memory_only',
+          reservedNextMs: now + minIntervalMs,
+          leaseToken: null,
+        };
       }
 
       if (!existingRow) {
         const slotAtMs = now;
+        const leaseToken = randomToken();
+        const reservedNextMs = slotAtMs + minIntervalMs;
         const initialLease: RateLimitLeaseRecord = {
-          next_available_ms: slotAtMs + minIntervalMs,
-          lease_token: randomToken(),
+          next_available_ms: reservedNextMs,
+          lease_token: leaseToken,
           last_caller: callerTag,
           updated_at_ms: now,
         };
@@ -173,7 +192,12 @@ async function reserveGlobalSupabaseSlot(
         });
 
         if (!insertErr) {
-          return { slotAtMs, mode: 'global_supabase_cas' };
+          return {
+            slotAtMs,
+            mode: 'global_supabase_cas',
+            reservedNextMs,
+            leaseToken,
+          };
         }
         // Contended insert; retry via CAS update
         await sleep(35 + attempt * 20);
@@ -190,9 +214,11 @@ async function reserveGlobalSupabaseSlot(
       const slotAtMs = Math.max(now, prevNextMs);
       // Safety cap: never reserve further than 30s ahead from stale clock data
       const boundedSlotAtMs = Math.min(slotAtMs, now + 30_000);
+      const leaseToken = randomToken();
+      const reservedNextMs = boundedSlotAtMs + minIntervalMs;
       const nextLease: RateLimitLeaseRecord = {
-        next_available_ms: boundedSlotAtMs + minIntervalMs,
-        lease_token: randomToken(),
+        next_available_ms: reservedNextMs,
+        lease_token: leaseToken,
         last_caller: callerTag,
         updated_at_ms: now,
       };
@@ -210,31 +236,134 @@ async function reserveGlobalSupabaseSlot(
         : await updateQuery.select('key');
 
       if (updateErr) {
-        return { slotAtMs: now, mode: 'isolate_memory_only' };
+        return {
+          slotAtMs: now,
+          mode: 'isolate_memory_only',
+          reservedNextMs: now + minIntervalMs,
+          leaseToken: null,
+        };
       }
 
       if (Array.isArray(updatedRows) && updatedRows.length > 0) {
-        return { slotAtMs: boundedSlotAtMs, mode: 'global_supabase_cas' };
+        return {
+          slotAtMs: boundedSlotAtMs,
+          mode: 'global_supabase_cas',
+          reservedNextMs,
+          leaseToken,
+        };
       }
 
       // CAS contention: another isolate grabbed the slot; retry briefly
       await sleep(45 + attempt * 25);
     } catch {
-      return { slotAtMs: Date.now(), mode: 'isolate_memory_only' };
+      const errNow = Date.now();
+      return {
+        slotAtMs: errNow,
+        mode: 'isolate_memory_only',
+        reservedNextMs: errNow + minIntervalMs,
+        leaseToken: null,
+      };
     }
   }
 
   // Fallback after CAS contention: at least wait minIntervalMs in isolate
+  const fallbackSlotAt = Date.now() + minIntervalMs;
   return {
-    slotAtMs: Date.now() + minIntervalMs,
+    slotAtMs: fallbackSlotAt,
     mode: 'isolate_memory_only',
+    reservedNextMs: fallbackSlotAt + minIntervalMs,
+    leaseToken: null,
   };
 }
 
 /**
+ * Monotonically extends the shared Supabase CAS lease floor after a request completes
+ * when upstream latency exceeds `minIntervalMs` (preventing cross-isolate bursts).
+ */
+async function extendGlobalSupabaseLeaseFloor(
+  nextAvailableFloorMs: number,
+  expectedLeaseToken: string | null,
+  callerTag: string
+): Promise<void> {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !expectedLeaseToken) return;
+
+  try {
+    const now = Date.now();
+    const nextLease: RateLimitLeaseRecord = {
+      next_available_ms: Math.min(nextAvailableFloorMs, now + 30_000),
+      lease_token: randomToken(),
+      last_caller: `${callerTag}:post_complete`,
+      updated_at_ms: now,
+    };
+    await supabaseAdmin
+      .from('platform_settings')
+      .update({
+        value_json: nextLease,
+        updated_at: new Date(now).toISOString(),
+      })
+      .eq('key', RATE_LIMIT_SETTINGS_KEY)
+      .eq('value_json->>lease_token', expectedLeaseToken);
+  } catch {
+    // Non-fatal: another isolate may have already reserved a newer slot
+  }
+}
+
+/**
+ * Parses `Retry-After` HTTP header (numeric seconds or HTTP-date) and/or JSON
+ * error body (`retry_after_ms`, `detail.retry_after_ms`, `retry_after`) into a
+ * bounded positive backoff duration in milliseconds.
+ */
+export function parseFreeAstroRetryAfterMs(params: {
+  retryAfterHeader?: string | null;
+  body?: unknown;
+  fallbackMs: number;
+}): number {
+  const fallback = Math.max(1000, Math.min(30_000, Math.round(params.fallbackMs)));
+  const candidates: number[] = [];
+
+  const hdr = typeof params.retryAfterHeader === 'string' ? params.retryAfterHeader.trim() : '';
+  if (hdr) {
+    const secNum = Number(hdr);
+    if (Number.isFinite(secNum) && secNum > 0) {
+      candidates.push(Math.round(secNum * 1000));
+    } else {
+      const parsedDateMs = Date.parse(hdr);
+      if (Number.isFinite(parsedDateMs)) {
+        const deltaMs = parsedDateMs - Date.now();
+        if (deltaMs > 0) candidates.push(Math.round(deltaMs));
+      }
+    }
+  }
+
+  const readBodyRetryMs = (obj: unknown): number | null => {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+    const rec = obj as Record<string, unknown>;
+    const rawMs = Number(rec.retry_after_ms ?? NaN);
+    if (Number.isFinite(rawMs) && rawMs > 0) return Math.round(rawMs);
+    const rawSec = Number(rec.retry_after ?? NaN);
+    if (Number.isFinite(rawSec) && rawSec > 0) return Math.round(rawSec * 1000);
+    if (rec.detail && typeof rec.detail === 'object') {
+      return readBodyRetryMs(rec.detail);
+    }
+    return null;
+  };
+
+  const bodyMs = readBodyRetryMs(params.body);
+  if (bodyMs !== null && bodyMs > 0) {
+    candidates.push(bodyMs);
+  }
+
+  if (candidates.length === 0) return fallback;
+  const maxCandidate = Math.max(...candidates);
+  return Math.max(1000, Math.min(30_000, maxCandidate));
+}
+
+/**
  * Reserves the next available outbound FreeAstroAPI dispatch slot across both
- * isolate-level concurrency and distributed Cloudflare Worker isolates, then
- * executes `fn` and reports measured wait telemetry.
+ * isolate-level concurrency (strict FIFO serialization chain) and distributed
+ * Cloudflare Worker isolates, executes `fn` inside a `try/finally` boundary that
+ * advances the rate floor *after* upstream completion/failure, and returns wait telemetry.
  */
 export async function coordinateFreeAstroApiSlot<T>(
   fn: () => Promise<T>,
@@ -249,26 +378,62 @@ export async function coordinateFreeAstroApiSlot<T>(
       : DEFAULT_MIN_INTERVAL_MS;
   const callerTag = options?.callerTag || 'shared';
 
-  const enterMs = Date.now();
-  const { slotAtMs, mode } = await reserveGlobalSupabaseSlot(minIntervalMs, callerTag);
-  const now = Date.now();
-  const reservedAtMs = Math.max(now, slotAtMs, isolateNextAvailableMs);
-  isolateNextAvailableMs = reservedAtMs + minIntervalMs;
-  const waitMs = Math.max(0, reservedAtMs - now);
-  if (waitMs > 0) {
-    await sleep(waitMs);
-  }
-  const dispatchedAtMs = Date.now();
+  const prevChain = isolateSlotChain;
+  let releaseChain!: () => void;
+  isolateSlotChain = new Promise<void>((resolve) => {
+    releaseChain = resolve;
+  });
+  await prevChain;
 
-  const result = await fn();
-  return {
-    result,
-    slot: {
-      waitedMs: Math.max(0, dispatchedAtMs - enterMs),
-      coordinationMode: mode,
-      dispatchedAtMs,
-    },
-  };
+  try {
+    const enterMs = Date.now();
+    const globalRes = await reserveGlobalSupabaseSlot(minIntervalMs, callerTag);
+    const now = Date.now();
+    const reservedAtMs = Math.max(now, globalRes.slotAtMs, isolateNextAvailableMs);
+    const waitMs = Math.max(0, reservedAtMs - now);
+    if (waitMs > 0) {
+      await sleep(waitMs);
+    }
+    const dispatchedAtMs = Date.now();
+    isolateNextAvailableMs = Math.max(
+      isolateNextAvailableMs,
+      minIntervalMs > 0 ? dispatchedAtMs + minIntervalMs : dispatchedAtMs
+    );
+
+    let completedAtMs = dispatchedAtMs;
+    try {
+      const result = await fn();
+      completedAtMs = Date.now();
+      return {
+        result,
+        slot: {
+          waitedMs: Math.max(0, dispatchedAtMs - enterMs),
+          coordinationMode: globalRes.mode,
+          dispatchedAtMs,
+        },
+      };
+    } catch (err) {
+      completedAtMs = Date.now();
+      throw err;
+    } finally {
+      const postCompleteFloorMs =
+        minIntervalMs > 0 ? completedAtMs + minIntervalMs : completedAtMs;
+      isolateNextAvailableMs = Math.max(isolateNextAvailableMs, postCompleteFloorMs);
+      if (
+        minIntervalMs > 0 &&
+        globalRes.mode === 'global_supabase_cas' &&
+        postCompleteFloorMs > globalRes.reservedNextMs
+      ) {
+        await extendGlobalSupabaseLeaseFloor(
+          postCompleteFloorMs,
+          globalRes.leaseToken,
+          callerTag
+        );
+      }
+    }
+  } finally {
+    releaseChain();
+  }
 }
 
 /**

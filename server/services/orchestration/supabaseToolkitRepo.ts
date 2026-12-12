@@ -33,8 +33,22 @@ import {
   loadNatalTemporalCoreSelectively,
 } from '../chartIntelligenceSnapshotStore';
 
-const TOOLKIT_PROFILE_COLUMNS =
+const TOOLKIT_PROFILE_COLUMNS_LEGACY =
   'id, user_id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, is_activated, updated_at, chart_json';
+const TOOLKIT_PROFILE_COLUMNS_WITH_ANALYTICAL_TS = `${TOOLKIT_PROFILE_COLUMNS_LEGACY}, analytical_updated_at`;
+const TOOLKIT_PROFILE_COLUMNS_WITH_CANONICAL_ONLY = `${TOOLKIT_PROFILE_COLUMNS_LEGACY}, canonical_layer_a_json`;
+const TOOLKIT_PROFILE_COLUMNS = `${TOOLKIT_PROFILE_COLUMNS_LEGACY}, analytical_updated_at, canonical_layer_a_json`;
+
+function isMissingToolkitProfileColumnError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || '');
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    (/column/i.test(msg) && /(does not exist|schema cache)/i.test(msg))
+  );
+}
 
 export function createSupabaseToolkitRepository(
   preloadedProfile?: {
@@ -53,7 +67,9 @@ export function createSupabaseToolkitRepository(
     timezone_offset?: number | string | null;
     is_activated?: boolean | null;
     updated_at?: string | null;
+    analytical_updated_at?: string | null;
     chart_json?: Record<string, unknown> | null;
+    canonical_layer_a_json?: Record<string, unknown> | null;
   } | null
 ): ToolkitProfileRepository {
   return {
@@ -83,7 +99,9 @@ export function createSupabaseToolkitRepository(
             timezone_offset: Number(preloadedProfile.timezone_offset ?? 0),
             is_activated: Boolean(preloadedProfile.is_activated),
             updated_at: String(preloadedProfile.updated_at || ''),
+            analytical_updated_at: preloadedProfile.analytical_updated_at ?? null,
             chart_json: preloadedProfile.chart_json,
+            canonical_layer_a_json: preloadedProfile.canonical_layer_a_json ?? null,
           },
           hasExistingSnapshot: false,
         };
@@ -95,11 +113,39 @@ export function createSupabaseToolkitRepository(
         return { ok: false, reason: 'not_found', message: 'Supabase admin client is unavailable.' };
       }
 
-      const { data, error } = await supabaseAdmin
+      let { data, error } = await supabaseAdmin
         .from('profiles')
         .select(TOOLKIT_PROFILE_COLUMNS)
         .eq('id', profileId)
         .maybeSingle();
+
+      if (error && isMissingToolkitProfileColumnError(error)) {
+        const msg = String(error.message || '');
+        const missingTs = /analytical_updated_at/i.test(msg);
+        const missingCan = /canonical_layer_a_json/i.test(msg);
+        const retryCols =
+          missingTs && !missingCan
+            ? TOOLKIT_PROFILE_COLUMNS_WITH_CANONICAL_ONLY
+            : missingCan && !missingTs
+              ? TOOLKIT_PROFILE_COLUMNS_WITH_ANALYTICAL_TS
+              : TOOLKIT_PROFILE_COLUMNS_LEGACY;
+        const retry = await supabaseAdmin
+          .from('profiles')
+          .select(retryCols)
+          .eq('id', profileId)
+          .maybeSingle();
+        data = retry.data as typeof data;
+        error = retry.error;
+        if (error && isMissingToolkitProfileColumnError(error) && retryCols !== TOOLKIT_PROFILE_COLUMNS_LEGACY) {
+          const legacy = await supabaseAdmin
+            .from('profiles')
+            .select(TOOLKIT_PROFILE_COLUMNS_LEGACY)
+            .eq('id', profileId)
+            .maybeSingle();
+          data = legacy.data as typeof data;
+          error = legacy.error;
+        }
+      }
 
       if (error || !data) {
         return { ok: false, reason: 'not_found', message: `Profile "${profileId}" was not found.` };
@@ -130,7 +176,13 @@ export function createSupabaseToolkitRepository(
           timezone_offset: Number(data.timezone_offset ?? 0),
           is_activated: Boolean(data.is_activated),
           updated_at: String(data.updated_at || ''),
+          analytical_updated_at: (data as Record<string, unknown>).analytical_updated_at
+            ? String((data as Record<string, unknown>).analytical_updated_at)
+            : null,
           chart_json: (data.chart_json as Record<string, unknown> | null) ?? null,
+          canonical_layer_a_json:
+            ((data as Record<string, unknown>).canonical_layer_a_json as Record<string, unknown> | null) ??
+            null,
         },
         hasExistingSnapshot: false,
       };

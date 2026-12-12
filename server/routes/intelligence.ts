@@ -44,6 +44,7 @@ import {
   resolveEntityRefNavigation,
   resolveLazyHimLineageEntry,
   resolveLineageEntity,
+  resolveProfileAnalyticalUpdatedAt,
   runChartIntelligenceNatalPipeline,
   runChartIntelligenceTemporalStage,
   runTemporalStageFromCore,
@@ -90,10 +91,15 @@ import {
 
 const router = Router();
 
-const PROFILE_META_COLUMNS =
+const PROFILE_META_COLUMNS_LEGACY =
   'id, user_id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, is_activated, updated_at';
 
-const PROFILE_BRIDGE_COLUMNS = `${PROFILE_META_COLUMNS}, chart_json`;
+const PROFILE_META_COLUMNS = `${PROFILE_META_COLUMNS_LEGACY}, analytical_updated_at`;
+
+const PROFILE_BRIDGE_COLUMNS = `${PROFILE_META_COLUMNS}, chart_json, canonical_layer_a_json`;
+const PROFILE_BRIDGE_COLUMNS_NO_CANON = `${PROFILE_META_COLUMNS}, chart_json`;
+const PROFILE_BRIDGE_COLUMNS_NO_ANALYTICAL_TS = `${PROFILE_META_COLUMNS_LEGACY}, chart_json, canonical_layer_a_json`;
+const PROFILE_BRIDGE_COLUMNS_LEGACY = `${PROFILE_META_COLUMNS_LEGACY}, chart_json`;
 
 const DEFAULT_CANONICAL_COMPOSITES = {
   canonicalCompositePhi: null,
@@ -111,6 +117,18 @@ const DEFAULT_CANONICAL_COMPOSITES = {
 interface RawProfileBridgeRow extends ChartIntelligenceProfileMeta {
   user_id: string;
   chart_json?: CompiledChartData | null;
+  canonical_layer_a_json?: Record<string, unknown> | null;
+}
+
+function isMissingProfileColumnErr(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || '');
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    (/column/i.test(msg) && /(does not exist|schema cache)/i.test(msg))
+  );
 }
 
 function toProfileMeta(row: RawProfileBridgeRow): ChartIntelligenceProfileMeta {
@@ -129,6 +147,7 @@ function toProfileMeta(row: RawProfileBridgeRow): ChartIntelligenceProfileMeta {
     timezone_offset: Number(row.timezone_offset),
     is_activated: Boolean(row.is_activated),
     updated_at: String(row.updated_at || ''),
+    analytical_updated_at: row.analytical_updated_at ?? null,
   };
 }
 
@@ -136,6 +155,7 @@ function toSavedProfileBridgeInput(row: RawProfileBridgeRow): SavedProfileBridge
   return {
     ...toProfileMeta(row),
     chart_json: row.chart_json ?? null,
+    canonical_layer_a_json: row.canonical_layer_a_json ?? null,
   };
 }
 
@@ -149,11 +169,15 @@ function buildFreshnessExpectation(
     | 'timezone_offset'
     | 'is_activated'
     | 'updated_at'
-  > & { chart_json?: CompiledChartData | null }
+    | 'analytical_updated_at'
+  > & {
+    chart_json?: CompiledChartData | null;
+    canonical_layer_a_json?: Record<string, unknown> | null;
+  }
 ) {
   const revisions = computeProfileAnalyticalRevisions(rowOrMeta);
   return {
-    profileUpdatedAt: String(rowOrMeta.updated_at || ''),
+    profileUpdatedAt: resolveProfileAnalyticalUpdatedAt(rowOrMeta),
     birthInputRevision: revisions.birthInputRevision,
     chartInputRevision: revisions.chartInputRevision,
   };
@@ -208,11 +232,21 @@ async function fetchProfileAccessOutcome(
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) return { status: 'not_found' };
 
-  const { data, error } = await supabaseAdmin
+  let { data, error } = await supabaseAdmin
     .from('profiles')
     .select(PROFILE_META_COLUMNS)
     .eq('id', profileId)
     .maybeSingle();
+
+  if (error && isMissingProfileColumnErr(error)) {
+    const legacy = await supabaseAdmin
+      .from('profiles')
+      .select(PROFILE_META_COLUMNS_LEGACY)
+      .eq('id', profileId)
+      .maybeSingle();
+    data = legacy.data as typeof data;
+    error = legacy.error;
+  }
 
   if (error || !data) return { status: 'not_found' };
   const raw = data as unknown as RawProfileBridgeRow;
@@ -243,12 +277,47 @@ async function fetchOwnedProfileForBridge(
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) return null;
 
-  const { data, error } = await supabaseAdmin
+  let { data, error } = await supabaseAdmin
     .from('profiles')
     .select(PROFILE_BRIDGE_COLUMNS)
     .eq('id', profileId)
     .eq('user_id', userId)
     .maybeSingle();
+
+  if (error && isMissingProfileColumnErr(error)) {
+    const msg = String(error.message || '');
+    const missingCanon = /canonical_layer_a_json/i.test(msg);
+    const missingTs = /analytical_updated_at/i.test(msg);
+    if (missingCanon && !missingTs) {
+      const r = await supabaseAdmin
+        .from('profiles')
+        .select(PROFILE_BRIDGE_COLUMNS_NO_CANON)
+        .eq('id', profileId)
+        .eq('user_id', userId)
+        .maybeSingle();
+      data = r.data as typeof data;
+      error = r.error;
+    } else if (missingTs && !missingCanon) {
+      const r = await supabaseAdmin
+        .from('profiles')
+        .select(PROFILE_BRIDGE_COLUMNS_NO_ANALYTICAL_TS)
+        .eq('id', profileId)
+        .eq('user_id', userId)
+        .maybeSingle();
+      data = r.data as typeof data;
+      error = r.error;
+    }
+    if (error && isMissingProfileColumnErr(error)) {
+      const r = await supabaseAdmin
+        .from('profiles')
+        .select(PROFILE_BRIDGE_COLUMNS_LEGACY)
+        .eq('id', profileId)
+        .eq('user_id', userId)
+        .maybeSingle();
+      data = r.data as typeof data;
+      error = r.error;
+    }
+  }
 
   if (error || !data) return null;
   return data as unknown as RawProfileBridgeRow;
@@ -479,7 +548,7 @@ export async function resolveNatalAndTemporalBundle(
   engine: ChartIntelligenceEngineResult;
   cacheMeta: ChartIntelligenceCacheMeta;
 }> {
-  const profileUpdatedAt = String(rowOrMeta.updated_at || '');
+  const profileUpdatedAt = resolveProfileAnalyticalUpdatedAt(rowOrMeta);
   const freshness = buildFreshnessExpectation(rowOrMeta);
   const revisionToken =
     freshness.chartInputRevision ?? freshness.birthInputRevision ?? (profileUpdatedAt || '0');
@@ -664,12 +733,16 @@ export function hasWarmFullNatalBundle(
         | 'timezone_offset'
         | 'is_activated'
         | 'updated_at'
-      > & { chart_json?: CompiledChartData | null })
+        | 'analytical_updated_at'
+      > & {
+        chart_json?: CompiledChartData | null;
+        canonical_layer_a_json?: Record<string, unknown> | null;
+      })
 ): boolean {
   const profileUpdatedAt =
     typeof profileOrUpdatedAt === 'string'
       ? profileOrUpdatedAt
-      : String(profileOrUpdatedAt.updated_at || '');
+      : resolveProfileAnalyticalUpdatedAt(profileOrUpdatedAt);
   const revisions =
     typeof profileOrUpdatedAt === 'string'
       ? null
@@ -686,18 +759,24 @@ export function hasWarmFullNatalBundle(
 function sendSnapshotPending202(
   res: Response,
   options?: {
-    profile?: { id: string; user_id: string; updated_at?: string | null };
+    profile?: {
+      id: string;
+      user_id: string;
+      updated_at?: string | null;
+      analytical_updated_at?: string | null;
+    };
     enqueued?: boolean;
     message?: string;
   }
 ): void {
   if (options?.profile && options.enqueued === undefined) {
     const p = options.profile;
+    const analyticalUpdatedAt = resolveProfileAnalyticalUpdatedAt(p) || null;
     scheduleBackgroundTask(async () => {
       await enqueueProfilePreparationJob({
         profileId: p.id,
         userId: p.user_id,
-        profileUpdatedAt: p.updated_at ?? null,
+        profileUpdatedAt: analyticalUpdatedAt,
         bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
         reason: 'snapshot_pending_miss',
       });
@@ -1030,12 +1109,23 @@ router.get('/profiles', requireAuth, async (req: AuthenticatedRequest, res) => {
   if (sendRateLimitedIfExceeded(req, res)) return;
 
   try {
-    const { data, error } = await supabaseAdmin
+    let { data, error } = await supabaseAdmin
       .from('profiles')
       .select(PROFILE_META_COLUMNS)
       .eq('user_id', req.appUser.id)
       .order('is_default', { ascending: false })
       .order('created_at', { ascending: true });
+
+    if (error && isMissingProfileColumnErr(error)) {
+      const legacy = await supabaseAdmin
+        .from('profiles')
+        .select(PROFILE_META_COLUMNS_LEGACY)
+        .eq('user_id', req.appUser.id)
+        .order('is_default', { ascending: false })
+        .order('created_at', { ascending: true });
+      data = legacy.data as typeof data;
+      error = legacy.error;
+    }
 
     if (error) {
       res.status(500).json({ error: 'Failed to load profiles for Chart Intelligence' });
@@ -1086,7 +1176,7 @@ router.get('/profiles/:profileId/summary', requireAuth, async (req: Authenticate
     }
     const profileMeta = profileOutcome.profile;
 
-    const profileUpdatedAt = String(profileMeta.updated_at || '');
+    const profileUpdatedAt = resolveProfileAnalyticalUpdatedAt(profileMeta);
     const todayIso = new Date().toISOString().slice(0, 10);
 
     // Read-first selective snapshot path for ANY houseFrame and ANY targetDateIso
@@ -1178,7 +1268,7 @@ router.get('/profiles/:profileId/bootstrap', requireAuth, async (req: Authentica
       return;
     }
     const profileMeta = profileOutcome.profile;
-    const profileUpdatedAt = String(profileMeta.updated_at || '');
+    const profileUpdatedAt = resolveProfileAnalyticalUpdatedAt(profileMeta);
     const todayIso = new Date().toISOString().slice(0, 10);
     const isTemporalSlice = sliceKey === 'domains' || sliceKey === 'temporal';
 
@@ -1763,7 +1853,8 @@ async function handleResolveEntityRefRequest(
           const actualChartVersion = deriveIntelligenceChartVersion({
             natalCacheIdentityHash: header.natalCacheIdentityHash,
             engineBundleVersion: header.engineBundleVersion,
-            profileUpdatedAt: header.profileUpdatedAt || profileMeta.updated_at,
+            profileUpdatedAt:
+              header.profileUpdatedAt || resolveProfileAnalyticalUpdatedAt(profileMeta),
           });
           if (
             !doesChartVersionMatch({
@@ -1917,7 +2008,9 @@ async function handleResolveEntityRefRequest(
           const actualChartVersion = deriveIntelligenceChartVersion({
             natalCacheIdentityHash: selectiveSlice.record.natalCacheIdentityHash,
             engineBundleVersion: selectiveSlice.record.engineBundleVersion,
-            profileUpdatedAt: profileMeta.updated_at,
+            profileUpdatedAt:
+              selectiveSlice.record.profileUpdatedAt ||
+              resolveProfileAnalyticalUpdatedAt(profileMeta),
           });
           if (
             !doesChartVersionMatch({
@@ -2008,7 +2101,7 @@ async function handleResolveEntityRefRequest(
       requester: req.appUser,
       profileOwnerUserId: profileMeta.user_id,
       profileId: profileMeta.id,
-      profileUpdatedAt: profileMeta.updated_at,
+      profileUpdatedAt: resolveProfileAnalyticalUpdatedAt(profileMeta),
       engine,
       cache: cacheMeta,
       houseFrame,
@@ -2251,7 +2344,7 @@ router.post('/profiles/:profileId/refresh', requireAuth, async (req: Authenticat
       const enqueued = await enqueueProfilePreparationJob({
         profileId: profileMeta.id,
         userId: req.appUser.id,
-        profileUpdatedAt: profileMeta.updated_at,
+        profileUpdatedAt: resolveProfileAnalyticalUpdatedAt(profileMeta) || null,
         bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
         forceReset: true,
         reason: 'explicit_refresh',

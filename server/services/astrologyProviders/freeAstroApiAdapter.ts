@@ -16,6 +16,7 @@ import type {
 import {
   coordinateFreeAstroApiSlot,
   FREE_ASTRO_ADAPTER_DEFAULT_RATE_MS,
+  parseFreeAstroRetryAfterMs,
   reportFreeAstroApi429Backoff,
   resolveFreeAstroRateMs,
 } from './freeAstroApiRateLimiter';
@@ -72,8 +73,20 @@ async function requestFreeAstroApi<T = unknown>(
     );
 
     if (response.status === 429 && attempt < retries) {
-      const retryAfterSec = Number(response.headers.get('retry-after') || '0');
-      const backoff = retryAfterSec > 0 ? retryAfterSec * 1000 : 1500 * (attempt + 1);
+      const errText = await response.text().catch(() => '');
+      let parsedBody: unknown = null;
+      if (errText) {
+        try {
+          parsedBody = JSON.parse(errText);
+        } catch {
+          parsedBody = null;
+        }
+      }
+      const backoff = parseFreeAstroRetryAfterMs({
+        retryAfterHeader: response.headers.get('retry-after'),
+        body: parsedBody,
+        fallbackMs: 1500 * (attempt + 1),
+      });
       await reportFreeAstroApi429Backoff(backoff);
       continue;
     }

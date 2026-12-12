@@ -980,11 +980,12 @@ export function verifyWesternFrameDetailed(
     : null;
 
   const angles = westData.angles || {};
+  const rawAscVal = angles.ascendant ?? angles.asc;
   const ascFromAngles = Number(
-    (angles.ascendant && typeof angles.ascendant === 'object'
-      ? (angles.ascendant as Record<string, unknown>).abs_pos ??
-        (angles.ascendant as Record<string, unknown>).degree
-      : angles.ascendant) ?? NaN
+    (rawAscVal && typeof rawAscVal === 'object'
+      ? (rawAscVal as Record<string, unknown>).abs_pos ??
+        (rawAscVal as Record<string, unknown>).degree
+      : rawAscVal) ?? NaN
   );
   const ascDeg = Number.isFinite(ascFromAngles)
     ? normalizeDeg(ascFromAngles)
@@ -1116,6 +1117,28 @@ export function verifyWesternFrameDetailed(
     occupancyVerified &&
     aspectMismatches.length === 0;
 
+  const vertexConflictNotes: string[] = [];
+  const vertexDetail =
+    westData.anglesDetails &&
+    typeof westData.anglesDetails.vertex === 'object' &&
+    westData.anglesDetails.vertex !== null
+      ? (westData.anglesDetails.vertex as Record<string, unknown>)
+      : null;
+  const vertexPlanet = westData.planets.find(
+    (p) => String(p.name || p.id || '').trim().toLowerCase() === 'vertex'
+  );
+  const vertexPlanetHouse = Number(vertexPlanet?.house ?? NaN);
+  const vertexDetailHouse = Number(vertexDetail?.house ?? NaN);
+  if (
+    Number.isInteger(vertexPlanetHouse) &&
+    Number.isInteger(vertexDetailHouse) &&
+    vertexPlanetHouse !== vertexDetailHouse
+  ) {
+    vertexConflictNotes.push(
+      `Internal provider Vertex conflict: planets[Vertex].house=H${vertexPlanetHouse} vs angles_details.vertex.house=H${vertexDetailHouse}.`
+    );
+  }
+
   const notes: string[] = [
     `Western Tropical span=${seq.totalSpanDeg}°, maxCuspΔ=${maxCuspRefDeltaDeg ?? 'N/A'}°, ΔAsc=${ascDeltaDeg ?? 'N/A'}°, ΔMC=${mcDeltaDeg ?? 'N/A'}°, ΔSun=${sunDeltaDeg ?? 'N/A'}°, ΔMoon=${moonDeltaDeg ?? 'N/A'}° (tol=${angleTolDeg}°).`,
     `Occupancy=${occupancyMatches}/${occupancyChecked}${
@@ -1124,6 +1147,7 @@ export function verifyWesternFrameDetailed(
     ...(occupancyChecked === 0
       ? ['Western Placidus house occupancy could not be verified (0/0 planets carried house field).']
       : []),
+    ...vertexConflictNotes,
     ...occupancyBoundaryOrbNotes,
   ];
 
@@ -1996,6 +2020,57 @@ export function verifyMasterChartRecord(
         });
       }
     }
+
+    if (vedicData && Object.keys(ephData.bodies || {}).length > 0) {
+      const ephBodyByName = new Map<string, Record<string, unknown>>();
+      for (const [k, v] of Object.entries(ephData.bodies)) {
+        if (v && typeof v === 'object') {
+          ephBodyByName.set(k.trim().toLowerCase(), v as Record<string, unknown>);
+        }
+      }
+      const deltas: Array<{ body: string; deltaDeg: number }> = [];
+      const houseMismatches: string[] = [];
+      const missingInEph: string[] = [];
+
+      for (const vp of vedicData.planets) {
+        const pName = String(vp.name || vp.planet || '').trim();
+        const key = pName.toLowerCase();
+        const ephB = ephBodyByName.get(key);
+        if (!ephB) {
+          if (pName) missingInEph.push(pName);
+          continue;
+        }
+        const vLon = extractNumericDeg(vp, ['absolute_degree', 'degree', 'longitude']);
+        const eLon = extractNumericDeg(ephB, ['longitude', 'absolute_degree', 'degree']);
+        if (Number.isFinite(vLon) && Number.isFinite(eLon)) {
+          const deltaDeg = Number(Math.abs(circularDiffDeg(vLon, eLon)).toFixed(4));
+          deltas.push({ body: pName, deltaDeg });
+        }
+        const vHouse = Number(vp.house ?? NaN);
+        const eHouse = Number(ephB.house ?? NaN);
+        if (Number.isInteger(vHouse) && Number.isInteger(eHouse) && vHouse !== eHouse) {
+          houseMismatches.push(`${pName}:vedic=H${vHouse}/eph=H${eHouse}`);
+        }
+      }
+
+      const maxCrossDelta = deltas.reduce((mx, d) => (d.deltaDeg > mx ? d.deltaDeg : mx), 0);
+      const maxCrossBody = deltas.find((d) => d.deltaDeg === maxCrossDelta)?.body ?? 'none';
+      checks.push({
+        id: 'cross_endpoint_vedic_ephemeris_delta',
+        domain: 'Cross-Endpoint Consistency',
+        passed: deltas.length > 0 && maxCrossDelta <= 0.05,
+        severity: 'info',
+        epistemicCategory: 'internal_math_consistency_verified',
+        verificationBasis: 'provider_self_consistency',
+        verificationTier: 'internal_math_consistency',
+        expected: 'Vedic Calculate vs Ephemeris sidereal longitudes agree within <= 0.05°',
+        observed: `matched=${deltas.length}, maxDelta=${maxCrossDelta.toFixed(4)}° (${maxCrossBody}), missingInEphemeris=[${missingInEph.join(', ')}], ephHouseFrameDiffs=${houseMismatches.length}`,
+        notes:
+          houseMismatches.length > 0
+            ? `ephemeris.bodies[*].house reflects Tropical Ascendant house counting (${houseMismatches.slice(0, 4).join(', ')}).`
+            : undefined,
+      });
+    }
   } else {
     datasetUnavailable.push({
       key: 'provider_ephemeris',
@@ -2545,14 +2620,35 @@ export function verifyMasterChartRecord(
       const remDeltaYears = Math.abs(bbRemYears - expectedRemYears);
 
       // 5-level duration hierarchy check
-      const mahas = Array.isArray(vd.mahadashas)
-        ? (vd.mahadashas as Array<Record<string, unknown>>)
+      const rawMahas = Array.isArray(vd.mahadashas)
+        ? vd.mahadashas
+        : Array.isArray(vd.timeline)
+        ? vd.timeline
         : [];
+      const mahas = rawMahas.filter(
+        (x): x is Record<string, unknown> => Boolean(x && typeof x === 'object' && !Array.isArray(x))
+      );
       let sumViolations = 0;
       let maxDepthSeen = 0;
 
+      const extractPeriodDurationYears = (p: Record<string, unknown>): number => {
+        const direct = Number(p.durationYears ?? p.duration_years ?? NaN);
+        if (Number.isFinite(direct)) return direct;
+        const sRaw = p.start_date ?? p.startDate ?? p.start;
+        const eRaw = p.end_date ?? p.endDate ?? p.end;
+        if (typeof sRaw === 'string' && typeof eRaw === 'string') {
+          const sMs = Date.parse(sRaw.trim());
+          const eMs = Date.parse(eRaw.trim());
+          if (Number.isFinite(sMs) && Number.isFinite(eMs) && eMs > sMs) {
+            return (eMs - sMs) / (365.2425 * 86400 * 1000);
+          }
+        }
+        return NaN;
+      };
+
       const CHILD_PERIOD_KEYS = [
         'subPeriods',
+        'sub_periods',
         'subDashas',
         'subdashas',
         'antardashas',
@@ -2576,7 +2672,7 @@ export function verifyMasterChartRecord(
         if (children.length === 0 || depth > 5) return;
         if (depth > maxDepthSeen) maxDepthSeen = depth;
         const durs = children
-          .map((c) => Number(c.durationYears ?? c.duration_years ?? NaN))
+          .map((c) => extractPeriodDurationYears(c))
           .filter((n) => Number.isFinite(n));
         if (parentDur !== null && Number.isFinite(parentDur) && durs.length > 0) {
           const sumDurs = durs.reduce((a, b) => a + b, 0);
@@ -2595,7 +2691,7 @@ export function verifyMasterChartRecord(
               if (nested.length > 0) break;
             }
           }
-          const cDur = Number(c.durationYears ?? c.duration_years ?? NaN);
+          const cDur = extractPeriodDurationYears(c);
           if (nested.length > 0) {
             auditSubLevel(Number.isFinite(cDur) ? cDur : null, nested, depth + 1);
           }
