@@ -35,6 +35,7 @@ interface TimedCacheEntry<T> {
 export interface CachedSelectiveSliceRecord {
   natalCacheIdentityHash: string;
   engineBundleVersion: string;
+  profileUpdatedAt?: string | null;
   birthInputRevision?: string | null;
   chartInputRevision?: string | null;
   bridgeReport: BridgeProvenanceReport;

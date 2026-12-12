@@ -93,6 +93,18 @@ const ProfileManager: React.FC = () => {
   const [sortBy, setSortBy] = useState<SortMode>('newest');
   const [activeTagFilter, setActiveTagFilter] = useState<string>('all');
   const [error, setError] = useState<string | null>(null);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 639px)').matches : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const update = () => setIsMobileViewport(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
 
   // Create form state
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -658,14 +670,14 @@ const ProfileManager: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-4 sm:space-y-6 pb-6 sm:pb-8">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#3D3830]/10 pb-6">
-        <div>
-          <p className="text-xs text-[#8B8275] mb-1 font-mono tabular-nums">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b border-[#3D3830]/10 pb-3.5 sm:flex sm:flex-col sm:items-stretch sm:justify-between sm:gap-4 sm:pb-6 md:flex-row md:items-end">
+        <div className="contents sm:block">
+          <p className="col-span-2 text-xs text-[#8B8275] mb-0.5 sm:mb-1 font-mono tabular-nums">
             {profiles.length} / {tierLimit} saved profile slots
           </p>
-          <h1 className="font-cc-display text-4xl md:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em]">
+          <h1 className="col-start-1 row-start-2 font-cc-display text-4xl md:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em]">
             Profiles
           </h1>
         </div>
@@ -674,10 +686,11 @@ const ProfileManager: React.FC = () => {
           type="button"
           onClick={() => setShowCreateForm((v) => !v)}
           disabled={profiles.length >= tierLimit}
-          className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+          className="col-start-2 row-start-2 justify-self-end self-center sm:self-auto min-h-[40px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full bg-[#4A453D] px-4 py-2 sm:px-5 sm:py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
         >
-          <Plus className="h-4 w-4" />
-          <span>{showCreateForm ? 'Close Form' : 'Add new profile'}</span>
+          <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+          <span className="sm:hidden">{showCreateForm ? 'Close' : 'Add'}</span>
+          <span className="hidden sm:inline">{showCreateForm ? 'Close Form' : 'Add new profile'}</span>
         </button>
       </div>
 
@@ -725,26 +738,29 @@ const ProfileManager: React.FC = () => {
 
       {/* Search, Sort & Tag Filter Bar */}
       {profiles.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="relative w-full sm:max-w-sm">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8B8275]" />
+        <div className="space-y-2.5 sm:space-y-3">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(116px,35%)] items-center gap-2 sm:flex sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+            <div className="relative min-w-0 w-full sm:max-w-sm">
+              <Search className="pointer-events-none absolute left-3 sm:left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#8B8275]" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by name, label, city, or tag..."
-                className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] pl-10 pr-4 py-2.5 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#4A453D] focus:outline-none"
+                placeholder={isMobileViewport ? 'Search profiles...' : 'Search by name, label, city, or tag...'}
+                className="w-full h-[38px] sm:h-auto rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] pl-9 pr-2.5 py-2 sm:pl-10 sm:pr-4 sm:py-2.5 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#4A453D] focus:outline-none"
               />
             </div>
 
-            <div className="w-full sm:w-48 shrink-0">
+            <div className="min-w-0 w-full sm:w-48 shrink-0">
               <CustomSelect
                 value={sortBy}
                 onChange={(v) => setSortBy(v as SortMode)}
                 ariaLabel="Sort profiles"
                 size="sm"
                 surface="elevated"
+                align={isMobileViewport ? 'right' : 'left'}
+                minMenuWidth={isMobileViewport ? 168 : 0}
+                triggerClassName="h-[38px] sm:h-auto !px-2.5 sm:!px-3 !gap-1 sm:!gap-2"
                 options={SORT_OPTIONS}
               />
             </div>

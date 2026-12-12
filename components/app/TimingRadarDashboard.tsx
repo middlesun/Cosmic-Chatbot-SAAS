@@ -524,9 +524,9 @@ const TimingRadarDashboard: React.FC = () => {
 
   if (isLoading) {
     return (
-      <section id="timing-radar" className="scroll-mt-6 rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-7 md:p-9 text-[#3D3830]">
+      <section id="timing-radar" className="scroll-mt-6 rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-4 sm:p-7 md:p-9 text-[#3D3830]">
         <p className="text-xs text-[#8B8275]">Planetary Overview</p>
-        <p className="mt-2 font-cc-display text-2xl font-medium text-[#3D3830]">
+        <p className="mt-1.5 sm:mt-2 font-cc-display text-xl sm:text-2xl font-medium text-[#3D3830]">
           Loading your current life cycles and sky positions...
         </p>
       </section>
@@ -535,23 +535,23 @@ const TimingRadarDashboard: React.FC = () => {
 
   if (!hasActivated || !radar) {
     return (
-      <section id="timing-radar" className="scroll-mt-6 rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-7 md:p-9 text-[#3D3830]">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-xl">
+      <section id="timing-radar" className="scroll-mt-6 rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-4 sm:p-7 md:p-9 text-[#3D3830]">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
+          <div className="space-y-1.5 sm:space-y-2 max-w-xl">
             <div className="flex items-center gap-2 text-xs text-[#8B8275]">
               <Compass className="h-4 w-4 text-[#8B7355]" />
               <span>Planetary Overview</span>
             </div>
-            <h2 className="font-cc-display text-2xl md:text-3xl font-medium text-[#3D3830]">
+            <h2 className="font-cc-display text-xl sm:text-2xl md:text-3xl font-medium text-[#3D3830]">
               Add Birth Details to See Your Planetary Timing
             </h2>
-            <p className="text-sm text-[#5C5449] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#5C5449] leading-relaxed">
               Once you save a birth chart, you can track your active life chapters, see how much time is left in each period, and follow where slow planets are moving right now.
             </p>
           </div>
           <Link
             to="/app/profiles"
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-6 py-3 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-5 sm:px-6 py-2.5 sm:py-3 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap shrink-0"
           >
             <span>Add Birth Details</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -605,21 +605,21 @@ const TimingRadarDashboard: React.FC = () => {
   const intenseCount = radar.slowPlanetShifts.filter((t) => t.signal === 'intense').length;
 
   return (
-    <section id="timing-radar" className="scroll-mt-6 space-y-5">
-      <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-6 sm:p-7 md:p-9 text-[#3D3830] space-y-7">
+    <section id="timing-radar" className="scroll-mt-6 space-y-4 sm:space-y-5">
+      <div className="rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-4 sm:p-7 md:p-9 text-[#3D3830] space-y-5 sm:space-y-7">
         {/* Header & Profile Switcher */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#3D3830]/10 pb-5">
-          <div>
-            <p className="text-xs text-[#8B8275] mb-1">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 border-b border-[#3D3830]/10 pb-3.5 sm:pb-5">
+          <div className="min-w-0">
+            <p className="text-[11px] sm:text-xs text-[#8B8275] mb-0.5 sm:mb-1">
               {radar.ascendantSign} {isWesternView ? 'Rising' : 'Lagna'} · {radar.moonSign} Moon
               {radar.transitsDate ? ` · ${formatFriendlyDate(radar.transitsDate)}` : ''}
             </p>
-            <h2 className="font-cc-display text-2xl md:text-3xl font-medium text-[#3D3830]">
+            <h2 className="font-cc-display text-xl sm:text-2xl md:text-3xl font-medium text-[#3D3830]">
               Quick overview for {radar.profileName}
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
             {profiles.length > 0 && (
               <div
                 role="tablist"
@@ -642,7 +642,7 @@ const TimingRadarDashboard: React.FC = () => {
                           void fetchRadar(p.id);
                         }
                       }}
-                      className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs transition-colors ${
+                      className={`min-h-[36px] sm:min-h-0 shrink-0 whitespace-nowrap rounded-full px-3 sm:px-3.5 py-1.5 text-xs transition-colors ${
                         isActive
                           ? 'bg-[#4A453D] text-[#FAF7F2] font-medium'
                           : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]'
@@ -658,7 +658,7 @@ const TimingRadarDashboard: React.FC = () => {
             {!isWesternView && (
               <Link
                 to={timingIntelligenceBaseUrl}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#FAF7F2] border border-[#3D3830]/15 px-3.5 py-2 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7] transition-colors shrink-0"
+                className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-full bg-[#FAF7F2] border border-[#3D3830]/15 px-3 sm:px-3.5 py-2 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7] transition-colors shrink-0"
               >
                 <span>Open Timing Intelligence →</span>
               </Link>
@@ -666,7 +666,7 @@ const TimingRadarDashboard: React.FC = () => {
 
             <Link
               to={discussPhaseUrl}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#F1ECE3] border border-[#3D3830]/12 px-4 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7] transition-colors shrink-0"
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-full bg-[#F1ECE3] border border-[#3D3830]/12 px-3.5 sm:px-4 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7] transition-colors shrink-0"
             >
               <Sparkles className="h-3.5 w-3.5 text-[#8B7355]" />
               <span>Ask astrologer about this phase →</span>
@@ -676,8 +676,8 @@ const TimingRadarDashboard: React.FC = () => {
 
         {/* Calm Unified Timing Provenance Strip */}
         {!isWesternView && (radar.provenance || radar.t06Convergence || radar.t07CandidateWindows?.muhurtaStatus) && (
-          <div className="rounded-2xl border border-[#3D3830]/10 bg-[#F1ECE3]/75 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5C5449]">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="rounded-xl sm:rounded-2xl border border-[#3D3830]/10 bg-[#F1ECE3]/75 px-3 py-2 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 text-[10.5px] sm:text-[11px] text-[#5C5449]">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               {radar.provenance?.inputLimited && (
                 <span className="rounded-md border border-[#B8965A]/40 bg-[#FDFBF7] px-2 py-0.5 font-medium text-[#8B6B35]">
                   input_limited
@@ -706,9 +706,9 @@ const TimingRadarDashboard: React.FC = () => {
         )}
 
         {/* Row 1: Graphical Life Chapters (Pie Charts + Progress Bars) & Observatory Brief */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
-          <div className="lg:col-span-6 space-y-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-7">
+          <div className="lg:col-span-6 space-y-3 sm:space-y-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-1.5 sm:gap-2">
               <div>
                 <h3 className="text-xs font-medium text-[#3D3830]/85 uppercase tracking-wider">
                   {isWesternView ? 'Current Timing Cycles' : 'Current Life Chapters (Dasha)'}
@@ -724,18 +724,18 @@ const TimingRadarDashboard: React.FC = () => {
               )}
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-2.5 sm:space-y-3">
               {radar.dashaLadder.map((item, idx) => {
                 const ringColor =
                   idx === 0 ? '#B8965A' : idx === 1 ? '#8B7355' : '#2D6A4F';
                 return (
                   <div
                     key={item.level}
-                    className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-4 flex items-center gap-4"
+                    className="rounded-xl sm:rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-3 sm:p-4 flex items-center gap-3 sm:gap-4"
                   >
                     <CyclePieChart percent={item.percentElapsed} color={ringColor} />
 
-                    <div className="min-w-0 flex-1 space-y-2">
+                    <div className="min-w-0 flex-1 space-y-1.5 sm:space-y-2">
                       <div className="flex items-start justify-between gap-2 text-xs">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-baseline gap-x-2">
@@ -751,7 +751,7 @@ const TimingRadarDashboard: React.FC = () => {
                           </p>
                         </div>
 
-                        <span className="font-mono tabular-nums text-xs font-medium text-[#8B7355] shrink-0">
+                        <span className="font-mono tabular-nums text-[11px] sm:text-xs font-medium text-[#8B7355] shrink-0">
                           {formatTimeLeft(item.daysRemaining)}
                         </span>
                       </div>
@@ -766,7 +766,7 @@ const TimingRadarDashboard: React.FC = () => {
                         />
                       </div>
 
-                      <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#8B8275]">
+                      <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] sm:text-[11px] font-mono tabular-nums text-[#8B8275]">
                         <span>Started {formatFriendlyDate(item.startDate)}</span>
                         <span>Ends {formatFriendlyDate(item.endDate)}</span>
                       </div>
@@ -778,9 +778,9 @@ const TimingRadarDashboard: React.FC = () => {
           </div>
 
           {/* Cached Daily & Monthly Brief */}
-          <div className="lg:col-span-6 flex flex-col justify-between rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-5 md:p-6">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between gap-2">
+          <div className="lg:col-span-6 flex flex-col justify-between rounded-xl sm:rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-3.5 sm:p-5 md:p-6">
+            <div className="space-y-3 sm:space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs text-[#5C5449]">
                   <CalendarClock className="h-4 w-4 text-[#8B7355]" />
                   <span>Daily & Monthly Guidance</span>
@@ -790,7 +790,7 @@ const TimingRadarDashboard: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setBriefView('daily')}
-                    className={`pb-0.5 border-b transition-colors ${
+                    className={`min-h-[36px] sm:min-h-0 pb-0.5 border-b transition-colors ${
                       briefView === 'daily'
                         ? 'text-[#3D3830] border-[#8B7355] font-medium'
                         : 'text-[#8B8275] border-transparent hover:text-[#3D3830]'
@@ -801,7 +801,7 @@ const TimingRadarDashboard: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setBriefView('monthly')}
-                    className={`pb-0.5 border-b transition-colors ${
+                    className={`min-h-[36px] sm:min-h-0 pb-0.5 border-b transition-colors ${
                       briefView === 'monthly'
                         ? 'text-[#3D3830] border-[#8B7355] font-medium'
                         : 'text-[#8B8275] border-transparent hover:text-[#3D3830]'
@@ -813,32 +813,32 @@ const TimingRadarDashboard: React.FC = () => {
               </div>
 
               {briefView === 'daily' ? (
-                <div className="space-y-3">
+                <div className="space-y-2 sm:space-y-3">
                   <p className="text-[11px] font-mono text-[#8B8275]">
                     {formatFriendlyDate(radar.dailyBrief.date)}
                   </p>
-                  <h4 className="font-cc-display text-2xl font-medium text-[#3D3830]">
+                  <h4 className="font-cc-display text-xl sm:text-2xl font-medium text-[#3D3830]">
                     {radar.dailyBrief.headline}
                   </h4>
-                  <p className="text-sm text-[#5C5449] leading-relaxed">
+                  <p className="text-[13px] sm:text-sm text-[#5C5449] leading-relaxed">
                     {radar.dailyBrief.guidance}
                   </p>
-                  <div className="pt-3 border-t border-[#3D3830]/10 text-xs text-[#8B7355]">
+                  <div className="pt-2.5 sm:pt-3 border-t border-[#3D3830]/10 text-xs text-[#8B7355]">
                     Focus: <span className="text-[#3D3830]">{radar.dailyBrief.focusAction}</span>
                   </div>
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2 sm:space-y-3">
                   <p className="text-[11px] font-mono text-[#8B8275]">
                     {radar.monthlyBrief.month}
                   </p>
-                  <h4 className="font-cc-display text-2xl font-medium text-[#3D3830]">
+                  <h4 className="font-cc-display text-xl sm:text-2xl font-medium text-[#3D3830]">
                     {radar.monthlyBrief.headline}
                   </h4>
-                  <p className="text-sm text-[#5C5449] leading-relaxed">
+                  <p className="text-[13px] sm:text-sm text-[#5C5449] leading-relaxed">
                     {radar.monthlyBrief.guidance}
                   </p>
-                  <div className="pt-3 border-t border-[#3D3830]/10 text-xs text-[#8B7355]">
+                  <div className="pt-2.5 sm:pt-3 border-t border-[#3D3830]/10 text-xs text-[#8B7355]">
                     Watch: <span className="text-[#3D3830]">{radar.monthlyBrief.themeWatch}</span>
                   </div>
                 </div>
@@ -848,8 +848,8 @@ const TimingRadarDashboard: React.FC = () => {
         </div>
 
         {/* Row 2: Upcoming Highlights (Unified T06-T07 Windows + T05 Emergent Phases) */}
-        <div className="space-y-3 pt-2 border-t border-[#3D3830]/10">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-2.5 sm:space-y-3 pt-2 border-t border-[#3D3830]/10">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
             <div>
               <h3 className="text-xs font-medium text-[#3D3830]/85 uppercase tracking-wider">
                 Upcoming Highlights
@@ -861,13 +861,13 @@ const TimingRadarDashboard: React.FC = () => {
             {!isWesternView && (
               <Link
                 to={convergenceIntelligenceUrl}
-                className="text-[11px] font-medium text-[#8B7355] hover:text-[#3D3830]"
+                className="min-h-[32px] sm:min-h-0 inline-flex items-center text-[11px] font-medium text-[#8B7355] hover:text-[#3D3830]"
               >
                 View full convergence &amp; windows →
               </Link>
             )}
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-4">
             {radar.convergenceWindows.map((win, idx) => {
               const mood = humanizeIntensity(win.intensity);
               const parsedRange = humanizeWindowRange(win.windowRange);
@@ -880,10 +880,10 @@ const TimingRadarDashboard: React.FC = () => {
               return (
                 <div
                   key={idx}
-                  className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-4 flex flex-col justify-between gap-3"
+                  className="rounded-xl sm:rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-3 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3"
                 >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
+                  <div className="space-y-1 sm:space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
                       <p className="text-[11px] font-mono tabular-nums text-[#8B7355]">
                         {parsedRange.text}
                       </p>
@@ -899,12 +899,12 @@ const TimingRadarDashboard: React.FC = () => {
                     <p className="text-[11px] text-[#8B8275]">
                       {humanizeFocusDomain(win.focusDomain)}
                     </p>
-                    <p className="text-xs text-[#5C5449] leading-relaxed pt-1">
+                    <p className="text-xs text-[#5C5449] leading-snug sm:leading-relaxed pt-0.5 sm:pt-1">
                       {humanizePlanetNote(win.drivers)}
                     </p>
                   </div>
 
-                  <div className="space-y-2 pt-1">
+                  <div className="space-y-1.5 sm:space-y-2 pt-0.5 sm:pt-1">
                     <div className="h-1.5 w-full rounded-full bg-[#3D3830]/10 overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-500"
@@ -917,7 +917,7 @@ const TimingRadarDashboard: React.FC = () => {
                     <div className="flex items-center justify-between gap-2 text-[11px]">
                       <Link
                         to={askWinUrl}
-                        className="font-medium text-[#8B7355] hover:text-[#3D3830]"
+                        className="min-h-[32px] sm:min-h-0 inline-flex items-center font-medium text-[#8B7355] hover:text-[#3D3830]"
                       >
                         Ask astrologer →
                       </Link>
@@ -934,11 +934,11 @@ const TimingRadarDashboard: React.FC = () => {
           </div>
 
           {!isWesternView && radar.t05Phases && radar.t05Phases.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 pt-1 sm:pt-2">
               {radar.t05Phases.slice(0, 2).map((ph) => (
                 <div
                   key={ph.phaseId}
-                  className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  className="rounded-xl sm:rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-3 py-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 text-xs"
                 >
                   <div className="min-w-0 space-y-0.5">
                     <p className="font-medium text-[#3D3830] truncate">{ph.title}</p>
@@ -952,7 +952,7 @@ const TimingRadarDashboard: React.FC = () => {
                       `What are the key priorities during my "${ph.title}" phase (${formatFriendlyDate(ph.startDate)} to ${formatFriendlyDate(ph.endDate)})?`,
                       ph.entityRef || `phase:${ph.phaseId}`
                     )}
-                    className="text-[11px] font-medium text-[#8B7355] hover:text-[#3D3830] shrink-0"
+                    className="min-h-[32px] sm:min-h-0 inline-flex items-center text-[11px] font-medium text-[#8B7355] hover:text-[#3D3830] shrink-0"
                   >
                     Ask about phase →
                   </Link>
@@ -964,8 +964,8 @@ const TimingRadarDashboard: React.FC = () => {
 
         {/* Row 3: Where Moving Planets Are Now (Pie Chart + 12-House Bars) */}
         {radar.slowPlanetShifts.length > 0 && (
-          <div className="space-y-4 pt-2 border-t border-[#3D3830]/10">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-3 sm:space-y-4 pt-2 border-t border-[#3D3830]/10">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
               <div>
                 <h3 className="text-xs font-medium text-[#3D3830]/85 uppercase tracking-wider">
                   Where Slow Planets Are Now
@@ -981,7 +981,7 @@ const TimingRadarDashboard: React.FC = () => {
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
               {radar.slowPlanetShifts.map((t) => {
                 const sigColor =
                   t.signal === 'supportive'
@@ -1001,7 +1001,7 @@ const TimingRadarDashboard: React.FC = () => {
                 return (
                   <div
                     key={t.planet}
-                    className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-4 space-y-2.5"
+                    className="rounded-xl sm:rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-3 sm:p-4 space-y-2 sm:space-y-2.5"
                   >
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <div className="flex items-center gap-1.5 min-w-0">
@@ -1070,7 +1070,7 @@ const TimingRadarDashboard: React.FC = () => {
                       </div>
                     )}
 
-                    <p className="text-[11px] text-[#5C5449] leading-relaxed">
+                    <p className="text-[11px] text-[#5C5449] leading-snug sm:leading-relaxed">
                       {humanizePlanetNote(t.note)}
                     </p>
                   </div>

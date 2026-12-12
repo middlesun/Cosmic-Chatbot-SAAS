@@ -243,9 +243,15 @@ const DiscoverVideosPage: React.FC = () => {
   const [previewLiveCatalog, setPreviewLiveCatalog] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  // Mobile viewport detection for presentation derivation (<768px matches Tailwind md: breakpoint)
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+
   // Mobile sticky nav scroll-down collapse / scroll-up reveal
   const [mobileNavHidden, setMobileNavHidden] = useState(false);
   const rootContainerRef = useRef<HTMLDivElement | null>(null);
+  const lensTablistRef = useRef<HTMLDivElement | null>(null);
   const lastScrollYRef = useRef<number>(0);
   const restoredScrollRef = useRef<boolean>(false);
   const profileIdRef = useRef<string | null>(profileId);
@@ -337,18 +343,43 @@ const DiscoverVideosPage: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  // Mobile sticky nav auto-hide on scroll down, reveal on scroll up
+  // Track mobile (<768px) viewport without overwriting saved desktop presentation preferences
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const updateViewport = () => {
+      const mobile = mq.matches;
+      setIsMobileViewport(mobile);
+      if (!mobile) {
+        setMobileNavHidden(false);
+      }
+    };
+    updateViewport();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', updateViewport);
+      return () => mq.removeEventListener('change', updateViewport);
+    }
+    mq.addListener(updateViewport);
+    return () => mq.removeListener(updateViewport);
+  }, []);
+
+  // Mobile sticky nav auto-hide on scroll down, reveal on scroll up (rAF-throttled, overscroll-safe)
   useEffect(() => {
     const getScrollContainer = (): HTMLElement | null =>
       rootContainerRef.current?.closest('.md\\:overflow-y-auto') as HTMLElement | null;
 
-    const handleScroll = (currentTop: number) => {
+    let rafId: number | null = null;
+    let pendingTop = 0;
+
+    const flushScroll = () => {
+      rafId = null;
       if (window.innerWidth >= 768) {
         setMobileNavHidden(false);
         return;
       }
+      const currentTop = Math.max(0, pendingTop);
       const delta = currentTop - lastScrollYRef.current;
-      if (currentTop < 80) {
+      if (currentTop < 72) {
         setMobileNavHidden(false);
       } else if (delta > 12) {
         setMobileNavHidden(true);
@@ -358,13 +389,23 @@ const DiscoverVideosPage: React.FC = () => {
       lastScrollYRef.current = currentTop;
     };
 
-    const onWindowScroll = () => handleScroll(window.scrollY || 0);
+    const scheduleScrollCheck = (rawTop: number) => {
+      pendingTop = rawTop;
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(flushScroll);
+      }
+    };
+
+    const onWindowScroll = () => scheduleScrollCheck(window.scrollY || 0);
     const scrollEl = getScrollContainer();
-    const onElScroll = () => handleScroll(scrollEl?.scrollTop || 0);
+    const onElScroll = () => scheduleScrollCheck(scrollEl?.scrollTop || 0);
 
     window.addEventListener('scroll', onWindowScroll, { passive: true });
     scrollEl?.addEventListener('scroll', onElScroll, { passive: true });
     return () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
       window.removeEventListener('scroll', onWindowScroll);
       scrollEl?.removeEventListener('scroll', onElScroll);
     };
@@ -1233,36 +1274,85 @@ const DiscoverVideosPage: React.FC = () => {
     (contextData?.collectionCounts.watchLater || 0) +
     (contextData?.collectionCounts.favourite || 0);
 
+  // Derive mobile presentation (Option A) without mutating or overwriting desktop presentationMode preference
+  const effectivePresentationMode: KnowledgePresentationMode = useMemo(() => {
+    if (!isMobileViewport) return presentationMode;
+    if (lens === 'astrology') return 'library';
+    return activeCategory === 'all' && !activeTopicSlug ? 'feed' : 'library';
+  }, [activeCategory, activeTopicSlug, isMobileViewport, lens, presentationMode]);
+
+  const canRefreshFeed =
+    !routeLibrarySlug &&
+    navStyle === 'toggle' &&
+    effectivePresentationMode === 'feed' &&
+    feedVideos.length > 1;
+
+  // Keep sticky navigation revealed whenever the user switches lens, category, topic, profile, route, or nav style
+  useEffect(() => {
+    setMobileNavHidden(false);
+  }, [lens, activeCategory, activeTopicSlug, navStyle, profileId, routeLibrarySlug]);
+
+  // Keep active Level 2 lens tab visible inside its horizontal container on narrow (<360px) screens
+  useEffect(() => {
+    const container = lensTablistRef.current;
+    if (!container) return;
+    const activeTab = container.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!activeTab) return;
+    const containerRect = container.getBoundingClientRect();
+    const tabRect = activeTab.getBoundingClientRect();
+    const desiredLeft =
+      tabRect.left - containerRect.left + container.scrollLeft - (container.clientWidth - tabRect.width) / 2;
+    const maxScroll = Math.max(0, container.scrollWidth - container.clientWidth);
+    const clampedLeft = Math.max(0, Math.min(maxScroll, desiredLeft));
+    if (Math.abs(clampedLeft - container.scrollLeft) > 4) {
+      container.scrollTo({ left: clampedLeft, behavior: 'smooth' });
+    }
+  }, [lens]);
+
   // Critical Row 2 Rule: Hide Row 2 completely whenever Row 1 is 'all'; slide in dynamically only when a specific category is active
   const showRow2TopicTabs =
     navStyle === 'toggle' && activeCategory !== 'all' && topics.length > 0;
 
   return (
     <div ref={rootContainerRef} className="w-full min-w-0 pb-14">
-      {/* Level 1 Header: Concise Permanent Heading + Profile, Search, My Library, Language Utilities */}
-      <div className="flex flex-col gap-2.5 pb-3">
-        <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {routeLibrarySlug ? (
+      {/* Level 1 Header: Heading (+ Mobile Refresh) + Profile, Search, My Library, Language Utilities */}
+      <div className="flex flex-col gap-2 pb-1.5 md:gap-2.5 md:pb-3">
+        <div className="flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-2 md:gap-2.5 min-w-0">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {routeLibrarySlug ? (
+                <button
+                  type="button"
+                  onClick={() => navigate('/app/videos')}
+                  aria-label="Back to Discover Yourself"
+                  className="min-h-[38px] inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] hover:bg-[#F1ECE3] px-2.5 py-1.5 text-xs font-semibold text-[#3D3830] transition-colors cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Back</span>
+                </button>
+              ) : null}
+              <h1 className="font-cc-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-[#3D3830] truncate">
+                Discover Yourself
+              </h1>
+            </div>
+
+            {canRefreshFeed && (
               <button
                 type="button"
-                onClick={() => navigate('/app/videos')}
-                aria-label="Back to Videos"
-                className="inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] hover:bg-[#F1ECE3] px-2.5 py-1.5 text-xs font-semibold text-[#3D3830] transition-colors cursor-pointer shrink-0"
+                onClick={handleRefreshFeed}
+                aria-label="Refresh video feed"
+                title="Refresh feed"
+                className="md:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]/60 active:scale-[0.97] transition-colors cursor-pointer shrink-0"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Back</span>
+                <RefreshCw className="h-4 w-4" />
               </button>
-            ) : null}
-            <h1 className="font-cc-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-[#3D3830] truncate">
-              Videos
-            </h1>
+            )}
           </div>
 
           {/* Top Right Utility Controls: Profile selector, Search, My Library, Language */}
-          <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 shrink-0 max-w-full">
+          <div className="flex items-center justify-between md:justify-end gap-1.5 sm:gap-2 shrink-0 max-w-full min-w-0">
             {profileOptions.length > 0 && (
-              <div className="w-36 sm:w-44 shrink-0">
+              <div className="flex-1 min-w-0 max-w-[185px] sm:flex-none sm:w-44">
                 <CustomSelect
                   value={profileId || ''}
                   onChange={handleSelectProfile}
@@ -1277,46 +1367,48 @@ const DiscoverVideosPage: React.FC = () => {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => setShowSearchBar((prev) => !prev)}
-              aria-label="Search videos"
-              aria-expanded={showSearchBar}
-              className={`min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
-                showSearchBar || debouncedSearch
-                  ? 'bg-[#4A453D] text-[#FAF7F2] border-[#4A453D]'
-                  : 'bg-[#FDFBF7] text-[#3D3830] border-[#3D3830]/12 hover:bg-[#F1ECE3]'
-              }`}
-            >
-              <Search className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowSearchBar((prev) => !prev)}
+                aria-label="Search videos"
+                aria-expanded={showSearchBar}
+                className={`min-h-[40px] min-w-[40px] md:min-h-[38px] md:min-w-[38px] inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+                  showSearchBar || debouncedSearch
+                    ? 'bg-[#4A453D] text-[#FAF7F2] border-[#4A453D]'
+                    : 'bg-[#FDFBF7] text-[#3D3830] border-[#3D3830]/12 hover:bg-[#F1ECE3]'
+                }`}
+              >
+                <Search className="h-4 w-4" />
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setShowCollectionsDrawer(true)}
-              aria-label="Open My Video Library"
-              className="relative min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
-            >
-              <Bookmark className="h-4 w-4 text-[#8B7355]" />
-              <span className="hidden sm:inline">My Library</span>
-              {savedCountTotal > 0 && (
-                <span className="text-[11px] font-mono tabular-nums text-[#8B8275]">
-                  {savedCountTotal}
+              <button
+                type="button"
+                onClick={() => setShowCollectionsDrawer(true)}
+                aria-label="Open My Video Library"
+                className="relative min-h-[40px] md:min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+              >
+                <Bookmark className="h-4 w-4 text-[#8B7355]" />
+                <span className="hidden sm:inline">My Library</span>
+                {savedCountTotal > 0 && (
+                  <span className="text-[11px] font-mono tabular-nums text-[#8B8275]">
+                    {savedCountTotal}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowLanguageModal(true)}
+                aria-label="Video caption & player language"
+                className="min-h-[40px] md:min-h-[38px] inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-1.5 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+              >
+                <Globe className="h-4 w-4 text-[#8B7355]" />
+                <span className="uppercase text-[11px] font-mono">
+                  {contextData?.preferredVideoLanguage || 'en'}
                 </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowLanguageModal(true)}
-              aria-label="Video caption & player language"
-              className="min-h-[38px] inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-1.5 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
-            >
-              <Globe className="h-4 w-4 text-[#8B7355]" />
-              <span className="uppercase text-[11px] font-mono">
-                {contextData?.preferredVideoLanguage || 'en'}
-              </span>
-            </button>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1352,19 +1444,20 @@ const DiscoverVideosPage: React.FC = () => {
       {/* Level 2 + Level 3 Sticky Navigation Strip */}
       {!routeLibrarySlug && (
         <div
-          className={`sticky top-[58px] md:top-0 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 py-2.5 bg-[#FAF7F2]/94 backdrop-blur-md border-y border-[#3D3830]/10 transition-transform transition-opacity duration-200 will-change-transform ${
+          className={`sticky top-[58px] md:top-0 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 py-1.5 md:py-2.5 bg-[#FAF7F2]/94 backdrop-blur-md md:border-y md:border-[#3D3830]/10 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none will-change-transform ${
             mobileNavHidden
               ? '-translate-y-full opacity-0 pointer-events-none md:translate-y-0 md:opacity-100 md:pointer-events-auto'
               : 'translate-y-0 opacity-100'
           }`}
         >
           <div className="space-y-2">
-            {/* Level 2: [ My Chart | Life Areas | Cosmic Library ] + Independent [ Toggle | Grid ] & [ Feed | By Library ] */}
-            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            {/* Level 2: [ My Chart | Life Areas | Cosmic Library ] + Mobile Single Toggle/Grid Icon OR Desktop Controls */}
+            <div className="flex items-center justify-between gap-2 min-w-0">
               <div
+                ref={lensTablistRef}
                 role="tablist"
                 aria-label="Videos sections"
-                className="inline-flex items-center gap-0.5 rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 p-0.5 max-w-full overflow-x-auto no-scrollbar"
+                className="inline-flex items-center gap-0.5 rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 p-0.5 min-w-0 overflow-x-auto no-scrollbar"
               >
                 {(
                   [
@@ -1381,7 +1474,7 @@ const DiscoverVideosPage: React.FC = () => {
                       role="tab"
                       aria-selected={active}
                       onClick={() => handleSelectLens(tab.key)}
-                      className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                      className={`min-h-[36px] md:min-h-[34px] px-2.5 md:px-3 py-1 rounded-lg text-[12px] md:text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                         active
                           ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
                           : 'text-[#5C5449] hover:text-[#3D3830]'
@@ -1393,8 +1486,33 @@ const DiscoverVideosPage: React.FC = () => {
                 })}
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-                {navStyle === 'toggle' && presentationMode === 'feed' && (
+              {/* Mobile-only Single Toggle/Grid Button anchored independently on the far right */}
+              <button
+                type="button"
+                onClick={() => handleToggleNavStyle(navStyle === 'toggle' ? 'grid' : 'toggle')}
+                aria-pressed={navStyle === 'grid'}
+                aria-label={
+                  navStyle === 'toggle'
+                    ? 'Switch to grid topic directory'
+                    : 'Switch to chip navigation'
+                }
+                title={navStyle === 'toggle' ? 'Grid topic directory' : 'Topic chip navigation'}
+                className={`md:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                  navStyle === 'grid'
+                    ? 'border-[#3D3830]/20 bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                    : 'border-[#3D3830]/10 bg-[#EAE3D7]/80 text-[#3D3830] hover:bg-[#EAE3D7]'
+                }`}
+              >
+                {navStyle === 'toggle' ? (
+                  <Grid2x2 className="h-4 w-4" />
+                ) : (
+                  <SlidersHorizontal className="h-4 w-4" />
+                )}
+              </button>
+
+              {/* Desktop-only Full Controls: Refresh + [ Toggle | Grid ] + [ Feed | By Library ] */}
+              <div className="hidden md:flex items-center gap-1.5 shrink-0 flex-wrap">
+                {canRefreshFeed && (
                   <button
                     type="button"
                     onClick={handleRefreshFeed}
@@ -1490,7 +1608,8 @@ const DiscoverVideosPage: React.FC = () => {
                   rowName="category tabs"
                   ariaLabel="Scroll category tabs"
                   measureKey={`${lens}:${orderedCategories.map((c) => c.key).join('|')}:${activeCategory}`}
-                  innerClassName="gap-1.5 pb-0.5"
+                  activeKey={activeCategory}
+                  innerClassName="gap-1.5"
                 >
                   {orderedCategories.map((cat) => {
                     const isActive = activeCategory === cat.key;
@@ -1498,8 +1617,9 @@ const DiscoverVideosPage: React.FC = () => {
                       <button
                         key={cat.key}
                         type="button"
+                        data-active={isActive ? 'true' : undefined}
                         onClick={() => handleSelectCategory(cat.key)}
-                        className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                        className={`min-h-[34px] md:min-h-[36px] px-3 md:px-3.5 py-1 md:py-1.5 rounded-xl text-[12px] md:text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                           isActive
                             ? 'bg-[#4A453D] text-[#FAF7F2]'
                             : 'bg-[#EAE3D7]/70 text-[#5C5449] hover:bg-[#EAE3D7] hover:text-[#3D3830]'
@@ -1516,12 +1636,14 @@ const DiscoverVideosPage: React.FC = () => {
                     rowName="topic tabs"
                     ariaLabel="Scroll topic tabs"
                     measureKey={`${lens}:${activeCategory}:${topics.map((t) => t.slug).join('|')}`}
-                    innerClassName="gap-1.5 pb-0.5"
+                    activeKey={activeTopicSlug ?? '__all_topics__'}
+                    innerClassName="gap-1.5"
                   >
                     <button
                       type="button"
+                      data-active={activeTopicSlug === null ? 'true' : undefined}
                       onClick={() => handleSelectTopic(null)}
-                      className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                      className={`min-h-[32px] md:min-h-[34px] px-3 py-1 rounded-xl text-[12px] font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                         activeTopicSlug === null
                           ? 'bg-[#3D3830]/10 border-[#3D3830]/35 text-[#3D3830] font-semibold'
                           : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#5C5449] hover:text-[#3D3830]'
@@ -1535,8 +1657,9 @@ const DiscoverVideosPage: React.FC = () => {
                         <button
                           key={topic.slug}
                           type="button"
+                          data-active={isActive ? 'true' : undefined}
                           onClick={() => handleSelectTopic(isActive ? null : topic.slug)}
-                          className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                          className={`min-h-[32px] md:min-h-[34px] px-3 py-1 rounded-xl text-[12px] font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                             isActive
                               ? 'bg-[#4A453D] border-[#4A453D] text-[#FAF7F2] font-semibold'
                               : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#5C5449] hover:border-[#3D3830]/30 hover:text-[#3D3830]'
@@ -1556,7 +1679,7 @@ const DiscoverVideosPage: React.FC = () => {
 
       {/* Inline Preview Auth Prompt / Sample Notice Banner */}
       {isPreviewMode && (previewLoginPrompt || showPreviewSampleBanner) && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FDFBF7] border border-[#B8965A]/35 px-4 py-3 text-xs text-[#3D3830] shadow-xs">
+        <div className="mt-2.5 md:mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FDFBF7] border border-[#B8965A]/35 px-4 py-3 text-xs text-[#3D3830] shadow-xs">
           <div className="flex items-center gap-2 min-w-0">
             <Sparkles className="h-4 w-4 text-[#B8965A] shrink-0" />
             <span>
@@ -1591,7 +1714,7 @@ const DiscoverVideosPage: React.FC = () => {
 
       {/* Resilient Error State with Retry */}
       {errorMsg && !isPreviewMode && (
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#7A3E36]/10 border border-[#7A3E36]/20 px-4 py-3 text-xs text-[#7A3E36]">
+        <div className="mt-3 md:mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#7A3E36]/10 border border-[#7A3E36]/20 px-4 py-3 text-xs text-[#7A3E36]">
           <span className="font-medium">{errorMsg || FRIENDLY_VIDEO_FETCH_ERROR}</span>
           <button
             type="button"
@@ -1609,7 +1732,7 @@ const DiscoverVideosPage: React.FC = () => {
 
       {/* Loading Skeleton (only on initial fetch or explicit Refresh/Profile/Search change, NEVER on category/tab switches) */}
       {(loadingFeed || loadingContext) && (!isPreviewMode || (!derivedFeed && !focusedLibraryDetail)) && (
-        <div className="mt-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="mt-3 md:mt-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[1, 2, 3, 4, 5, 6].map((n) => (
             <div key={n} className="space-y-2.5 animate-pulse">
               <div className="aspect-video w-full bg-[#EAE3D7] md:rounded-xl" />
@@ -1622,7 +1745,7 @@ const DiscoverVideosPage: React.FC = () => {
 
       {/* MAIN CONTENT BODY */}
       {(!loadingFeed || Boolean(derivedFeed) || Boolean(focusedLibraryDetail)) && (
-        <div className="mt-4 space-y-6">
+        <div className="mt-2 md:mt-4 space-y-5 md:space-y-6">
           {/* Focused Single Library Route (/app/videos/library/:slug) */}
           {routeLibrarySlug && focusedLibraryDetail ? (
             <div className="space-y-6">
@@ -1732,7 +1855,7 @@ const DiscoverVideosPage: React.FC = () => {
                 ))}
               </div>
             )
-          ) : presentationMode === 'feed' ? (
+          ) : effectivePresentationMode === 'feed' ? (
             /* VIDEO FEED MODE — Mobile edge-to-edge thumbnails, Desktop clean responsive grid */
             feedVideos.length === 0 ? (
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-3">
@@ -2939,6 +3062,7 @@ interface ScrollableTabRowProps {
   rowName: string;
   ariaLabel: string;
   measureKey: string;
+  activeKey?: string | null;
   className?: string;
   innerClassName?: string;
 }
@@ -2948,6 +3072,7 @@ const ScrollableTabRow: React.FC<ScrollableTabRowProps> = ({
   rowName,
   ariaLabel,
   measureKey,
+  activeKey,
   className = '',
   innerClassName = '',
 }) => {
@@ -2990,6 +3115,27 @@ const ScrollableTabRow: React.FC<ScrollableTabRowProps> = ({
     };
   }, [updateScrollState, measureKey]);
 
+  // Smoothly scroll ONLY the horizontal chip track so the selected chip is brought into view without vertical page jumps
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+    const raf = window.requestAnimationFrame(() => {
+      const activeChip = container.querySelector<HTMLElement>('[data-active="true"]');
+      if (!activeChip) return;
+      const containerRect = container.getBoundingClientRect();
+      const chipRect = activeChip.getBoundingClientRect();
+      const currentLeft = container.scrollLeft;
+      const chipOffsetInTrack = chipRect.left - containerRect.left + currentLeft;
+      const desiredLeft = chipOffsetInTrack - (container.clientWidth - chipRect.width) / 2;
+      const maxScroll = Math.max(0, container.scrollWidth - container.clientWidth);
+      const clampedLeft = Math.max(0, Math.min(maxScroll, desiredLeft));
+      if (Math.abs(clampedLeft - currentLeft) > 4) {
+        container.scrollTo({ left: clampedLeft, behavior: 'smooth' });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeKey, measureKey]);
+
   const slideByDirection = (direction: 'left' | 'right') => {
     const el = scrollRef.current;
     if (!el) return;
@@ -3014,7 +3160,7 @@ const ScrollableTabRow: React.FC<ScrollableTabRowProps> = ({
         <div
           role="group"
           aria-label={ariaLabel}
-          className="inline-flex items-center shrink-0 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-xs overflow-hidden"
+          className="hidden md:inline-flex items-center shrink-0 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-xs overflow-hidden"
         >
           <button
             type="button"

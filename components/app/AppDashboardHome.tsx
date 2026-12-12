@@ -402,32 +402,32 @@ const AppDashboardHome: React.FC = () => {
     appUser.credits_balance < lowCreditsThreshold;
 
   return (
-    <div className="space-y-10 pb-8">
+    <div className="space-y-6 sm:space-y-10 pb-6 sm:pb-8">
       {/* Editorial Greeting Header */}
-      <section className="border-b border-[#3D3830]/10 pb-7 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className="border-b border-[#3D3830]/10 pb-4 sm:pb-7 space-y-2.5 sm:space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <p className="text-xs text-[#8B8275]">
             {tierLabel} · {appUser?.currency_pref || 'INR'} · {getUserProfileDisplayLabel(appUser)}
           </p>
           <AstrologyModeToggle value={astrologyMode} onChange={setAstrologyMode} />
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <h1 className="font-cc-display text-4xl md:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em]">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
+          <h1 className="font-cc-display text-[32px] sm:text-4xl md:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em]">
             Welcome back
           </h1>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
             <Link
               to="/app/profiles?new=1"
-              className="min-h-[44px] inline-flex items-center gap-2 rounded-full border border-[#3D3830]/20 bg-[#FDFBF7] px-5 py-3 text-sm font-medium text-[#3D3830] transition-colors hover:bg-[#F1ECE3] whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center gap-1.5 sm:gap-2 rounded-full border border-[#3D3830]/20 bg-[#FDFBF7] px-4 py-2.5 sm:px-5 sm:py-3 text-[13px] sm:text-sm font-medium text-[#3D3830] transition-colors hover:bg-[#F1ECE3] whitespace-nowrap shrink-0"
             >
               <Plus className="h-4 w-4 text-[#8B7355]" />
               <span>New Chart</span>
             </Link>
             <Link
               to={activeChatHref}
-              className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-6 py-3 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#38342E] whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center gap-1.5 sm:gap-2 rounded-full bg-[#4A453D] px-4 py-2.5 sm:px-6 sm:py-3 text-[13px] sm:text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#38342E] whitespace-nowrap shrink-0"
             >
               <span>Open Chat</span>
               <ArrowRight className="h-4 w-4" />
@@ -437,72 +437,72 @@ const AppDashboardHome: React.FC = () => {
       </section>
 
       {/* SECTION 0: PRIMARY QUICK-ACTION CARD BUTTONS (Chat, BirthCharts, Apps, Reports) */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         <Link
           to={activeChatHref}
-          className="group rounded-3xl bg-[#DDD4C5] hover:bg-[#D5CBB9] active:scale-[0.985] p-5 sm:p-6 border border-[#3D3830]/20 hover:border-[#3D3830]/35 text-[#3D3830] hover:-translate-y-1 hover:shadow-[0_20px_44px_-22px_rgba(61,56,48,0.18)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between gap-4"
+          className="group rounded-2xl sm:rounded-3xl bg-[#DDD4C5] hover:bg-[#D5CBB9] active:scale-[0.985] p-3.5 sm:p-6 border border-[#3D3830]/20 hover:border-[#3D3830]/35 text-[#3D3830] hover:-translate-y-1 hover:shadow-[0_20px_44px_-22px_rgba(61,56,48,0.18)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between gap-2.5 sm:gap-4"
         >
           <div className="flex items-center justify-between gap-2">
-            <div className="h-10 w-10 rounded-2xl bg-[#FAF7F2]/65 border border-[#3D3830]/15 flex items-center justify-center text-[#5C5449] group-hover:text-[#3D3830] transition-colors">
-              <MessageSquare className="h-5 w-5" />
+            <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl sm:rounded-2xl bg-[#FAF7F2]/65 border border-[#3D3830]/15 flex items-center justify-center text-[#5C5449] group-hover:text-[#3D3830] transition-colors">
+              <MessageSquare className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
-            <span className="h-7 w-7 rounded-full bg-[#FAF7F2]/65 group-hover:bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center transition-colors">
-              <ArrowRight className="h-3.5 w-3.5 text-[#3D3830] group-hover:translate-x-0.5 transition-transform" />
+            <span className="h-6 w-6 sm:h-7 sm:w-7 rounded-full bg-[#FAF7F2]/65 group-hover:bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center transition-colors">
+              <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#3D3830] group-hover:translate-x-0.5 transition-transform" />
             </span>
           </div>
-          <div>
-            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">Chat</h2>
+          <div className="min-w-0">
+            <h2 className="font-cc-display text-[17px] sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em] truncate">Chat</h2>
           </div>
         </Link>
 
         <Link
           to="/app/profiles"
-          className="group rounded-3xl bg-[#DDD4C5] hover:bg-[#D5CBB9] active:scale-[0.985] p-5 sm:p-6 border border-[#3D3830]/20 hover:border-[#3D3830]/35 text-[#3D3830] hover:-translate-y-1 hover:shadow-[0_20px_44px_-22px_rgba(61,56,48,0.18)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between gap-4"
+          className="group rounded-2xl sm:rounded-3xl bg-[#DDD4C5] hover:bg-[#D5CBB9] active:scale-[0.985] p-3.5 sm:p-6 border border-[#3D3830]/20 hover:border-[#3D3830]/35 text-[#3D3830] hover:-translate-y-1 hover:shadow-[0_20px_44px_-22px_rgba(61,56,48,0.18)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between gap-2.5 sm:gap-4"
         >
           <div className="flex items-center justify-between gap-2">
-            <div className="h-10 w-10 rounded-2xl bg-[#FAF7F2]/65 border border-[#3D3830]/15 flex items-center justify-center text-[#5C5449] group-hover:text-[#3D3830] transition-colors">
-              <UserPlus className="h-5 w-5" />
+            <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl sm:rounded-2xl bg-[#FAF7F2]/65 border border-[#3D3830]/15 flex items-center justify-center text-[#5C5449] group-hover:text-[#3D3830] transition-colors">
+              <UserPlus className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
-            <span className="h-7 w-7 rounded-full bg-[#FAF7F2]/65 group-hover:bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center transition-colors">
-              <ArrowRight className="h-3.5 w-3.5 text-[#3D3830] group-hover:translate-x-0.5 transition-transform" />
+            <span className="h-6 w-6 sm:h-7 sm:w-7 rounded-full bg-[#FAF7F2]/65 group-hover:bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center transition-colors">
+              <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#3D3830] group-hover:translate-x-0.5 transition-transform" />
             </span>
           </div>
-          <div>
-            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">BirthCharts</h2>
+          <div className="min-w-0">
+            <h2 className="font-cc-display text-[17px] sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em] truncate">BirthCharts</h2>
           </div>
         </Link>
 
         <Link
           to="/app/apps"
-          className="group rounded-3xl bg-[#DDD4C5] hover:bg-[#D5CBB9] active:scale-[0.985] p-5 sm:p-6 border border-[#3D3830]/20 hover:border-[#3D3830]/35 text-[#3D3830] hover:-translate-y-1 hover:shadow-[0_20px_44px_-22px_rgba(61,56,48,0.18)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between gap-4"
+          className="group rounded-2xl sm:rounded-3xl bg-[#DDD4C5] hover:bg-[#D5CBB9] active:scale-[0.985] p-3.5 sm:p-6 border border-[#3D3830]/20 hover:border-[#3D3830]/35 text-[#3D3830] hover:-translate-y-1 hover:shadow-[0_20px_44px_-22px_rgba(61,56,48,0.18)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between gap-2.5 sm:gap-4"
         >
           <div className="flex items-center justify-between gap-2">
-            <div className="h-10 w-10 rounded-2xl bg-[#FAF7F2]/65 border border-[#3D3830]/15 flex items-center justify-center text-[#5C5449] group-hover:text-[#3D3830] transition-colors">
-              <LayoutGrid className="h-5 w-5" />
+            <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl sm:rounded-2xl bg-[#FAF7F2]/65 border border-[#3D3830]/15 flex items-center justify-center text-[#5C5449] group-hover:text-[#3D3830] transition-colors">
+              <LayoutGrid className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
-            <span className="h-7 w-7 rounded-full bg-[#FAF7F2]/65 group-hover:bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center transition-colors">
-              <ArrowRight className="h-3.5 w-3.5 text-[#3D3830] group-hover:translate-x-0.5 transition-transform" />
+            <span className="h-6 w-6 sm:h-7 sm:w-7 rounded-full bg-[#FAF7F2]/65 group-hover:bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center transition-colors">
+              <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#3D3830] group-hover:translate-x-0.5 transition-transform" />
             </span>
           </div>
-          <div>
-            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">Apps</h2>
+          <div className="min-w-0">
+            <h2 className="font-cc-display text-[17px] sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em] truncate">Apps</h2>
           </div>
         </Link>
 
         <Link
           to="/app/reports"
-          className="group rounded-3xl bg-[#DDD4C5] hover:bg-[#D5CBB9] active:scale-[0.985] p-5 sm:p-6 border border-[#3D3830]/20 hover:border-[#3D3830]/35 text-[#3D3830] hover:-translate-y-1 hover:shadow-[0_20px_44px_-22px_rgba(61,56,48,0.18)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between gap-4"
+          className="group rounded-2xl sm:rounded-3xl bg-[#DDD4C5] hover:bg-[#D5CBB9] active:scale-[0.985] p-3.5 sm:p-6 border border-[#3D3830]/20 hover:border-[#3D3830]/35 text-[#3D3830] hover:-translate-y-1 hover:shadow-[0_20px_44px_-22px_rgba(61,56,48,0.18)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between gap-2.5 sm:gap-4"
         >
           <div className="flex items-center justify-between gap-2">
-            <div className="h-10 w-10 rounded-2xl bg-[#FAF7F2]/65 border border-[#3D3830]/15 flex items-center justify-center text-[#5C5449] group-hover:text-[#3D3830] transition-colors">
-              <FileText className="h-5 w-5" />
+            <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl sm:rounded-2xl bg-[#FAF7F2]/65 border border-[#3D3830]/15 flex items-center justify-center text-[#5C5449] group-hover:text-[#3D3830] transition-colors">
+              <FileText className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
-            <span className="h-7 w-7 rounded-full bg-[#FAF7F2]/65 group-hover:bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center transition-colors">
-              <ArrowRight className="h-3.5 w-3.5 text-[#3D3830] group-hover:translate-x-0.5 transition-transform" />
+            <span className="h-6 w-6 sm:h-7 sm:w-7 rounded-full bg-[#FAF7F2]/65 group-hover:bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center transition-colors">
+              <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#3D3830] group-hover:translate-x-0.5 transition-transform" />
             </span>
           </div>
-          <div>
-            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">Reports</h2>
+          <div className="min-w-0">
+            <h2 className="font-cc-display text-[17px] sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em] truncate">Reports</h2>
           </div>
         </Link>
       </section>
@@ -522,6 +522,7 @@ const AppDashboardHome: React.FC = () => {
         return (
           <VimshottariDashaExplorer
             variant="compact"
+            mobileCompactLayout
             summary={
               usePrimarySummary
                 ? isPreviewMode
@@ -544,17 +545,17 @@ const AppDashboardHome: React.FC = () => {
       })()}
 
       {/* SECTION 1: CONTINUE CONVERSATIONS (Distinct Chat-Bubble Cards) */}
-      <section className="space-y-4">
-        <div className="flex items-end justify-between gap-4">
-          <div>
+      <section className="space-y-3 sm:space-y-4">
+        <div className="flex items-end justify-between gap-3 sm:gap-4">
+          <div className="min-w-0">
             <p className="text-xs text-[#8B8275]">Recent Threads</p>
-            <h2 className="font-cc-display text-2xl md:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+            <h2 className="font-cc-display text-xl sm:text-2xl md:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em]">
               Continue Conversations
             </h2>
           </div>
           <Link
             to={activeChatHref}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] transition-colors whitespace-nowrap"
+            className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] transition-colors whitespace-nowrap shrink-0"
           >
             <span>Open Chat</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -562,44 +563,46 @@ const AppDashboardHome: React.FC = () => {
         </div>
 
         {summaryLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
             {[0, 1, 2].map((i) => (
               <div
                 key={i}
-                className="h-36 rounded-3xl rounded-tl-md bg-[#EAE3D7]/70 border border-[#3D3830]/12 animate-pulse"
+                className="h-16 sm:h-36 rounded-2xl sm:rounded-3xl rounded-tl-md bg-[#EAE3D7]/70 border border-[#3D3830]/12 animate-pulse"
               />
             ))}
           </div>
         ) : summary && summary.recentConversations.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
             {summary.recentConversations.map((conv) => {
               const isCompanion = conv.pillar === 'companion';
               return (
                 <Link
                   key={conv.id}
                   to={`/app/chat/${conv.id}`}
-                  className="group relative flex flex-col justify-between gap-4 rounded-3xl rounded-tl-md bg-[#FDFBF7] border border-[#3D3830]/15 p-5 shadow-[0_8px_20px_-14px_rgba(61,56,48,0.22)] transition-all hover:bg-[#F1ECE3]/75 hover:border-[#4A453D]/35"
+                  className="group relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 sm:flex sm:flex-col sm:items-stretch sm:justify-between sm:gap-4 rounded-2xl sm:rounded-3xl rounded-tl-md bg-[#FDFBF7] border border-[#3D3830]/15 p-3.5 sm:p-5 shadow-[0_8px_20px_-14px_rgba(61,56,48,0.22)] transition-all hover:bg-[#F1ECE3]/75 hover:border-[#4A453D]/35"
                 >
-                  <div className="flex items-center justify-between gap-2.5">
-                    {isCompanion ? (
-                      <CompanionAvatar
-                        name={conv.companion_name || conv.title || 'Companion'}
-                        avatarUrl={conv.avatar_url}
-                        palette={conv.monogram_palette || undefined}
-                        size="sm"
-                        shape="circle"
-                      />
-                    ) : (
-                      <span className="h-9 w-9 rounded-full bg-[#4A453D] text-[#FAF7F2] flex items-center justify-center shrink-0">
-                        <MessageCircle className="h-4 w-4 text-[#E6D3B3]" />
-                      </span>
-                    )}
-                    <span className="font-mono tabular-nums text-[11px] text-[#8B8275] shrink-0">
+                  <div className="contents sm:flex sm:items-center sm:justify-between sm:gap-2.5">
+                    <span className="order-1 sm:order-none shrink-0">
+                      {isCompanion ? (
+                        <CompanionAvatar
+                          name={conv.companion_name || conv.title || 'Companion'}
+                          avatarUrl={conv.avatar_url}
+                          palette={conv.monogram_palette || undefined}
+                          size="sm"
+                          shape="circle"
+                        />
+                      ) : (
+                        <span className="h-9 w-9 rounded-full bg-[#4A453D] text-[#FAF7F2] flex items-center justify-center shrink-0">
+                          <MessageCircle className="h-4 w-4 text-[#E6D3B3]" />
+                        </span>
+                      )}
+                    </span>
+                    <span className="order-3 sm:order-none font-mono tabular-nums text-[11px] text-[#8B8275] shrink-0">
                       {formatRelativeDate(conv.updated_at)}
                     </span>
                   </div>
 
-                  <h3 className="font-cc-display text-lg font-medium text-[#3D3830] leading-snug line-clamp-2">
+                  <h3 className="order-2 sm:order-none min-w-0 font-cc-display text-base sm:text-lg font-medium text-[#3D3830] leading-snug line-clamp-2">
                     {isCompanion && conv.companion_name ? conv.companion_name : conv.title}
                   </h3>
                 </Link>
@@ -607,13 +610,13 @@ const AppDashboardHome: React.FC = () => {
             })}
           </div>
         ) : (
-          <div className="rounded-3xl rounded-tl-md bg-[#FDFBF7] border border-[#3D3830]/15 p-6 md:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5">
-              <span className="h-10 w-10 rounded-full bg-[#4A453D] text-[#FAF7F2] flex items-center justify-center shrink-0 mt-0.5">
+          <div className="rounded-2xl sm:rounded-3xl rounded-tl-md bg-[#FDFBF7] border border-[#3D3830]/15 p-4 sm:p-6 md:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+            <div className="flex items-start gap-3 sm:gap-3.5">
+              <span className="h-9 w-9 sm:h-10 sm:w-10 rounded-full bg-[#4A453D] text-[#FAF7F2] flex items-center justify-center shrink-0 mt-0.5">
                 <MessageCircle className="h-4 w-4 text-[#E6D3B3]" />
               </span>
               <div>
-                <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
+                <h3 className="font-cc-display text-lg sm:text-xl font-medium text-[#3D3830]">
                   Start your first consultation or companion chat
                 </h3>
                 <p className="mt-1 text-xs text-[#5C5449] max-w-xl leading-relaxed">
@@ -623,7 +626,7 @@ const AppDashboardHome: React.FC = () => {
             </div>
             <Link
               to={activeChatHref}
-              className="min-h-[42px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] sm:min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap shrink-0"
             >
               <MessageSquare className="h-3.5 w-3.5" />
               <span>Start Chatting</span>
@@ -633,21 +636,21 @@ const AppDashboardHome: React.FC = () => {
       </section>
 
       {/* SECTION 2: GUIDES & COMPANIONS */}
-      <section className="space-y-4">
-        <div className="flex items-end justify-between gap-4">
-          <h2 className="font-cc-display text-2xl md:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+      <section className="space-y-3 sm:space-y-4">
+        <div className="flex items-end justify-between gap-2 sm:gap-4">
+          <h2 className="font-cc-display text-xl sm:text-2xl md:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em] min-w-0">
             Your Guides & Companions
           </h2>
           <Link
             to="/app/chat?pillar=companion"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] transition-colors whitespace-nowrap"
+            className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] transition-colors whitespace-nowrap shrink-0"
           >
             <HeartHandshake className="h-3.5 w-3.5 text-[#8B7355]" />
             <span>Match a Companion</span>
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
           {guidesToShow.map((guide) => {
             const href =
               guide.kind === 'companion'
@@ -664,7 +667,7 @@ const AppDashboardHome: React.FC = () => {
               <Link
                 key={guide.id}
                 to={href}
-                className="group rounded-3xl bg-[#F1ECE3] hover:bg-[#EAE3D7] active:scale-[0.985] p-5 sm:p-6 border border-[#3D3830]/15 hover:border-[#3D3830]/30 text-[#3D3830] hover:-translate-y-1 hover:shadow-[0_20px_44px_-22px_rgba(61,56,48,0.18)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between gap-4"
+                className="group rounded-2xl sm:rounded-3xl bg-[#F1ECE3] hover:bg-[#EAE3D7] active:scale-[0.985] p-3.5 sm:p-6 border border-[#3D3830]/15 hover:border-[#3D3830]/30 text-[#3D3830] hover:-translate-y-1 hover:shadow-[0_20px_44px_-22px_rgba(61,56,48,0.18)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between gap-2.5 sm:gap-4 min-w-0"
               >
                 <div className="flex items-center justify-between gap-2">
                   {guide.kind === 'companion' ? (
@@ -674,25 +677,25 @@ const AppDashboardHome: React.FC = () => {
                       palette={guide.monogramPalette || undefined}
                       size="sm"
                       shape="circle"
-                      className="!w-10 !h-10"
+                      className="!w-8 !h-8 sm:!w-10 sm:!h-10"
                     />
                   ) : (
-                    <div className="h-10 w-10 rounded-2xl bg-[#FAF7F2]/80 border border-[#3D3830]/15 flex items-center justify-center text-[#8B7355] group-hover:text-[#3D3830] transition-colors shrink-0">
+                    <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl sm:rounded-2xl bg-[#FAF7F2]/80 border border-[#3D3830]/15 flex items-center justify-center text-[#8B7355] group-hover:text-[#3D3830] transition-colors shrink-0">
                       {guide.expertSlug === 'tarot_reader' ? (
-                        <Sparkles className="h-5 w-5" />
+                        <Sparkles className="h-4 w-4 sm:h-5 sm:w-5" />
                       ) : guide.expertSlug === 'numerologist' ? (
-                        <Hash className="h-5 w-5" />
+                        <Hash className="h-4 w-4 sm:h-5 sm:w-5" />
                       ) : (
-                        <Compass className="h-5 w-5" />
+                        <Compass className="h-4 w-4 sm:h-5 sm:w-5" />
                       )}
                     </div>
                   )}
-                  <span className="h-7 w-7 rounded-full bg-[#FAF7F2]/75 group-hover:bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center transition-colors shrink-0">
-                    <ArrowRight className="h-3.5 w-3.5 text-[#3D3830] group-hover:translate-x-0.5 transition-transform" />
+                  <span className="h-6 w-6 sm:h-7 sm:w-7 rounded-full bg-[#FAF7F2]/75 group-hover:bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center transition-colors shrink-0">
+                    <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#3D3830] group-hover:translate-x-0.5 transition-transform" />
                   </span>
                 </div>
-                <div>
-                  <h3 className="font-cc-display text-xl sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em] leading-snug">
+                <div className="min-w-0">
+                  <h3 className="font-cc-display text-[15px] sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em] leading-snug">
                     {cleanTitle}
                   </h3>
                 </div>
@@ -767,14 +770,14 @@ const AppDashboardHome: React.FC = () => {
             : filteredCompanions;
 
         return (
-          <section className="space-y-4">
-            <div className="flex items-end justify-between gap-4">
-              <h2 className="font-cc-display text-2xl md:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+          <section className="space-y-3 sm:space-y-4">
+            <div className="flex items-end justify-between gap-3 sm:gap-4">
+              <h2 className="font-cc-display text-xl sm:text-2xl md:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em]">
                 {COMPANION_LABEL_PLURAL}
               </h2>
               <Link
                 to="/app/companions"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] transition-colors whitespace-nowrap"
+                className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] transition-colors whitespace-nowrap shrink-0"
               >
                 <span>Browse all</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -807,10 +810,11 @@ const AppDashboardHome: React.FC = () => {
               onChangeSearchQuery={setCompanionSearchQuery}
               tabSurface="white"
               showCounts
+              singleRowFiltersOnMobile
             />
 
             {displayedCompanions.length === 0 ? (
-              <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-6 text-center space-y-2.5">
+              <div className="rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-4 sm:p-6 text-center space-y-2.5">
                 <p className="font-cc-display text-lg text-[#3D3830]">
                   No {COMPANION_LABEL_PLURAL.toLowerCase()} match this filter or search
                 </p>
@@ -821,14 +825,14 @@ const AppDashboardHome: React.FC = () => {
                     setActiveCompanionChip(null);
                     setCompanionSearchQuery('');
                   }}
-                  className="min-h-[36px] inline-flex items-center justify-center rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-4 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-4 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
                 >
                   Reset filters
                 </button>
               </div>
             ) : (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="space-y-3 sm:space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
                   {displayedCompanions.map((comp) => {
                     const targetHref = comp.last_conversation_id
                       ? `/app/chat/${comp.last_conversation_id}`
@@ -837,9 +841,9 @@ const AppDashboardHome: React.FC = () => {
                       <Link
                         key={comp.slug}
                         to={targetHref}
-                        className="group flex items-start justify-between gap-3.5 rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-4 sm:p-5 transition-all hover:bg-[#F1ECE3]/80 hover:border-[#3D3830]/28"
+                        className="group flex items-start justify-between gap-2.5 sm:gap-3.5 rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-3.5 sm:p-5 transition-all hover:bg-[#F1ECE3]/80 hover:border-[#3D3830]/28"
                       >
-                        <div className="flex items-start gap-3.5 min-w-0">
+                        <div className="flex items-start gap-3 sm:gap-3.5 min-w-0">
                           <CompanionAvatar
                             name={comp.name}
                             avatarUrl={comp.avatar_url}
@@ -876,7 +880,7 @@ const AppDashboardHome: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setShowAllDashboardCompanions((prev) => !prev)}
-                      className="min-h-[38px] inline-flex items-center gap-2 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-4 py-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                      className="min-h-[44px] sm:min-h-[38px] inline-flex items-center gap-2 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-4 py-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
                     >
                       <span>
                         {showAllDashboardCompanions
@@ -895,13 +899,13 @@ const AppDashboardHome: React.FC = () => {
       {/* Gentle Living Context & Memory Inspector Card (Charted & Chartless Users) */}
       {effectivePrimaryProfile ? (
         (effectivePrimaryProfile.life_context_completeness ?? 0) < 80 ? (
-          <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-2 min-w-0 flex-1">
+          <section className="rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+            <div className="space-y-1.5 sm:space-y-2 min-w-0 flex-1">
               <div className="flex items-center justify-between gap-3">
-                <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8B7355]">
+                <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8B7355] truncate">
                   Life Context Calibration · {effectivePrimaryProfile.short_name || effectivePrimaryProfile.name}
                 </p>
-                <span className="font-mono tabular-nums text-xs font-medium text-[#3D3830]">
+                <span className="font-mono tabular-nums text-xs font-medium text-[#3D3830] shrink-0">
                   {effectivePrimaryProfile.life_context_completeness ?? 0}%
                 </span>
               </div>
@@ -922,7 +926,7 @@ const AppDashboardHome: React.FC = () => {
                   setCalibrationTab('memory');
                   setCalibrationOpen(true);
                 }}
-                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-4 py-2.5 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap cursor-pointer"
+                className="min-h-[44px] sm:min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Brain className="h-3.5 w-3.5 text-[#8B7355]" />
                 <span>Memory Inspector</span>
@@ -933,7 +937,7 @@ const AppDashboardHome: React.FC = () => {
                   setCalibrationTab('context');
                   setCalibrationOpen(true);
                 }}
-                className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap cursor-pointer"
+                className="min-h-[44px] sm:min-h-[42px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full bg-[#4A453D] px-4 py-2 sm:px-5 sm:py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap cursor-pointer"
               >
                 <span>Complete Context</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -941,7 +945,7 @@ const AppDashboardHome: React.FC = () => {
             </div>
           </section>
         ) : (
-          <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <section className="rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="h-9 w-9 rounded-2xl bg-[#F1ECE3] border border-[#3D3830]/10 flex items-center justify-center shrink-0">
                 <Brain className="h-4 w-4 text-[#8B7355]" />
@@ -951,19 +955,19 @@ const AppDashboardHome: React.FC = () => {
                   Living Context &amp; Companion Memory
                   {summary.livingContextSummary?.memoryPaused ? ' · Paused' : ''}
                 </p>
-                <p className="text-[11px] text-[#5C5449] truncate">
+                <p className="text-[11px] text-[#5C5449] line-clamp-2 sm:truncate">
                   Inspect, edit, or clear what companions remember across conversations.
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   setCalibrationTab('context');
                   setCalibrationOpen(true);
                 }}
-                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                className="min-h-[44px] sm:min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-2 sm:py-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap cursor-pointer"
               >
                 <span>Edit Context</span>
               </button>
@@ -973,7 +977,7 @@ const AppDashboardHome: React.FC = () => {
                   setCalibrationTab('memory');
                   setCalibrationOpen(true);
                 }}
-                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/18 bg-[#FDFBF7] px-4 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                className="min-h-[44px] sm:min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/18 bg-[#FDFBF7] px-3.5 sm:px-4 py-2 sm:py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Brain className="h-3.5 w-3.5 text-[#8B7355]" />
                 <span>Inspect Memory</span>
@@ -982,7 +986,7 @@ const AppDashboardHome: React.FC = () => {
           </section>
         )
       ) : (
-        <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <section className="rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div className="space-y-1.5 min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
               <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8B7355]">
@@ -1006,7 +1010,7 @@ const AppDashboardHome: React.FC = () => {
                 setCalibrationTab('memory');
                 setCalibrationOpen(true);
               }}
-              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-4 py-2.5 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] sm:min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap cursor-pointer"
             >
               <Brain className="h-3.5 w-3.5 text-[#8B7355]" />
               <span>Memory Inspector</span>
@@ -1017,7 +1021,7 @@ const AppDashboardHome: React.FC = () => {
                 setCalibrationTab('context');
                 setCalibrationOpen(true);
               }}
-              className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] sm:min-h-[42px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full bg-[#4A453D] px-4 py-2 sm:px-5 sm:py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap cursor-pointer"
             >
               <span>Edit Living Context</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -1030,17 +1034,17 @@ const AppDashboardHome: React.FC = () => {
       <TimingRadarDashboard />
 
       {/* SECTION 4: APPS BY CATEGORY + GO TO APPS (Moved below Overview Card) */}
-      <section className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <section className="space-y-3 sm:space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 sm:gap-4">
           <div>
             <p className="text-xs text-[#8B8275]">Daily & Chart Tools</p>
-            <h2 className="font-cc-display text-2xl md:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+            <h2 className="font-cc-display text-xl sm:text-2xl md:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em]">
               Apps
             </h2>
           </div>
           <Link
             to="/app/apps"
-            className="min-h-[40px] inline-flex items-center gap-2 rounded-full border border-[#3D3830]/18 bg-[#FDFBF7] px-4 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap self-start sm:self-auto"
+            className="min-h-[44px] sm:min-h-[40px] inline-flex items-center gap-2 rounded-full border border-[#3D3830]/18 bg-[#FDFBF7] px-4 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap self-start sm:self-auto"
           >
             <span>Go to All Apps ({catalogApps.length})</span>
             <ArrowRight className="h-3.5 w-3.5 text-[#8B7355]" />
@@ -1062,7 +1066,7 @@ const AppDashboardHome: React.FC = () => {
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => setActiveAppCategory(cat.id)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`min-h-[40px] sm:min-h-0 px-3 sm:px-3.5 py-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isActive
                     ? 'bg-[#4A453D] text-[#FAF7F2] shadow-xs'
                     : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#FAF7F2]/60'
@@ -1075,14 +1079,14 @@ const AppDashboardHome: React.FC = () => {
         </div>
 
         {displayedApps.length === 0 ? (
-          <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-8 text-center space-y-2">
+          <div className="rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-6 sm:p-8 text-center space-y-2">
             <p className="font-cc-display text-xl text-[#3D3830]">No favourite apps saved yet</p>
             <p className="text-xs text-[#5C5449]">
               Tap the heart icon on any app to keep quick access right here.
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
             {displayedApps.map((app) => {
               const isFav = favoriteSlugs.includes(app.slug);
               return (
@@ -1097,17 +1101,17 @@ const AppDashboardHome: React.FC = () => {
                       navigate(`/app/apps/${app.slug}`);
                     }
                   }}
-                  className="group rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-6 sm:p-7 flex flex-col items-start gap-4 transition-all duration-200 hover:border-[#3D3830]/28 hover:-translate-y-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                  className="group rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-3.5 sm:p-7 flex flex-col items-start gap-2.5 sm:gap-4 transition-all duration-200 hover:border-[#3D3830]/28 hover:-translate-y-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] min-w-0"
                 >
-                  <div className="flex items-start justify-between gap-3 w-full">
-                    <span className="h-11 w-11 rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 flex items-center justify-center text-[#8B7355] shrink-0 transition-colors group-hover:bg-[#EAE3D7]">
-                      {renderMiniAppIcon(app.iconKey, 'h-5 w-5')}
+                  <div className="flex items-start justify-between gap-2 sm:gap-3 w-full">
+                    <span className="h-9 w-9 sm:h-11 sm:w-11 rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 flex items-center justify-center text-[#8B7355] shrink-0 transition-colors group-hover:bg-[#EAE3D7]">
+                      {renderMiniAppIcon(app.iconKey, 'h-4 w-4 sm:h-5 sm:w-5')}
                     </span>
                     <button
                       type="button"
                       onClick={(e) => void handleToggleFavorite(e, app.slug)}
                       aria-label={isFav ? `Remove ${app.title} from favourites` : `Add ${app.title} to favourites`}
-                      className={`p-1.5 rounded-full transition-colors cursor-pointer ${
+                      className={`min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-full transition-colors cursor-pointer ${
                         isFav
                           ? 'text-[#B8965A] bg-[#B8965A]/12'
                           : 'text-[#8B8275] hover:text-[#3D3830] hover:bg-[#EAE3D7]/60'
@@ -1116,11 +1120,11 @@ const AppDashboardHome: React.FC = () => {
                       <Heart className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
                     </button>
                   </div>
-                  <div className="space-y-1">
-                    <span className="block font-sans text-base sm:text-[17px] font-medium tracking-[-0.015em] text-[#3D3830] leading-snug">
+                  <div className="space-y-0.5 sm:space-y-1 min-w-0 w-full">
+                    <span className="block font-sans text-sm sm:text-[17px] font-medium tracking-[-0.015em] text-[#3D3830] leading-snug">
                       {app.title}
                     </span>
-                    <span className="block text-xs sm:text-[13px] text-[#6B6256] leading-relaxed">
+                    <span className="block text-[11px] sm:text-[13px] text-[#6B6256] leading-snug sm:leading-relaxed line-clamp-2 sm:line-clamp-none">
                       {app.tagline}
                     </span>
                   </div>
@@ -1132,14 +1136,14 @@ const AppDashboardHome: React.FC = () => {
       </section>
 
       {/* SECTION 5: CREDITS SNAPSHOT */}
-      <section className="rounded-3xl bg-[#F1ECE3] p-7 md:p-8 border border-[#3D3830]/10 text-[#3D3830]">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+      <section className="rounded-2xl sm:rounded-3xl bg-[#F1ECE3] p-4 sm:p-7 md:p-8 border border-[#3D3830]/10 text-[#3D3830]">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-8">
           <div>
-            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+            <h2 className="font-cc-display text-xl sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">
               Credits snapshot
             </h2>
             {lowCreditsAlert && (
-              <p className="mt-2 text-xs font-medium text-[#7A3E36]">
+              <p className="mt-1.5 sm:mt-2 text-xs font-medium text-[#7A3E36]">
                 Your credit balance is below 10% remaining —{' '}
                 <Link to="/app/billing" className="underline underline-offset-4">
                   review top-up options
@@ -1149,23 +1153,23 @@ const AppDashboardHome: React.FC = () => {
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-6 md:gap-10">
+          <div className="grid grid-cols-3 gap-3 sm:gap-6 md:gap-10">
             <div>
-              <p className="text-xs text-[#8B8275] mb-1">Credits</p>
-              <p className="font-mono tabular-nums text-2xl md:text-3xl font-medium text-[#3D3830]">
+              <p className="text-[11px] sm:text-xs text-[#8B8275] mb-0.5 sm:mb-1">Credits</p>
+              <p className="font-mono tabular-nums text-lg sm:text-2xl md:text-3xl font-medium text-[#3D3830]">
                 {(appUser?.credits_balance ?? 0).toLocaleString()}
               </p>
             </div>
             <div>
-              <p className="text-xs text-[#8B8275] mb-1">Saved Profiles</p>
-              <p className="font-mono tabular-nums text-2xl md:text-3xl font-medium text-[#3D3830]">
+              <p className="text-[11px] sm:text-xs text-[#8B8275] mb-0.5 sm:mb-1">Saved Profiles</p>
+              <p className="font-mono tabular-nums text-lg sm:text-2xl md:text-3xl font-medium text-[#3D3830]">
                 {stats.savedProfiles}
-                <span className="text-sm text-[#8B8275]">/{tierProfileLimit}</span>
+                <span className="text-xs sm:text-sm text-[#8B8275]">/{tierProfileLimit}</span>
               </p>
             </div>
             <div>
-              <p className="text-xs text-[#8B8275] mb-1">Referrals</p>
-              <p className="font-mono tabular-nums text-2xl md:text-3xl font-medium text-[#3D3830]">
+              <p className="text-[11px] sm:text-xs text-[#8B8275] mb-0.5 sm:mb-1">Referrals</p>
+              <p className="font-mono tabular-nums text-lg sm:text-2xl md:text-3xl font-medium text-[#3D3830]">
                 {stats.successfulReferrals}
               </p>
             </div>

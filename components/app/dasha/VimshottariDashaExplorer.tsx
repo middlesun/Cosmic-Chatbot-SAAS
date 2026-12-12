@@ -47,6 +47,7 @@ export interface VimshottariDashaExplorerProps {
   birthDate?: string | null;
   chartVersion?: string | null;
   loading?: boolean;
+  mobileCompactLayout?: boolean;
   onNavigateIntelligence?: (
     pillar: 'timing',
     view: 'current-period-overview',
@@ -58,7 +59,8 @@ const CompactDashaLevelCard: React.FC<{
   label: string;
   sublabel: string;
   period: CompactDashaPeriod;
-}> = ({ label, sublabel, period }) => {
+  compactMobile?: boolean;
+}> = ({ label, sublabel, period, compactMobile = false }) => {
   const theme = getPlanetColorTheme(period.lord);
   const progress = computePeriodProgress(period.startDate, period.endDate);
   const pct = Math.min(100, Math.max(0, period.percentElapsed));
@@ -66,43 +68,83 @@ const CompactDashaLevelCard: React.FC<{
 
   return (
     <div
-      className="rounded-2xl border bg-[#FDFBF7] p-4 flex flex-col justify-between gap-3 min-w-0 transition-colors"
+      className={
+        compactMobile
+          ? 'rounded-xl sm:rounded-2xl border bg-[#FDFBF7] p-3 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 min-w-0 transition-colors'
+          : 'rounded-2xl border bg-[#FDFBF7] p-4 flex flex-col justify-between gap-3 min-w-0 transition-colors'
+      }
       style={{ borderColor: theme.border }}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
+          <div className={compactMobile ? 'flex items-center gap-1.5 sm:gap-2' : 'flex items-center gap-2'}>
             <span
-              className="h-2.5 w-2.5 rounded-full shrink-0"
+              className={compactMobile ? 'h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full shrink-0' : 'h-2.5 w-2.5 rounded-full shrink-0'}
               style={{ backgroundColor: theme.accent }}
               aria-hidden="true"
             />
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
+            <span
+              className={
+                compactMobile
+                  ? 'text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.09em] sm:tracking-[0.12em] text-[#8B8275]'
+                  : 'text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]'
+              }
+            >
               {label}
             </span>
           </div>
-          <p className="mt-1 font-cc-display text-xl font-semibold text-[#3D3830] truncate">
+          <p
+            className={
+              compactMobile
+                ? 'mt-0.5 sm:mt-1 font-cc-display text-lg sm:text-xl font-semibold text-[#3D3830] truncate'
+                : 'mt-1 font-cc-display text-xl font-semibold text-[#3D3830] truncate'
+            }
+          >
             {period.lord}
           </p>
-          <p className="text-xs text-[#6B6256] truncate">{sublabel}</p>
+          <p
+            className={
+              compactMobile
+                ? 'text-[11px] sm:text-xs text-[#6B6256] truncate'
+                : 'text-xs text-[#6B6256] truncate'
+            }
+          >
+            {sublabel}
+          </p>
         </div>
 
         <span
-          className="font-mono tabular-nums text-xs font-semibold px-2 py-0.5 rounded-lg shrink-0"
+          className={
+            compactMobile
+              ? 'font-mono tabular-nums text-[11px] sm:text-xs font-semibold px-1.5 sm:px-2 py-0.5 rounded-md sm:rounded-lg shrink-0'
+              : 'font-mono tabular-nums text-xs font-semibold px-2 py-0.5 rounded-lg shrink-0'
+          }
           style={{ backgroundColor: theme.bg, color: theme.text }}
         >
           {pct.toFixed(1)}%
         </span>
       </div>
 
-      <div className="space-y-1.5">
-        <div className="h-2 w-full rounded-full bg-[#3D3830]/10 overflow-hidden">
+      <div className={compactMobile ? 'space-y-1 sm:space-y-1.5' : 'space-y-1.5'}>
+        <div
+          className={
+            compactMobile
+              ? 'h-1.5 sm:h-2 w-full rounded-full bg-[#3D3830]/10 overflow-hidden'
+              : 'h-2 w-full rounded-full bg-[#3D3830]/10 overflow-hidden'
+          }
+        >
           <div
             className="h-full rounded-full transition-all duration-500"
             style={{ width: `${pct}%`, backgroundColor: theme.bar }}
           />
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
+        <div
+          className={
+            compactMobile
+              ? 'flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] sm:text-xs'
+              : 'flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs'
+          }
+        >
           <span className="font-mono tabular-nums text-[#5C5449]">
             {formatDashaDate(period.startDate)} – {formatDashaDate(period.endDate)}
           </span>
@@ -124,6 +166,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
   birthDate,
   chartVersion,
   loading = false,
+  mobileCompactLayout = false,
   onNavigateIntelligence,
 }) => {
   // ---------------------------------------------------------------------------
@@ -147,13 +190,47 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
       return (
         <section
           aria-label="Current Vimshottari Dasha chapter loading"
-          className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-6 space-y-4 animate-pulse"
+          className={
+            mobileCompactLayout
+              ? 'rounded-2xl sm:rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-6 space-y-3 sm:space-y-4 animate-pulse'
+              : 'rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-6 space-y-4 animate-pulse'
+          }
         >
-          <div className="h-6 w-52 rounded-lg bg-[#EAE3D7]" />
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="h-28 rounded-2xl bg-[#F1ECE3]" />
-            <div className="h-28 rounded-2xl bg-[#F1ECE3]" />
-            <div className="h-28 rounded-2xl bg-[#F1ECE3]" />
+          <div
+            className={
+              mobileCompactLayout
+                ? 'h-5 sm:h-6 w-44 sm:w-52 rounded-lg bg-[#EAE3D7]'
+                : 'h-6 w-52 rounded-lg bg-[#EAE3D7]'
+            }
+          />
+          <div
+            className={
+              mobileCompactLayout
+                ? 'grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3'
+                : 'grid grid-cols-1 md:grid-cols-3 gap-3'
+            }
+          >
+            <div
+              className={
+                mobileCompactLayout
+                  ? 'h-20 sm:h-28 rounded-xl sm:rounded-2xl bg-[#F1ECE3]'
+                  : 'h-28 rounded-2xl bg-[#F1ECE3]'
+              }
+            />
+            <div
+              className={
+                mobileCompactLayout
+                  ? 'h-20 sm:h-28 rounded-xl sm:rounded-2xl bg-[#F1ECE3]'
+                  : 'h-28 rounded-2xl bg-[#F1ECE3]'
+              }
+            />
+            <div
+              className={
+                mobileCompactLayout
+                  ? 'h-20 sm:h-28 rounded-xl sm:rounded-2xl bg-[#F1ECE3]'
+                  : 'h-28 rounded-2xl bg-[#F1ECE3]'
+              }
+            />
           </div>
         </section>
       );
@@ -163,16 +240,32 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
       return (
         <section
           aria-label="Current Vimshottari Dasha chapter"
-          className="rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          className={
+            mobileCompactLayout
+              ? 'rounded-2xl sm:rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4'
+              : 'rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4'
+          }
         >
           <div className="space-y-1.5 min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
               Vimshottari Life Chapters
             </p>
-            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+            <h2
+              className={
+                mobileCompactLayout
+                  ? 'font-cc-display text-xl sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]'
+                  : 'font-cc-display text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]'
+              }
+            >
               Add a birth chart to unlock your live Dasha countdown
             </h2>
-            <p className="text-base text-[#5C5449] leading-relaxed max-w-2xl">
+            <p
+              className={
+                mobileCompactLayout
+                  ? 'text-sm sm:text-base text-[#5C5449] leading-relaxed max-w-2xl'
+                  : 'text-base text-[#5C5449] leading-relaxed max-w-2xl'
+              }
+            >
               Track your active Mahadasha, Antardasha, and Pratyantardasha transitions alongside plain-English chart insights.
             </p>
           </div>
@@ -208,12 +301,28 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
     return (
       <section
         aria-label="Current Vimshottari Dasha chapter"
-        className="rounded-3xl overflow-hidden border border-[#3D3830]/15 bg-[#F1ECE3]/65 shadow-[0_14px_34px_-22px_rgba(37,34,30,0.28)]"
+        className={
+          mobileCompactLayout
+            ? 'rounded-2xl sm:rounded-3xl overflow-hidden border border-[#3D3830]/15 bg-[#F1ECE3]/65 shadow-[0_14px_34px_-22px_rgba(37,34,30,0.28)]'
+            : 'rounded-3xl overflow-hidden border border-[#3D3830]/15 bg-[#F1ECE3]/65 shadow-[0_14px_34px_-22px_rgba(37,34,30,0.28)]'
+        }
       >
         {/* Warm Obsidian Hero Strip */}
-        <div className="bg-[#25221E] text-[#F4EFE6] px-5 py-5 sm:px-7 sm:py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#C7BFA9]">
+        <div
+          className={
+            mobileCompactLayout
+              ? 'bg-[#25221E] text-[#F4EFE6] px-4 py-3.5 sm:px-7 sm:py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4'
+              : 'bg-[#25221E] text-[#F4EFE6] px-5 py-5 sm:px-7 sm:py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4'
+          }
+        >
+          <div className={mobileCompactLayout ? 'space-y-1 sm:space-y-1.5 min-w-0' : 'space-y-1.5 min-w-0'}>
+            <div
+              className={
+                mobileCompactLayout
+                  ? 'flex flex-wrap items-center gap-x-2 gap-y-0.5 sm:gap-x-2.5 sm:gap-y-1 text-[11px] sm:text-xs text-[#C7BFA9]'
+                  : 'flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#C7BFA9]'
+              }
+            >
               <span className="font-semibold uppercase tracking-[0.14em] text-[#B8965A]">
                 Active Vimshottari Chapter
               </span>
@@ -235,44 +344,78 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
               )}
             </div>
 
-            <h2 className="font-cc-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#F4EFE6] leading-tight">
+            <h2
+              className={
+                mobileCompactLayout
+                  ? 'font-cc-display text-[21px] sm:text-3xl font-semibold tracking-[-0.02em] text-[#F4EFE6] leading-tight'
+                  : 'font-cc-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#F4EFE6] leading-tight'
+              }
+            >
               {md.lord}
               {ad ? ` › ${ad.lord}` : ''}
               {pd ? ` › ${pd.lord}` : ''}
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div
+            className={
+              mobileCompactLayout
+                ? 'flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0'
+                : 'flex flex-wrap items-center gap-2.5 shrink-0'
+            }
+          >
             <Link
               to={insightsUrl}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#B8965A] px-5 py-2.5 text-sm font-semibold text-[#25221E] hover:bg-[#CAA76A] transition-colors whitespace-nowrap"
+              className={
+                mobileCompactLayout
+                  ? 'min-h-[42px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full bg-[#B8965A] px-3 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-semibold text-[#25221E] hover:bg-[#CAA76A] transition-colors whitespace-nowrap'
+                  : 'min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#B8965A] px-5 py-2.5 text-sm font-semibold text-[#25221E] hover:bg-[#CAA76A] transition-colors whitespace-nowrap'
+              }
             >
-              <Layers className="h-4 w-4" />
+              <Layers className={mobileCompactLayout ? 'h-3.5 w-3.5 sm:h-4 sm:w-4' : 'h-4 w-4'} />
               <span>Explore Life Chapters</span>
             </Link>
             <Link
               to={askUrl}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border border-[#F4EFE6]/25 bg-[#2F2B26] px-5 py-2.5 text-sm font-medium text-[#F4EFE6] hover:bg-[#3B362F] transition-colors whitespace-nowrap"
+              className={
+                mobileCompactLayout
+                  ? 'min-h-[42px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full border border-[#F4EFE6]/25 bg-[#2F2B26] px-3 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-medium text-[#F4EFE6] hover:bg-[#3B362F] transition-colors whitespace-nowrap'
+                  : 'min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border border-[#F4EFE6]/25 bg-[#2F2B26] px-5 py-2.5 text-sm font-medium text-[#F4EFE6] hover:bg-[#3B362F] transition-colors whitespace-nowrap'
+              }
             >
-              <MessageSquare className="h-4 w-4 text-[#B8965A]" />
+              <MessageSquare
+                className={
+                  mobileCompactLayout
+                    ? 'h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#B8965A]'
+                    : 'h-4 w-4 text-[#B8965A]'
+                }
+              />
               <span>Ask Council</span>
             </Link>
           </div>
         </div>
 
         {/* 3 Active Levels + Next Transition Footer */}
-        <div className="p-4 sm:p-6 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+        <div className={mobileCompactLayout ? 'p-3 sm:p-6 space-y-2.5 sm:space-y-4' : 'p-4 sm:p-6 space-y-4'}>
+          <div
+            className={
+              mobileCompactLayout
+                ? 'grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3.5'
+                : 'grid grid-cols-1 md:grid-cols-3 gap-3.5'
+            }
+          >
             <CompactDashaLevelCard
               label="Mahadasha (Major)"
               sublabel="Multi-year life chapter"
               period={md}
+              compactMobile={mobileCompactLayout}
             />
             {ad && (
               <CompactDashaLevelCard
                 label="Antardasha (Sub-period)"
                 sublabel={`Inside ${md.lord} chapter`}
                 period={ad}
+                compactMobile={mobileCompactLayout}
               />
             )}
             {pd && (
@@ -280,13 +423,20 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                 label="Pratyantardasha (Phase)"
                 sublabel="Immediate seasonal focus"
                 period={pd}
+                compactMobile={mobileCompactLayout}
               />
             )}
           </div>
 
           {compactSummary.nextTransitionDate && compactSummary.nextTransitionLabel && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/10 px-4 py-3 text-sm text-[#5C5449]">
-              <div className="flex items-center gap-2">
+            <div
+              className={
+                mobileCompactLayout
+                  ? 'flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 rounded-xl sm:rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/10 px-3 py-2.5 sm:px-4 sm:py-3 text-xs sm:text-sm text-[#5C5449]'
+                  : 'flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/10 px-4 py-3 text-sm text-[#5C5449]'
+              }
+            >
+              <div className="flex items-center gap-2 min-w-0">
                 <Clock className="h-4 w-4 text-[#B8965A] shrink-0" />
                 <span>
                   <strong className="font-semibold text-[#3D3830]">
@@ -300,7 +450,11 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
               </div>
               <Link
                 to={`/app/insights/${encodeURIComponent(compactSummary.profileId)}`}
-                className="inline-flex items-center gap-1 text-sm font-medium text-[#3D3830] hover:text-[#B8965A] transition-colors whitespace-nowrap"
+                className={
+                  mobileCompactLayout
+                    ? 'min-h-[36px] sm:min-h-0 inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-[#3D3830] hover:text-[#B8965A] transition-colors whitespace-nowrap'
+                    : 'inline-flex items-center gap-1 text-sm font-medium text-[#3D3830] hover:text-[#B8965A] transition-colors whitespace-nowrap'
+                }
               >
                 <span>Open Full Chart Insights</span>
                 <ArrowRight className="h-3.5 w-3.5" />

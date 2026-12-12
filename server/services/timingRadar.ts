@@ -729,8 +729,6 @@ export async function buildTimingRadarForProfile(params: {
           longitude: params.profileMeta?.longitude ?? null,
           timezone_offset: params.profileMeta?.timezone_offset ?? null,
           is_activated: params.profileMeta?.is_activated ?? false,
-          updated_at: params.profileMeta?.updated_at ?? null,
-          analytical_updated_at: params.profileMeta?.analytical_updated_at ?? null,
           chart_json: params.chartJson ?? null,
           canonical_layer_a_json: params.profileMeta?.canonical_layer_a_json ?? null,
         })

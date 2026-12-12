@@ -1,7 +1,7 @@
 # AGENTS.md — CosmicCouncil Agent Operating Constitution
 
 > **Audience:** Every AI coding agent, strategic assistant, and engineer working on `middlesun/Cosmic-Chatbot-SAAS` (CosmicCouncil).  
-> **Mandatory Pre-Read Rule:** Read this constitution completely, alongside `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`, `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, `/docs/PROJECT_STATUS.md`, `/docs/DEVELOPMENT_PLAN.md`, `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`, `/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md`, `/docs/AUTONOMOUS_PREPARATION_SERVICE.md`, and `/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md` before planning or modifying substantial work (especially any Chart Intelligence, preparation worker, analytical kernel, or consultation integration task). Founder owns all product decisions, commercial claims, and infrastructure expenditure.
+> **Mandatory Pre-Read Rule:** Read this constitution completely, alongside `/Chart Intelligence Plan/README.md` (for Chart Intelligence resumption/pause posture), `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`, `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, `/docs/PROJECT_STATUS.md`, `/docs/DEVELOPMENT_PLAN.md`, `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`, `/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md`, `/docs/AUTONOMOUS_PREPARATION_SERVICE.md`, and `/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md` before planning or modifying substantial work (especially any Chart Intelligence, preparation worker, analytical kernel, or consultation integration task). Founder owns all product decisions, commercial claims, and infrastructure expenditure.
 
 ---
 
@@ -161,6 +161,7 @@ Avoid duplicate or conflicting sources of truth. Update affected documents **in 
 | Document | Authoritative Ownership |
 | :--- | :--- |
 | **`/AGENTS.md`** *(this file)* | Enduring philosophy, analytical invariants, design/UX contracts, security/engineering rules, agent collaboration protocol |
+| **`/Chart Intelligence Plan/README.md`** | Permanent entry point for paused Chart Intelligence development (`STRATEGIC_DECISION.md`, `RESUMPTION_CHECKPOINT.md`, `CHART_INTELLIGENCE_MASTER_HANDOVER.md`, and `/docs/` indexes) |
 | **`/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`** | Controlling Chart Intelligence execution plan: Binding Architectural Preservation Mandate (§0), `C0–C9` + `I3`/`I4` sequence, dependencies, boundaries, release gates, and current checkpoint status *(supersedes proposed `CHART_INTELLIGENCE_DEVELOPMENT_MASTER_PLAN.md`)* |
 | **`/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`** | Permanent append-only chronological ledger of Chart Intelligence checkpoint implementations, verification commands/results, limitations, and recoverable source references (14 mandatory fields per entry) |
 | **`/docs/PROJECT_STATUS.md`** | Concise living summary of current state, verified offline vs. live evidence, Operational Acceptance Gate (§4), and exact next action (referencing Master Plan & Changelog without duplicating lengthy history) |

@@ -134,7 +134,7 @@ export function createSupabaseToolkitRepository(
           .select(retryCols)
           .eq('id', profileId)
           .maybeSingle();
-        data = retry.data as typeof data;
+        data = retry.data as unknown as typeof data;
         error = retry.error;
         if (error && isMissingToolkitProfileColumnError(error) && retryCols !== TOOLKIT_PROFILE_COLUMNS_LEGACY) {
           const legacy = await supabaseAdmin
@@ -142,7 +142,7 @@ export function createSupabaseToolkitRepository(
             .select(TOOLKIT_PROFILE_COLUMNS_LEGACY)
             .eq('id', profileId)
             .maybeSingle();
-          data = legacy.data as typeof data;
+          data = legacy.data as unknown as typeof data;
           error = legacy.error;
         }
       }

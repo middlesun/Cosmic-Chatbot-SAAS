@@ -30,6 +30,7 @@ interface CompanionDiscoveryControlsProps {
   onChangeSearchQuery: (query: string) => void;
   tabSurface?: 'cream' | 'white';
   showCounts?: boolean;
+  singleRowFiltersOnMobile?: boolean;
 }
 
 const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
@@ -44,6 +45,7 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
   onChangeSearchQuery,
   tabSurface = 'cream',
   showCounts = false,
+  singleRowFiltersOnMobile = false,
 }) => {
   const resolvedGroup: CompanionGroup =
     activeGroup === 'all' ? 'spiritual_guides' : activeGroup;
@@ -115,10 +117,12 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className={singleRowFiltersOnMobile ? 'space-y-2.5 sm:space-y-4 min-w-0' : 'space-y-4'}>
       {/* Row 1: Primary Category Tabs (hidden in Consultants-only mode) + Search */}
       <div
-        className={`flex flex-col md:flex-row md:items-center gap-3 ${
+        className={`flex flex-col md:flex-row md:items-center ${
+          singleRowFiltersOnMobile ? 'gap-2.5 sm:gap-3' : 'gap-3'
+        } ${
           CONSULTANTS_ONLY_MODE ? 'justify-end' : 'justify-between'
         }`}
       >
@@ -188,8 +192,14 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
 
       {/* Hairline Divider + Row 2: Context-Specific Sub-Filter Taxonomy */}
       {activeCategorySubFilters.length > 0 && (
-        <div className="border-t border-[#3D3830]/10 pt-3.5 space-y-2.5">
-          <div className="flex items-center justify-between gap-3">
+        <div
+          className={
+            singleRowFiltersOnMobile
+              ? 'border-t border-[#3D3830]/10 pt-2.5 sm:pt-3.5 space-y-2 sm:space-y-2.5 min-w-0'
+              : 'border-t border-[#3D3830]/10 pt-3.5 space-y-2.5'
+          }
+        >
+          <div className="flex items-center justify-between gap-2 sm:gap-3">
             <p className="text-xs font-medium text-[#5C5449]">
               {subFilterHeading}
             </p>
@@ -197,7 +207,11 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
               <button
                 type="button"
                 onClick={resetSubFilters}
-                className="text-[11px] font-medium text-[#7A3E36] hover:underline transition-colors cursor-pointer shrink-0"
+                className={
+                  singleRowFiltersOnMobile
+                    ? 'min-h-[32px] sm:min-h-0 inline-flex items-center text-[11px] font-medium text-[#7A3E36] hover:underline transition-colors cursor-pointer shrink-0'
+                    : 'text-[11px] font-medium text-[#7A3E36] hover:underline transition-colors cursor-pointer shrink-0'
+                }
               >
                 Reset filters
               </button>
@@ -205,7 +219,11 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
           </div>
 
           <div
-            className="flex flex-wrap items-center gap-2"
+            className={
+              singleRowFiltersOnMobile
+                ? 'w-full max-w-full min-w-0 flex flex-nowrap sm:flex-wrap items-center gap-1.5 sm:gap-2 overflow-x-auto sm:overflow-visible no-scrollbar touch-pan-x pb-0.5 sm:pb-0'
+                : 'flex flex-wrap items-center gap-2'
+            }
             role="group"
             aria-label={subFilterHeading}
           >
@@ -214,6 +232,8 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
               aria-pressed={!activeSpecialization}
               onClick={() => onChangeSpecialization?.(null)}
               className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                singleRowFiltersOnMobile ? 'shrink-0' : ''
+              } ${
                 !activeSpecialization
                   ? 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
                   : `border border-[#3D3830]/14 ${inactivePillBg} text-[#3D3830] hover:bg-[#F1ECE3] hover:border-[#3D3830]/25`
@@ -234,6 +254,8 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
                     onChangeSpecialization?.(isSpecActive ? null : spec.slug)
                   }
                   className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    singleRowFiltersOnMobile ? 'shrink-0' : ''
+                  } ${
                     isSpecActive
                       ? 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
                       : `border border-[#3D3830]/14 ${inactivePillBg} text-[#3D3830] hover:bg-[#F1ECE3] hover:border-[#3D3830]/25`

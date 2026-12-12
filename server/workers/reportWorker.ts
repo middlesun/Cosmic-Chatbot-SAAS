@@ -602,7 +602,7 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
           .select(retryCols)
           .eq('id', profileId)
           .maybeSingle();
-        data = retry.data as typeof data;
+        data = retry.data as unknown as typeof data;
         error = retry.error;
         if (
           error &&
@@ -614,7 +614,7 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
             .select(REPORT_PROFILE_COLUMNS_LEGACY)
             .eq('id', profileId)
             .maybeSingle();
-          data = legacy.data as typeof data;
+          data = legacy.data as unknown as typeof data;
         }
       }
       return (data as unknown as ReportProfileRecord | null) ?? null;

@@ -698,7 +698,7 @@ function extractUsableCanonicalLayerA(
     mismatchReason: null,
     usableCalls,
     ephemerisTimestampCheck:
-      (asObj(rec.ephemerisTimestampCheck) as LayerARawProviderRecord['ephemerisTimestampCheck'] | null) ??
+      (asObj(rec.ephemerisTimestampCheck) as unknown as LayerARawProviderRecord['ephemerisTimestampCheck'] | null) ??
       null,
     rawRecord: rec,
   };
@@ -1079,7 +1079,7 @@ export function computeProfileAnalyticalRevisions(profile: {
         sha256Hex(JSON.stringify(call.rawResponse ?? {})).slice(0, 16),
       ] as const;
     })
-    .filter((x): x is readonly [string, string] => x !== null);
+    .filter((x): x is NonNullable<typeof x> => x !== null);
   const canonicalLayerARevision =
     usableEndpointEntries.length > 0
       ? sha256Hex(

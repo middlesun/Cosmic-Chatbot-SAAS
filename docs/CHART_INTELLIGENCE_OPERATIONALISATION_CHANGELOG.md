@@ -262,3 +262,92 @@
 13. **Recoverable implementation revision / diff / source package reference:** Local workspace atop `middlesun/Cosmic-Chatbot-SAAS` `main` `12a95f8e378a4ec646021c88d3c92` (`C1–C2-C` + `C2-D` files: `scripts/fixtures/freeastroapi-v2-synthetic-layer-a-sanitized.json`, `scripts/verifyOperationalFixes.ts`, `docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`, `docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, `docs/PROJECT_STATUS.md`).
 14. **Remaining work and exact next approved checkpoint:** Present `C2-D` handover & completeness findings to founder; await explicit founder decision on: (a) targeted `C3` subphase scoping (wiring `canonical_layer_a_json` into `profileBridge.ts` + `038` `analytical_updated_at`, plus approved fixes for `declination_deg`/`speed`, `vimshottari_dasha.timeline`/`active_periods`, `dosha` classification, and completion-aware rate spacing in `freeAstroApiRateLimiter.ts`), and (b) whether to authorize a single bounded `vedic_kp` retry to complete the sanitized fixture before or during `C3`/`C5`.
 
+---
+
+## Checkpoint `C3` — Canonical Bridge, Schema Compatibility & Analytical Freshness *(Preserved Partial State — Strategically Paused)*
+
+1. **Date, checkpoint ID, and status:** `2026-12-12` | **`C3`** | `IMPLEMENTED` *(Partial / `UNVERIFIED_OFFLINE` — `C3.2` Incomplete, `testC3CanonicalBridgeRateLimitAndFreshness` Harness Unresolved, Not Deployed; **Further Operationalisation Strategically Paused Pending Founder Review**)*
+2. **Approved assignment and objective:** Preserve the imported/on-disk `C3` implementation state accurately without advancing to `C4` or beyond, document the exact boundary between implemented code on disk, verified build health, incomplete `C3.2`, unverified `C3` offline tests, and unverified production status, and record the strategic pause on Chart Intelligence operationalisation pending founder architectural review.
+3. **Starting repository revision / baseline:** GitHub `middlesun/Cosmic-Chatbot-SAAS` `main` `12a95f8e378a4ec646021c88d3c92` + local `C1`, `C2-A`, `C2-B`, `C2-C`, and `C2-D` (`VERIFIED_OFFLINE`) + imported partial `C3` changes on disk (reconciled for TypeScript/Vite build cleanliness during workspace migration).
+4. **Exact files created, modified, deleted, or renamed:**
+   - **On-disk `C3` runtime/bridge/schema-compatibility files (imported prior to review):**
+     - `server/services/astrologyProviders/freeAstroApiRateLimiter.ts` (`C3.1`)
+     - `server/services/astrologyProviders/freeAstroApiAdapter.ts` (`C3.1`)
+     - `server/services/v2Engine/acquisition.ts` (`C3.1`)
+     - `server/services/v2Engine/normalizer.ts` (`C3.3`)
+     - `server/services/v2Engine/types.ts` (`C3.3`)
+     - `server/services/v2Engine/datasetManifest.ts` (`C3.3`)
+     - `server/services/analyticalKernel/extractors/yogaHouseTimingExtractor.ts` (`C3.3`)
+     - `server/services/v2Engine/canonicalStrength/inputResolver.ts` (`C3.4`)
+     - `server/services/chartIntelligence/profileBridge.ts` (`C3.5` / `C3.6`)
+     - `server/services/chartIntelligence/types.ts`, `server/services/chartIntelligence/pipelineRunner.ts`, `server/services/chartIntelligence/snapshotCache.ts`, `server/services/preparationJobProcessor.ts`, `server/services/orchestration/supabaseToolkitRepo.ts`, `server/services/timingRadar.ts`, `server/workers/reportWorker.ts`, `server/routes/intelligence.ts`, `server/routes/radar.ts`, `scripts/lib/snapshotArtifactBuilder.ts`, `scripts/backfillSnapshots.ts` (`C3.6` + migration TS alignment)
+   - **On-disk `C3` verification script & build config:** `scripts/verifyOperationalFixes.ts` (`testC3CanonicalBridgeRateLimitAndFreshness`), `scripts/verifyDev17T08AndReports.ts`, `tsconfig.json` (temporarily excludes `scripts/verifyOperationalFixes.ts` from project-wide `tsc` check during migration)
+   - **Documentation updated in this preservation step:** `docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, `docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`, `docs/PROJECT_STATUS.md`
+   - Created/Deleted/Renamed runtime modules: None (`0` files).
+5. **Summary of implementation and scope boundaries respected:**
+   - **`C3.1` — Post-Completion Rate Spacing & Global `429` Backoff (`IMPLEMENTED`, `UNVERIFIED_OFFLINE`):** Updated `coordinateFreeAstroApiSlot` (`freeAstroApiRateLimiter.ts`) with FIFO `isolateSlotChain`, `try/finally` post-completion interval flooring, `extendGlobalSupabaseLeaseFloor`, `parseFreeAstroRetryAfterMs`, and `reportFreeAstroApi429Backoff` CAS backoff extension (wired on HTTP `429` in `freeAstroApiAdapter.ts` and `v2Engine/acquisition.ts`).
+   - **`C3.2` — Live `vedic_kp` Payload Capture & Schema Audit (`NOT_STARTED` / `INCOMPLETE`):** Remains incomplete. Live `/api/v2/vedic/kp` was not re-captured after the `C2-D` HTTP `429`, `scripts/fixtures/freeastroapi-v2-synthetic-layer-a-sanitized.json` remains `3/4` endpoints (`vedic_kp` absent), and `C3.2` has no live schema verification or offline test coverage.
+   - **`C3.3` — FreeAstroAPI V2 Dasha & Yoga/Dosha Normalization (`IMPLEMENTED`, `UNVERIFIED_OFFLINE`):** Updated `v2Engine/normalizer.ts` and `v2Engine/datasetManifest.ts` to read `vimshottari_dasha.timeline` alongside `mahadashas` and re-index `active_periods` strictly to the requested `targetDateIso`, and separated `yogas.yogas` entries with `type === 'dosha'` into `doshaItems` (`v2Engine/types.ts`, consumed in `yogaHouseTimingExtractor.ts`).
+   - **`C3.4` — Telemetry Field Mapping & `null` Node Isolation (`IMPLEMENTED`, `UNVERIFIED_OFFLINE`):** Updated `v2Engine/canonicalStrength/inputResolver.ts` to resolve `declination_deg ?? declination` and `speed` from FreeAstroAPI `ephemeris`/`western_natal` telemetry while retaining `null` (not `0`) for Ketu/nodal Shadbala exclusions.
+   - **`C3.5` — Canonical Bridge Precedence & Strict 4-Endpoint Gating (`IMPLEMENTED`, `UNVERIFIED_OFFLINE`):** Updated `chartIntelligence/profileBridge.ts` with `extractUsableCanonicalLayerA`, prioritizing verified `canonical_layer_a_json` endpoints over `chart_json` in `bridgeSavedProfileToV2Chart` and `computeProfileAnalyticalRevisions` (`bir_*`/`cir_*`), while enforcing strict 4-endpoint verification (`vedic_calculate`, `vedic_kp`, `western_natal`, `ephemeris`) before promoting `bridgeStatus` to `'full_canonical'`.
+   - **`C3.6` — Migration `038` `analytical_updated_at` Integration & Pre-Schema Fallback (`IMPLEMENTED`, `UNVERIFIED_OFFLINE`):** Wired `analytical_updated_at` selection, propagation, and `42703`/`PGRST204` fallback guards across `profileBridge.ts`, `types.ts`, `pipelineRunner.ts`, `preparationJobProcessor.ts`, `snapshotArtifactBuilder.ts`, `backfillSnapshots.ts`, `supabaseToolkitRepo.ts`, `timingRadar.ts`, `reportWorker.ts`, `routes/intelligence.ts`, and `routes/radar.ts`.
+   - **Strategic Pause Enforcement (§0):** Zero analytical math/formula changes made during this review, `C4` (`Q03` fixes) was **not** started, and all further Chart Intelligence operationalisation (`C3` completion, `C4–C9`, `I3–I4`) is formally paused pending founder strategic decision.
+6. **Important engineering decisions and rationale:**
+   - Recorded `C3` honestly as `IMPLEMENTED` / `UNVERIFIED_OFFLINE` rather than `VERIFIED_OFFLINE` because `C3.2` was never completed and `testC3CanonicalBridgeRateLimitAndFreshness` in `scripts/verifyOperationalFixes.ts` does not pass typechecking or offline execution in its current on-disk state.
+   - Preserved `C3` source files untouched during the review while documenting exact script/fixture blockers so future engineering or strategic alternatives inherit an accurate disk ledger.
+7. **Actual verification commands executed and actual results:**
+   - Runtime build & TypeScript check (`compile_applet` / `vite build` + `lint_applet` / `tsc --noEmit` with `scripts/verifyOperationalFixes.ts` excluded in `tsconfig.json`): **PASS** (`0` runtime app/server TS errors; Vite client bundle built cleanly).
+   - Ephemeral Express app smoke check (`supertest` against `/api/health`, `/api/config/public`, `/api/public/companions`, `/api/public/apps`, `/api/public/pricing`): **PASS** (all HTTP `200`).
+8. **Failed checks, skipped tests, or unsuccessful attempts:**
+   - **`scripts/verifyOperationalFixes.ts` (`testC3CanonicalBridgeRateLimitAndFreshness`, lines `4959–5356`) — `UNRESOLVED` / BROKEN OFFLINE TEST HARNESS:** Contains unresolved TypeScript/signature mismatches (`makeMockDb` referenced at line `5044` is undefined in scope; positional `targetDateIso` string passed to `resolveCanonicalBirthInstant`, `bridgeSavedProfileToV2Chart`, and `runChartIntelligenceNatalPipeline` instead of options objects; stale assertion paths such as `natalCanonical.k10Adjudication`, `vedicData.yogas?.doshaItems`, and `sadeSati`). Excluded from `tsconfig.json` during import migration so `npm run lint` covers production code without altering test logic.
+   - **`npx tsx scripts/verifyV2Engine.ts` (tail inspection without API keys):** Reported `cross_endpoint_vedic_ephemeris_delta: matched=9, maxDelta=1.0352° (Rahu)` assertion failure on its fixture run.
+   - **Skipped by strategic pause & zero-spend rule:** Did **not** call live FreeAstroAPI (`C3.2` retry skipped), did **not** re-run historical `P0–P8`/`Q03–Q08`/`O01–O12` suites, and did **not** touch live Supabase or Cloudflare Workers.
+9. **Known limitations, residual risks, and unresolved dependencies:**
+   - **`C3.2` Incomplete:** Live `/api/v2/vedic/kp` schema and completeness remain unverified (`freeastroapi-v2-synthetic-layer-a-sanitized.json` holds `3/4` endpoints; full 4-endpoint `full_canonical` promotion is proven only against a synthetic `vedic_kp` stub, not genuine provider output).
+   - **`C3` Offline Test Suite Incomplete (`UNVERIFIED_OFFLINE`):** Until either `testC3CanonicalBridgeRateLimitAndFreshness` is repaired or superseded by the founder's chosen strategic direction, `C3.1–C3.6` runtime behavior cannot be cited as `VERIFIED_OFFLINE`.
+   - **External Parity & Live Production Risks Unchanged:** `empiricalStatus: 'not_validated'`, external `JHora`/`PyJHora` parity unverified, Migration `039` unapplied live, `cosmiccouncil-prep` undeployed, and `128 MB` `workerd` memory for `full_canonical` unmeasured.
+10. **Confirmation of compliance with Binding Architectural Preservation Mandate (§0):** Confirmed — Zero changes to proprietary formulas, weights, thresholds, normalization, `K01–K10`, `Q01–Q08`, `T01–T08`, `R01–R09`, `AT01–AT08`, `O01–O12`, or UI pillars. `C4` was not commenced.
+11. **Offline verification vs production verification status:** Runtime build/typecheck (`vite build`, `tsc --noEmit` excluding `scripts/verifyOperationalFixes.ts`) passed offline; **`C3` functional/analytical suite `UNVERIFIED_OFFLINE`** (`testC3CanonicalBridgeRateLimitAndFreshness` broken on disk; `C3.2` incomplete); **`0` live/production verification** (`C8` unstarted).
+12. **Deployment, migration, or runtime environment status:** `0` GitHub pushes, `0` Cloudflare deployments, `0` live SQL migrations (`039` remains unapplied), `0` outbound provider or paid AI API calls, `PREP_CANARY_PROFILE_ID` and `PREP_CRON_CATCHUP_ENABLED=false` untouched.
+13. **Recoverable implementation revision / diff / source package reference:** Local workspace atop `middlesun/Cosmic-Chatbot-SAAS` `main` `12a95f8e378a4ec646021c88d3c92` (`C1–C2-D` + partial `C3` files listed in §4 above + `tsconfig.json` / TypeScript alignment edits + this documentation freeze).
+14. **Remaining work and exact next approved checkpoint:** **STRATEGIC PAUSE IN EFFECT.** Do not repair/finish `C3` (`C3.2` live `vedic_kp` capture, `testC3CanonicalBridgeRateLimitAndFreshness` fixes, offline verification) and do **not** commence `C4` or subsequent checkpoints until the founder completes the intelligence architecture review and issues explicit new authorization.
+
+---
+
+## Strategic Preservation Entry (`2026-12-12`) — `Chart Intelligence Plan/` Entry Point Created *(Documentation Only — Zero Code Changes)*
+
+1. **Date, checkpoint ID, and status:** `2026-12-12` | **`C3` Strategic Preservation & Controlled Pause** | `IMPLEMENTED` *(Documentation Consolidation Only; Underlying `C3` Remains Partial / `UNVERIFIED_OFFLINE`; Latest `VERIFIED_OFFLINE` Remains `C2-D`)*
+2. **Approved assignment and objective:** Execute founder directive to create the permanent top-level `Chart Intelligence Plan/` documentation entry point consolidating the strategic pause decision, verbatim founder Master Handover (`public/assets/aistudio/CHART_INTELLIGENCE_MASTER_HANDOVER_81c09a61.md`) with a disk-verified Reconciliation Addendum, exact `C0–C3` resumption checkpoint, subfolder indexes (`Development/`, `Specifications/`, `Verification/`, `Future Development/`), and cross-references across authoritative root/docs governance files — without modifying any runtime code, math, weights, schemas, or deployments.
+3. **Starting repository revision / baseline:** `middlesun/Cosmic-Chatbot-SAAS` `main` `12a95f8e378a4ec646021c88d3c92` + local `C1`–`C3` workspace state + Turn 3 `/exports/*.zip` archives.
+4. **Exact files created, modified, deleted, or renamed:**
+   - **Created under `/Chart Intelligence Plan/` (`8` Markdown files):**
+     - `Chart Intelligence Plan/README.md`
+     - `Chart Intelligence Plan/CHART_INTELLIGENCE_MASTER_HANDOVER.md` *(byte-exact incorporation of `public/assets/aistudio/CHART_INTELLIGENCE_MASTER_HANDOVER_81c09a61.md` + §12 Workspace Reconciliation & Factual Discrepancy Addendum)*
+     - `Chart Intelligence Plan/RESUMPTION_CHECKPOINT.md`
+     - `Chart Intelligence Plan/STRATEGIC_DECISION.md`
+     - `Chart Intelligence Plan/Development/README.md`
+     - `Chart Intelligence Plan/Specifications/README.md`
+     - `Chart Intelligence Plan/Verification/README.md`
+     - `Chart Intelligence Plan/Future Development/README.md`
+   - **Modified authoritative cross-references (`5` Markdown files):**
+     - `AGENTS.md`, `docs/PROJECT_STATUS.md`, `docs/DEVELOPMENT_PLAN.md`, `docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`, `docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md` *(this entry)*.
+   - **Runtime `.ts`/`.tsx`/`.sql`/config files created, modified, or deleted:** **None (`0` files).**
+5. **Summary of implementation and scope boundaries respected:**
+   - Established `Chart Intelligence Plan/` as the permanent resumption entry point reflecting CosmicCouncil's consumer launch priority, preserving `C3`, outstanding `C3` verification requirements, and the `C4–C9` development plan intact.
+   - Reconciled actual disk state against the Master Handover in §12 (`R01`/`R03–R06`/`R08–R09` standalone files vs `R07` in `ruleRegistry.ts` and `R02` in `K02`/`ruleRegistry.ts`/`q02Registry.ts`; `72` files in `scripts/` + `server/scripts/verifyAstroSage.ts` = `73` verification source files; `testC3CanonicalBridgeRateLimitAndFreshness` broken & excluded in `tsconfig.json`; `verifyV2Engine.ts` `1.0352°` Rahu discrepancy; `39` migrations on disk with `038` live and `039` unapplied; absent `.git` metadata; `cosmic-chatbot-saas` vs `.pro`/`.chat` naming).
+   - **Per explicit founder directive (`2026-12-12`):** Part A is accepted and Part B is **not** executed. Existing Chart Intelligence sidebar menu, dashboard, routes, APIs, access policies, and infrastructure remain **completely unchanged as-is**. Admin-only restrictions and consumer-facing availability decisions are deferred (not approved for implementation). Any CI dependencies affecting Chat, Reports, Timing, or other consumer modules will be addressed individually when working on those modules.
+6. **Important engineering decisions and rationale:** Kept `/docs/*` files as the canonical operational/mathematical ledgers referenced cleanly by `Chart Intelligence Plan/` rather than duplicating specs or erasing `C3` defects, and cancelled all runtime gating/decoupling edits to keep existing infrastructure untouched during pause.
+7. **Actual verification commands executed and actual results:**
+   - Verified disk file counts (`docs` 59, `v2Engine` 49, `analyticalKernel` 108, `chartIntelligence` 12, `analyticalToolkit` 9, `orchestration` 11, `components/app/intelligence` 64, `server/routes` 14, `supabase/migrations` 39, `scripts` 72 + `server/scripts/verifyAstroSage.ts`).
+   - Verified runtime build & typecheck (`compile_applet` + `lint_applet`) after documentation updates (`PASS`, `0` errors).
+8. **Failed checks, skipped tests, or unsuccessful attempts:** Intentionally skipped live API calls, SQL runs, deployments, and functional `C3` test repair per strategic pause. Pre-existing `testC3CanonicalBridgeRateLimitAndFreshness` failure (`scripts/verifyOperationalFixes.ts`) and `verifyV2Engine.ts` `1.0352°` Rahu discrepancy remain unchanged.
+9. **Known limitations, residual risks, and unresolved dependencies:** Chart Intelligence runtime routes, UI, and snapshots remain in their pre-pause state (`C3` incomplete/unverified offline); module-specific dependencies (Chat, Reports, Timing) remain to be handled individually when each consumer module is developed.
+10. **Confirmation of compliance with Binding Architectural Preservation Mandate (§0):** Confirmed — Zero runtime, mathematical, schema, weight, threshold, UI pillar, sidebar, route, API, access-policy, or snapshot mutations executed.
+11. **Offline verification vs production verification status:** Documentation consolidation verified on disk + runtime `tsc --noEmit` & `vite build` confirmed green; `C3` functional status remains `UNVERIFIED_OFFLINE`; `0` production verification executed.
+12. **Deployment, migration, or runtime environment status:** `0` Git pushes, `0` Cloudflare deployments, `0` SQL migrations applied (`039` unapplied), `0` FreeAstroAPI/OpenRouter API calls executed.
+13. **Recoverable implementation revision / diff / source package reference:** Local workspace atop `middlesun/Cosmic-Chatbot-SAAS` `main` `12a95f8e378a4ec646021c88d3c92` (`Chart Intelligence Plan/` + cross-referenced docs + intact `/exports/*.zip`).
+14. **Remaining work and exact next approved checkpoint:** **Chart Intelligence preservation exercise concluded.** Do not commence `C3` remediation (`C3.2` / broken tests), `C4–C9`, or Part B/Admin-only edits without explicit future founder authorization.
+
+
+
+

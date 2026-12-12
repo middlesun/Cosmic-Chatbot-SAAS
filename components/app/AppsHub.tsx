@@ -74,6 +74,18 @@ const AppsHub: React.FC = () => {
     'all' | 'popular' | MiniAppCategory | 'favorites'
   >(() => (urlCategoryParam as 'all' | 'popular' | MiniAppCategory | 'favorites') || 'all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 639px)').matches : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const update = () => setIsMobileViewport(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
 
   useEffect(() => {
     if (urlCategoryParam) {
@@ -278,17 +290,17 @@ const AppsHub: React.FC = () => {
   }, [profiles]);
 
   return (
-    <div className="space-y-8 pb-8">
+    <div className="space-y-4 sm:space-y-8 pb-6 sm:pb-8">
       {/* Editorial Header */}
-      <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b border-[#3D3830]/10 pb-7">
-        <div className="space-y-2 max-w-2xl">
-          <p className="text-xs text-[#8B8275]">
+      <section className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b border-[#3D3830]/10 pb-3.5 sm:flex sm:flex-col sm:items-stretch sm:justify-between sm:gap-6 sm:pb-7 lg:flex-row lg:items-end">
+        <div className="contents sm:block sm:space-y-2 sm:max-w-2xl">
+          <p className="col-span-2 text-[11px] sm:text-xs text-[#8B8275] mb-1 sm:mb-0">
             Astrology Apps · {apps.length} interactive apps · Grounded in your verified chart
           </p>
-          <h1 className="font-cc-display text-4xl md:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em]">
+          <h1 className="col-start-1 row-start-2 font-cc-display text-4xl md:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em]">
             Apps
           </h1>
-          <p className="text-sm text-[#5C5449] leading-relaxed">
+          <p className="hidden sm:block text-sm text-[#5C5449] leading-relaxed">
             {astrologyMode === 'western'
               ? 'Focused daily forecasts, transit monitors, chart explorers, and reflection tools — all powered by your saved Tropical Placidus birth chart and live sky positions.'
               : 'Focused daily forecasts, transit monitors, chart explorers, and reflection tools — all powered by your saved Sidereal birth chart and live sky positions.'}
@@ -296,16 +308,18 @@ const AppsHub: React.FC = () => {
         </div>
 
         {/* Mode Toggle + Active Chart Selector */}
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <AstrologyModeToggle
-            value={astrologyMode}
-            onChange={(next) => void setAstrologyMode(next)}
-            size="sm"
-          />
+        <div className="col-start-2 row-start-2 justify-self-end self-center sm:self-auto flex flex-wrap items-center gap-3 shrink-0">
+          <div className="hidden sm:block">
+            <AstrologyModeToggle
+              value={astrologyMode}
+              onChange={(next) => void setAstrologyMode(next)}
+              size="sm"
+            />
+          </div>
           {profiles.length > 0 ? (
             <div className="flex items-center gap-2.5">
-              <span className="text-xs text-[#8B8275] whitespace-nowrap">Reading for</span>
-              <div className="w-48">
+              <span className="hidden sm:inline text-xs text-[#8B8275] whitespace-nowrap">Reading for</span>
+              <div className="w-[144px] min-[360px]:w-[164px] sm:w-48">
                 <CustomSelect
                   value={selectedProfileId}
                   onChange={(nextId) => {
@@ -316,23 +330,27 @@ const AppsHub: React.FC = () => {
                   ariaLabel="Select birth profile for mini-apps"
                   size="sm"
                   surface="elevated"
+                  align={isMobileViewport ? 'right' : 'left'}
+                  minMenuWidth={isMobileViewport ? 176 : 0}
+                  triggerClassName="min-h-[38px] sm:min-h-0"
                 />
               </div>
             </div>
           ) : (
             <Link
               to="/app/profiles"
-              className="min-h-[42px] inline-flex items-center gap-2 rounded-full border border-[#3D3830]/20 bg-[#FDFBF7] px-4 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap"
+              className="min-h-[38px] sm:min-h-[42px] inline-flex items-center gap-1.5 sm:gap-2 rounded-full border border-[#3D3830]/20 bg-[#FDFBF7] px-3 py-1.5 sm:px-4 sm:py-2 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap"
             >
               <UserPlus className="h-3.5 w-3.5 text-[#8B7355]" />
-              <span>Add Birth Profile</span>
+              <span className="sm:hidden">Add Profile</span>
+              <span className="hidden sm:inline">Add Birth Profile</span>
             </Link>
           )}
         </div>
       </section>
 
       {/* Search + Clean Segmented Category Filter Bar */}
-      <section className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <section className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-4">
         <div
           role="tablist"
           aria-label="Filter apps by category"
@@ -347,7 +365,7 @@ const AppsHub: React.FC = () => {
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => handleSelectCategoryTab(cat.id)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isActive
                     ? 'bg-[#4A453D] text-[#FAF7F2] shadow-xs'
                     : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#FAF7F2]/60'
@@ -367,32 +385,32 @@ const AppsHub: React.FC = () => {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search apps..."
             aria-label="Search mini-apps"
-            className="w-full rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/12 pl-10 pr-4 py-2.5 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#3D3830]/35 transition-colors"
+            className="w-full rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/12 pl-10 pr-4 py-2 sm:py-2.5 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#3D3830]/35 transition-colors"
           />
         </div>
       </section>
 
       {/* Recently Opened Strip (only on All view without active search) */}
       {activeCategory === 'all' && !searchQuery.trim() && recentAppObjects.length > 0 && (
-        <section className="space-y-3">
+        <section className="space-y-2 sm:space-y-3">
           <p className="text-xs font-medium text-[#8B8275]">Recently Opened</p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4">
             {recentAppObjects.map((app) => (
               <button
                 key={`recent-${app.slug}`}
                 type="button"
                 onClick={() => navigate(buildAppUrl(app.slug))}
-                className="group flex items-center justify-between gap-3 rounded-2xl bg-[#F1ECE3]/80 border border-[#3D3830]/10 px-4 py-3.5 text-left hover:bg-[#F1ECE3] hover:border-[#3D3830]/20 transition-colors cursor-pointer"
+                className="group flex items-center justify-between gap-3 rounded-2xl bg-[#F1ECE3]/80 border border-[#3D3830]/10 px-3.5 py-2.5 sm:px-4 sm:py-3.5 text-left hover:bg-[#F1ECE3] hover:border-[#3D3830]/20 transition-colors cursor-pointer"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-9 w-9 rounded-xl bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center text-[#8B7355] shrink-0">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                  <div className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center text-[#8B7355] shrink-0">
                     {renderMiniAppIcon(app.iconKey, 'h-4 w-4')}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-[#3D3830] truncate">{app.title}</p>
+                    <p className="text-[13px] sm:text-sm font-medium text-[#3D3830] truncate">{app.title}</p>
                   </div>
                 </div>
-                <ArrowRight className="h-4 w-4 text-[#8B8275] group-hover:text-[#3D3830] group-hover:translate-x-0.5 transition-all shrink-0" />
+                <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#8B8275] group-hover:text-[#3D3830] group-hover:translate-x-0.5 transition-all shrink-0" />
               </button>
             ))}
           </div>
@@ -401,7 +419,7 @@ const AppsHub: React.FC = () => {
 
       {/* Minimalist Mini-Apps Grid (Icon, Heart, App Name, Arrow) */}
       {filteredApps.length === 0 ? (
-        <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-10 text-center space-y-3">
+        <section className="rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-7 sm:p-10 text-center space-y-3">
           <p className="font-cc-display text-2xl text-[#3D3830]">
             {activeCategory === 'favorites'
               ? 'No saved apps yet'
@@ -424,7 +442,7 @@ const AppsHub: React.FC = () => {
           </button>
         </section>
       ) : (
-        <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <section className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
           {filteredApps.map((app) => {
             const isFav = favoriteSlugs.includes(app.slug);
             return (
@@ -439,32 +457,32 @@ const AppsHub: React.FC = () => {
                     navigate(buildAppUrl(app.slug));
                   }
                 }}
-                className="group flex flex-col justify-between gap-6 rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-6 transition-all hover:bg-[#F1ECE3]/55 hover:border-[#3D3830]/22 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                className="group flex flex-col justify-between gap-3.5 sm:gap-6 rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-3.5 sm:p-6 transition-all hover:bg-[#F1ECE3]/55 hover:border-[#3D3830]/22 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] min-w-0"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="h-11 w-11 rounded-2xl bg-[#F1ECE3] border border-[#3D3830]/10 flex items-center justify-center text-[#5C5449] group-hover:text-[#3D3830] transition-colors shrink-0">
-                    {renderMiniAppIcon(app.iconKey, 'h-5 w-5')}
+                <div className="flex items-start justify-between gap-2 sm:gap-3">
+                  <div className="h-9 w-9 sm:h-11 sm:w-11 rounded-xl sm:rounded-2xl bg-[#F1ECE3] border border-[#3D3830]/10 flex items-center justify-center text-[#5C5449] group-hover:text-[#3D3830] transition-colors shrink-0">
+                    {renderMiniAppIcon(app.iconKey, 'h-4 w-4 sm:h-5 sm:w-5')}
                   </div>
 
                   <button
                     type="button"
                     onClick={(e) => void handleToggleFavorite(e, app.slug)}
                     aria-label={isFav ? `Remove ${app.title} from saved` : `Save ${app.title}`}
-                    className={`p-2 rounded-full transition-colors cursor-pointer ${
+                    className={`min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 sm:p-2 rounded-full transition-colors cursor-pointer ${
                       isFav
                         ? 'text-[#B8965A] bg-[#B8965A]/12'
                         : 'text-[#8B8275] hover:text-[#3D3830] hover:bg-[#EAE3D7]/60'
                     }`}
                   >
-                    <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                    <Heart className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${isFav ? 'fill-current' : ''}`} />
                   </button>
                 </div>
 
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="font-cc-display text-2xl font-medium text-[#3D3830] tracking-tight leading-snug">
+                <div className="flex items-end sm:items-center justify-between gap-2 sm:gap-3 min-w-0">
+                  <h2 className="font-cc-display text-[15px] min-[360px]:text-base sm:text-2xl font-medium text-[#3D3830] tracking-tight leading-snug min-w-0 break-words">
                     {app.title}
                   </h2>
-                  <ArrowRight className="h-4 w-4 text-[#8B7355] group-hover:translate-x-1 transition-transform shrink-0" />
+                  <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#8B7355] group-hover:translate-x-1 transition-transform shrink-0 mb-0.5 sm:mb-0" />
                 </div>
               </div>
             );

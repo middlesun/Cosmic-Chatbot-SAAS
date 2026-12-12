@@ -598,6 +598,7 @@ async function run() {
   const workerProfile: ReportProfileRecord = {
     ...legacyProfile,
     chart_json: (legacyProfile.chart_json ?? null) as unknown as Record<string, unknown> | null,
+    canonical_layer_a_json: (legacyProfile.canonical_layer_a_json ?? null) as unknown as Record<string, unknown> | null,
     user_id: 'user_dev17',
     chart_text_context: null, // Explicitly prove reportWorker works WITHOUT raw chart_text_context!
   };
