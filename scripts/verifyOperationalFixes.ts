@@ -25,6 +25,7 @@ import {
   runChartIntelligenceNatalPipeline,
   setCachedSnapshotRecord,
   setNatalPipelineObserverForTest,
+  utf8JsonByteLength,
   type ChartIntelligenceSnapshotRecord,
 } from '../server/services/chartIntelligence';
 import {
@@ -53,6 +54,7 @@ import {
   claimJobByProfile,
   enqueueMissingProfilePreparations,
   handlePreparationQueueSignal,
+  persistWorkerCanonicalLayerA,
   runBoundedCronRecoverySweep,
 } from '../server/services/preparationJobProcessor';
 import {
@@ -101,6 +103,13 @@ import {
   getV2FreeAstroRateWaitMs,
 } from '../server/services/v2Engine/acquisition';
 import { resolveCanonicalBirthInstant } from '../server/services/v2Engine/birthInstant';
+import { compileV2FoundationalChart } from '../server/services/v2Engine/compiler';
+import {
+  compileCanonicalStrengthEngine,
+  evaluateCanonicalStrengthSelectionPolicy,
+  resolveCanonicalStrengthInputs,
+} from '../server/services/v2Engine/canonicalStrength';
+import { prepareLayerCAnalyticalInput } from '../server/services/v2Engine/layerCContract';
 import { createExpressApp } from '../server/app';
 
 interface QueueRow {
@@ -129,6 +138,7 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
   let nowMs = initialNowMs;
   let triggerEnqueueCount = 0;
   let jwtRole: 'service_role' | 'authenticated' | 'anon' | null = 'service_role';
+  let simulatePre039Schema = false;
 
   const configRows = new Map<string, { config_key: string; active_bundle_version: string; updated_at: string }>([
     [
@@ -147,10 +157,13 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
   const temporalSnapshots = new Map<string, Record<string, unknown>>();
   const dailyTransits = new Map<string, Record<string, unknown>>();
   const platformSettings = new Map<string, Record<string, unknown>>();
+  const conversations = new Map<string, Record<string, unknown>>();
+  const customPrompts = new Map<string, Record<string, unknown>>();
+  const reportOrders = new Map<string, Record<string, unknown>>();
 
   const applyFilters = (
     rows: Record<string, unknown>[],
-    filters: Array<{ op: 'eq' | 'is' | 'not_is'; col: string; val: unknown }>
+    filters: Array<{ op: 'eq' | 'is' | 'not_is' | 'in'; col: string; val: unknown }>
   ) =>
     rows.filter((r) =>
       filters.every((f) => {
@@ -160,11 +173,65 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
           }
           return r[f.col] === f.val;
         }
+        if (f.op === 'in') {
+          return f.val instanceof Set && f.val.has(r[f.col]);
+        }
         if (f.op === 'is') return (r[f.col] ?? null) === f.val;
         if (f.op === 'not_is') return (r[f.col] ?? null) !== f.val;
         return true;
       })
     );
+
+  const applyProfileTriggers = (
+    op: 'INSERT' | 'UPDATE',
+    oldRow: Record<string, unknown> | null,
+    newRow: Record<string, unknown>,
+    skipEnqueue: boolean
+  ) => {
+    // Migration 039: invalidate stale canonical_layer_a_json whenever birth inputs change
+    if (op === 'UPDATE' && oldRow && !simulatePre039Schema) {
+      const birthChanged =
+        oldRow.birth_date !== newRow.birth_date ||
+        oldRow.birth_time !== newRow.birth_time ||
+        oldRow.latitude !== newRow.latitude ||
+        oldRow.longitude !== newRow.longitude ||
+        oldRow.timezone_offset !== newRow.timezone_offset;
+      if (birthChanged && oldRow.canonical_layer_a_json === newRow.canonical_layer_a_json) {
+        newRow.canonical_layer_a_json = null;
+      }
+    }
+
+    // Migration 038: maintain analytical_updated_at cleanly (never bump on metadata or canonical_layer_a_json-only writes)
+    if (op === 'INSERT') {
+      if (newRow.analytical_updated_at === undefined) {
+        newRow.analytical_updated_at =
+          newRow.updated_at ?? newRow.created_at ?? new Date(nowMs).toISOString();
+      }
+    } else if (op === 'UPDATE' && oldRow) {
+      const analyticalChanged =
+        oldRow.chart_json !== newRow.chart_json ||
+        oldRow.birth_date !== newRow.birth_date ||
+        oldRow.birth_time !== newRow.birth_time ||
+        oldRow.latitude !== newRow.latitude ||
+        oldRow.longitude !== newRow.longitude ||
+        oldRow.timezone_offset !== newRow.timezone_offset ||
+        (oldRow.is_activated !== newRow.is_activated && Boolean(newRow.is_activated) === true);
+      if (skipEnqueue) {
+        newRow.analytical_updated_at =
+          newRow.updated_at ?? oldRow.analytical_updated_at ?? new Date(nowMs).toISOString();
+      } else if (analyticalChanged) {
+        if (newRow.updated_at === oldRow.updated_at) {
+          newRow.updated_at = new Date(nowMs).toISOString();
+        }
+        newRow.analytical_updated_at = newRow.updated_at ?? new Date(nowMs).toISOString();
+      } else {
+        newRow.analytical_updated_at =
+          oldRow.analytical_updated_at ?? oldRow.updated_at ?? oldRow.created_at ?? new Date(nowMs).toISOString();
+      }
+    }
+
+    maybeRunEnqueueTrigger(op, oldRow, newRow, skipEnqueue);
+  };
 
   const maybeRunEnqueueTrigger = (
     op: 'INSERT' | 'UPDATE',
@@ -221,6 +288,9 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
     if (table === 'preparation_engine_config') return configRows as unknown as Map<string, Record<string, unknown>>;
     if (table === 'daily_transits') return dailyTransits;
     if (table === 'platform_settings') return platformSettings;
+    if (table === 'conversations') return conversations;
+    if (table === 'custom_prompts') return customPrompts;
+    if (table === 'report_orders') return reportOrders;
     throw new Error(`Unsupported mock table: ${table}`);
   };
 
@@ -485,11 +555,81 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
         if (args.p_dossier_version != null) row.natal_dossier_version = args.p_dossier_version;
         row.updated_at = pgFormattedUpdatedAt;
         // `skipEnqueue = true` replicates `set_config('cosmic.skip_prep_enqueue', '1', true)`
-        maybeRunEnqueueTrigger('UPDATE', oldCopy, row, true);
+        applyProfileTriggers('UPDATE', oldCopy, row, true);
         return {
           data: [{ applied: true, persisted_updated_at: pgFormattedUpdatedAt }],
           error: null,
         };
+      }
+
+      if (fnName === 'persist_worker_canonical_layer_a') {
+        if (simulatePre039Schema) {
+          return {
+            data: null,
+            error: { code: '42883', message: 'function persist_worker_canonical_layer_a does not exist' },
+          };
+        }
+        if (jwtRole && jwtRole !== 'service_role') {
+          return {
+            data: null,
+            error: {
+              code: '42501',
+              message: 'permission denied for function persist_worker_canonical_layer_a',
+            },
+          };
+        }
+        const pid = String(args.p_profile_id || '').trim();
+        const jid = String(args.p_job_id || '').trim();
+        const wid = String(args.p_worker_id || '').trim();
+        const incoming = args.p_canonical_layer_a_json as Record<string, unknown> | null;
+        if (!pid || !jid || !wid || !incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+          return { data: null, error: { code: '22023', message: 'invalid parameter' } };
+        }
+        const qRow = queue.get(jid);
+        if (!qRow || qRow.profile_id !== pid || qRow.status !== 'processing' || qRow.locked_by !== wid) {
+          return { data: [{ applied: false, reason: 'lease_lost', persisted_updated_at: null }], error: null };
+        }
+        const row = profiles.get(pid);
+        if (!row) {
+          return { data: [{ applied: false, reason: 'profile_not_found', persisted_updated_at: null }], error: null };
+        }
+        const expectedUpdatedAt = (args.p_expected_updated_at as string | null) ?? null;
+        const currentUpdatedAt = (row.updated_at as string | null) ?? null;
+        const normTime = (v: unknown) => {
+          const m = String(v ?? '').trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+          return m ? `${m[1].padStart(2, '0')}:${m[2].padStart(2, '0')}:${(m[3] || '00').padStart(2, '0')}` : String(v ?? '').trim();
+        };
+        const toNum = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
+
+        const matchesBirth =
+          timestampsEqual(expectedUpdatedAt, currentUpdatedAt) &&
+          String(row.birth_date ?? '').trim() === String(args.p_expected_birth_date ?? '').trim() &&
+          normTime(row.birth_time) === normTime(args.p_expected_birth_time) &&
+          toNum(row.latitude) === toNum(args.p_expected_latitude) &&
+          toNum(row.longitude) === toNum(args.p_expected_longitude) &&
+          toNum(row.timezone_offset) === toNum(args.p_expected_timezone_offset);
+
+        if (!matchesBirth) {
+          return { data: [{ applied: false, reason: 'stale_profile', persisted_updated_at: currentUpdatedAt }], error: null };
+        }
+
+        const existingRec = row.canonical_layer_a_json as Record<string, unknown> | null | undefined;
+        if (
+          existingRec &&
+          typeof existingRec === 'object' &&
+          existingRec.inputFingerprint &&
+          existingRec.inputFingerprint === incoming.inputFingerprint &&
+          existingRec.acquisitionStatus === 'complete' &&
+          incoming.acquisitionStatus !== 'complete'
+        ) {
+          return { data: [{ applied: true, reason: 'already_complete', persisted_updated_at: currentUpdatedAt }], error: null };
+        }
+
+        const oldCopy = { ...row };
+        row.canonical_layer_a_json = structuredClone(incoming);
+        // Column-only update: preserve updated_at & analytical_updated_at, and 031 trigger does not fire
+        applyProfileTriggers('UPDATE', oldCopy, row, false);
+        return { data: [{ applied: true, reason: 'applied', persisted_updated_at: currentUpdatedAt }], error: null };
       }
 
       if (fnName === 'get_natal_snapshot_lineage_entry') {
@@ -548,15 +688,67 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
     },
     from(table: string) {
       const store = getStore(table);
-      const filters: Array<{ op: 'eq' | 'is' | 'not_is'; col: string; val: unknown }> = [];
+      const filters: Array<{ op: 'eq' | 'is' | 'not_is' | 'in'; col: string; val: unknown }> = [];
       let orderCol: string | null = null;
       let orderAsc = true;
       let limitVal: number | null = null;
-      let mode: 'select' | 'update' | 'upsert' = 'select';
+      let mode: 'select' | 'update' | 'upsert' | 'delete' = 'select';
       let patch: Record<string, unknown> | null = null;
       let returnRows = false;
+      let selectedCols = '*';
+      let headCountOnly = false;
+
+      const sanitizeReturnedRow = (row: Record<string, unknown>): Record<string, unknown> => {
+        const copy = { ...row };
+        if (
+          table === 'profiles' &&
+          !selectedCols.includes('canonical_layer_a_json') &&
+          !selectedCols.includes('*')
+        ) {
+          delete copy.canonical_layer_a_json;
+        }
+        return copy;
+      };
 
       const execute = async (singleMode: 'many' | 'maybeSingle') => {
+        // Migration 039 defense-in-depth privilege checks on `public.profiles`
+        if (table === 'profiles') {
+          const requestsCanonical =
+            selectedCols.includes('canonical_layer_a_json') ||
+            (patch !== null && Object.prototype.hasOwnProperty.call(patch, 'canonical_layer_a_json'));
+          if (simulatePre039Schema && requestsCanonical) {
+            return {
+              data: null,
+              error: { code: '42703', message: 'column profiles.canonical_layer_a_json does not exist' },
+            };
+          }
+          if (!simulatePre039Schema && jwtRole && jwtRole !== 'service_role') {
+            if (jwtRole === 'anon') {
+              return { data: null, error: { code: '42501', message: 'permission denied for table profiles' } };
+            }
+            if (
+              jwtRole === 'authenticated' &&
+              mode !== 'delete' &&
+              (requestsCanonical || selectedCols.trim() === '*')
+            ) {
+              return { data: null, error: { code: '42501', message: 'permission denied for table profiles' } };
+            }
+          }
+        }
+
+        if (mode === 'delete') {
+          const matched = applyFilters(Array.from(store.values()), filters);
+          for (const row of matched) {
+            for (const [k, v] of store.entries()) {
+              if (v === row) {
+                store.delete(k);
+                break;
+              }
+            }
+          }
+          return { data: returnRows ? matched.map(sanitizeReturnedRow) : null, error: null };
+        }
+
         if (mode === 'upsert' && patch) {
           let key = String(patch.id || patch.config_key || `${table}_${store.size + 1}`);
           if (table === 'profile_preparation_queue') {
@@ -601,9 +793,16 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
           const next = { ...(old ?? {}), ...patch };
           store.set(key, next);
           if (table === 'profiles') {
-            maybeRunEnqueueTrigger(old ? 'UPDATE' : 'INSERT', old, next, false);
+            applyProfileTriggers(old ? 'UPDATE' : 'INSERT', old, next, false);
           }
-          return { data: returnRows ? (singleMode === 'maybeSingle' ? next : [next]) : null, error: null };
+          return {
+            data: returnRows
+              ? singleMode === 'maybeSingle'
+                ? sanitizeReturnedRow(next)
+                : [sanitizeReturnedRow(next)]
+              : null,
+            error: null,
+          };
         }
 
         if (mode === 'update' && patch) {
@@ -612,10 +811,10 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
           for (const row of matched) {
             const oldCopy = { ...row };
             Object.assign(row, patch);
-            updated.push({ ...row });
             if (table === 'profiles') {
-              maybeRunEnqueueTrigger('UPDATE', oldCopy, row, false);
+              applyProfileTriggers('UPDATE', oldCopy, row, false);
             }
+            updated.push(sanitizeReturnedRow(row));
           }
           return {
             data: returnRows ? (singleMode === 'maybeSingle' ? updated[0] ?? null : updated) : null,
@@ -624,6 +823,9 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
         }
 
         let rows = applyFilters(Array.from(store.values()), filters);
+        if (headCountOnly) {
+          return { data: null, count: rows.length, error: null };
+        }
         if (orderCol) {
           const col = orderCol;
           rows = [...rows].sort((a, b) => {
@@ -634,14 +836,16 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
         }
         if (limitVal !== null) rows = rows.slice(0, limitVal);
         if (singleMode === 'maybeSingle') {
-          return { data: rows[0] ? { ...rows[0] } : null, error: null };
+          return { data: rows[0] ? sanitizeReturnedRow(rows[0]) : null, error: null };
         }
-        return { data: rows.map((r) => ({ ...r })), error: null };
+        return { data: rows.map((r) => sanitizeReturnedRow(r)), error: null };
       };
 
       const builder: Record<string, unknown> = {
-        select(_cols?: string) {
+        select(cols = '*', opts?: { count?: string; head?: boolean }) {
+          selectedCols = cols;
           returnRows = true;
+          if (opts?.head) headCountOnly = true;
           return builder;
         },
         update(values: Record<string, unknown>) {
@@ -654,6 +858,10 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
           patch = values;
           return builder;
         },
+        delete() {
+          mode = 'delete';
+          return builder;
+        },
         eq(col: string, val: unknown) {
           filters.push({ op: 'eq', col, val });
           return builder;
@@ -664,6 +872,10 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
         },
         not(col: string, op: string, val: unknown) {
           if (op === 'is') filters.push({ op: 'not_is', col, val });
+          return builder;
+        },
+        in(col: string, vals: unknown[]) {
+          filters.push({ op: 'in', col, val: new Set(vals) });
           return builder;
         },
         order(col: string, opts?: { ascending?: boolean }) {
@@ -705,6 +917,9 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
     dailyTransits,
     platformSettings,
     configRows,
+    conversations,
+    customPrompts,
+    reportOrders,
     getNowMs: () => nowMs,
     advanceMs: (ms: number) => {
       nowMs += ms;
@@ -712,16 +927,19 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
     setJwtRole: (r: 'service_role' | 'authenticated' | 'anon' | null) => {
       jwtRole = r;
     },
+    setPre039Schema: (enabled: boolean) => {
+      simulatePre039Schema = enabled;
+    },
     getTriggerEnqueueCount: () => triggerEnqueueCount,
     insertProfileWithTrigger(row: Record<string, unknown>) {
       profiles.set(String(row.id), row);
-      maybeRunEnqueueTrigger('INSERT', null, row, false);
+      applyProfileTriggers('INSERT', null, row, false);
     },
     updateProfileWithTrigger(id: string, diff: Record<string, unknown>) {
       const row = profiles.get(id)!;
       const old = { ...row };
       Object.assign(row, diff);
-      maybeRunEnqueueTrigger('UPDATE', old, row, false);
+      applyProfileTriggers('UPDATE', old, row, false);
     },
   };
 }
@@ -2975,6 +3193,78 @@ async function testC1PrepWorkerQueueEnvPropagation(chris4Chart: CompiledChartDat
     resetPrepWorkerStateForTests();
     setPrepWorkerSupabaseOverrideForTest(db.client);
 
+    // Install offline fetch mock covering BOTH FreeAstroAPI (canonical C2-B/C2-C endpoints)
+    // and FreeAstrologyAPI (daily transits in step 5) so C1 never emits live network requests.
+    let transitPrewarmAuthHeader: string | null = null;
+    const c1CanonicalInstant = resolveCanonicalBirthInstant({
+      name: 'Canary C1',
+      birthDate: '1985-12-25',
+      birthTime: '04:33:00',
+      latitude: 23.25572,
+      longitude: 87.85691,
+      ianaTimezone: 'Asia/Kolkata',
+    });
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const urlStr =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (urlStr.startsWith('https://api.freeastroapi.com/')) {
+        const pathName = new URL(urlStr).pathname;
+        if (pathName === '/api/v2/vedic/calculate') {
+          return new Response(
+            JSON.stringify({ chart: { ascendant: { degree: 221.45 }, planets: [] }, vargas: { d1: {} } }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (pathName === '/api/v2/vedic/kp') {
+          return new Response(
+            JSON.stringify({ cusps: [{ house: 1, sub_lord: 'Mars' }], planets: [] }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (pathName === '/api/v1/natal/calculate') {
+          return new Response(
+            JSON.stringify({ planets: [{ name: 'Sun', abs_pos: 273.5 }], aspects: [] }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (pathName === '/api/v1/ephemeris/calculate') {
+          return new Response(
+            JSON.stringify({
+              data: {
+                resolved_time: { utc_instant: c1CanonicalInstant.utc.iso },
+                subject: { settings: { julian_day: c1CanonicalInstant.utc.julianDayUt } },
+                planets: [{ name: 'Sun', speed: 1.019 }],
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+      }
+      if (urlStr.startsWith('https://json.freeastrologyapi.com/')) {
+        const headers = new Headers(init?.headers);
+        transitPrewarmAuthHeader = headers.get('x-api-key');
+        return new Response(
+          JSON.stringify({
+            output: [
+              {
+                Sun: { name: 'Sun', fullDegree: 235.5, isRetro: 'false' },
+                Moon: { name: 'Moon', fullDegree: 42.1, isRetro: 'false' },
+                Mars: { name: 'Mars', fullDegree: 98.4, isRetro: 'false' },
+                Mercury: { name: 'Mercury', fullDegree: 244.8, isRetro: 'false' },
+                Jupiter: { name: 'Jupiter', fullDegree: 74.25, isRetro: 'true' },
+                Venus: { name: 'Venus', fullDegree: 279.6, isRetro: 'false' },
+                Saturn: { name: 'Saturn', fullDegree: 332.15, isRetro: 'false' },
+                Rahu: { name: 'Rahu', fullDegree: 318.7, isRetro: 'true' },
+                Ketu: { name: 'Ketu', fullDegree: 138.7, isRetro: 'true' },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return originalFetch(input, init);
+    }) as typeof fetch;
+
     const canaryDelivery = makeBatch(
       { profileId: canaryProfileId, bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION },
       'msg-c1-canary'
@@ -3008,35 +3298,6 @@ async function testC1PrepWorkerQueueEnvPropagation(chris4Chart: CompiledChartDat
     assert.equal(pipelineCalls, 1, 'Duplicate queue delivery must not recompute');
 
     // 5. Existing scheduled() remains functional (gated cron leaves non-canary pending, while daily prewarm works)
-    let transitPrewarmAuthHeader: string | null = null;
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const urlStr =
-        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-      if (urlStr.startsWith('https://json.freeastrologyapi.com/')) {
-        const headers = new Headers(init?.headers);
-        transitPrewarmAuthHeader = headers.get('x-api-key');
-        return new Response(
-          JSON.stringify({
-            output: [
-              {
-                Sun: { name: 'Sun', fullDegree: 235.5, isRetro: 'false' },
-                Moon: { name: 'Moon', fullDegree: 42.1, isRetro: 'false' },
-                Mars: { name: 'Mars', fullDegree: 98.4, isRetro: 'false' },
-                Mercury: { name: 'Mercury', fullDegree: 244.8, isRetro: 'false' },
-                Jupiter: { name: 'Jupiter', fullDegree: 74.25, isRetro: 'true' },
-                Venus: { name: 'Venus', fullDegree: 279.6, isRetro: 'false' },
-                Saturn: { name: 'Saturn', fullDegree: 332.15, isRetro: 'false' },
-                Rahu: { name: 'Rahu', fullDegree: 318.7, isRetro: 'true' },
-                Ketu: { name: 'Ketu', fullDegree: 138.7, isRetro: 'true' },
-              },
-            ],
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      return originalFetch(input, init);
-    }) as typeof fetch;
-
     await workerPrep.scheduled(
       { scheduledTime: Date.parse('2026-12-12T00:05:00.000Z'), cron: '5 0 * * *', noRetry: () => {} },
       prepEnvColdCanary,
@@ -3234,18 +3495,70 @@ async function testC2B_CanonicalAcquisitionIntegration(chris4Chart: CompiledChar
       { profileId: canaryProfileId, bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION },
       'msg-c2b-cold-sync'
     );
-    await workerPrep.queue(
-      coldDelivery.batch,
-      {
-        SUPABASE_URL: 'https://example.supabase.co',
-        SUPABASE_SERVICE_ROLE_KEY: mockServiceRole,
-        FREE_ASTRO_API_KEY: mockApiKey,
-        FREE_ASTRO_RATE_MS: '42',
-        PREP_CRON_CATCHUP_ENABLED: 'false',
-        PREP_CANARY_PROFILE_ID: canaryProfileId,
-      },
-      prepCtx
-    );
+    const prevGlobalFetchC2B = globalThis.fetch;
+    const c2bColdInstant = resolveCanonicalBirthInstant({
+      name: 'Canary C2B',
+      birthDate: '1985-12-25',
+      birthTime: '04:33:00',
+      latitude: 23.25572,
+      longitude: 87.85691,
+      ianaTimezone: 'Asia/Kolkata',
+    });
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const urlStr =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (urlStr.startsWith('https://api.freeastroapi.com/')) {
+        const pathName = new URL(urlStr).pathname;
+        if (pathName === '/api/v2/vedic/calculate') {
+          return new Response(
+            JSON.stringify({ chart: { ascendant: { degree: 221.45 }, planets: [] }, vargas: { d1: {} } }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (pathName === '/api/v2/vedic/kp') {
+          return new Response(
+            JSON.stringify({ cusps: [{ house: 1, sub_lord: 'Mars' }], planets: [] }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (pathName === '/api/v1/natal/calculate') {
+          return new Response(
+            JSON.stringify({ planets: [{ name: 'Sun', abs_pos: 273.5 }], aspects: [] }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (pathName === '/api/v1/ephemeris/calculate') {
+          return new Response(
+            JSON.stringify({
+              data: {
+                resolved_time: { utc_instant: c2bColdInstant.utc.iso },
+                subject: { settings: { julian_day: c2bColdInstant.utc.julianDayUt } },
+                planets: [{ name: 'Sun', speed: 1.019 }],
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+      }
+      return prevGlobalFetchC2B(input, init);
+    }) as typeof fetch;
+
+    try {
+      await workerPrep.queue(
+        coldDelivery.batch,
+        {
+          SUPABASE_URL: 'https://example.supabase.co',
+          SUPABASE_SERVICE_ROLE_KEY: mockServiceRole,
+          FREE_ASTRO_API_KEY: mockApiKey,
+          FREE_ASTRO_RATE_MS: '42',
+          PREP_CRON_CATCHUP_ENABLED: 'false',
+          PREP_CANARY_PROFILE_ID: canaryProfileId,
+        },
+        prepCtx
+      );
+    } finally {
+      globalThis.fetch = prevGlobalFetchC2B;
+    }
     assert.deepStrictEqual(coldDelivery.acked, ['msg-c2b-cold-sync']);
     assert.equal(syncedAdapterRateMs, 42);
     assert.equal(syncedV2RateMs, 42);
@@ -3595,6 +3908,1035 @@ async function testC2B_CanonicalAcquisitionIntegration(chris4Chart: CompiledChar
   }
 }
 
+async function testC2C_CanonicalPersistenceReuseAndRecovery(chris4Chart: CompiledChartData) {
+  const db = createInMemorySupabaseState(Date.parse('2026-12-12T12:00:00.000Z'));
+  const userId = '00000000-0000-4000-8000-000000000c2c';
+  const mockApiKey = 'secret_c2c_free_astro_key';
+  const prevApiKey = process.env.FREE_ASTRO_API_KEY;
+  const prevAstrologyKey = process.env.FREE_ASTROLOGY_API_KEY;
+  const prevRateMs = process.env.FREE_ASTRO_RATE_MS;
+  const origFetch = globalThis.fetch;
+
+  const baseProfileFields = {
+    user_id: userId,
+    short_name: 'C2C',
+    is_default: false,
+    birth_date: '1985-12-25',
+    birth_time: '04:33:00',
+    birth_city: 'Bardhaman',
+    birth_state: 'West Bengal',
+    birth_country: 'India',
+    latitude: 23.25572,
+    longitude: 87.85691,
+    timezone_offset: 5.5,
+    is_activated: true,
+    chart_json: chris4Chart as unknown as Record<string, unknown>,
+  };
+
+  const makeMockProviderFetch = (opts?: {
+    birthDate?: string;
+    birthTime?: string;
+    overrides?: Partial<Record<string, { status: number; body: unknown }>>;
+    onCall?: (pathName: string, callIndex: number) => Promise<void> | void;
+  }) => {
+    const invokedPaths: string[] = [];
+    const instant = resolveCanonicalBirthInstant({
+      name: 'C2C Mock Subject',
+      birthDate: opts?.birthDate ?? '1985-12-25',
+      birthTime: opts?.birthTime ?? '04:33:00',
+      latitude: 23.25572,
+      longitude: 87.85691,
+      ianaTimezone: 'Asia/Kolkata',
+    });
+
+    const fetchFn: typeof fetch = async (input) => {
+      const urlStr =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const url = new URL(urlStr);
+      if (url.hostname !== 'api.freeastroapi.com') {
+        throw new Error(`Unexpected live HTTP host in offline C2-C test: ${urlStr}`);
+      }
+      const pathName = url.pathname;
+      const callIdx = invokedPaths.length;
+      invokedPaths.push(pathName);
+
+      if (opts?.onCall) {
+        await opts.onCall(pathName, callIdx);
+      }
+
+      const override = opts?.overrides?.[pathName];
+      if (override) {
+        return new Response(JSON.stringify(override.body), {
+          status: override.status,
+          headers: { 'Content-Type': 'application/json', 'x-ratelimit-remaining': '90' },
+        });
+      }
+
+      if (pathName === '/api/v2/vedic/calculate') {
+        return new Response(
+          JSON.stringify({
+            chart: { ascendant: { degree: 221.45 }, planets: [] },
+            vargas: { d1: {}, d9: {} },
+            shadbala: { Sun: { total: 410 } },
+            ashtakavarga: { sav: [28, 30, 29, 27, 31, 26, 28, 30, 25, 29, 32, 27] },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json', 'x-ratelimit-remaining': '99' } }
+        );
+      }
+      if (pathName === '/api/v2/vedic/kp') {
+        return new Response(
+          JSON.stringify({
+            cusps: [{ house: 1, degree: 221.45, sub_lord: 'Mars' }],
+            planets: [{ name: 'Moon', sub_lord: 'Saturn' }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json', 'x-ratelimit-remaining': '98' } }
+        );
+      }
+      if (pathName === '/api/v1/natal/calculate') {
+        return new Response(
+          JSON.stringify({
+            planets: [{ name: 'Sun', abs_pos: 273.5 }],
+            aspects: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json', 'x-ratelimit-remaining': '97' } }
+        );
+      }
+      if (pathName === '/api/v1/ephemeris/calculate') {
+        return new Response(
+          JSON.stringify({
+            data: {
+              resolved_time: { utc_instant: instant.utc.iso },
+              subject: { settings: { julian_day: instant.utc.julianDayUt } },
+              planets: [{ name: 'Sun', speed: 1.019 }],
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json', 'x-ratelimit-remaining': '96' } }
+        );
+      }
+      return new Response(JSON.stringify({ error: 'unknown path' }), { status: 404 });
+    };
+
+    return { fetchFn, invokedPaths };
+  };
+
+  try {
+    resetFreeAstroApiRateLimiterForTests();
+    resetDailyTransitsCacheForTests();
+    resetPrepWorkerStateForTests();
+    clearVerifiedTokenCacheForTests();
+    setSupabaseAdminOverrideForTest(db.client);
+    setSnapshotStoreSupabaseOverrideForTest(db.client);
+    setPrepWorkerSupabaseOverrideForTest(db.client);
+
+    process.env.FREE_ASTRO_API_KEY = mockApiKey;
+    process.env.FREE_ASTRO_RATE_MS = '0';
+    delete process.env.FREE_ASTROLOGY_API_KEY;
+
+    db.users.set(userId, {
+      id: userId,
+      email: 'c2c-test@example.com',
+      full_name: 'C2C Test User',
+      tier: 'pro',
+      credits_balance: 20,
+      currency_pref: 'USD',
+      default_expert: 'vedic_astrologer',
+      default_output: 'balanced',
+      default_language: 'English',
+      default_astrology_mode: 'vedic',
+      referral_code: 'C2CREF01',
+      referred_by: null,
+      must_change_password: false,
+      is_admin: false,
+      account_status: 'active',
+      location_country: 'India',
+      location_city: 'Kolkata',
+      last_active_at: null,
+      created_at: '2026-12-12T10:00:00.000Z',
+    });
+
+    // Block unexpected live fetch calls during entire C2-C suite
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const urlStr =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (urlStr.startsWith('http://127.0.0.1:') || urlStr.startsWith('http://localhost:')) {
+        return origFetch(input);
+      }
+      throw new Error(`Live HTTP disabled in C2-C test: ${urlStr}`);
+    }) as typeof fetch;
+
+    // -------------------------------------------------------------------------
+    // 1. New profile -> 4 endpoints acquired & persisted BEFORE snapshot build
+    // -------------------------------------------------------------------------
+    const prof1Id = '00000000-0000-4000-8000-000000c2c001';
+    const ts1 = '2026-12-12T12:00:00.000Z';
+    db.insertProfileWithTrigger({
+      ...baseProfileFields,
+      id: prof1Id,
+      name: 'C2C Subject 1',
+      updated_at: ts1,
+      created_at: ts1,
+    });
+    const job1 = await claimJob(db.client, 'worker-c2c-1', CHART_INTELLIGENCE_BUNDLE_VERSION, 300);
+    assert.ok(job1 && job1.profileId === prof1Id);
+
+    let sawPersistedCanonicalBeforePipeline = false;
+    let updatedAtBeforeRepair: unknown = null;
+    let analyticalUpdatedAtBeforeRepair: unknown = null;
+    let triggersBeforeRepair = -1;
+    setNatalPipelineObserverForTest(() => {
+      const row = db.profiles.get(prof1Id);
+      const rec = row?.canonical_layer_a_json as Record<string, unknown> | undefined;
+      sawPersistedCanonicalBeforePipeline = rec?.acquisitionStatus === 'complete';
+      updatedAtBeforeRepair = row?.updated_at;
+      analyticalUpdatedAtBeforeRepair = row?.analytical_updated_at;
+      triggersBeforeRepair = db.getTriggerEnqueueCount();
+    });
+
+    const triggersBeforeJob1 = db.getTriggerEnqueueCount();
+    const mock1 = makeMockProviderFetch();
+    const res1 = await processJob(db.client, job1, 'worker-c2c-1', {
+      todayIso: '2026-12-12',
+      fetchFn: mock1.fetchFn,
+    });
+    setNatalPipelineObserverForTest(null);
+
+    assert.equal(res1.outcome, 'completed');
+    assert.equal(res1.bridgeStatus, 'partial_bridged');
+    assert.equal(res1.canonicalAcquisitionStatus, 'acquired_complete');
+    assert.equal(res1.canonicalHttpRequestsSent, 4);
+    assert.equal(mock1.invokedPaths.length, 4);
+    assert.equal(
+      sawPersistedCanonicalBeforePipeline,
+      true,
+      'Canonical Layer A must be durably persisted BEFORE natal snapshot computation begins'
+    );
+    const storedCanonical1 = db.profiles.get(prof1Id)?.canonical_layer_a_json as Record<string, unknown>;
+    assert.equal(storedCanonical1?.acquisitionStatus, 'complete');
+    assert.equal(updatedAtBeforeRepair, ts1, 'Canonical persist must not change updated_at');
+    assert.equal(
+      analyticalUpdatedAtBeforeRepair,
+      ts1,
+      'Canonical persist must not advance analytical_updated_at'
+    );
+    assert.equal(
+      triggersBeforeRepair,
+      triggersBeforeJob1,
+      'Canonical persistence must trigger zero recursive preparation enqueues'
+    );
+    assert.equal(
+      db.getTriggerEnqueueCount(),
+      triggersBeforeJob1,
+      '10. Full job completion must trigger zero recursive preparation enqueues'
+    );
+
+    // -------------------------------------------------------------------------
+    // 2 & 10. Complete compatible reuse (0 calls) + direct RPC invariance check
+    // -------------------------------------------------------------------------
+    delete process.env.FREE_ASTRO_API_KEY;
+    db.snapshots.clear();
+    db.queue.set(job1.jobId, {
+      ...(db.queue.get(job1.jobId)!),
+      status: 'pending',
+      locked_at: null,
+      locked_by: null,
+    });
+    const job1Reuse = await claimJob(db.client, 'worker-c2c-2', CHART_INTELLIGENCE_BUNDLE_VERSION, 300);
+    assert.ok(job1Reuse);
+    const preDirectPersistRow = db.profiles.get(prof1Id)!;
+    const updatedAtBeforeDirect = preDirectPersistRow.updated_at;
+    const analyticalBeforeDirect = preDirectPersistRow.analytical_updated_at;
+    const directPersistRes = await persistWorkerCanonicalLayerA({
+      supabase: db.client,
+      profileId: prof1Id,
+      jobId: job1Reuse.jobId,
+      workerId: 'worker-c2c-2',
+      expectedUpdatedAt: String(updatedAtBeforeDirect),
+      expectedBirthDate: '1985-12-25',
+      expectedBirthTime: '04:33:00',
+      expectedLatitude: 23.25572,
+      expectedLongitude: 87.85691,
+      expectedTimezoneOffset: 5.5,
+      canonicalRecord: storedCanonical1 as unknown as Parameters<typeof persistWorkerCanonicalLayerA>[0]['canonicalRecord'],
+    });
+    assert.equal(directPersistRes.applied, true);
+    assert.equal(db.profiles.get(prof1Id)?.updated_at, updatedAtBeforeDirect);
+    assert.equal(db.profiles.get(prof1Id)?.analytical_updated_at, analyticalBeforeDirect);
+    assert.equal(db.getTriggerEnqueueCount(), triggersBeforeJob1);
+
+    const throwingFetch: typeof fetch = async () => {
+      throw new Error('Reuse run must make ZERO HTTP requests');
+    };
+    const resReuse = await processJob(db.client, job1Reuse, 'worker-c2c-2', {
+      todayIso: '2026-12-12',
+      fetchFn: throwingFetch,
+    });
+    assert.equal(resReuse.outcome, 'completed');
+    assert.equal(resReuse.canonicalAcquisitionStatus, 'reused_complete');
+    assert.equal(resReuse.canonicalHttpRequestsSent, 0);
+    assert.equal(db.snapshots.size, 1);
+
+    // -------------------------------------------------------------------------
+    // 5. Duplicate queue delivery & overlapping workers -> 0 redundant acquisition
+    // -------------------------------------------------------------------------
+    const dupSignal = await handlePreparationQueueSignal(db.client, {
+      workerId: 'worker-c2c-dup',
+      profileId: prof1Id,
+      bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      fetchFn: throwingFetch,
+      todayIso: '2026-12-12',
+      nowMs: db.getNowMs(),
+    });
+    assert.equal(dupSignal.disposition, 'already_fresh_or_claimed');
+    assert.equal(dupSignal.action, 'ack');
+
+    // Also while another job IS actively processing, second worker gets no claim
+    const profDupLockId = '00000000-0000-4000-8000-000000c2c002';
+    db.insertProfileWithTrigger({
+      ...baseProfileFields,
+      id: profDupLockId,
+      name: 'C2C Concurrent Guard',
+      updated_at: ts1,
+      created_at: ts1,
+    });
+    const claimedLockARes = await claimJobByProfile(
+      db.client,
+      'worker-lock-A',
+      profDupLockId,
+      CHART_INTELLIGENCE_BUNDLE_VERSION,
+      300
+    );
+    assert.ok(claimedLockARes.job);
+    const claimedLockBRes = await claimJobByProfile(
+      db.client,
+      'worker-lock-B',
+      profDupLockId,
+      CHART_INTELLIGENCE_BUNDLE_VERSION,
+      300
+    );
+    assert.equal(claimedLockBRes.job, null, 'Overlapping worker B must not claim job already leased by worker A');
+    // Finish A cleanly so queue stays tidy
+    await processJob(db.client, claimedLockARes.job, 'worker-lock-A', {
+      todayIso: '2026-12-12',
+      fetchFn: makeMockProviderFetch().fetchFn,
+    });
+
+    // -------------------------------------------------------------------------
+    // 6. Metadata-only edits -> 0 trigger enqueues, 0 catch-up, canonical intact
+    // -------------------------------------------------------------------------
+    const triggersBeforeMeta = db.getTriggerEnqueueCount();
+    db.updateProfileWithTrigger(prof1Id, {
+      short_name: 'UpdatedAlias',
+      is_default: true,
+      life_context_json: { careerFocus: 'Research' },
+    });
+    assert.equal(db.getTriggerEnqueueCount(), triggersBeforeMeta);
+    assert.equal(
+      (db.profiles.get(prof1Id)?.canonical_layer_a_json as Record<string, unknown>)?.acquisitionStatus,
+      'complete',
+      'Metadata edits must keep canonical_layer_a_json intact'
+    );
+    const catchupAfterMeta = await enqueueMissingProfilePreparations(
+      db.client,
+      CHART_INTELLIGENCE_BUNDLE_VERSION,
+      10
+    );
+    assert.equal(catchupAfterMeta.enqueuedCount, 0, 'Metadata edit must not provoke catch-up enqueue');
+
+    // -------------------------------------------------------------------------
+    // 8. Engine bundle version upgrade -> reuses canonical_layer_a_json (0 calls)
+    // -------------------------------------------------------------------------
+    const upgradedBundle = 'chart_intelligence.dev08b.1.2-c2c-test';
+    db.configRows.set('default', {
+      config_key: 'default',
+      active_bundle_version: upgradedBundle,
+      updated_at: new Date(db.getNowMs()).toISOString(),
+    });
+    const upgradeEnqueue = await enqueueMissingProfilePreparations(db.client, upgradedBundle, 10);
+    assert.equal(upgradeEnqueue.enqueuedCount, 2);
+    const upgradeJobRes = await claimJobByProfile(
+      db.client,
+      'worker-c2c-upg',
+      prof1Id,
+      upgradedBundle,
+      300
+    );
+    assert.ok(upgradeJobRes.job);
+    const upgradeRes = await processJob(db.client, upgradeJobRes.job, 'worker-c2c-upg', {
+      todayIso: '2026-12-12',
+      fetchFn: throwingFetch,
+    });
+    assert.equal(upgradeRes.outcome, 'completed');
+    assert.equal(upgradeRes.canonicalAcquisitionStatus, 'reused_complete');
+    assert.equal(upgradeRes.canonicalHttpRequestsSent, 0);
+
+    // Restore default bundle version
+    db.configRows.set('default', {
+      config_key: 'default',
+      active_bundle_version: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      updated_at: new Date(db.getNowMs()).toISOString(),
+    });
+    // Mark remaining upgraded job completed/removed so later claimJob targets test subjects
+    for (const [jid, q] of db.queue.entries()) {
+      if (q.engine_bundle_version === upgradedBundle) {
+        db.queue.delete(jid);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. Actual birth-input change invalidates canonical_layer_a_json & re-acquires
+    // -------------------------------------------------------------------------
+    process.env.FREE_ASTRO_API_KEY = mockApiKey;
+    const birthEditIso = '2026-12-12T12:15:00.000Z';
+    db.advanceMs(15 * 60 * 1000);
+    db.updateProfileWithTrigger(prof1Id, {
+      birth_time: '04:34:00',
+      updated_at: birthEditIso,
+    });
+    assert.equal(
+      db.profiles.get(prof1Id)?.canonical_layer_a_json,
+      null,
+      'DB birth_time change trigger must nullify stale canonical_layer_a_json'
+    );
+    const birthEditJobRes = await claimJobByProfile(
+      db.client,
+      'worker-c2c-birth-edit',
+      prof1Id,
+      CHART_INTELLIGENCE_BUNDLE_VERSION,
+      300
+    );
+    assert.ok(birthEditJobRes.job);
+    const birthEditMock = makeMockProviderFetch({ birthTime: '04:34:00' });
+    const birthEditRes = await processJob(db.client, birthEditJobRes.job, 'worker-c2c-birth-edit', {
+      todayIso: '2026-12-12',
+      fetchFn: birthEditMock.fetchFn,
+    });
+    assert.equal(birthEditRes.outcome, 'completed');
+    assert.equal(birthEditRes.canonicalAcquisitionStatus, 'acquired_complete');
+    assert.equal(birthEditRes.canonicalHttpRequestsSent, 4);
+
+    // -------------------------------------------------------------------------
+    // 3. Partial failure recovery: 2 succeed + 2 fail -> retry requests ONLY 2
+    // -------------------------------------------------------------------------
+    const profPartialId = '00000000-0000-4000-8000-000000c2c003';
+    const tsPartial = '2026-12-12T12:20:00.000Z';
+    db.insertProfileWithTrigger({
+      ...baseProfileFields,
+      id: profPartialId,
+      name: 'C2C Partial Recovery',
+      updated_at: tsPartial,
+      created_at: tsPartial,
+    });
+    const partialFailMock = makeMockProviderFetch({
+      overrides: {
+        '/api/v2/vedic/kp': { status: 500, body: { detail: `err ${mockApiKey}` } },
+        '/api/v1/ephemeris/calculate': { status: 429, body: { detail: 'rate limit' } },
+      },
+    });
+    const partialSignal = await handlePreparationQueueSignal(db.client, {
+      workerId: 'worker-c2c-partial-1',
+      profileId: profPartialId,
+      bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      todayIso: '2026-12-12',
+      nowMs: db.getNowMs(),
+      fetchFn: partialFailMock.fetchFn,
+      maxAcquisitionRetries: 0,
+    });
+    assert.equal(partialSignal.disposition, 'failed_retryable');
+    assert.equal(partialSignal.action, 'retry');
+    const persistedPartial = db.profiles.get(profPartialId)?.canonical_layer_a_json as Record<string, unknown>;
+    assert.equal(persistedPartial?.acquisitionStatus, 'partial');
+    assert.equal((persistedPartial?.missingDatasets as unknown[])?.length, 2);
+    const partialAssessment = assessCanonicalLayerARecord(
+      resolveCanonicalBirthInstant({
+        name: 'C2C Partial Recovery',
+        birthDate: '1985-12-25',
+        birthTime: '04:33:00',
+        latitude: 23.25572,
+        longitude: 87.85691,
+        ianaTimezone: 'Asia/Kolkata',
+      }),
+      persistedPartial
+    );
+    assert.equal(partialAssessment.classification, 'incomplete_acquisition');
+    assert.deepStrictEqual(partialAssessment.missingOrFailedEndpoints, ['vedic_kp', 'ephemeris']);
+    assert.equal(JSON.stringify(persistedPartial).includes(mockApiKey), false);
+    const partialJob = Array.from(db.queue.values()).find((q) => q.profile_id === profPartialId)!;
+    assert.equal(partialJob.status, 'pending');
+    assert.equal(String(partialJob.error_message || '').includes(mockApiKey), false);
+
+    // Advance past retry backoff -> retry fetches ONLY vedic_kp + ephemeris (2 calls)
+    db.advanceMs(5 * 60 * 1000);
+    const resumeMock = makeMockProviderFetch();
+    const resumeSignal = await handlePreparationQueueSignal(db.client, {
+      workerId: 'worker-c2c-partial-2',
+      profileId: profPartialId,
+      bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      todayIso: '2026-12-12',
+      nowMs: db.getNowMs(),
+      fetchFn: resumeMock.fetchFn,
+    });
+    assert.equal(resumeSignal.disposition, 'completed');
+    assert.equal(resumeSignal.action, 'ack');
+    assert.equal(resumeSignal.processResult?.canonicalAcquisitionStatus, 'reused_partial_and_completed');
+    assert.equal(resumeSignal.processResult?.canonicalHttpRequestsSent, 2);
+    assert.deepStrictEqual(resumeMock.invokedPaths, [
+      '/api/v2/vedic/kp',
+      '/api/v1/ephemeris/calculate',
+    ]);
+    assert.equal(
+      (db.profiles.get(profPartialId)?.canonical_layer_a_json as Record<string, unknown>)?.acquisitionStatus,
+      'complete'
+    );
+
+    // -------------------------------------------------------------------------
+    // 4. Interrupted mid-bundle (after endpoint 2 persisted) -> retry fetches ONLY 2
+    // -------------------------------------------------------------------------
+    const profInterruptId = '00000000-0000-4000-8000-000000c2c004';
+    const tsInterrupt = '2026-12-12T12:30:00.000Z';
+    db.insertProfileWithTrigger({
+      ...baseProfileFields,
+      id: profInterruptId,
+      name: 'C2C Interrupted',
+      updated_at: tsInterrupt,
+      created_at: tsInterrupt,
+    });
+    const interruptMock = makeMockProviderFetch();
+    const interruptSignal = await handlePreparationQueueSignal(db.client, {
+      workerId: 'worker-c2c-int-1',
+      profileId: profInterruptId,
+      bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      todayIso: '2026-12-12',
+      nowMs: db.getNowMs(),
+      fetchFn: interruptMock.fetchFn,
+      afterCanonicalEndpointPersistHook: async (endpointId) => {
+        if (endpointId === 'vedic_kp') {
+          throw new Error('simulated_isolate_crash_after_endpoint_2');
+        }
+      },
+    });
+    assert.equal(interruptSignal.disposition, 'failed_retryable');
+    assert.equal(interruptSignal.action, 'retry');
+    assert.equal(interruptMock.invokedPaths.length, 2);
+    const savedAfterCrash = db.profiles.get(profInterruptId)?.canonical_layer_a_json as Record<string, unknown>;
+    assert.equal(savedAfterCrash?.acquisitionStatus, 'partial');
+    const crashAssessment = assessCanonicalLayerARecord(
+      resolveCanonicalBirthInstant({
+        name: 'C2C Interrupted',
+        birthDate: '1985-12-25',
+        birthTime: '04:33:00',
+        latitude: 23.25572,
+        longitude: 87.85691,
+        ianaTimezone: 'Asia/Kolkata',
+      }),
+      savedAfterCrash
+    );
+    assert.equal(crashAssessment.classification, 'incomplete_acquisition');
+    assert.deepStrictEqual(crashAssessment.missingOrFailedEndpoints, ['western_natal', 'ephemeris']);
+
+    db.advanceMs(5 * 60 * 1000);
+    const postCrashMock = makeMockProviderFetch();
+    const postCrashSignal = await handlePreparationQueueSignal(db.client, {
+      workerId: 'worker-c2c-int-2',
+      profileId: profInterruptId,
+      bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      todayIso: '2026-12-12',
+      nowMs: db.getNowMs(),
+      fetchFn: postCrashMock.fetchFn,
+    });
+    assert.equal(postCrashSignal.disposition, 'completed');
+    assert.equal(postCrashSignal.action, 'ack');
+    assert.equal(postCrashSignal.processResult?.canonicalAcquisitionStatus, 'reused_partial_and_completed');
+    assert.deepStrictEqual(postCrashMock.invokedPaths, [
+      '/api/v1/natal/calculate',
+      '/api/v1/ephemeris/calculate',
+    ]);
+
+    // -------------------------------------------------------------------------
+    // 9a. Expired lease / Worker B takeover mid-acquisition aborts Worker A early
+    // -------------------------------------------------------------------------
+    const profFenceLeaseId = '00000000-0000-4000-8000-000000c2c005';
+    db.insertProfileWithTrigger({
+      ...baseProfileFields,
+      id: profFenceLeaseId,
+      name: 'C2C Lease Fence',
+      updated_at: tsInterrupt,
+      created_at: tsInterrupt,
+    });
+    const jobLeaseRes = await claimJobByProfile(
+      db.client,
+      'worker-A-stale',
+      profFenceLeaseId,
+      CHART_INTELLIGENCE_BUNDLE_VERSION,
+      300
+    );
+    assert.ok(jobLeaseRes.job);
+    const jobLease = jobLeaseRes.job;
+    const leaseFenceMock = makeMockProviderFetch({
+      onCall: async (_path, callIdx) => {
+        // After Worker A fetches endpoint 1 (and persists it), simulate lease expiry & Worker B takeover
+        // BEFORE endpoint 2 tries to persist!
+        if (callIdx === 1) {
+          const qRow = db.queue.get(jobLease.jobId)!;
+          qRow.locked_by = 'worker-B-active';
+        }
+      },
+    });
+    const resLeaseAbort = await processJob(db.client, jobLease, 'worker-A-stale', {
+      todayIso: '2026-12-12',
+      fetchFn: leaseFenceMock.fetchFn,
+    });
+    assert.equal(resLeaseAbort.outcome, 'aborted_lease_lost');
+    assert.equal(resLeaseAbort.canonicalAcquisitionStatus, 'aborted');
+    assert.equal(
+      leaseFenceMock.invokedPaths.length,
+      2,
+      'Stale worker must abort after endpoint 2 lease check without fetching endpoints 3 & 4'
+    );
+
+    // -------------------------------------------------------------------------
+    // 9b. Concurrent birth-revision edit mid-acquisition aborts Worker & preserves NULL
+    // -------------------------------------------------------------------------
+    const profFenceBirthId = '00000000-0000-4000-8000-000000c2c006';
+    db.insertProfileWithTrigger({
+      ...baseProfileFields,
+      id: profFenceBirthId,
+      name: 'C2C Birth Fence',
+      updated_at: tsInterrupt,
+      created_at: tsInterrupt,
+    });
+    const jobBirthFenceRes = await claimJobByProfile(
+      db.client,
+      'worker-birth-fence',
+      profFenceBirthId,
+      CHART_INTELLIGENCE_BUNDLE_VERSION,
+      300
+    );
+    assert.ok(jobBirthFenceRes.job);
+    const newerBirthTs = '2026-12-12T12:35:00.000Z';
+    const birthFenceMock = makeMockProviderFetch({
+      onCall: async (_path, callIdx) => {
+        if (callIdx === 1) {
+          // Concurrent user edit updates birth_time & invalidates canonical_layer_a_json
+          db.updateProfileWithTrigger(profFenceBirthId, {
+            birth_time: '04:40:00',
+            updated_at: newerBirthTs,
+          });
+        }
+      },
+    });
+    const resBirthAbort = await processJob(db.client, jobBirthFenceRes.job, 'worker-birth-fence', {
+      todayIso: '2026-12-12',
+      fetchFn: birthFenceMock.fetchFn,
+    });
+    assert.equal(resBirthAbort.outcome, 'aborted_lease_lost');
+    assert.equal(resBirthAbort.canonicalAcquisitionStatus, 'aborted');
+    assert.equal(
+      db.profiles.get(profFenceBirthId)?.canonical_layer_a_json,
+      null,
+      'Stale worker must never overwrite newer birth revision with older canonical inputs'
+    );
+    const fencedQueueRow = db.queue.get(jobBirthFenceRes.job.jobId)!;
+    assert.equal(fencedQueueRow.status, 'pending');
+    assert.equal(timestampsEqual(fencedQueueRow.profile_updated_at, newerBirthTs), true);
+
+    // Direct birth-revision fence test: even when holding a valid processing lease,
+    // persist_worker_canonical_layer_a rejects mismatched expectedBirthTime/expectedUpdatedAt (`stale_profile`)
+    const birthFenceClaim2 = await claimJobByProfile(
+      db.client,
+      'worker-birth-fence-2',
+      profFenceBirthId,
+      CHART_INTELLIGENCE_BUNDLE_VERSION,
+      300
+    );
+    assert.ok(birthFenceClaim2.job);
+    const staleRpcReject = await persistWorkerCanonicalLayerA({
+      supabase: db.client,
+      profileId: profFenceBirthId,
+      jobId: birthFenceClaim2.job.jobId,
+      workerId: 'worker-birth-fence-2',
+      expectedUpdatedAt: tsInterrupt,
+      expectedBirthDate: '1985-12-25',
+      expectedBirthTime: '04:33:00',
+      expectedLatitude: 23.25572,
+      expectedLongitude: 87.85691,
+      expectedTimezoneOffset: 5.5,
+      canonicalRecord: storedCanonical1 as unknown as Parameters<typeof persistWorkerCanonicalLayerA>[0]['canonicalRecord'],
+    });
+    assert.equal(staleRpcReject.applied, false);
+    assert.equal(staleRpcReject.reason, 'stale_profile');
+    assert.equal(db.profiles.get(profFenceBirthId)?.canonical_layer_a_json, null);
+
+    // -------------------------------------------------------------------------
+    // 11. Legacy/missing-key & pre-039 schema fallbacks preserve partial_bridged
+    // -------------------------------------------------------------------------
+    delete process.env.FREE_ASTRO_API_KEY;
+    const profMissingKeyId = '00000000-0000-4000-8000-000000c2c007';
+    db.insertProfileWithTrigger({
+      ...baseProfileFields,
+      id: profMissingKeyId,
+      name: 'C2C Missing Key',
+      updated_at: newerBirthTs,
+      created_at: newerBirthTs,
+    });
+    const missingKeyJobRes = await claimJobByProfile(
+      db.client,
+      'worker-no-key',
+      profMissingKeyId,
+      CHART_INTELLIGENCE_BUNDLE_VERSION,
+      300
+    );
+    assert.ok(missingKeyJobRes.job);
+    const missingKeyRes = await processJob(db.client, missingKeyJobRes.job, 'worker-no-key', {
+      todayIso: '2026-12-12',
+      fetchFn: throwingFetch,
+    });
+    assert.equal(missingKeyRes.outcome, 'completed');
+    assert.equal(missingKeyRes.bridgeStatus, 'partial_bridged');
+    assert.equal(missingKeyRes.canonicalAcquisitionStatus, 'blocked_missing_api_key');
+    assert.equal(missingKeyRes.canonicalHttpRequestsSent, 0);
+
+    // Pre-039 schema (42703 on canonical_layer_a_json) skips provider calls cleanly without crashing
+    process.env.FREE_ASTRO_API_KEY = mockApiKey;
+    db.setPre039Schema(true);
+    const profPre039Id = '00000000-0000-4000-8000-000000c2c008';
+    db.insertProfileWithTrigger({
+      ...baseProfileFields,
+      id: profPre039Id,
+      name: 'C2C Pre-039',
+      updated_at: newerBirthTs,
+      created_at: newerBirthTs,
+    });
+    const pre039JobRes = await claimJobByProfile(
+      db.client,
+      'worker-pre-039',
+      profPre039Id,
+      CHART_INTELLIGENCE_BUNDLE_VERSION,
+      300
+    );
+    assert.ok(pre039JobRes.job);
+    const pre039Res = await processJob(db.client, pre039JobRes.job, 'worker-pre-039', {
+      todayIso: '2026-12-12',
+      fetchFn: throwingFetch,
+    });
+    assert.equal(pre039Res.outcome, 'completed');
+    assert.equal(pre039Res.bridgeStatus, 'partial_bridged');
+    assert.equal(pre039Res.canonicalAcquisitionStatus, null);
+    assert.equal(pre039Res.canonicalHttpRequestsSent, 0);
+    db.setPre039Schema(false);
+
+    // -------------------------------------------------------------------------
+    // 12. Real Express endpoints: canonical_layer_a_json excluded from client GET
+    //     & /api/app/data/export, PATCH unactivated birth invalidates canonical,
+    //     DELETE /api/profiles/:id deletes cleanly.
+    // -------------------------------------------------------------------------
+    delete process.env.FREE_ASTRO_API_KEY;
+    const profUnactivatedId = '00000000-0000-4000-8000-000000c2c009';
+    db.insertProfileWithTrigger({
+      ...baseProfileFields,
+      id: profUnactivatedId,
+      name: 'C2C Unactivated',
+      is_activated: false,
+      canonical_layer_a_json: structuredClone(storedCanonical1),
+      updated_at: newerBirthTs,
+      created_at: newerBirthTs,
+    });
+
+    const expressApp = createExpressApp();
+    const server = http.createServer(expressApp);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address() as { port: number };
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+    const authHeaders = {
+      Authorization: `Bearer token-${userId}`,
+      'Content-Type': 'application/json',
+    };
+
+    try {
+      const listResp = await origFetch(`${baseUrl}/api/profiles`, { headers: authHeaders });
+      assert.equal(listResp.status, 200);
+      const listText = await listResp.text();
+      assert.equal(listText.includes('canonical_layer_a_json'), false);
+
+      const detailResp = await origFetch(`${baseUrl}/api/profiles/${prof1Id}`, { headers: authHeaders });
+      assert.equal(detailResp.status, 200);
+      const detailText = await detailResp.text();
+      assert.equal(detailText.includes('canonical_layer_a_json'), false);
+
+      const chartResp = await origFetch(`${baseUrl}/api/profiles/${prof1Id}?includeChart=1`, {
+        headers: authHeaders,
+      });
+      assert.equal(chartResp.status, 200);
+      const chartText = await chartResp.text();
+      assert.equal(chartText.includes('canonical_layer_a_json'), false);
+      const chartJson = JSON.parse(chartText) as { profile?: { chart_json?: unknown } };
+      assert.ok(chartJson.profile?.chart_json);
+
+      const exportResp = await origFetch(`${baseUrl}/api/app/data/export`, { headers: authHeaders });
+      assert.equal(exportResp.status, 200);
+      const exportText = await exportResp.text();
+      assert.equal(exportText.includes('canonical_layer_a_json'), false);
+
+      // PATCH birth_time on unactivated profile clears canonical_layer_a_json
+      const patchBirthResp = await origFetch(`${baseUrl}/api/profiles/${profUnactivatedId}`, {
+        method: 'PATCH',
+        headers: authHeaders,
+        body: JSON.stringify({ birth_time: '05:15' }),
+      });
+      assert.equal(patchBirthResp.status, 200);
+      assert.equal(
+        db.profiles.get(profUnactivatedId)?.canonical_layer_a_json,
+        null,
+        'Express PATCH birth_time on unactivated profile must clear canonical_layer_a_json'
+      );
+
+      // DELETE profile removes row cleanly even when canonical_layer_a_json was populated
+      const deleteResp = await origFetch(`${baseUrl}/api/profiles/${profPartialId}`, {
+        method: 'DELETE',
+        headers: authHeaders,
+      });
+      assert.equal(deleteResp.status, 200);
+      assert.equal(db.profiles.has(profPartialId), false);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+
+    // -------------------------------------------------------------------------
+    // 13. Migration 039 static & privilege-isolation audit + canary lock intact
+    // -------------------------------------------------------------------------
+    const mig039Path = path.resolve(
+      process.cwd(),
+      'supabase/migrations/039_profile_canonical_layer_a.sql'
+    );
+    assert.equal(fs.existsSync(mig039Path), true, 'Migration 039 file must exist');
+    const mig039Sql = fs.readFileSync(mig039Path, 'utf8');
+    assert.equal(/REVOKE\s+ALL\s+ON\s+TABLE\s+public\.profiles\s+FROM\s+PUBLIC,\s*anon,\s*authenticated/i.test(mig039Sql), true);
+    assert.equal(/attname\s*<>\s*'canonical_layer_a_json'/i.test(mig039Sql), true);
+    assert.equal(/GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+public\.persist_worker_canonical_layer_a[\s\S]*?TO\s+service_role/i.test(mig039Sql), true);
+
+    db.setJwtRole('authenticated');
+    const wildcardDenied = await db.client.from('profiles').select('*').eq('id', prof1Id).maybeSingle();
+    assert.equal(wildcardDenied.error?.code, '42501', 'authenticated wildcard SELECT * on profiles must fail with 42501 under 039');
+    const directCanonDenied = await db.client
+      .from('profiles')
+      .select('id, canonical_layer_a_json')
+      .eq('id', prof1Id)
+      .maybeSingle();
+    assert.equal(directCanonDenied.error?.code, '42501', 'authenticated direct canonical_layer_a_json read must fail with 42501');
+    const safeColsOk = await db.client
+      .from('profiles')
+      .select('id, name, short_name, is_default')
+      .eq('id', prof1Id)
+      .maybeSingle();
+    assert.equal(safeColsOk.error, null);
+    const rpcDenied = await db.client.rpc('persist_worker_canonical_layer_a', {
+      p_profile_id: prof1Id,
+      p_job_id: job1.jobId,
+      p_worker_id: 'attacker',
+      p_expected_updated_at: birthEditIso,
+      p_expected_birth_date: '1985-12-25',
+      p_expected_birth_time: '04:34:00',
+      p_expected_latitude: 23.25572,
+      p_expected_longitude: 87.85691,
+      p_expected_timezone_offset: 5.5,
+      p_canonical_layer_a_json: storedCanonical1,
+    });
+    assert.equal(rpcDenied.error?.code, '42501', 'authenticated role must be denied persist_worker_canonical_layer_a');
+
+    db.setJwtRole('anon');
+    const anonDenied = await db.client.from('profiles').select('id').eq('id', prof1Id).maybeSingle();
+    assert.equal(anonDenied.error?.code, '42501');
+    db.setJwtRole('service_role');
+
+    // Canary lock & cron catch-up safety intact in wrangler.prep.jsonc & worker.prep.ts
+    const wranglerPrepRaw = fs.readFileSync(path.resolve(process.cwd(), 'wrangler.prep.jsonc'), 'utf8');
+    assert.equal(wranglerPrepRaw.includes('"keep_vars": true'), true);
+    assert.equal(wranglerPrepRaw.includes('PREP_CRON_CATCHUP_ENABLED'), true);
+    assert.equal(wranglerPrepRaw.includes('PREP_CANARY_PROFILE_ID'), true);
+    const workerPrepRaw = fs.readFileSync(path.resolve(process.cwd(), 'worker.prep.ts'), 'utf8');
+    assert.equal(workerPrepRaw.includes('isPrepCronCatchupEnabled'), true);
+    assert.equal(workerPrepRaw.includes('parseCanaryProfileAllowlist'), true);
+
+    // -------------------------------------------------------------------------
+    // 14. Mocked canonical_layer_a_json byte-size telemetry (NOT real provider size)
+    // -------------------------------------------------------------------------
+    const mockedCanonicalLayerABytes = utf8JsonByteLength(storedCanonical1);
+    const profileChartJsonBytes = utf8JsonByteLength(chris4Chart);
+    console.log(
+      JSON.stringify({
+        metricScope: 'MOCKED_FIXTURE_ONLY_NOT_REAL_PROVIDER_SIZE',
+        test: 'C2-C',
+        mockedCanonicalLayerABytes,
+        profileChartJsonBytes,
+        ratioOfChartJson: Number((mockedCanonicalLayerABytes / Math.max(1, profileChartJsonBytes)).toFixed(4)),
+      })
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+    if (prevApiKey === undefined) delete process.env.FREE_ASTRO_API_KEY;
+    else process.env.FREE_ASTRO_API_KEY = prevApiKey;
+    if (prevAstrologyKey === undefined) delete process.env.FREE_ASTROLOGY_API_KEY;
+    else process.env.FREE_ASTROLOGY_API_KEY = prevAstrologyKey;
+    if (prevRateMs === undefined) delete process.env.FREE_ASTRO_RATE_MS;
+    else process.env.FREE_ASTRO_RATE_MS = prevRateMs;
+
+    resetFreeAstroApiRateLimiterForTests();
+    setNatalPipelineObserverForTest(null);
+    resetDailyTransitsCacheForTests();
+    resetPrepWorkerStateForTests();
+    clearVerifiedTokenCacheForTests();
+    setSupabaseAdminOverrideForTest(null);
+    setSnapshotStoreSupabaseOverrideForTest(null);
+    setPrepWorkerSupabaseOverrideForTest(null);
+  }
+}
+
+async function testC2D_GenuineSanitizedFixtureAndAudit() {
+  const fixturePath = path.resolve(
+    process.cwd(),
+    'scripts/fixtures/freeastroapi-v2-synthetic-layer-a-sanitized.json'
+  );
+  assert.equal(fs.existsSync(fixturePath), true, 'C2-D sanitized fixture file must exist');
+  const fixtureText = fs.readFileSync(fixturePath, 'utf8');
+
+  // Strict zero-secret / zero-PII scan on saved fixture
+  for (const forbidden of [
+    /x-api-key/i,
+    /bearer\s+[a-z0-9\-_.]{8,}/i,
+    /set-cookie/i,
+    /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i,
+    /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/,
+    /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i,
+    /5349d2ff|e6fff7a7/i,
+  ]) {
+    assert.equal(
+      forbidden.test(fixtureText),
+      false,
+      `Sanitized C2-D fixture must not match forbidden pattern ${forbidden}`
+    );
+  }
+
+  const fixture = JSON.parse(fixtureText) as {
+    schemaVersion: string;
+    originType: string;
+    targetDateIso: string;
+    canonicalInput: {
+      name: string;
+      birthDate: string;
+      birthTime: string;
+      latitude: number;
+      longitude: number;
+      city: string;
+      country: string;
+      ianaTimezone: string;
+      birthTimePrecision: 'exact';
+      nodeConvention: 'mean';
+    };
+    captureMetadata: {
+      maxAuthorizedHttpRequests: number;
+      actualHttpRequestsSent: number;
+      rawLayerAMinifiedBytes: number;
+    };
+    layerA: Parameters<typeof compileV2FoundationalChart>[0]['primaryLayerA'];
+  };
+
+  assert.equal(fixture.schemaVersion, 'v2.freeastroapi_sanitized_fixture.1.0');
+  assert.equal(fixture.captureMetadata.maxAuthorizedHttpRequests, 4);
+  assert.equal(fixture.captureMetadata.actualHttpRequestsSent, 4);
+
+  const instant = resolveCanonicalBirthInstant(fixture.canonicalInput);
+  assert.equal(instant.inputFingerprint, '399a96eb682f1181dc50b280');
+  assert.equal(instant.utc.iso, '1996-03-20T04:45:00.000Z');
+
+  // Assess partial genuine Layer A record and verify 0 outbound calls when key is unset
+  const assessment = assessCanonicalLayerARecord(instant, fixture.layerA);
+  assert.equal(assessment.classification, 'incomplete_acquisition');
+  assert.deepStrictEqual(assessment.validEndpoints, [
+    'vedic_calculate',
+    'western_natal',
+    'ephemeris',
+  ]);
+  assert.deepStrictEqual(assessment.missingOrFailedEndpoints, ['vedic_kp']);
+  assert.deepStrictEqual(assessment.contractIssues, []);
+
+  const prevApiKey = process.env.FREE_ASTRO_API_KEY;
+  const prevAstrologyKey = process.env.FREE_ASTROLOGY_API_KEY;
+  delete process.env.FREE_ASTRO_API_KEY;
+  delete process.env.FREE_ASTROLOGY_API_KEY;
+
+  const throwingFetch: typeof fetch = async () => {
+    throw new Error('LIVE_FETCH_FORBIDDEN_IN_OFFLINE_C2D_TEST');
+  };
+
+  try {
+    const resumeCheck = await acquireCanonicalLayerAIfNeeded({
+      instant,
+      existingRecord: fixture.layerA,
+      referenceDateIso: fixture.targetDateIso,
+      fetchFn: throwingFetch,
+    });
+    assert.equal(resumeCheck.status, 'blocked_missing_api_key');
+    assert.equal(resumeCheck.actualHttpRequestsSentThisRun, 0);
+    assert.deepStrictEqual(resumeCheck.reusedEndpoints, [
+      'vedic_calculate',
+      'western_natal',
+      'ephemeris',
+    ]);
+    assert.deepStrictEqual(resumeCheck.missingEndpoints, ['vedic_kp']);
+
+    // Run full offline Layer B compilation, canonical strength, & Layer C readiness audit
+    const compiled = compileV2FoundationalChart({
+      instant,
+      primaryLayerA: fixture.layerA,
+      options: {
+        targetDateIso: fixture.targetDateIso,
+        includeLocalModules: true,
+      },
+    });
+
+    assert.equal(compiled.layerBMaster.frames.vedicLahiri.canonicalStatus, 'available');
+    assert.equal(compiled.layerBMaster.frames.vedicLahiri.data?.vargas?.supportedCount, 17);
+    assert.equal(compiled.layerBMaster.frames.kpPlacidus.canonicalStatus, 'unavailable');
+    assert.equal(compiled.layerBMaster.frames.bhavaChalit.canonicalStatus, 'internally_verified');
+    assert.equal(compiled.layerBMaster.frames.westernTropical.canonicalStatus, 'available');
+    assert.equal(compiled.layerBMaster.frames.astronomicalTelemetry.canonicalStatus, 'internally_verified');
+    assert.equal(
+      compiled.layerBMaster.frames.astronomicalTelemetry.data?.timestampVerification?.exactTimestampMatch,
+      true
+    );
+
+    // Authoritative manifest & external validation honesty gates (must NOT claim full_canonical)
+    assert.equal(compiled.manifest.minimumChartReadiness.ready, false);
+    assert.equal(compiled.manifest.minimumChartReadiness.satisfiedCount, 4);
+    assert.ok(compiled.manifest.minimumChartReadiness.missingKeys.includes('vimshottari_natal_timeline'));
+    assert.equal(compiled.manifest.comprehensiveFoundationalCompleteness.ready, false);
+    assert.equal(compiled.manifest.countsByStatus.independently_validated, 0);
+    assert.ok(compiled.externalValidationBlockers.length >= 1);
+
+    const strengthInputs = resolveCanonicalStrengthInputs(compiled);
+    assert.ok(strengthInputs.temporal.localAstronomicalDay.sunriseUtcIso);
+    assert.ok(strengthInputs.temporal.localAstronomicalDay.sunsetUtcIso);
+    assert.equal(strengthInputs.temporal.dayNightClassification.classification, 'day');
+    assert.equal(strengthInputs.planets.Sun.declinationDeg, null);
+    assert.equal(strengthInputs.planets.Sun.speedDegPerDay, null);
+
+    const strengthEngine = compileCanonicalStrengthEngine(compiled);
+    const strengthPolicy = evaluateCanonicalStrengthSelectionPolicy(strengthEngine, compiled.layerBMaster);
+    assert.equal(strengthPolicy.empiricalStatus, 'not_validated');
+    assert.equal(strengthPolicy.datasetSummaries.shadbala.recommendedManifestState, 'provisional');
+    assert.equal(strengthPolicy.datasetSummaries.minimum_strength.recommendedManifestState, 'unavailable');
+
+    const layerCInput = prepareLayerCAnalyticalInput(compiled);
+    assert.equal(layerCInput.epistemicTrustBoundary.externalValidationAchieved, false);
+    assert.equal(layerCInput.readinessSummary.minimumChartReady, false);
+    assert.equal(layerCInput.layerCShell.status, 'deferred_by_scope');
+  } finally {
+    if (prevApiKey === undefined) delete process.env.FREE_ASTRO_API_KEY;
+    else process.env.FREE_ASTRO_API_KEY = prevApiKey;
+    if (prevAstrologyKey === undefined) delete process.env.FREE_ASTROLOGY_API_KEY;
+    else process.env.FREE_ASTROLOGY_API_KEY = prevAstrologyKey;
+  }
+}
+
 async function run() {
   const startedAt = Date.now();
   const chris4Path = path.resolve(
@@ -3615,6 +4957,8 @@ async function run() {
   await testI2_4ConfigHygieneAndWorkerRouting();
   await testC1PrepWorkerQueueEnvPropagation(chris4Chart);
   await testC2B_CanonicalAcquisitionIntegration(chris4Chart);
+  await testC2C_CanonicalPersistenceReuseAndRecovery(chris4Chart);
+  await testC2D_GenuineSanitizedFixtureAndAudit();
 
   // Confirm positive pipeline observer still works after all suites
   let obsHits = 0;
@@ -3656,6 +5000,8 @@ async function run() {
           'I2-4:wrangler_alignment_limits_env_hygiene_and_worker_fast_paths',
           'C1:prep_worker_queue_cold_isolate_env_propagation_and_secret_redaction',
           'C2-B:canonical_acquisition_runtime_and_reuse',
+          'C2-C:canonical_persistence_reuse_and_recovery',
+          'C2-D:genuine_sanitized_fixture_and_completeness_audit',
         ],
         durationMs: Date.now() - startedAt,
       },

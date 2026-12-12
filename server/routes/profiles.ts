@@ -1165,6 +1165,16 @@ router.patch('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
       });
       if (nextFp) updates.chart_fingerprint = nextFp;
     }
+
+    if (
+      updates.birth_date !== undefined ||
+      updates.birth_time !== undefined ||
+      updates.birth_city !== undefined ||
+      updates.birth_state !== undefined ||
+      updates.birth_country !== undefined
+    ) {
+      updates.canonical_layer_a_json = null;
+    }
   }
 
   if (Object.keys(updates).length === 0) {
@@ -1197,8 +1207,26 @@ router.patch('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
     .select(PROFILE_SUMMARY_COLUMNS)
     .single();
 
+  if (
+    error &&
+    Object.prototype.hasOwnProperty.call(updates, 'canonical_layer_a_json') &&
+    (error.code === '42703' || /canonical_layer_a_json/i.test(String(error.message || '')))
+  ) {
+    const pre039Updates = { ...updates };
+    delete pre039Updates.canonical_layer_a_json;
+    const pre039Retry = await supabaseAdmin
+      .from('profiles')
+      .update(pre039Updates)
+      .eq('id', existing.id)
+      .select(PROFILE_SUMMARY_COLUMNS)
+      .single();
+    data = pre039Retry.data;
+    error = pre039Retry.error;
+  }
+
   if (error) {
     const v3Updates = { ...updates };
+    delete v3Updates.canonical_layer_a_json;
     delete v3Updates.is_starred;
     delete v3Updates.tags;
 

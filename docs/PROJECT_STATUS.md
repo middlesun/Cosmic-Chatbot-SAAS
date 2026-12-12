@@ -1,6 +1,6 @@
 # CosmicCouncil — Living Project Status & Restart Checkpoint
 
-> **Last Updated:** `2026-12-12` *(Checkpoints `C1` & `C2-B` `VERIFIED_OFFLINE` (`C2-B` mocked HTTP only — not deployed); Next Step: `C2-C` upon Founder Approval)*  
+> **Last Updated:** `2026-12-12` *(Checkpoints `C1`, `C2-B`, `C2-C`, **`C2-D`** `VERIFIED_OFFLINE` [with `1` bounded `4/4` FreeAstroAPI capture: `vedic_calculate`/`western_natal`/`ephemeris` `200 OK`, `vedic_kp` `429`; sanitized fixture `233,650 B` raw / `29,775 B` gzipped audited; `039` SQL source not applied live, worker not deployed]; Next Step: `C3` upon Founder Approval)*  
 > **Repository:** `middlesun/Cosmic-Chatbot-SAAS`  
 > **Mandatory Pre-Read:** Read `/AGENTS.md`, `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md` (controlling `C0–C9` sequence), `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md` (full chronological ledger), `/docs/DEVELOPMENT_PLAN.md`, and `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md` before modifying code. Keep this file concise and free of secrets, personal profile UUIDs, emails, birth data, or raw consultation traces.
 
@@ -71,9 +71,10 @@
 
 ## 3. Exact Next Action for Incoming Agent
 
-1. **Await Founder Approval for Checkpoint `C2-C` *(Canonical Persistence, Reuse & Recovery — Do Not Edit App Code or Deploy Before Approval)*:**
-   - Checkpoints `C1` (cold-isolate `queue()` env propagation) and **`C2-B`** (lazy `FREE_ASTRO_RATE_MS` with `0 ms` production guard + `0 node:*` `assessCanonicalLayerARecord` / `acquireCanonicalLayerAIfNeeded` 4-endpoint acquisition & partial-resume helper; `12/12` `verifyOperationalFixes.ts` + `verifyCloudflareOptimizations.ts` + `esbuild worker.prep.ts` + `tsc --noEmit` + `vite build` pass) are **`VERIFIED_OFFLINE`** (mocked HTTP only; `0` live calls, `0` DB writes, not deployed).
-   - Next gated step (`C2-C`): decide `OPS-003`-safe persistence layout (isolated column/storage vs compressed `chart_json` subkey), wire `preparationJobProcessor.ts` & `profileBridge.ts` (preserving `partial_bridged` fallback), and test recovery/invalidation offline before bounded `C2-D` live sanitized capture.
+1. **Await Founder Review of `C2-D` Findings & Approval for Checkpoint `C3` *(Canonical Bridge, Freshness & Approved `C2-D` Schema-Mapping Remediation — Do Not Edit Code, Apply Migration `039`, or Call Live APIs Before Approval)*:**
+   - Checkpoint **`C2-D`** executed `1` bounded `4/4` synthetic FreeAstroAPI capture (`0` DB writes, `0` secrets persisted), saved sanitized partial fixture `scripts/fixtures/freeastroapi-v2-synthetic-layer-a-sanitized.json` (`233,650 B` minified `LayerA` / `29,775 B` gzipped), and audited completeness offline (`14/14` `verifyOperationalFixes.ts`, `verifyV2Engine.ts`, `verifyCloudflareOptimizations.ts`, `esbuild worker.prep.ts`, `tsc --noEmit`, `vite build` PASS).
+   - **Critical `C2-D` Gate Findings for `C3` Planning:** (`1`) `vedic_kp` hit HTTP `429` (`rps_limit_exceeded`) because `vedic_calculate` (`1352 ms`) exceeded the `1150 ms` dispatch-to-dispatch interval so `coordinateFreeAstroApiSlot` dispatched `vedic_kp` `0 ms` post-completion inside the same `1 s` server window; (`2`) `inputResolver.ts` misses `declination_deg`/`speed` (leaving `canonical_shadbala` & `canonical_bhavabala` `provisional` and `canonical_minimum_strength` `unavailable`), `datasetManifest.ts`/`normalizer.ts` miss `vimshottari_dasha.timeline`/`active_periods` and `yogas.yogas[].type==='dosha'`, keeping `minimumChartReadiness=false` (`4/5`) and `comprehensiveCompletenessRatio=0.3704` (`10/27`).
+   - Next gated step (`C3`): upon founder approval, wire `canonical_layer_a_json` + `038` `analytical_updated_at` into `profileBridge.ts` / prep lifecycle, resolve the approved field-mapping & inter-completion spacing findings, and decide whether to authorize 1 bounded `vedic_kp` retry to complete the offline fixture.
 2. **Live Canary & Rollout Sequencing (Executed Only at `C7–C9` Gates With Separate Founder Authorization):**
    - Preserve `PREP_CRON_CATCHUP_ENABLED=false` and `PREP_CANARY_PROFILE_ID` (`Chris 6` canary profile) across `C7`/`C8` until canonical telemetry (`< 128 MB`, `< 30000 ms` CPU, `full_canonical`), metadata/`life_context_json` non-enqueue (`038` / `analytical_updated_at`), and birth-time invalidation drills pass and founder signs off on `C9` staged rollout. (`OPS-013` status polling and `OPS-015` Admin Queue UI remain scoped to `I3`.)
 
@@ -104,6 +105,6 @@
 
 ## 6. Current Checkpoint Pointer *(Full Ledger in `CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`)*
 
-- **Latest verified offline checkpoint:** `C2-B` — Canonical Astronomical Acquisition Integration (`2026-12-12`, `VERIFIED_OFFLINE` with mocked HTTP fixtures only, not deployed; builds cleanly atop accepted `C1` & `C2-A`).
-- **Full chronological record & recoverable manifest:** See `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md` (`C0`, baseline partial canary note, `C1`, `C2-A`, `C2-B`) and `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md` (`C0–C9`, `I3`, `I4`).
-- **Next exact action and required founder approval:** Founder approval to execute **`C2-C` — Canonical Persistence, Reuse & Recovery** (followed by separately authorized bounded `C2-D` live fixture capture).
+- **Latest verified offline checkpoint:** `C2-D` — Genuine Canonical Astronomical Input Capture & Validation (`2026-12-12`, `VERIFIED_OFFLINE` atop `1` bounded `4/4` capture [`vedic_calculate`/`western_natal`/`ephemeris` `200`, `vedic_kp` `429`]; sanitized partial fixture saved & `14/14` checks pass; `0` DB writes/migrations, not deployed).
+- **Full chronological record & recoverable manifest:** See `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md` (`C0`, baseline partial canary note, `C1`, `C2-A`, `C2-B`, `C2-C`, `C2-D`) and `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md` (`C0–C9`, `I3`, `I4`).
+- **Next exact action and required founder approval:** Founder review of `C2-D` completeness & `429` findings and explicit approval to start **`C3` — Canonical Bridge & Analytical Freshness** (`0` unapproved live API calls, code changes, or DB migrations).

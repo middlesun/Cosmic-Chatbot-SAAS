@@ -15,6 +15,7 @@ import { getNakshatraAndSubs, normalizeDeg, SIGNS } from '../jyotishMath';
 import { resolveCanonicalBirthInstant } from '../v2Engine/birthInstant';
 import { compileV2FoundationalChart } from '../v2Engine/compiler';
 import type {
+  CanonicalBirthInput,
   CanonicalBirthInstant,
   CompiledV2FoundationalChartResult,
   LayerARawProviderRecord,
@@ -38,6 +39,8 @@ export interface SavedProfileBridgeInput {
   is_activated?: boolean | null;
   updated_at?: string | null;
   chart_json?: CompiledChartData | Record<string, unknown> | null;
+  /** Stored C2-C Layer A canonical acquisition contract prepared for C3 bridge integration */
+  canonical_layer_a_json?: LayerARawProviderRecord | Record<string, unknown> | null;
 }
 
 export interface ProfileBridgeResult {
@@ -132,6 +135,86 @@ function extractNodeConvention(chartJson: CompiledChartData | null): {
   if (rawNode === 'mean') return { convention: 'mean', explicit: true };
   if (rawProvider.includes('freeastro')) return { convention: 'mean', explicit: false };
   return { convention: 'mean', explicit: false };
+}
+
+/**
+ * Resolves a deterministic `CanonicalBirthInput` from a saved profile row for both
+ * canonical Layer A acquisition (`C2-C`) and V2 profile bridging (`DEV08-B` / `C3`).
+ */
+export function buildCanonicalBirthInputFromProfile(profile: {
+  id?: string | null;
+  name?: string | null;
+  birth_date?: string | null;
+  birth_time?: string | null;
+  birth_city?: string | null;
+  birth_state?: string | null;
+  birth_country?: string | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  timezone_offset?: number | string | null;
+  chart_json?: CompiledChartData | Record<string, unknown> | null;
+}): {
+  birthInput: CanonicalBirthInput | null;
+  nodeExplicit: boolean;
+  missingInputs: string[];
+} {
+  const lat = Number(profile.latitude);
+  const lng = Number(profile.longitude);
+  const tzOffset = Number(profile.timezone_offset);
+  const birthDate = String(profile.birth_date || '').trim();
+  const rawBirthTime = String(profile.birth_time || '').trim();
+  const birthTime = normalizeBirthTimeHms(rawBirthTime);
+
+  const missingInputs: string[] = [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) missingInputs.push('birth_date');
+  if (!rawBirthTime) missingInputs.push('birth_time');
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) missingInputs.push('coordinates');
+
+  const chartObj = asObj(profile.chart_json) as unknown as CompiledChartData | null;
+  const metaObj = asObj(chartObj?.meta);
+  const explicitMetaIana =
+    typeof metaObj?.ianaTimezone === 'string' && metaObj.ianaTimezone.trim()
+      ? metaObj.ianaTimezone.trim()
+      : null;
+  const resolvedIana =
+    explicitMetaIana ??
+    (Number.isFinite(lat) && Number.isFinite(lng)
+      ? inferDeterministicIanaTimezone(lat, lng, profile.birth_country)
+      : null);
+
+  if (!resolvedIana && !Number.isFinite(tzOffset)) {
+    missingInputs.push('timezone');
+  }
+
+  const { convention: nodeConvention, explicit: nodeExplicit } = extractNodeConvention(chartObj);
+
+  if (missingInputs.length > 0) {
+    return {
+      birthInput: null,
+      nodeExplicit,
+      missingInputs,
+    };
+  }
+
+  return {
+    birthInput: {
+      profileId: profile.id ? String(profile.id) : undefined,
+      name: profile.name || 'Saved Profile',
+      birthDate,
+      birthTime,
+      latitude: lat,
+      longitude: lng,
+      city: profile.birth_city || '',
+      state: profile.birth_state || null,
+      country: profile.birth_country || '',
+      ianaTimezone: resolvedIana,
+      explicitHistoricalUtcOffsetHours: Number.isFinite(tzOffset) ? tzOffset : null,
+      birthTimePrecision: 'exact',
+      nodeConvention,
+    },
+    nodeExplicit,
+    missingInputs: [],
+  };
 }
 
 function buildSynthesizedVedicCalculateCall(
@@ -551,24 +634,29 @@ export function bridgeSavedProfileToV2Chart(
     };
   }
 
-  const resolvedIana = inferDeterministicIanaTimezone(lat, lng, profile.birth_country);
+  const canonicalResolved = buildCanonicalBirthInputFromProfile(profile);
+  const resolvedIana =
+    canonicalResolved.birthInput?.ianaTimezone ??
+    inferDeterministicIanaTimezone(lat, lng, profile.birth_country);
   const { convention: nodeConvention, explicit: nodeExplicit } = extractNodeConvention(chartObj);
 
-  const instant = resolveCanonicalBirthInstant({
-    profileId: profile.id,
-    name: profile.name || 'Saved Profile',
-    birthDate,
-    birthTime,
-    latitude: lat,
-    longitude: lng,
-    city: profile.birth_city || '',
-    state: profile.birth_state || null,
-    country: profile.birth_country || '',
-    ianaTimezone: resolvedIana,
-    explicitHistoricalUtcOffsetHours: Number.isFinite(tzOffset) ? tzOffset : null,
-    birthTimePrecision: 'exact',
-    nodeConvention,
-  });
+  const instant = resolveCanonicalBirthInstant(
+    canonicalResolved.birthInput ?? {
+      profileId: profile.id,
+      name: profile.name || 'Saved Profile',
+      birthDate,
+      birthTime,
+      latitude: lat,
+      longitude: lng,
+      city: profile.birth_city || '',
+      state: profile.birth_state || null,
+      country: profile.birth_country || '',
+      ianaTimezone: resolvedIana,
+      explicitHistoricalUtcOffsetHours: Number.isFinite(tzOffset) ? tzOffset : null,
+      birthTimePrecision: 'exact',
+      nodeConvention,
+    }
+  );
 
   const calcCall = buildSynthesizedVedicCalculateCall(chartObj, instant, nodeConvention);
   const kpCall = buildSynthesizedKpCall(chartObj, instant, nodeConvention);

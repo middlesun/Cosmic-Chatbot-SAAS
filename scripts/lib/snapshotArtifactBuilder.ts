@@ -16,6 +16,7 @@ import {
   CURRENT_NATAL_DOSSIER_VERSION,
 } from '../../server/services/natalDossierDeterministic';
 import type { LifeContextData } from '../../server/services/lifeContextGuard';
+import type { LayerARawProviderRecord } from '../../server/services/v2Engine/types';
 import {
   buildAllNatalSlicesMap,
   buildDeterministicTransitSnapshotForDate,
@@ -62,6 +63,7 @@ export interface BackfillProfileRow {
   life_context_json?: LifeContextData | null;
   natal_truth_dossier_json?: Record<string, unknown> | null;
   natal_dossier_version?: number | null;
+  canonical_layer_a_json?: LayerARawProviderRecord | Record<string, unknown> | null;
 }
 
 export interface BuiltSnapshotArtifacts {
@@ -107,7 +109,7 @@ export interface BuiltSnapshotArtifacts {
   };
 }
 
-export const PROFILE_PREPARATION_COLUMNS = [
+export const PROFILE_PREPARATION_COLUMNS_LEGACY = [
   'id',
   'user_id',
   'name',
@@ -128,6 +130,8 @@ export const PROFILE_PREPARATION_COLUMNS = [
   'natal_truth_dossier_json',
   'natal_dossier_version',
 ].join(', ');
+
+export const PROFILE_PREPARATION_COLUMNS = `${PROFILE_PREPARATION_COLUMNS_LEGACY}, canonical_layer_a_json`;
 
 /**
  * Compares two Postgres/ISO timestamp strings by exact text or parsed UTC instant,
@@ -202,6 +206,7 @@ export async function buildSnapshotArtifactsForProfile(
     is_activated: Boolean(row.is_activated),
     updated_at: effectiveUpdatedAt,
     chart_json: enriched.chartJson,
+    canonical_layer_a_json: row.canonical_layer_a_json ?? null,
   };
 
   let natalBundle: ReturnType<typeof runChartIntelligenceNatalPipeline> | null =

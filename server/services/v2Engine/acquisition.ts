@@ -1953,6 +1953,18 @@ export interface CanonicalLayerAAcquisitionDiagnostics {
   errorCode: string | null;
 }
 
+export interface CanonicalLayerACheckpointContext {
+  endpointId: CanonicalRequiredV2Endpoint;
+  callRecord: SanitizedProviderCallRecord;
+  completedEndpoints: CanonicalRequiredV2Endpoint[];
+  remainingEndpoints: CanonicalRequiredV2Endpoint[];
+}
+
+export interface CanonicalLayerACheckpointResult {
+  continueAcquisition?: boolean;
+  abortReason?: string;
+}
+
 export interface CanonicalLayerAAcquisitionResult {
   status:
     | 'reused_complete'
@@ -1961,7 +1973,10 @@ export interface CanonicalLayerAAcquisitionResult {
     | 'partial_failure'
     | 'provider_failure'
     | 'blocked_missing_api_key'
-    | 'invalid_input';
+    | 'invalid_input'
+    | 'aborted';
+  abortedReason?: string | null;
+  checkpointedCount?: number;
   instant: CanonicalBirthInstant | null;
   layerARecord: LayerARawProviderRecord | null;
   actualHttpRequestsSentThisRun: number;
@@ -1976,7 +1991,8 @@ export interface CanonicalLayerAAcquisitionResult {
  * Reuses complete compatible records with 0 provider HTTP calls, selectively completes
  * compatible partial records without re-fetching valid endpoints, permanently disables
  * diagnostic timezone probes (`includeTimezoneEquivalenceProbe` is not exposed/used),
- * and guards against empty/missing env rate limits and secret/PII leakage.
+ * supports incremental per-endpoint durable checkpoints (`onCheckpoint`), and guards
+ * against empty/missing env rate limits and secret/PII leakage.
  */
 export async function acquireCanonicalLayerAIfNeeded(params: {
   birthInput?: CanonicalBirthInput;
@@ -1989,6 +2005,10 @@ export async function acquireCanonicalLayerAIfNeeded(params: {
   referenceDateIso?: string;
   reusePartialSuccesses?: boolean;
   fetchFn?: typeof fetch;
+  onCheckpoint?: (
+    partialRecord: LayerARawProviderRecord,
+    context: CanonicalLayerACheckpointContext
+  ) => Promise<CanonicalLayerACheckpointResult | void>;
 }): Promise<CanonicalLayerAAcquisitionResult> {
   let instant: CanonicalBirthInstant | null = params.instant ?? null;
 
@@ -1996,6 +2016,8 @@ export async function acquireCanonicalLayerAIfNeeded(params: {
     if (!params.birthInput) {
       return {
         status: 'invalid_input',
+        abortedReason: null,
+        checkpointedCount: 0,
         instant: null,
         layerARecord: null,
         actualHttpRequestsSentThisRun: 0,
@@ -2028,6 +2050,8 @@ export async function acquireCanonicalLayerAIfNeeded(params: {
           : 'BIRTH_INSTANT_RESOLUTION_ERROR';
       return {
         status: 'invalid_input',
+        abortedReason: null,
+        checkpointedCount: 0,
         instant: null,
         layerARecord: null,
         actualHttpRequestsSentThisRun: 0,
@@ -2056,6 +2080,8 @@ export async function acquireCanonicalLayerAIfNeeded(params: {
     const existingTyped = params.existingRecord as LayerARawProviderRecord;
     return {
       status: 'reused_complete',
+      abortedReason: null,
+      checkpointedCount: 0,
       instant,
       layerARecord: existingTyped,
       actualHttpRequestsSentThisRun: 0,
@@ -2084,6 +2110,8 @@ export async function acquireCanonicalLayerAIfNeeded(params: {
   if (built.validationErrors.length > 0) {
     return {
       status: 'invalid_input',
+      abortedReason: null,
+      checkpointedCount: 0,
       instant,
       layerARecord: null,
       actualHttpRequestsSentThisRun: 0,
@@ -2133,6 +2161,8 @@ export async function acquireCanonicalLayerAIfNeeded(params: {
 
     return {
       status: 'blocked_missing_api_key',
+      abortedReason: null,
+      checkpointedCount: 0,
       instant,
       layerARecord: blockedPartialRecord,
       actualHttpRequestsSentThisRun: 0,
@@ -2179,8 +2209,12 @@ export async function acquireCanonicalLayerAIfNeeded(params: {
 
   const callsExecutedThisRun: SanitizedProviderCallRecord[] = [];
   const fetchedEndpoints: CanonicalRequiredV2Endpoint[] = [];
+  let checkpointedCount = 0;
+  let lastCheckpointRecord: LayerARawProviderRecord | null = null;
+  let abortedReason: string | null = null;
 
-  for (const id of endpointsToFetch) {
+  for (let idx = 0; idx < endpointsToFetch.length; idx += 1) {
+    const id = endpointsToFetch[idx];
     const req = requestMap[id];
     const rec = await executeProviderPost(id, req.endpoint, req.body, apiKey, {
       rateWaitMs,
@@ -2190,17 +2224,47 @@ export async function acquireCanonicalLayerAIfNeeded(params: {
     mergedCalls[id] = rec;
     callsExecutedThisRun.push(rec);
     fetchedEndpoints.push(id);
+
+    if (params.onCheckpoint) {
+      const checkpointRecord = assembleLayerARecordFromCalls({
+        instant,
+        calls: mergedCalls,
+        plannedRequestsCount: endpointsToFetch.length,
+        callsExecutedThisRun,
+        ephemerisRequestBody: built.request4Ephemeris.body,
+        timezoneEquivalenceCheck: null,
+      });
+      const completedEndpoints = CANONICAL_REQUIRED_V2_ENDPOINTS.filter(
+        (ep) => Boolean(mergedCalls[ep]?.ok)
+      );
+      const remainingEndpoints = endpointsToFetch.slice(idx + 1);
+      const ckptRes = await params.onCheckpoint(checkpointRecord, {
+        endpointId: id,
+        callRecord: rec,
+        completedEndpoints,
+        remainingEndpoints,
+      });
+      checkpointedCount += 1;
+      lastCheckpointRecord = checkpointRecord;
+      if (ckptRes && ckptRes.continueAcquisition === false) {
+        abortedReason = ckptRes.abortReason || 'ACQUISITION_ABORTED';
+        break;
+      }
+    }
   }
 
   // Diagnostic timezone equivalence probe is permanently disabled in production acquisition.
-  const layerARecord = assembleLayerARecordFromCalls({
-    instant,
-    calls: mergedCalls,
-    plannedRequestsCount: endpointsToFetch.length,
-    callsExecutedThisRun,
-    ephemerisRequestBody: built.request4Ephemeris.body,
-    timezoneEquivalenceCheck: null,
-  });
+  const layerARecord =
+    lastCheckpointRecord && (abortedReason || checkpointedCount === endpointsToFetch.length)
+      ? lastCheckpointRecord
+      : assembleLayerARecordFromCalls({
+          instant,
+          calls: mergedCalls,
+          plannedRequestsCount: endpointsToFetch.length,
+          callsExecutedThisRun,
+          ephemerisRequestBody: built.request4Ephemeris.body,
+          timezoneEquivalenceCheck: null,
+        });
 
   const actualHttpRequestsSentThisRun = callsExecutedThisRun.reduce(
     (sum, c) => sum + (c.attempts || 1),
@@ -2210,17 +2274,20 @@ export async function acquireCanonicalLayerAIfNeeded(params: {
     (id) => !mergedCalls[id] || !mergedCalls[id].ok
   );
 
-  const status: CanonicalLayerAAcquisitionResult['status'] =
-    layerARecord.acquisitionStatus === 'complete'
-      ? reusedEndpoints.length > 0
-        ? 'reused_partial_and_completed'
-        : 'acquired_complete'
-      : layerARecord.acquisitionStatus === 'partial'
-      ? 'partial_failure'
-      : 'provider_failure';
+  const status: CanonicalLayerAAcquisitionResult['status'] = abortedReason
+    ? 'aborted'
+    : layerARecord.acquisitionStatus === 'complete'
+    ? reusedEndpoints.length > 0
+      ? 'reused_partial_and_completed'
+      : 'acquired_complete'
+    : layerARecord.acquisitionStatus === 'partial'
+    ? 'partial_failure'
+    : 'provider_failure';
 
   return {
     status,
+    abortedReason,
+    checkpointedCount,
     instant,
     layerARecord,
     actualHttpRequestsSentThisRun,
@@ -2237,7 +2304,12 @@ export async function acquireCanonicalLayerAIfNeeded(params: {
       contractIssues: assessment.contractIssues,
       rateWaitMsApplied: rateWaitMs,
       probeExecuted: false,
-      errorCode: status === 'provider_failure' ? 'PROVIDER_BUNDLE_FAILED' : null,
+      errorCode:
+        status === 'aborted'
+          ? abortedReason || 'ACQUISITION_ABORTED'
+          : status === 'provider_failure'
+          ? 'PROVIDER_BUNDLE_FAILED'
+          : null,
     },
   };
 }

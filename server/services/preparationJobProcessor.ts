@@ -18,14 +18,21 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  buildCanonicalBirthInputFromProfile,
   CHART_INTELLIGENCE_BUNDLE_VERSION,
   utf8JsonByteLength,
 } from './chartIntelligence';
+import {
+  acquireCanonicalLayerAIfNeeded,
+  type CanonicalLayerAAcquisitionResult,
+} from './v2Engine/acquisition';
+import type { LayerARawProviderRecord } from './v2Engine/types';
 import {
   alignSnapshotProvenanceUpdatedAt,
   buildSnapshotArtifactsForProfile,
   CURRENT_NATAL_DOSSIER_VERSION,
   PROFILE_PREPARATION_COLUMNS,
+  PROFILE_PREPARATION_COLUMNS_LEGACY,
   timestampsEqual,
   upsertSnapshotArtifactsToSupabase,
   type BackfillProfileRow,
@@ -59,6 +66,8 @@ export interface ProcessJobResult {
   durationMs: number;
   bridgeStatus: string | null;
   snapshotBytes: PreparationSnapshotByteSizes | null;
+  canonicalAcquisitionStatus?: CanonicalLayerAAcquisitionResult['status'] | null;
+  canonicalHttpRequestsSent?: number;
 }
 
 /**
@@ -87,6 +96,28 @@ function isMissingTableError(err: { code?: string; message?: string } | null | u
     err.code === 'PGRST205' ||
     /relation .* does not exist/i.test(String(err.message || ''))
   );
+}
+
+function isMissingColumnError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  return (
+    err.code === '42703' ||
+    err.code === 'PGRST204' ||
+    /column .* does not exist/i.test(String(err.message || '')) ||
+    /could not find the '.*' column/i.test(String(err.message || ''))
+  );
+}
+
+function normalizeTimeStrForCompare(raw: unknown): string {
+  const m = String(raw ?? '').trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (!m) return String(raw ?? '').trim();
+  return `${m[1].padStart(2, '0')}:${m[2].padStart(2, '0')}:${(m[3] || '00').padStart(2, '0')}`;
+}
+
+function finiteNumOrNull(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
 }
 
 /**
@@ -372,21 +403,216 @@ export async function persistRepairedProfileFields(params: {
   };
 }
 
+export interface PersistWorkerCanonicalLayerAResult {
+  applied: boolean;
+  reason:
+    | 'applied'
+    | 'already_complete'
+    | 'stale_profile'
+    | 'lease_lost'
+    | 'profile_not_found'
+    | 'column_missing';
+  persistedUpdatedAt: string | null;
+}
+
+/**
+ * Persists acquired `canonical_layer_a_json` durably using Migration 039's
+ * lease-fenced & birth-revision-fenced RPC (`persist_worker_canonical_layer_a`),
+ * updating ONLY `canonical_layer_a_json` without modifying `updated_at`,
+ * `analytical_updated_at`, or firing `031` enqueue triggers.
+ */
+export async function persistWorkerCanonicalLayerA(params: {
+  supabase: SupabaseClient;
+  profileId: string;
+  jobId: string;
+  workerId: string;
+  expectedUpdatedAt: string | null;
+  expectedBirthDate: string;
+  expectedBirthTime: string;
+  expectedLatitude: number | null;
+  expectedLongitude: number | null;
+  expectedTimezoneOffset: number | null;
+  canonicalRecord: LayerARawProviderRecord;
+}): Promise<PersistWorkerCanonicalLayerAResult> {
+  const { supabase } = params;
+
+  const rpcRes = await supabase.rpc('persist_worker_canonical_layer_a', {
+    p_profile_id: params.profileId,
+    p_job_id: params.jobId,
+    p_worker_id: params.workerId,
+    p_expected_updated_at: params.expectedUpdatedAt,
+    p_expected_birth_date: params.expectedBirthDate,
+    p_expected_birth_time: params.expectedBirthTime,
+    p_expected_latitude: params.expectedLatitude,
+    p_expected_longitude: params.expectedLongitude,
+    p_expected_timezone_offset: params.expectedTimezoneOffset,
+    p_canonical_layer_a_json: params.canonicalRecord,
+  });
+
+  if (!rpcRes.error) {
+    const rows = Array.isArray(rpcRes.data) ? rpcRes.data : rpcRes.data ? [rpcRes.data] : [];
+    const first = rows[0] as
+      | { applied?: boolean; reason?: string; persisted_updated_at?: string | null }
+      | undefined;
+    const rawReason = String(first?.reason || (first?.applied ? 'applied' : 'stale_profile'));
+    const reason: PersistWorkerCanonicalLayerAResult['reason'] =
+      rawReason === 'already_complete' ||
+      rawReason === 'stale_profile' ||
+      rawReason === 'lease_lost' ||
+      rawReason === 'profile_not_found' ||
+      rawReason === 'column_missing'
+        ? rawReason
+        : 'applied';
+    return {
+      applied: Boolean(first?.applied),
+      reason,
+      persistedUpdatedAt: first?.persisted_updated_at ? String(first.persisted_updated_at) : null,
+    };
+  }
+
+  if (isMissingColumnError(rpcRes.error)) {
+    return {
+      applied: false,
+      reason: 'column_missing',
+      persistedUpdatedAt: params.expectedUpdatedAt,
+    };
+  }
+
+  if (!isMissingRpcError(rpcRes.error)) {
+    throw new Error(`Canonical Layer A persistence RPC failed: ${rpcRes.error.message}`);
+  }
+
+  // Fallback for pre-039 environments: check active lease + birth/updated_at parity, then update column only
+  const stillOwnsLease = await verifyWorkerLeaseHeld(supabase, params.jobId, params.workerId);
+  if (!stillOwnsLease) {
+    return { applied: false, reason: 'lease_lost', persistedUpdatedAt: null };
+  }
+
+  const liveRes = await supabase
+    .from('profiles')
+    .select(
+      'updated_at, birth_date, birth_time, latitude, longitude, timezone_offset, canonical_layer_a_json'
+    )
+    .eq('id', params.profileId)
+    .maybeSingle();
+
+  if (liveRes.error) {
+    if (isMissingColumnError(liveRes.error)) {
+      return {
+        applied: false,
+        reason: 'column_missing',
+        persistedUpdatedAt: params.expectedUpdatedAt,
+      };
+    }
+    throw new Error(`Canonical fallback profile fetch failed: ${liveRes.error.message}`);
+  }
+
+  const live = liveRes.data as Record<string, unknown> | null;
+  if (!live) {
+    return { applied: false, reason: 'profile_not_found', persistedUpdatedAt: null };
+  }
+
+  const liveUpdatedAt = live.updated_at ? String(live.updated_at) : null;
+  const birthMatches =
+    timestampsEqual(params.expectedUpdatedAt, liveUpdatedAt) &&
+    String(live.birth_date ?? '').trim() === String(params.expectedBirthDate || '').trim() &&
+    normalizeTimeStrForCompare(live.birth_time) ===
+      normalizeTimeStrForCompare(params.expectedBirthTime) &&
+    finiteNumOrNull(live.latitude) === params.expectedLatitude &&
+    finiteNumOrNull(live.longitude) === params.expectedLongitude &&
+    finiteNumOrNull(live.timezone_offset) === params.expectedTimezoneOffset;
+
+  if (!birthMatches) {
+    return {
+      applied: false,
+      reason: 'stale_profile',
+      persistedUpdatedAt: liveUpdatedAt,
+    };
+  }
+
+  const existingRec = live.canonical_layer_a_json as Record<string, unknown> | null | undefined;
+  if (
+    existingRec &&
+    typeof existingRec === 'object' &&
+    existingRec.inputFingerprint === params.canonicalRecord.inputFingerprint &&
+    existingRec.acquisitionStatus === 'complete' &&
+    params.canonicalRecord.acquisitionStatus !== 'complete'
+  ) {
+    return {
+      applied: true,
+      reason: 'already_complete',
+      persistedUpdatedAt: liveUpdatedAt,
+    };
+  }
+
+  let updateQuery = supabase
+    .from('profiles')
+    .update({ canonical_layer_a_json: params.canonicalRecord })
+    .eq('id', params.profileId);
+  if (liveUpdatedAt === null) {
+    updateQuery = updateQuery.is('updated_at', null);
+  } else {
+    updateQuery = updateQuery.eq('updated_at', liveUpdatedAt);
+  }
+
+  const { data: updatedRows, error: updateErr } = await updateQuery.select('updated_at');
+  if (updateErr) {
+    if (isMissingColumnError(updateErr)) {
+      return {
+        applied: false,
+        reason: 'column_missing',
+        persistedUpdatedAt: liveUpdatedAt,
+      };
+    }
+    throw new Error(
+      `Canonical Layer A fallback update failed (${updateErr.code || 'unknown'}): ${updateErr.message}`
+    );
+  }
+
+  const matched = Array.isArray(updatedRows) ? updatedRows : updatedRows ? [updatedRows] : [];
+  if (matched.length === 0) {
+    return { applied: false, reason: 'stale_profile', persistedUpdatedAt: liveUpdatedAt };
+  }
+
+  return { applied: true, reason: 'applied', persistedUpdatedAt: liveUpdatedAt };
+}
+
 export async function processJob(
   supabase: SupabaseClient,
   job: Pick<ClaimedPreparationJob, 'jobId' | 'profileId' | 'attempts'>,
   workerId: string,
-  options?: { todayIso?: string; beforePublishHook?: () => Promise<void> }
+  options?: {
+    todayIso?: string;
+    beforePublishHook?: () => Promise<void>;
+    fetchFn?: typeof fetch;
+    maxAcquisitionRetries?: number;
+    afterCanonicalEndpointPersistHook?: (
+      endpointId: string,
+      partialRecord: LayerARawProviderRecord
+    ) => Promise<void>;
+  }
 ): Promise<ProcessJobResult> {
   const startedAtMs = Date.now();
   const todayIso = options?.todayIso ?? new Date(startedAtMs).toISOString().slice(0, 10);
 
-  // 1. Fetch authoritative profile record
-  const { data: profileRow, error: profileErr } = await supabase
+  // 1. Fetch authoritative profile record (with pre-039 column fallback)
+  let hasCanonicalColumn = true;
+  let { data: profileRow, error: profileErr } = await supabase
     .from('profiles')
     .select(PROFILE_PREPARATION_COLUMNS)
     .eq('id', job.profileId)
     .maybeSingle();
+
+  if (profileErr && isMissingColumnError(profileErr)) {
+    hasCanonicalColumn = false;
+    const legacyRes = await supabase
+      .from('profiles')
+      .select(PROFILE_PREPARATION_COLUMNS_LEGACY)
+      .eq('id', job.profileId)
+      .maybeSingle();
+    profileRow = legacyRes.data as typeof profileRow;
+    profileErr = legacyRes.error;
+  }
 
   if (profileErr || !profileRow) {
     throw new Error(
@@ -400,6 +626,177 @@ export async function processJob(
   }
 
   const fetchedUpdatedAt = typedProfile.updated_at ? String(typedProfile.updated_at) : null;
+  const expectedBirthDate = String(typedProfile.birth_date || '').trim();
+  const expectedBirthTime = String(typedProfile.birth_time || '').trim();
+  const expectedLatitude = finiteNumOrNull(typedProfile.latitude);
+  const expectedLongitude = finiteNumOrNull(typedProfile.longitude);
+  const expectedTimezoneOffset = finiteNumOrNull(typedProfile.timezone_offset);
+
+  // 1b. Canonical astronomical Layer A acquisition, reuse & durable incremental checkpointing
+  let canonicalAcquisitionStatus: CanonicalLayerAAcquisitionResult['status'] | null = null;
+  let canonicalHttpRequestsSent = 0;
+  let effectiveCanonicalLayerA: LayerARawProviderRecord | Record<string, unknown> | null =
+    typedProfile.canonical_layer_a_json ?? null;
+
+  const canonicalBirthResolved = buildCanonicalBirthInputFromProfile(typedProfile);
+  if (hasCanonicalColumn && canonicalBirthResolved.birthInput) {
+    let lastCheckpointedRef: LayerARawProviderRecord | null = null;
+
+    const acqRes = await acquireCanonicalLayerAIfNeeded({
+      birthInput: canonicalBirthResolved.birthInput,
+      existingRecord: effectiveCanonicalLayerA,
+      maxRetries: options?.maxAcquisitionRetries,
+      fetchFn: options?.fetchFn,
+      onCheckpoint: async (partialRecord, ctx) => {
+        const persistRes = await persistWorkerCanonicalLayerA({
+          supabase,
+          profileId: job.profileId,
+          jobId: job.jobId,
+          workerId,
+          expectedUpdatedAt: fetchedUpdatedAt,
+          expectedBirthDate,
+          expectedBirthTime,
+          expectedLatitude,
+          expectedLongitude,
+          expectedTimezoneOffset,
+          canonicalRecord: partialRecord,
+        });
+
+        if (persistRes.reason === 'column_missing') {
+          hasCanonicalColumn = false;
+          return { continueAcquisition: false, abortReason: 'column_missing' };
+        }
+        if (persistRes.reason === 'lease_lost') {
+          return { continueAcquisition: false, abortReason: 'aborted_lease_lost' };
+        }
+        if (!persistRes.applied || persistRes.reason === 'stale_profile' || persistRes.reason === 'profile_not_found') {
+          return { continueAcquisition: false, abortReason: 'aborted_stale_profile' };
+        }
+
+        lastCheckpointedRef = partialRecord;
+        effectiveCanonicalLayerA = partialRecord;
+
+        if (options?.afterCanonicalEndpointPersistHook) {
+          await options.afterCanonicalEndpointPersistHook(ctx.endpointId, partialRecord);
+        }
+      },
+    });
+
+    canonicalAcquisitionStatus = acqRes.status;
+    canonicalHttpRequestsSent = acqRes.actualHttpRequestsSentThisRun;
+
+    if (acqRes.status === 'aborted' && acqRes.abortedReason !== 'column_missing') {
+      if (acqRes.abortedReason === 'aborted_lease_lost') {
+        return {
+          outcome: 'aborted_lease_lost',
+          repaired: false,
+          persistedUpdatedAt: null,
+          durationMs: Date.now() - startedAtMs,
+          bridgeStatus: null,
+          snapshotBytes: null,
+          canonicalAcquisitionStatus,
+          canonicalHttpRequestsSent,
+        };
+      }
+      const { data: liveAfterAbort } = await supabase
+        .from('profiles')
+        .select('updated_at')
+        .eq('id', job.profileId)
+        .maybeSingle();
+      const liveUpdatedAt =
+        (liveAfterAbort as { updated_at?: string | null } | null)?.updated_at ?? null;
+      await releaseJobForNewerProfileVersion(
+        supabase,
+        job.jobId,
+        workerId,
+        String(liveUpdatedAt || new Date().toISOString())
+      );
+      return {
+        outcome: 'aborted_stale_profile',
+        repaired: false,
+        persistedUpdatedAt: liveUpdatedAt ? String(liveUpdatedAt) : null,
+        durationMs: Date.now() - startedAtMs,
+        bridgeStatus: null,
+        snapshotBytes: null,
+        canonicalAcquisitionStatus,
+        canonicalHttpRequestsSent,
+      };
+    }
+
+    if (
+      (acqRes.status === 'acquired_complete' ||
+        acqRes.status === 'reused_partial_and_completed' ||
+        acqRes.status === 'partial_failure' ||
+        acqRes.status === 'provider_failure') &&
+      acqRes.layerARecord &&
+      hasCanonicalColumn &&
+      lastCheckpointedRef !== acqRes.layerARecord
+    ) {
+      const persistFinalRes = await persistWorkerCanonicalLayerA({
+        supabase,
+        profileId: job.profileId,
+        jobId: job.jobId,
+        workerId,
+        expectedUpdatedAt: fetchedUpdatedAt,
+        expectedBirthDate,
+        expectedBirthTime,
+        expectedLatitude,
+        expectedLongitude,
+        expectedTimezoneOffset,
+        canonicalRecord: acqRes.layerARecord,
+      });
+
+      if (persistFinalRes.reason === 'column_missing') {
+        hasCanonicalColumn = false;
+      } else if (persistFinalRes.reason === 'lease_lost') {
+        return {
+          outcome: 'aborted_lease_lost',
+          repaired: false,
+          persistedUpdatedAt: null,
+          durationMs: Date.now() - startedAtMs,
+          bridgeStatus: null,
+          snapshotBytes: null,
+          canonicalAcquisitionStatus,
+          canonicalHttpRequestsSent,
+        };
+      } else if (!persistFinalRes.applied) {
+        await releaseJobForNewerProfileVersion(
+          supabase,
+          job.jobId,
+          workerId,
+          String(persistFinalRes.persistedUpdatedAt || new Date().toISOString())
+        );
+        return {
+          outcome: 'aborted_stale_profile',
+          repaired: false,
+          persistedUpdatedAt: persistFinalRes.persistedUpdatedAt,
+          durationMs: Date.now() - startedAtMs,
+          bridgeStatus: null,
+          snapshotBytes: null,
+          canonicalAcquisitionStatus,
+          canonicalHttpRequestsSent,
+        };
+      }
+    }
+
+    if (acqRes.status === 'partial_failure' || acqRes.status === 'provider_failure') {
+      throw new Error(
+        `CANONICAL_ACQUISITION_${acqRes.status.toUpperCase()}:missing=${acqRes.missingEndpoints.join(',')}`
+      );
+    }
+
+    if (acqRes.layerARecord) {
+      effectiveCanonicalLayerA = acqRes.layerARecord;
+    }
+  } else if (!canonicalBirthResolved.birthInput) {
+    canonicalAcquisitionStatus = 'invalid_input';
+  }
+
+  typedProfile = {
+    ...typedProfile,
+    canonical_layer_a_json: effectiveCanonicalLayerA,
+  };
+  effectiveCanonicalLayerA = null;
 
   // 2. Build snapshot artifacts using pure Web-Standard side-effect-free pipeline
   let artifacts = await buildSnapshotArtifactsForProfile(typedProfile, todayIso);
@@ -560,6 +957,8 @@ export async function processJob(
     durationMs: Date.now() - startedAtMs,
     bridgeStatus,
     snapshotBytes,
+    canonicalAcquisitionStatus,
+    canonicalHttpRequestsSent,
   };
 }
 
@@ -634,6 +1033,12 @@ export async function handlePreparationQueueSignal(
     todayIso?: string;
     nowMs?: number;
     beforePublishHook?: () => Promise<void>;
+    fetchFn?: typeof fetch;
+    maxAcquisitionRetries?: number;
+    afterCanonicalEndpointPersistHook?: (
+      endpointId: string,
+      partialRecord: LayerARawProviderRecord
+    ) => Promise<void>;
   }
 ): Promise<QueueSignalOutcome> {
   const activeBundleVersion = CHART_INTELLIGENCE_BUNDLE_VERSION;
@@ -664,6 +1069,9 @@ export async function handlePreparationQueueSignal(
     const result = await processJob(supabase, claimed, params.workerId, {
       todayIso: params.todayIso,
       beforePublishHook: params.beforePublishHook,
+      fetchFn: params.fetchFn,
+      maxAcquisitionRetries: params.maxAcquisitionRetries,
+      afterCanonicalEndpointPersistHook: params.afterCanonicalEndpointPersistHook,
     });
 
     console.info('[PrepWorker] Queue job finished', {
@@ -676,6 +1084,8 @@ export async function handlePreparationQueueSignal(
       durationMs: result.durationMs,
       bridgeStatus: result.bridgeStatus,
       snapshotBytes: result.snapshotBytes,
+      canonicalAcquisitionStatus: result.canonicalAcquisitionStatus ?? null,
+      canonicalHttpRequestsSent: result.canonicalHttpRequestsSent ?? 0,
     });
 
     if (result.outcome === 'aborted_stale_profile') {

@@ -23,6 +23,7 @@ import {
 import {
   buildSnapshotArtifactsForProfile,
   PROFILE_PREPARATION_COLUMNS,
+  PROFILE_PREPARATION_COLUMNS_LEGACY,
   upsertSnapshotArtifactsToSupabase,
   type BackfillProfileRow,
   type BuiltSnapshotArtifacts,
@@ -240,21 +241,29 @@ async function main() {
     if (remaining <= 0) break;
     const pageLimit = Math.min(options.batchSize, remaining);
 
-    let query = supabaseAdmin
-      .from('profiles')
-      .select(PROFILE_PREPARATION_COLUMNS)
-      .eq('is_activated', true)
-      .not('chart_json', 'is', null)
-      .order('updated_at', { ascending: true })
-      .order('id', { ascending: true });
+    const runBatchQuery = (cols: string) => {
+      let query = supabaseAdmin
+        .from('profiles')
+        .select(cols)
+        .eq('is_activated', true)
+        .not('chart_json', 'is', null)
+        .order('updated_at', { ascending: true })
+        .order('id', { ascending: true });
 
-    if (options.profileId) {
-      query = query.eq('id', options.profileId);
-    } else {
-      query = query.range(offset, offset + pageLimit - 1);
+      if (options.profileId) {
+        query = query.eq('id', options.profileId);
+      } else {
+        query = query.range(offset, offset + pageLimit - 1);
+      }
+      return query;
+    };
+
+    let { data, error } = await runBatchQuery(PROFILE_PREPARATION_COLUMNS);
+    if (error && (error.code === '42703' || /canonical_layer_a_json/i.test(String(error.message || '')))) {
+      const legacyRes = await runBatchQuery(PROFILE_PREPARATION_COLUMNS_LEGACY);
+      data = legacyRes.data;
+      error = legacyRes.error;
     }
-
-    const { data, error } = await query;
     if (error) {
       console.error('[backfillSnapshots] Failed to fetch profile batch:', {
         code: error.code,
