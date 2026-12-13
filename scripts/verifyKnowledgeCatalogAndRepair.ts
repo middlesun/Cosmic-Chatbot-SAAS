@@ -561,9 +561,9 @@ async function runTests() {
       {
         id: vidLockedClassifiedId,
         youtube_video_id: 'locked_sun_3',
-        title: 'Manually Approved Sun Remedies Without Dharma Distortion',
-        description_excerpt: 'Surya dharma analysis.',
-        tags_excerpt: ['Sun'],
+        title: 'Manually Approved Sun in 2nd House Wisdom',
+        description_excerpt: 'Surya in 2nd house dharma analysis.',
+        tags_excerpt: ['Sun in 2nd House'],
         duration_sec: 800,
         language: 'en',
         channel_id: 'chan-vo',
@@ -573,7 +573,7 @@ async function runTests() {
         publication_status: 'approved',
         classification_status: 'clear',
         classification_evidence_json: {
-          explanation: 'Matched vedic-planet-sun from title.',
+          explanation: 'Matched vedic-sun-in-2nd-house from title.',
         },
         editorial_manual_lock: true,
         embeddable: true,
@@ -735,12 +735,24 @@ async function runTests() {
 
     // 2G. Admin Reclassify & Link All syncs full >1,000-row taxonomy and links remaining classified + locked videos across multiple 50-row batches
     for (let i = 5; i <= 56; i++) {
+      const title =
+        i === 5
+          ? 'Jupiter Mahadasha Wisdom & Growth #5'
+          : i === 6
+          ? 'Sun in 11th House Gains & Purpose #6'
+          : `Batch Sun Dharma Discourse #${i}`;
+      const tags =
+        i === 5
+          ? ['Jupiter Mahadasha']
+          : i === 6
+          ? ['Sun in 11th House']
+          : ['Sun'];
       brokenStore.knowledge_videos.push({
         id: `40000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
         youtube_video_id: `batch_sun_${i}`,
-        title: `Batch Sun Dharma Discourse #${i}`,
-        description_excerpt: 'Surya teaching.',
-        tags_excerpt: ['Sun'],
+        title,
+        description_excerpt: 'Surya & Guru teaching.',
+        tags_excerpt: tags,
         duration_sec: 600,
         language: 'en',
         channel_id: 'chan-vo',
@@ -749,7 +761,7 @@ async function runTests() {
         published_at: '2026-11-12T00:00:00.000Z',
         publication_status: 'classified',
         classification_status: 'clear',
-        classification_evidence_json: { explanation: 'Matched vedic-planet-sun from title.' },
+        classification_evidence_json: { explanation: `Matched from title #${i}.` },
         editorial_manual_lock: false,
         embeddable: true,
         yt_availability: 'ok',
@@ -806,12 +818,17 @@ async function runTests() {
       .set('Authorization', 'Bearer chris-token');
     assert.equal(chrisWatchPost.status, 200);
     assert.ok(
-      chrisWatchPost.body.chartApplicationFacts.length >= 1,
-      'Watch detail must resolve chartApplicationFacts from persisted links'
-    );
-    assert.ok(
       chrisWatchPost.body.relatedLibraries.some((r: { slug: string }) => r.slug === 'vedic-planet-sun'),
       'Watch detail must include vedic-planet-sun in relatedLibraries after repair'
+    );
+
+    const chrisWatchScorpioPost = await agent
+      .get(`/api/knowledge/video/${vidScorpioId}?profileId=prof-chris`)
+      .set('Authorization', 'Bearer chris-token');
+    assert.equal(chrisWatchScorpioPost.status, 200);
+    assert.ok(
+      chrisWatchScorpioPost.body.chartApplicationFacts.length >= 1,
+      'Watch detail must resolve chartApplicationFacts from persisted chart-specific links'
     );
 
     const previewFeedPost = await agent.get('/api/public/knowledge/feed?lens=my_chart');

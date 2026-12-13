@@ -710,7 +710,8 @@ async function main() {
       'my_chart',
       libFx.library.collection_scope || 'placement',
       'auto_rule',
-      null
+      null,
+      'feed_discovery'
     );
     assert.equal(
       exp.satisfied,

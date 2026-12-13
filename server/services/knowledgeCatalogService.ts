@@ -1266,7 +1266,8 @@ export async function buildWatchDetailResponse(params: {
     linkedLibraries = libRows.filter((l) => l.is_active && l.tradition !== 'western');
   }
 
-  // Filter links through unified fail-closed doesVideoSatisfyChart() before claiming chart applicability
+  // Filter links through unified fail-closed doesVideoSatisfyChart(..., 'feed_discovery') before claiming chart applicability
+  // (so specialised chart-matched videos surfaced in All Feed retain truthful chartApplicationFacts while mismatched videos emit 0 facts).
   const linksByLibId = new Map<string, EligibleVideoLibraryLinkRow>(
     typedLinks.map((l) => [l.library_id, l])
   );
@@ -1286,7 +1287,8 @@ export async function buildWatchDetailResponse(params: {
       evalLens,
       scope,
       lnk?.assignment_source,
-      lnk?.teaching_scope
+      lnk?.teaching_scope,
+      'feed_discovery'
     );
   });
 
@@ -1437,7 +1439,8 @@ export async function buildWatchDetailResponse(params: {
           evalLens,
           scope,
           lnk.assignment_source,
-          lnk.teaching_scope
+          lnk.teaching_scope,
+          'exact_topic'
         );
         return {
           librarySlug: lib.slug,
@@ -1448,33 +1451,71 @@ export async function buildWatchDetailResponse(params: {
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
 
+    const feedEval = (() => {
+      for (const lnk of typedLinks) {
+        const lib = libLookup.get(lnk.library_id);
+        if (!lib) continue;
+        const scope = normalizeCollectionScope(lib);
+        const evalLens: KnowledgeDiscoveryLens =
+          scope === 'astrology'
+            ? 'astrology'
+            : lib.category === 'transit_principles' || lib.match_spec_json?.kind === 'transit_concept'
+            ? 'transits'
+            : 'my_chart';
+        const res = explainVideoSatisfyChart(
+          typedVideo,
+          params.facts,
+          lnk.condition_json,
+          lib.match_spec_json,
+          evalLens,
+          scope,
+          lnk.assignment_source,
+          lnk.teaching_scope,
+          'feed_discovery'
+        );
+        if (res.satisfied) return res;
+      }
+      return explainVideoSatisfyChart(
+        typedVideo,
+        params.facts,
+        null,
+        null,
+        typedVideo.content_channel === 'transit_forecast' ||
+          typedVideo.content_channel === 'transit_evergreen'
+          ? 'transits'
+          : 'my_chart',
+        'placement',
+        undefined,
+        undefined,
+        'feed_discovery'
+      );
+    })();
+
+    const exactEvalMatch = libraryEvaluations.find((e) => e.satisfied);
     const overallEval =
       libraryEvaluations.length > 0
-        ? {
-            matchesActiveChart: libraryEvaluations.some((e) => e.satisfied),
-            reason:
-              libraryEvaluations.find((e) => e.satisfied)?.reason ||
-              libraryEvaluations[0].reason,
-            libraryEvaluations,
-          }
-        : (() => {
-            const direct = explainVideoSatisfyChart(
-              typedVideo,
-              params.facts,
-              null,
-              null,
-              typedVideo.content_channel === 'transit_forecast' ||
-                typedVideo.content_channel === 'transit_evergreen'
-                ? 'transits'
-                : 'my_chart',
-              'placement'
-            );
-            return {
-              matchesActiveChart: direct.satisfied,
-              reason: direct.reason,
-              libraryEvaluations: [],
-            };
-          })();
+        ? exactEvalMatch
+          ? {
+              matchesActiveChart: true,
+              reason: exactEvalMatch.reason,
+              libraryEvaluations,
+            }
+          : feedEval.satisfied
+          ? {
+              matchesActiveChart: true,
+              reason: `Eligible for All Feed (Requirement A chart match: ${feedEval.reason}), but excluded from linked exact placement topic(s) by Requirement B (${libraryEvaluations[0].reason}).`,
+              libraryEvaluations,
+            }
+          : {
+              matchesActiveChart: false,
+              reason: libraryEvaluations[0].reason,
+              libraryEvaluations,
+            }
+        : {
+            matchesActiveChart: feedEval.satisfied,
+            reason: feedEval.reason,
+            libraryEvaluations: [],
+          };
 
     const adminInspection: KnowledgeAdminVideoInspection = {
       videoId: typedVideo.id,

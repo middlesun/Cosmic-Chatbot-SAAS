@@ -779,8 +779,8 @@ async function runTests() {
   assert.ok(virgo.facts.yogakarakaPlanets.has('Venus'), 'Layer A Yogakaraka role on Venus must hydrate');
   assert.equal(virgo.facts.planetaryAvasthas.get('Saturn')?.baladi, 'Yuva', 'Layer A baladiAvastha on Saturn must hydrate');
   assert.ok(
-    matchLibrariesToChartFacts(masterTax, virgo.facts, 'vedic').some((m) => m.library.slug === 'vedic-condition-avasthas'),
-    'Virgo chart with Layer A Avasthas must match vedic-condition-avasthas'
+    !matchLibrariesToChartFacts(masterTax, virgo.facts, 'vedic').some((m) => m.library.slug === 'vedic-condition-avasthas'),
+    'Phase 2.2: unbound vedic-condition-avasthas must not leak into My Chart even when Layer A Avasthas hydrate'
   );
 
   // Divisional Isolation Check: Find Sun's D1 house vs Sun's D4/D24 house (pick a different house != D1 house)
@@ -833,18 +833,44 @@ async function runTests() {
   }
 
   // Test End-to-End knowledgeRouter (/feed, /library/:slug, /video/:videoId, /context)
+  const d10H = virgo.facts.d1LordInVargaHouse.find((r) => r.d1House === 1 && r.varga === 'D10')?.vargaHouse || 10;
+  const ordD10H = d10H === 1 ? '1st' : d10H === 2 ? '2nd' : d10H === 3 ? '3rd' : `${d10H}th`;
   const saraswatiLib = masterTax.find((l) => l.slug === 'vedic-yoga-saraswati-yoga')!;
   const gajakesariLib = masterTax.find((l) => l.slug === 'vedic-yoga-gajakesari-yoga')!;
   const sunMrityuLib = masterTax.find((l) => l.slug === 'vedic-condition-mrityu-bhaga-sun')!;
-  const crossVargaLib = masterTax.find((l) => l.slug === 'vedic-divisional-d10')!;
+  const crossVargaLib = {
+    id: 'lib-cross-varga-d10',
+    slug: `vedic-d1-1st-lord-in-d10-${ordD10H}-house`,
+    title: `D1 1st Lord in ${ordD10H} House of D10`,
+    subtitle: 'Cross-varga career placement',
+    category: 'divisional' as const,
+    tradition: 'vedic' as const,
+    collection_scope: 'placement' as const,
+    theme_group: null,
+    cover_accent: null,
+    life_areas: ['career' as const],
+    match_spec_json: {
+      kind: 'cross_varga_lord' as const,
+      divisionalChart: 'D1' as const,
+      targetVarga: 'D10' as const,
+      lordOfHouse: 1,
+      vargaHouse: d10H,
+    },
+    aliases: [],
+    search_keywords: [],
+    parent_slug: null,
+    sort_order: 500,
+    is_system_generated: true,
+    is_active: true,
+    created_at: '2026-10-01T00:00:00.000Z',
+    updated_at: '2026-10-01T00:00:00.000Z',
+  };
 
   const vidSaraswati = '11111111-1111-4111-8111-111111111111';
   const vidGajakesari = '22222222-2222-4222-8222-222222222222';
   const vidMrityuSun = '33333333-3333-4333-8333-333333333333';
   const vidNonEnglish = '44444444-4444-4444-8444-444444444444';
   const vidCrossD10 = '55555555-5555-4555-8555-555555555555';
-
-  const d10H = virgo.facts.d1LordInVargaHouse.find((r) => r.d1House === 1 && r.varga === 'D10')?.vargaHouse || 10;
 
   const store: StoreState = {
     users: [

@@ -355,22 +355,25 @@ async function runTests() {
     timezoneOffset: 5.5,
   }).chartJson;
 
+  const chartOneFacts = extractVedicChartFacts(chartOne);
+  const chartOneAscSign = chartOneFacts.ascendantSign || 'Aries';
+  const chartOneAscSlug = `vedic-ascendant-${chartOneAscSign.toLowerCase()}`;
   const libBasics = makeLib({
     id: 'lib-basics',
-    slug: 'vedic-concept-birth-chart-basics',
-    title: 'Birth Chart Basics',
+    slug: chartOneAscSlug,
+    title: `${chartOneAscSign} Ascendant`,
     category: 'foundations',
-    match_spec_json: { kind: 'concept', conceptKey: 'birth_chart_basics' },
+    match_spec_json: { kind: 'ascendant', ascendantSign: chartOneAscSign },
   });
   const vidBasics = makeVideo({
     id: 'vid-basics',
     youtube_video_id: 'basicsYT01',
-    title: 'Reading the Lagna & Houses Cleanly',
+    title: `${chartOneAscSign} Ascendant Traits`,
     applicability_json: {
       version: 1,
-      chartScope: 'general',
+      chartScope: 'D1',
       mode: 'exact_all',
-      requiredClauses: [{ kind: 'concept', conceptKey: 'birth_chart_basics' }],
+      requiredClauses: [{ kind: 'ascendant', ascendantSign: chartOneAscSign }],
     },
   });
   const linkBasics: EligibleVideoLibraryLinkRow = {
@@ -565,7 +568,7 @@ async function runTests() {
 
     // 1d. GET /library/:slug and /video/:videoId also stay strictly single-profile
     mockDb.resetTelemetry();
-    const libRes = await fetch(`${baseUrl}/library/vedic-concept-birth-chart-basics?profileId=p2-inactive`, {
+    const libRes = await fetch(`${baseUrl}/library/${chartOneAscSlug}?profileId=p2-inactive`, {
       headers: { Authorization: 'Bearer token-u1' },
     });
     assert.equal(libRes.status, 200);
@@ -791,10 +794,10 @@ async function runTests() {
   });
   const libRohini = makeLib({
     id: 'lib-rohini',
-    slug: 'vedic-nakshatra-rohini',
-    title: 'Rohini Nakshatra',
-    category: 'nakshatra',
-    match_spec_json: { kind: 'nakshatra', nakshatra: 'Rohini' },
+    slug: 'vedic-moon-in-nakshatra-rohini',
+    title: 'Moon in Rohini Nakshatra',
+    category: 'planet_nakshatra',
+    match_spec_json: { kind: 'planet_nakshatra', planet: 'Moon', nakshatra: 'Rohini' },
   });
   const libGaja = makeLib({
     id: 'lib-gaja',
@@ -805,10 +808,10 @@ async function runTests() {
   });
   const libVarg = makeLib({
     id: 'lib-varg',
-    slug: 'vedic-condition-vargottama',
-    title: 'Vargottama Planets',
+    slug: 'vedic-condition-vargottama-jupiter',
+    title: 'Vargottama Jupiter',
     category: 'planetary_condition',
-    match_spec_json: { kind: 'condition', condition: 'vargottama' },
+    match_spec_json: { kind: 'condition', condition: 'vargottama', planet: 'Jupiter' },
   });
   // Unmatched master-catalog library + video (Sun in 12th — NOT in customFacts)
   const libSun12 = makeLib({
@@ -836,7 +839,7 @@ async function runTests() {
     id: 'v-rohini',
     youtube_video_id: 'rohYT',
     title: 'Lunar Fertility & Creation Star',
-    applicability_json: { version: 1, chartScope: 'D1', mode: 'exact_all', requiredClauses: [{ kind: 'nakshatra', nakshatra: 'Rohini' }] },
+    applicability_json: { version: 1, chartScope: 'D1', mode: 'exact_all', requiredClauses: [{ kind: 'planet_nakshatra', planet: 'Moon', nakshatra: 'Rohini' }] },
   });
   const vidGaja = makeVideo({
     id: 'v-gaja',
