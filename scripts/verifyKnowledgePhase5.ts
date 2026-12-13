@@ -335,7 +335,8 @@ async function runTests() {
 
   const matchedLibs = matchLibrariesToChartFacts(masterLibs, factsActivated, 'vedic');
   assert.ok(matchedLibs.some((m) => m.tier === 1), 'Must produce Tier 1 exact chart matches');
-  assert.ok(matchedLibs.every((m) => m.tier === 1), 'Phase 2 My Chart purity: must exclude Tier 2/3 generic libraries');
+  assert.ok(matchedLibs.some((m) => m.tier === 2), 'Must produce Tier 2 broader planetary/house context');
+  assert.ok(matchedLibs.some((m) => m.tier === 3), 'Must produce Tier 3 foundational concepts');
 
   // Verify Ascendant Tier 1 match matches chart's actual ascendant sign
   const expectedAscSlug = `vedic-ascendant-${factsActivated.ascendantSign!.toLowerCase()}`;
@@ -360,9 +361,7 @@ async function runTests() {
   // -------------------------------------------------------------------------
   const tier1A = ascMatch!.library;
   const tier1B = moonHouseMatch!.library;
-  const tier2Lib = matchedLibs.find(
-    (m) => m.tier === 1 && m.library.id !== tier1A.id && m.library.id !== tier1B.id
-  )!.library;
+  const tier2Lib = matchedLibs.find((m) => m.tier === 2)!.library;
   const testLibraries = [tier1A, tier1B, tier2Lib];
 
   const vid1Id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';

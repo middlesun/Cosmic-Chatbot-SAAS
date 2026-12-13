@@ -1402,13 +1402,55 @@ export function computeTargetLibrarySlugsFromFacts(
     if (s) slugs.add(s);
   };
 
+  // Pure Foundational Context & Core Vedic Concepts (always safe educational context)
+  for (const coreSlug of [
+    'vedic-ascendant-foundations',
+    'vedic-concept-birth-chart-basics',
+    'vedic-concept-kendra-houses',
+    'vedic-concept-trikona-houses',
+    'vedic-concept-dusthana-houses',
+    'vedic-concept-upachaya-houses',
+    'vedic-concept-functional-nature',
+    'vedic-concept-maraka-planets',
+    'vedic-concept-bhava-chalit',
+    'vedic-concept-panchang-elements',
+    'vedic-aspects-drishti-basics',
+    'vedic-dispositor-chains',
+    'vedic-ashtakavarga-sav-bav',
+    'vedic-kp-sub-lord-basics',
+    'vedic-kp-significators-ruling-planets',
+    'vedic-jaimini-karakas',
+    'vedic-jaimini-atmakaraka',
+    'vedic-jaimini-amatyakaraka',
+    'vedic-jaimini-darakaraka',
+    'vedic-jaimini-arudha-lagna',
+    'vedic-jaimini-upapada-lagna',
+    'vedic-jaimini-chara-dasha',
+    'vedic-dasha-sandhi',
+    'vedic-pratyantardasha-principles',
+    'vedic-divisional-d9',
+    'vedic-divisional-d10',
+    'vedic-divisional-d2',
+    'vedic-divisional-d4',
+    'vedic-divisional-d7',
+    'vedic-divisional-d12',
+    'vedic-divisional-d24',
+    'vedic-divisional-d60',
+  ]) {
+    add(coreSlug);
+  }
+
+  for (let h = 1; h <= 12; h++) {
+    add(`vedic-house-${HOUSE_ORDINALS[h - 1]}`);
+  }
+
   if (facts.ascendantSign) {
     add(`vedic-ascendant-${slugPart(facts.ascendantSign)}`);
+    add(`vedic-sign-${slugPart(facts.ascendantSign)}`);
   }
   if (facts.ascendantNakshatra) {
     const ascNakSlug = slugPart(facts.ascendantNakshatra);
-    add(`vedic-ascendant-nakshatra-${ascNakSlug}`);
-    add(`vedic-ascendant-${ascNakSlug}`);
+    add(`vedic-nakshatra-${ascNakSlug}`);
     if (facts.ascendantPada && facts.ascendantPada >= 1 && facts.ascendantPada <= 4) {
       add(`vedic-nakshatra-${ascNakSlug}-pada-${facts.ascendantPada}`);
     }
@@ -1416,29 +1458,6 @@ export function computeTargetLibrarySlugsFromFacts(
 
   if (facts.ascendantLordHouse && facts.ascendantLordHouse >= 1 && facts.ascendantLordHouse <= 12) {
     add(`vedic-ascendant-lord-in-${HOUSE_ORDINALS[facts.ascendantLordHouse - 1]}-house`);
-  }
-
-  if (facts.ascendantLord) {
-    const ascLordSlug = slugPart(facts.ascendantLord);
-    const d1AscLord = facts.planets.find((p) => norm(p.name) === norm(facts.ascendantLord));
-    if (d1AscLord?.nakshatra) {
-      add(`vedic-${ascLordSlug}-in-nakshatra-${slugPart(d1AscLord.nakshatra)}`);
-    }
-    const d9AscLord = facts.d9Placements.find((d) => norm(d.planet) === norm(facts.ascendantLord));
-    if (d9AscLord) {
-      if (d9AscLord.house >= 1 && d9AscLord.house <= 12) {
-        const ord = HOUSE_ORDINALS[d9AscLord.house - 1];
-        add(`vedic-d9-${ascLordSlug}-in-${ord}-house`);
-        add(`vedic-d1-1st-lord-in-d9-${ord}-house`);
-        add(`vedic-d1-ascendant-lord-in-d9-${ord}-house`);
-      }
-      if (d9AscLord.sign) {
-        const signSlug = slugPart(d9AscLord.sign);
-        add(`vedic-d9-${ascLordSlug}-in-${signSlug}`);
-        add(`vedic-d1-1st-lord-in-d9-${signSlug}`);
-        add(`vedic-d1-ascendant-lord-in-d9-${signSlug}`);
-      }
-    }
   }
 
   for (const [h, sign] of facts.houseSigns.entries()) {
@@ -1457,14 +1476,17 @@ export function computeTargetLibrarySlugsFromFacts(
 
   for (const p of facts.planets) {
     const pSlug = slugPart(p.name);
+    add(`vedic-planet-${pSlug}`);
     if (p.house >= 1 && p.house <= 12) {
       add(`vedic-${pSlug}-in-${HOUSE_ORDINALS[p.house - 1]}-house`);
     }
     if (p.sign) {
       add(`vedic-${pSlug}-in-${slugPart(p.sign)}`);
+      add(`vedic-sign-${slugPart(p.sign)}`);
     }
     if (p.nakshatra) {
       const nSlug = slugPart(p.nakshatra);
+      add(`vedic-nakshatra-${nSlug}`);
       add(`vedic-${pSlug}-in-nakshatra-${nSlug}`);
       if (p.pada >= 1 && p.pada <= 4) {
         add(`vedic-nakshatra-${nSlug}-pada-${p.pada}`);
@@ -1486,51 +1508,85 @@ export function computeTargetLibrarySlugsFromFacts(
       add(`vedic-aspect-${slugPart(aspector)}-on-${slugPart(target)}`);
     }
   }
+  add('vedic-mars-special-aspects');
+  add('vedic-jupiter-special-aspects');
+  add('vedic-saturn-special-aspects');
+  add('vedic-rahu-ketu-aspects');
 
   for (const p of facts.retrogradePlanets) {
     add(`vedic-condition-retrograde-${slugPart(p)}`);
+    add('vedic-condition-retrogression');
   }
   for (const p of facts.combustPlanets) {
     add(`vedic-condition-combust-${slugPart(p)}`);
+    add('vedic-condition-combustion');
   }
   for (const p of facts.vargottamaPlanets) {
     add(`vedic-condition-vargottama-${slugPart(p)}`);
+    add('vedic-condition-vargottama');
   }
   for (const p of facts.gandantaPlanets) {
     add(`vedic-condition-gandanta-${slugPart(p)}`);
+    add('vedic-condition-gandanta');
+  }
+  if (facts.ascendantIsGandanta) {
+    add('vedic-condition-gandanta');
   }
   for (const p of facts.exaltedPlanets) {
     add(`vedic-condition-exalted-${slugPart(p)}`);
+    add('vedic-condition-exaltation');
   }
   for (const p of facts.debilitatedPlanets) {
     add(`vedic-condition-debilitated-${slugPart(p)}`);
+    add('vedic-condition-debilitation');
   }
   for (const p of facts.ownSignPlanets) {
     add(`vedic-condition-own-sign-${slugPart(p)}`);
+    add('vedic-condition-own-sign');
   }
   for (const p of facts.pushkaraNavamshaPlanets) {
     add(`vedic-condition-pushkara-${slugPart(p)}`);
+    add('vedic-condition-pushkara');
   }
   for (const p of facts.pushkaraBhagaPlanets) {
     add(`vedic-condition-pushkara-${slugPart(p)}`);
+    add('vedic-condition-pushkara');
   }
   for (const p of facts.mrityuBhagaPlanets) {
     add(`vedic-condition-mrityu-bhaga-${slugPart(p)}`);
+    add('vedic-condition-mrityu-bhaga');
   }
   for (const p of facts.grahaYuddhaPlanets) {
     add(`vedic-condition-graha-yuddha-${slugPart(p)}`);
+    add('vedic-condition-graha-yuddha');
   }
   for (const p of facts.neechaBhangaPlanets) {
     add(`vedic-condition-neecha-bhanga-${slugPart(p)}`);
+    add('vedic-condition-neecha-bhanga');
     add('vedic-yoga-neecha-bhanga-raja-yoga');
   }
-  for (const p of facts.yogakarakaPlanets) {
-    add(`vedic-role-yogakaraka-${slugPart(p)}`);
+  if (facts.planetaryAvasthas.size > 0) {
+    add('vedic-condition-avasthas');
+  }
+  if (facts.yogakarakaPlanets.size > 0) {
+    add('vedic-role-yogakaraka');
+    for (const p of facts.yogakarakaPlanets) {
+      add(`vedic-role-yogakaraka-${slugPart(p)}`);
+    }
+  }
+  if (facts.marakaPlanets.size > 0) {
+    add('vedic-role-maraka');
+  }
+  if (facts.badhakaPlanets.size > 0) {
+    add('vedic-role-badhaka');
   }
   for (const kp of facts.karakaPlacements) {
     if (norm(kp.code) === 'ak' && kp.karakamshaSign) {
       add(`vedic-jaimini-karakamsha-${slugPart(kp.karakamshaSign)}`);
     }
+  }
+  if (facts.hasParivartana) {
+    add('vedic-parivartana-yoga');
   }
 
   for (const yKey of facts.detectedYogaKeys) {
@@ -1588,105 +1644,6 @@ export function computeTargetLibrarySlugsFromFacts(
       );
     }
   }
-
-  return Array.from(slugs);
-}
-
-/**
- * Emits supporting foundational / entity / concept library slugs needed to hydrate
- * `Learn More` primers and `All Feed` chart-matched specialized videos (`feed_discovery` sweep)
- * without polluting `My Chart` (`By Library` / `topics`).
- */
-export function computeLearnMoreFoundationSlugsFromFacts(
-  facts: ExtractedVedicChartFacts
-): string[] {
-  const slugs = new Set<string>();
-  const add = (s: string | null | undefined) => {
-    if (s) slugs.add(s);
-  };
-
-  for (const coreSlug of [
-    'vedic-ascendant-foundations',
-    'vedic-concept-birth-chart-basics',
-    'vedic-concept-kendra-houses',
-    'vedic-concept-trikona-houses',
-    'vedic-concept-dusthana-houses',
-    'vedic-concept-upachaya-houses',
-    'vedic-concept-functional-nature',
-    'vedic-concept-maraka-planets',
-    'vedic-concept-bhava-chalit',
-    'vedic-concept-panchang-elements',
-    'vedic-aspects-drishti-basics',
-    'vedic-dispositor-chains',
-    'vedic-ashtakavarga-sav-bav',
-    'vedic-kp-sub-lord-basics',
-    'vedic-kp-significators-ruling-planets',
-    'vedic-jaimini-karakas',
-    'vedic-jaimini-atmakaraka',
-    'vedic-jaimini-amatyakaraka',
-    'vedic-jaimini-darakaraka',
-    'vedic-jaimini-arudha-lagna',
-    'vedic-jaimini-upapada-lagna',
-    'vedic-jaimini-chara-dasha',
-    'vedic-dasha-sandhi',
-    'vedic-pratyantardasha-principles',
-    'vedic-divisional-d9',
-    'vedic-divisional-d10',
-    'vedic-divisional-d2',
-    'vedic-divisional-d4',
-    'vedic-divisional-d7',
-    'vedic-divisional-d12',
-    'vedic-divisional-d24',
-    'vedic-divisional-d60',
-    'vedic-mars-special-aspects',
-    'vedic-jupiter-special-aspects',
-    'vedic-saturn-special-aspects',
-    'vedic-rahu-ketu-aspects',
-    'vedic-role-yogakaraka',
-    'vedic-role-maraka',
-    'vedic-role-badhaka',
-    'vedic-parivartana-yoga',
-  ]) {
-    add(coreSlug);
-  }
-
-  for (let h = 1; h <= 12; h++) {
-    add(`vedic-house-${HOUSE_ORDINALS[h - 1]}`);
-  }
-
-  if (facts.ascendantSign) {
-    add(`vedic-sign-${slugPart(facts.ascendantSign)}`);
-  }
-  if (facts.ascendantNakshatra) {
-    add(`vedic-nakshatra-${slugPart(facts.ascendantNakshatra)}`);
-  }
-  if (facts.d9AscendantSign) {
-    add(`vedic-sign-${slugPart(facts.d9AscendantSign)}`);
-  }
-
-  for (const p of facts.planets) {
-    add(`vedic-planet-${slugPart(p.name)}`);
-    if (p.sign) add(`vedic-sign-${slugPart(p.sign)}`);
-    if (p.nakshatra) add(`vedic-nakshatra-${slugPart(p.nakshatra)}`);
-  }
-  for (const d9p of facts.d9Placements) {
-    if (d9p.sign) add(`vedic-sign-${slugPart(d9p.sign)}`);
-  }
-
-  if (facts.retrogradePlanets.size > 0) add('vedic-condition-retrogression');
-  if (facts.combustPlanets.size > 0) add('vedic-condition-combustion');
-  if (facts.vargottamaPlanets.size > 0) add('vedic-condition-vargottama');
-  if (facts.gandantaPlanets.size > 0 || facts.ascendantIsGandanta) add('vedic-condition-gandanta');
-  if (facts.exaltedPlanets.size > 0) add('vedic-condition-exaltation');
-  if (facts.debilitatedPlanets.size > 0) add('vedic-condition-debilitation');
-  if (facts.ownSignPlanets.size > 0) add('vedic-condition-own-sign');
-  if (facts.pushkaraNavamshaPlanets.size > 0 || facts.pushkaraBhagaPlanets.size > 0) {
-    add('vedic-condition-pushkara');
-  }
-  if (facts.mrityuBhagaPlanets.size > 0) add('vedic-condition-mrityu-bhaga');
-  if (facts.grahaYuddhaPlanets.size > 0) add('vedic-condition-graha-yuddha');
-  if (facts.neechaBhangaPlanets.size > 0) add('vedic-condition-neecha-bhanga');
-  if (facts.planetaryAvasthas.size > 0) add('vedic-condition-avasthas');
 
   return Array.from(slugs);
 }
@@ -2118,51 +2075,6 @@ export function evaluateClauseAgainstChart(
       const inH = clause.inHouse ?? clause.house;
       return Boolean(inH && facts.ascendantLordHouse === inH);
     }
-    case 'ascendant_conditional': {
-      if (
-        clause.ascendantSign &&
-        (!facts.ascendantSign || norm(facts.ascendantSign) !== norm(clause.ascendantSign))
-      ) {
-        return false;
-      }
-      if (clause.lordOfHouse || clause.inHouse) {
-        const lh = clause.lordOfHouse ?? 1;
-        const ih = clause.inHouse ?? clause.house;
-        if (ih) {
-          if (!facts.houseLordPlacements.some((l) => l.lordOfHouse === lh && l.inHouse === ih)) {
-            return false;
-          }
-        } else if (!facts.houseLordPlacements.some((l) => l.lordOfHouse === lh)) {
-          return false;
-        }
-      }
-      if (clause.planet) {
-        const p = facts.planets.find((x) => norm(x.name) === norm(clause.planet));
-        if (!p) return false;
-        if (clause.house && !clause.lordOfHouse && !clause.inHouse && p.house !== clause.house) {
-          return false;
-        }
-        if (clause.sign && norm(p.sign) !== norm(clause.sign)) return false;
-        if (clause.nakshatra && norm(p.nakshatra) !== norm(clause.nakshatra)) return false;
-        if (clause.pada && p.pada !== clause.pada) return false;
-      } else if (clause.sign && clause.house && !clause.lordOfHouse) {
-        const hs = facts.houseSigns.get(clause.house);
-        if (!hs || norm(hs) !== norm(clause.sign)) return false;
-      }
-      if (clause.condition && !matchesSpecialPlanetCondition(facts, clause.condition, clause.planet)) {
-        return false;
-      }
-      if (clause.yogaName && !facts.detectedYogaKeys.has(slugifyYogaKey(clause.yogaName))) {
-        return false;
-      }
-      return Boolean(
-        clause.ascendantSign ||
-          clause.planet ||
-          clause.lordOfHouse ||
-          clause.condition ||
-          clause.yogaName
-      );
-    }
     case 'house_lordship': {
       const lordH = clause.lordOfHouse;
       const inH = clause.inHouse ?? clause.house;
@@ -2313,765 +2225,6 @@ export function evaluateClauseAgainstChart(
     default:
       return false;
   }
-}
-
-export type KnowledgeVideoEvaluationMode = 'exact_topic' | 'feed_discovery';
-
-function normalizeSignatureDivision(raw?: string | null, fallbackDiv = 'D1'): string {
-  const cleaned = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
-  return cleaned || fallbackDiv;
-}
-
-function normalizeConditionToken(raw?: string | null): string {
-  const c = norm(raw).replace(/-/g, '_');
-  if (!c) return '';
-  if (c === 'exaltation' || c === 'exalted') return 'exalted';
-  if (c === 'debilitation' || c === 'debilitated') return 'debilitated';
-  if (c === 'retrogression' || c === 'retrograde') return 'retrograde';
-  if (c === 'combustion' || c === 'combust') return 'combust';
-  if (c === 'own_sign') return 'own_sign';
-  if (c === 'mrityu' || c === 'mrityu_bhaga') return 'mrityu_bhaga';
-  if (c === 'planetary_war' || c === 'graha_yuddha') return 'graha_yuddha';
-  if (c === 'pushkara' || c === 'pushkara_navamsha') return 'pushkara_navamsha';
-  if (
-    c === 'avastha' ||
-    c === 'avasthas' ||
-    c === 'baladi_avastha' ||
-    c === 'jagradadi' ||
-    c === 'jagradadi_avastha' ||
-    c === 'deeptaadi' ||
-    c === 'deeptaadi_avastha'
-  ) {
-    return 'avastha';
-  }
-  return c;
-}
-
-function normalizeFunctionalRoleToken(raw?: string | null): string {
-  const r = norm(raw).replace(/-/g, '_').replace(/\s+/g, '_');
-  if (!r) return '';
-  return r.startsWith('badhak') ? 'badhaka' : r;
-}
-
-function isGeneralConceptLibrarySpec(spec?: KnowledgeMatchSpec | null): boolean {
-  if (!spec || !spec.kind) return true;
-  switch (spec.kind) {
-    case 'concept':
-    case 'planet':
-    case 'house':
-    case 'sign':
-    case 'nakshatra':
-    case 'divisional_concept':
-    case 'dasha_concept':
-    case 'dispositor':
-    case 'ashtakavarga':
-    case 'kp':
-    case 'transit_concept':
-      return true;
-    case 'condition':
-      return !spec.planet && !spec.ascendantSign;
-    case 'jaimini':
-      return !spec.planet && !spec.ascendantSign;
-    case 'exchange':
-      return (
-        !spec.planet &&
-        !spec.secondaryPlanet &&
-        (!Array.isArray(spec.planets) || spec.planets.length === 0) &&
-        !spec.ascendantSign
-      );
-    case 'aspect':
-      return (
-        !spec.targetPlanet &&
-        !spec.secondaryPlanet &&
-        !spec.targetHouse &&
-        !spec.house &&
-        !spec.ascendantSign
-      );
-    case 'special_condition':
-      return !spec.planet && !spec.lordOfHouse && !spec.ascendantSign;
-    default:
-      return false;
-  }
-}
-
-type SignatureLikeInput = Pick<
-  KnowledgeMatchSpec,
-  | 'kind'
-  | 'divisionalChart'
-  | 'targetVarga'
-  | 'planet'
-  | 'secondaryPlanet'
-  | 'planets'
-  | 'house'
-  | 'inHouse'
-  | 'vargaHouse'
-  | 'lordOfHouse'
-  | 'sign'
-  | 'ascendantSign'
-  | 'nakshatra'
-  | 'pada'
-  | 'condition'
-  | 'planetCondition'
-  | 'functionalRole'
-  | 'karakaCode'
-  | 'mutualAspect'
-  | 'targetHouse'
-  | 'targetPlanet'
-  | 'yogaName'
-  | 'dashaPlanet'
-  | 'antardashaPlanet'
-  | 'methodTag'
-  | 'conceptKey'
->;
-
-function extractTokensFromSingleSpecOrClause(c: SignatureLikeInput): Set<string> | null {
-  if (!c || !c.kind) return null;
-  const tokens = new Set<string>();
-  const isDivKind =
-    c.kind === 'divisional_ascendant' ||
-    c.kind === 'divisional_lordship' ||
-    c.kind === 'divisional_conjunction' ||
-    c.kind === 'divisional_placement' ||
-    c.kind === 'divisional_concept';
-  const div = normalizeSignatureDivision(c.divisionalChart, isDivKind ? 'D9' : 'D1');
-
-  if (
-    c.ascendantSign &&
-    c.kind !== 'ascendant' &&
-    c.kind !== 'divisional_ascendant' &&
-    c.kind !== 'ascendant_conditional'
-  ) {
-    tokens.add(`asc_cond:${norm(c.ascendantSign)}`);
-  }
-
-  switch (c.kind) {
-    case 'ascendant': {
-      const s = norm(c.ascendantSign || c.sign);
-      if (!s) return null;
-      tokens.add(`ascendant:${div}:${s}`);
-      break;
-    }
-    case 'divisional_ascendant': {
-      const d = normalizeSignatureDivision(c.divisionalChart, 'D9');
-      const s = norm(c.ascendantSign || c.sign);
-      if (!s) return null;
-      tokens.add(`ascendant:${d}:${s}`);
-      break;
-    }
-    case 'ascendant_nakshatra': {
-      const nak = norm(c.nakshatra);
-      if (!nak) return null;
-      tokens.add(`asc_nak:${div}:${nak}`);
-      if (c.pada) tokens.add(`asc_nak_pada:${c.pada}`);
-      break;
-    }
-    case 'ascendant_lord': {
-      const inH = c.inHouse ?? c.house;
-      tokens.add(inH ? `lordship:${div}:1->${inH}` : `lordship_bare:${div}:1`);
-      if (c.sign) tokens.add(`lordship_sign:${norm(c.sign)}`);
-      if (c.planet) tokens.add(`lordship_planet:${norm(c.planet)}`);
-      break;
-    }
-    case 'house_lordship': {
-      const lordH = c.lordOfHouse;
-      const inH = c.inHouse ?? c.house;
-      if (!lordH) return null;
-      tokens.add(inH ? `lordship:${div}:${lordH}->${inH}` : `lordship_bare:${div}:${lordH}`);
-      if (c.sign) tokens.add(`lordship_sign:${norm(c.sign)}`);
-      if (c.planet) tokens.add(`lordship_planet:${norm(c.planet)}`);
-      break;
-    }
-    case 'divisional_lordship': {
-      const d = normalizeSignatureDivision(c.divisionalChart, 'D9');
-      const lordH = c.lordOfHouse ?? 1;
-      const inH = c.inHouse ?? c.house;
-      tokens.add(inH ? `lordship:${d}:${lordH}->${inH}` : `lordship_bare:${d}:${lordH}`);
-      if (c.sign) tokens.add(`lordship_sign:${norm(c.sign)}`);
-      if (c.planet) tokens.add(`lordship_planet:${norm(c.planet)}`);
-      break;
-    }
-    case 'ascendant_conditional': {
-      const hasOther = Boolean(
-        c.planet ||
-          c.house ||
-          c.sign ||
-          c.lordOfHouse ||
-          c.inHouse ||
-          c.condition ||
-          c.yogaName ||
-          c.nakshatra
-      );
-      if (c.ascendantSign) {
-        tokens.add(
-          hasOther ? `asc_cond:${norm(c.ascendantSign)}` : `ascendant:${div}:${norm(c.ascendantSign)}`
-        );
-      }
-      if (c.lordOfHouse || c.inHouse) {
-        const lh = c.lordOfHouse ?? 1;
-        const ih = c.inHouse ?? c.house;
-        tokens.add(ih ? `lordship:${div}:${lh}->${ih}` : `lordship_bare:${div}:${lh}`);
-      }
-      if (c.planet && c.house) tokens.add(`planet_house:${div}:${norm(c.planet)}:${c.house}`);
-      if (c.planet && c.sign) tokens.add(`planet_sign:${div}:${norm(c.planet)}:${norm(c.sign)}`);
-      if (c.planet && c.nakshatra) {
-        tokens.add(`planet_nakshatra:${div}:${norm(c.planet)}:${norm(c.nakshatra)}`);
-      }
-      if (c.pada) tokens.add(`planet_nak_pada:${norm(c.planet || '')}:${c.pada}`);
-      if (c.condition) {
-        tokens.add(`cond:${div}:${norm(c.planet) || 'any'}:${normalizeConditionToken(c.condition)}`);
-      }
-      if (c.yogaName) tokens.add(`yoga:${div}:${slugifyYogaKey(c.yogaName)}`);
-      break;
-    }
-    case 'planet_house': {
-      const p = norm(c.planet);
-      if (!p || !c.house) return null;
-      tokens.add(`planet_house:${div}:${p}:${c.house}`);
-      if (c.sign) tokens.add(`planet_sign:${div}:${p}:${norm(c.sign)}`);
-      break;
-    }
-    case 'planet_sign': {
-      const p = norm(c.planet);
-      const s = norm(c.sign);
-      if (!p || !s) return null;
-      tokens.add(`planet_sign:${div}:${p}:${s}`);
-      if (c.house) tokens.add(`planet_house:${div}:${p}:${c.house}`);
-      break;
-    }
-    case 'divisional_placement': {
-      const d = normalizeSignatureDivision(c.divisionalChart, 'D9');
-      const p = norm(c.planet);
-      if (!p || (!c.house && !c.sign)) return null;
-      if (c.house) tokens.add(`planet_house:${d}:${p}:${c.house}`);
-      if (c.sign) tokens.add(`planet_sign:${d}:${p}:${norm(c.sign)}`);
-      break;
-    }
-    case 'sign_house': {
-      const s = norm(c.sign);
-      if (!s || !c.house) return null;
-      tokens.add(`sign_house:${div}:${s}:${c.house}`);
-      break;
-    }
-    case 'planet_nakshatra': {
-      const p = norm(c.planet);
-      const nak = norm(c.nakshatra);
-      if (!p || !nak) return null;
-      tokens.add(`planet_nakshatra:${div}:${p}:${nak}`);
-      if (c.pada) tokens.add(`planet_nak_pada:${p}:${c.pada}`);
-      break;
-    }
-    case 'nakshatra': {
-      const nak = norm(c.nakshatra);
-      if (!nak) return null;
-      tokens.add(`nakshatra:${div}:${nak}`);
-      break;
-    }
-    case 'nakshatra_pada': {
-      const nak = norm(c.nakshatra);
-      if (!nak || !c.pada) return null;
-      tokens.add(`nakshatra_pada:${div}:${nak}:${c.pada}`);
-      break;
-    }
-    case 'conjunction':
-    case 'divisional_conjunction': {
-      const d = normalizeSignatureDivision(
-        c.divisionalChart,
-        c.kind === 'divisional_conjunction' ? 'D9' : 'D1'
-      );
-      const rawList =
-        Array.isArray(c.planets) && c.planets.length >= 2
-          ? c.planets
-          : c.planet && c.secondaryPlanet
-          ? [c.planet, c.secondaryPlanet]
-          : [];
-      const sortedUnique = Array.from(new Set(rawList.map((x) => norm(x)).filter(Boolean))).sort();
-      if (sortedUnique.length < 2) return null;
-      tokens.add(`conjunction:${d}:${sortedUnique.join('+')}`);
-      if (c.house) tokens.add(`conjunction_house:${d}:${c.house}`);
-      if (c.sign) tokens.add(`conjunction_sign:${d}:${norm(c.sign)}`);
-      if (c.nakshatra) tokens.add(`conjunction_nakshatra:${norm(c.nakshatra)}`);
-      break;
-    }
-    case 'aspect':
-    case 'aspect_relationship': {
-      const aspector = norm(c.planet);
-      const targetP = norm(c.targetPlanet || c.secondaryPlanet);
-      const targetH = c.targetHouse ?? c.house;
-      if (aspector && targetP) {
-        if (c.mutualAspect) {
-          const sorted = [aspector, targetP].sort();
-          tokens.add(`aspect_mutual:${div}:${sorted[0]}+${sorted[1]}`);
-        } else {
-          tokens.add(`aspect_planet:${div}:${aspector}->${targetP}`);
-        }
-        if (targetH) tokens.add(`aspect_target_house:${div}:${targetH}`);
-        if (c.sign) tokens.add(`aspect_target_sign:${div}:${norm(c.sign)}`);
-      } else if (aspector && targetH) {
-        tokens.add(`aspect_house:${div}:${aspector}->${targetH}`);
-        if (c.sign) tokens.add(`aspect_target_sign:${div}:${norm(c.sign)}`);
-      } else if (aspector) {
-        tokens.add(`aspect_planet_any:${div}:${aspector}`);
-      } else {
-        tokens.add('aspect_general');
-      }
-      break;
-    }
-    case 'condition': {
-      const cond = normalizeConditionToken(c.condition || c.planetCondition);
-      if (!cond) return null;
-      const p = norm(c.planet) || 'any';
-      tokens.add(`cond:${div}:${p}:${cond}`);
-      break;
-    }
-    case 'special_condition': {
-      const cond = normalizeConditionToken(c.planetCondition || c.condition);
-      const role = normalizeFunctionalRoleToken(c.functionalRole);
-      const target = norm(c.planet) || (c.lordOfHouse ? `${c.lordOfHouse}l` : 'any');
-      if (cond) tokens.add(`cond:${div}:${target}:${cond}`);
-      if (role) tokens.add(`role:${div}:${target}:${role}`);
-      break;
-    }
-    case 'yoga_dosha': {
-      const yk = c.yogaName ? slugifyYogaKey(c.yogaName) : '';
-      if (!yk) return null;
-      tokens.add(`yoga:${div}:${yk}`);
-      if (c.house) tokens.add(`yoga_house:${div}:${c.house}`);
-      if (c.sign) tokens.add(`yoga_sign:${div}:${norm(c.sign)}`);
-      break;
-    }
-    case 'mahadasha': {
-      const md = norm(c.dashaPlanet);
-      if (!md) return null;
-      tokens.add(`dasha_md:${md}`);
-      break;
-    }
-    case 'mahadasha_antardasha': {
-      const md = norm(c.dashaPlanet);
-      const ad = norm(c.antardashaPlanet);
-      if (md) tokens.add(`dasha_md:${md}`);
-      if (ad) tokens.add(`dasha_ad:${ad}`);
-      break;
-    }
-    case 'jaimini': {
-      const kCode = normalizeKarakaCodeInput(c.karakaCode || c.methodTag || c.condition);
-      const tag = kCode ? kCode.toLowerCase() : norm(c.methodTag || c.condition);
-      if (!tag) return null;
-      const p = norm(c.planet);
-      tokens.add(`jaimini:${tag}${p ? `:${p}` : ''}`);
-      break;
-    }
-    case 'karaka_in_varga': {
-      const kCode =
-        normalizeKarakaCodeInput(c.karakaCode || c.methodTag || c.condition) || norm(c.methodTag);
-      const tv = normalizeSignatureDivision(c.targetVarga || c.divisionalChart, 'D1');
-      const vh = c.vargaHouse ?? c.inHouse ?? c.house;
-      if (!kCode) return null;
-      tokens.add(
-        `karaka_in_varga:${kCode}:${tv}${c.planet ? `:${norm(c.planet)}` : ''}${vh ? `:h${vh}` : ''}${
-          c.sign ? `:${norm(c.sign)}` : ''
-        }${c.nakshatra ? `:${norm(c.nakshatra)}` : ''}`
-      );
-      break;
-    }
-    case 'cross_varga_lord': {
-      const tv = normalizeSignatureDivision(c.targetVarga || c.divisionalChart, 'D9');
-      const lordH = c.lordOfHouse;
-      const vh = c.vargaHouse ?? c.inHouse ?? c.house;
-      if (!lordH) return null;
-      tokens.add(
-        `cross_varga_lord:${lordH}:${tv}${vh ? `:h${vh}` : ''}${c.sign ? `:${norm(c.sign)}` : ''}${
-          c.planet ? `:${norm(c.planet)}` : ''
-        }`
-      );
-      break;
-    }
-    case 'varga_lord_d1_nakshatra': {
-      const d = normalizeSignatureDivision(c.divisionalChart || c.targetVarga, 'D9');
-      const lordH = c.lordOfHouse ?? c.vargaHouse ?? c.house;
-      if (!lordH || !c.nakshatra) return null;
-      tokens.add(
-        `varga_lord_d1_nakshatra:${d}:${lordH}:${norm(c.nakshatra)}${c.pada ? `:p${c.pada}` : ''}${
-          c.planet ? `:${norm(c.planet)}` : ''
-        }`
-      );
-      break;
-    }
-    case 'planet': {
-      const p = norm(c.planet);
-      if (!p) return null;
-      tokens.add(`planet:${p}`);
-      break;
-    }
-    case 'sign': {
-      const s = norm(c.sign);
-      if (!s) return null;
-      tokens.add(`sign:${s}`);
-      break;
-    }
-    case 'house': {
-      if (!c.house) return null;
-      tokens.add(`house:${c.house}`);
-      break;
-    }
-    case 'divisional_concept': {
-      tokens.add(`div_concept:${normalizeSignatureDivision(c.divisionalChart, 'D9')}`);
-      break;
-    }
-    case 'concept': {
-      tokens.add(`concept:${norm(c.conceptKey || 'general')}`);
-      break;
-    }
-    case 'dasha_concept': {
-      tokens.add(`dasha_concept:${norm(c.methodTag || c.conceptKey || 'general')}`);
-      break;
-    }
-    case 'dispositor':
-    case 'ashtakavarga':
-    case 'kp':
-    case 'exchange':
-    case 'transit':
-    case 'transit_concept': {
-      tokens.add(`framework:${norm(c.kind)}`);
-      break;
-    }
-    default:
-      return null;
-  }
-  return tokens.size > 0 ? tokens : null;
-}
-
-function extractTokensFromClauseList(
-  clauses: KnowledgeApplicabilityClause[],
-  linkConditionJson?: KnowledgeTeachingCondition | null,
-  librarySpec?: KnowledgeMatchSpec | null
-): Set<string> | null {
-  const tokens = new Set<string>();
-  const hasNonAscendantClause = clauses.some(
-    (cl) => cl.kind !== 'ascendant' && cl.kind !== 'divisional_ascendant'
-  );
-
-  for (const clause of clauses) {
-    const sub = extractTokensFromSingleSpecOrClause(clause);
-    if (!sub) return null;
-    for (const tok of sub) {
-      if (hasNonAscendantClause && tok.startsWith('ascendant:D1:')) {
-        tokens.add(`asc_cond:${tok.slice('ascendant:D1:'.length)}`);
-      } else {
-        tokens.add(tok);
-      }
-    }
-  }
-
-  if (linkConditionJson?.ascendantSign) {
-    const ascNorm = norm(linkConditionJson.ascendantSign);
-    if (!tokens.has(`ascendant:D1:${ascNorm}`)) {
-      tokens.add(`asc_cond:${ascNorm}`);
-    }
-  }
-
-  if (linkConditionJson?.divisionalChart && librarySpec) {
-    const linkDiv = normalizeSignatureDivision(linkConditionJson.divisionalChart, 'D1');
-    const isDivLib =
-      librarySpec.kind === 'divisional_ascendant' ||
-      librarySpec.kind === 'divisional_lordship' ||
-      librarySpec.kind === 'divisional_conjunction' ||
-      librarySpec.kind === 'divisional_placement' ||
-      librarySpec.kind === 'divisional_concept';
-    const libDiv = normalizeSignatureDivision(librarySpec.divisionalChart, isDivLib ? 'D9' : 'D1');
-    if (linkDiv !== libDiv) {
-      tokens.add(`div_mismatch:${linkDiv}`);
-    }
-  }
-
-  if (linkConditionJson?.customCondition) {
-    const rawCustom = linkConditionJson.customCondition.trim();
-    if (rawCustom) {
-      const hMatch = rawCustom.match(/^House\s+(\d{1,2})$/i);
-      const sMatch = rawCustom.match(/^In\s+([A-Za-z]+)$/i);
-      const adMatch = rawCustom.match(/^Antardasha:\s*([A-Za-z]+)$/i);
-      const arr = Array.from(tokens);
-      if (hMatch) {
-        const hNum = Number(hMatch[1]);
-        const covered = arr.some(
-          (t) =>
-            t.endsWith(`:${hNum}`) ||
-            t.includes(`->${hNum}`) ||
-            t.includes(`:h${hNum}`) ||
-            t === `house:${hNum}`
-        );
-        if (!covered) tokens.add(`extra_custom:house_${hNum}`);
-      } else if (sMatch) {
-        const sNorm = norm(sMatch[1]);
-        const covered = arr.some(
-          (t) =>
-            t.endsWith(`:${sNorm}`) ||
-            t.includes(`:${sNorm}:`) ||
-            t === `lordship_sign:${sNorm}`
-        );
-        if (!covered) tokens.add(`extra_custom:in_${sNorm}`);
-      } else if (adMatch) {
-        const pNorm = norm(adMatch[1]);
-        if (!tokens.has(`dasha_ad:${pNorm}`)) {
-          tokens.add(`extra_custom:ad_${pNorm}`);
-        }
-      } else {
-        tokens.add(`extra_custom:${norm(rawCustom)}`);
-      }
-    }
-  }
-
-  return tokens;
-}
-
-function tokenSetsEqual(a: Set<string>, b: Set<string>): boolean {
-  if (a.size !== b.size) return false;
-  for (const item of a) {
-    if (!b.has(item)) return false;
-  }
-  return true;
-}
-
-const LEGACY_SAFEGUARD_PLANET_WORDS_RE =
-  /\b(sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu)\b/gi;
-const LEGACY_SAFEGUARD_HOUSE_PHRASE_RE =
-  /\b(?:in|into)\s+(?:the\s+)?(?:\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth)\s+house\b|\b(?:conjunction|yoga)\s+(?:in\s+)?(?:the\s+)?(?:\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth)\s+house\b/i;
-const LEGACY_SAFEGUARD_SIGN_PHRASE_RE =
-  /\bin\s+(?:the\s+sign\s+(?:of\s+)?)?(?:aries|taurus|gemini|cancer|leo|virgo|libra|scorpio|sagittarius|capricorn|aquarius|pisces)\b(?!\s+(?:ascendant|lagna|rising))/i;
-const LEGACY_SAFEGUARD_ASC_QUALIFIER_RE =
-  /\b(?:aries|taurus|gemini|cancer|leo|virgo|libra|scorpio|sagittarius|capricorn|aquarius|pisces)\s+(?:ascendant|lagna|rising)\b/i;
-const LEGACY_SAFEGUARD_AD_RE =
-  /\b(?:antardasha|bhukti|sub[-\s]?period|md\s*[+\-&/]\s*ad)\b/i;
-const LEGACY_SAFEGUARD_NAKSHATRA_RE =
-  /\b(?:ashwini|bharani|krittika|rohini|mrigashira|ardra|punarvasu|pushya|ashlesha|magha|purva\s*phalguni|uttara\s*phalguni|vishakha|anuradha|jyeshtha|purva\s*ashadha|uttara\s*ashadha|shravana|dhanishta|shatabhisha|purva\s*bhadrapada|uttara\s*bhadrapada|revati)\b|\b(?:hasta|chitra|swati|mula)\s+nakshatra\b/i;
-const LEGACY_SAFEGUARD_D9_RE = /\b(?:d9|d-9|navamsa|navamsha|d10|d-10|dashamsa|dasamsa)\b/i;
-const LEGACY_SAFEGUARD_D1_RE = /\b(?:d1|d-1|rashi\s+chart|lagna\s+chart|birth\s+chart)\b/i;
-
-/**
- * TEMPORARY LEGACY RUNTIME SAFEGUARD (Phase 2 — remove after Phase 4 catalogue backfill):
- * For pre-Phase-1 rows (`applicability_json` missing or having `<= 1` clause), catches
- * obvious unparsed title qualifiers so specialized videos do not leak into simpler exact topics.
- */
-function hasLegacyTitleQualifierMismatch(
-  title: string,
-  librarySpec: KnowledgeMatchSpec
-): boolean {
-  if (!title || isComprehensiveMultiSurveyTitle(title) || /\bacross\s+(?:all\s+)?(?:12\s+)?houses?\b/i.test(title)) {
-    return false;
-  }
-
-  const isDivLib =
-    librarySpec.kind === 'divisional_ascendant' ||
-    librarySpec.kind === 'divisional_lordship' ||
-    librarySpec.kind === 'divisional_conjunction' ||
-    librarySpec.kind === 'divisional_placement' ||
-    librarySpec.kind === 'divisional_concept';
-  const libDiv = normalizeSignatureDivision(librarySpec.divisionalChart, isDivLib ? 'D9' : 'D1');
-
-  if (libDiv === 'D1' && LEGACY_SAFEGUARD_D9_RE.test(title)) {
-    return true;
-  }
-  if (libDiv !== 'D1' && LEGACY_SAFEGUARD_D1_RE.test(title) && !LEGACY_SAFEGUARD_D9_RE.test(title)) {
-    return true;
-  }
-
-  if (
-    !librarySpec.ascendantSign &&
-    librarySpec.kind !== 'ascendant' &&
-    librarySpec.kind !== 'divisional_ascendant' &&
-    librarySpec.kind !== 'ascendant_conditional' &&
-    LEGACY_SAFEGUARD_ASC_QUALIFIER_RE.test(title)
-  ) {
-    return true;
-  }
-
-  if (librarySpec.kind === 'conjunction' || librarySpec.kind === 'divisional_conjunction') {
-    const expectedPlanets = new Set(
-      (Array.isArray(librarySpec.planets) && librarySpec.planets.length >= 2
-        ? librarySpec.planets
-        : librarySpec.planet && librarySpec.secondaryPlanet
-        ? [librarySpec.planet, librarySpec.secondaryPlanet]
-        : []
-      ).map((p) => norm(p))
-    );
-    const mentionedPlanets = new Set<string>();
-    const matches = title.match(LEGACY_SAFEGUARD_PLANET_WORDS_RE) || [];
-    for (const m of matches) mentionedPlanets.add(norm(m));
-    if (mentionedPlanets.size > Math.max(2, expectedPlanets.size)) {
-      return true;
-    }
-    if (!librarySpec.house && LEGACY_SAFEGUARD_HOUSE_PHRASE_RE.test(title)) {
-      return true;
-    }
-    if (!librarySpec.sign && LEGACY_SAFEGUARD_SIGN_PHRASE_RE.test(title)) {
-      return true;
-    }
-  }
-
-  if (librarySpec.kind === 'mahadasha' && LEGACY_SAFEGUARD_AD_RE.test(title)) {
-    return true;
-  }
-
-  if (
-    (librarySpec.kind === 'house_lordship' || librarySpec.kind === 'ascendant_lord') &&
-    !librarySpec.sign &&
-    LEGACY_SAFEGUARD_SIGN_PHRASE_RE.test(title)
-  ) {
-    return true;
-  }
-
-  if (librarySpec.kind === 'planet_sign') {
-    if (!librarySpec.house && LEGACY_SAFEGUARD_HOUSE_PHRASE_RE.test(title)) {
-      return true;
-    }
-    if (!librarySpec.nakshatra && LEGACY_SAFEGUARD_NAKSHATRA_RE.test(title)) {
-      return true;
-    }
-  }
-
-  if (librarySpec.kind === 'planet_house') {
-    if (!librarySpec.sign && LEGACY_SAFEGUARD_SIGN_PHRASE_RE.test(title)) {
-      return true;
-    }
-    if (!librarySpec.nakshatra && LEGACY_SAFEGUARD_NAKSHATRA_RE.test(title)) {
-      return true;
-    }
-  }
-
-  if (librarySpec.kind === 'condition' && librarySpec.planet) {
-    if (!librarySpec.house && LEGACY_SAFEGUARD_HOUSE_PHRASE_RE.test(title)) {
-      return true;
-    }
-    if (!librarySpec.sign && LEGACY_SAFEGUARD_SIGN_PHRASE_RE.test(title)) {
-      return true;
-    }
-  }
-
-  if (librarySpec.kind === 'nakshatra') {
-    if (/\b(?:sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu)\s+in\b/i.test(title)) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-/**
- * Verifies exact topic-level condition signature parity in `'exact_topic'` mode so videos with
- * extra restrictive conditions do NOT leak into simpler placement topics.
- * Does NOT reject solely on `linkTeachingScope === 'specialized_conditional'`.
- */
-export function doesVideoMatchLibrarySignature(
-  video: Pick<EligibleVideoRow, 'applicability_json' | 'content_channel'> & { title?: string | null },
-  librarySpec: KnowledgeMatchSpec,
-  linkConditionJson?: KnowledgeTeachingCondition | null,
-  _linkTeachingScope?: string | null
-): { ok: true } | { ok: false; reason: string } {
-  const pred = video.applicability_json || null;
-  const channel = video.content_channel || null;
-  const title = video.title || '';
-
-  if (librarySpec.kind === 'custom') {
-    return { ok: true };
-  }
-
-  const libTokens = extractTokensFromSingleSpecOrClause(librarySpec);
-  if (!libTokens) {
-    return { ok: true };
-  }
-
-  const isGeneralLib = isGeneralConceptLibrarySpec(librarySpec);
-
-  if (!pred) {
-    if (channel === 'foundational' && !isGeneralLib) {
-      return {
-        ok: false,
-        reason: 'Excluded general foundational video from specific placement topic.',
-      };
-    }
-    const legacyExtraClauses: KnowledgeApplicabilityClause[] = [];
-    const legacyTokens = extractTokensFromClauseList(
-      legacyExtraClauses,
-      linkConditionJson,
-      librarySpec
-    );
-    if (legacyTokens && legacyTokens.size > 0) {
-      return {
-        ok: false,
-        reason: 'Excluded: link condition adds extra restriction beyond topic signature.',
-      };
-    }
-    if (hasLegacyTitleQualifierMismatch(title, librarySpec)) {
-      return {
-        ok: false,
-        reason: 'Excluded by legacy runtime safeguard: title specifies extra astrological qualifier.',
-      };
-    }
-    return { ok: true };
-  }
-
-  if (pred.mode === 'general_educational') {
-    if (!isGeneralLib) {
-      return {
-        ok: false,
-        reason: 'Excluded general_educational video from specific placement topic.',
-      };
-    }
-    const reqClauses = Array.isArray(pred.requiredClauses) ? pred.requiredClauses : [];
-    if (reqClauses.length > 0) {
-      const vidTokens = extractTokensFromClauseList(reqClauses, linkConditionJson, librarySpec);
-      if (!vidTokens || !tokenSetsEqual(libTokens, vidTokens)) {
-        return {
-          ok: false,
-          reason: 'Excluded: video condition signature does not match general topic entity.',
-        };
-      }
-    }
-    return { ok: true };
-  }
-
-  if (pred.mode === 'any_of') {
-    const reqClauses = Array.isArray(pred.requiredClauses) ? pred.requiredClauses : [];
-    const anyOfClauses = Array.isArray(pred.anyOfClauses) ? pred.anyOfClauses : [];
-    if (reqClauses.length > 0 || anyOfClauses.length === 0) {
-      return {
-        ok: false,
-        reason: 'Excluded multi-placement any_of video from exact single-placement topic.',
-      };
-    }
-    for (const cand of anyOfClauses) {
-      const candTokens = extractTokensFromClauseList([cand], linkConditionJson, librarySpec);
-      if (!candTokens || !tokenSetsEqual(libTokens, candTokens)) {
-        return {
-          ok: false,
-          reason: 'Excluded any_of multi-placement video from exact topic.',
-        };
-      }
-    }
-    return { ok: true };
-  }
-
-  if (pred.mode === 'exact_all') {
-    const clauses = Array.isArray(pred.requiredClauses) ? pred.requiredClauses : [];
-    if (clauses.length === 0) {
-      return { ok: false, reason: 'Excluded: exact_all predicate has 0 clauses.' };
-    }
-    const vidTokens = extractTokensFromClauseList(clauses, linkConditionJson, librarySpec);
-    if (!vidTokens || !tokenSetsEqual(libTokens, vidTokens)) {
-      return {
-        ok: false,
-        reason: `Excluded from exact topic: complete condition signature (${Array.from(vidTokens || []).join(', ') || 'unparsed'}) does not match library (${Array.from(libTokens).join(', ')}).`,
-      };
-    }
-    if (clauses.length <= 1 && hasLegacyTitleQualifierMismatch(title, librarySpec)) {
-      return {
-        ok: false,
-        reason: 'Excluded by legacy runtime safeguard: title specifies unparsed extra astrological qualifier.',
-      };
-    }
-    return { ok: true };
-  }
-
-  return { ok: false, reason: `Excluded: predicate mode=${pred.mode} invalid for exact topic.` };
 }
 
 function evaluateTitleAndScopePurity(
@@ -3228,8 +2381,7 @@ export function doesVideoSatisfyChart(
   contextLens: KnowledgeDiscoveryLens | 'foundational_context' = 'my_chart',
   collectionScope: KnowledgeCollectionScope = 'placement',
   linkAssignmentSource?: string | null,
-  linkTeachingScope?: string | null,
-  evaluationMode: KnowledgeVideoEvaluationMode = 'exact_topic'
+  linkTeachingScope?: string | null
 ): boolean {
   if (
     video.publication_status !== 'approved' &&
@@ -3275,81 +2427,21 @@ export function doesVideoSatisfyChart(
     if (channel === 'cosmic_library') {
       return false;
     }
-    if (
-      linkTeachingScope === 'specialized_conditional' ||
-      linkTeachingScope === 'comprehensive_multi'
-    ) {
-      return false;
-    }
-    if (
-      linkConditionJson &&
-      (linkConditionJson.ascendantSign ||
-        linkConditionJson.customCondition ||
-        (linkConditionJson.divisionalChart &&
-          linkConditionJson.divisionalChart.toUpperCase() !== 'D1' &&
-          librarySpec?.kind !== 'divisional_concept'))
-    ) {
-      return false;
-    }
-    const isPureFoundationalClause = (c: KnowledgeApplicabilityClause): boolean => {
-      if (c.ascendantSign) return false;
-      switch (c.kind) {
-        case 'planet':
-          return !c.house && !c.sign && !c.nakshatra && !c.condition && !c.planetCondition;
-        case 'house':
-          return !c.planet && !c.sign && !c.lordOfHouse && !c.inHouse;
-        case 'sign':
-          return !c.planet && !c.house;
-        case 'nakshatra':
-          return !c.planet && !c.house && !c.sign && !c.pada;
-        case 'concept':
-        case 'divisional_concept':
-        case 'dasha_concept':
-        case 'dispositor':
-        case 'ashtakavarga':
-        case 'kp':
-          return true;
-        case 'condition':
-          return !c.planet && !c.house && !c.sign;
-        case 'jaimini':
-          return !c.planet;
-        case 'aspect':
-          return !c.targetPlanet && !c.secondaryPlanet && !c.targetHouse && !c.house;
-        default:
-          return false;
-      }
-    };
     if (pred) {
       if (
         pred.mode === 'ambiguous_needs_review' ||
         pred.mode === 'comprehensive_multi' ||
-        pred.mode === 'cosmic_curated' ||
-        pred.mode === 'transit_forecast' ||
-        pred.mode === 'transit_evergreen' ||
-        pred.mode === 'exact_all' ||
-        pred.mode === 'any_of'
+        pred.mode === 'cosmic_curated'
       ) {
         return false;
       }
-      if (pred.mode === 'general_educational') {
-        const reqs = Array.isArray(pred.requiredClauses) ? pred.requiredClauses : [];
-        if (reqs.some((c) => !isPureFoundationalClause(c))) {
-          return false;
-        }
-        return true;
+      if (pred.mode === 'transit_forecast' || pred.mode === 'transit_evergreen') {
+        return false;
       }
-      return channel === 'foundational';
-    }
-    const title = video.title || '';
-    if (
-      LEGACY_SAFEGUARD_ASC_QUALIFIER_RE.test(title) ||
-      /\b(?:lord|conjunction|mahadasha|antardasha)\b/i.test(title) ||
-      (/\b(?:sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu)\b/i.test(title) &&
-        (LEGACY_SAFEGUARD_HOUSE_PHRASE_RE.test(title) ||
-          LEGACY_SAFEGUARD_SIGN_PHRASE_RE.test(title) ||
-          /\bin\s+(?:[a-z]+\s+)?nakshatra\b/i.test(title)))
-    ) {
-      return false;
+      if (pred.mode === 'exact_all' || pred.mode === 'any_of') {
+        return false;
+      }
+      return channel === 'foundational' || pred.mode === 'general_educational';
     }
     return channel === 'foundational' || !channel;
   }
@@ -3400,31 +2492,12 @@ export function doesVideoSatisfyChart(
     }
   }
 
-  // Requirement B (Phase 2): Enforce exact complete-signature parity for exact topic / By Library contexts
-  if (
-    evaluationMode === 'exact_topic' &&
-    (contextLens === 'my_chart' || contextLens === 'life_areas') &&
-    librarySpec
-  ) {
-    const sigCheck = doesVideoMatchLibrarySignature(
-      video,
-      librarySpec,
-      linkConditionJson,
-      linkTeachingScope
-    );
-    if (!sigCheck.ok) {
-      return false;
-    }
-  }
-
   if (!pred) {
     // Legacy pre-035 row without structured predicate:
     // fail-closed unless video is explicitly foundational or its parent library itself matches the active chart.
     if (contextLens === 'my_chart' || contextLens === 'life_areas') {
       if (librarySpec?.kind === 'transit_concept') return false;
-      if (channel === 'foundational') {
-        return !librarySpec || isGeneralConceptLibrarySpec(librarySpec);
-      }
+      if (channel === 'foundational') return true;
       if (librarySpec?.kind === 'condition') {
         return matchesSpecialPlanetCondition(
           facts,
@@ -3467,13 +2540,6 @@ export function doesVideoSatisfyChart(
   }
 
   if (pred.mode === 'general_educational') {
-    if (
-      (contextLens === 'my_chart' || contextLens === 'life_areas') &&
-      librarySpec &&
-      !isGeneralConceptLibrarySpec(librarySpec)
-    ) {
-      return false;
-    }
     return true;
   }
 
@@ -3543,8 +2609,7 @@ export function explainVideoSatisfyChart(
   contextLens: KnowledgeDiscoveryLens | 'foundational_context' = 'my_chart',
   collectionScope: KnowledgeCollectionScope = 'placement',
   linkAssignmentSource?: string | null,
-  linkTeachingScope?: string | null,
-  evaluationMode: KnowledgeVideoEvaluationMode = 'exact_topic'
+  linkTeachingScope?: string | null
 ): { satisfied: boolean; reason: string } {
   const satisfied = doesVideoSatisfyChart(
     video,
@@ -3554,8 +2619,7 @@ export function explainVideoSatisfyChart(
     contextLens,
     collectionScope,
     linkAssignmentSource,
-    linkTeachingScope,
-    evaluationMode
+    linkTeachingScope
   );
 
   if (video.publication_status !== 'approved' && video.publication_status !== 'classified') {
@@ -3643,25 +2707,6 @@ export function explainVideoSatisfyChart(
     };
   }
 
-  if (
-    evaluationMode === 'exact_topic' &&
-    (contextLens === 'my_chart' || contextLens === 'life_areas') &&
-    librarySpec
-  ) {
-    const sigCheck = doesVideoMatchLibrarySignature(
-      video,
-      librarySpec,
-      linkConditionJson,
-      linkTeachingScope
-    );
-    if (!sigCheck.ok) {
-      return {
-        satisfied: false,
-        reason: 'reason' in sigCheck ? sigCheck.reason : 'Excluded from exact topic by signature check.',
-      };
-    }
-  }
-
   if (!pred) {
     return {
       satisfied,
@@ -3683,12 +2728,7 @@ export function explainVideoSatisfyChart(
   }
 
   if (pred.mode === 'general_educational') {
-    return {
-      satisfied,
-      reason: satisfied
-        ? `Allowed (${pred.mode}).`
-        : 'Excluded general_educational video from specific placement topic.',
-    };
+    return { satisfied: true, reason: `Allowed (${pred.mode}).` };
   }
 
   if (pred.mode === 'exact_all') {
@@ -3749,33 +2789,6 @@ function categoriesForLibrarySpec(
     return Array.from(cats);
   }
 
-  if (
-    spec.kind === 'planet_nakshatra' &&
-    facts.ascendantLord &&
-    norm(spec.planet) === norm(facts.ascendantLord)
-  ) {
-    cats.add('ascendant');
-  }
-
-  if (
-    spec.kind === 'cross_varga_lord' &&
-    spec.lordOfHouse === 1 &&
-    normalizeSignatureDivision(spec.targetVarga || spec.divisionalChart, 'D9') === 'D9'
-  ) {
-    cats.add('ascendant');
-    cats.add('d9');
-  }
-
-  if (
-    spec.kind === 'divisional_placement' &&
-    normalizeSignatureDivision(spec.divisionalChart, 'D9') === 'D9' &&
-    facts.ascendantLord &&
-    norm(spec.planet) === norm(facts.ascendantLord)
-  ) {
-    cats.add('ascendant');
-    cats.add('d9');
-  }
-
   switch (cat) {
     case 'ascendant_lord':
       cats.add('ascendant');
@@ -3825,7 +2838,7 @@ function categoriesForLibrarySpec(
       break;
     case 'divisional':
       if (
-        normalizeSignatureDivision(spec.divisionalChart || spec.targetVarga, 'D9') === 'D9' ||
+        spec.divisionalChart === 'D9' ||
         spec.kind === 'divisional_ascendant' ||
         spec.kind === 'divisional_lordship' ||
         spec.kind === 'divisional_conjunction'
@@ -3833,9 +2846,6 @@ function categoriesForLibrarySpec(
         cats.add('d9');
       } else {
         cats.add('special_placements');
-      }
-      if (spec.kind === 'varga_lord_d1_nakshatra') {
-        cats.add('nakshatras');
       }
       break;
     case 'dasha_timing':
@@ -3860,8 +2870,8 @@ function categoriesForLibrarySpec(
 }
 
 /**
- * Deterministically evaluates active Vedic libraries against the profile's chart facts
- * and emits strictly chart-specific Tier 1 libraries for `My Chart` / `By Library`.
+ * Deterministically evaluates every active Vedic library against the profile's chart facts
+ * and assigns Tier 1 (Exact placement), Tier 2 (Broader parent/context), or Tier 3 (Foundation).
  */
 export function matchLibrariesToChartFacts(
   libraries: KnowledgeLibraryRecord[],
@@ -3870,13 +2880,16 @@ export function matchLibrariesToChartFacts(
 ): MatchedLibraryResult[] {
   const results: MatchedLibraryResult[] = [];
   const hasChart = facts.planets.length > 0 || Boolean(facts.ascendantSign);
-  if (!hasChart) {
-    return results;
-  }
 
   const planetMap = new Map(facts.planets.map((p) => [norm(p.name), p]));
   const lordshipSet = new Set(
     facts.houseLordPlacements.map((l) => `${l.lordOfHouse}->${l.inHouse}`)
+  );
+  const d9Set = new Set(
+    facts.d9Placements.map((d) => `${norm(d.planet)}|h${d.house}|${norm(d.sign)}`)
+  );
+  const d10Set = new Set(
+    facts.d10Placements.map((d) => `${norm(d.planet)}|h${d.house}|${norm(d.sign)}`)
   );
 
   for (const lib of libraries) {
@@ -3884,12 +2897,10 @@ export function matchLibrariesToChartFacts(
     if (normalizeCollectionScope(lib) === 'astrology') continue;
     if (tradition === 'vedic' && lib.tradition === 'western') continue;
     if (tradition === 'western' && lib.tradition === 'vedic') continue;
-    if (lib.slug === 'vedic-ascendant-foundations' || lib.slug === 'vedic-aspects-drishti-basics') {
-      continue;
-    }
 
     const spec = lib.match_spec_json || ({} as KnowledgeMatchSpec);
     if (
+      hasChart &&
       spec.ascendantSign &&
       spec.kind !== 'ascendant' &&
       spec.kind !== 'divisional_ascendant' &&
@@ -3901,399 +2912,479 @@ export function matchLibrariesToChartFacts(
     let relevanceScore = 0;
     let chartFactLabel: string | null = null;
 
-    switch (spec.kind) {
-      case 'ascendant': {
-        if (spec.ascendantSign && norm(spec.ascendantSign) === norm(facts.ascendantSign)) {
-          tier = 1;
-          relevanceScore = 100;
-          chartFactLabel = `${facts.ascendantSign} Ascendant in your chart (Lord: ${facts.ascendantLord || '—'})`;
-        }
-        break;
-      }
-      case 'ascendant_nakshatra': {
-        if (
-          spec.nakshatra &&
-          facts.ascendantNakshatra &&
-          norm(spec.nakshatra) === norm(facts.ascendantNakshatra) &&
-          (!spec.pada || spec.pada === facts.ascendantPada)
-        ) {
-          tier = 1;
-          relevanceScore = 98;
-          chartFactLabel = `Ascendant in ${facts.ascendantNakshatra} Nakshatra${facts.ascendantPada ? ` (Pada ${facts.ascendantPada})` : ''}`;
-        }
-        break;
-      }
-      case 'ascendant_lord': {
-        if (spec.inHouse && spec.inHouse === facts.ascendantLordHouse) {
-          tier = 1;
-          relevanceScore = 85;
-          chartFactLabel = `Your Ascendant Lord (${facts.ascendantLord}) sits in House ${spec.inHouse}`;
-        }
-        break;
-      }
-      case 'ascendant_conditional': {
-        if (evaluateClauseAgainstChart(spec as unknown as KnowledgeApplicabilityClause, facts)) {
-          tier = 1;
-          relevanceScore = 95;
-          const detailParts: string[] = [];
-          if (spec.planet) detailParts.push(spec.planet);
-          if (spec.house) detailParts.push(`House ${spec.house}`);
-          if (spec.lordOfHouse && spec.inHouse) {
-            detailParts.push(`${HOUSE_ORDINALS[spec.lordOfHouse - 1]} Lord in House ${spec.inHouse}`);
-          }
-          if (spec.sign) detailParts.push(spec.sign);
-          if (spec.nakshatra) detailParts.push(spec.nakshatra);
-          if (spec.condition) detailParts.push(spec.condition);
-          if (spec.yogaName) detailParts.push(spec.yogaName);
-          chartFactLabel = `${facts.ascendantSign} Ascendant${detailParts.length > 0 ? ` · ${detailParts.join(' · ')}` : ''}`;
-        }
-        break;
-      }
-      case 'planet_house': {
-        const p = planetMap.get(norm(spec.planet));
-        if (p && spec.house === p.house) {
-          tier = 1;
-          relevanceScore = 92;
-          chartFactLabel = `${p.name} occupies House ${p.house} in ${p.sign}`;
-        }
-        break;
-      }
-      case 'planet_sign': {
-        const p = planetMap.get(norm(spec.planet));
-        if (p && norm(spec.sign) === norm(p.sign)) {
-          tier = 1;
-          relevanceScore = 88;
-          chartFactLabel = `${p.name} is placed in ${p.sign} (House ${p.house})`;
-        }
-        break;
-      }
-      case 'sign_house': {
-        if (spec.house && facts.houseSigns.get(spec.house) && norm(facts.houseSigns.get(spec.house)) === norm(spec.sign)) {
-          tier = 1;
-          relevanceScore = 82;
-          chartFactLabel = `${spec.sign} rules your ${HOUSE_ORDINALS[spec.house - 1]} House`;
-        }
-        break;
-      }
-      case 'house_lordship': {
-        if (spec.lordOfHouse && spec.inHouse && lordshipSet.has(`${spec.lordOfHouse}->${spec.inHouse}`)) {
-          const match = facts.houseLordPlacements.find(
-            (l) => l.lordOfHouse === spec.lordOfHouse && l.inHouse === spec.inHouse
-          );
-          tier = 1;
-          relevanceScore = 85;
-          chartFactLabel = `${HOUSE_ORDINALS[spec.lordOfHouse - 1]} Lord (${match?.lordPlanet || ''}) sits in House ${spec.inHouse}`;
-        }
-        break;
-      }
-      case 'planet_nakshatra': {
-        const p = planetMap.get(norm(spec.planet));
-        if (p && norm(p.nakshatra) === norm(spec.nakshatra)) {
-          const isAscLord = Boolean(facts.ascendantLord && norm(p.name) === norm(facts.ascendantLord));
-          tier = 1;
-          relevanceScore = p.name === 'Moon' ? 97 : isAscLord ? 94 : 86;
-          chartFactLabel = isAscLord
-            ? `Ascendant Lord (${p.name}) in ${p.nakshatra} Nakshatra (Pada ${p.pada})`
-            : `${p.name} in ${p.nakshatra} Nakshatra (Pada ${p.pada})`;
-        }
-        break;
-      }
-      case 'nakshatra_pada': {
-        const matching = facts.planets.filter(
-          (p) => norm(p.nakshatra) === norm(spec.nakshatra) && p.pada === spec.pada
-        );
-        const ascPadaMatch = Boolean(
-          facts.ascendantNakshatra &&
-            norm(facts.ascendantNakshatra) === norm(spec.nakshatra) &&
-            facts.ascendantPada === spec.pada
-        );
-        if (matching.length > 0 || ascPadaMatch) {
-          const labels = [
-            ...(ascPadaMatch ? ['Ascendant'] : []),
-            ...matching.map((p) => p.name),
-          ];
-          tier = 1;
-          relevanceScore = 88;
-          chartFactLabel = `${labels.join(', ')} in ${spec.nakshatra} Pada ${spec.pada}`;
-        }
-        break;
-      }
-      case 'mahadasha': {
-        if (norm(spec.dashaPlanet) === norm(facts.currentMahadasha)) {
-          tier = 1;
-          relevanceScore = 99;
-          chartFactLabel = `Active ${facts.currentMahadasha} Mahadasha`;
-        }
-        break;
-      }
-      case 'mahadasha_antardasha': {
-        if (
-          norm(spec.dashaPlanet) === norm(facts.currentMahadasha) &&
-          norm(spec.antardashaPlanet) === norm(facts.currentAntardasha)
-        ) {
-          tier = 1;
-          relevanceScore = 100;
-          chartFactLabel = `Active chapter: ${facts.currentMahadasha} MD – ${facts.currentAntardasha} AD`;
-        }
-        break;
-      }
-      case 'yoga_dosha': {
-        const yKey = slugifyYogaKey(spec.yogaName || '');
-        if (yKey && facts.detectedYogaKeys.has(yKey)) {
-          tier = 1;
-          relevanceScore = 91;
-          chartFactLabel = facts.detectedYogaTitles.get(yKey) || `Detected in your birth chart`;
-        }
-        break;
-      }
-      case 'conjunction': {
-        const pair = Array.isArray(spec.planets) && spec.planets.length >= 2
-          ? [spec.planets[0], spec.planets[1]].sort().join('|')
-          : spec.planet && spec.secondaryPlanet
-          ? [spec.planet, spec.secondaryPlanet].sort().join('|')
-          : '';
-        if (pair && facts.conjunctions.has(pair)) {
-          tier = 1;
-          relevanceScore = 89;
-          const [a, b] = pair.split('|');
-          const pA = planetMap.get(norm(a));
-          chartFactLabel = `${a} + ${b} share House ${pA?.house || ''}`.trim();
-        }
-        break;
-      }
-      case 'condition': {
-        const cond = norm(spec.condition);
-        const pName = spec.planet || '';
-        if (!pName) break;
-        const matchPlanetCondition = (set: Set<string>, label: string): boolean => {
-          if (hasSetPlanet(set, pName)) {
+    if (hasChart) {
+      switch (spec.kind) {
+        case 'ascendant': {
+          if (spec.ascendantSign && norm(spec.ascendantSign) === norm(facts.ascendantSign)) {
             tier = 1;
-            relevanceScore = 88;
-            chartFactLabel = `${pName} is ${label} in your chart`;
-            return true;
+            relevanceScore = 100;
+            chartFactLabel = `${facts.ascendantSign} Ascendant in your chart (Lord: ${facts.ascendantLord || '—'})`;
           }
-          return false;
-        };
-        if (cond === 'retrograde' || cond === 'retrogression') {
-          matchPlanetCondition(facts.retrogradePlanets, 'Retrograde');
-        } else if (cond === 'combust' || cond === 'combustion') {
-          matchPlanetCondition(facts.combustPlanets, 'Combust');
-        } else if (cond === 'vargottama') {
-          matchPlanetCondition(facts.vargottamaPlanets, 'Vargottama');
-        } else if (cond === 'gandanta') {
-          matchPlanetCondition(facts.gandantaPlanets, 'Gandanta');
-        } else if (cond === 'pushkara' || cond === 'pushkara_navamsha') {
-          matchPlanetCondition(facts.pushkaraNavamshaPlanets, 'Pushkara Navamsha');
-        } else if (cond === 'pushkara_bhaga') {
-          matchPlanetCondition(facts.pushkaraBhagaPlanets, 'Pushkara Bhaga');
-        } else if (cond === 'mrityu_bhaga' || cond === 'mrityu-bhaga' || cond === 'mrityu') {
-          matchPlanetCondition(facts.mrityuBhagaPlanets, 'Mrityu Bhaga');
-        } else if (cond === 'graha-yuddha' || cond === 'graha_yuddha' || cond === 'planetary_war') {
-          matchPlanetCondition(facts.grahaYuddhaPlanets, 'in Graha Yuddha');
-        } else if (cond === 'neecha_bhanga' || cond === 'neecha-bhanga') {
-          matchPlanetCondition(facts.neechaBhangaPlanets, 'Neecha Bhanga');
-        } else if (cond === 'exalted' || cond === 'exaltation') {
-          matchPlanetCondition(facts.exaltedPlanets, 'Exalted');
-        } else if (cond === 'debilitated' || cond === 'debilitation') {
-          matchPlanetCondition(facts.debilitatedPlanets, 'Debilitated');
-        } else if (cond === 'own_sign' || cond === 'own-sign') {
-          matchPlanetCondition(facts.ownSignPlanets, 'in Own Sign');
-        } else if (cond === 'avasthas' || cond === 'avastha') {
-          const pNorm = norm(pName);
-          for (const [k, av] of facts.planetaryAvasthas.entries()) {
-            if (norm(k) === pNorm) {
-              tier = 1;
-              relevanceScore = 82;
-              const parts = [av.baladi, av.jagradadi, av.deeptaadi].filter(Boolean);
-              chartFactLabel = parts.length > 0 ? `${k}: ${parts.join(' · ')}` : `${k} Avastha active`;
-              break;
-            }
+          break;
+        }
+        case 'ascendant_nakshatra': {
+          if (
+            spec.nakshatra &&
+            facts.ascendantNakshatra &&
+            norm(spec.nakshatra) === norm(facts.ascendantNakshatra) &&
+            (!spec.pada || spec.pada === facts.ascendantPada)
+          ) {
+            tier = 1;
+            relevanceScore = 98;
+            chartFactLabel = `Ascendant in ${facts.ascendantNakshatra} Nakshatra${facts.ascendantPada ? ` (Pada ${facts.ascendantPada})` : ''}`;
           }
+          break;
         }
-        break;
-      }
-      case 'divisional_ascendant': {
-        const targetSign = spec.ascendantSign || spec.sign;
-        if (targetSign && facts.d9AscendantSign && norm(targetSign) === norm(facts.d9AscendantSign)) {
-          tier = 1;
-          relevanceScore = 96;
-          chartFactLabel = `D9 Navamsa Ascendant is ${facts.d9AscendantSign}`;
+        case 'ascendant_lord': {
+          if (spec.inHouse && spec.inHouse === facts.ascendantLordHouse) {
+            tier = 1;
+            relevanceScore = 85;
+            chartFactLabel = `Your Ascendant Lord (${facts.ascendantLord}) sits in House ${spec.inHouse}`;
+          }
+          break;
         }
-        break;
-      }
-      case 'divisional_lordship': {
-        const lordH = spec.lordOfHouse ?? 1;
-        const inH = spec.inHouse ?? spec.house;
-        if (inH) {
-          const match = facts.d9HouseLordships.find(
-            (l) => l.lordOfHouse === lordH && l.inHouse === inH
-          );
-          if (match) {
+        case 'planet_house': {
+          const p = planetMap.get(norm(spec.planet));
+          if (p && spec.house === p.house) {
             tier = 1;
             relevanceScore = 92;
-            chartFactLabel = `D9 ${HOUSE_ORDINALS[lordH - 1]} Lord (${match.lordPlanet}) sits in D9 House ${inH}`;
+            chartFactLabel = `${p.name} occupies House ${p.house} in ${p.sign}`;
           }
+          break;
         }
-        break;
-      }
-      case 'divisional_conjunction': {
-        const pair =
-          Array.isArray(spec.planets) && spec.planets.length >= 2
+        case 'planet_sign': {
+          const p = planetMap.get(norm(spec.planet));
+          if (p && norm(spec.sign) === norm(p.sign)) {
+            tier = 1;
+            relevanceScore = 88;
+            chartFactLabel = `${p.name} is placed in ${p.sign} (House ${p.house})`;
+          }
+          break;
+        }
+        case 'sign_house': {
+          if (spec.house && facts.houseSigns.get(spec.house) && norm(facts.houseSigns.get(spec.house)) === norm(spec.sign)) {
+            tier = 1;
+            relevanceScore = 82;
+            chartFactLabel = `${spec.sign} rules your ${HOUSE_ORDINALS[spec.house - 1]} House`;
+          }
+          break;
+        }
+        case 'house_lordship': {
+          if (spec.lordOfHouse && spec.inHouse && lordshipSet.has(`${spec.lordOfHouse}->${spec.inHouse}`)) {
+            const match = facts.houseLordPlacements.find(
+              (l) => l.lordOfHouse === spec.lordOfHouse && l.inHouse === spec.inHouse
+            );
+            tier = 1;
+            relevanceScore = 85;
+            chartFactLabel = `${HOUSE_ORDINALS[spec.lordOfHouse - 1]} Lord (${match?.lordPlanet || ''}) sits in House ${spec.inHouse}`;
+          }
+          break;
+        }
+        case 'planet_nakshatra': {
+          const p = planetMap.get(norm(spec.planet));
+          if (p && norm(p.nakshatra) === norm(spec.nakshatra)) {
+            tier = 1;
+            relevanceScore = p.name === 'Moon' ? 97 : 86;
+            chartFactLabel = `${p.name} in ${p.nakshatra} Nakshatra (Pada ${p.pada})`;
+          }
+          break;
+        }
+        case 'nakshatra': {
+          const matchingPlanets = facts.planets.filter(
+            (p) => norm(p.nakshatra) === norm(spec.nakshatra)
+          );
+          const ascMatch = Boolean(
+            facts.ascendantNakshatra && norm(facts.ascendantNakshatra) === norm(spec.nakshatra)
+          );
+          if (matchingPlanets.length > 0 || ascMatch) {
+            const hasMoon = matchingPlanets.some((p) => p.name === 'Moon');
+            tier = hasMoon || ascMatch ? 1 : 2;
+            relevanceScore = hasMoon ? 96 : ascMatch ? 94 : 80;
+            const labels = [
+              ...(ascMatch ? ['Ascendant'] : []),
+              ...matchingPlanets.map((p) => p.name),
+            ];
+            chartFactLabel = `${labels.join(', ')} in ${spec.nakshatra}`;
+          }
+          break;
+        }
+        case 'nakshatra_pada': {
+          const matching = facts.planets.filter(
+            (p) => norm(p.nakshatra) === norm(spec.nakshatra) && p.pada === spec.pada
+          );
+          const ascPadaMatch = Boolean(
+            facts.ascendantNakshatra &&
+              norm(facts.ascendantNakshatra) === norm(spec.nakshatra) &&
+              facts.ascendantPada === spec.pada
+          );
+          if (matching.length > 0 || ascPadaMatch) {
+            const labels = [
+              ...(ascPadaMatch ? ['Ascendant'] : []),
+              ...matching.map((p) => p.name),
+            ];
+            tier = 1;
+            relevanceScore = 88;
+            chartFactLabel = `${labels.join(', ')} in ${spec.nakshatra} Pada ${spec.pada}`;
+          }
+          break;
+        }
+        case 'mahadasha': {
+          if (norm(spec.dashaPlanet) === norm(facts.currentMahadasha)) {
+            tier = 1;
+            relevanceScore = 99;
+            chartFactLabel = `Active ${facts.currentMahadasha} Mahadasha`;
+          }
+          break;
+        }
+        case 'mahadasha_antardasha': {
+          if (
+            norm(spec.dashaPlanet) === norm(facts.currentMahadasha) &&
+            norm(spec.antardashaPlanet) === norm(facts.currentAntardasha)
+          ) {
+            tier = 1;
+            relevanceScore = 100;
+            chartFactLabel = `Active chapter: ${facts.currentMahadasha} MD – ${facts.currentAntardasha} AD`;
+          }
+          break;
+        }
+        case 'yoga_dosha': {
+          const yKey = slugifyYogaKey(spec.yogaName || '');
+          if (yKey && facts.detectedYogaKeys.has(yKey)) {
+            tier = 1;
+            relevanceScore = 91;
+            chartFactLabel = facts.detectedYogaTitles.get(yKey) || `Detected in your birth chart`;
+          }
+          break;
+        }
+        case 'conjunction': {
+          const pair = Array.isArray(spec.planets) && spec.planets.length >= 2
             ? [spec.planets[0], spec.planets[1]].sort().join('|')
             : spec.planet && spec.secondaryPlanet
             ? [spec.planet, spec.secondaryPlanet].sort().join('|')
             : '';
-        if (pair && facts.d9Conjunctions.has(pair)) {
-          const [a, b] = pair.split('|');
-          const d9A = facts.d9Placements.find((p) => norm(p.planet) === norm(a));
-          tier = 1;
-          relevanceScore = 90;
-          chartFactLabel = `D9 ${a} + ${b} share House ${d9A?.house || ''} (${d9A?.sign || ''})`.trim();
-        }
-        break;
-      }
-      case 'divisional_placement': {
-        const code = String(spec.divisionalChart || '').toUpperCase();
-        const vPlacements =
-          code === 'D9'
-            ? facts.d9Placements
-            : facts.allVargaPlacements.get(code) ||
-              (code === 'D10'
-                ? facts.d10Placements.map((p) => ({
-                    ...p,
-                    signIndex: Math.max(0, SIGNS.findIndex((s) => norm(s) === norm(p.sign))),
-                  }))
-                : undefined);
-        if (vPlacements && vPlacements.length > 0 && spec.planet) {
-          const pNorm = norm(spec.planet);
-          const vp = vPlacements.find((entry) => {
-            if (norm(entry.planet) !== pNorm) return false;
-            if (spec.house && entry.house === spec.house) return true;
-            if (spec.sign && norm(entry.sign) === norm(spec.sign)) return true;
-            return false;
-          });
-          if (vp) {
-            const isD9AscLord = Boolean(
-              code === 'D9' && facts.ascendantLord && norm(spec.planet) === norm(facts.ascendantLord)
-            );
+          if (pair && facts.conjunctions.has(pair)) {
             tier = 1;
-            relevanceScore = isD9AscLord ? 93 : 87;
-            chartFactLabel = isD9AscLord
-              ? `Ascendant Lord (${spec.planet}) in D9 (House ${vp.house}, ${vp.sign})`
-              : `${spec.planet} in ${code} (House ${vp.house}, ${vp.sign})`;
+            relevanceScore = 89;
+            const [a, b] = pair.split('|');
+            const pA = planetMap.get(norm(a));
+            chartFactLabel = `${a} + ${b} share House ${pA?.house || ''}`.trim();
           }
-        }
-        break;
-      }
-      case 'aspect': {
-        const aspector = spec.planet;
-        const targetPlanet = spec.targetPlanet || spec.secondaryPlanet;
-        const targetHouse = spec.targetHouse || spec.house;
-        if (aspector && targetPlanet) {
-          if (hasDirectedEdgeInSet(facts.planetAspectsPlanet, aspector, targetPlanet)) {
-            tier = 1;
-            relevanceScore = 88;
-            chartFactLabel = `${aspector} aspects ${targetPlanet} in your D1 chart`;
-          }
-        } else if (aspector && targetHouse) {
-          if (hasDirectedEdgeInSet(facts.planetAspectsHouse, aspector, targetHouse)) {
-            tier = 1;
-            relevanceScore = 86;
-            chartFactLabel = `${aspector} aspects House ${targetHouse} in your chart`;
-          }
-        }
-        break;
-      }
-      case 'jaimini': {
-        if (!spec.planet) break;
-        const tag = norm(spec.karakaCode || spec.methodTag || spec.condition);
-        const kCode = normalizeKarakaCodeInput(tag);
-        if (!kCode) break;
-        const karakaEntry = facts.karakaPlacements.find((k) => norm(k.code) === norm(kCode));
-        const matchedPlanet =
-          karakaEntry?.planet ||
-          (kCode === 'AK'
-            ? facts.atmakaraka
-            : kCode === 'AmK'
-            ? facts.amatyakaraka
-            : kCode === 'DK'
-            ? facts.darakaraka
-            : null);
-        if (matchedPlanet && norm(matchedPlanet) === norm(spec.planet)) {
-          tier = 1;
-          relevanceScore = kCode === 'AK' ? 91 : kCode === 'DK' ? 88 : 86;
-          const karakaLabel =
-            kCode === 'AK'
-              ? 'Atmakaraka (AK)'
-              : kCode === 'AmK'
-              ? 'Amatyakaraka (AmK)'
-              : kCode === 'DK'
-              ? 'Darakaraka (DK)'
-              : kCode;
-          chartFactLabel = `${matchedPlanet} is your ${karakaLabel}`;
-        }
-        break;
-      }
-      case 'cross_varga_lord':
-      case 'varga_lord_d1_nakshatra':
-      case 'karaka_in_varga':
-      case 'aspect_relationship':
-      case 'special_condition': {
-        if (
-          spec.kind === 'special_condition' &&
-          !spec.planet &&
-          !spec.lordOfHouse &&
-          !spec.ascendantSign
-        ) {
           break;
         }
-        if (evaluateClauseAgainstChart(spec as unknown as KnowledgeApplicabilityClause, facts)) {
-          tier = 1;
-          relevanceScore =
-            spec.kind === 'cross_varga_lord' && spec.lordOfHouse === 1 ? 94 : 90;
-          if (spec.kind === 'special_condition' && spec.functionalRole) {
-            if (spec.planet) {
-              chartFactLabel = `${spec.planet} acts as ${spec.functionalRole} in your chart`;
+        case 'condition': {
+          const cond = norm(spec.condition);
+          const pName = spec.planet || '';
+          const matchPlanetCondition = (set: Set<string>, label: string): boolean => {
+            if (pName && hasSetPlanet(set, pName)) {
+              tier = 1;
+              relevanceScore = 88;
+              chartFactLabel = `${pName} is ${label} in your chart`;
+              return true;
             }
-          } else if (spec.kind === 'karaka_in_varga' && spec.targetVarga === 'Karakamsha') {
-            chartFactLabel = facts.atmakaraka
-              ? `Karakamsha in ${spec.sign} (AK: ${facts.atmakaraka})`
-              : `Karakamsha in ${spec.sign}`;
-          } else if (spec.kind === 'cross_varga_lord') {
-            const tv = normalizeSignatureDivision(spec.targetVarga || spec.divisionalChart, 'D9');
-            const lordH = spec.lordOfHouse ?? 1;
-            const hl = facts.houseLordPlacements.find((l) => l.lordOfHouse === lordH);
-            const vp = hl
-              ? facts.allVargaPlacements.get(tv)?.find((p) => norm(p.planet) === norm(hl.lordPlanet))
-              : undefined;
-            if (lordH === 1 && tv === 'D9') {
-              chartFactLabel = vp
-                ? `D1 Ascendant Lord (${hl!.lordPlanet}) in D9 House ${vp.house} (${vp.sign})`
-                : `D1 Ascendant Lord in D9${
-                    spec.vargaHouse || spec.inHouse || spec.house
-                      ? ` House ${spec.vargaHouse ?? spec.inHouse ?? spec.house}`
-                      : ''
-                  }`;
-            } else {
-              chartFactLabel = vp
-                ? `D1 ${HOUSE_ORDINALS[lordH - 1]} Lord (${hl!.lordPlanet}) in ${tv} House ${vp.house} (${vp.sign})`
-                : `D1 ${HOUSE_ORDINALS[lordH - 1]} Lord in ${tv}${
-                    spec.vargaHouse || spec.inHouse || spec.house
-                      ? ` House ${spec.vargaHouse ?? spec.inHouse ?? spec.house}`
-                      : ''
-                  }`;
+            if (!pName && (set.size > 0 || (cond === 'gandanta' && facts.ascendantIsGandanta))) {
+              tier = 2;
+              relevanceScore = 72;
+              const items = Array.from(set);
+              if (cond === 'gandanta' && facts.ascendantIsGandanta) items.unshift('Ascendant');
+              chartFactLabel = `${items.join(', ')} ${label} in your chart`;
+              return true;
             }
+            return false;
+          };
+          if (cond === 'retrograde' || cond === 'retrogression') {
+            matchPlanetCondition(facts.retrogradePlanets, 'Retrograde');
+          } else if (cond === 'combust' || cond === 'combustion') {
+            matchPlanetCondition(facts.combustPlanets, 'Combust');
+          } else if (cond === 'vargottama') {
+            matchPlanetCondition(facts.vargottamaPlanets, 'Vargottama');
+          } else if (cond === 'gandanta') {
+            matchPlanetCondition(facts.gandantaPlanets, 'Gandanta');
+          } else if (cond === 'pushkara' || cond === 'pushkara_navamsha') {
+            matchPlanetCondition(facts.pushkaraNavamshaPlanets, 'Pushkara Navamsha');
+          } else if (cond === 'pushkara_bhaga') {
+            matchPlanetCondition(facts.pushkaraBhagaPlanets, 'Pushkara Bhaga');
+          } else if (cond === 'mrityu_bhaga' || cond === 'mrityu-bhaga' || cond === 'mrityu') {
+            matchPlanetCondition(facts.mrityuBhagaPlanets, 'Mrityu Bhaga');
+          } else if (cond === 'graha-yuddha' || cond === 'graha_yuddha' || cond === 'planetary_war') {
+            matchPlanetCondition(facts.grahaYuddhaPlanets, 'in Graha Yuddha');
+          } else if (cond === 'neecha_bhanga' || cond === 'neecha-bhanga') {
+            matchPlanetCondition(facts.neechaBhangaPlanets, 'Neecha Bhanga');
+          } else if (cond === 'exalted' || cond === 'exaltation') {
+            matchPlanetCondition(facts.exaltedPlanets, 'Exalted');
+          } else if (cond === 'debilitated' || cond === 'debilitation') {
+            matchPlanetCondition(facts.debilitatedPlanets, 'Debilitated');
+          } else if (cond === 'own_sign' || cond === 'own-sign') {
+            matchPlanetCondition(facts.ownSignPlanets, 'in Own Sign');
+          } else if (cond === 'avasthas' || cond === 'avastha') {
+            if (pName) {
+              const pNorm = norm(pName);
+              for (const [k, av] of facts.planetaryAvasthas.entries()) {
+                if (norm(k) === pNorm) {
+                  tier = 1;
+                  relevanceScore = 82;
+                  const parts = [av.baladi, av.jagradadi, av.deeptaadi].filter(Boolean);
+                  chartFactLabel = parts.length > 0 ? `${k}: ${parts.join(' · ')}` : `${k} Avastha active`;
+                  break;
+                }
+              }
+            } else if (facts.planetaryAvasthas.size > 0) {
+              tier = 2;
+              relevanceScore = 68;
+              const priorityNames = [facts.ascendantLord, 'Moon', 'Sun'].filter(Boolean) as string[];
+              const summaryParts: string[] = [];
+              for (const pn of priorityNames) {
+                const av = facts.planetaryAvasthas.get(pn);
+                if (av && summaryParts.length < 2) {
+                  const st = av.baladi || av.jagradadi || av.deeptaadi;
+                  if (st) summaryParts.push(`${pn}: ${st}`);
+                }
+              }
+              chartFactLabel =
+                summaryParts.length > 0
+                  ? `Chart Avasthas (${summaryParts.join('; ')})`
+                  : 'Planetary Avasthas active in your chart';
+            }
+          } else if (lib.category === 'planetary_condition') {
+            tier = 3;
+            relevanceScore = 45;
           }
-          if (!chartFactLabel) {
-            chartFactLabel = formatApplicabilityClauseLabel(
-              spec as unknown as KnowledgeApplicabilityClause
-            );
-          }
+          break;
         }
-        break;
+        case 'divisional_ascendant': {
+          const targetSign = spec.ascendantSign || spec.sign;
+          if (targetSign && facts.d9AscendantSign && norm(targetSign) === norm(facts.d9AscendantSign)) {
+            tier = 1;
+            relevanceScore = 96;
+            chartFactLabel = `D9 Navamsa Ascendant is ${facts.d9AscendantSign}`;
+          }
+          break;
+        }
+        case 'divisional_lordship': {
+          const lordH = spec.lordOfHouse ?? 1;
+          const inH = spec.inHouse ?? spec.house;
+          if (inH) {
+            const match = facts.d9HouseLordships.find(
+              (l) => l.lordOfHouse === lordH && l.inHouse === inH
+            );
+            if (match) {
+              tier = 1;
+              relevanceScore = 92;
+              chartFactLabel = `D9 ${HOUSE_ORDINALS[lordH - 1]} Lord (${match.lordPlanet}) sits in D9 House ${inH}`;
+            }
+          }
+          break;
+        }
+        case 'divisional_conjunction': {
+          const pair =
+            Array.isArray(spec.planets) && spec.planets.length >= 2
+              ? [spec.planets[0], spec.planets[1]].sort().join('|')
+              : spec.planet && spec.secondaryPlanet
+              ? [spec.planet, spec.secondaryPlanet].sort().join('|')
+              : '';
+          if (pair && facts.d9Conjunctions.has(pair)) {
+            const [a, b] = pair.split('|');
+            const d9A = facts.d9Placements.find((p) => norm(p.planet) === norm(a));
+            tier = 1;
+            relevanceScore = 90;
+            chartFactLabel = `D9 ${a} + ${b} share House ${d9A?.house || ''} (${d9A?.sign || ''})`.trim();
+          }
+          break;
+        }
+        case 'divisional_placement': {
+          const code = String(spec.divisionalChart || '').toUpperCase();
+          const vPlacements =
+            code === 'D9'
+              ? facts.d9Placements
+              : facts.allVargaPlacements.get(code) ||
+                (code === 'D10'
+                  ? facts.d10Placements.map((p) => ({
+                      ...p,
+                      signIndex: Math.max(0, SIGNS.findIndex((s) => norm(s) === norm(p.sign))),
+                    }))
+                  : undefined);
+          if (vPlacements && vPlacements.length > 0 && spec.planet) {
+            const pNorm = norm(spec.planet);
+            const vp = vPlacements.find((entry) => {
+              if (norm(entry.planet) !== pNorm) return false;
+              if (spec.house && entry.house === spec.house) return true;
+              if (spec.sign && norm(entry.sign) === norm(spec.sign)) return true;
+              return false;
+            });
+            if (vp) {
+              tier = 1;
+              relevanceScore = 87;
+              chartFactLabel = `${spec.planet} in ${code} (House ${vp.house}, ${vp.sign})`;
+            }
+          }
+          break;
+        }
+        case 'divisional_concept': {
+          const code = String(spec.divisionalChart || '').toUpperCase();
+          const hasVarga = code === 'D9' || code === 'D10' || facts.allVargaPlacements.has(code);
+          tier = hasVarga ? 2 : 3;
+          relevanceScore =
+            code === 'D9' || code === 'D10'
+              ? 70
+              : facts.allVargaPlacements.has(code)
+              ? 64
+              : 52;
+          chartFactLabel = `Divisional chart framework (${code || lib.title})`;
+          break;
+        }
+        case 'aspect': {
+          const aspector = spec.planet;
+          const targetPlanet = spec.targetPlanet || spec.secondaryPlanet;
+          const targetHouse = spec.targetHouse || spec.house;
+          if (aspector && targetPlanet) {
+            if (hasDirectedEdgeInSet(facts.planetAspectsPlanet, aspector, targetPlanet)) {
+              tier = 1;
+              relevanceScore = 88;
+              chartFactLabel = `${aspector} aspects ${targetPlanet} in your D1 chart`;
+            }
+          } else if (aspector && targetHouse) {
+            if (hasDirectedEdgeInSet(facts.planetAspectsHouse, aspector, targetHouse)) {
+              tier = 1;
+              relevanceScore = 86;
+              chartFactLabel = `${aspector} aspects House ${targetHouse} in your chart`;
+            }
+          } else if (aspector && facts.planets.some((p) => norm(p.name) === norm(aspector))) {
+            tier = 2;
+            relevanceScore = 66;
+            chartFactLabel = `${aspector} Drishti active in your chart`;
+          } else {
+            tier = 3;
+            relevanceScore = 48;
+            chartFactLabel = 'Foundational Vedic concept';
+          }
+          break;
+        }
+        case 'exchange': {
+          if (facts.hasParivartana) {
+            tier = 1;
+            relevanceScore = 87;
+            chartFactLabel = 'Parivartana (Sign Exchange) present in your chart';
+          } else {
+            tier = 3;
+            relevanceScore = 44;
+            chartFactLabel = 'Foundational Vedic concept';
+          }
+          break;
+        }
+        case 'jaimini': {
+          const tag = norm(spec.karakaCode || spec.methodTag);
+          if ((tag === 'atmakaraka' || tag === 'ak') && facts.atmakaraka) {
+            tier = 1;
+            relevanceScore = 91;
+            chartFactLabel = `${facts.atmakaraka} is your Atmakaraka (AK)`;
+          } else if ((tag === 'amatyakaraka' || tag === 'amk') && facts.amatyakaraka) {
+            tier = 1;
+            relevanceScore = 86;
+            chartFactLabel = `${facts.amatyakaraka} is your Amatyakaraka (AmK)`;
+          } else if ((tag === 'darakaraka' || tag === 'dk') && facts.darakaraka) {
+            tier = 1;
+            relevanceScore = 88;
+            chartFactLabel = `${facts.darakaraka} is your Darakaraka (DK)`;
+          } else {
+            tier = 3;
+            relevanceScore = 48;
+            chartFactLabel = 'Jaimini Karaka framework';
+          }
+          break;
+        }
+        case 'planet': {
+          const p = planetMap.get(norm(spec.planet));
+          if (p) {
+            tier = 2;
+            relevanceScore = 64;
+            chartFactLabel = `In your chart: ${p.name} in ${p.sign} (House ${p.house})`;
+          }
+          break;
+        }
+        case 'sign': {
+          const matching = facts.planets.filter((p) => norm(p.sign) === norm(spec.sign));
+          if (norm(spec.sign) === norm(facts.ascendantSign)) {
+            tier = 2;
+            relevanceScore = 78;
+            chartFactLabel = `Your Ascendant sign (${spec.sign})`;
+          } else if (matching.length > 0) {
+            tier = 2;
+            relevanceScore = 62;
+            chartFactLabel = `${matching.map((m) => m.name).join(', ')} placed in ${spec.sign}`;
+          }
+          break;
+        }
+        case 'house': {
+          if (spec.house && spec.house >= 1 && spec.house <= 12) {
+            const occupants = facts.planets.filter((p) => p.house === spec.house).map((p) => p.name);
+            const hSign = facts.houseSigns.get(spec.house);
+            tier = 2;
+            relevanceScore = 70;
+            chartFactLabel = occupants.length > 0
+              ? `${hSign || ''} · Occupied by ${occupants.join(', ')}`.replace(/^ · /, '')
+              : hSign
+              ? `Ruled by ${hSign} in your chart`
+              : null;
+          }
+          break;
+        }
+        case 'concept':
+        case 'dispositor':
+        case 'dasha_concept':
+        case 'transit_concept':
+        case 'ashtakavarga':
+        case 'kp':
+          tier = 3;
+          relevanceScore = 48;
+          chartFactLabel = 'Foundational Vedic concept';
+          break;
+        case 'cross_varga_lord':
+        case 'varga_lord_d1_nakshatra':
+        case 'karaka_in_varga':
+        case 'aspect_relationship':
+        case 'special_condition': {
+          if (evaluateClauseAgainstChart(spec as unknown as KnowledgeApplicabilityClause, facts)) {
+            tier = 1;
+            relevanceScore = 90;
+            if (spec.kind === 'special_condition' && spec.functionalRole) {
+              const role = spec.functionalRole.toLowerCase();
+              const matchingSet =
+                role === 'yogakaraka'
+                  ? facts.yogakarakaPlanets
+                  : role === 'maraka'
+                  ? facts.marakaPlanets
+                  : role === 'badhaka'
+                  ? facts.badhakaPlanets
+                  : null;
+              if (spec.planet) {
+                chartFactLabel = `${spec.planet} acts as ${spec.functionalRole} in your chart`;
+              } else if (matchingSet && matchingSet.size > 0) {
+                chartFactLabel = `${Array.from(matchingSet).join(', ')} in your chart`;
+              }
+            } else if (spec.kind === 'karaka_in_varga' && spec.targetVarga === 'Karakamsha') {
+              chartFactLabel = facts.atmakaraka
+                ? `Karakamsha in ${spec.sign} (AK: ${facts.atmakaraka})`
+                : `Karakamsha in ${spec.sign}`;
+            }
+            if (!chartFactLabel) {
+              chartFactLabel = formatApplicabilityClauseLabel(
+                spec as unknown as KnowledgeApplicabilityClause
+              );
+            }
+          }
+          break;
+        }
+        default:
+          break;
       }
-      default:
-        break;
+    } else if (
+      lib.category === 'foundations' ||
+      lib.category === 'specialised_method' ||
+      lib.category === 'transit_principles' ||
+      spec.kind === 'dasha_concept'
+    ) {
+      tier = 3;
+      relevanceScore = 45;
+      chartFactLabel = 'Foundational Vedic teaching';
     }
 
     if (tier !== null) {
@@ -4441,9 +3532,7 @@ export interface AssembledDiscoveryPayload {
 }
 
 function isPureFoundationalConceptLibrary(lib: KnowledgeLibraryRecord): boolean {
-  if (lib.category === 'foundations' && lib.match_spec_json?.kind !== 'ascendant') return true;
-  if (lib.category === 'nakshatra' && lib.match_spec_json?.kind === 'nakshatra') return true;
-  if (lib.slug === 'vedic-jaimini-karakas') return true;
+  if (lib.category === 'foundations') return true;
   if (lib.slug === 'vedic-aspects-drishti-basics') return true;
   if (lib.slug.startsWith('vedic-concept-')) return true;
   if (lib.category === 'divisional' && lib.match_spec_json?.kind === 'divisional_concept') {
@@ -4743,8 +3832,7 @@ export function assembleDiscoveryView(params: {
 
   // Helper to resolve editorially sorted eligible videos for a library (filtering by applicability & optional search query)
   const resolveLibraryVideos = (
-    match: MatchedLibraryResult,
-    evaluationMode: KnowledgeVideoEvaluationMode = 'exact_topic'
+    match: MatchedLibraryResult
   ): KnowledgeSeekerVideoCard[] => {
     const rawLinks = linksByLibraryId.get(match.library.id) || [];
     const sortedLinks = [...rawLinks].sort((a, b) => {
@@ -4775,8 +3863,7 @@ export function assembleDiscoveryView(params: {
           lens,
           scope,
           link.assignment_source,
-          link.teaching_scope,
-          evaluationMode
+          link.teaching_scope
         )
       ) {
         continue;
@@ -4847,26 +3934,16 @@ export function assembleDiscoveryView(params: {
     return cards;
   };
 
-  // Hide empty libraries from seeker view & deduplicate synonymous 1st-lord entries (strictly exact_topic)
+  // Hide empty libraries from seeker view & deduplicate synonymous 1st-lord entries
   const rawNonEmpty: Array<{
     match: MatchedLibraryResult;
     cards: KnowledgeSeekerVideoCard[];
   }> = [];
 
-  if (!feedOnly) {
-    for (const m of universeLibraries) {
-      const cards = resolveLibraryVideos(m, 'exact_topic');
-      if (cards.length > 0) {
-        rawNonEmpty.push({ match: m, cards });
-      }
-    }
-  } else if (activeTopicSlug || (lens !== 'my_chart' && lens !== 'life_areas')) {
-    for (const m of universeLibraries) {
-      if (activeTopicSlug && m.library.slug !== activeTopicSlug) continue;
-      const cards = resolveLibraryVideos(m, 'exact_topic');
-      if (cards.length > 0) {
-        rawNonEmpty.push({ match: m, cards });
-      }
+  for (const m of universeLibraries) {
+    const cards = resolveLibraryVideos(m);
+    if (cards.length > 0) {
+      rawNonEmpty.push({ match: m, cards });
     }
   }
 
@@ -5310,127 +4387,18 @@ export function assembleDiscoveryView(params: {
     { card: KnowledgeSeekerVideoCard; score: number; channelKey: string }
   >();
 
-  if ((lens === 'my_chart' || lens === 'life_areas') && !activeTopicSlug) {
-    const feedMatchedLibraries =
-      activeCategory === 'all'
-        ? universeLibraries
-        : lens === 'life_areas'
-        ? activeCategory === 'about_me'
-          ? universeLibraries.filter((m) => isAboutMeIdentityLibrary(m.library))
-          : universeLibraries.filter((m) =>
-              m.library.life_areas.includes(activeCategory as KnowledgeLifeArea)
-            )
-        : universeLibraries.filter((m) =>
-            m.myChartCategories.includes(activeCategory as VedicBrowseCategoryKey)
-          );
-
-    // Prefer canonical `vedic-1st-lord-in-*-house` before `vedic-ascendant-lord-in-*-house` when deduplicating cards
-    const orderedFeedMatchedLibraries = [...feedMatchedLibraries].sort((a, b) => {
-      const aSyn = a.library.match_spec_json?.kind === 'ascendant_lord' ? 1 : 0;
-      const bSyn = b.library.match_spec_json?.kind === 'ascendant_lord' ? 1 : 0;
-      return aSyn - bSyn;
-    });
-
-    for (const m of orderedFeedMatchedLibraries) {
-      const feedCards = resolveLibraryVideos(m, 'feed_discovery');
-      for (const card of feedCards) {
-        const videoRow = videosById.get(card.id);
-        if (!videoRow) continue;
-        const candScore = scoreVideoCandidateForFeed(videoRow, m.tier, watchedSet, seed);
-        const existing = bestCandidateByVideoId.get(card.id);
-        if (!existing || candScore > existing.score) {
-          bestCandidateByVideoId.set(card.id, {
-            card,
-            score: candScore,
-            channelKey: (videoRow.channel_id || videoRow.channel_title || 'unknown').toLowerCase(),
-          });
-        }
-      }
-    }
-
-    // When viewing personalised All Feed (`activeCategory === 'all'`), also surface chart-matched
-    // specialized `exact_all` / `any_of` videos linked to non-Tier-1 placement/method libraries
-    // (e.g., Moon as Atmakaraka on `vedic-jaimini-atmakaraka`, or specialized videos on component libraries)
-    if (activeCategory === 'all') {
-      const matchedLibIds = new Set(universeLibraries.map((m) => m.library.id));
-      for (const lib of allActiveLibraries) {
-        if (!lib.is_active || lib.tradition === 'western') continue;
-        if (matchedLibIds.has(lib.id)) continue;
-        if (normalizeCollectionScope(lib) !== 'placement') continue;
-        if (lib.category === 'transit_principles' || lib.match_spec_json?.kind === 'transit_concept') {
-          continue;
-        }
-        const rawLinks = linksByLibraryId.get(lib.id) || [];
-        if (rawLinks.length === 0) continue;
-
-        const firstFactLabel = (lib: KnowledgeLibraryRecord, video: EligibleVideoRow): string => {
-          const spec = lib.match_spec_json || ({} as KnowledgeMatchSpec);
-          if (spec.kind === 'jaimini') {
-            const kCode = normalizeKarakaCodeInput(spec.karakaCode || spec.methodTag);
-            if (kCode === 'AK' && evalFacts.atmakaraka) {
-              return `${evalFacts.atmakaraka} is your Atmakaraka (AK)`;
-            }
-            if (kCode === 'AmK' && evalFacts.amatyakaraka) {
-              return `${evalFacts.amatyakaraka} is your Amatyakaraka (AmK)`;
-            }
-            if (kCode === 'DK' && evalFacts.darakaraka) {
-              return `${evalFacts.darakaraka} is your Darakaraka (DK)`;
-            }
-          }
-          const req = video.applicability_json?.requiredClauses?.[0];
-          if (req) return formatApplicabilityClauseLabel(req);
-          return lib.title;
-        };
-
-        const auxMatch: MatchedLibraryResult = {
-          library: lib,
-          tier: 2 as KnowledgeMatchTier,
-          relevanceScore: 76,
-          chartFactLabel: lib.title,
-          myChartCategories: categoriesForLibrarySpec(lib, evalFacts),
-        };
-
-        const auxCards = resolveLibraryVideos(auxMatch, 'feed_discovery');
-        for (const card of auxCards) {
-          const videoRow = videosById.get(card.id);
-          if (!videoRow) continue;
-          const mode = videoRow.applicability_json?.mode;
-          if (mode !== 'exact_all' && mode !== 'any_of') continue;
-          const factLabel = firstFactLabel(lib, videoRow);
-          const candCard: KnowledgeSeekerVideoCard = {
-            ...card,
-            chartFactLabel: factLabel,
-          };
-          const candScore = scoreVideoCandidateForFeed(videoRow, 2, watchedSet, seed);
-          const existing = bestCandidateByVideoId.get(card.id);
-          if (!existing || candScore > existing.score) {
-            bestCandidateByVideoId.set(card.id, {
-              card: candCard,
-              score: candScore,
-              channelKey: (
-                videoRow.channel_id ||
-                videoRow.channel_title ||
-                'unknown'
-              ).toLowerCase(),
-            });
-          }
-        }
-      }
-    }
-  } else {
-    for (const e of topicFilteredEntries) {
-      for (const card of e.cards) {
-        const videoRow = videosById.get(card.id);
-        if (!videoRow) continue;
-        const candScore = scoreVideoCandidateForFeed(videoRow, e.match.tier, watchedSet, seed);
-        const existing = bestCandidateByVideoId.get(card.id);
-        if (!existing || candScore > existing.score) {
-          bestCandidateByVideoId.set(card.id, {
-            card,
-            score: candScore,
-            channelKey: (videoRow.channel_id || videoRow.channel_title || 'unknown').toLowerCase(),
-          });
-        }
+  for (const e of topicFilteredEntries) {
+    for (const card of e.cards) {
+      const videoRow = videosById.get(card.id);
+      if (!videoRow) continue;
+      const candScore = scoreVideoCandidateForFeed(videoRow, e.match.tier, watchedSet, seed);
+      const existing = bestCandidateByVideoId.get(card.id);
+      if (!existing || candScore > existing.score) {
+        bestCandidateByVideoId.set(card.id, {
+          card,
+          score: candScore,
+          channelKey: (videoRow.channel_id || videoRow.channel_title || 'unknown').toLowerCase(),
+        });
       }
     }
   }

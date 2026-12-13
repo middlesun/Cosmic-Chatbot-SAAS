@@ -121,7 +121,6 @@ export interface KnowledgeApplicabilityClause {
     | 'sign_house'
     | 'ascendant_lord'
     | 'house_lordship'
-    | 'ascendant_conditional'
     | 'nakshatra'
     | 'nakshatra_pada'
     | 'planet_nakshatra'
@@ -906,19 +905,14 @@ export function resolveSupportingFoundationSlugs(
   };
 
   const spec = lib.match_spec_json || ({} as KnowledgeMatchSpec);
+  const houseNumbers: number[] = [];
 
   const isPureFoundationParent =
     typeof lib.parent_slug === 'string' &&
     (lib.parent_slug.startsWith('vedic-concept-') ||
       lib.parent_slug === 'vedic-ascendant-foundations' ||
-      lib.parent_slug === 'vedic-aspects-drishti-basics' ||
-      lib.parent_slug === 'vedic-jaimini-karakas' ||
-      /^vedic-(?:house|planet|sign|divisional)-[a-z0-9-]+$/.test(lib.parent_slug) ||
-      (/^vedic-nakshatra-[a-z0-9-]+$/.test(lib.parent_slug) &&
-        !lib.parent_slug.includes('-pada-')) ||
-      /^vedic-condition-(?:exaltation|debilitation|combustion|retrogression|own-sign|vargottama|gandanta|pushkara|mrityu-bhaga|graha-yuddha|neecha-bhanga|avasthas)$/.test(
-        lib.parent_slug
-      ));
+      /^vedic-(?:house|planet|sign|nakshatra|divisional|condition)-[a-z0-9-]+$/.test(lib.parent_slug) ||
+      lib.parent_slug === 'vedic-aspects-drishti-basics');
 
   if (isPureFoundationParent) {
     add(lib.parent_slug);
@@ -927,33 +921,25 @@ export function resolveSupportingFoundationSlugs(
   const addHouse = (h: unknown) => {
     const ord = houseOrdinalForFoundation(h);
     if (ord) {
+      houseNumbers.push(Number(h));
       add(`vedic-house-${ord}`);
     }
   };
 
-  // Direct divisional primer (without early return or auto-Vargottama/birth-chart-basics)
+  // D9 / divisional placements & ascendants isolate to D9/divisional primers first
   if (
     spec.divisionalChart ||
-    spec.targetVarga ||
     spec.kind === 'divisional_concept' ||
     spec.kind === 'divisional_placement' ||
     spec.kind === 'divisional_ascendant' ||
     spec.kind === 'divisional_lordship' ||
-    spec.kind === 'divisional_conjunction' ||
-    spec.kind === 'cross_varga_lord' ||
-    spec.kind === 'varga_lord_d1_nakshatra' ||
-    spec.kind === 'karaka_in_varga'
+    spec.kind === 'divisional_conjunction'
   ) {
-    const divCode = spec.targetVarga || spec.divisionalChart || 'd9';
-    const divSlug = slugifyFoundationPart(divCode);
-    if (divSlug && divSlug !== 'karakamsha' && divSlug !== 'd1') {
-      add(`vedic-divisional-${divSlug}`);
-    }
-    if (divSlug === 'karakamsha') {
-      add('vedic-jaimini-karakas');
-      add('vedic-jaimini-atmakaraka');
-      add('vedic-divisional-d9');
-    }
+    const divSlug = slugifyFoundationPart(spec.divisionalChart || 'd9');
+    if (divSlug) add(`vedic-divisional-${divSlug}`);
+    if (divSlug === 'd9') add('vedic-condition-vargottama');
+    add('vedic-concept-birth-chart-basics');
+    return out;
   }
 
   if (
@@ -966,64 +952,45 @@ export function resolveSupportingFoundationSlugs(
     add('vedic-house-1st');
   }
 
-  if (spec.kind === 'house_lordship' || spec.kind === 'cross_varga_lord') {
+  if (spec.kind === 'house_lordship') {
     add('vedic-concept-functional-nature');
+    add('vedic-ascendant-foundations');
   }
 
   if (spec.house !== undefined) addHouse(spec.house);
   if (spec.inHouse !== undefined) addHouse(spec.inHouse);
-  if (spec.vargaHouse !== undefined) addHouse(spec.vargaHouse);
   if (spec.lordOfHouse !== undefined) addHouse(spec.lordOfHouse);
   if (spec.targetHouse !== undefined) addHouse(spec.targetHouse);
 
   if (spec.planet && spec.kind !== 'planet') add(`vedic-planet-${slugifyFoundationPart(spec.planet)}`);
   if (spec.secondaryPlanet) add(`vedic-planet-${slugifyFoundationPart(spec.secondaryPlanet)}`);
-  if (spec.targetPlanet) add(`vedic-planet-${slugifyFoundationPart(spec.targetPlanet)}`);
   if (Array.isArray(spec.planets)) {
     for (const p of spec.planets) {
       add(`vedic-planet-${slugifyFoundationPart(p)}`);
     }
   }
 
-  if (spec.dashaPlanet) add(`vedic-planet-${slugifyFoundationPart(spec.dashaPlanet)}`);
+  if (spec.dashaPlanet) add(`vedic-mahadasha-${slugifyFoundationPart(spec.dashaPlanet)}`);
   if (spec.antardashaPlanet) add(`vedic-planet-${slugifyFoundationPart(spec.antardashaPlanet)}`);
 
   if (spec.sign && spec.kind !== 'sign') add(`vedic-sign-${slugifyFoundationPart(spec.sign)}`);
-  if (
-    spec.ascendantSign &&
-    spec.kind !== 'ascendant' &&
-    spec.kind !== 'divisional_ascendant'
-  ) {
+  if (spec.ascendantSign) {
     add(`vedic-ascendant-${slugifyFoundationPart(spec.ascendantSign)}`);
+    add('vedic-ascendant-foundations');
   }
 
   if (spec.nakshatra && spec.kind !== 'nakshatra') {
     add(`vedic-nakshatra-${slugifyFoundationPart(spec.nakshatra)}`);
   }
 
-  if (
-    (spec.kind === 'condition' || spec.kind === 'special_condition') &&
-    (spec.condition || spec.planetCondition)
-  ) {
-    const baseCond = slugifyFoundationPart(spec.condition || spec.planetCondition || '');
-    if (baseCond === 'exalted' || baseCond === 'exaltation') add('vedic-condition-exaltation');
-    else if (baseCond === 'debilitated' || baseCond === 'debilitation') {
-      add('vedic-condition-debilitation');
-    } else if (baseCond === 'combust' || baseCond === 'combustion') {
-      add('vedic-condition-combustion');
-    } else if (baseCond === 'retrograde' || baseCond === 'retrogression') {
-      add('vedic-condition-retrogression');
-    } else if (baseCond === 'own-sign' || baseCond === 'own_sign') {
-      add('vedic-condition-own-sign');
-    } else if (baseCond === 'pushkara-navamsha' || baseCond === 'pushkara') {
-      add('vedic-condition-pushkara');
-    } else if (baseCond === 'planetary-war' || baseCond === 'graha-yuddha') {
-      add('vedic-condition-graha-yuddha');
-    } else if (baseCond === 'avastha' || baseCond === 'avasthas') {
-      add('vedic-condition-avasthas');
-    } else if (baseCond) {
-      add(`vedic-condition-${baseCond}`);
-    }
+  if (spec.kind === 'condition' && spec.condition) {
+    const baseCond = slugifyFoundationPart(spec.condition);
+    if (baseCond === 'exalted') add('vedic-condition-exaltation');
+    else if (baseCond === 'debilitated') add('vedic-condition-debilitation');
+    else if (baseCond === 'combust') add('vedic-condition-combustion');
+    else if (baseCond === 'retrograde') add('vedic-condition-retrogression');
+    else if (baseCond === 'own-sign' || baseCond === 'own_sign') add('vedic-condition-own-sign');
+    else add(`vedic-condition-${baseCond}`);
   }
 
   if (
@@ -1036,17 +1003,23 @@ export function resolveSupportingFoundationSlugs(
     add('vedic-dasha-sandhi');
   }
 
-  if (spec.kind === 'aspect' || spec.kind === 'aspect_relationship') {
+  if (spec.kind === 'conjunction' || spec.kind === 'aspect' || spec.kind === 'yoga_dosha') {
     add('vedic-aspects-drishti-basics');
-  }
-
-  if (spec.kind === 'jaimini' || spec.kind === 'karaka_in_varga') {
-    add('vedic-jaimini-karakas');
   }
 
   if (lib.category === 'transit_principles' || spec.kind === 'transit_concept') {
     add('vedic-gochar-principles');
   }
+
+  for (const h of houseNumbers) {
+    if ([1, 4, 7, 10].includes(h)) add('vedic-concept-kendra-houses');
+    if ([1, 5, 9].includes(h)) add('vedic-concept-trikona-houses');
+    if ([6, 8, 12].includes(h)) add('vedic-concept-dusthana-houses');
+    if ([3, 6, 10, 11].includes(h)) add('vedic-concept-upachaya-houses');
+  }
+
+  add('vedic-concept-birth-chart-basics');
+  add('vedic-ascendant-foundations');
 
   return out;
 }

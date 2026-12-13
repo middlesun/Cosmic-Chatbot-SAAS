@@ -5,7 +5,6 @@ import { buildMasterAstrologicalTaxonomy } from './knowledgeTaxonomy';
 import {
   allowedPublicationStatusesForMode,
   assembleDiscoveryView,
-  computeLearnMoreFoundationSlugsFromFacts,
   computeTargetLibrarySlugsFromFacts,
   doesVideoSatisfyChart,
   explainVideoSatisfyChart,
@@ -508,12 +507,7 @@ export async function loadChartTargetedCatalog(
 
   const targetSlugs =
     lens === 'my_chart' || lens === 'life_areas'
-      ? Array.from(
-          new Set([
-            ...computeTargetLibrarySlugsFromFacts(facts),
-            ...computeLearnMoreFoundationSlugsFromFacts(facts),
-          ])
-        )
+      ? computeTargetLibrarySlugsFromFacts(facts)
       : [];
 
   const scopeKey =
@@ -1059,18 +1053,6 @@ export async function loadEligibleCatalog(
   };
 }
 
-function getSynonymousFirstLordSlug(slug: string): string | null {
-  const mHouse = slug.match(/^vedic-1st-lord-in-([a-z0-9]+)-house$/);
-  if (mHouse) {
-    return `vedic-ascendant-lord-in-${mHouse[1]}-house`;
-  }
-  const mAsc = slug.match(/^vedic-ascendant-lord-in-([a-z0-9]+)-house$/);
-  if (mAsc) {
-    return `vedic-1st-lord-in-${mAsc[1]}-house`;
-  }
-  return null;
-}
-
 export async function buildLibraryDetailResponse(params: {
   supabaseAdmin: SupabaseClient;
   publicationMode: KnowledgePublicationMode;
@@ -1082,27 +1064,22 @@ export async function buildLibraryDetailResponse(params: {
   watchedSet: Set<string>;
 }): Promise<KnowledgeSeekerLibraryDetailResponse | null> {
   const allowedStatuses = allowedPublicationStatusesForMode(params.publicationMode);
-  const synSlug = getSynonymousFirstLordSlug(params.slug);
-  const lookupSlugs = synSlug ? [params.slug, synSlug] : [params.slug];
 
-  // Direct targeted lookup for the single library (plus synonymous 1st-lord sibling if applicable)
+  // Direct targeted lookup for the single library by slug (no full-catalog scan)
   const targetRes = await fetchLibrariesWith034Fallback((cols) =>
     params.supabaseAdmin
       .from('knowledge_libraries')
       .select(cols)
-      .in('slug', lookupSlugs)
+      .eq('slug', params.slug)
       .eq('is_active', true)
       .neq('tradition', 'western')
   );
   if (targetRes.error) throw new Error(targetRes.error.message);
 
-  const targetLib = targetRes.data.find((l) => l.slug === params.slug);
+  const targetLib = targetRes.data[0];
   if (!targetLib) {
     return null;
   }
-  const siblingLib = synSlug
-    ? targetRes.data.find((l) => l.slug === synSlug && l.id !== targetLib.id) || null
-    : null;
 
   const isAstrologyCollection = normalizeCollectionScope(targetLib) === 'astrology';
   const isTransitLib =
@@ -1112,7 +1089,7 @@ export async function buildLibraryDetailResponse(params: {
   let foundationLibs: KnowledgeLibraryRecord[] = [];
   if (!isAstrologyCollection) {
     const foundationSlugs = resolveSupportingFoundationSlugs(targetLib).filter(
-      (s) => s !== targetLib.slug && s !== siblingLib?.slug
+      (s) => s !== targetLib.slug
     );
     if (foundationSlugs.length > 0) {
       const fRes = await fetchLibrariesWith034Fallback((cols) =>
@@ -1125,39 +1102,31 @@ export async function buildLibraryDetailResponse(params: {
       );
       if (!fRes.error) {
         foundationLibs = fRes.data.filter(
-          (l) =>
-            l.id !== targetLib.id &&
-            l.id !== siblingLib?.id &&
-            normalizeCollectionScope(l) === 'placement'
+          (l) => l.id !== targetLib.id && normalizeCollectionScope(l) === 'placement'
         );
       }
     }
   }
 
-  const relevantLibraries = [targetLib, ...(siblingLib ? [siblingLib] : []), ...foundationLibs];
+  const relevantLibraries = [targetLib, ...foundationLibs];
   const { videosById, linksByLibraryId } = await fetchLinksAndEligibleVideosForLibraryIds(
     params.supabaseAdmin,
     relevantLibraries.map((l) => l.id),
     allowedStatuses
   );
 
-  const buildFallbackMatch = (lib: KnowledgeLibraryRecord) => ({
-    library: lib,
+  const matchedLibraries = isAstrologyCollection
+    ? []
+    : matchLibrariesToChartFacts([targetLib], params.facts, 'vedic');
+  const matched = matchedLibraries[0] || {
+    library: targetLib,
     tier: 3 as const,
     relevanceScore: isAstrologyCollection ? 50 : 20,
     chartFactLabel: isAstrologyCollection
-      ? lib.cover_accent?.trim() || lib.theme_group?.trim() || 'Curated Astrology Collection'
+      ? targetLib.cover_accent?.trim() || targetLib.theme_group?.trim() || 'Curated Astrology Collection'
       : null,
     myChartCategories: isAstrologyCollection ? [] : ['learn' as const],
-  });
-
-  const matchedTarget = isAstrologyCollection
-    ? buildFallbackMatch(targetLib)
-    : matchLibrariesToChartFacts([targetLib], params.facts, 'vedic')[0] || buildFallbackMatch(targetLib);
-  const matchedSibling =
-    siblingLib && !isAstrologyCollection
-      ? matchLibrariesToChartFacts([siblingLib], params.facts, 'vedic')[0] || buildFallbackMatch(siblingLib)
-      : null;
+  };
 
   const detailLens: KnowledgeDiscoveryLens = isAstrologyCollection
     ? 'astrology'
@@ -1165,8 +1134,8 @@ export async function buildLibraryDetailResponse(params: {
     ? 'transits'
     : 'my_chart';
 
-  const targetAssembled = assembleDiscoveryView({
-    matchedLibraries: [matchedTarget],
+  const assembled = assembleDiscoveryView({
+    matchedLibraries: [matched],
     allActiveLibraries: relevantLibraries,
     videosById,
     linksByLibraryId,
@@ -1182,10 +1151,10 @@ export async function buildLibraryDetailResponse(params: {
     limitPerLibrarySection: 200,
   });
 
-  const siblingVideos =
-    siblingLib && matchedSibling && !isAstrologyCollection
-      ? assembleDiscoveryView({
-          matchedLibraries: [matchedSibling],
+  const fallbackFoundational =
+    !assembled.librarySections[0] && !isAstrologyCollection
+      ? resolveFoundationalVideosForLibrary({
+          targetLibrary: targetLib,
           allActiveLibraries: relevantLibraries,
           videosById,
           linksByLibraryId,
@@ -1193,69 +1162,32 @@ export async function buildLibraryDetailResponse(params: {
           watchLaterSet: params.watchLaterSet,
           favouriteSet: params.favouriteSet,
           watchedSet: params.watchedSet,
-          lens: detailLens,
-          activeCategory: 'all',
-          activeTopicSlug: siblingLib.slug,
-          searchQuery: '',
-          seed: 'library-detail',
-          limitPerLibrarySection: 200,
-        }).librarySections[0]?.videos || []
+          excludeVideoIds: new Set<string>(),
+          maxCount: 5,
+        })
       : [];
 
-  const baseVideos = targetAssembled.librarySections[0]?.videos || [];
-  const seenCardIds = new Set(baseVideos.map((v) => v.id));
-  const mergedVideos = [...baseVideos];
-  for (const sv of siblingVideos) {
-    if (!seenCardIds.has(sv.id)) {
-      seenCardIds.add(sv.id);
-      mergedVideos.push(sv);
-    }
-  }
-
-  const foundationalVideos = !isAstrologyCollection
-    ? resolveFoundationalVideosForLibrary({
-        targetLibrary: targetLib,
-        allActiveLibraries: relevantLibraries,
-        videosById,
-        linksByLibraryId,
-        facts: params.facts,
-        watchLaterSet: params.watchLaterSet,
-        favouriteSet: params.favouriteSet,
-        watchedSet: params.watchedSet,
-        excludeVideoIds: new Set(mergedVideos.map((c) => c.id)),
-        maxCount: 5,
-      })
-    : [];
-
-  const baseSection = targetAssembled.librarySections[0];
-  const section = baseSection
-    ? {
-        ...baseSection,
-        totalVideos: mergedVideos.length,
-        videos: mergedVideos,
-        ...(foundationalVideos.length > 0 ? { foundationalVideos } : {}),
-      }
-    : {
-        libraryId: targetLib.id,
-        slug: targetLib.slug,
-        title: targetLib.title,
-        subtitle: targetLib.subtitle,
-        category: targetLib.category,
-        lifeAreas: targetLib.life_areas,
-        tier: matchedTarget.tier,
-        chartFactLabel: matchedTarget.chartFactLabel,
-        searchKeywords: targetLib.search_keywords,
-        totalVideos: mergedVideos.length,
-        videos: mergedVideos,
-        collectionScope: normalizeCollectionScope(targetLib),
-        ...(isAstrologyCollection
-          ? {
-              themeGroup: targetLib.theme_group?.trim() || 'General Astrology',
-              coverAccent: targetLib.cover_accent?.trim() || '',
-            }
-          : {}),
-        ...(foundationalVideos.length > 0 ? { foundationalVideos } : {}),
-      };
+  const section = assembled.librarySections[0] || {
+    libraryId: targetLib.id,
+    slug: targetLib.slug,
+    title: targetLib.title,
+    subtitle: targetLib.subtitle,
+    category: targetLib.category,
+    lifeAreas: targetLib.life_areas,
+    tier: matched.tier,
+    chartFactLabel: matched.chartFactLabel,
+    searchKeywords: targetLib.search_keywords,
+    totalVideos: 0,
+    videos: [],
+    collectionScope: normalizeCollectionScope(targetLib),
+    ...(isAstrologyCollection
+      ? {
+          themeGroup: targetLib.theme_group?.trim() || 'General Astrology',
+          coverAccent: targetLib.cover_accent?.trim() || '',
+        }
+      : {}),
+    ...(fallbackFoundational.length > 0 ? { foundationalVideos: fallbackFoundational } : {}),
+  };
 
   return {
     profile: params.profileSummary,

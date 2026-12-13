@@ -791,10 +791,10 @@ async function runTests() {
   });
   const libRohini = makeLib({
     id: 'lib-rohini',
-    slug: 'vedic-moon-in-nakshatra-rohini',
-    title: 'Moon in Rohini Nakshatra',
+    slug: 'vedic-nakshatra-rohini',
+    title: 'Rohini Nakshatra',
     category: 'nakshatra',
-    match_spec_json: { kind: 'planet_nakshatra', planet: 'Moon', nakshatra: 'Rohini' },
+    match_spec_json: { kind: 'nakshatra', nakshatra: 'Rohini' },
   });
   const libGaja = makeLib({
     id: 'lib-gaja',
@@ -805,10 +805,10 @@ async function runTests() {
   });
   const libVarg = makeLib({
     id: 'lib-varg',
-    slug: 'vedic-condition-vargottama-jupiter',
-    title: 'Vargottama Jupiter',
+    slug: 'vedic-condition-vargottama',
+    title: 'Vargottama Planets',
     category: 'planetary_condition',
-    match_spec_json: { kind: 'condition', condition: 'vargottama', planet: 'Jupiter' },
+    match_spec_json: { kind: 'condition', condition: 'vargottama' },
   });
   // Unmatched master-catalog library + video (Sun in 12th — NOT in customFacts)
   const libSun12 = makeLib({
@@ -836,7 +836,7 @@ async function runTests() {
     id: 'v-rohini',
     youtube_video_id: 'rohYT',
     title: 'Lunar Fertility & Creation Star',
-    applicability_json: { version: 1, chartScope: 'D1', mode: 'exact_all', requiredClauses: [{ kind: 'planet_nakshatra', planet: 'Moon', nakshatra: 'Rohini' }] },
+    applicability_json: { version: 1, chartScope: 'D1', mode: 'exact_all', requiredClauses: [{ kind: 'nakshatra', nakshatra: 'Rohini' }] },
   });
   const vidGaja = makeVideo({
     id: 'v-gaja',

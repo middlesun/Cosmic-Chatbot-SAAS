@@ -441,14 +441,9 @@ async function main() {
       methodTag: tc.expectedTag,
     });
     assert.equal(
-      doesVideoSatisfyChart(row, aaravFacts, null, akLib.match_spec_json, 'my_chart', 'placement', 'auto_rule', 'feed_discovery'),
+      doesVideoSatisfyChart(row, aaravFacts, null, akLib.match_spec_json, 'my_chart', 'placement', 'auto_rule'),
       tc.shouldMatchAarav,
-      `Chart satisfaction mismatch (feed_discovery) for '${tc.title}' against Aarav Mehta`
-    );
-    assert.equal(
-      doesVideoSatisfyChart(row, aaravFacts, null, akLib.match_spec_json, 'my_chart', 'placement', 'auto_rule', 'exact_topic'),
-      false,
-      `Planet-specific Karaka video '${tc.title}' must be excluded from generic unbound Karaka topic under exact_topic`
+      `Chart satisfaction mismatch for '${tc.title}' against Aarav Mehta`
     );
   }
 
@@ -646,18 +641,12 @@ async function main() {
   const atmaSection = assembled.librarySections.find(
     (s) => s.slug === 'vedic-jaimini-atmakaraka'
   );
-  assert.equal(
-    atmaSection,
-    undefined,
-    'Generic unbound vedic-jaimini-atmakaraka must be excluded from My Chart By Library in Phase 2'
+  assert.ok(atmaSection);
+  assert.deepEqual(
+    atmaSection.videos.map((v) => v.id),
+    ['vid-ak-sun'],
+    'Only Aarav exact AK Sun in 11th video should survive assembleDiscoveryView'
   );
-  assert.ok(
-    assembled.feedVideos.some((v) => v.id === 'vid-ak-sun'),
-    'Aarav exact AK Sun in 11th video must surface in All Feed (feedVideos)'
-  );
-  assert.ok(!assembled.feedVideos.some((v) => v.id === 'vid-ak-moon'));
-  assert.ok(!assembled.feedVideos.some((v) => v.id === 'vid-survey-12'));
-  assert.ok(!assembled.feedVideos.some((v) => v.id === 'vid-transit-2026'));
 
   // Foundational Context purity
   const foundationalOut = resolveFoundationalVideosForLibrary({
