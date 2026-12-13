@@ -465,6 +465,91 @@ async function runTests() {
   assert.equal(doesVideoSatisfyChart(v4L5HCap, facts, { customCondition: 'In Capricorn' }, lib4L5H.match_spec_json, 'my_chart', 'placement', 'deterministic', 'direct', 'exact_topic'), false);
   assert.equal(doesVideoSatisfyChart(vSat4L5H, facts, null, lib4L5H.match_spec_json, 'my_chart', 'placement', 'deterministic', 'direct', 'exact_topic'), false);
 
+  // Feed-discovery sign & planet enforcement on house_lordship / ascendant_lord / divisional_lordship
+  assert.equal(
+    doesVideoSatisfyChart(v4L5HCap, facts, null, lib4L5H.match_spec_json, 'my_chart', 'placement', 'deterministic', 'direct', 'feed_discovery'),
+    false,
+    '4th Lord in 5th in Capricorn must NOT match chart where 4th Lord sits in 5th in Scorpio'
+  );
+  const factsCap4L = buildTestFacts({
+    houseLordPlacements: [
+      { lordOfHouse: 1, lordPlanet: 'Mars', inHouse: 6, inSign: 'Aries' },
+      { lordOfHouse: 4, lordPlanet: 'Saturn', inHouse: 5, inSign: 'Capricorn' },
+    ],
+  });
+  assert.equal(
+    doesVideoSatisfyChart(v4L5HCap, factsCap4L, null, lib4L5H.match_spec_json, 'my_chart', 'placement', 'deterministic', 'direct', 'feed_discovery'),
+    true,
+    '4th Lord in 5th in Capricorn MUST match chart where 4th Lord sits in 5th in Capricorn'
+  );
+  const vJup4L5H = makeClassifiedVideo('v-jup-4l5', 'Jupiter as 4th Lord in 5th House', {
+    applicability_json: {
+      version: 1,
+      mode: 'exact_all',
+      chartScope: 'D1',
+      requiredClauses: [{ kind: 'house_lordship', lordOfHouse: 4, inHouse: 5, planet: 'Jupiter' }],
+    },
+  });
+  assert.equal(
+    doesVideoSatisfyChart(vSat4L5H, factsCap4L, null, lib4L5H.match_spec_json, 'my_chart', 'placement', 'deterministic', 'direct', 'feed_discovery'),
+    true,
+    'Saturn as 4th Lord in 5th MUST match chart where 4th Lord is Saturn in 5th'
+  );
+  assert.equal(
+    doesVideoSatisfyChart(vJup4L5H, factsCap4L, null, lib4L5H.match_spec_json, 'my_chart', 'placement', 'deterministic', 'direct', 'feed_discovery'),
+    false,
+    'Jupiter as 4th Lord in 5th must NOT match chart where 4th Lord is Saturn in 5th'
+  );
+  const vAscLordAries = makeClassifiedVideo('v-asc-lord-aries', 'Ascendant Lord in 6th House in Aries', {
+    applicability_json: {
+      version: 1,
+      mode: 'exact_all',
+      chartScope: 'D1',
+      requiredClauses: [{ kind: 'ascendant_lord', inHouse: 6, sign: 'Aries', planet: 'Mars' }],
+    },
+  });
+  const vAscLordTaurus = makeClassifiedVideo('v-asc-lord-taurus', 'Ascendant Lord in 6th House in Taurus', {
+    applicability_json: {
+      version: 1,
+      mode: 'exact_all',
+      chartScope: 'D1',
+      requiredClauses: [{ kind: 'ascendant_lord', inHouse: 6, sign: 'Taurus' }],
+    },
+  });
+  assert.equal(doesVideoSatisfyChart(vAscLordAries, facts, null, null, 'my_chart', 'placement', 'deterministic', 'direct', 'feed_discovery'), true);
+  assert.equal(doesVideoSatisfyChart(vAscLordTaurus, facts, null, null, 'my_chart', 'placement', 'deterministic', 'direct', 'feed_discovery'), false);
+
+  const factsD9Lord = buildTestFacts({
+    d9HouseLordships: [{ lordOfHouse: 1, lordPlanet: 'Venus', inHouse: 5, inSign: 'Aquarius' }],
+  });
+  const vD9LordAq = makeClassifiedVideo('v-d9-1l5-aq', 'D9 1st Lord in 5th House in Aquarius', {
+    applicability_json: {
+      version: 1,
+      mode: 'exact_all',
+      chartScope: 'D9',
+      requiredClauses: [{ kind: 'divisional_lordship', divisionalChart: 'D9', lordOfHouse: 1, inHouse: 5, sign: 'Aquarius', planet: 'Venus' }],
+    },
+  });
+  const vD9LordPisces = makeClassifiedVideo('v-d9-1l5-pi', 'D9 1st Lord in 5th House in Pisces', {
+    applicability_json: {
+      version: 1,
+      mode: 'exact_all',
+      chartScope: 'D9',
+      requiredClauses: [{ kind: 'divisional_lordship', divisionalChart: 'D9', lordOfHouse: 1, inHouse: 5, sign: 'Pisces' }],
+    },
+  });
+  assert.equal(doesVideoSatisfyChart(vD9LordAq, factsD9Lord, null, null, 'my_chart', 'placement', 'deterministic', 'direct', 'feed_discovery'), true);
+  assert.equal(doesVideoSatisfyChart(vD9LordPisces, factsD9Lord, null, null, 'my_chart', 'placement', 'deterministic', 'direct', 'feed_discovery'), false);
+
+  const extractedFromRaw = extractVedicChartFacts({
+    planets: [
+      { name: 'Ascendant', sign: 'Scorpio', signIndex: 7, house: 1, degree: 10, nakshatra: 'Anuradha', pada: 3, dignity: 'Neutral', isRetrograde: false },
+      { name: 'Saturn', sign: 'Pisces', signIndex: 11, house: 5, degree: 12, nakshatra: 'Uttara Bhadrapada', pada: 3, dignity: 'Neutral', isRetrograde: false },
+    ],
+  } as any);
+  const extracted4L = extractedFromRaw.houseLordPlacements.find((l) => l.lordOfHouse === 4);
+  assert.equal(extracted4L?.inSign, 'Pisces', 'extractVedicChartFacts must populate inSign on houseLordPlacements');
+
   // 1E. Venus in Libra in D9 vs Venus in Libra in D1 (strict chart isolation)
   const libVenusLibraD1 = makeLib('vedic-venus-in-libra', 'planet_sign', {
     kind: 'planet_sign',

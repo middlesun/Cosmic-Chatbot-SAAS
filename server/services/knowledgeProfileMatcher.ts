@@ -262,6 +262,7 @@ export interface ExtractedVedicChartFacts {
     lordOfHouse: number;
     lordPlanet: string;
     inHouse: number;
+    inSign?: string;
   }>;
   conjunctions: Set<string>; // sorted `PlanetA|PlanetB`
   planetAspectsHouse: Set<string>; // `Planet|House`
@@ -666,6 +667,7 @@ export function extractVedicChartFacts(
           lordOfHouse: h,
           lordPlanet,
           inHouse: placed.house,
+          inSign: placed.sign,
         });
       }
     }
@@ -1957,9 +1959,18 @@ export function evaluateClauseAgainstChart(
         const lordH = clause.lordOfHouse ?? 1;
         const inH = clause.inHouse ?? clause.house;
         if (!inH) return false;
-        return facts.d9HouseLordships.some(
-          (l) => l.lordOfHouse === lordH && l.inHouse === inH
-        );
+        return facts.d9HouseLordships.some((l) => {
+          if (l.lordOfHouse !== lordH || l.inHouse !== inH) return false;
+          if (clause.planet && norm(l.lordPlanet) !== norm(clause.planet)) return false;
+          if (clause.sign) {
+            const d9Sign =
+              l.inSign ||
+              facts.d9Placements.find((d) => norm(d.planet) === norm(l.lordPlanet))?.sign ||
+              '';
+            if (!d9Sign || norm(d9Sign) !== norm(clause.sign)) return false;
+          }
+          return true;
+        });
       }
       case 'divisional_conjunction':
       case 'conjunction': {
@@ -2073,15 +2084,37 @@ export function evaluateClauseAgainstChart(
     }
     case 'ascendant_lord': {
       const inH = clause.inHouse ?? clause.house;
-      return Boolean(inH && facts.ascendantLordHouse === inH);
+      if (!inH || facts.ascendantLordHouse !== inH) return false;
+      if (clause.planet && (!facts.ascendantLord || norm(facts.ascendantLord) !== norm(clause.planet))) {
+        return false;
+      }
+      if (clause.sign) {
+        const ascLordSign =
+          facts.houseLordPlacements.find((l) => l.lordOfHouse === 1)?.inSign ||
+          (facts.ascendantLord
+            ? facts.planets.find((p) => norm(p.name) === norm(facts.ascendantLord))?.sign
+            : undefined) ||
+          '';
+        if (!ascLordSign || norm(ascLordSign) !== norm(clause.sign)) return false;
+      }
+      return true;
     }
     case 'house_lordship': {
       const lordH = clause.lordOfHouse;
       const inH = clause.inHouse ?? clause.house;
       if (!lordH || !inH) return false;
-      return facts.houseLordPlacements.some(
-        (l) => l.lordOfHouse === lordH && l.inHouse === inH
-      );
+      return facts.houseLordPlacements.some((l) => {
+        if (l.lordOfHouse !== lordH || l.inHouse !== inH) return false;
+        if (clause.planet && norm(l.lordPlanet) !== norm(clause.planet)) return false;
+        if (clause.sign) {
+          const placedSign =
+            l.inSign ||
+            facts.planets.find((p) => norm(p.name) === norm(l.lordPlanet))?.sign ||
+            '';
+          if (!placedSign || norm(placedSign) !== norm(clause.sign)) return false;
+        }
+        return true;
+      });
     }
     case 'planet_house': {
       if (!clause.planet || !clause.house) return false;
@@ -2784,6 +2817,9 @@ function isClauseAllowedInExactTopic(
         allowAscendantSign: Boolean(spec.ascendantSign),
       });
       if (extra) return { ok: false, reason: `Excluded from exact topic: ascendant lord has ${extra}.` };
+      if (spec.planet && clause.planet && norm(clause.planet) !== norm(spec.planet)) {
+        return { ok: false, reason: `Excluded from exact topic: ascendant lord planet mismatch.` };
+      }
       return { ok: true };
     }
 
@@ -2946,6 +2982,9 @@ function isClauseAllowedInExactTopic(
         allowAscendantSign: Boolean(spec.ascendantSign),
       });
       if (extra) return { ok: false, reason: `Excluded from exact topic: ${specDiv} lordship has ${extra}.` };
+      if (spec.planet && clause.planet && norm(clause.planet) !== norm(spec.planet)) {
+        return { ok: false, reason: `Excluded from exact topic: ${specDiv} lord planet mismatch.` };
+      }
       return { ok: true };
     }
 
@@ -5264,16 +5303,26 @@ function isSingleClausePureForGenericLibrary(
         !clause.inHouse &&
         !clause.nakshatra
       );
-    case 'yoga_dosha':
-      return (
-        foundSpec.kind === 'yoga_dosha' &&
-        (!foundSpec.yogaName || !clause.yogaName || norm(clause.yogaName) === norm(foundSpec.yogaName)) &&
-        !clause.planet &&
-        !clause.sign &&
-        !clause.house &&
-        !clause.inHouse &&
-        !clause.nakshatra
-      );
+    case 'yoga_dosha': {
+      if (
+        foundSpec.kind !== 'yoga_dosha' ||
+        clause.planet ||
+        clause.sign ||
+        clause.house ||
+        clause.inHouse ||
+        clause.nakshatra
+      ) {
+        return false;
+      }
+      if (foundSpec.yogaName) {
+        const specKey = slugifyYogaKey(foundSpec.yogaName);
+        const clauseKeys = clause.yogaName ? matchYogaKeyFromItemName(clause.yogaName) : [];
+        if (!specKey || !clauseKeys.includes(specKey)) {
+          return false;
+        }
+      }
+      return true;
+    }
     case 'condition':
       return (
         foundSpec.kind === 'condition' &&

@@ -8,8 +8,20 @@ dotenv.config({ path: ['.env.local', '.env'], override: false });
 
 const portArgIdx = process.argv.indexOf('--port');
 const cliPort = portArgIdx !== -1 ? Number(process.argv[portArgIdx + 1]) : NaN;
-const PORT = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : Number(process.env.PORT)) || 3000;
+const envPort = Number(process.env.PORT);
+const nginxPort = Number(process.env.NGINX_PORT);
+const defaultAppPort = Number(process.env.DEFAULT_APP_PORT);
+const resolvedEnvPort =
+  Number.isFinite(nginxPort) && nginxPort > 0 && envPort === nginxPort
+    ? Number.isFinite(defaultAppPort) && defaultAppPort > 0
+      ? defaultAppPort
+      : 3000
+    : envPort;
+const PORT = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : resolvedEnvPort) || 3000;
 const HOST = '0.0.0.0';
+const disableViteHmr =
+  process.env.DISABLE_HMR === 'true' ||
+  Boolean(process.env.NGINX_PORT || process.env.CONTROL_PLANE_PORT);
 
 async function startServer() {
   const app = createExpressApp();
@@ -17,7 +29,10 @@ async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ...(disableViteHmr ? { hmr: false } : {}),
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

@@ -27,6 +27,11 @@ export default defineConfig({
     port: 3000,
     host: '0.0.0.0',
     allowedHosts: true,
+    hmr:
+      process.env.DISABLE_HMR === 'true' ||
+      Boolean(process.env.NGINX_PORT || process.env.CONTROL_PLANE_PORT)
+        ? false
+        : undefined,
   },
   plugins: [react(), excludeNonImageAiStudioAssets()],
   resolve: {
