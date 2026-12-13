@@ -15,6 +15,8 @@ import type {
   KnowledgeDiscoveryViewMode,
   KnowledgeLibraryRecord,
   KnowledgeLifeArea,
+  KnowledgeMatchSpec,
+  KnowledgeSeekerCategoryTab,
   KnowledgeSeekerContextResponse,
   KnowledgeSeekerFeedResponse,
   KnowledgeSeekerLibraryDetailResponse,
@@ -26,18 +28,32 @@ import type {
   KnowledgeVideoTimestamp,
 } from '../../lib/knowledgeTypes';
 import {
+  COSMIC_AREA_DEFINITIONS,
   KNOWLEDGE_LIFE_AREAS,
   KNOWLEDGE_LIFE_AREA_LABELS,
+  isGenericCosmicEducationalLibrary,
   matchesChartSearchQuery,
   normalizeKnowledgeDiscoveryLens,
+  resolveCosmicLibraryHierarchy,
   resolveSupportingFoundationSlugs,
   slugifyKnowledgeThemeGroupKey,
 } from '../../lib/knowledgeTypes';
 import { SAMPLE_PREVIEW_CHART_JSON } from '../../lib/previewSampleChart';
 import {
+  PRECOMPILED_PATTERNS,
+  extractPlanetConjunctionMatches,
+  extractPlanetKarakaMatches,
+  extractTitlePlanetConditionClauses,
+  hasCalendarYear2018To2030,
+  hasMonthOrDateForecastSignal,
   hasNonTransitForbiddenDateOrTransitTitle,
   isComprehensiveMultiSurveyTitle,
   isConceptualKarakaOverviewTitle,
+  resolveDivisionalAlias,
+  resolveHouseToken,
+  resolveNakshatraAlias,
+  resolvePlanetAlias,
+  resolveSignAlias,
 } from '../../lib/knowledgeDictionary';
 import {
   GENERATED_PREVIEW_CHART_LIBRARIES,
@@ -3433,6 +3449,140 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
       { start_seconds: 400, label: 'Checking house strength before reacting' },
     ],
   },
+  // Pure Generic Entity Videos for Cosmic Library (multi-row educational catalog)
+  {
+    id: 'prev-vid-cosmic-sun-1',
+    youtubeVideoId: 'suryaCore01',
+    title: 'Understanding the Sun (Surya) in Vedic Astrology',
+    thumbnailUrl: YOUTUBE_THUMB('Ov8TT0GMqdw'),
+    durationSec: 840,
+    channelTitle: 'Vedic Astrology',
+    publishedAt: '2026-06-12T10:00:00.000Z',
+    librarySlug: 'vedic-planet-sun',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Atman, vitality, and Dharma in Surya' },
+      { start_seconds: 310, label: 'Healthy confidence vs ego reactivity' },
+    ],
+  },
+  {
+    id: 'prev-vid-cosmic-saturn-1',
+    youtubeVideoId: 'shaniCore01',
+    title: 'Understanding Saturn (Shani): Discipline, Karma & Patient Craft',
+    thumbnailUrl: YOUTUBE_THUMB('7nleXYNkJ3s'),
+    durationSec: 960,
+    channelTitle: 'Vic DiCara\'s Astrology',
+    publishedAt: '2026-06-18T10:00:00.000Z',
+    librarySlug: 'vedic-planet-saturn',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Why Saturn slows things down to make them durable' },
+      { start_seconds: 410, label: 'Stewardship, time, and quiet resilience' },
+    ],
+  },
+  {
+    id: 'prev-vid-cosmic-taurus-1',
+    youtubeVideoId: 'taurusSign01',
+    title: 'Taurus (Vrishabha) in Vedic Astrology: Steadiness, Values & Sanctuary',
+    thumbnailUrl: YOUTUBE_THUMB('_WFJPMNlFeI'),
+    durationSec: 780,
+    channelTitle: 'Cooking Astrology',
+    publishedAt: '2026-07-02T10:00:00.000Z',
+    librarySlug: 'vedic-sign-taurus',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Fixed Earth nature and Venusian stewardship' },
+      { start_seconds: 290, label: 'Voice, nourishment, and tangible stability' },
+    ],
+  },
+  {
+    id: 'prev-vid-cosmic-house12-1',
+    youtubeVideoId: 'house12Core1',
+    title: 'The Twelfth House (12th Bhava): Rest, Sanctuary & Inner Release',
+    thumbnailUrl: YOUTUBE_THUMB('cHJoqaK93iA'),
+    durationSec: 910,
+    channelTitle: 'Academy of Indian Philosophy',
+    publishedAt: '2026-07-15T10:00:00.000Z',
+    librarySlug: 'vedic-house-12th',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Why Vyaya Bhava sustains sleep, reflection, and global ties' },
+      { start_seconds: 360, label: 'Conscious release vs unnecessary depletion' },
+    ],
+  },
+  {
+    id: 'prev-vid-cosmic-ak-1',
+    youtubeVideoId: 'akCore00001',
+    title: 'Atmakaraka (Soul Significator): Core Principles in Jaimini Jyotish',
+    thumbnailUrl: YOUTUBE_THUMB('8jMEsVnraKc'),
+    durationSec: 890,
+    channelTitle: 'KRSchannel - Learn Astrology',
+    publishedAt: '2026-08-01T10:00:00.000Z',
+    librarySlug: 'vedic-jaimini-atmakaraka',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'How highest planetary degree defines the Atmakaraka' },
+      { start_seconds: 340, label: 'Reading inner motivation through Karakamsha' },
+    ],
+  },
+  {
+    id: 'prev-vid-cosmic-vargottama-1',
+    youtubeVideoId: 'vargottama01',
+    title: 'Vargottama Planets: Understanding D1 and D9 Sign Consistency',
+    thumbnailUrl: YOUTUBE_THUMB('T21pywitdpA'),
+    durationSec: 740,
+    channelTitle: 'KRSchannel - Learn Astrology',
+    publishedAt: '2026-08-11T10:00:00.000Z',
+    librarySlug: 'vedic-condition-vargottama',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Same sign in Rashi and Navamsa explained' },
+      { start_seconds: 260, label: 'Alignment between outer intent and inner steadiness' },
+    ],
+  },
+  {
+    id: 'prev-vid-cosmic-retro-transit-1',
+    youtubeVideoId: 'retroStat01',
+    title: 'Retrograde & Direct Planetary Stations in Vedic Transits',
+    thumbnailUrl: YOUTUBE_THUMB('aZLTKRDOfYQ'),
+    durationSec: 860,
+    channelTitle: 'Leena From RedAstrologer',
+    publishedAt: '2026-08-24T10:00:00.000Z',
+    librarySlug: 'vedic-retrograde-direct-transit-principles',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Why planetary stations intensify timing focus' },
+      { start_seconds: 330, label: 'Vakri vs Margi phases without alarmism' },
+    ],
+  },
+  // Negative purity guard test fixture: dated forecast linked onto vedic-planet-sun & vedic-gochar-principles
+  // must NEVER appear in Cosmic Library generic entities or My Chart
+  {
+    id: 'prev-vid-transit-dated-leak-guard',
+    youtubeVideoId: 'saturn2026x',
+    title: 'Saturn Transit 2026 Predictions for All 12 Signs',
+    thumbnailUrl: YOUTUBE_THUMB('i3XRiuyfZ04'),
+    durationSec: 1120,
+    channelTitle: 'KRSchannel - Learn Astrology',
+    publishedAt: '2026-09-14T10:00:00.000Z',
+    librarySlug: 'vedic-transit-dated-forecasts',
+    editorialRank: 9,
+    isRecommendedStart: false,
+    additionalLinks: [
+      { librarySlug: 'vedic-planet-sun', editorialRank: 99, isRecommendedStart: false },
+      { librarySlug: 'vedic-gochar-principles', editorialRank: 99, isRecommendedStart: false },
+    ],
+    timestamps: [
+      { start_seconds: 0, label: '2026 Saturn transit cycle overview' },
+    ],
+  },
 ];
 
 function previewProfileSummary() {
@@ -3451,7 +3601,8 @@ function previewProfileSummary() {
 
 function toPreviewVideoCard(
   vid: PreviewDiscoverVideoFixture,
-  libFx: PreviewDiscoverLibraryFixture
+  libFx: PreviewDiscoverLibraryFixture,
+  overrideChartFactLabel?: string | null
 ): KnowledgeSeekerVideoCard {
   const area = libFx.library.life_areas[0] || null;
   return {
@@ -3465,7 +3616,8 @@ function toPreviewVideoCard(
     primaryLibraryTitle: libFx.library.title,
     primaryLifeArea: area,
     primaryLifeAreaLabel: area ? KNOWLEDGE_LIFE_AREA_LABELS[area] : null,
-    chartFactLabel: libFx.chartFactLabel,
+    chartFactLabel:
+      overrideChartFactLabel !== undefined ? overrideChartFactLabel : libFx.chartFactLabel,
     isRecommendedStart: vid.isRecommendedStart,
     editorialRank: vid.editorialRank,
     publicationStatus: 'approved',
@@ -3618,10 +3770,219 @@ const PREVIEW_SINGLE_KARAKA_SLUGS = new Set([
   'vedic-jaimini-darakaraka',
 ]);
 
-function isPreviewVideoPureForLibrary(
+function previewMatchesRegex(pat: RegExp, text: string): boolean {
+  pat.lastIndex = 0;
+  return pat.test(text);
+}
+
+function previewCollectResolved(
+  pat: RegExp,
+  text: string,
+  resolver: (token: string) => string | null
+): string[] {
+  pat.lastIndex = 0;
+  const out = new Set<string>();
+  for (const m of text.matchAll(pat)) {
+    const token = m[1] || m[0] || '';
+    const resolved = resolver(token);
+    if (resolved) out.add(resolved.toLowerCase());
+  }
+  return Array.from(out);
+}
+
+const PREVIEW_GENERIC_OVERVIEW_RE =
+  /\b(?:how\s+to\s+read\s+(?:a\s+)?(?:vedic\s+)?birth\s+chart|reading\s+a\s+birth\s+chart|chart\s+reading\s+basics)\b/i;
+
+function isPreviewVideoPureForCosmicLibrary(
   vid: PreviewDiscoverVideoFixture,
   libFx: PreviewDiscoverLibraryFixture
 ): boolean {
+  const lib = libFx.library;
+  const scope = lib.collection_scope || 'placement';
+  const title = String(vid.title || '').trim();
+  if (!title) return false;
+
+  if (scope === 'astrology') {
+    return !hasCalendarYear2018To2030(title) && !hasMonthOrDateForecastSignal(title);
+  }
+
+  if (!isGenericCosmicEducationalLibrary(lib)) {
+    return false;
+  }
+
+  if (isComprehensiveMultiSurveyTitle(title)) {
+    return false;
+  }
+
+  const foundSpec = (lib.match_spec_json || {}) as KnowledgeMatchSpec;
+  const allowEvergreenTransit =
+    lib.category === 'transit_principles' || foundSpec.kind === 'transit_concept';
+  if (allowEvergreenTransit) {
+    if (hasCalendarYear2018To2030(title) || hasMonthOrDateForecastSignal(title)) {
+      return false;
+    }
+  } else if (
+    lib.slug !== 'vedic-gochar-principles' &&
+    hasNonTransitForbiddenDateOrTransitTitle(title)
+  ) {
+    return false;
+  }
+
+  const targetIsBirthChartBasics =
+    lib.slug === 'vedic-concept-birth-chart-basics' ||
+    foundSpec.conceptKey === 'birth-chart-basics';
+  if (!targetIsBirthChartBasics && PREVIEW_GENERIC_OVERVIEW_RE.test(title)) {
+    return false;
+  }
+
+  const placementPatterns: RegExp[] = [
+    PRECOMPILED_PATTERNS.planetInHouseRe,
+    PRECOMPILED_PATTERNS.planetInSignRe,
+    PRECOMPILED_PATTERNS.signInHouseRe,
+    PRECOMPILED_PATTERNS.planetHouseAndSignRe,
+    PRECOMPILED_PATTERNS.divisionalPlanetHouseRe,
+    PRECOMPILED_PATTERNS.planetOrHousesRe,
+    PRECOMPILED_PATTERNS.planetOrSignsRe,
+    PRECOMPILED_PATTERNS.ascendantOrSignsRe,
+    PRECOMPILED_PATTERNS.planetInNakshatraRe,
+    PRECOMPILED_PATTERNS.nakshatraPlanetRe,
+    PRECOMPILED_PATTERNS.nakshatraPadaRe,
+    PRECOMPILED_PATTERNS.ascendantLordInHouseRe,
+    PRECOMPILED_PATTERNS.houseLordInHouseRe,
+    PRECOMPILED_PATTERNS.crossVargaLordRe,
+    PRECOMPILED_PATTERNS.vargaLordD1NakshatraRe,
+    PRECOMPILED_PATTERNS.westernAspectBetweenPlanetsRe,
+    PRECOMPILED_PATTERNS.mdAndAdRe,
+    PRECOMPILED_PATTERNS.adInMdRe,
+    PRECOMPILED_PATTERNS.standaloneAdRe,
+    PRECOMPILED_PATTERNS.vedicAspectToHouseRe,
+    PRECOMPILED_PATTERNS.vedicOrdinalAspectOfPlanetRe,
+    PRECOMPILED_PATTERNS.vedicAspectToPlanetRe,
+    PRECOMPILED_PATTERNS.ascendantConditionRe,
+    PRECOMPILED_PATTERNS.karakaInVargaRe,
+  ];
+  for (const pat of placementPatterns) {
+    if (previewMatchesRegex(pat, title)) {
+      return false;
+    }
+  }
+
+  if (foundSpec.kind !== 'transit_concept') {
+    const conjMatches = extractPlanetConjunctionMatches(title);
+    if (conjMatches.length > 0) {
+      if (foundSpec.kind === 'yoga_dosha') {
+        const hasYogaKeyword = /\b(?:yoga|dosha)\b/i.test(title);
+        const hasPlacedConj = conjMatches.some(
+          (cm) => Boolean(cm.house || cm.sign || cm.divisionalChart)
+        );
+        if (!hasYogaKeyword || hasPlacedConj) {
+          return false;
+        }
+      } else {
+        return false;
+      }
+    }
+  }
+
+  if (extractPlanetKarakaMatches(title).length > 0) {
+    return false;
+  }
+  if (extractTitlePlanetConditionClauses(title).length > 0) {
+    return false;
+  }
+
+  if (previewMatchesRegex(PRECOMPILED_PATTERNS.standaloneAscendantRe, title)) {
+    return false;
+  }
+  if (
+    previewMatchesRegex(PRECOMPILED_PATTERNS.standaloneMdRe, title) ||
+    previewMatchesRegex(PRECOMPILED_PATTERNS.standaloneDashaRe, title)
+  ) {
+    return false;
+  }
+
+  const isVargottamaCondition =
+    (foundSpec.kind === 'condition' || foundSpec.kind === 'special_condition') &&
+    String(foundSpec.condition || foundSpec.planetCondition || '').toLowerCase() === 'vargottama';
+  const mentionedDivs = previewCollectResolved(
+    PRECOMPILED_PATTERNS.divisionalGlobalRe,
+    title,
+    resolveDivisionalAlias
+  );
+  if (foundSpec.kind === 'divisional_concept' && foundSpec.divisionalChart) {
+    const targetDiv = String(foundSpec.divisionalChart).toLowerCase();
+    if (!mentionedDivs.includes(targetDiv) || mentionedDivs.some((d) => d !== targetDiv)) {
+      return false;
+    }
+  } else if (mentionedDivs.some((d) => d !== 'd1' && !(isVargottamaCondition && d === 'd9'))) {
+    return false;
+  }
+
+  if ((foundSpec.kind === 'planet' || foundSpec.kind === 'aspect') && foundSpec.planet) {
+    const targetP = String(foundSpec.planet).toLowerCase();
+    const mentionedPlanets = previewCollectResolved(
+      PRECOMPILED_PATTERNS.planetGlobalRe,
+      title,
+      resolvePlanetAlias
+    );
+    const isTargetNode = targetP === 'rahu' || targetP === 'ketu';
+    if (!mentionedPlanets.includes(targetP)) return false;
+    if (
+      mentionedPlanets.some(
+        (p) => p !== targetP && !(isTargetNode && (p === 'rahu' || p === 'ketu'))
+      )
+    ) {
+      return false;
+    }
+  }
+
+  if (foundSpec.kind === 'sign' && foundSpec.sign) {
+    const targetS = String(foundSpec.sign).toLowerCase();
+    const mentionedSigns = previewCollectResolved(
+      PRECOMPILED_PATTERNS.signGlobalRe,
+      title,
+      resolveSignAlias
+    );
+    if (!mentionedSigns.includes(targetS) || mentionedSigns.some((s) => s !== targetS)) {
+      return false;
+    }
+  }
+
+  if (foundSpec.kind === 'house' && foundSpec.house) {
+    PRECOMPILED_PATTERNS.standaloneHouseRe.lastIndex = 0;
+    const mentionedHouses = new Set<number>();
+    for (const m of title.matchAll(PRECOMPILED_PATTERNS.standaloneHouseRe)) {
+      const h = resolveHouseToken(m[1] || m[2] || '');
+      if (h) mentionedHouses.add(h);
+    }
+    if (!mentionedHouses.has(foundSpec.house) || Array.from(mentionedHouses).some((h) => h !== foundSpec.house)) {
+      return false;
+    }
+  }
+
+  if (foundSpec.kind === 'nakshatra' && foundSpec.nakshatra) {
+    const targetN = String(foundSpec.nakshatra).toLowerCase();
+    const mentionedNaks = previewCollectResolved(
+      PRECOMPILED_PATTERNS.nakshatraGlobalRe,
+      title,
+      resolveNakshatraAlias
+    );
+    if (!mentionedNaks.includes(targetN) || mentionedNaks.some((n) => n !== targetN)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function isPreviewVideoPureForLibrary(
+  vid: PreviewDiscoverVideoFixture,
+  libFx: PreviewDiscoverLibraryFixture,
+  lens?: KnowledgeDiscoveryLens
+): boolean {
+  if (lens === 'astrology') {
+    return isPreviewVideoPureForCosmicLibrary(vid, libFx);
+  }
   const scope = libFx.library.collection_scope || 'placement';
   if (libFx.browseCategory === 'transits') return true;
   if (hasNonTransitForbiddenDateOrTransitTitle(vid.title)) return false;
@@ -3634,6 +3995,17 @@ function isPreviewVideoPureForLibrary(
     return false;
   }
   return true;
+}
+
+function resolvePreviewCosmicChartFactLabel(libFx: PreviewDiscoverLibraryFixture): string {
+  const hierarchy = resolveCosmicLibraryHierarchy(libFx.library);
+  const coverAccent = libFx.library.cover_accent?.trim() || '';
+  if (hierarchy.isCuratedTheme) {
+    return coverAccent || hierarchy.cosmicAreaLabel;
+  }
+  return hierarchy.cosmicSubcategoryLabel
+    ? `${hierarchy.cosmicAreaLabel} · ${hierarchy.cosmicSubcategoryLabel}`
+    : libFx.library.subtitle || hierarchy.cosmicAreaLabel;
 }
 
 function resolvePreviewVideoForLibrary(
@@ -3657,6 +4029,7 @@ function resolvePreviewVideoForLibrary(
 export function buildPreviewDiscoverFeed(params: {
   lens: KnowledgeDiscoveryLens;
   activeCategory: string;
+  activeSubcategory?: string | null;
   activeTopicSlug: string | null;
   viewMode: KnowledgeDiscoveryViewMode;
   searchQuery: string;
@@ -3694,9 +4067,20 @@ export function buildPreviewDiscoverFeed(params: {
     return PREVIEW_PLANET_ORDER[p] ?? 99;
   };
 
+  const cosmicAreaRank = new Map<string, number>();
+  const cosmicSubRank = new Map<string, number>();
+  COSMIC_AREA_DEFINITIONS.forEach((areaDef, aIdx) => {
+    cosmicAreaRank.set(areaDef.key, aIdx);
+    areaDef.subcategories.forEach((subDef, sIdx) => {
+      cosmicSubRank.set(`${areaDef.key}::${subDef.key}`, sIdx);
+    });
+  });
+
   const candidateLibs = PREVIEW_DISCOVER_LIBRARIES.filter((item) => {
     const scope = item.library.collection_scope || 'placement';
-    if (normalizedLens === 'astrology') return scope === 'astrology';
+    if (normalizedLens === 'astrology') {
+      return scope === 'astrology' || isGenericCosmicEducationalLibrary(item.library);
+    }
     if (scope === 'astrology') return false;
     if (normalizedLens === 'transits') return item.browseCategory === 'transits';
     if (item.browseCategory === 'transits') return false;
@@ -3704,6 +4088,21 @@ export function buildPreviewDiscoverFeed(params: {
     return true;
   }).sort((a, b) => {
     if (normalizedLens === 'astrology') {
+      const ha = resolveCosmicLibraryHierarchy(a.library);
+      const hb = resolveCosmicLibraryHierarchy(b.library);
+      if (ha.isGenericEntity !== hb.isGenericEntity) {
+        return ha.isGenericEntity ? -1 : 1;
+      }
+      if (ha.isGenericEntity && hb.isGenericEntity) {
+        const areaDiff =
+          (cosmicAreaRank.get(ha.cosmicAreaKey) ?? 99) -
+          (cosmicAreaRank.get(hb.cosmicAreaKey) ?? 99);
+        if (areaDiff !== 0) return areaDiff;
+        const subDiff =
+          (cosmicSubRank.get(`${ha.cosmicAreaKey}::${ha.cosmicSubcategoryKey || ''}`) ?? 99) -
+          (cosmicSubRank.get(`${hb.cosmicAreaKey}::${hb.cosmicSubcategoryKey || ''}`) ?? 99);
+        if (subDiff !== 0) return subDiff;
+      }
       const diff = (a.library.sort_order ?? 1000) - (b.library.sort_order ?? 1000);
       if (diff !== 0) return diff;
       return a.library.title.localeCompare(b.library.title);
@@ -3719,6 +4118,8 @@ export function buildPreviewDiscoverFeed(params: {
 
   const libWithCards = candidateLibs
     .map((libFx) => {
+      const cosmicFactLabel =
+        normalizedLens === 'astrology' ? resolvePreviewCosmicChartFactLabel(libFx) : undefined;
       const matched = PREVIEW_DISCOVER_VIDEOS.map((v) => ({
         vid: v,
         link: resolvePreviewVideoForLibrary(v, libFx.library.slug),
@@ -3730,7 +4131,7 @@ export function buildPreviewDiscoverFeed(params: {
             normalizedLens === 'life_areas' ||
             normalizedLens === 'astrology'
           ) {
-            if (!isPreviewVideoPureForLibrary(vid, libFx)) return false;
+            if (!isPreviewVideoPureForLibrary(vid, libFx, normalizedLens)) return false;
           }
           if (!q) return true;
           return matchesChartSearchQuery(q, {
@@ -3742,7 +4143,7 @@ export function buildPreviewDiscoverFeed(params: {
             coverAccent: libFx.library.cover_accent,
             aliases: libFx.library.aliases,
             searchKeywords: libFx.library.search_keywords,
-            chartFactLabel: libFx.chartFactLabel,
+            chartFactLabel: cosmicFactLabel ?? libFx.chartFactLabel,
             lifeAreaLabels: libFx.library.life_areas.map(
               (a) => KNOWLEDGE_LIFE_AREA_LABELS[a] || String(a)
             ),
@@ -3756,7 +4157,7 @@ export function buildPreviewDiscoverFeed(params: {
           return a.link.editorialRank - b.link.editorialRank;
         })
         .map(({ vid, link }) => ({
-          ...toPreviewVideoCard(vid, libFx),
+          ...toPreviewVideoCard(vid, libFx, cosmicFactLabel),
           ...(normalizedLens === 'transits'
             ? {
                 transitScope:
@@ -3845,37 +4246,88 @@ export function buildPreviewDiscoverFeed(params: {
     ];
   } else if (normalizedLens === 'astrology') {
     const allIds = new Set<string>();
-    const themeBuckets = new Map<
+    const curatedThemeBuckets = new Map<
       string,
       { label: string; videoIds: Set<string>; libraryCount: number }
     >();
     for (const entry of libWithCards) {
-      const themeLabel = entry.libFx.library.theme_group?.trim() || 'General Astrology';
-      const themeKey = slugifyKnowledgeThemeGroupKey(themeLabel);
-      let bucket = themeBuckets.get(themeKey);
-      if (!bucket) {
-        bucket = { label: themeLabel, videoIds: new Set<string>(), libraryCount: 0 };
-        themeBuckets.set(themeKey, bucket);
-      }
-      bucket.libraryCount += 1;
-      for (const c of entry.cards) {
-        allIds.add(c.id);
-        bucket.videoIds.add(c.id);
+      for (const c of entry.cards) allIds.add(c.id);
+      const h = resolveCosmicLibraryHierarchy(entry.libFx.library);
+      if (h.isCuratedTheme) {
+        const themeLabel = h.themeGroup || 'General Astrology';
+        const themeKey = h.cosmicAreaKey;
+        let bucket = curatedThemeBuckets.get(themeKey);
+        if (!bucket) {
+          bucket = { label: themeLabel, videoIds: new Set<string>(), libraryCount: 0 };
+          curatedThemeBuckets.set(themeKey, bucket);
+        }
+        bucket.libraryCount += 1;
+        for (const c of entry.cards) bucket.videoIds.add(c.id);
       }
     }
+
+    const areaTabs: KnowledgeSeekerCategoryTab[] = [];
+    for (const areaDef of COSMIC_AREA_DEFINITIONS) {
+      const areaEntries = libWithCards.filter((e) => {
+        const h = resolveCosmicLibraryHierarchy(e.libFx.library);
+        return h.isGenericEntity && h.cosmicAreaKey === areaDef.key;
+      });
+      if (areaEntries.length === 0) continue;
+
+      const subcategories: KnowledgeSeekerCategoryTab[] = [];
+      for (const subDef of areaDef.subcategories) {
+        const subEntries = areaEntries.filter((e) => {
+          const h = resolveCosmicLibraryHierarchy(e.libFx.library);
+          return h.cosmicSubcategoryKey === subDef.key;
+        });
+        if (subEntries.length === 0) continue;
+        const subIds = new Set<string>();
+        for (const e of subEntries) {
+          for (const c of e.cards) subIds.add(c.id);
+        }
+        subcategories.push({
+          key: subDef.key,
+          label: subDef.label,
+          videoCount: subIds.size,
+          libraryCount: subEntries.length,
+          cosmicAreaKey: areaDef.key,
+          cosmicAreaLabel: areaDef.label,
+          cosmicSubcategoryKey: subDef.key,
+          cosmicSubcategoryLabel: subDef.label,
+        });
+      }
+
+      const areaIds = new Set<string>();
+      for (const e of areaEntries) {
+        for (const c of e.cards) areaIds.add(c.id);
+      }
+      areaTabs.push({
+        key: areaDef.key,
+        label: areaDef.label,
+        videoCount: areaIds.size,
+        libraryCount: areaEntries.length,
+        cosmicAreaKey: areaDef.key,
+        cosmicAreaLabel: areaDef.label,
+        ...(subcategories.length > 0 ? { subcategories } : {}),
+      });
+    }
+
     categories = [
       {
         key: 'all',
-        label: 'All Themes',
+        label: 'All',
         videoCount: allIds.size,
         libraryCount: libWithCards.length,
       },
-      ...Array.from(themeBuckets.entries()).map(([key, bucket]) => ({
+      ...areaTabs,
+      ...Array.from(curatedThemeBuckets.entries()).map(([key, bucket]) => ({
         key,
         label: bucket.label,
         videoCount: bucket.videoIds.size,
         libraryCount: bucket.libraryCount,
         themeGroup: bucket.label,
+        cosmicAreaKey: key,
+        cosmicAreaLabel: bucket.label,
       })),
     ];
   } else {
@@ -3921,7 +4373,7 @@ export function buildPreviewDiscoverFeed(params: {
     ];
   }
 
-  const catFiltered =
+  let catFiltered =
     params.activeCategory === 'all'
       ? libWithCards
       : normalizedLens === 'life_areas'
@@ -3937,15 +4389,33 @@ export function buildPreviewDiscoverFeed(params: {
             : e.libFx.library.slug !== 'vedic-transit-dated-forecasts'
         )
       : normalizedLens === 'astrology'
-      ? libWithCards.filter(
-          (e) =>
-            slugifyKnowledgeThemeGroupKey(e.libFx.library.theme_group) === params.activeCategory
-        )
+      ? libWithCards.filter((e) => {
+          const h = resolveCosmicLibraryHierarchy(e.libFx.library);
+          return (
+            h.cosmicAreaKey === params.activeCategory ||
+            h.cosmicSubcategoryKey === params.activeCategory ||
+            (h.themeGroup
+              ? slugifyKnowledgeThemeGroupKey(h.themeGroup) === params.activeCategory
+              : false)
+          );
+        })
       : libWithCards.filter((e) =>
           e.libFx.browseCategories
             ? e.libFx.browseCategories.includes(params.activeCategory)
             : e.libFx.browseCategory === params.activeCategory
         );
+
+  if (
+    normalizedLens === 'astrology' &&
+    params.activeCategory !== 'all' &&
+    params.activeSubcategory &&
+    params.activeSubcategory !== 'all'
+  ) {
+    catFiltered = catFiltered.filter((e) => {
+      const h = resolveCosmicLibraryHierarchy(e.libFx.library);
+      return h.cosmicSubcategoryKey === params.activeSubcategory;
+    });
+  }
 
   const previewBrowseCats = (e: { libFx: PreviewDiscoverLibraryFixture }): string[] => {
     if (normalizedLens === 'life_areas') {
@@ -3961,7 +4431,16 @@ export function buildPreviewDiscoverFeed(params: {
       ];
     }
     if (normalizedLens === 'astrology') {
-      return [slugifyKnowledgeThemeGroupKey(e.libFx.library.theme_group)];
+      const h = resolveCosmicLibraryHierarchy(e.libFx.library);
+      return Array.from(
+        new Set(
+          [
+            h.cosmicAreaKey,
+            h.cosmicSubcategoryKey,
+            h.themeGroup ? slugifyKnowledgeThemeGroupKey(h.themeGroup) : undefined,
+          ].filter((x): x is string => Boolean(x))
+        )
+      );
     }
     return e.libFx.browseCategories && e.libFx.browseCategories.length > 0
       ? e.libFx.browseCategories
@@ -3970,12 +4449,18 @@ export function buildPreviewDiscoverFeed(params: {
 
   const topics = catFiltered.map((e) => {
     const scope = e.libFx.library.collection_scope || 'placement';
-    const themeLabel =
-      scope === 'astrology'
-        ? e.libFx.library.theme_group?.trim() || 'General Astrology'
-        : undefined;
+    const h = normalizedLens === 'astrology' ? resolveCosmicLibraryHierarchy(e.libFx.library) : null;
+    const themeLabel = h?.isCuratedTheme
+      ? h.themeGroup
+      : scope === 'astrology'
+      ? e.libFx.library.theme_group?.trim() || 'General Astrology'
+      : undefined;
     const coverAccent =
       scope === 'astrology' ? e.libFx.library.cover_accent?.trim() || '' : undefined;
+    const factLabel =
+      normalizedLens === 'astrology'
+        ? resolvePreviewCosmicChartFactLabel(e.libFx)
+        : e.libFx.chartFactLabel;
     return {
       slug: e.libFx.library.slug,
       title: e.libFx.library.title,
@@ -3986,10 +4471,22 @@ export function buildPreviewDiscoverFeed(params: {
       browseCategories: previewBrowseCats(e),
       lifeAreas: e.libFx.library.life_areas,
       tier: e.libFx.tier,
-      chartFactLabel: e.libFx.chartFactLabel,
+      chartFactLabel: factLabel,
       videoCount: e.cards.length,
       ...(themeLabel ? { themeGroup: themeLabel } : {}),
       ...(coverAccent ? { coverAccent } : {}),
+      ...(h
+        ? {
+            cosmicAreaKey: h.cosmicAreaKey,
+            cosmicAreaLabel: h.cosmicAreaLabel,
+            ...(h.cosmicSubcategoryKey
+              ? {
+                  cosmicSubcategoryKey: h.cosmicSubcategoryKey,
+                  cosmicSubcategoryLabel: h.cosmicSubcategoryLabel,
+                }
+              : {}),
+          }
+        : {}),
     };
   });
 
@@ -3998,9 +4495,16 @@ export function buildPreviewDiscoverFeed(params: {
     const shortTitle = resolvePreviewShortTitle(e.libFx);
     const beginnerCue = resolvePreviewBeginnerCue(e.libFx);
     const browseCategories = previewBrowseCats(e);
-    if (scope === 'astrology') {
-      const themeLabel = e.libFx.library.theme_group?.trim() || 'General Astrology';
-      const coverAccent = e.libFx.library.cover_accent?.trim() || '';
+    if (normalizedLens === 'astrology') {
+      const h = resolveCosmicLibraryHierarchy(e.libFx.library);
+      const coverAccent =
+        scope === 'astrology' ? e.libFx.library.cover_accent?.trim() || '' : '';
+      const categoryKey = h.cosmicSubcategoryKey
+        ? `${h.cosmicAreaKey}__${h.cosmicSubcategoryKey}`
+        : h.cosmicAreaKey;
+      const categoryLabel = h.cosmicSubcategoryLabel
+        ? `${h.cosmicAreaLabel} · ${h.cosmicSubcategoryLabel}`
+        : h.cosmicAreaLabel;
       return {
         slug: e.libFx.library.slug,
         title: e.libFx.library.title,
@@ -4008,16 +4512,24 @@ export function buildPreviewDiscoverFeed(params: {
         beginnerCue,
         subtitle: e.libFx.library.subtitle,
         category: e.libFx.library.category,
-        categoryKey: slugifyKnowledgeThemeGroupKey(themeLabel),
-        categoryLabel: themeLabel,
+        categoryKey,
+        categoryLabel,
         browseCategories,
-        chartFactLabel: coverAccent || e.libFx.library.subtitle || themeLabel,
+        chartFactLabel: resolvePreviewCosmicChartFactLabel(e.libFx),
         tier: e.libFx.tier,
         videoCount: e.cards.length,
         lifeAreas: e.libFx.library.life_areas,
-        collectionScope: 'astrology',
-        themeGroup: themeLabel,
-        coverAccent,
+        collectionScope: scope,
+        ...(h.themeGroup ? { themeGroup: h.themeGroup } : {}),
+        ...(coverAccent ? { coverAccent } : {}),
+        cosmicAreaKey: h.cosmicAreaKey,
+        cosmicAreaLabel: h.cosmicAreaLabel,
+        ...(h.cosmicSubcategoryKey
+          ? {
+              cosmicSubcategoryKey: h.cosmicSubcategoryKey,
+              cosmicSubcategoryLabel: h.cosmicSubcategoryLabel,
+            }
+          : {}),
       };
     }
     const group = resolvePreviewTopicCardGroup(e.libFx);
@@ -4045,15 +4557,17 @@ export function buildPreviewDiscoverFeed(params: {
 
   const librarySections: KnowledgeSeekerLibrarySection[] = topicFiltered.map((e) => {
     const scope = e.libFx.library.collection_scope || 'placement';
-    const themeLabel =
-      scope === 'astrology'
-        ? e.libFx.library.theme_group?.trim() || 'General Astrology'
-        : undefined;
+    const h = normalizedLens === 'astrology' ? resolveCosmicLibraryHierarchy(e.libFx.library) : null;
+    const themeLabel = h?.isCuratedTheme
+      ? h.themeGroup
+      : scope === 'astrology'
+      ? e.libFx.library.theme_group?.trim() || 'General Astrology'
+      : undefined;
     const coverAccent =
       scope === 'astrology' ? e.libFx.library.cover_accent?.trim() || '' : undefined;
     const sectionVideos = params.activeTopicSlug ? e.cards : e.cards.slice(0, 8);
     const foundationalVideos =
-      params.activeTopicSlug && scope === 'placement'
+      params.activeTopicSlug && normalizedLens !== 'astrology' && scope === 'placement'
         ? resolvePreviewFoundationalVideos(e.libFx, new Set(e.cards.map((c) => c.id)))
         : undefined;
     return {
@@ -4065,13 +4579,28 @@ export function buildPreviewDiscoverFeed(params: {
       browseCategories: previewBrowseCats(e),
       lifeAreas: e.libFx.library.life_areas,
       tier: e.libFx.tier,
-      chartFactLabel: e.libFx.chartFactLabel,
+      chartFactLabel:
+        normalizedLens === 'astrology'
+          ? resolvePreviewCosmicChartFactLabel(e.libFx)
+          : e.libFx.chartFactLabel,
       searchKeywords: e.libFx.library.search_keywords,
       totalVideos: e.cards.length,
       videos: sectionVideos,
       collectionScope: scope,
       ...(themeLabel ? { themeGroup: themeLabel } : {}),
       ...(coverAccent ? { coverAccent } : {}),
+      ...(h
+        ? {
+            cosmicAreaKey: h.cosmicAreaKey,
+            cosmicAreaLabel: h.cosmicAreaLabel,
+            ...(h.cosmicSubcategoryKey
+              ? {
+                  cosmicSubcategoryKey: h.cosmicSubcategoryKey,
+                  cosmicSubcategoryLabel: h.cosmicSubcategoryLabel,
+                }
+              : {}),
+          }
+        : {}),
       ...(foundationalVideos && foundationalVideos.length > 0 ? { foundationalVideos } : {}),
     };
   });
@@ -4181,18 +4710,34 @@ function resolvePreviewFoundationalVideos(
 }
 
 export function buildPreviewDiscoverLibraryDetail(
-  slug: string
+  slug: string,
+  lens?: KnowledgeDiscoveryLens
 ): KnowledgeSeekerLibraryDetailResponse | null {
   const libFx = PREVIEW_DISCOVER_LIBRARIES.find((l) => l.library.slug === slug);
   if (!libFx) return null;
   const scope = libFx.library.collection_scope || 'placement';
+  const requestedLens = lens ? normalizeKnowledgeDiscoveryLens(lens) : null;
+  const isAstrologyCollection = scope === 'astrology';
+  const isGenericCosmic = isGenericCosmicEducationalLibrary(libFx.library);
+  const isNeutralCosmic =
+    isAstrologyCollection || (requestedLens === 'astrology' && isGenericCosmic);
   const isTransitLib = libFx.browseCategory === 'transits';
+  const detailLens: KnowledgeDiscoveryLens = isNeutralCosmic
+    ? 'astrology'
+    : isTransitLib
+    ? 'transits'
+    : requestedLens || 'my_chart';
+  const neutralFactLabel = isNeutralCosmic
+    ? resolvePreviewCosmicChartFactLabel(libFx)
+    : undefined;
+  const hierarchy = isNeutralCosmic ? resolveCosmicLibraryHierarchy(libFx.library) : null;
+
   const videos = PREVIEW_DISCOVER_VIDEOS.map((v) => ({
     vid: v,
     link: resolvePreviewVideoForLibrary(v, slug),
   }))
     .filter((x): x is { vid: PreviewDiscoverVideoFixture; link: { editorialRank: number; isRecommendedStart: boolean } } => Boolean(x.link))
-    .filter(({ vid }) => isPreviewVideoPureForLibrary(vid, libFx))
+    .filter(({ vid }) => isPreviewVideoPureForLibrary(vid, libFx, detailLens))
     .sort((a, b) => {
       if (a.link.isRecommendedStart !== b.link.isRecommendedStart) {
         return a.link.isRecommendedStart ? -1 : 1;
@@ -4200,7 +4745,7 @@ export function buildPreviewDiscoverLibraryDetail(
       return a.link.editorialRank - b.link.editorialRank;
     })
     .map(({ vid, link }) => ({
-      ...toPreviewVideoCard(vid, libFx),
+      ...toPreviewVideoCard(vid, libFx, neutralFactLabel),
       ...(isTransitLib
         ? {
             transitScope:
@@ -4213,13 +4758,17 @@ export function buildPreviewDiscoverLibraryDetail(
       isRecommendedStart: link.isRecommendedStart,
     }));
   const foundationalVideos =
-    scope === 'placement' && !isTransitLib
+    !isNeutralCosmic && scope === 'placement' && !isTransitLib
       ? resolvePreviewFoundationalVideos(libFx, new Set(videos.map((v) => v.id)))
       : [];
-  const themeLabel =
-    scope === 'astrology' ? libFx.library.theme_group?.trim() || 'General Astrology' : undefined;
-  const coverAccent =
-    scope === 'astrology' ? libFx.library.cover_accent?.trim() || '' : undefined;
+  const themeLabel = hierarchy?.isCuratedTheme
+    ? hierarchy.themeGroup
+    : isAstrologyCollection
+    ? libFx.library.theme_group?.trim() || 'General Astrology'
+    : undefined;
+  const coverAccent = isAstrologyCollection
+    ? libFx.library.cover_accent?.trim() || ''
+    : undefined;
 
   return {
     profile: previewProfileSummary(),
@@ -4232,13 +4781,25 @@ export function buildPreviewDiscoverLibraryDetail(
       category: libFx.library.category,
       lifeAreas: libFx.library.life_areas,
       tier: libFx.tier,
-      chartFactLabel: libFx.chartFactLabel,
+      chartFactLabel: neutralFactLabel ?? libFx.chartFactLabel,
       searchKeywords: libFx.library.search_keywords,
       totalVideos: videos.length,
       videos,
       collectionScope: scope,
       ...(themeLabel ? { themeGroup: themeLabel } : {}),
       ...(coverAccent ? { coverAccent } : {}),
+      ...(hierarchy
+        ? {
+            cosmicAreaKey: hierarchy.cosmicAreaKey,
+            cosmicAreaLabel: hierarchy.cosmicAreaLabel,
+            ...(hierarchy.cosmicSubcategoryKey
+              ? {
+                  cosmicSubcategoryKey: hierarchy.cosmicSubcategoryKey,
+                  cosmicSubcategoryLabel: hierarchy.cosmicSubcategoryLabel,
+                }
+              : {}),
+          }
+        : {}),
       ...(foundationalVideos.length > 0 ? { foundationalVideos } : {}),
     },
   };

@@ -3288,7 +3288,7 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
       "slug": "vedic-jaimini-karakas",
       "title": "Jaimini Chara Karakas Overview",
       "subtitle": "How planetary degree significators operate in Jaimini Jyotish",
-      "category": "foundations",
+      "category": "specialised_method",
       "tradition": "vedic",
       "life_areas": [
         "identity",
@@ -3296,7 +3296,7 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
       ],
       "match_spec_json": {
         "kind": "jaimini",
-        "methodTag": "karakas"
+        "methodTag": "chara_karakas"
       },
       "aliases": [
         "Chara Karakas",

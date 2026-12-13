@@ -1,4 +1,5 @@
 import {
+  COSMIC_AREA_DEFINITIONS,
   VEDIC_BROWSE_CATEGORIES,
   buildExploreFurtherLinks,
   buildExploreFurtherQuery,
@@ -40,6 +41,7 @@ import {
 } from '../../../lib/knowledgeTypes';
 
 export {
+  COSMIC_AREA_DEFINITIONS,
   buildExploreFurtherLinks,
   buildExploreFurtherQuery,
   matchesChartSearchQuery,
@@ -86,6 +88,7 @@ export interface DiscoverBrowseSavedState {
   profileId: string | null;
   lens: KnowledgeDiscoveryLens;
   activeCategory: string;
+  activeSubcategory?: string;
   activeTopicSlug: string | null;
   libraryRouteSlug?: string | null;
   viewMode: KnowledgeDiscoveryViewMode;
@@ -171,6 +174,46 @@ export function orderDiscoveryCategories(
       return a.label.localeCompare(b.label);
     });
   }
+  if (lens === 'astrology') {
+    const areaRankMap = new Map<string, number>();
+    areaRankMap.set('all', -1);
+    const subOrderByArea = new Map<string, Map<string, number>>();
+    COSMIC_AREA_DEFINITIONS.forEach((areaDef, idx) => {
+      areaRankMap.set(areaDef.key, idx);
+      const subMap = new Map<string, number>();
+      areaDef.subcategories.forEach((subDef, sIdx) => {
+        subMap.set(subDef.key, sIdx);
+      });
+      subOrderByArea.set(areaDef.key, subMap);
+    });
+
+    const originalIndex = new Map<string, number>();
+    categories.forEach((c, idx) => originalIndex.set(c.key, idx));
+
+    return [...categories]
+      .map((cat) => {
+        if (!Array.isArray(cat.subcategories) || cat.subcategories.length === 0) {
+          return cat;
+        }
+        const subRankMap = subOrderByArea.get(cat.key);
+        const sortedSubs = [...cat.subcategories].sort((a, b) => {
+          const ra = subRankMap?.get(a.key) ?? 50;
+          const rb = subRankMap?.get(b.key) ?? 50;
+          if (ra !== rb) return ra - rb;
+          return a.label.localeCompare(b.label);
+        });
+        return { ...cat, subcategories: sortedSubs };
+      })
+      .sort((a, b) => {
+        const ra = areaRankMap.get(a.key) ?? 50;
+        const rb = areaRankMap.get(b.key) ?? 50;
+        if (ra !== rb) return ra - rb;
+        if (ra === 50) {
+          return (originalIndex.get(a.key) ?? 0) - (originalIndex.get(b.key) ?? 0);
+        }
+        return a.label.localeCompare(b.label);
+      });
+  }
   if (lens !== 'life_areas') {
     return categories;
   }
@@ -191,6 +234,8 @@ function entryMatchesCategory(
     categoryKey?: string;
     lifeAreas?: KnowledgeLifeArea[];
     themeGroup?: string;
+    cosmicAreaKey?: string;
+    cosmicSubcategoryKey?: string;
   },
   lens: KnowledgeDiscoveryLens,
   activeCategory: string
@@ -211,7 +256,11 @@ function entryMatchesCategory(
     return Boolean(item.lifeAreas?.includes(activeCategory as KnowledgeLifeArea));
   }
   if (lens === 'astrology') {
-    return slugifyKnowledgeThemeGroupKey(item.themeGroup) === activeCategory;
+    return (
+      item.cosmicAreaKey === activeCategory ||
+      item.cosmicSubcategoryKey === activeCategory ||
+      slugifyKnowledgeThemeGroupKey(item.themeGroup) === activeCategory
+    );
   }
   if (lens === 'transits') {
     return true;
@@ -226,6 +275,20 @@ function entryMatchesCategory(
     return item.categoryKey === activeCategory;
   }
   return item.category === activeCategory;
+}
+
+function entryMatchesCosmicSubcategory(
+  item: {
+    browseCategories?: string[];
+    cosmicSubcategoryKey?: string;
+  },
+  activeSubcategory: string
+): boolean {
+  if (!activeSubcategory || activeSubcategory === 'all') return true;
+  if (item.cosmicSubcategoryKey) {
+    return item.cosmicSubcategoryKey === activeSubcategory;
+  }
+  return Boolean(item.browseCategories?.includes(activeSubcategory));
 }
 
 export function shouldShowLibraryViewAll(
@@ -261,18 +324,23 @@ export function deriveFilteredDiscoveryView(
   base: KnowledgeSeekerFeedResponse,
   opts: {
     activeCategory: string;
+    activeSubcategory?: string | null;
     activeTopicSlug: string | null;
     extraFeedVideos?: KnowledgeSeekerVideoCard[];
   }
 ): KnowledgeSeekerFeedResponse {
   const activeCategory = opts.activeCategory || 'all';
+  const activeSubcategory =
+    base.lens === 'astrology' && activeCategory !== 'all'
+      ? opts.activeSubcategory || 'all'
+      : 'all';
   const activeTopicSlug = opts.activeTopicSlug || null;
   const baseAllVideos =
     opts.extraFeedVideos && opts.extraFeedVideos.length > 0
       ? opts.extraFeedVideos
       : base.feedVideos;
 
-  if (activeCategory === 'all' && !activeTopicSlug) {
+  if (activeCategory === 'all' && activeSubcategory === 'all' && !activeTopicSlug) {
     return {
       ...base,
       activeCategory: 'all',
@@ -286,39 +354,51 @@ export function deriveFilteredDiscoveryView(
     cardBySlug.set(c.slug, c);
   }
 
+  const matchesActiveHierarchy = (candidate: {
+    browseCategories?: string[];
+    category?: string;
+    categoryKey?: string;
+    lifeAreas?: KnowledgeLifeArea[];
+    themeGroup?: string;
+    cosmicAreaKey?: string;
+    cosmicSubcategoryKey?: string;
+  }) => {
+    if (!entryMatchesCategory(candidate, base.lens, activeCategory)) {
+      return false;
+    }
+    if (base.lens === 'astrology' && activeSubcategory !== 'all') {
+      return entryMatchesCosmicSubcategory(candidate, activeSubcategory);
+    }
+    return true;
+  };
+
   const filteredTopics = base.topics.filter((t) => {
     const card = cardBySlug.get(t.slug);
-    return entryMatchesCategory(
-      {
-        browseCategories: t.browseCategories || card?.browseCategories,
-        category: t.category,
-        categoryKey: card?.categoryKey,
-        lifeAreas: t.lifeAreas,
-        themeGroup: t.themeGroup,
-      },
-      base.lens,
-      activeCategory
-    );
+    return matchesActiveHierarchy({
+      browseCategories: t.browseCategories || card?.browseCategories,
+      category: t.category,
+      categoryKey: card?.categoryKey,
+      lifeAreas: t.lifeAreas,
+      themeGroup: t.themeGroup,
+      cosmicAreaKey: t.cosmicAreaKey || card?.cosmicAreaKey,
+      cosmicSubcategoryKey: t.cosmicSubcategoryKey || card?.cosmicSubcategoryKey,
+    });
   });
 
-  const filteredTopicCards = base.topicCards.filter((c) =>
-    entryMatchesCategory(c, base.lens, activeCategory)
-  );
+  const filteredTopicCards = base.topicCards.filter((c) => matchesActiveHierarchy(c));
 
   let filteredSections = base.librarySections
     .filter((sec) => {
       const card = cardBySlug.get(sec.slug);
-      return entryMatchesCategory(
-        {
-          browseCategories: sec.browseCategories || card?.browseCategories,
-          category: sec.category,
-          categoryKey: card?.categoryKey,
-          lifeAreas: sec.lifeAreas,
-          themeGroup: sec.themeGroup,
-        },
-        base.lens,
-        activeCategory
-      );
+      return matchesActiveHierarchy({
+        browseCategories: sec.browseCategories || card?.browseCategories,
+        category: sec.category,
+        categoryKey: card?.categoryKey,
+        lifeAreas: sec.lifeAreas,
+        themeGroup: sec.themeGroup,
+        cosmicAreaKey: sec.cosmicAreaKey || card?.cosmicAreaKey,
+        cosmicSubcategoryKey: sec.cosmicSubcategoryKey || card?.cosmicSubcategoryKey,
+      });
     })
     .map((sec) => {
       if (base.lens === 'transits' && (activeCategory === 'evergreen_principles' || activeCategory === 'forecasts')) {
@@ -353,7 +433,7 @@ export function deriveFilteredDiscoveryView(
       });
   }
 
-  // Build deduplicated instant feedVideos matching the active category/topic
+  // Build deduplicated instant feedVideos matching the active category/subcategory/topic
   const allowedLibrarySlugs = new Set(filteredSections.map((s) => s.slug));
   const sectionVideoById = new Map<string, KnowledgeSeekerVideoCard>();
   for (const sec of filteredSections) {
@@ -391,8 +471,14 @@ export function deriveFilteredDiscoveryView(
 
   const filteredFeedVideos = Array.from(dedupedFeed.values());
   const selectedCategoryTab = base.categories.find((c) => c.key === activeCategory);
+  const selectedSubcategoryTab =
+    activeSubcategory !== 'all'
+      ? selectedCategoryTab?.subcategories?.find((s) => s.key === activeSubcategory)
+      : undefined;
   const totalFeedVideos = activeTopicSlug
     ? filteredSections.reduce((sum, s) => Math.max(sum, s.totalVideos), filteredFeedVideos.length)
+    : selectedSubcategoryTab
+    ? Math.max(selectedSubcategoryTab.videoCount, filteredFeedVideos.length)
     : selectedCategoryTab
     ? Math.max(selectedCategoryTab.videoCount, filteredFeedVideos.length)
     : filteredFeedVideos.length;
@@ -477,11 +563,18 @@ export function groupTopicCardsByCategory(
   for (const card of cards) {
     const key =
       lens === 'astrology'
-        ? slugifyKnowledgeThemeGroupKey(card.themeGroup || card.categoryLabel)
+        ? card.cosmicSubcategoryKey
+          ? `${card.cosmicAreaKey || 'cosmic'}__${card.cosmicSubcategoryKey}`
+          : String(
+              card.cosmicAreaKey ||
+                slugifyKnowledgeThemeGroupKey(card.themeGroup || card.categoryLabel)
+            )
         : String(card.categoryKey || 'foundations');
     const label =
       lens === 'astrology'
-        ? card.themeGroup || card.categoryLabel || 'Cosmic Library'
+        ? card.cosmicSubcategoryLabel
+          ? `${card.cosmicAreaLabel || 'Cosmic Library'} · ${card.cosmicSubcategoryLabel}`
+          : card.cosmicAreaLabel || card.themeGroup || card.categoryLabel || 'Cosmic Library'
         : card.categoryLabel || 'Chart Topics';
 
     let bucket = buckets.get(key);
@@ -507,7 +600,22 @@ export function groupTopicCardsByCategory(
 
   const groups = Array.from(buckets.values()).filter((g) => g.cards.length > 0);
   if (lens === 'astrology') {
-    return groups;
+    const cosmicGroupRank = new Map<string, number>();
+    let rank = 0;
+    for (const areaDef of COSMIC_AREA_DEFINITIONS) {
+      for (const subDef of areaDef.subcategories) {
+        cosmicGroupRank.set(`${areaDef.key}__${subDef.key}`, rank++);
+      }
+      cosmicGroupRank.set(areaDef.key, rank++);
+    }
+    const originalGroupIdx = new Map<string, number>();
+    groups.forEach((g, idx) => originalGroupIdx.set(g.key, idx));
+    return groups.sort((a, b) => {
+      const ra = cosmicGroupRank.get(a.key) ?? 500;
+      const rb = cosmicGroupRank.get(b.key) ?? 500;
+      if (ra !== rb) return ra - rb;
+      return (originalGroupIdx.get(a.key) ?? 0) - (originalGroupIdx.get(b.key) ?? 0);
+    });
   }
 
   const orderMap = new Map<string, number>();

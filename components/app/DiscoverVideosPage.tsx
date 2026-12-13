@@ -50,6 +50,7 @@ import {
   orderDiscoveryCategories,
   safeFetchJson,
   shouldShowLibraryViewAll,
+  slugifyKnowledgeThemeGroupKey,
   type DiscoverBrowseSavedState,
   type KnowledgeDiscoveryLens,
   type KnowledgeNavStyle,
@@ -180,6 +181,13 @@ const DiscoverVideosPage: React.FC = () => {
     return lens === 'life_areas' ? 'about_me' : 'all';
   });
 
+  const [activeSubcategory, setActiveSubcategory] = useState<string>(() => {
+    const urlSub = searchParams.get('subcategory');
+    if (urlSub) return urlSub;
+    if (savedState?.activeSubcategory) return savedState.activeSubcategory;
+    return 'all';
+  });
+
   const [activeTopicSlug, setActiveTopicSlug] = useState<string | null>(
     () => searchParams.get('topic') || savedState?.activeTopicSlug || null
   );
@@ -277,6 +285,7 @@ const DiscoverVideosPage: React.FC = () => {
     lastSyncedSearchRef.current = urlQueryKey;
     const urlLens = searchParams.get('lens');
     const urlCat = searchParams.get('category');
+    const urlSub = searchParams.get('subcategory');
     const urlTopic = searchParams.get('topic');
     const urlCol = resolveCollectionFromParams(searchParams);
     const urlProf = searchParams.get('profileId');
@@ -287,15 +296,19 @@ const DiscoverVideosPage: React.FC = () => {
       const normalized = normalizeSeekerUiLens(urlLens);
       setLens(normalized);
       setActiveCategory(urlCat || (normalized === 'life_areas' ? 'about_me' : 'all'));
+      setActiveSubcategory(urlSub || 'all');
       setActiveTopicSlug(urlTopic || null);
     } else if (urlCat) {
       setActiveCategory(urlCat);
+      setActiveSubcategory(urlSub || 'all');
       setActiveTopicSlug(urlTopic || null);
     } else if (urlTopic) {
+      if (urlSub) setActiveSubcategory(urlSub);
       setActiveTopicSlug(urlTopic);
     } else if (!urlCol && !urlProf) {
       setLens('my_chart');
       setActiveCategory('all');
+      setActiveSubcategory('all');
       setActiveTopicSlug(null);
     }
     if (urlCol) {
@@ -654,7 +667,7 @@ const DiscoverVideosPage: React.FC = () => {
           }
         }
         if (routeLibrarySlug) {
-          const detail = buildPreviewDiscoverLibraryDetail(routeLibrarySlug);
+          const detail = buildPreviewDiscoverLibraryDetail(routeLibrarySlug, lens);
           setFocusedLibraryDetail(detail);
         } else {
           setFocusedLibraryDetail(null);
@@ -844,29 +857,52 @@ const DiscoverVideosPage: React.FC = () => {
     void loadBaseFeedOrLibrary({ targetPage: 1, append: false });
   }, [baseCacheKey, contextBootstrapped, isPreviewMode, loadBaseFeedOrLibrary, profileId, routeLibrarySlug]);
 
-  // Synchronously derive filtered categories, Row 2 topics, topic cards, library sections, and feed videos from cached base payload
+  // Synchronously derive filtered categories, Row 2 subcategories/topics, topic cards, library sections, and feed videos from cached base payload
   const derivedFeed = useMemo<KnowledgeSeekerFeedResponse | null>(() => {
     if (!baseFeedData) return null;
+    const effectiveSubcategory = lens === 'astrology' ? activeSubcategory : 'all';
     const filtered = deriveFilteredDiscoveryView(baseFeedData, {
       activeCategory,
+      activeSubcategory: effectiveSubcategory,
       activeTopicSlug,
       extraFeedVideos,
     });
-    if (activeCategory === 'all' && !activeTopicSlug) {
+    if (activeCategory === 'all' && effectiveSubcategory === 'all' && !activeTopicSlug) {
       return {
         ...filtered,
         hasMoreFeed: baseHasMore,
       };
     }
     return filtered;
-  }, [activeCategory, activeTopicSlug, baseFeedData, baseHasMore, extraFeedVideos]);
+  }, [activeCategory, activeSubcategory, activeTopicSlug, baseFeedData, baseHasMore, extraFeedVideos, lens]);
 
   const orderedCategories = useMemo(
     () => orderDiscoveryCategories(lens, derivedFeed?.categories || []),
     [derivedFeed?.categories, lens]
   );
 
-  // Ensure category/topic falls back cleanly when activeCategory isn't present or active search narrows away the selected topic
+  const selectedCosmicCategory = useMemo(
+    () =>
+      lens === 'astrology' && activeCategory !== 'all'
+        ? orderedCategories.find((c) => c.key === activeCategory) || null
+        : null,
+    [activeCategory, lens, orderedCategories]
+  );
+
+  const cosmicSubcategories = useMemo(
+    () => selectedCosmicCategory?.subcategories || [],
+    [selectedCosmicCategory]
+  );
+
+  const selectedCosmicSubcategory = useMemo(
+    () =>
+      lens === 'astrology' && activeSubcategory !== 'all'
+        ? cosmicSubcategories.find((s) => s.key === activeSubcategory) || null
+        : null,
+    [activeSubcategory, cosmicSubcategories, lens]
+  );
+
+  // Ensure category/subcategory/topic fall back cleanly when active filter isn't present or active search narrows away the selection
   useEffect(() => {
     if (!derivedFeed || orderedCategories.length === 0) return;
     const exists = orderedCategories.some((c) => c.key === activeCategory);
@@ -878,6 +914,16 @@ const DiscoverVideosPage: React.FC = () => {
           ? 'about_me'
           : orderedCategories[0]?.key || 'all';
       setActiveCategory(preferred);
+      setActiveSubcategory('all');
+      setActiveTopicSlug(null);
+      return;
+    }
+    if (
+      lens === 'astrology' &&
+      activeSubcategory !== 'all' &&
+      !cosmicSubcategories.some((s) => s.key === activeSubcategory)
+    ) {
+      setActiveSubcategory('all');
       setActiveTopicSlug(null);
       return;
     }
@@ -888,7 +934,16 @@ const DiscoverVideosPage: React.FC = () => {
     ) {
       setActiveTopicSlug(null);
     }
-  }, [activeCategory, activeTopicSlug, debouncedSearch, derivedFeed, lens, orderedCategories]);
+  }, [
+    activeCategory,
+    activeSubcategory,
+    activeTopicSlug,
+    cosmicSubcategories,
+    debouncedSearch,
+    derivedFeed,
+    lens,
+    orderedCategories,
+  ]);
 
   // Restore scroll position once data loads after returning from Watch View
   useEffect(() => {
@@ -924,6 +979,7 @@ const DiscoverVideosPage: React.FC = () => {
       profileId,
       lens,
       activeCategory,
+      activeSubcategory,
       activeTopicSlug,
       libraryRouteSlug: routeLibrarySlug || null,
       viewMode: navStyle === 'grid' ? 'grid' : presentationMode,
@@ -940,6 +996,7 @@ const DiscoverVideosPage: React.FC = () => {
     }
   }, [
     activeCategory,
+    activeSubcategory,
     activeTopicSlug,
     lens,
     navStyle,
@@ -981,6 +1038,7 @@ const DiscoverVideosPage: React.FC = () => {
     }
     setLens(nextLens);
     setActiveCategory(nextLens === 'life_areas' ? 'about_me' : 'all');
+    setActiveSubcategory('all');
     setActiveTopicSlug(null);
   };
 
@@ -989,6 +1047,15 @@ const DiscoverVideosPage: React.FC = () => {
       navigate('/app/videos');
     }
     setActiveCategory(nextCat);
+    setActiveSubcategory('all');
+    setActiveTopicSlug(null);
+  };
+
+  const handleSelectSubcategory = (nextSub: string) => {
+    if (routeLibrarySlug) {
+      navigate('/app/videos');
+    }
+    setActiveSubcategory(nextSub);
     setActiveTopicSlug(null);
   };
 
@@ -1288,10 +1355,10 @@ const DiscoverVideosPage: React.FC = () => {
     effectivePresentationMode === 'feed' &&
     feedVideos.length > 1;
 
-  // Keep sticky navigation revealed whenever the user switches lens, category, topic, profile, route, or nav style
+  // Keep sticky navigation revealed whenever the user switches lens, category, subcategory, topic, profile, route, or nav style
   useEffect(() => {
     setMobileNavHidden(false);
-  }, [lens, activeCategory, activeTopicSlug, navStyle, profileId, routeLibrarySlug]);
+  }, [lens, activeCategory, activeSubcategory, activeTopicSlug, navStyle, profileId, routeLibrarySlug]);
 
   // Keep active Level 2 lens tab visible inside its horizontal container on narrow (<360px) screens
   useEffect(() => {
@@ -1310,9 +1377,19 @@ const DiscoverVideosPage: React.FC = () => {
     }
   }, [lens]);
 
-  // Critical Row 2 Rule: Hide Row 2 completely whenever Row 1 is 'all'; slide in dynamically only when a specific category is active
+  // Dynamic Toggle Row Rules:
+  // - Row 2 Subcategories: slide in only for Cosmic Library when a Main Area has subcategories.
+  // - Row 3 Topic Chips: hidden when Row 1 is 'all'; for Cosmic Library Areas with subcategories, wait until a Row 2 subcategory is picked so the chip bar stays scannable.
+  const showCosmicSubcategoryTabs =
+    navStyle === 'toggle' &&
+    lens === 'astrology' &&
+    activeCategory !== 'all' &&
+    cosmicSubcategories.length > 0;
   const showRow2TopicTabs =
-    navStyle === 'toggle' && activeCategory !== 'all' && topics.length > 0;
+    navStyle === 'toggle' &&
+    activeCategory !== 'all' &&
+    topics.length > 0 &&
+    (lens !== 'astrology' || cosmicSubcategories.length === 0 || activeSubcategory !== 'all');
 
   return (
     <div ref={rootContainerRef} className="w-full min-w-0 pb-14">
@@ -1632,11 +1709,52 @@ const DiscoverVideosPage: React.FC = () => {
                   })}
                 </ScrollableTabRow>
 
+                {showCosmicSubcategoryTabs && (
+                  <ScrollableTabRow
+                    rowName="subcategory tabs"
+                    ariaLabel="Scroll subcategory tabs"
+                    measureKey={`${lens}:${activeCategory}:${cosmicSubcategories.map((s) => s.key).join('|')}:${activeSubcategory}`}
+                    activeKey={activeSubcategory}
+                    innerClassName="gap-1.5"
+                  >
+                    <button
+                      type="button"
+                      data-active={activeSubcategory === 'all' ? 'true' : undefined}
+                      onClick={() => handleSelectSubcategory('all')}
+                      className={`min-h-[32px] md:min-h-[34px] px-3 py-1 rounded-xl text-[12px] font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                        activeSubcategory === 'all'
+                          ? 'bg-[#3D3830]/10 border-[#3D3830]/35 text-[#3D3830] font-semibold'
+                          : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#5C5449] hover:text-[#3D3830]'
+                      }`}
+                    >
+                      All {selectedCosmicCategory?.label}
+                    </button>
+                    {cosmicSubcategories.map((sub) => {
+                      const isActive = activeSubcategory === sub.key;
+                      return (
+                        <button
+                          key={sub.key}
+                          type="button"
+                          data-active={isActive ? 'true' : undefined}
+                          onClick={() => handleSelectSubcategory(isActive ? 'all' : sub.key)}
+                          className={`min-h-[32px] md:min-h-[34px] px-3 py-1 rounded-xl text-[12px] font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                            isActive
+                              ? 'bg-[#4A453D] border-[#4A453D] text-[#FAF7F2] font-semibold'
+                              : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#5C5449] hover:border-[#3D3830]/30 hover:text-[#3D3830]'
+                          }`}
+                        >
+                          {sub.label}
+                        </button>
+                      );
+                    })}
+                  </ScrollableTabRow>
+                )}
+
                 {showRow2TopicTabs && (
                   <ScrollableTabRow
                     rowName="topic tabs"
                     ariaLabel="Scroll topic tabs"
-                    measureKey={`${lens}:${activeCategory}:${topics.map((t) => t.slug).join('|')}`}
+                    measureKey={`${lens}:${activeCategory}:${activeSubcategory}:${topics.map((t) => t.slug).join('|')}`}
                     activeKey={activeTopicSlug ?? '__all_topics__'}
                     innerClassName="gap-1.5"
                   >
@@ -1650,7 +1768,7 @@ const DiscoverVideosPage: React.FC = () => {
                           : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#5C5449] hover:text-[#3D3830]'
                       }`}
                     >
-                      All Topics
+                      {selectedCosmicSubcategory ? `All ${selectedCosmicSubcategory.label}` : 'All Topics'}
                     </button>
                     {topics.map((topic) => {
                       const isActive = activeTopicSlug === topic.slug;
@@ -1971,26 +2089,34 @@ const DiscoverVideosPage: React.FC = () => {
                 </button>
               )}
             </div>
-          ) : lens === 'astrology' && activeCategory === 'all' && !activeTopicSlug ? (
+          ) : lens === 'astrology' &&
+            !activeTopicSlug &&
+            (activeCategory === 'all' || (cosmicSubcategories.length > 0 && activeSubcategory === 'all')) ? (
             <div className="space-y-10">
               {(() => {
                 const themeGroups: Array<{
+                  groupKey: string;
                   themeGroup: string;
                   sections: KnowledgeSeekerLibrarySection[];
                 }> = [];
-                const groupIndexByName = new Map<string, number>();
+                const groupIndexByKey = new Map<string, number>();
                 for (const sec of librarySections) {
-                  const groupName = sec.themeGroup?.trim() || 'General Astrology';
-                  const existingIdx = groupIndexByName.get(groupName);
+                  const groupKey = sec.cosmicSubcategoryKey
+                    ? `${sec.cosmicAreaKey || 'cosmic'}__${sec.cosmicSubcategoryKey}`
+                    : sec.cosmicAreaKey || slugifyKnowledgeThemeGroupKey(sec.themeGroup);
+                  const groupName = sec.cosmicSubcategoryLabel
+                    ? `${sec.cosmicAreaLabel || 'Cosmic Library'} · ${sec.cosmicSubcategoryLabel}`
+                    : sec.cosmicAreaLabel || sec.themeGroup?.trim() || 'General Astrology';
+                  const existingIdx = groupIndexByKey.get(groupKey);
                   if (existingIdx === undefined) {
-                    groupIndexByName.set(groupName, themeGroups.length);
-                    themeGroups.push({ themeGroup: groupName, sections: [sec] });
+                    groupIndexByKey.set(groupKey, themeGroups.length);
+                    themeGroups.push({ groupKey, themeGroup: groupName, sections: [sec] });
                   } else {
                     themeGroups[existingIdx].sections.push(sec);
                   }
                 }
                 return themeGroups.map((group) => (
-                  <div key={group.themeGroup} className="space-y-6">
+                  <div key={group.groupKey} className="space-y-6">
                     <div className="flex items-baseline justify-between gap-3 border-b border-[#B8965A]/30 pb-1.5">
                       <h2 className="font-cc-display text-lg sm:text-xl font-bold text-[#3D3830] tracking-[-0.01em]">
                         {group.themeGroup}
@@ -2073,16 +2199,18 @@ const DiscoverVideosPage: React.FC = () => {
                   {!focusedFeedOrLibrarySection && (
                     <div className="flex items-end justify-between gap-3 border-b border-[#3D3830]/10 pb-2">
                       <div className="min-w-0">
-                        {section.collectionScope === 'astrology' && section.themeGroup && (
+                        {(section.cosmicAreaLabel || section.themeGroup) && (
                           <div className="text-[10px] font-bold uppercase tracking-wider text-[#8B7355] mb-0.5 truncate">
-                            {section.themeGroup}
+                            {section.cosmicSubcategoryLabel
+                              ? `${section.cosmicAreaLabel} · ${section.cosmicSubcategoryLabel}`
+                              : section.cosmicAreaLabel || section.themeGroup}
                           </div>
                         )}
                         <h2 className="text-base sm:text-lg font-bold text-[#3D3830] truncate">
                           {section.title}
                         </h2>
                         <p className="text-xs text-[#5C5449] truncate">
-                          {section.collectionScope === 'astrology'
+                          {section.collectionScope === 'astrology' || lens === 'astrology'
                             ? section.coverAccent
                               ? `${section.coverAccent} · ${section.subtitle || section.chartFactLabel}`
                               : section.subtitle || section.chartFactLabel

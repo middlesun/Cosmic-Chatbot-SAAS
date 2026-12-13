@@ -593,11 +593,97 @@ async function runTests() {
   );
   console.log('✅ Transits instant sub-filtering verified');
 
+  // 10. Sub-Phase 3.3 Cosmic Library multi-row ordering, cascading subcategory filter & grouping
+  const cosmicBase = buildPreviewDiscoverFeed({
+    lens: 'astrology',
+    activeCategory: 'all',
+    activeTopicSlug: null,
+    viewMode: 'feed',
+    searchQuery: '',
+    seed: 'p4-ui-seed',
+  });
+  const orderedCosmicCats = orderDiscoveryCategories('astrology', cosmicBase.categories);
+  assert.equal(orderedCosmicCats[0].key, 'all', 'Cosmic Library All tab must appear first');
+  const bcIdx = orderedCosmicCats.findIndex((c) => c.key === 'birth_chart');
+  const vargasIdx = orderedCosmicCats.findIndex((c) => c.key === 'vargas_systems');
+  const timingIdx = orderedCosmicCats.findIndex((c) => c.key === 'timing_transits');
+  const psychIdx = orderedCosmicCats.findIndex((c) => c.key === 'astrology-and-psychology');
+  assert.ok(
+    bcIdx === 1 && vargasIdx > bcIdx && timingIdx > vargasIdx && psychIdx > timingIdx,
+    'Cosmic Library Row-1 order must be All -> Birth Chart -> Vargas & Systems -> Timing & Transits -> curated themes'
+  );
+  const birthChartSubKeys = orderedCosmicCats[bcIdx].subcategories?.map((s) => s.key) || [];
+  assert.ok(
+    birthChartSubKeys[0] === 'planets' &&
+      birthChartSubKeys.includes('karakas') &&
+      birthChartSubKeys.indexOf('planets') < birthChartSubKeys.indexOf('signs') &&
+      birthChartSubKeys.indexOf('signs') < birthChartSubKeys.indexOf('houses'),
+    'Birth Chart Row-2 subcategories must preserve canonicalPlanets -> Signs -> Houses order'
+  );
+
+  // Cascading Row 1 -> Row 2 -> Row 3 filtering & reset back to All
+  const cosmicBirthChartAll = deriveFilteredDiscoveryView(cosmicBase, {
+    activeCategory: 'birth_chart',
+    activeSubcategory: 'all',
+    activeTopicSlug: null,
+  });
+  assert.ok(
+    cosmicBirthChartAll.topicCards.some((c) => c.cosmicSubcategoryKey === 'planets') &&
+      cosmicBirthChartAll.topicCards.some((c) => c.cosmicSubcategoryKey === 'karakas'),
+    'Row 1 Birth Chart + All must include Planets and Karakas'
+  );
+
+  const cosmicPlanetsSub = deriveFilteredDiscoveryView(cosmicBase, {
+    activeCategory: 'birth_chart',
+    activeSubcategory: 'planets',
+    activeTopicSlug: null,
+  });
+  assert.deepEqual(
+    cosmicPlanetsSub.topicCards.map((c) => c.slug),
+    ['vedic-planet-sun', 'vedic-planet-saturn'],
+    'Row 2 Birth Chart -> Planets must isolate generic Planet entities'
+  );
+  assert.ok(
+    cosmicPlanetsSub.feedVideos.length >= 2 &&
+      cosmicPlanetsSub.feedVideos.every(
+        (v) => v.primaryLibrarySlug === 'vedic-planet-sun' || v.primaryLibrarySlug === 'vedic-planet-saturn'
+      ),
+    'Row 2 Birth Chart -> Planets feed must stay scoped to Planets videos'
+  );
+
+  const cosmicSunTopic = deriveFilteredDiscoveryView(cosmicBase, {
+    activeCategory: 'birth_chart',
+    activeSubcategory: 'planets',
+    activeTopicSlug: 'vedic-planet-sun',
+  });
+  assert.equal(cosmicSunTopic.librarySections.length, 1);
+  assert.equal(cosmicSunTopic.librarySections[0].slug, 'vedic-planet-sun');
+
+  const cosmicGrouped = groupTopicCardsByCategory(cosmicBase.topicCards, 'astrology');
+  assert.ok(
+    cosmicGrouped[0].label.startsWith('Birth Chart · Planets'),
+    `Cosmic Library topic grid must group Birth Chart · Planets first (got ${cosmicGrouped[0]?.label})`
+  );
+  assert.ok(
+    cosmicGrouped.some((g) => g.label === 'Birth Chart · Karakas') &&
+      cosmicGrouped.some((g) => g.label === 'Astrology & Psychology'),
+    'Cosmic Library grid must include Birth Chart · Karakas and curated thematic headings'
+  );
+
+  // DiscoverVideosPage multi-row state cascade & View all parity
+  assert.ok(
+    discoverSource.includes('activeSubcategory') &&
+      discoverSource.includes('handleSelectSubcategory') &&
+      discoverSource.includes('subcategory tabs'),
+    'DiscoverVideosPage must implement cascading Row-2 subcategory tabs'
+  );
+  console.log('✅ Sub-Phase 3.3 multi-row Cosmic Library UI helpers & DiscoverVideosPage cascade verified');
+
   console.log(
     JSON.stringify(
       {
         status: 'PASS',
-        phase: 'Phase-3.1-and-4-Frontend-Helpers',
+        phase: 'Phase-3.1-3.3-and-4-Frontend-Helpers',
         safeFetchVerified: true,
         categoryAndGridOrderingVerified: true,
         learnMorePurityVerified: true,
@@ -606,6 +692,7 @@ async function runTests() {
         navPreferencePersistenceVerified: true,
         aboutMeFirstVerified: true,
         transitsIsolationVerified: true,
+        cosmicMultiRowCascadeVerified: true,
       },
       null,
       2

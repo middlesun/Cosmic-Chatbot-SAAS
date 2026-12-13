@@ -25,10 +25,13 @@ import type {
   VedicBrowseCategoryKey,
 } from '../../lib/knowledgeTypes';
 import {
+  COSMIC_AREA_DEFINITIONS,
   KNOWLEDGE_LIFE_AREAS,
   KNOWLEDGE_LIFE_AREA_LABELS,
   VEDIC_BROWSE_CATEGORIES,
+  isGenericCosmicEducationalLibrary,
   matchesChartSearchQuery,
+  resolveCosmicLibraryHierarchy,
   resolveSupportingFoundationSlugs,
   slugifyKnowledgeThemeGroupKey,
 } from '../../lib/knowledgeTypes';
@@ -58,6 +61,8 @@ import {
   extractPlanetConjunctionMatches,
   extractPlanetKarakaMatches,
   extractTitlePlanetConditionClauses,
+  hasCalendarYear2018To2030,
+  hasMonthOrDateForecastSignal,
   hasNonTransitForbiddenDateOrTransitTitle,
   isComprehensiveMultiSurveyTitle,
   isConceptualKarakaOverviewTitle,
@@ -2232,13 +2237,24 @@ function evaluateTitleAndScopePurity(
   linkConditionJson?: KnowledgeTeachingCondition | null,
   librarySpec?: KnowledgeMatchSpec | null,
   contextLens: KnowledgeDiscoveryLens | 'foundational_context' = 'my_chart',
-  linkTeachingScope?: string | null
+  linkTeachingScope?: string | null,
+  collectionScope: KnowledgeCollectionScope = 'placement'
 ): { ok: true; reason?: string } | { ok: false; reason: string } {
   const title = video.title || '';
   const pred = video.applicability_json || null;
 
   if (contextLens !== 'transits') {
-    if (hasNonTransitForbiddenDateOrTransitTitle(title)) {
+    const allowEvergreenTransitWording =
+      contextLens === 'astrology' && librarySpec?.kind === 'transit_concept';
+    if (allowEvergreenTransitWording) {
+      if (hasCalendarYear2018To2030(title) || hasMonthOrDateForecastSignal(title)) {
+        return {
+          ok: false,
+          reason:
+            'Isolated to Transits forecasts: contains calendar year or month/date forecast window.',
+        };
+      }
+    } else if (hasNonTransitForbiddenDateOrTransitTitle(title)) {
       return {
         ok: false,
         reason:
@@ -3752,7 +3768,8 @@ export function doesVideoSatisfyChart(
   collectionScope: KnowledgeCollectionScope = 'placement',
   linkAssignmentSource?: string | null,
   linkTeachingScope?: string | null,
-  evaluationMode: KnowledgeVideoEvaluationMode = 'exact_topic'
+  evaluationMode: KnowledgeVideoEvaluationMode = 'exact_topic',
+  targetLibrary?: KnowledgeLibraryRecord | null
 ): boolean {
   if (
     video.publication_status !== 'approved' &&
@@ -3787,7 +3804,8 @@ export function doesVideoSatisfyChart(
     linkConditionJson,
     librarySpec,
     contextLens,
-    linkTeachingScope
+    linkTeachingScope,
+    collectionScope
   );
   if (!purityCheck.ok) {
     return false;
@@ -3817,19 +3835,107 @@ export function doesVideoSatisfyChart(
     return channel === 'foundational' || !channel;
   }
 
-  // Cosmic Library / Astrology curated collections: allow curated & approved/classified
-  // videos explicitly linked into the Astrology collection (excluding ephemeral horoscopes/shorts/dated forecasts)
+  // Cosmic Library (`astrology` lens):
+  // - Curated `collection_scope === 'astrology'` collections preserve editorial curation
+  //   (excluding ephemeral horoscopes/shorts/dated forecasts unless manually attached).
+  // - Generic educational entity libraries (`collection_scope === 'placement'` included under
+  //   Cosmic Library) MUST pass the strict Pure-General Purity Gate so placement/conjunction/
+  //   conditional/dated videos NEVER leak into general educational topics.
   if (contextLens === 'astrology' || collectionScope === 'astrology') {
-    if (
-      (channel === 'transit_forecast' || pred?.mode === 'transit_forecast') &&
-      linkAssignmentSource !== 'manual'
-    ) {
+    if (collectionScope === 'astrology') {
+      if (
+        (channel === 'transit_forecast' || pred?.mode === 'transit_forecast') &&
+        linkAssignmentSource !== 'manual'
+      ) {
+        return false;
+      }
+      if (pred?.mode === 'ambiguous_needs_review' && linkAssignmentSource !== 'manual') {
+        return false;
+      }
+      return true;
+    }
+
+    const effectiveLibrary: KnowledgeLibraryRecord = targetLibrary || {
+      id: '',
+      slug: '',
+      title: '',
+      subtitle: '',
+      category:
+        librarySpec?.kind === 'nakshatra'
+          ? 'nakshatra'
+          : librarySpec?.kind === 'yoga_dosha'
+          ? 'yoga_dosha'
+          : librarySpec?.kind === 'divisional_concept'
+          ? 'divisional'
+          : librarySpec?.kind === 'dasha_concept'
+          ? 'dasha_timing'
+          : librarySpec?.kind === 'transit_concept'
+          ? 'transit_principles'
+          : librarySpec?.kind === 'condition' || librarySpec?.kind === 'special_condition'
+          ? 'planetary_condition'
+          : librarySpec?.kind === 'aspect' ||
+            librarySpec?.kind === 'exchange' ||
+            librarySpec?.kind === 'dispositor'
+          ? 'planetary_relationship'
+          : librarySpec?.kind === 'jaimini' ||
+            librarySpec?.kind === 'ashtakavarga' ||
+            librarySpec?.kind === 'kp'
+          ? 'specialised_method'
+          : 'foundations',
+      tradition: 'vedic',
+      collection_scope: collectionScope,
+      theme_group: '',
+      cover_accent: '',
+      life_areas: [],
+      match_spec_json: librarySpec || { kind: 'concept' },
+      aliases: [],
+      search_keywords: [],
+      parent_slug: null,
+      sort_order: 1000,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '',
+      updated_at: '',
+    };
+
+    if (!isGenericCosmicEducationalLibrary(effectiveLibrary)) {
       return false;
     }
-    if (pred?.mode === 'ambiguous_needs_review' && linkAssignmentSource !== 'manual') {
-      return false;
-    }
-    return true;
+
+    const syntheticVideo: EligibleVideoRow = {
+      id: '',
+      youtube_video_id: '',
+      title: video.title || '',
+      thumbnail_url: '',
+      duration_sec: null,
+      channel_id: null,
+      channel_title: null,
+      published_at: null,
+      language: video.language,
+      publication_status: video.publication_status,
+      classification_status: 'clear',
+      classification_evidence_json: {},
+      editorial_manual_lock: false,
+      applicability_json: pred,
+      content_channel: channel,
+      is_short: video.is_short,
+      is_horoscope_or_ephemeral: video.is_horoscope_or_ephemeral,
+      created_at: '',
+      updated_at: '',
+    };
+    const syntheticLink: EligibleVideoLibraryLinkRow = {
+      video_id: '',
+      library_id: effectiveLibrary.id,
+      teaching_scope: linkTeachingScope || 'direct',
+      condition_json: linkConditionJson || undefined,
+      assignment_source: linkAssignmentSource || 'deterministic',
+      is_locked_by_editor: false,
+      editorial_rank: 100,
+      is_recommended_start: false,
+      timestamps_json: [],
+    };
+    return isPureGeneralCosmicLibraryTeaching(syntheticVideo, syntheticLink, effectiveLibrary);
   }
 
   // Transits lens strictly isolates transit channels
@@ -3987,7 +4093,8 @@ export function explainVideoSatisfyChart(
   collectionScope: KnowledgeCollectionScope = 'placement',
   linkAssignmentSource?: string | null,
   linkTeachingScope?: string | null,
-  evaluationMode: KnowledgeVideoEvaluationMode = 'exact_topic'
+  evaluationMode: KnowledgeVideoEvaluationMode = 'exact_topic',
+  targetLibrary?: KnowledgeLibraryRecord | null
 ): { satisfied: boolean; reason: string } {
   const satisfied = doesVideoSatisfyChart(
     video,
@@ -3998,7 +4105,8 @@ export function explainVideoSatisfyChart(
     collectionScope,
     linkAssignmentSource,
     linkTeachingScope,
-    evaluationMode
+    evaluationMode,
+    targetLibrary
   );
 
   if (video.publication_status !== 'approved' && video.publication_status !== 'classified') {
@@ -4032,7 +4140,8 @@ export function explainVideoSatisfyChart(
     linkConditionJson,
     librarySpec,
     contextLens,
-    linkTeachingScope
+    linkTeachingScope,
+    collectionScope
   );
   if (!purityCheck.ok) {
     return {
@@ -4054,11 +4163,19 @@ export function explainVideoSatisfyChart(
   }
 
   if (contextLens === 'astrology' || collectionScope === 'astrology') {
+    if (collectionScope === 'astrology') {
+      return {
+        satisfied,
+        reason: satisfied
+          ? 'Allowed inside Cosmic Library curated collection.'
+          : 'Excluded from Cosmic Library collection.',
+      };
+    }
     return {
       satisfied,
       reason: satisfied
-        ? 'Allowed inside Cosmic Library curated collection.'
-        : 'Excluded from Cosmic Library collection.',
+        ? 'Allowed inside Cosmic Library as a pure general educational entity teaching.'
+        : 'Excluded from Cosmic Library generic educational entity (placement, conditional, survey, or dated forecast).',
     };
   }
 
@@ -5064,12 +5181,237 @@ function collectResolvedMatches(
   return Array.from(out);
 }
 
+function isSingleClausePureForGenericLibrary(
+  clause: KnowledgeApplicabilityClause,
+  foundSpec: KnowledgeMatchSpec,
+  allowEvergreenTransit: boolean
+): boolean {
+  if (!clause) return false;
+  if (
+    clause.ascendantSign ||
+    clause.lordOfHouse ||
+    clause.secondaryPlanet ||
+    clause.targetPlanet ||
+    clause.targetHouse ||
+    clause.vargaHouse ||
+    clause.pada ||
+    clause.antardashaPlanet ||
+    clause.dashaPlanet ||
+    (Array.isArray(clause.planets) && clause.planets.length > 0)
+  ) {
+    return false;
+  }
+
+  if (
+    clause.divisionalChart &&
+    foundSpec.kind !== 'divisional_concept' &&
+    norm(clause.divisionalChart) !== 'd1'
+  ) {
+    return false;
+  }
+
+  switch (clause.kind) {
+    case 'planet':
+      return (
+        foundSpec.kind === 'planet' &&
+        Boolean(foundSpec.planet) &&
+        norm(clause.planet) === norm(foundSpec.planet) &&
+        !clause.sign &&
+        !clause.house &&
+        !clause.inHouse &&
+        !clause.nakshatra &&
+        !clause.condition &&
+        !clause.planetCondition &&
+        !clause.functionalRole
+      );
+    case 'sign':
+      return (
+        foundSpec.kind === 'sign' &&
+        Boolean(foundSpec.sign) &&
+        norm(clause.sign) === norm(foundSpec.sign) &&
+        !clause.planet &&
+        !clause.house &&
+        !clause.inHouse &&
+        !clause.nakshatra
+      );
+    case 'house':
+      return (
+        foundSpec.kind === 'house' &&
+        Boolean(foundSpec.house) &&
+        (clause.house ?? clause.inHouse) === foundSpec.house &&
+        !clause.planet &&
+        !clause.sign &&
+        !clause.nakshatra
+      );
+    case 'nakshatra':
+      return (
+        foundSpec.kind === 'nakshatra' &&
+        Boolean(foundSpec.nakshatra) &&
+        norm(clause.nakshatra) === norm(foundSpec.nakshatra) &&
+        !clause.planet &&
+        !clause.sign &&
+        !clause.house &&
+        !clause.inHouse
+      );
+    case 'divisional_concept':
+      return (
+        foundSpec.kind === 'divisional_concept' &&
+        (!foundSpec.divisionalChart ||
+          norm(clause.divisionalChart || 'D9') === norm(foundSpec.divisionalChart)) &&
+        !clause.planet &&
+        !clause.sign &&
+        !clause.house &&
+        !clause.inHouse &&
+        !clause.nakshatra
+      );
+    case 'yoga_dosha':
+      return (
+        foundSpec.kind === 'yoga_dosha' &&
+        (!foundSpec.yogaName || !clause.yogaName || norm(clause.yogaName) === norm(foundSpec.yogaName)) &&
+        !clause.planet &&
+        !clause.sign &&
+        !clause.house &&
+        !clause.inHouse &&
+        !clause.nakshatra
+      );
+    case 'condition':
+      return (
+        foundSpec.kind === 'condition' &&
+        !clause.planet &&
+        !clause.sign &&
+        !clause.house &&
+        !clause.inHouse &&
+        !clause.nakshatra &&
+        (!foundSpec.condition ||
+          !clause.condition ||
+          normalizeConditionKey(clause.condition) === normalizeConditionKey(foundSpec.condition))
+      );
+    case 'special_condition':
+      return (
+        foundSpec.kind === 'special_condition' &&
+        !clause.planet &&
+        !clause.sign &&
+        !clause.house &&
+        !clause.inHouse &&
+        !clause.nakshatra &&
+        (!foundSpec.functionalRole ||
+          !clause.functionalRole ||
+          norm(clause.functionalRole) === norm(foundSpec.functionalRole))
+      );
+    case 'aspect':
+      return (
+        foundSpec.kind === 'aspect' &&
+        !clause.sign &&
+        !clause.house &&
+        !clause.inHouse &&
+        !clause.nakshatra &&
+        (!foundSpec.planet || !clause.planet || norm(clause.planet) === norm(foundSpec.planet))
+      );
+    case 'exchange':
+      return (
+        foundSpec.kind === 'exchange' &&
+        !clause.planet &&
+        !clause.sign &&
+        !clause.house &&
+        !clause.inHouse &&
+        !clause.nakshatra
+      );
+    case 'dispositor':
+      return (
+        foundSpec.kind === 'dispositor' &&
+        !clause.planet &&
+        !clause.sign &&
+        !clause.house &&
+        !clause.inHouse &&
+        !clause.nakshatra
+      );
+    case 'mahadasha':
+      return (
+        foundSpec.kind === 'dasha_concept' &&
+        !clause.dashaPlanet &&
+        !clause.antardashaPlanet &&
+        !clause.planet &&
+        !clause.sign &&
+        !clause.house &&
+        !clause.inHouse &&
+        !clause.nakshatra
+      );
+    case 'transit':
+      return (
+        allowEvergreenTransit &&
+        foundSpec.kind === 'transit_concept' &&
+        !clause.sign &&
+        !clause.house &&
+        !clause.inHouse &&
+        !clause.nakshatra
+      );
+    case 'ashtakavarga':
+      return (
+        foundSpec.kind === 'ashtakavarga' &&
+        !clause.planet &&
+        !clause.sign &&
+        !clause.house &&
+        !clause.inHouse &&
+        !clause.nakshatra
+      );
+    case 'kp':
+      return (
+        foundSpec.kind === 'kp' &&
+        !clause.planet &&
+        !clause.sign &&
+        !clause.house &&
+        !clause.inHouse &&
+        !clause.nakshatra
+      );
+    case 'jaimini':
+      return (
+        foundSpec.kind === 'jaimini' &&
+        !clause.planet &&
+        !clause.sign &&
+        !clause.house &&
+        !clause.inHouse &&
+        !clause.nakshatra &&
+        (!foundSpec.methodTag ||
+          (!clause.methodTag && !clause.karakaCode) ||
+          norm(clause.methodTag) === norm(foundSpec.methodTag) ||
+          norm(clause.karakaCode) === norm(foundSpec.methodTag))
+      );
+    case 'concept':
+      return (
+        !clause.planet &&
+        !clause.sign &&
+        !clause.house &&
+        !clause.inHouse &&
+        !clause.nakshatra &&
+        (!clause.condition ||
+          (foundSpec.kind === 'condition' &&
+            (!foundSpec.condition ||
+              normalizeConditionKey(clause.condition) === normalizeConditionKey(foundSpec.condition))))
+      );
+    default:
+      return false;
+  }
+}
+
+interface PureGeneralTeachingOptions {
+  allowCosmicChannel?: boolean;
+  allowEvergreenTransit?: boolean;
+  allowMatchingSingleClause?: boolean;
+}
+
 function isPureGeneralEntityTeaching(
   video: EligibleVideoRow,
   link: EligibleVideoLibraryLinkRow,
   foundLib: KnowledgeLibraryRecord,
-  targetLibrary: KnowledgeLibraryRecord
+  targetLibrary: KnowledgeLibraryRecord,
+  options: PureGeneralTeachingOptions = {}
 ): boolean {
+  const {
+    allowCosmicChannel = false,
+    allowEvergreenTransit = false,
+    allowMatchingSingleClause = false,
+  } = options;
+
   if (
     link.teaching_scope === 'comprehensive_multi' ||
     link.teaching_scope === 'specialized_conditional'
@@ -5077,47 +5419,71 @@ function isPureGeneralEntityTeaching(
     return false;
   }
 
-  if (
-    link.condition_json &&
-    (Boolean(link.condition_json.ascendantSign) ||
-      Boolean(link.condition_json.divisionalChart) ||
-      Boolean(link.condition_json.customCondition && link.condition_json.customCondition.trim()))
-  ) {
-    return false;
+  const foundSpec = foundLib.match_spec_json || ({} as KnowledgeMatchSpec);
+  const effectiveFoundDiv =
+    foundSpec.kind === 'divisional_concept' && foundSpec.divisionalChart
+      ? norm(foundSpec.divisionalChart)
+      : null;
+
+  if (link.condition_json) {
+    if (link.condition_json.ascendantSign) return false;
+    if (link.condition_json.customCondition && link.condition_json.customCondition.trim()) {
+      return false;
+    }
+    if (link.condition_json.divisionalChart) {
+      const condDiv = norm(link.condition_json.divisionalChart);
+      if (effectiveFoundDiv) {
+        if (condDiv !== effectiveFoundDiv) return false;
+      } else if (condDiv !== 'd1') {
+        return false;
+      }
+    }
   }
 
   const channel = video.content_channel || null;
-  if (
-    channel === 'cosmic_library' ||
-    channel === 'transit_forecast' ||
-    channel === 'transit_evergreen'
-  ) {
-    return false;
-  }
+  if (channel === 'transit_forecast') return false;
+  if (channel === 'cosmic_library' && !allowCosmicChannel) return false;
+  if (channel === 'transit_evergreen' && !allowEvergreenTransit) return false;
 
-  const foundSpec = foundLib.match_spec_json || ({} as KnowledgeMatchSpec);
   const pred = video.applicability_json || null;
   if (pred) {
     if (
-      pred.mode !== 'general_educational' &&
-      !(
-        channel === 'foundational' &&
-        pred.mode !== 'exact_all' &&
-        pred.mode !== 'any_of' &&
-        pred.mode !== 'comprehensive_multi' &&
-        pred.mode !== 'ambiguous_needs_review' &&
-        pred.mode !== 'cosmic_curated' &&
-        pred.mode !== 'transit_forecast' &&
-        pred.mode !== 'transit_evergreen'
-      )
+      pred.mode === 'ambiguous_needs_review' ||
+      pred.mode === 'comprehensive_multi' ||
+      pred.mode === 'transit_forecast' ||
+      pred.mode === 'any_of'
     ) {
       return false;
     }
-    if (Array.isArray(pred.anyOfClauses) && pred.anyOfClauses.length > 0) {
+    if (pred.mode === 'cosmic_curated' && !allowCosmicChannel) return false;
+    if (pred.mode === 'transit_evergreen' && !allowEvergreenTransit) return false;
+
+    const anyOf = Array.isArray(pred.anyOfClauses) ? pred.anyOfClauses : [];
+    if (anyOf.length > 0) return false;
+
+    const reqClauses = Array.isArray(pred.requiredClauses) ? pred.requiredClauses : [];
+    if (pred.mode === 'exact_all') {
+      if (!allowMatchingSingleClause || reqClauses.length !== 1) {
+        return false;
+      }
+      if (!isSingleClausePureForGenericLibrary(reqClauses[0], foundSpec, allowEvergreenTransit)) {
+        return false;
+      }
+    } else if (
+      pred.mode !== 'general_educational' &&
+      !(allowCosmicChannel && pred.mode === 'cosmic_curated') &&
+      !(allowEvergreenTransit && pred.mode === 'transit_evergreen') &&
+      !(channel === 'foundational')
+    ) {
       return false;
-    }
-    if (Array.isArray(pred.requiredClauses) && pred.requiredClauses.length > 0) {
-      for (const clause of pred.requiredClauses) {
+    } else if (reqClauses.length > 0) {
+      for (const clause of reqClauses) {
+        if (allowMatchingSingleClause) {
+          if (!isSingleClausePureForGenericLibrary(clause, foundSpec, allowEvergreenTransit)) {
+            return false;
+          }
+          continue;
+        }
         if (!clause || !NON_RESTRICTIVE_FOUNDATION_CLAUSE_KINDS.has(clause.kind)) {
           return false;
         }
@@ -5178,7 +5544,12 @@ function isPureGeneralEntityTeaching(
   if (isComprehensiveMultiSurveyTitle(title)) {
     return false;
   }
-  if (
+
+  if (allowEvergreenTransit) {
+    if (hasCalendarYear2018To2030(title) || hasMonthOrDateForecastSignal(title)) {
+      return false;
+    }
+  } else if (
     foundLib.slug !== 'vedic-gochar-principles' &&
     hasNonTransitForbiddenDateOrTransitTitle(title)
   ) {
@@ -5209,8 +5580,6 @@ function isPureGeneralEntityTeaching(
     PRECOMPILED_PATTERNS.houseLordInHouseRe,
     PRECOMPILED_PATTERNS.crossVargaLordRe,
     PRECOMPILED_PATTERNS.vargaLordD1NakshatraRe,
-    PRECOMPILED_PATTERNS.planetConjunctionWithContextRe,
-    PRECOMPILED_PATTERNS.planetConjunctionRe,
     PRECOMPILED_PATTERNS.westernAspectBetweenPlanetsRe,
     PRECOMPILED_PATTERNS.mdAndAdRe,
     PRECOMPILED_PATTERNS.adInMdRe,
@@ -5224,6 +5593,23 @@ function isPureGeneralEntityTeaching(
   for (const pat of placementPatterns) {
     if (matchesRegexAny(pat, title)) {
       return false;
+    }
+  }
+
+  if (foundSpec.kind !== 'transit_concept') {
+    const conjMatches = extractPlanetConjunctionMatches(title);
+    if (conjMatches.length > 0) {
+      if (foundSpec.kind === 'yoga_dosha') {
+        const hasYogaKeyword = /\b(?:yoga|dosha)\b/i.test(title);
+        const hasPlacedConj = conjMatches.some(
+          (cm) => Boolean(cm.house || cm.sign || cm.divisionalChart)
+        );
+        if (!hasYogaKeyword || hasPlacedConj) {
+          return false;
+        }
+      } else {
+        return false;
+      }
     }
   }
 
@@ -5267,7 +5653,10 @@ function isPureGeneralEntityTeaching(
     }
   }
 
-  // Foundation-entity alignment: ensure the video's title matches foundLib's exact entity
+  // Entity alignment: ensure the video's title matches foundLib's exact entity
+  const isVargottamaCondition =
+    (foundSpec.kind === 'condition' || foundSpec.kind === 'special_condition') &&
+    normalizeConditionKey(foundSpec.condition || foundSpec.planetCondition) === 'vargottama';
   const mentionedDivs = collectResolvedMatches(
     PRECOMPILED_PATTERNS.divisionalGlobalRe,
     title,
@@ -5278,11 +5667,11 @@ function isPureGeneralEntityTeaching(
     if (!mentionedDivs.includes(targetDiv) || mentionedDivs.some((d) => d !== targetDiv)) {
       return false;
     }
-  } else if (mentionedDivs.some((d) => d !== 'd1')) {
+  } else if (mentionedDivs.some((d) => d !== 'd1' && !(isVargottamaCondition && d === 'd9'))) {
     return false;
   }
 
-  if (foundSpec.kind === 'planet' && foundSpec.planet) {
+  if ((foundSpec.kind === 'planet' || foundSpec.kind === 'aspect') && foundSpec.planet) {
     const targetP = norm(foundSpec.planet);
     const mentionedPlanets = collectResolvedMatches(
       PRECOMPILED_PATTERNS.planetGlobalRe,
@@ -5363,6 +5752,24 @@ function isPureGeneralEntityTeaching(
   }
 
   return true;
+}
+
+export function isPureGeneralCosmicLibraryTeaching(
+  video: EligibleVideoRow,
+  link: EligibleVideoLibraryLinkRow,
+  targetLibrary: KnowledgeLibraryRecord
+): boolean {
+  if (!isGenericCosmicEducationalLibrary(targetLibrary)) {
+    return false;
+  }
+  const allowEvergreenTransit =
+    targetLibrary.category === 'transit_principles' ||
+    targetLibrary.match_spec_json?.kind === 'transit_concept';
+  return isPureGeneralEntityTeaching(video, link, targetLibrary, targetLibrary, {
+    allowCosmicChannel: true,
+    allowEvergreenTransit,
+    allowMatchingSingleClause: true,
+  });
 }
 
 /**
@@ -5620,27 +6027,60 @@ export function assembleDiscoveryView(params: {
         myChartCategories: ['dashas' as VedicBrowseCategoryKey],
       }));
   } else {
-    // astrology lens: strictly curated 'astrology' collections ordered editorially with zero chart-matching bias
+    // astrology lens (Cosmic Library):
+    // Includes BOTH curated `collection_scope = 'astrology'` collections AND qualifying
+    // generic educational entity libraries (`foundations`, `nakshatra`, `planetary_condition`,
+    // `planetary_relationship`, `yoga_dosha`, `divisional`, `dasha_timing`, `transit_principles`,
+    // `specialised_method`), strictly ordered without personal chart bias.
+    const cosmicAreaRank = new Map<string, number>();
+    const cosmicSubRank = new Map<string, number>();
+    COSMIC_AREA_DEFINITIONS.forEach((areaDef, aIdx) => {
+      cosmicAreaRank.set(areaDef.key, aIdx);
+      areaDef.subcategories.forEach((subDef, sIdx) => {
+        cosmicSubRank.set(`${areaDef.key}::${subDef.key}`, sIdx);
+      });
+    });
+
     universeLibraries = allActiveLibraries
       .filter(
         (l) =>
           l.is_active &&
           l.tradition !== 'western' &&
-          normalizeCollectionScope(l) === 'astrology'
+          (normalizeCollectionScope(l) === 'astrology' || isGenericCosmicEducationalLibrary(l))
       )
       .sort((a, b) => {
+        const ha = resolveCosmicLibraryHierarchy(a);
+        const hb = resolveCosmicLibraryHierarchy(b);
+        if (ha.isGenericEntity !== hb.isGenericEntity) {
+          return ha.isGenericEntity ? -1 : 1;
+        }
+        if (ha.isGenericEntity && hb.isGenericEntity) {
+          const areaDiff =
+            (cosmicAreaRank.get(ha.cosmicAreaKey) ?? 99) -
+            (cosmicAreaRank.get(hb.cosmicAreaKey) ?? 99);
+          if (areaDiff !== 0) return areaDiff;
+          const subDiff =
+            (cosmicSubRank.get(`${ha.cosmicAreaKey}::${ha.cosmicSubcategoryKey || ''}`) ?? 99) -
+            (cosmicSubRank.get(`${hb.cosmicAreaKey}::${hb.cosmicSubcategoryKey || ''}`) ?? 99);
+          if (subDiff !== 0) return subDiff;
+        }
         const orderDiff = (a.sort_order ?? 1000) - (b.sort_order ?? 1000);
         if (orderDiff !== 0) return orderDiff;
         return a.title.localeCompare(b.title);
       })
       .map((l) => {
-        const themeLabel = l.theme_group?.trim() || 'General Astrology';
+        const hierarchy = resolveCosmicLibraryHierarchy(l);
         const coverAccent = l.cover_accent?.trim() || '';
+        const neutralLabel = hierarchy.isCuratedTheme
+          ? coverAccent || hierarchy.cosmicAreaLabel
+          : hierarchy.cosmicSubcategoryLabel
+          ? `${hierarchy.cosmicAreaLabel} · ${hierarchy.cosmicSubcategoryLabel}`
+          : l.subtitle || hierarchy.cosmicAreaLabel;
         return {
           library: l,
           tier: 3 as KnowledgeMatchTier,
           relevanceScore: 50,
-          chartFactLabel: coverAccent || themeLabel,
+          chartFactLabel: neutralLabel,
           myChartCategories: [],
         };
       });
@@ -5681,7 +6121,8 @@ export function assembleDiscoveryView(params: {
           scope,
           link.assignment_source,
           link.teaching_scope,
-          evalMode
+          evalMode,
+          match.library
         )
       ) {
         continue;
@@ -5930,37 +6371,88 @@ export function assembleDiscoveryView(params: {
       }
     } else if (lens === 'astrology') {
       const allDistinct = new Set<string>();
-      const themeBuckets = new Map<
+      const curatedThemeBuckets = new Map<
         string,
         { label: string; videoIds: Set<string>; libraryCount: number }
       >();
+
       for (const e of nonEmptyEntries) {
-        const rawTheme = e.match.library.theme_group?.trim() || 'General Astrology';
-        const themeKey = slugifyThemeGroupKey(rawTheme);
-        let bucket = themeBuckets.get(themeKey);
-        if (!bucket) {
-          bucket = { label: rawTheme, videoIds: new Set<string>(), libraryCount: 0 };
-          themeBuckets.set(themeKey, bucket);
-        }
-        bucket.libraryCount += 1;
-        for (const c of e.cards) {
-          allDistinct.add(c.id);
-          bucket.videoIds.add(c.id);
+        for (const c of e.cards) allDistinct.add(c.id);
+        const h = resolveCosmicLibraryHierarchy(e.match.library);
+        if (h.isCuratedTheme) {
+          const rawTheme = h.themeGroup || 'General Astrology';
+          const themeKey = h.cosmicAreaKey;
+          let bucket = curatedThemeBuckets.get(themeKey);
+          if (!bucket) {
+            bucket = { label: rawTheme, videoIds: new Set<string>(), libraryCount: 0 };
+            curatedThemeBuckets.set(themeKey, bucket);
+          }
+          bucket.libraryCount += 1;
+          for (const c of e.cards) bucket.videoIds.add(c.id);
         }
       }
+
       categories.push({
         key: 'all',
-        label: 'All Themes',
+        label: 'All',
         videoCount: allDistinct.size,
         libraryCount: nonEmptyEntries.length,
       });
-      for (const [themeKey, bucket] of themeBuckets.entries()) {
+
+      for (const areaDef of COSMIC_AREA_DEFINITIONS) {
+        const areaEntries = nonEmptyEntries.filter((e) => {
+          const h = resolveCosmicLibraryHierarchy(e.match.library);
+          return h.isGenericEntity && h.cosmicAreaKey === areaDef.key;
+        });
+        if (areaEntries.length === 0) continue;
+
+        const subcategories: KnowledgeSeekerCategoryTab[] = [];
+        for (const subDef of areaDef.subcategories) {
+          const subEntries = areaEntries.filter((e) => {
+            const h = resolveCosmicLibraryHierarchy(e.match.library);
+            return h.cosmicSubcategoryKey === subDef.key;
+          });
+          if (subEntries.length === 0) continue;
+          const subVidIds = new Set<string>();
+          for (const e of subEntries) {
+            for (const c of e.cards) subVidIds.add(c.id);
+          }
+          subcategories.push({
+            key: subDef.key,
+            label: subDef.label,
+            videoCount: subVidIds.size,
+            libraryCount: subEntries.length,
+            cosmicAreaKey: areaDef.key,
+            cosmicAreaLabel: areaDef.label,
+            cosmicSubcategoryKey: subDef.key,
+            cosmicSubcategoryLabel: subDef.label,
+          });
+        }
+
+        const areaVidIds = new Set<string>();
+        for (const e of areaEntries) {
+          for (const c of e.cards) areaVidIds.add(c.id);
+        }
+        categories.push({
+          key: areaDef.key,
+          label: areaDef.label,
+          videoCount: areaVidIds.size,
+          libraryCount: areaEntries.length,
+          cosmicAreaKey: areaDef.key,
+          cosmicAreaLabel: areaDef.label,
+          ...(subcategories.length > 0 ? { subcategories } : {}),
+        });
+      }
+
+      for (const [themeKey, bucket] of curatedThemeBuckets.entries()) {
         categories.push({
           key: themeKey,
           label: bucket.label,
           videoCount: bucket.videoIds.size,
           libraryCount: bucket.libraryCount,
           themeGroup: bucket.label,
+          cosmicAreaKey: themeKey,
+          cosmicAreaLabel: bucket.label,
         });
       }
     } else {
@@ -6035,9 +6527,14 @@ export function assembleDiscoveryView(params: {
       categoryFilteredEntries = nonEmptyEntries;
     }
   } else if (lens === 'astrology') {
-    categoryFilteredEntries = nonEmptyEntries.filter(
-      (e) => slugifyThemeGroupKey(e.match.library.theme_group) === activeCategory
-    );
+    categoryFilteredEntries = nonEmptyEntries.filter((e) => {
+      const h = resolveCosmicLibraryHierarchy(e.match.library);
+      return (
+        h.cosmicAreaKey === activeCategory ||
+        h.cosmicSubcategoryKey === activeCategory ||
+        (h.themeGroup ? slugifyThemeGroupKey(h.themeGroup) === activeCategory : false)
+      );
+    });
   } else {
     categoryFilteredEntries = nonEmptyEntries.filter((e) =>
       e.match.myChartCategories.includes(activeCategory as VedicBrowseCategoryKey)
@@ -6077,18 +6574,31 @@ export function assembleDiscoveryView(params: {
       return Array.from(scopes);
     }
     if (lens === 'astrology') {
-      return [slugifyThemeGroupKey(entry.match.library.theme_group?.trim() || 'General Astrology')];
+      const h = resolveCosmicLibraryHierarchy(entry.match.library);
+      return Array.from(
+        new Set(
+          [
+            h.cosmicAreaKey,
+            h.cosmicSubcategoryKey,
+            h.themeGroup ? slugifyThemeGroupKey(h.themeGroup) : undefined,
+          ].filter((x): x is string => Boolean(x))
+        )
+      );
     }
     return [...entry.match.myChartCategories];
   };
 
-  // Row 2 topics derived from categoryFilteredEntries (skipped when feedOnly=true)
+  // Row 2/3 topics derived from categoryFilteredEntries (skipped when feedOnly=true)
   const topics: KnowledgeSeekerTopicChip[] = feedOnly
     ? []
     : categoryFilteredEntries.slice(0, topicLimit).map((e) => {
         const scope = normalizeCollectionScope(e.match.library);
-        const themeLabel =
-          scope === 'astrology' ? e.match.library.theme_group?.trim() || 'General Astrology' : undefined;
+        const h = lens === 'astrology' ? resolveCosmicLibraryHierarchy(e.match.library) : null;
+        const themeLabel = h?.isCuratedTheme
+          ? h.themeGroup
+          : scope === 'astrology'
+          ? e.match.library.theme_group?.trim() || 'General Astrology'
+          : undefined;
         const coverAccent =
           scope === 'astrology' ? e.match.library.cover_accent?.trim() || '' : undefined;
         return {
@@ -6105,10 +6615,22 @@ export function assembleDiscoveryView(params: {
           videoCount: e.cards.length,
           ...(themeLabel ? { themeGroup: themeLabel } : {}),
           ...(coverAccent ? { coverAccent } : {}),
+          ...(h
+            ? {
+                cosmicAreaKey: h.cosmicAreaKey,
+                cosmicAreaLabel: h.cosmicAreaLabel,
+                ...(h.cosmicSubcategoryKey
+                  ? {
+                      cosmicSubcategoryKey: h.cosmicSubcategoryKey,
+                      cosmicSubcategoryLabel: h.cosmicSubcategoryLabel,
+                    }
+                  : {}),
+              }
+            : {}),
         };
       });
 
-  // Personalised Topic Cards / Curated Astrology Cards (skipped when feedOnly=true)
+  // Personalised Topic Cards / Cosmic Library Cards (skipped when feedOnly=true)
   const topicCards: KnowledgeSeekerTopicCard[] = feedOnly
     ? []
     : categoryFilteredEntries.slice(0, cardLimit).map((e) => {
@@ -6116,9 +6638,16 @@ export function assembleDiscoveryView(params: {
         const shortTitle = formatConciseTopicShortTitle(e.match.library);
         const beginnerCue = formatPlainEnglishBeginnerCue(e.match.library);
         const browseCategories = resolveEntryBrowseCategories(e);
-        if (scope === 'astrology') {
-          const themeLabel = e.match.library.theme_group?.trim() || 'General Astrology';
-          const coverAccent = e.match.library.cover_accent?.trim() || '';
+        if (lens === 'astrology') {
+          const h = resolveCosmicLibraryHierarchy(e.match.library);
+          const coverAccent =
+            scope === 'astrology' ? e.match.library.cover_accent?.trim() || '' : '';
+          const categoryKey = h.cosmicSubcategoryKey
+            ? `${h.cosmicAreaKey}__${h.cosmicSubcategoryKey}`
+            : h.cosmicAreaKey;
+          const categoryLabel = h.cosmicSubcategoryLabel
+            ? `${h.cosmicAreaLabel} · ${h.cosmicSubcategoryLabel}`
+            : h.cosmicAreaLabel;
           return {
             slug: e.match.library.slug,
             title: e.match.library.title,
@@ -6126,16 +6655,27 @@ export function assembleDiscoveryView(params: {
             beginnerCue,
             subtitle: e.match.library.subtitle,
             category: e.match.library.category,
-            categoryKey: slugifyThemeGroupKey(themeLabel),
-            categoryLabel: themeLabel,
+            categoryKey,
+            categoryLabel,
             browseCategories,
-            chartFactLabel: coverAccent || e.match.library.subtitle || themeLabel,
+            chartFactLabel:
+              scope === 'astrology'
+                ? coverAccent || e.match.library.subtitle || h.cosmicAreaLabel
+                : e.match.chartFactLabel,
             tier: e.match.tier,
             videoCount: e.cards.length,
             lifeAreas: e.match.library.life_areas,
-            collectionScope: 'astrology',
-            themeGroup: themeLabel,
-            coverAccent,
+            collectionScope: scope,
+            ...(h.themeGroup ? { themeGroup: h.themeGroup } : {}),
+            ...(coverAccent ? { coverAccent } : {}),
+            cosmicAreaKey: h.cosmicAreaKey,
+            cosmicAreaLabel: h.cosmicAreaLabel,
+            ...(h.cosmicSubcategoryKey
+              ? {
+                  cosmicSubcategoryKey: h.cosmicSubcategoryKey,
+                  cosmicSubcategoryLabel: h.cosmicSubcategoryLabel,
+                }
+              : {}),
           };
         }
         const group = resolveTopicCardGroup(e.match.library);
@@ -6157,7 +6697,7 @@ export function assembleDiscoveryView(params: {
         };
       });
 
-  // Further filter by Row 2 activeTopicSlug (supports merged synonymous 1st-lord aliases)
+  // Further filter by activeTopicSlug (supports merged synonymous 1st-lord aliases)
   const topicFilteredEntries = activeTopicSlug
     ? categoryFilteredEntries.filter(
         (e) => e.match.library.slug === activeTopicSlug || Boolean(e.aliasSlugs?.has(activeTopicSlug))
@@ -6169,13 +6709,17 @@ export function assembleDiscoveryView(params: {
     ? []
     : topicFilteredEntries.map((e) => {
         const scope = normalizeCollectionScope(e.match.library);
-        const themeLabel =
-          scope === 'astrology' ? e.match.library.theme_group?.trim() || 'General Astrology' : undefined;
+        const h = lens === 'astrology' ? resolveCosmicLibraryHierarchy(e.match.library) : null;
+        const themeLabel = h?.isCuratedTheme
+          ? h.themeGroup
+          : scope === 'astrology'
+          ? e.match.library.theme_group?.trim() || 'General Astrology'
+          : undefined;
         const coverAccent =
           scope === 'astrology' ? e.match.library.cover_accent?.trim() || '' : undefined;
         const sectionVideos = activeTopicSlug ? e.cards : e.cards.slice(0, limitPerLibrarySection);
         const foundationalVideos =
-          activeTopicSlug && scope === 'placement'
+          activeTopicSlug && lens !== 'astrology' && scope === 'placement'
             ? resolveFoundationalVideosForLibrary({
                 targetLibrary: e.match.library,
                 allActiveLibraries,
@@ -6206,6 +6750,18 @@ export function assembleDiscoveryView(params: {
           collectionScope: scope,
           ...(themeLabel ? { themeGroup: themeLabel } : {}),
           ...(coverAccent ? { coverAccent } : {}),
+          ...(h
+            ? {
+                cosmicAreaKey: h.cosmicAreaKey,
+                cosmicAreaLabel: h.cosmicAreaLabel,
+                ...(h.cosmicSubcategoryKey
+                  ? {
+                      cosmicSubcategoryKey: h.cosmicSubcategoryKey,
+                      cosmicSubcategoryLabel: h.cosmicSubcategoryLabel,
+                    }
+                  : {}),
+              }
+            : {}),
           ...(foundationalVideos && foundationalVideos.length > 0 ? { foundationalVideos } : {}),
         };
       });

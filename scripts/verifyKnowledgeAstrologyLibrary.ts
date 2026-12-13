@@ -674,7 +674,7 @@ async function runTests() {
   // Dynamic theme_group category generation + filtering
   assert.deepEqual(
     astroViewChartA.categories.map((c) => c.label),
-    ['All Themes', 'Foundational Learning', 'Beauty & Archetypes', 'Mythology & Symbolism'],
+    ['All', 'Foundational Learning', 'Beauty & Archetypes', 'Mythology & Symbolism'],
     'Row 1 categories must build dynamically from active Astrology theme_groups in sort_order sequence'
   );
   const beautyFiltered = assembleDiscoveryView({
@@ -1250,7 +1250,507 @@ async function runTests() {
   }
 
   // -------------------------------------------------------------------------
-  // 3. Preview Fixtures Isolation & Non-Duplication Check
+  // 2B. Sub-Phase 3.2: Multi-Row Hierarchy, Generic Entity Inclusion,
+  //     Pure-General Purity Gate (/feed & /library/:slug), and 040/036 Parity
+  // -------------------------------------------------------------------------
+  const genericTestLibs: KnowledgeLibraryRecord[] = [
+    makeLib('20000000-0000-4000-8000-000000000001', 'vedic-planet-sun', 'Sun (Surya) in Vedic Astrology', {
+      category: 'foundations',
+      collection_scope: 'placement',
+      match_spec_json: { kind: 'planet', planet: 'Sun' },
+      sort_order: 101,
+    }),
+    makeLib('20000000-0000-4000-8000-000000000002', 'vedic-sign-taurus', 'Taurus (Vrishabha)', {
+      category: 'foundations',
+      collection_scope: 'placement',
+      match_spec_json: { kind: 'sign', sign: 'Taurus' },
+      sort_order: 102,
+    }),
+    makeLib('20000000-0000-4000-8000-000000000003', 'vedic-house-12th', '12th House (Vyaya Bhava)', {
+      category: 'foundations',
+      collection_scope: 'placement',
+      match_spec_json: { kind: 'house', house: 12 },
+      sort_order: 103,
+    }),
+    makeLib('20000000-0000-4000-8000-000000000004', 'vedic-nakshatra-ashwini', 'Ashwini Nakshatra', {
+      category: 'nakshatra',
+      collection_scope: 'placement',
+      match_spec_json: { kind: 'nakshatra', nakshatra: 'Ashwini' },
+      sort_order: 104,
+    }),
+    makeLib('20000000-0000-4000-8000-000000000005', 'vedic-jaimini-atmakaraka', 'Atmakaraka (Soul Significator)', {
+      category: 'specialised_method',
+      collection_scope: 'placement',
+      match_spec_json: { kind: 'jaimini', methodTag: 'atmakaraka' },
+      sort_order: 105,
+    }),
+    makeLib('20000000-0000-4000-8000-000000000006', 'vedic-yoga-gajakesari-yoga', 'Gajakesari Yoga', {
+      category: 'yoga_dosha',
+      collection_scope: 'placement',
+      match_spec_json: { kind: 'yoga_dosha', yogaName: 'gajakesari-yoga' },
+      sort_order: 106,
+    }),
+    makeLib('20000000-0000-4000-8000-000000000007', 'vedic-mars-special-aspects', 'Mars Special Aspects (4th, 7th, 8th)', {
+      category: 'planetary_relationship',
+      collection_scope: 'placement',
+      match_spec_json: { kind: 'aspect', planet: 'Mars' },
+      sort_order: 107,
+    }),
+    makeLib('20000000-0000-4000-8000-000000000008', 'vedic-cond-vargottama', 'Vargottama Planets', {
+      category: 'planetary_condition',
+      collection_scope: 'placement',
+      match_spec_json: { kind: 'condition', condition: 'vargottama' },
+      sort_order: 108,
+    }),
+    makeLib('20000000-0000-4000-8000-000000000009', 'vedic-divisional-d9', 'D9 Navamsa Chart', {
+      category: 'divisional',
+      collection_scope: 'placement',
+      match_spec_json: { kind: 'divisional_concept', divisionalChart: 'D9' },
+      sort_order: 109,
+    }),
+    makeLib('20000000-0000-4000-8000-000000000010', 'vedic-kp-sub-lord-basics', 'KP Astrology & Cuspal Sub-Lords', {
+      category: 'specialised_method',
+      collection_scope: 'placement',
+      match_spec_json: { kind: 'kp', methodTag: 'sub_lord' },
+      sort_order: 110,
+    }),
+    makeLib('20000000-0000-4000-8000-000000000011', 'vedic-dasha-sandhi', 'Dasha Sandhi (Transition Junctions)', {
+      category: 'dasha_timing',
+      collection_scope: 'placement',
+      match_spec_json: { kind: 'dasha_concept', conceptKey: 'dasha-sandhi' },
+      sort_order: 111,
+    }),
+    makeLib('20000000-0000-4000-8000-000000000012', 'vedic-gochar-principles', 'Principles of Vedic Transits (Gochar)', {
+      category: 'transit_principles',
+      collection_scope: 'placement',
+      match_spec_json: { kind: 'transit_concept', conceptKey: 'gochar-principles' },
+      sort_order: 112,
+    }),
+    makeLib('20000000-0000-4000-8000-000000000013', 'vedic-double-transit-principle', 'Double Transit of Jupiter & Saturn', {
+      category: 'transit_principles',
+      collection_scope: 'placement',
+      match_spec_json: { kind: 'transit_concept', conceptKey: 'double-transit' },
+      sort_order: 113,
+    }),
+    // Excluded specific/dated libraries that MUST NOT enter Cosmic Library
+    makeLib('20000000-0000-4000-8000-000000000014', 'vedic-sun-in-10th-house', 'Sun in 10th House', {
+      category: 'planet_house',
+      collection_scope: 'placement',
+      match_spec_json: { kind: 'planet_house', planet: 'Sun', house: 10 },
+      sort_order: 114,
+    }),
+    makeLib('20000000-0000-4000-8000-000000000015', 'vedic-transit-dated-forecasts', 'Dated Transits & Yearly Predictions', {
+      category: 'transit_principles',
+      collection_scope: 'placement',
+      match_spec_json: { kind: 'transit_concept', conceptKey: 'dated-transit-forecast' },
+      sort_order: 115,
+    }),
+  ];
+
+  const makeRichVideo = (
+    id: string,
+    title: string,
+    opts: {
+      channel?: EligibleVideoRow['content_channel'];
+      pred?: EligibleVideoRow['applicability_json'];
+    } = {}
+  ): EligibleVideoRow => ({
+    ...makeEligibleVideo(id, title, 'Pure Observatory'),
+    language: 'en',
+    is_short: false,
+    is_horoscope_or_ephemeral: false,
+    content_channel: opts.channel || 'foundational',
+    applicability_json: opts.pred || {
+      version: 1,
+      mode: 'general_educational',
+      chartScope: 'general',
+      requiredClauses: [],
+    },
+  });
+
+  const cosmic32Videos: EligibleVideoRow[] = [
+    // Pure general videos (SHOULD PASS)
+    makeRichVideo('40000000-0000-4000-8000-000000000001', 'Understanding the Sun (Surya) in Jyotish', {
+      channel: 'personal_chart',
+      pred: {
+        version: 1,
+        mode: 'exact_all',
+        chartScope: 'D1',
+        requiredClauses: [{ kind: 'planet', planet: 'Sun' }],
+      },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000002', 'Taurus Sign Traits & Nature', {
+      channel: 'foundational',
+      pred: { version: 1, mode: 'general_educational', chartScope: 'general', requiredClauses: [] },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000003', '12th House Significance & Inner Liberation', {
+      channel: 'foundational',
+      pred: { version: 1, mode: 'general_educational', chartScope: 'general', requiredClauses: [] },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000004', 'Ashwini Nakshatra Symbolism & Healing', {
+      channel: 'personal_chart',
+      pred: {
+        version: 1,
+        mode: 'exact_all',
+        chartScope: 'D1',
+        requiredClauses: [{ kind: 'nakshatra', nakshatra: 'Ashwini' }],
+      },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000005', 'Atmakaraka Explained in Jaimini System', {
+      channel: 'foundational',
+      pred: { version: 1, mode: 'general_educational', chartScope: 'general', requiredClauses: [] },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000006', 'Gajakesari Yoga (Jupiter & Moon) Principles', {
+      channel: 'personal_chart',
+      pred: {
+        version: 1,
+        mode: 'exact_all',
+        chartScope: 'D1',
+        requiredClauses: [{ kind: 'yoga_dosha', yogaName: 'gajakesari-yoga' }],
+      },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000007', 'Mars Special Aspects (4th, 7th, 8th) Explained', {
+      channel: 'foundational',
+      pred: { version: 1, mode: 'general_educational', chartScope: 'general', requiredClauses: [] },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000008', 'Vargottama Planets (Same Sign in D1 & Navamsa)', {
+      channel: 'foundational',
+      pred: { version: 1, mode: 'general_educational', chartScope: 'general', requiredClauses: [] },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000009', 'How the D9 Navamsa Chart Works', {
+      channel: 'foundational',
+      pred: {
+        version: 1,
+        mode: 'general_educational',
+        chartScope: 'D9',
+        requiredClauses: [{ kind: 'divisional_concept', divisionalChart: 'D9' }],
+      },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000010', 'KP Cuspal Sub-Lord Basics', {
+      channel: 'foundational',
+      pred: { version: 1, mode: 'general_educational', chartScope: 'general', requiredClauses: [] },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000011', 'Understanding Dasha Sandhi Transitions', {
+      channel: 'foundational',
+      pred: { version: 1, mode: 'general_educational', chartScope: 'general', requiredClauses: [] },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000012', 'Principles of Vedic Transits (Gochar)', {
+      channel: 'transit_evergreen',
+      pred: { version: 1, mode: 'transit_evergreen', chartScope: 'general', requiredClauses: [] },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000013', 'Double Transit of Jupiter & Saturn Principle', {
+      channel: 'transit_evergreen',
+      pred: { version: 1, mode: 'transit_evergreen', chartScope: 'general', requiredClauses: [] },
+    }),
+
+    // Impure / leaked videos attached to generic entities (MUST BE REJECTED BY PURE-GENERAL GATE)
+    makeRichVideo('40000000-0000-4000-8000-000000000090', 'Sun in 10th House: Career Results', {
+      channel: 'personal_chart',
+      pred: {
+        version: 1,
+        mode: 'exact_all',
+        chartScope: 'D1',
+        requiredClauses: [{ kind: 'planet_house', planet: 'Sun', house: 10 }],
+      },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000091', 'Sun + Venus Conjunction Explained', {
+      channel: 'personal_chart',
+      pred: {
+        version: 1,
+        mode: 'exact_all',
+        chartScope: 'D1',
+        requiredClauses: [{ kind: 'conjunction', planets: ['Sun', 'Venus'] }],
+      },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000092', 'Moon in Taurus in 8th House', {
+      channel: 'personal_chart',
+      pred: { version: 1, mode: 'general_educational', chartScope: 'general', requiredClauses: [] },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000093', 'Saturn in 12th House Spiritual Meaning', {
+      channel: 'personal_chart',
+      pred: { version: 1, mode: 'general_educational', chartScope: 'general', requiredClauses: [] },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000094', 'Mars in Ashwini Nakshatra', {
+      channel: 'personal_chart',
+      pred: { version: 1, mode: 'general_educational', chartScope: 'general', requiredClauses: [] },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000095', 'Saturn Transit in Pisces 2026 Forecast', {
+      channel: 'transit_forecast',
+      pred: { version: 1, mode: 'transit_forecast', chartScope: 'general', requiredClauses: [] },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000096', 'Sun Through All 12 Houses Survey', {
+      channel: 'cosmic_library',
+      pred: { version: 1, mode: 'comprehensive_multi', chartScope: 'general', requiredClauses: [] },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000097', 'Conditional Sun Lecture for Aries Ascendant', {
+      channel: 'foundational',
+      pred: { version: 1, mode: 'general_educational', chartScope: 'general', requiredClauses: [] },
+    }),
+    makeRichVideo('40000000-0000-4000-8000-000000000098', 'Debilitated Saturn in Vargottama Sign', {
+      channel: 'foundational',
+      pred: { version: 1, mode: 'general_educational', chartScope: 'general', requiredClauses: [] },
+    }),
+  ];
+
+  const cosmic32LibSet = [...allLibs.filter((l) => l.id !== libPlanetSaturnId), ...genericTestLibs];
+  const cosmic32Links: Array<Record<string, unknown>> = [
+    // Curated links
+    { video_id: vidAstro4Id, library_id: libAstroFoundationsId, teaching_scope: 'direct', assignment_source: 'manual', is_locked_by_editor: true, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+    { video_id: vidAstro2Id, library_id: libAstroMythId, teaching_scope: 'direct', assignment_source: 'manual', is_locked_by_editor: true, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+    // Pure generic entity links (13 valid)
+    { video_id: '40000000-0000-4000-8000-000000000001', library_id: '20000000-0000-4000-8000-000000000001', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000002', library_id: '20000000-0000-4000-8000-000000000002', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000003', library_id: '20000000-0000-4000-8000-000000000003', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000004', library_id: '20000000-0000-4000-8000-000000000004', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000005', library_id: '20000000-0000-4000-8000-000000000005', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000006', library_id: '20000000-0000-4000-8000-000000000006', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000007', library_id: '20000000-0000-4000-8000-000000000007', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000008', library_id: '20000000-0000-4000-8000-000000000008', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000009', library_id: '20000000-0000-4000-8000-000000000009', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000010', library_id: '20000000-0000-4000-8000-000000000010', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000011', library_id: '20000000-0000-4000-8000-000000000011', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000012', library_id: '20000000-0000-4000-8000-000000000012', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000013', library_id: '20000000-0000-4000-8000-000000000013', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+    // Leaked / impure links attached to generic entities (MUST ALL BE FILTERED OUT)
+    { video_id: '40000000-0000-4000-8000-000000000090', library_id: '20000000-0000-4000-8000-000000000001', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 20, is_recommended_start: false, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000091', library_id: '20000000-0000-4000-8000-000000000001', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 21, is_recommended_start: false, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000091', library_id: '20000000-0000-4000-8000-000000000006', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 21, is_recommended_start: false, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000096', library_id: '20000000-0000-4000-8000-000000000001', teaching_scope: 'comprehensive_multi', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 22, is_recommended_start: false, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000097', library_id: '20000000-0000-4000-8000-000000000001', teaching_scope: 'specialized_conditional', condition_json: { ascendantSign: 'Aries' }, assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 23, is_recommended_start: false, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000092', library_id: '20000000-0000-4000-8000-000000000002', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 20, is_recommended_start: false, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000093', library_id: '20000000-0000-4000-8000-000000000003', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 20, is_recommended_start: false, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000094', library_id: '20000000-0000-4000-8000-000000000004', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 20, is_recommended_start: false, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000095', library_id: '20000000-0000-4000-8000-000000000012', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 20, is_recommended_start: false, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000095', library_id: '20000000-0000-4000-8000-000000000015', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000098', library_id: '20000000-0000-4000-8000-000000000008', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 20, is_recommended_start: false, timestamps_json: [] },
+    { video_id: '40000000-0000-4000-8000-000000000090', library_id: '20000000-0000-4000-8000-000000000014', teaching_scope: 'direct', assignment_source: 'deterministic', is_locked_by_editor: false, editorial_rank: 10, is_recommended_start: true, timestamps_json: [] },
+  ];
+
+  const store32: MockStore = {
+    users: [{ id: 'user-1', email: 'seeker@cosmiccouncil.pro', preferred_video_language: 'en', is_admin: false }],
+    profiles: [
+      {
+        id: 'prof-1',
+        user_id: 'user-1',
+        name: 'Seeker Profile',
+        short_name: 'You',
+        is_default: true,
+        is_activated: true,
+        birth_date: '1991-05-12',
+        birth_time: '06:30:00',
+        birth_city: 'Jaipur',
+        birth_country: 'India',
+        latitude: 26.9124,
+        longitude: 75.7873,
+        timezone_offset: 5.5,
+        chart_json: chartA.chartJson,
+        updated_at: '2026-11-01T00:00:00.000Z',
+      },
+    ],
+    platform_settings: [{ key: 'knowledge_discovery_config', value_json: { publicationMode: 'broad' } }],
+    knowledge_libraries: cosmic32LibSet.map((l) => ({ ...l })),
+    knowledge_videos: [
+      {
+        ...makeEligibleVideo(vidAstro4Id, 'Signs, Houses & Dignity Primer', 'Chan D'),
+        language: 'en',
+        is_short: false,
+        is_horoscope_or_ephemeral: false,
+        content_channel: 'cosmic_library',
+        applicability_json: { version: 1, mode: 'cosmic_curated', chartScope: 'concept', requiredClauses: [] },
+        embeddable: true,
+        yt_availability: 'ok',
+      },
+      {
+        ...makeEligibleVideo(vidAstro2Id, 'Puranic Lore of the Lunar Nodes', 'Chan B'),
+        language: 'en',
+        is_short: false,
+        is_horoscope_or_ephemeral: false,
+        content_channel: 'cosmic_library',
+        applicability_json: { version: 1, mode: 'cosmic_curated', chartScope: 'concept', requiredClauses: [] },
+        embeddable: true,
+        yt_availability: 'ok',
+      },
+      ...cosmic32Videos.map((v) => ({ ...v, embeddable: true, yt_availability: 'ok' })),
+    ],
+    knowledge_video_libraries: cosmic32Links,
+    knowledge_source_videos: [],
+    knowledge_user_collections: [],
+  };
+
+  for (const rpcMode of ['none', '036', '040'] as const) {
+    clearVerifiedTokenCacheForTests();
+    invalidateAllPlatformCaches();
+    const { invalidateKnowledgeCatalogCache } = await import('../server/services/knowledgeCatalogService');
+    invalidateKnowledgeCatalogCache();
+
+    const baseMock = createPhase3MockSupabase(store32);
+    const wrappedClient =
+      rpcMode === 'none'
+        ? baseMock.client
+        : (Object.assign(Object.create(baseMock.client), {
+            async rpc(fn: string, args: Record<string, unknown>) {
+              if (fn !== 'get_knowledge_chart_catalog') {
+                return { data: null, error: { code: '42883', message: 'missing fn' } };
+              }
+              const pLens = String(args.p_lens || 'my_chart');
+              const libs = store32.knowledge_libraries.filter((kl) => {
+                if (kl.is_active === false || kl.tradition === 'western') return false;
+                if (pLens === 'astrology') {
+                  if (kl.collection_scope === 'astrology') return true;
+                  if (rpcMode === '040') {
+                    return (
+                      kl.collection_scope === 'placement' &&
+                      kl.slug !== 'vedic-transit-dated-forecasts' &&
+                      [
+                        'foundations',
+                        'nakshatra',
+                        'planetary_condition',
+                        'planetary_relationship',
+                        'yoga_dosha',
+                        'divisional',
+                        'dasha_timing',
+                        'transit_principles',
+                        'specialised_method',
+                      ].includes(String(kl.category))
+                    );
+                  }
+                  return false;
+                }
+                return kl.collection_scope === 'placement';
+              });
+              const libIds = new Set(libs.map((l) => l.id));
+              const links = store32.knowledge_video_libraries.filter((lnk) => libIds.has(lnk.library_id));
+              const vidIds = new Set(links.map((lnk) => lnk.video_id));
+              const videos = store32.knowledge_videos.filter((v) => vidIds.has(v.id));
+              return { data: { libraries: libs, links, videos }, error: null };
+            },
+          }) as unknown as SupabaseClient);
+
+    setSupabaseAdminOverrideForTest(wrappedClient);
+    try {
+      const app32 = express();
+      app32.use(express.json());
+      app32.use('/api/knowledge', knowledgeRouter);
+      const agent32 = request(app32);
+
+      const cosmicRes = await agent32
+        .get('/api/knowledge/feed?lens=astrology&viewMode=library&profileId=prof-1')
+        .set('Authorization', 'Bearer regular-token');
+      assert.equal(cosmicRes.status, 200, `[rpcMode=${rpcMode}] Cosmic Library feed failed`);
+
+      const cats = cosmicRes.body.categories as Array<{
+        key: string;
+        label: string;
+        subcategories?: Array<{ key: string; label: string }>;
+      }>;
+      assert.deepEqual(
+        cats.map((c) => c.key),
+        [
+          'all',
+          'birth_chart',
+          'vargas_systems',
+          'timing_transits',
+          'foundational-learning',
+          'mythology-and-symbolism',
+        ],
+        `[rpcMode=${rpcMode}] Cosmic Library Row 1 must combine Main Areas + curated theme groups`
+      );
+      assert.equal(cats[0].label, 'All');
+
+      const birthChartSubKeys = (cats[1].subcategories || []).map((s) => s.key);
+      assert.deepEqual(
+        birthChartSubKeys,
+        ['planets', 'signs', 'houses', 'nakshatras', 'karakas', 'yogas_doshas', 'aspects_conditions'],
+        `[rpcMode=${rpcMode}] Birth Chart Row 2 subcategories mismatch`
+      );
+      const vargaSubKeys = (cats[2].subcategories || []).map((s) => s.key);
+      assert.deepEqual(
+        vargaSubKeys,
+        ['d9_navamsa', 'systems'],
+        `[rpcMode=${rpcMode}] Vargas & Systems Row 2 subcategories mismatch`
+      );
+      const timingSubKeys = (cats[3].subcategories || []).map((s) => s.key);
+      assert.deepEqual(
+        timingSubKeys,
+        ['dashas', 'transits'],
+        `[rpcMode=${rpcMode}] Timing & Transits Row 2 subcategories mismatch`
+      );
+
+      const sections = cosmicRes.body.librarySections as Array<{
+        slug: string;
+        cosmicAreaKey?: string;
+        cosmicSubcategoryKey?: string;
+        videos: Array<{ id: string }>;
+      }>;
+
+      // Excluded libs MUST NOT appear in Cosmic Library
+      assert.ok(
+        !sections.some((s) => s.slug === 'vedic-sun-in-10th-house' || s.slug === 'vedic-transit-dated-forecasts'),
+        `[rpcMode=${rpcMode}] Specific placement & dated forecast libraries must NEVER enter Cosmic Library`
+      );
+
+      // Every generic entity library MUST return strictly 1 pure video (0 leaked placement/dated/survey/conjunction videos)
+      for (const expectedSlug of [
+        'vedic-planet-sun',
+        'vedic-sign-taurus',
+        'vedic-house-12th',
+        'vedic-nakshatra-ashwini',
+        'vedic-jaimini-atmakaraka',
+        'vedic-yoga-gajakesari-yoga',
+        'vedic-mars-special-aspects',
+        'vedic-cond-vargottama',
+        'vedic-divisional-d9',
+        'vedic-kp-sub-lord-basics',
+        'vedic-dasha-sandhi',
+        'vedic-gochar-principles',
+        'vedic-double-transit-principle',
+      ]) {
+        const sec = sections.find((s) => s.slug === expectedSlug);
+        assert.ok(sec, `[rpcMode=${rpcMode}] Expected generic library ${expectedSlug} in Cosmic Library`);
+        assert.equal(
+          sec.videos.length,
+          1,
+          `[rpcMode=${rpcMode}] Pure-General Purity Gate failed on ${expectedSlug}: got ${sec.videos.length} videos`
+        );
+      }
+
+      // Note: Atmakaraka library maps to birth_chart -> karakas? Wait — check!
+      // In `store32`, vedic-jaimini-atmakaraka was NOT checked in birthChartSubKeys above!
+      // Wait: let's verify exact position!
+      const akSec = sections.find((s) => s.slug === 'vedic-jaimini-atmakaraka');
+      assert.equal(akSec?.cosmicAreaKey, 'birth_chart');
+      assert.equal(akSec?.cosmicSubcategoryKey, 'karakas');
+
+      // /library/:slug parity for generic entity (MUST enforce identical Pure-General Purity Gate)
+      const sunDetailRes = await agent32
+        .get('/api/knowledge/library/vedic-planet-sun?profileId=prof-1')
+        .set('Authorization', 'Bearer regular-token');
+      assert.equal(sunDetailRes.status, 200);
+      assert.equal(
+        sunDetailRes.body.library.videos.length,
+        1,
+        `[rpcMode=${rpcMode}] /library/vedic-planet-sun must strictly enforce Pure-General Purity Gate`
+      );
+      assert.equal(sunDetailRes.body.library.videos[0].id, '40000000-0000-4000-8000-000000000001');
+      assert.equal(sunDetailRes.body.library.cosmicAreaKey, 'birth_chart');
+      assert.equal(sunDetailRes.body.library.cosmicSubcategoryKey, 'planets');
+
+      // My Chart MUST NOT leak generic entities or curated astrology collections
+      const myChart32 = await agent32
+        .get('/api/knowledge/feed?lens=my_chart&viewMode=library&profileId=prof-1')
+        .set('Authorization', 'Bearer regular-token');
+      assert.equal(myChart32.status, 200);
+      const myChartSlugs = new Set((myChart32.body.librarySections as Array<{ slug: string }>).map((s) => s.slug));
+      assert.ok(!myChartSlugs.has('vedic-planet-sun'), 'My Chart must not leak generic vedic-planet-sun');
+      assert.ok(!myChartSlugs.has('astrology-foundations-jyotish'), 'My Chart must not leak astrology collections');
+    } finally {
+      setSupabaseAdminOverrideForTest(null);
+    }
+  }
+  console.log('✅ Sub-Phase 3.2 multi-row hierarchy, generic entity purity & 040/036/TS parity verified');
+
+  // -------------------------------------------------------------------------
+  // 3. Preview Fixtures Multi-Row Hierarchy, Generic Entities & Purity Gate Check
   // -------------------------------------------------------------------------
   const previewMyChart = buildPreviewDiscoverFeed({
     lens: 'my_chart',
@@ -1264,6 +1764,15 @@ async function runTests() {
     previewMyChart.librarySections.every((s) => s.collectionScope !== 'astrology'),
     'Preview My Chart feed must exclude astrology collections'
   );
+  // My Chart preserves placement-specific video on Atmakaraka library
+  const previewMyChartAk = previewMyChart.librarySections.find(
+    (s) => s.slug === 'vedic-jaimini-atmakaraka'
+  );
+  assert.ok(previewMyChartAk, 'Preview My Chart must include Atmakaraka');
+  assert.ok(
+    previewMyChartAk.videos.some((v) => v.id === 'prev-chart-vid-012'),
+    'Preview My Chart Atmakaraka must preserve Sun in 11th placement video'
+  );
 
   const previewAstro = buildPreviewDiscoverFeed({
     lens: 'astrology',
@@ -1273,25 +1782,122 @@ async function runTests() {
     searchQuery: '',
     seed: 'prev-seed',
   });
-  const expectedPreviewAstroCount = PREVIEW_DISCOVER_LIBRARIES.filter(
+  const previewAstroCuratedCount = PREVIEW_DISCOVER_LIBRARIES.filter(
     (l) => (l.library.collection_scope || 'placement') === 'astrology'
   ).length;
-  assert.equal(
-    previewAstro.librarySections.length,
-    expectedPreviewAstroCount,
-    'Preview Astrology lens must return all populated curated astrology collections'
+  assert.ok(
+    previewAstro.librarySections.length > previewAstroCuratedCount,
+    `Preview Cosmic Library must expose generic educational entities alongside curated collections (got ${previewAstro.librarySections.length} vs ${previewAstroCuratedCount} curated)`
+  );
+  assert.equal(previewAstro.categories[0]?.label, 'All');
+  const previewBirthChartArea = previewAstro.categories.find((c) => c.key === 'birth_chart');
+  assert.ok(previewBirthChartArea, 'Preview Cosmic Library must expose Birth Chart main area');
+  assert.ok(
+    (previewBirthChartArea.subcategories?.length ?? 0) >= 5,
+    'Preview Birth Chart area must expose populated Row-2 subcategories'
   );
   assert.ok(
-    previewAstro.librarySections.every((s) => s.collectionScope === 'astrology' && Boolean(s.themeGroup)),
-    'Every preview Astrology section must include collectionScope=astrology and themeGroup'
+    previewAstro.categories.some((c) => c.key === 'vargas_systems') &&
+      previewAstro.categories.some((c) => c.key === 'timing_transits'),
+    'Preview Cosmic Library must expose Vargas & Systems and Timing & Transits main areas'
   );
-  assert.equal(previewAstro.categories[0]?.label, 'All Themes');
   assert.ok(
     previewAstro.categories.some((c) => c.label === 'Astrology & Psychology'),
-    'Preview Astrology categories must expose theme_group tabs'
+    'Preview Astrology categories must preserve curated theme_group tabs'
   );
 
-  const astroDetailPreview = buildPreviewDiscoverLibraryDetail('astrology-foundations-of-jyotish');
+  // Generic entities included with neutral labels; specific placements & dated forecasts excluded
+  const previewAstroSlugs = new Set(previewAstro.librarySections.map((s) => s.slug));
+  for (const expectedGenericSlug of [
+    'vedic-planet-sun',
+    'vedic-planet-saturn',
+    'vedic-sign-taurus',
+    'vedic-house-12th',
+    'vedic-jaimini-atmakaraka',
+    'vedic-divisional-d9',
+    'vedic-retrograde-direct-transit-principles',
+  ]) {
+    assert.ok(
+      previewAstroSlugs.has(expectedGenericSlug),
+      `Preview Cosmic Library must include generic educational library ${expectedGenericSlug}`
+    );
+  }
+  assert.ok(
+    !previewAstroSlugs.has('vedic-sun-in-11th-house') &&
+      !previewAstroSlugs.has('vedic-ascendant-virgo') &&
+      !previewAstroSlugs.has('vedic-transit-dated-forecasts'),
+    'Preview Cosmic Library must exclude specific placement and dated forecast libraries'
+  );
+  assert.ok(
+    previewAstro.librarySections.every(
+      (s) =>
+        !s.chartFactLabel ||
+        (!s.chartFactLabel.includes('In your chart:') &&
+          !s.chartFactLabel.includes('is your Atmakaraka'))
+    ),
+    'Preview Cosmic Library must use neutral chartFactLabel without personal chart assertions'
+  );
+
+  // Pure-General Purity Gate in Preview Cosmic feed & /library/:slug
+  const previewAstroAkSection = previewAstro.librarySections.find(
+    (s) => s.slug === 'vedic-jaimini-atmakaraka'
+  )!;
+  assert.ok(
+    previewAstroAkSection.videos.some((v) => v.id === 'prev-vid-cosmic-ak-1') &&
+      !previewAstroAkSection.videos.some((v) => v.id === 'prev-chart-vid-012'),
+    'Preview Cosmic Atmakaraka must include pure general video and exclude Sun in 11th placement video'
+  );
+
+  const previewSunSection = previewAstro.librarySections.find(
+    (s) => s.slug === 'vedic-planet-sun'
+  )!;
+  assert.ok(
+    previewSunSection.videos.some((v) => v.id === 'prev-vid-cosmic-sun-1') &&
+      !previewSunSection.videos.some((v) => v.id === 'prev-vid-transit-dated-leak-guard'),
+    'Preview Cosmic Sun must block dated Saturn Transit 2026 forecast leak'
+  );
+
+  const previewAkDetailCosmic = buildPreviewDiscoverLibraryDetail(
+    'vedic-jaimini-atmakaraka',
+    'astrology'
+  );
+  assert.ok(previewAkDetailCosmic, 'Preview detail for vedic-jaimini-atmakaraka in astrology lens must resolve');
+  assert.ok(
+    previewAkDetailCosmic.library.videos.some((v) => v.id === 'prev-vid-cosmic-ak-1') &&
+      !previewAkDetailCosmic.library.videos.some((v) => v.id === 'prev-chart-vid-012'),
+    'Preview /library/vedic-jaimini-atmakaraka?lens=astrology must enforce Pure-General Purity Gate'
+  );
+  assert.equal(previewAkDetailCosmic.library.cosmicAreaKey, 'birth_chart');
+  assert.equal(previewAkDetailCosmic.library.cosmicSubcategoryKey, 'karakas');
+
+  const previewSunDetailCosmic = buildPreviewDiscoverLibraryDetail('vedic-planet-sun', 'astrology');
+  assert.ok(previewSunDetailCosmic);
+  assert.ok(
+    previewSunDetailCosmic.library.videos.some((v) => v.id === 'prev-vid-cosmic-sun-1') &&
+      !previewSunDetailCosmic.library.videos.some((v) => v.id === 'prev-vid-transit-dated-leak-guard'),
+    'Preview /library/vedic-planet-sun?lens=astrology must block dated transit leak'
+  );
+
+  // Subcategory filtering via buildPreviewDiscoverFeed
+  const previewPlanetsSub = buildPreviewDiscoverFeed({
+    lens: 'astrology',
+    activeCategory: 'birth_chart',
+    activeSubcategory: 'planets',
+    activeTopicSlug: null,
+    viewMode: 'library',
+    searchQuery: '',
+    seed: 'prev-seed',
+  });
+  assert.deepEqual(
+    previewPlanetsSub.librarySections.map((s) => s.slug),
+    ['vedic-planet-sun', 'vedic-planet-saturn'],
+    'Preview Cosmic birth_chart + planets subcategory must return generic Planet libraries'
+  );
+
+  const astroDetailPreview = buildPreviewDiscoverLibraryDetail(
+    'astrology-foundations-of-jyotish',
+    'astrology'
+  );
   assert.ok(astroDetailPreview, 'Preview detail for astrology-foundations-of-jyotish must resolve');
   assert.equal(astroDetailPreview.library.collectionScope, 'astrology');
   assert.ok(
@@ -1326,7 +1932,7 @@ async function runTests() {
     [],
     'Pure Astrology preview video must not present curated theme metadata as personal chartApplicationFacts'
   );
-  console.log('✅ Preview fixtures Astrology curation & shared video linking verified');
+  console.log('✅ Preview fixtures multi-row Cosmic Library, generic entity purity & shared video linking verified');
   console.log('🎉 All Phase 3 Astrology Curated Library verification checks passed!');
 }
 

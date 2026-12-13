@@ -28,7 +28,13 @@ import type {
   KnowledgeSeekerVideoCard,
   KnowledgeSeekerWatchResponse,
 } from '../../lib/knowledgeTypes';
-import { resolveSupportingFoundationSlugs } from '../../lib/knowledgeTypes';
+import {
+  COSMIC_GENERIC_LIBRARY_CATEGORIES,
+  isGenericCosmicEducationalLibrary,
+  resolveCosmicLibraryHierarchy,
+  resolveSupportingFoundationSlugs,
+  slugifyKnowledgeThemeGroupKey,
+} from '../../lib/knowledgeTypes';
 
 export const KNOWLEDGE_LIBRARY_COLS =
   'id, slug, title, subtitle, category, tradition, collection_scope, theme_group, cover_accent, life_areas, match_spec_json, aliases, search_keywords, parent_slug, sort_order, is_system_generated, is_active, editorial_notes, created_at, updated_at';
@@ -581,7 +587,13 @@ export async function loadChartTargetedCatalog(
         for (const rawLib of rawLibs) {
           const lib = normalize034LibraryRow(rawLib);
           if (!lib.id || !lib.is_active || lib.tradition === 'western') continue;
-          if (lens === 'astrology' && normalizeCollectionScope(lib) !== 'astrology') continue;
+          if (
+            lens === 'astrology' &&
+            normalizeCollectionScope(lib) !== 'astrology' &&
+            !isGenericCosmicEducationalLibrary(lib)
+          ) {
+            continue;
+          }
           if (lens === 'transits' && normalizeCollectionScope(lib) !== 'placement') continue;
           if (
             lens !== 'astrology' &&
@@ -640,25 +652,94 @@ export async function loadChartTargetedCatalog(
   }
 
   if (hydratedViaRpc) {
-    // Hydrated cleanly in 1 DB roundtrip
-  } else if (lens === 'astrology') {
-    // Only fetch active curated Cosmic Library collections (`collection_scope = 'astrology'`)
-    const astroRes = await fetchLibrariesWith034Fallback((cols) => {
-      const has034 = cols.includes('collection_scope');
-      let q = supabaseAdmin
-        .from('knowledge_libraries')
-        .select(cols)
-        .eq('is_active', true)
-        .neq('tradition', 'western');
-      if (has034) {
-        q = q.eq('collection_scope', 'astrology');
+    // 036 -> 040 RPC backward compatibility:
+    // If an older 036 RPC only returned `collection_scope = 'astrology'` libraries and 0 generic
+    // educational entities for `lens === 'astrology'`, run one targeted auxiliary fetch so generic
+    // educational entities work seamlessly even before migration 040 is applied on DB.
+    if (lens === 'astrology') {
+      let hasGenericFromRpc = false;
+      for (const lib of libById.values()) {
+        if (isGenericCosmicEducationalLibrary(lib)) {
+          hasGenericFromRpc = true;
+          break;
+        }
       }
-      return q.order('sort_order', { ascending: true }).order('id', { ascending: true });
-    });
+      if (!hasGenericFromRpc) {
+        const genericLibsRes = await fetchLibrariesWith034Fallback((cols) =>
+          supabaseAdmin
+            .from('knowledge_libraries')
+            .select(cols)
+            .in('category', [...COSMIC_GENERIC_LIBRARY_CATEGORIES])
+            .eq('is_active', true)
+            .neq('tradition', 'western')
+            .order('sort_order', { ascending: true })
+            .order('id', { ascending: true })
+        );
+        if (!genericLibsRes.error) {
+          const addedGenericIds: string[] = [];
+          for (const lib of genericLibsRes.data) {
+            if (isGenericCosmicEducationalLibrary(lib) && !libById.has(lib.id)) {
+              libById.set(lib.id, lib);
+              addedGenericIds.push(lib.id);
+            }
+          }
+          if (addedGenericIds.length > 0) {
+            const aux = await fetchLinksAndEligibleVideosForLibraryIds(
+              supabaseAdmin,
+              addedGenericIds,
+              allowedStatuses
+            );
+            for (const [vid, v] of aux.videosById.entries()) {
+              if (!videosById.has(vid)) videosById.set(vid, v);
+            }
+            for (const [lid, lnks] of aux.linksByLibraryId.entries()) {
+              const existing = linksByLibraryId.get(lid) || [];
+              const seenV = new Set(existing.map((x) => x.video_id));
+              const merged = [...existing];
+              for (const lnk of lnks) {
+                if (!seenV.has(lnk.video_id)) {
+                  seenV.add(lnk.video_id);
+                  merged.push(lnk);
+                }
+              }
+              linksByLibraryId.set(lid, merged);
+            }
+          }
+        }
+      }
+    }
+  } else if (lens === 'astrology') {
+    // Cosmic Library (`astrology` lens): fetch curated `collection_scope = 'astrology'`
+    // collections AND qualifying generic educational entity libraries (`COSMIC_GENERIC_LIBRARY_CATEGORIES`).
+    const [astroRes, genericRes] = await Promise.all([
+      fetchLibrariesWith034Fallback((cols) => {
+        const has034 = cols.includes('collection_scope');
+        let q = supabaseAdmin
+          .from('knowledge_libraries')
+          .select(cols)
+          .eq('is_active', true)
+          .neq('tradition', 'western');
+        if (has034) {
+          q = q.eq('collection_scope', 'astrology');
+        }
+        return q.order('sort_order', { ascending: true }).order('id', { ascending: true });
+      }),
+      fetchLibrariesWith034Fallback((cols) =>
+        supabaseAdmin
+          .from('knowledge_libraries')
+          .select(cols)
+          .in('category', [...COSMIC_GENERIC_LIBRARY_CATEGORIES])
+          .eq('is_active', true)
+          .neq('tradition', 'western')
+          .order('sort_order', { ascending: true })
+          .order('id', { ascending: true })
+      ),
+    ]);
     if (astroRes.error) throw new Error(astroRes.error.message);
+    if (genericRes.error) throw new Error(genericRes.error.message);
 
-    for (const lib of astroRes.data) {
-      if (normalizeCollectionScope(lib) === 'astrology') {
+    for (const lib of [...astroRes.data, ...genericRes.data]) {
+      if (normalizeCollectionScope(lib) === 'astrology' || isGenericCosmicEducationalLibrary(lib)) {
         libById.set(lib.id, lib);
       }
     }
@@ -1264,12 +1345,14 @@ export async function buildLibraryDetailResponse(params: {
   const siblingSlugSet = new Set(siblingLibs.map((l) => l.slug));
 
   const isAstrologyCollection = normalizeCollectionScope(targetLib) === 'astrology';
+  const isGenericCosmic = isGenericCosmicEducationalLibrary(targetLib);
+  const isNeutralCosmic = isAstrologyCollection || isGenericCosmic;
   const isTransitLib =
     targetLib.category === 'transit_principles' ||
     targetLib.match_spec_json?.kind === 'transit_concept';
 
   let foundationLibs: KnowledgeLibraryRecord[] = [];
-  if (!isAstrologyCollection) {
+  if (!isNeutralCosmic) {
     const foundationSlugs = resolveSupportingFoundationSlugs(targetLib).filter(
       (s) => !siblingSlugSet.has(s)
     );
@@ -1297,25 +1380,32 @@ export async function buildLibraryDetailResponse(params: {
     allowedStatuses
   );
 
-  const matchedFromFacts = isAstrologyCollection
+  const matchedFromFacts = isNeutralCosmic
     ? []
     : matchLibrariesToChartFacts(siblingLibs, params.facts, 'vedic');
   const matchedById = new Map(matchedFromFacts.map((m) => [m.library.id, m]));
-  const matchedList = siblingLibs.map(
-    (lib) =>
-      matchedById.get(lib.id) || {
-        library: lib,
-        tier: 3 as const,
-        relevanceScore: isAstrologyCollection ? 50 : 20,
-        chartFactLabel: isAstrologyCollection
-          ? lib.cover_accent?.trim() || lib.theme_group?.trim() || 'Curated Astrology Collection'
-          : null,
-        myChartCategories: isAstrologyCollection ? [] : ['learn' as const],
-      }
-  );
+  const matchedList = siblingLibs.map((lib) => {
+    const existing = matchedById.get(lib.id);
+    if (existing) return existing;
+    const h = isNeutralCosmic ? resolveCosmicLibraryHierarchy(lib) : null;
+    const neutralLabel = h
+      ? h.isCuratedTheme
+        ? lib.cover_accent?.trim() || h.cosmicAreaLabel
+        : h.cosmicSubcategoryLabel
+        ? `${h.cosmicAreaLabel} · ${h.cosmicSubcategoryLabel}`
+        : lib.subtitle || h.cosmicAreaLabel
+      : null;
+    return {
+      library: lib,
+      tier: 3 as const,
+      relevanceScore: isNeutralCosmic ? 50 : 20,
+      chartFactLabel: neutralLabel,
+      myChartCategories: isNeutralCosmic ? [] : ['learn' as const],
+    };
+  });
   const matched = matchedById.get(targetLib.id) || matchedList[0];
 
-  const detailLens: KnowledgeDiscoveryLens = isAstrologyCollection
+  const detailLens: KnowledgeDiscoveryLens = isNeutralCosmic
     ? 'astrology'
     : isTransitLib
     ? 'transits'
@@ -1339,7 +1429,7 @@ export async function buildLibraryDetailResponse(params: {
   });
 
   const fallbackFoundational =
-    !assembled.librarySections[0] && !isAstrologyCollection
+    !assembled.librarySections[0] && !isNeutralCosmic
       ? resolveFoundationalVideosForLibrary({
           targetLibrary: targetLib,
           allActiveLibraries: relevantLibraries,
@@ -1354,12 +1444,28 @@ export async function buildLibraryDetailResponse(params: {
         })
       : [];
 
+  const fallbackHierarchy = isNeutralCosmic ? resolveCosmicLibraryHierarchy(targetLib) : null;
+  const fallbackBrowseCategories = fallbackHierarchy
+    ? Array.from(
+        new Set(
+          [
+            fallbackHierarchy.cosmicAreaKey,
+            fallbackHierarchy.cosmicSubcategoryKey,
+            fallbackHierarchy.themeGroup
+              ? slugifyKnowledgeThemeGroupKey(fallbackHierarchy.themeGroup)
+              : undefined,
+          ].filter((x): x is string => Boolean(x))
+        )
+      )
+    : undefined;
+
   const section = assembled.librarySections[0] || {
     libraryId: targetLib.id,
     slug: targetLib.slug,
     title: targetLib.title,
     subtitle: targetLib.subtitle,
     category: targetLib.category,
+    ...(fallbackBrowseCategories ? { browseCategories: fallbackBrowseCategories } : {}),
     lifeAreas: targetLib.life_areas,
     tier: matched.tier,
     chartFactLabel: matched.chartFactLabel,
@@ -1371,6 +1477,18 @@ export async function buildLibraryDetailResponse(params: {
       ? {
           themeGroup: targetLib.theme_group?.trim() || 'General Astrology',
           coverAccent: targetLib.cover_accent?.trim() || '',
+        }
+      : {}),
+    ...(fallbackHierarchy
+      ? {
+          cosmicAreaKey: fallbackHierarchy.cosmicAreaKey,
+          cosmicAreaLabel: fallbackHierarchy.cosmicAreaLabel,
+          ...(fallbackHierarchy.cosmicSubcategoryKey
+            ? {
+                cosmicSubcategoryKey: fallbackHierarchy.cosmicSubcategoryKey,
+                cosmicSubcategoryLabel: fallbackHierarchy.cosmicSubcategoryLabel,
+              }
+            : {}),
         }
       : {}),
     ...(fallbackFoundational.length > 0 ? { foundationalVideos: fallbackFoundational } : {}),
