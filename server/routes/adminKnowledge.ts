@@ -28,10 +28,13 @@ import {
   syncMasterKnowledgeLibraries,
 } from '../services/knowledgeTaxonomy';
 import { classifyVideoDeterministic } from '../services/knowledgeClassifier';
+import { invalidateKnowledgeCatalogCache } from '../services/knowledgeCatalogService';
 import {
-  extractEvidenceLibrarySlugs,
-  invalidateKnowledgeCatalogCache,
-} from '../services/knowledgeCatalogService';
+  createEmptyReconciliationAuditSummary,
+  planBatchReconciliation,
+  type ReconciliationExistingLinkRow,
+  type ReconciliationVideoRow,
+} from '../services/knowledgeReconciliationService';
 import {
   applyStructuredKnowledgeImport,
   exportStructuredKnowledgeData,
@@ -49,7 +52,7 @@ const router = Router();
 router.use((req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.on('finish', () => {
-      if (res.statusCode < 400) {
+      if (res.statusCode < 400 && !res.locals.skipKnowledgeCacheInvalidation) {
         invalidateKnowledgeCatalogCache();
       }
     });
@@ -2214,15 +2217,25 @@ router.post('/videos/reclassify-all', async (req: AuthenticatedRequest, res) => 
     return;
   }
 
+  const dryRun = Boolean(req.body?.dryRun);
   const onlyMissingLinks = Boolean(req.body?.onlyMissingLinks);
   const includeExcluded = Boolean(req.body?.includeExcluded);
   const skipTaxonomySync = Boolean(req.body?.skipTaxonomySync);
+  const includeSampleDiffs =
+    req.body?.includeSampleDiffs !== undefined ? Boolean(req.body.includeSampleDiffs) : dryRun;
+  const sampleLimit = Math.min(50, Math.max(0, Number(req.body?.sampleLimit) || 20));
   const offset = Math.max(0, Number(req.body?.offset) || 0);
   const batchLimit = Math.min(100, Math.max(25, Number(req.body?.limit) || 100));
 
+  if (dryRun) {
+    res.locals.skipKnowledgeCacheInvalidation = true;
+  }
+
   try {
-    let taxonomySynced: Awaited<ReturnType<typeof syncMasterKnowledgeLibraries>> | null = null;
-    if (offset === 0 && !skipTaxonomySync) {
+    let taxonomySynced: Awaited<ReturnType<typeof syncMasterKnowledgeLibraries>> | null | false = null;
+    if (dryRun) {
+      taxonomySynced = false;
+    } else if (offset === 0 && !skipTaxonomySync) {
       taxonomySynced = await syncMasterKnowledgeLibraries(supabaseAdmin);
     }
 
@@ -2288,8 +2301,53 @@ router.post('/videos/reclassify-all', async (req: AuthenticatedRequest, res) => 
       created_at?: string;
     }>;
 
+    const libIdBySlug = new Map<string, string>(
+      (libRows || []).map((l) => [String(l.slug), String(l.id)])
+    );
+    const libSlugById = new Map<string, string>(
+      (libRows || []).map((l) => [String(l.id), String(l.slug)])
+    );
+    const unregisteredTaxonomySlugs = dryRun
+      ? buildMasterAstrologicalTaxonomy()
+          .map((t) => t.slug)
+          .filter((slug) => !libIdBySlug.has(slug))
+      : [];
+
     const totalVideos = totalVidCountRes.count ?? offset + videos.length;
     if (videos.length === 0) {
+      if (dryRun) {
+        const emptySummary = createEmptyReconciliationAuditSummary();
+        res.json({
+          success: true,
+          dryRun: true,
+          taxonomySynced: false,
+          totalVideos,
+          processedInBatch: 0,
+          wouldUpdateVideos: 0,
+          wouldLinkPairs: 0,
+          wouldDeleteStaleLinks: 0,
+          skippedLocked: 0,
+          offset,
+          nextOffset: offset,
+          hasMore: false,
+          unregisteredTaxonomySlugs,
+          diffSummary: {
+            ...emptySummary,
+            channelTransitions: emptySummary.channelTransitionBreakdown,
+            needsReviewTransitions: {
+              total: 0,
+              enteredNeedsReview: 0,
+              exitedNeedsReview: 0,
+              toAutoMatched: 0,
+            },
+            preservedLockedCount: 0,
+            unregisteredTaxonomySlugs,
+          },
+          sampleDiffs: [],
+        });
+        return;
+      }
+
       res.json({
         success: true,
         taxonomySynced,
@@ -2306,16 +2364,9 @@ router.post('/videos/reclassify-all', async (req: AuthenticatedRequest, res) => 
       return;
     }
 
-    const libIdBySlug = new Map<string, string>(
-      (libRows || []).map((l) => [String(l.slug), String(l.id)])
-    );
-
     const videoIds = videos.map((v) => v.id);
     const sourceByVideoId = new Map<string, Record<string, any>>();
-    const existingLinksByVideoId = new Map<
-      string,
-      Array<{ library_id: string; is_locked_by_editor: boolean; assignment_source?: string }>
-    >();
+    const existingLinksByVideoId = new Map<string, ReconciliationExistingLinkRow[]>();
 
     for (let i = 0; i < videoIds.length; i += 250) {
       const chunk = videoIds.slice(i, i + 250);
@@ -2338,6 +2389,7 @@ router.post('/videos/reclassify-all', async (req: AuthenticatedRequest, res) => 
         const vidId = String(l.video_id);
         const arr = existingLinksByVideoId.get(vidId) || [];
         arr.push({
+          video_id: vidId,
           library_id: String(l.library_id),
           is_locked_by_editor: Boolean(l.is_locked_by_editor),
           assignment_source: l.assignment_source ? String(l.assignment_source) : undefined,
@@ -2347,178 +2399,61 @@ router.post('/videos/reclassify-all', async (req: AuthenticatedRequest, res) => 
     }
 
     const nowIso = new Date().toISOString();
-    const videoStatusPatches: Array<{ id: string; patch: Record<string, unknown> }> = [];
-    const linkUpsertMap = new Map<string, Record<string, unknown>>();
-    const staleDeletesByVideo = new Map<string, string[]>();
-    let skippedLocked = 0;
+    const batchPlan = planBatchReconciliation({
+      videos: videos as ReconciliationVideoRow[],
+      existingLinksByVideoId,
+      libIdBySlug,
+      libSlugById,
+      sourceByVideoId,
+      options: {
+        onlyMissingLinks,
+        includeExcluded,
+        nowIso,
+      },
+      sampleLimit: includeSampleDiffs ? sampleLimit : 0,
+    });
 
-    for (const video of videos) {
-      if (video.yt_availability && video.yt_availability !== 'ok') {
-        continue;
-      }
+    const diffSummary = {
+      ...batchPlan.summary,
+      channelTransitions: batchPlan.summary.channelTransitionBreakdown,
+      needsReviewTransitions: {
+        total: batchPlan.summary.needsReviewTransitionsCount,
+        enteredNeedsReview: batchPlan.summary.enteredNeedsReviewCount,
+        exitedNeedsReview: batchPlan.summary.exitedNeedsReviewCount,
+        toAutoMatched: batchPlan.summary.toAutoMatchedCount,
+      },
+      preservedLockedCount: batchPlan.summary.preservedManualOrLockedLinks,
+      ...(dryRun ? { unregisteredTaxonomySlugs } : {}),
+    };
 
-      const existingLinks = existingLinksByVideoId.get(video.id) || [];
-      const existingLibIds = new Set(existingLinks.map((l) => l.library_id));
-      const protectedLibIds = new Set(
-        existingLinks
-          .filter((l) => l.is_locked_by_editor || l.assignment_source === 'manual')
-          .map((l) => l.library_id)
-      );
+    const nextOffset = offset + videos.length;
+    const hasMore = videos.length === batchLimit && nextOffset < totalVideos;
 
-      if (onlyMissingLinks && existingLibIds.size > 0) {
-        continue;
-      }
-
-      const sourceMeta = sourceByVideoId.get(video.id) || {};
-      const result = classifyVideoDeterministic(
-        {
-          youtube_video_id: video.youtube_video_id,
-          title: video.title,
-          description_excerpt: video.description_excerpt || '',
-          tags_excerpt: Array.isArray(video.tags_excerpt) ? video.tags_excerpt : [],
-          duration_sec: video.duration_sec ?? null,
-          language: video.language || 'en',
-        },
-        {
-          sourceType: sourceMeta.source_type,
-          defaultTradition: sourceMeta.default_tradition,
-          defaultLibrarySlug: sourceMeta.default_library_slug,
-          sourceTitle: sourceMeta.title,
-        }
-      );
-
-      // Strictly skip mutating videos with editorial_manual_lock === true;
-      // only repair missing links if a classified/approved locked video has 0 links at all.
-      if (video.editorial_manual_lock) {
-        skippedLocked += 1;
-        if (
-          existingLibIds.size === 0 &&
-          (video.publication_status === 'classified' || video.publication_status === 'approved')
-        ) {
-          const fallbackSlugs = new Set([
-            ...result.libraryMatches.map((m) => m.librarySlug),
-            ...extractEvidenceLibrarySlugs(video.classification_evidence_json),
-          ]);
-          for (const slug of fallbackSlugs) {
-            const libId = libIdBySlug.get(slug);
-            if (!libId || existingLibIds.has(libId)) continue;
-            const pairKey = `${video.id}|${libId}`;
-            linkUpsertMap.set(pairKey, {
-              video_id: video.id,
-              library_id: libId,
-              teaching_scope: 'direct',
-              condition_json: {},
-              assignment_source: 'deterministic',
-              is_locked_by_editor: false,
-              editorial_note: '',
-              updated_at: nowIso,
-            });
-          }
-        }
-        continue;
-      }
-
-      // Preserve excluded videos without un-excluding them unless includeExcluded is requested
-      if (video.publication_status === 'excluded' && !includeExcluded) {
-        if (!onlyMissingLinks) {
-          const staleIds = existingLinks
-            .filter(
-              (l) =>
-                !l.is_locked_by_editor &&
-                l.assignment_source !== 'manual' &&
-                (l.assignment_source === 'deterministic' || l.assignment_source === 'playlist')
-            )
-            .map((l) => l.library_id);
-          if (staleIds.length > 0) {
-            staleDeletesByVideo.set(video.id, staleIds);
-          }
-        }
-        continue;
-      }
-
-      if (!onlyMissingLinks) {
-        const existingExpl = String(video.classification_evidence_json?.explanation || '');
-        const existingChannel = video.content_channel || null;
-        const existingPredicateJson = JSON.stringify(video.applicability_json || null);
-        const nextPredicateJson = JSON.stringify(result.applicability);
-        const statusChanged =
-          video.publication_status !== result.publicationStatus ||
-          video.classification_status !== result.classificationStatus ||
-          existingExpl !== result.evidenceExplanation ||
-          existingChannel !== result.contentChannel ||
-          existingPredicateJson !== nextPredicateJson;
-        if (statusChanged) {
-          videoStatusPatches.push({
-            id: video.id,
-            patch: {
-              publication_status: result.publicationStatus,
-              classification_status: result.classificationStatus,
-              classification_evidence_json: result.evidence,
-              applicability_json: result.applicability,
-              content_channel: result.contentChannel,
-              transit_meta_json: result.transitMeta,
-              is_short: result.isShort,
-              is_horoscope_or_ephemeral: result.isHoroscopeOrEphemeral,
-              updated_at: nowIso,
-            },
-          });
-        }
-      }
-
-      const desiredLibIds = new Set<string>();
-      if (!result.isShort && !result.isHoroscopeOrEphemeral) {
-        const candidateMatches = [...result.libraryMatches];
-        if (onlyMissingLinks && candidateMatches.length === 0) {
-          for (const evSlug of extractEvidenceLibrarySlugs(video.classification_evidence_json)) {
-            if (!candidateMatches.some((m) => m.librarySlug === evSlug)) {
-              candidateMatches.push({
-                librarySlug: evSlug,
-                teachingScope: 'direct',
-                assignmentSource: 'deterministic',
-              });
-            }
-          }
-        }
-
-        for (const match of candidateMatches) {
-          const libId = libIdBySlug.get(match.librarySlug);
-          if (!libId) continue;
-          desiredLibIds.add(libId);
-          if (protectedLibIds.has(libId)) continue;
-          if (onlyMissingLinks && existingLibIds.has(libId)) continue;
-          const pairKey = `${video.id}|${libId}`;
-          if (!linkUpsertMap.has(pairKey)) {
-            linkUpsertMap.set(pairKey, {
-              video_id: video.id,
-              library_id: libId,
-              teaching_scope: match.teachingScope,
-              condition_json: match.condition || {},
-              assignment_source: match.assignmentSource,
-              is_locked_by_editor: false,
-              editorial_note: match.editorialNote || '',
-              updated_at: nowIso,
-            });
-          }
-        }
-      }
-
-      if (!onlyMissingLinks) {
-        const staleIds = existingLinks
-          .filter(
-            (l) =>
-              !l.is_locked_by_editor &&
-              l.assignment_source !== 'manual' &&
-              (l.assignment_source === 'deterministic' ||
-                l.assignment_source === 'playlist' ||
-                !l.assignment_source) &&
-              !desiredLibIds.has(l.library_id)
-          )
-          .map((l) => l.library_id);
-        if (staleIds.length > 0) {
-          staleDeletesByVideo.set(video.id, staleIds);
-        }
-      }
+    // Hard write-skip guard for dryRun === true: zero inserts/upserts/updates/deletes, zero cache invalidation
+    if (dryRun) {
+      res.json({
+        success: true,
+        dryRun: true,
+        taxonomySynced: false,
+        totalVideos,
+        processedInBatch: videos.length,
+        wouldUpdateVideos: batchPlan.videoStatusPatches.length,
+        wouldLinkPairs: batchPlan.linkUpsertRows.length,
+        wouldDeleteStaleLinks: batchPlan.wouldDeleteStaleLinksCount,
+        skippedLocked: batchPlan.summary.skippedLockedVideos,
+        offset,
+        nextOffset,
+        hasMore,
+        unregisteredTaxonomySlugs,
+        diffSummary,
+        sampleDiffs: includeSampleDiffs ? batchPlan.sampleDiffs : [],
+      });
+      return;
     }
+
+    const videoStatusPatches = batchPlan.videoStatusPatches;
+    const linkUpsertMap = batchPlan.linkUpsertMap;
+    const staleDeletesByVideo = batchPlan.staleDeletesByVideo;
 
     // Apply video status updates in bulk upserts (75 rows/call = ~1–2 subrequests vs 100+)
     let updatedVideos = 0;
@@ -2678,22 +2613,22 @@ router.post('/videos/reclassify-all', async (req: AuthenticatedRequest, res) => 
       linkedPairs += chunk.length;
     }
 
-    const nextOffset = offset + videos.length;
-    const hasMore = videos.length === batchLimit && nextOffset < totalVideos;
-
     invalidateKnowledgeCatalogCache();
     res.json({
       success: true,
+      dryRun: false,
       taxonomySynced,
       totalVideos,
       processedInBatch: videos.length,
       updatedVideos,
       linkedPairs,
       deletedStaleLinks,
-      skippedLocked,
+      skippedLocked: batchPlan.summary.skippedLockedVideos,
       offset,
       nextOffset,
       hasMore,
+      diffSummary,
+      ...(includeSampleDiffs ? { sampleDiffs: batchPlan.sampleDiffs } : {}),
     });
   } catch (err) {
     res.status(500).json({
