@@ -779,8 +779,8 @@ async function runTests() {
   assert.ok(virgo.facts.yogakarakaPlanets.has('Venus'), 'Layer A Yogakaraka role on Venus must hydrate');
   assert.equal(virgo.facts.planetaryAvasthas.get('Saturn')?.baladi, 'Yuva', 'Layer A baladiAvastha on Saturn must hydrate');
   assert.ok(
-    matchLibrariesToChartFacts(masterTax, virgo.facts, 'vedic').some((m) => m.library.slug === 'vedic-condition-avasthas'),
-    'Virgo chart with Layer A Avasthas must match vedic-condition-avasthas'
+    !matchLibrariesToChartFacts(masterTax, virgo.facts, 'vedic').some((m) => m.library.slug === 'vedic-condition-avasthas'),
+    'Unbound vedic-condition-avasthas must be excluded from My Chart in Phase 2'
   );
 
   // Divisional Isolation Check: Find Sun's D1 house vs Sun's D4/D24 house (pick a different house != D1 house)

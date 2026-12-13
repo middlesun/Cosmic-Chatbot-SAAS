@@ -234,8 +234,8 @@ async function runTests() {
   });
   assert.ok(saturn5hSlugs.includes('vedic-planet-saturn'));
   assert.ok(saturn5hSlugs.includes('vedic-house-5th'));
-  assert.ok(saturn5hSlugs.includes('vedic-concept-trikona-houses'));
-  assert.ok(saturn5hSlugs.includes('vedic-concept-birth-chart-basics'));
+  assert.ok(!saturn5hSlugs.includes('vedic-concept-trikona-houses'));
+  assert.ok(!saturn5hSlugs.includes('vedic-concept-birth-chart-basics'));
   assert.ok(!saturn5hSlugs.includes('vedic-saturn-in-5th-house'));
   console.log('✅ Explore Further URL helpers and foundation slug resolution verified');
 
@@ -399,11 +399,11 @@ async function runTests() {
       {
         ...makeLib(
           libBasicsId,
-          'vedic-concept-birth-chart-basics',
-          'Birth Chart Basics',
+          'vedic-house-5th',
+          '5th House Basics',
           'foundations',
-          { kind: 'concept', conceptKey: 'birth-chart-basics' },
-          ['vedic birth chart basics']
+          { kind: 'house', house: 5 },
+          ['5th house vedic astrology']
         ),
       },
     ],
@@ -420,7 +420,7 @@ async function runTests() {
         editorial_manual_lock: true,
       }),
       makeVid(vFoundApproved, 'yt0008', 'Saturn Foundations Primer (Approved)', 'approved'),
-      makeVid(vFoundClassified, 'yt0009', 'Birth Chart Basics Primer (Classified)', 'classified'),
+      makeVid(vFoundClassified, 'yt0009', '5th House Foundations Primer (Classified)', 'classified'),
     ],
     knowledge_video_libraries: [
       { video_id: vTopicApproved, library_id: libTopicId, teaching_scope: 'direct', assignment_source: 'manual', is_locked_by_editor: true, editorial_rank: 5, is_recommended_start: true, timestamps_json: [] },

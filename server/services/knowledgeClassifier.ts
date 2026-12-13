@@ -4,7 +4,10 @@ import {
   PRECOMPILED_PATTERNS,
   extractExtendedPlanetConditionMatches,
   extractFirstDateWindowLabel,
+  extractHouseLordshipMatches,
+  extractPlanetConjunctionMatches,
   extractPlanetKarakaMatches,
+  extractVedicAspectToPlanetMatches,
   hasCalendarYear2018To2030,
   hasExplicitTransitOrGocharWording,
   hasMonthOrDateForecastSignal,
@@ -179,7 +182,27 @@ const INDIVIDUAL_HOUSE_TOKEN_RE = new RegExp(
   `\\b(${PRECOMPILED_PATTERNS.houseAnyPattern})\\b`,
   'gi'
 );
-const CONJUNCTION_EXPLICIT_WORD_RE = /\b(?:conjunct|conjunction|yuti|together|with)\b|[+&]/i;
+const CONJUNCTION_EXPLICIT_WORD_RE = /\b(?:conjunct|conjunction|yuti|together|with|stellium)\b|[+&]/i;
+const MD_AD_SEP_MERGE_RE = new RegExp(
+  `\\b((?:${PRECOMPILED_PATTERNS.planetPattern})\\s+(?:mahadasha|maha\\s+dasha|maha-dasha|md))\\s*(?:-|–|—|\\|)\\s*((?:${PRECOMPILED_PATTERNS.planetPattern})\\s+(?:antardasha|antar\\s+dasha|antar-dasha|ad|bhukti))\\b`,
+  'gi'
+);
+const PLANET_DASH_CONJ_MERGE_RE = new RegExp(
+  `\\b((?:${PRECOMPILED_PATTERNS.planetPattern})(?:\\s*-\\s*(?:${PRECOMPILED_PATTERNS.planetPattern})){1,4})(?=\\s+(?:conjunction|yuti|together|stellium)\\b)`,
+  'gi'
+);
+const EXPLICIT_D1_CHART_RE = /\b(?:d1|d-1|rashi\s+chart|lagna\s+chart)\b/i;
+const YOGA_TRAILING_HOUSE_RE = new RegExp(
+  `^\\s*(?:in|formed\\s+in|occurring\\s+in|placed\\s+in)\\s+(?:the\\s+)?(?:(${PRECOMPILED_PATTERNS.houseStrictPattern})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${PRECOMPILED_PATTERNS.houseAnyPattern})|(${PRECOMPILED_PATTERNS.houseAnyPattern})\\s+(?:house|bhava))\\b`,
+  'i'
+);
+const YOGA_TRAILING_SIGN_RE = new RegExp(
+  `^\\s*(?:in|formed\\s+in|occurring\\s+in|placed\\s+in|,)\\s*(?:the\\s+sign\\s+of\\s+)?(${PRECOMPILED_PATTERNS.signPattern})(?!\\s+(?:ascendant|lagna|rising))\\b`,
+  'i'
+);
+const TIMESTAMP_LINE_RE = /^\d{1,2}:\d{2}(?::\d{2})?\b/;
+const ILLUSTRATIVE_EXAMPLE_RE =
+  /\b(?:for\s+example|for\s+instance|e\.g\.|i\.e\.|such\s+as|imagine\s+if|suppose|consider\s+a\s+chart)\b/i;
 
 function matchAllFresh(text: string, re: RegExp): RegExpMatchArray[] {
   re.lastIndex = 0;
@@ -230,6 +253,17 @@ function maskMatchedSpans(clause: string, re: RegExp): {
   return { matches, maskedClause };
 }
 
+function maskRanges(text: string, ranges: Array<[number, number]>): string {
+  if (ranges.length === 0) return text;
+  let rebuilt = text;
+  for (const [start, end] of [...ranges].sort((a, b) => b[0] - a[0])) {
+    if (end > start) {
+      rebuilt = rebuilt.slice(0, start) + ' '.repeat(end - start) + rebuilt.slice(end);
+    }
+  }
+  return rebuilt;
+}
+
 function sanitizeLeadingDescription(rawDescription: string): string {
   if (!rawDescription) return '';
   const lines = rawDescription
@@ -238,6 +272,31 @@ function sanitizeLeadingDescription(rawDescription: string): string {
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !NOISE_LINE_RE.test(line));
   return normalizeAstroText(lines.join(' ').slice(0, 500));
+}
+
+function sanitizeDescriptionForFallback(rawDescription: string): string {
+  if (!rawDescription) return '';
+  const lines = rawDescription
+    .replace(URL_RE, ' ')
+    .split(/\r?\n+/)
+    .map((line) => line.trim())
+    .filter(
+      (line) =>
+        line.length > 0 &&
+        !NOISE_LINE_RE.test(line) &&
+        !TIMESTAMP_LINE_RE.test(line)
+    );
+  const keptSentences: string[] = [];
+  for (const line of lines) {
+    const sentences = line.split(/(?<=[.!?])\s+/);
+    for (const sent of sentences) {
+      const trimmed = sent.trim();
+      if (!trimmed) continue;
+      if (ILLUSTRATIVE_EXAMPLE_RE.test(trimmed)) continue;
+      keptSentences.push(trimmed);
+    }
+  }
+  return normalizeAstroText(keptSentences.join(' | ').slice(0, 500));
 }
 
 function detectTradition(
@@ -911,7 +970,7 @@ function parseTextClauses(
   }
 
   for (const am of matchAllFresh(normalizedFull, PRECOMPILED_PATTERNS.ascendantConditionRe)) {
-    const rawSign = am[1] || am[2];
+    const rawSign = am[1] || am[2] || am[3];
     const resolved = rawSign ? resolveSignAlias(rawSign) : null;
     if (resolved) {
       if (!ascendantSignsDetected.includes(resolved)) {
@@ -926,22 +985,32 @@ function parseTextClauses(
     hasAmbiguousConflict = true;
   }
 
-  const clauses = splitAstroClauses(normalizedFull);
+  const clauseSplitInput = normalizedFull
+    .replace(MD_AD_SEP_MERGE_RE, '$1 $2')
+    .replace(PLANET_DASH_CONJ_MERGE_RE, (full) => full.replace(/\s*-\s*/g, '-'));
+  const clauses = splitAstroClauses(clauseSplitInput);
 
   for (const originalClause of clauses) {
     let clause = originalClause;
+    const clauseMatchesStart = matches.length;
+    const clauseRequiredStart = requiredClauses.length;
     const baseCondition: KnowledgeTeachingCondition = {};
     if (ascendantCondition) {
       baseCondition.ascendantSign = ascendantCondition;
     }
 
     let clauseDivisional = globalDivisional;
+    let localDivisionalFound: string | null = null;
     for (const dm of matchAllFresh(clause, PRECOMPILED_PATTERNS.divisionalGlobalRe)) {
       const resolved = resolveDivisionalAlias(dm[1]);
       if (resolved) {
+        localDivisionalFound = resolved;
         clauseDivisional = resolved;
         detectedDivisionals.add(resolved);
       }
+    }
+    if (!localDivisionalFound && EXPLICIT_D1_CHART_RE.test(originalClause)) {
+      clauseDivisional = null;
     }
     if (clauseDivisional) {
       baseCondition.divisionalChart = clauseDivisional;
@@ -1226,29 +1295,60 @@ function parseTextClauses(
         .map((cm) => resolveConditionAlias(cm[1] || ''))
         .find((c): c is string => Boolean(c));
 
-      let fallbackSurveySlug = 'vedic-concept-birth-chart-basics';
-      if (clauseDivisional) {
-        fallbackSurveySlug = `vedic-divisional-${slugifyAstroEntity(clauseDivisional)}`;
-      } else if (/\b(?:atmakaraka|atmakarka|amatyakaraka|amatyakarka|darakaraka|darakarka|chara\s+karaka|jaimini\s+karaka)\b/i.test(originalClause)) {
-        fallbackSurveySlug = 'vedic-jaimini-karakas';
-      } else if (/\b(?:aspects?|drishti)\b/i.test(originalClause)) {
-        fallbackSurveySlug = 'vedic-aspects-drishti-basics';
-      } else if (condM) {
-        fallbackSurveySlug = `vedic-condition-${condM}`;
-      } else if (/\b(?:ascendant|lagna)\b/i.test(originalClause)) {
-        fallbackSurveySlug = 'vedic-ascendant-foundations';
+      const conjSurveyMatches = extractPlanetConjunctionMatches(originalClause);
+      let emittedConjSurvey = false;
+      if (conjSurveyMatches.length > 0 && tradition !== 'western') {
+        const surveyVedicPlanets = conjSurveyMatches[0].planets.filter((p) =>
+          VEDIC_PLANET_INDEX.has(p)
+        );
+        if (surveyVedicPlanets.length >= 2) {
+          for (let i = 0; i < surveyVedicPlanets.length; i++) {
+            detectedPlanets.add(surveyVedicPlanets[i]);
+            for (let j = i + 1; j < surveyVedicPlanets.length; j++) {
+              const a = surveyVedicPlanets[i];
+              const b = surveyVedicPlanets[j];
+              if ((a === 'Rahu' && b === 'Ketu') || (a === 'Ketu' && b === 'Rahu')) continue;
+              const ia = VEDIC_PLANET_INDEX.get(a)!;
+              const ib = VEDIC_PLANET_INDEX.get(b)!;
+              const ordered = ia < ib ? [a, b] : [b, a];
+              addMatch({
+                librarySlug: `vedic-conjunction-${slugifyAstroEntity(ordered[0])}-${slugifyAstroEntity(ordered[1])}`,
+                teachingScope: 'comprehensive_multi',
+                condition: { ...baseCondition },
+                assignmentSource,
+                editorialNote: `${conjSurveyMatches[0].planets.join(' + ')} across all houses survey (Cosmic Library only)`,
+              });
+              emittedConjSurvey = true;
+            }
+          }
+        }
       }
 
-      addMatch({
-        librarySlug: fallbackSurveySlug,
-        teachingScope: 'comprehensive_multi',
-        condition: {
-          ...baseCondition,
-          ...(clauseDivisional ? { divisionalChart: clauseDivisional } : {}),
-        },
-        assignmentSource,
-        editorialNote: 'Comprehensive multi-house / multi-planet survey (Cosmic Library only)',
-      });
+      if (!emittedConjSurvey) {
+        let fallbackSurveySlug = 'vedic-concept-birth-chart-basics';
+        if (clauseDivisional) {
+          fallbackSurveySlug = `vedic-divisional-${slugifyAstroEntity(clauseDivisional)}`;
+        } else if (/\b(?:atmakaraka|atmakarka|amatyakaraka|amatyakarka|darakaraka|darakarka|chara\s+karaka|jaimini\s+karaka)\b/i.test(originalClause)) {
+          fallbackSurveySlug = 'vedic-jaimini-karakas';
+        } else if (/\b(?:aspects?|drishti)\b/i.test(originalClause)) {
+          fallbackSurveySlug = 'vedic-aspects-drishti-basics';
+        } else if (condM) {
+          fallbackSurveySlug = `vedic-condition-${condM}`;
+        } else if (/\b(?:ascendant|lagna)\b/i.test(originalClause)) {
+          fallbackSurveySlug = 'vedic-ascendant-foundations';
+        }
+
+        addMatch({
+          librarySlug: fallbackSurveySlug,
+          teachingScope: 'comprehensive_multi',
+          condition: {
+            ...baseCondition,
+            ...(clauseDivisional ? { divisionalChart: clauseDivisional } : {}),
+          },
+          assignmentSource,
+          editorialNote: 'Comprehensive multi-house / multi-planet survey (Cosmic Library only)',
+        });
+      }
     }
 
     // If this clause is a multi-house / multi-planet survey (and NOT an explicit 2-4 house anyOf clause),
@@ -1352,6 +1452,159 @@ function parseTextClauses(
           });
         }
       }
+    }
+
+    // -------------------------------------------------------------------------
+    // 1B. Planetary Conditions & Functional Roles (mask ONLY condition/role tokens so Planet remains available for Rules 2-10!)
+    // -------------------------------------------------------------------------
+    const emitPlanetConditionMatch = (planet: string, condKey: string) => {
+      detectedPlanets.add(planet);
+      hasChartGatedMatch = true;
+
+      if (tradition === 'western' || WESTERN_OUTER_SET.has(planet)) {
+        if (condKey === 'retrogression') {
+          addMatch({ librarySlug: 'western-condition-retrograde', teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+        } else if (condKey === 'combustion') {
+          addMatch({ librarySlug: 'western-condition-cazimi-combust', teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+        }
+        addRequiredClause({ kind: 'condition', divisionalChart: clauseDivisional || 'D1', planet, condition: condKey });
+        return;
+      }
+
+      const pSlug = slugifyAstroEntity(planet);
+      if (condKey === 'exaltation') {
+        addMatch({ librarySlug: `vedic-condition-exalted-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+      } else if (condKey === 'debilitation') {
+        addMatch({ librarySlug: `vedic-condition-debilitated-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+      } else if (condKey === 'combustion' && COMBUST_PLANETS.has(planet)) {
+        addMatch({ librarySlug: `vedic-condition-combust-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+      } else if (condKey === 'retrogression' && RETROGRADE_PLANETS.has(planet)) {
+        addMatch({ librarySlug: `vedic-condition-retrograde-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+      } else if (condKey === 'own-sign' && CLASSICAL_SEVEN_SET.has(planet)) {
+        addMatch({ librarySlug: `vedic-condition-own-sign-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+      } else if (condKey === 'vargottama' && VEDIC_PLANET_INDEX.has(planet)) {
+        addMatch({ librarySlug: `vedic-condition-vargottama-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+      } else if (condKey === 'gandanta' && VEDIC_PLANET_INDEX.has(planet)) {
+        addMatch({ librarySlug: `vedic-condition-gandanta-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+      } else if (condKey === 'mrityu-bhaga' && VEDIC_PLANET_INDEX.has(planet)) {
+        addMatch({ librarySlug: `vedic-condition-mrityu-bhaga-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+      } else if (condKey === 'pushkara' && VEDIC_PLANET_INDEX.has(planet)) {
+        addMatch({ librarySlug: `vedic-condition-pushkara-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+      } else if (condKey === 'graha-yuddha' && RETROGRADE_PLANETS.has(planet)) {
+        addMatch({ librarySlug: `vedic-condition-graha-yuddha-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+      } else if (condKey === 'neecha-bhanga' && CLASSICAL_SEVEN_SET.has(planet)) {
+        addMatch({ librarySlug: `vedic-condition-neecha-bhanga-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+      } else {
+        addMatch({ librarySlug: `vedic-condition-${condKey}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
+      }
+
+      addRequiredClause({
+        kind: 'condition',
+        divisionalChart: clauseDivisional || 'D1',
+        planet,
+        condition: condKey,
+      });
+    };
+
+    // Guard: never let "Neecha Bhanga Raja Yoga" or "Yogakaraka" without planet trigger anything here;
+    // conditionWithPlanetRe requires a planet adjacent to condition.
+    const condPlanetRawMatches = matchAllFresh(clause, PRECOMPILED_PATTERNS.conditionWithPlanetRe);
+    if (condPlanetRawMatches.length > 0) {
+      const condRanges: Array<[number, number]> = [];
+      for (const m of condPlanetRawMatches) {
+        const rawCond = m[1] || m[4] || '';
+        const rawPlanet = m[2] || m[3] || '';
+        const condKey = resolveConditionAlias(rawCond);
+        const planet = resolvePlanetAlias(rawPlanet);
+        if (!condKey || !planet) continue;
+        emitPlanetConditionMatch(planet, condKey);
+        if (m.index !== undefined) {
+          const full = m[0] || '';
+          if (m[1] && m[2]) {
+            // "<Condition> <Planet>" -> mask only <Condition>, keep <Planet>
+            condRanges.push([m.index, m.index + m[1].length]);
+          } else if (m[3] && m[4]) {
+            // "<Planet> (?:in )?<Condition>" -> mask after <Planet>, keep <Planet>
+            condRanges.push([m.index + m[3].length, m.index + full.length]);
+          }
+        }
+      }
+      clause = maskRanges(clause, condRanges);
+    }
+
+    const extCondMatches = extractExtendedPlanetConditionMatches(clause, { preserveSpacing: true });
+    if (extCondMatches.length > 0) {
+      clause = maskRanges(
+        clause,
+        extCondMatches.map((em) => [em.maskStart, em.maskEnd])
+      );
+      for (const em of extCondMatches) {
+        emitPlanetConditionMatch(em.planet, em.conditionKey);
+      }
+    }
+
+    const rolePlanetRawMatches = matchAllFresh(clause, PRECOMPILED_PATTERNS.functionalRoleWithPlanetRe);
+    if (rolePlanetRawMatches.length > 0) {
+      const roleRanges: Array<[number, number]> = [];
+      for (const m of rolePlanetRawMatches) {
+        const rawRole = (m[1] || m[4] || '').toLowerCase().trim();
+        const rawPlanet = m[2] || m[3] || '';
+        const planet = resolvePlanetAlias(rawPlanet);
+        if (!rawRole || !planet || !VEDIC_PLANET_INDEX.has(planet)) continue;
+
+        detectedPlanets.add(planet);
+        hasChartGatedMatch = true;
+        const pSlug = slugifyAstroEntity(planet);
+        const canonicalRole = rawRole.startsWith('badhak')
+          ? 'badhaka'
+          : rawRole.replace(/\s+/g, '_');
+
+        if (canonicalRole === 'yogakaraka' && CLASSICAL_SEVEN_SET.has(planet)) {
+          addMatch({
+            librarySlug: `vedic-role-yogakaraka-${pSlug}`,
+            teachingScope: defaultScope,
+            condition: { ...baseCondition },
+            assignmentSource,
+          });
+          addMatch({
+            librarySlug: 'vedic-role-yogakaraka',
+            teachingScope: defaultScope,
+            condition: { ...baseCondition },
+            assignmentSource,
+          });
+        } else if (canonicalRole === 'maraka' || canonicalRole === 'badhaka') {
+          addMatch({
+            librarySlug: `vedic-role-${canonicalRole}`,
+            teachingScope: defaultScope,
+            condition: { ...baseCondition },
+            assignmentSource,
+          });
+        } else {
+          addMatch({
+            librarySlug: 'vedic-concept-functional-nature',
+            teachingScope: defaultScope,
+            condition: { ...baseCondition },
+            assignmentSource,
+          });
+        }
+
+        addRequiredClause({
+          kind: 'special_condition',
+          divisionalChart: 'D1',
+          planet,
+          functionalRole: canonicalRole,
+        });
+
+        if (m.index !== undefined) {
+          const full = m[0] || '';
+          if (m[1] && m[2]) {
+            roleRanges.push([m.index, m.index + m[1].length]);
+          } else if (m[3] && m[4]) {
+            roleRanges.push([m.index + m[3].length, m.index + full.length]);
+          }
+        }
+      }
+      clause = maskRanges(clause, roleRanges);
     }
 
     // -------------------------------------------------------------------------
@@ -1471,38 +1724,119 @@ function parseTextClauses(
       }
     }
 
-    const aspectToPlanet = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.vedicAspectToPlanetRe);
-    clause = aspectToPlanet.maskedClause;
-    for (const m of aspectToPlanet.matches) {
-      const p1 = resolvePlanetAlias(m[1] || '');
-      const p2 = resolvePlanetAlias(m[2] || '');
-      if (p1 && p2 && p1 !== p2) {
-        detectedPlanets.add(p1);
-        detectedPlanets.add(p2);
+    const aspectToPlanetMatches = extractVedicAspectToPlanetMatches(clause, { preserveSpacing: true });
+    if (aspectToPlanetMatches.length > 0) {
+      clause = maskRanges(
+        clause,
+        aspectToPlanetMatches.map((am) => [am.start, am.end])
+      );
+      for (const am of aspectToPlanetMatches) {
+        const hasExtraQual = Boolean(
+          am.sourceHouse || am.sourceSign || am.targetHouse || am.targetSign
+        );
+        const aspScope: KnowledgeTeachingScope =
+          hasExtraQual || ascendantCondition ? 'specialized_conditional' : defaultScope;
+        detectedPlanets.add(am.planet);
+        detectedPlanets.add(am.targetPlanet);
+        if (am.sourceHouse) detectedHouses.add(am.sourceHouse);
+        if (am.sourceSign) detectedSigns.add(am.sourceSign);
+        if (am.targetHouse) detectedHouses.add(am.targetHouse);
+        if (am.targetSign) detectedSigns.add(am.targetSign);
         hasChartGatedMatch = true;
-        if (VEDIC_PLANET_INDEX.has(p1) && VEDIC_PLANET_INDEX.has(p2) && tradition !== 'western') {
+
+        if (
+          VEDIC_PLANET_INDEX.has(am.planet) &&
+          VEDIC_PLANET_INDEX.has(am.targetPlanet) &&
+          tradition !== 'western'
+        ) {
           addMatch({
-            librarySlug: `vedic-aspect-${slugifyAstroEntity(p1)}-on-${slugifyAstroEntity(p2)}`,
-            teachingScope: defaultScope,
+            librarySlug: `vedic-aspect-${slugifyAstroEntity(am.planet)}-on-${slugifyAstroEntity(am.targetPlanet)}`,
+            teachingScope: aspScope,
             condition: { ...baseCondition },
             assignmentSource,
-            editorialNote: `${p1} aspecting ${p2}`,
+            editorialNote: `${am.planet} aspecting ${am.targetPlanet}${am.targetHouse ? ` in H${am.targetHouse}` : ''}${am.targetSign ? ` in ${am.targetSign}` : ''}`,
           });
         } else {
           addMatch({
-            librarySlug: SPECIAL_ASPECT_SLUG_MAP.get(p1) || 'vedic-aspects-drishti-basics',
-            teachingScope: defaultScope,
+            librarySlug: SPECIAL_ASPECT_SLUG_MAP.get(am.planet) || 'vedic-aspects-drishti-basics',
+            teachingScope: aspScope,
             condition: { ...baseCondition },
             assignmentSource,
-            editorialNote: `${p1} aspecting ${p2}`,
+            editorialNote: `${am.planet} aspecting ${am.targetPlanet}`,
           });
         }
+
+        const effAspDiv = clauseDivisional || 'D1';
         addRequiredClause({
           kind: 'aspect',
-          divisionalChart: clauseDivisional || 'D1',
-          planet: p1,
-          targetPlanet: p2,
+          divisionalChart: effAspDiv,
+          planet: am.planet,
+          targetPlanet: am.targetPlanet,
+          ...(am.targetHouse ? { targetHouse: am.targetHouse } : {}),
+          ...(am.targetSign ? { sign: am.targetSign } : {}),
         });
+
+        const useWesternSrc = tradition === 'western' || WESTERN_OUTER_SET.has(am.planet);
+        const srcPrefix = useWesternSrc ? 'western' : 'vedic';
+        if (am.sourceHouse) {
+          addMatch({
+            librarySlug: `${srcPrefix}-${slugifyAstroEntity(am.planet)}-in-${houseNumberToOrdinal(am.sourceHouse)}-house`,
+            teachingScope: 'specialized_conditional',
+            condition: { ...baseCondition },
+            assignmentSource,
+          });
+          addRequiredClause({
+            kind: 'planet_house',
+            divisionalChart: effAspDiv,
+            planet: am.planet,
+            house: am.sourceHouse,
+          });
+        }
+        if (am.sourceSign) {
+          addMatch({
+            librarySlug: `${srcPrefix}-${slugifyAstroEntity(am.planet)}-in-${slugifyAstroEntity(am.sourceSign)}`,
+            teachingScope: 'specialized_conditional',
+            condition: { ...baseCondition },
+            assignmentSource,
+          });
+          addRequiredClause({
+            kind: 'planet_sign',
+            divisionalChart: effAspDiv,
+            planet: am.planet,
+            sign: am.sourceSign,
+          });
+        }
+
+        const useWesternTgt = tradition === 'western' || WESTERN_OUTER_SET.has(am.targetPlanet);
+        const tgtPrefix = useWesternTgt ? 'western' : 'vedic';
+        if (am.targetHouse) {
+          addMatch({
+            librarySlug: `${tgtPrefix}-${slugifyAstroEntity(am.targetPlanet)}-in-${houseNumberToOrdinal(am.targetHouse)}-house`,
+            teachingScope: 'specialized_conditional',
+            condition: { ...baseCondition },
+            assignmentSource,
+          });
+          addRequiredClause({
+            kind: 'planet_house',
+            divisionalChart: effAspDiv,
+            planet: am.targetPlanet,
+            house: am.targetHouse,
+          });
+        }
+        if (am.targetSign) {
+          addMatch({
+            librarySlug: `${tgtPrefix}-${slugifyAstroEntity(am.targetPlanet)}-in-${slugifyAstroEntity(am.targetSign)}`,
+            teachingScope: 'specialized_conditional',
+            condition: { ...baseCondition },
+            assignmentSource,
+          });
+          addRequiredClause({
+            kind: 'planet_sign',
+            divisionalChart: effAspDiv,
+            planet: am.targetPlanet,
+            sign: am.targetSign,
+          });
+        }
       }
     }
 
@@ -1600,8 +1934,9 @@ function parseTextClauses(
 
     const crossVargaLord = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.crossVargaLordRe);
     clause = crossVargaLord.maskedClause;
+    // Cross-varga lordship loop: also support D1 Lagna Lord when m[1]/m[2] omitted
     for (const m of crossVargaLord.matches) {
-      const lordOfH = resolveHouseToken(m[1] || m[2] || '');
+      const lordOfH = m[1] || m[2] ? resolveHouseToken(m[1] || m[2] || '') : 1;
       const vHouse = resolveHouseToken(m[3] || m[4] || m[5] || '');
       const targetVarga = resolveDivisionalAlias(m[6] || '');
       if (lordOfH && vHouse && targetVarga) {
@@ -1629,96 +1964,101 @@ function parseTextClauses(
     }
 
     // -------------------------------------------------------------------------
-    // 4. House Lordship & Ascendant Lord Placements (before planet_house / sign_house)
+    // 4. House Lordship & Ascendant Lord Placements (with Sign, Planet & Divisional isolation)
     // -------------------------------------------------------------------------
-    const ascLord = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.ascendantLordInHouseRe);
-    clause = ascLord.maskedClause;
-    for (const m of ascLord.matches) {
-      const inH = resolveHouseToken(m[1] || '');
-      if (inH) {
-        detectedHouses.add(1);
-        detectedHouses.add(inH);
-        detectedLordships.push({ lordOfHouse: 1, inHouse: inH });
+    const lordshipMatches = extractHouseLordshipMatches(clause, { preserveSpacing: true });
+    if (lordshipMatches.length > 0) {
+      clause = maskRanges(
+        clause,
+        lordshipMatches.map((lm) => [lm.start, lm.end])
+      );
+      for (const lm of lordshipMatches) {
+        const effLordDiv = lm.divisionalChart || clauseDivisional;
+        detectedHouses.add(lm.lordOfHouse);
+        if (lm.inHouse) detectedHouses.add(lm.inHouse);
+        if (lm.sign) detectedSigns.add(lm.sign);
+        if (lm.planet) detectedPlanets.add(lm.planet);
+        if (effLordDiv) detectedDivisionals.add(effLordDiv);
+        detectedLordships.push({
+          lordOfHouse: lm.lordOfHouse,
+          ...(lm.inHouse ? { inHouse: lm.inHouse } : {}),
+        });
         hasChartGatedMatch = true;
-        if (clauseDivisional === 'D9') {
-          addMatch({
-            librarySlug: `vedic-d9-ascendant-lord-in-${houseNumberToOrdinal(inH)}-house`,
-            teachingScope: defaultScope,
-            condition: { ...baseCondition, divisionalChart: 'D9' },
-            assignmentSource,
-          });
-          addMatch({
-            librarySlug: 'vedic-divisional-d9',
-            teachingScope: defaultScope,
-            condition: { ...baseCondition, divisionalChart: 'D9' },
-            assignmentSource,
-          });
-          addRequiredClause({
-            kind: 'divisional_lordship',
-            divisionalChart: 'D9',
-            lordOfHouse: 1,
-            inHouse: inH,
-          });
-        } else {
-          addMatch({
-            librarySlug: `vedic-ascendant-lord-in-${houseNumberToOrdinal(inH)}-house`,
-            teachingScope: defaultScope,
-            condition: { ...baseCondition },
-            assignmentSource,
-          });
-          addRequiredClause({
-            kind: 'ascendant_lord',
-            divisionalChart: 'D1',
-            lordOfHouse: 1,
-            inHouse: inH,
-          });
-        }
-      }
-    }
 
-    const houseLord = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.houseLordInHouseRe);
-    clause = houseLord.maskedClause;
-    for (const m of houseLord.matches) {
-      const lordOfH = resolveHouseToken(m[1] || m[2] || '');
-      const inH = resolveHouseToken(m[3] || '');
-      if (lordOfH && inH) {
-        detectedHouses.add(lordOfH);
-        detectedHouses.add(inH);
-        detectedLordships.push({ lordOfHouse: lordOfH, inHouse: inH });
-        hasChartGatedMatch = true;
-        if (clauseDivisional === 'D9' && lordOfH === 1) {
+        const hasExtraQualifier = Boolean(lm.sign || lm.planet || ascendantCondition);
+        const lordScope: KnowledgeTeachingScope = hasExtraQualifier
+          ? 'specialized_conditional'
+          : defaultScope;
+        const cond: KnowledgeTeachingCondition = {
+          ...baseCondition,
+          ...(effLordDiv ? { divisionalChart: effLordDiv } : {}),
+          ...(lm.sign ? { customCondition: `In ${lm.sign}` } : {}),
+        };
+
+        if (effLordDiv && effLordDiv !== 'D1') {
+          if (effLordDiv === 'D9' && lm.lordOfHouse === 1 && lm.inHouse) {
+            addMatch({
+              librarySlug: `vedic-d9-ascendant-lord-in-${houseNumberToOrdinal(lm.inHouse)}-house`,
+              teachingScope: lordScope,
+              condition: cond,
+              assignmentSource,
+            });
+          }
           addMatch({
-            librarySlug: `vedic-d9-ascendant-lord-in-${houseNumberToOrdinal(inH)}-house`,
-            teachingScope: defaultScope,
-            condition: { ...baseCondition, divisionalChart: 'D9' },
+            librarySlug: `vedic-divisional-${slugifyAstroEntity(effLordDiv)}`,
+            teachingScope: lordScope,
+            condition: cond,
             assignmentSource,
+            ...(lm.inHouse || lm.sign
+              ? {
+                  editorialNote: `${effLordDiv} ${houseNumberToOrdinal(lm.lordOfHouse)} lord${lm.inHouse ? ` in H${lm.inHouse}` : ''}${lm.sign ? ` in ${lm.sign}` : ''}`,
+                }
+              : {}),
           });
           addRequiredClause({
             kind: 'divisional_lordship',
-            divisionalChart: 'D9',
-            lordOfHouse: 1,
-            inHouse: inH,
+            divisionalChart: effLordDiv,
+            lordOfHouse: lm.lordOfHouse,
+            ...(lm.inHouse ? { inHouse: lm.inHouse } : {}),
+            ...(lm.sign ? { sign: lm.sign } : {}),
+            ...(lm.planet ? { planet: lm.planet } : {}),
           });
         } else {
-          addMatch({
-            librarySlug: `vedic-${houseNumberToOrdinal(lordOfH)}-lord-in-${houseNumberToOrdinal(inH)}-house`,
-            teachingScope: defaultScope,
-            condition: { ...baseCondition },
-            assignmentSource,
-          });
-          if (lordOfH === 1) {
+          if (lm.inHouse) {
+            if (lm.lordOfHouse === 1) {
+              addMatch({
+                librarySlug: `vedic-ascendant-lord-in-${houseNumberToOrdinal(lm.inHouse)}-house`,
+                teachingScope: lordScope,
+                condition: cond,
+                assignmentSource,
+              });
+            }
+            if (!lm.isAscendantLord) {
+              addMatch({
+                librarySlug: `vedic-${houseNumberToOrdinal(lm.lordOfHouse)}-lord-in-${houseNumberToOrdinal(lm.inHouse)}-house`,
+                teachingScope: lordScope,
+                condition: cond,
+                assignmentSource,
+              });
+            }
+          } else {
             addMatch({
-              librarySlug: `vedic-ascendant-lord-in-${houseNumberToOrdinal(inH)}-house`,
-              teachingScope: defaultScope,
-              condition: { ...baseCondition },
+              librarySlug:
+                lm.lordOfHouse === 1
+                  ? 'vedic-ascendant-foundations'
+                  : `vedic-house-${houseNumberToOrdinal(lm.lordOfHouse)}`,
+              teachingScope: 'specialized_conditional',
+              condition: cond,
               assignmentSource,
             });
           }
           addRequiredClause({
-            kind: lordOfH === 1 ? 'ascendant_lord' : 'house_lordship',
+            kind: lm.lordOfHouse === 1 ? 'ascendant_lord' : 'house_lordship',
             divisionalChart: 'D1',
-            lordOfHouse: lordOfH,
-            inHouse: inH,
+            lordOfHouse: lm.lordOfHouse,
+            ...(lm.inHouse ? { inHouse: lm.inHouse } : {}),
+            ...(lm.sign ? { sign: lm.sign } : {}),
+            ...(lm.planet ? { planet: lm.planet } : {}),
           });
         }
       }
@@ -1893,74 +2233,87 @@ function parseTextClauses(
     }
 
     // -------------------------------------------------------------------------
-    // 6. Nakshatras, Padas & Planet-in-Nakshatra (both orders)
+    // 6. Nakshatras, Padas & Planet-in-Nakshatra (mask ONLY nakshatra suffix so Planet remains available for house/sign!)
     // -------------------------------------------------------------------------
-    const planetNak = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.planetInNakshatraRe);
-    clause = planetNak.maskedClause;
-    for (const m of planetNak.matches) {
-      const planet = resolvePlanetAlias(m[1] || '');
-      const nak = resolveNakshatraAlias(m[2] || '');
-      const padaNum = Number(m[3] || m[4] || m[5] || 0);
-      if (planet && nak && VEDIC_PLANET_INDEX.has(planet)) {
-        detectedPlanets.add(planet);
-        detectedNakshatras.add(nak);
-        hasChartGatedMatch = true;
-        addMatch({
-          librarySlug: `vedic-${slugifyAstroEntity(planet)}-in-nakshatra-${slugifyAstroEntity(nak)}`,
-          teachingScope: defaultScope,
-          condition: { ...baseCondition },
-          assignmentSource,
-        });
-        if (padaNum >= 1 && padaNum <= 4) {
+    const planetNakMatches = matchAllFresh(clause, PRECOMPILED_PATTERNS.planetInNakshatraRe);
+    if (planetNakMatches.length > 0) {
+      const nakRanges: Array<[number, number]> = [];
+      for (const m of planetNakMatches) {
+        const planet = resolvePlanetAlias(m[1] || '');
+        const nak = resolveNakshatraAlias(m[2] || '');
+        const padaNum = Number(m[3] || m[4] || m[5] || 0);
+        if (planet && nak && VEDIC_PLANET_INDEX.has(planet)) {
+          detectedPlanets.add(planet);
+          detectedNakshatras.add(nak);
+          hasChartGatedMatch = true;
           addMatch({
-            librarySlug: `vedic-nakshatra-${slugifyAstroEntity(nak)}-pada-${padaNum}`,
+            librarySlug: `vedic-${slugifyAstroEntity(planet)}-in-nakshatra-${slugifyAstroEntity(nak)}`,
             teachingScope: defaultScope,
             condition: { ...baseCondition },
             assignmentSource,
           });
+          if (padaNum >= 1 && padaNum <= 4) {
+            addMatch({
+              librarySlug: `vedic-nakshatra-${slugifyAstroEntity(nak)}-pada-${padaNum}`,
+              teachingScope: defaultScope,
+              condition: { ...baseCondition },
+              assignmentSource,
+            });
+          }
+          addRequiredClause({
+            kind: 'planet_nakshatra',
+            divisionalChart: 'D1',
+            planet,
+            nakshatra: nak,
+            ...(padaNum >= 1 && padaNum <= 4 ? { pada: padaNum } : {}),
+          });
+          if (m.index !== undefined) {
+            nakRanges.push([m.index + (m[1] || '').length, m.index + (m[0] || '').length]);
+          }
         }
-        addRequiredClause({
-          kind: 'planet_nakshatra',
-          divisionalChart: 'D1',
-          planet,
-          nakshatra: nak,
-          ...(padaNum >= 1 && padaNum <= 4 ? { pada: padaNum } : {}),
-        });
       }
+      clause = maskRanges(clause, nakRanges);
     }
 
-    const nakPlanet = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.nakshatraPlanetRe);
-    clause = nakPlanet.maskedClause;
-    for (const m of nakPlanet.matches) {
-      const nak = resolveNakshatraAlias(m[1] || m[6] || '');
-      const padaNum = Number(m[2] || m[3] || m[4] || 0);
-      const planet = resolvePlanetAlias(m[5] || m[7] || '');
-      if (planet && nak && VEDIC_PLANET_INDEX.has(planet)) {
-        detectedPlanets.add(planet);
-        detectedNakshatras.add(nak);
-        hasChartGatedMatch = true;
-        addMatch({
-          librarySlug: `vedic-${slugifyAstroEntity(planet)}-in-nakshatra-${slugifyAstroEntity(nak)}`,
-          teachingScope: defaultScope,
-          condition: { ...baseCondition },
-          assignmentSource,
-        });
-        if (padaNum >= 1 && padaNum <= 4) {
+    const nakPlanetMatches = matchAllFresh(clause, PRECOMPILED_PATTERNS.nakshatraPlanetRe);
+    if (nakPlanetMatches.length > 0) {
+      const nakPRanges: Array<[number, number]> = [];
+      for (const m of nakPlanetMatches) {
+        const nak = resolveNakshatraAlias(m[1] || m[6] || '');
+        const padaNum = Number(m[2] || m[3] || m[4] || 0);
+        const planetRaw = m[5] || m[7] || '';
+        const planet = resolvePlanetAlias(planetRaw);
+        if (planet && nak && VEDIC_PLANET_INDEX.has(planet)) {
+          detectedPlanets.add(planet);
+          detectedNakshatras.add(nak);
+          hasChartGatedMatch = true;
           addMatch({
-            librarySlug: `vedic-nakshatra-${slugifyAstroEntity(nak)}-pada-${padaNum}`,
+            librarySlug: `vedic-${slugifyAstroEntity(planet)}-in-nakshatra-${slugifyAstroEntity(nak)}`,
             teachingScope: defaultScope,
             condition: { ...baseCondition },
             assignmentSource,
           });
+          if (padaNum >= 1 && padaNum <= 4) {
+            addMatch({
+              librarySlug: `vedic-nakshatra-${slugifyAstroEntity(nak)}-pada-${padaNum}`,
+              teachingScope: defaultScope,
+              condition: { ...baseCondition },
+              assignmentSource,
+            });
+          }
+          addRequiredClause({
+            kind: 'planet_nakshatra',
+            divisionalChart: 'D1',
+            planet,
+            nakshatra: nak,
+            ...(padaNum >= 1 && padaNum <= 4 ? { pada: padaNum } : {}),
+          });
+          if (m.index !== undefined) {
+            nakPRanges.push([m.index, m.index + (m[0] || '').length - planetRaw.length]);
+          }
         }
-        addRequiredClause({
-          kind: 'planet_nakshatra',
-          divisionalChart: 'D1',
-          planet,
-          nakshatra: nak,
-          ...(padaNum >= 1 && padaNum <= 4 ? { pada: padaNum } : {}),
-        });
       }
+      clause = maskRanges(clause, nakPRanges);
     }
 
     const nakPada = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.nakshatraPadaRe);
@@ -1996,36 +2349,89 @@ function parseTextClauses(
       addMatch({ librarySlug: 'vedic-dispositor-chains', teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
     }
 
-    for (const ym of matchAllFresh(clause, PRECOMPILED_PATTERNS.yogaGlobalRe)) {
-      const yogaKey = resolveYogaAlias(ym[1] || '');
-      if (yogaKey) {
+    const yogaMatches = matchAllFresh(clause, PRECOMPILED_PATTERNS.yogaGlobalRe);
+    if (yogaMatches.length > 0) {
+      const yogaRanges: Array<[number, number]> = [];
+      for (const ym of yogaMatches) {
+        const yogaKey = resolveYogaAlias(ym[1] || '');
+        if (!yogaKey) continue;
+        const start = ym.index ?? 0;
+        let end = start + (ym[0] || '').length;
+        const nounAfter = clause.slice(end).match(/^\s+(?:yogas?|doshas?)\b/i);
+        if (nounAfter) {
+          end += nounAfter[0].length;
+        }
+        let yogaHouse: number | undefined;
+        let yogaSign: string | undefined;
+
+        for (let step = 0; step < 2; step++) {
+          const rest = clause.slice(end);
+          if (!rest) break;
+          if (!yogaHouse) {
+            const hm = rest.match(YOGA_TRAILING_HOUSE_RE);
+            if (hm) {
+              const parsedH = resolveHouseToken(hm[1] || hm[2] || hm[3] || '');
+              if (parsedH) {
+                yogaHouse = parsedH;
+                end += hm[0].length;
+                continue;
+              }
+            }
+          }
+          if (!yogaSign) {
+            const sm = rest.match(YOGA_TRAILING_SIGN_RE);
+            if (sm) {
+              const parsedS = resolveSignAlias(sm[1] || '');
+              if (parsedS) {
+                yogaSign = parsedS;
+                end += sm[0].length;
+                continue;
+              }
+            }
+          }
+          break;
+        }
+
+        yogaRanges.push([start, end]);
         detectedYogas.add(yogaKey);
+        if (yogaHouse) detectedHouses.add(yogaHouse);
+        if (yogaSign) detectedSigns.add(yogaSign);
         hasChartGatedMatch = true;
+
+        const yogaScope: KnowledgeTeachingScope =
+          yogaHouse || yogaSign || ascendantCondition ? 'specialized_conditional' : defaultScope;
         addMatch({
           librarySlug: `vedic-yoga-${yogaKey}`,
-          teachingScope: defaultScope,
-          condition: { ...baseCondition },
+          teachingScope: yogaScope,
+          condition: {
+            ...baseCondition,
+            ...(yogaHouse ? { customCondition: `House ${yogaHouse}` } : {}),
+          },
           assignmentSource,
+          ...(yogaHouse || yogaSign
+            ? {
+                editorialNote: `${yogaKey}${yogaHouse ? ` in H${yogaHouse}` : ''}${yogaSign ? ` in ${yogaSign}` : ''}`,
+              }
+            : {}),
         });
         addRequiredClause({
           kind: 'yoga_dosha',
-          divisionalChart: 'D1',
+          divisionalChart: clauseDivisional || 'D1',
           yogaName: yogaKey,
+          ...(yogaHouse ? { house: yogaHouse } : {}),
+          ...(yogaSign ? { sign: yogaSign } : {}),
         });
       }
+      clause = maskRanges(clause, yogaRanges);
     }
 
     // Planet + Karaka (optionally with House / Ascendant / Sign / Varga) MUST run & mask before karakaInVargaRe and single D1 placement rules!
     const pkMatches = extractPlanetKarakaMatches(clause, { preserveSpacing: true });
     if (pkMatches.length > 0) {
-      let maskedPk = clause;
-      for (const km of [...pkMatches].sort((a, b) => b.start - a.start)) {
-        maskedPk =
-          maskedPk.slice(0, km.start) +
-          ' '.repeat(km.end - km.start) +
-          maskedPk.slice(km.end);
-      }
-      clause = maskedPk;
+      clause = maskRanges(
+        clause,
+        pkMatches.map((km) => [km.start, km.end])
+      );
 
       for (const km of pkMatches) {
         hasChartGatedMatch = true;
@@ -2035,7 +2441,7 @@ function parseTextClauses(
         const effVarga = km.targetVarga || clauseDivisional || 'D1';
         if (effVarga !== 'D1') detectedDivisionals.add(effVarga);
 
-        if (km.house || km.sign) {
+        if (km.house || km.sign || effVarga !== 'D1') {
           addMatch({
             librarySlug: km.librarySlug,
             teachingScope: 'specialized_conditional',
@@ -2044,7 +2450,7 @@ function parseTextClauses(
               ...(effVarga !== 'D1' ? { divisionalChart: effVarga } : {}),
             },
             assignmentSource,
-            editorialNote: `${km.planet} as ${km.karakaCode}${km.house ? ` in H${km.house}` : ''}${km.sign ? ` in ${km.sign}` : ''}`,
+            editorialNote: `${km.planet} as ${km.karakaCode}${km.house ? ` in H${km.house}` : ''}${km.sign ? ` in ${km.sign}` : ''}${effVarga !== 'D1' ? ` (${effVarga})` : ''}`,
           });
           if (effVarga !== 'D1') {
             addMatch({
@@ -2208,41 +2614,26 @@ function parseTextClauses(
     }
 
     // -------------------------------------------------------------------------
-    // 8. Conjunctions (2- or 3-planet conjunctions + attached house/sign/divisional context)
-    //    CRITICAL FIX: Always update `clause = masked` so trailing house/sign never leaks!
+    // 8. Conjunctions (2, 3, 4+ planets + attached house/sign/divisional/nakshatra context)
     // -------------------------------------------------------------------------
-    const conjMatches = matchAllFresh(clause, PRECOMPILED_PATTERNS.planetConjunctionWithContextRe);
+    const conjMatches = extractPlanetConjunctionMatches(clause, { preserveSpacing: true });
     if (conjMatches.length > 0) {
-      const spansToMask: Array<[number, number]> = [];
-      for (const m of conjMatches) {
-        const fullSpan = m[0] || '';
-        const hasExplicitCue =
-          CONJUNCTION_EXPLICIT_WORD_RE.test(fullSpan) ||
-          /\b(?:conjunction|yuti|conjunct)\b/i.test(clause);
-        if (!hasExplicitCue) continue;
-
-        const p1 = resolvePlanetAlias(m[1] || '');
-        const p2 = resolvePlanetAlias(m[2] || '');
-        const p3 = m[3] ? resolvePlanetAlias(m[3]) : null;
-        const planetsList = Array.from(new Set([p1, p2, p3].filter((p): p is string => Boolean(p))));
-        if (planetsList.length < 2) continue;
-        if (planetsList.length === 2 && planetsList.includes('Rahu') && planetsList.includes('Ketu')) {
-          continue;
-        }
-
-        const house = resolveHouseToken(m[4] || m[5] || m[6] || '');
-        const sign = m[7] ? resolveSignAlias(m[7]) : null;
-        const localDiv = m[8] ? resolveDivisionalAlias(m[8]) : null;
-        const effDiv = localDiv || clauseDivisional;
-
-        if (m.index !== undefined) {
-          spansToMask.push([m.index, m.index + fullSpan.length]);
-        }
+      clause = maskRanges(
+        clause,
+        conjMatches.map((cm) => [cm.start, cm.end])
+      );
+      for (const cm of conjMatches) {
+        const planetsList = cm.planets;
+        const house = cm.house;
+        const sign = cm.sign;
+        const nakshatra = cm.nakshatra;
+        const effDiv = cm.divisionalChart || clauseDivisional;
 
         hasChartGatedMatch = true;
         for (const p of planetsList) detectedPlanets.add(p);
         if (house) detectedHouses.add(house);
         if (sign) detectedSigns.add(sign);
+        if (nakshatra) detectedNakshatras.add(nakshatra);
         if (effDiv) detectedDivisionals.add(effDiv);
 
         const cond: KnowledgeTeachingCondition = {
@@ -2250,7 +2641,10 @@ function parseTextClauses(
           ...(effDiv ? { divisionalChart: effDiv } : {}),
           ...(house ? { customCondition: `House ${house}` } : {}),
         };
-        const scope: KnowledgeTeachingScope = house || sign || ascendantCondition ? 'specialized_conditional' : defaultScope;
+        const scope: KnowledgeTeachingScope =
+          house || sign || nakshatra || ascendantCondition || planetsList.length >= 3
+            ? 'specialized_conditional'
+            : defaultScope;
 
         const vedicPlanets = planetsList.filter((p) => VEDIC_PLANET_INDEX.has(p));
         if (vedicPlanets.length === planetsList.length && tradition !== 'western') {
@@ -2270,15 +2664,17 @@ function parseTextClauses(
                 teachingScope: scope,
                 condition: cond,
                 assignmentSource,
-                ...(house || sign
-                  ? { editorialNote: `${ordered.join(' + ')}${house ? ` in H${house}` : ''}${sign ? ` in ${sign}` : ''}` }
+                ...(house || sign || nakshatra || planetsList.length >= 3
+                  ? {
+                      editorialNote: `${planetsList.join(' + ')}${house ? ` in H${house}` : ''}${sign ? ` in ${sign}` : ''}${nakshatra ? ` in ${nakshatra}` : ''}`,
+                    }
                   : {}),
               });
             }
           }
-          if (effDiv === 'D9') {
+          if (effDiv && effDiv !== 'D1') {
             addMatch({
-              librarySlug: 'vedic-divisional-d9',
+              librarySlug: `vedic-divisional-${slugifyAstroEntity(effDiv)}`,
               teachingScope: scope,
               condition: cond,
               assignmentSource,
@@ -2295,152 +2691,14 @@ function parseTextClauses(
         }
 
         addRequiredClause({
-          kind: effDiv === 'D9' ? 'divisional_conjunction' : 'conjunction',
+          kind: effDiv && effDiv !== 'D1' ? 'divisional_conjunction' : 'conjunction',
           divisionalChart: effDiv || 'D1',
           planets: planetsList,
           ...(house ? { house } : {}),
           ...(sign ? { sign } : {}),
+          ...(nakshatra ? { nakshatra } : {}),
         });
       }
-
-      if (spansToMask.length > 0) {
-        let rebuilt = clause;
-        for (const [start, end] of spansToMask.sort((a, b) => b[0] - a[0])) {
-          rebuilt = rebuilt.slice(0, start) + ' '.repeat(end - start) + rebuilt.slice(end);
-        }
-        clause = rebuilt;
-      }
-    }
-
-    // -------------------------------------------------------------------------
-    // 9. Planetary Conditions (Exalted, Debilitated, Combust, Retrograde, Own Sign, Vargottama, Gandanta)
-    // -------------------------------------------------------------------------
-    const emitPlanetConditionMatch = (planet: string, condKey: string) => {
-      detectedPlanets.add(planet);
-      hasChartGatedMatch = true;
-
-      if (tradition === 'western' || WESTERN_OUTER_SET.has(planet)) {
-        if (condKey === 'retrogression') {
-          addMatch({ librarySlug: 'western-condition-retrograde', teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
-        } else if (condKey === 'combustion') {
-          addMatch({ librarySlug: 'western-condition-cazimi-combust', teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
-        }
-        addRequiredClause({ kind: 'condition', divisionalChart: 'D1', planet, condition: condKey });
-        return;
-      }
-
-      const pSlug = slugifyAstroEntity(planet);
-      if (condKey === 'exaltation') {
-        addMatch({ librarySlug: `vedic-condition-exalted-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
-      } else if (condKey === 'debilitation') {
-        addMatch({ librarySlug: `vedic-condition-debilitated-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
-      } else if (condKey === 'combustion' && COMBUST_PLANETS.has(planet)) {
-        addMatch({ librarySlug: `vedic-condition-combust-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
-      } else if (condKey === 'retrogression' && RETROGRADE_PLANETS.has(planet)) {
-        addMatch({ librarySlug: `vedic-condition-retrograde-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
-      } else if (condKey === 'own-sign' && CLASSICAL_SEVEN_SET.has(planet)) {
-        addMatch({ librarySlug: `vedic-condition-own-sign-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
-      } else if (condKey === 'vargottama' && VEDIC_PLANET_INDEX.has(planet)) {
-        addMatch({ librarySlug: `vedic-condition-vargottama-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
-      } else if (condKey === 'gandanta' && VEDIC_PLANET_INDEX.has(planet)) {
-        addMatch({ librarySlug: `vedic-condition-gandanta-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
-      } else if (condKey === 'mrityu-bhaga' && VEDIC_PLANET_INDEX.has(planet)) {
-        addMatch({ librarySlug: `vedic-condition-mrityu-bhaga-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
-      } else if (condKey === 'pushkara' && VEDIC_PLANET_INDEX.has(planet)) {
-        addMatch({ librarySlug: `vedic-condition-pushkara-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
-      } else if (condKey === 'graha-yuddha' && RETROGRADE_PLANETS.has(planet)) {
-        addMatch({ librarySlug: `vedic-condition-graha-yuddha-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
-      } else if (condKey === 'neecha-bhanga' && CLASSICAL_SEVEN_SET.has(planet)) {
-        addMatch({ librarySlug: `vedic-condition-neecha-bhanga-${pSlug}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
-      } else {
-        addMatch({ librarySlug: `vedic-condition-${condKey}`, teachingScope: defaultScope, condition: { ...baseCondition }, assignmentSource });
-      }
-
-      addRequiredClause({
-        kind: 'condition',
-        divisionalChart: clauseDivisional || 'D1',
-        planet,
-        condition: condKey,
-      });
-    };
-
-    const condPlanet = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.conditionWithPlanetRe);
-    clause = condPlanet.maskedClause;
-    for (const m of condPlanet.matches) {
-      const rawCond = m[1] || m[4] || '';
-      const rawPlanet = m[2] || m[3] || '';
-      const condKey = resolveConditionAlias(rawCond);
-      const planet = resolvePlanetAlias(rawPlanet);
-      if (!condKey || !planet) continue;
-      emitPlanetConditionMatch(planet, condKey);
-    }
-
-    const extCondMatches = extractExtendedPlanetConditionMatches(clause, { preserveSpacing: true });
-    if (extCondMatches.length > 0) {
-      let maskedExt = clause;
-      for (const em of [...extCondMatches].sort((a, b) => b.start - a.start)) {
-        maskedExt =
-          maskedExt.slice(0, em.start) +
-          ' '.repeat(em.end - em.start) +
-          maskedExt.slice(em.end);
-      }
-      clause = maskedExt;
-      for (const em of extCondMatches) {
-        emitPlanetConditionMatch(em.planet, em.conditionKey);
-      }
-    }
-
-    // Functional Roles with Planet (e.g. "Yogakaraka Mars", "Badhaka Venus", "Maraka Saturn")
-    const rolePlanet = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.functionalRoleWithPlanetRe);
-    clause = rolePlanet.maskedClause;
-    for (const m of rolePlanet.matches) {
-      const rawRole = (m[1] || m[4] || '').toLowerCase().trim();
-      const rawPlanet = m[2] || m[3] || '';
-      const planet = resolvePlanetAlias(rawPlanet);
-      if (!rawRole || !planet || !VEDIC_PLANET_INDEX.has(planet)) continue;
-
-      detectedPlanets.add(planet);
-      hasChartGatedMatch = true;
-      const pSlug = slugifyAstroEntity(planet);
-      const canonicalRole = rawRole.startsWith('badhak')
-        ? 'badhaka'
-        : rawRole.replace(/\s+/g, '_');
-
-      if (canonicalRole === 'yogakaraka' && CLASSICAL_SEVEN_SET.has(planet)) {
-        addMatch({
-          librarySlug: `vedic-role-yogakaraka-${pSlug}`,
-          teachingScope: defaultScope,
-          condition: { ...baseCondition },
-          assignmentSource,
-        });
-        addMatch({
-          librarySlug: 'vedic-role-yogakaraka',
-          teachingScope: defaultScope,
-          condition: { ...baseCondition },
-          assignmentSource,
-        });
-      } else if (canonicalRole === 'maraka' || canonicalRole === 'badhaka') {
-        addMatch({
-          librarySlug: `vedic-role-${canonicalRole}`,
-          teachingScope: defaultScope,
-          condition: { ...baseCondition },
-          assignmentSource,
-        });
-      } else {
-        addMatch({
-          librarySlug: 'vedic-concept-functional-nature',
-          teachingScope: defaultScope,
-          condition: { ...baseCondition },
-          assignmentSource,
-        });
-      }
-
-      addRequiredClause({
-        kind: 'special_condition',
-        divisionalChart: 'D1',
-        planet,
-        functionalRole: canonicalRole,
-      });
     }
 
     // -------------------------------------------------------------------------
@@ -2473,85 +2731,103 @@ function parseTextClauses(
     }
 
     // Compound: "Mars in the 12th House in Aries" / "Moon in Virgo in 7th House"
-    const compoundPHouseSign = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.planetHouseAndSignRe);
-    clause = compoundPHouseSign.maskedClause;
-    for (const m of compoundPHouseSign.matches) {
-      const planet = resolvePlanetAlias(m[1] || m[6] || '');
-      const house = resolveHouseToken(m[2] || m[3] || m[4] || m[8] || m[9] || m[10] || '');
-      const sign = resolveSignAlias(m[5] || m[7] || '');
-      if (planet && house && sign) {
-        detectedPlanets.add(planet);
-        detectedHouses.add(house);
-        detectedSigns.add(sign);
-        hasChartGatedMatch = true;
-        const pSlug = slugifyAstroEntity(planet);
-        const sSlug = slugifyAstroEntity(sign);
-        const ord = houseNumberToOrdinal(house);
-        const compoundScope: KnowledgeTeachingScope = 'specialized_conditional';
+    // Mask ONLY the location suffix so trailing Nakshatras can still bind to <Planet>!
+    const compoundPHouseSignMatches = matchAllFresh(clause, PRECOMPILED_PATTERNS.planetHouseAndSignRe);
+    if (compoundPHouseSignMatches.length > 0) {
+      const compRanges: Array<[number, number]> = [];
+      for (const m of compoundPHouseSignMatches) {
+        const rawPlanet = m[1] || m[6] || m[11] || '';
+        const planet = resolvePlanetAlias(rawPlanet);
+        const house = resolveHouseToken(
+          m[2] || m[3] || m[4] || m[8] || m[9] || m[10] || m[13] || m[14] || m[15] || ''
+        );
+        const sign = resolveSignAlias(m[5] || m[7] || m[12] || '');
+        if (planet && house && sign) {
+          detectedPlanets.add(planet);
+          detectedHouses.add(house);
+          detectedSigns.add(sign);
+          hasChartGatedMatch = true;
+          const pSlug = slugifyAstroEntity(planet);
+          const sSlug = slugifyAstroEntity(sign);
+          const ord = houseNumberToOrdinal(house);
+          const compoundScope: KnowledgeTeachingScope = 'specialized_conditional';
 
-        if (clauseDivisional) {
-          const cond = { ...baseCondition, divisionalChart: clauseDivisional };
-          addMatch({ librarySlug: buildDivisionalPlacementSlug(clauseDivisional, planet, { house }), teachingScope: compoundScope, condition: cond, assignmentSource });
-          addMatch({ librarySlug: buildDivisionalPlacementSlug(clauseDivisional, planet, { sign }), teachingScope: compoundScope, condition: cond, assignmentSource });
-          addMatch({ librarySlug: `vedic-divisional-${slugifyAstroEntity(clauseDivisional)}`, teachingScope: compoundScope, condition: cond, assignmentSource });
-          addRequiredClause({ kind: 'divisional_placement', divisionalChart: clauseDivisional, planet, house });
-          addRequiredClause({ kind: 'divisional_placement', divisionalChart: clauseDivisional, planet, sign });
-        } else {
-          const useWestern = tradition === 'western' || WESTERN_OUTER_SET.has(planet);
-          const prefix = useWestern ? 'western' : 'vedic';
-          addMatch({ librarySlug: `${prefix}-${pSlug}-in-${ord}-house`, teachingScope: compoundScope, condition: { ...baseCondition }, assignmentSource });
-          addMatch({ librarySlug: `${prefix}-${pSlug}-in-${sSlug}`, teachingScope: compoundScope, condition: { ...baseCondition }, assignmentSource });
-          addRequiredClause({ kind: 'planet_house', divisionalChart: 'D1', planet, house });
-          addRequiredClause({ kind: 'planet_sign', divisionalChart: 'D1', planet, sign });
+          if (clauseDivisional) {
+            const cond = { ...baseCondition, divisionalChart: clauseDivisional };
+            addMatch({ librarySlug: buildDivisionalPlacementSlug(clauseDivisional, planet, { house }), teachingScope: compoundScope, condition: cond, assignmentSource });
+            addMatch({ librarySlug: buildDivisionalPlacementSlug(clauseDivisional, planet, { sign }), teachingScope: compoundScope, condition: cond, assignmentSource });
+            addMatch({ librarySlug: `vedic-divisional-${slugifyAstroEntity(clauseDivisional)}`, teachingScope: compoundScope, condition: cond, assignmentSource });
+            addRequiredClause({ kind: 'divisional_placement', divisionalChart: clauseDivisional, planet, house });
+            addRequiredClause({ kind: 'divisional_placement', divisionalChart: clauseDivisional, planet, sign });
+          } else {
+            const useWestern = tradition === 'western' || WESTERN_OUTER_SET.has(planet);
+            const prefix = useWestern ? 'western' : 'vedic';
+            addMatch({ librarySlug: `${prefix}-${pSlug}-in-${ord}-house`, teachingScope: compoundScope, condition: { ...baseCondition }, assignmentSource });
+            addMatch({ librarySlug: `${prefix}-${pSlug}-in-${sSlug}`, teachingScope: compoundScope, condition: { ...baseCondition }, assignmentSource });
+            addRequiredClause({ kind: 'planet_house', divisionalChart: 'D1', planet, house });
+            addRequiredClause({ kind: 'planet_sign', divisionalChart: 'D1', planet, sign });
+          }
+
+          if (m.index !== undefined && rawPlanet) {
+            compRanges.push([m.index + rawPlanet.length, m.index + (m[0] || '').length]);
+          }
         }
       }
+      clause = maskRanges(clause, compRanges);
     }
 
-    const pHouse = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.planetInHouseRe);
-    clause = pHouse.maskedClause;
-    for (const m of pHouse.matches) {
-      const planet = resolvePlanetAlias(m[1] || '');
-      const house = resolveHouseToken(m[2] || m[3] || m[4] || '');
-      if (planet && house) {
-        detectedPlanets.add(planet);
-        detectedHouses.add(house);
-        hasChartGatedMatch = true;
+    const pHouseMatches = matchAllFresh(clause, PRECOMPILED_PATTERNS.planetInHouseRe);
+    if (pHouseMatches.length > 0) {
+      const pHouseRanges: Array<[number, number]> = [];
+      for (const m of pHouseMatches) {
+        const rawPlanet = m[1] || '';
+        const planet = resolvePlanetAlias(rawPlanet);
+        const house = resolveHouseToken(m[2] || m[3] || m[4] || '');
+        if (planet && house) {
+          detectedPlanets.add(planet);
+          detectedHouses.add(house);
+          hasChartGatedMatch = true;
 
-        if (clauseDivisional) {
-          addMatch({
-            librarySlug: buildDivisionalPlacementSlug(clauseDivisional, planet, { house }),
-            teachingScope: defaultScope,
-            condition: { ...baseCondition, divisionalChart: clauseDivisional },
-            assignmentSource,
-          });
-          addMatch({
-            librarySlug: `vedic-divisional-${slugifyAstroEntity(clauseDivisional)}`,
-            teachingScope: defaultScope,
-            condition: { ...baseCondition, divisionalChart: clauseDivisional },
-            assignmentSource,
-          });
-          addRequiredClause({
-            kind: 'divisional_placement',
-            divisionalChart: clauseDivisional,
-            planet,
-            house,
-          });
-        } else {
-          const useWestern = tradition === 'western' || WESTERN_OUTER_SET.has(planet);
-          addMatch({
-            librarySlug: `${useWestern ? 'western' : 'vedic'}-${slugifyAstroEntity(planet)}-in-${houseNumberToOrdinal(house)}-house`,
-            teachingScope: defaultScope,
-            condition: { ...baseCondition },
-            assignmentSource,
-          });
-          addRequiredClause({
-            kind: 'planet_house',
-            divisionalChart: 'D1',
-            planet,
-            house,
-          });
+          if (clauseDivisional) {
+            addMatch({
+              librarySlug: buildDivisionalPlacementSlug(clauseDivisional, planet, { house }),
+              teachingScope: defaultScope,
+              condition: { ...baseCondition, divisionalChart: clauseDivisional },
+              assignmentSource,
+            });
+            addMatch({
+              librarySlug: `vedic-divisional-${slugifyAstroEntity(clauseDivisional)}`,
+              teachingScope: defaultScope,
+              condition: { ...baseCondition, divisionalChart: clauseDivisional },
+              assignmentSource,
+            });
+            addRequiredClause({
+              kind: 'divisional_placement',
+              divisionalChart: clauseDivisional,
+              planet,
+              house,
+            });
+          } else {
+            const useWestern = tradition === 'western' || WESTERN_OUTER_SET.has(planet);
+            addMatch({
+              librarySlug: `${useWestern ? 'western' : 'vedic'}-${slugifyAstroEntity(planet)}-in-${houseNumberToOrdinal(house)}-house`,
+              teachingScope: defaultScope,
+              condition: { ...baseCondition },
+              assignmentSource,
+            });
+            addRequiredClause({
+              kind: 'planet_house',
+              divisionalChart: 'D1',
+              planet,
+              house,
+            });
+          }
+          if (m.index !== undefined && rawPlanet) {
+            pHouseRanges.push([m.index + rawPlanet.length, m.index + (m[0] || '').length]);
+          }
         }
       }
+      clause = maskRanges(clause, pHouseRanges);
     }
 
     const sHouse = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.signInHouseRe);
@@ -2578,47 +2854,122 @@ function parseTextClauses(
       }
     }
 
-    const pSign = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.planetInSignRe);
-    clause = pSign.maskedClause;
-    for (const m of pSign.matches) {
-      const planet = resolvePlanetAlias(m[1] || '');
-      const sign = resolveSignAlias(m[2] || '');
-      if (planet && sign) {
-        detectedPlanets.add(planet);
-        detectedSigns.add(sign);
-        hasChartGatedMatch = true;
-        if (clauseDivisional) {
+    const pSignMatches = matchAllFresh(clause, PRECOMPILED_PATTERNS.planetInSignRe);
+    if (pSignMatches.length > 0) {
+      const pSignRanges: Array<[number, number]> = [];
+      for (const m of pSignMatches) {
+        const rawPlanet = m[1] || '';
+        const planet = resolvePlanetAlias(rawPlanet);
+        const sign = resolveSignAlias(m[2] || '');
+        if (planet && sign) {
+          detectedPlanets.add(planet);
+          detectedSigns.add(sign);
+          hasChartGatedMatch = true;
+          if (clauseDivisional) {
+            addMatch({
+              librarySlug: buildDivisionalPlacementSlug(clauseDivisional, planet, { sign }),
+              teachingScope: defaultScope,
+              condition: { ...baseCondition, divisionalChart: clauseDivisional },
+              assignmentSource,
+            });
+            addMatch({
+              librarySlug: `vedic-divisional-${slugifyAstroEntity(clauseDivisional)}`,
+              teachingScope: defaultScope,
+              condition: { ...baseCondition, divisionalChart: clauseDivisional },
+              assignmentSource,
+            });
+            addRequiredClause({
+              kind: 'divisional_placement',
+              divisionalChart: clauseDivisional,
+              planet,
+              sign,
+            });
+          } else {
+            const useWestern = tradition === 'western' || WESTERN_OUTER_SET.has(planet);
+            addMatch({
+              librarySlug: `${useWestern ? 'western' : 'vedic'}-${slugifyAstroEntity(planet)}-in-${slugifyAstroEntity(sign)}`,
+              teachingScope: defaultScope,
+              condition: { ...baseCondition },
+              assignmentSource,
+            });
+            addRequiredClause({
+              kind: 'planet_sign',
+              divisionalChart: 'D1',
+              planet,
+              sign,
+            });
+          }
+          if (m.index !== undefined && rawPlanet) {
+            pSignRanges.push([m.index + rawPlanet.length, m.index + (m[0] || '').length]);
+          }
+        }
+      }
+      clause = maskRanges(clause, pSignRanges);
+    }
+
+    // Post-Rule-10 cleanup pass for Planet-in-Nakshatra when house/sign appeared between Planet and Nakshatra
+    const postNakMatches = matchAllFresh(clause, PRECOMPILED_PATTERNS.planetInNakshatraRe);
+    if (postNakMatches.length > 0) {
+      const postNakRanges: Array<[number, number]> = [];
+      for (const m of postNakMatches) {
+        const planet = resolvePlanetAlias(m[1] || '');
+        const nak = resolveNakshatraAlias(m[2] || '');
+        const padaNum = Number(m[3] || m[4] || m[5] || 0);
+        if (planet && nak && VEDIC_PLANET_INDEX.has(planet)) {
+          detectedPlanets.add(planet);
+          detectedNakshatras.add(nak);
+          hasChartGatedMatch = true;
           addMatch({
-            librarySlug: buildDivisionalPlacementSlug(clauseDivisional, planet, { sign }),
-            teachingScope: defaultScope,
-            condition: { ...baseCondition, divisionalChart: clauseDivisional },
+            librarySlug: `vedic-${slugifyAstroEntity(planet)}-in-nakshatra-${slugifyAstroEntity(nak)}`,
+            teachingScope: 'specialized_conditional',
+            condition: { ...baseCondition },
             assignmentSource,
           });
-          addMatch({
-            librarySlug: `vedic-divisional-${slugifyAstroEntity(clauseDivisional)}`,
-            teachingScope: defaultScope,
-            condition: { ...baseCondition, divisionalChart: clauseDivisional },
-            assignmentSource,
-          });
+          if (padaNum >= 1 && padaNum <= 4) {
+            addMatch({
+              librarySlug: `vedic-nakshatra-${slugifyAstroEntity(nak)}-pada-${padaNum}`,
+              teachingScope: 'specialized_conditional',
+              condition: { ...baseCondition },
+              assignmentSource,
+            });
+          }
           addRequiredClause({
-            kind: 'divisional_placement',
-            divisionalChart: clauseDivisional,
+            kind: 'planet_nakshatra',
+            divisionalChart: 'D1',
             planet,
-            sign,
+            nakshatra: nak,
+            ...(padaNum >= 1 && padaNum <= 4 ? { pada: padaNum } : {}),
           });
-        } else {
-          const useWestern = tradition === 'western' || WESTERN_OUTER_SET.has(planet);
+          if (m.index !== undefined) {
+            postNakRanges.push([m.index, m.index + (m[0] || '').length]);
+          }
+        }
+      }
+      clause = maskRanges(clause, postNakRanges);
+    }
+
+    // Capture any remaining co-occurring standalone Ascendant (e.g. "Saturn in 1st House Scorpio Ascendant")
+    if (matches.length > clauseMatchesStart && !ascendantCondition) {
+      const coAsc = maskMatchedSpans(clause, PRECOMPILED_PATTERNS.standaloneAscendantRe);
+      clause = coAsc.maskedClause;
+      for (const ascM of coAsc.matches) {
+        const sign = resolveSignAlias(ascM[1] || '');
+        if (sign) {
+          detectedSigns.add(sign);
+          hasChartGatedMatch = true;
           addMatch({
-            librarySlug: `${useWestern ? 'western' : 'vedic'}-${slugifyAstroEntity(planet)}-in-${slugifyAstroEntity(sign)}`,
-            teachingScope: defaultScope,
+            librarySlug:
+              tradition === 'western'
+                ? `western-rising-${slugifyAstroEntity(sign)}`
+                : `vedic-ascendant-${slugifyAstroEntity(sign)}`,
+            teachingScope: 'specialized_conditional',
             condition: { ...baseCondition },
             assignmentSource,
           });
           addRequiredClause({
-            kind: 'planet_sign',
+            kind: 'ascendant',
             divisionalChart: 'D1',
-            planet,
-            sign,
+            ascendantSign: sign,
           });
         }
       }
@@ -2783,6 +3134,27 @@ function parseTextClauses(
         }
       }
     }
+
+    // Promote direct matches to specialized_conditional when the clause carries multi-condition restrictions
+    const clauseReqs = requiredClauses.slice(clauseRequiredStart);
+    const hasCompoundRestriction =
+      clauseReqs.length >= 2 ||
+      clauseReqs.some(
+        (c) =>
+          ((c.kind === 'conjunction' || c.kind === 'divisional_conjunction') &&
+            Boolean(c.house || c.sign || c.nakshatra || (c.planets && c.planets.length >= 3))) ||
+          ((c.kind === 'house_lordship' || c.kind === 'ascendant_lord' || c.kind === 'divisional_lordship') &&
+            Boolean(c.sign || c.planet)) ||
+          (c.kind === 'yoga_dosha' && Boolean(c.house || c.sign)) ||
+          (c.kind === 'aspect' && Boolean(c.sign))
+      );
+    if (hasCompoundRestriction) {
+      for (let idx = clauseMatchesStart; idx < matches.length; idx++) {
+        if (matches[idx].teachingScope === 'direct') {
+          matches[idx].teachingScope = 'specialized_conditional';
+        }
+      }
+    }
   }
 
   const resolvedChartScope: KnowledgeApplicabilityChartScope =
@@ -2845,7 +3217,7 @@ function buildPredicateSummary(
   return sourceClauses
     .map((c) => {
       if (c.kind === 'conjunction' || c.kind === 'divisional_conjunction') {
-        return `${c.divisionalChart && c.divisionalChart !== 'D1' ? `${c.divisionalChart} ` : ''}${(c.planets || []).join(' + ')}${c.house ? ` H${c.house}` : ''}${c.sign ? ` ${c.sign}` : ''}`;
+        return `${c.divisionalChart && c.divisionalChart !== 'D1' ? `${c.divisionalChart} ` : ''}${(c.planets || []).join(' + ')}${c.house ? ` H${c.house}` : ''}${c.sign ? ` ${c.sign}` : ''}${c.nakshatra ? ` ${c.nakshatra}` : ''}`;
       }
       if (c.kind === 'planet_nakshatra') {
         return `${c.planet} in ${c.nakshatra}${c.pada ? ` P${c.pada}` : ''}`;
@@ -2861,9 +3233,12 @@ function buildPredicateSummary(
         return `${c.ascendantSign ? `${c.ascendantSign} ` : ''}Ascendant in ${c.nakshatra}${c.pada ? ` P${c.pada}` : ''}`;
       }
       if (c.kind === 'condition') return `${c.condition} ${c.planet}`;
-      if (c.kind === 'aspect') return `${c.planet} -> ${c.targetPlanet || `H${c.targetHouse}`}`;
+      if (c.kind === 'aspect') return `${c.planet} -> ${c.targetPlanet || `H${c.targetHouse}`}${c.sign ? ` (${c.sign})` : ''}`;
       if (c.kind === 'ascendant_lord' || c.kind === 'house_lordship' || c.kind === 'divisional_lordship') {
-        return `${c.divisionalChart && c.divisionalChart !== 'D1' ? `${c.divisionalChart} ` : ''}${c.lordOfHouse}L in H${c.inHouse}`;
+        return `${c.divisionalChart && c.divisionalChart !== 'D1' ? `${c.divisionalChart} ` : ''}${c.lordOfHouse}L${c.inHouse ? ` in H${c.inHouse}` : ''}${c.sign ? ` in ${c.sign}` : ''}`;
+      }
+      if (c.kind === 'yoga_dosha') {
+        return `${c.yogaName || 'yoga'}${c.house ? ` H${c.house}` : ''}${c.sign ? ` ${c.sign}` : ''}`;
       }
       return c.kind;
     })
@@ -3116,14 +3491,37 @@ export function classifyVideoDeterministic(
   }
 
   if (finalMatches.length === 0 && !titleParsed.hasAmbiguousConflict && sanitizedDesc) {
-    const descParsed = parseTextClauses(sanitizedDesc, tradition, 'deterministic');
-    if (descParsed.matches.length > 0) {
-      finalMatches = descParsed.matches;
-      detectedEntities = descParsed.detectedEntities;
-      isMulti = isMulti || descParsed.isComprehensiveMulti;
-      activeParsed = descParsed;
-      matchedFrom.push('description');
-      matchedOnlyWeakly = true;
+    const descForFallback = sanitizeDescriptionForFallback(video.description_excerpt || '');
+    if (descForFallback) {
+      const descParsed = parseTextClauses(descForFallback, tradition, 'deterministic');
+      if (descParsed.matches.length > 0) {
+        if (
+          descParsed.isComprehensiveMulti ||
+          descParsed.detectedEntities.houses.length >= 2 ||
+          descParsed.detectedEntities.signs.length >= 2
+        ) {
+          // Multi-example or survey descriptions must not bind a single restrictive house/sign
+          descParsed.requiredClauses = [];
+          descParsed.anyOfClauses = [];
+          descParsed.matches = descParsed.matches.map((m) =>
+            m.condition?.customCondition
+              ? {
+                  ...m,
+                  condition: {
+                    ...m.condition,
+                    customCondition: undefined,
+                  },
+                }
+              : m
+          );
+        }
+        finalMatches = descParsed.matches;
+        detectedEntities = descParsed.detectedEntities;
+        isMulti = isMulti || descParsed.isComprehensiveMulti;
+        activeParsed = descParsed;
+        matchedFrom.push('description');
+        matchedOnlyWeakly = true;
+      }
     }
   }
 

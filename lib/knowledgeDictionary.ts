@@ -464,7 +464,7 @@ export const PRECOMPILED_PATTERNS = {
 
   // Context & Structural Clause Patterns (all compiled once)
   ascendantConditionRe: new RegExp(
-    `\\b(?:for|with|in)\\s+(${SIGN_BUILT.alternation})\\s+(?:ascendant|lagna|rising(?:\\s+sign)?)\\b|\\b(${SIGN_BUILT.alternation})\\s+(?:ascendant|lagna|rising(?:\\s+sign)?)\\s*(?::|\\||-|–|—)`,
+    `\\b(?:for|with|in)\\s+(${SIGN_BUILT.alternation})\\s+(?:ascendant|lagna|rising(?:\\s+sign)?)\\b|\\b(${SIGN_BUILT.alternation})\\s+(?:ascendant|lagna|rising(?:\\s+sign)?)\\s*(?::|\\||-|–|—)|\\(\\s*(${SIGN_BUILT.alternation})\\s+(?:ascendant|lagna|rising(?:\\s+sign)?)\\s*\\)`,
     'gi'
   ),
   standaloneAscendantRe: new RegExp(
@@ -546,13 +546,13 @@ export const PRECOMPILED_PATTERNS = {
     'gi'
   ),
 
-  // Conjunctions (with optional 3rd planet & attached house/sign/divisional context)
+  // Conjunctions (supports 3+ planets with optional separators & preposition-optional house context)
   planetConjunctionWithContextRe: new RegExp(
-    `\\b(${PLANET_BUILT.alternation})\\s*(?:\\+|and|&|with|conjunct|conjunction|,)?\\s*(${PLANET_BUILT.alternation})(?:\\s*(?:\\+|and|&|with|,)\\s*(${PLANET_BUILT.alternation}))?(?:\\s+(?:conjunction|yuti|together))?(?:\\s+in\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava)))?(?:\\s+in\\s+(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising)))?(?:\\s+(?:in|of)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)?\\b`,
+    `\\b(${PLANET_BUILT.alternation})\\s*(?:\\+|and|&|with|conjunct|conjunction|,|-)?\\s*(${PLANET_BUILT.alternation})(?:\\s*(?:\\+|and|&|with|conjunct|conjunction|,|-)?\\s*(${PLANET_BUILT.alternation}))?(?:\\s+(?:conjunction|yuti|together|stellium))?(?:\\s+(?:(?:in|inside|occupying|of|at)\\s+)?(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava)))?(?:\\s+(?:in|inside|occupying|of)\\s+(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising)))?(?:\\s+(?:(?:in|of)\\s+)?(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)?\\b`,
     'gi'
   ),
   planetConjunctionRe: new RegExp(
-    `\\b(${PLANET_BUILT.alternation})\\s*(?:\\+|and|&|with|conjunct|conjunction)\\s*(${PLANET_BUILT.alternation})(?:\\s+(?:conjunction|yuti|together))?\\b`,
+    `\\b(${PLANET_BUILT.alternation})\\s*(?:\\+|and|&|with|conjunct|conjunction)\\s*(${PLANET_BUILT.alternation})(?:\\s+(?:conjunction|yuti|together|stellium))?\\b`,
     'gi'
   ),
 
@@ -613,9 +613,9 @@ export const PRECOMPILED_PATTERNS = {
     'gi'
   ),
 
-  // Cross-varga lordship (e.g. "D1 10th lord in 6th house of D10", "10th lord in 6th of D10")
+  // Cross-varga lordship (e.g. "D1 10th lord in 6th house of D10", "10th lord in 6th of D10", "D1 Lagna Lord in 7th of D9")
   crossVargaLordRe: new RegExp(
-    `\\b(?:(?:d1|rashi|lagna)\\s+)?(?:(${HOUSE_NUM_OR_WORD_ALT})\\s*(?:house\\s+)?(?:lord|ruler)|lord\\s+of\\s+(?:the\\s+)?(${HOUSE_NUM_OR_WORD_ALT})(?:\\s+house|\\s+bhava)?)\\s+(?:in|placed\\s+in|goes\\s+to)\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava))(?:\\s+(?:in|of)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)\\b`,
+    `\\b(?:(?:d1|rashi|lagna(?:\\s+chart)?)\\s+(?:(?:ascendant|lagna|chart)\\s+(?:lord|ruler)|lagnesh)|(?:(?:d1|rashi|lagna)\\s+)?(?:(${HOUSE_NUM_OR_WORD_ALT})\\s*(?:house\\s+)?(?:lord|ruler)|lord\\s+of\\s+(?:the\\s+)?(${HOUSE_NUM_OR_WORD_ALT})(?:\\s+house|\\s+bhava)?))\\s+(?:in|placed\\s+in|goes\\s+to|sitting\\s+in)\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava))(?:\\s+(?:in|of)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)\\b`,
     'gi'
   ),
 
@@ -639,7 +639,7 @@ export const PRECOMPILED_PATTERNS = {
 
   // Compound Planet + House + Sign (or Sign + House) BEFORE single planet_house / planet_sign!
   planetHouseAndSignRe: new RegExp(
-    `\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in|sitting\\s+in|occupying)\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava))\\s+(?:in|of)\\s+(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising))\\b|\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in|sitting\\s+in|occupying)\\s+(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising))\\s+(?:in|inside|occupying)\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava))\\b`,
+    `\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in|sitting\\s+in|occupying)\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava))(?:\\s*,\\s*|\\s+(?:in|of|inside)\\s+)(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising))\\b|\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in|sitting\\s+in|occupying)\\s+(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising))(?:\\s*,\\s*|\\s+(?:in|inside|occupying)\\s+)(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava))\\b|\\b(${PLANET_BUILT.alternation})\\s+(?:in|placed\\s+in|sitting\\s+in|occupying)\\s+(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising))\\s+(?:(${HOUSE_STRICT_ALT})\\s+(?:house|bhava)|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava))\\b`,
     'gi'
   ),
 
@@ -688,7 +688,7 @@ export function normalizeAstroText(input: string): string {
   return String(input || '')
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201C\u201D]/g, '"')
-    .replace(/[\u2013\u2014]/g, ' - ')
+    .replace(/[\u2013\u2014]/g, '-')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -928,7 +928,7 @@ const LOCATION_BEFORE_KARAKA_PART =
   `(?:in|placed\\s+in|sitting\\s+in)?\\s*(?:the\\s+)?(?:ascendant|lagna|(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava)|(?:sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising)))`;
 
 const LOCATION_AFTER_KARAKA_PART =
-  `(?:in|placed\\s+in|sitting\\s+in)\\s+(?:the\\s+)?(?:(ascendant|lagna)|(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava)|(?:sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising)))(?:\\s+(?:of|in)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)?`;
+  `(?:in|placed\\s+in|sitting\\s+in)\\s+(?:the\\s+)?(?:(?:(ascendant|lagna)|(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava)|(?:sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising)))(?:\\s+(?:of|in)\\s+(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)?|(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?)`;
 
 const PLANET_THEN_KARAKA_RE = new RegExp(
   `\\b(${PLANET_BUILT.alternation})(?:\\s+${LOCATION_BEFORE_KARAKA_PART})?(?:\\s+(?:as(?:\\s+(?:the|your|a|an))?|is(?:\\s+(?:the|your|a|an))?|becomes))?\\s+(${KARAKA_WORD_ALT})(?:\\s+${LOCATION_AFTER_KARAKA_PART})?\\b`,
@@ -1026,12 +1026,12 @@ export function extractPlanetKarakaMatches(
     const planet = resolvePlanetAlias(m[2] || '');
     if (!planet || !karakaInfo) continue;
 
-    // m[3]=post-asc, m[4]=post-house-strict, m[5]=post-house-N, m[6]=post-N-house, m[7]=post-sign, m[8]=post-varga
+    // m[3]=post-asc, m[4]=post-house-strict, m[5]=post-house-N, m[6]=post-N-house, m[7]=post-sign, m[8]=post-varga, m[9]=post-standalone-varga
     const loc = parseLocationFromFragment({
       asc: Boolean(m[3]),
       houseTok: m[4] || m[5] || m[6],
       signTok: m[7],
-      vargaTok: m[8],
+      vargaTok: m[8] || m[9],
     });
 
     occupied.push([start, end]);
@@ -1052,6 +1052,8 @@ export function extractPlanetKarakaMatches(
 export interface ExtractedPlanetConditionMatch {
   start: number;
   end: number;
+  maskStart: number;
+  maskEnd: number;
   planet: string;
   conditionKey: string;
 }
@@ -1065,6 +1067,7 @@ const COND_TO_EXTENDED_PLANET_RE = new RegExp(
   'gi'
 );
 const GAP_DISALLOWED_JOIN_RE = /[;|?!():]|\b(?:vs|versus|and|or|not|never|neither|nor|without)\b/i;
+const TRAILING_COND_COPULA_RE = /\b(?:is|are|was|were|becomes?|turns?|in)\s+$/i;
 
 export function extractExtendedPlanetConditionMatches(
   text: string,
@@ -1095,8 +1098,13 @@ export function extractExtendedPlanetConditionMatches(
     PRECOMPILED_PATTERNS.planetGlobalRe.lastIndex = 0;
     if (PRECOMPILED_PATTERNS.planetGlobalRe.test(gap)) continue;
 
+    const copulaM = gap.match(TRAILING_COND_COPULA_RE);
+    const maskStart = copulaM
+      ? start + gapEnd - copulaM[0].length
+      : start + gapEnd;
+
     occupied.push([start, end]);
-    results.push({ start, end, planet, conditionKey });
+    results.push({ start, end, maskStart, maskEnd: end, planet, conditionKey });
   }
 
   COND_TO_EXTENDED_PLANET_RE.lastIndex = 0;
@@ -1111,8 +1119,9 @@ export function extractExtendedPlanetConditionMatches(
     const conditionKey = resolveConditionAlias(condRaw);
     if (!planet || !conditionKey) continue;
 
+    const maskEnd = Math.max(start + condRaw.length, end - planetRaw.length);
     occupied.push([start, end]);
-    results.push({ start, end, planet, conditionKey });
+    results.push({ start, end, maskStart: start, maskEnd, planet, conditionKey });
   }
 
   return results.sort((a, b) => a.start - b.start);
@@ -1148,4 +1157,406 @@ export function extractTitlePlanetConditionClauses(
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// Phase 1 Multi-Condition Compound Extractors (Conjunction, Lordship, Aspect)
+// ---------------------------------------------------------------------------
+
+export interface ExtractedPlanetConjunctionMatch {
+  start: number;
+  end: number;
+  planets: string[];
+  house?: number;
+  sign?: string;
+  divisionalChart?: string;
+  nakshatra?: string;
+}
+
+const CONJ_CUE_TOKEN_RE = /\b(?:conjunct|conjunction|yuti|together|with|stellium)\b|[+&]/i;
+const CONJ_NOUN_RE = /\b(?:conjunction|yuti|together|stellium)\b/i;
+const CONJ_PLANET_CHAIN_RE = new RegExp(
+  `(?:(?:conjunction|yuti|stellium)\\s+(?:of|between)\\s+)?\\b(${PLANET_BUILT.alternation})(?:(?:\\s*(?:\\+|and|&|with|conjunct|conjunction|yuti|,|-)\\s*|\\s+)(?:${PLANET_BUILT.alternation})){1,5}(?:\\s+(?:conjunction|yuti|together|stellium))?\\b`,
+  'gi'
+);
+const CONJ_TRAILING_HOUSE_PREP_RE = new RegExp(
+  `^\\s*(?:in|inside|occupying|of|at)\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava))\\b`,
+  'i'
+);
+const CONJ_TRAILING_HOUSE_BARE_RE = new RegExp(
+  `^\\s*(?:,\\s*)?(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})\\s+(?:house|bhava)|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava))\\b`,
+  'i'
+);
+const CONJ_TRAILING_SIGN_RE = new RegExp(
+  `^\\s*(?:,\\s*|\\s+(?:in|inside|occupying|of)\\s+)(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising))\\b`,
+  'i'
+);
+const CONJ_TRAILING_SIGN_BARE_RE = new RegExp(
+  `^\\s*(?:,\\s*|\\s+)(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising))\\b`,
+  'i'
+);
+const CONJ_TRAILING_DIV_RE = new RegExp(
+  `^\\s*(?:(?:in|of)\\s+)?(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?\\b`,
+  'i'
+);
+const CONJ_TRAILING_NAK_RE = new RegExp(
+  `^\\s*(?:in|placed\\s+in|sitting\\s+in)\\s+(?:the\\s+)?(${NAKSHATRA_BUILT.alternation})(?:\\s+(?:nakshatra|star))?\\b`,
+  'i'
+);
+
+export function extractPlanetConjunctionMatches(
+  text: string,
+  options?: { preserveSpacing?: boolean }
+): ExtractedPlanetConjunctionMatch[] {
+  const normalized = options?.preserveSpacing ? String(text || '') : normalizeAstroText(text);
+  if (!normalized) return [];
+
+  const out: ExtractedPlanetConjunctionMatch[] = [];
+  CONJ_PLANET_CHAIN_RE.lastIndex = 0;
+
+  for (const m of normalized.matchAll(CONJ_PLANET_CHAIN_RE)) {
+    const coreSpan = m[0] || '';
+    const start = m.index ?? 0;
+    let end = start + coreSpan.length;
+
+    if (!CONJ_CUE_TOKEN_RE.test(coreSpan)) continue;
+
+    PRECOMPILED_PATTERNS.planetGlobalRe.lastIndex = 0;
+    const planetsList: string[] = [];
+    for (const pm of coreSpan.matchAll(PRECOMPILED_PATTERNS.planetGlobalRe)) {
+      const p = resolvePlanetAlias(pm[1] || '');
+      if (p && !planetsList.includes(p)) {
+        planetsList.push(p);
+      }
+    }
+    if (planetsList.length < 2) continue;
+    if (planetsList.length === 2 && planetsList.includes('Rahu') && planetsList.includes('Ketu')) {
+      continue;
+    }
+
+    const hasConjNoun = CONJ_NOUN_RE.test(coreSpan);
+    let house: number | undefined;
+    let sign: string | undefined;
+    let divisionalChart: string | undefined;
+    let nakshatra: string | undefined;
+
+    for (let step = 0; step < 4; step++) {
+      const rest = normalized.slice(end);
+      if (!rest) break;
+
+      if (!house) {
+        const hm =
+          rest.match(CONJ_TRAILING_HOUSE_PREP_RE) ||
+          (hasConjNoun ? rest.match(CONJ_TRAILING_HOUSE_BARE_RE) : null);
+        if (hm) {
+          const parsedH = resolveHouseToken(hm[1] || hm[2] || hm[3] || '');
+          if (parsedH) {
+            house = parsedH;
+            end += hm[0].length;
+            continue;
+          }
+        }
+      }
+
+      if (!divisionalChart) {
+        const dm = rest.match(CONJ_TRAILING_DIV_RE);
+        if (dm) {
+          const parsedD = resolveDivisionalAlias(dm[1] || '');
+          if (parsedD) {
+            divisionalChart = parsedD;
+            end += dm[0].length;
+            continue;
+          }
+        }
+      }
+
+      if (!nakshatra) {
+        const nm = rest.match(CONJ_TRAILING_NAK_RE);
+        if (nm) {
+          const parsedN = resolveNakshatraAlias(nm[1] || '');
+          if (parsedN) {
+            nakshatra = parsedN;
+            end += nm[0].length;
+            continue;
+          }
+        }
+      }
+
+      if (!sign) {
+        const sm =
+          rest.match(CONJ_TRAILING_SIGN_RE) ||
+          (hasConjNoun || house || divisionalChart || nakshatra
+            ? rest.match(CONJ_TRAILING_SIGN_BARE_RE)
+            : null);
+        if (sm) {
+          const parsedS = resolveSignAlias(sm[1] || '');
+          if (parsedS) {
+            sign = parsedS;
+            end += sm[0].length;
+            continue;
+          }
+        }
+      }
+
+      break;
+    }
+
+    out.push({
+      start,
+      end,
+      planets: planetsList,
+      ...(house ? { house } : {}),
+      ...(sign ? { sign } : {}),
+      ...(divisionalChart ? { divisionalChart } : {}),
+      ...(nakshatra ? { nakshatra } : {}),
+    });
+  }
+
+  return out;
+}
+
+export interface ExtractedHouseLordshipMatch {
+  start: number;
+  end: number;
+  lordOfHouse: number;
+  isAscendantLord: boolean;
+  inHouse?: number;
+  sign?: string;
+  planet?: string;
+  divisionalChart?: string;
+}
+
+const HOUSE_LORD_CORE_RE = new RegExp(
+  `\\b(?:(${PLANET_BUILT.alternation})\\s+as\\s+)?(?:the\\s+)?(?:(ascendant\\s+lord|lagna\\s+lord|lagnesh|chart\\s+ruler)|(${HOUSE_NUM_OR_WORD_ALT})\\s*(?:house\\s+)?(?:lord|ruler)|lord\\s+of\\s+(?:the\\s+)?(${HOUSE_NUM_OR_WORD_ALT})(?:\\s+house|\\s+bhava)?)\\s+(?:in|placed\\s+in|sitting\\s+in|goes\\s+to)\\s+`,
+  'gi'
+);
+const LORD_LOC_HOUSE_RE = new RegExp(
+  `^(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s*(?:house|bhava)?)\\b`,
+  'i'
+);
+const LORD_LOC_SIGN_RE = new RegExp(
+  `^(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising))\\b`,
+  'i'
+);
+const LORD_NEXT_HOUSE_RE = new RegExp(
+  `^\\s*(?:,\\s*|\\s+(?:in|inside|occupying|of)\\s+)(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava))\\b`,
+  'i'
+);
+const LORD_NEXT_SIGN_RE = new RegExp(
+  `^\\s*(?:,\\s*|\\s+(?:in|inside|occupying|of)\\s+)(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising))\\b`,
+  'i'
+);
+const LORD_NEXT_DIV_RE = new RegExp(
+  `^\\s*(?:(?:in|of)\\s+)?(?:the\\s+)?(${DIVISIONAL_BUILT.alternation})(?:\\s+chart)?\\b`,
+  'i'
+);
+
+export function extractHouseLordshipMatches(
+  text: string,
+  options?: { preserveSpacing?: boolean }
+): ExtractedHouseLordshipMatch[] {
+  const normalized = options?.preserveSpacing ? String(text || '') : normalizeAstroText(text);
+  if (!normalized) return [];
+
+  const out: ExtractedHouseLordshipMatch[] = [];
+  HOUSE_LORD_CORE_RE.lastIndex = 0;
+
+  for (const m of normalized.matchAll(HOUSE_LORD_CORE_RE)) {
+    const start = m.index ?? 0;
+    let end = start + (m[0] || '').length;
+    const planet = m[1] ? resolvePlanetAlias(m[1]) || undefined : undefined;
+    const isAscendantLord = Boolean(m[2]);
+    const lordOfHouse = isAscendantLord
+      ? 1
+      : resolveHouseToken(m[3] || m[4] || '');
+    if (!lordOfHouse) continue;
+
+    let inHouse: number | undefined;
+    let sign: string | undefined;
+    let divisionalChart: string | undefined;
+
+    const rest0 = normalized.slice(end);
+    const firstSign = rest0.match(LORD_LOC_SIGN_RE);
+    const firstHouse = !firstSign ? rest0.match(LORD_LOC_HOUSE_RE) : null;
+
+    if (firstSign) {
+      const parsedS = resolveSignAlias(firstSign[1] || '');
+      if (!parsedS) continue;
+      sign = parsedS;
+      end += firstSign[0].length;
+    } else if (firstHouse) {
+      const parsedH = resolveHouseToken(firstHouse[1] || firstHouse[2] || firstHouse[3] || '');
+      if (!parsedH) continue;
+      inHouse = parsedH;
+      end += firstHouse[0].length;
+    } else {
+      continue;
+    }
+
+    for (let step = 0; step < 3; step++) {
+      const rest = normalized.slice(end);
+      if (!rest) break;
+      if (!inHouse) {
+        const hm = rest.match(LORD_NEXT_HOUSE_RE);
+        if (hm) {
+          const parsedH = resolveHouseToken(hm[1] || hm[2] || hm[3] || '');
+          if (parsedH) {
+            inHouse = parsedH;
+            end += hm[0].length;
+            continue;
+          }
+        }
+      }
+      if (!sign) {
+        const sm = rest.match(LORD_NEXT_SIGN_RE);
+        if (sm) {
+          const parsedS = resolveSignAlias(sm[1] || '');
+          if (parsedS) {
+            sign = parsedS;
+            end += sm[0].length;
+            continue;
+          }
+        }
+      }
+      if (!divisionalChart) {
+        const dm = rest.match(LORD_NEXT_DIV_RE);
+        if (dm) {
+          const parsedD = resolveDivisionalAlias(dm[1] || '');
+          if (parsedD) {
+            divisionalChart = parsedD;
+            end += dm[0].length;
+            continue;
+          }
+        }
+      }
+      break;
+    }
+
+    if (!inHouse && !sign) continue;
+    out.push({
+      start,
+      end,
+      lordOfHouse,
+      isAscendantLord,
+      ...(inHouse ? { inHouse } : {}),
+      ...(sign ? { sign } : {}),
+      ...(planet ? { planet } : {}),
+      ...(divisionalChart ? { divisionalChart } : {}),
+    });
+  }
+
+  return out;
+}
+
+export interface ExtractedVedicAspectToPlanetMatch {
+  start: number;
+  end: number;
+  planet: string;
+  targetPlanet: string;
+  sourceHouse?: number;
+  sourceSign?: string;
+  targetHouse?: number;
+  targetSign?: string;
+}
+
+const ASPECT_TARGET_HOUSE_RE = new RegExp(
+  `^\\s*(?:in|placed\\s+in|occupying)\\s+(?:the\\s+)?(?:(${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(${HOUSE_NUM_OR_WORD_ALT})|(${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava))\\b`,
+  'i'
+);
+const ASPECT_TARGET_SIGN_RE = new RegExp(
+  `^\\s*(?:,\\s*|\\s+(?:in|placed\\s+in|occupying)\\s+)(?:the\\s+sign\\s+of\\s+)?(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising))\\b`,
+  'i'
+);
+const ASPECT_SRC_HOUSE_EXTRACT_RE = new RegExp(
+  `\\b(?:${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(?:${HOUSE_NUM_OR_WORD_ALT})|(?:${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava)\\b`,
+  'i'
+);
+const ASPECT_SRC_SIGN_EXTRACT_RE = new RegExp(
+  `\\b(${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising))\\b`,
+  'i'
+);
+const VEDIC_ASPECT_PLANET_ENHANCED_RE = new RegExp(
+  `\\b(${PLANET_BUILT.alternation})((?:\\s+(?:in|placed\\s+in)\\s+(?:the\\s+)?(?:(?:${HOUSE_STRICT_ALT})(?:\\s+(?:house|bhava))?|(?:house|bhava)\\s+(?:${HOUSE_NUM_OR_WORD_ALT})|(?:${HOUSE_NUM_OR_WORD_ALT})\\s+(?:house|bhava)|(?:the\\s+sign\\s+of\\s+)?(?:${SIGN_BUILT.alternation})(?!\\s+(?:ascendant|lagna|rising)))){0,2})\\s+(?:(?:\\d+(?:st|nd|rd|th)|special|full)\\s+)?(?:aspects?|aspecting|drishti\\s+(?:on|to|upon))\\s+(${PLANET_BUILT.alternation})\\b`,
+  'gi'
+);
+
+export function extractVedicAspectToPlanetMatches(
+  text: string,
+  options?: { preserveSpacing?: boolean }
+): ExtractedVedicAspectToPlanetMatch[] {
+  const normalized = options?.preserveSpacing ? String(text || '') : normalizeAstroText(text);
+  if (!normalized) return [];
+
+  const out: ExtractedVedicAspectToPlanetMatch[] = [];
+  VEDIC_ASPECT_PLANET_ENHANCED_RE.lastIndex = 0;
+  for (const m of normalized.matchAll(VEDIC_ASPECT_PLANET_ENHANCED_RE)) {
+    const start = m.index ?? 0;
+    const full = m[0] || '';
+    let end = start + full.length;
+    const planet = resolvePlanetAlias(m[1] || '');
+    const srcQual = m[2] || '';
+    const targetPlanet = resolvePlanetAlias(m[3] || '');
+    if (!planet || !targetPlanet || planet === targetPlanet) continue;
+
+    let sourceHouse: number | undefined;
+    let sourceSign: string | undefined;
+    if (srcQual) {
+      const shM = srcQual.match(ASPECT_SRC_HOUSE_EXTRACT_RE);
+      if (shM) {
+        const cleaned = shM[0]
+          .replace(/^(?:house|bhava)\s+/i, '')
+          .replace(/\s+(?:house|bhava)$/i, '')
+          .trim();
+        sourceHouse = resolveHouseToken(cleaned) ?? undefined;
+      }
+      const ssM = srcQual.match(ASPECT_SRC_SIGN_EXTRACT_RE);
+      if (ssM) {
+        sourceSign = resolveSignAlias(ssM[1] || '') ?? undefined;
+      }
+    }
+
+    let targetHouse: number | undefined;
+    let targetSign: string | undefined;
+    for (let step = 0; step < 2; step++) {
+      const rest = normalized.slice(end);
+      if (!rest) break;
+      if (!targetHouse) {
+        const hm = rest.match(ASPECT_TARGET_HOUSE_RE);
+        if (hm) {
+          const parsedH = resolveHouseToken(hm[1] || hm[2] || hm[3] || '');
+          if (parsedH) {
+            targetHouse = parsedH;
+            end += hm[0].length;
+            continue;
+          }
+        }
+      }
+      if (!targetSign) {
+        const sm = rest.match(ASPECT_TARGET_SIGN_RE);
+        if (sm) {
+          const parsedS = resolveSignAlias(sm[1] || '');
+          if (parsedS) {
+            targetSign = parsedS;
+            end += sm[0].length;
+            continue;
+          }
+        }
+      }
+      break;
+    }
+
+    out.push({
+      start,
+      end,
+      planet,
+      targetPlanet,
+      ...(sourceHouse ? { sourceHouse } : {}),
+      ...(sourceSign ? { sourceSign } : {}),
+      ...(targetHouse ? { targetHouse } : {}),
+      ...(targetSign ? { targetSign } : {}),
+    });
+  }
+
+  return out;
+}
+
 
