@@ -15,9 +15,14 @@ import {
   type KnowledgeSeekerVideoCard,
 } from '../components/app/discover/discoverTypes';
 import { buildPreviewDiscoverFeed } from '../components/app/previewFixtures';
-import { resolveTopicCardGroup } from '../server/services/knowledgeProfileMatcher';
+import {
+  extractVedicChartFacts,
+  matchLibrariesToChartFacts,
+  resolveTopicCardGroup,
+} from '../server/services/knowledgeProfileMatcher';
 import {
   VEDIC_BROWSE_CATEGORIES,
+  isDoshaLibraryOrSlug,
   type KnowledgeLibraryRecord,
 } from '../lib/knowledgeTypes';
 
@@ -417,9 +422,71 @@ async function runTests() {
     'jaimini_karakas'
   );
   assert.equal(
+    resolveTopicCardGroup(makeMockLib('vedic-atmakaraka-sun', 'Sun as Atmakaraka', 'specialised_method', { kind: 'special_condition', planet: 'Sun' })).categoryKey,
+    'jaimini_karakas'
+  );
+  assert.equal(
     resolveTopicCardGroup(makeMockLib('vedic-jaimini-karakamsha-capricorn', 'Karakamsha Capricorn', 'specialised_method', { kind: 'karaka_in_varga', karakaCode: 'AK', targetVarga: 'Karakamsha', sign: 'Capricorn' })).categoryKey,
     'jaimini_karakas'
   );
+  assert.equal(
+    resolveTopicCardGroup(makeMockLib('vedic-yoga-manglik-dosha', 'Manglik Dosha', 'yoga_dosha', { kind: 'yoga_dosha', yogaName: 'manglik-dosha' })).categoryKey,
+    'doshas'
+  );
+  assert.equal(
+    resolveTopicCardGroup(makeMockLib('vedic-yoga-daridra-yoga', 'Daridra Yoga', 'yoga_dosha', { kind: 'yoga_dosha', yogaName: 'daridra-yoga' })).categoryKey,
+    'doshas'
+  );
+  assert.equal(
+    resolveTopicCardGroup(makeMockLib('vedic-yoga-raja-yoga', 'Raja Yoga', 'yoga_dosha', { kind: 'yoga_dosha', yogaName: 'raja-yoga' })).categoryKey,
+    'yogas'
+  );
+  assert.equal(isDoshaLibraryOrSlug('manglik-dosha'), true);
+  assert.equal(isDoshaLibraryOrSlug('kaal-sarp-dosha'), true);
+  assert.equal(isDoshaLibraryOrSlug('papakartari'), true);
+  assert.equal(isDoshaLibraryOrSlug('7l-dusthana'), true);
+  assert.equal(isDoshaLibraryOrSlug('2l-in-12h'), true);
+  assert.equal(isDoshaLibraryOrSlug('10l-combust'), true);
+  assert.equal(isDoshaLibraryOrSlug('raja-yoga'), false);
+
+  const karakaDerived = deriveFilteredDiscoveryView(myChartBase, {
+    activeCategory: 'karakas',
+    activeTopicSlug: null,
+  });
+  assert.ok(karakaDerived.topicCards.length >= 3, 'Karakas filter must isolate Karaka cards');
+  assert.ok(
+    karakaDerived.topicCards.every((c) => c.categoryKey === 'jaimini_karakas'),
+    'Karakas filter must match jaimini_karakas cards'
+  );
+
+  // Verify server categoriesForLibrarySpec routing for Doshas vs Yogas and Karakas vs Special Placements
+  const testChartFacts = extractVedicChartFacts({
+    meta: { name: 'Test', birthDate: '1992-08-14', birthTime: '09:15:00' },
+    planets: [
+      { name: 'Ascendant', longitude: 162, signIndex: 5, sign: 'Virgo', degreeInSign: 12, dms: '', nakshatra: 'Hasta', nakshatraLord: 'Moon', pada: 1, subLord: 'Mercury', subSubLord: 'Venus', isRetrograde: false, house: 1, dignity: 'Own Sign' },
+      { name: 'Sun', longitude: 117.8, signIndex: 3, sign: 'Cancer', degreeInSign: 27.8, dms: '', nakshatra: 'Ashlesha', nakshatraLord: 'Mercury', pada: 4, subLord: 'Venus', subSubLord: 'Saturn', isRetrograde: false, house: 11, dignity: 'Friendly' },
+      { name: 'Moon', longitude: 168.9, signIndex: 5, sign: 'Virgo', degreeInSign: 18.9, dms: '', nakshatra: 'Hasta', nakshatraLord: 'Moon', pada: 3, subLord: 'Saturn', subSubLord: 'Jupiter', isRetrograde: false, house: 1, dignity: 'Friendly' },
+      { name: 'Saturn', longitude: 290.1, signIndex: 9, sign: 'Capricorn', degreeInSign: 20.1, dms: '', nakshatra: 'Shravana', nakshatraLord: 'Moon', pada: 4, subLord: 'Saturn', subSubLord: 'Mercury', isRetrograde: true, house: 5, dignity: 'Own Sign' },
+    ],
+    yogas: [{ name: 'Raja Yoga' }, { name: 'Kemadruma Yoga' }],
+    structuralFlags: { doshas: [{ slug: 'punarphoo-dosha', name: 'Punarphoo Dosha', active: true }] },
+  } as Parameters<typeof extractVedicChartFacts>[0]);
+  const testMatches = matchLibrariesToChartFacts(
+    [
+      makeMockLib('vedic-yoga-raja-yoga', 'Raja Yoga', 'yoga_dosha', { kind: 'yoga_dosha', yogaName: 'raja-yoga' }),
+      makeMockLib('vedic-yoga-kemadruma-yoga', 'Kemadruma Yoga', 'yoga_dosha', { kind: 'yoga_dosha', yogaName: 'kemadruma-yoga' }),
+      makeMockLib('vedic-yoga-punarphoo-dosha', 'Punarphoo Dosha', 'yoga_dosha', { kind: 'yoga_dosha', yogaName: 'punarphoo-dosha' }),
+      makeMockLib('vedic-jaimini-atmakaraka', 'Atmakaraka', 'specialised_method', { kind: 'jaimini', methodTag: 'atmakaraka' }),
+    ],
+    testChartFacts,
+    'vedic'
+  );
+  const byTestSlug = new Map(testMatches.map((m) => [m.library.slug, m]));
+  assert.deepEqual(byTestSlug.get('vedic-yoga-raja-yoga')?.myChartCategories, ['yogas']);
+  assert.deepEqual(byTestSlug.get('vedic-yoga-kemadruma-yoga')?.myChartCategories, ['doshas']);
+  assert.deepEqual(byTestSlug.get('vedic-yoga-punarphoo-dosha')?.myChartCategories, ['doshas']);
+  assert.deepEqual(byTestSlug.get('vedic-jaimini-atmakaraka')?.myChartCategories, ['karakas']);
+
   assert.equal(
     resolveTopicCardGroup(makeMockLib('vedic-moon-in-1st-house', 'Moon in 1st', 'planet_house', { kind: 'planet_house', planet: 'Moon', house: 1 })).categoryKey,
     'planets_in_houses'

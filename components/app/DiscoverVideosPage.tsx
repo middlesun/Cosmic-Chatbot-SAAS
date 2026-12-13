@@ -1699,7 +1699,7 @@ const DiscoverVideosPage: React.FC = () => {
                         onClick={() => handleSelectCategory(cat.key)}
                         className={`min-h-[34px] md:min-h-[36px] px-3 md:px-3.5 py-1 md:py-1.5 rounded-xl text-[12px] md:text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                           isActive
-                            ? 'bg-[#4A453D] text-[#FAF7F2]'
+                            ? 'bg-[#7A634C] text-[#FAF7F2]'
                             : 'bg-[#EAE3D7]/70 text-[#5C5449] hover:bg-[#EAE3D7] hover:text-[#3D3830]'
                         }`}
                       >
@@ -1739,7 +1739,7 @@ const DiscoverVideosPage: React.FC = () => {
                           onClick={() => handleSelectSubcategory(isActive ? 'all' : sub.key)}
                           className={`min-h-[32px] md:min-h-[34px] px-3 py-1 rounded-xl text-[12px] font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                             isActive
-                              ? 'bg-[#4A453D] border-[#4A453D] text-[#FAF7F2] font-semibold'
+                              ? 'bg-[#7A634C] border-[#7A634C] text-[#FAF7F2] font-semibold'
                               : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#5C5449] hover:border-[#3D3830]/30 hover:text-[#3D3830]'
                           }`}
                         >
@@ -1780,7 +1780,7 @@ const DiscoverVideosPage: React.FC = () => {
                           onClick={() => handleSelectTopic(isActive ? null : topic.slug)}
                           className={`min-h-[32px] md:min-h-[34px] px-3 py-1 rounded-xl text-[12px] font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                             isActive
-                              ? 'bg-[#4A453D] border-[#4A453D] text-[#FAF7F2] font-semibold'
+                              ? 'bg-[#7A634C] border-[#7A634C] text-[#FAF7F2] font-semibold'
                               : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#5C5449] hover:border-[#3D3830]/30 hover:text-[#3D3830]'
                           }`}
                         >
@@ -2366,7 +2366,7 @@ const DiscoverVideosPage: React.FC = () => {
                     onClick={() => setActiveCollectionTab(tab.key)}
                     className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-2 px-2 text-xs font-semibold transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#4A453D] text-[#FAF7F2]'
+                        ? 'bg-[#7A634C] text-[#FAF7F2]'
                         : 'text-[#5C5449] hover:bg-[#F1ECE3]'
                     }`}
                   >
@@ -2572,7 +2572,11 @@ function resolveTopicCardVisuals(card: KnowledgeSeekerTopicCard): {
         glyph = 'Asc';
         break;
       case 'jaimini_karakas':
+      case 'karakas':
         glyph = '◈';
+        break;
+      case 'doshas':
+        glyph = '◌';
         break;
       case 'yogas':
         glyph = '✦';
@@ -2611,7 +2615,12 @@ function resolveTopicCardVisuals(card: KnowledgeSeekerTopicCard): {
     };
   }
 
-  if (card.categoryKey === 'jaimini_karakas' || card.categoryKey === 'special_placements') {
+  if (
+    card.categoryKey === 'jaimini_karakas' ||
+    card.categoryKey === 'karakas' ||
+    card.categoryKey === 'doshas' ||
+    card.categoryKey === 'special_placements'
+  ) {
     return {
       glyph,
       topRuleClass: 'bg-[#7A3E36]/45',
@@ -2763,21 +2772,10 @@ const ExploreFurtherActionButtons: React.FC<ExploreFurtherActionButtonsProps> = 
         href={exploreLinks.youtubeUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 rounded-xl border border-[#FF0000] bg-[#FF0000] hover:bg-[#D90000] px-3 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors shadow-2xs"
+        className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/20 bg-white hover:bg-[#F5F2EC] px-3 py-1.5 text-xs font-semibold text-[#3D3830] whitespace-nowrap shrink-0 transition-colors shadow-2xs"
       >
-        <Play className="h-3.5 w-3.5 fill-white text-white" />
+        <Play className="h-3.5 w-3.5 fill-[#C4302B] text-[#C4302B]" />
         <span>YouTube</span>
-        <ExternalLink className="h-3 w-3 text-white/85" />
-      </a>
-
-      <a
-        href={exploreLinks.youtubeShortsUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#F1ECE3] hover:bg-[#EAE3D7] px-3 py-1.5 text-xs font-semibold text-[#3D3830] whitespace-nowrap shrink-0 transition-colors"
-      >
-        <Film className="h-3.5 w-3.5 text-[#7A3E36]" />
-        <span>Shorts</span>
         <ExternalLink className="h-3 w-3 text-[#8B8275]" />
       </a>
 
@@ -2811,22 +2809,14 @@ interface PersonalisedTopicGalleryBannerProps {
 
 const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerProps> = ({
   section,
-  profile,
+  profile: _profile,
   onAskCouncil,
   onCopied,
 }) => {
   const isAstrologyCollection = section.collectionScope === 'astrology';
-  const ownerPossessive = profile
-    ? profile.isDefault
-      ? 'your'
-      : `${profile.shortName || profile.name}'s`
-    : 'your';
-
   const contextHeading = isAstrologyCollection
     ? section.themeGroup || 'Cosmic Library Collection'
-    : profile?.ascendantSign
-    ? `Personalised for ${ownerPossessive} ${profile.ascendantSign} Ascendant chart`
-    : 'Personalised chart topic';
+    : null;
 
   const explanationText = isAstrologyCollection
     ? section.coverAccent
@@ -2850,9 +2840,11 @@ const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerPro
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
         <div className="min-w-0 space-y-1">
-          <div className="text-[11px] font-semibold text-[#8B7355] truncate">
-            {contextHeading}
-          </div>
+          {contextHeading && (
+            <div className="text-[11px] font-semibold text-[#8B7355] truncate">
+              {contextHeading}
+            </div>
+          )}
           <h2 className="font-cc-display text-lg sm:text-xl font-bold text-[#3D3830] leading-snug">
             {section.title}
           </h2>
@@ -2966,7 +2958,7 @@ const TopicLibraryFooterBlock: React.FC<TopicLibraryFooterBlockProps> = ({
         </section>
       )}
 
-      {/* Explore Further: deterministic Google | YouTube | Shorts | Copy external links */}
+      {/* Explore Further: deterministic Google | YouTube | Copy external links */}
       <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-xs font-bold uppercase tracking-wider text-[#3D3830]">

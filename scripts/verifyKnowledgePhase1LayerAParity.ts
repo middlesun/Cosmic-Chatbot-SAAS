@@ -363,7 +363,7 @@ async function runTests() {
     seed: 'layer-a-preview-seed',
   });
   const previewCatSet = new Set(previewFeed.categories.map((c) => c.key));
-  for (const k of ['all', 'ascendant', 'd9', 'planets', 'houses', 'lordships', 'nakshatras', 'conjunctions', 'aspects', 'special_placements', 'yogas', 'dashas']) {
+  for (const k of ['all', 'ascendant', 'd9', 'planets', 'houses', 'lordships', 'nakshatras', 'conjunctions', 'aspects', 'karakas', 'yogas', 'special_placements', 'dashas']) {
     assert.ok(previewCatSet.has(k), `Preview catalog missing category '${k}' after cleanup`);
   }
   for (const uiFile of ['components/app/DiscoverVideosPage.tsx', 'components/app/DiscoverVideoWatchPage.tsx']) {
@@ -697,12 +697,15 @@ async function runTests() {
       } as unknown as (typeof existingYogas)[number]);
       enriched.chartJson.yogas = existingYogas;
 
+      dossier.validated_yogas = (dossier.validated_yogas || []).filter(
+        (vy) => !/gaja\s*kesari/i.test(vy.name)
+      );
       dossier.suppressed_or_cosmetic_yogas = [
         ...(dossier.suppressed_or_cosmetic_yogas || []),
         { name: 'Gajakesari Yoga', reason_downgraded: 'Jupiter/Moon severely afflicted in Layer A audit' },
       ];
       dossier.validated_yogas = [
-        ...(dossier.validated_yogas || []),
+        ...dossier.validated_yogas,
         {
           name: 'Saraswati Yoga',
           classification: 'Wealth & Wisdom',
@@ -772,7 +775,12 @@ async function runTests() {
   const virgo = builtCharts[0];
   assert.ok(virgo.facts.detectedYogaKeys.has('saraswati-yoga'), 'Layer A validated Saraswati Yoga must be present');
   assert.ok(virgo.facts.detectedYogaKeys.has('kemadruma-yoga'), 'Layer A dosha Kemadruma must be present');
-  assert.ok(!virgo.facts.detectedYogaKeys.has('gajakesari-yoga'), 'Layer A suppressed Gajakesari Yoga must be strictly excluded even if in chart.yogas');
+  assert.ok(virgo.facts.detectedYogaKeys.has('gajakesari-yoga'), 'Phase 3: conditional/downgraded Gajakesari Yoga must still surface in Discover Yourself');
+  assert.ok(
+    (virgo.facts.detectedYogaTitles.get('gajakesari-yoga') || '').includes('Conditional') &&
+      (virgo.facts.detectedYogaTitles.get('gajakesari-yoga') || '').includes('Jupiter/Moon severely afflicted in Layer A audit'),
+    'Phase 3: downgraded Gajakesari Yoga must carry its truthful Conditional status label'
+  );
   assert.ok(virgo.facts.mrityuBhagaPlanets.has('Sun'), 'Layer A Mrityu Bhaga on Sun must hydrate');
   assert.ok(virgo.facts.pushkaraNavamshaPlanets.has('Sun'), 'Layer A Pushkara on Sun must hydrate');
   assert.ok(virgo.facts.grahaYuddhaPlanets.has('Mars'), 'Layer A Graha Yuddha on Mars must hydrate');
@@ -1080,7 +1088,7 @@ async function runTests() {
     assert.ok(feedVideoIds.includes(vidSaraswati), 'Layer A validated Saraswati Yoga video must surface in /feed');
     assert.ok(feedVideoIds.includes(vidMrityuSun), 'Layer A Sun Mrityu Bhaga classified video must surface in /feed');
     assert.ok(feedVideoIds.includes(vidCrossD10), 'Layer A D1-lord-in-D10 cross-varga video must surface in /feed');
-    assert.ok(!feedVideoIds.includes(vidGajakesari), 'Suppressed Gajakesari Yoga video must NOT surface in /feed');
+    assert.ok(feedVideoIds.includes(vidGajakesari), 'Phase 3: conditional Gajakesari Yoga video must surface in /feed for learning');
     assert.ok(!feedVideoIds.includes(vidNonEnglish), 'Non-English approved video must NOT surface in /feed');
     assert.ok(
       mockDb.profileSelectCols().some((cols) => cols.includes('natal_truth_dossier_json')),

@@ -33,7 +33,7 @@ import {
 import knowledgeRouter from '../server/routes/knowledge';
 import publicKnowledgeRouter from '../server/routes/publicKnowledge';
 import adminKnowledgeRouter from '../server/routes/adminKnowledge';
-import { buildExploreFurtherLinks } from '../lib/knowledgeTypes';
+import { buildExploreFurtherLinks, isDoshaLibraryOrSlug } from '../lib/knowledgeTypes';
 import { TOPIC_GROUP_ORDER } from '../components/app/discover/discoverTypes';
 import {
   PREVIEW_DISCOVER_LIBRARIES,
@@ -1183,7 +1183,7 @@ async function runTests() {
       seed: 'strict-preview-seed',
     });
     const previewCatKeys = new Set(previewMyChart.categories.map((c) => c.key));
-    for (const expectedKey of ['all', 'ascendant', 'd9', 'planets', 'houses', 'lordships', 'nakshatras', 'conjunctions', 'aspects', 'special_placements', 'yogas', 'dashas']) {
+    for (const expectedKey of ['all', 'ascendant', 'd9', 'planets', 'houses', 'lordships', 'nakshatras', 'conjunctions', 'aspects', 'karakas', 'special_placements', 'yogas', 'dashas']) {
       assert.ok(previewCatKeys.has(expectedKey), `Preview My Chart missing category key '${expectedKey}'`);
     }
     assert.ok(previewMyChart.aboutMePillars, 'Preview feed must include aboutMePillars');
@@ -1238,24 +1238,38 @@ async function runTests() {
     assert.equal(scorpioPillars.moon.sign, 'Cancer');
     assert.equal(scorpioPillars.d9Ascendant.sign, 'Taurus');
 
-    // Verify 12 My Chart categories constant intact & D9 Navamsa strictly after Conjunctions
+    // Verify 14 My Chart categories constant intact & D9 Navamsa strictly after Conjunctions + exact trailing order
     assert.equal(
       VEDIC_BROWSE_CATEGORIES.filter((c) => c.key !== 'learn' && c.key !== 'divisional').length,
-      12
+      14
     );
     const browseKeys = VEDIC_BROWSE_CATEGORIES.map((c) => c.key);
     assert.ok(
       browseKeys.indexOf('d9') > browseKeys.indexOf('conjunctions'),
       'VEDIC_BROWSE_CATEGORIES must place D9 Navamsa strictly AFTER Conjunctions'
     );
+    assert.equal(browseKeys.indexOf('karakas'), browseKeys.indexOf('aspects') + 1);
+    assert.equal(browseKeys.indexOf('yogas'), browseKeys.indexOf('karakas') + 1);
+    assert.equal(browseKeys.indexOf('special_placements'), browseKeys.indexOf('yogas') + 1);
+    assert.equal(browseKeys.indexOf('doshas'), browseKeys.indexOf('special_placements') + 1);
+    assert.equal(browseKeys.indexOf('dashas'), browseKeys.indexOf('doshas') + 1);
     assert.ok(
       TOPIC_GROUP_ORDER.indexOf('d9') > TOPIC_GROUP_ORDER.indexOf('conjunctions'),
       'TOPIC_GROUP_ORDER must place D9 Navamsa strictly AFTER Conjunctions'
+    );
+    assert.ok(
+      TOPIC_GROUP_ORDER.indexOf('doshas') > TOPIC_GROUP_ORDER.indexOf('special_placements'),
+      'TOPIC_GROUP_ORDER must place Doshas after Special Placements'
     );
     const previewKeys = previewMyChart.categories.map((c) => c.key);
     assert.ok(
       previewKeys.indexOf('d9') > previewKeys.indexOf('conjunctions'),
       'Preview My Chart categories must place D9 Navamsa strictly AFTER Conjunctions'
+    );
+    assert.ok(
+      previewKeys.indexOf('karakas') > previewKeys.indexOf('aspects') &&
+        previewKeys.indexOf('karakas') < previewKeys.indexOf('yogas'),
+      'Preview My Chart categories must place Karakas between Aspects and Yogas'
     );
     const previewPlanetsCards = previewMyChart.topicCards.filter((tc) => tc.browseCategories?.includes('planets'));
     assert.ok(previewPlanetsCards.length >= 2);
@@ -1430,6 +1444,125 @@ async function runTests() {
       true,
       'Manually linked approved video must display inside Cosmic Library regardless of comprehensive_multi predicate'
     );
+
+    // 4E. Phase 3: Comprehensive Classical Yogas (including weak/conditional & all Parivartana types) + Doshas + Legacy Fallback
+    // 4E-1: Legacy saved chart without precomputed yogas/scoredYogas/structuralFlags must detect:
+    //   - Maha Parivartana (Cancer Lagna: Moon in Taurus H11 & Venus in Cancer H1 -> H11 <-> H1 auspicious exchange)
+    //   - Manglik Dosha (Mars in H7 Capricorn, exalted — active with mitigation note)
+    //   - Kaal Sarp Dosha (all 7 classical planets strictly inside Rahu 5° -> Ketu 185° arc)
+    //   - Guru Chandal + Pitru Dosha (Sun + Jupiter + Rahu in Virgo H3? Wait: Rahu in Aries H10 = 5°, Moon H11=45°, Venus H1=105°, Mercury H2=135°, Sun/Jupiter in Virgo H3=165°/168°? No, H3 from Cancer is Virgo: 5*30+15=165°, Ketu in Libra 185°!)
+    //   - Vish Yoga (Saturn in Leo H2 140° + Moon? Or let's test Vish Yoga + Pitru + Guru Chandal on a dedicated chart!)
+    const legacyMahaChart = {
+      planets: [
+        { name: 'Ascendant', longitude: 100, sign: 'Cancer', signIndex: 3, degreeInSign: 10, house: 1 },
+        { name: 'Rahu', longitude: 5, sign: 'Aries', signIndex: 0, degreeInSign: 5, house: 10 },
+        { name: 'Moon', longitude: 45, sign: 'Taurus', signIndex: 1, degreeInSign: 15, house: 11 }, // Exalted Moon in Venus's sign; Venus in Cancer (Moon's sign) => H11<->H1 Maha Parivartana!
+        { name: 'Venus', longitude: 102, sign: 'Cancer', signIndex: 3, degreeInSign: 12, house: 1 },
+        { name: 'Saturn', longitude: 135, sign: 'Leo', signIndex: 4, degreeInSign: 15, house: 2 },
+        { name: 'Sun', longitude: 162, sign: 'Virgo', signIndex: 5, degreeInSign: 12, house: 3 },
+        { name: 'Mercury', longitude: 168, sign: 'Virgo', signIndex: 5, degreeInSign: 18, house: 3 },
+        { name: 'Jupiter', longitude: 174, sign: 'Virgo', signIndex: 5, degreeInSign: 24, house: 3 },
+        { name: 'Ketu', longitude: 185, sign: 'Libra', signIndex: 6, degreeInSign: 5, house: 4 },
+        { name: 'Mars', longitude: 155, sign: 'Virgo', signIndex: 5, degreeInSign: 5, house: 3 }, // Wait: move Mars to Leo/Libra? No, H7 from Cancer is Capricorn (280°), which would cross Ketu! Put Mars in H12 Gemini (75°, inside 5..185) -> Manglik from Lagna (H12)!
+      ],
+    } as unknown as CompiledChartData;
+    // Place Mars in Gemini H12 (75°): inside Rahu 5° -> Ketu 185° arc AND H12 from Lagna (Manglik)!
+    (legacyMahaChart.planets[9] as unknown as Record<string, unknown>).longitude = 75;
+    (legacyMahaChart.planets[9] as unknown as Record<string, unknown>).sign = 'Gemini';
+    (legacyMahaChart.planets[9] as unknown as Record<string, unknown>).signIndex = 2;
+    (legacyMahaChart.planets[9] as unknown as Record<string, unknown>).degreeInSign = 15;
+    (legacyMahaChart.planets[9] as unknown as Record<string, unknown>).house = 12;
+
+    const legacyMahaFacts = extractVedicChartFacts(legacyMahaChart);
+    assert.equal(legacyMahaFacts.hasParivartana, true, 'Legacy chart Maha Parivartana must set hasParivartana');
+    assert.ok(legacyMahaFacts.detectedYogaKeys.has('parivartana-maha'), 'Must detect Maha Parivartana Yoga on legacy chart');
+    assert.ok(legacyMahaFacts.detectedYogaKeys.has('manglik-dosha'), 'Must detect Manglik / Kuja Dosha from Lagna H12 on legacy chart');
+    assert.ok(legacyMahaFacts.detectedYogaKeys.has('kaal-sarp-dosha'), 'Must detect Kaal Sarp Dosha when all 7 planets lie inside Rahu->Ketu arc');
+    assert.ok(legacyMahaFacts.detectedYogaKeys.has('budhaditya-yoga'), 'Must detect Budhaditya Yoga on legacy chart');
+
+    // 4E-2: Kahala Parivartana (3rd-house exchange) must NOT falsely trigger 4L-9L 'kahala-yoga',
+    // plus Dainya Parivartana (6/8/12 exchange), Vish Yoga, Guru Chandal, Pitru Dosha, Dharma-Karmadhipati, Trikona-in-Kendra, Kendra-in-Trikona, Yogakaraka, Amala Yoga
+    const legacyDainyaAndDoshaChart = {
+      planets: [
+        // Aries Lagna (idx 0): Saturn is 10L/11L; Jupiter is 9L/12L; Venus is 2L/7L; Mars is 1L/8L; Sun is 5L; Moon is 4L
+        { name: 'Ascendant', longitude: 15, sign: 'Aries', signIndex: 0, degreeInSign: 15, house: 1 },
+        // Kahala Parivartana (H3 Gemini <-> H10 Capricorn): Mercury (3L) in Capricorn (H10), Saturn (10L) in Gemini (H3)
+        // Wait: test Kahala Parivartana separately below so Dainya vs Kahala stays distinct, OR put both!
+        // Here let's test: Sun (5L) + Jupiter (9L) + Rahu in Libra (H7) -> Trikona Lord in Kendra (5L in H7, 9L in H7), Guru Chandal, Pitru Dosha!
+        { name: 'Sun', longitude: 192, sign: 'Libra', signIndex: 6, degreeInSign: 12, house: 7 },
+        { name: 'Jupiter', longitude: 195, sign: 'Libra', signIndex: 6, degreeInSign: 15, house: 7 },
+        { name: 'Rahu', longitude: 198, sign: 'Libra', signIndex: 6, degreeInSign: 18, house: 7 },
+        { name: 'Ketu', longitude: 18, sign: 'Aries', signIndex: 0, degreeInSign: 18, house: 1 },
+        // Vish Yoga (Saturn + Moon in Cancer H4) -> Moon is 4L in H4 (Kendra), Saturn in H4
+        { name: 'Moon', longitude: 104, sign: 'Cancer', signIndex: 3, degreeInSign: 14, house: 4 },
+        { name: 'Saturn', longitude: 108, sign: 'Cancer', signIndex: 3, degreeInSign: 18, house: 4 },
+        // Dainya Parivartana: Mars (1L/8L) in Virgo H6 (165°) and Mercury (6L) in Scorpio H8 (225°) -> H6 <-> H8 exchange!
+        { name: 'Mars', longitude: 165, sign: 'Virgo', signIndex: 5, degreeInSign: 15, house: 6 },
+        { name: 'Mercury', longitude: 225, sign: 'Scorpio', signIndex: 7, degreeInSign: 15, house: 8 },
+        // Venus (7L) in Capricorn H10 (285°) -> Kendra Lord in Kendra + Natural Benefic in 10th from Lagna -> Amala Yoga!
+        { name: 'Venus', longitude: 285, sign: 'Capricorn', signIndex: 9, degreeInSign: 15, house: 10 },
+      ],
+    } as unknown as CompiledChartData;
+
+    const legacyDoshaFacts = extractVedicChartFacts(legacyDainyaAndDoshaChart);
+    assert.ok(legacyDoshaFacts.detectedYogaKeys.has('parivartana-dainya'), 'Must detect Dainya Parivartana (H6<->H8)');
+    assert.ok(legacyDoshaFacts.detectedYogaKeys.has('vish-yoga'), 'Must detect Vish Yoga (Saturn + Moon in Cancer)');
+    assert.ok(legacyDoshaFacts.detectedYogaKeys.has('guru-chandal-yoga'), 'Must detect Guru Chandal (Jupiter + Rahu)');
+    assert.ok(legacyDoshaFacts.detectedYogaKeys.has('pitru-dosha'), 'Must detect Pitru Dosha (Sun + Rahu)');
+    assert.ok(legacyDoshaFacts.detectedYogaKeys.has('trikona-lord-in-kendra'), 'Must detect Trikona Lord in Kendra (5L Sun / 9L Jupiter in H7)');
+    assert.ok(legacyDoshaFacts.detectedYogaKeys.has('amala-yoga'), 'Must detect Amala Yoga (Venus in H10)');
+    assert.ok(!legacyDoshaFacts.detectedYogaKeys.has('manglik-dosha'), 'Mars in H6 from Lagna and H3 from Moon must NOT trigger Manglik');
+
+    // 4E-3: Kahala Parivartana (3rd-house exchange) vs 4L-9L Kahala Yoga collision guard + Dharma-Karmadhipati + Kendra Lord in Trikona + Yogakaraka
+    const kahalaParivartanaChart = {
+      planets: [
+        // Aries Lagna (idx 0): 3L Mercury in Taurus H2 (Venus's sign), 2L Venus in Gemini H3 (Mercury's sign) -> Kahala Parivartana!
+        // Note: 4L Moon in H2 Taurus, 9L Jupiter in H1 Aries -> Moon-Jup distance = 2nd, NOT mutual Kendra, so 4L-9L 'kahala-yoga' must NOT trigger!
+        { name: 'Ascendant', longitude: 10, sign: 'Aries', signIndex: 0, degreeInSign: 10, house: 1 },
+        { name: 'Mercury', longitude: 40, sign: 'Taurus', signIndex: 1, degreeInSign: 10, house: 2 },
+        { name: 'Venus', longitude: 70, sign: 'Gemini', signIndex: 2, degreeInSign: 10, house: 3 },
+        { name: 'Moon', longitude: 50, sign: 'Taurus', signIndex: 1, degreeInSign: 20, house: 2 },
+        // Libra Lagna? No, keep Aries Lagna; let's put 9L Jupiter & 10L Saturn in Sagittarius H9 (Dharma-Karmadhipati + Kendra Lord 10L in Trikona H9!)
+        { name: 'Jupiter', longitude: 250, sign: 'Sagittarius', signIndex: 8, degreeInSign: 10, house: 9 },
+        { name: 'Saturn', longitude: 254, sign: 'Sagittarius', signIndex: 8, degreeInSign: 14, house: 9 },
+        { name: 'Sun', longitude: 125, sign: 'Leo', signIndex: 4, degreeInSign: 5, house: 5 },
+        { name: 'Mars', longitude: 15, sign: 'Aries', signIndex: 0, degreeInSign: 15, house: 1 },
+        { name: 'Rahu', longitude: 310, sign: 'Aquarius', signIndex: 10, degreeInSign: 10, house: 11 },
+        { name: 'Ketu', longitude: 130, sign: 'Leo', signIndex: 4, degreeInSign: 10, house: 5 },
+      ],
+    } as unknown as CompiledChartData;
+
+    const kahalaFacts = extractVedicChartFacts(kahalaParivartanaChart);
+    assert.ok(kahalaFacts.detectedYogaKeys.has('parivartana-kahala'), 'Must detect Kahala Parivartana Yoga (H2<->H3)');
+    assert.ok(!kahalaFacts.detectedYogaKeys.has('kahala-yoga'), 'Kahala Parivartana must NOT collide with 4L-9L kahala-yoga');
+    assert.ok(kahalaFacts.detectedYogaKeys.has('dharma-karmadhipati-yoga'), 'Must detect Dharma-Karmadhipati Yoga (9L Jupiter + 10L Saturn)');
+    assert.ok(kahalaFacts.detectedYogaKeys.has('kendra-lord-in-trikona'), 'Must detect Kendra Lord in Trikona (10L Saturn in H9)');
+    assert.ok(!kahalaFacts.detectedYogaKeys.has('adhi-yoga'), 'Dharma-Karmadhipati must NOT falsely trigger adhi-yoga');
+    assert.equal(
+      evaluateClauseAgainstChart({ kind: 'yoga_dosha', yogaName: 'Chandra Mangala Yoga' }, { ...kahalaFacts, detectedYogaKeys: new Set(['chandra-mangala-yoga']) }),
+      true
+    );
+    assert.equal(
+      evaluateClauseAgainstChart({ kind: 'yoga_dosha', yogaName: 'Manglik Dosha' }, { ...kahalaFacts, detectedYogaKeys: new Set(['chandra-mangala-yoga']) }),
+      false,
+      'Chandra Mangala Yoga must NOT falsely satisfy Manglik Dosha'
+    );
+
+    // Verify new taxonomy routing: Parivartana variants -> yogas, Papakartari Dosha -> doshas
+    const taxBySlug = new Map(buildMasterAstrologicalTaxonomy().map((l) => [l.slug, l]));
+    for (const slug of [
+      'vedic-yoga-parivartana-maha',
+      'vedic-yoga-parivartana-kahala',
+      'vedic-yoga-parivartana-dainya',
+      'vedic-yoga-trikona-lord-in-kendra',
+      'vedic-yoga-kendra-lord-in-trikona',
+      'vedic-yoga-yogakaraka-yoga',
+      'vedic-yoga-papakartari-dosha',
+    ]) {
+      assert.ok(taxBySlug.has(slug), `Master taxonomy missing Phase 3 library "${slug}"`);
+    }
+    assert.equal(isDoshaLibraryOrSlug(taxBySlug.get('vedic-yoga-parivartana-dainya')!), false, 'Dainya Parivartana stays in Yogas tab');
+    assert.equal(isDoshaLibraryOrSlug(taxBySlug.get('vedic-yoga-papakartari-dosha')!), true, 'Papakartari Dosha routes to Doshas tab');
 
     console.log(
       JSON.stringify(

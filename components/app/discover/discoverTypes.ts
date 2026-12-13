@@ -272,6 +272,12 @@ function entryMatchesCategory(
     ) {
       return true;
     }
+    if (
+      activeCategory === 'karakas' &&
+      (item.categoryKey === 'jaimini_karakas' || item.categoryKey === 'karakas')
+    ) {
+      return true;
+    }
     return item.categoryKey === activeCategory;
   }
   return item.category === activeCategory;
@@ -504,11 +510,13 @@ export const TOPIC_GROUP_ORDER: readonly string[] = [
   'conjunctions',
   'houses',
   'nakshatras',
-  'jaimini_karakas',
   'd9',
   'aspects',
-  'special_placements',
+  'jaimini_karakas',
+  'karakas',
   'yogas',
+  'special_placements',
+  'doshas',
   'dashas',
   'divisional',
   'transits',

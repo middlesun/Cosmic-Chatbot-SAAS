@@ -1147,6 +1147,13 @@ export function buildMasterAstrologicalTaxonomy(): KnowledgeLibraryDefinition[] 
     { key: 'amala-yoga', title: 'Amala Yoga', subtitle: 'Natural benefic in 10th from Lagna or Moon — ethical reputation and craft', lifeAreas: ['career', 'identity'] },
     { key: 'vasumati-yoga', title: 'Vasumati Yoga', subtitle: 'Benefics supporting Upachaya houses — steady accumulation through effort', lifeAreas: ['wealth', 'career'] },
     { key: 'dharma-karmadhipati-yoga', title: 'Dharma-Karmadhipati Yoga', subtitle: '9th and 10th lord synergy — purpose aligned with career action', lifeAreas: ['career', 'spirituality'] },
+    { key: 'trikona-lord-in-kendra', title: 'Trikona Lord in Kendra (Purpose Anchored in Action)', subtitle: '5th or 9th house ruler placed in an angular Kendra house (1, 4, 7, 10)', lifeAreas: ['career', 'identity', 'spirituality'], aliases: ['Trikona Lord in Kendra Raja Yoga'] },
+    { key: 'kendra-lord-in-trikona', title: 'Kendra Lord in Trikona (Action Aligned with Dharma)', subtitle: 'Angular Kendra ruler (4, 7, 10) placed in a Dharmic Trikona house (5 or 9)', lifeAreas: ['career', 'education', 'spirituality'], aliases: ['Kendra Lord in Trikona Raja Yoga'] },
+    { key: 'yogakaraka-yoga', title: 'Yogakaraka Raja Yoga', subtitle: 'Single planet owning both a Kendra and a Trikona house empowering action and dharma', lifeAreas: ['career', 'wealth', 'identity'], aliases: ['Yogakaraka Planet Raja Yoga'] },
+    { key: 'parivartana-maha', title: 'Maha Parivartana Yoga (Auspicious Sign Exchange)', subtitle: 'Mutual sign exchange among kendra, trikona, 2nd, or 11th houses', lifeAreas: ['career', 'wealth', 'identity'], aliases: ['Maha Parivartana', 'Auspicious Parivartana Yoga'] },
+    { key: 'parivartana-kahala', title: 'Kahala Parivartana Yoga (3rd-House Exchange)', subtitle: '3rd-house sign exchange combining initiative with courageous action', lifeAreas: ['career', 'identity', 'education'], aliases: ['Kahala Parivartana'] },
+    { key: 'parivartana-dainya', title: 'Dainya Parivartana Yoga (Dusthana Exchange)', subtitle: 'Sign exchange involving 6th, 8th, or 12th house lords — growth through friction', lifeAreas: ['timing', 'health', 'career'], aliases: ['Dainya Parivartana'] },
+    { key: 'papakartari-dosha', title: 'Papakartari Dosha (Malefic Hemming)', subtitle: 'Key house or planet hemmed between natural malefics on both adjacent signs', lifeAreas: ['identity', 'relationships', 'timing'], aliases: ['Papa Kartari Dosha', 'Papa Kartari Yoga'] },
     { key: 'daridra-yoga', title: 'Daridra Yoga (Nuanced Financial Friction)', subtitle: '11th-house/resource stress patterns & practical financial pacing', lifeAreas: ['wealth', 'timing'] },
   ];
 

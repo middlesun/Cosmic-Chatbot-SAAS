@@ -29,6 +29,7 @@ import {
   KNOWLEDGE_LIFE_AREAS,
   KNOWLEDGE_LIFE_AREA_LABELS,
   VEDIC_BROWSE_CATEGORIES,
+  isDoshaLibraryOrSlug,
   isGenericCosmicEducationalLibrary,
   matchesChartSearchQuery,
   resolveCosmicLibraryHierarchy,
@@ -45,8 +46,13 @@ import {
   checkMrityuBhaga,
   checkPushkaraStatus,
   computeGrahaYuddhaPairs,
+  computeMajorYogas,
+  computeNeechaBhangaReports,
+  computeParivartanaExchanges,
   getLagnaFunctionalRoles,
   isGandantaDegree,
+  type PlanetPosition,
+  scanClassicalDoshasDeterministic,
   SIGN_LORDS,
   SIGNS,
 } from './jyotishMath';
@@ -152,6 +158,25 @@ export function slugifyThemeGroupKey(themeGroup: string | null | undefined): str
 
 const NON_KARAKA_JAIMINI_METHODS = new Set(['arudha_lagna', 'upapada_lagna', 'chara_dasha']);
 
+function isJaiminiKarakaLibrary(lib: KnowledgeLibraryRecord): boolean {
+  const spec = lib.match_spec_json || ({} as KnowledgeMatchSpec);
+  const slug = String(lib.slug || '').toLowerCase();
+  if (spec.kind === 'karaka_in_varga') return true;
+  if (spec.kind === 'jaimini') {
+    return !NON_KARAKA_JAIMINI_METHODS.has(String(spec.methodTag || '').toLowerCase());
+  }
+  return (
+    slug === 'vedic-jaimini-karakas' ||
+    slug.startsWith('vedic-jaimini-atmakaraka') ||
+    slug.startsWith('vedic-jaimini-amatyakaraka') ||
+    slug.startsWith('vedic-jaimini-darakaraka') ||
+    slug.startsWith('vedic-jaimini-karakamsha') ||
+    slug.startsWith('vedic-atmakaraka-') ||
+    slug.startsWith('vedic-amatyakaraka-') ||
+    slug.startsWith('vedic-darakaraka-')
+  );
+}
+
 export function resolveTopicCardGroup(lib: KnowledgeLibraryRecord): {
   categoryKey: KnowledgeTopicCardGroupKey;
   categoryLabel: string;
@@ -169,11 +194,11 @@ export function resolveTopicCardGroup(lib: KnowledgeLibraryRecord): {
   ) {
     return { categoryKey: 'ascendant', categoryLabel: 'Ascendant & Lord' };
   }
-  if (
-    spec.kind === 'karaka_in_varga' ||
-    (spec.kind === 'jaimini' && !NON_KARAKA_JAIMINI_METHODS.has(String(spec.methodTag || '')))
-  ) {
+  if (isJaiminiKarakaLibrary(lib)) {
     return { categoryKey: 'jaimini_karakas', categoryLabel: 'Jaimini Karakas' };
+  }
+  if (spec.kind === 'jaimini' && String(spec.methodTag || '').toLowerCase() === 'chara_dasha') {
+    return { categoryKey: 'dashas', categoryLabel: 'Dashas & Timing' };
   }
   switch (lib.category) {
     case 'ascendant_lord':
@@ -202,7 +227,10 @@ export function resolveTopicCardGroup(lib: KnowledgeLibraryRecord): {
     case 'planet_nakshatra':
       return { categoryKey: 'nakshatras', categoryLabel: 'Nakshatras' };
     case 'yoga_dosha':
-      return { categoryKey: 'yogas', categoryLabel: 'Yogas & Doshas' };
+      if (isDoshaLibraryOrSlug(lib)) {
+        return { categoryKey: 'doshas', categoryLabel: 'Doshas' };
+      }
+      return { categoryKey: 'yogas', categoryLabel: 'Yogas' };
     case 'dasha_timing':
       return { categoryKey: 'dashas', categoryLabel: 'Dashas & Timing' };
     case 'transit_principles':
@@ -365,44 +393,103 @@ function slugifyYogaKey(name: string): string {
 
 function matchYogaKeyFromItemName(rawName: string): string[] {
   const s = slugifyYogaKey(rawName);
-  const keys: string[] = [s];
-  if (s.includes('gajakesari')) keys.push('gajakesari-yoga');
-  if (s.includes('neecha-bhanga') || s.includes('neechabhanga')) keys.push('neecha-bhanga-raja-yoga');
-  if (s.includes('vipreet') || s.includes('viparita')) keys.push('vipreet-raja-yoga');
-  if (s.includes('budhaditya')) keys.push('budhaditya-yoga');
-  if (s.includes('ruchaka')) keys.push('ruchaka-yoga');
-  if (s.includes('bhadra')) keys.push('bhadra-yoga');
-  if (s.includes('hamsa')) keys.push('hamsa-yoga');
-  if (s.includes('malavya')) keys.push('malavya-yoga');
-  if (s.includes('sasa') || s.includes('shasha')) keys.push('sasa-yoga');
-  if (s.includes('dhana')) keys.push('dhana-yoga');
-  if (s.includes('raja-yoga') || s === 'raja') keys.push('raja-yoga');
-  if (s.includes('chandra-mangal')) keys.push('chandra-mangala-yoga');
-  if (s.includes('kemadruma')) keys.push('kemadruma-yoga');
-  if (s.includes('manglik') || s.includes('kuja') || s.includes('mangal-dosha')) keys.push('manglik-dosha');
-  if (s.includes('kaal-sarp') || s.includes('kalsarpa')) keys.push('kaal-sarp-dosha');
-  if (s.includes('shrapit')) keys.push('shrapit-yoga');
-  if (s.includes('grahan')) keys.push('grahan-yoga');
-  if (s.includes('pitru')) keys.push('pitru-dosha');
-  if (s.includes('kartari')) keys.push('kartari-yoga');
-  if (s.includes('adhi')) keys.push('adhi-yoga');
-  if (s.includes('punarphoo') || s.includes('punarphu')) keys.push('punarphoo-dosha');
-  if (s.includes('angarak')) keys.push('angarak-yoga');
-  if (s === 'vish' || s.includes('vish-yoga') || s.includes('visha-yoga') || s.includes('vish-dosha') || s.includes('visha-dosha')) {
-    keys.push('vish-yoga');
+  if (!s) return [];
+  const spaced = s.replace(/-/g, ' ');
+  const keys = new Set<string>([s]);
+  if (s.includes('gajakesari') || s.includes('gaja-kesari')) keys.add('gajakesari-yoga');
+  if (s.includes('neecha-bhanga') || s.includes('neechabhanga')) keys.add('neecha-bhanga-raja-yoga');
+  if (
+    s.includes('vipreet') ||
+    s.includes('viparita') ||
+    /\b(?:harsha|sarala|vimala)\b/.test(spaced)
+  ) {
+    keys.add('vipreet-raja-yoga');
   }
-  if (s.includes('chandal')) keys.push('guru-chandal-yoga');
-  if (s.includes('saraswati') || s.includes('saraswathi')) keys.push('saraswati-yoga');
-  if (s.includes('lakshmi')) keys.push('lakshmi-yoga');
-  if (s.includes('parvata') || s.includes('parvat')) keys.push('parvata-yoga');
-  if (s.includes('kahala')) keys.push('kahala-yoga');
-  if (s.includes('amala')) keys.push('amala-yoga');
-  if (s.includes('vasumati') || s.includes('vasuman')) keys.push('vasumati-yoga');
+  if (s.includes('budhaditya')) keys.add('budhaditya-yoga');
+  if (s.includes('ruchaka')) keys.add('ruchaka-yoga');
+  if (s.includes('bhadra') && !s.includes('bhadrapada')) keys.add('bhadra-yoga');
+  if (s.includes('hamsa')) keys.add('hamsa-yoga');
+  if (s.includes('malavya')) keys.add('malavya-yoga');
+  if (s.includes('sasa') || s.includes('shasha')) keys.add('sasa-yoga');
+  if (s.includes('dhana') && !s.includes('dhanishta')) keys.add('dhana-yoga');
+  if (
+    (s.includes('raja-yoga') || s === 'raja') &&
+    !s.includes('neecha-bhanga') &&
+    !s.includes('vipreet') &&
+    !s.includes('viparita')
+  ) {
+    keys.add('raja-yoga');
+  }
+  if (s.includes('trikona-lord-in-kendra') || s.includes('trine-lord-in-kendra')) {
+    keys.add('trikona-lord-in-kendra');
+    keys.add('raja-yoga');
+  }
+  if (s.includes('kendra-lord-in-trikona') || s.includes('kendra-lord-in-trine')) {
+    keys.add('kendra-lord-in-trikona');
+    keys.add('raja-yoga');
+  }
+  if (s.includes('yogakaraka')) {
+    keys.add('yogakaraka-yoga');
+    keys.add('raja-yoga');
+  }
+  if (s.includes('maha-parivartana') || s.includes('parivartana-maha')) {
+    keys.add('parivartana-maha');
+  }
+  if (s.includes('kahala-parivartana') || s.includes('parivartana-kahala')) {
+    keys.add('parivartana-kahala');
+  }
+  if (s.includes('dainya-parivartana') || s.includes('parivartana-dainya')) {
+    keys.add('parivartana-dainya');
+  }
+  if (s.includes('chandra-mangal')) keys.add('chandra-mangala-yoga');
+  if (s.includes('kemadruma')) keys.add('kemadruma-yoga');
+  if (
+    !s.includes('chandra') &&
+    (s.includes('manglik') || s.includes('kuja') || s.includes('mangal-dosha') || s === 'mangal')
+  ) {
+    keys.add('manglik-dosha');
+  }
+  if (s.includes('kaal-sarp') || s.includes('kalsarp') || s.includes('kala-sarpa')) {
+    keys.add('kaal-sarp-dosha');
+  }
+  if (s.includes('shrapit')) keys.add('shrapit-yoga');
+  if (s.includes('grahan')) keys.add('grahan-yoga');
+  if (s.includes('pitru') || s.includes('pitra') || s.includes('pitri')) keys.add('pitru-dosha');
+  if (s.includes('papakartari') || s.includes('papa-kartari')) {
+    keys.add('papakartari-dosha');
+  } else if (s.includes('kartari')) {
+    keys.add('kartari-yoga');
+  }
+  if (
+    (s === 'adhi' || s.includes('adhi-yoga') || /\badhi\b/.test(spaced)) &&
+    !s.includes('karmadhipati')
+  ) {
+    keys.add('adhi-yoga');
+  }
+  if (s.includes('punarphoo') || s.includes('punarphu')) keys.add('punarphoo-dosha');
+  if (s.includes('angarak')) keys.add('angarak-yoga');
+  if (
+    s === 'vish' ||
+    s.includes('vish-yoga') ||
+    s.includes('visha-yoga') ||
+    s.includes('vish-dosha') ||
+    s.includes('visha-dosha')
+  ) {
+    keys.add('vish-yoga');
+  }
+  if (s.includes('chandal')) keys.add('guru-chandal-yoga');
+  if (s.includes('saraswati') || s.includes('saraswathi')) keys.add('saraswati-yoga');
+  if (s.includes('lakshmi')) keys.add('lakshmi-yoga');
+  if (s.includes('parvata') || s.includes('parvat')) keys.add('parvata-yoga');
+  if (s.includes('kahala') && !s.includes('parivartana')) keys.add('kahala-yoga');
+  if (/\bamala\b/.test(spaced)) keys.add('amala-yoga');
+  if (s.includes('vasumati') || s.includes('vasuman')) keys.add('vasumati-yoga');
   if (s.includes('dharma-karmadhipati') || s.includes('dharmakarmadhipati')) {
-    keys.push('dharma-karmadhipati-yoga');
+    keys.add('dharma-karmadhipati-yoga');
+    keys.add('raja-yoga');
   }
-  if (s.includes('daridra') || s.includes('daridraya')) keys.push('daridra-yoga');
-  return keys;
+  if (s.includes('daridra') || s.includes('daridraya')) keys.add('daridra-yoga');
+  return Array.from(keys);
 }
 
 const NON_LATIN_CATALOG_SCRIPT_RE =
@@ -927,42 +1014,170 @@ export function extractVedicChartFacts(
 
   const detectedYogaKeys = new Set<string>();
   const detectedYogaTitles = new Map<string, string>();
-  const allYogas = [
-    ...(Array.isArray(chart.yogas) ? chart.yogas : []),
-    ...(Array.isArray(chart.scoredYogas) ? chart.scoredYogas : []),
-  ];
-  for (const y of allYogas) {
-    if (!y?.name) continue;
-    for (const key of matchYogaKeyFromItemName(y.name)) {
+  const registerYogaOrDosha = (
+    rawName: string,
+    titleOrSummary?: string | null,
+    opts?: { overwriteTitle?: boolean }
+  ) => {
+    for (const key of matchYogaKeyFromItemName(rawName)) {
       detectedYogaKeys.add(key);
-      if (!detectedYogaTitles.has(key)) {
-        detectedYogaTitles.set(key, y.summary || y.name);
+      if (opts?.overwriteTitle || !detectedYogaTitles.has(key)) {
+        detectedYogaTitles.set(key, titleOrSummary || rawName);
       }
     }
-  }
+  };
 
   const rawDoshas = Array.isArray((chart as unknown as Record<string, any>)?.structuralFlags?.doshas)
     ? ((chart as unknown as Record<string, any>).structuralFlags.doshas as Array<{
         slug?: string;
         name?: string;
         summary?: string;
+        notes?: string;
         active?: boolean;
       }>)
     : [];
+  const explicitInactiveDoshaKeys = new Set<string>();
   for (const d of rawDoshas) {
-    if (!d || d.active === false) continue;
+    if (!d || d.active !== false) continue;
     const rawNames = [d.slug, d.name].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
     for (const rawName of rawNames) {
+      if (norm(rawName).includes('bhanga')) continue;
       for (const key of matchYogaKeyFromItemName(rawName)) {
-        detectedYogaKeys.add(key);
-        if (!detectedYogaTitles.has(key)) {
-          detectedYogaTitles.set(key, d.summary || d.name || rawName);
-        }
+        explicitInactiveDoshaKeys.add(key);
       }
     }
   }
 
-  // Layer A Dossier enrichment: add validated yogas + doshas, strictly suppress downgraded/cosmetic yogas
+  const allYogas = [
+    ...(Array.isArray(chart.yogas) ? chart.yogas : []),
+    ...(Array.isArray(chart.scoredYogas) ? chart.scoredYogas : []),
+  ];
+  for (const y of allYogas) {
+    if (!y?.name) continue;
+    const status = (y as { status?: string }).status;
+    const isConditionalStatus =
+      status === 'Conditional' || status === 'Latent' || status === 'Blocked';
+    const label = isConditionalStatus
+      ? `${y.name} — ${status}${y.summary ? ` (${y.summary})` : ''}`
+      : y.summary || y.name;
+    registerYogaOrDosha(y.name, label);
+  }
+
+  for (const d of rawDoshas) {
+    if (!d || d.active === false) continue;
+    const rawNames = [d.slug, d.name].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+    for (const rawName of rawNames) {
+      registerYogaOrDosha(rawName, d.summary || d.notes || d.name || rawName);
+    }
+  }
+
+  // Deterministic jyotishMath fallback/floor so pre-existing saved charts also surface all classical Yogas,
+  // Maha/Kahala/Dainya Parivartana exchanges, Neecha Bhanga, and Doshas (Manglik, Kaal Sarp, Pitru, Guru Chandal, Vish).
+  if (ascSignIndex !== null && planets.length > 0) {
+    const deterministicPlanets: PlanetPosition[] = [];
+    const ascDeg = resolveDegreeInSign(ascRow) ?? 15;
+    const ascLon =
+      typeof ascRow?.longitude === 'number' && Number.isFinite(ascRow.longitude)
+        ? ascRow.longitude
+        : ascSignIndex * 30 + ascDeg;
+    deterministicPlanets.push({
+      name: 'Ascendant',
+      longitude: ascLon,
+      signIndex: ascSignIndex,
+      sign: SIGNS[ascSignIndex],
+      degreeInSign: ascDeg,
+      dms: ascRow?.dms || '',
+      nakshatra: ascendantNakshatra || ascRow?.nakshatra || '',
+      nakshatraIndex: typeof ascRow?.nakshatraIndex === 'number' ? ascRow.nakshatraIndex : 0,
+      nakshatraLord: ascRow?.nakshatraLord || '',
+      pada: ascendantPada ?? 1,
+      subLord: ascRow?.subLord || '',
+      subSubLord: ascRow?.subSubLord || '',
+      isRetrograde: false,
+      house: 1,
+      dignity: '',
+    });
+    for (const p of planets) {
+      const rawP = chart.planets.find((cp) => cp.name === p.name);
+      const deg = typeof p.degreeInSign === 'number' && Number.isFinite(p.degreeInSign) ? p.degreeInSign : 15;
+      const lon =
+        typeof rawP?.longitude === 'number' && Number.isFinite(rawP.longitude)
+          ? rawP.longitude
+          : p.signIndex * 30 + deg;
+      deterministicPlanets.push({
+        name: p.name,
+        longitude: lon,
+        signIndex: p.signIndex,
+        sign: p.sign || SIGNS[p.signIndex],
+        degreeInSign: deg,
+        dms: rawP?.dms || '',
+        nakshatra: p.nakshatra || '',
+        nakshatraIndex: typeof rawP?.nakshatraIndex === 'number' ? rawP.nakshatraIndex : 0,
+        nakshatraLord: rawP?.nakshatraLord || '',
+        pada: p.pada || 1,
+        subLord: rawP?.subLord || '',
+        subSubLord: rawP?.subSubLord || '',
+        isRetrograde: p.isRetrograde,
+        house: p.house,
+        dignity: p.dignity || '',
+      });
+    }
+
+    const rawD9 = chart.vargas?.D9;
+    const d9AscIdxForScanner =
+      typeof rawD9?.ascendantSignIndex === 'number'
+        ? ((rawD9.ascendantSignIndex % 12) + 12) % 12
+        : null;
+    const d9ForScanner =
+      d9AscIdxForScanner !== null && Array.isArray(rawD9?.placements)
+        ? {
+            ascendantSignIndex: d9AscIdxForScanner,
+            placements: rawD9.placements.map((pl) => ({
+              name: pl.name,
+              signIndex:
+                typeof pl.signIndex === 'number'
+                  ? ((pl.signIndex % 12) + 12) % 12
+                  : Math.max(0, SIGNS.findIndex((s) => norm(s) === norm(pl.sign))),
+              sign: pl.sign,
+              house: pl.house,
+            })),
+          }
+        : undefined;
+
+    for (const y of computeMajorYogas(deterministicPlanets)) {
+      registerYogaOrDosha(y.name, y.summary || y.name);
+    }
+    for (const exch of computeParivartanaExchanges(deterministicPlanets)) {
+      registerYogaOrDosha(exch.name, exch.summary || exch.name);
+    }
+    for (const nb of computeNeechaBhangaReports(deterministicPlanets, d9ForScanner)) {
+      if (nb.isCancelled) {
+        neechaBhangaPlanets.add(nb.planet);
+        registerYogaOrDosha(
+          `Neecha Bhanga Raja Yoga (${nb.planet})`,
+          `${nb.planet} debilitation cancelled (${nb.conditionsMet[0] || 'classical cancel'})`
+        );
+      }
+    }
+    for (const d of scanClassicalDoshasDeterministic({
+      planets: deterministicPlanets,
+      d9: d9ForScanner,
+      conditions: Array.isArray(chart.conditions) ? (chart.conditions as any) : undefined,
+      ashtakavarga: chart.ashtakavarga as any,
+    })) {
+      if (!d.active) continue;
+      const candidateKeys = [
+        ...matchYogaKeyFromItemName(d.slug),
+        ...matchYogaKeyFromItemName(d.name),
+      ];
+      if (candidateKeys.some((k) => explicitInactiveDoshaKeys.has(k))) continue;
+      for (const rawName of [d.slug, d.name]) {
+        registerYogaOrDosha(rawName, d.notes || d.name);
+      }
+    }
+  }
+
+  // Layer A Dossier enrichment: surface validated yogas, retain conditional/weak yogas with status labels, and include doshas
   if (layerA) {
     const validatedKeys = new Set<string>();
     if (Array.isArray(layerA.validated_yogas)) {
@@ -978,10 +1193,13 @@ export function extractVedicChartFacts(
     if (Array.isArray(layerA.suppressed_or_cosmetic_yogas)) {
       for (const sy of layerA.suppressed_or_cosmetic_yogas) {
         if (!sy?.name) continue;
+        const conditionalLabel = sy.reason_downgraded
+          ? `${sy.name} — Conditional (${sy.reason_downgraded})`
+          : `${sy.name} — Conditional`;
         for (const key of matchYogaKeyFromItemName(sy.name)) {
           if (!validatedKeys.has(key)) {
-            detectedYogaKeys.delete(key);
-            detectedYogaTitles.delete(key);
+            detectedYogaKeys.add(key);
+            detectedYogaTitles.set(key, conditionalLabel);
           }
         }
       }
@@ -989,12 +1207,7 @@ export function extractVedicChartFacts(
     if (Array.isArray(layerA.doshas_and_hidden_risks)) {
       for (const dr of layerA.doshas_and_hidden_risks) {
         if (!dr?.name) continue;
-        for (const key of matchYogaKeyFromItemName(dr.name)) {
-          detectedYogaKeys.add(key);
-          if (!detectedYogaTitles.has(key)) {
-            detectedYogaTitles.set(key, dr.d1_trigger || dr.name);
-          }
-        }
+        registerYogaOrDosha(dr.name, dr.d1_trigger || dr.name);
       }
     }
   }
@@ -2221,7 +2434,10 @@ export function evaluateClauseAgainstChart(
     case 'exchange':
       return facts.hasParivartana;
     case 'yoga_dosha':
-      return Boolean(clause.yogaName && facts.detectedYogaKeys.has(slugifyYogaKey(clause.yogaName)));
+      return Boolean(
+        clause.yogaName &&
+          matchYogaKeyFromItemName(clause.yogaName).some((k) => facts.detectedYogaKeys.has(k))
+      );
     case 'mahadasha':
       return Boolean(
         clause.dashaPlanet &&
@@ -4396,6 +4612,16 @@ function categoriesForLibrarySpec(
     return Array.from(cats);
   }
 
+  if (isJaiminiKarakaLibrary(lib)) {
+    cats.add('karakas');
+    if (cat === 'foundations') cats.add('learn');
+    return Array.from(cats);
+  }
+  if (spec.kind === 'jaimini' && String(spec.methodTag || '').toLowerCase() === 'chara_dasha') {
+    cats.add('dashas');
+    return Array.from(cats);
+  }
+
   switch (cat) {
     case 'ascendant_lord':
       cats.add('ascendant');
@@ -4441,7 +4667,7 @@ function categoriesForLibrarySpec(
       }
       break;
     case 'yoga_dosha':
-      cats.add('yogas');
+      cats.add(isDoshaLibraryOrSlug(lib) ? 'doshas' : 'yogas');
       break;
     case 'divisional':
       if (

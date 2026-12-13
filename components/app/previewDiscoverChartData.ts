@@ -11,8 +11,10 @@ export interface PreviewDiscoverLibraryDataItem {
     | 'nakshatras'
     | 'conjunctions'
     | 'aspects'
-    | 'special_placements'
+    | 'karakas'
     | 'yogas'
+    | 'special_placements'
+    | 'doshas'
     | 'divisional'
     | 'dashas'
     | 'transits'
@@ -402,9 +404,9 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
       "is_active": true,
       "editorial_notes": ""
     },
-    "browseCategory": "special_placements",
+    "browseCategory": "karakas",
     "browseCategories": [
-      "special_placements"
+      "karakas"
     ],
     "tier": 1,
     "chartFactLabel": "Sun is your Atmakaraka (AK)",
@@ -1403,9 +1405,9 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
       "is_active": true,
       "editorial_notes": ""
     },
-    "browseCategory": "special_placements",
+    "browseCategory": "karakas",
     "browseCategories": [
-      "special_placements"
+      "karakas"
     ],
     "tier": 1,
     "chartFactLabel": "Mercury is your Darakaraka (DK)",
@@ -1715,9 +1717,9 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
       "is_active": true,
       "editorial_notes": ""
     },
-    "browseCategory": "special_placements",
+    "browseCategory": "karakas",
     "browseCategories": [
-      "special_placements"
+      "karakas"
     ],
     "tier": 1,
     "chartFactLabel": "Jupiter is your Amatyakaraka (AmK)",
@@ -3311,8 +3313,9 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
       "is_active": true,
       "editorial_notes": ""
     },
-    "browseCategory": "learn",
+    "browseCategory": "karakas",
     "browseCategories": [
+      "karakas",
       "learn"
     ],
     "tier": 3,
@@ -3679,7 +3682,7 @@ const RAW_GENERATED_CHART_VIDEOS: RawGeneratedVideo[] = [
     "id": "prev-chart-vid-012",
     "youtubeVideoId": "ITjIZH_0APg",
     "title": "Sun in the 11th House as Atmakaraka in Vedic Astrology",
-    "thumbCategoryKey": "special_placements",
+    "thumbCategoryKey": "karakas",
     "thumbHeadline": "Sun Atmakaraka",
     "thumbFactLabel": "Sun is your Atmakaraka (AK) in House 11",
     "durationSec": 1485,
@@ -4315,7 +4318,7 @@ const RAW_GENERATED_CHART_VIDEOS: RawGeneratedVideo[] = [
     "id": "prev-chart-vid-066",
     "youtubeVideoId": "J998H00uCF8",
     "title": "Darakaraka (Spouse & Partnership Significator): Foundational Principles & Practical Interpretation",
-    "thumbCategoryKey": "special_placements",
+    "thumbCategoryKey": "karakas",
     "thumbHeadline": "Darakaraka",
     "thumbFactLabel": "Mercury is your Darakaraka (DK)",
     "durationSec": 993,
@@ -4343,7 +4346,7 @@ const RAW_GENERATED_CHART_VIDEOS: RawGeneratedVideo[] = [
     "id": "prev-chart-vid-097",
     "youtubeVideoId": "9XUi4CqVbvU",
     "title": "Amatyakaraka (Career Significator): Karma, Profession & Chart Synthesis",
-    "thumbCategoryKey": "special_placements",
+    "thumbCategoryKey": "karakas",
     "thumbHeadline": "Amatyakaraka",
     "thumbFactLabel": "Jupiter is your Amatyakaraka (AmK)",
     "durationSec": 2315,

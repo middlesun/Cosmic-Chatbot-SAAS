@@ -521,8 +521,10 @@ export type VedicBrowseCategoryKey =
   | 'nakshatras'
   | 'conjunctions'
   | 'aspects'
-  | 'special_placements'
+  | 'karakas'
   | 'yogas'
+  | 'special_placements'
+  | 'doshas'
   | 'dashas'
   | 'divisional'
   | 'learn';
@@ -540,8 +542,10 @@ export const VEDIC_BROWSE_CATEGORIES: ReadonlyArray<{
   { key: 'nakshatras', label: 'Nakshatras' },
   { key: 'd9', label: 'D9 Navamsa' },
   { key: 'aspects', label: 'Aspects' },
-  { key: 'special_placements', label: 'Special Placements' },
+  { key: 'karakas', label: 'Karakas' },
   { key: 'yogas', label: 'Yogas' },
+  { key: 'special_placements', label: 'Special Placements' },
+  { key: 'doshas', label: 'Doshas' },
   { key: 'dashas', label: 'Dashas' },
   { key: 'learn', label: 'Foundations' },
 ] as const;
@@ -946,11 +950,13 @@ export type KnowledgeTopicCardGroupKey =
   | 'lordships'
   | 'nakshatras'
   | 'jaimini_karakas'
+  | 'karakas'
   | 'conjunctions'
   | 'd9'
   | 'aspects'
-  | 'special_placements'
   | 'yogas'
+  | 'special_placements'
+  | 'doshas'
   | 'dashas'
   | 'divisional'
   | 'transits'
@@ -1671,4 +1677,79 @@ export function matchesChartSearchQuery(
       return normalizedCorpus.includes(variant);
     });
   });
+}
+
+const DOSHA_SLUG_OR_NAME_TOKENS = [
+  'manglik',
+  'kuja-dosha',
+  'mangal-dosha',
+  'kaal-sarp',
+  'kalsarp',
+  'pitru-dosha',
+  'pitra-dosha',
+  'pitri-dosha',
+  'punarphoo',
+  'punarphu',
+  'daridra',
+  'kemadruma',
+  'shrapit',
+  'grahan',
+  'angarak',
+  'vish-yoga',
+  'visha-yoga',
+  'vish-dosha',
+  'visha-dosha',
+  'guru-chandal',
+  'chandal-yoga',
+  'chandal-dosha',
+  'papakartari',
+  'papa-kartari',
+  '7l-dusthana',
+  '7l_dusthana',
+  '2l-in-12h',
+  '2l_in_12h',
+  '10l-combust',
+  '10l_combust',
+] as const;
+
+export function isDoshaLibraryOrSlug(
+  input:
+    | string
+    | {
+        slug?: string | null;
+        title?: string | null;
+        category?: string | null;
+        match_spec_json?: KnowledgeMatchSpec | null;
+      }
+    | null
+    | undefined
+): boolean {
+  if (!input) return false;
+  const slug = (typeof input === 'string' ? input : input.slug || '').trim().toLowerCase();
+  const title = (typeof input === 'string' ? '' : input.title || '').trim().toLowerCase();
+  const spec = typeof input === 'string' ? null : input.match_spec_json || null;
+  const yogaName = String(spec?.yogaName || '').trim().toLowerCase();
+  const category = typeof input === 'string' ? '' : String(input.category || '').trim().toLowerCase();
+
+  for (const candidate of [slug, yogaName]) {
+    if (!candidate) continue;
+    if (candidate.includes('dosha')) {
+      return true;
+    }
+    if (DOSHA_SLUG_OR_NAME_TOKENS.some((tok) => candidate.includes(tok))) {
+      return true;
+    }
+  }
+
+  if (category === 'yoga_dosha' || spec?.kind === 'yoga_dosha') {
+    if (/\bdosha\b|\baffliction\b/i.test(title)) {
+      return true;
+    }
+    const normTitle = title.replace(/[^a-z0-9]+/g, '-');
+    if (title && !title.includes('shubha') && DOSHA_SLUG_OR_NAME_TOKENS.some((tok) => normTitle.includes(tok))) {
+      return true;
+    }
+  }
+
+  return false;
 }

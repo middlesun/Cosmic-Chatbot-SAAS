@@ -31,6 +31,7 @@ import {
   COSMIC_AREA_DEFINITIONS,
   KNOWLEDGE_LIFE_AREAS,
   KNOWLEDGE_LIFE_AREA_LABELS,
+  isDoshaLibraryOrSlug,
   isGenericCosmicEducationalLibrary,
   matchesChartSearchQuery,
   normalizeKnowledgeDiscoveryLens,
@@ -3035,8 +3036,10 @@ export interface PreviewDiscoverLibraryFixture {
     | 'nakshatras'
     | 'conjunctions'
     | 'aspects'
-    | 'special_placements'
+    | 'karakas'
     | 'yogas'
+    | 'special_placements'
+    | 'doshas'
     | 'divisional'
     | 'dashas'
     | 'transits'
@@ -3688,6 +3691,13 @@ function resolvePreviewTopicCardGroup(
     return { categoryKey: 'd9', categoryLabel: 'D9 Navamsa' };
   }
 
+  if (cat === 'yoga_dosha') {
+    if (isDoshaLibraryOrSlug(libFx.library)) {
+      return { categoryKey: 'doshas', categoryLabel: 'Doshas' };
+    }
+    return { categoryKey: 'yogas', categoryLabel: 'Yogas' };
+  }
+
   switch (libFx.browseCategory) {
     case 'ascendant':
       return { categoryKey: 'ascendant', categoryLabel: 'Ascendant & Lord' };
@@ -3705,10 +3715,14 @@ function resolvePreviewTopicCardGroup(
       return { categoryKey: 'conjunctions', categoryLabel: 'Conjunctions' };
     case 'aspects':
       return { categoryKey: 'aspects', categoryLabel: 'Aspects & Drishti' };
+    case 'karakas':
+      return { categoryKey: 'jaimini_karakas', categoryLabel: 'Jaimini Karakas' };
     case 'special_placements':
       return { categoryKey: 'special_placements', categoryLabel: 'Special Placements' };
     case 'yogas':
-      return { categoryKey: 'yogas', categoryLabel: 'Yogas & Doshas' };
+      return { categoryKey: 'yogas', categoryLabel: 'Yogas' };
+    case 'doshas':
+      return { categoryKey: 'doshas', categoryLabel: 'Doshas' };
     case 'divisional':
       return { categoryKey: 'divisional', categoryLabel: 'Divisional Charts' };
     case 'dashas':
@@ -3748,10 +3762,14 @@ function resolvePreviewBeginnerCue(libFx: PreviewDiscoverLibraryFixture): string
       return 'Combined planet energy';
     case 'aspects':
       return 'Planetary sight & link';
+    case 'karakas':
+      return 'Soul & life significators';
     case 'special_placements':
       return 'Unique chart dignity';
     case 'yogas':
       return 'Planetary synergy';
+    case 'doshas':
+      return 'Chart friction & balance';
     case 'dashas':
       return 'Current timing chapter';
     case 'divisional':
@@ -4348,10 +4366,12 @@ export function buildPreviewDiscoverFeed(params: {
           { key: 'nakshatras', label: 'Nakshatras' },
           { key: 'd9', label: 'D9 Navamsa' },
           { key: 'aspects', label: 'Aspects' },
-          { key: 'special_placements', label: 'Special Placements' },
+          { key: 'karakas', label: 'Karakas' },
           { key: 'yogas', label: 'Yogas' },
-          { key: 'divisional', label: 'Divisional Charts' },
+          { key: 'special_placements', label: 'Special Placements' },
+          { key: 'doshas', label: 'Doshas' },
           { key: 'dashas', label: 'Dashas' },
+          { key: 'divisional', label: 'Divisional Charts' },
           { key: 'learn', label: 'Foundations' },
         ] as const
       )

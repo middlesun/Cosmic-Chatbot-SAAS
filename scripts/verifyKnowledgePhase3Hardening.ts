@@ -709,7 +709,7 @@ async function runTests() {
   assert.ok(facts.planetAspectsPlanet.has('Mars|Moon'), 'Mars in House 6 must aspect Moon in House 9');
   assert.ok(!facts.planetAspectsPlanet.has('Mars|Sun'), 'Mars in House 6 must NOT aspect Sun in House 11');
 
-  // Verify 12 My Chart category definitions
+  // Verify 14 My Chart category definitions
   const myChartKeys = VEDIC_BROWSE_CATEGORIES.map((c) => c.key).filter((k) => k !== 'learn' && k !== 'divisional');
   assert.deepEqual(myChartKeys, [
     'all',
@@ -721,8 +721,10 @@ async function runTests() {
     'nakshatras',
     'd9',
     'aspects',
-    'special_placements',
+    'karakas',
     'yogas',
+    'special_placements',
+    'doshas',
     'dashas',
   ]);
 
