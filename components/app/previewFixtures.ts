@@ -3890,10 +3890,10 @@ export function buildPreviewDiscoverFeed(params: {
         [
           { key: 'ascendant', label: 'Ascendant' },
           { key: 'planets', label: 'Planets' },
-          { key: 'houses', label: 'Houses' },
           { key: 'lordships', label: 'Lordships' },
-          { key: 'nakshatras', label: 'Nakshatras' },
           { key: 'conjunctions', label: 'Conjunctions' },
+          { key: 'houses', label: 'Houses' },
+          { key: 'nakshatras', label: 'Nakshatras' },
           { key: 'd9', label: 'D9 Navamsa' },
           { key: 'aspects', label: 'Aspects' },
           { key: 'special_placements', label: 'Special Placements' },
@@ -4051,6 +4051,7 @@ export function buildPreviewDiscoverFeed(params: {
         : undefined;
     const coverAccent =
       scope === 'astrology' ? e.libFx.library.cover_accent?.trim() || '' : undefined;
+    const sectionVideos = params.activeTopicSlug ? e.cards : e.cards.slice(0, 8);
     const foundationalVideos =
       params.activeTopicSlug && scope === 'placement'
         ? resolvePreviewFoundationalVideos(e.libFx, new Set(e.cards.map((c) => c.id)))
@@ -4067,7 +4068,7 @@ export function buildPreviewDiscoverFeed(params: {
       chartFactLabel: e.libFx.chartFactLabel,
       searchKeywords: e.libFx.library.search_keywords,
       totalVideos: e.cards.length,
-      videos: e.cards,
+      videos: sectionVideos,
       collectionScope: scope,
       ...(themeLabel ? { themeGroup: themeLabel } : {}),
       ...(coverAccent ? { coverAccent } : {}),

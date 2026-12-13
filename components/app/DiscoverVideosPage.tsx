@@ -49,6 +49,7 @@ import {
   normalizeKnowledgeDiscoveryLens,
   orderDiscoveryCategories,
   safeFetchJson,
+  shouldShowLibraryViewAll,
   type DiscoverBrowseSavedState,
   type KnowledgeDiscoveryLens,
   type KnowledgeNavStyle,
@@ -2014,14 +2015,16 @@ const DiscoverVideosPage: React.FC = () => {
                                   : section.subtitle || section.chartFactLabel}
                               </p>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => handleExploreLibrary(section.slug)}
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B7355] hover:text-[#3D3830] whitespace-nowrap shrink-0 cursor-pointer"
-                            >
-                              <span>View all {section.totalVideos}</span>
-                              <ChevronRight className="h-3.5 w-3.5" />
-                            </button>
+                            {shouldShowLibraryViewAll(section) && (
+                              <button
+                                type="button"
+                                onClick={() => handleExploreLibrary(section.slug)}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B7355] hover:text-[#3D3830] whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <span>View all {section.totalVideos}</span>
+                                <ChevronRight className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                           </div>
 
                           <div className="-mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory md:grid md:grid-cols-3 xl:grid-cols-4 md:gap-5 md:overflow-visible">
@@ -2086,14 +2089,16 @@ const DiscoverVideosPage: React.FC = () => {
                             : section.chartFactLabel || section.subtitle}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleExploreLibrary(section.slug)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B7355] hover:text-[#3D3830] whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <span>View all {section.totalVideos}</span>
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
+                      {shouldShowLibraryViewAll(section) && (
+                        <button
+                          type="button"
+                          onClick={() => handleExploreLibrary(section.slug)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B7355] hover:text-[#3D3830] whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <span>View all {section.totalVideos}</span>
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -2795,15 +2800,15 @@ const TopicLibraryFooterBlock: React.FC<TopicLibraryFooterBlockProps> = ({
 
   return (
     <div className="space-y-6 pt-2">
-      {/* Supporting Beginner / Foundational Videos strictly below topic videos ONLY when populated */}
+      {/* Supporting Learn More Videos strictly below topic videos ONLY when populated */}
       {foundationalVideos.length > 0 && (
         <section className="space-y-3 pt-4 border-t border-[#3D3830]/10">
           <div className="space-y-0.5">
             <h2 className="text-sm sm:text-base font-bold text-[#3D3830]">
-              Foundational Context
+              Learn More
             </h2>
             <p className="text-xs text-[#5C5449]">
-              Beginner primers supporting {section.title}
+              Supporting guides for {section.title}
             </p>
           </div>
 

@@ -1,4 +1,5 @@
 import {
+  VEDIC_BROWSE_CATEGORIES,
   buildExploreFurtherLinks,
   buildExploreFurtherQuery,
   matchesChartSearchQuery,
@@ -160,6 +161,16 @@ export function orderDiscoveryCategories(
   lens: KnowledgeDiscoveryLens,
   categories: KnowledgeSeekerCategoryTab[]
 ): KnowledgeSeekerCategoryTab[] {
+  if (lens === 'my_chart') {
+    const rankMap = new Map<string, number>();
+    VEDIC_BROWSE_CATEGORIES.forEach((c, idx) => rankMap.set(c.key, idx));
+    return [...categories].sort((a, b) => {
+      const ra = rankMap.get(a.key) ?? 50;
+      const rb = rankMap.get(b.key) ?? 50;
+      if (ra !== rb) return ra - rb;
+      return a.label.localeCompare(b.label);
+    });
+  }
   if (lens !== 'life_areas') {
     return categories;
   }
@@ -217,55 +228,31 @@ function entryMatchesCategory(
   return item.category === activeCategory;
 }
 
+export function shouldShowLibraryViewAll(
+  section: Pick<KnowledgeSeekerLibrarySection, 'totalVideos' | 'videos'>
+): boolean {
+  return section.totalVideos > section.videos.length;
+}
+
 function resolveClientFoundationalVideos(
   section: KnowledgeSeekerLibrarySection,
-  allSections: KnowledgeSeekerLibrarySection[],
   maxCount = 5
 ): KnowledgeSeekerVideoCard[] {
-  if (section.foundationalVideos && section.foundationalVideos.length > 0) {
-    return section.foundationalVideos;
-  }
-  if (section.collectionScope === 'astrology') {
+  if (
+    section.collectionScope === 'astrology' ||
+    !Array.isArray(section.foundationalVideos) ||
+    section.foundationalVideos.length === 0
+  ) {
     return [];
   }
-  const bySlug = new Map<string, KnowledgeSeekerLibrarySection>();
-  for (const s of allSections) {
-    bySlug.set(s.slug, s);
-  }
-  const candidateSlugs = resolveSupportingFoundationSlugs({
-    slug: section.slug,
-    category: section.category,
-    parent_slug: null,
-    match_spec_json: {
-      kind:
-        section.category === 'house_lordship'
-          ? 'house_lordship'
-          : section.category === 'divisional'
-          ? 'divisional_concept'
-          : section.category === 'dasha_timing'
-          ? 'dasha_concept'
-          : section.category === 'transit_principles'
-          ? 'transit_concept'
-          : 'concept',
-      ...(section.category === 'divisional' ? { divisionalChart: 'D9' } : {}),
-    },
-  });
   const excludeIds = new Set(section.videos.map((v) => v.id));
   const seen = new Set<string>(excludeIds);
   const out: KnowledgeSeekerVideoCard[] = [];
-
-  for (const slug of candidateSlugs) {
-    const found = bySlug.get(slug);
-    if (!found || found.collectionScope === 'astrology') continue;
-    for (const vid of found.videos) {
-      if (seen.has(vid.id)) continue;
-      seen.add(vid.id);
-      out.push({
-        ...vid,
-        chartFactLabel: `Foundational context · ${found.title}`,
-      });
-      if (out.length >= maxCount) return out;
-    }
+  for (const vid of section.foundationalVideos) {
+    if (!vid || seen.has(vid.id)) continue;
+    seen.add(vid.id);
+    out.push(vid);
+    if (out.length >= maxCount) break;
   }
   return out;
 }
@@ -354,10 +341,15 @@ export function deriveFilteredDiscoveryView(
     filteredSections = filteredSections
       .filter((sec) => sec.slug === activeTopicSlug)
       .map((sec) => {
-        const foundational = resolveClientFoundationalVideos(sec, base.librarySections);
-        return foundational.length > 0
-          ? { ...sec, foundationalVideos: foundational }
-          : sec;
+        const foundational = resolveClientFoundationalVideos(sec);
+        if (foundational.length > 0) {
+          return { ...sec, foundationalVideos: foundational };
+        }
+        if (sec.foundationalVideos && sec.foundationalVideos.length > 0) {
+          const { foundationalVideos: _omit, ...rest } = sec;
+          return rest;
+        }
+        return sec;
       });
   }
 
@@ -422,11 +414,11 @@ export const TOPIC_GROUP_ORDER: readonly string[] = [
   'ascendant',
   'planets_in_houses',
   'planets_in_signs',
-  'houses',
   'lordships',
+  'conjunctions',
+  'houses',
   'nakshatras',
   'jaimini_karakas',
-  'conjunctions',
   'd9',
   'aspects',
   'special_placements',

@@ -4,6 +4,7 @@ import {
   buildMasterAstrologicalTaxonomy,
   syncMasterKnowledgeLibraries,
 } from './knowledgeTaxonomy';
+import { invalidateKnowledgeCatalogCache } from './knowledgeCatalogService';
 import type {
   KnowledgePublicationStatus,
   KnowledgeTeachingScope,
@@ -677,6 +678,10 @@ export async function applyStructuredKnowledgeImport(
     } else {
       errors.push(`Failed batch linking libraries: ${linkErr.message}`);
     }
+  }
+
+  if (createdCount > 0 || updatedCount > 0 || linkedCount > 0) {
+    invalidateKnowledgeCatalogCache();
   }
 
   return { createdCount, updatedCount, linkedCount, errors };

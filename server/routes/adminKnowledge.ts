@@ -837,6 +837,7 @@ router.post('/libraries/sync-taxonomy', async (_req: AuthenticatedRequest, res) 
   }
   try {
     const summary = await syncMasterKnowledgeLibraries(supabaseAdmin);
+    invalidateKnowledgeCatalogCache();
     res.json(summary);
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Taxonomy sync failed' });

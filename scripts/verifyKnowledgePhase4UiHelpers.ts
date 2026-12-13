@@ -8,11 +8,18 @@ import {
   groupTopicCardsByCategory,
   orderDiscoveryCategories,
   safeFetchJson,
+  shouldShowLibraryViewAll,
+  type KnowledgeSeekerFeedResponse,
+  type KnowledgeSeekerLibrarySection,
   type KnowledgeSeekerTopicCard,
+  type KnowledgeSeekerVideoCard,
 } from '../components/app/discover/discoverTypes';
 import { buildPreviewDiscoverFeed } from '../components/app/previewFixtures';
 import { resolveTopicCardGroup } from '../server/services/knowledgeProfileMatcher';
-import type { KnowledgeLibraryRecord } from '../lib/knowledgeTypes';
+import {
+  VEDIC_BROWSE_CATEGORIES,
+  type KnowledgeLibraryRecord,
+} from '../lib/knowledgeTypes';
 
 function makeMockLib(
   slug: string,
@@ -38,6 +45,28 @@ function makeMockLib(
     editorial_notes: '',
     created_at: '2026-11-01T00:00:00.000Z',
     updated_at: '2026-11-01T00:00:00.000Z',
+  };
+}
+
+function makeMockVideoCard(id: string, primaryLibrarySlug: string): KnowledgeSeekerVideoCard {
+  return {
+    id,
+    youtubeVideoId: `yt_${id}`,
+    title: `Video ${id}`,
+    thumbnailUrl: `https://i.ytimg.com/vi/yt_${id}/hqdefault.jpg`,
+    durationSec: 420,
+    publishedAt: '2026-01-01T00:00:00.000Z',
+    primaryLibrarySlug,
+    primaryLibraryTitle: primaryLibrarySlug,
+    primaryLifeArea: 'identity',
+    primaryLifeAreaLabel: 'Identity & Personality',
+    chartFactLabel: null,
+    isRecommendedStart: false,
+    editorialRank: 1,
+    publicationStatus: 'approved',
+    isWatchLater: false,
+    isFavourite: false,
+    isWatched: false,
   };
 }
 
@@ -84,7 +113,105 @@ async function runTests() {
   }
   console.log('✅ safeFetchJson guards HTML/non-JSON responses & exposes friendly errors');
 
-  // 2. Instant client filtering for My Chart categories & topics + Grid grouping
+  // 2. Category & Grid ordering: lordships & conjunctions immediately after planets and before houses
+  const browseKeys = VEDIC_BROWSE_CATEGORIES.map((c) => c.key);
+  const planetsIdx = browseKeys.indexOf('planets');
+  const lordshipsIdx = browseKeys.indexOf('lordships');
+  const conjunctionsIdx = browseKeys.indexOf('conjunctions');
+  const housesIdx = browseKeys.indexOf('houses');
+  assert.ok(planetsIdx > 0);
+  assert.equal(lordshipsIdx, planetsIdx + 1, 'VEDIC_BROWSE_CATEGORIES: lordships must follow planets');
+  assert.equal(conjunctionsIdx, lordshipsIdx + 1, 'VEDIC_BROWSE_CATEGORIES: conjunctions must follow lordships');
+  assert.equal(housesIdx, conjunctionsIdx + 1, 'VEDIC_BROWSE_CATEGORIES: houses must follow conjunctions');
+
+  const shuffledMyChartCats = [
+    { key: 'houses', label: 'Houses', videoCount: 4, libraryCount: 2 },
+    { key: 'conjunctions', label: 'Conjunctions', videoCount: 2, libraryCount: 1 },
+    { key: 'all', label: 'All', videoCount: 10, libraryCount: 6 },
+    { key: 'lordships', label: 'Lordships', videoCount: 3, libraryCount: 2 },
+    { key: 'planets', label: 'Planets', videoCount: 4, libraryCount: 2 },
+    { key: 'ascendant', label: 'Ascendant', videoCount: 2, libraryCount: 1 },
+  ];
+  const orderedMyChartKeys = orderDiscoveryCategories('my_chart', shuffledMyChartCats).map((c) => c.key);
+  assert.deepEqual(
+    orderedMyChartKeys,
+    ['all', 'ascendant', 'planets', 'lordships', 'conjunctions', 'houses'],
+    'orderDiscoveryCategories(my_chart) must enforce Planets -> Lordships -> Conjunctions -> Houses'
+  );
+
+  const planetsSignGroupIdx = TOPIC_GROUP_ORDER.indexOf('planets_in_signs');
+  const lordGroupIdx = TOPIC_GROUP_ORDER.indexOf('lordships');
+  const conjGroupIdx = TOPIC_GROUP_ORDER.indexOf('conjunctions');
+  const houseGroupIdx = TOPIC_GROUP_ORDER.indexOf('houses');
+  assert.equal(lordGroupIdx, planetsSignGroupIdx + 1);
+  assert.equal(conjGroupIdx, lordGroupIdx + 1);
+  assert.equal(houseGroupIdx, conjGroupIdx + 1);
+
+  const orderingCards: KnowledgeSeekerTopicCard[] = [
+    {
+      slug: 'vedic-house-7th',
+      title: '7th House',
+      shortTitle: '7th House',
+      beginnerCue: 'Partnerships',
+      subtitle: '',
+      category: 'foundations',
+      categoryKey: 'houses',
+      categoryLabel: 'Houses',
+      chartFactLabel: 'House 7',
+      tier: 2,
+      videoCount: 2,
+      lifeAreas: ['relationships'],
+    },
+    {
+      slug: 'vedic-sun-venus-conjunction',
+      title: 'Sun + Venus',
+      shortTitle: 'Sun + Venus',
+      beginnerCue: 'Conjunction',
+      subtitle: '',
+      category: 'planetary_relationship',
+      categoryKey: 'conjunctions',
+      categoryLabel: 'Conjunctions',
+      chartFactLabel: 'Sun + Venus',
+      tier: 1,
+      videoCount: 2,
+      lifeAreas: ['relationships'],
+    },
+    {
+      slug: 'vedic-10th-lord-in-7th',
+      title: '10th Lord in 7th',
+      shortTitle: '10th Lord in 7th',
+      beginnerCue: 'Career in partnership',
+      subtitle: '',
+      category: 'house_lordship',
+      categoryKey: 'lordships',
+      categoryLabel: 'Lordships',
+      chartFactLabel: '10th Lord in 7th',
+      tier: 1,
+      videoCount: 2,
+      lifeAreas: ['career'],
+    },
+    {
+      slug: 'vedic-sun-in-11th-house',
+      title: 'Sun in 11th',
+      shortTitle: 'Sun in 11th',
+      beginnerCue: 'Gains',
+      subtitle: '',
+      category: 'planet_house',
+      categoryKey: 'planets_in_houses',
+      categoryLabel: 'Planets in Houses',
+      chartFactLabel: 'Sun in 11th',
+      tier: 1,
+      videoCount: 2,
+      lifeAreas: ['wealth'],
+    },
+  ];
+  assert.deepEqual(
+    groupTopicCardsByCategory(orderingCards, 'my_chart').map((g) => g.key),
+    ['planets_in_houses', 'lordships', 'conjunctions', 'houses'],
+    'groupTopicCardsByCategory must place lordships and conjunctions after planets and before houses'
+  );
+
+  // 3. Instant client filtering for My Chart categories & topics + Grid grouping
   const myChartBase = buildPreviewDiscoverFeed({
     lens: 'my_chart',
     activeCategory: 'all',
@@ -94,6 +221,21 @@ async function runTests() {
     seed: 'p4-ui-seed',
   });
   assert.ok(myChartBase.topicCards.every((c) => Boolean(c.shortTitle) && Boolean(c.beginnerCue)));
+  const previewCatKeys = myChartBase.categories.map((c) => c.key);
+  const pPlanets = previewCatKeys.indexOf('planets');
+  const pLords = previewCatKeys.indexOf('lordships');
+  const pConj = previewCatKeys.indexOf('conjunctions');
+  const pHouses = previewCatKeys.indexOf('houses');
+  if (pPlanets >= 0 && pLords >= 0 && pHouses >= 0) {
+    assert.ok(pLords > pPlanets && pLords < pHouses, 'Preview My Chart must put Lordships between Planets and Houses');
+  }
+  if (pPlanets >= 0 && pConj >= 0 && pHouses >= 0) {
+    assert.ok(pConj > pPlanets && pConj < pHouses, 'Preview My Chart must put Conjunctions between Planets and Houses');
+  }
+  assert.ok(
+    myChartBase.librarySections.every((s) => s.videos.length <= 8),
+    'Preview overview librarySections must enforce the 8-video inline slice cap'
+  );
 
   const d9Derived = deriveFilteredDiscoveryView(myChartBase, {
     activeCategory: 'd9',
@@ -146,9 +288,114 @@ async function runTests() {
     ascGroup.cards.some((c) => c.slug === 'vedic-1st-lord-in-12th-house'),
     'Ascendant & Lord group must include 1st Lord in House'
   );
-  console.log('✅ Instant My Chart category/topic filtering & Phase 3 Grid grouping verified');
+  console.log('✅ Instant My Chart category/topic filtering & Phase 3.1 ordering verified');
 
-  // 3. Server resolveTopicCardGroup & Planets in Houses strict 1st->12th + classical planet ordering
+  // 4. Verify deriveFilteredDiscoveryView does NOT re-inject unrelated foundationalVideos client-side
+  const noBackendFoundationsFeed: KnowledgeSeekerFeedResponse = {
+    profile: null,
+    tradition: 'vedic',
+    publicationMode: 'curated',
+    lens: 'my_chart',
+    viewMode: 'library',
+    activeCategory: 'all',
+    activeTopicSlug: null,
+    seed: 'no-client-leak',
+    categories: [{ key: 'all', label: 'All', videoCount: 2, libraryCount: 2 }],
+    topics: [],
+    topicCards: [],
+    feedVideos: [
+      makeMockVideoCard('v-ketu-libra', 'vedic-ketu-in-libra'),
+      makeMockVideoCard('v-birth-chart-basics', 'vedic-concept-birth-chart-basics'),
+    ],
+    librarySections: [
+      {
+        libraryId: 'l-kl',
+        slug: 'vedic-ketu-in-libra',
+        title: 'Ketu in Libra',
+        subtitle: '',
+        category: 'planet_sign',
+        lifeAreas: ['spirituality'],
+        tier: 1,
+        chartFactLabel: 'Ketu in Libra',
+        totalVideos: 1,
+        videos: [makeMockVideoCard('v-ketu-libra', 'vedic-ketu-in-libra')],
+        collectionScope: 'placement',
+      },
+      {
+        libraryId: 'l-bcb',
+        slug: 'vedic-concept-birth-chart-basics',
+        title: 'Birth Chart Basics',
+        subtitle: '',
+        category: 'foundations',
+        lifeAreas: ['identity'],
+        tier: 3,
+        chartFactLabel: null,
+        totalVideos: 1,
+        videos: [makeMockVideoCard('v-birth-chart-basics', 'vedic-concept-birth-chart-basics')],
+        collectionScope: 'placement',
+      },
+    ],
+    totalFeedVideos: 2,
+    hasMoreFeed: false,
+  };
+  const ketuTopicDerived = deriveFilteredDiscoveryView(noBackendFoundationsFeed, {
+    activeCategory: 'all',
+    activeTopicSlug: 'vedic-ketu-in-libra',
+  });
+  assert.equal(ketuTopicDerived.librarySections.length, 1);
+  assert.equal(
+    ketuTopicDerived.librarySections[0].foundationalVideos,
+    undefined,
+    'deriveFilteredDiscoveryView must NOT synthesize/re-inject unrelated foundationalVideos client-side'
+  );
+
+  // When backend provides curated foundationalVideos, preserve them deduplicated against section.videos
+  const curatedFoundationCard = makeMockVideoCard('v-ketu-primer', 'vedic-planet-ketu');
+  const withBackendFoundationsFeed: KnowledgeSeekerFeedResponse = {
+    ...noBackendFoundationsFeed,
+    librarySections: [
+      {
+        ...noBackendFoundationsFeed.librarySections[0],
+        foundationalVideos: [
+          makeMockVideoCard('v-ketu-libra', 'vedic-ketu-in-libra'), // duplicate of topic video -> deduped
+          curatedFoundationCard,
+        ],
+      },
+    ],
+  };
+  const ketuCuratedDerived = deriveFilteredDiscoveryView(withBackendFoundationsFeed, {
+    activeCategory: 'all',
+    activeTopicSlug: 'vedic-ketu-in-libra',
+  });
+  assert.deepEqual(
+    ketuCuratedDerived.librarySections[0].foundationalVideos?.map((v) => v.id),
+    ['v-ketu-primer'],
+    'deriveFilteredDiscoveryView must preserve backend foundationalVideos deduplicated against section.videos'
+  );
+  console.log('✅ Lossy client-side foundational video fallback removed & backend Learn More preserved');
+
+  // 5. By Library conditional View all logic (show iff totalVideos > videos.length)
+  const eightVideos = Array.from({ length: 8 }, (_, idx) =>
+    makeMockVideoCard(`v-${idx + 1}`, 'lib-8')
+  );
+  const inlineFullSection: Pick<KnowledgeSeekerLibrarySection, 'totalVideos' | 'videos'> = {
+    totalVideos: 8,
+    videos: eightVideos,
+  };
+  const inlineSmallSection: Pick<KnowledgeSeekerLibrarySection, 'totalVideos' | 'videos'> = {
+    totalVideos: 5,
+    videos: eightVideos.slice(0, 5),
+  };
+  const truncatedLargeSection: Pick<KnowledgeSeekerLibrarySection, 'totalVideos' | 'videos'> = {
+    totalVideos: 14,
+    videos: eightVideos,
+  };
+  assert.equal(shouldShowLibraryViewAll(inlineSmallSection), false, '<= 8 inline videos hides View all');
+  assert.equal(shouldShowLibraryViewAll(inlineFullSection), false, '8 of 8 inline videos hides View all');
+  assert.equal(shouldShowLibraryViewAll(truncatedLargeSection), true, '> 8 videos (14 total, 8 inline) shows View all');
+  console.log('✅ Conditional By Library View all predicate verified');
+
+  // 6. Server resolveTopicCardGroup & Planets in Houses strict 1st->12th + classical planet ordering
   assert.equal(
     resolveTopicCardGroup(makeMockLib('vedic-ascendant-virgo', 'Virgo Rising', 'foundations', { kind: 'ascendant', ascendantSign: 'Virgo' })).categoryKey,
     'ascendant'
@@ -261,7 +508,7 @@ async function runTests() {
   );
   console.log('✅ Server group routing, Planets in Houses 1st->12th + planet ordering & empty-group omission verified');
 
-  // 4. Verify DiscoverVideosPage never forces navStyle='toggle' or presentationMode='library' on routeLibrarySlug
+  // 7. Verify DiscoverVideosPage nav decoupling, Learn More rename, and conditional View all gating
   const discoverSource = fs.readFileSync(
     path.resolve(process.cwd(), 'components/app/DiscoverVideosPage.tsx'),
     'utf8'
@@ -282,9 +529,17 @@ async function runTests() {
     !/setPresentationMode\(\s*['"]library['"]\s*\)/.test(discoverSource),
     'routeLibrarySlug sync must never forcibly call setPresentationMode("library")'
   );
-  console.log('✅ Navigation preference persistence decoupled cleanly from focused library drill-down');
+  assert.ok(
+    discoverSource.includes('Learn More') && !discoverSource.includes('Foundational Context'),
+    'TopicLibraryFooterBlock must rename Foundational Context to Learn More'
+  );
+  const viewAllMatches = discoverSource.match(/View all \{section\.totalVideos\}/g) || [];
+  const gatedMatches = discoverSource.match(/shouldShowLibraryViewAll\(section\)/g) || [];
+  assert.equal(viewAllMatches.length, 2, 'Expected 2 By Library View all headers in DiscoverVideosPage');
+  assert.equal(gatedMatches.length, 2, 'Both By Library View all headers must be gated by shouldShowLibraryViewAll(section)');
+  console.log('✅ DiscoverVideosPage Learn More rename, conditional View all gating & nav persistence verified');
 
-  // 5. Life Areas ordering (`About Me` first + 4 Pillars)
+  // 8. Life Areas ordering (`About Me` first + 4 Pillars)
   const lifeBase = buildPreviewDiscoverFeed({
     lens: 'life_areas',
     activeCategory: 'all',
@@ -305,7 +560,7 @@ async function runTests() {
   assert.ok(aboutMeDerived.feedVideos.length >= 2);
   console.log('✅ Life Areas About Me ordering & 4-pillar chart identity verified');
 
-  // 6. Transits sub-tab filtering (`Evergreen Principles` vs `Forecasts & Ingresses`)
+  // 9. Transits sub-tab filtering (`Evergreen Principles` vs `Forecasts & Ingresses`)
   const transitsBase = buildPreviewDiscoverFeed({
     lens: 'transits',
     activeCategory: 'all',
@@ -342,10 +597,12 @@ async function runTests() {
     JSON.stringify(
       {
         status: 'PASS',
-        phase: 'Phase-3-and-4-Frontend-Helpers',
+        phase: 'Phase-3.1-and-4-Frontend-Helpers',
         safeFetchVerified: true,
+        categoryAndGridOrderingVerified: true,
+        learnMorePurityVerified: true,
+        byLibraryConditionalViewAllVerified: true,
         instantClientFilteringVerified: true,
-        phase3TopicGroupingVerified: true,
         navPreferencePersistenceVerified: true,
         aboutMeFirstVerified: true,
         transitsIsolationVerified: true,

@@ -7,6 +7,7 @@ import {
   buildWatchDetailResponse,
   getCachedRankedFeedSlice,
   loadChartTargetedCatalog,
+  loadSupportingFoundationalCatalogForTopic,
   setCachedRankedFeed,
 } from '../services/knowledgeCatalogService';
 import {
@@ -215,11 +216,56 @@ router.get('/feed', async (req, res) => {
 
     const matchedLibraries = matchLibrariesToChartFacts(catalog.libraries, facts, 'vedic');
 
+    let allActiveLibraries = catalog.libraries;
+    let videosById = catalog.videosById;
+    let linksByLibraryId = catalog.linksByLibraryId;
+
+    if (activeTopicSlug && !feedOnly && lens !== 'astrology') {
+      const supporting = await loadSupportingFoundationalCatalogForTopic(supabaseAdmin, {
+        publicationMode: discoveryCfg.publicationMode,
+        allLibraries: catalog.libraries,
+        activeTopicSlug,
+      });
+      if (supporting.supportingLibraries.length > 0) {
+        const libSeen = new Set<string>(catalog.libraries.map((l) => l.id));
+        allActiveLibraries = [...catalog.libraries];
+        for (const sl of supporting.supportingLibraries) {
+          if (!libSeen.has(sl.id)) {
+            libSeen.add(sl.id);
+            allActiveLibraries.push(sl);
+          }
+        }
+        videosById = new Map(catalog.videosById);
+        for (const [vid, v] of supporting.videosById.entries()) {
+          if (!videosById.has(vid)) {
+            videosById.set(vid, v);
+          }
+        }
+        linksByLibraryId = new Map(catalog.linksByLibraryId);
+        for (const [lid, lnks] of supporting.linksByLibraryId.entries()) {
+          if (!linksByLibraryId.has(lid)) {
+            linksByLibraryId.set(lid, lnks);
+          } else {
+            const existing = linksByLibraryId.get(lid)!;
+            const seenV = new Set(existing.map((x) => x.video_id));
+            const merged = [...existing];
+            for (const lnk of lnks) {
+              if (!seenV.has(lnk.video_id)) {
+                seenV.add(lnk.video_id);
+                merged.push(lnk);
+              }
+            }
+            linksByLibraryId.set(lid, merged);
+          }
+        }
+      }
+    }
+
     const assembled = assembleDiscoveryView({
       matchedLibraries,
-      allActiveLibraries: catalog.libraries,
-      videosById: catalog.videosById,
-      linksByLibraryId: catalog.linksByLibraryId,
+      allActiveLibraries,
+      videosById,
+      linksByLibraryId,
       facts,
       watchLaterSet: EMPTY_SET,
       favouriteSet: EMPTY_SET,

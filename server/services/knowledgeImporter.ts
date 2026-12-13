@@ -2208,6 +2208,10 @@ export async function refreshYouTubeVideosBatch(
     }
   }
 
+  if (refreshedCount > 0 || markedUnavailableCount > 0) {
+    invalidateKnowledgeCatalogCache();
+  }
+
   return {
     refreshedCount,
     markedUnavailableCount,
