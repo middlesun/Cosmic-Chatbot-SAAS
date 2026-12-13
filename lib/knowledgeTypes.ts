@@ -578,6 +578,356 @@ export function slugifyKnowledgeThemeGroupKey(
   return clean || 'general-astrology';
 }
 
+export const COSMIC_GENERIC_LIBRARY_CATEGORIES: readonly KnowledgeLibraryCategory[] = [
+  'foundations',
+  'nakshatra',
+  'planetary_condition',
+  'planetary_relationship',
+  'yoga_dosha',
+  'divisional',
+  'dasha_timing',
+  'transit_principles',
+  'specialised_method',
+] as const;
+
+export interface CosmicSubcategoryDefinition {
+  key: string;
+  label: string;
+}
+
+export interface CosmicAreaDefinition {
+  key: 'birth_chart' | 'vargas_systems' | 'timing_transits';
+  label: string;
+  subcategories: readonly CosmicSubcategoryDefinition[];
+}
+
+export const COSMIC_AREA_DEFINITIONS: readonly CosmicAreaDefinition[] = [
+  {
+    key: 'birth_chart',
+    label: 'Birth Chart',
+    subcategories: [
+      { key: 'planets', label: 'Planets' },
+      { key: 'signs', label: 'Signs' },
+      { key: 'houses', label: 'Houses' },
+      { key: 'nakshatras', label: 'Nakshatras' },
+      { key: 'karakas', label: 'Karakas' },
+      { key: 'yogas_doshas', label: 'Yogas & Doshas' },
+      { key: 'aspects_conditions', label: 'Aspects & Conditions' },
+      { key: 'foundations', label: 'Foundations' },
+    ],
+  },
+  {
+    key: 'vargas_systems',
+    label: 'Vargas & Systems',
+    subcategories: [
+      { key: 'd9_navamsa', label: 'D9 Navamsa' },
+      { key: 'divisional_charts', label: 'Divisional Charts' },
+      { key: 'systems', label: 'Systems & Methods' },
+    ],
+  },
+  {
+    key: 'timing_transits',
+    label: 'Timing & Transits',
+    subcategories: [
+      { key: 'dashas', label: 'Dashas' },
+      { key: 'transits', label: 'Transits' },
+    ],
+  },
+] as const;
+
+export function isGenericCosmicEducationalLibrary(
+  lib:
+    | Pick<
+        KnowledgeLibraryRecord,
+        'slug' | 'category' | 'collection_scope' | 'tradition' | 'is_active' | 'match_spec_json'
+      >
+    | null
+    | undefined
+): boolean {
+  if (!lib) return false;
+  if (lib.is_active === false || lib.tradition === 'western') return false;
+  if (lib.collection_scope === 'astrology') return false;
+  if (lib.slug === 'vedic-transit-dated-forecasts') return false;
+
+  const spec = lib.match_spec_json || ({} as KnowledgeMatchSpec);
+  const kind = spec.kind;
+  if (spec.conceptKey === 'dated-transit-forecast') return false;
+
+  if (
+    spec.ascendantSign ||
+    spec.lordOfHouse !== undefined ||
+    spec.inHouse !== undefined ||
+    spec.vargaHouse !== undefined ||
+    spec.secondaryPlanet ||
+    spec.targetPlanet ||
+    spec.targetHouse !== undefined ||
+    spec.targetVarga ||
+    spec.pada !== undefined ||
+    spec.dashaPlanet ||
+    spec.antardashaPlanet ||
+    (Array.isArray(spec.planets) && spec.planets.length > 0)
+  ) {
+    return false;
+  }
+
+  switch (lib.category) {
+    case 'foundations':
+      return (
+        (kind === 'planet' || kind === 'sign' || kind === 'house' || kind === 'concept') &&
+        !(kind === 'concept' && Boolean(spec.planet || spec.sign || spec.house))
+      );
+    case 'nakshatra':
+      return kind === 'nakshatra' && !spec.planet && !spec.sign && !spec.house;
+    case 'planetary_condition':
+      return (
+        (kind === 'condition' || kind === 'special_condition') &&
+        !spec.planet &&
+        !spec.sign &&
+        !spec.house
+      );
+    case 'planetary_relationship':
+      return (
+        (kind === 'aspect' || kind === 'exchange' || kind === 'dispositor') &&
+        !spec.sign &&
+        !spec.house &&
+        !spec.nakshatra
+      );
+    case 'yoga_dosha':
+      return (
+        kind === 'yoga_dosha' &&
+        !spec.planet &&
+        !spec.sign &&
+        !spec.house &&
+        !spec.nakshatra
+      );
+    case 'divisional':
+      return kind === 'divisional_concept' && !spec.planet && !spec.sign && !spec.house;
+    case 'dasha_timing':
+      return kind === 'dasha_concept' && !spec.planet && !spec.sign && !spec.house;
+    case 'transit_principles':
+      return kind === 'transit_concept';
+    case 'specialised_method':
+      return (
+        (kind === 'jaimini' || kind === 'ashtakavarga' || kind === 'kp') &&
+        !spec.planet &&
+        !spec.sign &&
+        !spec.house &&
+        !spec.nakshatra
+      );
+    default:
+      return false;
+  }
+}
+
+export interface CosmicLibraryHierarchyInfo {
+  cosmicAreaKey: string;
+  cosmicAreaLabel: string;
+  cosmicSubcategoryKey?: string;
+  cosmicSubcategoryLabel?: string;
+  isGenericEntity: boolean;
+  isCuratedTheme: boolean;
+  themeGroup?: string;
+}
+
+export function resolveCosmicLibraryHierarchy(
+  lib: Pick<
+    KnowledgeLibraryRecord,
+    | 'slug'
+    | 'category'
+    | 'collection_scope'
+    | 'tradition'
+    | 'is_active'
+    | 'match_spec_json'
+    | 'theme_group'
+  >
+): CosmicLibraryHierarchyInfo {
+  if (lib.collection_scope === 'astrology') {
+    const themeLabel = lib.theme_group?.trim() || 'General Astrology';
+    return {
+      cosmicAreaKey: slugifyKnowledgeThemeGroupKey(themeLabel),
+      cosmicAreaLabel: themeLabel,
+      isGenericEntity: false,
+      isCuratedTheme: true,
+      themeGroup: themeLabel,
+    };
+  }
+
+  const spec = lib.match_spec_json || ({} as KnowledgeMatchSpec);
+  const kind = spec.kind;
+
+  if (isGenericCosmicEducationalLibrary(lib)) {
+    if (lib.category === 'foundations') {
+      if (kind === 'planet') {
+        return {
+          cosmicAreaKey: 'birth_chart',
+          cosmicAreaLabel: 'Birth Chart',
+          cosmicSubcategoryKey: 'planets',
+          cosmicSubcategoryLabel: 'Planets',
+          isGenericEntity: true,
+          isCuratedTheme: false,
+        };
+      }
+      if (kind === 'sign') {
+        return {
+          cosmicAreaKey: 'birth_chart',
+          cosmicAreaLabel: 'Birth Chart',
+          cosmicSubcategoryKey: 'signs',
+          cosmicSubcategoryLabel: 'Signs',
+          isGenericEntity: true,
+          isCuratedTheme: false,
+        };
+      }
+      if (kind === 'house') {
+        return {
+          cosmicAreaKey: 'birth_chart',
+          cosmicAreaLabel: 'Birth Chart',
+          cosmicSubcategoryKey: 'houses',
+          cosmicSubcategoryLabel: 'Houses',
+          isGenericEntity: true,
+          isCuratedTheme: false,
+        };
+      }
+      return {
+        cosmicAreaKey: 'birth_chart',
+        cosmicAreaLabel: 'Birth Chart',
+        cosmicSubcategoryKey: 'foundations',
+        cosmicSubcategoryLabel: 'Foundations',
+        isGenericEntity: true,
+        isCuratedTheme: false,
+      };
+    }
+
+    if (lib.category === 'nakshatra') {
+      return {
+        cosmicAreaKey: 'birth_chart',
+        cosmicAreaLabel: 'Birth Chart',
+        cosmicSubcategoryKey: 'nakshatras',
+        cosmicSubcategoryLabel: 'Nakshatras',
+        isGenericEntity: true,
+        isCuratedTheme: false,
+      };
+    }
+
+    if (lib.category === 'yoga_dosha') {
+      return {
+        cosmicAreaKey: 'birth_chart',
+        cosmicAreaLabel: 'Birth Chart',
+        cosmicSubcategoryKey: 'yogas_doshas',
+        cosmicSubcategoryLabel: 'Yogas & Doshas',
+        isGenericEntity: true,
+        isCuratedTheme: false,
+      };
+    }
+
+    if (lib.category === 'planetary_condition' || lib.category === 'planetary_relationship') {
+      return {
+        cosmicAreaKey: 'birth_chart',
+        cosmicAreaLabel: 'Birth Chart',
+        cosmicSubcategoryKey: 'aspects_conditions',
+        cosmicSubcategoryLabel: 'Aspects & Conditions',
+        isGenericEntity: true,
+        isCuratedTheme: false,
+      };
+    }
+
+    if (lib.category === 'divisional') {
+      const divCode = String(spec.divisionalChart || '').trim().toUpperCase();
+      if (divCode === 'D9' || lib.slug === 'vedic-divisional-d9') {
+        return {
+          cosmicAreaKey: 'vargas_systems',
+          cosmicAreaLabel: 'Vargas & Systems',
+          cosmicSubcategoryKey: 'd9_navamsa',
+          cosmicSubcategoryLabel: 'D9 Navamsa',
+          isGenericEntity: true,
+          isCuratedTheme: false,
+        };
+      }
+      return {
+        cosmicAreaKey: 'vargas_systems',
+        cosmicAreaLabel: 'Vargas & Systems',
+        cosmicSubcategoryKey: 'divisional_charts',
+        cosmicSubcategoryLabel: 'Divisional Charts',
+        isGenericEntity: true,
+        isCuratedTheme: false,
+      };
+    }
+
+    if (lib.category === 'dasha_timing') {
+      return {
+        cosmicAreaKey: 'timing_transits',
+        cosmicAreaLabel: 'Timing & Transits',
+        cosmicSubcategoryKey: 'dashas',
+        cosmicSubcategoryLabel: 'Dashas',
+        isGenericEntity: true,
+        isCuratedTheme: false,
+      };
+    }
+
+    if (lib.category === 'transit_principles') {
+      return {
+        cosmicAreaKey: 'timing_transits',
+        cosmicAreaLabel: 'Timing & Transits',
+        cosmicSubcategoryKey: 'transits',
+        cosmicSubcategoryLabel: 'Transits',
+        isGenericEntity: true,
+        isCuratedTheme: false,
+      };
+    }
+
+    if (lib.category === 'specialised_method') {
+      if (kind === 'jaimini') {
+        const mTag = String(spec.karakaCode || spec.methodTag || '').trim().toLowerCase();
+        if (mTag === 'chara_dasha') {
+          return {
+            cosmicAreaKey: 'timing_transits',
+            cosmicAreaLabel: 'Timing & Transits',
+            cosmicSubcategoryKey: 'dashas',
+            cosmicSubcategoryLabel: 'Dashas',
+            isGenericEntity: true,
+            isCuratedTheme: false,
+          };
+        }
+        if (
+          mTag === 'chara_karakas' ||
+          mTag === 'karakas' ||
+          mTag === 'atmakaraka' ||
+          mTag === 'ak' ||
+          mTag === 'amatyakaraka' ||
+          mTag === 'amk' ||
+          mTag === 'darakaraka' ||
+          mTag === 'dk'
+        ) {
+          return {
+            cosmicAreaKey: 'birth_chart',
+            cosmicAreaLabel: 'Birth Chart',
+            cosmicSubcategoryKey: 'karakas',
+            cosmicSubcategoryLabel: 'Karakas',
+            isGenericEntity: true,
+            isCuratedTheme: false,
+          };
+        }
+      }
+      return {
+        cosmicAreaKey: 'vargas_systems',
+        cosmicAreaLabel: 'Vargas & Systems',
+        cosmicSubcategoryKey: 'systems',
+        cosmicSubcategoryLabel: 'Systems & Methods',
+        isGenericEntity: true,
+        isCuratedTheme: false,
+      };
+    }
+  }
+
+  return {
+    cosmicAreaKey: 'birth_chart',
+    cosmicAreaLabel: 'Birth Chart',
+    cosmicSubcategoryKey: 'foundations',
+    cosmicSubcategoryLabel: 'Foundations',
+    isGenericEntity: false,
+    isCuratedTheme: false,
+  };
+}
+
 export type KnowledgeDiscoveryViewMode = 'feed' | 'library' | 'grid';
 
 export type KnowledgeNavStyle = 'toggle' | 'grid';
@@ -623,6 +973,11 @@ export interface KnowledgeSeekerCategoryTab {
   videoCount: number;
   libraryCount: number;
   themeGroup?: string;
+  cosmicAreaKey?: string;
+  cosmicAreaLabel?: string;
+  cosmicSubcategoryKey?: string;
+  cosmicSubcategoryLabel?: string;
+  subcategories?: KnowledgeSeekerCategoryTab[];
 }
 
 export interface KnowledgeSeekerTopicChip {
@@ -639,6 +994,10 @@ export interface KnowledgeSeekerTopicChip {
   videoCount: number;
   themeGroup?: string;
   coverAccent?: string;
+  cosmicAreaKey?: string;
+  cosmicAreaLabel?: string;
+  cosmicSubcategoryKey?: string;
+  cosmicSubcategoryLabel?: string;
 }
 
 export interface KnowledgeSeekerTopicCard {
@@ -658,6 +1017,10 @@ export interface KnowledgeSeekerTopicCard {
   collectionScope?: KnowledgeCollectionScope;
   themeGroup?: string;
   coverAccent?: string;
+  cosmicAreaKey?: string;
+  cosmicAreaLabel?: string;
+  cosmicSubcategoryKey?: string;
+  cosmicSubcategoryLabel?: string;
 }
 
 export interface KnowledgeSeekerVideoCard {
@@ -698,6 +1061,10 @@ export interface KnowledgeSeekerLibrarySection {
   collectionScope?: KnowledgeCollectionScope;
   themeGroup?: string;
   coverAccent?: string;
+  cosmicAreaKey?: string;
+  cosmicAreaLabel?: string;
+  cosmicSubcategoryKey?: string;
+  cosmicSubcategoryLabel?: string;
 }
 
 export interface KnowledgeAboutMePillarCard {
