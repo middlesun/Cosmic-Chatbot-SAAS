@@ -483,9 +483,9 @@ async function runTests() {
   );
   const byTestSlug = new Map(testMatches.map((m) => [m.library.slug, m]));
   assert.deepEqual(byTestSlug.get('vedic-yoga-raja-yoga')?.myChartCategories, ['yogas']);
-  assert.deepEqual(byTestSlug.get('vedic-yoga-kemadruma-yoga')?.myChartCategories, ['doshas']);
-  assert.deepEqual(byTestSlug.get('vedic-yoga-punarphoo-dosha')?.myChartCategories, ['doshas']);
-  assert.deepEqual(byTestSlug.get('vedic-jaimini-atmakaraka')?.myChartCategories, ['karakas']);
+  assert.deepEqual(byTestSlug.get('vedic-yoga-kemadruma-yoga')?.myChartCategories, ['doshas', 'planets']);
+  assert.deepEqual(byTestSlug.get('vedic-yoga-punarphoo-dosha')?.myChartCategories, ['doshas', 'planets']);
+  assert.deepEqual(byTestSlug.get('vedic-jaimini-atmakaraka')?.myChartCategories, ['karakas', 'planets']);
 
   assert.equal(
     resolveTopicCardGroup(makeMockLib('vedic-moon-in-1st-house', 'Moon in 1st', 'planet_house', { kind: 'planet_house', planet: 'Moon', house: 1 })).categoryKey,

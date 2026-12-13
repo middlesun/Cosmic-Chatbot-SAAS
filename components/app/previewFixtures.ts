@@ -11,6 +11,8 @@ import type {
   UserMemorySnapshot,
 } from './chatTypes';
 import type {
+  KnowledgeDiscoverPlanetName,
+  KnowledgeDiscoverPlanetProfile,
   KnowledgeDiscoveryLens,
   KnowledgeDiscoveryViewMode,
   KnowledgeLibraryRecord,
@@ -39,6 +41,7 @@ import {
   resolveSupportingFoundationSlugs,
   slugifyKnowledgeThemeGroupKey,
 } from '../../lib/knowledgeTypes';
+import { SIGN_LORDS, VEDIC_SIGNS } from '../../lib/chartMetaAndVarga';
 import { SAMPLE_PREVIEW_CHART_JSON } from '../../lib/previewSampleChart';
 import {
   PRECOMPILED_PATTERNS,
@@ -4052,6 +4055,7 @@ export function buildPreviewDiscoverFeed(params: {
   viewMode: KnowledgeDiscoveryViewMode;
   searchQuery: string;
   seed: string;
+  feedOnly?: boolean;
 }): KnowledgeSeekerFeedResponse {
   const normalizedLens = normalizeKnowledgeDiscoveryLens(params.lens);
   const q = params.searchQuery.trim().toLowerCase();
@@ -4675,6 +4679,10 @@ export function buildPreviewDiscoverFeed(params: {
         librarySlug: 'vedic-d9-ascendant-capricorn',
       },
     },
+    planetProfiles:
+      normalizedLens === 'my_chart' && !params.feedOnly
+        ? buildPreviewDiscoverPlanetProfiles()
+        : null,
     tradition: 'vedic',
     publicationMode: 'broad',
     lens: normalizedLens,
@@ -4690,6 +4698,323 @@ export function buildPreviewDiscoverFeed(params: {
     totalFeedVideos: feedVideos.length,
     hasMoreFeed: false,
   };
+}
+
+const PREVIEW_NINE_PLANETS: readonly KnowledgeDiscoverPlanetName[] = [
+  'Sun',
+  'Moon',
+  'Mars',
+  'Mercury',
+  'Jupiter',
+  'Venus',
+  'Saturn',
+  'Rahu',
+  'Ketu',
+];
+
+const PREVIEW_PLANET_ORDER = new Map<string, number>(
+  PREVIEW_NINE_PLANETS.map((planet, index) => [planet, index])
+);
+
+const PREVIEW_HOUSE_ORDINALS = [
+  '1st',
+  '2nd',
+  '3rd',
+  '4th',
+  '5th',
+  '6th',
+  '7th',
+  '8th',
+  '9th',
+  '10th',
+  '11th',
+  '12th',
+] as const;
+
+const PREVIEW_EXALT_SIGNS: Record<string, number> = {
+  Sun: 0,
+  Moon: 1,
+  Mars: 9,
+  Mercury: 5,
+  Jupiter: 3,
+  Venus: 11,
+  Saturn: 6,
+  Rahu: 1,
+  Ketu: 7,
+};
+
+const PREVIEW_DEBIL_SIGNS: Record<string, number> = {
+  Sun: 6,
+  Moon: 7,
+  Mars: 3,
+  Mercury: 11,
+  Jupiter: 9,
+  Venus: 5,
+  Saturn: 0,
+  Rahu: 7,
+  Ketu: 1,
+};
+
+const PREVIEW_OWN_SIGNS: Record<string, number[]> = {
+  Sun: [4],
+  Moon: [3],
+  Mars: [0, 7],
+  Mercury: [2, 5],
+  Jupiter: [8, 11],
+  Venus: [1, 6],
+  Saturn: [9, 10],
+  Rahu: [10],
+  Ketu: [7],
+};
+
+function getPreviewVargaDignity(planet: string, signIndex: number): string {
+  if (PREVIEW_EXALT_SIGNS[planet] === signIndex) return 'Exalted';
+  if (PREVIEW_DEBIL_SIGNS[planet] === signIndex) return 'Debilitated';
+  if (PREVIEW_OWN_SIGNS[planet]?.includes(signIndex)) return 'Own Sign';
+  return 'Neutral';
+}
+
+// Virgo Lagna (signIndex 5) functional nature + maraka/badhaka aligned with jyotishMath.getLagnaFunctionalRoles(5)
+const PREVIEW_VIRGO_ROLES: Record<string, string[]> = {
+  Sun: ['Mixed / Neutral'],
+  Moon: ['Functional Malefic'],
+  Mars: ['Functional Malefic'],
+  Mercury: ['Functional Benefic'],
+  Jupiter: ['Functional Malefic', 'Maraka', 'Badhaka'],
+  Venus: ['Functional Benefic', 'Maraka'],
+  Saturn: ['Mixed / Neutral'],
+};
+
+const PREVIEW_CLASSICAL_YOGAS: Record<string, string[]> = {
+  Mercury: [
+    'Raja Yoga (Mercury + Venus Conjunction) — Conditional: placed in dusthana',
+    'Raja Yoga (Jupiter + Mercury Conjunction) — Conditional: placed in dusthana',
+    'Dharma-Karmadhipati Yoga (9th & 10th Lords) — Conditional: involves dusthana placement',
+    'Dhana Yoga (1st & 2nd Lords) — Conditional: dusthana house requires structured flow',
+  ],
+  Jupiter: [
+    'Raja Yoga (Jupiter + Mercury Conjunction) — Conditional: placed in dusthana',
+    'Raja Yoga (Jupiter + Venus Conjunction) — Conditional: placed in dusthana',
+    'Kahala Yoga (4th & 9th Lords Mutual Kendra)',
+  ],
+  Venus: [
+    'Raja Yoga (Mercury + Venus Conjunction) — Conditional: placed in dusthana',
+    'Raja Yoga (Jupiter + Venus Conjunction) — Conditional: placed in dusthana',
+    'Dharma-Karmadhipati Yoga (9th & 10th Lords) — Conditional: involves dusthana placement',
+    'Dhana Yoga (2nd & 9th Lords) — Conditional: dusthana house requires structured flow',
+    'Dhana Yoga (1st & 2nd Lords) — Conditional: dusthana house requires structured flow',
+    'Kahala Yoga (4th & 9th Lords Mutual Kendra)',
+  ],
+};
+
+const PREVIEW_CLASSICAL_DOSHAS: Record<string, string[]> = {
+  Sun: ['Papakartari on House 10'],
+  Mars: ['Papakartari on House 10'],
+  Mercury: ['10th Lord Combust'],
+  Jupiter: ['7th Lord in 12th House (Mitigated)'],
+  Venus: ['2nd Lord in 12th House (Outflow Leakage)'],
+};
+
+const PREVIEW_KARAKA_TITLES: Record<string, string> = {
+  AK: 'Atmakaraka (AK)',
+  AmK: 'Amatyakaraka (AmK)',
+  BK: 'Bhratrukaraka (BK)',
+  MK: 'Matrukaraka (MK)',
+  PK: 'Putrakaraka (PK)',
+  GK: 'Gnatikaraka (GK)',
+  DK: 'Darakaraka (DK)',
+};
+
+export function buildPreviewDiscoverPlanetProfiles(): KnowledgeDiscoverPlanetProfile[] {
+  const chart = SAMPLE_PREVIEW_CHART_JSON;
+  const ascSignIndex =
+    typeof chart.vargas?.D1?.ascendantSignIndex === 'number'
+      ? ((chart.vargas.D1.ascendantSignIndex % 12) + 12) % 12
+      : 5;
+  const chartPlanets = (chart.planets || []).filter((p) => p.name !== 'Ascendant');
+  const planetByName = new Map(chartPlanets.map((p) => [p.name, p]));
+  const condByName = new Map((chart.conditions || []).map((c) => [c.planet, c]));
+  const planetsInHouse = new Map<number, string[]>();
+  for (const p of chartPlanets) {
+    const list = planetsInHouse.get(p.house) || [];
+    list.push(p.name);
+    planetsInHouse.set(p.house, list);
+  }
+
+  const ownedHousesByPlanet = new Map<string, number[]>();
+  for (let h = 1; h <= 12; h++) {
+    const lord = SIGN_LORDS[(ascSignIndex + h - 1) % 12];
+    const list = ownedHousesByPlanet.get(lord) || [];
+    list.push(h);
+    ownedHousesByPlanet.set(lord, list);
+  }
+
+  const aspectedByPlanet = new Map<string, Set<string>>();
+  const aspectsToPlanet = new Map<string, Set<string>>();
+  for (const p of chartPlanets) {
+    const cond = condByName.get(p.name);
+    const houses = Array.isArray(cond?.aspectsHouses) ? cond!.aspectsHouses : [];
+    const targets = new Set<string>();
+    for (const h of houses) {
+      for (const occupant of planetsInHouse.get(h) || []) {
+        if (occupant !== p.name) {
+          targets.add(occupant);
+          const incoming = aspectedByPlanet.get(occupant) || new Set<string>();
+          incoming.add(p.name);
+          aspectedByPlanet.set(occupant, incoming);
+        }
+      }
+    }
+    aspectsToPlanet.set(p.name, targets);
+  }
+
+  const d9List = chart.vargas?.D9?.placements || [];
+  const d10List = chart.vargas?.D10?.placements || [];
+  const karakas = chart.jaimini?.karakas || [];
+  const md = chart.vimshottari?.currentStack?.mahadasha || null;
+  const ad = chart.vimshottari?.currentStack?.antardasha || null;
+  const currentDashaLabel = md && ad ? `${md}–${ad}` : md ? `${md} Mahadasha` : null;
+
+  const sortCanonical = (vals: Iterable<string>) =>
+    Array.from(new Set(vals)).sort(
+      (a, b) => (PREVIEW_PLANET_ORDER.get(a) ?? 99) - (PREVIEW_PLANET_ORDER.get(b) ?? 99)
+    );
+
+  return PREVIEW_NINE_PLANETS.map((planetName) => {
+    const p = planetByName.get(planetName);
+    const cond = condByName.get(planetName);
+    const sign = p?.sign ? `${planetName} in ${p.sign}` : '—';
+    const house =
+      p && p.house >= 1 && p.house <= 12
+        ? `${planetName} in ${PREVIEW_HOUSE_ORDINALS[p.house - 1]} House`
+        : '—';
+    const nakshatra = p?.nakshatra || '—';
+    const pada = p && p.pada >= 1 && p.pada <= 4 ? `Pada ${p.pada}` : '—';
+    const dignity = p?.dignity || cond?.dignity || '—';
+
+    const specialConditions: string[] = [];
+    if (p?.isRetrograde || cond?.isRetrograde) specialConditions.push('Retrograde');
+    if (cond?.isCombust) specialConditions.push('Combust');
+    if (cond?.isVargottama) specialConditions.push('Vargottama');
+    const isGandanta =
+      p &&
+      typeof p.degreeInSign === 'number' &&
+      (([3, 7, 11].includes(p.signIndex) && p.degreeInSign >= 26 + 40 / 60) ||
+        ([0, 4, 8].includes(p.signIndex) && p.degreeInSign <= 3 + 20 / 60));
+    if (isGandanta) specialConditions.push('Gandanta');
+
+    const functionalLordship: string[] = [];
+    if (planetName === 'Rahu' || planetName === 'Ketu') {
+      functionalLordship.push('Shadow Node (No Rashi Lordship)');
+    } else {
+      const owned = (ownedHousesByPlanet.get(planetName) || []).sort((a, b) => a - b);
+      if (owned.length > 0) {
+        functionalLordship.push(
+          `Lord of ${owned.map((h) => PREVIEW_HOUSE_ORDINALS[h - 1]).join(' & ')}`
+        );
+      }
+      for (const role of PREVIEW_VIRGO_ROLES[planetName] || []) {
+        functionalLordship.push(role);
+      }
+    }
+
+    const conjunctions = sortCanonical(
+      (p ? planetsInHouse.get(p.house) || [] : []).filter((name) => name !== planetName)
+    );
+
+    const housesAspected = (Array.isArray(cond?.aspectsHouses) ? [...cond!.aspectsHouses] : [])
+      .filter((h) => Number.isInteger(h) && h >= 1 && h <= 12)
+      .sort((a, b) => a - b)
+      .map((h) => `${PREVIEW_HOUSE_ORDINALS[h - 1]} House`);
+
+    const aspects = {
+      housesAspected,
+      planetsAspected: sortCanonical(aspectsToPlanet.get(planetName) || []),
+      aspectedBy: sortCanonical(aspectedByPlanet.get(planetName) || []),
+    };
+
+    const classicalYogas = [...(PREVIEW_CLASSICAL_YOGAS[planetName] || [])];
+    const doshas = [...(PREVIEW_CLASSICAL_DOSHAS[planetName] || [])];
+
+    const jaiminiKarakas = karakas
+      .filter((k) => k.planet === planetName)
+      .map((k) => PREVIEW_KARAKA_TITLES[k.code] || k.code);
+
+    const divisionalCharts: string[] = [];
+    const d9Pos = d9List.find((item) => item.name === planetName);
+    if (d9Pos) {
+      const d9SignName = d9Pos.sign || VEDIC_SIGNS[d9Pos.signIndex] || '';
+      const d9Dig = getPreviewVargaDignity(planetName, d9Pos.signIndex);
+      const showDig = d9Dig !== 'Neutral';
+      divisionalCharts.push(
+        showDig
+          ? `D9 ${d9SignName} (H${d9Pos.house}, ${d9Dig})`
+          : `D9 ${d9SignName} (H${d9Pos.house})`
+      );
+    }
+    const d10Pos = d10List.find((item) => item.name === planetName);
+    if (d10Pos) {
+      const d10SignName = d10Pos.sign || VEDIC_SIGNS[d10Pos.signIndex] || '';
+      const d10Dig = getPreviewVargaDignity(planetName, d10Pos.signIndex);
+      const showDig = d10Dig !== 'Neutral';
+      divisionalCharts.push(
+        showDig
+          ? `D10 ${d10SignName} (H${d10Pos.house}, ${d10Dig})`
+          : `D10 ${d10SignName} (H${d10Pos.house})`
+      );
+    }
+
+    const isMd = md === planetName;
+    const isAd = ad === planetName;
+    const timing: KnowledgeDiscoverPlanetProfile['timing'] =
+      isMd && isAd
+        ? {
+            status: 'Active MD & AD',
+            label: currentDashaLabel ? `Active MD & AD (${currentDashaLabel})` : 'Active MD & AD',
+            currentDashaLabel,
+          }
+        : isMd
+        ? {
+            status: 'Active Mahadasha',
+            label: currentDashaLabel
+              ? `Active Mahadasha (${currentDashaLabel})`
+              : 'Active Mahadasha',
+            currentDashaLabel,
+          }
+        : isAd
+        ? {
+            status: 'Active Antardasha',
+            label: currentDashaLabel
+              ? `Active Antardasha (${currentDashaLabel})`
+              : 'Active Antardasha',
+            currentDashaLabel,
+          }
+        : {
+            status: 'Upcoming / Inactive',
+            label: currentDashaLabel
+              ? `Upcoming / Inactive (Current: ${currentDashaLabel})`
+              : 'Upcoming / Inactive',
+            currentDashaLabel,
+          };
+
+    return {
+      planet: planetName,
+      sign,
+      house,
+      nakshatra,
+      pada,
+      dignity,
+      specialConditions,
+      functionalLordship,
+      conjunctions,
+      aspects,
+      classicalYogas,
+      doshas,
+      jaiminiKarakas,
+      divisionalCharts,
+      timing,
+    };
+  });
 }
 
 function resolvePreviewFoundationalVideos(

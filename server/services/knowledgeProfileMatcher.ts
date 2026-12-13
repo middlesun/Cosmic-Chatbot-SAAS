@@ -4,6 +4,8 @@ import type {
   KnowledgeApplicabilityTransitMeta,
   KnowledgeCollectionScope,
   KnowledgeContentChannel,
+  KnowledgeDiscoverPlanetName,
+  KnowledgeDiscoverPlanetProfile,
   KnowledgeDiscoveryLens,
   KnowledgeLibraryCategory,
   KnowledgeLibraryRecord,
@@ -49,6 +51,7 @@ import {
   computeMajorYogas,
   computeNeechaBhangaReports,
   computeParivartanaExchanges,
+  getDignity,
   getLagnaFunctionalRoles,
   isGandantaDegree,
   type PlanetPosition,
@@ -321,6 +324,9 @@ export interface ExtractedVedicChartFacts {
   darakaraka: string | null;
   detectedYogaKeys: Set<string>;
   detectedYogaTitles: Map<string, string>;
+  detectedYogaPlanets?: Map<string, Set<string>>;
+  planetClassicalYogas?: Map<string, string[]>;
+  planetDoshas?: Map<string, string[]>;
   d9AscendantSign: string | null;
   d9AscendantSignIndex: number | null;
   d9AscendantLordHouse: number | null;
@@ -492,6 +498,134 @@ function matchYogaKeyFromItemName(rawName: string): string[] {
   return Array.from(keys);
 }
 
+const VEDIC_NINE_PLANETS: readonly KnowledgeDiscoverPlanetName[] = [
+  'Sun',
+  'Moon',
+  'Mars',
+  'Mercury',
+  'Jupiter',
+  'Venus',
+  'Saturn',
+  'Rahu',
+  'Ketu',
+];
+
+const VEDIC_PLANET_ORDER = new Map<string, number>(
+  VEDIC_NINE_PLANETS.map((planet, index) => [planet, index])
+);
+
+const KNOWN_YOGA_PLANETS: Record<string, readonly KnowledgeDiscoverPlanetName[]> = {
+  'gajakesari-yoga': ['Jupiter', 'Moon'],
+  'budhaditya-yoga': ['Sun', 'Mercury'],
+  'ruchaka-yoga': ['Mars'],
+  'bhadra-yoga': ['Mercury'],
+  'hamsa-yoga': ['Jupiter'],
+  'malavya-yoga': ['Venus'],
+  'sasa-yoga': ['Saturn'],
+  'chandra-mangala-yoga': ['Moon', 'Mars'],
+  'kemadruma-yoga': ['Moon'],
+  'manglik-dosha': ['Mars'],
+  'kaal-sarp-dosha': ['Rahu', 'Ketu'],
+  'shrapit-yoga': ['Saturn', 'Rahu'],
+  'punarphoo-dosha': ['Saturn', 'Moon'],
+  'angarak-yoga': ['Mars', 'Rahu'],
+  'vish-yoga': ['Saturn', 'Moon'],
+  'guru-chandal-yoga': ['Jupiter', 'Rahu', 'Ketu'],
+  'grahan-yoga': ['Sun', 'Moon', 'Rahu', 'Ketu'],
+  'saraswati-yoga': ['Jupiter', 'Venus', 'Mercury'],
+  'lakshmi-yoga': ['Venus'],
+  'adhi-yoga': ['Mercury', 'Jupiter', 'Venus'],
+};
+
+const KARAKA_FULL_TITLES: Record<string, string> = {
+  AK: 'Atmakaraka (AK)',
+  AmK: 'Amatyakaraka (AmK)',
+  BK: 'Bhratrukaraka (BK)',
+  MK: 'Matrukaraka (MK)',
+  PK: 'Putrakaraka (PK)',
+  GK: 'Gnatikaraka (GK)',
+  DK: 'Darakaraka (DK)',
+};
+
+function normalizeVedicPlanetName(raw: unknown): KnowledgeDiscoverPlanetName | null {
+  const n = norm(raw);
+  if (!n) return null;
+  for (const p of VEDIC_NINE_PLANETS) {
+    if (p.toLowerCase() === n) return p;
+  }
+  return null;
+}
+
+function extractCanonicalPlanetsFromNames(
+  names: string[],
+  keys: string[]
+): KnowledgeDiscoverPlanetName[] {
+  const out = new Set<KnowledgeDiscoverPlanetName>();
+  for (const key of keys) {
+    const known = KNOWN_YOGA_PLANETS[key];
+    if (known) {
+      for (const p of known) out.add(p);
+    }
+  }
+  for (const name of names) {
+    if (!name) continue;
+    for (const p of VEDIC_NINE_PLANETS) {
+      if (new RegExp(`\\b${p}\\b`, 'i').test(name)) {
+        out.add(p);
+      }
+    }
+  }
+  return Array.from(out).sort(
+    (a, b) => (VEDIC_PLANET_ORDER.get(a) ?? 99) - (VEDIC_PLANET_ORDER.get(b) ?? 99)
+  );
+}
+
+function normalizeYogaDisplayKey(label: string): string {
+  return label
+    .replace(/\s*[—–-]\s*(?:Conditional|Latent|Blocked|Mitigated).*$/i, '')
+    .replace(/\s*\((?:Mitigated|Cancelled|Conditional[^)]*)\)/gi, '')
+    .replace(/\bconjunction\b/gi, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function hasQualifierTag(label: string): boolean {
+  return /\b(?:Conditional|Latent|Blocked|Mitigated|Cancelled)\b/i.test(label);
+}
+
+function formatYogaLabelWithConditional(
+  name: string,
+  opts?: { summary?: string | null; status?: string | null }
+): string {
+  const cleanName = name.trim();
+  const status = opts?.status?.trim();
+  if (status === 'Conditional' || status === 'Latent' || status === 'Blocked') {
+    if (/\b(?:Conditional|Latent|Blocked)\b/i.test(cleanName)) return cleanName;
+    const condMatch = opts?.summary?.match(/\((Conditional[^)]+)\)/i);
+    return condMatch ? `${cleanName} — ${condMatch[1]}` : `${cleanName} — ${status}`;
+  }
+  const condMatch = opts?.summary?.match(/\((Conditional[^)]+)\)/i);
+  if (condMatch && !/\bConditional\b/i.test(cleanName)) {
+    return `${cleanName} — ${condMatch[1]}`;
+  }
+  return cleanName;
+}
+
+function formatDoshaLabelWithMitigation(
+  name: string,
+  cancelledOrMitigated?: boolean
+): string {
+  const cleanName = name.trim();
+  if (
+    cancelledOrMitigated &&
+    !/\b(?:Mitigated|Cancelled)\b/i.test(cleanName)
+  ) {
+    return `${cleanName} (Mitigated)`;
+  }
+  return cleanName;
+}
+
 const NON_LATIN_CATALOG_SCRIPT_RE =
   /[\u0400-\u04FF\u0600-\u06FF\u0900-\u0DFF\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/;
 
@@ -655,6 +789,9 @@ export function extractVedicChartFacts(
     darakaraka: null,
     detectedYogaKeys: new Set(),
     detectedYogaTitles: new Map(),
+    detectedYogaPlanets: new Map(),
+    planetClassicalYogas: new Map(),
+    planetDoshas: new Map(),
     d9AscendantSign: null,
     d9AscendantSignIndex: null,
     d9AscendantLordHouse: null,
@@ -1014,15 +1151,68 @@ export function extractVedicChartFacts(
 
   const detectedYogaKeys = new Set<string>();
   const detectedYogaTitles = new Map<string, string>();
+  const detectedYogaPlanets = new Map<string, Set<string>>();
+  const planetClassicalYogas = new Map<string, string[]>();
+  const planetDoshas = new Map<string, string[]>();
+
+  const addPlanetDisplayEntry = (
+    targetMap: Map<string, string[]>,
+    planet: KnowledgeDiscoverPlanetName,
+    displayLabel: string
+  ) => {
+    const clean = displayLabel.trim();
+    if (!clean) return;
+    const existing = targetMap.get(planet) || [];
+    const normNew = normalizeYogaDisplayKey(clean);
+    const matchIdx = existing.findIndex((item) => normalizeYogaDisplayKey(item) === normNew);
+    if (matchIdx >= 0) {
+      if (!hasQualifierTag(existing[matchIdx]) && hasQualifierTag(clean)) {
+        existing[matchIdx] = clean;
+        targetMap.set(planet, existing);
+      }
+      return;
+    }
+    targetMap.set(planet, [...existing, clean]);
+  };
+
   const registerYogaOrDosha = (
     rawName: string,
     titleOrSummary?: string | null,
-    opts?: { overwriteTitle?: boolean }
+    opts?: {
+      overwriteTitle?: boolean;
+      explicitPlanets?: string[];
+      isDosha?: boolean;
+      displayLabel?: string | null;
+    }
   ) => {
-    for (const key of matchYogaKeyFromItemName(rawName)) {
+    const keys = matchYogaKeyFromItemName(rawName);
+    const explicitResolved = Array.isArray(opts?.explicitPlanets)
+      ? opts!.explicitPlanets
+          .map((p) => normalizeVedicPlanetName(p))
+          .filter((p): p is KnowledgeDiscoverPlanetName => Boolean(p))
+      : [];
+    const resolvedPlanets =
+      explicitResolved.length > 0
+        ? Array.from(new Set(explicitResolved))
+        : extractCanonicalPlanetsFromNames([rawName], keys);
+
+    for (const key of keys) {
       detectedYogaKeys.add(key);
       if (opts?.overwriteTitle || !detectedYogaTitles.has(key)) {
         detectedYogaTitles.set(key, titleOrSummary || rawName);
+      }
+      if (resolvedPlanets.length > 0) {
+        const pSet = detectedYogaPlanets.get(key) || new Set<string>();
+        for (const p of resolvedPlanets) pSet.add(p);
+        detectedYogaPlanets.set(key, pSet);
+      }
+    }
+
+    if (opts?.displayLabel !== null && resolvedPlanets.length > 0) {
+      const displayLabel = opts?.displayLabel ?? rawName;
+      const targetMap = opts?.isDosha ? planetDoshas : planetClassicalYogas;
+      for (const p of resolvedPlanets) {
+        addPlanetDisplayEntry(targetMap, p, displayLabel);
       }
     }
   };
@@ -1034,6 +1224,8 @@ export function extractVedicChartFacts(
         summary?: string;
         notes?: string;
         active?: boolean;
+        planets?: string[];
+        cancelledOrMitigated?: boolean;
       }>)
     : [];
   const explicitInactiveDoshaKeys = new Set<string>();
@@ -1060,15 +1252,34 @@ export function extractVedicChartFacts(
     const label = isConditionalStatus
       ? `${y.name} — ${status}${y.summary ? ` (${y.summary})` : ''}`
       : y.summary || y.name;
-    registerYogaOrDosha(y.name, label);
+    const displayLabel = formatYogaLabelWithConditional(y.name, {
+      summary: y.summary,
+      status,
+    });
+    const rawPlanets = Array.isArray((y as { planets?: string[] }).planets)
+      ? (y as { planets?: string[] }).planets
+      : undefined;
+    registerYogaOrDosha(y.name, label, {
+      explicitPlanets: rawPlanets,
+      isDosha: isDoshaLibraryOrSlug({ slug: y.name, title: y.name }),
+      displayLabel,
+    });
   }
 
   for (const d of rawDoshas) {
     if (!d || d.active === false) continue;
     const rawNames = [d.slug, d.name].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
-    for (const rawName of rawNames) {
-      registerYogaOrDosha(rawName, d.summary || d.notes || d.name || rawName);
-    }
+    const displayLabel = formatDoshaLabelWithMitigation(
+      d.name || d.slug || '',
+      d.cancelledOrMitigated
+    );
+    rawNames.forEach((rawName, idx) => {
+      registerYogaOrDosha(rawName, d.summary || d.notes || d.name || rawName, {
+        explicitPlanets: Array.isArray(d.planets) ? d.planets : undefined,
+        isDosha: true,
+        displayLabel: idx === 0 ? displayLabel : null,
+      });
+    });
   }
 
   // Deterministic jyotishMath fallback/floor so pre-existing saved charts also surface all classical Yogas,
@@ -1145,17 +1356,31 @@ export function extractVedicChartFacts(
         : undefined;
 
     for (const y of computeMajorYogas(deterministicPlanets)) {
-      registerYogaOrDosha(y.name, y.summary || y.name);
+      registerYogaOrDosha(y.name, y.summary || y.name, {
+        explicitPlanets: Array.isArray(y.planets) ? y.planets : undefined,
+        isDosha: isDoshaLibraryOrSlug({ slug: y.name, title: y.name }),
+        displayLabel: formatYogaLabelWithConditional(y.name, { summary: y.summary }),
+      });
     }
     for (const exch of computeParivartanaExchanges(deterministicPlanets)) {
-      registerYogaOrDosha(exch.name, exch.summary || exch.name);
+      registerYogaOrDosha(exch.name, exch.summary || exch.name, {
+        explicitPlanets: Array.isArray(exch.planets) ? exch.planets : undefined,
+        isDosha: false,
+        displayLabel: exch.name,
+      });
     }
     for (const nb of computeNeechaBhangaReports(deterministicPlanets, d9ForScanner)) {
       if (nb.isCancelled) {
         neechaBhangaPlanets.add(nb.planet);
+        const nbName = `Neecha Bhanga Raja Yoga (${nb.planet})`;
         registerYogaOrDosha(
-          `Neecha Bhanga Raja Yoga (${nb.planet})`,
-          `${nb.planet} debilitation cancelled (${nb.conditionsMet[0] || 'classical cancel'})`
+          nbName,
+          `${nb.planet} debilitation cancelled (${nb.conditionsMet[0] || 'classical cancel'})`,
+          {
+            explicitPlanets: [nb.planet],
+            isDosha: false,
+            displayLabel: nbName,
+          }
         );
       }
     }
@@ -1171,9 +1396,15 @@ export function extractVedicChartFacts(
         ...matchYogaKeyFromItemName(d.name),
       ];
       if (candidateKeys.some((k) => explicitInactiveDoshaKeys.has(k))) continue;
-      for (const rawName of [d.slug, d.name]) {
-        registerYogaOrDosha(rawName, d.notes || d.name);
-      }
+      const displayLabel = formatDoshaLabelWithMitigation(d.name, d.cancelledOrMitigated);
+      const rawNames = [d.slug, d.name].filter(Boolean);
+      rawNames.forEach((rawName, idx) => {
+        registerYogaOrDosha(rawName, d.notes || d.name, {
+          explicitPlanets: Array.isArray(d.planets) ? d.planets : undefined,
+          isDosha: true,
+          displayLabel: idx === rawNames.length - 1 ? displayLabel : null,
+        });
+      });
     }
   }
 
@@ -1183,10 +1414,17 @@ export function extractVedicChartFacts(
     if (Array.isArray(layerA.validated_yogas)) {
       for (const vy of layerA.validated_yogas) {
         if (!vy?.name) continue;
+        const rawVyPlanets = Array.isArray((vy as { planets?: string[] }).planets)
+          ? (vy as { planets?: string[] }).planets
+          : undefined;
+        registerYogaOrDosha(vy.name, vy.real_world_expression || vy.formula_proof || vy.name, {
+          overwriteTitle: true,
+          explicitPlanets: rawVyPlanets,
+          isDosha: isDoshaLibraryOrSlug({ slug: vy.name, title: vy.name }),
+          displayLabel: vy.name,
+        });
         for (const key of matchYogaKeyFromItemName(vy.name)) {
           validatedKeys.add(key);
-          detectedYogaKeys.add(key);
-          detectedYogaTitles.set(key, vy.real_world_expression || vy.formula_proof || vy.name);
         }
       }
     }
@@ -1196,18 +1434,44 @@ export function extractVedicChartFacts(
         const conditionalLabel = sy.reason_downgraded
           ? `${sy.name} — Conditional (${sy.reason_downgraded})`
           : `${sy.name} — Conditional`;
-        for (const key of matchYogaKeyFromItemName(sy.name)) {
+        const keys = matchYogaKeyFromItemName(sy.name);
+        const rawSyPlanets = Array.isArray((sy as { planets?: string[] }).planets)
+          ? (sy as { planets?: string[] }).planets
+          : undefined;
+        const resolvedPlanets = rawSyPlanets?.length
+          ? rawSyPlanets
+              .map((p) => normalizeVedicPlanetName(p))
+              .filter((p): p is KnowledgeDiscoverPlanetName => Boolean(p))
+          : extractCanonicalPlanetsFromNames([sy.name], keys);
+        const isDoshaItem = isDoshaLibraryOrSlug({ slug: sy.name, title: sy.name });
+        for (const key of keys) {
           if (!validatedKeys.has(key)) {
             detectedYogaKeys.add(key);
             detectedYogaTitles.set(key, conditionalLabel);
           }
+          if (resolvedPlanets.length > 0) {
+            const pSet = detectedYogaPlanets.get(key) || new Set<string>();
+            for (const p of resolvedPlanets) pSet.add(p);
+            detectedYogaPlanets.set(key, pSet);
+          }
+        }
+        const targetMap = isDoshaItem ? planetDoshas : planetClassicalYogas;
+        for (const p of resolvedPlanets) {
+          addPlanetDisplayEntry(targetMap, p, conditionalLabel);
         }
       }
     }
     if (Array.isArray(layerA.doshas_and_hidden_risks)) {
       for (const dr of layerA.doshas_and_hidden_risks) {
         if (!dr?.name) continue;
-        registerYogaOrDosha(dr.name, dr.d1_trigger || dr.name);
+        const rawDrPlanets = Array.isArray((dr as { planets?: string[] }).planets)
+          ? (dr as { planets?: string[] }).planets
+          : undefined;
+        registerYogaOrDosha(dr.name, dr.d1_trigger || dr.name, {
+          explicitPlanets: rawDrPlanets,
+          isDosha: true,
+          displayLabel: dr.name,
+        });
       }
     }
   }
@@ -1524,6 +1788,9 @@ export function extractVedicChartFacts(
     darakaraka,
     detectedYogaKeys,
     detectedYogaTitles,
+    detectedYogaPlanets,
+    planetClassicalYogas,
+    planetDoshas,
     d9AscendantSign,
     d9AscendantSignIndex,
     d9AscendantLordHouse,
@@ -1612,6 +1879,233 @@ export function buildAboutMePillars(
         : 'vedic-divisional-d9',
     },
   };
+}
+
+export function buildDiscoverPlanetProfiles(
+  facts: ExtractedVedicChartFacts
+): KnowledgeDiscoverPlanetProfile[] {
+  const planetByName = new Map(
+    facts.planets.map((p) => [p.name, p])
+  );
+  const lagnaRoles =
+    facts.ascendantSignIndex !== null
+      ? new Map(getLagnaFunctionalRoles(facts.ascendantSignIndex).map((r) => [r.planet, r]))
+      : null;
+  const d9List = facts.allVargaPlacements.get('D9') || facts.d9Placements;
+  const d10List =
+    facts.allVargaPlacements.get('D10') ||
+    facts.d10Placements.map((p) => ({
+      ...p,
+      signIndex: Math.max(0, SIGNS.findIndex((s) => norm(s) === norm(p.sign))),
+    }));
+
+  const sortPlanetsCanonical = (list: string[]): string[] =>
+    Array.from(new Set(list)).sort(
+      (a, b) => (VEDIC_PLANET_ORDER.get(a) ?? 99) - (VEDIC_PLANET_ORDER.get(b) ?? 99)
+    );
+
+  return VEDIC_NINE_PLANETS.map((planetName) => {
+    const p = planetByName.get(planetName);
+    const sign = p?.sign ? `${planetName} in ${p.sign}` : '—';
+    const house =
+      p && p.house >= 1 && p.house <= 12
+        ? `${planetName} in ${HOUSE_ORDINALS[p.house - 1]} House`
+        : '—';
+    const nakshatra = p?.nakshatra ? p.nakshatra : '—';
+    const pada = p && p.pada >= 1 && p.pada <= 4 ? `Pada ${p.pada}` : '—';
+
+    let dignity = p?.dignity?.trim() || '';
+    if (!dignity && p) {
+      dignity = getDignity(planetName, p.signIndex);
+    }
+    if (!dignity) dignity = '—';
+
+    // Row 6: Special Conditions
+    const specialConditions: string[] = [];
+    if (facts.retrogradePlanets.has(planetName)) specialConditions.push('Retrograde');
+    if (facts.combustPlanets.has(planetName)) specialConditions.push('Combust');
+    if (facts.vargottamaPlanets.has(planetName)) specialConditions.push('Vargottama');
+    if (facts.neechaBhangaPlanets.has(planetName)) specialConditions.push('Neecha Bhanga');
+    if (facts.gandantaPlanets.has(planetName)) specialConditions.push('Gandanta');
+    if (facts.pushkaraNavamshaPlanets.has(planetName)) specialConditions.push('Pushkara Navamsha');
+    if (facts.pushkaraBhagaPlanets.has(planetName)) specialConditions.push('Pushkara Bhaga');
+    if (facts.mrityuBhagaPlanets.has(planetName)) specialConditions.push('Mrityu Bhaga');
+    if (facts.grahaYuddhaPlanets.has(planetName)) specialConditions.push('Graha Yuddha');
+    for (const pair of facts.parivartanaPairs) {
+      const [a, b] = pair.split('|');
+      if (a === planetName || b === planetName) {
+        const partner = a === planetName ? b : a;
+        specialConditions.push(partner ? `Parivartana (${partner})` : 'Parivartana');
+      }
+    }
+
+    // Row 7: Functional Role & Lordship (Rahu/Ketu classically distinct)
+    const functionalLordship: string[] = [];
+    if (planetName === 'Rahu' || planetName === 'Ketu') {
+      functionalLordship.push('Shadow Node (No Rashi Lordship)');
+    } else {
+      const ownedHouses = facts.houseLordPlacements
+        .filter((hl) => hl.lordPlanet === planetName)
+        .map((hl) => hl.lordOfHouse)
+        .sort((a, b) => a - b);
+      if (ownedHouses.length > 0) {
+        functionalLordship.push(
+          `Lord of ${ownedHouses.map((h) => HOUSE_ORDINALS[h - 1]).join(' & ')}`
+        );
+      }
+      if (facts.yogakarakaPlanets.has(planetName)) functionalLordship.push('Yogakaraka');
+      else if (facts.functionalBeneficPlanets.has(planetName)) {
+        functionalLordship.push('Functional Benefic');
+      } else if (facts.functionalMaleficPlanets.has(planetName)) {
+        functionalLordship.push('Functional Malefic');
+      } else {
+        const roleInfo = lagnaRoles?.get(planetName);
+        if (roleInfo?.functionalNature) {
+          functionalLordship.push(roleInfo.functionalNature);
+        }
+      }
+      if (facts.marakaPlanets.has(planetName)) functionalLordship.push('Maraka');
+      if (facts.badhakaPlanets.has(planetName)) functionalLordship.push('Badhaka');
+    }
+
+    // Row 8: Conjunctions
+    const conjunctionPartners: string[] = [];
+    for (const pair of facts.conjunctions) {
+      const [a, b] = pair.split('|');
+      if (a === planetName && b) conjunctionPartners.push(b);
+      else if (b === planetName && a) conjunctionPartners.push(a);
+    }
+    const conjunctions = sortPlanetsCanonical(conjunctionPartners);
+
+    // Row 9: Aspects
+    const housesAspectedNums: number[] = [];
+    for (const edge of facts.planetAspectsHouse) {
+      const [fromP, houseStr] = edge.split('|');
+      if (fromP !== planetName) continue;
+      const h = Number(houseStr);
+      if (Number.isInteger(h) && h >= 1 && h <= 12) housesAspectedNums.push(h);
+    }
+    const housesAspected = Array.from(new Set(housesAspectedNums))
+      .sort((a, b) => a - b)
+      .map((h) => `${HOUSE_ORDINALS[h - 1]} House`);
+
+    const planetsAspectedRaw: string[] = [];
+    const aspectedByRaw: string[] = [];
+    for (const edge of facts.planetAspectsPlanet) {
+      const [fromP, toP] = edge.split('|');
+      if (fromP === planetName && toP) planetsAspectedRaw.push(toP);
+      if (toP === planetName && fromP) aspectedByRaw.push(fromP);
+    }
+    const aspects = {
+      housesAspected,
+      planetsAspected: sortPlanetsCanonical(planetsAspectedRaw),
+      aspectedBy: sortPlanetsCanonical(aspectedByRaw),
+    };
+
+    // Row 10: Classical Yogas
+    const classicalYogas = [...(facts.planetClassicalYogas?.get(planetName) || [])];
+
+    // Row 11: Doshas
+    const doshas = [...(facts.planetDoshas?.get(planetName) || [])];
+
+    // Row 12: Jaimini Karakas
+    const jaiminiKarakas: string[] = facts.karakaPlacements
+      .filter((k) => norm(k.planet) === norm(planetName))
+      .map((k) => KARAKA_FULL_TITLES[k.code] || k.code);
+    if (jaiminiKarakas.length === 0) {
+      if (facts.atmakaraka && norm(facts.atmakaraka) === norm(planetName)) {
+        jaiminiKarakas.push(KARAKA_FULL_TITLES.AK);
+      }
+      if (facts.amatyakaraka && norm(facts.amatyakaraka) === norm(planetName)) {
+        jaiminiKarakas.push(KARAKA_FULL_TITLES.AmK);
+      }
+      if (facts.darakaraka && norm(facts.darakaraka) === norm(planetName)) {
+        jaiminiKarakas.push(KARAKA_FULL_TITLES.DK);
+      }
+    }
+
+    // Row 13: Divisional Charts (D9 / D10)
+    const divisionalCharts: string[] = [];
+    const d9Pos = d9List.find((item) => norm(item.planet) === norm(planetName));
+    if (d9Pos && d9Pos.sign) {
+      const d9Dig = getDignity(planetName, d9Pos.signIndex);
+      const showDig = d9Dig && d9Dig !== 'Neutral' && d9Dig !== 'Lagna';
+      divisionalCharts.push(
+        showDig
+          ? `D9 ${d9Pos.sign} (H${d9Pos.house}, ${d9Dig})`
+          : `D9 ${d9Pos.sign} (H${d9Pos.house})`
+      );
+    }
+    const d10Pos = d10List.find((item) => norm(item.planet) === norm(planetName));
+    if (d10Pos && d10Pos.sign) {
+      const d10Dig = getDignity(planetName, d10Pos.signIndex);
+      const showDig = d10Dig && d10Dig !== 'Neutral' && d10Dig !== 'Lagna';
+      divisionalCharts.push(
+        showDig
+          ? `D10 ${d10Pos.sign} (H${d10Pos.house}, ${d10Dig})`
+          : `D10 ${d10Pos.sign} (H${d10Pos.house})`
+      );
+    }
+
+    // Row 14: Timing (Vimshottari MD / AD)
+    const currentDashaLabel = facts.currentDashaLabel ?? null;
+    const isMd = Boolean(
+      facts.currentMahadasha && norm(facts.currentMahadasha) === norm(planetName)
+    );
+    const isAd = Boolean(
+      facts.currentAntardasha && norm(facts.currentAntardasha) === norm(planetName)
+    );
+    const timing: KnowledgeDiscoverPlanetProfile['timing'] =
+      isMd && isAd
+        ? {
+            status: 'Active MD & AD',
+            label: currentDashaLabel
+              ? `Active MD & AD (${currentDashaLabel})`
+              : 'Active MD & AD',
+            currentDashaLabel,
+          }
+        : isMd
+        ? {
+            status: 'Active Mahadasha',
+            label: currentDashaLabel
+              ? `Active Mahadasha (${currentDashaLabel})`
+              : 'Active Mahadasha',
+            currentDashaLabel,
+          }
+        : isAd
+        ? {
+            status: 'Active Antardasha',
+            label: currentDashaLabel
+              ? `Active Antardasha (${currentDashaLabel})`
+              : 'Active Antardasha',
+            currentDashaLabel,
+          }
+        : {
+            status: 'Upcoming / Inactive',
+            label: currentDashaLabel
+              ? `Upcoming / Inactive (Current: ${currentDashaLabel})`
+              : 'Upcoming / Inactive',
+            currentDashaLabel,
+          };
+
+    return {
+      planet: planetName,
+      sign,
+      house,
+      nakshatra,
+      pada,
+      dignity,
+      specialConditions,
+      functionalLordship,
+      conjunctions,
+      aspects,
+      classicalYogas,
+      doshas,
+      jaiminiKarakas,
+      divisionalCharts,
+      timing,
+    };
+  });
 }
 
 function slugPart(val: string): string {
@@ -4552,6 +5046,66 @@ export function explainVideoSatisfyChart(
   };
 }
 
+function jaiminiLibraryMapsToPlanet(
+  lib: KnowledgeLibraryRecord,
+  facts: ExtractedVedicChartFacts
+): boolean {
+  const spec = lib.match_spec_json || ({} as KnowledgeMatchSpec);
+  if (spec.planet) return true;
+  const tag = norm(spec.karakaCode || spec.methodTag);
+  if (spec.kind === 'karaka_in_varga') {
+    if (tag && facts.karakaPlacements.some((k) => norm(k.code) === tag && Boolean(k.planet))) {
+      return true;
+    }
+    if (String(spec.targetVarga || '').toLowerCase() === 'karakamsha' && Boolean(facts.atmakaraka)) {
+      return true;
+    }
+    return false;
+  }
+  if (spec.kind === 'jaimini') {
+    if (tag === 'atmakaraka' || tag === 'ak') return Boolean(facts.atmakaraka);
+    if (tag === 'amatyakaraka' || tag === 'amk') return Boolean(facts.amatyakaraka);
+    if (tag === 'darakaraka' || tag === 'dk') return Boolean(facts.darakaraka);
+    if (tag && facts.karakaPlacements.some((k) => norm(k.code) === tag && Boolean(k.planet))) {
+      return true;
+    }
+  }
+  const slug = String(lib.slug || '').toLowerCase();
+  if (slug.startsWith('vedic-jaimini-atmakaraka') && facts.atmakaraka) return true;
+  if (slug.startsWith('vedic-jaimini-amatyakaraka') && facts.amatyakaraka) return true;
+  if (slug.startsWith('vedic-jaimini-darakaraka') && facts.darakaraka) return true;
+  if (slug.startsWith('vedic-jaimini-karakamsha') && facts.atmakaraka) return true;
+  return false;
+}
+
+function yogaDoshaLibraryHasSpecificPlanets(
+  lib: KnowledgeLibraryRecord,
+  facts: ExtractedVedicChartFacts
+): boolean {
+  const spec = lib.match_spec_json || ({} as KnowledgeMatchSpec);
+  if (spec.planet) return true;
+  if (Array.isArray(spec.planets) && spec.planets.length > 0) return true;
+  const candidateNames = [spec.yogaName, lib.slug, lib.title].filter(
+    (v): v is string => typeof v === 'string' && v.trim().length > 0
+  );
+  const keys = new Set<string>();
+  for (const name of candidateNames) {
+    for (const k of matchYogaKeyFromItemName(name)) {
+      keys.add(k);
+    }
+  }
+  for (const key of keys) {
+    if ((facts.detectedYogaPlanets?.get(key)?.size ?? 0) > 0) return true;
+    if ((KNOWN_YOGA_PLANETS[key]?.length ?? 0) > 0) return true;
+  }
+  return (
+    extractCanonicalPlanetsFromNames(
+      [spec.yogaName || '', lib.title || ''],
+      Array.from(keys)
+    ).length > 0
+  );
+}
+
 function categoriesForLibrarySpec(
   lib: KnowledgeLibraryRecord,
   facts: ExtractedVedicChartFacts
@@ -4567,6 +5121,7 @@ function categoriesForLibrarySpec(
   }
   if (spec.kind === 'planet_nakshatra') {
     cats.add('nakshatras');
+    cats.add('planets');
     if (facts.ascendantLord && spec.planet && norm(spec.planet) === norm(facts.ascendantLord)) {
       const ascLordPos = facts.planets.find((p) => norm(p.name) === norm(facts.ascendantLord));
       if (
@@ -4614,6 +5169,9 @@ function categoriesForLibrarySpec(
 
   if (isJaiminiKarakaLibrary(lib)) {
     cats.add('karakas');
+    if (jaiminiLibraryMapsToPlanet(lib, facts)) {
+      cats.add('planets');
+    }
     if (cat === 'foundations') cats.add('learn');
     return Array.from(cats);
   }
@@ -4650,6 +5208,7 @@ function categoriesForLibrarySpec(
     case 'nakshatra_pada':
     case 'planet_nakshatra':
       cats.add('nakshatras');
+      if (cat === 'planet_nakshatra') cats.add('planets');
       break;
     case 'planetary_condition':
       cats.add('special_placements');
@@ -4657,8 +5216,16 @@ function categoriesForLibrarySpec(
     case 'planetary_relationship':
       if (spec.kind === 'conjunction') {
         cats.add('conjunctions');
+        if (
+          (Array.isArray(spec.planets) && spec.planets.length > 0) ||
+          Boolean(spec.planet) ||
+          Boolean(spec.secondaryPlanet)
+        ) {
+          cats.add('planets');
+        }
       } else if (spec.kind === 'aspect') {
         cats.add('aspects');
+        if (spec.planet) cats.add('planets');
       } else if (spec.kind === 'exchange') {
         cats.add('yogas');
         cats.add('special_placements');
@@ -4668,6 +5235,9 @@ function categoriesForLibrarySpec(
       break;
     case 'yoga_dosha':
       cats.add(isDoshaLibraryOrSlug(lib) ? 'doshas' : 'yogas');
+      if (yogaDoshaLibraryHasSpecificPlanets(lib, facts)) {
+        cats.add('planets');
+      }
       break;
     case 'divisional':
       if (
@@ -4699,6 +5269,11 @@ function categoriesForLibrarySpec(
       cats.add('learn');
       break;
   }
+
+  if ((spec.kind === 'condition' || spec.kind === 'special_condition') && spec.planet) {
+    cats.add('planets');
+  }
+
   return Array.from(cats);
 }
 
@@ -5366,6 +5941,7 @@ function scoreVideoCandidateForFeed(
 
 export interface AssembledDiscoveryPayload {
   aboutMePillars?: KnowledgeAboutMePillars | null;
+  planetProfiles?: KnowledgeDiscoverPlanetProfile[] | null;
   categories: KnowledgeSeekerCategoryTab[];
   topics: KnowledgeSeekerTopicChip[];
   topicCards: KnowledgeSeekerTopicCard[];
@@ -7153,6 +7729,8 @@ export function assembleDiscoveryView(params: {
 
   return {
     aboutMePillars: hasAnyFacts ? buildAboutMePillars(evalFacts) : null,
+    planetProfiles:
+      lens === 'my_chart' && hasAnyFacts ? buildDiscoverPlanetProfiles(evalFacts) : null,
     categories,
     topics,
     topicCards,

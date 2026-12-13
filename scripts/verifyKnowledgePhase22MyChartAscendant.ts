@@ -445,9 +445,11 @@ function run(): void {
   assert.ok(ascLordNak.myChartCategories.includes('ascendant'), 'D1 Ascendant Lord in Nakshatra must appear in Ascendant category');
   assert.ok(ascLordNak.myChartCategories.includes('nakshatras'), 'D1 Ascendant Lord in Nakshatra must remain in Nakshatras category');
 
-  // Non-Ascendant-Lord in Nakshatra -> 'nakshatras' only
+  // Non-Ascendant-Lord in Nakshatra -> 'nakshatras' & 'planets', NEVER 'ascendant'
   const moonNak = bySlug.get('vedic-moon-in-nakshatra-rohini')!;
-  assert.deepEqual(moonNak.myChartCategories, ['nakshatras'], 'Non-Ascendant-Lord planet_nakshatra must NOT enter Ascendant category');
+  assert.ok(moonNak.myChartCategories.includes('nakshatras'), 'Non-Ascendant-Lord planet_nakshatra must remain in Nakshatras category');
+  assert.ok(moonNak.myChartCategories.includes('planets'), 'Non-Ascendant-Lord planet_nakshatra must cross-tag into Planets category');
+  assert.ok(!moonNak.myChartCategories.includes('ascendant'), 'Non-Ascendant-Lord planet_nakshatra must NOT enter Ascendant category');
 
   // D1 Ascendant Lord in D9 (divisional_placement) -> both 'd9' & 'ascendant' + distinct D1 Ascendant Lord label
   const d1AscInD9House = bySlug.get('vedic-d9-mars-in-4th-house')!;

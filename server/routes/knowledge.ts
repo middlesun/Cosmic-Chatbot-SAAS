@@ -404,6 +404,7 @@ router.get('/feed', async (req: AuthenticatedRequest, res) => {
         res.json({
           profile: warmSlice.profileSummary,
           aboutMePillars: null,
+          planetProfiles: null,
           tradition: 'vedic',
           publicationMode: discoveryCfg.publicationMode,
           lens,
@@ -535,6 +536,7 @@ router.get('/feed', async (req: AuthenticatedRequest, res) => {
     res.json({
       profile: profileSummary,
       aboutMePillars: assembled.aboutMePillars ?? null,
+      planetProfiles: lens === 'my_chart' ? assembled.planetProfiles ?? null : null,
       tradition: 'vedic',
       publicationMode: discoveryCfg.publicationMode,
       lens,

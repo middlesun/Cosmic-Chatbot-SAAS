@@ -166,7 +166,8 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
     },
     "browseCategory": "nakshatras",
     "browseCategories": [
-      "nakshatras"
+      "nakshatras",
+      "planets"
     ],
     "tier": 1,
     "chartFactLabel": "Moon in Hasta Nakshatra (Pada 3)",
@@ -251,6 +252,7 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
     },
     "browseCategory": "houses",
     "browseCategories": [
+      "planets",
       "houses"
     ],
     "tier": 1,
@@ -369,7 +371,8 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
     },
     "browseCategory": "yogas",
     "browseCategories": [
-      "yogas"
+      "yogas",
+      "planets"
     ],
     "tier": 1,
     "chartFactLabel": "Conjunction of Kendra & Trikona lords in Leo (House 12), conferring leadership momentum.",
@@ -406,7 +409,8 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
     },
     "browseCategory": "karakas",
     "browseCategories": [
-      "karakas"
+      "karakas",
+      "planets"
     ],
     "tier": 1,
     "chartFactLabel": "Sun is your Atmakaraka (AK)",
@@ -592,7 +596,8 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
     },
     "browseCategory": "conjunctions",
     "browseCategories": [
-      "conjunctions"
+      "conjunctions",
+      "planets"
     ],
     "tier": 1,
     "chartFactLabel": "Jupiter + Mercury share House 12",
@@ -639,7 +644,8 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
     },
     "browseCategory": "conjunctions",
     "browseCategories": [
-      "conjunctions"
+      "conjunctions",
+      "planets"
     ],
     "tier": 1,
     "chartFactLabel": "Mercury + Venus share House 12",
@@ -686,7 +692,8 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
     },
     "browseCategory": "conjunctions",
     "browseCategories": [
-      "conjunctions"
+      "conjunctions",
+      "planets"
     ],
     "tier": 1,
     "chartFactLabel": "Jupiter + Venus share House 12",
@@ -1283,7 +1290,8 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
     },
     "browseCategory": "special_placements",
     "browseCategories": [
-      "special_placements"
+      "special_placements",
+      "planets"
     ],
     "tier": 1,
     "chartFactLabel": "Saturn is in Own Sign in your chart",
@@ -1328,7 +1336,8 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
     },
     "browseCategory": "aspects",
     "browseCategories": [
-      "aspects"
+      "aspects",
+      "planets"
     ],
     "tier": 1,
     "chartFactLabel": "Rahu aspects Jupiter in your D1 chart",
@@ -1372,7 +1381,8 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
     },
     "browseCategory": "aspects",
     "browseCategories": [
-      "aspects"
+      "aspects",
+      "planets"
     ],
     "tier": 1,
     "chartFactLabel": "Rahu aspects Venus in your D1 chart",
@@ -1407,7 +1417,8 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
     },
     "browseCategory": "karakas",
     "browseCategories": [
-      "karakas"
+      "karakas",
+      "planets"
     ],
     "tier": 1,
     "chartFactLabel": "Mercury is your Darakaraka (DK)",
@@ -1644,7 +1655,8 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
     },
     "browseCategory": "nakshatras",
     "browseCategories": [
-      "nakshatras"
+      "nakshatras",
+      "planets"
     ],
     "tier": 1,
     "chartFactLabel": "Sun in Ashlesha Nakshatra (Pada 4)",
@@ -1684,7 +1696,8 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
     },
     "browseCategory": "nakshatras",
     "browseCategories": [
-      "nakshatras"
+      "nakshatras",
+      "planets"
     ],
     "tier": 1,
     "chartFactLabel": "Saturn in Shravana Nakshatra (Pada 4)",
@@ -1719,7 +1732,8 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
     },
     "browseCategory": "karakas",
     "browseCategories": [
-      "karakas"
+      "karakas",
+      "planets"
     ],
     "tier": 1,
     "chartFactLabel": "Jupiter is your Amatyakaraka (AmK)",
@@ -2416,7 +2430,8 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
     },
     "browseCategory": "aspects",
     "browseCategories": [
-      "aspects"
+      "aspects",
+      "planets"
     ],
     "tier": 2,
     "chartFactLabel": "Mars Drishti active in your chart",
@@ -2451,7 +2466,8 @@ const RAW_GENERATED_PREVIEW_CHART_LIBRARIES: RawGeneratedLibraryItem[] = [
     },
     "browseCategory": "aspects",
     "browseCategories": [
-      "aspects"
+      "aspects",
+      "planets"
     ],
     "tier": 2,
     "chartFactLabel": "Saturn Drishti active in your chart",

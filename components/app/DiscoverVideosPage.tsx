@@ -29,6 +29,7 @@ import { useOptionalActiveProfile } from './ActiveProfileContext';
 import CustomSelect, { type CustomSelectOption } from './CustomSelect';
 import AdminVideoInspectDrawer from './discover/AdminVideoInspectDrawer';
 import DiscoverVideoOptionsMenu from './discover/DiscoverVideoOptionsMenu';
+import PlanetSnapshotCard from './discover/PlanetSnapshotCard';
 import {
   buildPreviewDiscoverContext,
   buildPreviewDiscoverFeed,
@@ -44,6 +45,8 @@ import {
   VIDEO_LANGUAGE_OPTIONS,
   buildExploreFurtherLinks,
   deriveFilteredDiscoveryView,
+  entryMatchesSelectedPlanet,
+  filterDiscoverFeedByPlanet,
   formatVideoDuration,
   groupTopicCardsByCategory,
   normalizeKnowledgeDiscoveryLens,
@@ -52,6 +55,8 @@ import {
   shouldShowLibraryViewAll,
   slugifyKnowledgeThemeGroupKey,
   type DiscoverBrowseSavedState,
+  type KnowledgeDiscoverPlanetName,
+  type KnowledgeDiscoverPlanetProfile,
   type KnowledgeDiscoveryLens,
   type KnowledgeNavStyle,
   type KnowledgePresentationMode,
@@ -192,6 +197,17 @@ const DiscoverVideosPage: React.FC = () => {
     () => searchParams.get('topic') || savedState?.activeTopicSlug || null
   );
 
+  const [snapshotPlanet, setSnapshotPlanet] = useState<KnowledgeDiscoverPlanetName>(
+    () => savedState?.snapshotPlanet || 'Sun'
+  );
+  const [filterBySelectedPlanet, setFilterBySelectedPlanet] = useState<boolean>(
+    () =>
+      Boolean(
+        savedState?.filterBySelectedPlanet &&
+          (searchParams.get('category') || savedState?.activeCategory) === 'planets'
+      )
+  );
+
   const [navStyle, setNavStyle] = useState<KnowledgeNavStyle>(() => {
     if (savedState?.navStyle) return savedState.navStyle;
     if (savedState?.viewMode === 'grid') return 'grid';
@@ -261,6 +277,7 @@ const DiscoverVideosPage: React.FC = () => {
   const [mobileNavHidden, setMobileNavHidden] = useState(false);
   const rootContainerRef = useRef<HTMLDivElement | null>(null);
   const lensTablistRef = useRef<HTMLDivElement | null>(null);
+  const planetGalleryAnchorRef = useRef<HTMLDivElement | null>(null);
   const lastScrollYRef = useRef<number>(0);
   const restoredScrollRef = useRef<boolean>(false);
   const profileIdRef = useRef<string | null>(profileId);
@@ -291,17 +308,25 @@ const DiscoverVideosPage: React.FC = () => {
     const urlProf = searchParams.get('profileId');
     if (urlProf && urlProf !== profileIdRef.current) {
       setProfileId(urlProf);
+      setFilterBySelectedPlanet(false);
     }
     if (urlLens) {
       const normalized = normalizeSeekerUiLens(urlLens);
+      const nextCat = urlCat || (normalized === 'life_areas' ? 'about_me' : 'all');
       setLens(normalized);
-      setActiveCategory(urlCat || (normalized === 'life_areas' ? 'about_me' : 'all'));
+      setActiveCategory(nextCat);
       setActiveSubcategory(urlSub || 'all');
       setActiveTopicSlug(urlTopic || null);
+      if (normalized !== 'my_chart' || nextCat !== 'planets') {
+        setFilterBySelectedPlanet(false);
+      }
     } else if (urlCat) {
       setActiveCategory(urlCat);
       setActiveSubcategory(urlSub || 'all');
       setActiveTopicSlug(urlTopic || null);
+      if (urlCat !== 'planets') {
+        setFilterBySelectedPlanet(false);
+      }
     } else if (urlTopic) {
       if (urlSub) setActiveSubcategory(urlSub);
       setActiveTopicSlug(urlTopic);
@@ -310,6 +335,7 @@ const DiscoverVideosPage: React.FC = () => {
       setActiveCategory('all');
       setActiveSubcategory('all');
       setActiveTopicSlug(null);
+      setFilterBySelectedPlanet(false);
     }
     if (urlCol) {
       setActiveCollectionTab(urlCol);
@@ -325,6 +351,8 @@ const DiscoverVideosPage: React.FC = () => {
     if (!sharedId || sharedId === profileIdRef.current) return;
     setProfileId(sharedId);
     setActiveTopicSlug(null);
+    setFilterBySelectedPlanet(false);
+    setSnapshotPlanet('Sun');
     try {
       localStorage.setItem(DISCOVER_ACTIVE_PROFILE_KEY, sharedId);
     } catch {
@@ -857,24 +885,86 @@ const DiscoverVideosPage: React.FC = () => {
     void loadBaseFeedOrLibrary({ targetPage: 1, append: false });
   }, [baseCacheKey, contextBootstrapped, isPreviewMode, loadBaseFeedOrLibrary, profileId, routeLibrarySlug]);
 
+  const unfilteredPlanetsFeed = useMemo<KnowledgeSeekerFeedResponse | null>(() => {
+    if (!baseFeedData || lens !== 'my_chart' || activeCategory !== 'planets') {
+      return null;
+    }
+    return deriveFilteredDiscoveryView(baseFeedData, {
+      activeCategory: 'planets',
+      activeSubcategory: 'all',
+      activeTopicSlug: null,
+      extraFeedVideos,
+    });
+  }, [activeCategory, baseFeedData, extraFeedVideos, lens]);
+
+  const activeSnapshotProfile = useMemo<KnowledgeDiscoverPlanetProfile | null>(() => {
+    const list = baseFeedData?.planetProfiles || [];
+    if (list.length === 0) return null;
+    return list.find((p) => p.planet === snapshotPlanet) || list[0] || null;
+  }, [baseFeedData?.planetProfiles, snapshotPlanet]);
+
   // Synchronously derive filtered categories, Row 2 subcategories/topics, topic cards, library sections, and feed videos from cached base payload
   const derivedFeed = useMemo<KnowledgeSeekerFeedResponse | null>(() => {
     if (!baseFeedData) return null;
     const effectiveSubcategory = lens === 'astrology' ? activeSubcategory : 'all';
-    const filtered = deriveFilteredDiscoveryView(baseFeedData, {
+    let filtered = deriveFilteredDiscoveryView(baseFeedData, {
       activeCategory,
       activeSubcategory: effectiveSubcategory,
       activeTopicSlug,
       extraFeedVideos,
     });
-    if (activeCategory === 'all' && effectiveSubcategory === 'all' && !activeTopicSlug) {
+
+    // If a user clicked a cross-link from PlanetSnapshotCard (e.g. D9/D10 or general condition)
+    // whose primary category lies outside 'planets', display its focused topic gallery while keeping activeCategory === 'planets'.
+    if (
+      lens === 'my_chart' &&
+      activeCategory === 'planets' &&
+      activeTopicSlug &&
+      filtered.librarySections.length === 0 &&
+      baseFeedData.librarySections.some((s) => s.slug === activeTopicSlug)
+    ) {
+      const topicFallback = deriveFilteredDiscoveryView(baseFeedData, {
+        activeCategory: 'all',
+        activeSubcategory: 'all',
+        activeTopicSlug,
+        extraFeedVideos,
+      });
+      filtered = {
+        ...topicFallback,
+        activeCategory: 'planets',
+        topics: unfilteredPlanetsFeed?.topics || filtered.topics,
+      };
+    }
+
+    if (lens === 'my_chart' && activeCategory === 'planets' && filterBySelectedPlanet) {
+      filtered = filterDiscoverFeedByPlanet(filtered, snapshotPlanet, activeSnapshotProfile);
+    }
+
+    if (
+      activeCategory === 'all' &&
+      effectiveSubcategory === 'all' &&
+      !activeTopicSlug &&
+      !filterBySelectedPlanet
+    ) {
       return {
         ...filtered,
         hasMoreFeed: baseHasMore,
       };
     }
     return filtered;
-  }, [activeCategory, activeSubcategory, activeTopicSlug, baseFeedData, baseHasMore, extraFeedVideos, lens]);
+  }, [
+    activeCategory,
+    activeSnapshotProfile,
+    activeSubcategory,
+    activeTopicSlug,
+    baseFeedData,
+    baseHasMore,
+    extraFeedVideos,
+    filterBySelectedPlanet,
+    lens,
+    snapshotPlanet,
+    unfilteredPlanetsFeed?.topics,
+  ]);
 
   const orderedCategories = useMemo(
     () => orderDiscoveryCategories(lens, derivedFeed?.categories || []),
@@ -916,6 +1006,7 @@ const DiscoverVideosPage: React.FC = () => {
       setActiveCategory(preferred);
       setActiveSubcategory('all');
       setActiveTopicSlug(null);
+      setFilterBySelectedPlanet(false);
       return;
     }
     if (
@@ -981,6 +1072,8 @@ const DiscoverVideosPage: React.FC = () => {
       activeCategory,
       activeSubcategory,
       activeTopicSlug,
+      snapshotPlanet,
+      filterBySelectedPlanet,
       libraryRouteSlug: routeLibrarySlug || null,
       viewMode: navStyle === 'grid' ? 'grid' : presentationMode,
       navStyle,
@@ -998,6 +1091,7 @@ const DiscoverVideosPage: React.FC = () => {
     activeCategory,
     activeSubcategory,
     activeTopicSlug,
+    filterBySelectedPlanet,
     lens,
     navStyle,
     presentationMode,
@@ -1005,6 +1099,7 @@ const DiscoverVideosPage: React.FC = () => {
     routeLibrarySlug,
     searchInput,
     seed,
+    snapshotPlanet,
   ]);
 
   const openVideoWatchPage = useCallback(
@@ -1019,6 +1114,8 @@ const DiscoverVideosPage: React.FC = () => {
   const handleSelectProfile = (nextId: string) => {
     setProfileId(nextId);
     setActiveTopicSlug(null);
+    setFilterBySelectedPlanet(false);
+    setSnapshotPlanet('Sun');
     activeProfileCtx?.setActiveProfileId(nextId);
     try {
       localStorage.setItem(DISCOVER_ACTIVE_PROFILE_KEY, nextId);
@@ -1040,6 +1137,7 @@ const DiscoverVideosPage: React.FC = () => {
     setActiveCategory(nextLens === 'life_areas' ? 'about_me' : 'all');
     setActiveSubcategory('all');
     setActiveTopicSlug(null);
+    setFilterBySelectedPlanet(false);
   };
 
   const handleSelectCategory = (nextCat: string) => {
@@ -1049,6 +1147,11 @@ const DiscoverVideosPage: React.FC = () => {
     setActiveCategory(nextCat);
     setActiveSubcategory('all');
     setActiveTopicSlug(null);
+    if (nextCat !== 'planets') {
+      setFilterBySelectedPlanet(false);
+    } else {
+      setFilterBySelectedPlanet(false);
+    }
   };
 
   const handleSelectSubcategory = (nextSub: string) => {
@@ -1064,6 +1167,54 @@ const DiscoverVideosPage: React.FC = () => {
       navigate('/app/videos');
     }
     setActiveTopicSlug(nextTopicSlug);
+  };
+
+  const handleSelectSnapshotPlanet = (nextPlanet: KnowledgeDiscoverPlanetName) => {
+    setSnapshotPlanet(nextPlanet);
+    setFilterBySelectedPlanet(true);
+    if (activeTopicSlug) {
+      const nextProfile =
+        (baseFeedData?.planetProfiles || []).find((p) => p.planet === nextPlanet) || null;
+      const topicObj =
+        baseFeedData?.topics.find((t) => t.slug === activeTopicSlug) ||
+        unfilteredPlanetsFeed?.topics.find((t) => t.slug === activeTopicSlug);
+      const cardObj = baseFeedData?.topicCards.find((c) => c.slug === activeTopicSlug);
+      const matchesNewPlanet = topicObj
+        ? entryMatchesSelectedPlanet(
+            {
+              slug: topicObj.slug,
+              title: topicObj.title,
+              shortTitle: topicObj.shortTitle,
+              chartFactLabel: topicObj.chartFactLabel,
+              category: topicObj.category,
+              categoryKey: cardObj?.categoryKey,
+            },
+            nextPlanet,
+            nextProfile
+          )
+        : false;
+      if (!matchesNewPlanet) {
+        setActiveTopicSlug(null);
+      }
+    }
+  };
+
+  const handleClearPlanetFilter = () => {
+    setFilterBySelectedPlanet(false);
+  };
+
+  const handleSelectSnapshotCrossLinkTopic = (topicSlug: string) => {
+    if (navStyle === 'grid') {
+      handleExploreLibrary(topicSlug);
+      return;
+    }
+    handleSelectTopic(topicSlug);
+    window.requestAnimationFrame(() => {
+      planetGalleryAnchorRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    });
   };
 
   const handleToggleNavStyle = (nextStyle: KnowledgeNavStyle) => {
@@ -1865,6 +2016,28 @@ const DiscoverVideosPage: React.FC = () => {
       {/* MAIN CONTENT BODY */}
       {(!loadingFeed || Boolean(derivedFeed) || Boolean(focusedLibraryDetail)) && (
         <div className="mt-2 md:mt-4 space-y-5 md:space-y-6">
+          {/* 14-Row Planet Intelligence Snapshot Card (My Chart -> Planets only) */}
+          {!routeLibrarySlug &&
+            lens === 'my_chart' &&
+            activeCategory === 'planets' &&
+            Boolean(derivedFeed?.planetProfiles && derivedFeed.planetProfiles.length > 0) && (
+              <>
+                <PlanetSnapshotCard
+                  planetProfiles={derivedFeed!.planetProfiles!}
+                  selectedPlanet={snapshotPlanet}
+                  isPlanetFilterActive={filterBySelectedPlanet}
+                  filteredTopicCount={topics.length}
+                  onSelectPlanet={handleSelectSnapshotPlanet}
+                  onClearPlanetFilter={handleClearPlanetFilter}
+                  onAskCouncil={handleAskCouncil}
+                  onSelectTopic={handleSelectSnapshotCrossLinkTopic}
+                  planetsTopics={unfilteredPlanetsFeed?.topics || []}
+                  allChartTopics={baseFeedData?.topics || []}
+                />
+                <div ref={planetGalleryAnchorRef} className="sr-only" aria-hidden="true" />
+              </>
+            )}
+
           {/* Focused Single Library Route (/app/videos/library/:slug) */}
           {routeLibrarySlug && focusedLibraryDetail ? (
             <div className="space-y-6">
@@ -1927,6 +2100,8 @@ const DiscoverVideosPage: React.FC = () => {
                 <p className="text-sm font-semibold text-[#3D3830]">
                   {debouncedSearch
                     ? `No chart-matched topics found for "${debouncedSearch}"`
+                    : lens === 'my_chart' && activeCategory === 'planets' && filterBySelectedPlanet
+                    ? `No published video topics for ${snapshotPlanet} yet`
                     : lens === 'astrology'
                     ? 'No matching collections found'
                     : 'No matching chart topics found'}
@@ -1934,17 +2109,30 @@ const DiscoverVideosPage: React.FC = () => {
                 <p className="text-xs text-[#5C5449]">
                   {debouncedSearch
                     ? 'Search only shows topics present in this birth chart. Try another placement or clear your search.'
+                    : lens === 'my_chart' && activeCategory === 'planets' && filterBySelectedPlanet
+                    ? 'You can still ask the Council about this planet above or show all 9 planets again.'
                     : 'Try clearing your search filter or switching sections.'}
                 </p>
-                {debouncedSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchInput('')}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
-                  >
-                    Clear search
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {debouncedSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchInput('')}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
+                    >
+                      Clear search
+                    </button>
+                  )}
+                  {lens === 'my_chart' && activeCategory === 'planets' && filterBySelectedPlanet && (
+                    <button
+                      type="button"
+                      onClick={handleClearPlanetFilter}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#7A634C]/35 bg-[#FAF7F2] hover:bg-[#F1ECE3] px-4 py-1.5 text-xs font-semibold text-[#3D3830] transition-colors cursor-pointer"
+                    >
+                      All Planet Topics
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="space-y-8">
@@ -1981,22 +2169,37 @@ const DiscoverVideosPage: React.FC = () => {
                 <p className="text-sm font-semibold text-[#3D3830]">
                   {debouncedSearch
                     ? `No chart-matched videos found for "${debouncedSearch}"`
+                    : lens === 'my_chart' && activeCategory === 'planets' && filterBySelectedPlanet
+                    ? `No published videos for ${snapshotPlanet} yet`
                     : 'No matching videos found'}
                 </p>
                 <p className="text-xs text-[#5C5449]">
                   {debouncedSearch
                     ? 'Search only filters within videos that match this birth chart. Try another placement or clear your search.'
+                    : lens === 'my_chart' && activeCategory === 'planets' && filterBySelectedPlanet
+                    ? 'Ask the Council about this planet above or reset to view all planet topics.'
                     : 'Try clearing your search filter or switching to All.'}
                 </p>
-                {debouncedSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchInput('')}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
-                  >
-                    Clear search
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {debouncedSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchInput('')}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
+                    >
+                      Clear search
+                    </button>
+                  )}
+                  {lens === 'my_chart' && activeCategory === 'planets' && filterBySelectedPlanet && (
+                    <button
+                      type="button"
+                      onClick={handleClearPlanetFilter}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#7A634C]/35 bg-[#FAF7F2] hover:bg-[#F1ECE3] px-4 py-1.5 text-xs font-semibold text-[#3D3830] transition-colors cursor-pointer"
+                    >
+                      All Planet Topics
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="space-y-6">
@@ -2070,6 +2273,8 @@ const DiscoverVideosPage: React.FC = () => {
               <p className="text-sm font-semibold text-[#3D3830]">
                 {debouncedSearch
                   ? `No chart-matched libraries found for "${debouncedSearch}"`
+                  : lens === 'my_chart' && activeCategory === 'planets' && filterBySelectedPlanet
+                  ? `No published libraries for ${snapshotPlanet} yet`
                   : lens === 'astrology'
                   ? 'No curated collections populated in this filter yet'
                   : 'No populated libraries in this filter yet'}
@@ -2077,17 +2282,30 @@ const DiscoverVideosPage: React.FC = () => {
               <p className="text-xs text-[#5C5449]">
                 {debouncedSearch
                   ? 'Search only shows libraries and videos applicable to this birth chart. Try another term or clear your search.'
+                  : lens === 'my_chart' && activeCategory === 'planets' && filterBySelectedPlanet
+                  ? 'Ask the Council about this planet above or reset to view all planet topics.'
                   : 'Empty collections are hidden automatically until curated videos arrive.'}
               </p>
-              {debouncedSearch && (
-                <button
-                  type="button"
-                  onClick={() => setSearchInput('')}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
-                >
-                  Clear search
-                </button>
-              )}
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {debouncedSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchInput('')}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
+                  >
+                    Clear search
+                  </button>
+                )}
+                {lens === 'my_chart' && activeCategory === 'planets' && filterBySelectedPlanet && (
+                  <button
+                    type="button"
+                    onClick={handleClearPlanetFilter}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#7A634C]/35 bg-[#FAF7F2] hover:bg-[#F1ECE3] px-4 py-1.5 text-xs font-semibold text-[#3D3830] transition-colors cursor-pointer"
+                  >
+                    All Planet Topics
+                  </button>
+                )}
+              </div>
             </div>
           ) : lens === 'astrology' &&
             !activeTopicSlug &&

@@ -1272,9 +1272,11 @@ async function runTests() {
       'Preview My Chart categories must place Karakas between Aspects and Yogas'
     );
     const previewPlanetsCards = previewMyChart.topicCards.filter((tc) => tc.browseCategories?.includes('planets'));
-    assert.ok(previewPlanetsCards.length >= 2);
-    assert.equal(previewPlanetsCards[0]?.slug, 'vedic-moon-in-1st-house', 'Preview planets must order House 1 before House 5');
-    assert.equal(previewPlanetsCards[1]?.slug, 'vedic-saturn-in-5th-house');
+    assert.ok(previewPlanetsCards.length >= 3);
+    assert.equal(previewPlanetsCards[0]?.slug, 'vedic-moon-in-1st-house', 'Preview planets must order House 1 first');
+    const rahu4Idx = previewPlanetsCards.findIndex((c) => c.slug === 'vedic-rahu-in-4th-house');
+    const sat5Idx = previewPlanetsCards.findIndex((c) => c.slug === 'vedic-saturn-in-5th-house');
+    assert.ok(rahu4Idx > 0 && sat5Idx > rahu4Idx, 'Preview planets must order House 1 < House 4 < House 5');
 
     // =========================================================================
     // 4. PHASE A STRICT APPLICABILITY & ORDERING REGRESSIONS

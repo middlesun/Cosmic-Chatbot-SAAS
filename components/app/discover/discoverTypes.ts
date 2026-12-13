@@ -17,6 +17,10 @@ import {
   type KnowledgeChartApplicationFact,
   type KnowledgeCollectionScope,
   type KnowledgeContentChannel,
+  type KnowledgeDiscoverPlanetName,
+  type KnowledgeDiscoverPlanetProfile,
+  type KnowledgeDiscoverPlanetProfileAspects,
+  type KnowledgeDiscoverPlanetProfileTiming,
   type KnowledgeDiscoveryLens,
   type KnowledgeDiscoveryViewMode,
   type KnowledgeLifeArea,
@@ -61,6 +65,10 @@ export type {
   KnowledgeChartApplicationFact,
   KnowledgeCollectionScope,
   KnowledgeContentChannel,
+  KnowledgeDiscoverPlanetName,
+  KnowledgeDiscoverPlanetProfile,
+  KnowledgeDiscoverPlanetProfileAspects,
+  KnowledgeDiscoverPlanetProfileTiming,
   KnowledgeDiscoveryLens,
   KnowledgeDiscoveryViewMode,
   KnowledgeLifeArea,
@@ -90,6 +98,8 @@ export interface DiscoverBrowseSavedState {
   activeCategory: string;
   activeSubcategory?: string;
   activeTopicSlug: string | null;
+  snapshotPlanet?: KnowledgeDiscoverPlanetName;
+  filterBySelectedPlanet?: boolean;
   libraryRouteSlug?: string | null;
   viewMode: KnowledgeDiscoveryViewMode;
   navStyle?: KnowledgeNavStyle;
@@ -232,6 +242,8 @@ function entryMatchesCategory(
     browseCategories?: string[];
     category?: string;
     categoryKey?: string;
+    slug?: string;
+    title?: string;
     lifeAreas?: KnowledgeLifeArea[];
     themeGroup?: string;
     cosmicAreaKey?: string;
@@ -264,6 +276,59 @@ function entryMatchesCategory(
   }
   if (lens === 'transits') {
     return true;
+  }
+  if (activeCategory === 'planets') {
+    const slugLower = (item.slug || '').toLowerCase();
+    const titleLower = (item.title || '').toLowerCase();
+    const hasPlanetToken = /\b(?:sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu)\b/.test(
+      `${slugLower.replace(/-/g, ' ')} ${titleLower}`
+    );
+    if (
+      item.categoryKey === 'planets_in_houses' ||
+      item.categoryKey === 'planets_in_signs' ||
+      item.category === 'planet_house' ||
+      item.category === 'planet_sign' ||
+      item.category === 'planet_nakshatra' ||
+      item.categoryKey === 'conjunctions'
+    ) {
+      return true;
+    }
+    if (item.categoryKey === 'aspects' && hasPlanetToken) {
+      return true;
+    }
+    if (
+      (item.categoryKey === 'special_placements' || item.category === 'planetary_condition') &&
+      hasPlanetToken &&
+      (slugLower.includes('condition') ||
+        slugLower.includes('yogakaraka') ||
+        slugLower.includes('maraka') ||
+        slugLower.includes('badhaka') ||
+        /\b(?:exalted|debilitated|vargottama|combust|retrograde|gandanta|pushkara|mrityu|yuddha|neecha)\b/.test(
+          titleLower
+        ))
+    ) {
+      return true;
+    }
+    if (
+      (item.categoryKey === 'yogas' || item.categoryKey === 'doshas' || item.category === 'yoga_dosha') &&
+      (hasPlanetToken ||
+        /\b(?:gajakesari|budhaditya|ruchaka|bhadra|hamsa|malavya|sasa|shasha|chandra|kemadruma|manglik|kuja|kaal[- ]sarp|shrapit|punarphoo|angarak|vish|chandal|grahan|saraswati|lakshmi|adhi)\b/.test(
+          `${slugLower} ${titleLower}`
+        ))
+    ) {
+      return true;
+    }
+    if (
+      (item.categoryKey === 'jaimini_karakas' || item.categoryKey === 'karakas') &&
+      slugLower !== 'vedic-jaimini-karakas' &&
+      (hasPlanetToken ||
+        slugLower.includes('atmakaraka') ||
+        slugLower.includes('amatyakaraka') ||
+        slugLower.includes('darakaraka') ||
+        slugLower.includes('karakamsha'))
+    ) {
+      return true;
+    }
   }
   if (item.categoryKey) {
     if (
@@ -364,6 +429,8 @@ export function deriveFilteredDiscoveryView(
     browseCategories?: string[];
     category?: string;
     categoryKey?: string;
+    slug?: string;
+    title?: string;
     lifeAreas?: KnowledgeLifeArea[];
     themeGroup?: string;
     cosmicAreaKey?: string;
@@ -384,6 +451,8 @@ export function deriveFilteredDiscoveryView(
       browseCategories: t.browseCategories || card?.browseCategories,
       category: t.category,
       categoryKey: card?.categoryKey,
+      slug: t.slug,
+      title: t.title,
       lifeAreas: t.lifeAreas,
       themeGroup: t.themeGroup,
       cosmicAreaKey: t.cosmicAreaKey || card?.cosmicAreaKey,
@@ -400,6 +469,8 @@ export function deriveFilteredDiscoveryView(
         browseCategories: sec.browseCategories || card?.browseCategories,
         category: sec.category,
         categoryKey: card?.categoryKey,
+        slug: sec.slug,
+        title: sec.title,
         lifeAreas: sec.lifeAreas,
         themeGroup: sec.themeGroup,
         cosmicAreaKey: sec.cosmicAreaKey || card?.cosmicAreaKey,
@@ -491,6 +562,7 @@ export function deriveFilteredDiscoveryView(
 
   return {
     ...base,
+    planetProfiles: base.lens === 'my_chart' ? base.planetProfiles ?? null : null,
     activeCategory,
     activeTopicSlug,
     topics: filteredTopics,
@@ -500,6 +572,553 @@ export function deriveFilteredDiscoveryView(
     totalFeedVideos,
     hasMoreFeed: false,
   };
+}
+
+export const DISCOVER_PLANET_ORDER: readonly KnowledgeDiscoverPlanetName[] = [
+  'Sun',
+  'Moon',
+  'Mars',
+  'Mercury',
+  'Jupiter',
+  'Venus',
+  'Saturn',
+  'Rahu',
+  'Ketu',
+] as const;
+
+const PLANET_TOKEN_TO_CANONICAL: Record<string, KnowledgeDiscoverPlanetName> = {
+  sun: 'Sun',
+  moon: 'Moon',
+  mars: 'Mars',
+  mercury: 'Mercury',
+  jupiter: 'Jupiter',
+  venus: 'Venus',
+  saturn: 'Saturn',
+  rahu: 'Rahu',
+  ketu: 'Ketu',
+};
+
+const ZODIAC_SIGN_TOKENS = [
+  'aries',
+  'taurus',
+  'gemini',
+  'cancer',
+  'leo',
+  'virgo',
+  'libra',
+  'scorpio',
+  'sagittarius',
+  'capricorn',
+  'aquarius',
+  'pisces',
+] as const;
+
+function normalizeDiscoveryText(raw: string | null | undefined): string {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function extractPlanetNamesFromText(
+  raw: string | null | undefined
+): KnowledgeDiscoverPlanetName[] {
+  const normalized = normalizeDiscoveryText(raw);
+  if (!normalized) return [];
+  const found: KnowledgeDiscoverPlanetName[] = [];
+  for (const token of normalized.split(' ')) {
+    const mapped = PLANET_TOKEN_TO_CANONICAL[token];
+    if (mapped && !found.includes(mapped)) {
+      found.push(mapped);
+    }
+  }
+  return found;
+}
+
+function stripAnalyticalQualifiers(raw: string): string {
+  return raw
+    .split(/\s+[—–-]\s+/)[0]
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildYogaOrDoshaSearchVariants(rawLabel: string): string[] {
+  const stripped = normalizeDiscoveryText(stripAnalyticalQualifiers(rawLabel));
+  const fullNormalized = normalizeDiscoveryText(rawLabel);
+  const variants = new Set<string>();
+  if (stripped.length >= 4) variants.add(stripped);
+  if (fullNormalized.length >= 4 && !stripped) variants.add(fullNormalized);
+
+  const pairs: ReadonlyArray<readonly [RegExp, string[]]> = [
+    [/\bmangal(?:ik)?\b|\bmanglik\b|\bkuja\b/, ['manglik dosha', 'mangal dosha', 'kuja dosha']],
+    [/\bkaal\s*sarp\b|\bkal\s*sarp\b|\bkaalsarp\b/, ['kaal sarp', 'kaalsarp', 'kal sarp']],
+    [/\braja\s*yoga\b/, ['raja yoga', 'raja yogas']],
+    [/\bdhana\s*yoga\b/, ['dhana yoga', 'dhana yogas']],
+    [/\bbudha\s*aditya\b|\bbudhaditya\b/, ['budhaditya', 'budha aditya']],
+    [/\bgajakesari\b|\bgaja\s*kesari\b/, ['gajakesari', 'gaja kesari']],
+    [/\bsasa\b|\bshasha\b/, ['shasha yoga', 'sasa yoga']],
+    [/\bhamsa\b/, ['hamsa yoga']],
+    [/\bmalavya\b/, ['malavya yoga']],
+    [/\bruchaka\b/, ['ruchaka yoga']],
+    [/\bbhadra\b/, ['bhadra yoga']],
+    [/\bkemadruma\b/, ['kemadruma']],
+    [/\bpunarphoo\b/, ['punarphoo']],
+    [/\bshrapit\b/, ['shrapit']],
+    [/\bangarak\b/, ['angarak']],
+    [/\bchandal\b/, ['chandal']],
+    [/\bgrahan\b/, ['grahan']],
+    [/\bpitru\b/, ['pitru dosha']],
+    [/\bpapakartari\b/, ['papakartari']],
+    [/\bvish\b/, ['vish dosha', 'vish yoga']],
+    [/\bsaraswati\b/, ['saraswati yoga']],
+    [/\blakshmi\b/, ['lakshmi yoga']],
+    [/\bvipreet\b|\bviparita\b/, ['vipreet raja yoga', 'viparita raja yoga']],
+  ];
+  for (const [regex, extras] of pairs) {
+    if (regex.test(stripped) || regex.test(fullNormalized)) {
+      for (const ex of extras) variants.add(ex);
+    }
+  }
+  return Array.from(variants);
+}
+
+const KARAKA_STEMS = [
+  'atmakaraka',
+  'amatyakaraka',
+  'bhratrukaraka',
+  'matrukaraka',
+  'putrakaraka',
+  'gnatikaraka',
+  'darakaraka',
+  'karakamsha',
+] as const;
+
+function extractKarakaStem(rawLabel: string): string | null {
+  const norm = normalizeDiscoveryText(rawLabel);
+  for (const stem of KARAKA_STEMS) {
+    if (norm.includes(stem)) return stem;
+  }
+  return null;
+}
+
+function buildConditionMatchTokens(rawCondition: string): string[] {
+  const norm = normalizeDiscoveryText(rawCondition);
+  if (!norm) return [];
+  const out = new Set<string>([norm]);
+  if (norm.includes('own sign') || norm.includes('swakshetra')) {
+    out.add('own sign');
+    out.add('swakshetra');
+  }
+  if (norm.includes('exalt')) {
+    out.add('exalted');
+    out.add('exaltation');
+  }
+  if (norm.includes('debilit')) {
+    out.add('debilitated');
+    out.add('debilitation');
+  }
+  if (norm.includes('retrograd')) {
+    out.add('retrograde');
+    out.add('retrogression');
+  }
+  if (norm.includes('combust')) {
+    out.add('combust');
+    out.add('combustion');
+  }
+  if (norm.includes('vargottama')) out.add('vargottama');
+  if (norm.includes('gandanta')) out.add('gandanta');
+  if (norm.includes('pushkara')) out.add('pushkara');
+  if (norm.includes('mrityu')) out.add('mrityu bhaga');
+  if (norm.includes('yuddha')) out.add('graha yuddha');
+  if (norm.includes('neecha bhanga')) out.add('neecha bhanga');
+  if (norm.includes('yogakaraka')) out.add('yogakaraka');
+  if (norm.includes('maraka')) out.add('maraka');
+  if (norm.includes('badhaka')) out.add('badhaka');
+  return Array.from(out);
+}
+
+function entryHaystackMatchesPhrase(haystack: string, phrase: string): boolean {
+  if (!phrase || phrase.length < 3) return false;
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|\\s)${escaped}(?:\\s|$)`).test(haystack);
+}
+
+export function entryMatchesSelectedPlanet(
+  item: {
+    slug?: string | null;
+    title?: string | null;
+    shortTitle?: string | null;
+    chartFactLabel?: string | null;
+    category?: string | null;
+    categoryKey?: string | null;
+  },
+  planet: KnowledgeDiscoverPlanetName,
+  profile: KnowledgeDiscoverPlanetProfile | null
+): boolean {
+  const text = [item.slug, item.shortTitle, item.title, item.chartFactLabel]
+    .filter(Boolean)
+    .join(' ');
+  const namedPlanets = extractPlanetNamesFromText(text);
+  if (namedPlanets.includes(planet)) {
+    return true;
+  }
+  // If an entry explicitly names specific planet(s) (e.g. "Saturn in Own Sign" or
+  // "Sun is your Atmakaraka") and does not include `planet`, never bleed it into `planet`.
+  if (namedPlanets.length > 0) {
+    return false;
+  }
+  if (!profile) {
+    return false;
+  }
+
+  const haystack = normalizeDiscoveryText(text);
+  const slugLower = String(item.slug || '').toLowerCase();
+
+  for (const yoga of profile.classicalYogas || []) {
+    for (const variant of buildYogaOrDoshaSearchVariants(yoga)) {
+      if (entryHaystackMatchesPhrase(haystack, variant)) {
+        return true;
+      }
+    }
+  }
+
+  for (const dosha of profile.doshas || []) {
+    for (const variant of buildYogaOrDoshaSearchVariants(dosha)) {
+      if (entryHaystackMatchesPhrase(haystack, variant)) {
+        return true;
+      }
+    }
+  }
+
+  for (const karaka of profile.jaiminiKarakas || []) {
+    const stem = extractKarakaStem(karaka);
+    if (stem && haystack.includes(stem)) {
+      return true;
+    }
+  }
+
+  const isConditionEntry =
+    item.category === 'planetary_condition' ||
+    item.categoryKey === 'special_placements' ||
+    slugLower.includes('condition');
+  if (isConditionEntry) {
+    for (const cond of profile.specialConditions || []) {
+      for (const tok of buildConditionMatchTokens(cond)) {
+        if (entryHaystackMatchesPhrase(haystack, tok)) {
+          return true;
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
+export function filterDiscoverFeedByPlanet(
+  feed: KnowledgeSeekerFeedResponse,
+  planet: KnowledgeDiscoverPlanetName,
+  profile: KnowledgeDiscoverPlanetProfile | null
+): KnowledgeSeekerFeedResponse {
+  const cardBySlug = new Map<string, KnowledgeSeekerTopicCard>();
+  for (const c of feed.topicCards) {
+    cardBySlug.set(c.slug, c);
+  }
+
+  const filteredTopics = feed.topics.filter((t) => {
+    const card = cardBySlug.get(t.slug);
+    return entryMatchesSelectedPlanet(
+      {
+        slug: t.slug,
+        title: t.title,
+        shortTitle: t.shortTitle,
+        chartFactLabel: t.chartFactLabel,
+        category: t.category,
+        categoryKey: card?.categoryKey,
+      },
+      planet,
+      profile
+    );
+  });
+
+  const filteredTopicCards = feed.topicCards.filter((c) =>
+    entryMatchesSelectedPlanet(c, planet, profile)
+  );
+
+  const filteredLibrarySections = feed.librarySections.filter((sec) => {
+    const card = cardBySlug.get(sec.slug);
+    return entryMatchesSelectedPlanet(
+      {
+        slug: sec.slug,
+        title: sec.title,
+        chartFactLabel: sec.chartFactLabel,
+        category: sec.category,
+        categoryKey: card?.categoryKey,
+      },
+      planet,
+      profile
+    );
+  });
+
+  const allowedLibrarySlugs = new Set<string>([
+    ...filteredTopics.map((t) => t.slug),
+    ...filteredTopicCards.map((c) => c.slug),
+    ...filteredLibrarySections.map((s) => s.slug),
+  ]);
+
+  const sectionVideoById = new Map<string, KnowledgeSeekerVideoCard>();
+  for (const sec of filteredLibrarySections) {
+    for (const v of sec.videos) {
+      if (!sectionVideoById.has(v.id)) {
+        sectionVideoById.set(v.id, v);
+      }
+    }
+  }
+
+  const dedupedFeed = new Map<string, KnowledgeSeekerVideoCard>();
+  for (const v of feed.feedVideos) {
+    if (
+      allowedLibrarySlugs.has(v.primaryLibrarySlug) ||
+      sectionVideoById.has(v.id) ||
+      entryMatchesSelectedPlanet(
+        {
+          slug: v.primaryLibrarySlug,
+          title: v.primaryLibraryTitle,
+          chartFactLabel: v.chartFactLabel,
+        },
+        planet,
+        profile
+      )
+    ) {
+      dedupedFeed.set(v.id, sectionVideoById.get(v.id) || v);
+    }
+  }
+  for (const [id, v] of sectionVideoById.entries()) {
+    if (!dedupedFeed.has(id)) {
+      dedupedFeed.set(id, v);
+    }
+  }
+
+  const filteredFeedVideos = Array.from(dedupedFeed.values());
+  return {
+    ...feed,
+    topics: filteredTopics,
+    topicCards: filteredTopicCards,
+    librarySections: filteredLibrarySections,
+    feedVideos: filteredFeedVideos,
+    totalFeedVideos: filteredFeedVideos.length,
+    hasMoreFeed: false,
+  };
+}
+
+export type PlanetSnapshotCrossLinkKind =
+  | 'dignity'
+  | 'condition'
+  | 'conjunction'
+  | 'yoga'
+  | 'dosha'
+  | 'karaka'
+  | 'divisional'
+  | 'nakshatra';
+
+export function findMatchingPlanetTopicSlug(
+  label: string,
+  kind: PlanetSnapshotCrossLinkKind,
+  planet: KnowledgeDiscoverPlanetName,
+  candidateTopics: ReadonlyArray<
+    Pick<
+      KnowledgeSeekerTopicChip,
+      'slug' | 'title' | 'shortTitle' | 'chartFactLabel' | 'category'
+    >
+  >
+): string | null {
+  if (!label || candidateTopics.length === 0) return null;
+
+  const inspectTopic = (
+    t: Pick<
+      KnowledgeSeekerTopicChip,
+      'slug' | 'title' | 'shortTitle' | 'chartFactLabel' | 'category'
+    >
+  ) => {
+    const raw = [t.slug, t.shortTitle, t.title, t.chartFactLabel]
+      .filter(Boolean)
+      .join(' ');
+    const haystack = normalizeDiscoveryText(raw);
+    const namedPlanets = extractPlanetNamesFromText(raw);
+    const slugLower = t.slug.toLowerCase();
+    return { t, haystack, namedPlanets, slugLower };
+  };
+
+  if (kind === 'conjunction') {
+    const partnerPlanets = extractPlanetNamesFromText(label);
+    const partner = partnerPlanets.find((p) => p !== planet);
+    if (!partner) return null;
+    for (const rawTopic of candidateTopics) {
+      const { t, namedPlanets, slugLower, haystack } = inspectTopic(rawTopic);
+      const isConj =
+        t.category === 'planetary_relationship' ||
+        slugLower.includes('conjunction') ||
+        haystack.includes('conjunction');
+      if (isConj && namedPlanets.includes(planet) && namedPlanets.includes(partner)) {
+        return t.slug;
+      }
+    }
+    return null;
+  }
+
+  if (kind === 'yoga' || kind === 'dosha') {
+    const variants = buildYogaOrDoshaSearchVariants(label);
+    if (variants.length === 0) return null;
+    let genericHit: string | null = null;
+    for (const rawTopic of candidateTopics) {
+      const { t, namedPlanets, slugLower, haystack } = inspectTopic(rawTopic);
+      if (namedPlanets.length > 0 && !namedPlanets.includes(planet)) continue;
+      const isYogaOrDosha =
+        t.category === 'yoga_dosha' ||
+        slugLower.includes('yoga') ||
+        slugLower.includes('dosha') ||
+        haystack.includes('yoga') ||
+        haystack.includes('dosha');
+      if (!isYogaOrDosha) continue;
+      if (variants.some((v) => entryHaystackMatchesPhrase(haystack, v))) {
+        if (namedPlanets.includes(planet)) return t.slug;
+        if (!genericHit) genericHit = t.slug;
+      }
+    }
+    return genericHit;
+  }
+
+  if (kind === 'karaka') {
+    const stem = extractKarakaStem(label);
+    if (!stem) return null;
+    let genericHit: string | null = null;
+    for (const rawTopic of candidateTopics) {
+      const { t, namedPlanets, slugLower, haystack } = inspectTopic(rawTopic);
+      if (slugLower === 'vedic-jaimini-karakas') continue;
+      if (namedPlanets.length > 0 && !namedPlanets.includes(planet)) continue;
+      if (haystack.includes(stem)) {
+        if (namedPlanets.includes(planet)) return t.slug;
+        if (!genericHit) genericHit = t.slug;
+      }
+    }
+    return genericHit;
+  }
+
+  if (kind === 'condition' || kind === 'dignity') {
+    const tokens = buildConditionMatchTokens(label);
+    if (tokens.length === 0) return null;
+    // For Dignity (e.g. "Friendly", "Neutral", "Enemy"), only match if a planet-specific
+    // condition/dignity topic explicitly matches both the planet and dignity token.
+    let genericHit: string | null = null;
+    for (const rawTopic of candidateTopics) {
+      const { t, namedPlanets, slugLower, haystack } = inspectTopic(rawTopic);
+      if (namedPlanets.length > 0 && !namedPlanets.includes(planet)) continue;
+      const isCondition =
+        t.category === 'planetary_condition' ||
+        slugLower.includes('condition') ||
+        slugLower.includes('yogakaraka') ||
+        slugLower.includes('maraka') ||
+        slugLower.includes('badhaka');
+      if (!isCondition) continue;
+      if (tokens.some((tok) => entryHaystackMatchesPhrase(haystack, tok))) {
+        if (namedPlanets.includes(planet)) return t.slug;
+        if (kind === 'condition' && !genericHit) genericHit = t.slug;
+      }
+    }
+    return genericHit;
+  }
+
+  if (kind === 'divisional') {
+    const normLabel = normalizeDiscoveryText(label);
+    const vargaCode = normLabel.includes('d10')
+      ? 'd10'
+      : normLabel.includes('d9')
+      ? 'd9'
+      : null;
+    if (!vargaCode) return null;
+    const signMatch = ZODIAC_SIGN_TOKENS.find((s) =>
+      entryHaystackMatchesPhrase(normLabel, s)
+    );
+    const houseMatch = normLabel.match(/\bh(1[0-2]|[1-9])\b/);
+    const houseNum = houseMatch ? houseMatch[1] : null;
+    if (!signMatch && !houseNum) return null;
+
+    for (const rawTopic of candidateTopics) {
+      const { t, namedPlanets, slugLower, haystack } = inspectTopic(rawTopic);
+      if (!namedPlanets.includes(planet)) continue;
+      const matchesVarga =
+        vargaCode === 'd9'
+          ? slugLower.includes('d9') ||
+            haystack.includes('navamsa') ||
+            entryHaystackMatchesPhrase(haystack, 'd9')
+          : slugLower.includes('d10') ||
+            haystack.includes('dashamsa') ||
+            haystack.includes('dasamsa') ||
+            entryHaystackMatchesPhrase(haystack, 'd10');
+      if (!matchesVarga) continue;
+      const matchesSign = signMatch
+        ? entryHaystackMatchesPhrase(haystack, signMatch)
+        : false;
+      const matchesHouse = houseNum
+        ? new RegExp(`(?:^|\\s)(?:h|house\\s*)?${houseNum}(?:st|nd|rd|th)?(?:\\s|$)`).test(
+            haystack
+          )
+        : false;
+      if (matchesSign || matchesHouse) {
+        return t.slug;
+      }
+    }
+    return null;
+  }
+
+  if (kind === 'nakshatra') {
+    const nakNorm = normalizeDiscoveryText(label);
+    if (!nakNorm || nakNorm === 'not available') return null;
+    for (const rawTopic of candidateTopics) {
+      const { t, namedPlanets, haystack } = inspectTopic(rawTopic);
+      if (!namedPlanets.includes(planet)) continue;
+      if (entryHaystackMatchesPhrase(haystack, nakNorm)) {
+        return t.slug;
+      }
+    }
+    return null;
+  }
+
+  return null;
+}
+
+export function buildAskCouncilPlanetPrompt(
+  profile: KnowledgeDiscoverPlanetProfile
+): string {
+  const details: string[] = [
+    profile.sign,
+    profile.house,
+    `${profile.nakshatra} (${profile.pada})`,
+    `Dignity: ${profile.dignity}`,
+  ];
+  if (profile.functionalLordship.length > 0) {
+    details.push(`Lordship & Role: ${profile.functionalLordship.join(', ')}`);
+  }
+  if (profile.specialConditions.length > 0) {
+    details.push(`Conditions: ${profile.specialConditions.join(', ')}`);
+  }
+  if (profile.conjunctions.length > 0) {
+    details.push(`Conjunct: ${profile.conjunctions.join(', ')}`);
+  }
+  if (profile.classicalYogas.length > 0) {
+    details.push(`Yogas: ${profile.classicalYogas.slice(0, 3).join('; ')}`);
+  }
+  if (profile.doshas.length > 0) {
+    details.push(`Doshas: ${profile.doshas.slice(0, 2).join('; ')}`);
+  }
+  if (profile.jaiminiKarakas.length > 0) {
+    details.push(`Jaimini: ${profile.jaiminiKarakas.join(', ')}`);
+  }
+  if (profile.timing?.label) {
+    details.push(`Timing: ${profile.timing.label}`);
+  }
+  return `Explain ${profile.planet} in my Vedic birth chart (${details.join(' · ')}) and what this means for my practical life themes and current timing.`;
 }
 
 export const TOPIC_GROUP_ORDER: readonly string[] = [

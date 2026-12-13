@@ -1088,6 +1088,47 @@ export interface KnowledgeAboutMePillars {
   d9Ascendant: KnowledgeAboutMePillarCard;
 }
 
+export type KnowledgeDiscoverPlanetName =
+  | 'Sun'
+  | 'Moon'
+  | 'Mars'
+  | 'Mercury'
+  | 'Jupiter'
+  | 'Venus'
+  | 'Saturn'
+  | 'Rahu'
+  | 'Ketu';
+
+export interface KnowledgeDiscoverPlanetProfileAspects {
+  housesAspected: string[];
+  planetsAspected: string[];
+  aspectedBy: string[];
+}
+
+export interface KnowledgeDiscoverPlanetProfileTiming {
+  status: 'Active MD & AD' | 'Active Mahadasha' | 'Active Antardasha' | 'Upcoming / Inactive';
+  label: string;
+  currentDashaLabel: string | null;
+}
+
+export interface KnowledgeDiscoverPlanetProfile {
+  planet: KnowledgeDiscoverPlanetName;
+  sign: string;
+  house: string;
+  nakshatra: string;
+  pada: string;
+  dignity: string;
+  specialConditions: string[];
+  functionalLordship: string[];
+  conjunctions: string[];
+  aspects: KnowledgeDiscoverPlanetProfileAspects;
+  classicalYogas: string[];
+  doshas: string[];
+  jaiminiKarakas: string[];
+  divisionalCharts: string[];
+  timing: KnowledgeDiscoverPlanetProfileTiming;
+}
+
 export interface KnowledgeSeekerFeedResponse {
   profile: KnowledgeSeekerProfileSummary | null;
   tradition: 'vedic';
@@ -1098,6 +1139,7 @@ export interface KnowledgeSeekerFeedResponse {
   activeTopicSlug: string | null;
   seed: string;
   aboutMePillars?: KnowledgeAboutMePillars | null;
+  planetProfiles?: KnowledgeDiscoverPlanetProfile[] | null;
   categories: KnowledgeSeekerCategoryTab[];
   topics: KnowledgeSeekerTopicChip[];
   topicCards: KnowledgeSeekerTopicCard[];
