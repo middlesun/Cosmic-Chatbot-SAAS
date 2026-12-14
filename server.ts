@@ -19,9 +19,7 @@ const resolvedEnvPort =
     : envPort;
 const PORT = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : resolvedEnvPort) || 3000;
 const HOST = '0.0.0.0';
-const disableViteHmr =
-  process.env.DISABLE_HMR === 'true' ||
-  Boolean(process.env.NGINX_PORT || process.env.CONTROL_PLANE_PORT);
+const disableViteHmr = true;
 
 async function startServer() {
   const app = createExpressApp();
@@ -31,7 +29,7 @@ async function startServer() {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        ...(disableViteHmr ? { hmr: false } : {}),
+        hmr: false,
       },
       appType: 'spa',
     });

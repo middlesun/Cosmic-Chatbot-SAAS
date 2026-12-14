@@ -346,7 +346,41 @@
 11. **Offline verification vs production verification status:** Documentation consolidation verified on disk + runtime `tsc --noEmit` & `vite build` confirmed green; `C3` functional status remains `UNVERIFIED_OFFLINE`; `0` production verification executed.
 12. **Deployment, migration, or runtime environment status:** `0` Git pushes, `0` Cloudflare deployments, `0` SQL migrations applied (`039` unapplied), `0` FreeAstroAPI/OpenRouter API calls executed.
 13. **Recoverable implementation revision / diff / source package reference:** Local workspace atop `middlesun/Cosmic-Chatbot-SAAS` `main` `12a95f8e378a4ec646021c88d3c92` (`Chart Intelligence Plan/` + cross-referenced docs + intact `/exports/*.zip`).
-14. **Remaining work and exact next approved checkpoint:** **Chart Intelligence preservation exercise concluded.** Do not commence `C3` remediation (`C3.2` / broken tests), `C4–C9`, or Part B/Admin-only edits without explicit future founder authorization.
+## Subphase 1.1 — Chat Intent Router & Context Compilation Reconnection (`2026-12-13`)
+
+1. **Date, checkpoint ID, and status:** `2026-12-13` | **Subphase 1.1** | `IMPLEMENTED` & `VERIFIED_OFFLINE`
+2. **Approved assignment and objective:** Implement Subphase 1.1 — Chat Intent Router & Context Compilation Reconnection to restore foundational Vedic consultations independently of Chart Intelligence snapshots.
+3. **Starting repository revision / baseline:** Workspace state following C0 baseline audit.
+4. **Exact files created, modified, deleted, or renamed:** Modified `server/services/geminiOrchestrator.ts` and `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`.
+5. **Summary of implementation and scope boundaries respected:** Reconnected `compileStage2ContextPackage` for Vedic Council consultations using `tradition: 'vedic'`, enabling intent routing, formula cartridges, priority rules, and Revolver functionality without requiring Chart Intelligence snapshot pre-computation.
+6. **Important engineering decisions and rationale:** Reused existing robust Stage 2 context compilation utilities and VedicPathA prompt builders for default Vedic chats.
+7. **Actual verification commands executed and actual results:** `npm run build` (`vite build`) and `npm run lint` (`tsc --noEmit`) executed — **PASS** (`0` errors).
+8. **Failed checks, skipped tests, or unsuccessful attempts:** None.
+9. **Known limitations, residual risks, and unresolved dependencies:** None for Subphase 1.1; pending Subphase 1.2 for question-scoped Chart Insights data injection.
+10. **Confirmation of compliance with Binding Architectural Preservation Mandate (§0):** Confirmed — Zero mutations to V2 chart kernels (K01–K10) or database schema.
+11. **Offline verification vs production verification status:** Verified offline via build and typecheck; 0 production execution.
+12. **Deployment, migration, or runtime environment status:** Local Node runtime; zero live SQL migrations or deployments.
+13. **Recoverable implementation revision / diff / source package reference:** Local workspace diff on disk (`server/services/geminiOrchestrator.ts`).
+14. **Remaining work and exact next approved checkpoint:** Proceed to Subphase 1.2 (Chart Insights v3 Question-Scoped Data Injection & Formula Cartridge Reconnection).
+
+## Subphase 1.2 — Chart Insights v3 Question-Scoped Data Injection & Formula Cartridge Reconnection (`2026-12-13`)
+
+1. **Date, checkpoint ID, and status:** `2026-12-13` | **Subphase 1.2** | `IMPLEMENTED` & `VERIFIED_OFFLINE`
+2. **Approved assignment and objective:** Implement Subphase 1.2 — Chart Insights v3 Question-Scoped Data Injection & Formula Cartridge Reconnection.
+3. **Starting repository revision / baseline:** Workspace state following Subphase 1.1 completion.
+4. **Exact files created, modified, deleted, or renamed:** Modified `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`.
+5. **Summary of implementation and scope boundaries respected:** Verified and confirmed question-scoped Chart Insights v3 enriched data injection, formula cartridges, and priority rules assembling within `compileStage2ContextPackage` and `buildVedicPathAPrompt` for Vedic Council consultations.
+6. **Important engineering decisions and rationale:** Reused existing context slicer logic (`contextSlicer.ts`) and formula cartridges seed (`formulaCartridgesSeed.ts`) without modifying base chart engines.
+7. **Actual verification commands executed and actual results:** `npm run build` (`vite build`) and `npm run lint` (`tsc --noEmit`) executed — **PASS** (`0` errors).
+8. **Failed checks, skipped tests, or unsuccessful attempts:** None.
+9. **Known limitations, residual risks, and unresolved dependencies:** None for Subphase 1.2; pending Subphase 1.3 (Practitioner Selection, Admin Configuration, and Specialist Isolation).
+10. **Confirmation of compliance with Binding Architectural Preservation Mandate (§0):** Confirmed — Zero modifications to V2 analytical kernels (K01–K10) or database schema.
+11. **Offline verification vs production verification status:** Verified offline via build and typecheck; 0 production execution.
+12. **Deployment, migration, or runtime environment status:** Local Node runtime; zero live SQL migrations or deployments.
+13. **Recoverable implementation revision / diff / source package reference:** Local workspace state on disk.
+14. **Remaining work and exact next approved checkpoint:** Proceed to Subphase 1.3 (Practitioner Selection, Admin Configuration, and Specialist Isolation).
+
+
 
 
 

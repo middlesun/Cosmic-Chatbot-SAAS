@@ -1251,9 +1251,9 @@ User's specific question: ${finalUserText}`;
     // - Western / Hellenistic Council keeps its complete Stage 2 pipeline (WesternTruthDossierV1 + 18 w_* + 14 w_prio_*).
     // - Vedic Council runs independently on V2 / K01–K10 / Q01–Q08 / T01–T08 / AT01–AT08 / O01–O12
     //   WITHOUT legacy SUTRA formula cartridges, canonical playbooks, or raw legacy dossier injection!
-    const stage2Pkg: Stage2ContextPackage | null = isWesternCouncilTurn
+    const stage2Pkg: Stage2ContextPackage | null = effectiveProfile?.chart_json
       ? await compileStage2ContextPackage({
-          tradition: astroTradition,
+          tradition: isWesternCouncilTurn ? 'western' : 'vedic',
           routerResult: resolvedDecision.routerResult,
           playbook: resolvedDecision.playbook,
           chart: effectiveProfile.chart_json,
@@ -1309,9 +1309,8 @@ User's specific question: ${finalUserText}`;
     ].filter(Boolean);
     const memoryText = memoryParts.length > 0 ? memoryParts.join('\n\n') : null;
 
-    // Western Council builds its prompt contract from stage2Pkg; Vedic derives fluency/format cleanly without SUTRA
     const westernPromptBuilt =
-      isWesternCouncilTurn && stage2Pkg
+      stage2Pkg
         ? buildVedicPathAPrompt({
             constitutionPrompt: effectiveConstitution,
             conversationalRules: guideCfg.combined_rules_text,
@@ -1391,7 +1390,7 @@ User's specific question: ${finalUserText}`;
       ...sanitizedRecipeBlocks,
       councilTier1Laws,
       councilAntiCliche,
-      isWesternCouncilTurn && stage2Pkg && westernPromptBuilt
+      stage2Pkg && westernPromptBuilt
         ? buildIntentOutputContract(
             stage2Pkg.intent,
             westernPromptBuilt.convergence,
@@ -1410,7 +1409,7 @@ User's specific question: ${finalUserText}`;
         engineOverrides,
         tradition: astroTradition,
       }),
-      isWesternCouncilTurn && stage2Pkg?.requiresTimingStack && stage2Pkg.timingWidgets?.length
+      stage2Pkg?.requiresTimingStack && stage2Pkg.timingWidgets?.length
         ? buildTimingWidgetPlacementInstruction(stage2Pkg.timingWidgets, engineOverrides)
         : '',
       responseLength === 'short'
