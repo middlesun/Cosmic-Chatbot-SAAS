@@ -78,6 +78,8 @@ export interface ChartIntelligenceNatalBundle {
   computedAtUtc: string;
   /** True when rehydrated from persisted `NatalTemporalCore` rather than full natal pipeline. */
   isCoreRehydrated?: boolean;
+  /** True when verbose intermediate/debug structures were pruned under `productionLean`. */
+  prunedForProductionLean?: boolean;
 }
 
 export type NatalPipelineObserver = (event: {
@@ -240,14 +242,14 @@ export function runChartIntelligenceNatalPipeline(
     };
   }
 
-  const layerCInput = prepareLayerCAnalyticalInput(compiledChart);
+  let layerCInput: LayerCAnalyticalInput | null = prepareLayerCAnalyticalInput(compiledChart);
   const k01ToK04Bundle = buildAnalyticalKernelK03K04Bundle(layerCInput, {
     productionLean,
   });
   const k01ToK07 = evaluateK05ToK07FromK04Bundle(k01ToK04Bundle, {
     productionLean,
   });
-  const q01 = evaluateQ01FromK07Bundle(k01ToK07, {
+  let q01: Q01FullDiagnosticOutput | null = evaluateQ01FromK07Bundle(k01ToK07, {
     productionLean,
     laboratoryActive,
   });
@@ -281,15 +283,25 @@ export function runChartIntelligenceNatalPipeline(
         budget: { maxScenarios: 20 },
       },
       productionLean,
+      laboratoryActive,
     },
   });
+
+  const baselineReferenceDateIso = layerCInput.referenceDateTiming?.referenceDateIso ?? '2026-01-01';
+  const isProductionPruned = productionLean && !laboratoryActive && !invariantChecks;
+  if (isProductionPruned) {
+    // Release raw LayerC handoff immediately once K01-K07 & baseline reference date are captured
+    layerCInput = null;
+  }
 
   // Compute K08 once using a neutral baseline instant; K08 enforces independentFromTemporalDasha: true
   const baselineK08K09 = evaluateDev07K08K09Pipeline({
     k01ToK07Bundle: k01ToK07,
     q07q08Output: q07q08,
     options: {
-      referenceDateIso: layerCInput.referenceDateTiming?.referenceDateIso ?? '2026-01-01',
+      referenceDateIso: baselineReferenceDateIso,
+      productionLean,
+      laboratoryActive,
     },
   });
 
@@ -302,6 +314,12 @@ export function runChartIntelligenceNatalPipeline(
       canonicalStrengthStatus: bridge.bridgeReport.canonicalStrengthStatus,
     })
   );
+
+  if (isProductionPruned) {
+    // Release q01 (0 post-Q08 readers) and prune verbose pre-K08 intermediates via lexical reference release
+    q01 = null;
+    pruneNatalBundleIntermediatesForProductionLean(k01ToK07, q07q08);
+  }
 
   return {
     engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
@@ -322,7 +340,81 @@ export function runChartIntelligenceNatalPipeline(
     q07q08,
     k08: baselineK08K09.k08Deliverability,
     computedAtUtc,
+    prunedForProductionLean: isProductionPruned,
   };
+}
+
+function pruneNatalBundleIntermediatesForProductionLean(
+  k01ToK07: AnalyticalKernelK01ToK07Bundle,
+  q07q08: Q07Q08CombinedPackageResult
+): void {
+  const k01Mutable = k01ToK07 as unknown as Record<string, unknown>;
+  k01Mutable.enrichmentProjection = null;
+  k01Mutable.k03RelationalContextBridge = null;
+  k01Mutable.k03Pass1Authority = {
+    relationalContextApplied: false,
+    cearRecords: [],
+  };
+
+  const k02State = k01ToK07.k02State as unknown as Record<string, unknown>;
+  k02State.k02ImpactContracts = null;
+  k02State.phiReadyProjection = null;
+  k02State.nodalProfiles = {};
+  k02State.ascendantProfile = null;
+  k02State.ruleRegistrySnapshot = null;
+
+  const k03Auth = k01ToK07.k03Authority;
+  k03Auth.exclusionAndLimitationRecords = [];
+  k03Auth.ruleExecutionTraces = [];
+  (k03Auth as unknown as Record<string, unknown>).r04RegistrySnapshot = {
+    totalRules: 0,
+    rules: [],
+  };
+  k03Auth.cearRecords = k03Auth.cearRecords.map((rec) => ({
+    authorityRecordId: rec.authorityRecordId,
+    evidenceId: rec.evidenceId,
+    objectiveId: rec.objectiveId,
+    propositionRef: rec.propositionRef,
+    applicableMethodology: rec.applicableMethodology,
+    applicableChartFrame: rec.applicableChartFrame,
+    authorityClassification: rec.authorityClassification,
+    qualificationStatus: rec.qualificationStatus,
+    subject: rec.subject,
+    verificationStatus: rec.verificationStatus,
+    limitingConditions: rec.limitingConditions,
+    relatedEntities: rec.relatedEntities,
+  })) as unknown as typeof k03Auth.cearRecords;
+
+  const nigMutable = k01ToK07.k04Relational.nig as unknown as Record<string, unknown>;
+  nigMutable.edgesById = {};
+  nigMutable.incomingEdgeIdsByEntity = {};
+  nigMutable.outgoingEdgeIdsByEntity = {};
+  nigMutable.projections = {};
+  nigMutable.projectionsByFrame = {};
+  nigMutable.edgeIdsByFrame = {};
+  nigMutable.edgeIdsByFamily = {};
+
+  const q07q08Mutable = q07q08 as unknown as Record<string, unknown>;
+  q07q08Mutable.q07Baseline = null;
+  const q07q08Forensic = q07q08.expandedForensic as unknown as Record<string, unknown>;
+  q07q08Forensic.q07Baseline = null;
+  q07q08Forensic.governanceSnapshot = null;
+  const sharedMeta = q07q08.sharedMetadata as unknown as Record<string, unknown>;
+  sharedMeta.modelApprovalRegister = null;
+  sharedMeta.carryForwardRegister = null;
+  sharedMeta.canonicalStrengthIssueRegister = null;
+
+  const eldRecords =
+    q07q08.q08DependabilityAndScenarios.evidenceLineageDependability?.recordsByFindingId;
+  if (eldRecords && typeof eldRecords === 'object') {
+    for (const [fid, rec] of Object.entries(eldRecords)) {
+      if (!rec) continue;
+      (eldRecords as Record<string, unknown>)[fid] = {
+        indexFamily: rec.indexFamily,
+        lineageTrustCeiling: rec.lineageTrustCeiling,
+      };
+    }
+  }
 }
 
 /**
@@ -338,10 +430,23 @@ export function runChartIntelligenceTemporalStage(
     transitSnapshot?: Partial<Record<PlanetaryStateSubjectName, ExternalTransitPlanetSnapshot>> | null;
     suppliedDailyPlanets?: readonly PlanetPosition[] | null;
     suppliedProviderSource?: string | null;
+    productionLean?: boolean;
+    laboratoryActive?: boolean;
   }
 ): ChartIntelligenceEngineResult {
   const targetDateIso = normalizeTargetDateIso(options?.targetDateIso);
   const targetUtcIso = options?.targetUtcIso || `${targetDateIso}T12:00:00.000Z`;
+  const invariantChecks = isKernelInvariantChecksEnabled();
+  const productionLean =
+    options?.productionLean ??
+    (natalBundle.prunedForProductionLean !== undefined
+      ? Boolean(natalBundle.prunedForProductionLean)
+      : !invariantChecks);
+  const laboratoryActive =
+    options?.laboratoryActive ??
+    (natalBundle.prunedForProductionLean !== undefined
+      ? !natalBundle.prunedForProductionLean
+      : invariantChecks);
 
   if (!natalBundle.k01ToK07 || !natalBundle.q07q08 || !natalBundle.k08) {
     const temporalCacheIdentityHash = sha256Hex(
@@ -384,6 +489,8 @@ export function runChartIntelligenceTemporalStage(
       targetUtcIso,
       transitSnapshot,
       cachedK08Result: natalBundle.k08,
+      productionLean,
+      laboratoryActive,
     },
   });
 

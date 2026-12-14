@@ -1040,6 +1040,7 @@ function buildNormalizedViewForStrictness(params: {
   angularUncertaintyEnvelopeDeg?: number | null;
   canonicalBhavabala?: CanonicalBhavabalaCompilationResult | null;
   usagePolicyTier: Q01UsagePolicyTier;
+  includePairClassifications?: boolean;
 }): {
   ahD01: Q03AscendantPositionalExtendedResult;
   ahD02: Q03LagneshExtendedResult;
@@ -1067,6 +1068,7 @@ function buildNormalizedViewForStrictness(params: {
     angularUncertaintyEnvelopeDeg,
     canonicalBhavabala,
     usagePolicyTier,
+    includePairClassifications = true,
   } = params;
 
   const ahD01 = evaluateQ03AhD01PositionalIntegrity(k01ToK07Bundle, {
@@ -1221,6 +1223,7 @@ function buildNormalizedViewForStrictness(params: {
       entityId: 'Ascendant',
       indexId: Q03_AHI_IMD_ID,
       dimensionId: Q03_DIMENSION_TO_Q01_DIM_ID['AH-D03'],
+      includePairClassifications,
     }),
     evaluateQ01EvidenceIndependence({
       k01Repo: k01ToK07Bundle.k01Repository,
@@ -1228,6 +1231,7 @@ function buildNormalizedViewForStrictness(params: {
       entityId: 'Ascendant',
       indexId: Q03_AHI_IMD_ID,
       dimensionId: Q03_DIMENSION_TO_Q01_DIM_ID['AH-D05'],
+      includePairClassifications,
     }),
     evaluateQ01EvidenceIndependence({
       k01Repo: k01ToK07Bundle.k01Repository,
@@ -1235,6 +1239,7 @@ function buildNormalizedViewForStrictness(params: {
       entityId: 'Ascendant',
       indexId: Q03_AHI_IMD_ID,
       dimensionId: Q03_DIMENSION_TO_Q01_DIM_ID['AH-D07'],
+      includePairClassifications,
     }),
   ];
 
@@ -1932,6 +1937,9 @@ export function evaluateQ03FoundationalHealthPhase2(
   const strictViewDefault = options.strictViewDefault ?? false;
 
   const runInvariantChecks = isKernelInvariantChecksEnabled();
+  const isProductionPruned =
+    Boolean(options.productionLean) && !options.laboratoryActive && !runInvariantChecks;
+  const includePairClassifications = !isProductionPruned;
 
   // Snapshot upstream fingerprints before running Q03 to verify immutability (AH-A33)
   const preK01Fingerprint = runInvariantChecks
@@ -1945,25 +1953,33 @@ export function evaluateQ03FoundationalHealthPhase2(
       )
     : '';
 
-  // Dual Views: Comprehensive & Strict
-  const compRun = buildNormalizedViewForStrictness({
-    k01ToK07Bundle,
-    q02Output,
-    strictNonProvisional: false,
-    angularUncertaintyEnvelopeDeg: options.angularUncertaintyEnvelopeDeg,
-    canonicalBhavabala: options.canonicalBhavabala,
-    usagePolicyTier,
-  });
-  const strictRun = buildNormalizedViewForStrictness({
-    k01ToK07Bundle,
-    q02Output,
-    strictNonProvisional: true,
-    angularUncertaintyEnvelopeDeg: options.angularUncertaintyEnvelopeDeg,
-    canonicalBhavabala: options.canonicalBhavabala,
-    usagePolicyTier,
-  });
+  // Dual Views: Comprehensive & Strict (when pruned for productionLean, evaluate primary view only)
+  const compRun =
+    isProductionPruned && strictViewDefault
+      ? null
+      : buildNormalizedViewForStrictness({
+          k01ToK07Bundle,
+          q02Output,
+          strictNonProvisional: false,
+          angularUncertaintyEnvelopeDeg: options.angularUncertaintyEnvelopeDeg,
+          canonicalBhavabala: options.canonicalBhavabala,
+          usagePolicyTier,
+          includePairClassifications,
+        });
+  const strictRun =
+    isProductionPruned && !strictViewDefault
+      ? null
+      : buildNormalizedViewForStrictness({
+          k01ToK07Bundle,
+          q02Output,
+          strictNonProvisional: true,
+          angularUncertaintyEnvelopeDeg: options.angularUncertaintyEnvelopeDeg,
+          canonicalBhavabala: options.canonicalBhavabala,
+          usagePolicyTier,
+          includePairClassifications,
+        });
 
-  const primary = strictViewDefault ? strictRun : compRun;
+  const primary = (strictViewDefault ? strictRun : compRun)!;
 
   // Preliminary 18-collection Foundational Structural Profile (before experimental lab runs)
   const issueRegisterRefs = Array.from(
@@ -2153,20 +2169,22 @@ export function evaluateQ03FoundationalHealthPhase2(
     },
   };
 
-  const backendProjections = Object.fromEntries(
-    Q03_BACKEND_PROJECTION_IDS.map((pid) => [
-      pid,
-      {
-        projectionId: pid,
-        title: projectionTitles[pid],
-        backendProjectionOnly: true,
-        canonicalCompositeAhi: null,
-        payload: projectionPayloads[pid],
-        sourceEvidenceIds: commonEv,
-        empiricalStatus: 'not_validated',
-      },
-    ])
-  ) as Q03BackendProductProjections;
+  const backendProjections = isProductionPruned
+    ? ({} as Q03BackendProductProjections)
+    : (Object.fromEntries(
+        Q03_BACKEND_PROJECTION_IDS.map((pid) => [
+          pid,
+          {
+            projectionId: pid,
+            title: projectionTitles[pid],
+            backendProjectionOnly: true,
+            canonicalCompositeAhi: null,
+            payload: projectionPayloads[pid],
+            sourceEvidenceIds: commonEv,
+            empiricalStatus: 'not_validated',
+          },
+        ])
+      ) as Q03BackendProductProjections);
 
   // Non-collapsing Q01 ranking inspection (Pareto QM05 over unique foundational nodes without cross-category collapse)
   const ktCandidateEntities: Q01RankingCandidateEntity[] = [1, 4, 5, 7, 9, 10].map((hNum) => {
@@ -2249,8 +2267,10 @@ export function evaluateQ03FoundationalHealthPhase2(
     indexId: Q03_AHI_IMD_ID,
     canonicalCompositeAhi: null,
     compositeAuthorized: false,
-    strictView: strictRun.normalized,
-    comprehensiveView: compRun.normalized,
+    strictView: isProductionPruned ? (null as unknown as Q03NormalizedCanonicalProfile) : strictRun!.normalized,
+    comprehensiveView: isProductionPruned
+      ? (null as unknown as Q03NormalizedCanonicalProfile)
+      : compRun!.normalized,
     focusedConsumption,
     normalizedCanonical: primary.normalized,
     expandedForensic: {

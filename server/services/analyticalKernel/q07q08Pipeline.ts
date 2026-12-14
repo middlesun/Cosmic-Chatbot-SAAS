@@ -586,6 +586,7 @@ export interface Q07Q08PipelineOptions {
   q07Options?: Omit<EvaluateQ07Options, 'q08Overlay'>;
   q08Options?: EvaluateQ08Options;
   productionLean?: boolean;
+  laboratoryActive?: boolean;
 }
 
 export interface Q07Q08CombinedPackageResult {
@@ -1449,14 +1450,29 @@ export function evaluateQ07Q08CombinedPackage(params: {
 
   // Stage 4: Build 20 Projections & Three-Tier Representations (§§31, 33)
   const projTierStart = nowMs();
+  const runInvariantChecks = isKernelInvariantChecksEnabled();
+  const isProductionPruned =
+    Boolean(options.productionLean) && !options.laboratoryActive && !runInvariantChecks;
   const allEvidenceIds = collectEnvelopeEvidenceIds(q07WithOverlay, q08DependabilityAndScenarios);
-  const projections = buildTwentyBackendProjections({
+  const fullProjections = buildTwentyBackendProjections({
     q07WithOverlay,
     q08: q08DependabilityAndScenarios,
     chartVersion,
     cacheIdentityHash,
     allEvidenceIds,
   });
+  const projections = isProductionPruned
+    ? ({
+        birth_data_integrity_profile: fullProjections.birth_data_integrity_profile,
+        evidence_dependability_explorer: fullProjections.evidence_dependability_explorer,
+        boundary_sensitivity_map: fullProjections.boundary_sensitivity_map,
+        natal_chart_stress_testing_results: fullProjections.natal_chart_stress_testing_results,
+        robust_natal_core: fullProjections.robust_natal_core,
+        conditional_and_sensitive_findings: fullProjections.conditional_and_sensitive_findings,
+        methodological_stability_explorer: fullProjections.methodological_stability_explorer,
+        robust_vs_comprehensive_comparison: fullProjections.robust_vs_comprehensive_comparison,
+      } as unknown as Q07Q08BackendProjections)
+    : fullProjections;
 
   const modelApprovalRegister = getConsolidatedModelApprovalRegister();
   const expandedForensic: Q07Q08ExpandedForensicOutput = {
@@ -1507,7 +1523,6 @@ export function evaluateQ07Q08CombinedPackage(params: {
     allEvidenceIds,
   });
 
-  const runInvariantChecks = isKernelInvariantChecksEnabled();
   const skipByteAudit = Boolean(options.productionLean) && !runInvariantChecks;
   let expandedForensicBytes = 0;
   let normalizedCanonicalBytes = 0;
@@ -1573,11 +1588,13 @@ export function evaluateQ07Q08CombinedPackage(params: {
     expandedForensic,
     normalizedCanonical,
     focusedConsumption,
-    threeTierViews: {
-      expandedForensic,
-      normalizedCanonical,
-      focusedConsumption,
-    },
+    threeTierViews: isProductionPruned
+      ? (null as unknown as Q07Q08CombinedPackageResult['threeTierViews'])
+      : {
+          expandedForensic,
+          normalizedCanonical,
+          focusedConsumption,
+        },
     byteSizes: {
       expandedForensicBytes,
       normalizedCanonicalBytes,

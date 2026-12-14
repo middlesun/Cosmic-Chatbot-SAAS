@@ -264,6 +264,7 @@ export function evaluateQ04PaD08StructuralCentrality(
     rawNumericPresent: evidenceIds.length > 0,
     strictNonProvisional,
     usagePolicyTier,
+    includePairClassifications: options.includePairClassifications,
   });
 
   const qir = buildQuantitativeIndicatorRecord({
@@ -710,6 +711,7 @@ export function evaluateQ04PaD09CriticalityAndExclusivity(
       Number.isFinite(rawRelConsequence),
     strictNonProvisional,
     usagePolicyTier,
+    includePairClassifications: options.includePairClassifications,
   });
 
   const qir = buildQuantitativeIndicatorRecord({
@@ -966,6 +968,7 @@ export function evaluateQ04PaD10ContextualSignificance(
     rawNumericPresent: bestAcInfo.rank !== null && evidenceIds.length > 0,
     strictNonProvisional,
     usagePolicyTier,
+    includePairClassifications: options.includePairClassifications,
   });
 
   const qir = buildQuantitativeIndicatorRecord({

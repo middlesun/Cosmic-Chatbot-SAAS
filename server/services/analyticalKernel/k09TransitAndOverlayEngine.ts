@@ -109,7 +109,18 @@ export interface EvaluateK09CompleteInput {
   scenarioTimeOffsetsMinutes?: readonly number[];
   /** Optional non-mutating context metadata passed solely for audit provenance */
   contextMetadata?: Readonly<Record<string, unknown>> | null;
+  productionLean?: boolean;
+  laboratoryActive?: boolean;
 }
+
+const K09_PRODUCTION_BACKEND_KEYS = new Set<K09BackendProductId>([
+  'configuration_activation_index',
+  'vimshottari_chronology_tree',
+  'period_lord_intelligence_dossiers',
+  'co_period_interaction_matrix',
+  'transit_natal_interaction_matrix',
+  'temporal_sensitivity_envelope',
+]);
 
 const TRANSIT_SUBJECTS: readonly PlanetaryStateSubjectName[] = [
   'Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn', 'Rahu', 'Ketu',
@@ -1281,11 +1292,15 @@ export function evaluateK09Complete(
     prospective_investigation_registry: prospectiveInvestigations,
   };
 
+  const isProductionPruned =
+    Boolean(input.productionLean) && !input.laboratoryActive && !invariantChecks;
+
   const backendProjections = {} as Record<
     K09BackendProductId,
     { productId: K09BackendProductId; payload: unknown }
   >;
   for (const pid of K09_BACKEND_PRODUCT_IDS) {
+    if (isProductionPruned && !K09_PRODUCTION_BACKEND_KEYS.has(pid)) continue;
     backendProjections[pid] = {
       productId: pid,
       payload: backendPayloadMap[pid],
@@ -1306,30 +1321,34 @@ export function evaluateK09Complete(
     capabilityDisclosureTags,
   };
 
-  const tier2_normalized: Record<string, unknown> = {
-    ...tier1_focused,
-    activeIntervals: chronology.activeIntervals,
-    coPeriodMatrix: chronology.coPeriodMatrix,
-    configurationActivations: chronology.configurationActivations.filter((c) => c.activationState !== 'dormant'),
-    transitStates,
-    transitPeriodAlignments,
-    temporalConvergences,
-    conflictReconciliationLedger,
-    analyticalTemporalWindows,
-    domainTemporalMatrix,
-    sensitivityReport,
-    transitions: chronology.transitions,
-  };
+  const tier2_normalized: Record<string, unknown> = isProductionPruned
+    ? {}
+    : {
+        ...tier1_focused,
+        activeIntervals: chronology.activeIntervals,
+        coPeriodMatrix: chronology.coPeriodMatrix,
+        configurationActivations: chronology.configurationActivations.filter((c) => c.activationState !== 'dormant'),
+        transitStates,
+        transitPeriodAlignments,
+        temporalConvergences,
+        conflictReconciliationLedger,
+        analyticalTemporalWindows,
+        domainTemporalMatrix,
+        sensitivityReport,
+        transitions: chronology.transitions,
+      };
 
-  const tier3_expanded: Record<string, unknown> = {
-    ...tier2_normalized,
-    dynamicTemporalSignature,
-    natalActivationGraph: chronology.natalActivationGraph,
-    natalActivationRecords: chronology.natalActivationRecords,
-    transitInteractions,
-    historicalCorrespondences,
-    prospectiveInvestigations,
-  };
+  const tier3_expanded: Record<string, unknown> = isProductionPruned
+    ? {}
+    : {
+        ...tier2_normalized,
+        dynamicTemporalSignature,
+        natalActivationGraph: chronology.natalActivationGraph,
+        natalActivationRecords: chronology.natalActivationRecords,
+        transitInteractions,
+        historicalCorrespondences,
+        prospectiveInvestigations,
+      };
 
   const tier1Bytes = invariantChecks ? utf8ByteLength(tier1_focused) : 0;
   const tier2Bytes = invariantChecks ? utf8ByteLength(tier2_normalized) : 0;

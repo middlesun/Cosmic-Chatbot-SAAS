@@ -877,6 +877,7 @@ export interface EvaluateQ02Phase2Params {
   bundle: AnalyticalKernelK01ToK07Bundle;
   usagePolicyTier?: Q01UsagePolicyTier;
   strictNonProvisional?: boolean;
+  includePairClassifications?: boolean;
   optionalChannelProbeByPlanet?: Partial<Record<Q02ClassicalPlanet, Q02DependencyAggregationProbeInput[]>>;
   externalModifierCandidates?: readonly Q02ExternalModifierCandidateProbe[];
   attenuationProbes?: readonly Q02AttenuationProbeInput[];
@@ -891,6 +892,7 @@ export function evaluateQ02Phase2RelationalAndModification(
     bundle,
     usagePolicyTier = 'analytical',
     strictNonProvisional = false,
+    includePairClassifications = true,
     optionalChannelProbeByPlanet,
     externalModifierCandidates,
     attenuationProbes,
@@ -907,12 +909,14 @@ export function evaluateQ02Phase2RelationalAndModification(
     usagePolicyTier,
     strictNonProvisional,
     optionalChannelProbeByPlanet,
+    includePairClassifications,
   });
 
   const phD05ByPlanet = evaluateQ02DivisionalConditionDimension({
     bundle,
     usagePolicyTier,
     strictNonProvisional,
+    includePairClassifications,
   });
 
   const { modificationStatesByPlanetAndDim, competingInfluencesByPlanet } =

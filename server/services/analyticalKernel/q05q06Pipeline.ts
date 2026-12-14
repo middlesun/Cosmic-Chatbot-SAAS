@@ -1900,6 +1900,10 @@ export function evaluateQ05Q06CombinedPackage(
   });
   const projectionsMs = Number((nowMs() - projStart).toFixed(3));
 
+  const runInvariantChecks = isKernelInvariantChecksEnabled();
+  const isProductionPruned =
+    Boolean(options.productionLean) && !runInvariantChecks && !options.laboratoryActive;
+
   // Stage 5: §36 Three-Tier Representation + UTF-8 Byte Invariant Check
   const tierStart = nowMs();
   const expandedForensic: Q05Q06ExpandedForensicOutput = {
@@ -1936,16 +1940,18 @@ export function evaluateQ05Q06CombinedPackage(
     dependabilityAndDualViews: dimResult.dependabilityAndDualViews,
     experimentalEvaluations: dimResult.experimentalEvaluations,
     backendProjections: projections,
-    registriesSnapshot: {
-      q05YsiImd: Q05_YSI_IMD,
-      q06DsiImd: Q06_DSI_IMD,
-      q05IndicatorCount: Q05_INDICATOR_CATALOG.length,
-      q06IndicatorCount: Q06_INDICATOR_CATALOG.length,
-      governingLawsCount: Object.keys(Q05_Q06_GOVERNING_LAWS_REGISTRY).length,
-      acceptanceCriteriaCount: Object.keys(Q05_Q06_ACCEPTANCE_CRITERIA_REGISTRY).length,
-      residualPolicies: Q05Q06_RESIDUAL_POLICIES,
-      experimentalPolicies: Q05Q06_EXPERIMENTAL_POLICIES,
-    },
+    registriesSnapshot: isProductionPruned
+      ? ({} as Q05Q06ExpandedForensicOutput['registriesSnapshot'])
+      : {
+          q05YsiImd: Q05_YSI_IMD,
+          q06DsiImd: Q06_DSI_IMD,
+          q05IndicatorCount: Q05_INDICATOR_CATALOG.length,
+          q06IndicatorCount: Q06_INDICATOR_CATALOG.length,
+          governingLawsCount: Object.keys(Q05_Q06_GOVERNING_LAWS_REGISTRY).length,
+          acceptanceCriteriaCount: Object.keys(Q05_Q06_ACCEPTANCE_CRITERIA_REGISTRY).length,
+          residualPolicies: Q05Q06_RESIDUAL_POLICIES,
+          experimentalPolicies: Q05Q06_EXPERIMENTAL_POLICIES,
+        },
   };
 
   const normalizedCanonical = buildNormalizedCanonicalOutput({
@@ -1961,7 +1967,6 @@ export function evaluateQ05Q06CombinedPackage(
     sourceInputFingerprint,
   });
 
-  const runInvariantChecks = isKernelInvariantChecksEnabled();
   const skipByteAudit = Boolean(options.productionLean) && !runInvariantChecks;
   let expandedForensicBytes = 0;
   let normalizedCanonicalBytes = 0;
@@ -2028,11 +2033,13 @@ export function evaluateQ05Q06CombinedPackage(
     expandedForensic,
     normalizedCanonical,
     focusedConsumption,
-    threeTierViews: {
-      expandedForensic,
-      normalizedCanonical,
-      focusedConsumption,
-    },
+    threeTierViews: isProductionPruned
+      ? (null as unknown as Q05Q06CombinedPackageResult['threeTierViews'])
+      : {
+          expandedForensic,
+          normalizedCanonical,
+          focusedConsumption,
+        },
     byteSizes,
     invariantPassed,
     projections,
@@ -2048,11 +2055,21 @@ export function evaluateQ05Q06CombinedPackage(
       totalDurationMs,
     },
     sharedMetadata: {
-      modelApprovalRegister: MATHEMATICAL_MODEL_APPROVAL_REGISTER,
-      carryForwardRegister: Q02_CARRY_FORWARD_REGISTER,
-      canonicalStrengthIssueRegister: CANONICAL_STRENGTH_ISSUE_BRIDGE_REGISTER,
-      governingLawsRegistry: Q05_Q06_GOVERNING_LAWS_REGISTRY,
-      acceptanceCriteriaRegistry: Q05_Q06_ACCEPTANCE_CRITERIA_REGISTRY,
+      modelApprovalRegister: isProductionPruned
+        ? ({} as typeof MATHEMATICAL_MODEL_APPROVAL_REGISTER)
+        : MATHEMATICAL_MODEL_APPROVAL_REGISTER,
+      carryForwardRegister: isProductionPruned
+        ? ({} as typeof Q02_CARRY_FORWARD_REGISTER)
+        : Q02_CARRY_FORWARD_REGISTER,
+      canonicalStrengthIssueRegister: isProductionPruned
+        ? ({} as typeof CANONICAL_STRENGTH_ISSUE_BRIDGE_REGISTER)
+        : CANONICAL_STRENGTH_ISSUE_BRIDGE_REGISTER,
+      governingLawsRegistry: isProductionPruned
+        ? ({} as typeof Q05_Q06_GOVERNING_LAWS_REGISTRY)
+        : Q05_Q06_GOVERNING_LAWS_REGISTRY,
+      acceptanceCriteriaRegistry: isProductionPruned
+        ? ({} as typeof Q05_Q06_ACCEPTANCE_CRITERIA_REGISTRY)
+        : Q05_Q06_ACCEPTANCE_CRITERIA_REGISTRY,
       q02R01ResolvedViaK04AspectLineage: foundation.q02R01ResolvedViaK04AspectLineage,
       nonCircularityVerified: true,
       inputImmutabilityVerified: upstreamPreHash === upstreamPostHash,

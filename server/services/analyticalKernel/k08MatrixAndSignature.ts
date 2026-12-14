@@ -18,7 +18,7 @@
 
 import type { AnalyticalKernelK01ToK07Bundle } from './k05k07Pipeline';
 import type { K06LifeDomain } from './k06Types';
-import { sha256Hex } from './lineage';
+import { isKernelInvariantChecksEnabled, sha256Hex } from './lineage';
 import type { Q07Q08CombinedPackageResult } from './q07q08Pipeline';
 import { evaluateK08CoreDeliverability } from './k08CoreDeliverability';
 import { assertRegisteredR05Rule, resolveR05DeliverabilityStatusFromComponents } from './r05DeliverabilityRegistry';
@@ -58,7 +58,20 @@ export interface EvaluateK08CompleteInput {
   coreResult?: K08CoreDeliverabilityResult;
   /** Strictly read-only non-astrological life context metadata (DLI16 §25); never alters natal hash or PHI/NDS */
   contextMetadata?: Readonly<Record<string, unknown>> | null;
+  productionLean?: boolean;
+  laboratoryActive?: boolean;
 }
+
+const K08_PRODUCTION_BACKEND_KEYS = new Set<K08BackendProductId>([
+  'yoga_deliverability_index',
+  'dosha_deliverability_index',
+  'functional_resilience_profile',
+  'residual_constraint_explorer',
+  'alternative_pathway_explorer',
+  'domain_deliverability_matrices',
+  'dependency_concentration_profile',
+  'domain_planet_matrix',
+]);
 
 interface DomainBlueprint {
   domain: K08DomainId;
@@ -1136,11 +1149,16 @@ export function evaluateK08Complete(
     },
   };
 
+  const runInvariantChecks = isKernelInvariantChecksEnabled();
+  const isProductionPruned =
+    Boolean(input.productionLean) && !input.laboratoryActive && !runInvariantChecks;
+
   const backendProjections = {} as Record<
     K08BackendProductId,
     { productId: K08BackendProductId; payload: unknown }
   >;
   for (const pid of K08_BACKEND_PRODUCT_IDS) {
+    if (isProductionPruned && !K08_PRODUCTION_BACKEND_KEYS.has(pid)) continue;
     backendProjections[pid] = {
       productId: pid,
       payload: backendPayloadMap[pid],
@@ -1164,31 +1182,35 @@ export function evaluateK08Complete(
     empiricalStatus: 'not_validated',
   };
 
-  const tier2_normalized: Record<string, unknown> = {
-    ...tier1_focused,
-    fingerprints,
-    domainDeliverability,
-    domainPlanetMatrixSummary: domainPlanetMatrix.filter((c) => c.orientationTag !== 'NA'),
-    potentialDeliverabilityMatrix,
-    dependencyConcentrations,
-    stressTestScenarios,
-    periodLordNatalDossiers,
-    contextualReadinessBoundary,
-    bottlenecks: core.bottlenecks,
-  };
+  const tier2_normalized: Record<string, unknown> = isProductionPruned
+    ? {}
+    : {
+        ...tier1_focused,
+        fingerprints,
+        domainDeliverability,
+        domainPlanetMatrixSummary: domainPlanetMatrix.filter((c) => c.orientationTag !== 'NA'),
+        potentialDeliverabilityMatrix,
+        dependencyConcentrations,
+        stressTestScenarios,
+        periodLordNatalDossiers,
+        contextualReadinessBoundary,
+        bottlenecks: core.bottlenecks,
+      };
 
-  const tier3_expanded: Record<string, unknown> = {
-    ...tier2_normalized,
-    natalDeliverabilitySignature,
-    functionalExpressionGraph: core.functionalExpressionGraph,
-    functionalDeliverabilityRecords: core.functionalDeliverabilityRecords,
-    domainPlanetMatrix,
-    pathwayOverlaps,
-  };
+  const tier3_expanded: Record<string, unknown> = isProductionPruned
+    ? {}
+    : {
+        ...tier2_normalized,
+        natalDeliverabilitySignature,
+        functionalExpressionGraph: core.functionalExpressionGraph,
+        functionalDeliverabilityRecords: core.functionalDeliverabilityRecords,
+        domainPlanetMatrix,
+        pathwayOverlaps,
+      };
 
-  const tier1Bytes = utf8ByteLength(tier1_focused);
-  const tier2Bytes = utf8ByteLength(tier2_normalized);
-  const tier3Bytes = utf8ByteLength(tier3_expanded);
+  const tier1Bytes = isProductionPruned ? 0 : utf8ByteLength(tier1_focused);
+  const tier2Bytes = isProductionPruned ? 0 : utf8ByteLength(tier2_normalized);
+  const tier3Bytes = isProductionPruned ? 0 : utf8ByteLength(tier3_expanded);
 
   const threeTierOutputs: K08ThreeTierOutputs = {
     tier1_focused,
@@ -1198,7 +1220,9 @@ export function evaluateK08Complete(
       tier1Bytes,
       tier2Bytes,
       tier3Bytes,
-      invariantPassed: tier1Bytes < tier2Bytes && tier2Bytes < tier3Bytes,
+      invariantPassed: isProductionPruned
+        ? true
+        : tier1Bytes < tier2Bytes && tier2Bytes < tier3Bytes,
     },
   };
 

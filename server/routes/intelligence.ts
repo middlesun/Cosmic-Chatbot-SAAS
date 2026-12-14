@@ -543,18 +543,23 @@ const inFlightNatalTemporalBundles = new Map<
 export async function resolveNatalAndTemporalBundle(
   rowOrMeta: RawProfileBridgeRow | (ChartIntelligenceProfileMeta & { user_id: string }),
   targetDateIso: string,
-  options?: { forceRefresh?: boolean; preResolvedTransit?: DailyTransitVariant }
+  options?: {
+    forceRefresh?: boolean;
+    preResolvedTransit?: DailyTransitVariant;
+    laboratoryActive?: boolean;
+  }
 ): Promise<{
   engine: ChartIntelligenceEngineResult;
   cacheMeta: ChartIntelligenceCacheMeta;
 }> {
+  const laboratoryActive = Boolean(options?.laboratoryActive);
   const profileUpdatedAt = resolveProfileAnalyticalUpdatedAt(rowOrMeta);
   const freshness = buildFreshnessExpectation(rowOrMeta);
   const revisionToken =
     freshness.chartInputRevision ?? freshness.birthInputRevision ?? (profileUpdatedAt || '0');
   const flightKey = `${rowOrMeta.id}::${revisionToken}::${targetDateIso}::${
     options?.preResolvedTransit ? options.preResolvedTransit.variantKey : 'auto'
-  }`;
+  }::${laboratoryActive ? 'lab' : 'std'}`;
 
   if (!options?.forceRefresh) {
     const existingFlight = inFlightNatalTemporalBundles.get(flightKey);
@@ -579,7 +584,11 @@ export async function resolveNatalAndTemporalBundle(
           }
         );
     let natalBundle: ChartIntelligenceNatalBundle | null =
-      cachedNatalRaw && !cachedNatalRaw.isCoreRehydrated ? cachedNatalRaw : null;
+      cachedNatalRaw &&
+      !cachedNatalRaw.isCoreRehydrated &&
+      (!laboratoryActive || !cachedNatalRaw.prunedForProductionLean)
+        ? cachedNatalRaw
+        : null;
 
     let natalCacheTier: 'memory_hit' | 'computed_fresh' = 'memory_hit';
     const transitPromise = options?.preResolvedTransit
@@ -592,8 +601,13 @@ export async function resolveNatalAndTemporalBundle(
       if (!bridgeRow) {
         bridgeRow = { ...rowOrMeta, chart_json: null };
       }
-      natalBundle = runChartIntelligenceNatalPipeline(toSavedProfileBridgeInput(bridgeRow));
-      setCachedNatalBundle(natalBundle);
+      natalBundle = runChartIntelligenceNatalPipeline(
+        toSavedProfileBridgeInput(bridgeRow),
+        laboratoryActive ? { productionLean: false, laboratoryActive: true } : undefined
+      );
+      if (!laboratoryActive) {
+        setCachedNatalBundle(natalBundle);
+      }
       natalCacheTier = 'computed_fresh';
     }
 
@@ -602,7 +616,7 @@ export async function resolveNatalAndTemporalBundle(
       ? null
       : getCachedTemporalResult(natalBundle.natalCacheIdentityHash, targetDateIso, variantKey);
 
-    if (cachedTemporal) {
+    if (cachedTemporal && (!laboratoryActive || !cachedTemporal.prunedForProductionLean)) {
       return {
         engine: cachedTemporal,
         cacheMeta: {
@@ -623,11 +637,14 @@ export async function resolveNatalAndTemporalBundle(
       transitSnapshot,
       suppliedDailyPlanets,
       suppliedProviderSource,
+      ...(laboratoryActive ? { productionLean: false, laboratoryActive: true } : {}),
     });
-    setCachedTemporalResult(engine, variantKey);
+    if (!laboratoryActive) {
+      setCachedTemporalResult(engine, variantKey);
+    }
 
-    // Build and cache snapshot record if freshly computed
-    if (natalCacheTier === 'computed_fresh' || options?.forceRefresh) {
+    // Build and cache snapshot record if freshly computed (never overwrite lean shared cache from lab mode)
+    if (!laboratoryActive && (natalCacheTier === 'computed_fresh' || options?.forceRefresh)) {
       const overviewProjection = projectChartIntelligenceSlice(engine, 'overview', {
         houseFrame: 'whole_sign',
         laboratoryActive: false,
@@ -737,7 +754,8 @@ export function hasWarmFullNatalBundle(
       > & {
         chart_json?: CompiledChartData | null;
         canonical_layer_a_json?: Record<string, unknown> | null;
-      })
+      }),
+  options?: { laboratoryActive?: boolean }
 ): boolean {
   const profileUpdatedAt =
     typeof profileOrUpdatedAt === 'string'
@@ -753,7 +771,11 @@ export function hasWarmFullNatalBundle(
     CHART_INTELLIGENCE_BUNDLE_VERSION,
     revisions
   );
-  return Boolean(cached && !cached.isCoreRehydrated);
+  return Boolean(
+    cached &&
+      !cached.isCoreRehydrated &&
+      (!options?.laboratoryActive || !cached.prunedForProductionLean)
+  );
 }
 
 function sendSnapshotPending202(
@@ -1196,12 +1218,14 @@ router.get('/profiles/:profileId/summary', requireAuth, async (req: Authenticate
       return;
     }
 
-    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta, { laboratoryActive })) {
       sendSnapshotPending202(res, { profile: profileMeta });
       return;
     }
 
-    const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso);
+    const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso, {
+      laboratoryActive,
+    });
     const overviewSlice = projectChartIntelligenceSlice(engine, 'overview', {
       houseFrame,
       laboratoryActive,
@@ -1324,12 +1348,14 @@ router.get('/profiles/:profileId/bootstrap', requireAuth, async (req: Authentica
       return;
     }
 
-    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta, { laboratoryActive })) {
       sendSnapshotPending202(res, { profile: profileMeta });
       return;
     }
 
-    const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso);
+    const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso, {
+      laboratoryActive,
+    });
     const overviewSlice = projectChartIntelligenceSlice(engine, 'overview', {
       houseFrame,
       laboratoryActive,
@@ -1436,12 +1462,14 @@ router.get(
         return;
       }
 
-      if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
+      if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta, { laboratoryActive })) {
         sendSnapshotPending202(res, { profile: profileMeta });
         return;
       }
 
-      const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso);
+      const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso, {
+        laboratoryActive,
+      });
       const projected = projectChartIntelligenceSlice(engine, sliceKey, {
         houseFrame,
         laboratoryActive,
@@ -1574,7 +1602,7 @@ router.post('/profiles/:profileId/slices/batch', requireAuth, async (req: Authen
     }
 
     if (missedSlices.length > 0) {
-      if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
+      if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta, { laboratoryActive })) {
         sendSnapshotPending202(res, { profile: profileMeta });
         return;
       }
@@ -1582,6 +1610,7 @@ router.post('/profiles/:profileId/slices/batch', requireAuth, async (req: Authen
       const preResolvedTransit = sharedTransitPromise ? await sharedTransitPromise : undefined;
       const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso, {
         preResolvedTransit,
+        laboratoryActive,
       });
 
       for (const sliceKey of missedSlices) {
@@ -1708,7 +1737,7 @@ router.get('/profiles/:profileId/lineage', requireAuth, async (req: Authenticate
       }
     }
 
-    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta, { laboratoryActive })) {
       // Avoid running the full natal pipeline or returning 202 forever when a fresh snapshot
       // exists and the requested non-lab entityRef is genuinely absent from the lineage index.
       if (!laboratoryActive && !entityRef.startsWith('oar:')) {
@@ -1726,7 +1755,9 @@ router.get('/profiles/:profileId/lineage', requireAuth, async (req: Authenticate
       return;
     }
 
-    const { engine } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso);
+    const { engine } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso, {
+      laboratoryActive,
+    });
     const index = buildLineageIndex(engine, { laboratoryActive });
     const lineage = resolveLineageEntity(index, entityRef, { laboratoryActive });
 
@@ -2091,12 +2122,14 @@ async function handleResolveEntityRefRequest(
       }
     }
 
-    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta, { laboratoryActive: requestedLabMode })) {
       sendSnapshotPending202(res, { profile: profileMeta });
       return;
     }
 
-    const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso);
+    const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso, {
+      laboratoryActive: requestedLabMode,
+    });
     const resolution = resolveDeterministicEntityRefBundle({
       requester: req.appUser,
       profileOwnerUserId: profileMeta.user_id,
@@ -2172,7 +2205,7 @@ router.get('/profiles/:profileId/lab', requireAuth, async (req: AuthenticatedReq
     }
     const profileMeta = profileOutcome.profile;
 
-    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta, { laboratoryActive: true })) {
       sendSnapshotPending202(res, {
         profile: profileMeta,
         message: 'Experimental laboratory computation is unavailable on cold Cloudflare Worker isolates; snapshot preparation has been queued.',
@@ -2186,7 +2219,9 @@ router.get('/profiles/:profileId/lab', requireAuth, async (req: AuthenticatedReq
       return;
     }
 
-    const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(row, targetDateIso);
+    const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(row, targetDateIso, {
+      laboratoryActive: true,
+    });
     const labModels = projectChartIntelligenceSlice(engine, 'lab_models', {
       laboratoryActive: true,
     });
@@ -2249,7 +2284,7 @@ async function handleLabProviderDiff(req: AuthenticatedRequest, res: Response): 
     }
     const profileMeta = profileOutcome.profile;
 
-    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta, { laboratoryActive: true })) {
       sendSnapshotPending202(res, {
         profile: profileMeta,
         message: 'Provider diff laboratory computation is unavailable on cold Cloudflare Worker isolates; snapshot preparation has been queued.',
@@ -2263,7 +2298,9 @@ async function handleLabProviderDiff(req: AuthenticatedRequest, res: Response): 
       return;
     }
 
-    const { engine } = await resolveNatalAndTemporalBundle(row, targetDateIso);
+    const { engine } = await resolveNatalAndTemporalBundle(row, targetDateIso, {
+      laboratoryActive: true,
+    });
 
     // Offline snapshot lookup only — ZERO live paid provider API calls
     let cachedAstroWaySessionMeta = null;
@@ -2366,6 +2403,7 @@ router.post('/profiles/:profileId/refresh', requireAuth, async (req: Authenticat
 
     const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(row, targetDateIso, {
       forceRefresh: true,
+      laboratoryActive,
     });
     const overviewSlice = projectChartIntelligenceSlice(engine, 'overview', {
       houseFrame: 'whole_sign',
@@ -2445,7 +2483,7 @@ router.post('/profiles/:profileId/transits/acquire', requireAuth, async (req: Au
       }
     }
 
-    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta, { laboratoryActive })) {
       sendSnapshotPending202(res, { profile: profileMeta });
       return;
     }
@@ -2459,6 +2497,7 @@ router.post('/profiles/:profileId/transits/acquire', requireAuth, async (req: Au
     const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(row, targetDateIso, {
       forceRefresh: true,
       preResolvedTransit,
+      laboratoryActive,
     });
     const temporalSlice = projectChartIntelligenceSlice(engine, 'temporal', {
       houseFrame: 'whole_sign',

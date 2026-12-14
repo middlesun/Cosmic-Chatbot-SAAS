@@ -1263,12 +1263,20 @@ export interface EvaluateQ01IndependenceParams {
   entityId: string;
   indexId: string;
   dimensionId: string;
+  includePairClassifications?: boolean;
 }
 
 export function evaluateQ01EvidenceIndependence(
   params: EvaluateQ01IndependenceParams
 ): Q01IndependenceAuditRecord {
-  const { k01Repo, evidenceIds, entityId, indexId, dimensionId } = params;
+  const {
+    k01Repo,
+    evidenceIds,
+    entityId,
+    indexId,
+    dimensionId,
+    includePairClassifications = true,
+  } = params;
   const uniqueIds = Array.from(new Set(evidenceIds));
 
   const repoCache = getK01RepoCache(k01Repo);
@@ -1378,23 +1386,25 @@ export function evaluateQ01EvidenceIndependence(
       }
 
       countsByClass[indClass] += 1;
-      let pairId = pairIdCache.get(pairKey);
-      if (!pairId) {
-        pairId = `qpair_${sha256Hex(pairKey).slice(0, 20)}`;
-        pairIdCache.set(pairKey, pairId);
+      if (includePairClassifications) {
+        let pairId = pairIdCache.get(pairKey);
+        if (!pairId) {
+          pairId = `qpair_${sha256Hex(pairKey).slice(0, 20)}`;
+          pairIdCache.set(pairKey, pairId);
+        }
+        pairClassifications.push({
+          pairId,
+          evidenceIdA: idA,
+          evidenceIdB: idB,
+          independenceClass: indClass,
+          doubleCountingRisk:
+            indClass === 'exact_duplicate' || indClass === 'partial_mathematical_overlap',
+          distinctAnalyticalLensPreserved: indClass === 'distinct_analytical_significance',
+          sharedUpstreamIds,
+          sharedMetrics,
+          rationale,
+        });
       }
-      pairClassifications.push({
-        pairId,
-        evidenceIdA: idA,
-        evidenceIdB: idB,
-        independenceClass: indClass,
-        doubleCountingRisk:
-          indClass === 'exact_duplicate' || indClass === 'partial_mathematical_overlap',
-        distinctAnalyticalLensPreserved: indClass === 'distinct_analytical_significance',
-        sharedUpstreamIds,
-        sharedMetrics,
-        rationale,
-      });
     }
   }
 

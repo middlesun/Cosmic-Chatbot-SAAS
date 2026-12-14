@@ -936,6 +936,8 @@ export function evaluateQ01FromK07Bundle(
   const pipelineStart = nowMs();
   const stageTelemetry: Q01StageTelemetry[] = [];
   const runInvariantChecks = isKernelInvariantChecksEnabled();
+  const isProductionPruned =
+    Boolean(options.productionLean) && !options.laboratoryActive && !runInvariantChecks;
 
   // Upstream non-circularity integrity check
   const preFingerprint = runInvariantChecks
@@ -1224,12 +1226,18 @@ export function evaluateQ01FromK07Bundle(
     );
 
     if (candidateIds.length > 0) {
+      const includePairClassifications = !(
+        Boolean(options.productionLean) &&
+        !options.laboratoryActive &&
+        !runInvariantChecks
+      );
       const indAudit = evaluateQ01EvidenceIndependence({
         k01Repo,
         evidenceIds: candidateIds,
         entityId: planet,
         indexId: realImd.indexId,
         dimensionId: realImd.dimensions[0].dimensionId,
+        includePairClassifications,
       });
       independenceAuditRecords.push(indAudit);
       independenceByPlanet.set(planet, indAudit);
@@ -2659,7 +2667,9 @@ export function evaluateQ01FromK07Bundle(
     stageOrder: Q01_STAGE_ORDER,
     stageTelemetry,
     totalDurationMs,
-    registrySnapshot: getQ01RegistrySnapshot(),
+    registrySnapshot: isProductionPruned
+      ? ({} as ReturnType<typeof getQ01RegistrySnapshot>)
+      : getQ01RegistrySnapshot(),
     expandedDiagnostic,
     normalizedCanonical,
     focusedConsumption,

@@ -1311,6 +1311,7 @@ export function evaluateQ04ExperimentalPaiModel(params: {
   request: Q04ExperimentalPaiModelRequest;
   indicatorsByDim: Record<Q04DimensionId, QuantitativeIndicatorRecord[]>;
   sensitivityRecords: Q01SensitivityScenarioRecord[];
+  includePairClassifications?: boolean;
 }): Q04ExperimentalPaiEvaluationRecord {
   const {
     k01ToK07Bundle,
@@ -1368,6 +1369,7 @@ export function evaluateQ04ExperimentalPaiModel(params: {
     entityId: subject,
     indexId: Q04_PAI_IMD_ID,
     dimensionId: request.experimentModelId,
+    includePairClassifications: params.includePairClassifications,
   });
 
   const channels: DependabilityChannelInput[] = selectedIndicators.map((ind) => ({
@@ -1607,6 +1609,7 @@ function buildViewBundleForStrictness(params: {
   >;
   experimentalRequests?: readonly Q04ExperimentalPaiModelRequest[];
   laboratoryActive?: boolean;
+  includePairClassifications?: boolean;
 }): {
   normalizedCanonical: Q04NormalizedCanonicalProfile;
   profilesBySubject: Record<Q04PlanetarySubject, Q04PlanetaryAuthorityProfile>;
@@ -1631,11 +1634,13 @@ function buildViewBundleForStrictness(params: {
     customCounterfactualExperiments,
     experimentalRequests,
     laboratoryActive = true,
+    includePairClassifications = true,
   } = params;
 
   const opts: EvaluateQ04Options = {
     strictNonProvisional,
     usagePolicyTier,
+    includePairClassifications,
   };
 
   const directBySubject = {} as Record<Q04PlanetarySubject, Q04DirectAndFootprintSubjectResult>;
@@ -1800,6 +1805,7 @@ function buildViewBundleForStrictness(params: {
       entityId: subject,
       indexId: Q04_PAI_IMD_ID,
       dimensionId: 'q04_full_profile',
+      includePairClassifications,
     });
 
     const sensitivityRecords = evaluateQ04SubjectSensitivity({
@@ -1848,6 +1854,7 @@ function buildViewBundleForStrictness(params: {
         request: req,
         indicatorsByDim: byDimIndicators,
         sensitivityRecords,
+        includePairClassifications,
       })
     );
     experimentalEvaluationsBySubject[subject] = experimentalEvaluations;
@@ -2437,28 +2444,36 @@ export function evaluateQ04PlanetaryAuthorityEngine(
 
   const usagePolicyTier = options.usagePolicyTier ?? 'analytical';
   const strictViewDefault = options.strictViewDefault ?? false;
+  const isProductionPruned =
+    Boolean(options.productionLean) && !options.laboratoryActive && !runInvariantChecks;
+  const includePairClassifications = !isProductionPruned;
 
-  const compBundle = buildViewBundleForStrictness({
+  const primaryBundle = buildViewBundleForStrictness({
     k01ToK07Bundle,
     q02Output,
-    strictNonProvisional: false,
+    strictNonProvisional: strictViewDefault,
     usagePolicyTier,
     customCounterfactualExperiments: options.customCounterfactualExperiments,
     experimentalRequests: options.experimentalRequests,
     laboratoryActive: options.laboratoryActive,
+    includePairClassifications,
   });
 
-  const strictBundle = buildViewBundleForStrictness({
-    k01ToK07Bundle,
-    q02Output,
-    strictNonProvisional: true,
-    usagePolicyTier,
-    customCounterfactualExperiments: options.customCounterfactualExperiments,
-    experimentalRequests: options.experimentalRequests,
-    laboratoryActive: options.laboratoryActive,
-  });
+  const secondaryBundle = isProductionPruned
+    ? null
+    : buildViewBundleForStrictness({
+        k01ToK07Bundle,
+        q02Output,
+        strictNonProvisional: !strictViewDefault,
+        usagePolicyTier,
+        customCounterfactualExperiments: options.customCounterfactualExperiments,
+        experimentalRequests: options.experimentalRequests,
+        laboratoryActive: options.laboratoryActive,
+        includePairClassifications,
+      });
 
-  const primaryBundle = strictViewDefault ? strictBundle : compBundle;
+  const compBundle = strictViewDefault ? secondaryBundle : primaryBundle;
+  const strictBundle = strictViewDefault ? primaryBundle : secondaryBundle;
 
   const compatibleRankings = evaluateQ04CompatibleRankings({
     profilesBySubject: primaryBundle.profilesBySubject,
@@ -2470,16 +2485,18 @@ export function evaluateQ04PlanetaryAuthorityEngine(
     primaryBundle.profilesBySubject
   );
 
-  const backendProjections = buildBackendProjectionMetadataShells(
-    primaryBundle.profilesBySubject,
-    primaryBundle.authorityDistribution,
-    primaryBundle.healthAuthorityComparison,
-    compatibleRankings,
-    primaryBundle.normalizedCanonical.vectorsBySubject,
-    primaryBundle.partialOrderBySubject,
-    primaryBundle.contributionTracesBySubject,
-    primaryBundle.experimentalEvaluationsBySubject
-  );
+  const backendProjections = isProductionPruned
+    ? ({} as Q04FullDiagnosticOutput['expandedForensic']['backendProjections'])
+    : buildBackendProjectionMetadataShells(
+        primaryBundle.profilesBySubject,
+        primaryBundle.authorityDistribution,
+        primaryBundle.healthAuthorityComparison,
+        compatibleRankings,
+        primaryBundle.normalizedCanonical.vectorsBySubject,
+        primaryBundle.partialOrderBySubject,
+        primaryBundle.contributionTracesBySubject,
+        primaryBundle.experimentalEvaluationsBySubject
+      );
 
   if (runInvariantChecks) {
     const postFingerprint = sha256Hex(
@@ -2496,8 +2513,12 @@ export function evaluateQ04PlanetaryAuthorityEngine(
     indexId: Q04_PAI_IMD_ID,
     canonicalCompositePai: null,
     compositeAuthorized: false,
-    strictView: strictBundle.normalizedCanonical,
-    comprehensiveView: compBundle.normalizedCanonical,
+    strictView: isProductionPruned
+      ? (null as unknown as Q04NormalizedCanonicalProfile)
+      : strictBundle!.normalizedCanonical,
+    comprehensiveView: isProductionPruned
+      ? (null as unknown as Q04NormalizedCanonicalProfile)
+      : compBundle!.normalizedCanonical,
     focusedConsumption,
     normalizedCanonical: primaryBundle.normalizedCanonical,
     expandedForensic: {

@@ -420,6 +420,7 @@ export interface EvaluateQ02IntrinsicDimensionsParams {
   bundle: AnalyticalKernelK01ToK07Bundle;
   usagePolicyTier?: Q01UsagePolicyTier;
   strictNonProvisional?: boolean;
+  includePairClassifications?: boolean;
 }
 
 export function evaluateQ02IntrinsicDimensions(
@@ -431,6 +432,7 @@ export function evaluateQ02IntrinsicDimensions(
     bundle,
     usagePolicyTier = 'analytical',
     strictNonProvisional = false,
+    includePairClassifications = true,
   } = params;
   const k01Repo = bundle.k01Repository;
   const vedicEvidence = k01Repo.natalEvidence.filter((e) => e.frame === 'vedic_lahiri');
@@ -525,6 +527,7 @@ export function evaluateQ02IntrinsicDimensions(
       entityId: planet,
       indexId: Q02_PHI_IMD_ID,
       dimensionId: Q02_DIMENSION_TO_Q01_DIM_ID['PH-D01'],
+      includePairClassifications,
     });
 
     const excludedOverlapSet = new Set(phD01IndependenceAudit.excludedDoubleCountIds);

@@ -68,6 +68,8 @@ export interface EvaluateDev07K08K09Options {
   contextMetadata?: Readonly<Record<string, unknown>> | null;
   /** Optional split-cache reuse: provide previously cached K08 output matching natalCacheIdentityHash */
   cachedK08Result?: K08CompleteDeliverabilityResult | null;
+  productionLean?: boolean;
+  laboratoryActive?: boolean;
 }
 
 export interface EvaluateDev07K08K09Input {
@@ -384,6 +386,8 @@ export function evaluateDev07K08K09Pipeline(
       q07q08: q07q08Output,
       coreResult: core,
       contextMetadata: options.contextMetadata ?? null,
+      productionLean: options.productionLean,
+      laboratoryActive: options.laboratoryActive,
     });
     k08CompleteMs = Number((nowMs() - t1).toFixed(3));
   }
@@ -414,6 +418,8 @@ export function evaluateDev07K08K09Pipeline(
     prospectiveRecords: options.prospectiveRecords,
     scenarioTimeOffsetsMinutes: options.scenarioTimeOffsetsMinutes,
     contextMetadata: options.contextMetadata ?? null,
+    productionLean: options.productionLean,
+    laboratoryActive: options.laboratoryActive,
   });
   const k09CompleteMs = Number((nowMs() - t3).toFixed(3));
   const totalDurationMs = Number((nowMs() - totalStart).toFixed(3));

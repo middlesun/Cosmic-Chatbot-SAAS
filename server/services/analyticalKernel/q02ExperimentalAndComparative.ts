@@ -144,6 +144,7 @@ export interface Q02DualViewsAndDependabilityResult {
 export interface EvaluateQ02DualViewsParams {
   bundle: AnalyticalKernelK01ToK07Bundle;
   usagePolicyTier?: Q01UsagePolicyTier;
+  includePairClassifications?: boolean;
   strictIntrinsic?: Q02IntrinsicDimensionsEvaluationResult;
   comprehensiveIntrinsic?: Q02IntrinsicDimensionsEvaluationResult;
   strictPhase2?: Q02Phase2RelationalAndModificationResult;
@@ -166,6 +167,7 @@ export interface EvaluateQ02DualViewsParams {
     trueNodeValue: number;
     rankChanged?: boolean;
   };
+  includePairClassifications?: boolean;
 }
 
 function buildCompletenessItemsForPlanet(
@@ -282,6 +284,7 @@ export function evaluateQ02DualViewsAndDependability(
     usagePolicyTier = 'analytical',
     birthTimeScenarioInputs,
     nodeConventionProbe,
+    includePairClassifications = true,
   } = params;
 
   const strictIntrinsic =
@@ -290,6 +293,7 @@ export function evaluateQ02DualViewsAndDependability(
       bundle,
       usagePolicyTier,
       strictNonProvisional: true,
+      includePairClassifications,
     });
   const comprehensiveIntrinsic =
     params.comprehensiveIntrinsic ??
@@ -297,6 +301,7 @@ export function evaluateQ02DualViewsAndDependability(
       bundle,
       usagePolicyTier,
       strictNonProvisional: false,
+      includePairClassifications,
     });
 
   const strictPhase2 =
@@ -305,6 +310,7 @@ export function evaluateQ02DualViewsAndDependability(
       bundle,
       usagePolicyTier,
       strictNonProvisional: true,
+      includePairClassifications,
     });
   const comprehensivePhase2 =
     params.comprehensivePhase2 ??
@@ -312,18 +318,21 @@ export function evaluateQ02DualViewsAndDependability(
       bundle,
       usagePolicyTier,
       strictNonProvisional: false,
+      includePairClassifications,
     });
 
   const strictNodal = evaluateQ02NodalIntelligence({
     bundle,
     usagePolicyTier,
     strictNonProvisional: true,
+    includePairClassifications,
     nodeConventionProbe,
   });
   const comprehensiveNodal = evaluateQ02NodalIntelligence({
     bundle,
     usagePolicyTier,
     strictNonProvisional: false,
+    includePairClassifications,
     nodeConventionProbe,
   });
 

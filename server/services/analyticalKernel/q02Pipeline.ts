@@ -1608,15 +1608,18 @@ function buildNormalizedCanonicalBundle(params: {
         ) as Record<Q02ClassicalPlanet, number | null>,
       })),
     },
-    productProjectionIndex: Q02_PRODUCT_PROJECTION_IDS.map((pid) => {
-      const env = expanded.productProjections[pid];
-      return {
-        projectionId: pid,
-        projectionNumber: env.projectionNumber,
-        title: env.title,
-        specSectionRef: env.specSectionRef,
-        canonicalCompositePhi: null,
-      };
+    productProjectionIndex: Q02_PRODUCT_PROJECTION_IDS.flatMap((pid) => {
+      const env = expanded.productProjections?.[pid];
+      if (!env) return [];
+      return [
+        {
+          projectionId: pid,
+          projectionNumber: env.projectionNumber,
+          title: env.title,
+          specSectionRef: env.specSectionRef,
+          canonicalCompositePhi: null,
+        },
+      ];
     }),
     epistemicGuarantees: expanded.epistemicGuarantees,
     empiricalStatus: 'not_validated',
@@ -1883,6 +1886,8 @@ export function evaluateQ02FromQ01AndK07(
   const pipelineStart = nowMs();
   const stageTelemetry: Q02StageTelemetry[] = [];
   const runInvariantChecks = isKernelInvariantChecksEnabled();
+  const isProductionPruned =
+    Boolean(productionLean) && !laboratoryActive && !runInvariantChecks;
 
   const preFingerprint = runInvariantChecks
     ? sha256Hex(
@@ -1902,6 +1907,8 @@ export function evaluateQ02FromQ01AndK07(
 
   const strictMode = strictViewOverride ?? false;
   const usagePolicyTier: Q01UsagePolicyTier = 'analytical';
+  const isProductionPruned = Boolean(productionLean) && !laboratoryActive && !runInvariantChecks;
+  const includePairClassifications = !isProductionPruned;
 
   // Stage 1: Registry & Policy Resolution
   const s1Start = nowMs();
@@ -1924,6 +1931,7 @@ export function evaluateQ02FromQ01AndK07(
     bundle: k01ToK07Bundle,
     usagePolicyTier,
     strictNonProvisional: strictMode,
+    includePairClassifications,
   });
   const intrinsicMs = roundMs(nowMs() - s2Start);
 
@@ -1981,6 +1989,7 @@ export function evaluateQ02FromQ01AndK07(
     bundle: k01ToK07Bundle,
     usagePolicyTier,
     strictNonProvisional: strictMode,
+    includePairClassifications,
   });
   const phase2Ms = roundMs(nowMs() - s6Start);
 
@@ -2020,6 +2029,7 @@ export function evaluateQ02FromQ01AndK07(
     bundle: k01ToK07Bundle,
     usagePolicyTier,
     strictNonProvisional: strictMode,
+    includePairClassifications,
     nodeConventionProbe,
   });
   const s11Dur = roundMs(nowMs() - s11Start);
@@ -2084,6 +2094,7 @@ export function evaluateQ02FromQ01AndK07(
     comprehensivePhase2: strictMode ? undefined : activePhase2,
     birthTimeScenarioInputs: externalBirthTimeScenarios,
     nodeConventionProbe,
+    includePairClassifications,
   });
   stageTelemetry.push({
     stageNumber: 12,
@@ -2384,14 +2395,16 @@ export function evaluateQ02FromQ01AndK07(
     };
   }
 
-  const productProjections = buildFourteenProductProjections({
-    profiles: planetaryHealthProfiles,
-    nodalProfiles: nodalConditionProfiles,
-    jointNodalAxisSummary: activeNodal.jointNodalAxisSummary,
-    cyclicDependencyGroups: buildQ02CyclicDependencyGroups(k01ToK07Bundle),
-    comparative: comparativeIntelligence,
-    dualViews,
-  });
+  const productProjections = isProductionPruned
+    ? ({} as Q02ProductProjectionsMap)
+    : buildFourteenProductProjections({
+        profiles: planetaryHealthProfiles,
+        nodalProfiles: nodalConditionProfiles,
+        jointNodalAxisSummary: activeNodal.jointNodalAxisSummary,
+        cyclicDependencyGroups: buildQ02CyclicDependencyGroups(k01ToK07Bundle),
+        comparative: comparativeIntelligence,
+        dualViews,
+      });
 
   stageTelemetry.push({
     stageNumber: 14,
@@ -2434,14 +2447,16 @@ export function evaluateQ02FromQ01AndK07(
       sharedCanonicalEvidencePreserved: dualViews.sharedCanonicalEvidencePreserved,
       empiricalStatus: 'not_validated',
     },
-    registrySnapshot: {
-      q01RegistrySnapshot: getQ01RegistrySnapshot(),
-      phiIndexDefinition: Q02_CLASSICAL_PHI_IMD,
-      nciIndexDefinition: Q02_NCI_IMD,
-      indicatorFamiliesCount: Object.keys(Q02_INDICATOR_FAMILY_METADATA).length,
-      indicatorCatalogCount: Q02_INDICATOR_CATALOG.length,
-      registeredAttenuationModels: listQ02RegisteredAttenuationModels(),
-    },
+    registrySnapshot: isProductionPruned
+      ? ({} as Q02ExpandedForensicBundle['registrySnapshot'])
+      : {
+          q01RegistrySnapshot: getQ01RegistrySnapshot(),
+          phiIndexDefinition: Q02_CLASSICAL_PHI_IMD,
+          nciIndexDefinition: Q02_NCI_IMD,
+          indicatorFamiliesCount: Object.keys(Q02_INDICATOR_FAMILY_METADATA).length,
+          indicatorCatalogCount: Q02_INDICATOR_CATALOG.length,
+          registeredAttenuationModels: listQ02RegisteredAttenuationModels(),
+        },
     planetaryHealthProfiles,
     nodalConditionProfiles,
     jointNodalAxisSummary: activeNodal.jointNodalAxisSummary,

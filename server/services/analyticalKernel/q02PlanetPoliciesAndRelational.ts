@@ -711,6 +711,7 @@ export function evaluateQ02DependencyIntegrityDimension(params: {
   usagePolicyTier?: Q01UsagePolicyTier;
   strictNonProvisional?: boolean;
   optionalChannelProbeByPlanet?: Partial<Record<Q02ClassicalPlanet, Q02DependencyAggregationProbeInput[]>>;
+  includePairClassifications?: boolean;
 }): {
   phD04ByPlanet: Record<Q02ClassicalPlanet, Q02DependencyIntegrityDimensionProfile>;
   cyclicDependencyGroups: Q02CyclicDependencyGroupSummary[];
@@ -721,6 +722,7 @@ export function evaluateQ02DependencyIntegrityDimension(params: {
     usagePolicyTier = 'analytical',
     strictNonProvisional = false,
     optionalChannelProbeByPlanet,
+    includePairClassifications = true,
   } = params;
 
   const cyclicDependencyGroups = buildQ02CyclicDependencyGroups(bundle);
@@ -1024,6 +1026,7 @@ export function evaluateQ02DependencyIntegrityDimension(params: {
             entityId,
             indexId: Q02_PHI_IMD_ID,
             dimensionId: Q02_DIMENSION_TO_Q01_DIM_ID['PH-D04'],
+            includePairClassifications,
           })
         : null;
 
@@ -1159,12 +1162,14 @@ export function evaluateQ02DivisionalConditionDimension(params: {
   bundle: AnalyticalKernelK01ToK07Bundle;
   usagePolicyTier?: Q01UsagePolicyTier;
   strictNonProvisional?: boolean;
+  includePairClassifications?: boolean;
 }): Record<Q02ClassicalPlanet, Q02DivisionalConditionDimensionProfile> {
   ensureQ02RegistryRegistered();
   const {
     bundle,
     usagePolicyTier = 'analytical',
     strictNonProvisional = false,
+    includePairClassifications = true,
   } = params;
 
   const d9Catalog = getQ02IndicatorCatalogEntry('d9_navamsa_dignity_ordinal')!;
@@ -1323,6 +1328,7 @@ export function evaluateQ02DivisionalConditionDimension(params: {
             entityId,
             indexId: Q02_PHI_IMD_ID,
             dimensionId: Q02_DIMENSION_TO_Q01_DIM_ID['PH-D05'],
+            includePairClassifications,
           })
         : null;
 

@@ -319,6 +319,7 @@ export function evaluateSimpleQ04Gate(params: {
     explicitContractId: string;
     frames: readonly CanonicalEvidenceFrame[];
   } | null;
+  includePairClassifications?: boolean;
 }): {
   audit: Q01GatingAuditRecord;
   independenceAudit: Q01IndependenceAuditRecord;
@@ -368,6 +369,7 @@ export function evaluateSimpleQ04Gate(params: {
     entityId: params.entityRef.id,
     indexId: Q04_PAI_IMD_ID,
     dimensionId: params.dimensionId,
+    includePairClassifications: params.includePairClassifications,
   });
 
   const excludedOverlapSet = new Set(independenceAudit.excludedDoubleCountIds);
@@ -452,6 +454,7 @@ function findD1SignByHouse(k01ToK07Bundle: AnalyticalKernelK01ToK07Bundle): Map<
 export interface EvaluateQ04Options {
   strictNonProvisional?: boolean;
   usagePolicyTier?: Q01UsagePolicyTier;
+  includePairClassifications?: boolean;
 }
 
 function classifyHouseRoles(
@@ -653,6 +656,7 @@ export function evaluateQ04PaD01GovernanceAuthority(
     rawNumericPresent: classical && governedHouses.length > 0,
     strictNonProvisional,
     usagePolicyTier,
+    includePairClassifications: options.includePairClassifications,
   });
 
   const qir = buildQuantitativeIndicatorRecord({
@@ -918,6 +922,7 @@ export function evaluateQ04PaD02FoundationalAuthority(
     rawNumericPresent: evidenceIds.length > 0,
     strictNonProvisional,
     usagePolicyTier,
+    includePairClassifications: options.includePairClassifications,
   });
 
   const qir = buildQuantitativeIndicatorRecord({
@@ -1111,6 +1116,7 @@ export function evaluateQ04PaD03DirectInfluence(
     rawNumericPresent: evidenceIds.length > 0,
     strictNonProvisional,
     usagePolicyTier,
+    includePairClassifications: options.includePairClassifications,
   });
 
   const qir = buildQuantitativeIndicatorRecord({
@@ -1334,6 +1340,7 @@ export function evaluateQ04PaD04DispositionalAuthority(
     rawNumericPresent: evidenceIds.length > 0,
     strictNonProvisional,
     usagePolicyTier,
+    includePairClassifications: options.includePairClassifications,
   });
 
   const qir = buildQuantitativeIndicatorRecord({
@@ -1789,6 +1796,7 @@ export function evaluateQ04PaD05IndirectInfluence(
       evidenceIds.length > 0 && combinedMultiHopReach.reachRatio !== null,
     strictNonProvisional,
     usagePolicyTier,
+    includePairClassifications: options.includePairClassifications,
   });
 
   const qir = buildQuantitativeIndicatorRecord({
@@ -2008,6 +2016,7 @@ export function evaluateQ04PaD06ConfigurationAuthority(
     rawNumericPresent: evidenceIds.length > 0,
     strictNonProvisional,
     usagePolicyTier,
+    includePairClassifications: options.includePairClassifications,
   });
 
   const qir = buildQuantitativeIndicatorRecord({
@@ -2276,6 +2285,7 @@ export function evaluateQ04PaD07DivisionalAuthority(
     rawNumericPresent: nonD1Frames.length > 0 && evidenceIds.length > 0,
     strictNonProvisional,
     usagePolicyTier,
+    includePairClassifications: options.includePairClassifications,
     allowCrossFrameContract:
       vargaFrames.length > 1
         ? {

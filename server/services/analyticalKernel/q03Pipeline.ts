@@ -113,7 +113,10 @@ export function executeQ03Pipeline(
   const normalizedCanonical = diagnostic.normalizedCanonical;
   const focusedConsumption = diagnostic.focusedConsumption;
 
-  const skipByteAudit = Boolean(options.productionLean) && !isKernelInvariantChecksEnabled();
+  const runInvariantChecks = isKernelInvariantChecksEnabled();
+  const isProductionPruned =
+    Boolean(options.productionLean) && !options.laboratoryActive && !runInvariantChecks;
+  const skipByteAudit = Boolean(options.productionLean) && !runInvariantChecks;
   let efBytes = 0;
   let ncBytes = 0;
   let fcBytes = 0;
@@ -130,11 +133,13 @@ export function executeQ03Pipeline(
   return {
     diagnostic,
     projections,
-    threeTierViews: {
-      expandedForensic,
-      normalizedCanonical,
-      focusedConsumption,
-    },
+    threeTierViews: isProductionPruned
+      ? (null as unknown as Q03PipelineExecutionResult['threeTierViews'])
+      : {
+          expandedForensic,
+          normalizedCanonical,
+          focusedConsumption,
+        },
     byteSizes: {
       expandedForensicBytes: efBytes,
       normalizedCanonicalBytes: ncBytes,

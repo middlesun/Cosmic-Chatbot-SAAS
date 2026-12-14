@@ -645,6 +645,7 @@ export interface EvaluateQ02NodalIntelligenceParams {
   bundle: AnalyticalKernelK01ToK07Bundle;
   usagePolicyTier?: Q01UsagePolicyTier;
   strictNonProvisional?: boolean;
+  includePairClassifications?: boolean;
   /**
    * Optional mean-vs-true node perturbation probe for QS02 verification.
    */
@@ -664,6 +665,7 @@ export function evaluateQ02NodalIntelligence(
     bundle,
     usagePolicyTier = 'analytical',
     strictNonProvisional = false,
+    includePairClassifications = true,
     nodeConventionProbe,
   } = params;
 
@@ -868,6 +870,7 @@ export function evaluateQ02NodalIntelligence(
       entityId,
       k01Repo: repo,
       evidenceIds: directItems.map((e) => e.evidenceId),
+      includePairClassifications,
     });
 
     // Helper to build gated QIR per dimension
