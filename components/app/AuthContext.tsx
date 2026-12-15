@@ -42,7 +42,7 @@ export interface UserStats {
   successfulReferrals: number;
 }
 
-interface AuthContextValue {
+export interface AuthContextValue {
   isConfigured: boolean;
   isLoading: boolean;
   isPreviewMode: boolean;
@@ -62,7 +62,7 @@ interface AuthContextValue {
   getAccessToken: () => Promise<string | null>;
 }
 
-const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+export const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 const REFERRAL_STORAGE_KEY = 'cc_pending_referral_code';
 const PREVIEW_STORAGE_KEY = 'cc_ui_preview_mode';

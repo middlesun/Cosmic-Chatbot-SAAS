@@ -749,7 +749,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                 <RefreshCw className="h-3.5 w-3.5 text-[#8D829F] shrink-0" />
                 <span className="font-medium">{c.label}:</span>
                 <span className="ci-num tabular-nums text-[11px] text-[#8B8275]">
-                  {c.members.join(' ⇄ ')}
+                  {(Array.isArray(c.members) ? c.members : []).join(' ⇄ ')}
                 </span>
               </div>
             ))}

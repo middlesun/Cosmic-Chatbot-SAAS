@@ -258,7 +258,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
             )}
             <span className="font-mono tabular-nums font-medium">
               {isLabMode
-                ? `${epistemic.measurementState} · ceiling: ${epistemic.trustCeiling}`
+                ? `${formatMeasurementState(epistemic.measurementState, true)} · ceiling: ${formatTrustCeiling(epistemic.trustCeiling, true)}`
                 : `${formatMeasurementState(epistemic.measurementState, false)} · ${formatTrustCeiling(epistemic.trustCeiling, false)}`}
             </span>
           </div>

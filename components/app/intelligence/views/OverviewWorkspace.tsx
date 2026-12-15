@@ -188,7 +188,33 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
   const excludedNodes = asArr<string>(data.shadowNodesExcluded);
   const governanceHubs = asArr(data.structuralGovernanceHubs);
   const houseExtremes = asRec(data.houseExtremes);
-  const savByHouse = asRec(houseExtremes.savByHouse);
+  const savByHouse: Record<string, unknown> = (() => {
+    const raw = houseExtremes.savByHouse;
+    if (Array.isArray(raw)) {
+      const map: Record<string, unknown> = {};
+      for (const entry of raw) {
+        const rec = asRec(entry);
+        const hNum = asNum(rec.houseNumber ?? rec.house);
+        const bindus = asNum(rec.savBindus ?? rec.sav ?? rec.points ?? rec.bindus);
+        if (hNum != null && bindus != null) {
+          map[String(hNum)] = bindus;
+        }
+      }
+      return map;
+    }
+    const rec = asRec(raw);
+    const map: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(rec)) {
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        map[k] = v;
+      } else {
+        const sub = asRec(v);
+        const bindus = asNum(sub.savBindus ?? sub.sav ?? sub.points ?? sub.bindus);
+        if (bindus != null) map[k] = bindus;
+      }
+    }
+    return map;
+  })();
   const strongestSavHouse = asRec(houseExtremes.strongestSavHouse ?? houseExtremes.highestSav);
   const weakestSavHouse = asRec(houseExtremes.weakestSavHouse ?? houseExtremes.lowestSav);
   const d1VsD9Contrasts = asArr(data.d1VsD9Contrasts);
@@ -370,8 +396,39 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
   if (activeTab === 'structural-signature') {
     const collectiveCores = asArr<AnyRec>(structuralSlice.collectivePlanetaryCores);
     const d1Disp = asRec(dispositorsSlice.d1Dispositor);
-    const authorityConc = asRec(structuralSlice.authorityConcentration);
-    const authRankings = asArr<AnyRec>(authorityConc.rankings ?? authorityConc.entries ?? authorityConc.topAuthorities);
+    const rawAuthorityConc = structuralSlice.authorityConcentration;
+    const authorityScopes: AnyRec[] = Array.isArray(rawAuthorityConc)
+      ? rawAuthorityConc.map(asRec)
+      : rawAuthorityConc && typeof rawAuthorityConc === 'object'
+      ? Object.values(asRec(rawAuthorityConc)).map(asRec)
+      : [];
+    const primaryAuthScope =
+      authorityScopes.find(
+        (s) => String(s.scope || '') === 'dispositional_authority' && asArr(s.shares).length > 0
+      ) ??
+      authorityScopes.find((s) => asArr(s.shares).length > 0) ??
+      null;
+    const authorityConc = asRec(rawAuthorityConc);
+    const authRankings = primaryAuthScope
+      ? asArr<AnyRec>(primaryAuthScope.shares)
+      : asArr<AnyRec>(
+          authorityConc.rankings ??
+            authorityConc.entries ??
+            authorityConc.topAuthorities ??
+            authorityConc.shares
+        );
+    const derivedDominantEntityId =
+      (authorityConc.dominantEntityId ? String(authorityConc.dominantEntityId) : null) ??
+      (asArr<string>(primaryAuthScope?.topHubEntityIds)[0] ?? null);
+    const derivedConcentrationClass =
+      authorityConc.concentrationClass ??
+      (typeof primaryAuthScope?.herfindahlConcentrationC === 'number'
+        ? primaryAuthScope.herfindahlConcentrationC >= 0.28
+          ? 'concentrated'
+          : primaryAuthScope.herfindahlConcentrationC >= 0.18
+          ? 'moderately_concentrated'
+          : 'distributed'
+        : null);
     const singleFinalId = d1Disp.hasSingleFinalDispositor
       ? String(d1Disp.singleFinalDispositorEntityId || '')
       : null;
@@ -671,19 +728,19 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                     <p>
                       Governance is distributed across{' '}
                       <strong className="ci-num text-[#3D3830]">{governanceHubs.length}</strong> active Bhavesha hubs
-                      {authorityConc.concentrationClass
-                        ? ` (${humanize(authorityConc.concentrationClass)})`
+                      {derivedConcentrationClass
+                        ? ` (${humanize(derivedConcentrationClass)})`
                         : '.'}
                     </p>
-                    {authorityConc.dominantEntityId && (
+                    {derivedDominantEntityId && (
                       <button
                         type="button"
                         onClick={() =>
-                          onInspectEntity(normalizeEntityRef(String(authorityConc.dominantEntityId)))
+                          onInspectEntity(normalizeEntityRef(String(derivedDominantEntityId)))
                         }
                         className="inline-flex items-center gap-1 font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
                       >
-                        <span>Primary Authority: {cleanRef(authorityConc.dominantEntityId)}</span>
+                        <span>Primary Authority: {cleanRef(derivedDominantEntityId)}</span>
                         <ArrowUpRight className="h-3 w-3" />
                       </button>
                     )}
@@ -1053,7 +1110,9 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
     const isLoadingDependability = !dependabilityCached;
     const manifest = asRec(dependabilitySlice.datasetManifestSummary);
     const integrityProfile = asRec(asRec(dependabilitySlice.birthDataIntegrityProfile).birthDataIntegrityProfile);
-    const plausibleWindow = asRec(integrityProfile.plausibleTimeWindow);
+    const plausibleWindow = asRec(
+      integrityProfile.plausibleTimeInterval ?? integrityProfile.plausibleTimeWindow
+    );
     const locationUncertainty = asRec(integrityProfile.locationUncertainty);
     const boundaryRoot = asRec(asRec(dependabilitySlice.boundarySensitivityMap).boundarySensitivityMap);
     const boundaryCounts = asRec(boundaryRoot.countsByClassification);

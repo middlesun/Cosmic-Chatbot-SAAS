@@ -40,7 +40,7 @@ export interface GovernanceHubInput {
 
 export interface GovernanceLordshipMapProps {
   hubs: GovernanceHubInput[];
-  savByHouse?: Record<string, unknown>;
+  savByHouse?: Record<string, unknown> | Array<Record<string, unknown>>;
   occupiedHouseByPlanet?: Record<string, number | null>;
   isLabMode?: boolean;
   onInspectEntity: (ref: string) => void;
@@ -58,6 +58,39 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
   const { ref: containerRef, isCompact } = useContainerBreakpoint<HTMLDivElement>();
   const [hoveredPlanet, setHoveredPlanet] = useState<string | null>(null);
   const [hoveredHouse, setHoveredHouse] = useState<number | null>(null);
+
+  const normalizedSavByHouse = useMemo(() => {
+    const map: Record<string, number> = {};
+    if (Array.isArray(savByHouse)) {
+      for (const item of savByHouse) {
+        if (!item || typeof item !== 'object') continue;
+        const hNum = asNum((item as AnyRec).houseNumber ?? (item as AnyRec).house);
+        const bindus = asNum(
+          (item as AnyRec).savBindus ??
+            (item as AnyRec).sav ??
+            (item as AnyRec).points ??
+            (item as AnyRec).bindus
+        );
+        if (hNum != null && bindus != null) {
+          map[String(hNum)] = bindus;
+        }
+      }
+      return map;
+    }
+    if (savByHouse && typeof savByHouse === 'object') {
+      for (const [k, v] of Object.entries(savByHouse)) {
+        const direct = asNum(v);
+        if (direct != null) {
+          map[k] = direct;
+        } else if (v && typeof v === 'object' && !Array.isArray(v)) {
+          const rec = v as AnyRec;
+          const bindus = asNum(rec.savBindus ?? rec.sav ?? rec.points ?? rec.bindus);
+          if (bindus != null) map[k] = bindus;
+        }
+      }
+    }
+    return map;
+  }, [savByHouse]);
 
   const normalizedHubs = useMemo(() => {
     const seen = new Set<string>();
@@ -112,7 +145,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
     () =>
       Array.from({ length: 12 }, (_, idx) => {
         const hNum = idx + 1;
-        const sav = asNum(savByHouse[String(hNum)]);
+        const sav = asNum(normalizedSavByHouse[String(hNum)]);
         const isDusthana = DUSTHANA_HOUSES.has(hNum);
         const isKendraTrikona = KENDRA_HOUSES.has(hNum) || TRIKONA_HOUSES.has(hNum);
         const governors = normalizedHubs
@@ -126,7 +159,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
           governors,
         };
       }),
-    [normalizedHubs, savByHouse]
+    [normalizedHubs, normalizedSavByHouse]
   );
 
   // SVG Layout geometry

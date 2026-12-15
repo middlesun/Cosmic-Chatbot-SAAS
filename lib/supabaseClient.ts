@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-let runtimeSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
-let runtimeSupabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+let runtimeSupabaseUrl = (import.meta.env?.VITE_SUPABASE_URL || '').trim();
+let runtimeSupabaseAnonKey = (import.meta.env?.VITE_SUPABASE_ANON_KEY || '').trim();
 
 let cachedClient: SupabaseClient | null = null;
 let publicConfigPromise: Promise<boolean> | null = null;

@@ -165,7 +165,7 @@ function readInitialWorkspaceMeta(): StoredWorkspaceMeta {
   }
 }
 
-interface IntelligenceContextValue {
+export interface IntelligenceContextValue {
   profiles: IntelligenceProfileMeta[];
   activeProfileId: string;
   setActiveProfileId: (id: string) => void;
@@ -297,7 +297,7 @@ interface IntelligenceContextValue {
   chartProvenance: ChartProvenanceAudit | null;
 }
 
-const IntelligenceContext = createContext<IntelligenceContextValue | undefined>(undefined);
+export const IntelligenceContext = createContext<IntelligenceContextValue | undefined>(undefined);
 
 function getTodayIso(): string {
   return new Date().toISOString().slice(0, 10);

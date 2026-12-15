@@ -59,6 +59,38 @@ function cleanEntityLabel(raw: unknown): string {
   return String(raw || '—').replace(/^(planet|house|config|ascendant|domain):/, '');
 }
 
+function normalizeMutualPair(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map(cleanEntityLabel).filter((s) => s && s !== '—');
+  }
+  if (raw && typeof raw === 'object') {
+    const rec = raw as AnyRec;
+    if (rec.entityA != null && rec.entityB != null) {
+      return [cleanEntityLabel(rec.entityA), cleanEntityLabel(rec.entityB)];
+    }
+    if (Array.isArray(rec.members)) {
+      return rec.members.map(cleanEntityLabel).filter((s) => s && s !== '—');
+    }
+  }
+  return [];
+}
+
+function normalizeCycleMembers(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map(cleanEntityLabel).filter((s) => s && s !== '—');
+  }
+  if (raw && typeof raw === 'object') {
+    const rec = raw as AnyRec;
+    if (Array.isArray(rec.members)) {
+      return rec.members.map(cleanEntityLabel).filter((s) => s && s !== '—');
+    }
+    if (Array.isArray(rec.memberEntityIds)) {
+      return rec.memberEntityIds.map(cleanEntityLabel).filter((s) => s && s !== '—');
+    }
+  }
+  return [];
+}
+
 function normalizeEntityRef(raw: unknown, fallbackPrefix = 'planet'): string {
   const s = String(raw || '').trim();
   if (!s) return `${fallbackPrefix}:Ascendant`;
@@ -472,10 +504,11 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         stellarLordLookup.set(s, String(sp.nakshatraLordSubject));
       }
     }
-    for (const pair of asArr<string[]>(d1.mutualDispositorPairs)) {
+    for (const rawPair of asArr<unknown>(d1.mutualDispositorPairs)) {
+      const pair = normalizeMutualPair(rawPair);
       if (pair.length >= 2) {
-        const a = cleanEntityLabel(pair[0]);
-        const b = cleanEntityLabel(pair[1]);
+        const a = pair[0];
+        const b = pair[1];
         parivartanaSet.add(`${a}::${b}`);
         parivartanaSet.add(`${b}::${a}`);
       }
@@ -1789,7 +1822,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
     const grahas =
       planetMatrixScope === 'all9' ? [...ALL_NINE_GRAHAS] : [...CLASSICAL_SEVEN_GRAHAS];
     const headers = grahas.map((g) => ({ key: g, label: g.slice(0, 3) }));
-    const parivartanaPairs = asArr<string[]>(d1.mutualDispositorPairs);
+    const parivartanaPairs = asArr<unknown>(d1.mutualDispositorPairs)
+      .map(normalizeMutualPair)
+      .filter((pair) => pair.length >= 2);
 
     const matrixCells: HeatMatrixCell[] = [];
     for (const rowG of grahas) {
@@ -2267,7 +2302,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               <strong className="text-[#3D3830]">
                 <JyotishTerm term="Parivartana">Parivartana</JyotishTerm> Mutual Sign Exchanges:
               </strong>{' '}
-              {parivartanaPairs.map((pair) => asArr<string>(pair).join(' ⇄ ')).join(' · ')}
+              {parivartanaPairs.map((pair) => pair.join(' ⇄ ')).join(' · ')}
             </span>
           </div>
         )}
@@ -2356,8 +2391,12 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
   ) {
     const activeFrameObj = dispositorFrame === 'D1' ? d1 : d9;
     const subjects = asArr(d1.subjectDependencies);
-    const cycles = asArr<string[]>(activeFrameObj.closedMultiPlanetCycles);
-    const parivartana = asArr<string[]>(activeFrameObj.mutualDispositorPairs);
+    const cycles = asArr<unknown>(activeFrameObj.closedMultiPlanetCycles)
+      .map(normalizeCycleMembers)
+      .filter((m) => m.length > 0);
+    const parivartana = asArr<unknown>(activeFrameObj.mutualDispositorPairs)
+      .map(normalizeMutualPair)
+      .filter((p) => p.length >= 2);
     const safeguards = asArr(dispositorsData.cyclicSafeguardsApplied);
     const stellarDeps = asArr(relSummary.stellarDependencies);
 

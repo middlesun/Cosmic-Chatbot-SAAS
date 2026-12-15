@@ -90,5 +90,16 @@
   - Repaired `scripts/verifyOperationalFixes.ts` (`C3.2`–`C3.5`) and re-enabled TypeScript checking on it in `tsconfig.json`.
   - Passed all offline suites (`verifyOperationalFixes.ts`, `verifyV2Engine.ts`, `Q01–Q08`, `DEV08a/b`, `K10`, `ToolkitGateway`, `AnalyticalEquivalence`, `ProductionBudgets`, `CloudflareOptimizations`), `esbuild worker.prep.ts` (`0 node:*`), `tsc --noEmit`, and `vite build`.
 - **Remaining `UNVERIFIED_EXTERNAL` Caveat:** Live `/api/v2/vedic/kp` response capture (requires `FREE_ASTRO_API_KEY` + founder authorization) and external ephemeris parity (`JHora`/`PyJHora`) remain unexecuted offline.
-- **Next Resumption Target:** **Subphase 3.2** (awaiting founder authorization).
+- **Next Resumption Target:** **Subphase 3.2** (completed offline `2026-12-14`; see Section 7 below).
 
+---
+
+## 7. Subphase 3.2 Completion — Subphase 3.3 Resumption Pointer (`2026-12-14`)
+
+- **Subphase 3.2 (`VERIFIED_OFFLINE`):**
+  - Verified Supabase snapshot storage tables, RLS policies (`auth.uid() = user_id`), selective RPCs (`get_natal_snapshot_slice`, `get_natal_snapshot_lineage_entry`), per-slice gzip compression (`{ __codec: 'gzip_b64_v1', data }`), and payload budgets (`354.5–374.0 KB` total compressed < `450 KB`) across `025`/`028`/`029`/`038`/`039` migrations and `chris-3`/`chris-4`/`chris-new` fixtures.
+  - Verified cold Cloudflare Worker selective retrieval across `/bootstrap`, `/summary`, all 42 `frame × slice` GET routes (`whole_sign`/`sripati`/`placidus`), `/slices/batch`, alternate `targetDateIso` `NatalTemporalCore` projection, and `/lineage` + `/entity-ref` returning HTTP `200` with **`0` fallback natal recomputations**.
+  - Resolved 5 snapshot-to-UI payload contract mismatches (`OverviewWorkspace.tsx` `savByHouse` array normalization, `authorityConcentration` scope-array ranking normalization, and `plausibleTimeInterval ?? plausibleTimeWindow`; `GovernanceLordshipMap.tsx` array/record support; `StructuralRelationalWorkspace.tsx` + `DependencyFlowView.tsx` K04 `mutualDispositorPairs`/`closedMultiPlanetCycles` object/tuple normalization preventing `c.members.join` crashes on real charts; `IntelligenceViewRenderer.tsx` Lab Mode epistemic header formatting preventing `undefined · ceiling: undefined`; `lib/supabaseClient.ts` optional chaining on `import.meta.env` for SSR).
+  - Verified all **14 Chart Intelligence pillars** (`52` views + Sripati/Placidus frames) render cleanly via React SSR from cached snapshot payloads (`scripts/verifySubphase32DashboardAndSnapshots.ts`) alongside `verifyPhase2SnapshotIsolation.ts`, `verifyProductionBudgets.ts`, `verifyAnalyticalEquivalence.ts`, `verifyOperationalFixes.ts`, `tsc --noEmit`, and `vite build`.
+- **Remaining `UNRESOLVED` / `UNVERIFIED_EXTERNAL` Caveats:** Live Supabase DB execution (`039` unapplied live), live Cloudflare Worker deployment telemetry, and bounded live `/api/v2/vedic/kp` capture remain unexecuted offline.
+- **Next Resumption Target:** **Subphase 3.3** — Analytical Toolkit (`AT01–AT08`), Vedic Advanced (`O01–O12`) consultation integration, Autonomous Preparation Worker (`worker.prep.ts`), and staged canary activation (awaiting explicit founder authorization).
