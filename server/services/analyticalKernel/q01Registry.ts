@@ -182,7 +182,7 @@ export const Q01_NORMALIZATION_CATALOG: Readonly<
     category: 'normalization',
     name: 'Parameterized Saturating Response Normalization',
     formulaSummary: 'hyperbolic: L * (x / (x + k)) | exponential: L * (1 - exp(-k * x)) (x >= 0, k > 0, L > 0)',
-    supportedScales: ['bounded_interval', 'ratio', 'rate_per_horizon'],
+    supportedScales: ['bounded_interval', 'ratio', 'rate_per_horizon', 'structural_density'],
     linearAttributionSupported: false,
     requiresExplicitWeights: false,
     maturityStatus: 'candidate_uncalibrated_model',
@@ -190,7 +190,10 @@ export const Q01_NORMALIZATION_CATALOG: Readonly<
     calibrationStatus: 'uncalibrated_synthetic_only',
     modelClass: 'provisional_proprietary_analytical_model',
     empiricalStatus: 'not_validated',
-    notes: ['Explicitly registered parameterized saturation only; zero default astrological constants.'],
+    notes: [
+      'Explicitly registered parameterized saturation only; zero default astrological constants.',
+      'Supports structural_density natively alongside bounded_interval, ratio, and rate_per_horizon without silent scale-type coercion.',
+    ],
   },
   N07: {
     methodId: 'N07',

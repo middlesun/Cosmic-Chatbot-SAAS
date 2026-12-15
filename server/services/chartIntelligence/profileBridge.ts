@@ -606,8 +606,13 @@ function isUsableCanonicalCall(
     return planets.length >= 9 && ascDeg !== null;
   }
   if (endpointId === 'vedic_kp') {
-    const cusps = Array.isArray(raw.cusps) ? raw.cusps : [];
-    const planets = Array.isArray(raw.planets) ? raw.planets : [];
+    const kpRoot = asObj(raw.data) ?? raw;
+    const cusps = Array.isArray(kpRoot.cusps)
+      ? kpRoot.cusps
+      : Array.isArray(kpRoot.house_cusps)
+      ? kpRoot.house_cusps
+      : [];
+    const planets = Array.isArray(kpRoot.planets) ? kpRoot.planets : [];
     return cusps.length === 12 && planets.length >= 9;
   }
   if (endpointId === 'western_natal') {

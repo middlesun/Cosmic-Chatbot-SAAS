@@ -119,6 +119,8 @@ import {
   resolveCanonicalStrengthInputs,
 } from '../server/services/v2Engine/canonicalStrength';
 import { prepareLayerCAnalyticalInput } from '../server/services/v2Engine/layerCContract';
+import { getNakshatraAndSubs, normalizeDeg, SIGNS } from '../server/services/jyotishMath';
+import { computeIndependentAstronomicalReference } from '../server/services/v2Engine/verifier';
 import { createExpressApp } from '../server/app';
 
 interface QueueRow {
@@ -865,6 +867,11 @@ function createInMemorySupabaseState(initialNowMs = Date.parse('2026-12-08T10:00
         },
         update(values: Record<string, unknown>) {
           mode = 'update';
+          patch = values;
+          return builder;
+        },
+        insert(values: Record<string, unknown>) {
+          mode = 'upsert';
           patch = values;
           return builder;
         },
@@ -5041,14 +5048,14 @@ async function testC3CanonicalBridgeRateLimitAndFreshness(chris4Chart: CompiledC
     assert.ok(parsedHttpDateMs >= 3000 && parsedHttpDateMs <= 6500);
 
     // 4. Global CAS 429 lease extension
-    const db = makeMockDb(new Map());
-    setSupabaseAdminOverrideForTest(db.client);
+    const db = createInMemorySupabaseState();
+    setSupabaseAdminOverrideForTest(db.client as unknown as SupabaseClient);
     await reportFreeAstroApi429Backoff(1500);
-    const leaseRow = Array.from(db.platformSettings.values()).find(
-      (r) => r.setting_key === 'rate_limit:freeastroapi'
-    ) as { setting_value?: { next_available_ms?: number } } | undefined;
-    assert.ok(leaseRow?.setting_value && typeof leaseRow.setting_value.next_available_ms === 'number');
-    assert.ok(leaseRow.setting_value.next_available_ms >= Date.now() + 1000);
+    const leaseRow = db.platformSettings.get('rate_limit:freeastroapi') as
+      | { key?: string; value_json?: { next_available_ms?: number } }
+      | undefined;
+    assert.ok(leaseRow?.value_json && typeof leaseRow.value_json.next_available_ms === 'number');
+    assert.ok(leaseRow.value_json.next_available_ms >= Date.now() + 1000);
   } finally {
     resetFreeAstroApiRateLimiterForTests();
     setSupabaseAdminOverrideForTest(null);
@@ -5066,6 +5073,7 @@ async function testC3CanonicalBridgeRateLimitAndFreshness(chris4Chart: CompiledC
   const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8')) as {
     targetDateIso: string;
     canonicalInput: {
+      name?: string;
       birthDate: string;
       birthTime: string;
       latitude: number;
@@ -5079,7 +5087,10 @@ async function testC3CanonicalBridgeRateLimitAndFreshness(chris4Chart: CompiledC
     };
     layerA: Parameters<typeof compileV2FoundationalChart>[0]['primaryLayerA'];
   };
-  const instant = resolveCanonicalBirthInstant(fixture.canonicalInput);
+  const instant = resolveCanonicalBirthInstant({
+    name: fixture.canonicalInput.name ?? 'Synthetic C3',
+    ...fixture.canonicalInput,
+  });
   const compiledGenuine = compileV2FoundationalChart({
     instant,
     primaryLayerA: fixture.layerA,
@@ -5093,10 +5104,12 @@ async function testC3CanonicalBridgeRateLimitAndFreshness(chris4Chart: CompiledC
 
   // C3.3: Vimshottari 5-level normalization & date-bound active_periods
   const vedicData = compiledGenuine.layerBMaster.frames.vedicLahiri.data!;
-  assert.equal(vedicData.vimshottariDasha?.mahadashas.length, 9);
-  assert.equal(vedicData.vimshottariDasha?.active_periods?.[0]?.lord, 'Venus');
-  assert.equal(vedicData.vimshottariDasha?.active_periods?.[1]?.lord, 'Moon');
-  assert.equal(vedicData.vimshottariDasha?.active_periods?.[2]?.lord, 'Mercury');
+  const genuineMahas = (vedicData.vimshottariDasha?.mahadashas as Array<Record<string, unknown>> | undefined) || [];
+  const genuineActive = (vedicData.vimshottariDasha?.active_periods as Array<Record<string, unknown>> | undefined) || [];
+  assert.equal(genuineMahas.length, 9);
+  assert.equal(genuineActive[0]?.lord, 'Venus');
+  assert.equal(genuineActive[1]?.lord, 'Moon');
+  assert.equal(genuineActive[2]?.lord, 'Mercury');
 
   // Date-bound safety: out-of-range targetDateIso must NOT leak cached 2026 active_periods!
   const compiledFutureDate = compileV2FoundationalChart({
@@ -5104,14 +5117,18 @@ async function testC3CanonicalBridgeRateLimitAndFreshness(chris4Chart: CompiledC
     primaryLayerA: fixture.layerA,
     options: { targetDateIso: '2055-06-01', includeLocalModules: true },
   });
-  const futureActive = compiledFutureDate.layerBMaster.frames.vedicLahiri.data?.vimshottariDasha?.active_periods || [];
+  const futureActive =
+    (compiledFutureDate.layerBMaster.frames.vedicLahiri.data?.vimshottariDasha?.active_periods as
+      | Array<Record<string, unknown>>
+      | undefined) || [];
   assert.equal(futureActive[0]?.lord, 'Moon');
   assert.notEqual(futureActive[0]?.lord, 'Venus');
 
   // C3.3: Dosha vs Yoga separation & Sade Sati preservation
   assert.equal(vedicData.yogas?.items.length, 6);
   assert.equal(vedicData.yogas?.doshaItems?.length, 3);
-  assert.equal(vedicData.yogas?.sadeSati?.active, false);
+  assert.equal(vedicData.sadeSati?.active, true);
+  assert.equal(vedicData.yogas?.doshaItems?.find((d) => d.id === 'sade_sati')?.active, true);
 
   // C3.3 / C3.4: Verifier checks remain honest (Vimshottari fixed; D4/D5 & Western errors kept failing)
   const checkById = new Map(compiledGenuine.verification.checks.map((c) => [c.id, c]));
@@ -5154,7 +5171,7 @@ async function testC3CanonicalBridgeRateLimitAndFreshness(chris4Chart: CompiledC
     canonical_layer_a_json: fixture.layerA,
   };
 
-  const bridgedPartial = bridgeSavedProfileToV2Chart(partialProfileInput, fixture.targetDateIso);
+  const bridgedPartial = bridgeSavedProfileToV2Chart(partialProfileInput);
   assert.equal(bridgedPartial.bridgeReport.canonicalLayerAUsed, true);
   assert.deepStrictEqual(bridgedPartial.bridgeReport.canonicalEndpointsUsed, [
     'vedic_calculate',
@@ -5164,81 +5181,142 @@ async function testC3CanonicalBridgeRateLimitAndFreshness(chris4Chart: CompiledC
   assert.equal(bridgedPartial.bridgeReport.bridgeStatus, 'partial_bridged');
 
   // Full end-to-end Chart Intelligence natal + temporal pipeline on genuine partial canonical fixture
-  const natalCanonical = runChartIntelligenceNatalPipeline(partialProfileInput, fixture.targetDateIso);
+  const natalCanonical = runChartIntelligenceNatalPipeline(partialProfileInput);
   assert.equal(natalCanonical.profileUpdatedAt, '2026-12-10T00:00:00.000Z');
+  assert.ok(natalCanonical.k01ToK07);
   const temporalCanonical = runChartIntelligenceTemporalStage(natalCanonical, {
     targetDateIso: fixture.targetDateIso,
   });
-  assert.ok(temporalCanonical.k10Adjudication);
+  assert.ok(temporalCanonical.k08k09);
+  assert.ok(temporalCanonical.t01);
+  assert.ok(temporalCanonical.t08);
 
   // 4-endpoint complete canonical record (adding valid non-stub 12-cusp + 9-planet KP endpoint) -> full_canonical
+  const kpRef = computeIndependentAstronomicalReference(instant);
+  const kpAyDeg = normalizeDeg(kpRef.tropicalAscendantDeg - kpRef.kpAscendantDeg);
+  const kpCuspsDeg = kpRef.kpPlacidusCuspsDeg;
+  const kpCusps = kpCuspsDeg.map((deg, i) => {
+    const nak = getNakshatraAndSubs(deg);
+    const sIdx = Math.floor(deg / 30) % 12;
+    const signLords = ['Mars', 'Venus', 'Mercury', 'Moon', 'Sun', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Saturn', 'Jupiter'];
+    return {
+      house: i + 1,
+      cusp_degree: Number(deg.toFixed(6)),
+      sign: SIGNS[sIdx],
+      sign_lord: signLords[sIdx],
+      star_lord: nak.nakshatraLord,
+      sub_lord: nak.subLord,
+      sub_sub_lord: nak.subSubLord,
+    };
+  });
+  const findKpHouseForLon = (lon: number): number => {
+    for (let i = 0; i < 12; i++) {
+      const s = kpCuspsDeg[i];
+      const e = kpCuspsDeg[(i + 1) % 12];
+      if (s < e ? lon >= s && lon < e : lon >= s || lon < e) return i + 1;
+    }
+    return 1;
+  };
+  const kpPlanets = [
+    { name: 'Sun', lon: normalizeDeg(kpRef.tropicalSunLonDeg - kpAyDeg) },
+    { name: 'Moon', lon: normalizeDeg(kpRef.tropicalMoonLonDeg - kpAyDeg) },
+    ...vedicData.planets
+      .filter((p) => !['Sun', 'Moon', 'Ascendant'].includes(String(p.name)))
+      .map((p) => ({
+        name: String(p.name === 'North Node' ? 'Rahu' : p.name),
+        lon: normalizeDeg(Number(p.absolute_degree ?? p.degree ?? 0)),
+      })),
+  ].map((p) => {
+    const nak = getNakshatraAndSubs(p.lon);
+    const sIdx = Math.floor(p.lon / 30) % 12;
+    const kpH = findKpHouseForLon(p.lon);
+    const signLords = ['Mars', 'Venus', 'Mercury', 'Moon', 'Sun', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Saturn', 'Jupiter'];
+    return {
+      name: p.name,
+      absolute_degree: Number(p.lon.toFixed(6)),
+      sign: SIGNS[sIdx],
+      kp_house: kpH,
+      sign_lord: signLords[sIdx],
+      star_lord: nak.nakshatraLord,
+      sub_lord: nak.subLord,
+      sub_sub_lord: nak.subSubLord,
+    };
+  });
+  const kpOcc = new Map(kpPlanets.map((p) => [p.name, p.kp_house]));
+  const kpOwned = (pl: string) => kpCusps.filter((c) => c.sign_lord === pl).map((c) => c.house);
   const fullLayerA = JSON.parse(JSON.stringify(fixture.layerA)) as Record<string, unknown>;
-  const fullEndpoints = (fullLayerA.endpoints as Record<string, Record<string, unknown>>);
-  fullEndpoints.vedic_kp = {
-    endpointId: 'vedic_kp',
-    provider: 'freeastroapi',
-    url: 'https://astro-api-1qnc.onrender.com/api/v1/vedic/kp',
+  const fullCalls = fullLayerA.calls as Record<string, Record<string, unknown>>;
+  fullCalls.vedic_kp = {
+    id: 'vedic_kp',
+    endpoint: '/api/v2/vedic/kp',
+    method: 'POST',
+    timestampUtc: '2026-12-12T00:00:00.000Z',
+    sanitizedRequest: {
+      ayanamsa: 'kp',
+      house_system: 'placidus',
+      node_type: 'mean',
+    },
     httpStatus: 200,
     ok: true,
-    fetchedAtUtc: '2026-12-12T00:00:00.000Z',
-    durationMs: 100,
-    responseJson: {
-      success: true,
-      data: {
-        house_cusps: Array.from({ length: 12 }, (_, i) => ({
-          house: i + 1,
-          longitude: (42.7471 + i * 30) % 360,
-          sign: 'Aries',
-          star_lord: 'Sun',
-          sub_lord: 'Moon',
-        })),
-        planets: [
-          'Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn', 'Rahu', 'Ketu',
-        ].map((name, idx) => ({
-          name,
-          longitude: (idx * 35 + 10) % 360,
-          house: (idx % 12) + 1,
-          sign_lord: 'Mars',
-          star_lord: 'Sun',
-          sub_lord: 'Venus',
-        })),
-      },
+    attempts: 1,
+    rateWaitMs: 0,
+    coordinationMode: 'isolate_memory_only',
+    latencyMs: 100,
+    payloadBytes: 2400,
+    quotaAndMetaHeaders: {},
+    acquisitionClassification: 'successfully_acquired',
+    rawResponse: {
+      ayanamsha: { id: 'kp', name: 'Krishnamurti (KP)', value_degrees: Number(kpAyDeg.toFixed(4)) },
+      cusps: kpCusps,
+      planets: kpPlanets,
+      planet_significators: kpPlanets.map((p) => ({
+        planet: p.name,
+        level_1: kpOcc.get(p.star_lord) ? [kpOcc.get(p.star_lord)!] : [],
+        level_2: [p.kp_house],
+        level_3: kpOwned(p.star_lord),
+        level_4: kpOwned(p.name),
+      })),
+      metadata: { node_type: 'mean' },
     },
     errorMessage: null,
   };
-  const fullBridge = bridgeSavedProfileToV2Chart(
-    { ...partialProfileInput, canonical_layer_a_json: fullLayerA },
-    fixture.targetDateIso
-  );
+  const fullBridge = bridgeSavedProfileToV2Chart({
+    ...partialProfileInput,
+    canonical_layer_a_json: fullLayerA,
+  });
   assert.equal(fullBridge.bridgeReport.canonicalLayerAUsed, true);
   assert.equal(fullBridge.bridgeReport.canonicalEndpointsUsed?.length, 4);
   assert.equal(fullBridge.bridgeReport.bridgeStatus, 'full_canonical');
+  const fullKpChecks = new Map(
+    (fullBridge.compiledFoundationalChart?.verification.checks || []).map((c) => [c.id, c])
+  );
+  assert.equal(fullKpChecks.get('kp_12_cusp_sequence')?.passed, true);
+  assert.equal(fullKpChecks.get('kp_cusps_occupancy_significators')?.passed, true);
+  assert.equal(fullKpChecks.get('cross_endpoint_vedic_ephemeris_delta')?.passed, true);
 
   // Stub canonical payload must NOT override chart_json or promote to canonicalLayerAUsed=true
   const stubLayerA = {
-    schemaVersion: 'v2.layerA.1.0',
-    canonicalInputFingerprint: instant.inputFingerprint,
-    endpoints: {
+    schemaVersion: 'v2.raw.1.0',
+    inputFingerprint: instant.inputFingerprint,
+    calls: {
       vedic_calculate: {
+        id: 'vedic_calculate',
         ok: true,
         httpStatus: 200,
-        responseJson: { data: { planets: [{ name: 'Sun', sign: 'Sagittarius' }] } },
+        rawResponse: { chart: { planets: [{ name: 'Sun', sign: 'Sagittarius' }] } },
       },
     },
   };
-  const stubBridge = bridgeSavedProfileToV2Chart(
-    {
-      ...partialProfileInput,
-      birth_date: '1985-12-25',
-      birth_time: '04:33:00',
-      latitude: 23.25572,
-      longitude: 87.85691,
-      timezone_offset: 5.5,
-      chart_json: chris4Chart,
-      canonical_layer_a_json: stubLayerA,
-    },
-    '2026-12-12'
-  );
+  const stubBridge = bridgeSavedProfileToV2Chart({
+    ...partialProfileInput,
+    birth_date: '1985-12-25',
+    birth_time: '04:33:00',
+    latitude: 23.25572,
+    longitude: 87.85691,
+    timezone_offset: 5.5,
+    chart_json: chris4Chart,
+    canonical_layer_a_json: stubLayerA,
+  });
   assert.equal(stubBridge.bridgeReport.canonicalLayerAUsed, false);
   assert.equal(stubBridge.bridgeReport.bridgeStatus, 'partial_bridged');
 

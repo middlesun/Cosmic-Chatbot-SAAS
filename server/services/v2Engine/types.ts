@@ -653,6 +653,8 @@ export interface CalculationConventionsRecord {
   nodeConvention: {
     requested: 'mean' | 'true';
     vedicObserved: string;
+    ephemerisObserved?: string | null;
+    kpObserved?: string | null;
     isExplicitOnProvider: boolean;
   };
   houseSystems: {

@@ -70,13 +70,25 @@
 
 ---
 
-## 5. Subphase 2.1 Completion & Subphase 2.2 Resumption Pointer (`2026-12-14`)
+## 5. Subphase 2.1 & 2.2 Completion — Phase 3 Resumption Pointer (`2026-12-14`)
 
 - **Subphase 2.1 (`VERIFIED_OFFLINE`):** Completed intermediate object lifecycle audit, stage-gated `productionLean` debug pruning across `K03–K04`, `K05–K07`, `Q01–Q08`, `K08`, and `K09` (preserving full verbose diagnostics when `laboratoryActive: true` or `ENABLE_KERNEL_INVARIANT_CHECKS=true`), lazy `buildK08BackendPayload` / `buildK09BackendPayload` construction, and lexical reference release in `pipelineRunner.ts` with `0 global.gc()` and `0 node:*` imports.
-- **Measured Footprint Reduction (`chris-4-birth-chart_8e64429a.json`, `ENABLE_KERNEL_INVARIANT_CHECKS=false`):**
-  - `NatalBundle` JSON: `58,754,294 B` (`56.03 MB`) → **`21,469,960 B`** (`20.48 MB`, **`-63.46%`**)
-  - `EngineResult` JSON: `63,558,810 B` (`60.61 MB`) → **`23,983,689 B`** (`22.87 MB`, **`-62.27%`**)
-  - Isolated-process V8 Natal Heap Delta: `66.48 MB` → **`37.29 MB`** (`-43.9%`); Total Natal+Temporal Heap Delta: `56.44 MB` → **`21.34 MB`** (`-62.2%`)
-  - Analytical Equivalence: `EXACT_DEEP_MATCH` across all 3 local `partial_bridged` fixtures (`natalCacheIdentityHash`, `temporalCacheIdentityHash`, 12 natal slices, `sripati`/`placidus` frame slices, `overview`/`temporal`/`domains`, `LineageIndex`, `NatalTemporalCore` metrics, `TimingRadar`, and `82/82` `AT01–AT08` tools + `O01–O12` in lean mode). `full_canonical` `workerd` headroom remains `UNRESOLVED`.
-- **Next Resumption Target:** **Subphase 2.2** (see full 14-field verification ledger in `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`).
+- **Subphase 2.2 (`VERIFIED_OFFLINE` — Formal Ruling: `CONDITIONAL GO` for Cloudflare Workers Paid `128 MB` RAM / `30 s` CPU):**
+  - Verified all regression suites (`verifyCloudflareOptimizations.ts`, `verifyProductionBudgets.ts`, `verifyAnalyticalEquivalence.ts`, `verifyPhase2SnapshotIsolation.ts`) pass with `0` math mutations.
+  - Bundled Web-ESM (`esbuild --platform=browser --minify`) in isolated Node 22 child processes (`wrangler`/`workerd` absent locally) showed `--max-old-space-size=64` flipping from **12/12 OOM** pre-pruning to **9/9 PASS** post-pruning (`50.71–54.38 MB` peak heap on `chris-*` & `worker.prep.ts` `queue()`; `52.72–68.78 MB` on `v2-offline-verification-fixtures`; `62.07 MB` on `3/4` Layer A capture). At `128 MB`, peak heap dropped `-23.7%` to `-26.4%` (`84.01–85.56 -> 62.03–65.07 MB`), `worker.prep.ts` (`0.92 MiB` gz) finished `queue()` in `2.61–2.98 s` CPU, and `worker.ts` (`2.19 MiB` gz) executed fast paths in `0 ms` CPU, persisted slice gunzip in `~0 ms` CPU (`4.13 ms` wall), and arbitrary-date `NatalTemporalCore` rehydration in `590 ms` CPU (`512.05 ms` wall).
+  - **Mandatory Conditions:** Maintain `max_batch_size: 1`, `max_concurrency: 1`, `ENABLE_KERNEL_INVARIANT_CHECKS=false`, verify live `Chris 6` `workerd` telemetry (`0` Error `1102`) under `PREP_CANARY_PROFILE_ID` prior to `PREP_CRON_CATCHUP_ENABLED=true`, and audit `C3.2` (`vedic_kp`) + `coreRawKB` (`368.56 KB` on `3/4` Layer A vs `300 KB` raw check) prior to `C5`/`C8`.
+- **Next Resumption Target:** **Subphase 3.2** (awaiting explicit founder authorization; see full 14-field verification ledger in `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md` and `/docs/PROJECT_STATUS.md`).
+
+---
+
+## 6. Subphase 3.1 Completion — Subphase 3.2 Resumption Pointer (`2026-12-14`)
+
+- **Subphase 3.1 (`VERIFIED_OFFLINE`):**
+  - Resolved the `1.0352°` Rahu longitude discrepancy and `North Node`/`longitude_deg`/`abs_pos` aliases with explicit True vs Mean node variant tracking (`normalizer.ts`, `verifier.ts`, `types.ts`, `inputResolver.ts`, `verifyV2Engine.ts` section `4b`).
+  - Hardened FreeAstroAPI `vedic_kp` schema normalization (`raw.data` unwrap, `house_cusps`, `sub_sub_lord`, derived `houseSignificators`, `angles`/`ascendant` fallback, `profileBridge.ts`) and date-bound Vimshottari `active_periods` normalization.
+  - Registered `'structural_density'` in `Q01` `N06`, removed `toQ03N06CompatibleScale`/`toN06CompatibleScale` coercions across `Q03`/`Q04`, and updated `AH-D06` (`foundational_dependency_herfindahl_dci`) to `N05`.
+  - Repaired `scripts/verifyOperationalFixes.ts` (`C3.2`–`C3.5`) and re-enabled TypeScript checking on it in `tsconfig.json`.
+  - Passed all offline suites (`verifyOperationalFixes.ts`, `verifyV2Engine.ts`, `Q01–Q08`, `DEV08a/b`, `K10`, `ToolkitGateway`, `AnalyticalEquivalence`, `ProductionBudgets`, `CloudflareOptimizations`), `esbuild worker.prep.ts` (`0 node:*`), `tsc --noEmit`, and `vite build`.
+- **Remaining `UNVERIFIED_EXTERNAL` Caveat:** Live `/api/v2/vedic/kp` response capture (requires `FREE_ASTRO_API_KEY` + founder authorization) and external ephemeris parity (`JHora`/`PyJHora`) remain unexecuted offline.
+- **Next Resumption Target:** **Subphase 3.2** (awaiting founder authorization).
 

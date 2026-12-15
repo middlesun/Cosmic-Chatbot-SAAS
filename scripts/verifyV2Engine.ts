@@ -1639,8 +1639,8 @@ async function main() {
           { name: 'Jupiter', longitude: 295, isRetrograde: false },
           { name: 'Venus', longitude: 245, isRetrograde: false },
           { name: 'Saturn', longitude: 221, isRetrograde: false },
-          { name: 'Mean Node', longitude: 11.5, isRetrograde: true },
-          { name: 'South Node', longitude: 191.5, isRetrograde: true },
+          { name: 'Mean Node', longitude: 12.5352, isRetrograde: true },
+          { name: 'South Node', longitude: 192.5352, isRetrograde: true },
         ],
       }),
       chart_tropical: makeAwCall('chart_tropical', '/chart', 'natal_core', {
@@ -1770,7 +1770,7 @@ async function main() {
         planets: [
           { grahaName: 'Sun', longitude: awSunKp },
           { grahaName: 'Moon', longitude: awMoonKp },
-          { grahaName: 'Mean Node', longitude: 11.5 },
+          { grahaName: 'Mean Node', longitude: 12.5352 },
         ],
       }),
       kp_cusps: makeAwCall('kp_cusps', '/vedic/kp/cusps', 'kp', { ayanamsa: 23.56, method: 'placidus', cusps: awKpCusps }),
@@ -2798,8 +2798,8 @@ async function main() {
           { name: 'Jupiter', longitude: 295, isRetrograde: false },
           { name: 'Venus', longitude: 245, isRetrograde: false },
           { name: 'Saturn', longitude: 221, isRetrograde: false },
-          { name: 'Mean Node', longitude: 11.5, isRetrograde: true },
-          { name: 'South Node', longitude: 191.5, isRetrograde: true },
+          { name: 'Mean Node', longitude: 12.5352, isRetrograde: true },
+          { name: 'South Node', longitude: 192.5352, isRetrograde: true },
         ],
       }),
       vedic_kundli: makeAwCall('vedic_kundli', '/vedic/kundli', 'natal_core', {
@@ -2882,8 +2882,8 @@ async function main() {
           { rawName: 'Jupiter', canon: 'Jupiter', lon: 295 },
           { rawName: 'Venus', canon: 'Venus', lon: 245 },
           { rawName: 'Saturn', canon: 'Saturn', lon: 221 },
-          { rawName: 'Mean Node', canon: 'Rahu', lon: 11.5 },
-          { rawName: 'South Node', canon: 'Ketu', lon: 191.5 },
+          { rawName: 'Mean Node', canon: 'Rahu', lon: 12.5352 },
+          { rawName: 'South Node', canon: 'Ketu', lon: 192.5352 },
         ];
         const kpOccMap = new Map<string, number>();
         for (const b of kpBodies) {
@@ -11701,6 +11701,178 @@ async function main() {
     'utf8'
   );
   console.log(`Combined K01–K04 Bundle -> ${combinedBundleOutPath}`);
+
+  // 4b. Subphase 3.1: FreeAstroAPI Ephemeris Rahu/longitude_deg matching, dedicated vedic_kp normalization, & True/Mean node convention diagnostics
+  const faFixturePath = path.resolve(
+    process.cwd(),
+    'scripts/fixtures/freeastroapi-v2-synthetic-layer-a-sanitized.json'
+  );
+  const faFixture = JSON.parse(fs.readFileSync(faFixturePath, 'utf8')) as {
+    targetDateIso: string;
+    canonicalInput: Parameters<typeof resolveCanonicalBirthInstant>[0];
+    layerA: LayerARawProviderRecord;
+  };
+  const faInst = resolveCanonicalBirthInstant(faFixture.canonicalInput);
+  const faCompiled = compileV2FoundationalChart({
+    instant: faInst,
+    primaryLayerA: faFixture.layerA,
+    options: { targetDateIso: faFixture.targetDateIso, includeLocalModules: true },
+  });
+  const faCrossEphCheck = faCompiled.verification.checks.find(
+    (c) => c.id === 'cross_endpoint_vedic_ephemeris_delta'
+  );
+  const faStrengthInputs = resolveCanonicalStrengthInputs(faCompiled);
+  assert(
+    Boolean(faCrossEphCheck?.passed) &&
+      faCrossEphCheck?.observed.includes('matched=8') &&
+      faStrengthInputs.planets.Rahu.siderealLonDeg !== null &&
+      Math.abs((faStrengthInputs.planets.Rahu.siderealLonDeg ?? 0) - 174.4384) < 0.01 &&
+      faCompiled.layerBMaster.frames.astronomicalTelemetry.conventions?.nodeConvention === 'mean',
+    `Subphase 3.1 FreeAstroAPI ephemeris Rahu/longitude_deg matching failed: ${JSON.stringify(faCrossEphCheck)}`
+  );
+
+  // Wrapped FreeAstroAPI /api/v2/vedic/kp response normalization + sub_sub_lord + derived houseSignificators
+  const faKpRef = computeIndependentAstronomicalReference(faInst);
+  const faKpAy = normalizeDeg(faKpRef.tropicalAscendantDeg - faKpRef.kpAscendantDeg);
+  const faSignLords = ['Mars', 'Venus', 'Mercury', 'Moon', 'Sun', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Saturn', 'Jupiter'];
+  const faKpCusps = faKpRef.kpPlacidusCuspsDeg.map((deg, idx) => {
+    const nak = getNakshatraAndSubs(deg);
+    const sIdx = Math.floor(deg / 30) % 12;
+    return {
+      house: idx + 1,
+      longitude: Number(deg.toFixed(6)),
+      sign: SIGNS[sIdx],
+      sign_lord: faSignLords[sIdx],
+      star_lord: nak.nakshatraLord,
+      sub_lord: nak.subLord,
+      sub_sub_lord: nak.subSubLord,
+    };
+  });
+  const findFaKpHouse = (lon: number): number => {
+    for (let i = 0; i < 12; i++) {
+      const s = faKpRef.kpPlacidusCuspsDeg[i];
+      const e = faKpRef.kpPlacidusCuspsDeg[(i + 1) % 12];
+      if (s < e ? lon >= s && lon < e : lon >= s || lon < e) return i + 1;
+    }
+    return 1;
+  };
+  const faVedicPlanets = faCompiled.layerBMaster.frames.vedicLahiri.data!.planets;
+  const faKpPlanets = [
+    { name: 'Sun', lon: normalizeDeg(faKpRef.tropicalSunLonDeg - faKpAy) },
+    { name: 'Moon', lon: normalizeDeg(faKpRef.tropicalMoonLonDeg - faKpAy) },
+    ...faVedicPlanets
+      .filter((p) => !['Sun', 'Moon', 'Ascendant'].includes(String(p.name)))
+      .map((p) => ({
+        name: String(p.name) === 'Rahu' ? 'North Node' : String(p.name),
+        lon: normalizeDeg(Number(p.absolute_degree ?? p.degree ?? 0)),
+      })),
+  ].map((p) => {
+    const nak = getNakshatraAndSubs(p.lon);
+    const sIdx = Math.floor(p.lon / 30) % 12;
+    const kpH = findFaKpHouse(p.lon);
+    return {
+      name: p.name,
+      longitude: Number(p.lon.toFixed(6)),
+      house: kpH,
+      sign: SIGNS[sIdx],
+      sign_lord: faSignLords[sIdx],
+      star_lord: nak.nakshatraLord,
+      sub_lord: nak.subLord,
+      sub_sub_lord: nak.subSubLord,
+    };
+  });
+  const faKpOccMap = new Map(
+    faKpPlanets.map((p) => [p.name === 'North Node' ? 'Rahu' : p.name, p.house])
+  );
+  const faKpOwned = (pl: string) => faKpCusps.filter((c) => c.sign_lord === pl).map((c) => c.house);
+  const faWithKpLayerA: LayerARawProviderRecord = {
+    ...faFixture.layerA,
+    calls: {
+      ...faFixture.layerA.calls,
+      vedic_kp: {
+        id: 'vedic_kp',
+        endpoint: '/api/v2/vedic/kp',
+        method: 'POST',
+        timestampUtc: new Date().toISOString(),
+        sanitizedRequest: { ayanamsa: 'kp', house_system: 'placidus', node_type: 'mean' },
+        httpStatus: 200,
+        ok: true,
+        attempts: 1,
+        rateWaitMs: 0,
+        coordinationMode: 'isolate_memory_only',
+        latencyMs: 50,
+        payloadBytes: 2200,
+        quotaAndMetaHeaders: {},
+        acquisitionClassification: 'successfully_acquired',
+        rawResponse: {
+          success: true,
+          data: {
+            ayanamsha: { id: 'kp', name: 'Krishnamurti (KP)', value_degrees: Number(faKpAy.toFixed(4)) },
+            house_cusps: faKpCusps,
+            planets: faKpPlanets,
+            planet_significators: faKpPlanets.map((p) => {
+              const canon = p.name === 'North Node' ? 'Rahu' : p.name;
+              return {
+                planet: p.name,
+                occupies_house: p.house,
+                owns_houses: faKpOwned(canon),
+                level_1: faKpOccMap.get(p.star_lord) ? [faKpOccMap.get(p.star_lord)!] : [],
+                level_3: faKpOwned(p.star_lord),
+                all_signified_houses: Array.from(
+                  new Set([
+                    ...(faKpOccMap.get(p.star_lord) ? [faKpOccMap.get(p.star_lord)!] : []),
+                    p.house,
+                    ...faKpOwned(p.star_lord),
+                    ...faKpOwned(canon),
+                  ])
+                ),
+              };
+            }),
+            metadata: { node_type: 'mean' },
+          },
+        },
+      },
+    },
+  };
+  const faKpMaster = buildLayerBMasterChartRecord({ instant: faInst, rawLayerA: faWithKpLayerA });
+  const faKpVerif = verifyMasterChartRecord(faKpMaster, faWithKpLayerA);
+  const faKpSeqCheck = faKpVerif.checks.find((c) => c.id === 'kp_12_cusp_sequence');
+  const faKpSigCheck = faKpVerif.checks.find((c) => c.id === 'kp_cusps_occupancy_significators');
+  assert(
+    faKpMaster.frames.kpPlacidus.data?.cusps.length === 12 &&
+      faKpMaster.frames.kpPlacidus.data?.houseSignificators.length === 12 &&
+      faKpMaster.frames.kpPlacidus.data?.planets.some((p) => p.name === 'Rahu') &&
+      Boolean(faKpSeqCheck?.passed) &&
+      Boolean(faKpSigCheck?.passed),
+    `Subphase 3.1 FreeAstroAPI KP normalization & verification failed: seq=${JSON.stringify(faKpSeqCheck)}, sig=${JSON.stringify(faKpSigCheck)}`
+  );
+
+  // Explicit True vs Mean node convention mismatch detection (must NOT silently pass; must diagnose accurately)
+  const mixedNodeAwLayerA: LayerARawProviderRecord = JSON.parse(JSON.stringify(mockAwLayerA));
+  (mixedNodeAwLayerA.calls.vedic_kundli.rawResponse as { data: { grahas: Array<{ name: string; longitude: number; variant?: string }> } }).data.grahas.forEach((g) => {
+    if (g.name === 'Rahu') {
+      g.longitude = 11.5;
+      g.variant = 'true';
+    }
+  });
+  const mixedNodeMaster = buildLayerBMasterChartRecord({ instant: sampleInstant, rawLayerA: mixedNodeAwLayerA });
+  const mixedNodeVerif = verifyMasterChartRecord(mixedNodeMaster, mixedNodeAwLayerA);
+  const mixedCrossCheck = mixedNodeVerif.checks.find(
+    (c) => c.id === 'cross_endpoint_vedic_ephemeris_delta'
+  );
+  assert(
+    mixedCrossCheck?.passed === false &&
+      Boolean(mixedCrossCheck?.observed.includes('nodeConventionMismatch')) &&
+      Boolean(mixedCrossCheck?.notes?.includes('sameConventionMaxDelta=0.0000°')),
+    `Subphase 3.1 True-vs-Mean node convention diagnostic check failed: ${JSON.stringify(mixedCrossCheck)}`
+  );
+  regressionResults.push({
+    id: 'subphase_3_1_rahu_kp_normalization_and_node_conventions',
+    status: 'PASSED',
+    faMatchedBodies: 8,
+    kpChecksPassed: Boolean(faKpSeqCheck?.passed && faKpSigCheck?.passed),
+    mixedNodeDiagnosed: true,
+  });
 
   // 5. Live Authenticated Verification (if FREE_ASTRO_API_KEY is configured)
   const apiKey = getFreeAstroApiKey();

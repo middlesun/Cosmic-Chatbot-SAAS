@@ -27,7 +27,6 @@ import {
   isQ04ClassicalPlanet,
   planetNodeId,
   q04Round6 as round6,
-  toN06CompatibleScale,
   worstQ04Trust,
   type EvaluateQ04Options,
   type Q04DirectAndFootprintSubjectResult,
@@ -273,7 +272,7 @@ export function evaluateQ04PaD08StructuralCentrality(
     spec: {
       indicatorKey: cat.indicatorKey,
       property: cat.property,
-      scale: toN06CompatibleScale(cat.scale),
+      scale: cat.scale,
       normalizationMethodId: 'N06',
     },
     entityRef,

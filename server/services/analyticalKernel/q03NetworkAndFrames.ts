@@ -1221,15 +1221,18 @@ export function evaluateQ03AhD06DependencyIntegrity(
     entityRef: ASCENDANT_ENTITY_REF,
     gatingAudit: dciGate,
     rawValue: dciHerfindahl,
-    normalizationContext: {
-      minValue: 0,
-      maxValue: 1,
-      saturationModelId: 'hyperbolic_saturation',
-      saturationRateK: 1,
-      asymptoteL: 1,
-      provenanceNote:
-        'Herfindahl concentration across unique foundational D1 dependency terminal basins (AHL12; neutral descriptor).',
-    },
+    normalizationContext:
+      assignedCount > 0
+        ? {
+            basinCounts,
+            totalExpectedPopulation: assignedCount,
+            provenanceNote:
+              'Herfindahl concentration across unique foundational D1 dependency terminal basins (AHL12; neutral descriptor via N05).',
+          }
+        : {
+            provenanceNote:
+              'Herfindahl concentration across unique foundational D1 dependency terminal basins (AHL12; neutral descriptor via N05).',
+          },
   });
 
   const coreGate = evaluateSimpleQ03Gate({

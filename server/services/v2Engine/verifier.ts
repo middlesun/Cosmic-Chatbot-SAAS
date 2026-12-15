@@ -70,6 +70,53 @@ export function circularContainsLon(start: number, end: number, target: number):
   return t >= s || t < e;
 }
 
+function canonicalBodyKeyForCrossCheck(rawName: unknown): string {
+  const low = String(rawName ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ');
+  if (!low) return '';
+  if (low === 'sun' || low === 'surya') return 'sun';
+  if (low === 'moon' || low === 'chandra') return 'moon';
+  if (low === 'mars' || low === 'mangala' || low === 'mangal' || low === 'kuja') return 'mars';
+  if (low === 'mercury' || low === 'budha' || low === 'budh') return 'mercury';
+  if (low === 'jupiter' || low === 'guru' || low === 'brihaspati') return 'jupiter';
+  if (low === 'venus' || low === 'shukra') return 'venus';
+  if (low === 'saturn' || low === 'shani') return 'saturn';
+  if (
+    low === 'rahu' ||
+    low === 'north node' ||
+    low === 'mean node' ||
+    low === 'true node' ||
+    low === 'mean north node' ||
+    low === 'true north node'
+  ) {
+    return 'rahu';
+  }
+  if (
+    low === 'ketu' ||
+    low === 'south node' ||
+    low === 'mean south node' ||
+    low === 'true south node'
+  ) {
+    return 'ketu';
+  }
+  return low;
+}
+
+function inferVerifierNodeVariant(...candidates: unknown[]): 'true' | 'mean' | 'unspecified' {
+  for (const c of candidates) {
+    if (c === undefined || c === null) continue;
+    const low = String(c).trim().toLowerCase().replace(/[_-]+/g, ' ');
+    if (!low) continue;
+    const hasTrue = /\btrue\b/.test(low);
+    const hasMean = /\bmean\b/.test(low);
+    if (hasTrue && !hasMean) return 'true';
+    if (hasMean && !hasTrue) return 'mean';
+  }
+  return 'unspecified';
+}
+
 /**
  * Pure independent astronomical reference using Meeus Solar/Lunar formulas and
  * uncorrupted Placidus semi-arc iteration + Sripati quadrant trisection.
@@ -791,18 +838,24 @@ export function verifyKpFrameDetailed(
     ? Number(Math.abs(circularDiffDeg(moonRaw, expectedKpMoon)).toFixed(4))
     : null;
 
-  // Cusp star_lord / sub_lord verification against Vimshottari KP subdivision
+  // Cusp star_lord / sub_lord / optional sub_sub_lord verification against Vimshottari KP subdivision
   const cuspLordMismatches: string[] = [];
   if (validCusps) {
     kpData.cusps.forEach((c, idx) => {
       const nak = getNakshatraAndSubs(cuspsDeg[idx]);
       const starLord = String(c.star_lord ?? c.nakshatra_lord ?? '').trim();
       const subLord = String(c.sub_lord ?? '').trim();
+      const subSubLord = String(c.sub_sub_lord ?? c.subSubLord ?? '').trim();
       if (starLord && starLord.toLowerCase() !== nak.nakshatraLord.toLowerCase()) {
         cuspLordMismatches.push(`H${idx + 1} star_lord=${starLord} expected=${nak.nakshatraLord}`);
       }
       if (subLord && subLord.toLowerCase() !== nak.subLord.toLowerCase()) {
         cuspLordMismatches.push(`H${idx + 1} sub_lord=${subLord} expected=${nak.subLord}`);
+      }
+      if (subSubLord && subSubLord.toLowerCase() !== nak.subSubLord.toLowerCase()) {
+        cuspLordMismatches.push(
+          `H${idx + 1} sub_sub_lord=${subSubLord} expected=${nak.subSubLord}`
+        );
       }
     });
   }
@@ -861,17 +914,28 @@ export function verifyKpFrameDetailed(
     if (!CLASSICAL_7.includes(pName)) continue;
 
     const l2Occ = extractHouseNumbersFromUnknown(
-      ps.level_2 ?? ps.level2 ?? ps.occupied_houses ?? ps.occupant_of ?? ps.house
+      ps.level_2 ??
+        ps.level2 ??
+        ps.occupies_house ??
+        ps.occupied_houses ??
+        ps.occupant_of ??
+        ps.house
     );
     const l4Own = extractHouseNumbersFromUnknown(
-      ps.level_4 ?? ps.level4 ?? ps.owned_houses ?? ps.owner_of
+      ps.level_4 ?? ps.level4 ?? ps.owns_houses ?? ps.owned_houses ?? ps.owner_of
     );
     const allSigHouses = new Set<number>([
       ...extractHouseNumbersFromUnknown(ps.level_1 ?? ps.level1),
       ...l2Occ,
       ...extractHouseNumbersFromUnknown(ps.level_3 ?? ps.level3),
       ...l4Own,
-      ...extractHouseNumbersFromUnknown(ps.houses ?? ps.significators ?? ps.all_houses),
+      ...extractHouseNumbersFromUnknown(
+        ps.houses ??
+          ps.significators ??
+          ps.all_houses ??
+          ps.all_signified_houses ??
+          ps.signifies_houses
+      ),
     ]);
 
     const expectedOcc = planetOccupiedHouse.get(pName);
@@ -2022,29 +2086,84 @@ export function verifyMasterChartRecord(
     }
 
     if (vedicData && Object.keys(ephData.bodies || {}).length > 0) {
-      const ephBodyByName = new Map<string, Record<string, unknown>>();
+      const ephBodyByName = new Map<string, { rawKey: string; body: Record<string, unknown> }>();
       for (const [k, v] of Object.entries(ephData.bodies)) {
         if (v && typeof v === 'object') {
-          ephBodyByName.set(k.trim().toLowerCase(), v as Record<string, unknown>);
+          const bRec = v as Record<string, unknown>;
+          const rawKeyLower = k.trim().toLowerCase();
+          if (rawKeyLower && !ephBodyByName.has(rawKeyLower)) {
+            ephBodyByName.set(rawKeyLower, { rawKey: k, body: bRec });
+          }
+          const canonKey = canonicalBodyKeyForCrossCheck(
+            bRec.canonical_name ?? bRec.name ?? bRec.id ?? k
+          );
+          if (canonKey && !ephBodyByName.has(canonKey)) {
+            ephBodyByName.set(canonKey, { rawKey: k, body: bRec });
+          }
         }
       }
       const deltas: Array<{ body: string; deltaDeg: number }> = [];
+      const sameConventionDeltas: Array<{ body: string; deltaDeg: number }> = [];
+      const nodeConventionMismatches: string[] = [];
       const houseMismatches: string[] = [];
       const missingInEph: string[] = [];
 
       for (const vp of vedicData.planets) {
         const pName = String(vp.name || vp.planet || '').trim();
         const key = pName.toLowerCase();
-        const ephB = ephBodyByName.get(key);
-        if (!ephB) {
+        const canonKey = canonicalBodyKeyForCrossCheck(pName);
+        const matched = ephBodyByName.get(key) ?? ephBodyByName.get(canonKey);
+        if (!matched) {
           if (pName) missingInEph.push(pName);
           continue;
         }
-        const vLon = extractNumericDeg(vp, ['absolute_degree', 'degree', 'longitude']);
-        const eLon = extractNumericDeg(ephB, ['longitude', 'absolute_degree', 'degree']);
+        const ephB = matched.body;
+        const vLon = extractNumericDeg(vp, ['absolute_degree', 'degree', 'longitude', 'longitude_deg']);
+        const eLon = extractNumericDeg(ephB, [
+          'longitude',
+          'longitude_deg',
+          'abs_pos',
+          'absolute_degree',
+          'degree',
+        ]);
         if (Number.isFinite(vLon) && Number.isFinite(eLon)) {
           const deltaDeg = Number(Math.abs(circularDiffDeg(vLon, eLon)).toFixed(4));
           deltas.push({ body: pName, deltaDeg });
+
+          const isNode = canonKey === 'rahu' || canonKey === 'ketu';
+          const vVariant = isNode
+            ? inferVerifierNodeVariant(
+                vp.node_variant,
+                vp.raw_name,
+                vp.name,
+                vedicData.nodeType,
+                master.calculationConventions?.nodeConvention?.requested
+              )
+            : 'unspecified';
+          const eVariant = isNode
+            ? inferVerifierNodeVariant(
+                ephB.node_variant,
+                ephB.variant,
+                ephB.node_type,
+                ephB.raw_name,
+                ephB.name,
+                matched.rawKey
+              )
+            : 'unspecified';
+          const isExplicitTrueMeanMismatch =
+            isNode &&
+            deltaDeg > 0.05 &&
+            deltaDeg <= 2.0 &&
+            vVariant !== 'unspecified' &&
+            eVariant !== 'unspecified' &&
+            vVariant !== eVariant;
+          if (isExplicitTrueMeanMismatch) {
+            nodeConventionMismatches.push(
+              `${pName}:vedic=${vVariant}(${vLon.toFixed(4)}°)/eph=${eVariant}(${eLon.toFixed(4)}°), Δ=${deltaDeg.toFixed(4)}°`
+            );
+          } else {
+            sameConventionDeltas.push({ body: pName, deltaDeg });
+          }
         }
         const vHouse = Number(vp.house ?? NaN);
         const eHouse = Number(ephB.house ?? NaN);
@@ -2055,6 +2174,22 @@ export function verifyMasterChartRecord(
 
       const maxCrossDelta = deltas.reduce((mx, d) => (d.deltaDeg > mx ? d.deltaDeg : mx), 0);
       const maxCrossBody = deltas.find((d) => d.deltaDeg === maxCrossDelta)?.body ?? 'none';
+      const sameConvMax = sameConventionDeltas.reduce(
+        (mx, d) => (d.deltaDeg > mx ? d.deltaDeg : mx),
+        0
+      );
+      const crossNoteParts: string[] = [];
+      if (nodeConventionMismatches.length > 0) {
+        crossNoteParts.push(
+          `Explicit True-vs-Mean node convention mismatch between Vedic & Ephemeris (${nodeConventionMismatches.join(', ')}; sameConventionMaxDelta=${sameConvMax.toFixed(4)}°).`
+        );
+      }
+      if (houseMismatches.length > 0) {
+        crossNoteParts.push(
+          `ephemeris.bodies[*].house reflects Tropical Ascendant house counting (${houseMismatches.slice(0, 4).join(', ')}).`
+        );
+      }
+
       checks.push({
         id: 'cross_endpoint_vedic_ephemeris_delta',
         domain: 'Cross-Endpoint Consistency',
@@ -2064,11 +2199,8 @@ export function verifyMasterChartRecord(
         verificationBasis: 'provider_self_consistency',
         verificationTier: 'internal_math_consistency',
         expected: 'Vedic Calculate vs Ephemeris sidereal longitudes agree within <= 0.05°',
-        observed: `matched=${deltas.length}, maxDelta=${maxCrossDelta.toFixed(4)}° (${maxCrossBody}), missingInEphemeris=[${missingInEph.join(', ')}], ephHouseFrameDiffs=${houseMismatches.length}`,
-        notes:
-          houseMismatches.length > 0
-            ? `ephemeris.bodies[*].house reflects Tropical Ascendant house counting (${houseMismatches.slice(0, 4).join(', ')}).`
-            : undefined,
+        observed: `matched=${deltas.length}, maxDelta=${maxCrossDelta.toFixed(4)}° (${maxCrossBody}), missingInEphemeris=[${missingInEph.join(', ')}], ephHouseFrameDiffs=${houseMismatches.length}${nodeConventionMismatches.length > 0 ? `, nodeConventionMismatch=[${nodeConventionMismatches.join('; ')}]` : ''}`,
+        notes: crossNoteParts.length > 0 ? crossNoteParts.join(' ') : undefined,
       });
     }
   } else {

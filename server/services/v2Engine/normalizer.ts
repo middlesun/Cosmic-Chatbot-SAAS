@@ -277,17 +277,110 @@ function normalizeFreeAstroVimshottariNode(node: Record<string, unknown>): Recor
   return out;
 }
 
+function isPeriodRowCoveringDateMs(item: Record<string, unknown>, refMs: number): boolean {
+  const sRaw = String(item.start_date ?? item.startDate ?? item.start ?? '').trim();
+  const eRaw = String(item.end_date ?? item.endDate ?? item.end ?? '').trim();
+  if (!sRaw || !eRaw) return false;
+  const sMs = Date.parse(sRaw.length === 10 ? `${sRaw}T00:00:00.000Z` : sRaw);
+  const eMs = Date.parse(eRaw.length === 10 ? `${eRaw}T00:00:00.000Z` : eRaw);
+  return Number.isFinite(sMs) && Number.isFinite(eMs) && refMs >= sMs && refMs < eMs;
+}
+
+function findVimshottariNodeCoveringDateMs(
+  list: Array<Record<string, unknown>>,
+  refMs: number
+): Record<string, unknown> | null {
+  for (const item of list) {
+    if (isPeriodRowCoveringDateMs(item, refMs)) {
+      return item;
+    }
+  }
+  return null;
+}
+
+const VIMSHOTTARI_LEVEL_NAMES = [
+  'Mahadasha',
+  'Antardasha',
+  'Pratyantardasha',
+  'Sookshmadasha',
+  'Pranadasha',
+] as const;
+
+function resolveVimshottariActiveChainAtDateIso(
+  mahadashas: Array<Record<string, unknown>>,
+  refDateIso: string
+): Array<Record<string, unknown>> {
+  const refMs = Date.parse(`${refDateIso.slice(0, 10)}T00:00:00.000Z`);
+  if (!Number.isFinite(refMs) || mahadashas.length === 0) return [];
+  const chain: Array<Record<string, unknown>> = [];
+  const pathLords: string[] = [];
+  let cursorList = mahadashas;
+  for (let depth = 0; depth < VIMSHOTTARI_LEVEL_NAMES.length; depth += 1) {
+    if (cursorList.length === 0) break;
+    const matched = findVimshottariNodeCoveringDateMs(cursorList, refMs);
+    if (!matched) break;
+    const lord = String(matched.lord ?? matched.planet ?? matched.planetName ?? '').trim();
+    if (lord) pathLords.push(lord);
+    const startVal = matched.start_date ?? matched.startDate ?? matched.start ?? null;
+    const endVal = matched.end_date ?? matched.endDate ?? matched.end ?? null;
+    const durVal = matched.duration_years ?? matched.durationYears ?? null;
+    chain.push({
+      level: String(matched.level || VIMSHOTTARI_LEVEL_NAMES[depth]),
+      lord,
+      start: startVal,
+      end: endVal,
+      ...(durVal !== null && durVal !== undefined ? { duration_years: durVal } : {}),
+      path: [...pathLords],
+      source: 'normalized_natal_timeline_interval',
+    });
+    cursorList = asObjArr(
+      matched.subPeriods ??
+        matched.sub_periods ??
+        matched.subDashas ??
+        matched.subdashas ??
+        matched.antardashas ??
+        matched.bhuktis ??
+        matched.pratyantardashas
+    );
+  }
+  return chain;
+}
+
 function normalizeFreeAstroVimshottariDasha(
-  rawDasha: Record<string, unknown> | null
+  rawDasha: Record<string, unknown> | null,
+  effectiveRefDateIso?: string | null,
+  calcReqRefDateIso?: string | null
 ): Record<string, unknown> | null {
   if (!rawDasha) return null;
   const rawMahas = asObjArr(rawDasha.mahadashas ?? rawDasha.timeline);
   const normalizedMahas = rawMahas.map((m) => normalizeFreeAstroVimshottariNode(m));
+
+  let resolvedActivePeriods = rawDasha.active_periods;
+  if (effectiveRefDateIso) {
+    const refMs = Date.parse(`${effectiveRefDateIso.slice(0, 10)}T00:00:00.000Z`);
+    const existingRows = asObjArr(rawDasha.active_periods);
+    const existingValidForDate =
+      existingRows.length > 0 &&
+      Number.isFinite(refMs) &&
+      (!calcReqRefDateIso || calcReqRefDateIso === effectiveRefDateIso) &&
+      existingRows.every((row) => isPeriodRowCoveringDateMs(row, refMs));
+
+    if (!existingValidForDate && normalizedMahas.length > 0) {
+      resolvedActivePeriods = resolveVimshottariActiveChainAtDateIso(
+        normalizedMahas,
+        effectiveRefDateIso
+      );
+    } else if (calcReqRefDateIso && calcReqRefDateIso !== effectiveRefDateIso && normalizedMahas.length === 0) {
+      resolvedActivePeriods = [];
+    }
+  }
+
   return {
     ...rawDasha,
     ...(normalizedMahas.length > 0 && rawDasha.mahadashas === undefined
       ? { mahadashas: normalizedMahas }
       : {}),
+    ...(resolvedActivePeriods !== undefined ? { active_periods: resolvedActivePeriods } : {}),
   };
 }
 
@@ -298,28 +391,12 @@ function resolveVimshottariPeriodAtDateIso(
   const refMs = Date.parse(`${refDateIso.slice(0, 10)}T00:00:00.000Z`);
   if (!Number.isFinite(refMs) || mahadashas.length === 0) return null;
 
-  const findInList = (
-    list: Array<Record<string, unknown>>
-  ): Record<string, unknown> | null => {
-    for (const item of list) {
-      const sRaw = String(item.start_date ?? item.startDate ?? item.start ?? '').trim();
-      const eRaw = String(item.end_date ?? item.endDate ?? item.end ?? '').trim();
-      if (!sRaw || !eRaw) continue;
-      const sMs = Date.parse(sRaw.length === 10 ? `${sRaw}T00:00:00.000Z` : sRaw);
-      const eMs = Date.parse(eRaw.length === 10 ? `${eRaw}T00:00:00.000Z` : eRaw);
-      if (Number.isFinite(sMs) && Number.isFinite(eMs) && refMs >= sMs && refMs < eMs) {
-        return item;
-      }
-    }
-    return null;
-  };
-
-  const md = findInList(mahadashas);
+  const md = findVimshottariNodeCoveringDateMs(mahadashas, refMs);
   if (!md) return null;
   const mdSub = asObjArr(md.subPeriods ?? md.sub_periods ?? md.antardashas);
-  const ad = mdSub.length > 0 ? findInList(mdSub) : null;
+  const ad = mdSub.length > 0 ? findVimshottariNodeCoveringDateMs(mdSub, refMs) : null;
   const adSub = ad ? asObjArr(ad.subPeriods ?? ad.sub_periods ?? ad.pratyantardashas) : [];
-  const pd = adSub.length > 0 ? findInList(adSub) : null;
+  const pd = adSub.length > 0 ? findVimshottariNodeCoveringDateMs(adSub, refMs) : null;
 
   return {
     reference_date: refDateIso,
@@ -541,6 +618,33 @@ export function normalizeAstroWayPlanetName(rawName: unknown): string {
   if (low === 'ascendant' || low === 'asc' || low === 'lagna') return 'Ascendant';
   if (low === 'mc' || low === 'midheaven') return 'MC';
   return raw;
+}
+
+function inferNodeVariantFromLabel(...candidates: unknown[]): 'true' | 'mean' | 'unspecified' {
+  for (const c of candidates) {
+    if (c === undefined || c === null) continue;
+    const low = String(c).trim().toLowerCase().replace(/[_-]+/g, ' ');
+    if (!low) continue;
+    const hasTrue = /\btrue\b/.test(low);
+    const hasMean = /\bmean\b/.test(low);
+    if (hasTrue && !hasMean) return 'true';
+    if (hasMean && !hasTrue) return 'mean';
+  }
+  return 'unspecified';
+}
+
+function extractFirstFiniteNumber(
+  obj: Record<string, unknown> | null | undefined,
+  keys: readonly string[]
+): number | null {
+  if (!obj) return null;
+  for (const k of keys) {
+    const val = obj[k];
+    if (val === undefined || val === null || val === '') continue;
+    const n = Number(val);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
 }
 
 function unwrapAstroWayCall(call: SanitizedProviderCallRecord | undefined): Record<string, unknown> | null {
@@ -848,6 +952,19 @@ function normalizeAstroWayLayerBMasterChartRecord(params: {
   const kundliNodeLabels = kundliGrahasArr
     .map((p) => String(p.name || '').trim())
     .filter((n) => /node|rahu|ketu/i.test(n));
+  const chartSiderealNodeVariant = inferNodeVariantFromLabel(
+    ...siderealPlanetsArr
+      .filter((p) => /node|rahu|ketu/i.test(String(p.name || p.id || '')))
+      .flatMap((p) => [p.variant, p.nodeType, p.node_type, p.name, p.id])
+  );
+  const kundliNodeVariant = inferNodeVariantFromLabel(
+    kundli?.nodeType,
+    kundli?.node_type,
+    ...kundliGrahasArr
+      .filter((p) => /node|rahu|ketu/i.test(String(p.name || '')))
+      .flatMap((p) => [p.variant, p.nodeType, p.node_type, p.name])
+  );
+  const awNodeOffsetWarnings: string[] = [];
 
   const siderealByCanon = new Map<string, Record<string, unknown>>();
   for (const p of siderealPlanetsArr) {
@@ -872,6 +989,18 @@ function normalizeAstroWayLayerBMasterChartRecord(params: {
     const lonRaw = Number(k?.longitude ?? s?.longitude ?? Number.NaN);
     if (!Number.isFinite(lonRaw)) continue;
     const lon = normalizeDeg(lonRaw);
+    const sLonRaw = Number(s?.longitude ?? Number.NaN);
+    if ((name === 'Rahu' || name === 'Ketu') && Number.isFinite(Number(k?.longitude ?? NaN)) && Number.isFinite(sLonRaw)) {
+      const kLonNorm = normalizeDeg(Number(k!.longitude));
+      const sLonNorm = normalizeDeg(sLonRaw);
+      let diff = Math.abs(kLonNorm - sLonNorm);
+      if (diff > 180) diff = 360 - diff;
+      if (diff > 0.05) {
+        awNodeOffsetWarnings.push(
+          `AstroWay /vedic/kundli ${name} (${kLonNorm.toFixed(4)}°, variant=${kundliNodeVariant}) vs /chart sidereal (${sLonNorm.toFixed(4)}°, variant=${chartSiderealNodeVariant}) diverge by Δ=${diff.toFixed(4)}°.`
+        );
+      }
+    }
     const signIdx = Math.floor(lon / 30) % 12;
     const degInSign = Number((lon % 30).toFixed(6));
     const house = ascSignIdx !== null ? ((signIdx - ascSignIdx + 12) % 12) + 1 : undefined;
@@ -881,9 +1010,22 @@ function normalizeAstroWayLayerBMasterChartRecord(params: {
     const nakRaw = k?.nakshatraName ?? k?.nakshatra ?? s?.nakshatra;
     const nakLordRaw = k?.nakshatraLord ?? k?.starLord;
     const padaRaw = Number(k?.pada ?? Number.NaN);
+    const bodyNodeVariant =
+      name === 'Rahu' || name === 'Ketu'
+        ? inferNodeVariantFromLabel(k?.variant, k?.name, kundliNodeVariant, s?.variant, s?.name, chartSiderealNodeVariant)
+        : 'unspecified';
     vedicPlanets.push({
       name,
       raw_name: k?.name ?? s?.name ?? name,
+      ...(bodyNodeVariant !== 'unspecified' ? { node_variant: bodyNodeVariant } : {}),
+      ...(name === 'Rahu' || name === 'Ketu'
+        ? {
+            ...(Number.isFinite(sLonRaw) ? { ephemeris_longitude: normalizeDeg(sLonRaw) } : {}),
+            ...(chartSiderealNodeVariant !== 'unspecified'
+              ? { ephemeris_node_variant: chartSiderealNodeVariant }
+              : {}),
+          }
+        : {}),
       absolute_degree: lon,
       degree: lon,
       sign: resolveSignNameFromAstroWayEntry(k || s) || SIGNS[signIdx],
@@ -1112,6 +1254,7 @@ function normalizeAstroWayLayerBMasterChartRecord(params: {
 
     const vedicLimitations: string[] = [
       'AstroWay ChartInput v2.383.19 does not expose an explicit nodeType (Mean vs True Node) toggle.',
+      ...awNodeOffsetWarnings,
     ];
     if (vargaKeys.length < 16) {
       vedicLimitations.push(
@@ -1220,10 +1363,15 @@ function normalizeAstroWayLayerBMasterChartRecord(params: {
         const pName = normalizeAstroWayPlanetName(p.grahaName ?? p.name);
         const lon = normalizeDeg(rawLon);
         const kpHouse = kpHouseByPlanet.get(pName) ?? (typeof p.house === 'number' ? p.house : undefined);
+        const pNodeVariant =
+          pName === 'Rahu' || pName === 'Ketu'
+            ? inferNodeVariantFromLabel(p.variant, p.nodeType, p.node_type, p.grahaName, p.name)
+            : 'unspecified';
         return {
           ...p,
           name: pName,
           raw_name: p.grahaName ?? p.name,
+          ...(pNodeVariant !== 'unspecified' ? { node_variant: pNodeVariant } : {}),
           absolute_degree: lon,
           degree: lon,
           sign: resolveSignNameFromAstroWayEntry(p) || SIGNS[Math.floor(lon / 30) % 12],
@@ -1521,9 +1669,16 @@ function normalizeAstroWayLayerBMasterChartRecord(params: {
     for (const p of siderealPlanetsArr) {
       const name = normalizeAstroWayPlanetName(p.name || p.id);
       if (!name) continue;
+      const bodyVariant =
+        name === 'Rahu' || name === 'Ketu'
+          ? inferNodeVariantFromLabel(p.variant, p.nodeType, p.node_type, p.name, p.id)
+          : 'unspecified';
       bodies[name] = {
         raw_name: p.name ?? p.id,
+        canonical_name: name,
+        ...(bodyVariant !== 'unspecified' ? { node_variant: bodyVariant } : {}),
         longitude: p.longitude,
+        longitude_deg: p.longitude,
         latitude_deg: p.latitude,
         distance_au: p.distance,
         speed_deg_per_day: p.speedLong,
@@ -1563,6 +1718,7 @@ function normalizeAstroWayLayerBMasterChartRecord(params: {
       conventions: {
         zodiacType: 'sidereal',
         ayanamsha: 'lahiri',
+        nodeConvention: chartSiderealNodeVariant,
         observationPoint: 'geocentric',
       },
       dependencies: ['canonical_birth_instant'],
@@ -2020,6 +2176,18 @@ function normalizeAstroWayLayerBMasterChartRecord(params: {
         (chartSiderealNodeLabels.length
           ? chartSiderealNodeLabels.join(', ')
           : 'provider_default (ChartInput omits nodeType)'),
+      ephemerisObserved:
+        chartSiderealNodeVariant !== 'unspecified'
+          ? chartSiderealNodeVariant
+          : chartSiderealNodeLabels.join(', ') || null,
+      kpObserved:
+        kpPlacidus.data?.planets.find((p) => p.name === 'Rahu' || p.name === 'Ketu')
+          ?.node_variant
+          ? String(
+              kpPlacidus.data.planets.find((p) => p.name === 'Rahu' || p.name === 'Ketu')
+                ?.node_variant
+            )
+          : null,
       isExplicitOnProvider: false,
     },
     houseSystems: {
@@ -2176,6 +2344,16 @@ export function buildLayerBMasterChartRecord(params: {
   const westCall = rawLayerA?.calls?.western_natal;
   const ephCall = rawLayerA?.calls?.ephemeris;
 
+  const effectiveRefDateIso = inferReferenceDateIso(rawLayerA, referenceDateIso);
+  const reqRefRaw =
+    calcCall?.sanitizedRequest?.reference_date ??
+    calcCall?.sanitizedRequest?.referenceDate ??
+    calcCall?.sanitizedRequest?.targetDate;
+  const calcReqRefDateIso =
+    typeof reqRefRaw === 'string' && /^\d{4}-\d{2}-\d{2}/.test(reqRefRaw.trim())
+      ? reqRefRaw.trim().slice(0, 10)
+      : null;
+
   const resolveCached = <T>(
     extractor: (r: LayerBMasterChartRecord) => DatasetEnvelope<T>
   ): DatasetEnvelope<T> | null => {
@@ -2209,10 +2387,10 @@ export function buildLayerBMasterChartRecord(params: {
     const panchangRaw = asObj(raw.panchang);
 
     const faAyDescriptor = resolveAyanamshaDescriptor({
-      rawValue: raw.ayanamsha ?? calcCall.sanitizedRequest?.ayanamsa,
+      rawValue: raw.ayanamsa ?? calcCall.sanitizedRequest?.ayanamsa,
       rawValueDegrees:
         raw.ayanamsha_value ??
-        raw.ayanamsa_degrees ??
+        raw.ayanamsha_degrees ??
         asObj(chart.metadata)?.ayanamsha_value ??
         asObj(chart.metadata)?.ayanamsha_degrees,
       requestedAyanamsa: calcCall.sanitizedRequest?.ayanamsa ?? 'lahiri',
@@ -2283,7 +2461,11 @@ export function buildLayerBMasterChartRecord(params: {
       };
     })();
 
-    const normalizedDashaBlock = normalizeFreeAstroVimshottariDasha(dashaRaw);
+    const normalizedDashaBlock = normalizeFreeAstroVimshottariDasha(
+      dashaRaw,
+      effectiveRefDateIso,
+      calcReqRefDateIso
+    );
 
     const frameData: VedicLahiriFrame = {
       ayanamshaLabel: faAyDescriptor.id,
@@ -2301,7 +2483,37 @@ export function buildLayerBMasterChartRecord(params: {
       ),
       timezoneUsed: String(raw.timezone_used || ''),
       ascendant: asObj(chart.ascendant),
-      planets: asObjArr(chart.planets),
+      planets: asObjArr(chart.planets).map((p) => {
+        const rawLabel = p.name ?? p.planet ?? p.raw_name;
+        const canonName = normalizeAstroWayPlanetName(rawLabel) || String(rawLabel || '').trim();
+        const lon = extractFirstFiniteNumber(p, [
+          'absolute_degree',
+          'degree',
+          'longitude',
+          'longitude_deg',
+          'abs_pos',
+        ]);
+        const nodeVar =
+          canonName === 'Rahu' || canonName === 'Ketu'
+            ? inferNodeVariantFromLabel(
+                p.node_variant,
+                p.variant,
+                p.node_type,
+                p.nodeType,
+                rawLabel,
+                asObj(chart.metadata)?.node_type,
+                instant.input.nodeConvention
+              )
+            : 'unspecified';
+        return {
+          ...p,
+          ...(canonName ? { name: canonName } : {}),
+          ...(rawLabel !== undefined && rawLabel !== canonName ? { raw_name: rawLabel } : {}),
+          ...(lon !== null && p.absolute_degree === undefined ? { absolute_degree: normalizeDeg(lon) } : {}),
+          ...(lon !== null && p.degree === undefined ? { degree: normalizeDeg(lon) } : {}),
+          ...(nodeVar !== 'unspecified' ? { node_variant: nodeVar } : {}),
+        };
+      }),
       houses: asObjArr(chart.houses),
       sadeSati: asObj(chart.sade_sati) || asObj(yogasRaw?.sade_sati),
       vargas: vargasRaw
@@ -2401,23 +2613,196 @@ export function buildLayerBMasterChartRecord(params: {
   let kpPlacidus: DatasetEnvelope<KpPlacidusFrame>;
   if (kpCall?.ok && asObj(kpCall.rawResponse)) {
     const raw = kpCall.rawResponse as Record<string, unknown>;
-    const ayObj = asObj(raw.ayanamsha) || {};
+    const kpDataRoot = asObj(raw.data) ?? raw;
+    const rawMeta = asObj(kpDataRoot.metadata) || asObj(raw.metadata);
+    const ayObj = asObj(kpDataRoot.ayanamsha) || asObj(raw.ayanamsha) || {};
+    const kpNodeType = String(
+      rawMeta?.node_type ||
+        asObj(kpCall.sanitizedRequest)?.node_type ||
+        instant.input.nodeConvention
+    );
+
+    const rawKpCusps = asObjArr(
+      kpDataRoot.cusps ?? raw.cusps ?? kpDataRoot.house_cusps ?? raw.house_cusps
+    );
+    const kpCusps = rawKpCusps
+      .map((c, idx) => {
+        const rawDeg = extractFirstFiniteNumber(c, [
+          'cusp_degree',
+          'absolute_degree',
+          'longitude',
+          'degree',
+          'abs_pos',
+        ]);
+        if (rawDeg === null) return null;
+        const deg = normalizeDeg(rawDeg);
+        const signIdx = Math.floor(deg / 30) % 12;
+        const starLordRaw = c.star_lord ?? c.starLord ?? c.starLordName ?? c.nakshatra_lord ?? c.nakshatraLord;
+        const subLordRaw = c.sub_lord ?? c.subLord ?? c.subName;
+        const subSubLordRaw = c.sub_sub_lord ?? c.subSubLord ?? c.subSubName;
+        const signLordRaw = c.sign_lord ?? c.signLord ?? c.signLordName;
+        return {
+          ...c,
+          house: Number(c.house ?? c.house_number ?? idx + 1),
+          cusp_degree: deg,
+          absolute_degree: deg,
+          sign:
+            typeof c.sign === 'string' && c.sign.trim()
+              ? c.sign.trim()
+              : typeof c.signName === 'string' && c.signName.trim()
+              ? c.signName.trim()
+              : SIGNS[signIdx],
+          ...(signLordRaw ? { sign_lord: normalizeAstroWayPlanetName(signLordRaw) } : {}),
+          ...(starLordRaw ? { star_lord: normalizeAstroWayPlanetName(starLordRaw) } : {}),
+          ...(subLordRaw ? { sub_lord: normalizeAstroWayPlanetName(subLordRaw) } : {}),
+          ...(subSubLordRaw ? { sub_sub_lord: normalizeAstroWayPlanetName(subSubLordRaw) } : {}),
+        };
+      })
+      .filter((row): row is NonNullable<typeof row> => row !== null);
+
+    const kpPlanets = asObjArr(kpDataRoot.planets ?? raw.planets)
+      .map((p) => {
+        const rawLon = extractFirstFiniteNumber(p, [
+          'absolute_degree',
+          'longitude',
+          'degree',
+          'abs_pos',
+        ]);
+        if (rawLon === null) return null;
+        const lon = normalizeDeg(rawLon);
+        const rawLabel = p.name ?? p.planet ?? p.grahaName ?? p.raw_name;
+        const canonName = normalizeAstroWayPlanetName(rawLabel) || String(rawLabel || '').trim();
+        const signIdx = Math.floor(lon / 30) % 12;
+        const kpHouseNum = Number(p.kp_house ?? p.house ?? p.bhava ?? NaN);
+        const starLordRaw = p.star_lord ?? p.starLord ?? p.starLordName ?? p.nakshatra_lord ?? p.nakshatraLord;
+        const subLordRaw = p.sub_lord ?? p.subLord ?? p.subName;
+        const subSubLordRaw = p.sub_sub_lord ?? p.subSubLord ?? p.subSubName;
+        const signLordRaw = p.sign_lord ?? p.signLord ?? p.signLordName;
+        const nodeVar =
+          canonName === 'Rahu' || canonName === 'Ketu'
+            ? inferNodeVariantFromLabel(p.node_variant, p.variant, p.node_type, rawLabel, kpNodeType)
+            : 'unspecified';
+        return {
+          ...p,
+          name: canonName,
+          ...(rawLabel !== undefined && rawLabel !== canonName ? { raw_name: rawLabel } : {}),
+          ...(nodeVar !== 'unspecified' ? { node_variant: nodeVar } : {}),
+          absolute_degree: lon,
+          degree: lon,
+          sign:
+            typeof p.sign === 'string' && p.sign.trim()
+              ? p.sign.trim()
+              : typeof p.signName === 'string' && p.signName.trim()
+              ? p.signName.trim()
+              : SIGNS[signIdx],
+          ...(signLordRaw ? { sign_lord: normalizeAstroWayPlanetName(signLordRaw) } : {}),
+          ...(starLordRaw ? { star_lord: normalizeAstroWayPlanetName(starLordRaw) } : {}),
+          ...(subLordRaw ? { sub_lord: normalizeAstroWayPlanetName(subLordRaw) } : {}),
+          ...(subSubLordRaw ? { sub_sub_lord: normalizeAstroWayPlanetName(subSubLordRaw) } : {}),
+          ...(Number.isInteger(kpHouseNum) && kpHouseNum >= 1 && kpHouseNum <= 12
+            ? { kp_house: kpHouseNum, house: kpHouseNum }
+            : {}),
+        };
+      })
+      .filter((row): row is NonNullable<typeof row> => row !== null);
+
+    const rawCuspalTable = asObjArr(kpDataRoot.cuspal_sub_lord_table ?? raw.cuspal_sub_lord_table);
+    const cuspalSubLordTable = rawCuspalTable.length > 0 ? rawCuspalTable : kpCusps;
+
+    const planetSignificators: Array<Record<string, unknown>> = asObjArrOrKeyedMap(
+      kpDataRoot.planet_significators ??
+        raw.planet_significators ??
+        kpDataRoot.significators ??
+        raw.significators,
+      'planet'
+    ).map((s): Record<string, unknown> => {
+      const pName = normalizeAstroWayPlanetName(s.planet ?? s.name ?? s.grahaName);
+      return {
+        ...s,
+        ...(pName ? { planet: pName } : {}),
+      };
+    });
+
+    const rawHouseSigs = asObjArrOrKeyedMap(
+      kpDataRoot.house_significators ?? raw.house_significators,
+      'house'
+    );
+    const houseSignificators =
+      rawHouseSigs.length > 0
+        ? rawHouseSigs
+        : planetSignificators.length > 0
+        ? Array.from({ length: 12 }, (_, idx) => {
+            const house = idx + 1;
+            const hasHouse = (val: unknown) => {
+              if (Array.isArray(val)) return val.map(Number).includes(house);
+              if (typeof val === 'number') return val === house;
+              return false;
+            };
+            const l1 = planetSignificators
+              .filter((ps) => hasHouse(ps.level_1 ?? ps.level1))
+              .map((ps) => String(ps.planet || ''));
+            const l2 = planetSignificators
+              .filter((ps) => hasHouse(ps.level_2 ?? ps.level2 ?? ps.occupies_house ?? ps.occupied_houses))
+              .map((ps) => String(ps.planet || ''));
+            const l3 = planetSignificators
+              .filter((ps) => hasHouse(ps.level_3 ?? ps.level3))
+              .map((ps) => String(ps.planet || ''));
+            const l4 = planetSignificators
+              .filter((ps) => hasHouse(ps.level_4 ?? ps.level4 ?? ps.owns_houses ?? ps.owned_houses))
+              .map((ps) => String(ps.planet || ''));
+            const allMatch = planetSignificators
+              .filter((ps) =>
+                hasHouse(ps.all_signified_houses ?? ps.signifies_houses ?? ps.houses ?? ps.significators)
+              )
+              .map((ps) => String(ps.planet || ''));
+            return {
+              house,
+              level_1: l1,
+              level_2: l2,
+              level_3: l3,
+              level_4: l4,
+              significators: Array.from(new Set([...l1, ...l2, ...l3, ...l4, ...allMatch].filter(Boolean))),
+              source: 'derived_from_provider_planet_significators',
+            };
+          })
+        : [];
+
+    const rawAngles = asObj(kpDataRoot.angles ?? raw.angles);
+    const rawAscendant = asObj(kpDataRoot.ascendant ?? raw.ascendant);
+    const fallbackAscendant =
+      rawAscendant ||
+      (kpCusps[0]
+        ? {
+            degree: kpCusps[0].cusp_degree,
+            absolute_degree: kpCusps[0].cusp_degree,
+            sign: kpCusps[0].sign,
+          }
+        : null);
+    const fallbackAngles =
+      rawAngles ||
+      (kpCusps.length === 12
+        ? {
+            ascendant: { degree: kpCusps[0].cusp_degree, sign: kpCusps[0].sign },
+            mc: { degree: kpCusps[9].cusp_degree, sign: kpCusps[9].sign },
+          }
+        : null);
+
     const frameData: KpPlacidusFrame = {
       ayanamsha: {
         id: String(ayObj.id || 'kp'),
         name: String(ayObj.name || 'Krishnamurti (KP)'),
-        valueDegrees: typeof ayObj.value_degrees === 'number' ? ayObj.value_degrees : null,
+        valueDegrees: extractFirstFiniteNumber(ayObj, ['value_degrees', 'valueDegrees', 'degrees']),
       },
-      angles: asObj(raw.angles),
-      ascendant: asObj(raw.ascendant),
-      planets: asObjArr(raw.planets),
-      cusps: asObjArr(raw.cusps),
-      cuspalSubLordTable: asObjArr(raw.cuspal_sub_lord_table),
-      planetSignificators: asObjArrOrKeyedMap(raw.planet_significators, 'planet'),
-      houseSignificators: asObjArrOrKeyedMap(raw.house_significators, 'house'),
-      rulingPlanets: asObj(raw.ruling_planets),
-      dasha: asObj(raw.dasha),
-      metadata: asObj(raw.metadata),
+      angles: fallbackAngles,
+      ascendant: fallbackAscendant,
+      planets: kpPlanets,
+      cusps: kpCusps,
+      cuspalSubLordTable,
+      planetSignificators,
+      houseSignificators,
+      rulingPlanets: asObj(kpDataRoot.ruling_planets ?? raw.ruling_planets),
+      dasha: asObj(kpDataRoot.dasha ?? raw.dasha),
+      metadata: rawMeta,
     };
 
     const kpCompleteness =
@@ -2425,16 +2810,14 @@ export function buildLayerBMasterChartRecord(params: {
     kpPlacidus = {
       source: 'freeastroapi:/api/v2/vedic/kp',
       calculationMethod: 'FreeAstroAPI V2 Dedicated KP (ayanamsha=kp, house_system=placidus)',
-      version: String(asObj(raw.metadata)?.ruleset_version || V2_MASTER_SCHEMA_VERSION),
+      version: String(rawMeta?.ruleset_version || V2_MASTER_SCHEMA_VERSION),
       conventions: {
         ayanamsha: 'kp',
         ayanamshaValueDeg: frameData.ayanamsha.valueDegrees,
         houseSystem: 'placidus',
-        nodeConvention: String(
-          asObj(raw.metadata)?.node_type || instant.input.nodeConvention
-        ),
-        nodePolicy: asObj(raw.metadata)?.node_policy ?? null,
-        significatorPolicy: asObj(raw.metadata)?.significator_policy ?? null,
+        nodeConvention: kpNodeType,
+        nodePolicy: rawMeta?.node_policy ?? null,
+        significatorPolicy: rawMeta?.significator_policy ?? null,
       },
       dependencies: ['canonical_birth_instant'],
       acquiredAtUtc: firstAcquiredTimestamp([kpCall]),
@@ -2621,6 +3004,36 @@ export function buildLayerBMasterChartRecord(params: {
     const subj = asObj(dataNode.subject) || {};
     const tsCheck = rawLayerA?.ephemerisTimestampCheck ?? null;
 
+    const rawBodies = (asObj(dataNode.bodies) as Record<string, Record<string, unknown>>) || {};
+    const bodies: Record<string, Record<string, unknown>> = {};
+    let ephNodeVariant: 'true' | 'mean' | 'unspecified' = 'unspecified';
+    for (const [bKey, bRawVal] of Object.entries(rawBodies)) {
+      const bObj = asObj(bRawVal);
+      if (!bObj) continue;
+      const canon = normalizeAstroWayPlanetName(bObj.name ?? bObj.id ?? bKey) || bKey;
+      const lonNum = extractFirstFiniteNumber(bObj, [
+        'longitude',
+        'longitude_deg',
+        'abs_pos',
+        'absolute_degree',
+        'degree',
+      ]);
+      const nodeVar =
+        canon === 'Rahu' || canon === 'Ketu'
+          ? inferNodeVariantFromLabel(bObj.node_variant, bObj.variant, bObj.node_type, bObj.name, bObj.id, bKey)
+          : 'unspecified';
+      if (canon === 'Rahu' && nodeVar !== 'unspecified') {
+        ephNodeVariant = nodeVar;
+      }
+      bodies[bKey] = {
+        ...bObj,
+        canonical_name: canon,
+        ...(nodeVar !== 'unspecified' ? { node_variant: nodeVar } : {}),
+        ...(lonNum !== null && bObj.longitude === undefined ? { longitude: normalizeDeg(lonNum) } : {}),
+        ...(lonNum !== null && bObj.longitude_deg === undefined ? { longitude_deg: normalizeDeg(lonNum) } : {}),
+      };
+    }
+
     const frameData: AstronomicalTelemetryFrame = {
       zodiacType: String(asObj(raw.meta)?.zodiac_type || 'sidereal'),
       siderealAyanamsa:
@@ -2632,7 +3045,7 @@ export function buildLayerBMasterChartRecord(params: {
         typeof dataNode.local_timestamp === 'string' ? dataNode.local_timestamp : null,
       resolvedTime: asObj(dataNode.resolved_time),
       subjectSettings: asObj(subj.settings),
-      bodies: (asObj(dataNode.bodies) as Record<string, Record<string, unknown>>) || {},
+      bodies,
       astrology: asObj(dataNode.astrology),
       angles: asObj(dataNode.angles),
       houses: Array.isArray(dataNode.houses) ? asObjArr(dataNode.houses) : null,
@@ -2675,7 +3088,9 @@ export function buildLayerBMasterChartRecord(params: {
     if (vedicLahiri.data && bodyValues.length > 0) {
       const vedicHouseByName = new Map<string, number>();
       for (const vp of vedicLahiri.data.planets) {
-        const pName = String(vp.name ?? vp.planet ?? '').trim().toLowerCase();
+        const pName = normalizeAstroWayPlanetName(vp.name ?? vp.planet ?? '')
+          .trim()
+          .toLowerCase();
         const hNum = Number(vp.house ?? NaN);
         if (pName && Number.isInteger(hNum) && hNum >= 1 && hNum <= 12) {
           vedicHouseByName.set(pName, hNum);
@@ -2684,7 +3099,12 @@ export function buildLayerBMasterChartRecord(params: {
       const houseDiffBodies: string[] = [];
       for (const [bName, bVal] of Object.entries(frameData.bodies || {})) {
         const bHouse = Number(asObj(bVal)?.house ?? NaN);
-        const vHouse = vedicHouseByName.get(bName.toLowerCase());
+        const canonKey = normalizeAstroWayPlanetName(
+          asObj(bVal)?.canonical_name ?? asObj(bVal)?.name ?? bName
+        )
+          .trim()
+          .toLowerCase();
+        const vHouse = vedicHouseByName.get(canonKey) ?? vedicHouseByName.get(bName.toLowerCase());
         if (Number.isInteger(bHouse) && vHouse !== undefined && bHouse !== vHouse) {
           houseDiffBodies.push(`${bName}(eph=H${bHouse},vedic=H${vHouse})`);
         }
@@ -2703,6 +3123,7 @@ export function buildLayerBMasterChartRecord(params: {
       conventions: {
         zodiacType: frameData.zodiacType,
         ayanamsha: frameData.siderealAyanamsa,
+        nodeConvention: ephNodeVariant,
         observationPoint: 'geocentric',
       },
       dependencies: ['canonical_birth_instant'],
@@ -2795,6 +3216,15 @@ export function buildLayerBMasterChartRecord(params: {
     nodeConvention: {
       requested: instant.input.nodeConvention,
       vedicObserved: vedicLahiri.data?.nodeType || instant.input.nodeConvention,
+      ephemerisObserved:
+        typeof astronomicalTelemetry.conventions?.nodeConvention === 'string' &&
+        astronomicalTelemetry.conventions.nodeConvention !== 'unspecified'
+          ? astronomicalTelemetry.conventions.nodeConvention
+          : null,
+      kpObserved:
+        typeof kpPlacidus.conventions?.nodeConvention === 'string'
+          ? kpPlacidus.conventions.nodeConvention
+          : null,
       isExplicitOnProvider: true,
     },
     houseSystems: {
@@ -2823,41 +3253,54 @@ export function buildLayerBMasterChartRecord(params: {
     supportsFutureUserConventionOverrides: true,
   };
 
-  const effectiveRefDateIso = inferReferenceDateIso(rawLayerA, referenceDateIso);
   const kpRuling = kpPlacidus.data?.rulingPlanets ?? null;
   const vedicDashaData = asObj(vedicLahiri.data?.vimshottariDasha);
-  const reqRefRaw =
-    calcCall?.sanitizedRequest?.reference_date ??
-    calcCall?.sanitizedRequest?.referenceDate ??
-    calcCall?.sanitizedRequest?.targetDate;
-  const calcReqRefDateIso =
-    typeof reqRefRaw === 'string' && /^\d{4}-\d{2}-\d{2}/.test(reqRefRaw.trim())
-      ? reqRefRaw.trim().slice(0, 10)
-      : null;
 
   let resolvedActiveVimshottari: Record<string, unknown> | null =
     asObj(vedicDashaData?.current_dasha) ?? null;
   const refTimingLimitations: string[] = [];
 
   if (!resolvedActiveVimshottari && effectiveRefDateIso) {
-    const providerActive = asObj(vedicDashaData?.active_periods);
-    if (providerActive && Object.keys(providerActive).length > 0 && calcReqRefDateIso === effectiveRefDateIso) {
+    const providerActiveObj = asObj(vedicDashaData?.active_periods);
+    const providerActiveArr = asObjArr(vedicDashaData?.active_periods);
+    if (
+      providerActiveObj &&
+      Object.keys(providerActiveObj).length > 0 &&
+      calcReqRefDateIso === effectiveRefDateIso
+    ) {
       resolvedActiveVimshottari = {
-        ...providerActive,
+        ...providerActiveObj,
         reference_date: calcReqRefDateIso,
         source: 'freeastroapi_active_periods',
+      };
+    } else if (providerActiveArr.length > 0 && calcReqRefDateIso === effectiveRefDateIso) {
+      resolvedActiveVimshottari = {
+        reference_date: calcReqRefDateIso,
+        source: 'freeastroapi_active_periods',
+        mahadasha: providerActiveArr[0]?.lord ?? null,
+        antardasha: providerActiveArr[1]?.lord ?? null,
+        pratyantardasha: providerActiveArr[2]?.lord ?? null,
+        active_periods: providerActiveArr,
       };
     } else {
       const mds = asObjArr(vedicDashaData?.mahadashas ?? vedicDashaData?.timeline);
       const timelineMatch = resolveVimshottariPeriodAtDateIso(mds, effectiveRefDateIso);
       if (timelineMatch) {
         resolvedActiveVimshottari = timelineMatch;
-        if (providerActive && calcReqRefDateIso && calcReqRefDateIso !== effectiveRefDateIso) {
+        if (
+          (providerActiveObj || providerActiveArr.length > 0) &&
+          calcReqRefDateIso &&
+          calcReqRefDateIso !== effectiveRefDateIso
+        ) {
           refTimingLimitations.push(
             `Provider active_periods were computed for reference_date=${calcReqRefDateIso}; active timeline periods were re-indexed strictly for targetDate=${effectiveRefDateIso}.`
           );
         }
-      } else if (providerActive && calcReqRefDateIso && calcReqRefDateIso !== effectiveRefDateIso) {
+      } else if (
+        (providerActiveObj || providerActiveArr.length > 0) &&
+        calcReqRefDateIso &&
+        calcReqRefDateIso !== effectiveRefDateIso
+      ) {
         refTimingLimitations.push(
           `Provider active_periods belong to ${calcReqRefDateIso} rather than targetDate=${effectiveRefDateIso} and timeline lacked matching interval.`
         );

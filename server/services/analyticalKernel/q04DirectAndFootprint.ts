@@ -187,16 +187,6 @@ const DEFAULT_N06_SATURATION_CONTEXT = {
     'Q04 uncalibrated structural density saturation (diagnostic only; non-composite; PAL23).',
 };
 
-export function toN06CompatibleScale(scale: Q01ScaleContract): Q01ScaleContract {
-  if (scale.scaleType === 'structural_density') {
-    return {
-      ...scale,
-      scaleType: 'ratio',
-    };
-  }
-  return scale;
-}
-
 interface Q04SubjectEvidenceIndex {
   natalLen: number;
   cearLen: number;
@@ -339,7 +329,7 @@ export function evaluateSimpleQ04Gate(params: {
     targetProperty: cat.property,
     scale:
       cat.normalizationMethodId === 'N06'
-        ? toN06CompatibleScale(cat.scale)
+        ? cat.scale
         : cat.scale,
     normalizationMethodId: cat.normalizationMethodId,
     aggregationMethodId: 'A08',
@@ -665,7 +655,7 @@ export function evaluateQ04PaD01GovernanceAuthority(
     spec: {
       indicatorKey: cat.indicatorKey,
       property: cat.property,
-      scale: toN06CompatibleScale(cat.scale),
+      scale: cat.scale,
       normalizationMethodId: 'N06',
     },
     entityRef,
@@ -931,7 +921,7 @@ export function evaluateQ04PaD02FoundationalAuthority(
     spec: {
       indicatorKey: cat.indicatorKey,
       property: cat.property,
-      scale: toN06CompatibleScale(cat.scale),
+      scale: cat.scale,
       normalizationMethodId: 'N06',
     },
     entityRef,
@@ -1125,7 +1115,7 @@ export function evaluateQ04PaD03DirectInfluence(
     spec: {
       indicatorKey: cat.indicatorKey,
       property: cat.property,
-      scale: toN06CompatibleScale(cat.scale),
+      scale: cat.scale,
       normalizationMethodId: 'N06',
     },
     entityRef,
@@ -1349,7 +1339,7 @@ export function evaluateQ04PaD04DispositionalAuthority(
     spec: {
       indicatorKey: cat.indicatorKey,
       property: cat.property,
-      scale: toN06CompatibleScale(cat.scale),
+      scale: cat.scale,
       normalizationMethodId: 'N06',
     },
     entityRef,
@@ -2025,7 +2015,7 @@ export function evaluateQ04PaD06ConfigurationAuthority(
     spec: {
       indicatorKey: cat.indicatorKey,
       property: cat.property,
-      scale: toN06CompatibleScale(cat.scale),
+      scale: cat.scale,
       normalizationMethodId: 'N06',
     },
     entityRef,
@@ -2301,7 +2291,7 @@ export function evaluateQ04PaD07DivisionalAuthority(
     spec: {
       indicatorKey: cat.indicatorKey,
       property: cat.property,
-      scale: toN06CompatibleScale(cat.scale),
+      scale: cat.scale,
       normalizationMethodId: 'N06',
     },
     entityRef,

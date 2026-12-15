@@ -125,7 +125,9 @@ function normalizeBodyName(raw: unknown): string | null {
 
 function resolveSignIndexFromEntry(entry: Record<string, unknown> | null | undefined): number | null {
   if (!entry) return null;
-  const lon = finiteOrNull(entry.absolute_degree ?? entry.longitude ?? entry.degree ?? entry.abs_pos);
+  const lon = finiteOrNull(
+    entry.absolute_degree ?? entry.longitude ?? entry.longitude_deg ?? entry.degree ?? entry.abs_pos
+  );
   if (lon !== null) {
     return Math.floor(normalizeAngle360(lon) / 30) % 12;
   }
@@ -945,7 +947,16 @@ export function resolveCanonicalStrengthInputs(
     const wp = westPlanetByName.get(body);
     const tp = telBodyByName.get(body);
 
-    const rawSidLon = finiteOrNull(vp?.absolute_degree ?? vp?.degree ?? vp?.longitude ?? tp?.longitude);
+    const rawSidLon = finiteOrNull(
+      vp?.absolute_degree ??
+        vp?.degree ??
+        vp?.longitude ??
+        vp?.longitude_deg ??
+        tp?.longitude ??
+        tp?.longitude_deg ??
+        tp?.abs_pos ??
+        tp?.absolute_degree
+    );
     const siderealLonDeg = rawSidLon !== null ? normalizeAngle360(rawSidLon) : null;
     const rawTropLon = finiteOrNull(wp?.abs_pos ?? wp?.absolute_degree ?? wp?.degree ?? wp?.longitude);
     const tropicalLonDeg = rawTropLon !== null ? normalizeAngle360(rawTropLon) : null;
