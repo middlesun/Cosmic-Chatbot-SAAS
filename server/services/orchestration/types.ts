@@ -538,6 +538,7 @@ export interface OrchestrationProfileContext {
   id: string;
   name: string;
   short_name?: string | null;
+  is_activated?: boolean | null;
   birth_date: string;
   birth_time: string;
   birth_city: string;
@@ -551,11 +552,13 @@ export interface OrchestrationProfileContext {
   current_country?: string | null;
   chart_json?: CompiledChartData | null;
   chart_text_context?: string | null;
+  canonical_layer_a_json?: Record<string, unknown> | null;
   life_context_json?: LifeContextData | null;
   deep_profile_json?: DeepProfileData | null;
   profile_memory_summary?: string | null;
   natal_truth_dossier_json?: NatalTruthDossierV1 | null;
   updated_at?: string | null;
+  analytical_updated_at?: string | null;
 }
 
 export interface OrchestrationAttachmentInput {

@@ -37,6 +37,9 @@ import {
   prepareInspectorTraceForExport,
 } from '../lib/consultationInspectorTypes';
 import type { ResolvedOrchestrationStageModels } from '../server/services/platformSettings';
+import { setSupabaseAdminOverrideForTest } from '../server/lib/supabaseAdmin';
+import { buildSnapshotArtifactsForProfile } from './lib/snapshotArtifactBuilder';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 function loadChris4Fixture(): SavedProfileBridgeInput {
   const fixturePath = path.resolve(
@@ -609,6 +612,242 @@ async function run() {
     'Privacy metadata must record redacted coordinates & system_prompts'
   );
   console.log('✓ Test 5 passed: Privacy-safe Inspector export scrubs coordinates/prompts & retains v2PublishedVersion');
+
+  // 6. Production Cloudflare Worker O01-O12 Snapshot Lookup Parity (WITHOUT toolkitRepository override)
+  const cfParityProfileId = 'prof_33b_cf_parity';
+  invalidateProfileChartIntelligenceCache(cfParityProfileId);
+  const analyticalTs = '2026-12-12T10:00:00.000Z';
+  const laterMetadataUpdatedAt = '2026-12-15T01:00:00.000Z';
+  const parityArtifacts = await buildSnapshotArtifactsForProfile(
+    {
+      id: cfParityProfileId,
+      user_id: 'user-33b-cf',
+      name: saved.name,
+      short_name: saved.short_name ?? null,
+      is_default: true,
+      birth_date: saved.birth_date,
+      birth_time: saved.birth_time,
+      birth_city: saved.birth_city,
+      birth_state: saved.birth_state ?? null,
+      birth_country: saved.birth_country,
+      latitude: Number(saved.latitude),
+      longitude: Number(saved.longitude),
+      timezone_offset: Number(saved.timezone_offset),
+      is_activated: true,
+      updated_at: analyticalTs,
+      analytical_updated_at: analyticalTs,
+      chart_json: saved.chart_json as unknown as Parameters<typeof buildSnapshotArtifactsForProfile>[0]['chart_json'],
+      canonical_layer_a_json: {
+        schemaVersion: 'layer_a_raw.1.0',
+        inputFingerprint: 'fp_33b_parity_test',
+        canonicalUtcIso: '1986-04-15T09:00:00.000Z',
+        calls: {
+          vedic_calculate: { endpointId: 'vedic_calculate', status: 'ok', rawResponse: { sample: 1 } },
+          vedic_kp: { endpointId: 'vedic_kp', status: 'ok', rawResponse: { sample: 2 } },
+          western_natal: { endpointId: 'western_natal', status: 'ok', rawResponse: { sample: 3 } },
+          ephemeris: { endpointId: 'ephemeris', status: 'ok', rawResponse: { sample: 4 } },
+        },
+      } as unknown as Parameters<typeof buildSnapshotArtifactsForProfile>[0]['canonical_layer_a_json'],
+    },
+    '2026-12-14'
+  );
+  // Clear memory caches populated by buildSnapshotArtifactsForProfile so Test 6 proves cold Supabase fetch
+  invalidateProfileChartIntelligenceCache(cfParityProfileId);
+
+  const mockSnapshotRow = {
+    ...parityArtifacts.snapshotPayload,
+  };
+  const mockTemporalRow = {
+    ...parityArtifacts.temporalSnapshotPayload,
+  };
+
+  const makeSelectChain = (rows: Array<Record<string, unknown>>, selectedCols: string) => {
+    const filters: Array<(row: Record<string, unknown>) => boolean> = [];
+    const pickCols = (row: Record<string, unknown>) => {
+      const cols = selectedCols.split(',').map((c) => c.trim()).filter(Boolean);
+      const out: Record<string, unknown> = {};
+      for (const c of cols) out[c] = row[c];
+      return out;
+    };
+    const chain: Record<string, unknown> = {
+      eq(col: string, val: unknown) {
+        filters.push((r) => r[col] === val);
+        return chain;
+      },
+      gt(col: string, val: unknown) {
+        filters.push((r) => String(r[col] ?? '') > String(val));
+        return chain;
+      },
+      order() {
+        return chain;
+      },
+      limit() {
+        return chain;
+      },
+      async maybeSingle() {
+        const match = rows.find((r) => filters.every((fn) => fn(r))) || null;
+        return { data: match ? pickCols(match) : null, error: null };
+      },
+    };
+    return chain;
+  };
+
+  let supabaseCoreSelects = 0;
+  let supabaseSliceRpcs = 0;
+
+  const mockSupabaseClient = {
+    from(table: string) {
+      if (table === 'profile_analytical_snapshots') {
+        supabaseCoreSelects += 1;
+      }
+      const rows =
+        table === 'profile_analytical_snapshots'
+          ? [mockSnapshotRow]
+          : table === 'profile_temporal_snapshots'
+          ? [mockTemporalRow]
+          : [];
+      return {
+        select(cols: string) {
+          return makeSelectChain(rows, cols);
+        },
+      };
+    },
+    async rpc(fnName: string, params: Record<string, unknown>) {
+      if (fnName === 'get_natal_snapshot_slice') {
+        supabaseSliceRpcs += 1;
+        const pid = String(params.p_profile_id || '');
+        const uid = String(params.p_user_id || '');
+        const bv = String(params.p_bundle_version || '');
+        const sliceKey = String(params.p_slice_key || '');
+        const houseFrame = String(params.p_house_frame || 'whole_sign');
+        if (
+          mockSnapshotRow.profile_id === pid &&
+          mockSnapshotRow.user_id === uid &&
+          mockSnapshotRow.engine_bundle_version === bv
+        ) {
+          const slicePayload =
+            houseFrame === 'whole_sign'
+              ? (mockSnapshotRow.slices_json as Record<string, unknown>)[sliceKey] ?? null
+              : ((mockSnapshotRow.frame_slices_json as Record<string, Record<string, unknown>>)[
+                  houseFrame
+                ]?.[sliceKey] ?? null);
+          return {
+            data: slicePayload
+              ? [
+                  {
+                    natal_cache_identity_hash: mockSnapshotRow.natal_cache_identity_hash,
+                    engine_bundle_version: mockSnapshotRow.engine_bundle_version,
+                    bridge_status: mockSnapshotRow.bridge_status,
+                    dataset_provenance_json: mockSnapshotRow.dataset_provenance_json,
+                    updated_at: mockSnapshotRow.updated_at,
+                    slice_payload: slicePayload,
+                  },
+                ]
+              : [],
+            error: null,
+          };
+        }
+        return { data: [], error: null };
+      }
+      return { data: [], error: null };
+    },
+  } as unknown as SupabaseClient;
+
+  const prevCfWorkerParity = process.env.CLOUDFLARE_WORKER;
+  process.env.CLOUDFLARE_WORKER = '1';
+  setSupabaseAdminOverrideForTest(mockSupabaseClient);
+  try {
+    const cfParityRes = await executeO01O12Orchestration({
+      actorUserId: 'user-33b-cf',
+      profile: {
+        ...profileCtx,
+        id: cfParityProfileId,
+        is_activated: true,
+        updated_at: laterMetadataUpdatedAt,
+        analytical_updated_at: analyticalTs,
+        canonical_layer_a_json: {
+          schemaVersion: 'layer_a_raw.1.0',
+          inputFingerprint: 'fp_33b_parity_test',
+          canonicalUtcIso: '1986-04-15T09:00:00.000Z',
+          calls: {
+            vedic_calculate: { endpointId: 'vedic_calculate', status: 'ok', rawResponse: { sample: 1 } },
+            vedic_kp: { endpointId: 'vedic_kp', status: 'ok', rawResponse: { sample: 2 } },
+            western_natal: { endpointId: 'western_natal', status: 'ok', rawResponse: { sample: 3 } },
+            ephemeris: { endpointId: 'ephemeris', status: 'ok', rawResponse: { sample: 4 } },
+          },
+        },
+      },
+      userPrompt:
+        'Analyze my career trajectory, Saturn/Mars strength, 10th house KP sub-lord, and active Dasha timing.',
+      historyMessages: [],
+      referenceDateIso: '2026-12-14',
+      policy: makePolicy({ executionMode: 'comprehensive', defaultDepthOverride: 'D4' }),
+      stageModels: adminStageModels,
+      maxOutputTokens: 2400,
+      llmAdapter: createMockLlmAdapter(),
+      abortSignal: new AbortController().signal,
+      onChunk: () => {},
+    });
+
+    assert.notEqual(
+      cfParityRes.telemetry.mavStoppedReason,
+      'snapshot_pending_async_preparation',
+      'Cold Cloudflare Worker O01-O12 turn with is_activated/analytical_updated_at/canonical_layer_a_json must NOT fall back to snapshot_pending'
+    );
+    assert.notEqual(cfParityRes.telemetry.bridgeStatus, 'snapshot_pending');
+    assert.equal(
+      cfParityRes.snapshot?.natalBundle?.isCoreRehydrated,
+      true,
+      'Snapshot must resolve from persisted NatalTemporalCore'
+    );
+    assert.equal(
+      cfParityRes.snapshot?.lazyV2BridgeInvoked,
+      false,
+      'Cold Cloudflare Worker must NOT synchronously run natal pipeline'
+    );
+    assert(supabaseCoreSelects > 0, 'Supabase natal_temporal_core_json query must execute');
+    assert(supabaseSliceRpcs > 0, 'Supabase get_natal_snapshot_slice RPC must execute');
+    assert(cfParityRes.telemetry.toolsExecuted > 0, 'Must execute AT01-AT08 tools on persisted snapshot');
+    assert(
+      (cfParityRes.telemetry.snapshotSliceFallbackCount ?? 0) > 0,
+      'Cold Cloudflare isolate must serve persisted natal slices (persisted_slice_hit)'
+    );
+    assert.equal(cfParityRes.telemetry.refineExecuted, true, 'Must execute K10 REFINE adjudication');
+    assert(cfParityRes.citations.length > 0, 'Must emit clickable EntityRef citations');
+
+    // Negative check: verify that omitting `is_activated` reproduces the pre-fix `snapshot_pending` mismatch
+    invalidateProfileChartIntelligenceCache(cfParityProfileId);
+    const brokenOmissionRes = await executeO01O12Orchestration({
+      actorUserId: 'user-33b-cf',
+      profile: {
+        ...profileCtx,
+        id: cfParityProfileId,
+        is_activated: false,
+        updated_at: analyticalTs,
+      },
+      userPrompt:
+        'Analyze my career trajectory, Saturn/Mars strength, 10th house KP sub-lord, and active Dasha timing.',
+      historyMessages: [],
+      referenceDateIso: '2026-12-14',
+      policy: makePolicy({ executionMode: 'comprehensive', defaultDepthOverride: 'D4' }),
+      stageModels: adminStageModels,
+      maxOutputTokens: 2400,
+      llmAdapter: createMockLlmAdapter(),
+      abortSignal: new AbortController().signal,
+      onChunk: () => {},
+    });
+    assert.equal(
+      brokenOmissionRes.telemetry.mavStoppedReason,
+      'snapshot_pending_async_preparation',
+      'Negative control: mismatched is_activated triggers snapshot_pending guard cleanly'
+    );
+  } finally {
+    setSupabaseAdminOverrideForTest(null);
+    invalidateProfileChartIntelligenceCache(cfParityProfileId);
+    if (prevCfWorkerParity === undefined) delete process.env.CLOUDFLARE_WORKER;
+    else process.env.CLOUDFLARE_WORKER = prevCfWorkerParity;
+  }
+  console.log('✓ Test 6 passed: Cold CLOUDFLARE_WORKER=1 O01-O12 hits persisted snapshot, executes AT01-AT08 + K10 + EntityRef without false snapshot_pending');
 
   console.log('=== ALL SUBPHASE 3.3-B OFFLINE CHECKS PASSED ===');
 }

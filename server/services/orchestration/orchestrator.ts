@@ -111,6 +111,7 @@ export async function executeO01O12Orchestration(
           user_id: input.actorUserId,
           name: input.profile.name,
           short_name: input.profile.short_name ?? null,
+          is_activated: input.profile.is_activated ?? null,
           birth_date: input.profile.birth_date,
           birth_time: input.profile.birth_time,
           birth_city: input.profile.birth_city,
@@ -120,7 +121,10 @@ export async function executeO01O12Orchestration(
           longitude: input.profile.longitude ?? null,
           timezone_offset: input.profile.timezone_offset ?? null,
           updated_at: input.profile.updated_at ?? null,
+          analytical_updated_at: input.profile.analytical_updated_at ?? null,
           chart_json: (input.profile.chart_json as unknown as Record<string, unknown> | null) ?? null,
+          canonical_layer_a_json:
+            (input.profile.canonical_layer_a_json as unknown as Record<string, unknown> | null) ?? null,
         })
       : null);
 

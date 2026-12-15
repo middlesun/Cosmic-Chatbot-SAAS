@@ -242,6 +242,7 @@ export interface ConsultationProfileRecord {
   has_birth_chart?: boolean;
   chart_text_context: string | null;
   chart_json?: CompiledChartData | null;
+  canonical_layer_a_json?: Record<string, unknown> | null;
   profile_memory_summary: string | null;
   life_context_json?: LifeContextData | null;
   life_context_completeness?: number | null;
@@ -259,6 +260,8 @@ export interface ConsultationProfileRecord {
   current_city?: string | null;
   current_state?: string | null;
   current_country?: string | null;
+  updated_at?: string | null;
+  analytical_updated_at?: string | null;
 }
 
 export interface StreamConsultationParams {

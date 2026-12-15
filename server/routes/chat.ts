@@ -126,6 +126,11 @@ import {
 import { buildLightPathInspectorTrace } from '../services/consultationInspector';
 import type { ConsultationInspectorTrace } from '../../lib/consultationInspectorTypes';
 import { scheduleBackgroundTask } from '../lib/backgroundTask';
+import { dispatchPreparationQueueWakeupNonBlocking } from '../lib/prepQueueDispatch';
+import {
+  CHART_INTELLIGENCE_BUNDLE_VERSION,
+  invalidateProfileChartIntelligenceCache,
+} from '../services/chartIntelligence';
 import {
   DEFAULT_COUNCIL_EXPERT_SLUG,
   normalizeCouncilSlug,
@@ -3012,6 +3017,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     has_birth_chart?: boolean;
     chart_text_context: string | null;
     chart_json?: CompiledChartData | null;
+    canonical_layer_a_json?: Record<string, unknown> | null;
     natal_truth_dossier_json?: NatalTruthDossierV1 | null;
     profile_memory_summary: string | null;
     life_context_json?: LifeContextData | null;
@@ -3029,8 +3035,83 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     latitude?: number | null;
     longitude?: number | null;
     timezone_offset?: number | null;
+    updated_at?: string | null;
+    analytical_updated_at?: string | null;
   } | null = null;
   let scopeMemoryContext: string | null = null;
+
+  const isMissingOptionalProfileColumnError = (
+    err: { code?: string; message?: string } | null | undefined
+  ): boolean => {
+    if (!err) return false;
+    const code = String(err.code || '').toUpperCase();
+    const msg = String(err.message || '');
+    return (
+      code === '42703' ||
+      code === 'PGRST204' ||
+      (/column/i.test(msg) && /(does not exist|schema cache)/i.test(msg))
+    );
+  };
+
+  const selectProfileColsWithFallback = async (params: {
+    columns: string[];
+    profileId?: string | null;
+    orderDefault?: boolean;
+  }): Promise<typeof profileData> => {
+    let activeCols = [...params.columns];
+    const optionalCols = [
+      'canonical_layer_a_json',
+      'analytical_updated_at',
+      'deep_profile_json',
+      'analyst_notes_json',
+      'natal_truth_dossier_json',
+      'short_name',
+      'is_default',
+      'current_city',
+      'current_state',
+      'current_country',
+      'life_context_json',
+      'life_context_completeness',
+    ];
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const baseQuery = supabaseAdmin
+        .from('profiles')
+        .select(activeCols.join(', '))
+        .eq('user_id', req.appUser!.id);
+      const resQuery = params.profileId
+        ? await baseQuery.eq('id', params.profileId).maybeSingle()
+        : await baseQuery
+            .order('is_default', { ascending: false })
+            .order('created_at', { ascending: true })
+            .limit(1)
+            .maybeSingle();
+
+      if (!resQuery.error) {
+        return (resQuery.data as unknown as typeof profileData) || null;
+      }
+      if (!isMissingOptionalProfileColumnError(resQuery.error)) {
+        return null;
+      }
+      const errMsg = String(resQuery.error.message || '');
+      const matchedCol = optionalCols.find(
+        (col) => activeCols.includes(col) && new RegExp(col, 'i').test(errMsg)
+      );
+      if (matchedCol) {
+        activeCols = activeCols.filter((col) => col !== matchedCol);
+      } else {
+        const nextCols = activeCols.filter(
+          (col) => col !== 'canonical_layer_a_json' && col !== 'analytical_updated_at'
+        );
+        if (nextCols.length === activeCols.length) {
+          activeCols = activeCols.filter((col) => !optionalCols.includes(col));
+        } else {
+          activeCols = nextCols;
+        }
+      }
+      if (activeCols.length === 0) break;
+    }
+    return null;
+  };
 
   const [{ data: rawHistoryRows }, parentQuote] = await Promise.all([
     supabaseAdmin
@@ -3071,41 +3152,39 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     : rawHistoryRows || [];
 
   if (activePillar === 'council' && conversation.profile_id) {
-    const baseCols =
-      'id, name, is_activated, chart_text_context, profile_memory_summary, birth_date, birth_time, birth_city, birth_state, birth_country, gender, relationship, latitude, longitude, timezone_offset';
-    const pre018Cols = `${baseCols}, short_name, current_city, current_state, current_country, life_context_json, life_context_completeness${
-      needsChartJson ? ', chart_json' : ''
-    }${isAstrologyReadingTurn ? ', natal_truth_dossier_json' : ''}`;
-    const fullCols = `${pre018Cols}, deep_profile_json`;
-    const fallbackCols = `${baseCols}${needsChartJson ? ', chart_json' : ''}`;
+    const councilCols = [
+      'id',
+      'name',
+      'is_activated',
+      'updated_at',
+      'analytical_updated_at',
+      'chart_text_context',
+      'profile_memory_summary',
+      'birth_date',
+      'birth_time',
+      'birth_city',
+      'birth_state',
+      'birth_country',
+      'gender',
+      'relationship',
+      'latitude',
+      'longitude',
+      'timezone_offset',
+      'short_name',
+      'current_city',
+      'current_state',
+      'current_country',
+      'life_context_json',
+      'life_context_completeness',
+      ...(needsChartJson ? ['chart_json', 'canonical_layer_a_json'] : []),
+      ...(isAstrologyReadingTurn ? ['natal_truth_dossier_json'] : []),
+      'deep_profile_json',
+    ];
 
-    const profPrimary = await supabaseAdmin
-      .from('profiles')
-      .select(fullCols)
-      .eq('id', conversation.profile_id)
-      .eq('user_id', req.appUser.id)
-      .maybeSingle();
-
-    let prof = profPrimary.data as unknown as typeof profileData;
-    if (profPrimary.error) {
-      const profPre018 = await supabaseAdmin
-        .from('profiles')
-        .select(pre018Cols)
-        .eq('id', conversation.profile_id)
-        .eq('user_id', req.appUser.id)
-        .maybeSingle();
-      if (!profPre018.error && profPre018.data) {
-        prof = profPre018.data as unknown as typeof profileData;
-      } else {
-        const profFallback = await supabaseAdmin
-          .from('profiles')
-          .select(fallbackCols)
-          .eq('id', conversation.profile_id)
-          .eq('user_id', req.appUser.id)
-          .maybeSingle();
-        prof = profFallback.data as unknown as typeof profileData;
-      }
-    }
+    const prof = await selectProfileColsWithFallback({
+      columns: councilCols,
+      profileId: conversation.profile_id,
+    });
 
     if (prof && (!prof.chart_text_context || (needsChartJson && !prof.chart_json))) {
       let liveCompiled = false;
@@ -3122,6 +3201,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
             longitude: prof.longitude ?? null,
             timezoneOffset: prof.timezone_offset ?? null,
           });
+          const nowIso = new Date().toISOString();
           await supabaseAdmin
             .from('profiles')
             .update({
@@ -3131,13 +3211,15 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
               chart_json: compiled.chartJson,
               chart_text_context: compiled.chartTextContext,
               is_activated: true,
-              activated_at: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
+              activated_at: nowIso,
+              updated_at: nowIso,
             })
             .eq('id', prof.id)
             .eq('user_id', req.appUser.id);
 
           prof.is_activated = true;
+          prof.updated_at = nowIso;
+          prof.analytical_updated_at = nowIso;
           prof.latitude = compiled.location.latitude;
           prof.longitude = compiled.location.longitude;
           prof.timezone_offset = compiled.location.timezoneOffset;
@@ -3145,6 +3227,13 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
           if (needsChartJson) {
             prof.chart_json = compiled.chartJson;
           }
+          invalidateProfileChartIntelligenceCache(prof.id);
+          dispatchPreparationQueueWakeupNonBlocking({
+            profileId: prof.id,
+            bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+            reason: 'profile_activated',
+            forceReset: true,
+          });
           liveCompiled = true;
         } catch {
           // Fall through cleanly to local deterministic fallback if birth inputs suffice
@@ -3296,82 +3385,47 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     );
     const needsCompanionNotes =
       astrologicalMemoryMode === 'shared' && preTurnAnalysis.should_load_notes;
-    const compBaseCols =
-      'id, name, is_activated, birth_date, birth_time, birth_city, birth_state, birth_country, gender, latitude, longitude, timezone_offset, chart_text_context, chart_json';
-    const compProfileColsPre018 = `${compBaseCols}, short_name, is_default, current_city, current_state, current_country, life_context_json`;
-    const compProfileCols = `${compProfileColsPre018}, deep_profile_json${
-      needsCompanionNotes ? ', analyst_notes_json' : ''
-    }`;
+    const companionCols = [
+      'id',
+      'name',
+      'is_activated',
+      'updated_at',
+      'analytical_updated_at',
+      'birth_date',
+      'birth_time',
+      'birth_city',
+      'birth_state',
+      'birth_country',
+      'gender',
+      'latitude',
+      'longitude',
+      'timezone_offset',
+      'chart_text_context',
+      'chart_json',
+      'canonical_layer_a_json',
+      'short_name',
+      'is_default',
+      'current_city',
+      'current_state',
+      'current_country',
+      'life_context_json',
+      'deep_profile_json',
+      ...(needsCompanionNotes ? ['analyst_notes_json'] : []),
+    ];
 
     let focusedCompanionProf: NonNullable<typeof profileData> | null = null;
     if (conversation.profile_id) {
-      const threadRes = await supabaseAdmin
-        .from('profiles')
-        .select(compProfileCols)
-        .eq('id', conversation.profile_id)
-        .eq('user_id', req.appUser.id)
-        .maybeSingle();
-      if (!threadRes.error && threadRes.data) {
-        focusedCompanionProf = threadRes.data as unknown as NonNullable<typeof profileData>;
-      } else if (threadRes.error) {
-        const threadPre018 = await supabaseAdmin
-          .from('profiles')
-          .select(compProfileColsPre018)
-          .eq('id', conversation.profile_id)
-          .eq('user_id', req.appUser.id)
-          .maybeSingle();
-        if (!threadPre018.error && threadPre018.data) {
-          focusedCompanionProf = threadPre018.data as unknown as NonNullable<typeof profileData>;
-        } else {
-          const threadFallback = await supabaseAdmin
-            .from('profiles')
-            .select(compBaseCols)
-            .eq('id', conversation.profile_id)
-            .eq('user_id', req.appUser.id)
-            .maybeSingle();
-          if (threadFallback.data) {
-            focusedCompanionProf = threadFallback.data as unknown as NonNullable<typeof profileData>;
-          }
-        }
-      }
+      focusedCompanionProf = await selectProfileColsWithFallback({
+        columns: companionCols,
+        profileId: conversation.profile_id,
+      });
     }
 
     if (!focusedCompanionProf) {
-      const ownRes = await supabaseAdmin
-        .from('profiles')
-        .select(compProfileCols)
-        .eq('user_id', req.appUser.id)
-        .order('is_default', { ascending: false })
-        .order('created_at', { ascending: true })
-        .limit(1)
-        .maybeSingle();
-      if (!ownRes.error && ownRes.data) {
-        focusedCompanionProf = ownRes.data as unknown as NonNullable<typeof profileData>;
-      } else if (ownRes.error) {
-        const ownPre018 = await supabaseAdmin
-          .from('profiles')
-          .select(compProfileColsPre018)
-          .eq('user_id', req.appUser.id)
-          .order('is_default', { ascending: false })
-          .order('created_at', { ascending: true })
-          .limit(1)
-          .maybeSingle();
-        if (!ownPre018.error && ownPre018.data) {
-          focusedCompanionProf = ownPre018.data as unknown as NonNullable<typeof profileData>;
-        } else {
-          const ownFallback = await supabaseAdmin
-            .from('profiles')
-            .select(compBaseCols)
-            .eq('user_id', req.appUser.id)
-            .order('is_default', { ascending: false })
-            .order('created_at', { ascending: true })
-            .limit(1)
-            .maybeSingle();
-          if (ownFallback.data) {
-            focusedCompanionProf = ownFallback.data as unknown as NonNullable<typeof profileData>;
-          }
-        }
-      }
+      focusedCompanionProf = await selectProfileColsWithFallback({
+        columns: companionCols,
+        orderDefault: true,
+      });
     }
 
     const hasCompilableBirthData = Boolean(
@@ -3402,6 +3456,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
             longitude: focusedCompanionProf.longitude ?? null,
             timezoneOffset: focusedCompanionProf.timezone_offset ?? null,
           });
+          const nowIso = new Date().toISOString();
           await supabaseAdmin
             .from('profiles')
             .update({
@@ -3411,18 +3466,27 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
               chart_json: compiled.chartJson,
               chart_text_context: compiled.chartTextContext,
               is_activated: true,
-              activated_at: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
+              activated_at: nowIso,
+              updated_at: nowIso,
             })
             .eq('id', focusedCompanionProf.id)
             .eq('user_id', req.appUser.id);
 
           focusedCompanionProf.is_activated = true;
+          focusedCompanionProf.updated_at = nowIso;
+          focusedCompanionProf.analytical_updated_at = nowIso;
           focusedCompanionProf.latitude = compiled.location.latitude;
           focusedCompanionProf.longitude = compiled.location.longitude;
           focusedCompanionProf.timezone_offset = compiled.location.timezoneOffset;
           focusedCompanionProf.chart_text_context = compiled.chartTextContext;
           focusedCompanionProf.chart_json = compiled.chartJson;
+          invalidateProfileChartIntelligenceCache(focusedCompanionProf.id);
+          dispatchPreparationQueueWakeupNonBlocking({
+            profileId: focusedCompanionProf.id,
+            bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+            reason: 'profile_activated',
+            forceReset: true,
+          });
           liveCompiled = true;
         } catch {
           // Fall through cleanly to local deterministic fallback
