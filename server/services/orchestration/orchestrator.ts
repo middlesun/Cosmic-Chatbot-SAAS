@@ -64,6 +64,7 @@ export function createOpenRouterOrchestrationAdapter(): OrchestrationLlmAdapter 
         messages: input.messages,
         maxTokens: input.maxTokens,
         temperature: input.temperature,
+        disableReasoning: input.disableReasoning,
         abortSignal: input.abortSignal,
         onChunk: input.onChunk,
       });

@@ -206,6 +206,31 @@ function parseFiniteCostUsd(raw: unknown): number | null {
   return null;
 }
 
+export function resolveReasoningPayloadForModel(
+  modelId: string,
+  disableReasoning?: boolean
+): Record<string, unknown> | undefined {
+  if (!disableReasoning) return undefined;
+  const id = String(modelId || '').trim().toLowerCase();
+  if (!id) return undefined;
+
+  // Mandatory-reasoning models reject effort: 'none' -> cap cleanly to 'low' instead of burning full budget
+  if (/deepseek\/deepseek-r1|openai\/o[134](?:\b|-)|qwen\/qwq/i.test(id)) {
+    return { effort: 'low' };
+  }
+
+  // Hybrid / configurable reasoning families (DeepSeek v3/v4/flash, Gemini 2.5/3, GPT-5, Qwen3, Claude 3.7+/4, Grok, GLM, MiniMax)
+  if (
+    /deepseek\/|gemini-2\.5|gemini-3|openai\/gpt-5|qwen|anthropic\/claude-(?:3\.7|4|sonnet-4|opus-4|haiku-4)|x-ai\/grok|z-ai\/glm|minimax/i.test(
+      id
+    )
+  ) {
+    return { effort: 'none' };
+  }
+
+  return undefined;
+}
+
 export async function createOpenRouterCompletion(params: {
   model?: string;
   system?: string;
@@ -246,13 +271,9 @@ export async function createOpenRouterCompletion(params: {
   if (params.jsonMode) {
     bodyPayload.response_format = { type: 'json_object' };
   }
-  const supportsReasoningControl =
-    params.disableReasoning &&
-    /gemini-2\.5|gemini-3|openai\/(?:gpt-5|o1|o3|o4)|deepseek\/deepseek-r1|qwen/i.test(
-      selectedModel
-    );
-  if (supportsReasoningControl) {
-    bodyPayload.reasoning = { effort: 'none' };
+  const reasoningCfg = resolveReasoningPayloadForModel(selectedModel, params.disableReasoning);
+  if (reasoningCfg) {
+    bodyPayload.reasoning = reasoningCfg;
   }
 
   const startedAt = Date.now();
@@ -265,7 +286,7 @@ export async function createOpenRouterCompletion(params: {
 
   if (!response.ok && response.status === 400 && bodyPayload.reasoning) {
     const errPreview = await response.text().catch(() => '');
-    if (/reasoning/i.test(errPreview)) {
+    if (/reasoning|effort|exclude|enabled|unsupported parameter/i.test(errPreview)) {
       delete bodyPayload.reasoning;
       response = await fetch(OPENROUTER_API_URL, {
         method: 'POST',
@@ -349,6 +370,7 @@ export async function streamOpenRouterCompletion(params: {
   messages: OpenRouterMessage[];
   temperature?: number;
   maxTokens?: number;
+  disableReasoning?: boolean;
   abortSignal?: AbortSignal;
   onChunk: (chunkText: string) => void;
 }): Promise<{
@@ -381,13 +403,40 @@ export async function streamOpenRouterCompletion(params: {
   if (params.maxTokens) {
     bodyPayload.max_tokens = params.maxTokens;
   }
+  const streamReasoningCfg = resolveReasoningPayloadForModel(
+    selectedStreamModel,
+    params.disableReasoning
+  );
+  if (streamReasoningCfg) {
+    bodyPayload.reasoning = streamReasoningCfg;
+  }
 
-  const response = await fetch(OPENROUTER_API_URL, {
+  let response = await fetch(OPENROUTER_API_URL, {
     method: 'POST',
     headers: buildOpenRouterHeaders(runtime.apiKey),
     body: JSON.stringify(bodyPayload),
     signal: params.abortSignal,
   });
+
+  if (!response.ok && response.status === 400 && bodyPayload.reasoning) {
+    const errPreview = await response.text().catch(() => '');
+    if (/reasoning|effort|exclude|enabled|unsupported parameter/i.test(errPreview)) {
+      delete bodyPayload.reasoning;
+      response = await fetch(OPENROUTER_API_URL, {
+        method: 'POST',
+        headers: buildOpenRouterHeaders(runtime.apiKey),
+        body: JSON.stringify(bodyPayload),
+        signal: params.abortSignal,
+      });
+    } else {
+      throw new OpenRouterHttpError(
+        `OpenRouter stream error (${response.status}): ${errPreview.slice(0, 260)}`,
+        response.status,
+        errPreview,
+        selectedStreamModel
+      );
+    }
+  }
 
   if (!response.ok) {
     const errText = await response.text().catch(() => '');

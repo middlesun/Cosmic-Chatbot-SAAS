@@ -118,8 +118,29 @@ function buildRequirementCoverage(params: {
       continue;
     }
 
-    const hasComplete = combined.some((r) => r.ok && r.status === 'complete' && r.findings.length > 0);
-    const hasPartial = combined.some((r) => r.ok && (r.status === 'partial' || r.findings.length > 0));
+    const hasSubstantiveToolEvidence = (r: AnalyticalToolResponse): boolean => {
+      if (!r.ok || r.status === 'unavailable' || r.status === 'failed') return false;
+      const nonStubFindings = r.findings.filter((f) => !f.id.includes('__core_stub__'));
+      if (nonStubFindings.length > 0) return true;
+      if (!r.data || typeof r.data !== 'object' || Array.isArray(r.data)) return false;
+      const d = r.data as Record<string, unknown>;
+      if (d.insufficientInputs === true || d.available === false) return false;
+      if (d.kpAvailable === false || d.found === false) return false;
+      if (d.activeStack && typeof d.activeStack === 'object') return true;
+      if (Array.isArray(d.activeIntervals) && d.activeIntervals.length > 0) return true;
+      if (Array.isArray(d.candidateWindows) && d.candidateWindows.length > 0) return true;
+      if (Array.isArray(d.previewItems) && d.previewItems.length > 0) return true;
+      if (Array.isArray(d.domainSummaries) && d.domainSummaries.length > 0) return true;
+      if (r.evidenceRefsCount > 0 && Object.keys(d).length > 0) return true;
+      return false;
+    };
+
+    const hasComplete = combined.some(
+      (r) => r.ok && r.status === 'complete' && hasSubstantiveToolEvidence(r)
+    );
+    const hasPartial = combined.some(
+      (r) => r.ok && hasSubstantiveToolEvidence(r)
+    );
 
     if (hasComplete) {
       scoreSum += 1;

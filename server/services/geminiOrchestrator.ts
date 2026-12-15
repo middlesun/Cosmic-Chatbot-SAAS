@@ -1418,7 +1418,7 @@ User's specific question: ${finalUserText}`;
       ...sanitizedRecipeBlocks,
       councilTier1Laws,
       councilAntiCliche,
-      stage2Pkg && westernPromptBuilt
+      isWesternCouncilTurn && stage2Pkg && westernPromptBuilt
         ? buildIntentOutputContract(
             stage2Pkg.intent,
             westernPromptBuilt.convergence,

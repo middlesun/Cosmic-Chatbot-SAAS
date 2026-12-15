@@ -846,8 +846,10 @@ export function buildOrchestratedInspectorTrace(
           memorySources: params.memorySources || [],
           historyMessagesCount: params.historyMessagesCount ?? 0,
           contextIncludedNote:
-            stage2Pkg?.renderedPromptContext
+            policy.tradition === 'western' && stage2Pkg?.renderedPromptContext
               ? `Western Stage 2 Dossier compiled (${stage2Pkg.renderedPromptContext.length} chars; WESTERN_SAFE_MAX_CHARS=28,000).`
+              : stage2Pkg?.renderedPromptContext
+              ? `Curated ISR brief + verified ${policy.tradition} context (Stage 2 routing intent=${stage2Pkg.intent}, ${stage2Pkg.renderedPromptContext.length} chars).`
               : `Curated ISR brief + verified ${policy.tradition} ephemeris context.`,
         },
       },

@@ -561,6 +561,17 @@ export async function runExpressionSynthesis(params: {
           .map((r) => `${r.displayLabel || r.canonicalUri} [${r.canonicalUri}]`)
           .join(', ');
 
+  const effectiveDirectives =
+    isVedic
+      ? policy.methodologicalDirectives.filter(
+          (d) =>
+            !(
+              (suppressPendingVedicAnchorsAndTransits || isSnapshotPending) &&
+              /Pillars\s+Aligned|VERDICT\s+BANNER/i.test(d)
+            )
+        )
+      : policy.methodologicalDirectives;
+
   const systemParts: string[] = [
     policy.constitutionPrompt,
     policy.empathyGuardrailPrompt,
@@ -568,8 +579,8 @@ export async function runExpressionSynthesis(params: {
     policy.conversationalRulesPrompt,
     responseStrategyPrompt,
     policy.characterVoiceBlock,
-    policy.methodologicalDirectives.length > 0
-      ? `ACTIVE METHODOLOGICAL & FORMAT CONTRACT:\n${policy.methodologicalDirectives.join('\n\n')}`
+    effectiveDirectives.length > 0
+      ? `ACTIVE METHODOLOGICAL & FORMAT CONTRACT:\n${effectiveDirectives.join('\n\n')}`
       : '',
     input.livingContextText?.trim()
       ? `USER REAL-LIFE CONTEXT (Weave naturally, never recite):\n${input.livingContextText.trim()}`
@@ -710,6 +721,7 @@ export async function runExpressionSynthesis(params: {
       messages,
       maxTokens: input.maxOutputTokens,
       temperature: policy.temperature,
+      disableReasoning: true,
       abortSignal: internalAbort.signal,
       onChunk: handleChunk,
     });
@@ -738,8 +750,9 @@ export async function runExpressionSynthesis(params: {
               'Continue seamlessly from your exact last word to finish your response cleanly without repeating anything.',
           },
         ],
-        maxTokens: 1400,
+        maxTokens: 2000,
         temperature: policy.temperature,
+        disableReasoning: true,
         abortSignal: internalAbort.signal,
         onChunk: handleChunk,
       });

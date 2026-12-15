@@ -413,10 +413,31 @@ function synthesizeFindingsFromToolData(toolResponse: AnalyticalToolResponse): A
   }
   const activePeriodObj =
     (data.activePeriods as Record<string, unknown> | undefined) ??
+    (data.activeStack as Record<string, unknown> | undefined) ??
     (data.vimshottari as Record<string, unknown> | undefined) ??
     (data.currentDasha as Record<string, unknown> | undefined);
   if (activePeriodObj && typeof activePeriodObj === 'object') {
-    const summary = summarizeRecordInline(activePeriodObj, 220);
+    const md = activePeriodObj.mahadasha ? String(activePeriodObj.mahadasha) : '';
+    const ad = activePeriodObj.antardasha ? String(activePeriodObj.antardasha) : '';
+    const pd = activePeriodObj.pratyantardasha ? String(activePeriodObj.pratyantardasha) : '';
+    const stackLabel = [md ? `MD=${md}` : '', ad ? `AD=${ad}` : '', pd ? `PD=${pd}` : '']
+      .filter(Boolean)
+      .join(' / ');
+    const intervals = Array.isArray(data.activeIntervals)
+      ? (data.activeIntervals as Array<Record<string, unknown>>)
+          .slice(0, 3)
+          .map((iv) =>
+            `${String(iv.hierarchyLevel ?? iv.level ?? '')}=${String(iv.lord ?? '')}[${String(iv.startUtc ?? '').slice(0, 10)}..${String(iv.endUtcExclusive ?? '').slice(0, 10)})`
+          )
+          .filter(Boolean)
+          .join('; ')
+      : '';
+    const conv = data.convention && typeof data.convention === 'object'
+      ? `basis=${String((data.convention as Record<string, unknown>).yearLengthBasisDays ?? '')}d`
+      : '';
+    const summary =
+      [stackLabel, intervals, conv].filter(Boolean).join('; ') ||
+      summarizeRecordInline(activePeriodObj, 220);
     if (summary) {
       push(
         'active_periods',
@@ -481,7 +502,12 @@ export function addToolResponseToISR(params: {
     isr.chartVersion = toolResponse.chartVersion;
   }
 
+  const normalizeFindingSignature = (f: AnalyticalFinding): string =>
+    `${f.direction}|${f.observation.replace(/\s+/g, ' ').trim().toLowerCase()}|${f.analyticalClaim.replace(/\s+/g, ' ').trim().toLowerCase()}`;
   const existingFindingIds = new Set(isr.establishedFindings.map((f) => f.id));
+  const existingFindingSignatures = new Set(
+    isr.establishedFindings.map((f) => normalizeFindingSignature(f))
+  );
   const incomingFindings =
     toolResponse.findings.length > 0
       ? toolResponse.findings
@@ -489,8 +515,10 @@ export function addToolResponseToISR(params: {
   let addedFindings = 0;
   for (const f of incomingFindings) {
     if (isCoreStubFinding(f)) continue;
-    if (!existingFindingIds.has(f.id)) {
+    const sig = normalizeFindingSignature(f);
+    if (!existingFindingIds.has(f.id) && !existingFindingSignatures.has(sig)) {
       existingFindingIds.add(f.id);
+      existingFindingSignatures.add(sig);
       isr.establishedFindings.push(f);
       addedFindings += 1;
     }
@@ -804,7 +832,12 @@ export function selectRankedFindingsForSynthesis(
       if (text.includes(s)) score += 3;
     }
     for (const h of targetHouses) {
-      if (new RegExp(`\\b(?:house\\s+${h}|${h}(?:st|nd|rd|th)|h${h})\\b`, 'i').test(text)) {
+      if (
+        new RegExp(
+          `(?:\\b(?:house\\s+${h}|${h}(?:st|nd|rd|th)|h${h})\\b|house(?:number)?=${h}\\b|houses\\s*[·:]\\s*${h}\\b)`,
+          'i'
+        ).test(text)
+      ) {
         score += 2.5;
       }
     }
