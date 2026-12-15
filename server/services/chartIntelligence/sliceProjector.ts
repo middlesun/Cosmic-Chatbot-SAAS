@@ -214,6 +214,167 @@ function resolvePlanetHouseInFrame(
   return vh !== null && vh >= 1 && vh <= 12 ? vh : fallbackHouse;
 }
 
+type NigPrimaryHouseFrame = 'vedic_lahiri' | 'bhava_chalit' | 'kp_placidus';
+
+function mapHouseFrameToNigFrame(houseFrame: ChartIntelligenceHouseFrame): NigPrimaryHouseFrame {
+  if (houseFrame === 'sripati') return 'bhava_chalit';
+  if (houseFrame === 'placidus') return 'kp_placidus';
+  return 'vedic_lahiri';
+}
+
+function parseFrameScopedHouseEntityId(
+  entityRef: string,
+  targetNigFrame: NigPrimaryHouseFrame
+): number | null {
+  let match: RegExpMatchArray | null = null;
+  if (targetNigFrame === 'vedic_lahiri') {
+    match =
+      entityRef.match(/^house:vedic_lahiri:H(\d+)$/i) ??
+      entityRef.match(/^house:H?(\d+)$/i);
+  } else if (targetNigFrame === 'bhava_chalit') {
+    match = entityRef.match(/^house:bhava_chalit:Chalit_H(\d+)$/i);
+  } else if (targetNigFrame === 'kp_placidus') {
+    match = entityRef.match(/^house:kp_placidus:KP_H(\d+)$/i);
+  }
+  if (!match) return null;
+  const n = Number(match[1]);
+  return Number.isInteger(n) && n >= 1 && n <= 12 ? n : null;
+}
+
+function resolveStrictFrameOnlyOccupiedHouse(
+  planetName: string,
+  engine: ChartIntelligenceEngineResult,
+  targetNigFrame: NigPrimaryHouseFrame
+): number | null {
+  const frames = engine.compiledChart?.layerBMaster.frames;
+  if (!frames) return null;
+
+  if (targetNigFrame === 'vedic_lahiri') {
+    const match = (frames.vedicLahiri.data?.planets ?? []).find(
+      (p) => String(p.name) === planetName
+    );
+    const h = asFiniteNum(match?.house);
+    return h !== null && Number.isInteger(h) && h >= 1 && h <= 12 ? h : null;
+  }
+
+  if (targetNigFrame === 'bhava_chalit') {
+    const isBhavaBlocked =
+      frames.bhavaChalit.completeness === 'unavailable' ||
+      !frames.bhavaChalit.data ||
+      (engine.k01ToK07?.k01Repository?.rejectedOrBlockedFrames ?? []).some(
+        (n) => n.frame === 'bhava_chalit'
+      );
+    if (isBhavaBlocked) return null;
+    const match = (frames.bhavaChalit.data.planets ?? []).find(
+      (p) => String(p.name) === planetName
+    );
+    const h = asFiniteNum(match?.chalit_house ?? match?.chalitHouse ?? match?.house);
+    return h !== null && Number.isInteger(h) && h >= 1 && h <= 12 ? h : null;
+  }
+
+  const isKpBlocked =
+    frames.kpPlacidus.completeness === 'unavailable' ||
+    !frames.kpPlacidus.data ||
+    (engine.k01ToK07?.k01Repository?.rejectedOrBlockedFrames ?? []).some(
+      (n) => n.frame === 'kp_placidus'
+    );
+  if (isKpBlocked) return null;
+  const match = (frames.kpPlacidus.data.planets ?? []).find(
+    (p) => String(p.name) === planetName
+  );
+  const h = asFiniteNum(match?.house ?? match?.kp_house ?? match?.kpHouse);
+  return h !== null && Number.isInteger(h) && h >= 1 && h <= 12 ? h : null;
+}
+
+function extractFrameHouseFootprintForSubject(
+  fp:
+    | {
+        directOccupancy?: ReadonlyArray<{ chartFrame: string; targetEntityId: string }>;
+        governance?: ReadonlyArray<{ chartFrame: string; targetEntityId: string }>;
+        aspects?: ReadonlyArray<{
+          chartFrame: string;
+          directionRole: string;
+          targetEntityId: string;
+        }>;
+        directAssociation?: ReadonlyArray<{
+          chartFrame: string;
+          counterpartyEntityId: string;
+        }>;
+      }
+    | undefined,
+  engine: ChartIntelligenceEngineResult,
+  planetName: string,
+  houseFrame: ChartIntelligenceHouseFrame
+) {
+  const targetNigFrame = mapHouseFrameToNigFrame(houseFrame);
+  const occupiedSet = new Set<number>();
+  const governedSet = new Set<number>();
+  const aspectedSet = new Set<number>();
+  const aspectedPlanets: string[] = [];
+  const aspectedPlanetSet = new Set<string>();
+  const associatedPlanets: string[] = [];
+  const associatedPlanetSet = new Set<string>();
+
+  for (const l of fp?.directOccupancy ?? []) {
+    if (l.chartFrame !== targetNigFrame) continue;
+    const h = parseFrameScopedHouseEntityId(l.targetEntityId, targetNigFrame);
+    if (h !== null) occupiedSet.add(h);
+  }
+
+  if (occupiedSet.size === 0) {
+    const strictFallbackHouse = resolveStrictFrameOnlyOccupiedHouse(
+      planetName,
+      engine,
+      targetNigFrame
+    );
+    if (strictFallbackHouse !== null) {
+      occupiedSet.add(strictFallbackHouse);
+    }
+  }
+
+  for (const l of fp?.governance ?? []) {
+    if (l.chartFrame !== targetNigFrame) continue;
+    const h = parseFrameScopedHouseEntityId(l.targetEntityId, targetNigFrame);
+    if (h !== null) governedSet.add(h);
+  }
+
+  for (const l of fp?.aspects ?? []) {
+    if (l.chartFrame !== targetNigFrame || l.directionRole !== 'outgoing') continue;
+    const h = parseFrameScopedHouseEntityId(l.targetEntityId, targetNigFrame);
+    if (h !== null) {
+      aspectedSet.add(h);
+    } else if (l.targetEntityId.startsWith('planet:')) {
+      const targetPlanet = l.targetEntityId.replace(/^planet:/, '');
+      if (targetPlanet && !aspectedPlanetSet.has(targetPlanet)) {
+        aspectedPlanetSet.add(targetPlanet);
+        aspectedPlanets.push(targetPlanet);
+      }
+    }
+  }
+
+  for (const l of fp?.directAssociation ?? []) {
+    if (l.chartFrame !== targetNigFrame) continue;
+    if (l.counterpartyEntityId.startsWith('planet:')) {
+      const counterpartyPlanet = l.counterpartyEntityId.replace(/^planet:/, '');
+      if (counterpartyPlanet && !associatedPlanetSet.has(counterpartyPlanet)) {
+        associatedPlanetSet.add(counterpartyPlanet);
+        associatedPlanets.push(counterpartyPlanet);
+      }
+    }
+  }
+
+  return {
+    occupiedSet,
+    governedSet,
+    aspectedSet,
+    occupiedHouses: Array.from(occupiedSet).sort((a, b) => a - b),
+    governedHouses: Array.from(governedSet).sort((a, b) => a - b),
+    aspectedHouses: Array.from(aspectedSet).sort((a, b) => a - b),
+    aspectedPlanets,
+    associatedPlanets,
+  };
+}
+
 function buildChartStructureProfile(
   engine: ChartIntelligenceEngineResult,
   houseFrame: ChartIntelligenceHouseFrame = 'whole_sign'
@@ -943,46 +1104,14 @@ function buildRelationalSummary(
   const allGrahas = [...Q02_CLASSICAL_PLANETS, ...Q02_LUNAR_NODES];
   const planetHouseFootprintMatrix = allGrahas.map((planet) => {
     const fp = subjectFootprints?.[planet];
-    const occupiedSet = new Set<number>();
-    const governedSet = new Set<number>();
-    const aspectedSet = new Set<number>();
-
-    const parseHouse = (entityRef: string): number | null => {
-      const m = entityRef.match(/^house:H?(\d+)$/i);
-      if (!m) return null;
-      const n = Number(m[1]);
-      return n >= 1 && n <= 12 ? n : null;
-    };
-
-    const frameOccupiedHouse =
-      houseFrame !== 'whole_sign'
-        ? resolvePlanetHouseInFrame(planet, engine, houseFrame, null)
-        : null;
-    if (frameOccupiedHouse !== null) {
-      occupiedSet.add(frameOccupiedHouse);
-    } else {
-      for (const l of fp?.directOccupancy ?? []) {
-        const h = parseHouse(l.targetEntityId);
-        if (h !== null) occupiedSet.add(h);
-      }
-    }
-    for (const l of fp?.governance ?? []) {
-      const h = parseHouse(l.targetEntityId);
-      if (h !== null) governedSet.add(h);
-    }
-    for (const l of fp?.aspects ?? []) {
-      if (l.directionRole === 'outgoing') {
-        const h = parseHouse(l.targetEntityId);
-        if (h !== null) aspectedSet.add(h);
-      }
-    }
+    const extracted = extractFrameHouseFootprintForSubject(fp, engine, planet, houseFrame);
 
     const houses = Array.from({ length: 12 }, (_, idx) => {
       const h = idx + 1;
       const types: Array<'occupied' | 'governed' | 'aspected'> = [];
-      if (occupiedSet.has(h)) types.push('occupied');
-      if (governedSet.has(h)) types.push('governed');
-      if (aspectedSet.has(h)) types.push('aspected');
+      if (extracted.occupiedSet.has(h)) types.push('occupied');
+      if (extracted.governedSet.has(h)) types.push('governed');
+      if (extracted.aspectedSet.has(h)) types.push('aspected');
       return {
         houseNumber: h,
         types,
@@ -993,15 +1122,11 @@ function buildRelationalSummary(
     return {
       planet,
       entityRef: `planet:${planet}`,
-      occupiedHouses: Array.from(occupiedSet).sort((a, b) => a - b),
-      governedHouses: Array.from(governedSet).sort((a, b) => a - b),
-      aspectedHouses: Array.from(aspectedSet).sort((a, b) => a - b),
-      aspectedPlanets: (fp?.aspects ?? [])
-        .filter((l) => l.directionRole === 'outgoing' && l.targetEntityId.startsWith('planet:'))
-        .map((l) => l.targetEntityId.replace(/^planet:/, '')),
-      associatedPlanets: (fp?.directAssociation ?? []).map((l) =>
-        l.counterpartyEntityId.replace(/^planet:/, '')
-      ),
+      occupiedHouses: extracted.occupiedHouses,
+      governedHouses: extracted.governedHouses,
+      aspectedHouses: extracted.aspectedHouses,
+      aspectedPlanets: extracted.aspectedPlanets,
+      associatedPlanets: extracted.associatedPlanets,
       uniqueConnectedD1Count: fp?.semanticCountBreakdown.d1Lahiri.uniqueConnectedEntityCount ?? 0,
       indirectReachabilityCount: fp?.qualifiedIndirectRelationships.records.length ?? 0,
       houses,
@@ -1170,12 +1295,9 @@ function projectPlanetsSlice(
 
     const k03Ori = k01ToK07?.k03Authority.functionalOrientationProfiles?.[planet] ?? null;
     const p08Fp = k01ToK07?.k04Relational.p08InfluenceFootprint?.subjectFootprints[planet];
-    const parseFpHouse = (ref: string): number | null => {
-      const m = ref.match(/^house:H?(\d+)$/i);
-      if (!m) return null;
-      const n = Number(m[1]);
-      return n >= 1 && n <= 12 ? n : null;
-    };
+    const p08Extracted = p08Fp
+      ? extractFrameHouseFootprintForSubject(p08Fp, engine, planet, houseFrame)
+      : null;
 
     const sbRecon =
       compiledChart?.layerBMaster.shadbalaReconciliation?.data?.perPlanet?.find(
@@ -1252,29 +1374,19 @@ function projectPlanetsSlice(
         orientation: r.orientation,
         deliverabilityStatus: r.deliverabilityStatus,
       })),
-      houseFootprint: p08Fp
-        ? {
-            occupiedHouses: p08Fp.directOccupancy
-              .map((l) => parseFpHouse(l.targetEntityId))
-              .filter((h): h is number => h !== null),
-            governedHouses: p08Fp.governance
-              .map((l) => parseFpHouse(l.targetEntityId))
-              .filter((h): h is number => h !== null),
-            aspectedHouses: p08Fp.aspects
-              .filter((l) => l.directionRole === 'outgoing')
-              .map((l) => parseFpHouse(l.targetEntityId))
-              .filter((h): h is number => h !== null),
-            aspectedPlanets: p08Fp.aspects
-              .filter((l) => l.directionRole === 'outgoing' && l.targetEntityId.startsWith('planet:'))
-              .map((l) => l.targetEntityId.replace(/^planet:/, '')),
-            associatedPlanets: p08Fp.directAssociation.map((l) =>
-              l.counterpartyEntityId.replace(/^planet:/, '')
-            ),
-            configurationCount: p08Fp.counts.configurationParticipation,
-            uniqueConnectedD1Count: p08Fp.semanticCountBreakdown.d1Lahiri.uniqueConnectedEntityCount,
-            indirectReachabilityCount: p08Fp.counts.qualifiedIndirectRelationships,
-          }
-        : null,
+      houseFootprint:
+        p08Fp && p08Extracted
+          ? {
+              occupiedHouses: p08Extracted.occupiedHouses,
+              governedHouses: p08Extracted.governedHouses,
+              aspectedHouses: p08Extracted.aspectedHouses,
+              aspectedPlanets: p08Extracted.aspectedPlanets,
+              associatedPlanets: p08Extracted.associatedPlanets,
+              configurationCount: p08Fp.counts.configurationParticipation,
+              uniqueConnectedD1Count: p08Fp.semanticCountBreakdown.d1Lahiri.uniqueConnectedEntityCount,
+              indirectReachabilityCount: p08Fp.counts.qualifiedIndirectRelationships,
+            }
+          : null,
       structuralCentrality: q04Forensic?.structuralCentrality
         ? {
             dispositorOutDegree: q04Forensic.structuralCentrality.degreeMeasurements.outDegree,

@@ -347,8 +347,14 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
   const relSummary = useMemo(() => {
     const dRel = asRec(dispositorsData.relationalSummary);
     const pRel = asRec(planetsData.relationalSummary);
+    if (effectiveHouseFrame !== 'whole_sign') {
+      return Object.keys(pRel).length > 0 &&
+        (!pRel.houseFrame || String(pRel.houseFrame) === effectiveHouseFrame)
+        ? pRel
+        : {};
+    }
     return Object.keys(dRel).length > 0 ? dRel : pRel;
-  }, [dispositorsData.relationalSummary, planetsData.relationalSummary]);
+  }, [dispositorsData.relationalSummary, planetsData.relationalSummary, effectiveHouseFrame]);
 
   const d1 = useMemo(() => asRec(dispositorsData.d1Dispositor), [dispositorsData.d1Dispositor]);
   const d9 = useMemo(
