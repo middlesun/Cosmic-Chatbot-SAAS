@@ -131,7 +131,7 @@ function buildRequirementCoverage(params: {
       if (Array.isArray(d.candidateWindows) && d.candidateWindows.length > 0) return true;
       if (Array.isArray(d.previewItems) && d.previewItems.length > 0) return true;
       if (Array.isArray(d.domainSummaries) && d.domainSummaries.length > 0) return true;
-      if (r.evidenceRefsCount > 0 && Object.keys(d).length > 0) return true;
+      if ((r.trace?.evidenceRefsCount ?? 0) > 0 && Object.keys(d).length > 0) return true;
       return false;
     };
 

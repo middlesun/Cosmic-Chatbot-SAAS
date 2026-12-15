@@ -1,0 +1,235 @@
+{
+  "metadata": {
+    "anonymized": true,
+    "birthDate": "1986-04-15",
+    "birthTime": "04:33:00",
+    "birthCity": "Sample City",
+    "targetDateIso": "2026-12-15",
+    "sampleQuestion": "Analyse the strongest and weakest planetary influences on my career and financial prospects. Examine planetary strength, house lordships, divisional charts, significant yogas, contradictory influences and current Dasha activation.",
+    "note": "Computed 100% offline from anonymized repository fixture (Scorpio Lagna) with birthDate pinned to 1986-04-15 across both Legacy and Chart Intelligence runs."
+  },
+  "stage1Routing": {
+    "intent": "SOFT_HORIZON",
+    "playbookId": "CAR_01",
+    "playbookTitle": "Which career, industry, or role fits my talents best?",
+    "domain": "career",
+    "fluency": "guided_bridge"
+  },
+  "pillarConvergence": {
+    "alignedCount": 5,
+    "bandLabel": "5/5 Pillars Aligned",
+    "tierLabel": "High Convergence",
+    "pillars": [
+      {"name": "D1 Promise", "aligned": true, "note": "Steady Earned Ascent (+61/-39)"},
+      {"name": "D9 / Vargas", "aligned": true, "note": "D9 uplift/Vargottama reinforcement"},
+      {"name": "Delivery (PHI/SAV)", "aligned": true, "note": "Avg SAV 32 bindus"},
+      {"name": "KP Sub-Lord", "aligned": true, "note": "4/4 focus cusps evaluated"},
+      {"name": "Dasha & Gochar", "aligned": true, "note": "Dasha sequence aligned (Jupiter-Venus-Venus)"}
+    ]
+  },
+  "stage2ContextPackage": {
+    "tradition": "vedic",
+    "playbookId": "CAR_01",
+    "domain": "career",
+    "intent": "SOFT_HORIZON",
+    "priorityRule": {
+      "slug": "prio_career",
+      "title": "Career Growth, Leadership & Role Switch Matrix",
+      "body": "DOMAIN PRIORITY MATRIX — CAREER & VOCATION:\n#1 Lead Anchor: Active MD/AD/PD + 10H/10L + KP 10th Cusp Sub-Lord (2-6-10-11 vs 5-8-12) + Confirmed Career Mode.\n#2 Cross-Verification: D10 (Dasamsa) 10L/Lagna + Amatyakaraka (AmK) + A10 reputation + Saturn/Jupiter transit over 10H/Moon.\n#3 Priority Override: D1 vs. D10 divergence, Kendradhipati/Badhaka friction, or 6/8/12 AD pivots (reframe pivots as strategic repositioning rather than failure).",
+      "conditionalReordered": false
+    },
+    "selectedCartridges": [
+      {"slug": "f_career_d10_and_amk", "canonicalKey": "F_CAREER_D10_AND_AMK", "title": "Career D10, Amatyakaraka & 10th Cusp", "triggerReason": "Primary question blueprint rule", "body": "Cross-verify D1 10H/10L with D10 (Dasamsa) 10L/Lagna, Amatyakaraka (AmK), and A10 public standing."},
+      {"slug": "f_nakshatra_override", "canonicalKey": "F_NAKSHATRA_OVERRIDE", "title": "Sign Lord vs. Nakshatra Lord", "triggerReason": "Primary question blueprint rule", "body": "Sign placement shows the stage and style, while the Nakshatra lord acts as the hidden engine delivering real-world event texture."},
+      {"slug": "f_chalit_cusp_shift", "canonicalKey": "F_CHALIT_CUSP_SHIFT", "title": "Rashi Sign vs. Bhava Chalit House", "triggerReason": "Primary question blueprint rule", "body": "Read D1 Rashi sign for HOW the planet thinks internally; read Bhava Chalit house for WHERE external events actually land."},
+      {"slug": "f_neecha_bhanga", "canonicalKey": "F_NEECHA_BHANGA", "title": "Debilitation & Cancellation Law", "triggerReason": "Triggered by natal/transit check (neecha_bhanga)", "body": "When debilitated in D1 with verified cancellation, NEVER label flatly broken; interpret as an earned late-maturing arc."},
+      {"slug": "f_d1_d9_inversion", "canonicalKey": "F_D1_D9_INVERSION", "title": "Rashi vs. Navamsa Quality Split", "triggerReason": "Triggered by natal/transit check (d1_d9_inversion)", "body": "Compare D1 surface promise against D9 inner maturity (D1 Weak + D9 Strong = slow start compounding into second-half strength)."},
+      {"slug": "f_badhaka_obstruction", "canonicalKey": "F_BADHAKA_OBSTRUCTION", "title": "Movable/Fixed/Dual Badhakesh Check", "triggerReason": "Triggered by natal/transit check (badhaka)", "body": "Fixed Lagna activates 9H/9L as Badhakesh — expect non-linear friction or timing delays before clearing."},
+      {"slug": "f_nodal_proxy", "canonicalKey": "F_NODAL_PROXY", "title": "Rahu/Ketu Dispositor & Conjunction Proxy", "triggerReason": "Triggered by natal/transit check (nodal_focus)", "body": "Judge Rahu/Ketu strictly via Sign Dispositor PHI, tightly conjunct planets, aspects received, and Nakshatra lord."},
+      {"slug": "f_degree_maturity", "canonicalKey": "F_DEGREE_MATURITY", "title": "Lagna & Planet Degree Activation", "triggerReason": "Triggered by natal/transit check (asc_immature_or_sandhi)", "body": "Check D1 degree maturity (<5 emerging, 5-25 prime, >25 seasoned, Sandhi threshold sensitivity)."}
+    ],
+    "triggeredCancellations": [
+      {"code": "NEECHA_BHANGA_ACTIVE", "title": "Jupiter Debilitation Cancelled (Neecha Bhanga)", "detail": "Debilitated in Capricorn (H3) but cancelled via: Dispositor Saturn in Kendra from Lagna/Moon; Exaltation sign lord Moon in Kendra from Lagna/Moon; Aspected by sign dispositor Saturn; Uplifted in D9 Navamsa (Exalted in Cancer).", "severity": "high"},
+      {"code": "VARGOTTAMA_LOCK", "title": "Moon Vargottama", "detail": "Moon in H7 holds identical D1/D9 sign (deeply consistent motivation).", "severity": "info"},
+      {"code": "D1_WEAK_D9_UPLIFT", "title": "Jupiter D9 Navamsa Uplift", "detail": "Jupiter rises from D1 Debilitated to Exalted in D9 (Cancer) — slow start maturing steadily after initial friction.", "severity": "high"},
+      {"code": "COMBUSTION_CHECK", "title": "Venus Combust", "detail": "Venus in H2 sits close to Sun (internalized/overheated expression requiring conscious outlet).", "severity": "moderate"},
+      {"code": "BHAVA_CHALIT_SHIFT", "title": "Bhava-Chalit House Shift (Sun, Moon, Mars, Venus, Saturn, Rahu, Ketu)", "detail": "Sun H2->H1; Moon H7->H6; Mars H12->H11; Venus H2->H1; Saturn H1->H12; Rahu H6->H5; Ketu H12->H11", "severity": "high"},
+      {"code": "SAV_HIGH_BINDUS", "title": "High SAV Abundance (H1(Sco):30, H6(Ari):28, H10(Leo):35, H11(Vir):34)", "detail": "H1(Sco), H6(Ari), H10(Leo), H11(Vir) carry SAV >=28 — strong quantitative resilience during favorable transits.", "severity": "info"},
+      {"code": "BADHAKA_GATE", "title": "H9 Badhaka Factor (Moon)", "detail": "Fixed Lagna activates H9 as Badhaka (Moon in H7) — signal bottlenecks or unconventional timing delays before clearing.", "severity": "moderate"},
+      {"code": "PUNARPHOO", "title": "Punarphoo (Saturn-Moon Link) (Mitigated)", "detail": "Saturn links with Moon creating emotional caution/delays, moderated by Jupiter aspect.", "severity": "info"},
+      {"code": "KP_MINUTE_SENSITIVITY_GUARD", "title": "Minute-Sensitive Cusp / Sandhi Guard", "detail": "Ascendant sits near a D9/D10 Navamsa-Dasamsa boundary (15.19°); confirm past life anchors if timing precision matters.", "severity": "moderate"}
+    ],
+    "truthGateHierarchy": [
+      "1. KP Cuspal Sub-Lord (CSL) — Final promise & 1-6-8-10-12 negation gate",
+      "2. D9 Navamsa Reality — Inner quality, outcome endurance & D1 uplift/inversion",
+      "3. Shadbala / Bhavbala & Composite Planetary Health (PHI) — Delivery stamina",
+      "4. Ashtakavarga (SAV / BAV) — Quantitative volume (<20 restrained, 20-27 standard, >=28 abundant)",
+      "5. D1 Rashi Yogas — Baseline textbook combinations (lowest override authority)"
+    ],
+    "truthGateResolution": [
+      {"house": 2, "sign": "Sagittarius", "kpVerdict": "delayed", "sav": 20, "houseScore": 65, "summary": "H2 (Sagittarius): 1.KP=delayed -> 2.D9(Jupiter:Exalted) -> 3.PHI(Jupiter:53/100) -> 4.SAV(20)"},
+      {"house": 6, "sign": "Aries", "kpVerdict": "delayed", "sav": 28, "houseScore": 65, "summary": "H6 (Aries): 1.KP=delayed -> 2.D9(Mars:Exalted) -> 3.PHI(Mars:52/100) -> 4.SAV(28)"},
+      {"house": 10, "sign": "Leo", "kpVerdict": "delayed", "sav": 35, "houseScore": 65, "summary": "H10 (Leo): 1.KP=delayed -> 2.D9(Sun:Neutral) -> 3.PHI(Sun:47/100) -> 4.SAV(35)"},
+      {"house": 11, "sign": "Virgo", "kpVerdict": "supportive", "sav": 34, "houseScore": 65, "summary": "H11 (Virgo): 1.KP=supportive -> 2.D9(Mercury:Neutral) -> 3.PHI(Mercury:55/100) -> 4.SAV(34)"}
+    ],
+    "chartSlice": {
+      "profile": {
+        "name": "Sample Profile",
+        "asc": "Mid-degree (5°–25°) (15.19°, Anuradha P4)",
+        "lagnesh": "Mars(PHI:52,D1:Neutral in Libra (H12),D9:Exalted in Capricorn (D9))",
+        "power": "Self-Forged Path Toward Mature Partnership|Pwr:64/100|D9Amp:9.6/10"
+      },
+      "kernel": "Mars balances practical adaptability with steady growth across Dashas.",
+      "domainAudit": {"verdict": "Steady Earned Ascent", "pos": 61, "fric": 39, "bestMode": "Structured mastery, specialization, or institutional leadership excels"},
+      "d1Planets": [
+        "Ascendant:Sco 15°11'15\"(H1,Anuradha P4/Sa,SL:Ju,Lagna)",
+        "Sun:Sag 09°26'30\"(H2,Mula P3/Ke,SL:Sa,PHI:47|Asp:8)",
+        "Moon:Tau 13°25'03\"(H7,Rohini P2/Mo,SL:Ra,Exalted|Varg|PHI:99|Asp:1)",
+        "Mars:Lib 12°36'29\"(H12,Swati P2/Ra,SL:Me,PHI:52|Asp:3,6,7)",
+        "Mercury:Sco 19°27'28\"(H1,Jyeshtha P1/Me,SL:Ve,PHI:55|Asp:7)",
+        "Jupiter:Cap 23°07'55\"(H3,Shravana P4/Mo,SL:Su,Debilitated|PHI:53|Asp:7,9,11)",
+        "Venus:Sag 03°18'01\"(H2,Mula P1/Ke,SL:Su,Comb|PHI:27|Asp:8)",
+        "Saturn:Sco 10°45'17\"(H1,Anuradha P3/Sa,SL:Su,PHI:58|Asp:3,7,10)",
+        "Rahu:Ari 12°32'07\"(H6,Ashwini P4/Ke,SL:Me,Rx|PHI:33|Asp:2,10,12)",
+        "Ketu:Lib 12°32'07\"(H12,Swati P2/Ra,SL:Sa,Rx|PHI:31|Asp:4,6,8)"
+      ],
+      "chalitShifts": ["Sun:H2->H1", "Moon:H7->H6", "Mars:H12->H11", "Venus:H2->H1", "Saturn:H1->H12", "Rahu:H6->H5", "Ketu:H12->H11"],
+      "vargasNoDegrees": {
+        "D10": "Lagna:Sag|Sun:Pis(H4)|Moon:Tau(H6,Exalt)|Mars:Aqu(H3)|Mercury:Cap(H2)|Jupiter:Ari(H5)|Venus:Cap(H2)|Saturn:Lib(H11,Exalt)|Rahu:Leo(H9)|Ketu:Aqu(H3)",
+        "D9": "Lagna:Sco|Sun:Gem(H8)|Moon:Tau(H7,Exalt/Varg)|Mars:Cap(H3,Exalt)|Mercury:Sag(H2)|Jupiter:Can(H9,Exalt)|Venus:Ari(H6)|Saturn:Lib(H12,Exalt)|Rahu:Can(H9)|Ketu:Cap(H3)"
+      },
+      "kpCusps": [
+        "H2:Sag 28°15'14\"(StL:Su,CSL:Moon->[6,9],delayed)",
+        "H6:Tau 01°30'16\"(StL:Su,CSL:Jupiter->[2,5,6,9],delayed)",
+        "H10:Leo 22°20'08\"(StL:Ve,CSL:Saturn->[3,4,12],delayed)",
+        "H11:Vir 26°04'59\"(StL:Ma,CSL:Rahu->[5,11],supportive)"
+      ],
+      "jaimini": {"km": "Can", "k": ["AmK:Mercury(Sco 19°27'28\")"], "arudhas": ["AL:Vir(H11)"]},
+      "specialPts": {"induLagna": "Virgo(H11,L:Mercury)", "shriLagna": "Aquarius(H4)"},
+      "savFocus": ["H1(Sco):30[Hi,Ju:5,Sa:3]", "H6(Ari):28[Hi,Ju:6,Sa:3]", "H10(Leo):35[Hi,Ju:6,Sa:3]", "H11(Vir):34[Hi,Ju:5,Sa:5]"],
+      "shadbala": ["Sun:1.18x(5.88/5R)", "Moon:1.7x(10.18/6R)", "Mars:1.22x(6.08/5R)", "Mercury:1.3x(9.09/7R)", "Jupiter:0.87x(5.67/6.5R)", "Venus:1.08x(5.94/5.5R)", "Saturn:1.13x(5.66/5R)"],
+      "yogas": [
+        "Vipareeta Raja Yoga (6th Lord Mars in H12)[Foundational,YSI:85]:Rise through overcoming obstacles: 6th lord placed in 12th house.",
+        "Neecha Bhanga Raja Yoga (Jupiter)[Foundational,YSI:83]:Jupiter debilitation cancelled (Dispositor Saturn in Kendra from Lagna/Moon), converting early friction into mature authority.",
+        "Kemadruma Bhanga (Cancelled)[Foundational,YSI:93]:Moon has empty flanking houses, but Kendra planetary support cancels isolation and builds self-made strength."
+      ],
+      "timing": {
+        "dasha": "MD:Jupiter(2018-09-21..2034-09-21,51.5%) | AD:Venus(2026-08-03..2029-04-03,13.8%) | PD:Venus(2026-08-03..2027-01-12)",
+        "nextADs": ["Jupiter-Venus (2026-08-03..2029-04-03)", "Jupiter-Sun (2029-04-03..2030-01-20)", "Jupiter-Moon (2030-01-20..2031-05-22)"],
+        "chara": "Tau(2024-12-24..2031-12-25)",
+        "dt": []
+      }
+    },
+    "timingWidgets": [
+      {"id": "ad", "kind": "dasha", "title": "Antardasha Chapter", "previous": {"label": "Jup-Ket"}, "current": {"label": "Jupiter–Venus", "startDateIso": "2026-08-03", "endDateIso": "2029-04-03", "percentElapsed": 13.8}, "next": {"label": "Jup-Sun"}},
+      {"id": "pd", "kind": "dasha", "title": "Pratyantardasha Sub-Window", "previous": {"label": "Ven-Ket"}, "current": {"label": "Jup–Ven–Venus", "startDateIso": "2026-08-03", "endDateIso": "2027-01-12", "percentElapsed": 83.2}, "next": {"label": "Ven-Sun"}},
+      {"id": "md", "kind": "dasha", "title": "Mahadasha Era", "previous": {"label": "Rahu MD"}, "current": {"label": "Jupiter Mahadasha", "startDateIso": "2018-09-21", "endDateIso": "2034-09-21", "percentElapsed": 51.5}, "next": {"label": "Saturn MD"}},
+      {"id": "saturn", "kind": "transit", "title": "Saturn Gochar", "current": {"label": "Saturn in Pisces", "startDateIso": "2025-03-27", "endDateIso": "2027-05-31", "percentElapsed": 79}},
+      {"id": "jupiter", "kind": "transit", "title": "Jupiter Gochar", "current": {"label": "Jupiter in Leo", "startDateIso": "2026-10-28", "endDateIso": "2027-01-28", "percentElapsed": 52.2}},
+      {"id": "rahu_ketu", "kind": "transit", "title": "Rahu–Ketu Gochar", "current": {"label": "Rahu Capricorn · Ketu Cancer", "startDateIso": "2026-12-06", "endDateIso": "2028-06-24", "percentElapsed": 1.6}}
+    ],
+    "metrics": {"slicedChars": 3118, "cartridgeCount": 8, "cancellationCount": 9, "slicedHousesCount": 4, "slicedVargasCount": 2}
+  },
+  "natalTruthDossierLayerA": {
+    "schema_version": 3,
+    "birth_time_sensitivity": {"lagna_margin_minutes": 47, "moon_sign_margin_minutes": 182, "navamsa_margin_minutes": 3, "is_boundary_sensitive": true},
+    "snapshot_scores": {"overall_chart_power_0_100": 64, "d9_amplification_score": 9.6, "headline_archetype": "Self-Forged Path Toward Mature Partnership"},
+    "lagnesh_profile": {"planet": "Mars", "d1_sign": "Libra", "d1_house": 12, "d9_sign": "Capricorn", "d9_dignity": "Exalted", "composite_health_0_100": 52},
+    "command_hierarchy": {
+      "top_benefic_drivers": [
+        {"planet": "Moon", "composite_health_0_100": 99, "reason": "Exalted D1 (+18) · Shadbala 1.7x (+10) · D9 Exalted (+13) · Vargottama (+8)"},
+        {"planet": "Saturn", "composite_health_0_100": 58, "reason": "Chalit H1->H12 · D9 Exalted (+13)"},
+        {"planet": "Mercury", "composite_health_0_100": 55, "reason": "Shadbala 1.3x (+10)"}
+      ],
+      "primary_pressure_nodes": [
+        {"planet": "Venus", "composite_health_0_100": 27, "primary_vulnerability": "Combust (-12) · Chalit H2->H1"},
+        {"planet": "Ketu", "composite_health_0_100": 31, "primary_vulnerability": "Dusthana H12 (-7) · Chalit H12->H11"},
+        {"planet": "Rahu", "composite_health_0_100": 33, "primary_vulnerability": "Dusthana H6 (-7) · Chalit H6->H5"}
+      ],
+      "dispositor_backbone": {"final_dispositor_or_loop": "Circular dispositor flow across houses"}
+    },
+    "validated_yogas": [
+      {"name": "Kemadruma Bhanga (Cancelled)", "classification": "Lunar", "ysi_score_0_110": 93, "status": "Foundational"},
+      {"name": "Vipareeta Raja Yoga (6th Lord Mars in H12)", "classification": "Raja Yoga", "ysi_score_0_110": 85, "status": "Foundational"},
+      {"name": "Neecha Bhanga Raja Yoga (Jupiter)", "classification": "Raja Yoga", "ysi_score_0_110": 83, "status": "Foundational"}
+    ],
+    "doshas_and_hidden_risks": [
+      {"name": "Punarphoo (Saturn-Moon Link)", "severity_0_10": 4, "d1_trigger": "Saturn links with Moon creating emotional caution/delays, moderated by Jupiter aspect."},
+      {"name": "Kemadruma Bhanga (Cancelled)", "severity_0_10": 2, "d1_trigger": "Empty 2nd/12th from Moon is cancelled by Kendra planetary support or Jupiter aspect."}
+    ],
+    "special_points_summary": {
+      "indu_lagna": "Virgo (H11, lord Mercury)",
+      "shri_lagna": "Aquarius (H4, Shatabhisha)",
+      "khara_64_moon": "Leo (lord Sun)",
+      "khara_64_lagna": "Aquarius (lord Saturn)",
+      "khara_22_lagna": "Libra (lord Venus)",
+      "badhaka_note": "Fixed Lagna -> 9H Badhaka (Moon in H7)",
+      "kendradhipati_notes": ["Venus owns Kendra(s) 7 without Trikona lordship, making expression procedural or conditional."]
+    },
+    "domain_pre_audits": {
+      "marriage": {"structural_verdict": "Requires Conscious Selection & Patience", "positive_weights_0_100": 35, "friction_weights_0_100": 75, "key_anchors": ["7H KP verdict: mixed", "D9 Venus: Neutral", "Saturn PHI: 58/100"]},
+      "career": {"structural_verdict": "Steady Earned Ascent", "positive_weights_0_100": 61, "friction_weights_0_100": 39, "best_mode": "Structured mastery, specialization, or institutional leadership excels", "key_anchors": ["10H SAV: 35", "10H KP verdict: delayed", "10L D10: Neutral"]},
+      "wealth": {"structural_verdict": "Steady Earned Accumulation", "positive_weights_0_100": 68, "friction_weights_0_100": 32, "indu_shri_lagna_note": "Indu Lagna in Virgo (H11, lord Mercury); Shri Lagna in Aquarius (H4)."},
+      "health_and_mind": {"physical_resilience": "Sensitive constitution rewarding consistent sleep and pacing", "key_anchors": ["Lagnesh Mars PHI: 52/100", "Moon PHI: 99/100", "6H SAV: 28"]},
+      "foreign_and_relocation": {"promise_level": "Moderate-High", "key_anchors": ["9H KP: delayed", "12H KP: supportive", "12H SAV: 31"]}
+    },
+    "house_lordships": [
+      {"house": 1, "houseSign": "Scorpio", "lordPlanet": "Mars", "lordPlacedInHouse": 12, "lordDignity": "Neutral", "lordFunctionalRoles": ["Functional Benefic"], "occupants": ["Mercury", "Saturn"]},
+      {"house": 2, "houseSign": "Sagittarius", "lordPlanet": "Jupiter", "lordPlacedInHouse": 3, "lordDignity": "Debilitated", "lordFunctionalRoles": ["Functional Benefic", "Maraka"], "occupants": ["Sun", "Venus"]},
+      {"house": 3, "houseSign": "Capricorn", "lordPlanet": "Saturn", "lordPlacedInHouse": 1, "lordDignity": "Neutral", "lordFunctionalRoles": ["Functional Malefic"], "occupants": ["Jupiter"]},
+      {"house": 4, "houseSign": "Aquarius", "lordPlanet": "Saturn", "lordPlacedInHouse": 1, "lordDignity": "Neutral", "lordFunctionalRoles": ["Functional Malefic"], "occupants": []},
+      {"house": 5, "houseSign": "Pisces", "lordPlanet": "Jupiter", "lordPlacedInHouse": 3, "lordDignity": "Debilitated", "lordFunctionalRoles": ["Functional Benefic", "Maraka"], "occupants": []},
+      {"house": 6, "houseSign": "Aries", "lordPlanet": "Mars", "lordPlacedInHouse": 12, "lordDignity": "Neutral", "lordFunctionalRoles": ["Functional Benefic"], "occupants": ["Rahu"]},
+      {"house": 7, "houseSign": "Taurus", "lordPlanet": "Venus", "lordPlacedInHouse": 2, "lordDignity": "Neutral", "lordFunctionalRoles": ["Functional Malefic", "Maraka"], "occupants": ["Moon"]},
+      {"house": 8, "houseSign": "Gemini", "lordPlanet": "Mercury", "lordPlacedInHouse": 1, "lordDignity": "Neutral", "lordFunctionalRoles": ["Functional Malefic"], "occupants": []},
+      {"house": 9, "houseSign": "Cancer", "lordPlanet": "Moon", "lordPlacedInHouse": 7, "lordDignity": "Exalted", "lordFunctionalRoles": ["Functional Benefic", "Badhaka"], "occupants": []},
+      {"house": 10, "houseSign": "Leo", "lordPlanet": "Sun", "lordPlacedInHouse": 2, "lordDignity": "Neutral", "lordFunctionalRoles": ["Functional Benefic"], "occupants": []},
+      {"house": 11, "houseSign": "Virgo", "lordPlanet": "Mercury", "lordPlacedInHouse": 1, "lordDignity": "Neutral", "lordFunctionalRoles": ["Functional Malefic"], "occupants": []},
+      {"house": 12, "houseSign": "Libra", "lordPlanet": "Venus", "lordPlacedInHouse": 2, "lordDignity": "Neutral", "lordFunctionalRoles": ["Functional Malefic", "Maraka"], "occupants": ["Mars", "Ketu"]}
+    ],
+    "karaka_placements": {
+      "karakas": [
+        {"code": "AK", "planet": "Jupiter", "d1Sign": "Capricorn", "d1House": 3, "d9Sign": "Cancer", "karakamshaSign": "Cancer"},
+        {"code": "AmK", "planet": "Mercury", "d1Sign": "Scorpio", "d1House": 1, "d9Sign": "Sagittarius", "karakamshaSign": "Cancer"},
+        {"code": "BK", "planet": "Moon", "d1Sign": "Taurus", "d1House": 7, "d9Sign": "Taurus"},
+        {"code": "MK", "planet": "Mars", "d1Sign": "Libra", "d1House": 12, "d9Sign": "Capricorn"},
+        {"code": "PK", "planet": "Saturn", "d1Sign": "Scorpio", "d1House": 1, "d9Sign": "Libra"},
+        {"code": "GK", "planet": "Sun", "d1Sign": "Sagittarius", "d1House": 2, "d9Sign": "Gemini"},
+        {"code": "DK", "planet": "Venus", "d1Sign": "Sagittarius", "d1House": 2, "d9Sign": "Aries"}
+      ],
+      "arudhas": [
+        {"code": "AL", "padaSign": "Virgo", "houseFromLagna": 11},
+        {"code": "A10", "padaSign": "Aries", "houseFromLagna": 6},
+        {"code": "UL", "padaSign": "Aquarius", "houseFromLagna": 4}
+      ]
+    }
+  },
+  "enrichedChart": {
+    "meta": {"astrologyProvider": "freeastroapi", "nodeConvention": "mean", "birthDate": "1986-04-15", "birthCity": "Sample City"},
+    "planetaryHealth": [
+      {"planet": "Moon", "tier": "Elite", "totalScore": 99, "d1Score": 70, "d9Modifier": 15, "isNeechaBhanga": false},
+      {"planet": "Saturn", "tier": "Moderate", "totalScore": 58, "d1Score": 44, "d9Modifier": 10, "isNeechaBhanga": false},
+      {"planet": "Mercury", "tier": "Moderate", "totalScore": 55, "d1Score": 53, "d9Modifier": 0, "isNeechaBhanga": false},
+      {"planet": "Jupiter", "tier": "Weak", "totalScore": 53, "d1Score": 36, "d9Modifier": 15, "isNeechaBhanga": true},
+      {"planet": "Mars", "tier": "Weak", "totalScore": 52, "d1Score": 35, "d9Modifier": 13, "isNeechaBhanga": false},
+      {"planet": "Sun", "tier": "Weak", "totalScore": 47, "d1Score": 48, "d9Modifier": -3, "isNeechaBhanga": false},
+      {"planet": "Rahu", "tier": "Compromised", "totalScore": 33, "d1Score": 29, "d9Modifier": 2, "isNeechaBhanga": false},
+      {"planet": "Ketu", "tier": "Compromised", "totalScore": 31, "d1Score": 29, "d9Modifier": 0, "isNeechaBhanga": false},
+      {"planet": "Venus", "tier": "Compromised", "totalScore": 27, "d1Score": 30, "d9Modifier": -3, "isNeechaBhanga": false}
+    ],
+    "ashtakavarga": {"sarva": [28, 21, 25, 32, 35, 34, 31, 30, 20, 28, 24, 29]},
+    "vimshottariCurrentStack": {
+      "mahadasha": "Jupiter",
+      "antardasha": "Venus",
+      "pratyantardasha": "Venus",
+      "mdStart": "2018-09-21",
+      "mdEnd": "2034-09-21",
+      "adStart": "2026-08-03",
+      "adEnd": "2029-04-03",
+      "pdStart": "2026-08-03",
+      "pdEnd": "2027-01-12",
+      "mdProgressPct": 51.5,
+      "adProgressPct": 13.8
+    }
+  }
+}

@@ -1,0 +1,267 @@
+{
+  "metadata": {
+    "anonymized": true,
+    "birthDate": "1986-04-15",
+    "birthTime": "04:33:00",
+    "birthCity": "Sample City",
+    "targetDateIso": "2026-12-15",
+    "engineBundleVersion": "chart_intelligence.dev08b.1.1",
+    "empiricalStatus": "not_validated",
+    "full16SlicesTotalBytes": 1696268,
+    "proposedCondensedCiProfileCompactBytes": 12196,
+    "proposedCondensedCiProfileApproxTokens": 3049,
+    "compressionRatio": "139x smaller than raw 16 CI slices",
+    "sliceByteSizesMeasured": {
+      "temporal": 603335,
+      "domains": 182654,
+      "modifications": 173793,
+      "deliverability": 173656,
+      "planets": 103303,
+      "dependability": 97848,
+      "ascendant": 75363,
+      "vargas": 62374,
+      "structural": 55517,
+      "dispositors": 36796,
+      "conflicts": 35962,
+      "houses": 34393,
+      "yogas_doshas": 29316,
+      "overview": 26618,
+      "transits": 2563,
+      "timeline": 2563
+    }
+  },
+  "proposedCondensedCiProfile": {
+    "_schema": "proposed_condensed_ci_profile.v1",
+    "identityAndEpistemic": {
+      "houseFrame": "whole_sign",
+      "targetDateIso": "2026-12-15",
+      "engineBundleVersion": "chart_intelligence.dev08b.1.1",
+      "empiricalStatus": "not_validated",
+      "bridgeModeNote": "Offline fixture ran in partial_bridged mode (missing freeastroapi canonicalStrength endpoint, so canonicalStrength.totalRupas/bphsUncappedRatio are null here while local shadbalaSixFold totalVirupas is populated; Trace #4 in production used persisted_slice_hit with full V2 Canonical Strength).",
+      "birthTimeSensitivity": {
+        "lagnaMarginMinutes": 47,
+        "moonSignMarginMinutes": 182,
+        "navamsaMarginMinutes": 3,
+        "isBoundarySensitive": true
+      },
+      "lagna": {"entityRef": "ascendant:Ascendant", "sign": "Scorpio", "degreeInSign": 15.1875, "dms": "15°11'15\"", "nakshatra": "Anuradha", "pada": 4, "lagnesh": "Mars"},
+      "moon": {"entityRef": "planet:Moon", "sign": "Taurus", "house": 7, "degreeInSign": 13.4175, "dms": "13°25'03\"", "nakshatra": "Rohini", "pada": 2, "dignity": "Exalted"},
+      "sun": {"entityRef": "planet:Sun", "sign": "Sagittarius", "house": 2, "degreeInSign": 9.4416, "dms": "09°26'30\"", "nakshatra": "Mula", "dignity": "Neutral"},
+      "lagnesh": "Mars"
+    },
+    "d1AndD9PlanetaryMatrix": [
+      {"planet": "Sun", "d1Sign": "Sagittarius", "deg": 9.44, "nakshatra": "Mula (P3)", "d1House": 2, "sripatiHouse": 5, "d1Dignity": "Adhi Mitra", "d9Sign": "Gemini", "d9Dignity": "Neutral", "vargottama": false, "combust": null, "retrograde": false, "avastha": "Kumara", "shadbalaVirupasLocal": 433.5, "canonicalRupas": null, "bphsCapacityRatio": null, "bavBindus": 2, "role": "functional_benefic", "governs": [10], "aspectsHouses": [8], "aspectsPlanets": []},
+      {"planet": "Moon", "d1Sign": "Taurus", "deg": 13.42, "nakshatra": "Rohini (P2)", "d1House": 7, "sripatiHouse": 11, "d1Dignity": "Moolatrikona", "d9Sign": "Taurus", "d9Dignity": "Exalted", "vargottama": true, "combust": false, "retrograde": false, "avastha": "Yuva", "shadbalaVirupasLocal": 565.1, "canonicalRupas": null, "bphsCapacityRatio": null, "bavBindus": 3, "role": "functional_benefic", "governs": [9], "aspectsHouses": [1], "aspectsPlanets": ["Mercury", "Saturn"]},
+      {"planet": "Mars", "d1Sign": "Libra", "deg": 12.61, "nakshatra": "Swati (P2)", "d1House": 12, "sripatiHouse": 4, "d1Dignity": "Mitra", "d9Sign": "Capricorn", "d9Dignity": "Exalted", "vargottama": false, "combust": false, "retrograde": false, "avastha": "Yuva", "shadbalaVirupasLocal": 343.4, "canonicalRupas": null, "bphsCapacityRatio": null, "bavBindus": 5, "role": "functional_benefic", "governs": [1, 6], "aspectsHouses": [3, 6, 7], "aspectsPlanets": ["Rahu", "Moon", "Jupiter"]},
+      {"planet": "Mercury", "d1Sign": "Scorpio", "deg": 19.46, "nakshatra": "Jyeshtha (P1)", "d1House": 1, "sripatiHouse": 5, "d1Dignity": "Mitra", "d9Sign": "Sagittarius", "d9Dignity": "Neutral", "vargottama": false, "combust": false, "retrograde": false, "avastha": "Kumara", "shadbalaVirupasLocal": 483.4, "canonicalRupas": null, "bphsCapacityRatio": null, "bavBindus": 6, "role": "functional_malefic", "governs": [8, 11], "aspectsHouses": [7], "aspectsPlanets": ["Moon"]},
+      {"planet": "Jupiter", "d1Sign": "Capricorn", "deg": 23.13, "nakshatra": "Shravana (P4)", "d1House": 3, "sripatiHouse": 7, "d1Dignity": "Debilitated", "d9Sign": "Cancer", "d9Dignity": "Exalted", "vargottama": false, "combust": false, "retrograde": false, "avastha": "Kumara", "shadbalaVirupasLocal": 360.3, "canonicalRupas": null, "bphsCapacityRatio": null, "bavBindus": 6, "role": "functional_benefic", "governs": [2, 5], "aspectsHouses": [7, 9, 11], "aspectsPlanets": ["Moon"]},
+      {"planet": "Venus", "d1Sign": "Sagittarius", "deg": 3.3, "nakshatra": "Mula (P1)", "d1House": 2, "sripatiHouse": 5, "d1Dignity": "Mitra", "d9Sign": "Aries", "d9Dignity": "Neutral", "vargottama": false, "combust": true, "retrograde": false, "avastha": "Bala", "shadbalaVirupasLocal": 328.9, "canonicalRupas": null, "bphsCapacityRatio": null, "bavBindus": 4, "role": "functional_malefic", "governs": [7, 12], "aspectsHouses": [8], "aspectsPlanets": []},
+      {"planet": "Saturn", "d1Sign": "Scorpio", "deg": 10.75, "nakshatra": "Anuradha (P3)", "d1House": 1, "sripatiHouse": 4, "d1Dignity": "Sama", "d9Sign": "Libra", "d9Dignity": "Exalted", "vargottama": false, "combust": false, "retrograde": false, "avastha": "Vriddha", "shadbalaVirupasLocal": 394.9, "canonicalRupas": null, "bphsCapacityRatio": null, "bavBindus": 3, "role": "functional_malefic", "governs": [3, 4], "aspectsHouses": [3, 7, 10], "aspectsPlanets": ["Jupiter", "Moon"]},
+      {"planet": "Rahu", "d1Sign": "Aries", "deg": 12.54, "nakshatra": "Ashwini (P4)", "d1House": 6, "sripatiHouse": null, "d9Sign": "Cancer", "vargottama": false, "shadbalaNote": null, "aspectsHouses": []},
+      {"planet": "Ketu", "d1Sign": "Libra", "deg": 12.54, "nakshatra": "Swati (P2)", "d1House": 12, "sripatiHouse": null, "d9Sign": "Capricorn", "vargottama": false, "shadbalaNote": null, "aspectsHouses": []}
+    ],
+    "d10Dashamsa": {
+      "division": "D10",
+      "ascendantSign": "Sagittarius",
+      "placements": [
+        {"name": "Sun", "sign": "Pisces", "house": 4},
+        {"name": "Moon", "sign": "Taurus", "house": 6},
+        {"name": "Mars", "sign": "Aquarius", "house": 3},
+        {"name": "Mercury", "sign": "Capricorn", "house": 2},
+        {"name": "Jupiter", "sign": "Aries", "house": 5},
+        {"name": "Venus", "sign": "Capricorn", "house": 2},
+        {"name": "Saturn", "sign": "Libra", "house": 11},
+        {"name": "Rahu", "sign": "Leo", "house": 9},
+        {"name": "Ketu", "sign": "Aquarius", "house": 3}
+      ]
+    },
+    "housesSummary": [
+      {"h": 1, "sign": "Scorpio", "lord": "Mars", "lordInH": 12, "sav": 30, "occupants": ["Mercury", "Saturn"], "deliverability": "conditional", "orientation": "mixed"},
+      {"h": 2, "sign": "Sagittarius", "lord": "Jupiter", "lordInH": 3, "sav": 20, "occupants": ["Sun", "Venus"], "deliverability": "conditional", "orientation": "mixed"},
+      {"h": 3, "sign": "Capricorn", "lord": "Saturn", "lordInH": 1, "sav": 28, "occupants": ["Jupiter"], "deliverability": "conditional", "orientation": "mixed"},
+      {"h": 4, "sign": "Aquarius", "lord": "Saturn", "lordInH": 1, "sav": 24, "occupants": [], "deliverability": "conditional", "orientation": "mixed"},
+      {"h": 5, "sign": "Pisces", "lord": "Jupiter", "lordInH": 3, "sav": 29, "occupants": [], "deliverability": "conditional", "orientation": "mixed"},
+      {"h": 6, "sign": "Aries", "lord": "Mars", "lordInH": 12, "sav": 28, "occupants": ["Rahu"], "deliverability": "conditional", "orientation": "mixed"},
+      {"h": 7, "sign": "Taurus", "lord": "Venus", "lordInH": 2, "sav": 21, "occupants": ["Moon"], "deliverability": "conditional", "orientation": "mixed"},
+      {"h": 8, "sign": "Gemini", "lord": "Mercury", "lordInH": 1, "sav": 25, "occupants": [], "deliverability": "mixed", "orientation": "mixed"},
+      {"h": 9, "sign": "Cancer", "lord": "Moon", "lordInH": 7, "sav": 32, "occupants": [], "deliverability": "mixed", "orientation": "mixed"},
+      {"h": 10, "sign": "Leo", "lord": "Sun", "lordInH": 2, "sav": 35, "occupants": [], "deliverability": "mixed", "orientation": "mixed"},
+      {"h": 11, "sign": "Virgo", "lord": "Mercury", "lordInH": 1, "sav": 34, "occupants": [], "deliverability": "mixed", "orientation": "mixed"},
+      {"h": 12, "sign": "Libra", "lord": "Venus", "lordInH": 2, "sav": 31, "occupants": ["Mars", "Ketu"], "deliverability": "conditional", "orientation": "mixed"}
+    ],
+    "dispositorChains": {
+      "d1HasSingleFinalDispositor": false,
+      "d1SelfDisposited": [],
+      "d1MutualPairs": [],
+      "d1ClosedCycles": [{"sccId": "scc_1_planet:Jupiter", "members": ["planet:Jupiter", "planet:Mars", "planet:Saturn", "planet:Venus"], "size": 4, "sccType": "multi_node_cycle", "isTerminalSink": true}],
+      "d9Summary": {"hasSingleFinalDispositor": false, "mutualPairs": [], "closedCycles": [{"sccId": "scc_3_planet:Mars", "members": ["planet:Mars", "planet:Saturn", "planet:Venus"], "size": 3, "sccType": "multi_node_cycle", "isTerminalSink": true}]}
+    },
+    "qualifiedYogasAndModifications": {
+      "yogas": [
+        {"name": "Neecha Bhanga (Jupiter in Capricorn)", "category": "neecha_bhanga", "state": "qualified"},
+        {"name": "Neecha Bhanga Raja Yoga (Jupiter)", "category": "neecha_bhanga_raja_yoga", "state": "qualified"},
+        {"name": "Kemadruma Bhanga (Cancelled)", "category": "parashari_yoga", "state": "conditionally_qualified"},
+        {"name": "Vipareeta Raja Yoga (6th Lord Mars in H12)", "category": "parashari_yoga", "state": "conditionally_qualified"}
+      ],
+      "doshas": [],
+      "neechaBhanga": [
+        {
+          "planet": "Jupiter",
+          "d1Sign": "Capricorn",
+          "d9Sign": "Cancer",
+          "qualifies": true,
+          "rajaYogaQualifies": true,
+          "satisfiedRules": [
+            "NB1_DEBILITATION_LORD_IN_KENDRA: Saturn (lord of Capricorn) in H1 (in Kendra).",
+            "NB3_DISPOSITOR_ASPECT_OR_PARIVARTANA: K04 Parashari Graha Drishti (Saturn->Jupiter [3rd_saturn_special], Mars->Jupiter [4th_mars_special]) qualifies NB3.",
+            "NB4_VARGOTTAMA_OR_D9_DIGNITY_SUPPORT: Jupiter is Exalted by D9 sign (Cancer)."
+          ],
+          "originalDebilitationPreserved": true
+        }
+      ]
+    },
+    "structuralSummary": {
+      "authorityConcentration": [
+        {"scope": "dispositional_authority", "topHubs": ["planet:Jupiter"], "herfindahlC": 1, "label": "planet:Jupiter <-> planet:Mars <-> planet:Saturn <-> planet:Venus"},
+        {"scope": "house_governance", "topHubs": ["planet:Jupiter", "planet:Mars", "planet:Mercury"], "herfindahlC": 0.146814, "label": "Jupiter"},
+        {"scope": "configuration_dependencies", "topHubs": ["planet:Mars", "planet:Moon"], "herfindahlC": 0.5, "label": "Mars"}
+      ],
+      "bottlenecks": [
+        {"id": "btn_disp_Mars", "type": "dispositional", "target": "planet:Jupiter", "limitingNode": "planet:Mars", "status": "unresolved", "factor": "Collective cyclic dispositor SCC containing Mars: transmission unresolved under zero-amplification safeguard."},
+        {"id": "btn_func_lagnesh_Mars", "type": "functional", "target": "ascendant:Ascendant", "limitingNode": "planet:Mars", "status": "unresolved", "factor": "Ascendant Lagnesh Mars participates in an unresolved cyclic dispositor SCC; cyclic dependency is NOT an established linear functional bottleneck."},
+        {"id": "btn_foundational_moon_provisional_or_dependency", "type": "foundational", "target": "planet:Moon", "limitingNode": "planet:Venus", "status": "partially_executed", "factor": "Moon reliability=provisional, dispositor=planet:Venus."}
+      ],
+      "kendraCount": 3,
+      "kendraPlanets": ["Moon", "Mercury", "Saturn"]
+    },
+    "domainPulse": [
+      {"domain": "wealth", "natal": "conditional", "temporal": "mixed_competing_active"},
+      {"domain": "career", "natal": "conditional", "temporal": "mixed_competing_active"},
+      {"domain": "relationships", "natal": "conditional", "temporal": "mixed_competing_active"},
+      {"domain": "education", "natal": "conditional", "temporal": "mixed_competing_active"},
+      {"domain": "family", "natal": "conditional", "temporal": "mixed_competing_active"},
+      {"domain": "creativity", "natal": "conditional", "temporal": "mixed_competing_active"},
+      {"domain": "residence", "natal": "conditional", "temporal": "mixed_competing_active"},
+      {"domain": "social_influence", "natal": "mixed", "temporal": "mixed_competing_active"},
+      {"domain": "spirituality", "natal": "conditional", "temporal": "mixed_competing_active"}
+    ],
+    "temporalState": {
+      "dashaYearConventionDays": 365.24219,
+      "activeStack": {"mahadasha": "Jupiter", "antardasha": "Venus", "pratyantardasha": "Venus", "sookshma": "Mercury", "prana": "Ketu"},
+      "activeIntervals": [
+        {"level": "mahadasha", "lord": "Jupiter", "start": "2018-09-21", "end": "2034-09-21", "progress": 0.514, "providerReconciled": false},
+        {"level": "antardasha", "lord": "Venus", "start": "2026-08-04", "end": "2029-04-04", "progress": 0.137, "providerReconciled": false},
+        {"level": "pratyantardasha", "lord": "Venus", "start": "2026-08-04", "end": "2027-01-13", "progress": 0.822, "providerReconciled": false},
+        {"level": "sookshma", "lord": "Mercury", "start": "2026-12-11", "end": "2027-01-03", "progress": 0.153, "providerReconciled": false},
+        {"level": "prana", "lord": "Ketu", "start": "2026-12-15", "end": "2026-12-16", "progress": 0.195, "providerReconciled": false}
+      ],
+      "upcomingTransitions": [
+        {"level": "mahadasha", "from": "Jupiter", "to": "Saturn", "date": "2034-09-21", "daysFromTarget": 2837.25},
+        {"level": "antardasha", "from": "Venus", "to": "Sun", "date": "2029-04-04", "daysFromTarget": 840.6},
+        {"level": "pratyantardasha", "from": "Venus", "to": "Sun", "date": "2027-01-13", "daysFromTarget": 28.95},
+        {"level": "sookshma", "from": "Mercury", "to": "Ketu", "date": "2027-01-03", "daysFromTarget": 19.48},
+        {"level": "prana", "from": "Ketu", "to": "Venus", "date": "2026-12-16", "daysFromTarget": 1.08}
+      ],
+      "t08ConclusionClass": "contested_clock_divergence",
+      "t08PrecisionCeiling": "quarterly"
+    },
+    "reconciledConflictsCount": 33,
+    "conflictStatusDistribution": {
+      "detection": {"established": 24, "provisional": 8, "suspected": 0, "indeterminate": 1},
+      "classification": {"compatible": 9, "contrasting": 6, "competing": 18, "contradictory": 0},
+      "reconciliation": {"resolved": 8, "partially_reconciled": 7, "unresolved": 18, "not_required": 0},
+      "robustness": {"stable": 8, "sensitive": 24, "untested": 0, "indeterminate": 1}
+    }
+  },
+  "o01o12CareerComparisonRun": {
+    "depth": "D3",
+    "archetypes": ["career_growth_trajectory", "life_phase_and_annual_arc"],
+    "toolsExecuted": [
+      {"toolId": "getChartOverview", "depth": "R1", "status": "complete", "findingsAdded": 1},
+      {"toolId": "getDomainIntelligence", "depth": "R2", "status": "complete", "findingsAdded": 3},
+      {"toolId": "getHouseIntelligence", "depth": "R2", "status": "complete", "findingsAdded": 1},
+      {"toolId": "getCurrentPeriods", "depth": "R1", "status": "complete", "findingsAdded": 1},
+      {"toolId": "getDivisionalChart", "depth": "R2", "status": "complete", "findingsAdded": 1},
+      {"toolId": "getDomainConstraints", "depth": "R2", "status": "complete", "findingsAdded": 1}
+    ],
+    "coverageRatio": 0.6,
+    "totalFindings": 8,
+    "k10Verdicts": [],
+    "isrBriefChars": 5602,
+    "requirements": [
+      {"id": "req_career_domain", "label": "Career K08 functional deliverability", "status": "satisfied", "toolsAttempted": ["getDomainIntelligence"]},
+      {"id": "req_h10_lord", "label": "10th house & lord deliverability", "status": "satisfied", "toolsAttempted": ["getHouseIntelligence"]},
+      {"id": "req_d10", "label": "D10 Dashamsa corroboration", "status": "satisfied", "toolsAttempted": ["getDivisionalChart"]},
+      {"id": "req_career_constraints", "label": "Career constraints & bottlenecks", "status": "satisfied", "toolsAttempted": ["getDomainConstraints"]},
+      {"id": "req_career_period", "label": "Active period & dynamic career activation", "status": "satisfied", "toolsAttempted": ["getCurrentPeriods"]},
+      {"id": "req_reliability", "label": "Birth-time sensitivity audit", "status": "not_required_for_depth", "toolsAttempted": []},
+      {"id": "req_periods", "label": "5-level Vimshottari chronology", "status": "satisfied", "toolsAttempted": ["getCurrentPeriods"]},
+      {"id": "req_interactions", "label": "Co-period interactions & authority", "status": "skipped_budget", "note": "Deferred by D3 tool ceiling (6)"},
+      {"id": "req_activation", "label": "Prerequisite-gated temporal activation", "status": "skipped_budget", "note": "Deferred by D3 tool ceiling (6)"},
+      {"id": "req_life_phases", "label": "Emergent life-phase segmentation", "status": "skipped_budget", "note": "Deferred by D3 tool ceiling (6)"},
+      {"id": "req_transits", "label": "Active transit contacts", "status": "skipped_budget", "note": "Deferred by D3 tool ceiling (6)"}
+    ],
+    "isrBrief": "VERIFIED ANALYTICAL FOCUS: Address career inquiry (Career Growth, Leadership & Vocation + Life Phases, Dasha Transition & Annual Forecast) in Vedic Astrologer's vedic methodology (D3).\n\nVERIFIED ANALYTICAL EVIDENCE POINTS (8 of 8):\n- [d1_rashi] Natal chart baseline: Ascendant in Scorpio, Sun in Sagittarius, Moon in Taurus, Moon Nakshatra Rohini.\n- [d1_rashi] Domain \"career\" deliverability=conditional (6 subfunctions evaluated).\n- [d1_rashi] Subfunction Employment: conditional. 9 supporting signal(s) across 3 pathway(s); 53 constraining signal(s) across 3 pathway(s).\n- [d1_rashi] Subfunction Advancement: mixed. 11 supporting signal(s) across 3 pathway(s); 41 constraining signal(s) across 3 pathway(s).\n- [d1_rashi] House 10 (Leo) ruled by Sun placed in House 2. House 10 deliverability=mixed (whole_sign frame).\n- [temporal] Active Vimshottari period snapshot (2026-12-15): MD=Jupiter / AD=Venus / PD=Venus.\n- [varga] getDivisionalChart: requestedDivision=D10; divisionAvailable=true; vargottamaPlanets=[Moon] (NOTE: ZERO D10 planet placements emitted by adapter!).\n- [d1_rashi] Domain \"career\" has 9 isolated constraining architecture ref(s): criticalDependencyRefs=[Mars, Jupiter, Venus, Saturn].\n\nINVESTIGATION COVERAGE & LIMITATIONS:\n- Co-period interactions & authority: skipped_budget (Deferred by D3 tool ceiling (6))\n- Prerequisite-gated temporal activation: skipped_budget (Deferred by D3 tool ceiling (6))\n- Emergent life-phase segmentation: skipped_budget (Deferred by D3 tool ceiling (6))\n- Active transit contacts: skipped_budget (Deferred by D3 tool ceiling (6))"
+  },
+  "representativeRawSliceSamples": {
+    "overview_chartStructureProfile": {
+      "compositeAuthorized": false,
+      "houseFrame": "whole_sign",
+      "lagnaElement": "water",
+      "lagnaModality": "fixed",
+      "angularity": {
+        "kendra": {"houses": [1, 4, 7, 10], "count": 3, "planets": ["Moon", "Mercury", "Saturn"]},
+        "panapara": {"houses": [2, 5, 8, 11], "count": 2, "planets": ["Sun", "Venus"]},
+        "apoklima": {"houses": [3, 6, 9, 12], "count": 4, "planets": ["Mars", "Jupiter", "Rahu", "Ketu"]}
+      },
+      "sect": {"chartSect": "nocturnal", "sunHouse": 2, "diurnalPlanets": ["Sun", "Jupiter", "Saturn"], "nocturnalPlanets": ["Moon", "Venus", "Mars"]},
+      "robustnessMultiFactor": {"robustCoreCounts": {"A_robust_core": 0, "B_stable_and_conditional": 4, "C_sensitive": 0, "D_indeterminate": 17}, "emergentPatternsCount": 12, "redundancyPathwaysCount": 12, "sensitivityChangesCount": 13}
+    },
+    "planets_sampleJupiter": {
+      "planet": "Jupiter",
+      "positions": {"sign": "Capricorn", "degreeInSign": 23.132, "dms": "23°07'55\"", "nakshatra": "Shravana", "pada": 4, "d1House": 3, "sripatiHouse": 7, "d1Dignity": "Debilitated", "d9Sign": "Cancer", "d9Dignity": "Exalted", "isVargottama": false, "isGandanta": false},
+      "operating": {"combustionStatus": "applicable", "isCombust": false, "isRetrograde": false, "baladiAvastha": "Kumara"},
+      "shadbala": {"totalRupas": null, "bphsMinRupas": 6.5, "bphsUncappedRatio": null, "issue5FlipsPassFail": false},
+      "shadbalaSixFold": {"sthanaBala": 163.5, "digBala": 32.6, "kalaBala": 128.8, "cheshtaBala": 23.5, "naisargikaBala": 34.3, "drikBala": -22.5, "totalVirupas": 360.3, "source": "local"},
+      "ashtakavargaAndVimshopaka": {"bavNatalSignBindus": 6, "highestVimshopakaScheme": "dashavarga", "ishtaPhala": 10.62, "kashtaPhala": 47.24},
+      "functionalOrientation": {"role": "functional_benefic", "governedHouses": [2, 5], "isYogakaraka": false, "isConditionalMaraka": true},
+      "houseFootprint": {"occupiedHouses": [3], "governedHouses": [2, 5], "aspectedHouses": [7, 9, 11], "aspectedPlanets": ["Moon"], "uniqueConnectedD1Count": 17},
+      "structuralCentrality": {"dispositorOutDegree": 7, "dispositorInDegree": 2, "reachabilityShare": 0.45, "trustCeiling": "provisional"}
+    },
+    "houses_sampleH10": {
+      "houseNumber": 10,
+      "wholeSignName": "Leo",
+      "bhaveshaSubject": "Sun",
+      "bhaveshaPlacedInHouse": 2,
+      "bhaveshaCapacityRatio": null,
+      "savBindus": 35,
+      "wholeSignOccupants": [],
+      "deliverabilityStatus": "mixed",
+      "orientation": "mixed",
+      "supportingChannels": ["sav_above_28:35"],
+      "constrainingChannelsCount": 7,
+      "connectedHouseNumbers": [2]
+    },
+    "modifications_neechaBhangaAuditFull": {
+      "entityId": "planet:Jupiter",
+      "d1Sign": "Capricorn",
+      "d9Sign": "Cancer",
+      "ruleId": "R03_INT_NEECHA_BHANGA_RULE_EVAL",
+      "qualifyingRuleCount": 3,
+      "neechaBhangaQualifies": true,
+      "neechaBhangaRajaYogaQualifies": true,
+      "distinctFromRajaYoga": true,
+      "originalD1DebilitationPreserved": true,
+      "equivalentToExaltation": false,
+      "residualConstraintsPreserved": true,
+      "combinationPolicy": "alternative_qualification",
+      "ruleEvaluations": [
+        {"ruleCode": "NB1_DEBILITATION_LORD_IN_KENDRA", "satisfied": true, "reason": "Saturn (lord of Capricorn) in H1 (in Kendra)."},
+        {"ruleCode": "NB2_EXALTATION_LORD_OF_SIGN_IN_KENDRA", "satisfied": false, "reason": "Mars (exalted in Capricorn) in H12 (not in Kendra)."},
+        {"ruleCode": "NB3_DISPOSITOR_ASPECT_OR_PARIVARTANA", "satisfied": true, "reason": "K04 Parashari Graha Drishti (Saturn->Jupiter, Mars->Jupiter) qualifies NB3."},
+        {"ruleCode": "NB4_VARGOTTAMA_OR_D9_DIGNITY_SUPPORT", "satisfied": true, "reason": "Jupiter is Exalted by D9 sign (Cancer)."}
+      ],
+      "verification": {"computational": "verified_internal", "methodological": "contested_or_uncalibrated", "empirical": "not_validated"}
+    }
+  }
+}
