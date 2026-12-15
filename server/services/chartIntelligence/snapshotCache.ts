@@ -22,6 +22,7 @@ import type {
 export interface SnapshotCacheRevisionHints {
   birthInputRevision?: string | null;
   chartInputRevision?: string | null;
+  analyticalUpdatedAt?: string | null;
 }
 
 interface TimedCacheEntry<T> {
@@ -30,6 +31,7 @@ interface TimedCacheEntry<T> {
   profileId: string;
   birthInputRevision?: string | null;
   chartInputRevision?: string | null;
+  analyticalUpdatedAt?: string | null;
 }
 
 export interface CachedSelectiveSliceRecord {
@@ -38,6 +40,7 @@ export interface CachedSelectiveSliceRecord {
   profileUpdatedAt?: string | null;
   birthInputRevision?: string | null;
   chartInputRevision?: string | null;
+  analyticalUpdatedAt?: string | null;
   bridgeReport: BridgeProvenanceReport;
   updatedAtUtc: string;
   slice: ProjectedSliceSerialized;
@@ -64,11 +67,37 @@ const selectiveSliceCache = new Map<string, TimedCacheEntry<CachedSelectiveSlice
 const natalTemporalCoreCache = new Map<string, TimedCacheEntry<NatalTemporalCore>>();
 const lineageEntryCache = new Map<string, TimedCacheEntry<LineageInspectionPayload>>();
 
+function areCacheTimestampsEquivalent(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const msA = Date.parse(a);
+  const msB = Date.parse(b);
+  return Number.isFinite(msA) && Number.isFinite(msB) && msA === msB;
+}
+
 function revisionsMatch(
-  entry: { birthInputRevision?: string | null; chartInputRevision?: string | null },
+  entry: {
+    birthInputRevision?: string | null;
+    chartInputRevision?: string | null;
+    analyticalUpdatedAt?: string | null;
+  },
   hints?: SnapshotCacheRevisionHints | null
 ): boolean {
   if (!hints) return true;
+  const expectedAnalytical =
+    typeof hints.analyticalUpdatedAt === 'string' ? hints.analyticalUpdatedAt.trim() : '';
+  if (expectedAnalytical) {
+    const entryAnalytical =
+      typeof entry.analyticalUpdatedAt === 'string' ? entry.analyticalUpdatedAt.trim() : '';
+    if (!entryAnalytical) return false;
+    const msEntry = Date.parse(entryAnalytical);
+    const msExpected = Date.parse(expectedAnalytical);
+    if (Number.isFinite(msEntry) && Number.isFinite(msExpected)) {
+      if (msEntry < msExpected) return false;
+    } else if (!areCacheTimestampsEquivalent(entryAnalytical, expectedAnalytical)) {
+      return false;
+    }
+  }
   if (
     hints.birthInputRevision &&
     entry.birthInputRevision &&
@@ -144,6 +173,7 @@ function writeToLru<T>(
     expiresAt: Date.now() + ttlMs,
     birthInputRevision: revisions?.birthInputRevision ?? null,
     chartInputRevision: revisions?.chartInputRevision ?? null,
+    analyticalUpdatedAt: revisions?.analyticalUpdatedAt ?? null,
   });
 }
 
@@ -250,6 +280,7 @@ export function setCachedNatalBundle(bundle: ChartIntelligenceNatalBundle): void
   const revisions: SnapshotCacheRevisionHints = {
     birthInputRevision: bundle.birthInputRevision ?? null,
     chartInputRevision: bundle.chartInputRevision ?? null,
+    analyticalUpdatedAt: bundle.profileUpdatedAt || null,
   };
   const key = buildNatalMemoryKey(
     bundle.profileId,
@@ -292,6 +323,7 @@ export function setCachedSnapshotRecord(
       record.birthInputRevision ?? record.natalTemporalCore?.birthInputRevision ?? null,
     chartInputRevision:
       record.chartInputRevision ?? record.natalTemporalCore?.chartInputRevision ?? null,
+    analyticalUpdatedAt: record.natalTemporalCore?.profileUpdatedAt || profileUpdatedAt || null,
   };
   const key = buildNatalMemoryKey(
     record.profileId,
@@ -374,6 +406,7 @@ export function setCachedSelectiveSlice(
   const revisions: SnapshotCacheRevisionHints = {
     birthInputRevision: record.birthInputRevision ?? null,
     chartInputRevision: record.chartInputRevision ?? null,
+    analyticalUpdatedAt: record.analyticalUpdatedAt ?? record.profileUpdatedAt ?? (profileUpdatedAt || null),
   };
   const key = buildSelectiveSliceMemoryKey(
     profileId,
@@ -413,6 +446,7 @@ export function setCachedNatalTemporalCore(core: NatalTemporalCore): void {
   const revisions: SnapshotCacheRevisionHints = {
     birthInputRevision: core.birthInputRevision ?? null,
     chartInputRevision: core.chartInputRevision ?? null,
+    analyticalUpdatedAt: core.profileUpdatedAt || null,
   };
   const key = buildNatalMemoryKey(
     core.profileId,

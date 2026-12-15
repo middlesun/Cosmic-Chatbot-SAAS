@@ -476,13 +476,19 @@ export async function runExpressionSynthesis(params: {
     tradition: policy.tradition,
   });
 
+  const isSnapshotPending =
+    isVedic &&
+    (isr.sufficiencyStatus.mavStoppedReason === 'snapshot_pending_async_preparation' ||
+      isr.dependabilityProfile.bridgeStatus === 'snapshot_pending');
+
   // Strict single-tradition chart telemetry budgeting across 3 explicit Vedic states
   const vedicHasHealthyFindings =
     isVedic &&
     isr.establishedFindings.length > 0 &&
-    isr.sufficiencyStatus.mavStoppedReason !== 'snapshot_pending_async_preparation';
+    !isSnapshotPending;
 
   let chartContextBlock = '';
+  let usedFactualState2Lookup = false;
   const rawLegacy = input.legacyChartContextText?.trim() || '';
   if (isWestern) {
     if (rawLegacy) {
@@ -503,13 +509,11 @@ export async function runExpressionSynthesis(params: {
           birthTimePrecision: isr.dependabilityProfile.birthTimePrecision,
           referenceDateIso: isr.referenceDateIso,
         });
+        usedFactualState2Lookup = Boolean(chartContextBlock);
       }
 
       if (!chartContextBlock) {
         // State 3: Substantive analytical query without healthy snapshot findings (NEVER dump raw 12k chart_json!)
-        const isSnapshotPending =
-          isr.sufficiencyStatus.mavStoppedReason === 'snapshot_pending_async_preparation' ||
-          isr.dependabilityProfile.bridgeStatus === 'snapshot_pending';
         const isInsufficientInputs =
           isr.dependabilityProfile.bridgeStatus === 'insufficient_inputs' ||
           !input.profile?.chart_json;
@@ -544,8 +548,13 @@ export async function runExpressionSynthesis(params: {
     chartContextBlock = `SUPPLEMENTAL PROFILE CONTEXT:\n${rawLegacy.slice(0, 12_000)}`;
   }
 
+  const suppressPendingVedicAnchorsAndTransits =
+    isVedic && isSnapshotPending && !usedFactualState2Lookup;
+
   const authorizedAnchors =
-    isWestern || isr.evidenceInventory.authorizedEntityRefs.length === 0
+    isWestern ||
+    suppressPendingVedicAnchorsAndTransits ||
+    isr.evidenceInventory.authorizedEntityRefs.length === 0
       ? ''
       : isr.evidenceInventory.authorizedEntityRefs
           .slice(0, 16)
@@ -573,7 +582,7 @@ export async function runExpressionSynthesis(params: {
       ? `VERIFIED ORCHESTRATION EVIDENCE BRIEF (Internal grounding — NEVER quote headers or schemas):\n${isrBrief}`
       : '',
     chartContextBlock,
-    input.gocharFeedText?.trim()
+    !suppressPendingVedicAnchorsAndTransits && input.gocharFeedText?.trim()
       ? `${isWestern ? 'CURRENT TROPICAL TRANSITS' : 'CURRENT SIDEREAL TRANSITS (GOCHAR)'}:\n${input.gocharFeedText.trim()}`
       : '',
     authorizedAnchors
@@ -796,12 +805,13 @@ export async function runExpressionSynthesis(params: {
       }
     }
 
-    const referencedEntityRefs = isWestern
-      ? []
-      : matchCitedEntityRefs(
-          sanitized.text,
-          isr.evidenceInventory.authorizedEntityRefs
-        );
+    const referencedEntityRefs =
+      isWestern || suppressPendingVedicAnchorsAndTransits
+        ? []
+        : matchCitedEntityRefs(
+            sanitized.text,
+            isr.evidenceInventory.authorizedEntityRefs
+          );
 
     return {
       fullText: sanitized.text,

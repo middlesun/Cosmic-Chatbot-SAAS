@@ -106,10 +106,15 @@ export async function resolveOrBridgeSnapshotBundle(params: {
   const profile = authorized.profile;
   const referenceDateIso = normalizeTargetDateIso(params.referenceDateIso);
   const profileUpdatedAt = resolveProfileAnalyticalUpdatedAt(profile);
+  const analyticalUpdatedAt = profile.analytical_updated_at ?? null;
   const revisions = computeProfileAnalyticalRevisions(profile);
+  const cacheRevisions = {
+    ...revisions,
+    analyticalUpdatedAt,
+  };
   const allowBridge = params.allowLazyV2Bridge !== false;
   const cfRuntime = isCloudflareWorkerEnv();
-  const canAcceptCoreRehydration = cfRuntime || params.allowCoreRehydration === true;
+  const canAcceptCoreRehydration = params.allowCoreRehydration !== false;
 
   const cachedNatal = params.forceRecompute
     ? null
@@ -117,7 +122,7 @@ export async function resolveOrBridgeSnapshotBundle(params: {
         profile.id,
         profileUpdatedAt,
         CHART_INTELLIGENCE_BUNDLE_VERSION,
-        revisions
+        cacheRevisions
       );
 
   let natalBundle: ChartIntelligenceNatalBundle | null =
@@ -135,6 +140,7 @@ export async function resolveOrBridgeSnapshotBundle(params: {
         profileId: profile.id,
         userId: authorized.userId,
         profileUpdatedAt,
+        analyticalUpdatedAt,
         bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
         birthInputRevision: revisions.birthInputRevision,
         chartInputRevision: revisions.chartInputRevision,
@@ -144,10 +150,7 @@ export async function resolveOrBridgeSnapshotBundle(params: {
           natalBundle = persisted.natalBundle;
           persistedSnapshotUsed = true;
           persistedCoreRehydrated = persisted.isPartialCoreRehydration;
-          // Only cache full bundles in shared natalBundleCache when on Node so we never shadow a full bundle
-          if (!persisted.isPartialCoreRehydration || cfRuntime) {
-            setCachedNatalBundle(natalBundle);
-          }
+          setCachedNatalBundle(natalBundle);
         }
       }
     } catch {
@@ -156,7 +159,7 @@ export async function resolveOrBridgeSnapshotBundle(params: {
   }
 
   if (!natalBundle) {
-    if (cfRuntime) {
+    if (cfRuntime || !allowBridge) {
       let enqueued = false;
       if (repository?.enqueuePreparationIfMissing) {
         try {
@@ -173,11 +176,6 @@ export async function resolveOrBridgeSnapshotBundle(params: {
       throw new SnapshotPendingError(profile.id, enqueued);
     }
 
-    if (!allowBridge && !authorized.hasExistingSnapshot) {
-      throw new Error(
-        `No cached V2 analytical snapshot exists for profile "${profile.id}" and lazy V2 bridge was disabled.`
-      );
-    }
     natalBundle = runChartIntelligenceNatalPipeline(profile);
     setCachedNatalBundle(natalBundle);
     lazyV2BridgeInvoked = true;

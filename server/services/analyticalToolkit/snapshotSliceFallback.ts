@@ -24,11 +24,13 @@ import type { ChartIntelligenceHouseFrame } from '../chartIntelligence/types';
 import type { AdapterExecutionOutput } from './retrievalAdapters';
 import {
   buildFrozenEntityRef,
+  parseEntityRefUri,
   type AnalyticalFinding,
   type AnalyticalToolCapabilitySpec,
   type AnalyticalToolRequest,
   type EntityRef,
   type ExplorerPillarId,
+  type PersistedLineageEntryLoadResult,
   type PersistedNatalSliceLoadResult,
   type RetrievalDepth,
   type SnapshotBundle,
@@ -279,9 +281,17 @@ function extractEntityRefsFromRecord(params: {
   const domainRaw = safeStr(rec.domainId ?? rec.domain, 40).toLowerCase();
   if (
     domainRaw &&
-    ['career', 'wealth', 'relationships', 'education', 'family', 'residence', 'spirituality'].includes(
-      domainRaw
-    )
+    [
+      'wealth',
+      'career',
+      'relationships',
+      'education',
+      'family',
+      'creativity',
+      'residence',
+      'social_influence',
+      'spirituality',
+    ].includes(domainRaw)
   ) {
     const ref = buildFrozenEntityRef({
       kind: 'domain',
@@ -336,10 +346,53 @@ export function adaptPersistedSliceToToolResult(params: {
 }): AdapterExecutionOutput {
   const { spec, request, snapshot, depth, houseFrame, slice } = params;
   const dataObj = asRecord(slice.data) ?? {};
+  const epistemicObj = asRecord(slice.epistemic) ?? {};
   const chartFrame = resolveChartFrameLabel(spec, houseFrame);
   const findings: AnalyticalFinding[] = [];
   const refMap = new Map<string, EntityRef>();
   const evidenceIds: string[] = [];
+
+  if (
+    epistemicObj.measurementState === 'unavailable' ||
+    epistemicObj.trustCeiling === 'unavailable' ||
+    dataObj.insufficientInputs === true ||
+    dataObj.available === false
+  ) {
+    const unavailClassified = classifyChartIntelligenceOutput({
+      measurementState: 'unavailable',
+      trustCeiling: 'unavailable',
+    });
+    return {
+      status: 'unavailable',
+      data: null,
+      findings: [],
+      entityRefs: [],
+      availableFollowUps: [],
+      limitations: [
+        `Persisted slice "${slice.sliceKey}" (${houseFrame}) recorded insufficient/unavailable inputs for "${spec.toolId}".`,
+        ...snapshot.bridgeDisclosures.filter((d) => !d.includes('__core_stub__')),
+      ],
+      verification: {
+        outputCategory: unavailClassified.category,
+        outputCategoryLabel: unavailClassified.spec.displayLabel,
+        consumerAllowed: unavailClassified.spec.consumerAllowed,
+        trustCeiling: 'unavailable',
+        provisional: false,
+        provisionalTags: ['persisted_slice_unavailable'],
+        canonicalCompositesAuthorized: false,
+        empiricalStatus: 'not_validated',
+        bridgeStatus: snapshot.bridgeStatus,
+        evidenceIds: [],
+        ruleRefs: ['OPS-008:persisted_slice_backed'],
+        epistemicNotices: [
+          'Canonical scalar composites remain unauthorized (compositeAuthorized: false; empiricalStatus: not_validated).',
+          `Persisted snapshot slice "${slice.sliceKey}" is unavailable/insufficient; failing closed.`,
+        ],
+      },
+      evidenceRefsCount: 0,
+      ruleRefsCount: 1,
+    };
+  }
 
   const maxFindings = depth === 'R0' ? 2 : depth === 'R1' ? 5 : depth === 'R2' ? 9 : 12;
 
@@ -534,20 +587,32 @@ export function adaptPersistedSliceToToolResult(params: {
   };
 
   const hasData = findings.length > 0;
+  const previewItems = chosen.slice(0, 6).map((entry) => ({
+    key: entry.key,
+    summary: summarizeRecordBriefly(entry.rec),
+  }));
+  const extendedItems = chosen.slice(0, 18).map((entry) => ({
+    key: entry.key,
+    summary: summarizeRecordBriefly(entry.rec),
+  }));
+  const shapedData: Record<string, unknown> = {
+    source: 'persisted_snapshot_slice',
+    sliceKey: slice.sliceKey,
+    houseFrame: slice.houseFrame,
+    cacheTier: slice.cacheTier,
+    retrievalDepth: depth,
+    itemCount: asArray(chosen).length,
+    topKeys: Object.keys(dataObj).slice(0, 12),
+    ...(depth === 'R1' || depth === 'R2' || depth === 'R3'
+      ? { epistemic: slice.epistemic, previewItems }
+      : {}),
+    ...(depth === 'R2' || depth === 'R3' ? { extendedItems } : {}),
+    ...(depth === 'R3' ? { sliceData: dataObj } : {}),
+  };
+
   return {
     status: hasData ? 'partial' : 'unavailable',
-    data: hasData
-      ? {
-          source: 'persisted_snapshot_slice',
-          sliceKey: slice.sliceKey,
-          houseFrame: slice.houseFrame,
-          cacheTier: slice.cacheTier,
-          retrievalDepth: depth,
-          epistemic: slice.epistemic,
-          itemCount: asArray(chosen).length,
-          sliceData: dataObj,
-        }
-      : null,
+    data: hasData ? shapedData : null,
     findings,
     entityRefs: Array.from(refMap.values()),
     availableFollowUps: [],
@@ -555,6 +620,138 @@ export function adaptPersistedSliceToToolResult(params: {
     verification,
     evidenceRefsCount: evidenceIds.length,
     ruleRefsCount: 1,
+  };
+}
+
+export function adaptPersistedLineageToToolResult(params: {
+  spec: AnalyticalToolCapabilitySpec;
+  request: AnalyticalToolRequest;
+  snapshot: SnapshotBundle;
+  depth: RetrievalDepth;
+  houseFrame: ChartIntelligenceHouseFrame;
+  requestedUri: string;
+  lineageRes: PersistedLineageEntryLoadResult | null;
+}): AdapterExecutionOutput {
+  const { spec, request, snapshot, depth, requestedUri, lineageRes } = params;
+  const classified = classifyChartIntelligenceOutput({
+    measurementState: 'provisional',
+    trustCeiling: 'provisional',
+  });
+
+  if (!lineageRes) {
+    const r1Extra = depth === 'R1' || depth === 'R2' || depth === 'R3'
+      ? { source: 'persisted_lineage_index' }
+      : {};
+    return {
+      status: 'partial',
+      data: {
+        requestedUri,
+        found: false,
+        ...r1Extra,
+      },
+      findings: [],
+      entityRefs: [],
+      availableFollowUps: [],
+      limitations: [
+        ...snapshot.bridgeDisclosures.filter((d) => !d.includes('__core_stub__')),
+        `No lineage entry found for "${requestedUri}".`,
+      ],
+      verification: {
+        outputCategory: classified.category,
+        outputCategoryLabel: classified.spec.displayLabel,
+        consumerAllowed: classified.spec.consumerAllowed,
+        trustCeiling: 'provisional',
+        provisional: true,
+        provisionalTags: ['persisted_slice_backed', 'cold_isolate_core_rehydrated'],
+        canonicalCompositesAuthorized: false,
+        empiricalStatus: 'not_validated',
+        bridgeStatus: snapshot.bridgeStatus,
+        evidenceIds: [],
+        ruleRefs: ['OPS-008:persisted_slice_backed'],
+        epistemicNotices: [
+          'Canonical scalar composites remain unauthorized (compositeAuthorized: false; empiricalStatus: not_validated).',
+          `Lineage lookup for "${requestedUri}" returned no persisted entry.`,
+        ],
+      },
+      evidenceRefsCount: 0,
+      ruleRefsCount: 0,
+    };
+  }
+
+  const resolved = lineageRes.lineage;
+  const evidenceIds = (resolved.evidenceObservations ?? []).map((ev) => ev.evidenceId || ev.code);
+  const parsedRef = parseEntityRefUri(resolved.entityRef || requestedUri);
+  const entityRefs: EntityRef[] = parsedRef
+    ? [
+        buildFrozenEntityRef({
+          kind: parsedRef.kind,
+          entityId: parsedRef.entityId,
+          profileId: snapshot.profileId,
+          chartVersion: snapshot.chartVersion,
+          pillarId: mapSliceToPillar(spec.targetSliceKey),
+          viewId: 'evidence',
+          sliceKey: spec.targetSliceKey,
+          displayLabel: resolved.target?.label || parsedRef.entityId,
+        }),
+      ]
+    : [];
+
+  const data: Record<string, unknown> = {
+    source: 'persisted_lineage_index',
+    cacheTier: lineageRes.cacheTier,
+    entityRef: resolved.entityRef,
+    target: resolved.target,
+    trustCeiling: resolved.metricDefinition?.trustCeiling ?? 'provisional',
+    ...(depth === 'R1' || depth === 'R2' || depth === 'R3'
+      ? {
+          metricDefinition: resolved.metricDefinition,
+          supportingVsConstraining: resolved.supportingVsConstraining,
+        }
+      : {}),
+    ...(depth === 'R2' || depth === 'R3'
+      ? {
+          evidenceObservations: resolved.evidenceObservations,
+          modificationTrail: resolved.modificationTrail,
+          dependabilityAndCaveats: resolved.dependabilityAndCaveats,
+        }
+      : {}),
+    ...(depth === 'R3'
+      ? {
+          mathematicalScaleRules: resolved.mathematicalScaleRules,
+          crossLinks: resolved.crossLinks,
+        }
+      : {}),
+  };
+
+  return {
+    status: 'partial',
+    data,
+    findings: [],
+    entityRefs,
+    availableFollowUps: [],
+    limitations: [
+      `Served from persisted analytical lineage index ("${resolved.entityRef}", source=${lineageRes.cacheTier}) on cold isolate without synchronous natal recomputation.`,
+      ...snapshot.bridgeDisclosures.filter((d) => !d.includes('__core_stub__')),
+    ],
+    verification: {
+      outputCategory: classified.category,
+      outputCategoryLabel: classified.spec.displayLabel,
+      consumerAllowed: classified.spec.consumerAllowed,
+      trustCeiling: 'provisional',
+      provisional: true,
+      provisionalTags: ['persisted_slice_backed', 'cold_isolate_core_rehydrated'],
+      canonicalCompositesAuthorized: false,
+      empiricalStatus: 'not_validated',
+      bridgeStatus: snapshot.bridgeStatus,
+      evidenceIds: evidenceIds.slice(0, 80),
+      ruleRefs: ['OPS-008:persisted_slice_backed'],
+      epistemicNotices: [
+        'Canonical scalar composites remain unauthorized (compositeAuthorized: false; empiricalStatus: not_validated).',
+        'Persisted lineage index projection used on cold isolate to avoid synchronous natal recomputation.',
+      ],
+    },
+    evidenceRefsCount: resolved.evidenceObservations?.length ?? 0,
+    ruleRefsCount: resolved.modificationTrail?.length ?? 0,
   };
 }
 
@@ -567,6 +764,7 @@ export function scrubCoreStubAdapterOutput(
   output: AdapterExecutionOutput,
   toolId: string
 ): AdapterExecutionOutput {
+  const hadRawFindings = output.findings.length > 0;
   const cleanFindings = output.findings.filter(
     (f) =>
       !f.id.includes('__core_stub__') &&
@@ -577,21 +775,26 @@ export function scrubCoreStubAdapterOutput(
   const cleanEvidenceIds = output.verification.evidenceIds.filter(
     (id) => !id.includes('__core_stub__')
   );
+  const dataHasStub = containsStubToken(output.data);
   const notice = `Cold-isolate core-rehydrated bundle ran "${toolId}" without a persisted natal slice; stubbed core placeholders excluded and status downgraded honestly.`;
   const nextLimitations = output.limitations.includes(notice)
     ? output.limitations
     : [...output.limitations, notice];
 
-  const nextStatus =
-    cleanFindings.length === 0
-      ? 'unavailable'
-      : output.status === 'complete'
-      ? 'partial'
-      : output.status;
+  const isUnavailable =
+    (hadRawFindings && cleanFindings.length === 0) ||
+    (!hadRawFindings && (output.data === null || dataHasStub));
+
+  const nextStatus = isUnavailable
+    ? 'unavailable'
+    : output.status === 'complete'
+    ? 'partial'
+    : output.status;
 
   return {
     ...output,
     status: nextStatus,
+    data: dataHasStub ? null : output.data,
     findings: cleanFindings.map((f) => ({
       ...f,
       evidenceRefs: f.evidenceRefs.filter((e) => !e.includes('__core_stub__')),
@@ -602,7 +805,7 @@ export function scrubCoreStubAdapterOutput(
     verification: {
       ...output.verification,
       provisional: true,
-      trustCeiling: cleanFindings.length > 0 ? 'provisional' : 'unavailable',
+      trustCeiling: nextStatus === 'unavailable' ? 'unavailable' : 'provisional',
       provisionalTags: Array.from(
         new Set([...output.verification.provisionalTags, 'core_rehydrated_no_slice_fallback'])
       ),

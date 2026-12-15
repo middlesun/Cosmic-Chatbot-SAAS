@@ -38,6 +38,7 @@ import type {
   BridgeStatus,
   ChartIntelligenceHouseFrame,
   ChartIntelligenceSliceKey,
+  LineageInspectionPayload,
 } from '../chartIntelligence/types';
 import type {
   ChartIntelligenceEngineResult,
@@ -548,6 +549,12 @@ export interface PersistedNatalSliceLoadResult {
   cacheTier: 'memory_hit' | 'supabase_selective_rpc' | 'supabase_hit' | 'persisted_fixture';
 }
 
+export interface PersistedLineageEntryLoadResult {
+  entityRef: string;
+  lineage: LineageInspectionPayload;
+  cacheTier: 'memory_hit' | 'supabase_selective_rpc' | 'supabase_hit' | 'persisted_fixture';
+}
+
 export interface ToolkitProfileRepository {
   /**
    * Server-side authorization lookup: must verify actor owns `profileId` (or is admin).
@@ -569,6 +576,7 @@ export interface ToolkitProfileRepository {
     profileId: string;
     userId: string;
     profileUpdatedAt: string;
+    analyticalUpdatedAt?: string | null;
     bundleVersion: string;
     birthInputRevision?: string | null;
     chartInputRevision?: string | null;
@@ -583,8 +591,41 @@ export interface ToolkitProfileRepository {
     profileId: string;
     userId: string;
     profileUpdatedAt: string;
+    analyticalUpdatedAt?: string | null;
     sliceKey: ChartIntelligenceSliceKey | string;
     houseFrame: ChartIntelligenceHouseFrame;
+    birthInputRevision?: string | null;
+    chartInputRevision?: string | null;
+  }): Promise<PersistedNatalSliceLoadResult | null>;
+  /**
+   * Optional selective lineage entry loader backed by `lineage_index_json`
+   * (`get_natal_snapshot_lineage_entry` RPC) so `getEvidenceLineage` resolves
+   * from persisted snapshots without synchronous natal recomputation.
+   */
+  loadPersistedLineageEntry?(params: {
+    profileId: string;
+    userId: string;
+    profileUpdatedAt: string;
+    analyticalUpdatedAt?: string | null;
+    entityRef: string;
+    birthInputRevision?: string | null;
+    chartInputRevision?: string | null;
+  }): Promise<PersistedLineageEntryLoadResult | null>;
+  /**
+   * Optional persisted temporal slice loader backed by `profile_temporal_snapshots`
+   * (`domains_slice_json` / `temporal_slice_json`) so `AT05`/`AT06` can read cached
+   * gzipped temporal/domains slices without recomputing natal snapshots.
+   */
+  loadPersistedTemporalSnapshot?(params: {
+    profileId: string;
+    userId: string;
+    profileUpdatedAt: string;
+    analyticalUpdatedAt?: string | null;
+    natalCacheIdentityHash?: string;
+    referenceDateIso: string;
+    houseFrame: ChartIntelligenceHouseFrame;
+    transitVariantKey?: string;
+    sliceKey: 'temporal' | 'domains';
     birthInputRevision?: string | null;
     chartInputRevision?: string | null;
   }): Promise<PersistedNatalSliceLoadResult | null>;

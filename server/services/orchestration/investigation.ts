@@ -547,10 +547,13 @@ export async function runProgressiveInvestigation(params: {
   syncBudgetElapsed(isr.remainingBudget);
 
   // O07: Blind Parallel Investigation Lenses (Promise.allSettled) with genuinely isolated slices!
+  const isSnapshotPendingStop =
+    mavStoppedReason === 'snapshot_pending_async_preparation' ||
+    isr.dependabilityProfile.bridgeStatus === 'snapshot_pending';
   const hasEvidenceForLenses =
     plan.tradition === 'western'
       ? Boolean(legacyChartContextText && legacyChartContextText.trim().length > 0)
-      : isr.establishedFindings.length > 0;
+      : !isSnapshotPendingStop && isr.establishedFindings.length > 0;
 
   if (
     !abortSignal.aborted &&

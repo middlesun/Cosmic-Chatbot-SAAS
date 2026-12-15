@@ -963,7 +963,11 @@ export function formatISRBriefForSynthesisWithMeta(params: {
     );
   }
 
-  if (isr.establishedFindings.length > 0) {
+  const isVedicSnapshotPending =
+    isr.sufficiencyStatus.mavStoppedReason === 'snapshot_pending_async_preparation' ||
+    isr.dependabilityProfile.bridgeStatus === 'snapshot_pending';
+
+  if (isr.establishedFindings.length > 0 && !isVedicSnapshotPending) {
     const ranked = selectRankedFindingsForSynthesis(isr.establishedFindings, isr.propositions, 22);
     selectedFindingIds = ranked.map((f) => f.id);
     lines.push(
@@ -978,7 +982,7 @@ export function formatISRBriefForSynthesisWithMeta(params: {
     }
   }
 
-  if (isr.adjudicationStatus.verdicts.length > 0) {
+  if (isr.adjudicationStatus.verdicts.length > 0 && !isVedicSnapshotPending) {
     lines.push('ADJUDICATED CONCLUSIONS & CONSTRAINTS (Authoritative after cross-check & contradiction testing):');
     const downgraded: string[] = [];
     for (const v of isr.adjudicationStatus.verdicts.slice(0, 6)) {
@@ -1004,7 +1008,7 @@ export function formatISRBriefForSynthesisWithMeta(params: {
     }
   }
 
-  if (isr.contradictionLedger.length > 0) {
+  if (isr.contradictionLedger.length > 0 && !isVedicSnapshotPending) {
     lines.push('ACTIVE CONTRADICTIONS & TENSIONS TO PRESERVE IN PLAIN LANGUAGE:');
     for (const c of isr.contradictionLedger.slice(0, 5)) {
       lines.push(`- ${c.conflictFamily}: ${c.rationale}`);
@@ -1028,7 +1032,7 @@ export function formatISRBriefForSynthesisWithMeta(params: {
     );
   }
 
-  if (framingHeuristics && framingHeuristics.length > 0) {
+  if (framingHeuristics && framingHeuristics.length > 0 && !isVedicSnapshotPending) {
     lines.push(
       `INTERPRETIVE FRAMING HEURISTICS (Guidance checklist ONLY — NOT computed findings or guarantees):\n${framingHeuristics
         .slice(0, 5)
@@ -1037,7 +1041,7 @@ export function formatISRBriefForSynthesisWithMeta(params: {
     );
   }
 
-  if (blindLensSummaries.length > 0) {
+  if (blindLensSummaries.length > 0 && !isVedicSnapshotPending) {
     lines.push('ISOLATED SPECIALIST LENS OBSERVATIONS:');
     for (const l of blindLensSummaries) {
       const trimmed = l.summary.trim();
@@ -1048,7 +1052,7 @@ export function formatISRBriefForSynthesisWithMeta(params: {
     }
   }
 
-  if (counterCritiqueSummary && counterCritiqueSummary.trim()) {
+  if (counterCritiqueSummary && counterCritiqueSummary.trim() && !isVedicSnapshotPending) {
     const trimmedCounter = counterCritiqueSummary.trim();
     if (trimmedCounter.length > 650) counterCritiqueTruncated = true;
     lines.push(

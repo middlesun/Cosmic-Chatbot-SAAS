@@ -102,4 +102,16 @@
   - Resolved 5 snapshot-to-UI payload contract mismatches (`OverviewWorkspace.tsx` `savByHouse` array normalization, `authorityConcentration` scope-array ranking normalization, and `plausibleTimeInterval ?? plausibleTimeWindow`; `GovernanceLordshipMap.tsx` array/record support; `StructuralRelationalWorkspace.tsx` + `DependencyFlowView.tsx` K04 `mutualDispositorPairs`/`closedMultiPlanetCycles` object/tuple normalization preventing `c.members.join` crashes on real charts; `IntelligenceViewRenderer.tsx` Lab Mode epistemic header formatting preventing `undefined · ceiling: undefined`; `lib/supabaseClient.ts` optional chaining on `import.meta.env` for SSR).
   - Verified all **14 Chart Intelligence pillars** (`52` views + Sripati/Placidus frames) render cleanly via React SSR from cached snapshot payloads (`scripts/verifySubphase32DashboardAndSnapshots.ts`) alongside `verifyPhase2SnapshotIsolation.ts`, `verifyProductionBudgets.ts`, `verifyAnalyticalEquivalence.ts`, `verifyOperationalFixes.ts`, `tsc --noEmit`, and `vite build`.
 - **Remaining `UNRESOLVED` / `UNVERIFIED_EXTERNAL` Caveats:** Live Supabase DB execution (`039` unapplied live), live Cloudflare Worker deployment telemetry, and bounded live `/api/v2/vedic/kp` capture remain unexecuted offline.
-- **Next Resumption Target:** **Subphase 3.3** — Analytical Toolkit (`AT01–AT08`), Vedic Advanced (`O01–O12`) consultation integration, Autonomous Preparation Worker (`worker.prep.ts`), and staged canary activation (awaiting explicit founder authorization).
+- **Next Resumption Target:** **Subphase 3.3** — divided into `3.3-A` (`AT01–AT08` snapshot grounding, verified offline in `scripts/verifySubphase33AToolkitSnapshots.ts`), `3.3-B` (`O01–O12` Vedic Advanced & Inspector integration, completed offline `2026-12-14` below), and `3.3-C` (Autonomous Preparation Worker & Staged Activation).
+
+---
+
+## 8. Subphase 3.3-B Completion — Subphase 3.3-C Resumption Pointer (`2026-12-14`)
+
+- **Subphase 3.3-B (`VERIFIED_OFFLINE`):**
+  - Hardened `snapshotPending` truth boundaries across `server/services/orchestration/investigation.ts`, `isr.ts`, and `expression.ts` (suppressing `O07` blind lenses, partial findings, verdicts, `authorizedAnchors`, `gocharFeedText`, and State 3 legacy fallbacks on `snapshot_pending` while preserving Phase `03B` State 2 D1-only factual lookup).
+  - Exported pure `resolveSafeTurnCreditCharge` in `server/services/geminiOrchestrator.ts` and updated `server/routes/chat.ts` to defer credit deduction until after assistant message insert, refund atomically via `grant_user_credits` (`'refund'`) on post-deduction failure, zero charges/widgets on failed/aborted/`snapshot_pending` waits, and skip memory mutation on `isSnapshotPendingAnalyticalWait`.
+  - Updated `lib/consultationInspectorTypes.ts` `'privacy_safe'` export sanitization to redact `expressSystemPrompt`, `promptSections[].preview`, and bare decimal lat/lon coordinate pairs while preserving `v2PublishedVersion`.
+  - Verified offline via `verifySubphase33BVedicAdvanced.ts`, `verifyO01O12Orchestration.ts`, `verifyConsultationInspector.ts`, `verifyPhase1ConsultationIntelligence.ts`, `verifyPhase03B.ts`, `tsc --noEmit`, and `vite build` (`0` errors; `0` paid API calls or `03D` personality changes).
+- **Next Resumption Target:** **Subphase 3.3-C** — Autonomous Preparation Worker (`worker.prep.ts`, `preparationJobProcessor.ts`, `worker.ts`, startup/queue recovery) & staged activation checks (awaiting explicit founder authorization).
+

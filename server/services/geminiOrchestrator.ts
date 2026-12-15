@@ -190,6 +190,30 @@ export function calculateCreditsFromUsage(
   return Math.max(minCredits, Math.min(weighted, maxCredits));
 }
 
+export function resolveSafeTurnCreditCharge(params: {
+  creditsCharged: number;
+  availableBalance: number;
+  wasLeakIntercepted?: boolean;
+  aborted?: boolean;
+  isSnapshotPendingAnalyticalWait?: boolean;
+  bridgeStatus?: string | null;
+  mavStoppedReason?: string | null;
+  timingWidgetsCount?: number;
+}): number {
+  if (
+    params.wasLeakIntercepted ||
+    params.aborted ||
+    params.isSnapshotPendingAnalyticalWait ||
+    (params.mavStoppedReason === 'snapshot_pending_async_preparation' &&
+      (params.timingWidgetsCount ?? 0) === 0)
+  ) {
+    return 0;
+  }
+  const raw = Number.isFinite(params.creditsCharged) ? Math.max(0, Math.trunc(params.creditsCharged)) : 0;
+  const bal = Number.isFinite(params.availableBalance) ? Math.max(0, Math.trunc(params.availableBalance)) : 0;
+  return Math.min(raw, bal);
+}
+
 export interface ConsultationAttachmentInput {
   kind: 'image' | 'pdf';
   name: string;
@@ -359,6 +383,7 @@ export interface StreamConsultationResult {
   orchestrationTelemetry?: OrchestrationTelemetrySummary | null;
   entityCitations?: AuthorizedEntityCitation[];
   bridgeStatus?: string | null;
+  isSnapshotPendingAnalyticalWait?: boolean;
   legacyFallbackUsed?: boolean;
   isolatedCompanionAnalyticalNotes?: string[];
   inspectorTrace?: ConsultationInspectorTrace | null;
@@ -1267,7 +1292,7 @@ User's specific question: ${finalUserText}`;
         })
       : null;
 
-    if (stage2Pkg?.timingWidgets && stage2Pkg.timingWidgets.length > 0) {
+    if (isWesternCouncilTurn && stage2Pkg?.timingWidgets && stage2Pkg.timingWidgets.length > 0) {
       params.onTimingWidgets?.(stage2Pkg.timingWidgets);
     }
 
@@ -1526,7 +1551,16 @@ User's specific question: ${finalUserText}`;
         }
       : pricingConfig.chat_billing;
 
-    const creditsCharged = orchResult.leakIntercepted
+    const isPendingAnalyticalVedicTurn =
+      !isWesternCouncilTurn &&
+      (orchResult.telemetry.bridgeStatus === 'snapshot_pending' ||
+        orchResult.telemetry.mavStoppedReason === 'snapshot_pending_async_preparation') &&
+      !orchResult.plan?.isDeterministicFactualChartLookup;
+
+    const shouldWaiveCredits =
+      orchResult.leakIntercepted || orchResult.aborted || isPendingAnalyticalVedicTurn;
+
+    const creditsCharged = shouldWaiveCredits
       ? 0
       : calculateCreditsFromUsage(
           orchResult.tokensIn,
@@ -1629,10 +1663,24 @@ User's specific question: ${finalUserText}`;
       }
     }
 
+    const emitVedicTimingWidgets =
+      !isWesternCouncilTurn &&
+      !isPendingAnalyticalVedicTurn &&
+      !orchResult.aborted &&
+      !orchResult.leakIntercepted &&
+      Boolean(stage2Pkg?.timingWidgets && stage2Pkg.timingWidgets.length > 0);
+    if (emitVedicTimingWidgets && stage2Pkg?.timingWidgets) {
+      params.onTimingWidgets?.(stage2Pkg.timingWidgets);
+    }
+    const effectiveTimingWidgets =
+      isPendingAnalyticalVedicTurn || orchResult.aborted || orchResult.leakIntercepted
+        ? []
+        : stage2Pkg?.timingWidgets ?? [];
+
     return {
       fullText: orchResult.fullText,
       techBreakdown: orchResult.techBreakdown || null,
-      timingWidgets: stage2Pkg?.timingWidgets ?? [],
+      timingWidgets: effectiveTimingWidgets,
       tokensIn: orchResult.tokensIn,
       tokensOut: orchResult.tokensOut,
       creditsCharged,
@@ -1651,6 +1699,7 @@ User's specific question: ${finalUserText}`;
       orchestrationTelemetry: orchResult.telemetry,
       entityCitations: orchResult.citations,
       bridgeStatus: orchResult.telemetry.bridgeStatus,
+      isSnapshotPendingAnalyticalWait: isPendingAnalyticalVedicTurn,
       legacyFallbackUsed: orchResult.telemetry.legacyFallbackUsed,
       inspectorTrace,
     };
@@ -1820,14 +1869,19 @@ User's specific question: ${finalUserText}`;
       };
     }
 
-    const creditsCharged = orchResult.leakIntercepted
-      ? 0
-      : calculateCreditsFromUsage(
-          orchResult.tokensIn,
-          orchResult.tokensOut,
-          orchResult.fullText,
-          pricingConfig.chat_billing
-        );
+    const isPendingAnalyticalCompanionTurn =
+      orchResult.telemetry.mavStoppedReason === 'snapshot_pending_async_preparation' &&
+      !orchResult.plan?.isDeterministicFactualChartLookup;
+
+    const creditsCharged =
+      orchResult.leakIntercepted || orchResult.aborted || isPendingAnalyticalCompanionTurn
+        ? 0
+        : calculateCreditsFromUsage(
+            orchResult.tokensIn,
+            orchResult.tokensOut,
+            orchResult.fullText,
+            pricingConfig.chat_billing
+          );
 
     let inspectorTrace: ConsultationInspectorTrace | null = null;
     if (shouldCaptureInspector) {
@@ -1907,6 +1961,7 @@ User's specific question: ${finalUserText}`;
       orchestrationTelemetry: orchResult.telemetry,
       entityCitations: orchResult.citations,
       bridgeStatus: orchResult.telemetry.bridgeStatus,
+      isSnapshotPendingAnalyticalWait: isPendingAnalyticalCompanionTurn,
       legacyFallbackUsed: orchResult.telemetry.legacyFallbackUsed,
       isolatedCompanionAnalyticalNotes:
         orchResult.memoryExtraction.isolatedCompanionAnalyticalNotes,
@@ -2376,12 +2431,16 @@ User's specific question: ${finalUserText}`;
       };
     }
 
-    const creditsCharged = calculateCreditsFromUsage(
-      totalTokensIn,
-      totalTokensOut,
-      sanitized.text,
-      pricingConfig.chat_billing
-    );
+    const wasAborted = (streamResult.aborted || contAborted) && !leakIntercepted;
+
+    const creditsCharged = wasAborted
+      ? 0
+      : calculateCreditsFromUsage(
+          totalTokensIn,
+          totalTokensOut,
+          sanitized.text,
+          pricingConfig.chat_billing
+        );
 
     let safeLegacyBreakdown: string | null = null;
     if (!streamResult.aborted && !contAborted && extractedFinal.techBreakdown) {
@@ -2390,8 +2449,6 @@ User's specific question: ${finalUserText}`;
         safeLegacyBreakdown = bdSanitized.text.trim();
       }
     }
-
-    const wasAborted = (streamResult.aborted || contAborted) && !leakIntercepted;
 
     return {
       fullText: sanitized.text,

@@ -36,6 +36,7 @@ import {
   normalizeRetrievalDepth,
 } from './retrievalAdapters';
 import {
+  adaptPersistedLineageToToolResult,
   adaptPersistedSliceToToolResult,
   scrubCoreStubAdapterOutput,
 } from './snapshotSliceFallback';
@@ -422,18 +423,96 @@ export class AnalyticalToolkitGateway {
       const isCoreRehydrated = Boolean(snapshot.natalBundle.isCoreRehydrated);
       const needsNatalSliceFallback =
         isCoreRehydrated && spec.targetSliceKey !== 'temporal' && spec.family !== 'AT06';
+      const analyticalUpdatedAt = authResult.record.profile.analytical_updated_at ?? null;
+      const resolvedProfileUpdatedAt = String(
+        snapshot.natalBundle.profileUpdatedAt ||
+          analyticalUpdatedAt ||
+          authResult.record.profile.updated_at ||
+          ''
+      );
 
       let usedPersistedSlice = false;
       let adapted: ReturnType<typeof executeAnalyticalToolAdapter> | null = null;
 
-      if (needsNatalSliceFallback && this.repository.loadPersistedNatalSlice) {
+      if (needsNatalSliceFallback && spec.toolId === 'getEvidenceLineage' && this.repository.loadPersistedLineageEntry) {
+        try {
+          const defaultRef = request.subject
+            ? request.subject === 'Ascendant'
+              ? 'ascendant:Ascendant'
+              : `planet:${request.subject}`
+            : request.targetHouse
+            ? `house:${request.targetHouse}`
+            : request.domainId
+            ? `domain:${request.domainId}`
+            : request.configurationId
+            ? `config:${request.configurationId}`
+            : 'planet:Jupiter';
+          const requestedUri =
+            typeof request.params?.entityRef === 'string' && request.params.entityRef.trim()
+              ? request.params.entityRef.trim()
+              : defaultRef;
+
+          const lineageRes = await this.repository.loadPersistedLineageEntry({
+            profileId: snapshot.profileId,
+            userId: snapshot.ownerUserId,
+            profileUpdatedAt: resolvedProfileUpdatedAt,
+            analyticalUpdatedAt,
+            entityRef: requestedUri,
+            birthInputRevision: snapshot.natalBundle.birthInputRevision ?? null,
+            chartInputRevision: snapshot.natalBundle.chartInputRevision ?? null,
+          });
+          adapted = adaptPersistedLineageToToolResult({
+            spec,
+            request,
+            snapshot,
+            depth,
+            houseFrame,
+            requestedUri,
+            lineageRes,
+          });
+          usedPersistedSlice = Boolean(lineageRes);
+        } catch {
+          adapted = null;
+        }
+      } else if (
+        needsNatalSliceFallback &&
+        spec.targetSliceKey === 'domains' &&
+        this.repository.loadPersistedTemporalSnapshot
+      ) {
+        try {
+          const persistedDomains = await this.repository.loadPersistedTemporalSnapshot({
+            profileId: snapshot.profileId,
+            userId: snapshot.ownerUserId,
+            profileUpdatedAt: resolvedProfileUpdatedAt,
+            analyticalUpdatedAt,
+            natalCacheIdentityHash: snapshot.natalBundle.natalCacheIdentityHash,
+            referenceDateIso: snapshot.referenceDateIso,
+            houseFrame,
+            sliceKey: 'domains',
+            birthInputRevision: snapshot.natalBundle.birthInputRevision ?? null,
+            chartInputRevision: snapshot.natalBundle.chartInputRevision ?? null,
+          });
+          if (persistedDomains) {
+            adapted = adaptPersistedSliceToToolResult({
+              spec,
+              request,
+              snapshot,
+              depth,
+              houseFrame,
+              slice: persistedDomains,
+            });
+            usedPersistedSlice = true;
+          }
+        } catch {
+          adapted = null;
+        }
+      } else if (needsNatalSliceFallback && this.repository.loadPersistedNatalSlice) {
         try {
           const persistedSlice = await this.repository.loadPersistedNatalSlice({
             profileId: snapshot.profileId,
             userId: snapshot.ownerUserId,
-            profileUpdatedAt: String(
-              snapshot.natalBundle.profileUpdatedAt || authResult.record.profile.updated_at || ''
-            ),
+            profileUpdatedAt: resolvedProfileUpdatedAt,
+            analyticalUpdatedAt,
             sliceKey: spec.targetSliceKey,
             houseFrame,
             birthInputRevision: snapshot.natalBundle.birthInputRevision ?? null,

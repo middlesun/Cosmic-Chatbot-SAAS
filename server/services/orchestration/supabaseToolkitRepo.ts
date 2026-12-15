@@ -29,8 +29,10 @@ import {
 } from '../chartIntelligence';
 import {
   enqueueProfilePreparationJob,
+  loadLineageEntrySelectively,
   loadNatalSliceSelectively,
   loadNatalTemporalCoreSelectively,
+  loadTemporalSnapshotColumns,
 } from '../chartIntelligenceSnapshotStore';
 
 const TOOLKIT_PROFILE_COLUMNS_LEGACY =
@@ -193,11 +195,13 @@ export function createSupabaseToolkitRepository(
       profileId,
       userId,
       profileUpdatedAt,
+      analyticalUpdatedAt,
       birthInputRevision,
       chartInputRevision,
     }) {
       const coreRes = await loadNatalTemporalCoreSelectively(profileId, userId, {
         profileUpdatedAt,
+        analyticalUpdatedAt: analyticalUpdatedAt ?? null,
         birthInputRevision: birthInputRevision ?? null,
         chartInputRevision: chartInputRevision ?? null,
       });
@@ -216,6 +220,7 @@ export function createSupabaseToolkitRepository(
       profileId,
       userId,
       profileUpdatedAt,
+      analyticalUpdatedAt,
       sliceKey,
       houseFrame,
       birthInputRevision,
@@ -226,6 +231,7 @@ export function createSupabaseToolkitRepository(
         userId,
         {
           profileUpdatedAt,
+          analyticalUpdatedAt: analyticalUpdatedAt ?? null,
           birthInputRevision: birthInputRevision ?? null,
           chartInputRevision: chartInputRevision ?? null,
         },
@@ -241,6 +247,93 @@ export function createSupabaseToolkitRepository(
         epistemic: (res.record.slice.epistemic as unknown as Record<string, unknown>) ?? {},
         data: (res.record.slice.data as unknown as Record<string, unknown>) ?? {},
         cacheTier: res.cacheTier,
+      };
+    },
+
+    async loadPersistedLineageEntry({
+      profileId,
+      userId,
+      profileUpdatedAt,
+      analyticalUpdatedAt,
+      entityRef,
+      birthInputRevision,
+      chartInputRevision,
+    }) {
+      const res = await loadLineageEntrySelectively(
+        profileId,
+        userId,
+        {
+          profileUpdatedAt,
+          analyticalUpdatedAt: analyticalUpdatedAt ?? null,
+          birthInputRevision: birthInputRevision ?? null,
+          chartInputRevision: chartInputRevision ?? null,
+        },
+        entityRef
+      );
+      if (!res?.lineage) {
+        return null;
+      }
+      return {
+        entityRef,
+        lineage: res.lineage,
+        cacheTier: res.cacheTier,
+      };
+    },
+
+    async loadPersistedTemporalSnapshot({
+      profileId,
+      userId,
+      profileUpdatedAt,
+      analyticalUpdatedAt,
+      natalCacheIdentityHash,
+      referenceDateIso,
+      houseFrame,
+      transitVariantKey,
+      sliceKey,
+      birthInputRevision,
+      chartInputRevision,
+    }) {
+      const freshness = {
+        profileUpdatedAt,
+        analyticalUpdatedAt: analyticalUpdatedAt ?? null,
+        birthInputRevision: birthInputRevision ?? null,
+        chartInputRevision: chartInputRevision ?? null,
+      };
+      const selectTemporal = sliceKey === 'temporal';
+      const selectDomains = sliceKey === 'domains';
+      let row = await loadTemporalSnapshotColumns({
+        profileId,
+        userId,
+        profileUpdatedAt: freshness,
+        natalCacheIdentityHash,
+        targetDateIso: referenceDateIso,
+        houseFrame,
+        transitVariantKey,
+        selectTemporalSlice: selectTemporal,
+        selectDomainsSlice: selectDomains,
+      });
+      if (!row && houseFrame !== 'whole_sign') {
+        row = await loadTemporalSnapshotColumns({
+          profileId,
+          userId,
+          profileUpdatedAt: freshness,
+          natalCacheIdentityHash,
+          targetDateIso: referenceDateIso,
+          houseFrame: 'whole_sign',
+          transitVariantKey,
+          selectTemporalSlice: selectTemporal,
+          selectDomainsSlice: selectDomains,
+        });
+      }
+      if (!row) return null;
+      const chosen = selectDomains ? row.domainsSlice : row.temporalSlice;
+      if (!chosen) return null;
+      return {
+        sliceKey,
+        houseFrame: row.houseFrame,
+        epistemic: (chosen.epistemic as unknown as Record<string, unknown>) ?? {},
+        data: (chosen.data as unknown as Record<string, unknown>) ?? {},
+        cacheTier: 'supabase_hit' as const,
       };
     },
 

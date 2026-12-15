@@ -631,6 +631,13 @@ function redactPiiString(
     text = text.replace(parenCoordPairRe, '([REDACTED_COORD], [REDACTED_COORD])');
   }
 
+  const bareDecimalCoordPairRe =
+    /(?<![\d.])-?(?:[0-8]?\d\.\d{4,}|90\.0{4,})\s*[,/]\s*-?(?:1[0-7]\d\.\d{4,}|180\.0{4,}|[1-9]?\d\.\d{4,})(?![\d])/g;
+  if (bareDecimalCoordPairRe.test(text)) {
+    redactedSet.add('coordinates');
+    text = text.replace(bareDecimalCoordPairRe, '[REDACTED_COORD], [REDACTED_COORD]');
+  }
+
   // IPv4 / IPv6 addresses
   const ipv4Re = /\b(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}\b/g;
   if (ipv4Re.test(text)) {
@@ -841,22 +848,41 @@ export function prepareInspectorTraceForExport(
     }
   }
 
-  if (scrubbed.expressionAndConfig?.groundedCitations) {
-    scrubbed.expressionAndConfig.groundedCitations =
-      scrubbed.expressionAndConfig.groundedCitations.map((c) => ({
-        ...c,
-        uri: c.uri.replace(/profile:[a-z0-9-]+/gi, 'profile:[REDACTED_ID]'),
-      }));
-  }
-
-  if (scrubbed.expressionAndConfig?.configurationProvenance?.memoryAndContinuitySummary) {
-    const mem = scrubbed.expressionAndConfig.configurationProvenance.memoryAndContinuitySummary;
-    mem.contextIncludedNote = `${mem.contextIncludedNote} [Personal memory snippets redacted in privacy-safe export]`;
+  if (scrubbed.expressionAndConfig) {
+    if (scrubbed.expressionAndConfig.expressSystemPrompt) {
+      redactedSet.add('system_prompts');
+      scrubbed.expressionAndConfig.expressSystemPrompt =
+        '[REDACTED_SYSTEM_PROMPT_FOR_PRIVACY_SAFE_EXPORT — length/truncation metadata preserved in expressPromptMeta]';
+    }
+    if (scrubbed.expressionAndConfig.groundedCitations) {
+      scrubbed.expressionAndConfig.groundedCitations =
+        scrubbed.expressionAndConfig.groundedCitations.map((c) => ({
+          ...c,
+          uri: c.uri.replace(/profile:[a-z0-9-]+/gi, 'profile:[REDACTED_ID]'),
+        }));
+    }
+    if (scrubbed.expressionAndConfig.configurationProvenance) {
+      if (Array.isArray(scrubbed.expressionAndConfig.configurationProvenance.promptSections)) {
+        scrubbed.expressionAndConfig.configurationProvenance.promptSections =
+          scrubbed.expressionAndConfig.configurationProvenance.promptSections.map((sec) =>
+            sec.preview
+              ? (() => {
+                  redactedSet.add('system_prompts');
+                  return { ...sec, preview: '[REDACTED_PROMPT_PREVIEW]' };
+                })()
+              : sec
+          );
+      }
+      if (scrubbed.expressionAndConfig.configurationProvenance.memoryAndContinuitySummary) {
+        const mem = scrubbed.expressionAndConfig.configurationProvenance.memoryAndContinuitySummary;
+        mem.contextIncludedNote = `${mem.contextIncludedNote} [Personal memory snippets redacted in privacy-safe export]`;
+      }
+    }
   }
 
   scrubbed.privacyMetadata = {
     exportMode: 'privacy_safe',
-    redactedCategories: Array.from(redactedSet.size > 0 ? redactedSet : ['operational_secrets', 'profile_identifiers']),
+    redactedCategories: Array.from(redactedSet.size > 0 ? redactedSet : ['operational_secrets', 'profile_identifiers', 'system_prompts']),
     remainingLimitations: [
       'Free-text personal anecdotes, third-party names, or indirect identifiers typed manually inside user questions or conversational replies that do not match saved profile fields or standard email/phone patterns may still remain in prose.',
       'Analytical astrological findings (signs, houses, Nakshatras, Dashas, tool results, and K10 verdicts) are intentionally preserved so the bundle remains useful for diagnostic optimization.',

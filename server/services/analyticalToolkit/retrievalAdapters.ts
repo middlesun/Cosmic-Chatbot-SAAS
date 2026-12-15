@@ -2761,8 +2761,8 @@ function executeAt03Tool(
         },
         r3: {
           k08ConfigurationProjections: {
-            yoga: k08.backendProjections.yoga_deliverability_index,
-            dosha: k08.backendProjections.dosha_deliverability_index,
+            yoga: k08.backendProjections?.yoga_deliverability_index ?? null,
+            dosha: k08.backendProjections?.dosha_deliverability_index ?? null,
           },
         },
       });
@@ -3011,7 +3011,7 @@ function executeAt04Tool(
           fullMatchedPathways: feps.slice(0, 25),
         },
         r3: {
-          functionalExpressionGraph: k08.functionalExpressionGraph,
+          functionalExpressionGraph: k08.functionalExpressionGraph ?? null,
         },
       });
       return {
@@ -3159,7 +3159,7 @@ function executeAt04Tool(
     case 'getStructuralResilience': {
       const resProfile = k06.natalStructuralSignature.resilienceProfile;
       const emerg = k06.natalStructuralSignature.robustnessProfile.emergentPatterns;
-      const altPairs = k08.pathwayOverlaps.filter((p) => p.independentRedundancyContributed);
+      const altPairs = (k08.pathwayOverlaps ?? []).filter((p) => p.independentRedundancyContributed);
       const data = shapeByDepth(depth, {
         r0: {
           emergentPatternsCount: emerg.length,
@@ -3171,10 +3171,10 @@ function executeAt04Tool(
         },
         r2: {
           independentAlternativePathwayPairs: altPairs.slice(0, 20),
-          k08FunctionalResilience: k08.backendProjections.functional_resilience_profile,
+          k08FunctionalResilience: k08.backendProjections?.functional_resilience_profile ?? null,
         },
         r3: {
-          sensitivityScenarios: k08.stressTestScenarios,
+          sensitivityScenarios: k08.stressTestScenarios ?? [],
         },
       });
       return {
@@ -3385,7 +3385,7 @@ function executeAt05Tool(
           fullDomainDeliverabilityProfiles: profiles,
         },
         r3: {
-          potentialVsDeliverabilityMatrix: k08.potentialDeliverabilityMatrix,
+          potentialVsDeliverabilityMatrix: k08.potentialDeliverabilityMatrix ?? [],
         },
       });
       return {
@@ -3443,7 +3443,7 @@ function executeAt05Tool(
           fullPathways: feps.slice(0, 50),
         },
         r3: {
-          functionalExpressionGraph: k08.functionalExpressionGraph,
+          functionalExpressionGraph: k08.functionalExpressionGraph ?? null,
         },
       });
       return {
@@ -3461,7 +3461,7 @@ function executeAt05Tool(
 
     case 'getFunctionalDeliverability': {
       const subj = normalizeSubjectName(request.subject);
-      const fdrs = k08.functionalDeliverabilityRecords.filter(
+      const fdrs = (k08.functionalDeliverabilityRecords ?? []).filter(
         (r) => !subj || r.subjectRefs.some((s) => s.includes(subj))
       );
       const data = shapeByDepth(depth, {
@@ -3495,7 +3495,7 @@ function executeAt05Tool(
         limitations,
         verification: makeVerification(snapshot, spec),
         evidenceRefsCount: fdrs.length,
-        ruleRefsCount: k08.r05RulesExecuted.length,
+        ruleRefsCount: (k08.r05RulesExecuted ?? []).length,
       };
     }
 
@@ -3573,7 +3573,7 @@ function executeAt05Tool(
           bottlenecks: k08.bottlenecks,
         },
         r3: {
-          residualConstraintExplorer: k08.backendProjections.residual_constraint_explorer,
+          residualConstraintExplorer: k08.backendProjections?.residual_constraint_explorer ?? null,
         },
       });
       return {
@@ -3590,20 +3590,21 @@ function executeAt05Tool(
     }
 
     case 'getAlternativePathways': {
-      const disjoint = k08.pathwayOverlaps.filter((p) => p.independentRedundancyContributed);
+      const allOverlaps = k08.pathwayOverlaps ?? [];
+      const disjoint = allOverlaps.filter((p) => p.independentRedundancyContributed);
       const data = shapeByDepth(depth, {
         r0: {
-          totalOverlapPairsEvaluated: k08.pathwayOverlaps.length,
+          totalOverlapPairsEvaluated: allOverlaps.length,
           independentAlternativePairsCount: disjoint.length,
         },
         r1: {
           disjointAlternativePairs: disjoint.slice(0, 20),
         },
         r2: {
-          allPathwayOverlaps: k08.pathwayOverlaps.slice(0, 50),
+          allPathwayOverlaps: allOverlaps.slice(0, 50),
         },
         r3: {
-          alternativePathwayExplorer: k08.backendProjections.alternative_pathway_explorer,
+          alternativePathwayExplorer: k08.backendProjections?.alternative_pathway_explorer ?? null,
         },
       });
       return {
@@ -3644,12 +3645,12 @@ function executeAt05Tool(
           domainComparisonRows: rows,
         },
         r2: {
-          potentialDeliverabilityMatrix: k08.potentialDeliverabilityMatrix.filter((m) =>
+          potentialDeliverabilityMatrix: (k08.potentialDeliverabilityMatrix ?? []).filter((m) =>
             requestedDomains.some((d) => m.targetRef.includes(d))
           ),
         },
         r3: {
-          domainDeliverabilityMatrices: k08.backendProjections.domain_deliverability_matrices,
+          domainDeliverabilityMatrices: k08.backendProjections?.domain_deliverability_matrices ?? null,
         },
       });
       return {
@@ -3680,7 +3681,7 @@ function executeAt05Tool(
         },
         r3: {
           dependencyConcentrationProjection:
-            k08.backendProjections.dependency_concentration_profile,
+            k08.backendProjections?.dependency_concentration_profile ?? null,
         },
       });
       return {
@@ -3717,7 +3718,7 @@ function executeAt05Tool(
           fullMatrixCells: cells,
         },
         r3: {
-          domainPlanetProjection: k08.backendProjections.domain_planet_matrix,
+          domainPlanetProjection: k08.backendProjections?.domain_planet_matrix ?? null,
         },
       });
       return {

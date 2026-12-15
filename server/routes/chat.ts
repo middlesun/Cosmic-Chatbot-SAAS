@@ -10,6 +10,7 @@ import {
   generateMoreStructuredSuggestions,
   generateStructuredSuggestions,
   isOpenRouterConfiguredAsync,
+  resolveSafeTurnCreditCharge,
   runQuickTool,
   sanitizeAssistantOutput,
   streamConsultationResponse,
@@ -4453,6 +4454,8 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     return;
   }
 
+  let deductedCredits = 0;
+
   try {
     const streamResult = await streamConsultationResponse({
       userId: req.appUser.id,
@@ -4645,31 +4648,19 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     const wasLeakIntercepted = Boolean(streamResult.leakIntercepted || sanitizedFinal.leaked);
     const assistantWordCount = countWords(finalAssistantText);
 
-    // Deduct credits atomically (zero charge if leak intercepted; capped cleanly otherwise)
-    const chargeTarget = wasLeakIntercepted
-      ? 0
-      : Math.min(streamResult.creditsCharged, req.appUser.credits_balance);
+    // Compute safe charge target upfront (0 if leak intercepted, aborted, or pending analytical snapshot wait)
+    // and deduct atomically ONLY after the assistant message row is successfully persisted.
+    let chargeTarget = resolveSafeTurnCreditCharge({
+      creditsCharged: streamResult.creditsCharged,
+      availableBalance: req.appUser.credits_balance,
+      wasLeakIntercepted,
+      aborted: streamResult.aborted,
+      isSnapshotPendingAnalyticalWait: streamResult.isSnapshotPendingAnalyticalWait,
+      bridgeStatus: streamResult.bridgeStatus,
+      mavStoppedReason: streamResult.orchestrationTelemetry?.mavStoppedReason,
+      timingWidgetsCount: streamResult.timingWidgets?.length ?? 0,
+    });
     let updatedBalance = req.appUser.credits_balance;
-
-    if (chargeTarget > 0) {
-      const { data: newBal, error: creditErr } = await supabaseAdmin.rpc('deduct_user_credits', {
-        p_user_id: req.appUser.id,
-        p_amount: chargeTarget,
-        p_tx_type: 'chat_usage',
-        p_reference_id: conversation.id,
-        p_description:
-          activePillar === 'companion'
-            ? `Companion (${activeCompanionPersona?.name || 'Chat'})`
-            : activePillar === 'clarity'
-            ? 'Clarity Sidekick'
-            : useDeepAudit
-            ? `Deep Council Audit (${expertSlug} · ${modeSlug})`
-            : `Consultation (${expertSlug} · ${modeSlug})`,
-      });
-      if (!creditErr && typeof newBal === 'number') {
-        updatedBalance = newBal;
-      }
-    }
 
     // Two-tier structured suggestions governed cleanly per guide/pillar
     const resolvedGuideSlugForSug =
@@ -4873,6 +4864,31 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
       }
     }
 
+    if (!assistantMessage) {
+      chargeTarget = 0;
+    } else if (chargeTarget > 0) {
+      const { data: newBal, error: creditErr } = await supabaseAdmin.rpc('deduct_user_credits', {
+        p_user_id: req.appUser.id,
+        p_amount: chargeTarget,
+        p_tx_type: 'chat_usage',
+        p_reference_id: conversation.id,
+        p_description:
+          activePillar === 'companion'
+            ? `Companion (${activeCompanionPersona?.name || 'Chat'})`
+            : activePillar === 'clarity'
+            ? 'Clarity Sidekick'
+            : useDeepAudit
+            ? `Deep Council Audit (${expertSlug} · ${modeSlug})`
+            : `Consultation (${expertSlug} · ${modeSlug})`,
+      });
+      if (!creditErr && typeof newBal === 'number') {
+        updatedBalance = newBal;
+        deductedCredits = chargeTarget;
+      } else {
+        chargeTarget = 0;
+      }
+    }
+
     const nextTotalWords = (conversation.total_word_count || 0) + userWordCount + assistantWordCount;
     const { data: updatedConversation } = await supabaseAdmin
       .from('conversations')
@@ -4900,7 +4916,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
       );
 
     // Async non-blocking memory, deep-profile, analyst notes & rolling thread compaction
-    if (!streamResult.aborted && !wasLeakIntercepted) {
+    if (!streamResult.aborted && !wasLeakIntercepted && !streamResult.isSnapshotPendingAnalyticalWait) {
       const postTurnActiveHistory = [
         ...(historyRows || [])
           .filter((m) => !m.excluded_from_context)
@@ -5347,6 +5363,20 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     }
   } catch (err) {
     req.off('close', handleDisconnect);
+    if (deductedCredits > 0 && req.appUser?.id) {
+      try {
+        await supabaseAdmin.rpc('grant_user_credits', {
+          p_user_id: req.appUser.id,
+          p_amount: deductedCredits,
+          p_tx_type: 'refund',
+          p_reference_id: conversation.id,
+          p_description: 'Automatic credit refund — interrupted consultation persistence',
+        });
+        deductedCredits = 0;
+      } catch {
+        // Non-fatal: refund attempt logged below if error handling completes
+      }
+    }
     const rawMessage = err instanceof Error ? err.message : 'Consultation generation failed';
     const loggedErrorDetail =
       err instanceof OpenRouterHttpError

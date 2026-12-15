@@ -46,6 +46,7 @@ export type SnapshotFreshnessExpectation =
   | string
   | {
       profileUpdatedAt?: string | null;
+      analyticalUpdatedAt?: string | null;
       birthInputRevision?: string | null;
       chartInputRevision?: string | null;
     };
@@ -92,7 +93,7 @@ export interface TemporalSnapshotColumnsRequest {
   natalCacheIdentityHash?: string;
   targetDateIso: string;
   houseFrame: ChartIntelligenceHouseFrame;
-  transitVariantKey: string;
+  transitVariantKey?: string;
   selectOverviewTiming?: boolean;
   selectTemporalSlice?: boolean;
   selectDomainsSlice?: boolean;
@@ -165,18 +166,24 @@ function areTimestampsEquivalent(a: string, b: string): boolean {
 
 function normalizeFreshnessExpectation(expectation: SnapshotFreshnessExpectation): {
   profileUpdatedAt: string;
+  analyticalUpdatedAt: string | null;
   birthInputRevision: string | null;
   chartInputRevision: string | null;
 } {
   if (typeof expectation === 'string') {
     return {
       profileUpdatedAt: expectation,
+      analyticalUpdatedAt: null,
       birthInputRevision: null,
       chartInputRevision: null,
     };
   }
   return {
     profileUpdatedAt: String(expectation.profileUpdatedAt || ''),
+    analyticalUpdatedAt:
+      typeof expectation.analyticalUpdatedAt === 'string' && expectation.analyticalUpdatedAt.trim()
+        ? expectation.analyticalUpdatedAt.trim()
+        : null,
     birthInputRevision:
       typeof expectation.birthInputRevision === 'string' && expectation.birthInputRevision.trim()
         ? expectation.birthInputRevision.trim()
@@ -200,7 +207,8 @@ export function isProvenanceFresh(
 } {
   const expected = normalizeFreshnessExpectation(expectation);
   const prov = (provRaw && typeof provRaw === 'object' ? provRaw : {}) as Record<string, unknown>;
-  const savedUpdatedAt = typeof prov.profileUpdatedAt === 'string' ? prov.profileUpdatedAt : '';
+  const savedUpdatedAt =
+    typeof prov.profileUpdatedAt === 'string' ? prov.profileUpdatedAt.trim() : '';
   const savedBirthInputRevision =
     typeof prov.birthInputRevision === 'string' && prov.birthInputRevision.trim()
       ? prov.birthInputRevision.trim()
@@ -213,6 +221,33 @@ export function isProvenanceFresh(
     prov.bridgeReport && typeof prov.bridgeReport === 'object'
       ? (prov.bridgeReport as BridgeProvenanceReport)
       : null;
+
+  if (expected.analyticalUpdatedAt) {
+    if (!savedUpdatedAt) {
+      return {
+        fresh: false,
+        savedUpdatedAt,
+        savedBirthInputRevision,
+        savedChartInputRevision,
+        bridgeReport,
+      };
+    }
+    const msSaved = Date.parse(savedUpdatedAt);
+    const msExpected = Date.parse(expected.analyticalUpdatedAt);
+    const isStaleAnalytical =
+      Number.isFinite(msSaved) && Number.isFinite(msExpected)
+        ? msSaved < msExpected
+        : !areTimestampsEquivalent(savedUpdatedAt, expected.analyticalUpdatedAt);
+    if (isStaleAnalytical) {
+      return {
+        fresh: false,
+        savedUpdatedAt,
+        savedBirthInputRevision,
+        savedChartInputRevision,
+        bridgeReport,
+      };
+    }
+  }
 
   if (
     expected.birthInputRevision &&
@@ -250,8 +285,7 @@ export function isProvenanceFresh(
 
   if (
     expected.profileUpdatedAt &&
-    savedUpdatedAt &&
-    !areTimestampsEquivalent(savedUpdatedAt, expected.profileUpdatedAt)
+    (!savedUpdatedAt || !areTimestampsEquivalent(savedUpdatedAt, expected.profileUpdatedAt))
   ) {
     return {
       fresh: false,
@@ -376,6 +410,7 @@ export async function loadSnapshotMetaHeader(
   const revisionHints = {
     birthInputRevision: expected.birthInputRevision,
     chartInputRevision: expected.chartInputRevision,
+    analyticalUpdatedAt: expected.analyticalUpdatedAt,
   };
   const memSnapshot = getCachedSnapshotRecord(
     profileId,
@@ -459,6 +494,7 @@ export async function loadNatalSliceSelectively(
   const revisionHints = {
     birthInputRevision: expected.birthInputRevision,
     chartInputRevision: expected.chartInputRevision,
+    analyticalUpdatedAt: expected.analyticalUpdatedAt,
   };
   const memSnapshot = getCachedSnapshotRecord(
     profileId,
@@ -531,6 +567,7 @@ export async function loadNatalSliceSelectively(
         engineBundleVersion: String(row.engine_bundle_version),
         birthInputRevision: provCheck.savedBirthInputRevision ?? expected.birthInputRevision,
         chartInputRevision: provCheck.savedChartInputRevision ?? expected.chartInputRevision,
+        analyticalUpdatedAt: expected.analyticalUpdatedAt ?? (provCheck.savedUpdatedAt || null),
         bridgeReport: provCheck.bridgeReport,
         updatedAtUtc: String(row.updated_at || new Date().toISOString()),
         slice: parsedSlice,
@@ -607,6 +644,7 @@ export async function loadNatalSliceSelectively(
       engineBundleVersion: String(row.engine_bundle_version),
       birthInputRevision: provCheck.savedBirthInputRevision ?? expected.birthInputRevision,
       chartInputRevision: provCheck.savedChartInputRevision ?? expected.chartInputRevision,
+      analyticalUpdatedAt: expected.analyticalUpdatedAt ?? (provCheck.savedUpdatedAt || null),
       bridgeReport: provCheck.bridgeReport,
       updatedAtUtc: String(row.updated_at || new Date().toISOString()),
       slice: parsedSlice,
@@ -640,6 +678,7 @@ export async function loadOverviewSnapshotSelectively(
   const revisionHints = {
     birthInputRevision: expected.birthInputRevision,
     chartInputRevision: expected.chartInputRevision,
+    analyticalUpdatedAt: expected.analyticalUpdatedAt,
   };
 
   if (houseFrame !== 'whole_sign') {
@@ -797,6 +836,7 @@ export async function loadLineageEntrySelectively(
   const revisionHints = {
     birthInputRevision: expected.birthInputRevision,
     chartInputRevision: expected.chartInputRevision,
+    analyticalUpdatedAt: expected.analyticalUpdatedAt,
   };
 
   const memSnapshot = getCachedSnapshotRecord(
@@ -875,6 +915,7 @@ export async function loadLineageEntrySelectively(
         {
           birthInputRevision: provCheck.savedBirthInputRevision ?? expected.birthInputRevision,
           chartInputRevision: provCheck.savedChartInputRevision ?? expected.chartInputRevision,
+          analyticalUpdatedAt: expected.analyticalUpdatedAt ?? (provCheck.savedUpdatedAt || null),
         }
       );
       return { lineage: sanitized, cacheTier: 'supabase_hit' };
@@ -918,38 +959,40 @@ export async function loadLineageEntrySelectively(
         oarRefs: [],
       },
     };
-    setCachedLineageEntry(
-      profileId,
-      provCheck.savedUpdatedAt || expected.profileUpdatedAt,
-      CHART_INTELLIGENCE_BUNDLE_VERSION,
-      entityRef,
-      sanitized,
-      {
-        birthInputRevision: provCheck.savedBirthInputRevision ?? expected.birthInputRevision,
-        chartInputRevision: provCheck.savedChartInputRevision ?? expected.chartInputRevision,
-      }
-    );
-    return { lineage: sanitized, cacheTier: 'supabase_hit' };
-  } catch (err) {
-    logger.warn('[intelligence] Unexpected selective lineage fetch failure', {
-      profileId,
-      entityRef,
-      error: err,
-    });
-    return null;
+      setCachedLineageEntry(
+        profileId,
+        provCheck.savedUpdatedAt || expected.profileUpdatedAt,
+        CHART_INTELLIGENCE_BUNDLE_VERSION,
+        entityRef,
+        sanitized,
+        {
+          birthInputRevision: provCheck.savedBirthInputRevision ?? expected.birthInputRevision,
+          chartInputRevision: provCheck.savedChartInputRevision ?? expected.chartInputRevision,
+          analyticalUpdatedAt: expected.analyticalUpdatedAt ?? (provCheck.savedUpdatedAt || null),
+        }
+      );
+      return { lineage: sanitized, cacheTier: 'supabase_hit' };
+    } catch (err) {
+      logger.warn('[intelligence] Unexpected selective lineage fetch failure', {
+        profileId,
+        entityRef,
+        error: err,
+      });
+      return null;
+    }
   }
-}
 
-export async function loadNatalTemporalCoreSelectively(
-  profileId: string,
-  userId: string,
-  freshnessExpectation: SnapshotFreshnessExpectation
-): Promise<SelectiveTemporalCoreResult | null> {
-  const expected = normalizeFreshnessExpectation(freshnessExpectation);
-  const revisionHints = {
-    birthInputRevision: expected.birthInputRevision,
-    chartInputRevision: expected.chartInputRevision,
-  };
+  export async function loadNatalTemporalCoreSelectively(
+    profileId: string,
+    userId: string,
+    freshnessExpectation: SnapshotFreshnessExpectation
+  ): Promise<SelectiveTemporalCoreResult | null> {
+    const expected = normalizeFreshnessExpectation(freshnessExpectation);
+    const revisionHints = {
+      birthInputRevision: expected.birthInputRevision,
+      chartInputRevision: expected.chartInputRevision,
+      analyticalUpdatedAt: expected.analyticalUpdatedAt,
+    };
   const memSnapshot = getCachedSnapshotRecord(
     profileId,
     expected.profileUpdatedAt,
@@ -1093,17 +1136,24 @@ export async function loadTemporalSnapshotColumns(
 
   try {
     const nowIso = new Date().toISOString();
-    const { data, error } = await supabaseAdmin
+    const baseQuery = supabaseAdmin
       .from('profile_temporal_snapshots')
       .select(cols.join(', '))
       .eq('profile_id', req.profileId)
       .eq('user_id', req.userId)
       .eq('natal_cache_identity_hash', activeHash)
       .eq('target_date_iso', req.targetDateIso)
-      .eq('house_frame', req.houseFrame)
-      .eq('transit_variant_key', req.transitVariantKey)
-      .gt('expires_at', nowIso)
-      .maybeSingle();
+      .eq('house_frame', req.houseFrame);
+
+    const filteredQuery = req.transitVariantKey
+      ? baseQuery.eq('transit_variant_key', req.transitVariantKey)
+      : baseQuery;
+
+    const { data, error } = await (
+      req.transitVariantKey
+        ? filteredQuery.gt('expires_at', nowIso)
+        : filteredQuery.gt('expires_at', nowIso).order('updated_at', { ascending: false }).limit(1)
+    ).maybeSingle();
 
     if (error) {
       if (!isMissingTableError(error)) {
