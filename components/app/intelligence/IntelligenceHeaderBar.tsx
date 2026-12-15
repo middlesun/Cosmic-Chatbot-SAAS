@@ -52,8 +52,11 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
     canUseLabMode,
     isPreviewMode,
     loadingProfiles,
+    loadingSummary,
     refreshing,
+    preparingState,
     summary,
+    summaryError,
     refreshSnapshot,
     fontSizeMode,
     setFontSize,
@@ -87,15 +90,21 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
 
   const bridgeStatus = summary?.bridge?.bridgeStatus;
   const bridgeGlyph =
-    bridgeStatus === 'full_canonical'
+    preparingState?.active || bridgeStatus === 'snapshot_pending'
+      ? { glyph: '◌', text: 'Preparing', cls: 'text-[#8B8275]' }
+      : loadingSummary && !summary
+      ? { glyph: '◌', text: 'Loading', cls: 'text-[#8B8275]' }
+      : bridgeStatus === 'full_canonical'
       ? { glyph: '✓', text: 'Verified', cls: 'text-[#477D64]' }
       : bridgeStatus === 'partial_bridged'
       ? { glyph: '◐', text: 'Bridged', cls: 'text-[#B99A53]' }
-      : bridgeStatus === 'snapshot_pending'
-      ? { glyph: '◌', text: 'Preparing', cls: 'text-[#8B8275]' }
       : bridgeStatus === 'insufficient_inputs'
       ? { glyph: '∅', text: 'Missing', cls: 'text-[#A65349]' }
-      : { glyph: '◆', text: 'Ready', cls: 'text-[#716B60]' };
+      : summaryError && !summary
+      ? { glyph: '∅', text: 'Unavailable', cls: 'text-[#A65349]' }
+      : summary
+      ? { glyph: '◆', text: 'Ready', cls: 'text-[#716B60]' }
+      : { glyph: '◌', text: 'Pending', cls: 'text-[#8B8275]' };
 
   const activeMobileOptionsCount =
     (isWorkstationMode ? 1 : 0) +
@@ -418,7 +427,11 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
           <div className="hidden sm:flex flex-wrap items-center gap-2">
             {/* Quiet bridge readiness indicator (desktop) */}
             <Tooltip
-              content={summary?.bridge?.provenanceSource || 'Chart data status'}
+              content={
+                preparingState?.active
+                  ? preparingState.message
+                  : summary?.bridge?.provenanceSource || 'Chart data status'
+              }
               placement="bottom"
               className="hidden 2xl:inline-flex"
             >

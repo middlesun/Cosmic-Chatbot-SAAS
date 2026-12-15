@@ -91,7 +91,7 @@ export interface SnapshotPreparingState {
   code: string;
   message: string;
   retryAfterMs: number;
-  source: 'bootstrap' | 'slice' | 'batch';
+  source: 'bootstrap' | 'slice' | 'batch' | 'refresh';
 }
 
 const MAX_BATCH_SLICE_KEYS = 6;
@@ -99,7 +99,7 @@ const MAX_BATCH_SLICE_KEYS = 6;
 function parseSnapshotPendingPayload(
   status: number,
   json: unknown,
-  source: 'bootstrap' | 'slice' | 'batch'
+  source: 'bootstrap' | 'slice' | 'batch' | 'refresh'
 ): SnapshotPreparingState | null {
   const rec = json && typeof json === 'object' ? (json as Record<string, unknown>) : null;
   if (
@@ -1511,10 +1511,9 @@ export const IntelligenceProvider: React.FC<{
   const checkSnapshotReady = useCallback(async () => {
     setPreparingState(null);
     setSummaryError(null);
-    if (!hasBootstrappedCurrentConfig) {
-      await fetchBootstrap();
-    }
-  }, [fetchBootstrap, hasBootstrappedCurrentConfig]);
+    setBootstrappedConfigKey('');
+    await fetchBootstrap();
+  }, [fetchBootstrap]);
 
   const retrySlice = useCallback(
     async (sliceKey: ChartIntelligenceSliceKey, options?: SliceQueryOptions) => {
@@ -1541,6 +1540,25 @@ export const IntelligenceProvider: React.FC<{
         }),
       });
       const json = await res.json().catch(() => ({}));
+      const pending = parseSnapshotPendingPayload(res.status, json, 'refresh');
+      if (pending) {
+        for (const key of Array.from(sliceCacheRef.current.keys())) {
+          if (key.startsWith(`${activeProfileId}:`)) {
+            sliceCacheRef.current.delete(key);
+          }
+        }
+        chartCacheRef.current.delete(activeProfileId);
+        setSliceErrors({});
+        setChartJsonErrors((prev) => ({ ...prev, [activeProfileId]: null }));
+        setCacheVersion((v) => v + 1);
+        setChartCacheVersion((v) => v + 1);
+        setSummary(null);
+        setBootstrappedConfigKey('');
+        setPreparingState(pending);
+        setSummaryError(null);
+        setRefreshError(null);
+        return;
+      }
       if (res.ok) {
         // Clear cached slices & birth chart cache for this profile
         for (const key of Array.from(sliceCacheRef.current.keys())) {
