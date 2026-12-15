@@ -19,6 +19,7 @@ import type {
   LayerBMasterChartRecord,
 } from '../v2Engine/types';
 import { evaluateK03ContextualAuthority } from './contextualAuthorityEngine';
+import { isKernelInvariantChecksEnabled } from './lineage';
 import {
   K04_DISPOSITOR_ENGINE_VERSION,
   analyzeK04DispositorAndDependencies,
@@ -99,6 +100,7 @@ export interface BuildK03K04BundleOptions {
   k03Pass2Options?: Omit<EvaluateK03ContextualAuthorityOptions, 'relationalContext'>;
   relationalContextFrame?: CanonicalEvidenceFrame;
   productionLean?: boolean;
+  laboratoryActive?: boolean;
 }
 
 export interface K01ToK04StageTelemetry {
@@ -442,6 +444,19 @@ export function evaluateK03K04FromRepository(
     },
   };
 
+  const pass1CearCount = k03Pass1Authority.cearRecords.length;
+  const pass1RelationalContextApplied = k03Pass1Authority.relationalContextApplied;
+  const isProductionPruned =
+    Boolean(options.productionLean) && !options.laboratoryActive && !isKernelInvariantChecksEnabled();
+  if (isProductionPruned) {
+    // Release Pass 1 CEAR/trace/registry allocations immediately after K04 before K03 Pass 2 allocates
+    const pass1Mutable = k03Pass1Authority as unknown as Record<string, unknown>;
+    pass1Mutable.cearRecords = [];
+    pass1Mutable.exclusionAndLimitationRecords = [];
+    pass1Mutable.ruleExecutionTraces = [];
+    pass1Mutable.r04RegistrySnapshot = { totalRules: 0, rules: [] };
+  }
+
   // Stage 5: Bounded Relationship-Dependent Authority Enrichment (K03 Pass 2)
   const s5Start = Date.now();
   const bridgeFrame: CanonicalEvidenceFrame = options.relationalContextFrame ?? 'vedic_lahiri';
@@ -482,7 +497,7 @@ export function evaluateK03K04FromRepository(
       mutatedK02State: false,
       circularDependencyDetected: false,
       nonCircularStageOrder: K01_TO_K04_STAGE_ORDER,
-      k03Pass1RelationalContextApplied: k03Pass1Authority.relationalContextApplied,
+      k03Pass1RelationalContextApplied: pass1RelationalContextApplied,
       k03Pass2RelationalContextApplied: k03Authority.relationalContextApplied,
     },
   };
@@ -566,7 +581,7 @@ export function evaluateK03K04FromRepository(
       blockedFramesCount: k01Repository.rejectedOrBlockedFrames.length,
       k02RuleEvaluationsCount: k02State.ruleExecutionSummary.totalEvaluations,
       k02ImpactContractsCount: k02State.impactContracts.length,
-      k03Pass1CearCount: k03Pass1Authority.cearRecords.length,
+      k03Pass1CearCount: pass1CearCount,
       k03Pass2CearCount: k03Authority.cearRecords.length,
       nigNodeCount: k04Relational.nig.verificationStats.totalNodes,
       nigEdgeCount: k04Relational.nig.verificationStats.totalEdges,

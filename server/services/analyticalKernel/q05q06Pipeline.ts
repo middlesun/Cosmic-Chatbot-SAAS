@@ -976,13 +976,36 @@ function makeProjectionEnvelope<Id extends Q05Q06BackendProjectionId, TPayload>(
 function buildBackendProductProjections(params: {
   foundation: Q05Q06SharedFoundationResult;
   dimResult: Q05Q06DimensionsAndComparisonResult;
+  productionPruned?: boolean;
 }): Q05Q06BackendProductProjections {
-  const { foundation, dimResult } = params;
+  const { foundation, dimResult, productionPruned = false } = params;
+  const yogaProfList = Object.values(dimResult.yogaProfiles);
+  const doshaProfList = Object.values(dimResult.doshaProfiles);
+  const allYogaEv = yogaProfList.flatMap((y) => y.sourceEvidenceIds);
+  const allDoshaEv = doshaProfList.flatMap((d) => d.sourceEvidenceIds);
+  const allCombinedEv = uniqueSorted([...allYogaEv, ...allDoshaEv]);
+
+  if (productionPruned) {
+    const yd02 = makeProjectionEnvelope(
+      'yd02_configuration_overlap_explorer',
+      'shared',
+      'Configuration Overlap Explorer',
+      allCombinedEv,
+      {
+        repeatedNameInflationBlocked: true as const,
+        clusters: foundation.clusters,
+        rejectedComparisons: dimResult.rankings.rejectedComparisons,
+        paretoTradeoffRankings: dimResult.rankings.paretoTradeoffRankings,
+      }
+    );
+    return {
+      yd02_configuration_overlap_explorer: yd02,
+    } as unknown as Q05Q06BackendProductProjections;
+  }
+
   const configById = new Map<string, Q05Q06ConfigurationFoundationProfile>(
     foundation.configurations.map((c) => [c.configurationId, c])
   );
-  const yogaProfList = Object.values(dimResult.yogaProfiles);
-  const doshaProfList = Object.values(dimResult.doshaProfiles);
 
   const yogaQualCounts: Record<string, number> = {};
   for (const yp of yogaProfList) {
@@ -992,10 +1015,6 @@ function buildBackendProductProjections(params: {
   for (const dp of doshaProfList) {
     doshaQualCounts[dp.qualificationState] = (doshaQualCounts[dp.qualificationState] ?? 0) + 1;
   }
-
-  const allYogaEv = yogaProfList.flatMap((y) => y.sourceEvidenceIds);
-  const allDoshaEv = doshaProfList.flatMap((d) => d.sourceEvidenceIds);
-  const allCombinedEv = uniqueSorted([...allYogaEv, ...allDoshaEv]);
 
   // Yoga Intelligence (8)
   const yi01 = makeProjectionEnvelope(
@@ -1578,6 +1597,7 @@ function buildNormalizedCanonicalOutput(params: {
   const projectionIndex = {} as Q05Q06NormalizedCanonicalOutput['projectionIndex'];
   for (const projId of Q05_Q06_BACKEND_PROJECTION_IDS) {
     const proj = projections[projId];
+    if (!proj) continue;
     projectionIndex[projId] = {
       projectionId: projId,
       domain: proj.domain,
@@ -1892,17 +1912,18 @@ export function evaluateQ05Q06CombinedPackage(
   }
   const dimensionsAndComparisonMs = Number((nowMs() - dimStart).toFixed(3));
 
-  // Stage 4: 20 §35 Backend Product Projections
+  const runInvariantChecks = isKernelInvariantChecksEnabled();
+  const isProductionPruned =
+    Boolean(options.productionLean) && !runInvariantChecks && !options.laboratoryActive;
+
+  // Stage 4: §35 Backend Product Projections (only yd02 in productionLean)
   const projStart = nowMs();
   const projections = buildBackendProductProjections({
     foundation,
     dimResult,
+    productionPruned: isProductionPruned,
   });
   const projectionsMs = Number((nowMs() - projStart).toFixed(3));
-
-  const runInvariantChecks = isKernelInvariantChecksEnabled();
-  const isProductionPruned =
-    Boolean(options.productionLean) && !runInvariantChecks && !options.laboratoryActive;
 
   // Stage 5: §36 Three-Tier Representation + UTF-8 Byte Invariant Check
   const tierStart = nowMs();

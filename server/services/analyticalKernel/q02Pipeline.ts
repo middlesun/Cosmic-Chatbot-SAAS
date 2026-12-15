@@ -1907,7 +1907,6 @@ export function evaluateQ02FromQ01AndK07(
 
   const strictMode = strictViewOverride ?? false;
   const usagePolicyTier: Q01UsagePolicyTier = 'analytical';
-  const isProductionPruned = Boolean(productionLean) && !laboratoryActive && !runInvariantChecks;
   const includePairClassifications = !isProductionPruned;
 
   // Stage 1: Registry & Policy Resolution

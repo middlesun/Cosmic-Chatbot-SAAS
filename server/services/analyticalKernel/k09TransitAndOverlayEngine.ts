@@ -1263,37 +1263,63 @@ export function evaluateK09Complete(
   // =========================================================================
   // 12. All 24 Backend Products (§63) & 3-Tier Compression
   // =========================================================================
-  const backendPayloadMap: Record<K09BackendProductId, unknown> = {
-    dynamic_temporal_signature: dynamicTemporalSignature,
-    vimshottari_chronology_tree: chronology.activeIntervals,
-    active_period_lord_stack: chronology.activeStack,
-    temporal_authority_profiles: chronology.temporalAuthorityProfiles,
-    period_lord_intelligence_dossiers: chronology.periodLordDossiers,
-    co_period_interaction_matrix: chronology.coPeriodMatrix,
-    natal_activation_graph: chronology.natalActivationGraph,
-    configuration_activation_index: chronology.configurationActivations,
-    dependency_bottleneck_activation_map: chronology.dependencyActivations,
-    transit_state_registry: transitStates,
-    transit_natal_interaction_matrix: transitInteractions,
-    transit_episode_tracker: transitInteractions.flatMap((ti) => ti.episodes),
-    transit_period_alignment_view: transitPeriodAlignments,
-    multi_clock_registry_view: chronology.clockRegistry,
-    temporal_convergence_report: temporalConvergences,
-    temporal_conflict_ledger: conflictReconciliationLedger,
-    analytical_temporal_windows: analyticalTemporalWindows,
-    persistence_and_sequence_corridor: chronology.persistenceProfiles,
-    upcoming_transition_radar: chronology.transitions,
-    dynamic_domain_temporal_matrix: domainTemporalMatrix,
-    domain_temporal_subfunction_grid: Object.fromEntries(
-      K08_DOMAIN_IDS.map((d) => [d, domainCells[d].subfunctionHighlights])
-    ),
-    temporal_sensitivity_envelope: sensitivityReport,
-    historical_correspondence_ledger: historicalCorrespondences,
-    prospective_investigation_registry: prospectiveInvestigations,
-  };
-
   const isProductionPruned =
     Boolean(input.productionLean) && !input.laboratoryActive && !invariantChecks;
+
+  const buildK09BackendPayload = (pid: K09BackendProductId): unknown => {
+    switch (pid) {
+      case 'dynamic_temporal_signature':
+        return dynamicTemporalSignature;
+      case 'vimshottari_chronology_tree':
+        return chronology.activeIntervals;
+      case 'active_period_lord_stack':
+        return chronology.activeStack;
+      case 'temporal_authority_profiles':
+        return chronology.temporalAuthorityProfiles;
+      case 'period_lord_intelligence_dossiers':
+        return chronology.periodLordDossiers;
+      case 'co_period_interaction_matrix':
+        return chronology.coPeriodMatrix;
+      case 'natal_activation_graph':
+        return chronology.natalActivationGraph;
+      case 'configuration_activation_index':
+        return chronology.configurationActivations;
+      case 'dependency_bottleneck_activation_map':
+        return chronology.dependencyActivations;
+      case 'transit_state_registry':
+        return transitStates;
+      case 'transit_natal_interaction_matrix':
+        return transitInteractions;
+      case 'transit_episode_tracker':
+        return transitInteractions.flatMap((ti) => ti.episodes);
+      case 'transit_period_alignment_view':
+        return transitPeriodAlignments;
+      case 'multi_clock_registry_view':
+        return chronology.clockRegistry;
+      case 'temporal_convergence_report':
+        return temporalConvergences;
+      case 'temporal_conflict_ledger':
+        return conflictReconciliationLedger;
+      case 'analytical_temporal_windows':
+        return analyticalTemporalWindows;
+      case 'persistence_and_sequence_corridor':
+        return chronology.persistenceProfiles;
+      case 'upcoming_transition_radar':
+        return chronology.transitions;
+      case 'dynamic_domain_temporal_matrix':
+        return domainTemporalMatrix;
+      case 'domain_temporal_subfunction_grid':
+        return Object.fromEntries(
+          K08_DOMAIN_IDS.map((d) => [d, domainCells[d].subfunctionHighlights])
+        );
+      case 'temporal_sensitivity_envelope':
+        return sensitivityReport;
+      case 'historical_correspondence_ledger':
+        return historicalCorrespondences;
+      case 'prospective_investigation_registry':
+        return prospectiveInvestigations;
+    }
+  };
 
   const backendProjections = {} as Record<
     K09BackendProductId,
@@ -1303,7 +1329,7 @@ export function evaluateK09Complete(
     if (isProductionPruned && !K09_PRODUCTION_BACKEND_KEYS.has(pid)) continue;
     backendProjections[pid] = {
       productId: pid,
-      payload: backendPayloadMap[pid],
+      payload: buildK09BackendPayload(pid),
     };
   }
 

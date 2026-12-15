@@ -32,6 +32,7 @@ import type {
   Q01CompletenessProfile,
   Q01ContributionTrace,
   Q01DependabilityProfile,
+  Q01GatingAuditRecord,
   Q01IndependenceAuditRecord,
   Q01MeasurementState,
   Q01SensitivityScenarioRecord,
@@ -2497,6 +2498,25 @@ export function evaluateQ04PlanetaryAuthorityEngine(
         primaryBundle.contributionTracesBySubject,
         primaryBundle.experimentalEvaluationsBySubject
       );
+
+  if (isProductionPruned) {
+    // Release heavy Q04 raw forensic trace arrays & verbose gatingAudits after rankings/focused views finish
+    const emptyGate = null as unknown as Q01GatingAuditRecord;
+    for (const prof of Object.values(primaryBundle.profilesBySubject)) {
+      prof.completeInfluenceFootprint.footprintRecords = [];
+      prof.contextualSignificance.propositionTraces = [];
+      prof.governanceInventory.gatingAudit = emptyGate;
+      prof.foundationalResponsibilities.gatingAudit = emptyGate;
+      prof.directInfluence.gatingAudit = emptyGate;
+      prof.dispositionalResponsibilities.gatingAudit = emptyGate;
+      prof.completeInfluenceFootprint.gatingAudit = emptyGate;
+      prof.configurationResponsibilities.gatingAudit = emptyGate;
+      prof.divisionalAuthority.gatingAudit = emptyGate;
+      prof.structuralCentrality.gatingAudit = emptyGate;
+      prof.criticality.gatingAudit = emptyGate;
+      prof.contextualSignificance.gatingAudit = emptyGate;
+    }
+  }
 
   if (runInvariantChecks) {
     const postFingerprint = sha256Hex(

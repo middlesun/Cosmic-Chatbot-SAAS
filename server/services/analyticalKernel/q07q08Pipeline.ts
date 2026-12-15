@@ -883,9 +883,114 @@ function buildTwentyBackendProjections(params: {
   chartVersion: string;
   cacheIdentityHash: string;
   allEvidenceIds: string[];
+  productionPruned?: boolean;
 }): Q07Q08BackendProjections {
-  const { q07WithOverlay, q08, chartVersion, cacheIdentityHash, allEvidenceIds } = params;
+  const { q07WithOverlay, q08, chartVersion, cacheIdentityHash, allEvidenceIds, productionPruned } = params;
   const q07EvidenceSubset = allEvidenceIds.slice(0, 64);
+
+  if (productionPruned) {
+    return {
+      birth_data_integrity_profile: makeProjectionEnvelope({
+        projectionId: 'birth_data_integrity_profile',
+        sourceFamily: 'Q08',
+        chartVersion,
+        cacheIdentityHash,
+        sourceEvidenceIds: [],
+        payload: {
+          birthDataIntegrityProfile: q08.birthDataIntegrityProfile,
+        },
+      }),
+      evidence_dependability_explorer: makeProjectionEnvelope({
+        projectionId: 'evidence_dependability_explorer',
+        sourceFamily: 'Q08',
+        chartVersion,
+        cacheIdentityHash,
+        sourceEvidenceIds: uniqueSorted(
+          Object.values(q08.evidenceLineageDependability.recordsByFindingId).flatMap(
+            (r) => r.sourceEvidenceIds
+          )
+        ),
+        payload: {
+          evidenceLineageDependability: q08.evidenceLineageDependability,
+        },
+      }),
+      boundary_sensitivity_map: makeProjectionEnvelope({
+        projectionId: 'boundary_sensitivity_map',
+        sourceFamily: 'Q08',
+        chartVersion,
+        cacheIdentityHash,
+        sourceEvidenceIds: q07EvidenceSubset,
+        payload: {
+          boundarySensitivityMap: q08.boundarySensitivityMap,
+        },
+      }),
+      natal_chart_stress_testing_results: makeProjectionEnvelope({
+        projectionId: 'natal_chart_stress_testing_results',
+        sourceFamily: 'Q08',
+        chartVersion,
+        cacheIdentityHash,
+        sourceEvidenceIds: q07EvidenceSubset,
+        payload: {
+          stressTesting: q08.stressTesting,
+        },
+      }),
+      robust_natal_core: makeProjectionEnvelope({
+        projectionId: 'robust_natal_core',
+        sourceFamily: 'Q08',
+        chartVersion,
+        cacheIdentityHash,
+        sourceEvidenceIds: uniqueSorted(
+          [...q08.robustNatalCore.bucketA_robust_core, ...q08.robustNatalCore.bucketB_stable_and_conditional].flatMap(
+            (p) => p.evidenceIds
+          )
+        ),
+        payload: {
+          robustNatalCore: q08.robustNatalCore,
+        },
+      }),
+      conditional_and_sensitive_findings: makeProjectionEnvelope({
+        projectionId: 'conditional_and_sensitive_findings',
+        sourceFamily: 'Q08',
+        chartVersion,
+        cacheIdentityHash,
+        sourceEvidenceIds: uniqueSorted(
+          [
+            ...q08.robustNatalCore.bucketB_stable_and_conditional,
+            ...q08.robustNatalCore.bucketC_sensitive,
+            ...q08.robustNatalCore.bucketD_indeterminate,
+          ].flatMap((p) => p.evidenceIds)
+        ),
+        payload: {
+          bucketB_stable_and_conditional: q08.robustNatalCore.bucketB_stable_and_conditional,
+          bucketC_sensitive: q08.robustNatalCore.bucketC_sensitive,
+          bucketD_indeterminate: q08.robustNatalCore.bucketD_indeterminate,
+        },
+      }),
+      methodological_stability_explorer: makeProjectionEnvelope({
+        projectionId: 'methodological_stability_explorer',
+        sourceFamily: 'Q08',
+        chartVersion,
+        cacheIdentityHash,
+        sourceEvidenceIds: q07EvidenceSubset,
+        payload: {
+          methodologicalVsComputational: q08.methodologicalVsComputational,
+        },
+      }),
+      robust_vs_comprehensive_comparison: makeProjectionEnvelope({
+        projectionId: 'robust_vs_comprehensive_comparison',
+        sourceFamily: 'Q08',
+        chartVersion,
+        cacheIdentityHash,
+        sourceEvidenceIds: uniqueSorted(
+          q08.dualViews.comprehensiveView.propositions.flatMap((p) => p.evidenceIds)
+        ),
+        payload: {
+          dualViews: q08.dualViews,
+          crossIndexOverlay: q08.crossIndexOverlay,
+        },
+      }),
+    } as unknown as Q07Q08BackendProjections;
+  }
 
   return {
     // 10 Q07 Projections
@@ -1454,25 +1559,14 @@ export function evaluateQ07Q08CombinedPackage(params: {
   const isProductionPruned =
     Boolean(options.productionLean) && !options.laboratoryActive && !runInvariantChecks;
   const allEvidenceIds = collectEnvelopeEvidenceIds(q07WithOverlay, q08DependabilityAndScenarios);
-  const fullProjections = buildTwentyBackendProjections({
+  const projections = buildTwentyBackendProjections({
     q07WithOverlay,
     q08: q08DependabilityAndScenarios,
     chartVersion,
     cacheIdentityHash,
     allEvidenceIds,
+    productionPruned: isProductionPruned,
   });
-  const projections = isProductionPruned
-    ? ({
-        birth_data_integrity_profile: fullProjections.birth_data_integrity_profile,
-        evidence_dependability_explorer: fullProjections.evidence_dependability_explorer,
-        boundary_sensitivity_map: fullProjections.boundary_sensitivity_map,
-        natal_chart_stress_testing_results: fullProjections.natal_chart_stress_testing_results,
-        robust_natal_core: fullProjections.robust_natal_core,
-        conditional_and_sensitive_findings: fullProjections.conditional_and_sensitive_findings,
-        methodological_stability_explorer: fullProjections.methodological_stability_explorer,
-        robust_vs_comprehensive_comparison: fullProjections.robust_vs_comprehensive_comparison,
-      } as unknown as Q07Q08BackendProjections)
-    : fullProjections;
 
   const modelApprovalRegister = getConsolidatedModelApprovalRegister();
   const expandedForensic: Q07Q08ExpandedForensicOutput = {

@@ -67,3 +67,16 @@
 4. Repair `testC3CanonicalBridgeRateLimitAndFreshness` in `scripts/verifyOperationalFixes.ts` (`makeMockDb`, option-object signatures, `normalizer`/`bridge` assertion paths) and remove `"scripts/verifyOperationalFixes.ts"` from `tsconfig.json` `"exclude"`.
 5. Run and pass full offline `C3` verification (`verifyOperationalFixes.ts`, `verifyV2Engine.ts` — reconciling or tracking the pre-existing `1.0352°` Rahu discrepancy — `verifyAnalyticalEquivalence.ts`, `verifyProductionBudgets.ts`, `esbuild worker.prep.ts`, `tsc --noEmit`, `vite build`) and record founder acceptance of `C3`.
 6. Only then resume `C4` (`Q03` `N06`/`structural_density` mathematical audit under `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md` §0) and proceed strictly in `C4 -> C5 -> C6 -> C7 -> C8 -> C9` order.
+
+---
+
+## 5. Subphase 2.1 Completion & Subphase 2.2 Resumption Pointer (`2026-12-14`)
+
+- **Subphase 2.1 (`VERIFIED_OFFLINE`):** Completed intermediate object lifecycle audit, stage-gated `productionLean` debug pruning across `K03–K04`, `K05–K07`, `Q01–Q08`, `K08`, and `K09` (preserving full verbose diagnostics when `laboratoryActive: true` or `ENABLE_KERNEL_INVARIANT_CHECKS=true`), lazy `buildK08BackendPayload` / `buildK09BackendPayload` construction, and lexical reference release in `pipelineRunner.ts` with `0 global.gc()` and `0 node:*` imports.
+- **Measured Footprint Reduction (`chris-4-birth-chart_8e64429a.json`, `ENABLE_KERNEL_INVARIANT_CHECKS=false`):**
+  - `NatalBundle` JSON: `58,754,294 B` (`56.03 MB`) → **`21,469,960 B`** (`20.48 MB`, **`-63.46%`**)
+  - `EngineResult` JSON: `63,558,810 B` (`60.61 MB`) → **`23,983,689 B`** (`22.87 MB`, **`-62.27%`**)
+  - Isolated-process V8 Natal Heap Delta: `66.48 MB` → **`37.29 MB`** (`-43.9%`); Total Natal+Temporal Heap Delta: `56.44 MB` → **`21.34 MB`** (`-62.2%`)
+  - Analytical Equivalence: `EXACT_DEEP_MATCH` across all 3 local `partial_bridged` fixtures (`natalCacheIdentityHash`, `temporalCacheIdentityHash`, 12 natal slices, `sripati`/`placidus` frame slices, `overview`/`temporal`/`domains`, `LineageIndex`, `NatalTemporalCore` metrics, `TimingRadar`, and `82/82` `AT01–AT08` tools + `O01–O12` in lean mode). `full_canonical` `workerd` headroom remains `UNRESOLVED`.
+- **Next Resumption Target:** **Subphase 2.2** (see full 14-field verification ledger in `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`).
+

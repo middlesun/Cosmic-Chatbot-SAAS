@@ -380,8 +380,62 @@
 13. **Recoverable implementation revision / diff / source package reference:** Local workspace state on disk.
 14. **Remaining work and exact next approved checkpoint:** Proceed to Subphase 1.3 (Practitioner Selection, Admin Configuration, and Specialist Isolation).
 
+---
 
+## Subphase 2.1 — Intermediate Object Lifecycle & `productionLean` Pruning Analysis (`2026-12-14`)
 
-
-
-
+1. **Date, checkpoint ID, and status:** `2026-12-14` | **Subphase 2.1** | `IMPLEMENTED` & `VERIFIED_OFFLINE` *(Not Deployed; Local Partial-Bridged Fixtures & Node Benchmark Only)*
+2. **Approved assignment and objective:** Audit intermediate analytical object retention across `K01–K10`, `Q01–Q08`, `T01–T08`, and `pipelineRunner.ts`; implement explicit `productionLean` pruning and lexical reference release to suppress heavy intermediate/debug structures during production runs without losing canonical metrics, mathematical precision, or `EntityRef` lineage; and retain full diagnostic outputs whenever `laboratoryActive: true` or `ENABLE_KERNEL_INVARIANT_CHECKS=true`.
+3. **Starting repository revision / baseline:** Workspace state after GitHub import migration and `Subphase 1.2`, with `Subphase 2.1` manual pruning edits already staged across `Q01–Q08`, `K08–K09`, `pipelineRunner.ts`, and `server/routes/intelligence.ts`. (No `.git` metadata on disk.)
+4. **Exact files created, modified, deleted, or renamed:**
+   - **Modified (`server/services/analyticalKernel/`):** `k03k04Pipeline.ts`, `k05k07Pipeline.ts`, `q01EligibilityAndIndependence.ts`, `q01Pipeline.ts`, `q02ExperimentalAndComparative.ts`, `q02IntrinsicDimensions.ts`, `q02ModificationAndChannels.ts`, `q02NodalIntelligence.ts`, `q02Pipeline.ts`, `q02PlanetPoliciesAndRelational.ts`, `q03Pipeline.ts`, `q03ResilienceAndFingerprints.ts`, `q04ComparisonAndFingerprints.ts`, `q04CriticalityAndDistribution.ts`, `q04DirectAndFootprint.ts`, `q04Pipeline.ts`, `q05q06Pipeline.ts`, `q07q08Pipeline.ts`, `k08MatrixAndSignature.ts`, `k08k09Pipeline.ts`, `k09TransitAndOverlayEngine.ts`.
+   - **Modified (`server/services/chartIntelligence/` & routes):** `pipelineRunner.ts`, `server/routes/intelligence.ts`.
+   - **Modified (docs):** `docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, `Chart Intelligence Plan/RESUMPTION_CHECKPOINT.md`, `docs/PROJECT_STATUS.md`.
+   - Created/Deleted/Renamed runtime files: None (`0` files).
+5. **Summary of implementation and scope boundaries respected:**
+   - **Stage-gated kernel & diagnostic pruning (`isProductionPruned = Boolean(productionLean) && !laboratoryActive && !isKernelInvariantChecksEnabled()`):**
+     - `k03k04Pipeline.ts` & `k05k07Pipeline.ts`: Accept `laboratoryActive`, retain Pass-1 summary telemetry (`pass1CearCount`, `pass1RelationalContextApplied`), and clear `k03Pass1Authority.{cearRecords, exclusionAndLimitationRecords, ruleExecutionTraces, r04RegistrySnapshot}` right after Stage 4 before Stage 5/K05–K07 allocation.
+     - `q01–q04` pipelines: Suppress unconsumed intermediate diagnostic traces/gating mirrors under `productionLean` (`q04ComparisonAndFingerprints.ts` clears `completeInfluenceFootprint.footprintRecords`, `contextualSignificance.propositionTraces`, and 10 per-dimension `gatingAudit` records after rankings, focused views, and backend projections are computed, while preserving all metrics, vectors, centrality, governance counts, and `q01IndicatorRecords`).
+     - `q05q06Pipeline.ts` & `q07q08Pipeline.ts`: Skip building unconsumed backend projection envelopes in `productionLean` (keeping `yd02_configuration_overlap_explorer` in Q05/Q06 and the 8 `sliceProjector`-consumed Q08 projections).
+     - `k08MatrixAndSignature.ts` & `k09TransitAndOverlayEngine.ts`: Replace eager `backendPayloadMap` object allocation with lazy `buildK08BackendPayload(pid)` / `buildK09BackendPayload(pid)` switches invoked strictly for keys in `K08_PRODUCTION_BACKEND_KEYS` / `K09_PRODUCTION_BACKEND_KEYS`.
+   - **Immediate lexical reference release in `pipelineRunner.ts` (ZERO `global.gc()` calls, `0 node:*` imports):**
+     - Passes `{ productionLean, laboratoryActive }` consistently to `K01–K04` and `K05–K07`.
+     - Releases `layerCInput` immediately after `buildAnalyticalKernelK03K04Bundle`, `k01ToK04Bundle` immediately after `evaluateK05ToK07FromK04Bundle`, `combinedQ03Q04` after extracting `q03`/`q04`, `q01` right after `Q07/Q08` before `K08`, `baselineK08K09` right after extracting `k08`, and `transitSnapshot` immediately after `K09` before `T01–T08`.
+     - Extends `pruneNatalBundleIntermediatesForProductionLean` to clear duplicate unconsumed `expandedForensic.{q07WithOverlay, projections}` (preserving `expandedForensic.q08DependabilityAndScenarios` read by `sliceProjector.ts:646`) and static `sharedMetadata.{governingLawsRegistry, acceptanceCriteriaRegistry}`.
+6. **Important engineering decisions and rationale:**
+   - **Relied strictly on lexical scoping & explicit reference nulling rather than `global.gc()`** so Cloudflare Workers (`workerd`) V8 isolates naturally collect short-lived `K01–K04`, `LayerC`, and `Q01` intermediates before peak downstream `Q08`/`K08` allocations.
+   - **Kept all consumer-read structures intact:** Verified consumer audit confirmed `sliceProjector.ts`, `analyticalToolkit/retrievalAdapters.ts` (`AT01–AT08` at `R0–R3`), `lineageResolver.ts`, and `T01–T08` retain exact fidelity (`q02.contributionTraces`, `k04.{nig, dispositorAnalysis, p08InfluenceFootprint}`, `k01Repository.{natalEvidence, lineageGraph}`, and `q07q08.expandedForensic.q08DependabilityAndScenarios` were preserved).
+   - **Fixed `q04ComparisonAndFingerprints.ts` typing error (`TS2339`):** Excluded `prof.indirectReach` (`Q04ReachabilityRecord[]`) from `.gatingAudit = null`.
+7. **Actual verification commands executed and actual results:**
+   - **Full (`productionLean: false, laboratoryActive: true`) vs Lean (`productionLean: true, laboratoryActive: false`, `ENABLE_KERNEL_INVARIANT_CHECKS=false`) Footprint & Parity Benchmark across all 3 local fixtures (`chris-3`, `chris-4`, `chris-new`):**
+     - `chris-3-birth-chart_0f73e755.json`: `NatalBundle` JSON `60,260,504 B -> 22,606,809 B` (**`-62.48%`**, saved `37.65 MB` / `35.91 MiB`); `EngineResult` JSON `65,352,768 B -> 25,288,809 B` (**`-61.30%`**); runtime `1546 ms -> 578 ms`; `equivalence: EXACT_DEEP_MATCH`.
+     - `chris-4-birth-chart_8e64429a.json`: `NatalBundle` JSON `58,754,294 B -> 21,469,960 B` (**`-63.46%`**, saved `37.28 MB` / `35.56 MiB`); `EngineResult` JSON `63,558,810 B -> 23,983,689 B` (**`-62.27%`**); runtime `1050 ms -> 519 ms`; per-section bytes full vs lean (`k01ToK07` `27.98M -> 12.20M`, `k03Authority` `5.98M -> 0.77M`, `k04Relational` `7.55M -> 5.28M`, `q01` `0.84M -> 0`, `q02` `3.80M -> 1.51M`, `q03` `2.43M -> 0.29M`, `q04` `6.32M -> 1.36M`, `q05q06` `1.68M -> 1.04M`, `q07q08` `10.56M -> 1.99M`, `k08` `1.97M -> 0.87M`, `k09` `0.95M -> 0.35M`); `equivalence: EXACT_DEEP_MATCH`.
+     - `chris-new-birth-chart_c00320ea.json`: `NatalBundle` JSON `58,732,213 B -> 21,465,219 B` (**`-63.45%`**); `EngineResult` JSON `63,534,135 B -> 23,986,818 B` (**`-62.25%`**); runtime `1068 ms -> 594 ms`; `equivalence: EXACT_DEEP_MATCH`.
+     - **Isolated Child-Process V8 Memory (`chris-4`, `ENABLE_KERNEL_INVARIANT_CHECKS=false`):** Natal heap delta `66.48 MB -> 37.29 MB` (**`-43.9%`**), Total Natal+Temporal heap delta `56.44 MB -> 21.34 MB` (**`-62.2%`**), Post-Temporal RSS `257.99 MB -> 227.10 MB` (**`-30.89 MB`**), `natalJsonMb` `56.03 MB -> 20.48 MB`, `engineJsonMb` `60.61 MB -> 22.87 MB`.
+     - Note: `NatalTemporalCore` exact deep comparison matches 100% across all analytical fields, differing solely in `k08.threeTierOutputs.byteSizes` telemetry (`0` when `ENABLE_KERNEL_INVARIANT_CHECKS=false`).
+   - **Worker Web-Purity Check (`grep` across `v2Engine`, `analyticalKernel`, `chartIntelligence`, `analyticalToolkit`, `orchestration`, `preparationJobProcessor.ts`, `snapshotArtifactBuilder.ts`):** `CLEAN_0_MATCHES` (`0 node:*` imports, `0 global.gc()`).
+   - **Regression & Acceptance Suites Executed (ALL PASSED, exit 0):**
+     - `npx tsx scripts/verifyProductionBudgets.ts` (**PASS**: `chris-4` total compressed `366.11 KB`, `0` pipeline calls during snapshots, `1` concurrent compute load across 20 calls)
+     - `npx tsx scripts/verifyCloudflareOptimizations.ts` (**PASS**)
+     - `npx tsx scripts/verifyAnalyticalEquivalence.ts` (**PASS**: `EXACT_DECOMPRESSED_MATCH` across all 3 `partial_bridged` fixtures, 12+5+5 slices, `NatalTemporalCore`, `LineageIndex`, `TimingRadar`)
+     - `npx tsx scripts/verifyPhase2SnapshotIsolation.ts` (**PASS**: `avgSessionEgressReductionPct: 98.79`, `12` pure web-standard CI files)
+     - `npx tsx scripts/verifyDev08bAcceptance.ts` (**PASS**)
+     - `npx tsx scripts/verifyK10Acceptance.ts` (**PASS**: `K10_hash=a2f240e83b3a70b1`, `kernel_files=102` `0 node:*`)
+     - `npx tsx scripts/verifyToolkitGateway.ts` (default AND `ENABLE_KERNEL_INVARIANT_CHECKS=false` lean mode — **BOTH PASS**, `82/82` tools)
+     - `npx tsx scripts/verifyO01O12Orchestration.ts` (default AND `ENABLE_KERNEL_INVARIANT_CHECKS=false` lean mode — **BOTH PASS**)
+     - `npx tsx scripts/verifyPhase03B.ts` (default AND `ENABLE_KERNEL_INVARIANT_CHECKS=false` lean mode — **BOTH PASS**)
+     - `npx tsx scripts/verifyDev15T01T04.ts`, `verifyDev16T05T07.ts`, `verifyDev17T08AndReports.ts` (**ALL PASS**)
+     - `npx tsx scripts/verifyQ02Acceptance.ts` (`86/86`), `verifyQ03Q04Acceptance.ts` (`134/134`), `verifyQ05Q06Acceptance.ts` (`30/30`), `verifyQ07Q08Acceptance.ts`, `verifyDev08aClosure.ts` (**ALL PASS**)
+   - **Build & Typecheck (`compile_applet` + `lint_applet` / `tsc --noEmit`):** Initial `lint_applet` caught `TS2339` on `prof.indirectReach.gatingAudit` in `q04ComparisonAndFingerprints.ts`; fixed immediately, after which both `compile_applet` and `lint_applet` passed with `0` errors.
+8. **Failed checks, skipped tests, or unsuccessful attempts:**
+   - `npx tsx scripts/verifyDev18AndFinalConsistency.ts` failed solely on pre-existing `public/assets/aistudio/` archive markdown files (`CHART_INTELLIGENCE_MASTER_HANDOVER_81c09a61.md`, `CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN_09af3bab.md`) unrelated to Subphase 2.1.
+   - Pre-existing `scripts/verifyOperationalFixes.ts` exclusion in `tsconfig.json` (`testC3CanonicalBridgeRateLimitAndFreshness`) and `scripts/verifyV2Engine.ts` `1.0352°` Rahu baseline caveat remain untouched per scope.
+   - Zero live Cloudflare `workerd` tests, live Supabase writes, or live FreeAstroAPI requests executed (`0` spend).
+9. **Known limitations, residual risks, and unresolved dependencies:**
+   - All checked-in fixtures in `scripts/fixtures/charts/` remain `partial_bridged` (`fullCanonicalFixtureAvailable: false`); `full_canonical` `productionLean` memory headroom on live Cloudflare `workerd` (`128 MB` ceiling) remains `UNRESOLVED` until live/canary telemetry or `full_canonical` fixture replay.
+   - Node V8 heap metrics do not capture Cloudflare `workerd` C++ isolate overhead, bytecode size, or native `CompressionStream` buffers (`worker.prep.ts` production verification still pending).
+10. **Confirmation of compliance with Binding Architectural Preservation Mandate (§0):** Confirmed — `0` formula, weight, threshold, normalization, `K01–K10`/`Q01–Q08`/`T01–T08`/`AT01–AT08`/`O01–O12` contract, Rahu/Ketu `null` isolation, or epistemic guard (`compositeAuthorized: false`, `empiricalStatus: 'not_validated'`) modifications.
+11. **Offline verification vs production verification status:** `VERIFIED_OFFLINE` only (`0` production deploys, `0` live DB mutations, `0` live API calls).
+12. **Deployment, migration, or runtime environment status:** `0` Git pushes, `0` Cloudflare deployments, `0` SQL migrations applied (`039` remains local-only), `PREP_CANARY_PROFILE_ID` and `PREP_CRON_CATCHUP_ENABLED=false` untouched.
+13. **Recoverable implementation revision / diff / source package reference:** Local workspace on disk (listed modified files in §4 above across `server/services/analyticalKernel/`, `server/services/chartIntelligence/pipelineRunner.ts`, `server/routes/intelligence.ts`, and `docs/`).
+14. **Remaining work and exact next approved checkpoint:** Record resumption ready for **Subphase 2.2** (awaiting user instruction/scope for Subphase 2.2).

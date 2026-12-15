@@ -40,6 +40,7 @@ import {
 import { evaluateK05InteractionIntelligence } from './k05Engine';
 import { evaluateK06StructuralIntelligence } from './k06Engine';
 import { evaluateK07ConflictIntelligence } from './k07ReconciliationEngine';
+import { isKernelInvariantChecksEnabled } from './lineage';
 import type { AnalyticalKernelK03AuthorityResult, K03RelationalContextInput } from './k03Types';
 import type {
   AnalyticalKernelK05InteractionResult,
@@ -486,8 +487,18 @@ export function evaluateK05ToK07FromK04Bundle(
     ],
   };
 
-  const k03Pass1Authority = options.productionLean
-    ? { ...k04Bundle.k03Pass1Authority, cearRecords: [] }
+  const isProductionPruned =
+    Boolean(options.productionLean) &&
+    !options.laboratoryActive &&
+    !isKernelInvariantChecksEnabled();
+  const k03Pass1Authority = isProductionPruned
+    ? ({
+        ...k04Bundle.k03Pass1Authority,
+        cearRecords: [],
+        exclusionAndLimitationRecords: [],
+        ruleExecutionTraces: [],
+        r04RegistrySnapshot: { totalRules: 0, rules: [] },
+      } as unknown as typeof k04Bundle.k03Pass1Authority)
     : k04Bundle.k03Pass1Authority;
 
   return {

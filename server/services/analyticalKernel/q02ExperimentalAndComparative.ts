@@ -167,7 +167,6 @@ export interface EvaluateQ02DualViewsParams {
     trueNodeValue: number;
     rankChanged?: boolean;
   };
-  includePairClassifications?: boolean;
 }
 
 function buildCompletenessItemsForPlanet(

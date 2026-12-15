@@ -1107,51 +1107,73 @@ export function evaluateK08Complete(
   // =========================================================================
   // 10. All 20 Backend Projections (§45) & 3-Tier Compression
   // =========================================================================
-  const backendPayloadMap: Record<K08BackendProductId, unknown> = {
-    natal_deliverability_signature: natalDeliverabilitySignature,
-    planetary_functional_deliverability: core.responsibilityProfilesByPlanet,
-    house_deliverability_profiles: core.houseDeliverabilityProfiles,
-    yoga_deliverability_index: yogaDeliverability,
-    dosha_deliverability_index: doshaDeliverability,
-    potential_deliverability_matrix: potentialDeliverabilityMatrix,
-    functional_expression_graph: core.functionalExpressionGraph,
-    deliverability_gap_explorer: potentialDeliverabilityMatrix.map((e) => ({
-      entryId: e.entryId,
-      targetRef: e.targetRef,
-      potentialTier: e.potentialTier,
-      deliverabilityStatus: e.deliverabilityStatus,
-      quadrant: e.quadrant,
-      categoricalGapNote: e.categoricalGapNote,
-    })),
-    prerequisite_ledger: core.prerequisiteLedger,
-    functional_bottleneck_map: core.bottlenecks,
-    alternative_pathway_explorer: pathwayOverlaps.filter((p) => p.independentRedundancyContributed),
-    pathway_overlap_matrix: pathwayOverlaps,
-    dependency_concentration_profile: dependencyConcentrations,
-    domain_deliverability_matrices: domainDeliverability,
-    domain_planet_matrix: domainPlanetMatrix,
-    residual_constraint_explorer: residualLimitations,
-    functional_resilience_profile: {
-      dependencyConcentrations,
-      independentRedundantPairsCount: pathwayOverlaps.filter((p) => p.independentRedundancyContributed).length,
-      apparentDuplicatesBlockedCount: pathwayOverlaps.filter((p) => p.alternativeKind === 'apparent_duplicate').length,
-    },
-    functional_robustness_matrix: stressTestScenarios,
-    planetary_period_deliverability: periodLordNatalDossiers,
-    natal_temporal_readiness_map: {
-      contextualBoundary: contextualReadinessBoundary,
-      periodLordReadiness: Object.values(periodLordNatalDossiers).map((d) => ({
-        planet: d.planet,
-        responsibilityCount: d.responsibilityIds.length,
-        domainStatuses: d.domainStatuses,
-        temporalActivationAssessedInK09: false,
-      })),
-    },
-  };
-
   const runInvariantChecks = isKernelInvariantChecksEnabled();
   const isProductionPruned =
     Boolean(input.productionLean) && !input.laboratoryActive && !runInvariantChecks;
+
+  const buildK08BackendPayload = (pid: K08BackendProductId): unknown => {
+    switch (pid) {
+      case 'natal_deliverability_signature':
+        return natalDeliverabilitySignature;
+      case 'planetary_functional_deliverability':
+        return core.responsibilityProfilesByPlanet;
+      case 'house_deliverability_profiles':
+        return core.houseDeliverabilityProfiles;
+      case 'yoga_deliverability_index':
+        return yogaDeliverability;
+      case 'dosha_deliverability_index':
+        return doshaDeliverability;
+      case 'potential_deliverability_matrix':
+        return potentialDeliverabilityMatrix;
+      case 'functional_expression_graph':
+        return core.functionalExpressionGraph;
+      case 'deliverability_gap_explorer':
+        return potentialDeliverabilityMatrix.map((e) => ({
+          entryId: e.entryId,
+          targetRef: e.targetRef,
+          potentialTier: e.potentialTier,
+          deliverabilityStatus: e.deliverabilityStatus,
+          quadrant: e.quadrant,
+          categoricalGapNote: e.categoricalGapNote,
+        }));
+      case 'prerequisite_ledger':
+        return core.prerequisiteLedger;
+      case 'functional_bottleneck_map':
+        return core.bottlenecks;
+      case 'alternative_pathway_explorer':
+        return pathwayOverlaps.filter((p) => p.independentRedundancyContributed);
+      case 'pathway_overlap_matrix':
+        return pathwayOverlaps;
+      case 'dependency_concentration_profile':
+        return dependencyConcentrations;
+      case 'domain_deliverability_matrices':
+        return domainDeliverability;
+      case 'domain_planet_matrix':
+        return domainPlanetMatrix;
+      case 'residual_constraint_explorer':
+        return residualLimitations;
+      case 'functional_resilience_profile':
+        return {
+          dependencyConcentrations,
+          independentRedundantPairsCount: pathwayOverlaps.filter((p) => p.independentRedundancyContributed).length,
+          apparentDuplicatesBlockedCount: pathwayOverlaps.filter((p) => p.alternativeKind === 'apparent_duplicate').length,
+        };
+      case 'functional_robustness_matrix':
+        return stressTestScenarios;
+      case 'planetary_period_deliverability':
+        return periodLordNatalDossiers;
+      case 'natal_temporal_readiness_map':
+        return {
+          contextualBoundary: contextualReadinessBoundary,
+          periodLordReadiness: Object.values(periodLordNatalDossiers).map((d) => ({
+            planet: d.planet,
+            responsibilityCount: d.responsibilityIds.length,
+            domainStatuses: d.domainStatuses,
+            temporalActivationAssessedInK09: false,
+          })),
+        };
+    }
+  };
 
   const backendProjections = {} as Record<
     K08BackendProductId,
@@ -1161,7 +1183,7 @@ export function evaluateK08Complete(
     if (isProductionPruned && !K08_PRODUCTION_BACKEND_KEYS.has(pid)) continue;
     backendProjections[pid] = {
       productId: pid,
-      payload: backendPayloadMap[pid],
+      payload: buildK08BackendPayload(pid),
     };
   }
 

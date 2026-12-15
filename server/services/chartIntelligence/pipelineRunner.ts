@@ -242,13 +242,27 @@ export function runChartIntelligenceNatalPipeline(
     };
   }
 
+  const isProductionPruned = productionLean && !laboratoryActive && !invariantChecks;
+
   let layerCInput: LayerCAnalyticalInput | null = prepareLayerCAnalyticalInput(compiledChart);
-  const k01ToK04Bundle = buildAnalyticalKernelK03K04Bundle(layerCInput, {
-    productionLean,
-  });
+  const baselineReferenceDateIso = layerCInput.referenceDateTiming?.referenceDateIso ?? '2026-01-01';
+  let k01ToK04Bundle: ReturnType<typeof buildAnalyticalKernelK03K04Bundle> | null =
+    buildAnalyticalKernelK03K04Bundle(layerCInput, {
+      productionLean,
+      laboratoryActive,
+    });
+  if (isProductionPruned) {
+    // Release raw LayerC handoff immediately once K01-K04 & baseline reference date are captured
+    layerCInput = null;
+  }
   const k01ToK07 = evaluateK05ToK07FromK04Bundle(k01ToK04Bundle, {
     productionLean,
+    laboratoryActive,
   });
+  if (isProductionPruned) {
+    // Release K01-K04 intermediate bundle immediately after K05-K07 completes
+    k01ToK04Bundle = null;
+  }
   let q01: Q01FullDiagnosticOutput | null = evaluateQ01FromK07Bundle(k01ToK07, {
     productionLean,
     laboratoryActive,
@@ -259,12 +273,17 @@ export function runChartIntelligenceNatalPipeline(
     productionLean,
     laboratoryActive,
   });
-  const combinedQ03Q04 = evaluateQ03Q04CombinedPackage(k01ToK07, q02, {
-    q03Options: { angularUncertaintyEnvelopeDeg: 0.1, productionLean, laboratoryActive },
-    q04Options: { productionLean, laboratoryActive },
-  });
+  let combinedQ03Q04: ReturnType<typeof evaluateQ03Q04CombinedPackage> | null =
+    evaluateQ03Q04CombinedPackage(k01ToK07, q02, {
+      q03Options: { angularUncertaintyEnvelopeDeg: 0.1, productionLean, laboratoryActive },
+      q04Options: { productionLean, laboratoryActive },
+    });
   const q03 = combinedQ03Q04.q03.diagnostic;
   const q04 = combinedQ03Q04.q04.diagnostic;
+  if (isProductionPruned) {
+    // Release combined Q03/Q04 wrapper immediately after extracting q03 and q04 diagnostics
+    combinedQ03Q04 = null;
+  }
 
   const q05q06 = evaluateQ05Q06CombinedPackage(k01ToK07, q02, q03, q04, {
     productionLean,
@@ -287,15 +306,13 @@ export function runChartIntelligenceNatalPipeline(
     },
   });
 
-  const baselineReferenceDateIso = layerCInput.referenceDateTiming?.referenceDateIso ?? '2026-01-01';
-  const isProductionPruned = productionLean && !laboratoryActive && !invariantChecks;
   if (isProductionPruned) {
-    // Release raw LayerC handoff immediately once K01-K07 & baseline reference date are captured
-    layerCInput = null;
+    // Release q01 (0 post-Q08 readers) before K08 allocation begins
+    q01 = null;
   }
 
   // Compute K08 once using a neutral baseline instant; K08 enforces independentFromTemporalDasha: true
-  const baselineK08K09 = evaluateDev07K08K09Pipeline({
+  let baselineK08K09: K08K09CombinedPackageResult | null = evaluateDev07K08K09Pipeline({
     k01ToK07Bundle: k01ToK07,
     q07q08Output: q07q08,
     options: {
@@ -304,11 +321,17 @@ export function runChartIntelligenceNatalPipeline(
       laboratoryActive,
     },
   });
+  const k08 = baselineK08K09.k08Deliverability;
+  const k08NatalHash = baselineK08K09.natalCacheIdentityHash;
+  if (isProductionPruned) {
+    // Release K08+stub wrapper immediately after extracting K08 deliverability
+    baselineK08K09 = null;
+  }
 
   const natalCacheIdentityHash = sha256Hex(
     JSON.stringify({
       version: CHART_INTELLIGENCE_BUNDLE_VERSION,
-      k08NatalHash: baselineK08K09.natalCacheIdentityHash,
+      k08NatalHash,
       q07q08Hash: q07q08.cacheIdentityHash,
       bridgeStatus: bridge.bridgeReport.bridgeStatus,
       canonicalStrengthStatus: bridge.bridgeReport.canonicalStrengthStatus,
@@ -316,8 +339,7 @@ export function runChartIntelligenceNatalPipeline(
   );
 
   if (isProductionPruned) {
-    // Release q01 (0 post-Q08 readers) and prune verbose pre-K08 intermediates via lexical reference release
-    q01 = null;
+    // Prune verbose pre-K08 intermediates via lexical reference release
     pruneNatalBundleIntermediatesForProductionLean(k01ToK07, q07q08);
   }
 
@@ -338,7 +360,7 @@ export function runChartIntelligenceNatalPipeline(
     q04,
     q05q06,
     q07q08,
-    k08: baselineK08K09.k08Deliverability,
+    k08,
     computedAtUtc,
     prunedForProductionLean: isProductionPruned,
   };
@@ -398,11 +420,15 @@ function pruneNatalBundleIntermediatesForProductionLean(
   q07q08Mutable.q07Baseline = null;
   const q07q08Forensic = q07q08.expandedForensic as unknown as Record<string, unknown>;
   q07q08Forensic.q07Baseline = null;
+  q07q08Forensic.q07WithOverlay = null;
+  q07q08Forensic.projections = null;
   q07q08Forensic.governanceSnapshot = null;
   const sharedMeta = q07q08.sharedMetadata as unknown as Record<string, unknown>;
   sharedMeta.modelApprovalRegister = null;
   sharedMeta.carryForwardRegister = null;
   sharedMeta.canonicalStrengthIssueRegister = null;
+  sharedMeta.governingLawsRegistry = {};
+  sharedMeta.acceptanceCriteriaRegistry = {};
 
   const eldRecords =
     q07q08.q08DependabilityAndScenarios.evidenceLineageDependability?.recordsByFindingId;
@@ -477,7 +503,9 @@ export function runChartIntelligenceTemporalStage(
     };
   }
 
-  const transitSnapshot =
+  let transitSnapshot:
+    | Partial<Record<PlanetaryStateSubjectName, ExternalTransitPlanetSnapshot>>
+    | null =
     options?.transitSnapshot ??
     buildDeterministicTransitSnapshotForDate(targetDateIso, options?.suppliedDailyPlanets);
 
@@ -493,6 +521,9 @@ export function runChartIntelligenceTemporalStage(
       laboratoryActive,
     },
   });
+  if (productionLean && !laboratoryActive && !invariantChecks) {
+    transitSnapshot = null;
+  }
 
   const t01ToT08 = resolveT01ToT08Pipeline({
     k01ToK07: natalBundle.k01ToK07,
