@@ -167,6 +167,7 @@ function assertCommonNatalInvariants(digest: NatalAnalyticalDigest, label: strin
 
   if (digest.natalK10Adjudication.source === 'evaluated_live_on_natal_bundle') {
     let domainsWithUnits = 0;
+    let nonUnsupportedDomains = 0;
     for (const dom of K08_DOMAIN_IDS) {
       const dv = digest.natalK10Adjudication.domainVerdictsAll9[dom] as Record<string, unknown> | null;
       assert(dv, `${label}: missing natal K10 domain verdict for ${dom}`);
@@ -178,8 +179,20 @@ function assertCommonNatalInvariants(digest: NatalAnalyticalDigest, label: strin
       if (units && (Number(units.supporting ?? 0) + Number(units.constraining ?? 0)) > 0) {
         domainsWithUnits++;
       }
+      if (dv.adjudicatedVerdict !== 'unsupported') {
+        nonUnsupportedDomains++;
+      }
     }
     assert(domainsWithUnits >= 6, `${label}: expected >=6 K10 domains with grounded independent units, got ${domainsWithUnits}`);
+    assert(nonUnsupportedDomains >= 6, `${label}: expected >=6 K10 domains NOT falsely overturned to unsupported, got ${nonUnsupportedDomains}`);
+
+    const cfgAndLagna = digest.natalK10Adjudication.configurationAndLagnaVerdicts as Array<Record<string, unknown>>;
+    const lagnaVerdict = cfgAndLagna.find((v) => v.propositionId === 'prop_lagna_foundation');
+    assert(lagnaVerdict, `${label}: missing prop_lagna_foundation K10 verdict`);
+    assert(
+      lagnaVerdict.adjudicatedVerdict !== 'unsupported',
+      `${label}: prop_lagna_foundation falsely overturned to unsupported`
+    );
   }
 
   const fullNatalStr = JSON.stringify(digest);
@@ -204,6 +217,54 @@ function assertCommonTimingInvariants(digest: TimingAnalyticalDigest, label: str
       assert(p.canonicalUniversalDomainScore === null, `${label}: T05 domain ${dom} canonicalUniversalDomainScore must be null`);
       assert(p.pdaProductCollapseAuthorized === false, `${label}: T05 domain ${dom} pdaProductCollapseAuthorized must be false`);
     }
+  }
+
+  // Timing activeIntervals completeness & 5-level Vimshottari verification
+  const expectedLevels = ['mahadasha', 'antardasha', 'pratyantardasha', 'sookshma', 'prana'];
+  const intervals = digest.chronologicalIntelligence.activeIntervals as Array<Record<string, unknown>>;
+  assert(intervals.length === 5, `${label}: expected 5 activeIntervals, got ${intervals.length}`);
+  for (const lvl of expectedLevels) {
+    const iv = intervals.find((x) => x.level === lvl);
+    assert(iv, `${label}: missing activeInterval for level "${lvl}"`);
+    assert(typeof iv.lord === 'string' && iv.lord.length > 0, `${label}: activeInterval ${lvl} missing lord`);
+    assert(
+      typeof iv.startUtcIso === 'string' && !Number.isNaN(Date.parse(iv.startUtcIso)),
+      `${label}: activeInterval ${lvl} invalid startUtcIso: ${String(iv.startUtcIso)}`
+    );
+    assert(
+      typeof iv.endUtcExclusiveIso === 'string' && !Number.isNaN(Date.parse(iv.endUtcExclusiveIso)),
+      `${label}: activeInterval ${lvl} invalid endUtcExclusiveIso: ${String(iv.endUtcExclusiveIso)}`
+    );
+    assert(
+      Date.parse(iv.startUtcIso) < Date.parse(iv.endUtcExclusiveIso),
+      `${label}: activeInterval ${lvl} startUtcIso must precede endUtcExclusiveIso`
+    );
+    assert(
+      typeof iv.durationDays === 'number' && iv.durationDays > 0,
+      `${label}: activeInterval ${lvl} invalid durationDays: ${String(iv.durationDays)}`
+    );
+    assert(
+      typeof iv.remainingDays === 'number' && iv.remainingDays >= 0,
+      `${label}: activeInterval ${lvl} invalid remainingDays: ${String(iv.remainingDays)}`
+    );
+    assert(
+      typeof iv.percentElapsed === 'number' && iv.percentElapsed >= 0 && iv.percentElapsed <= 100,
+      `${label}: activeInterval ${lvl} invalid percentElapsed: ${String(iv.percentElapsed)}`
+    );
+  }
+
+  // Co-period interactions rationale completeness
+  const cpis = digest.coPeriodIntelligence.coPeriodInteractions as Array<Record<string, unknown>>;
+  assert(cpis.length > 0, `${label}: expected non-empty coPeriodInteractions`);
+  for (const cpi of cpis) {
+    assert(
+      typeof cpi.rationale === 'string' && cpi.rationale.trim().length > 0,
+      `${label}: coPeriodInteraction ${String(cpi.higherLevel)}/${String(cpi.lowerLevel)} missing rationale`
+    );
+    assert(
+      Array.isArray(cpi.rationales) && cpi.rationales.length > 0,
+      `${label}: coPeriodInteraction ${String(cpi.higherLevel)}/${String(cpi.lowerLevel)} missing rationales[]`
+    );
   }
 
   const fullTimingStr = JSON.stringify(digest);
@@ -462,6 +523,11 @@ async function run() {
     const row = awNatalDigest1.classicalDossier.planetsAll9.find((r) => r.planet === pl);
     assert(row?.shadbala?.subcomponents && Object.keys(row.shadbala.subcomponents).length > 0, `AstroWay ${pl} should include full Shadbala subcomponents`);
   }
+  const awCfgVerdicts = awNatalDigest1.natalK10Adjudication.configurationAndLagnaVerdicts as Array<Record<string, unknown>>;
+  for (const qYogaId of ['prop_config:configuration:Yoga_adhi_yoga', 'prop_config:configuration:Yoga_dhana_yoga', 'prop_config:configuration:Yoga_raja_yoga']) {
+    const yv = awCfgVerdicts.find((v) => v.propositionId === qYogaId);
+    assert(yv && yv.adjudicatedVerdict !== 'unsupported', `AstroWay qualified yoga ${qYogaId} should not be falsely overturned to unsupported`);
+  }
 
   // Project AstroWay all-16 slices for coverage comparison
   const awSlicesMap: Record<string, { epistemic: unknown; data: Record<string, unknown> }> = {};
@@ -613,6 +679,9 @@ async function run() {
   assert(modeBTimingDigest.convergenceAndAdjudicationAll9Domains.coverageMode === 'persisted_slice_single_domain_only', 'Mode B timing should report persisted_slice_single_domain_only');
   assert(modeBTimingDigest.convergenceAndAdjudicationAll9Domains.evaluatedDomainIds.length === 1 && modeBTimingDigest.convergenceAndAdjudicationAll9Domains.evaluatedDomainIds[0] === 'career', 'Mode B timing should only have career evaluated');
   assert(modeBTimingDigest.convergenceAndAdjudicationAll9Domains.omittedDomainIds.length === 8, 'Mode B timing should disclose 8 omitted T06-T08 domains');
+  const modeBClocks = modeBTimingDigest.chronologicalIntelligence.clockRegistry as Array<Record<string, unknown>>;
+  const altClock = modeBClocks.find((c) => c.clockId === 'alternative_dasha');
+  assert(altClock && altClock.active === false && typeof altClock.label === 'string', 'Mode B clockRegistry must reflect available:false as active:false with methodologyName');
 
   console.log('[5/6] uncondensed_cl.json (Mode B persisted 16-slice fallback) verified with honest omission disclosure');
 

@@ -272,12 +272,28 @@ export function buildPrerequisiteNodesForProposition(params: {
 
   // K08 prerequisite ledger matching
   for (const prereq of k08Deliverability.prerequisiteLedger.records) {
-    const matchesTarget =
+    const isConfigurationScoped =
+      prereq.pathwayRef.startsWith('configuration:') ||
+      prereq.targetRef.startsWith('configuration:') ||
+      prereq.affectedFunctionRefs.some((f) => f.startsWith('configuration:'));
+
+    const matchesDirectTarget =
       targetFuncs.has(prereq.targetRef) ||
       targetConfigs.has(prereq.targetRef) ||
+      targetFuncs.has(prereq.pathwayRef) ||
+      targetConfigs.has(prereq.pathwayRef) ||
       prereq.affectedFunctionRefs.some((f) => targetFuncs.has(f) || targetConfigs.has(f)) ||
-      Array.from(targetHouses).some((h) => prereq.targetRef.startsWith(`H${h}:`) || prereq.targetRef === `H${h}`) ||
-      Array.from(targetSubjects).some((s) => prereq.targetRef.includes(s) || prereq.label.includes(s));
+      Array.from(targetHouses).some(
+        (h) => prereq.targetRef.startsWith(`H${h}:`) || prereq.targetRef === `H${h}`
+      );
+
+    const matchesSubjectScope =
+      !isConfigurationScoped &&
+      Array.from(targetSubjects).some(
+        (s) => prereq.targetRef.includes(s) || prereq.label.includes(s)
+      );
+
+    const matchesTarget = matchesDirectTarget || matchesSubjectScope;
 
     if (!matchesTarget) continue;
     const threeValued =

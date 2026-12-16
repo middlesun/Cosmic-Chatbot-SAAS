@@ -169,7 +169,7 @@ function buildTimingLookupDictionaries(
     if (iid) {
       intervalLabelById.set(
         iid,
-        `${asStr(ivRec?.level) ?? '?'} (${asStr(ivRec?.lord) ?? '?'})`
+        `${asStr(ivRec?.hierarchyLevel ?? ivRec?.level) ?? '?'} (${asStr(ivRec?.lord) ?? '?'})`
       );
     }
   }
@@ -194,6 +194,13 @@ function resolveRef(id: string | null | undefined, dicts: TimingLookupDictionari
 function distillCoPeriodInteraction(cpi: unknown): unknown {
   const r = asRec(cpi);
   if (!r) return cpi;
+  const rationalesList = asArr<string>(r.rationales)
+    .map((s) => (typeof s === 'string' ? s.trim() : ''))
+    .filter((s) => s.length > 0);
+  const fallbackRationale = asStr(r.rationale) ?? asStr(r.summary) ?? null;
+  if (rationalesList.length === 0 && fallbackRationale) {
+    rationalesList.push(fallbackRationale);
+  }
   return {
     higherLevel: r.higherLevel,
     lowerLevel: r.lowerLevel,
@@ -207,7 +214,8 @@ function distillCoPeriodInteraction(cpi: unknown): unknown {
     orientation: r.orientation,
     sharedHouseNumbers: asArr(r.sharedHouseNumbers),
     sharedConfigurations: asArr<string>(r.sharedConfigurationIds).map(stripEntityPrefix),
-    rationale: r.rationale ?? r.summary ?? null,
+    rationales: rationalesList,
+    rationale: rationalesList.length > 0 ? rationalesList.join(' ') : null,
   };
 }
 
@@ -679,35 +687,111 @@ export function extractTimingAnalyticalDigest(
     engine?.t01 || engine?.t02 || engine?.k09 || temporalSlice?.t01Timebase
   );
 
+  const sliceT02Periods = asArr(sliceT02?.activeIntervals);
+  const sliceTemporalIntervals = asArr(temporalSlice?.activeIntervals);
+  const sliceOverviewIntervals = asArr(getSliceData(slicesBundle, 'overview')?.activeIntervals);
   const rawIntervals =
     engine?.t02?.activeIntervals ??
     engine?.k09?.activeIntervals ??
-    asArr(sliceT02?.activeIntervals ?? temporalSlice?.activeIntervals);
+    (sliceT02Periods.length > 0
+      ? sliceT02Periods
+      : sliceTemporalIntervals.length > 0
+        ? sliceTemporalIntervals
+        : sliceOverviewIntervals);
+
+  const parsedTargetMs = targetUtcIso ? Date.parse(targetUtcIso) : Number.NaN;
+  const targetTimestampMs =
+    asNum(engine?.t01?.timebase?.targetTimestampMs) ??
+    asNum(asRec(temporalSlice?.t01Timebase)?.targetTimestampMs) ??
+    (Number.isFinite(parsedTargetMs) ? parsedTargetMs : null);
 
   const distilledIntervals = rawIntervals.map((iv) => {
     const r = asRec(iv);
     if (!r) return iv;
+    const startUtcIso = asStr(r.startUtc ?? r.startUtcIso ?? r.startDate);
+    const endUtcExclusiveIso = asStr(r.endUtcExclusive ?? r.endUtcExclusiveIso ?? r.endDate);
+    const parsedStartMs = startUtcIso ? Date.parse(startUtcIso) : Number.NaN;
+    const parsedEndMs = endUtcExclusiveIso ? Date.parse(endUtcExclusiveIso) : Number.NaN;
+    const startMs = asNum(r.startTimestampMs) ?? (Number.isFinite(parsedStartMs) ? parsedStartMs : null);
+    const endMs = asNum(r.endTimestampMs) ?? (Number.isFinite(parsedEndMs) ? parsedEndMs : null);
+
+    const durationDays =
+      asNum(r.durationDays) ??
+      (startMs !== null && endMs !== null && endMs > startMs
+        ? Number(((endMs - startMs) / 86_400_000).toFixed(4))
+        : null);
+
+    const rawProgressFraction = asNum(r.progressFractionAtTarget ?? r.progressFraction);
+    const rawPercentElapsed = asNum(r.percentElapsed);
+    const computedProgressFraction =
+      rawProgressFraction ??
+      (rawPercentElapsed !== null
+        ? rawPercentElapsed / 100
+        : targetTimestampMs !== null && startMs !== null && endMs !== null && endMs > startMs
+          ? Math.min(1, Math.max(0, (targetTimestampMs - startMs) / (endMs - startMs)))
+          : null);
+
+    const percentElapsed =
+      rawPercentElapsed ??
+      (computedProgressFraction !== null
+        ? Number((computedProgressFraction * 100).toFixed(4))
+        : null);
+
+    const remainingDays =
+      asNum(r.remainingDays) ??
+      (endMs !== null && targetTimestampMs !== null
+        ? Number(Math.max(0, (endMs - targetTimestampMs) / 86_400_000).toFixed(4))
+        : durationDays !== null && computedProgressFraction !== null
+          ? Number(Math.max(0, durationDays * (1 - computedProgressFraction)).toFixed(4))
+          : null);
+
     return {
-      level: r.level,
+      level: asStr(r.hierarchyLevel ?? r.level),
       lord: r.lord,
-      startUtcIso: r.startUtcIso ?? r.startDate ?? null,
-      endUtcExclusiveIso: r.endUtcExclusiveIso ?? r.endDate ?? null,
-      durationDays: r.durationDays ?? null,
-      remainingDays: r.remainingDays ?? null,
-      percentElapsed: r.percentElapsed ?? null,
+      startUtcIso,
+      endUtcExclusiveIso,
+      durationDays,
+      remainingDays,
+      percentElapsed,
+      boundaryProximityHours: asNum(r.boundaryProximityHours),
+      nearBoundaryTransitionRisk: asBool(r.nearBoundaryTransitionRisk),
     };
   });
+
+  const k09DossierSummaryByPlanet = new Map<string, string>();
+  for (const d of engine?.k09?.periodLordDossiers ?? asArr<Record<string, unknown>>(temporalSlice?.periodLordDossiers)) {
+    const dr = asRec(d);
+    const pl = asStr(dr?.planet);
+    const sum = asStr(dr?.k08NatalDossierSummary ?? dr?.natalDignityAndHouseSummary);
+    if (pl && sum) k09DossierSummaryByPlanet.set(pl, sum);
+  }
 
   const distilledTpap = (
     engine?.t02?.tpapProfiles ?? asArr<Record<string, unknown>>(sliceT02?.tpapProfiles)
   ).map((tp) => {
     const r = asRec(tp);
     if (!r) return tp;
+    const planet = asStr(r.planet);
+    const perResp = asArr<Record<string, unknown>>(r.perResponsibilityDeliverabilities);
+    const respBrief =
+      perResp.length > 0
+        ? perResp
+            .slice(0, 4)
+            .map((p) => `${asStr(p.targetFunctionRef) ?? asStr(p.responsibilityKind) ?? '?'}=${asStr(p.k08Status) ?? '?'}`)
+            .join('; ')
+        : null;
+    const k09Summary = planet ? k09DossierSummaryByPlanet.get(planet) ?? null : null;
+    const synthesizedSummary =
+      asStr(r.natalFunctionalSummary) ??
+      asStr(r.summary) ??
+      (k09Summary && respBrief
+        ? `${k09Summary} | Responsibilities: ${respBrief}`
+        : k09Summary ?? respBrief ?? null);
     return {
       planet: r.planet,
       activeLevels: r.activeLevels,
       scaleRoles: r.scaleRoles,
-      natalFunctionalSummary: r.natalFunctionalSummary ?? r.summary ?? null,
+      natalFunctionalSummary: synthesizedSummary,
       residualConstraints: r.residualConstraints ?? [],
     };
   });
@@ -723,9 +807,9 @@ export function extractTimingAnalyticalDigest(
       temporalAuthority: asArr<Record<string, unknown>>(r.temporalAuthority).map((ta) => ({
         hierarchyLevel: ta.hierarchyLevel,
         authorityCodes: ta.authorityCodes,
-        rationale: ta.rationale ?? null,
+        rationale: ta.rationale ?? ta.scaleContextNote ?? null,
       })),
-      natalDignityAndHouseSummary: r.natalDignityAndHouseSummary ?? null,
+      natalDignityAndHouseSummary: r.natalDignityAndHouseSummary ?? r.k08NatalDossierSummary ?? null,
       residualConstraints: r.residualConstraints ?? [],
     };
   });
@@ -770,8 +854,8 @@ export function extractTimingAnalyticalDigest(
       return cr
         ? {
             clockId: cr.clockId,
-            label: cr.label ?? cr.displayName ?? null,
-            active: cr.active ?? true,
+            label: cr.methodologyName ?? cr.label ?? cr.displayName ?? null,
+            active: asBool(cr.available ?? cr.active) ?? false,
           }
         : c;
     }),

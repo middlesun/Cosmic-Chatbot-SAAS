@@ -237,9 +237,12 @@ export function buildComprehensiveNatalK10Propositions(params: {
       return hProf?.houseEntityId ?? `house:${h}`;
     });
 
-    // Only attach CDRs that are specifically tied to this domain's subjects (if unique enough)
+    // Only attach formed/applicable CDRs tied to this domain's subjects (never unformed/not_applicable CDRs)
     const domainCdrIds = k08Deliverability.configurationDeliverabilityRecords
       .filter((cdr) => {
+        if (cdr.formationValidity === 'failed' || cdr.deliverabilityStatus === 'not_applicable') {
+          return false;
+        }
         const parts = cdr.roleSpecificIntegrity.map((r) => stripEntityPrefix(r.participantSubject));
         return parts.length > 0 && parts.some((p) => subjectSet.has(p as PlanetaryStateSubjectName));
       })
