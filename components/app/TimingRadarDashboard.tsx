@@ -656,12 +656,20 @@ const TimingRadarDashboard: React.FC = () => {
             )}
 
             {!isWesternView && (
-              <Link
-                to={timingIntelligenceBaseUrl}
-                className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-full bg-[#FAF7F2] border border-[#3D3830]/15 px-3 sm:px-3.5 py-2 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7] transition-colors shrink-0"
-              >
-                <span>Open Timing Intelligence →</span>
-              </Link>
+              <>
+                <Link
+                  to="/app/timing/time-tracker"
+                  className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3 sm:px-3.5 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors shrink-0"
+                >
+                  <span>Open in Time Tracker →</span>
+                </Link>
+                <Link
+                  to={timingIntelligenceBaseUrl}
+                  className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-full bg-[#FAF7F2] border border-[#3D3830]/15 px-3 sm:px-3.5 py-2 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7] transition-colors shrink-0"
+                >
+                  <span>Open Timing Intelligence →</span>
+                </Link>
+              </>
             )}
 
             <Link

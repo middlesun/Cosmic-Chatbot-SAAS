@@ -40,6 +40,7 @@ import AdminAppsAnalytics from './AdminAppsAnalytics';
 import AdminCompanionsManager from './AdminCompanionsManager';
 import AdminBirthChartCompiler from './AdminBirthChartCompiler';
 import KnowledgeLibraryManager from './KnowledgeLibraryManager';
+import AdminLifePortraitManager from './AdminLifePortraitManager';
 import { DEFAULT_OPENROUTER_MODEL } from '../../lib/modelDefaults';
 
 type AdminSectionKey =
@@ -52,6 +53,7 @@ type AdminSectionKey =
   | 'reports'
   | 'apps'
   | 'knowledge'
+  | 'life-portrait'
   | 'ai-settings'
   | 'birth-chart'
   | 'pricing'
@@ -164,6 +166,13 @@ const PRIMARY_ADMIN_NAV: SidebarNavItem[] = [
     icon: BookOpen,
   },
   {
+    key: 'life-portrait',
+    label: 'Life Portrait Studio',
+    path: '/app/admin/life-portrait',
+    description: 'Domains, credit pricing, discovery topic applicability rules, prompts, models & illustration plates.',
+    icon: ScrollText,
+  },
+  {
     key: 'ai-settings',
     label: 'AI settings',
     path: '/app/admin/ai-settings',
@@ -225,6 +234,8 @@ function resolveSectionFromPath(pathname: string): AdminSectionKey {
       return 'apps';
     case 'knowledge':
       return 'knowledge';
+    case 'life-portrait':
+      return 'life-portrait';
     case 'ai-settings':
       return 'ai-settings';
     case 'birth-chart':
@@ -932,6 +943,14 @@ const AdminPanel: React.FC = () => {
           {/* SECTION 5C: Knowledge Library & YouTube Engine */}
           {activeSection === 'knowledge' && (
             <KnowledgeLibraryManager getAccessToken={getAccessToken} />
+          )}
+
+          {/* SECTION 5D: Life Portrait Studio */}
+          {activeSection === 'life-portrait' && (
+            <AdminLifePortraitManager
+              getAccessToken={getAccessToken}
+              modelOptions={modelOptions}
+            />
           )}
 
           {/* SECTION 6: AI settings */}

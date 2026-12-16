@@ -1,6 +1,7 @@
 import type { LifeContextData } from '../../lib/lifeContextSchema';
 import type { CompanionSpecializationTag } from '../../lib/companionV2Schema';
 import type { PrimaryDashaSummary } from '../../lib/vimshottariHelpers';
+import type { LifePortraitHomeTeaser } from '../../lib/lifePortraitTypes';
 import type {
   AnyCompanionGroup,
   CompanionAdvisoryMode,
@@ -177,6 +178,7 @@ export interface HomeSummaryResponse {
     life_context_completeness?: number;
   } | null;
   primaryDashaSummary?: PrimaryDashaSummary | null;
+  primaryLifePortraitTeaser?: LifePortraitHomeTeaser | null;
   livingContextSummary?: {
     signalCount: number;
     memoryPaused: boolean;

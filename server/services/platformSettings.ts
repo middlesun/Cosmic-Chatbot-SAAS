@@ -85,6 +85,11 @@ import {
   setActiveAstrologyProviderSync,
 } from './astrologyProviders/registry';
 import type { AstrologyProviderId } from './astrologyProviders/types';
+import type {
+  LifePortraitAdminConfig,
+  LifePortraitDomainAdminConfig,
+  LifePortraitDomainKey,
+} from '../../lib/lifePortraitTypes';
 
 export type { AstrologyProviderId, ChatStyle, DefaultCompanionArchetype, GuideSlug };
 export { ALLOWED_CHAT_STYLES, ALL_GUIDE_CATALOG_META, GUIDE_SLUGS, getGuideCatalogMeta, isValidGuideSlug, normalizeChatStyle } from './enginePromptDefaults';
@@ -708,6 +713,7 @@ let birthChartMethodologyVersionsCache: {
   expiresAt: number;
 } | null = null;
 let knowledgeDiscoveryConfigCache: { value: { publicationMode: 'broad' | 'curated' }; expiresAt: number } | null = null;
+let lifePortraitConfigCache: { value: LifePortraitAdminConfig; expiresAt: number } | null = null;
 
 export function invalidateAllPlatformCaches(): void {
   aiSettingsCache = null;
@@ -724,10 +730,15 @@ export function invalidateAllPlatformCaches(): void {
   birthChartConversionCache = null;
   birthChartMethodologyVersionsCache = null;
   knowledgeDiscoveryConfigCache = null;
+  lifePortraitConfigCache = null;
 }
 
 export function invalidateRecipesCache(): void {
   promptRecipesCache = null;
+}
+
+export function invalidateLifePortraitConfigCache(): void {
+  lifePortraitConfigCache = null;
 }
 
 async function readSettingRow<T>(key: string): Promise<Partial<T> | null> {
@@ -767,7 +778,8 @@ export type PlatformSettingKey =
   | 'playbook_overrides'
   | 'birth_chart_conversion_config'
   | 'birth_chart_methodology_versions'
-  | 'knowledge_discovery_config';
+  | 'knowledge_discovery_config'
+  | 'life_portrait_config';
 
 export async function readPlatformSettingJson<T>(
   key: PlatformSettingKey
@@ -834,6 +846,9 @@ export async function savePlatformSetting(
   }
   if (key === 'knowledge_discovery_config') {
     knowledgeDiscoveryConfigCache = null;
+  }
+  if (key === 'life_portrait_config') {
+    lifePortraitConfigCache = null;
   }
   return { ok: true };
 }
@@ -2533,4 +2548,216 @@ export async function saveKnowledgeDiscoveryConfig(
     expiresAt: Date.now() + CACHE_TTL_MS,
   };
   return { ok: true, publicationMode: normalized };
+}
+
+export const DEFAULT_LIFE_PORTRAIT_ADMIN_CONFIG: LifePortraitAdminConfig = {
+  complimentaryFirstLifeEnabled: true,
+  defaultViewMode: 'explore',
+  sectionOrdering: 'prominence',
+  editorialVoiceInstructions:
+    'Write in CosmicCouncil Modern Observatory Journal voice: grounded, psychologically perceptive, non-fatalistic, pairing classical Sanskrit Jyotish terms with quiet plain-English explanations and keeping support factors strictly separate from constraint points.',
+  promptRecipeSlug: null,
+  stageModels: {
+    overviewModelId: null,
+    discoveryEssayModelId: null,
+    verificationModelId: null,
+  },
+  domains: {
+    life: {
+      editorialTitle: "Life's Purpose & Karmic Patterns",
+      subtitle:
+        'Your core compass, Ascendant architecture, inner emotional anchor, and the long arc linking early tension to earned coherence.',
+      leadQuestion: 'What is the central organising logic of this birth chart?',
+      illustrationKey: 'domain-life',
+      creditCost: 400,
+      isActive: true,
+      sortOrder: 1,
+    },
+    relationships: {
+      editorialTitle: 'Love, Marriage & Relationship Destiny',
+      subtitle:
+        'Partnership mirrors, emotional steadiness versus protective distance, and how intimacy matures between Rashi promise and Navamsa truth.',
+      leadQuestion: 'How do closeness, loyalty, and relational timing unfold across life?',
+      illustrationKey: 'domain-relationships',
+      creditCost: 500,
+      isActive: true,
+      sortOrder: 2,
+    },
+    career: {
+      editorialTitle: 'Vocation, Ambition & Professional Destiny',
+      subtitle:
+        'Public craft, strategic leadership behind the scenes, vocational turning points, and the D10 executive structure.',
+      leadQuestion: 'Where does lasting authority, craft, and meaningful work take shape?',
+      illustrationKey: 'domain-career',
+      creditCost: 500,
+      isActive: true,
+      sortOrder: 3,
+    },
+    wealth: {
+      editorialTitle: 'Wealth, Prosperity & Material Fortune',
+      subtitle:
+        'Resource accumulation, liquidity versus fixed reserves, special prosperity points, and where financial discipline prevents quiet leakage.',
+      leadQuestion: 'How are resources built, preserved, and compounded over time?',
+      illustrationKey: 'domain-wealth',
+      creditCost: 500,
+      isActive: true,
+      sortOrder: 4,
+    },
+    wellbeing: {
+      editorialTitle: 'Vitality, Mind & Inner Balance',
+      subtitle:
+        'Nervous-system pacing, physical stamina versus sensitivity, emotional recovery habits, and the lunar mind.',
+      leadQuestion: 'What sustains steadiness of body, breath, and inner composure?',
+      illustrationKey: 'domain-wellbeing',
+      creditCost: 500,
+      isActive: true,
+      sortOrder: 5,
+    },
+    evolution: {
+      editorialTitle: 'Life Lessons & Spiritual Evolution',
+      subtitle:
+        'Atmakaraka curriculum, nodal edges of growth and release, solitude as alchemy, and second-half wisdom.',
+      leadQuestion: 'What deep transformation is this life inviting over decades?',
+      illustrationKey: 'domain-evolution',
+      creditCost: 500,
+      isActive: true,
+      sortOrder: 6,
+    },
+  },
+};
+
+const LIFE_PORTRAIT_DOMAIN_KEYS: readonly LifePortraitDomainKey[] = [
+  'life',
+  'relationships',
+  'career',
+  'wealth',
+  'wellbeing',
+  'evolution',
+];
+
+function sanitizeLifePortraitModelId(val: unknown, fallback: string | null): string | null {
+  if (val === null || val === '') return null;
+  if (typeof val !== 'string') return fallback;
+  const trimmed = val.trim().slice(0, 140);
+  if (!trimmed || isRetiredOpenRouterModel(trimmed)) return null;
+  return trimmed;
+}
+
+export function sanitizeLifePortraitConfig(
+  raw: unknown,
+  fallback: LifePortraitAdminConfig = DEFAULT_LIFE_PORTRAIT_ADMIN_CONFIG
+): LifePortraitAdminConfig {
+  const obj =
+    raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+
+  const legacyCosts =
+    obj.creditCosts && typeof obj.creditCosts === 'object' && !Array.isArray(obj.creditCosts)
+      ? (obj.creditCosts as Record<string, unknown>)
+      : {};
+  const rawDomains =
+    obj.domains && typeof obj.domains === 'object' && !Array.isArray(obj.domains)
+      ? (obj.domains as Record<string, unknown>)
+      : {};
+  const rawModels =
+    obj.stageModels && typeof obj.stageModels === 'object' && !Array.isArray(obj.stageModels)
+      ? (obj.stageModels as Record<string, unknown>)
+      : {};
+
+  const domains = {} as Record<LifePortraitDomainKey, LifePortraitDomainAdminConfig>;
+  for (const key of LIFE_PORTRAIT_DOMAIN_KEYS) {
+    const def = fallback.domains[key];
+    const row =
+      rawDomains[key] && typeof rawDomains[key] === 'object' && !Array.isArray(rawDomains[key])
+        ? (rawDomains[key] as Record<string, unknown>)
+        : {};
+    const costCandidate =
+      typeof row.creditCost === 'number'
+        ? row.creditCost
+        : typeof legacyCosts[key] === 'number'
+        ? (legacyCosts[key] as number)
+        : def.creditCost;
+    const creditCost = Number.isFinite(costCandidate)
+      ? Math.max(0, Math.min(10000, Math.floor(costCandidate)))
+      : def.creditCost;
+    const sortCandidate = typeof row.sortOrder === 'number' ? row.sortOrder : def.sortOrder;
+    const sortOrder = Number.isFinite(sortCandidate)
+      ? Math.max(1, Math.min(99, Math.floor(sortCandidate)))
+      : def.sortOrder;
+
+    domains[key] = {
+      editorialTitle:
+        typeof row.editorialTitle === 'string' && row.editorialTitle.trim()
+          ? row.editorialTitle.trim().slice(0, 140)
+          : def.editorialTitle,
+      subtitle:
+        typeof row.subtitle === 'string' && row.subtitle.trim()
+          ? row.subtitle.trim().slice(0, 400)
+          : def.subtitle,
+      leadQuestion:
+        typeof row.leadQuestion === 'string' && row.leadQuestion.trim()
+          ? row.leadQuestion.trim().slice(0, 260)
+          : def.leadQuestion,
+      illustrationKey:
+        typeof row.illustrationKey === 'string' && row.illustrationKey.trim()
+          ? row.illustrationKey.trim().slice(0, 64)
+          : def.illustrationKey,
+      creditCost,
+      isActive: typeof row.isActive === 'boolean' ? row.isActive : def.isActive,
+      sortOrder,
+    };
+  }
+
+  return {
+    complimentaryFirstLifeEnabled:
+      typeof obj.complimentaryFirstLifeEnabled === 'boolean'
+        ? obj.complimentaryFirstLifeEnabled
+        : fallback.complimentaryFirstLifeEnabled,
+    defaultViewMode:
+      obj.defaultViewMode === 'report' || obj.defaultViewMode === 'explore'
+        ? obj.defaultViewMode
+        : fallback.defaultViewMode,
+    sectionOrdering:
+      obj.sectionOrdering === 'classical_sequence' || obj.sectionOrdering === 'prominence'
+        ? obj.sectionOrdering
+        : fallback.sectionOrdering,
+    editorialVoiceInstructions:
+      typeof obj.editorialVoiceInstructions === 'string' && obj.editorialVoiceInstructions.trim()
+        ? obj.editorialVoiceInstructions.trim().slice(0, 8000)
+        : fallback.editorialVoiceInstructions,
+    promptRecipeSlug:
+      obj.promptRecipeSlug === null || obj.promptRecipeSlug === ''
+        ? null
+        : typeof obj.promptRecipeSlug === 'string' && obj.promptRecipeSlug.trim()
+        ? obj.promptRecipeSlug.trim().slice(0, 120)
+        : fallback.promptRecipeSlug,
+    stageModels: {
+      overviewModelId: sanitizeLifePortraitModelId(
+        rawModels.overviewModelId,
+        fallback.stageModels.overviewModelId
+      ),
+      discoveryEssayModelId: sanitizeLifePortraitModelId(
+        rawModels.discoveryEssayModelId,
+        fallback.stageModels.discoveryEssayModelId
+      ),
+      verificationModelId: sanitizeLifePortraitModelId(
+        rawModels.verificationModelId,
+        fallback.stageModels.verificationModelId
+      ),
+    },
+    domains,
+  };
+}
+
+export async function getLifePortraitConfig(): Promise<LifePortraitAdminConfig> {
+  const now = Date.now();
+  if (lifePortraitConfigCache && lifePortraitConfigCache.expiresAt > now) {
+    return lifePortraitConfigCache.value;
+  }
+
+  const stored = await readSettingRow<LifePortraitAdminConfig>('life_portrait_config');
+  const merged = sanitizeLifePortraitConfig(stored, DEFAULT_LIFE_PORTRAIT_ADMIN_CONFIG);
+  lifePortraitConfigCache = { value: merged, expiresAt: now + CACHE_TTL_MS };
+  return merged;
 }

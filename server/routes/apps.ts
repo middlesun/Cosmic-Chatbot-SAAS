@@ -28,7 +28,9 @@ import {
   getDynamicAppBySlug,
   getDynamicMiniAppsPublicCatalog,
 } from '../services/miniAppsRegistry';
-import { getMiniAppsConfig } from '../services/platformSettings';
+import { getMiniAppsConfig, getLifePortraitConfig } from '../services/platformSettings';
+import { buildDiscoveryBlueprint } from '../services/lifePortrait/discoveryBlueprint';
+import type { LifePortraitHomeTeaser } from '../../lib/lifePortraitTypes';
 import { getPublicCompanionsCatalogCached } from '../services/companionPresets';
 import { getCompanionSpecializations } from '../services/companionV2Service';
 import { getUserLivingContextState } from '../services/memoryArchivist';
@@ -536,13 +538,14 @@ router.get('/home-summary', requireAuth, async (req: AuthenticatedRequest, res) 
     }
   }
 
-  // 1B. Server-side compact Vimshottari projection for primary profile only (zero full chart_json response, zero snapshot reads)
+  // 1B. Server-side compact Vimshottari & scrubbed Life Portrait Teaser for primary profile only (0 extra chart queries, 0 AI calls)
   let primaryDashaSummary: PrimaryDashaSummary | null = null;
+  let primaryLifePortraitTeaser: LifePortraitHomeTeaser | null = null;
   if (primaryProfile?.id) {
     try {
       const chartRowRes = await supabaseAdmin
         .from('profiles')
-        .select('chart_json, birth_date')
+        .select('chart_json, birth_date, is_activated')
         .eq('id', primaryProfile.id)
         .eq('user_id', req.appUser.id)
         .maybeSingle();
@@ -556,9 +559,47 @@ router.get('/home-summary', requireAuth, async (req: AuthenticatedRequest, res) 
             primaryProfile.birth_date,
           chartJson: chartRowRes.data.chart_json as ChartJsonLike,
         });
+
+        const compiledChart = chartRowRes.data.chart_json as CompiledChartData;
+        const chartSys = String(
+          (compiledChart.meta as unknown as Record<string, unknown> | undefined)?.astrologySystem ??
+            ''
+        ).toLowerCase();
+        if (
+          chartRowRes.data.is_activated !== false &&
+          Array.isArray(compiledChart.planets) &&
+          compiledChart.planets.length > 0 &&
+          !chartSys.includes('western') &&
+          !chartSys.includes('tropical')
+        ) {
+          const lpCfg = await getLifePortraitConfig().catch(() => null);
+          const bp = buildDiscoveryBlueprint(compiledChart, {
+            label: primaryProfile.short_name || primaryProfile.name,
+            adminConfig: lpCfg,
+          });
+          primaryLifePortraitTeaser = {
+            profileId: primaryProfile.id,
+            profileLabel: primaryProfile.short_name || primaryProfile.name,
+            ascendantSummary: bp.chartSummary.chartSummaryNote,
+            archetypeLabel: bp.chartSummary.archetypeLabel,
+            discoveries: bp.signatureDiscoveries.slice(0, 3).map((d) => ({
+              id: d.id,
+              title: d.title,
+              subtitle: d.subtitle,
+              categoryLabel: d.categoryLabel,
+              domainKey: d.domainKey,
+              domainTitle: d.domainTitle,
+              astrologicalSignature: d.astrologicalSignature,
+              hook: d.hook,
+              planetAnchor: d.planetAnchor,
+              illustrationKey: d.illustrationKey,
+            })),
+          };
+        }
       }
     } catch {
       primaryDashaSummary = null;
+      primaryLifePortraitTeaser = null;
     }
   }
 
@@ -827,6 +868,7 @@ router.get('/home-summary', requireAuth, async (req: AuthenticatedRequest, res) 
     recentAppRuns,
     primaryProfile,
     primaryDashaSummary,
+    primaryLifePortraitTeaser,
     livingContextSummary: {
       signalCount,
       memoryPaused: Boolean(livingState?.preferences.memory_paused),

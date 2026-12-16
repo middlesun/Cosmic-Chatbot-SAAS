@@ -430,6 +430,14 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
       label: 'EXPLORE YOUR CHART',
       children: [
         {
+          kind: 'link',
+          id: 'nav-life-portrait',
+          label: 'Life Portrait',
+          to: '/app/life-portrait',
+          icon: 'scroll-text',
+          activeMatchPaths: ['/app/life-portrait'],
+        },
+        {
           kind: 'group',
           id: 'group-discover-yourself',
           label: 'Discover Yourself',
@@ -460,8 +468,15 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
           id: 'group-life-timing',
           label: 'Life Timing',
           icon: 'clock',
-          to: '/app/home#timing-radar',
+          to: '/app/timing/time-tracker',
           children: [
+            {
+              kind: 'link',
+              id: 'timing-time-tracker',
+              label: 'Time Tracker',
+              to: '/app/timing/time-tracker',
+              implemented: true,
+            },
             { kind: 'link', id: 'timing-radar', label: 'Timing Radar', to: '/app/home#timing-radar' },
             { kind: 'link', id: 'timing-dasha', label: 'Dasha Analysis', to: '/app/apps/dasha-analysis' },
             { kind: 'link', id: 'timing-current-transits', label: 'Current Transits', to: '/app/apps/current-transits' },
@@ -477,13 +492,6 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
               id: 'timing-upcoming-transits',
               label: 'Upcoming Transits',
               to: '/app/timing/upcoming-transits',
-              implemented: false,
-            },
-            {
-              kind: 'link',
-              id: 'timing-time-tracker',
-              label: 'Time Tracker',
-              to: '/app/timing/time-tracker',
               implemented: false,
             },
           ],

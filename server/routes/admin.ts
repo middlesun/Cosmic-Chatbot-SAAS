@@ -276,12 +276,14 @@ import {
   type ConsultationInspectorTrace,
 } from '../../lib/consultationInspectorTypes';
 import adminKnowledgeRouter from './adminKnowledge';
+import adminLifePortraitRouter from './adminLifePortrait';
 
 const router = Router();
 
 // All routes in /api/admin require authenticated admin privileges
 router.use(requireAuth, requireAdmin);
 router.use('/knowledge', adminKnowledgeRouter);
+router.use('/life-portrait', adminLifePortraitRouter);
 
 let defaultPromptsSeeded = false;
 

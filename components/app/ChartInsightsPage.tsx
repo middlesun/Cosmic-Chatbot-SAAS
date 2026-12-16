@@ -1115,9 +1115,17 @@ const ChartInsightsPage: React.FC = () => {
                     Dasha — Interactive Vimshottari Explorer
                   </h2>
                 </div>
-                <div className="flex items-center gap-2 text-xs text-[#5C5449]">
-                  <Layers className="h-4 w-4 text-[#92775B]" />
-                  <span>Mahadasha › Antardasha › Pratyantardasha</span>
+                <div className="flex flex-wrap items-center gap-3 text-xs text-[#5C5449]">
+                  <div className="flex items-center gap-2">
+                    <Layers className="h-4 w-4 text-[#92775B]" />
+                    <span>Mahadasha › Antardasha › Pratyantardasha</span>
+                  </div>
+                  <Link
+                    to="/app/timing/time-tracker"
+                    className="inline-flex items-center gap-1 font-semibold text-[#7A634C] hover:text-[#3D3830] underline underline-offset-4 transition-colors"
+                  >
+                    <span>Open in Time Tracker →</span>
+                  </Link>
                 </div>
               </div>
 

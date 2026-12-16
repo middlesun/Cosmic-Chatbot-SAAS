@@ -661,9 +661,15 @@ export function createExpressApp(): Express {
   app.use('/api/notes', lazyRouter(() => import('./routes/notes')));
   app.use('/api/favourites', lazyRouter(() => import('./routes/favourites')));
   app.use('/api/intelligence', lazyRouter(() => import('./routes/intelligence')));
+  app.use('/api/time-tracker', lazyRouter(() => import('./routes/timeTracker')));
   app.use('/api/temporal-eval', lazyRouter(() => import('./routes/temporalEvaluation')));
   app.use('/api/knowledge', lazyRouter(() => import('./routes/knowledge')));
   app.use('/api/public/knowledge', lazyRouter(() => import('./routes/publicKnowledge')));
+  app.use(
+    '/api/life-portrait',
+    lazyRequireAuth,
+    lazyRouter(() => import('./routes/lifePortrait'))
+  );
 
   app.get('/api/blog/posts', async (_req, res) => {
     const { fetchSanityBlogPosts, isSanityConfigured } = await import('../lib/sanity');

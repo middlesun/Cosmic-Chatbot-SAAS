@@ -22,7 +22,9 @@ import ChartInsightsPage from './ChartInsightsPage';
 import { ActiveProfileProvider } from './ActiveProfileContext';
 import BirthChartPage from './BirthChartPage';
 import AboutCosmicCouncilPage from './AboutCosmicCouncilPage';
+import LifePortraitPage from './lifePortrait/LifePortraitPage';
 import AdminPanel from '../admin/AdminPanel';
+import TimeTrackerPage from './timetracker/TimeTrackerPage';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isLoading, session, isPreviewMode } = useAuth();
@@ -77,6 +79,7 @@ const AppRoutes: React.FC = () => {
           <Route path="profiles" element={<ProfileManager />} />
           <Route path="birth-chart" element={<BirthChartPage />} />
           <Route path="about" element={<AboutCosmicCouncilPage />} />
+          <Route path="life-portrait/*" element={<LifePortraitPage />} />
           <Route path="videos" element={<DiscoverVideosPage />} />
           <Route path="videos/library/:slug" element={<DiscoverVideosPage />} />
           <Route path="videos/watch/:videoId" element={<DiscoverVideoWatchPage />} />
@@ -87,6 +90,8 @@ const AppRoutes: React.FC = () => {
             <Route path=":pillar/:view" element={null} />
             <Route path=":profileId" element={null} />
           </Route>
+          <Route path="timing/time-tracker" element={<TimeTrackerPage />} />
+          <Route path="time-tracker" element={<Navigate to="/app/timing/time-tracker" replace />} />
           <Route path="chat" element={<ChatWorkspace />} />
           <Route path="chat/:conversationId" element={<ChatWorkspace />} />
           <Route path="companions" element={<CompanionsPage />} />
