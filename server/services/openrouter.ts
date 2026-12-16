@@ -379,6 +379,8 @@ export async function streamOpenRouterCompletion(params: {
   tokensOut: number;
   aborted: boolean;
   finishReason: string | null;
+  actualCostUsd: number | null;
+  latencyMs: number;
 }> {
   const runtime = await getResolvedOpenRouterRuntime();
   if (!runtime.apiKey) {
@@ -411,6 +413,7 @@ export async function streamOpenRouterCompletion(params: {
     bodyPayload.reasoning = streamReasoningCfg;
   }
 
+  const startedAt = Date.now();
   let response = await fetch(OPENROUTER_API_URL, {
     method: 'POST',
     headers: buildOpenRouterHeaders(runtime.apiKey),
@@ -458,6 +461,7 @@ export async function streamOpenRouterCompletion(params: {
   let fullText = '';
   let tokensIn = 0;
   let tokensOut = 0;
+  let actualCostUsd: number | null = null;
   let aborted = false;
   let finishReason: string | null = null;
   let seenDone = false;
@@ -478,7 +482,13 @@ export async function streamOpenRouterCompletion(params: {
           delta?: { content?: string };
           finish_reason?: string | null;
         }>;
-        usage?: { prompt_tokens?: number; completion_tokens?: number };
+        usage?: {
+          prompt_tokens?: number;
+          completion_tokens?: number;
+          cost?: number | string | null;
+          total_cost?: number | string | null;
+        };
+        total_cost?: number | string | null;
         error?: { message?: string };
       };
 
@@ -500,6 +510,17 @@ export async function streamOpenRouterCompletion(params: {
       if (parsed.usage) {
         tokensIn = parsed.usage.prompt_tokens ?? tokensIn;
         tokensOut = parsed.usage.completion_tokens ?? tokensOut;
+        const parsedUsageCost = parseFiniteCostUsd(
+          parsed.usage.cost ?? parsed.usage.total_cost ?? parsed.total_cost
+        );
+        if (parsedUsageCost !== null) {
+          actualCostUsd = parsedUsageCost;
+        }
+      } else if (parsed.total_cost !== undefined) {
+        const parsedRootCost = parseFiniteCostUsd(parsed.total_cost);
+        if (parsedRootCost !== null) {
+          actualCostUsd = parsedRootCost;
+        }
       }
     } catch (parseErr) {
       if (parseErr instanceof SyntaxError) {
@@ -553,5 +574,7 @@ export async function streamOpenRouterCompletion(params: {
     tokensOut,
     aborted,
     finishReason,
+    actualCostUsd,
+    latencyMs: Math.max(0, Date.now() - startedAt),
   };
 }

@@ -277,6 +277,7 @@ import {
 } from '../../lib/consultationInspectorTypes';
 import adminKnowledgeRouter from './adminKnowledge';
 import adminLifePortraitRouter from './adminLifePortrait';
+import adminWorkingNotesRouter from './adminWorkingNotes';
 
 const router = Router();
 
@@ -284,6 +285,7 @@ const router = Router();
 router.use(requireAuth, requireAdmin);
 router.use('/knowledge', adminKnowledgeRouter);
 router.use('/life-portrait', adminLifePortraitRouter);
+router.use('/working-notes', adminWorkingNotesRouter);
 
 let defaultPromptsSeeded = false;
 

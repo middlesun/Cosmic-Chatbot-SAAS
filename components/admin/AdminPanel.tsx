@@ -8,6 +8,7 @@ import {
   Coins,
   Compass,
   Cpu,
+  FileText,
   HeartHandshake,
   LayoutDashboard,
   LayoutGrid,
@@ -41,6 +42,7 @@ import AdminCompanionsManager from './AdminCompanionsManager';
 import AdminBirthChartCompiler from './AdminBirthChartCompiler';
 import KnowledgeLibraryManager from './KnowledgeLibraryManager';
 import AdminLifePortraitManager from './AdminLifePortraitManager';
+import AdminWorkingNotesManager from './AdminWorkingNotesManager';
 import { DEFAULT_OPENROUTER_MODEL } from '../../lib/modelDefaults';
 
 type AdminSectionKey =
@@ -54,6 +56,7 @@ type AdminSectionKey =
   | 'apps'
   | 'knowledge'
   | 'life-portrait'
+  | 'working-notes'
   | 'ai-settings'
   | 'birth-chart'
   | 'pricing'
@@ -173,6 +176,13 @@ const PRIMARY_ADMIN_NAV: SidebarNavItem[] = [
     icon: ScrollText,
   },
   {
+    key: 'working-notes',
+    label: 'Working Notes',
+    path: '/app/admin/working-notes',
+    description: 'Analytical Lenses, deterministic Natal/Timing digest inspection, and multi-lens Working Note experiments.',
+    icon: FileText,
+  },
+  {
     key: 'ai-settings',
     label: 'AI settings',
     path: '/app/admin/ai-settings',
@@ -236,6 +246,8 @@ function resolveSectionFromPath(pathname: string): AdminSectionKey {
       return 'knowledge';
     case 'life-portrait':
       return 'life-portrait';
+    case 'working-notes':
+      return 'working-notes';
     case 'ai-settings':
       return 'ai-settings';
     case 'birth-chart':
@@ -948,6 +960,14 @@ const AdminPanel: React.FC = () => {
           {/* SECTION 5D: Life Portrait Studio */}
           {activeSection === 'life-portrait' && (
             <AdminLifePortraitManager
+              getAccessToken={getAccessToken}
+              modelOptions={modelOptions}
+            />
+          )}
+
+          {/* SECTION 5E: Working Notes Workbench */}
+          {activeSection === 'working-notes' && (
+            <AdminWorkingNotesManager
               getAccessToken={getAccessToken}
               modelOptions={modelOptions}
             />
