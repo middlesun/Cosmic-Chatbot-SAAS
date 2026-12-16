@@ -9,3 +9,6 @@ export * from './labComparator';
 export * from './entityRefResolver';
 export * from './temporalT01ToT08Resolver';
 export * from './compression';
+export * from './analyticalDigestTypes';
+export * from './natalDigestExtractor';
+export * from './timingDigestExtractor';
