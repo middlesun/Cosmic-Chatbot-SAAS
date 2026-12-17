@@ -176,6 +176,16 @@ export interface PlanetColorTheme {
   darkBg: string;
 }
 
+export interface GrahaAtmosphereToken {
+  deepTone: string;
+  surfaceMid: string;
+  auraGlow: string;
+  highlight: string;
+  orbCore: string;
+  softTint: string;
+  glyph: string;
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TROPICAL_YEAR_DAYS = 365.2425;
 const TROPICAL_YEAR_MS = TROPICAL_YEAR_DAYS * DAY_MS;
@@ -296,6 +306,104 @@ export const VIMSHOTTARI_PLANET_THEMES: Record<string, PlanetColorTheme> = {
     darkBg: 'rgba(125, 101, 82, 0.16)',
   },
 };
+
+export const GRAHA_ATMOSPHERE_TOKENS: Record<string, GrahaAtmosphereToken> = {
+  Sun: {
+    deepTone: '#663112',
+    surfaceMid: '#9B4B1C',
+    auraGlow: 'rgba(235, 134, 52, 0.38)',
+    highlight: '#F7AF63',
+    orbCore: '#FFD08E',
+    softTint: 'rgba(247, 175, 99, 0.16)',
+    glyph: '☉',
+  },
+  Moon: {
+    deepTone: '#214159',
+    surfaceMid: '#315C7D',
+    auraGlow: 'rgba(128, 184, 218, 0.36)',
+    highlight: '#B5DAF0',
+    orbCore: '#DFF1FD',
+    softTint: 'rgba(181, 218, 240, 0.16)',
+    glyph: '☽',
+  },
+  Mars: {
+    deepTone: '#5E201D',
+    surfaceMid: '#8F312B',
+    auraGlow: 'rgba(218, 92, 78, 0.36)',
+    highlight: '#F09184',
+    orbCore: '#FAB6AC',
+    softTint: 'rgba(240, 145, 132, 0.16)',
+    glyph: '♂',
+  },
+  Mercury: {
+    deepTone: '#174A3B',
+    surfaceMid: '#216851',
+    auraGlow: 'rgba(56, 178, 128, 0.36)',
+    highlight: '#6FE0AF',
+    orbCore: '#96F0C8',
+    softTint: 'rgba(111, 224, 175, 0.16)',
+    glyph: '☿',
+  },
+  Jupiter: {
+    deepTone: '#5A3E18',
+    surfaceMid: '#8C6226',
+    auraGlow: 'rgba(222, 168, 72, 0.38)',
+    highlight: '#F3CB74',
+    orbCore: '#FBE09B',
+    softTint: 'rgba(243, 203, 116, 0.18)',
+    glyph: '♃',
+  },
+  Venus: {
+    deepTone: '#54233C',
+    surfaceMid: '#82385D',
+    auraGlow: 'rgba(208, 118, 162, 0.36)',
+    highlight: '#E9A4C6',
+    orbCore: '#F7C9DF',
+    softTint: 'rgba(233, 164, 198, 0.16)',
+    glyph: '♀',
+  },
+  Saturn: {
+    deepTone: '#1E2F4D',
+    surfaceMid: '#2D4670',
+    auraGlow: 'rgba(104, 140, 204, 0.36)',
+    highlight: '#9BB8EB',
+    orbCore: '#C2D6FA',
+    softTint: 'rgba(155, 184, 235, 0.16)',
+    glyph: '♄',
+  },
+  Rahu: {
+    deepTone: '#17171A',
+    surfaceMid: '#28282D',
+    auraGlow: 'rgba(176, 180, 188, 0.24)',
+    highlight: '#C8CBD2',
+    orbCore: '#E6E8ED',
+    softTint: 'rgba(200, 203, 210, 0.14)',
+    glyph: '☊',
+  },
+  Ketu: {
+    deepTone: '#4B3222',
+    surfaceMid: '#734E35',
+    auraGlow: 'rgba(194, 144, 102, 0.36)',
+    highlight: '#DFB38D',
+    orbCore: '#F0CEB0',
+    softTint: 'rgba(223, 179, 141, 0.16)',
+    glyph: '☋',
+  },
+};
+
+export function getGrahaAtmosphereToken(planet: string): GrahaAtmosphereToken {
+  return (
+    GRAHA_ATMOSPHERE_TOKENS[planet] || {
+      deepTone: '#3D342A',
+      surfaceMid: '#615242',
+      auraGlow: 'rgba(184, 150, 90, 0.34)',
+      highlight: '#DFC38E',
+      orbCore: '#F0D9AD',
+      softTint: 'rgba(223, 195, 142, 0.16)',
+      glyph: '✦',
+    }
+  );
+}
 
 export function getPlanetColorTheme(planet: string): PlanetColorTheme {
   return (
@@ -422,6 +530,68 @@ export function formatDaysRemaining(metrics: PeriodProgressMetrics | null | unde
     return `${rem.toLocaleString()} days left (${years}y${months > 0 ? ` ${months}m` : ''})`;
   }
   return `${rem.toLocaleString()} day${rem === 1 ? '' : 's'} left`;
+}
+
+export interface HeroDashaCountdown {
+  primaryValue: string;
+  primaryUnit: string | null;
+  secondaryDetail: string | null;
+}
+
+export function formatHeroDashaCountdown(
+  metrics: PeriodProgressMetrics | null | undefined,
+  level: 'mahadasha' | 'antardasha' | 'pratyantardasha'
+): HeroDashaCountdown {
+  if (!metrics) {
+    return { primaryValue: '—', primaryUnit: null, secondaryDetail: null };
+  }
+  if (metrics.status === 'past') {
+    return { primaryValue: 'Completed', primaryUnit: null, secondaryDetail: null };
+  }
+  if (metrics.status === 'future') {
+    const days = metrics.daysUntilStart;
+    if (level === 'mahadasha' && days >= 365) {
+      const yrs = (days / TROPICAL_YEAR_DAYS).toFixed(1);
+      return {
+        primaryValue: `${yrs}y`,
+        primaryUnit: 'until start',
+        secondaryDetail: `${days.toLocaleString()} days`,
+      };
+    }
+    return {
+      primaryValue: days.toLocaleString(),
+      primaryUnit: `day${days === 1 ? '' : 's'} until start`,
+      secondaryDetail: null,
+    };
+  }
+
+  const rem = metrics.daysRemaining;
+  if (level === 'mahadasha' && rem >= 365) {
+    const years = Math.floor(rem / TROPICAL_YEAR_DAYS);
+    const months = Math.floor((rem - years * TROPICAL_YEAR_DAYS) / 30.437);
+    return {
+      primaryValue: `${years}y${months > 0 ? ` ${months}m` : ''}`,
+      primaryUnit: 'left',
+      secondaryDetail: `${rem.toLocaleString()} days left`,
+    };
+  }
+
+  const dayUnit = `day${rem === 1 ? '' : 's'} left`;
+  if (rem >= 365) {
+    const years = Math.floor(rem / TROPICAL_YEAR_DAYS);
+    const months = Math.floor((rem - years * TROPICAL_YEAR_DAYS) / 30.437);
+    return {
+      primaryValue: rem.toLocaleString(),
+      primaryUnit: dayUnit,
+      secondaryDetail: `${years}y${months > 0 ? ` ${months}m` : ''}`,
+    };
+  }
+
+  return {
+    primaryValue: rem.toLocaleString(),
+    primaryUnit: dayUnit,
+    secondaryDetail: null,
+  };
 }
 
 export function computeAgeAtDate(

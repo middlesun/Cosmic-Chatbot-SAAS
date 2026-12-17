@@ -2,26 +2,18 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
-  BookOpen,
   Brain,
-  Compass,
   FileText,
-  Hash,
   Heart,
   HeartHandshake,
   LayoutGrid,
   MessageCircle,
   MessageSquare,
   Plus,
-  Sparkles,
   UserPlus,
 } from 'lucide-react';
 import { countLivingContextSignals } from '../../lib/lifeContextSchema';
 import { DEFAULT_COMPANION_SPECIALIZATIONS } from '../../lib/companionV2Schema';
-import type {
-  LifePortraitHomeTeaser,
-  LifePortraitProfileResponse,
-} from '../../lib/lifePortraitTypes';
 import { useAuth } from './AuthContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import AstrologyModeToggle from './AstrologyModeToggle';
@@ -51,6 +43,20 @@ import {
   type MiniAppCategoryRecord,
   type MiniAppDefinition,
 } from './miniAppsTypes';
+import chatCounselArt from '../../src/assets/images/dash_v7_chat_1797505027390.jpg';
+import chartsFolioArt from '../../src/assets/images/dash_v7_charts_1797505028635.jpg';
+import discoverPortalArt from '../../src/assets/images/dash_v7_discover_1797505027138.jpg';
+import lifePortraitArt from '../../src/assets/images/dash_v7_portrait_1797505027053.jpg';
+import chartInsightsArt from '../../src/assets/images/dash_v7_insights_1797505027618.jpg';
+import timeTrackerArt from '../../src/assets/images/dash_v7_timetracker_1797505821991.jpg';
+import chartIntelligenceArt from '../../src/assets/images/dash_v7_intelligence_1797505821394.jpg';
+import appsObservatoryArt from '../../src/assets/images/dash_v7_apps_1797505822507.jpg';
+import reportsArchiveArt from '../../src/assets/images/dash_v7_reports_1797505822668.jpg';
+import aboutHorizonArt from '../../src/assets/images/dash_v5_about_1797501757130.jpg';
+import vedicGuideArt from '../../src/assets/images/guide_vedic_v2_1797513103559.jpg';
+import westernGuideArt from '../../src/assets/images/guide_western_v2_1797513106961.jpg';
+import tarotGuideArt from '../../src/assets/images/guide_tarot_1797512488409.jpg';
+import numerologyGuideArt from '../../src/assets/images/guide_numerology_v2_1797513104658.jpg';
 
 const FAVORITES_STORAGE_KEY = 'cc_favorite_apps_v1';
 
@@ -95,9 +101,6 @@ const AppDashboardHome: React.FC = () => {
     chart_json: CompiledChartJson | null;
   } | null>(null);
   const [loadingActiveProfileDetail, setLoadingActiveProfileDetail] = useState(false);
-  const lifePortraitTeaserCacheRef = useRef<Map<string, LifePortraitHomeTeaser | null>>(new Map());
-  const [switchedLifePortraitTeaser, setSwitchedLifePortraitTeaser] =
-    useState<LifePortraitHomeTeaser | null>(null);
   const [catalogApps, setCatalogApps] = useState<MiniAppDefinition[]>(CLIENT_MINI_APPS);
   const [appCategories, setAppCategories] = useState<MiniAppCategoryRecord[]>(
     DEFAULT_MINI_APP_CATEGORY_RECORDS
@@ -271,87 +274,6 @@ const AppDashboardHome: React.FC = () => {
     };
   }, [activeCtxProfile?.id, getAccessToken, isPreviewMode, summary?.primaryProfile?.id, summaryLoading]);
 
-  // Lazily load Life Portrait teaser only when user switches away from summary.primaryProfile on Vedic mode
-  useEffect(() => {
-    if (isPreviewMode || astrologyMode !== 'vedic') {
-      setSwitchedLifePortraitTeaser(null);
-      return;
-    }
-    const targetId = activeCtxProfile?.id || '';
-    if (!targetId || summaryLoading) return;
-    if (summary?.primaryProfile?.id && targetId === summary.primaryProfile.id) {
-      setSwitchedLifePortraitTeaser(null);
-      return;
-    }
-    if (activeCtxProfile?.is_activated === false) {
-      setSwitchedLifePortraitTeaser(null);
-      return;
-    }
-    if (lifePortraitTeaserCacheRef.current.has(targetId)) {
-      setSwitchedLifePortraitTeaser(lifePortraitTeaserCacheRef.current.get(targetId) ?? null);
-      return;
-    }
-
-    let cancelled = false;
-    (async () => {
-      try {
-        const token = await getAccessToken();
-        if (!token || cancelled) return;
-        const res = await fetch(`/api/life-portrait/profiles/${encodeURIComponent(targetId)}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!res.ok || cancelled) return;
-        const payload = (await res.json().catch(() => null)) as LifePortraitProfileResponse | null;
-        if (!payload || cancelled) return;
-
-        let teaser: LifePortraitHomeTeaser | null = null;
-        if (
-          payload.isActivated &&
-          !payload.unsupportedMethodology &&
-          payload.blueprint &&
-          payload.blueprint.signatureDiscoveries.length > 0
-        ) {
-          teaser = {
-            profileId: payload.profileId,
-            profileLabel: payload.profileLabel,
-            ascendantSummary: payload.blueprint.chartSummary.chartSummaryNote,
-            archetypeLabel: payload.blueprint.chartSummary.archetypeLabel,
-            discoveries: payload.blueprint.signatureDiscoveries.slice(0, 3).map((d) => ({
-              id: d.id,
-              title: d.title,
-              subtitle: d.subtitle,
-              categoryLabel: d.categoryLabel,
-              domainKey: d.domainKey,
-              domainTitle: d.domainTitle,
-              astrologicalSignature: d.astrologicalSignature,
-              hook: d.hook,
-              planetAnchor: d.planetAnchor,
-              illustrationKey: d.illustrationKey,
-            })),
-          };
-        }
-        lifePortraitTeaserCacheRef.current.set(targetId, teaser);
-        if (!cancelled) {
-          setSwitchedLifePortraitTeaser(teaser);
-        }
-      } catch {
-        // Non-fatal — home remains clean without teaser
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    activeCtxProfile?.id,
-    activeCtxProfile?.is_activated,
-    astrologyMode,
-    getAccessToken,
-    isPreviewMode,
-    summary?.primaryProfile?.id,
-    summaryLoading,
-  ]);
-
   const effectivePrimaryProfile = useMemo<HomeSummaryResponse['primaryProfile']>(() => {
     const baseSummaryProfile = isPreviewMode
       ? PREVIEW_HOME_SUMMARY.primaryProfile
@@ -380,34 +302,6 @@ const AppDashboardHome: React.FC = () => {
         cached?.life_context_completeness ?? activeCtxProfile.life_context_completeness ?? 0,
     };
   }, [activeCtxProfile, isPreviewMode, summary?.primaryProfile]);
-
-  const resolvedLifePortraitTeaser = useMemo<LifePortraitHomeTeaser | null>(() => {
-    if (astrologyMode !== 'vedic') return null;
-    if (isPreviewMode) {
-      return PREVIEW_HOME_SUMMARY.primaryLifePortraitTeaser ?? null;
-    }
-    const targetId = effectivePrimaryProfile?.id;
-    if (
-      summary?.primaryLifePortraitTeaser &&
-      (!targetId || targetId === summary.primaryLifePortraitTeaser.profileId)
-    ) {
-      return summary.primaryLifePortraitTeaser;
-    }
-    if (
-      switchedLifePortraitTeaser &&
-      targetId &&
-      switchedLifePortraitTeaser.profileId === targetId
-    ) {
-      return switchedLifePortraitTeaser;
-    }
-    return null;
-  }, [
-    astrologyMode,
-    effectivePrimaryProfile?.id,
-    isPreviewMode,
-    summary?.primaryLifePortraitTeaser,
-    switchedLifePortraitTeaser,
-  ]);
 
   const activeChatHref = effectivePrimaryProfile?.id
     ? `/app/chat?profileId=${encodeURIComponent(effectivePrimaryProfile.id)}`
@@ -485,33 +379,6 @@ const AppDashboardHome: React.FC = () => {
     return catalogApps.filter((a) => a.category === activeAppCategory);
   }, [catalogApps, activeAppCategory, favoriteSlugs]);
 
-  const guidesToShow = useMemo(() => {
-    const base =
-      summary && summary.recentGuides.length > 0
-        ? summary.recentGuides
-        : PREVIEW_HOME_SUMMARY.recentGuides;
-
-    if (astrologyMode === 'western') {
-      const westernPriority = [
-        'expert-western_astrologer',
-        'expert-hellenistic_astrologer',
-        'expert-vedic_astrologer',
-        'expert-parashari',
-        'expert-kp_precision',
-        'expert-jaimini',
-      ];
-      return [...base].sort((a, b) => {
-        const idxA = westernPriority.indexOf(a.id);
-        const idxB = westernPriority.indexOf(b.id);
-        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-        if (idxA !== -1) return -1;
-        if (idxB !== -1) return 1;
-        return 0;
-      });
-    }
-    return base;
-  }, [summary, astrologyMode]);
-
   const lowCreditsThreshold =
     appUser?.tier === 'guru' ? 8000 : appUser?.tier === 'pro' ? 2500 : 500;
   const lowCreditsAlert =
@@ -530,9 +397,14 @@ const AppDashboardHome: React.FC = () => {
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
-          <h1 className="font-cc-display text-[32px] sm:text-4xl md:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em]">
-            Welcome back
-          </h1>
+          <div className="min-w-0">
+            <h1 className="font-['Fraunces',Georgia,serif] text-[34px] sm:text-[42px] md:text-[48px] font-medium leading-[1.08] text-[#3D3830] tracking-[-0.02em]">
+              Welcome back
+            </h1>
+            <p className="mt-1.5 text-[13px] sm:text-[14px] text-[#7A7165] leading-relaxed">
+              Explore your chart, discover yourself, and navigate life with greater clarity.
+            </p>
+          </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
             <Link
@@ -553,75 +425,105 @@ const AppDashboardHome: React.FC = () => {
         </div>
       </section>
 
-      {/* SECTION 0: PRIMARY QUICK-ACTION CARD BUTTONS (Chat, BirthCharts, Apps, Reports) */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
-        <Link
-          to={activeChatHref}
-          className="group rounded-2xl sm:rounded-3xl bg-[#DDD4C5] hover:bg-[#D5CBB9] active:scale-[0.985] p-3.5 sm:p-6 border border-[#3D3830]/20 hover:border-[#3D3830]/35 text-[#3D3830] hover:-translate-y-1 hover:shadow-[0_20px_44px_-22px_rgba(61,56,48,0.18)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between gap-2.5 sm:gap-4"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl sm:rounded-2xl bg-[#FAF7F2]/65 border border-[#3D3830]/15 flex items-center justify-center text-[#5C5449] group-hover:text-[#3D3830] transition-colors">
-              <MessageSquare className="h-4 w-4 sm:h-5 sm:w-5" />
-            </div>
-            <span className="h-6 w-6 sm:h-7 sm:w-7 rounded-full bg-[#FAF7F2]/65 group-hover:bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center transition-colors">
-              <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#3D3830] group-hover:translate-x-0.5 transition-transform" />
-            </span>
-          </div>
-          <div className="min-w-0">
-            <h2 className="font-cc-display text-[17px] sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em] truncate">Chat</h2>
-          </div>
-        </Link>
-
-        <Link
-          to="/app/profiles"
-          className="group rounded-2xl sm:rounded-3xl bg-[#DDD4C5] hover:bg-[#D5CBB9] active:scale-[0.985] p-3.5 sm:p-6 border border-[#3D3830]/20 hover:border-[#3D3830]/35 text-[#3D3830] hover:-translate-y-1 hover:shadow-[0_20px_44px_-22px_rgba(61,56,48,0.18)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between gap-2.5 sm:gap-4"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl sm:rounded-2xl bg-[#FAF7F2]/65 border border-[#3D3830]/15 flex items-center justify-center text-[#5C5449] group-hover:text-[#3D3830] transition-colors">
-              <UserPlus className="h-4 w-4 sm:h-5 sm:w-5" />
-            </div>
-            <span className="h-6 w-6 sm:h-7 sm:w-7 rounded-full bg-[#FAF7F2]/65 group-hover:bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center transition-colors">
-              <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#3D3830] group-hover:translate-x-0.5 transition-transform" />
-            </span>
-          </div>
-          <div className="min-w-0">
-            <h2 className="font-cc-display text-[17px] sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em] truncate">BirthCharts</h2>
-          </div>
-        </Link>
-
-        <Link
-          to="/app/apps"
-          className="group rounded-2xl sm:rounded-3xl bg-[#DDD4C5] hover:bg-[#D5CBB9] active:scale-[0.985] p-3.5 sm:p-6 border border-[#3D3830]/20 hover:border-[#3D3830]/35 text-[#3D3830] hover:-translate-y-1 hover:shadow-[0_20px_44px_-22px_rgba(61,56,48,0.18)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between gap-2.5 sm:gap-4"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl sm:rounded-2xl bg-[#FAF7F2]/65 border border-[#3D3830]/15 flex items-center justify-center text-[#5C5449] group-hover:text-[#3D3830] transition-colors">
-              <LayoutGrid className="h-4 w-4 sm:h-5 sm:w-5" />
-            </div>
-            <span className="h-6 w-6 sm:h-7 sm:w-7 rounded-full bg-[#FAF7F2]/65 group-hover:bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center transition-colors">
-              <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#3D3830] group-hover:translate-x-0.5 transition-transform" />
-            </span>
-          </div>
-          <div className="min-w-0">
-            <h2 className="font-cc-display text-[17px] sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em] truncate">Apps</h2>
-          </div>
-        </Link>
-
-        <Link
-          to="/app/reports"
-          className="group rounded-2xl sm:rounded-3xl bg-[#DDD4C5] hover:bg-[#D5CBB9] active:scale-[0.985] p-3.5 sm:p-6 border border-[#3D3830]/20 hover:border-[#3D3830]/35 text-[#3D3830] hover:-translate-y-1 hover:shadow-[0_20px_44px_-22px_rgba(61,56,48,0.18)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between gap-2.5 sm:gap-4"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl sm:rounded-2xl bg-[#FAF7F2]/65 border border-[#3D3830]/15 flex items-center justify-center text-[#5C5449] group-hover:text-[#3D3830] transition-colors">
-              <FileText className="h-4 w-4 sm:h-5 sm:w-5" />
-            </div>
-            <span className="h-6 w-6 sm:h-7 sm:w-7 rounded-full bg-[#FAF7F2]/65 group-hover:bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center transition-colors">
-              <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#3D3830] group-hover:translate-x-0.5 transition-transform" />
-            </span>
-          </div>
-          <div className="min-w-0">
-            <h2 className="font-cc-display text-[17px] sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em] truncate">Reports</h2>
-          </div>
-        </Link>
+      {/* SECTION 0: PRIMARY EXPERIENCE NAVIGATION CARDS (2 rows of 5, Life Portrait card style) */}
+      <section aria-label="Primary CosmicCouncil experiences">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4">
+          {[
+            {
+              id: 'chat',
+              label: 'Chat',
+              description: 'Council & Companions',
+              to: activeChatHref,
+              art: chatCounselArt,
+            },
+            {
+              id: 'charts',
+              label: 'Charts',
+              description: 'Saved Birth Charts',
+              to: '/app/profiles',
+              art: chartsFolioArt,
+            },
+            {
+              id: 'discover',
+              label: 'Discover Yourself',
+              description: 'Videos about you',
+              to: '/app/videos?lens=my_chart&category=all',
+              art: discoverPortalArt,
+            },
+            {
+              id: 'life-portrait',
+              label: 'Life Portrait',
+              description: 'Full chart breakdown',
+              to: '/app/life-portrait',
+              art: lifePortraitArt,
+            },
+            {
+              id: 'chart-insights',
+              label: 'Chart Insights',
+              description: 'Key highlights about you',
+              to: '/app/insights',
+              art: chartInsightsArt,
+            },
+            {
+              id: 'time-tracker',
+              label: 'Time Tracker',
+              description: 'Dasha & Transit analysis',
+              to: '/app/timing/time-tracker',
+              art: timeTrackerArt,
+            },
+            {
+              id: 'chart-intelligence',
+              label: 'Chart Intelligence',
+              description: 'Advanced Chart Analysis',
+              to: '/app/intelligence/overview/chart-intelligence-overview',
+              art: chartIntelligenceArt,
+            },
+            {
+              id: 'apps',
+              label: 'Apps',
+              description: 'Discover more about yourself',
+              to: '/app/apps',
+              art: appsObservatoryArt,
+            },
+            {
+              id: 'reports',
+              label: 'Reports',
+              description: 'Custom reports about you',
+              to: '/app/reports',
+              art: reportsArchiveArt,
+            },
+            {
+              id: 'about',
+              label: 'About CosmicCouncil',
+              description: 'Learn more about us',
+              to: '/app/about?section=overview',
+              art: aboutHorizonArt,
+            },
+          ].map((item) => (
+            <Link
+              key={item.id}
+              to={item.to}
+              className="group flex flex-col text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-offset-4 focus-visible:ring-offset-[#FAF7F2] rounded-[20px] min-w-0"
+            >
+              <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[20px] bg-[#221F1A] ring-1 ring-[#3D3830]/10 shadow-[0_2px_8px_-2px_rgba(61,56,48,0.08)] transition-all duration-200 ease-out group-hover:-translate-y-0.5 group-hover:ring-[#B8965A]/55 group-hover:shadow-[0_8px_20px_-8px_rgba(61,56,48,0.18)]">
+                <img
+                  src={item.art}
+                  alt=""
+                  aria-hidden="true"
+                  className="h-full w-full object-cover object-center transition-transform duration-300 ease-out group-hover:scale-[1.04]"
+                />
+              </div>
+              <div className="pt-2.5 px-2 sm:px-2.5 min-w-0">
+                <h2 className="font-['Plus_Jakarta_Sans',-apple-system,BlinkMacSystemFont,sans-serif] text-[13px] sm:text-[14px] font-bold tracking-[-0.015em] leading-tight text-[#524A3F] group-hover:text-[#3D3830] truncate transition-colors">
+                  {item.label}
+                </h2>
+                <p className="mt-0.5 text-[11.5px] sm:text-[12px] font-normal leading-snug text-[#8B8275] truncate">
+                  {item.description}
+                </p>
+              </div>
+            </Link>
+          ))}
+        </div>
       </section>
 
       {/* SECTION 0B: COMPACT LIVE VIMSHOTTARI DASHA CHAPTER (Snapshot-independent) */}
@@ -660,92 +562,6 @@ const AppDashboardHome: React.FC = () => {
           />
         );
       })()}
-
-      {/* SECTION 0C: LIFE PORTRAIT SIGNATURE DISCOVERIES TEASER (Vedic Sidereal Only · Zero AI Cost) */}
-      {resolvedLifePortraitTeaser && resolvedLifePortraitTeaser.discoveries.length > 0 && (
-        <section
-          aria-labelledby="home-life-portrait-teaser"
-          className="rounded-2xl sm:rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] overflow-hidden"
-        >
-          <div className="bg-gradient-to-br from-[#25221E] to-[#2F2B26] px-4 py-4 sm:px-6 sm:py-5 text-[#F4EFE6] border-b border-[#B8965A]/25">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-1 min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#D8BE90]">
-                  Life Portrait · {resolvedLifePortraitTeaser.profileLabel}
-                  {resolvedLifePortraitTeaser.archetypeLabel
-                    ? ` · ${resolvedLifePortraitTeaser.archetypeLabel}`
-                    : ''}
-                </p>
-                <h2
-                  id="home-life-portrait-teaser"
-                  className="font-cc-display text-lg sm:text-2xl font-medium text-[#FAF7F2] tracking-[-0.015em]"
-                >
-                  Signature Discoveries in This Chart
-                </h2>
-                {resolvedLifePortraitTeaser.ascendantSummary && (
-                  <p className="text-xs text-[#D5C9B6] line-clamp-1">
-                    {resolvedLifePortraitTeaser.ascendantSummary}
-                  </p>
-                )}
-              </div>
-
-              <Link
-                to={
-                  isPreviewMode
-                    ? '/app/life-portrait'
-                    : `/app/life-portrait?profileId=${encodeURIComponent(resolvedLifePortraitTeaser.profileId)}`
-                }
-                className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#3D3830] hover:bg-[#EFE8DB] transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
-              >
-                <BookOpen className="h-3.5 w-3.5 text-[#8B6A37]" />
-                <span>Open Life Portrait</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-          </div>
-
-          <div className="p-3.5 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
-            {resolvedLifePortraitTeaser.discoveries.slice(0, 3).map((item, idx) => {
-              const domainHref = isPreviewMode
-                ? `/app/life-portrait?domain=${encodeURIComponent(item.domainKey)}`
-                : `/app/life-portrait?profileId=${encodeURIComponent(
-                    resolvedLifePortraitTeaser.profileId
-                  )}&domain=${encodeURIComponent(item.domainKey)}`;
-              return (
-                <Link
-                  key={item.id}
-                  to={domainHref}
-                  className="group rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2]/80 hover:bg-[#F1ECE3]/80 hover:border-[#B8965A]/45 p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 transition-colors min-w-0"
-                >
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="flex items-center gap-2 text-[11px] text-[#8B8275] min-w-0">
-                      <span className="font-mono tabular-nums text-[#8B6A37] font-semibold shrink-0">
-                        {String(idx + 1).padStart(2, '0')}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="truncate">{item.categoryLabel}</span>
-                    </div>
-                    <h3 className="font-cc-display text-base sm:text-[17px] font-semibold text-[#3D3830] leading-snug line-clamp-2 group-hover:text-[#25221E]">
-                      {item.title}
-                    </h3>
-                    <p className="text-[11px] font-medium text-[#8B6A37] truncate">
-                      {item.astrologicalSignature}
-                    </p>
-                    <p className="text-xs text-[#5C5449] leading-relaxed line-clamp-2">
-                      {item.hook}
-                    </p>
-                  </div>
-
-                  <div className="pt-2 border-t border-[#3D3830]/8 flex items-center justify-between gap-2 text-[11px] font-medium text-[#5C5449] group-hover:text-[#3D3830]">
-                    <span className="truncate">{item.domainTitle}</span>
-                    <ArrowRight className="h-3.5 w-3.5 text-[#8B6A37] shrink-0 group-hover:translate-x-0.5 transition-transform" />
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-        </section>
-      )}
 
       {/* SECTION 1: CONTINUE CONVERSATIONS (Distinct Chat-Bubble Cards) */}
       <section className="space-y-3 sm:space-y-4">
@@ -842,7 +658,7 @@ const AppDashboardHome: React.FC = () => {
       <section className="space-y-3 sm:space-y-4">
         <div className="flex items-end justify-between gap-2 sm:gap-4">
           <h2 className="font-cc-display text-xl sm:text-2xl md:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em] min-w-0">
-            Your Guides & Companions
+            Your Guides &amp; Companions
           </h2>
           <Link
             to="/app/chat?pillar=companion"
@@ -853,53 +669,56 @@ const AppDashboardHome: React.FC = () => {
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
-          {guidesToShow.map((guide) => {
-            const href =
-              guide.kind === 'companion'
-                ? guide.conversationId
-                  ? `/app/chat/${guide.conversationId}`
-                  : guide.companionSlug
-                  ? `/app/chat?pillar=companion&companion=${encodeURIComponent(guide.companionSlug)}`
-                  : '/app/chat?pillar=companion'
-                : `/app/chat?pillar=council&expert=${encodeURIComponent(
-                    guide.expertSlug || 'vedic_astrologer'
-                  )}`;
-            const cleanTitle = guide.title.replace(/^Companion\s*·\s*/i, '');
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+          {[
+            {
+              id: 'vedic_astrologer',
+              title: 'Vedic Astrologer',
+              expertSlug: 'vedic_astrologer',
+              art: vedicGuideArt,
+            },
+            {
+              id: 'western_astrologer',
+              title: 'Western Astrologer',
+              expertSlug: 'western_astrologer',
+              art: westernGuideArt,
+            },
+            {
+              id: 'tarot_reader',
+              title: 'Tarot',
+              expertSlug: 'tarot_reader',
+              art: tarotGuideArt,
+            },
+            {
+              id: 'numerologist',
+              title: 'Numerology',
+              expertSlug: 'numerologist',
+              art: numerologyGuideArt,
+            },
+          ].map((guide) => {
+            const profileSuffix = effectivePrimaryProfile?.id
+              ? `&profileId=${encodeURIComponent(effectivePrimaryProfile.id)}`
+              : '';
+            const href = `/app/chat?pillar=council&expert=${encodeURIComponent(
+              guide.expertSlug
+            )}${profileSuffix}`;
             return (
               <Link
                 key={guide.id}
                 to={href}
-                className="group rounded-2xl sm:rounded-3xl bg-[#F1ECE3] hover:bg-[#EAE3D7] active:scale-[0.985] p-3.5 sm:p-6 border border-[#3D3830]/15 hover:border-[#3D3830]/30 text-[#3D3830] hover:-translate-y-1 hover:shadow-[0_20px_44px_-22px_rgba(61,56,48,0.18)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between gap-2.5 sm:gap-4 min-w-0"
+                className="group flex flex-col text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-offset-4 focus-visible:ring-offset-[#FAF7F2] rounded-[20px] min-w-0"
               >
-                <div className="flex items-center justify-between gap-2">
-                  {guide.kind === 'companion' ? (
-                    <CompanionAvatar
-                      name={cleanTitle || 'Companion'}
-                      avatarUrl={guide.avatarUrl}
-                      palette={guide.monogramPalette || undefined}
-                      size="sm"
-                      shape="circle"
-                      className="!w-8 !h-8 sm:!w-10 sm:!h-10"
-                    />
-                  ) : (
-                    <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl sm:rounded-2xl bg-[#FAF7F2]/80 border border-[#3D3830]/15 flex items-center justify-center text-[#8B7355] group-hover:text-[#3D3830] transition-colors shrink-0">
-                      {guide.expertSlug === 'tarot_reader' ? (
-                        <Sparkles className="h-4 w-4 sm:h-5 sm:w-5" />
-                      ) : guide.expertSlug === 'numerologist' ? (
-                        <Hash className="h-4 w-4 sm:h-5 sm:w-5" />
-                      ) : (
-                        <Compass className="h-4 w-4 sm:h-5 sm:w-5" />
-                      )}
-                    </div>
-                  )}
-                  <span className="h-6 w-6 sm:h-7 sm:w-7 rounded-full bg-[#FAF7F2]/75 group-hover:bg-[#FAF7F2] border border-[#3D3830]/10 flex items-center justify-center transition-colors shrink-0">
-                    <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#3D3830] group-hover:translate-x-0.5 transition-transform" />
-                  </span>
+                <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[20px] bg-[#221F1A] ring-1 ring-[#3D3830]/10 shadow-[0_2px_8px_-2px_rgba(61,56,48,0.08)] transition-all duration-200 ease-out group-hover:-translate-y-0.5 group-hover:ring-[#B8965A]/55 group-hover:shadow-[0_8px_20px_-8px_rgba(61,56,48,0.18)]">
+                  <img
+                    src={guide.art}
+                    alt=""
+                    aria-hidden="true"
+                    className="h-full w-full object-cover object-center transition-transform duration-300 ease-out group-hover:scale-[1.04]"
+                  />
                 </div>
-                <div className="min-w-0">
-                  <h3 className="font-cc-display text-[15px] sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em] leading-snug">
-                    {cleanTitle}
+                <div className="pt-2.5 px-2 sm:px-2.5 min-w-0">
+                  <h3 className="font-['Plus_Jakarta_Sans',-apple-system,BlinkMacSystemFont,sans-serif] text-[13px] sm:text-[14px] font-bold tracking-[-0.015em] leading-tight text-[#524A3F] group-hover:text-[#3D3830] truncate transition-colors">
+                    {guide.title}
                   </h3>
                 </div>
               </Link>
