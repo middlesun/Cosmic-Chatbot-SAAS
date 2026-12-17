@@ -16,6 +16,7 @@ import HomeLandingPage from './components/landing/HomeLandingPage';
 import Home22CopyLandingPage from './components/Home22CopyLandingPage';
 import TypographyWorkspacePage from './components/TypographyWorkspacePage';
 import BannerStyleTestPage from './components/landing/BannerStyleTestPage';
+import CardDesignWorkshopPage from './components/app/lifePortrait/CardDesignWorkshopPage';
 import {
   applyBrandTypographyConfigToDocument,
   getActiveBrandTypography,
@@ -143,6 +144,10 @@ const App: React.FC = () => {
 
   if (location.pathname === '/banner-test') {
     return <BannerStyleTestPage />;
+  }
+
+  if (location.pathname === '/card-workshop') {
+    return <CardDesignWorkshopPage />;
   }
 
   if (!siteUnlocked) {

@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Compass,
-  Layers,
   RefreshCw,
   Sparkles,
   UserPlus,
@@ -10,7 +9,6 @@ import {
 import { useAuth } from './AuthContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import CustomSelect, { type CustomSelectOption } from './CustomSelect';
-import { VimshottariDashaExplorer } from './dasha/VimshottariDashaExplorer';
 import type { CompiledChartJson } from './ChartViewer';
 import { buildChartInsightsViewModel } from '../../lib/chartInsightsViewModel';
 import InsightsOverviewPanel from './insights/InsightsOverviewPanel';
@@ -35,8 +33,7 @@ type InsightSectionId =
   | 'planets'
   | 'houses'
   | 'navamsa'
-  | 'special_patterns'
-  | 'life_chapters';
+  | 'special_patterns';
 
 const INSIGHT_SECTIONS: Array<{ id: InsightSectionId; label: string }> = [
   { id: 'overview', label: 'Overview' },
@@ -46,13 +43,11 @@ const INSIGHT_SECTIONS: Array<{ id: InsightSectionId; label: string }> = [
   { id: 'houses', label: 'Houses' },
   { id: 'navamsa', label: 'Navamsa' },
   { id: 'special_patterns', label: 'Special Patterns' },
-  { id: 'life_chapters', label: 'Dasha' },
 ];
 
 function normalizeTabParam(rawTab: string | null): InsightSectionId {
   if (!rawTab) return 'overview';
   if (rawTab === 'yogas') return 'strengths';
-  if (rawTab === 'dasha') return 'life_chapters';
   const match = INSIGHT_SECTIONS.find((s) => s.id === rawTab);
   return match ? match.id : 'overview';
 }
@@ -563,8 +558,18 @@ const ChartInsightsPage: React.FC = () => {
   }, [routeProfileId, queryProfileId, selectedProfileId]);
 
   useEffect(() => {
+    if (rawQueryTab === 'life_chapters' || rawQueryTab === 'dasha') {
+      const targetId = routeProfileId || queryProfileId;
+      navigate(
+        targetId
+          ? `/app/timing/dasha-tracker/${encodeURIComponent(targetId)}`
+          : '/app/timing/dasha-tracker',
+        { replace: true }
+      );
+      return;
+    }
     setActiveTab(queryTab);
-  }, [queryTab]);
+  }, [rawQueryTab, queryTab, routeProfileId, queryProfileId, navigate]);
 
   // 1. Reuse ActiveProfileContext metadata when present (only fall back to /api/profiles if absent)
   useEffect(() => {
@@ -1099,45 +1104,6 @@ const ChartInsightsPage: React.FC = () => {
               profileLabel={profileLabel}
               isAiHeroSynthesis={isAiHeroSynthesis}
             />
-          )}
-
-          {/* ===============================================================
-              TAB 8: LIFE CHAPTERS (Untouched VimshottariDashaExplorer)
-             =============================================================== */}
-          {activeTab === 'life_chapters' && (
-            <section className="space-y-5">
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7A634C]">
-                    Planetary Timing Arc (Birth to Age 80+)
-                  </p>
-                  <h2 className="font-cc-display text-3xl font-semibold text-[#3D3830]">
-                    Dasha — Interactive Vimshottari Explorer
-                  </h2>
-                </div>
-                <div className="flex flex-wrap items-center gap-3 text-xs text-[#5C5449]">
-                  <div className="flex items-center gap-2">
-                    <Layers className="h-4 w-4 text-[#92775B]" />
-                    <span>Mahadasha › Antardasha › Pratyantardasha</span>
-                  </div>
-                  <Link
-                    to="/app/timing/time-tracker"
-                    className="inline-flex items-center gap-1 font-semibold text-[#7A634C] hover:text-[#3D3830] underline underline-offset-4 transition-colors"
-                  >
-                    <span>Open in Time Tracker →</span>
-                  </Link>
-                </div>
-              </div>
-
-              <VimshottariDashaExplorer
-                variant="comprehensive"
-                chart={chart}
-                profileId={loadedProfile?.id}
-                profileName={profileLabel}
-                birthDate={loadedProfile?.birth_date}
-                chartVersion={chart.meta?.ayanamsha}
-              />
-            </section>
           )}
 
           {/* Footer link to deep practitioner Chart Intelligence */}

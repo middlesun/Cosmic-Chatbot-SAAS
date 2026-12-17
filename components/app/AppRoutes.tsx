@@ -25,6 +25,7 @@ import AboutCosmicCouncilPage from './AboutCosmicCouncilPage';
 import LifePortraitPage from './lifePortrait/LifePortraitPage';
 import AdminPanel from '../admin/AdminPanel';
 import TimeTrackerPage from './timetracker/TimeTrackerPage';
+import DashaTrackerPage from './dasha/DashaTrackerPage';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isLoading, session, isPreviewMode } = useAuth();
@@ -92,6 +93,9 @@ const AppRoutes: React.FC = () => {
           </Route>
           <Route path="timing/time-tracker" element={<TimeTrackerPage />} />
           <Route path="time-tracker" element={<Navigate to="/app/timing/time-tracker" replace />} />
+          <Route path="timing/dasha-tracker" element={<DashaTrackerPage />} />
+          <Route path="timing/dasha-tracker/:profileId" element={<DashaTrackerPage />} />
+          <Route path="dasha-tracker" element={<Navigate to="/app/timing/dasha-tracker" replace />} />
           <Route path="chat" element={<ChatWorkspace />} />
           <Route path="chat/:conversationId" element={<ChatWorkspace />} />
           <Route path="companions" element={<CompanionsPage />} />

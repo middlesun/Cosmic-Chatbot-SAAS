@@ -5,6 +5,10 @@ import type {
   LifePortraitSignatureDiscovery,
 } from '../../../lib/lifePortraitTypes';
 import LifePortraitIllustration from './LifePortraitIllustration';
+import {
+  formatHouseOrdinals,
+  getDiscoveryDualTitle,
+} from './lifePortraitFormatters';
 
 interface SignatureDiscoveriesShowcaseProps {
   discoveries: LifePortraitSignatureDiscovery[];
@@ -20,7 +24,8 @@ export const SignatureDiscoveriesShowcase: React.FC<SignatureDiscoveriesShowcase
   if (discoveries.length === 0) return null;
 
   const [leadDiscovery, ...secondaryDiscoveries] = discoveries;
-  const visibleSecondary = secondaryDiscoveries.slice(0, 6);
+  const visibleSecondary = secondaryDiscoveries;
+  const leadDual = getDiscoveryDualTitle(leadDiscovery);
 
   return (
     <section
@@ -35,7 +40,7 @@ export const SignatureDiscoveriesShowcase: React.FC<SignatureDiscoveriesShowcase
           </p>
           <h2
             id="lp-signature-heading"
-            className="lp-serif text-2xl sm:text-[28px] font-medium text-[#3D3830] tracking-[-0.015em] leading-tight"
+            className="font-cc-display text-2xl sm:text-[28px] font-semibold text-[#3D3830] tracking-[-0.015em] leading-tight"
           >
             What stands out unmistakably in this birth chart
           </h2>
@@ -50,6 +55,7 @@ export const SignatureDiscoveriesShowcase: React.FC<SignatureDiscoveriesShowcase
         <LifePortraitIllustration
           planetAnchor={leadDiscovery.planetAnchor}
           domainKey={leadDiscovery.domainKey}
+          discoveryCategory={leadDiscovery.category}
           illustrationKey={leadDiscovery.illustrationKey}
           variant="hero"
           className="absolute inset-0 h-full w-full"
@@ -65,16 +71,16 @@ export const SignatureDiscoveriesShowcase: React.FC<SignatureDiscoveriesShowcase
               <span>{leadDiscovery.domainTitle}</span>
             </div>
 
-            <h3 className="lp-serif text-2xl sm:text-3xl lg:text-[34px] font-medium text-[#FAF7F2] leading-[1.16] tracking-[-0.015em] max-w-2xl">
-              {leadDiscovery.title}
+            <h3 className="font-cc-editorial text-2xl sm:text-3xl lg:text-[34px] font-semibold text-[#FAF7F2] leading-[1.16] tracking-[-0.015em] max-w-2xl">
+              {leadDual.editorialTitle}
             </h3>
 
             <p className="text-xs sm:text-[13px] text-[#D8BE90] font-medium tracking-[0.01em]">
-              {leadDiscovery.astrologicalSignature}
+              {leadDual.astrologicalSubtitle}
             </p>
 
             <p className="text-sm sm:text-[15px] text-[#E8E1D5] leading-[1.68] max-w-2xl">
-              {leadDiscovery.hook}
+              {formatHouseOrdinals(leadDiscovery.hook, { expandShortH: true })}
             </p>
 
             {/* Support vs. Constraint quiet two-column note */}
@@ -135,8 +141,9 @@ export const SignatureDiscoveriesShowcase: React.FC<SignatureDiscoveriesShowcase
                   <LifePortraitIllustration
                     planetAnchor={item.planetAnchor}
                     domainKey={item.domainKey}
+                    discoveryCategory={item.category}
                     illustrationKey={item.illustrationKey}
-                    variant="card"
+                    variant="plate"
                     className="h-full w-full"
                   />
                   <div className="relative z-10 flex h-full flex-col justify-between p-4">
@@ -149,7 +156,7 @@ export const SignatureDiscoveriesShowcase: React.FC<SignatureDiscoveriesShowcase
                       </span>
                     </div>
                     <p className="text-xs font-medium text-[#F4EFE6] truncate">
-                      {item.astrologicalSignature}
+                      {formatHouseOrdinals(item.astrologicalSignature, { expandShortH: true })}
                     </p>
                   </div>
                 </div>
@@ -159,11 +166,11 @@ export const SignatureDiscoveriesShowcase: React.FC<SignatureDiscoveriesShowcase
                   <p className="text-[11px] font-medium uppercase tracking-[0.11em] text-[#8B8275]">
                     {item.domainTitle}
                   </p>
-                  <h3 className="lp-serif text-xl font-medium text-[#3D3830] leading-snug">
-                    {item.title}
+                  <h3 className="font-cc-editorial text-xl font-semibold text-[#3D3830] leading-snug">
+                    {getDiscoveryDualTitle(item).editorialTitle}
                   </h3>
                   <p className="text-[13.5px] text-[#5C5449] leading-[1.6]">
-                    {item.hook}
+                    {formatHouseOrdinals(item.hook, { expandShortH: true })}
                   </p>
                 </div>
               </div>

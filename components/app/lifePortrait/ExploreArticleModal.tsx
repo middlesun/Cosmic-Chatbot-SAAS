@@ -13,7 +13,13 @@ import type {
   LifePortraitArticle,
   LifePortraitDomainKey,
 } from '../../../lib/lifePortraitTypes';
-import LifePortraitIllustration from './LifePortraitIllustration';
+import LifePortraitIllustration, {
+  inferDiscoveryCategoryFromKey,
+} from './LifePortraitIllustration';
+import {
+  formatHouseOrdinals,
+  stripChapterRomanPrefix,
+} from './lifePortraitFormatters';
 
 interface ExploreArticleModalProps {
   article: LifePortraitArticle | null;
@@ -70,13 +76,15 @@ export const ExploreArticleModal: React.FC<ExploreArticleModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="lp-editorial relative h-full w-full max-w-3xl overflow-y-auto bg-[#FAF7F2] text-[#3D3830] shadow-2xl border-l border-[#3D3830]/15 flex flex-col justify-between"
+        className="relative h-full w-full max-w-3xl overflow-y-auto bg-[#FAF7F2] text-[#3D3830] font-sans shadow-2xl border-l border-[#3D3830]/15 flex flex-col justify-between"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Sticky Reader Bar */}
         <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-[#3D3830]/12 bg-[#FAF7F2]/92 backdrop-blur-md px-5 sm:px-8 py-3.5">
           <div className="min-w-0 flex items-center gap-2 text-xs text-[#8B8275]">
-            <span className="truncate font-medium text-[#5C5449]">{article.chapterKicker}</span>
+            <span className="truncate font-semibold text-[#5C5449]">
+              {stripChapterRomanPrefix(article.chapterKicker)}
+            </span>
             {article.readMinutesEstimate && (
               <>
                 <span aria-hidden="true">·</span>
@@ -109,10 +117,14 @@ export const ExploreArticleModal: React.FC<ExploreArticleModalProps> = ({
         {/* Main Archival Reading Column */}
         <article className="px-5 sm:px-10 py-8 sm:py-10 space-y-8">
           {/* Illustrated Plate Banner */}
-          <div className="relative h-44 sm:h-52 w-full overflow-hidden rounded-2xl border border-[#3D3830]/15 bg-[#25221E]">
+          <div className="relative h-48 sm:h-56 w-full overflow-hidden rounded-2xl border border-[#3D3830]/15 bg-[#25221E]">
             <LifePortraitIllustration
               planetAnchor={article.planetAnchor}
               domainKey={article.domainKey}
+              discoveryCategory={inferDiscoveryCategoryFromKey(
+                article.illustrationKey,
+                article.id
+              )}
               illustrationKey={article.illustrationKey}
               variant="banner"
               className="h-full w-full"
@@ -121,8 +133,8 @@ export const ExploreArticleModal: React.FC<ExploreArticleModalProps> = ({
               <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#E3C893]">
                 {article.planetAnchor} Signature
               </p>
-              <p className="mt-1 text-xs sm:text-[13px] text-[#E4DDD0] max-w-xl leading-relaxed">
-                {article.astrologicalSignature}
+              <p className="mt-1 text-xs sm:text-[13px] text-[#FAF7F2]/92 max-w-xl leading-relaxed">
+                {formatHouseOrdinals(article.astrologicalSignature, { expandShortH: true })}
               </p>
             </div>
           </div>
@@ -131,12 +143,12 @@ export const ExploreArticleModal: React.FC<ExploreArticleModalProps> = ({
           <div className="max-w-2xl space-y-3 border-b border-[#3D3830]/12 pb-6">
             <h1
               id="lp-modal-article-title"
-              className="lp-serif text-3xl sm:text-[34px] font-medium text-[#3D3830] leading-[1.16] tracking-[-0.015em]"
+              className="font-cc-editorial text-3xl sm:text-[36px] font-semibold text-[#3D3830] leading-[1.15] tracking-[-0.01em]"
             >
-              {article.title}
+              {formatHouseOrdinals(article.title)}
             </h1>
             <p className="text-[15px] sm:text-base text-[#5C5449] leading-[1.6]">
-              {article.subtitle}
+              {formatHouseOrdinals(article.subtitle)}
             </p>
 
             {isAdmin && aiPreviewAvailable && onRunAiPreview && (
@@ -161,31 +173,31 @@ export const ExploreArticleModal: React.FC<ExploreArticleModalProps> = ({
             )}
           </div>
 
-          {/* Opening Drop-Cap Paragraph + Body Measure */}
+          {/* Opening Paragraph + Body Measure */}
           <div className="max-w-2xl space-y-6">
-            <p className="lp-serif text-[17.5px] sm:text-[18.5px] text-[#3D3830] leading-[1.78] first-letter:font-medium first-letter:text-[52px] first-letter:leading-[0.86] first-letter:float-left first-letter:mr-3 first-letter:mt-1 first-letter:text-[#3D3830]">
-              {article.openingDropCapLead}
+            <p className="text-[16.5px] sm:text-[17.5px] font-medium text-[#3D3830] leading-[1.75]">
+              {formatHouseOrdinals(article.openingDropCapLead)}
             </p>
 
             {article.bodySections.map((sec, idx) => (
               <div key={idx} className="space-y-4">
                 {sec.heading && (
-                  <h2 className="lp-serif text-xl sm:text-[22px] font-medium text-[#3D3830] pt-2">
-                    {sec.heading}
+                  <h2 className="font-cc-editorial text-xl sm:text-2xl font-semibold text-[#3D3830] pt-2 leading-snug">
+                    {formatHouseOrdinals(sec.heading)}
                   </h2>
                 )}
                 {sec.paragraphs.map((p, pIdx) => (
                   <p
                     key={pIdx}
-                    className="text-[15.5px] sm:text-[16px] text-[#5C5449] leading-[1.78]"
+                    className="text-[15px] sm:text-[15.5px] text-[#5C5449] leading-[1.78]"
                   >
-                    {p}
+                    {formatHouseOrdinals(p)}
                   </p>
                 ))}
                 {sec.pullQuote && (
-                  <blockquote className="my-7 py-5 border-y border-[#3D3830]/15">
-                    <p className="lp-serif italic text-xl sm:text-[22px] text-[#3D3830] leading-[1.5]">
-                      “{sec.pullQuote}”
+                  <blockquote className="my-6 py-4 border-y border-[#3D3830]/15">
+                    <p className="font-cc-editorial italic text-xl sm:text-[22px] font-medium text-[#3D3830] leading-[1.45]">
+                      “{formatHouseOrdinals(sec.pullQuote)}”
                     </p>
                   </blockquote>
                 )}
@@ -205,7 +217,7 @@ export const ExploreArticleModal: React.FC<ExploreArticleModalProps> = ({
                   {article.supportPoints.map((pt, i) => (
                     <li key={i} className="flex gap-2">
                       <span className="text-[#2D6A4F] select-none">·</span>
-                      <span>{pt}</span>
+                      <span>{formatHouseOrdinals(pt)}</span>
                     </li>
                   ))}
                 </ul>
@@ -220,7 +232,7 @@ export const ExploreArticleModal: React.FC<ExploreArticleModalProps> = ({
                   {article.constraintPoints.map((pt, i) => (
                     <li key={i} className="flex gap-2">
                       <span className="text-[#7A3E36] select-none">·</span>
-                      <span>{pt}</span>
+                      <span>{formatHouseOrdinals(pt)}</span>
                     </li>
                   ))}
                 </ul>
@@ -234,7 +246,7 @@ export const ExploreArticleModal: React.FC<ExploreArticleModalProps> = ({
               Practical Counsel
             </p>
             <p className="text-[15px] text-[#3D3830] leading-[1.7]">
-              {article.practicalSynthesis}
+              {formatHouseOrdinals(article.practicalSynthesis)}
             </p>
           </div>
 
@@ -268,7 +280,7 @@ export const ExploreArticleModal: React.FC<ExploreArticleModalProps> = ({
                     <p className="font-semibold text-[#3D3830]">Rashi & Nakshatra Anchors</p>
                     <ul className="space-y-1">
                       {article.technicalNotes.placements.map((line, i) => (
-                        <li key={i}>{line}</li>
+                        <li key={i}>{formatHouseOrdinals(line)}</li>
                       ))}
                     </ul>
                   </div>
@@ -279,7 +291,7 @@ export const ExploreArticleModal: React.FC<ExploreArticleModalProps> = ({
                     <p className="font-semibold text-[#3D3830]">Divisional & Varga Context</p>
                     <ul className="space-y-1">
                       {article.technicalNotes.divisionalContext.map((line, i) => (
-                        <li key={i}>{line}</li>
+                        <li key={i}>{formatHouseOrdinals(line)}</li>
                       ))}
                     </ul>
                   </div>
@@ -290,7 +302,7 @@ export const ExploreArticleModal: React.FC<ExploreArticleModalProps> = ({
                     <p className="font-semibold text-[#3D3830]">House & KP Signals</p>
                     <ul className="space-y-1">
                       {article.technicalNotes.kpAndHouseSignals.map((line, i) => (
-                        <li key={i}>{line}</li>
+                        <li key={i}>{formatHouseOrdinals(line)}</li>
                       ))}
                     </ul>
                   </div>

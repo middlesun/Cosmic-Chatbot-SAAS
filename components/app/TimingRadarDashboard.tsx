@@ -661,7 +661,7 @@ const TimingRadarDashboard: React.FC = () => {
                   to="/app/timing/time-tracker"
                   className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3 sm:px-3.5 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors shrink-0"
                 >
-                  <span>Open in Time Tracker →</span>
+                  <span>Open Today →</span>
                 </Link>
                 <Link
                   to={timingIntelligenceBaseUrl}

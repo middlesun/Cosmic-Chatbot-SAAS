@@ -9,6 +9,7 @@ import type {
 } from '../../../lib/lifePortraitTypes';
 import CustomSelect, { type CustomSelectOption } from '../CustomSelect';
 import LifePortraitIllustration from './LifePortraitIllustration';
+import { formatHouseOrdinals } from './lifePortraitFormatters';
 
 interface ReportModeReaderProps {
   blueprint: LifePortraitDiscoveryBlueprint;
@@ -73,7 +74,7 @@ export const ReportModeReader: React.FC<ReportModeReaderProps> = ({
             <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8B8275]">
               Contents
             </p>
-            <p className="lp-serif text-lg font-medium text-[#3D3830] mt-0.5">
+            <p className="font-cc-display text-base font-semibold text-[#3D3830] mt-0.5">
               {blueprint.chartSummary.label} — Complete Edition
             </p>
           </div>
@@ -135,8 +136,8 @@ export const ReportModeReader: React.FC<ReportModeReaderProps> = ({
           const unlockCta = st
             ? st.complimentaryEligible
               ? 'Unlock Complimentary Chapter (0 Credits)'
-              : `Unlock Chapter · ${st.creditCost} Credits`
-            : 'Unlock Chapter';
+              : 'Full Life Portrait - 20,000 Credits'
+            : 'Full Life Portrait - 20,000 Credits';
 
           return (
             <section
@@ -145,7 +146,7 @@ export const ReportModeReader: React.FC<ReportModeReaderProps> = ({
               className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden"
             >
               {/* Chapter Title Plate */}
-              <div className="relative overflow-hidden border-b border-[#3D3830]/12 bg-[#25221E] text-[#FAF7F2] p-6 sm:p-10">
+              <div className="relative overflow-hidden border-b border-[#3D3830]/12 bg-[#25221E] text-[#FAF7F2] min-h-[210px] sm:min-h-[245px] p-6 sm:p-10 flex flex-col justify-end">
                 <LifePortraitIllustration
                   planetAnchor={dom.meta.planetAnchor}
                   domainKey={dom.meta.key}
@@ -157,10 +158,10 @@ export const ReportModeReader: React.FC<ReportModeReaderProps> = ({
                   <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-[#E3C893]">
                     Chapter {dom.meta.chapterRoman} · {dom.unlockStateLabel}
                   </p>
-                  <h2 className="lp-serif text-3xl sm:text-4xl font-medium leading-tight">
+                  <h2 className="font-cc-editorial text-3xl sm:text-[36px] font-semibold leading-[1.15]">
                     {dom.meta.editorialTitle}
                   </h2>
-                  <p className="text-sm sm:text-[15px] text-[#E4DDD0] leading-[1.65]">
+                  <p className="text-sm sm:text-[15px] text-[#FAF7F2]/90 leading-[1.65]">
                     {dom.meta.subtitle}
                   </p>
                 </div>
@@ -208,7 +209,7 @@ export const ReportModeReader: React.FC<ReportModeReaderProps> = ({
                               idx > 0 ? 'border-t border-[#3D3830]/10 pt-8' : ''
                             }`}
                           >
-                            <p className="font-semibold text-[#3D3830]">{card.title}</p>
+                            <p className="font-semibold text-[#3D3830]">{formatHouseOrdinals(card.title)}</p>
                             <p className="mt-1">
                               {card.generationStatus === 'failed'
                                 ? 'Section generation paused — use Retry above.'
@@ -227,37 +228,37 @@ export const ReportModeReader: React.FC<ReportModeReaderProps> = ({
                         >
                           <div className="space-y-1.5">
                             <p className="text-[11px] font-medium uppercase tracking-[0.13em] text-[#8B8275]">
-                              {art.chapterKicker} · {art.astrologicalSignature}
+                              {art.chapterKicker} · {formatHouseOrdinals(art.astrologicalSignature, { expandShortH: true })}
                             </p>
-                            <h3 className="lp-serif text-2xl sm:text-[26px] font-medium text-[#3D3830] leading-snug">
-                              {art.title}
+                            <h3 className="font-cc-editorial text-2xl sm:text-[28px] font-semibold text-[#3D3830] leading-[1.2]">
+                              {formatHouseOrdinals(art.title)}
                             </h3>
-                            <p className="text-sm text-[#5C5449]">{art.subtitle}</p>
+                            <p className="text-sm text-[#5C5449]">{formatHouseOrdinals(art.subtitle)}</p>
                           </div>
 
-                          <p className="lp-serif text-[17.5px] text-[#3D3830] leading-[1.78] first-letter:font-medium first-letter:text-[46px] first-letter:leading-[0.88] first-letter:float-left first-letter:mr-3 first-letter:mt-1">
-                            {art.openingDropCapLead}
+                          <p className="text-[16px] sm:text-[17px] font-medium text-[#3D3830] leading-[1.75]">
+                            {formatHouseOrdinals(art.openingDropCapLead)}
                           </p>
 
                           {art.bodySections.map((bs, bIdx) => (
                             <div key={bIdx} className="space-y-3.5">
                               {bs.heading && (
-                                <h4 className="lp-serif text-xl font-medium text-[#3D3830] pt-1">
-                                  {bs.heading}
+                                <h4 className="font-cc-editorial text-xl sm:text-[22px] font-semibold text-[#3D3830] pt-1 leading-snug">
+                                  {formatHouseOrdinals(bs.heading)}
                                 </h4>
                               )}
                               {bs.paragraphs.map((p, pIdx) => (
                                 <p
                                   key={pIdx}
-                                  className="text-[15.5px] text-[#5C5449] leading-[1.78]"
+                                  className="text-[15px] text-[#5C5449] leading-[1.78]"
                                 >
-                                  {p}
+                                  {formatHouseOrdinals(p)}
                                 </p>
                               ))}
                               {bs.pullQuote && (
                                 <blockquote className="my-6 py-4 border-y border-[#3D3830]/15">
-                                  <p className="lp-serif italic text-xl text-[#3D3830] leading-[1.5]">
-                                    “{bs.pullQuote}”
+                                  <p className="font-cc-editorial italic text-xl sm:text-[22px] font-medium text-[#3D3830] leading-[1.45]">
+                                    “{formatHouseOrdinals(bs.pullQuote)}”
                                   </p>
                                 </blockquote>
                               )}
@@ -273,7 +274,7 @@ export const ReportModeReader: React.FC<ReportModeReaderProps> = ({
                                 </div>
                                 <ul className="space-y-1.5 text-[13px] text-[#3D3830] leading-relaxed">
                                   {art.supportPoints.map((sp, i) => (
-                                    <li key={i}>· {sp}</li>
+                                    <li key={i}>· {formatHouseOrdinals(sp)}</li>
                                   ))}
                                 </ul>
                               </div>
@@ -285,7 +286,7 @@ export const ReportModeReader: React.FC<ReportModeReaderProps> = ({
                                 </div>
                                 <ul className="space-y-1.5 text-[13px] text-[#3D3830] leading-relaxed">
                                   {art.constraintPoints.map((cp, i) => (
-                                    <li key={i}>· {cp}</li>
+                                    <li key={i}>· {formatHouseOrdinals(cp)}</li>
                                   ))}
                                 </ul>
                               </div>
@@ -294,7 +295,7 @@ export const ReportModeReader: React.FC<ReportModeReaderProps> = ({
 
                           <p className="text-[14px] text-[#3D3830] bg-[#FAF7F2] border border-[#3D3830]/10 rounded-xl p-4 leading-relaxed">
                             <span className="font-semibold text-[#8B6A37]">Synthesis: </span>
-                            {art.practicalSynthesis}
+                            {formatHouseOrdinals(art.practicalSynthesis)}
                           </p>
                         </article>
                       );
@@ -317,13 +318,13 @@ export const ReportModeReader: React.FC<ReportModeReaderProps> = ({
                       {allDomainCards.map((c) => (
                         <li key={c.id} className="py-3.5 space-y-1">
                           <p className="text-[11px] text-[#8B8275]">
-                            {c.kickerLabel} · {c.astrologicalSignature}
+                            {c.kickerLabel} · {formatHouseOrdinals(c.astrologicalSignature, { expandShortH: true })}
                           </p>
-                          <p className="lp-serif text-lg font-medium text-[#3D3830]">
-                            {c.title}
+                          <p className="font-cc-display text-base font-semibold text-[#3D3830]">
+                            {formatHouseOrdinals(c.title)}
                           </p>
                           <p className="text-xs text-[#5C5449] leading-relaxed">
-                            {c.summaryHook}
+                            {formatHouseOrdinals(c.summaryHook)}
                           </p>
                         </li>
                       ))}

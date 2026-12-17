@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Loader2, RefreshCw, ShieldAlert, ShieldCheck, Sparkles } from 'lucide-react';
+import { Loader2, RefreshCw, ShieldAlert, Sparkles } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { useOptionalActiveProfile } from '../ActiveProfileContext';
 import type {
@@ -581,7 +581,7 @@ export const TimeTrackerPage: React.FC = () => {
         <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] px-8 py-10 text-center space-y-3 max-w-md w-full">
           <Loader2 className="h-6 w-6 animate-spin text-[#B8965A] mx-auto" />
           <div className="text-base font-semibold text-[#3D3830]">
-            Preparing your Time Tracker
+            Preparing Today
           </div>
           <p className="text-xs text-[#5C5449]">
             Loading your active natal chart, 5-level Vimshottari chronology, and local sunrise rhythm.
@@ -594,7 +594,7 @@ export const TimeTrackerPage: React.FC = () => {
   return (
     <div className="min-h-full bg-[#FAF7F2] text-[#3D3830]">
       <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
-        {/* Live Provenance OR Missing-Profile / Pending-Snapshot / Preview Banner */}
+        {/* Pending-Snapshot, Error, or Missing-Profile Notices */}
         {isLiveMode && snapshotPendingMsg ? (
           <div className="rounded-2xl border border-[#B8965A]/45 bg-[#FDFBF7] px-4 py-3.5 text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-start gap-2.5">
@@ -630,55 +630,21 @@ export const TimeTrackerPage: React.FC = () => {
               <span>Retry</span>
             </button>
           </div>
-        ) : isLiveMode && liveDashboard ? (
-          <div className="rounded-2xl border border-[#3D3830]/10 bg-[#F1ECE3]/75 px-4 py-2.5 text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#2D6A4F] shrink-0" />
-              <span>
-                <strong className="font-semibold text-[#3D3830]">
-                  {liveDashboard.meta.profileName}:
-                </strong>{' '}
-                {liveDashboard.meta.lagnaSign ? `${liveDashboard.meta.lagnaSign} Lagna` : 'Vedic Chart'}
-                {liveDashboard.meta.moonSign ? ` · ${liveDashboard.meta.moonSign} Moon` : ''}
-                {liveDashboard.meta.moonNakshatra ? ` (${liveDashboard.meta.moonNakshatra})` : ''}
-                {' · '}
-                {liveDashboard.activeDasha.md}–{liveDashboard.activeDasha.ad}–
-                {liveDashboard.activeDasha.pd}
-                {isLoadingDashboard && ' · Updating…'}
-              </span>
-            </div>
-            <span className="text-[11px] text-[#8B8275] tabular-nums">
-              100% Deterministic V2 / K09 / T01–T08 · No % predictions · {liveDashboard.meta.cacheTier}
-            </span>
-          </div>
-        ) : (
+        ) : !isPreviewMode && session && profiles.length === 0 ? (
           <div className="rounded-2xl border border-[#3D3830]/10 bg-[#F1ECE3]/75 px-4 py-2.5 text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Sparkles className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
               <span>
-                {!isPreviewMode && session && profiles.length === 0 ? (
-                  <>
-                    <strong className="font-semibold text-[#3D3830]">No active birth profile yet:</strong>{' '}
-                    Showing verified preview sandbox ({fixture.label}).{' '}
-                    <Link to="/app/profiles" className="underline font-medium text-[#3D3830]">
-                      Create a birth profile
-                    </Link>{' '}
-                    to unlock your personal live timeline.
-                  </>
-                ) : (
-                  <>
-                    <strong className="font-semibold text-[#3D3830]">Preview Sandbox:</strong>{' '}
-                    Deterministic solar day, Horas, Panchang &amp; Vimshottari stack for{' '}
-                    {fixture.label} ({fixture.birthSummary}).
-                  </>
-                )}
+                <strong className="font-semibold text-[#3D3830]">No active birth profile yet:</strong>{' '}
+                Showing verified preview sandbox ({fixture.label}).{' '}
+                <Link to="/app/profiles" className="underline font-medium text-[#3D3830]">
+                  Create a birth profile
+                </Link>{' '}
+                to unlock your personal live timeline.
               </span>
             </div>
-            <span className="text-[11px] text-[#8B8275] tabular-nums">
-              No composite luck score · No % predictions · {intradayBundle.provenance}
-            </span>
           </div>
-        )}
+        ) : null}
 
         {/* Section 1: Today + Week Glance + Live City Search + Intraday Rhythm + Domains */}
         <TodayWeekHeaderAndGlance

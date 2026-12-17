@@ -230,6 +230,27 @@ function slugifyId(raw: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+function toOrdinalNum(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
+
+function toOrdinalHouse(n: number | string | null | undefined): string {
+  const num = typeof n === 'number' ? n : Number(n);
+  if (!Number.isFinite(num) || num <= 0) return n ? `${n}th House` : 'House';
+  return `${toOrdinalNum(num)} House`;
+}
+
 function domainLabel(
   key: LifePortraitDomainKey,
   domainOverrides?: Partial<Record<LifePortraitDomainKey, { editorialTitle?: string }>>
@@ -390,10 +411,10 @@ function buildD1D9ContrastDiscoveries(
         id: `pattern-d1-d9-${pName.toLowerCase()}`,
         planet: pName,
         title: `${pName}${isAk ? ' (Atmakaraka)' : ''}: Hidden Rise from D1 ${d1Dignity} to D9 ${d9Dignity}`,
-        signature: `${pName} in ${d1.sign} H${d1.house} (${d1Dignity}) → ${d9.sign} H${d9.house} (${d9Dignity}) in Navamsa`,
-        hook: `${pName} starts unobtrusively in Rashi (${d1.sign}, House ${d1.house}) before rising to ${d9Dignity} stature in Navamsa (${d9.sign}) — rewarding persistence over early shortcuts.`,
+        signature: `${pName} in ${d1.sign} ${toOrdinalHouse(d1.house)} (${d1Dignity}) → ${d9.sign} ${toOrdinalHouse(d9.house)} (${d9Dignity}) in Navamsa`,
+        hook: `${pName} starts unobtrusively in Rashi (${d1.sign}, ${toOrdinalHouse(d1.house)}) before rising to ${d9Dignity} stature in Navamsa (${d9.sign}) — rewarding persistence over early shortcuts.`,
         supportHint: `Navamsa elevation (${d9Dignity} in ${d9.sign}) matures results significantly in the second half of life and key Dashas.`,
-        constraintHint: `Early Rashi expression (${d1Dignity} in H${d1.house}) can trigger self-doubt or detours before structural footing forms.`,
+        constraintHint: `Early Rashi expression (${d1Dignity} in ${toOrdinalHouse(d1.house)}) can trigger self-doubt or detours before structural footing forms.`,
         domainKey: isLagnesh ? 'life' : pName === 'Jupiter' ? 'career' : 'evolution',
         rankScore: isLagnesh ? 92 : isAk ? 90 : 82,
         factRefs: [refKey, 'fact:ascendant'],
@@ -404,9 +425,9 @@ function buildD1D9ContrastDiscoveries(
         id: `pattern-d1-d9-${pName.toLowerCase()}`,
         planet: pName,
         title: `${pName}: Balancing Visible Rashi Promise with Inner Navamsa Craft`,
-        signature: `${pName} in ${d1.sign} H${d1.house} (${d1Dignity}) → ${d9.sign} H${d9.house} (${d9Dignity}) in Navamsa`,
-        hook: `${pName} offers clear visible expression in ${d1.sign} (H${d1.house}), while Navamsa (${d9.sign}, H${d9.house}) asks for deliberate grounding so gains endure.`,
-        supportHint: `Strong initial Rashi visibility in House ${d1.house} creates accessible entry points.`,
+        signature: `${pName} in ${d1.sign} ${toOrdinalHouse(d1.house)} (${d1Dignity}) → ${d9.sign} ${toOrdinalHouse(d9.house)} (${d9Dignity}) in Navamsa`,
+        hook: `${pName} offers clear visible expression in ${d1.sign} (${toOrdinalHouse(d1.house)}), while Navamsa (${d9.sign}, ${toOrdinalHouse(d9.house)}) asks for deliberate grounding so gains endure.`,
+        supportHint: `Strong initial Rashi visibility in the ${toOrdinalHouse(d1.house)} creates accessible entry points.`,
         constraintHint: `Navamsa shift into ${d9.sign} warns against relying purely on surface polish without structural follow-through.`,
         domainKey: pName === 'Venus' ? 'relationships' : 'wealth',
         rankScore: 78,
@@ -478,6 +499,10 @@ export function buildDiscoveryBlueprint(
         lagneshFact?.house === 12
           ? `Ascendant Lord ${lagnesh} in the 12th House — Strength Forged Behind the Scenes`
           : `${layerA.lagnesh_profile.ascendant_sign} Rising & Lagnesh ${lagnesh}`,
+      editorialTitle:
+        lagneshFact?.house === 12
+          ? `Strength Forged Behind the Scenes`
+          : `${layerA.lagnesh_profile.ascendant_sign} Rising & the ${lagnesh} Compass`,
       subtitle: `${layerA.lagnesh_profile.ascendant_sign} Ascendant (${facts.ascendantNakshatra || 'Vedic'}) steered by ${lagnesh}`,
       category: 'core_axis',
       categoryLabel: 'Core Chart Axis',
@@ -488,10 +513,10 @@ export function buildDiscoveryBlueprint(
         lagneshD9 && getDignity(lagnesh, lagneshD9.signIndex) !== lagneshFact?.dignity
           ? `Chart ruler journeys from ${layerA.lagnesh_profile.d1_state} to ${layerA.lagnesh_profile.d9_state} in Navamsa.`
           : `Primary Ascendant ruler anchors vitality, temperament, and self-direction.`,
-      astrologicalSignature: `${lagnesh} in ${lagneshFact?.sign ?? ''} H${lagneshFact?.house ?? ''} (D1) → ${layerA.lagnesh_profile.d9_state}`,
+      astrologicalSignature: `${lagnesh} in ${lagneshFact?.sign ?? ''} ${toOrdinalHouse(lagneshFact?.house)} (D1) → ${layerA.lagnesh_profile.d9_state}`,
       hook:
         lagneshFact?.house === 12
-          ? `Your chart ruler operates quietly from House 12 (${lagneshFact.sign}) before rising to ${layerA.lagnesh_profile.d9_state} — making solitude, cross-border scope, and deep private preparation your hidden engine.`
+          ? `Your chart ruler operates quietly from the 12th House (${lagneshFact.sign}) before rising to ${layerA.lagnesh_profile.d9_state} — making solitude, cross-border scope, and deep private preparation your hidden engine.`
           : layerA.lagnesh_profile.core_implication,
       supportHint: `${layerA.lagnesh_profile.d9_state} provides deep structural maturity and durability across ${lagnesh} periods.`,
       constraintHint:
@@ -521,7 +546,12 @@ export function buildDiscoveryBlueprint(
       score: Math.min(97, ph.composite_health_0_100),
       item: {
         id: `sig-power-${slugifyId(pAnchor)}`,
-        title: `${pAnchor}${isVarg ? ' Vargottama' : ''}${pObj?.dignity === 'Exalted' ? ' Exalted' : ''} in ${pObj?.sign ?? ''} (House ${pObj?.house ?? ''})`,
+        title: `${pAnchor}${isVarg ? ' Vargottama' : ''}${pObj?.dignity === 'Exalted' ? ' Exalted' : ''} in ${pObj?.sign ?? ''} (${toOrdinalHouse(pObj?.house)})`,
+        editorialTitle: isVarg
+          ? `${pAnchor}’s Undivided Footing Across Inner & Outer Worlds`
+          : pObj?.dignity === 'Exalted'
+          ? `Sovereign Clarity: ${pAnchor} Exalted in ${pObj.sign}`
+          : `${pAnchor} as a Quiet Pillar in ${pObj?.sign ?? 'Your Chart'}`,
         subtitle: ph.why_dominant,
         category: 'planetary_strength',
         categoryLabel: 'Anchor Placement',
@@ -529,7 +559,7 @@ export function buildDiscoveryBlueprint(
         domainTitle: domainLabel(targetDomain),
         targetSectionId: sectionId,
         significanceReason: `Holds identical ${pObj?.sign ?? ''} resonance across Rashi and Navamsa with foundational authority.`,
-        astrologicalSignature: `${pAnchor} in ${pObj?.sign ?? ''} H${pObj?.house ?? ''} (${pObj?.nakshatra ?? ''}${pObj?.pada ? ` P${pObj.pada}` : ''})${isVarg ? ' · Vargottama' : ''}`,
+        astrologicalSignature: `${pAnchor} in ${pObj?.sign ?? ''} ${toOrdinalHouse(pObj?.house)} (${pObj?.nakshatra ?? ''}${pObj?.pada ? ` P${pObj.pada}` : ''})${isVarg ? ' · Vargottama' : ''}`,
         hook: `${pAnchor} sits unwavering in ${pObj?.sign ?? ''} across both outer temperament (D1) and inner architecture (D9), supplying steady emotional intelligence and relational poise.`,
         supportHint: `${ph.why_dominant} provides rare consistency under shifting life demands.`,
         constraintHint:
@@ -559,6 +589,17 @@ export function buildDiscoveryBlueprint(
       item: {
         id: `sig-yoga-${slugifyId(yoga.name)}`,
         title: yoga.name,
+        editorialTitle: /vipareeta/i.test(yoga.name)
+          ? 'Authority Forged Through Quiet Resilience'
+          : /kemadruma/i.test(yoga.name)
+          ? 'Self-Reliance Sustained by Steady Shelter'
+          : /neecha/i.test(yoga.name)
+          ? 'Earned Poise Rising From Early Friction'
+          : /gajakesari/i.test(yoga.name)
+          ? 'Measured Counsel & Generous Perspective'
+          : /dhana/i.test(yoga.name)
+          ? 'Woven Channels of Compounding Value'
+          : yoga.name,
         subtitle: `${yoga.classification} · ${yoga.status} Formation`,
         category: 'yoga',
         categoryLabel: yoga.classification,
@@ -596,6 +637,9 @@ export function buildDiscoveryBlueprint(
       item: {
         id: `sig-${c.id}`,
         title: c.title,
+        editorialTitle: c.title.includes(':')
+          ? c.title.split(':').slice(1).join(':').trim()
+          : c.title,
         subtitle: 'Rashi vs. Navamsa Structural Contrast',
         category: 'varga_contrast',
         categoryLabel: 'Rashi · Navamsa Shift',
@@ -633,7 +677,11 @@ export function buildDiscoveryBlueprint(
         title:
           pAnchor === 'Venus' && facts.combustPlanets.has(pAnchor) && pObj
             ? `Combust Venus in ${pObj.sign} & Bhava Chalit Shift`
-            : `${pAnchor} in House ${pObj?.house ?? ''} (${pObj?.sign ?? ''}) — Karmic Calibration`,
+            : `${pAnchor} in ${toOrdinalHouse(pObj?.house)} (${pObj?.sign ?? ''}) — Karmic Calibration`,
+        editorialTitle:
+          pAnchor === 'Venus' && facts.combustPlanets.has(pAnchor)
+            ? 'Refining Heartfelt Expression Beneath Solar Intensity'
+            : `Calibrating ${pAnchor}’s Expression Through Discernment`,
         subtitle: vuln.primary_vulnerability,
         category: pAnchor === 'Rahu' || pAnchor === 'Ketu' ? 'karmic_knot' : 'house_architecture',
         categoryLabel: 'Karmic Pattern & Mitigation',
@@ -641,7 +689,7 @@ export function buildDiscoveryBlueprint(
         domainTitle: domainLabel(domainKey),
         targetSectionId: `${domainKey}-pattern-${slugifyId(pAnchor)}`,
         significanceReason: vuln.primary_vulnerability,
-        astrologicalSignature: `${pAnchor} in ${pObj?.sign ?? ''} H${pObj?.house ?? ''} (Chalit H${pObj?.chalitHouse ?? pObj?.house ?? ''})`,
+        astrologicalSignature: `${pAnchor} in ${pObj?.sign ?? ''} ${toOrdinalHouse(pObj?.house)} (Chalit ${toOrdinalHouse(pObj?.chalitHouse ?? pObj?.house)})`,
         hook: `${pAnchor} carries subtle friction (${vuln.primary_vulnerability}), reshaping direct outward expression into deeper inner discrimination.`,
         supportHint: vuln.offset_or_protection,
         constraintHint: vuln.primary_vulnerability,
@@ -665,6 +713,11 @@ export function buildDiscoveryBlueprint(
       item: {
         id: `sig-dosha-${slugifyId(dosha.name)}`,
         title: dosha.name,
+        editorialTitle: /punarphoo/i.test(dosha.name)
+          ? 'Measured Devotion That Deepens With Patience'
+          : /kartari/i.test(dosha.name)
+          ? 'Focused Precision Amid Competing Expectations'
+          : `Navigating ${dosha.name} With Deliberate Care`,
         subtitle: dosha.offset_present,
         category: 'karmic_knot',
         categoryLabel: 'Mitigated Friction Pattern',
@@ -751,7 +804,7 @@ export function buildDiscoveryBlueprint(
       subtitle: meta.leadQuestion,
       prominenceRank: 1,
       kickerLabel: `Chapter ${meta.chapterRoman} · Domain Synthesis`,
-      astrologicalSignature: `Houses ${meta.housesFocused.map((h) => `H${h}`).join(' · ')} & Key Karakas`,
+      astrologicalSignature: `${meta.housesFocused.map((h) => toOrdinalHouse(h)).join(' · ')} & Key Karakas`,
       summaryHook: meta.subtitle,
       planetAnchor: meta.planetAnchor,
       illustrationKey: meta.illustrationKey,
@@ -784,13 +837,13 @@ export function buildDiscoveryBlueprint(
         id: lagneshSectionId,
         domainKey: 'life',
         sectionKind: 'foundational',
-        title: `${layerA.lagnesh_profile.ascendant_sign} Lagna & Lagnesh ${lagnesh} in House ${lagneshFact.house}`,
+        title: `${layerA.lagnesh_profile.ascendant_sign} Lagna & Lagnesh ${lagnesh} in ${toOrdinalHouse(lagneshFact.house)}`,
         subtitle: `Navamsa ${layerA.lagnesh_profile.d9_state}`,
         kickerLabel: 'Foundational Axis',
-        astrologicalSignature: `Ascendant ${layerA.lagnesh_profile.ascendant_sign} (${facts.ascendantNakshatra || ''}) · ${lagnesh} in ${lagneshFact.sign} H${lagneshFact.house}`,
+        astrologicalSignature: `Ascendant ${layerA.lagnesh_profile.ascendant_sign} (${facts.ascendantNakshatra || ''}) · ${lagnesh} in ${lagneshFact.sign} ${toOrdinalHouse(lagneshFact.house)}`,
         summaryHook:
           lagneshFact.house === 12
-            ? `Your Ascendant ruler sits in the 12th house (${lagneshFact.sign}) before rising to ${layerA.lagnesh_profile.d9_state} — shaping a quietly sovereign temperament.`
+            ? `Your Ascendant ruler sits in the 12th House (${lagneshFact.sign}) before rising to ${layerA.lagnesh_profile.d9_state} — shaping a quietly sovereign temperament.`
             : layerA.lagnesh_profile.core_implication,
         planetAnchor: lagnesh,
         illustrationKey: `planet-${lagnesh.toLowerCase()}`,
@@ -828,11 +881,11 @@ export function buildDiscoveryBlueprint(
         id: cardId,
         domainKey: meta.key,
         sectionKind: 'foundational',
-        title: `${p.name} in ${p.sign} (House ${p.house})${isVarg ? ' — Vargottama' : ''}${isComb ? ' · Combust' : ''}${isNb ? ' · Neecha Bhanga' : ''}`,
-        subtitle: `${p.nakshatra || 'Nakshatra'}${p.pada ? ` Pada ${p.pada}` : ''} · Lords of ${owned.length ? owned.map((h) => `H${h}`).join(', ') : 'Nodal Axis'}`,
+        title: `${p.name} in ${p.sign} (${toOrdinalHouse(p.house)})${isVarg ? ' — Vargottama' : ''}${isComb ? ' · Combust' : ''}${isNb ? ' · Neecha Bhanga' : ''}`,
+        subtitle: `${p.nakshatra || 'Nakshatra'}${p.pada ? ` Pada ${p.pada}` : ''} · Lords of ${owned.length ? owned.map((h) => toOrdinalHouse(h)).join(', ') : 'Nodal Axis'}`,
         kickerLabel: 'Foundational Placement',
-        astrologicalSignature: `D1 ${p.sign} H${p.house} (${p.dignity || 'Neutral'})${d9p ? ` → D9 ${d9p.sign} H${d9p.house}${d9Dig ? ` (${d9Dig})` : ''}` : ''}`,
-        summaryHook: `${p.name} channels Houses ${owned.length ? owned.join(' & ') : String(p.house)} through ${p.sign} (${p.nakshatra || 'verified Nakshatra'}), bringing ${p.dignity || 'balanced'} focus to ${meta.navLabel.toLowerCase()}.`,
+        astrologicalSignature: `D1 ${p.sign} ${toOrdinalHouse(p.house)} (${p.dignity || 'Neutral'})${d9p ? ` → D9 ${d9p.sign} ${toOrdinalHouse(d9p.house)}${d9Dig ? ` (${d9Dig})` : ''}` : ''}`,
+        summaryHook: `${p.name} channels ${owned.length ? `the ${owned.map((h) => toOrdinalNum(h)).join(' & ')} Houses` : `the ${toOrdinalHouse(p.house)}`} through ${p.sign} (${p.nakshatra || 'verified Nakshatra'}), bringing ${p.dignity || 'balanced'} focus to ${meta.navLabel.toLowerCase()}.`,
         planetAnchor: pAnchor,
         illustrationKey: `planet-${pAnchor.toLowerCase()}`,
         isUnlocked,
@@ -910,17 +963,17 @@ export function buildDiscoveryBlueprint(
           sectionKind: 'pattern',
           title: isLagnaAxis
             ? 'The 1st–7th House Mirror: Depth Meets Emotional Steadiness'
-            : `The H${lowH}–H${highH} Mutual Axis: ${pair.planets.join(' & ')} Counterbalance`,
+            : `The ${toOrdinalNum(lowH)}–${toOrdinalNum(highH)} House Mutual Axis: ${pair.planets.join(' & ')} Counterbalance`,
           subtitle: isLagnaAxis
             ? 'Mutual planetary gaze across Lagna and Descendant'
-            : `Mutual planetary gaze between House ${lowH} and House ${highH}`,
+            : `Mutual planetary gaze between the ${toOrdinalHouse(lowH)} and ${toOrdinalHouse(highH)}`,
           kickerLabel: isLagnaAxis ? 'Relational Axis' : 'Planetary Polarity',
           astrologicalSignature: isLagnaAxis
             ? `${pair.planets.join(' ↔ ')} mutual aspect across Ascendant & Descendant`
-            : `${pair.planets.join(' ↔ ')} mutual aspect across Houses ${lowH} & ${highH}`,
+            : `${pair.planets.join(' ↔ ')} mutual aspect across the ${toOrdinalNum(lowH)} & ${toOrdinalNum(highH)} Houses`,
           summaryHook: isLagnaAxis
-            ? 'A direct axis across Houses 1 and 7 pairs analytical self-control with serene, grounded warmth — making key conversations and partnerships mirrors of personal integration.'
-            : `A direct axis across Houses ${lowH} and ${highH} pairs ${pair.planets[0]} (${pA?.sign ?? 'D1'}) with ${pair.planets[1]} (${pB?.sign ?? 'D1'}), balancing personal discipline with collective ambition.`,
+            ? 'A direct axis across the 1st and 7th Houses pairs analytical self-control with serene, grounded warmth — making key conversations and partnerships mirrors of personal integration.'
+            : `A direct axis across the ${toOrdinalNum(lowH)} and ${toOrdinalNum(highH)} Houses pairs ${pair.planets[0]} (${pA?.sign ?? 'D1'}) with ${pair.planets[1]} (${pB?.sign ?? 'D1'}), balancing personal discipline with collective ambition.`,
           planetAnchor: primaryAnchor,
           illustrationKey: isLagnaAxis
             ? 'planet-moon'
@@ -968,7 +1021,7 @@ export function buildDiscoveryBlueprint(
         title: `Atmakaraka ${ak} & Karakamsha ${akRow?.karakamshaSign || ''}: The Soul Curriculum`,
         subtitle: 'Jaimini Soul Significator across D1 & D9',
         kickerLabel: 'Jaimini Soul Axis',
-        astrologicalSignature: `AK ${ak} in ${akRow?.d1Sign || ''} H${akRow?.d1House || ''} → D9 ${akRow?.d9Sign || ''} (Karakamsha)`,
+        astrologicalSignature: `AK ${ak} in ${akRow?.d1Sign || ''} ${toOrdinalHouse(akRow?.d1House)} → D9 ${akRow?.d9Sign || ''} (Karakamsha)`,
         summaryHook: `With ${ak} serving as your Atmakaraka, long-term growth matures through turning early questions of worth into grounded wisdom.`,
         planetAnchor: normalizePlanetAnchor(ak, 'Jupiter'),
         illustrationKey: 'domain-evolution',

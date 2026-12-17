@@ -4,10 +4,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Crosshair,
-  Eye,
   Layers,
   Loader2,
-  Sparkles,
 } from 'lucide-react';
 import type {
   HorizonTimelineDataset,
@@ -190,25 +188,16 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
       {/* Top Toolbar: Horizon Tabs + Pan/Today + Terminology + Layer Toggles */}
       <div className="flex flex-col gap-3.5 pb-4 border-b border-white/10">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-[11px] uppercase tracking-[0.14em] text-[#B8965A] font-medium">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Interactive Timing Explorer</span>
-              <span aria-hidden="true">·</span>
-              <span className="text-[#F4EFE6]/60 normal-case tracking-normal">
-                {dataset.dataOriginLabel}
-              </span>
-              {isLoadingHorizon && (
-                <span className="inline-flex items-center gap-1 text-[#B8965A] normal-case tracking-normal">
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  <span>Syncing…</span>
-                </span>
-              )}
-            </div>
-            <h2 className="text-lg sm:text-xl font-semibold text-[#F4EFE6] mt-0.5">
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-lg sm:text-xl font-semibold text-[#F4EFE6]">
               {dataset.title}
             </h2>
-            <p className="text-xs text-[#F4EFE6]/65 mt-0.5">{dataset.subtitle}</p>
+            {isLoadingHorizon && (
+              <span className="inline-flex items-center gap-1 text-xs text-[#B8965A]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>Syncing…</span>
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -345,12 +334,8 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
 
       {/* Synchronised Interactive Scrubber Stage */}
       <div className="pt-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#F4EFE6]/65">
-          <span className="inline-flex items-center gap-1.5">
-            <Eye className="h-3.5 w-3.5 text-[#B8965A]" />
-            Drag or click anywhere on the instrument to scrub the Brass Playhead
-          </span>
-          <span className="tabular-nums font-medium text-[#F4EFE6]/85">
+        <div className="flex items-center justify-end text-xs text-[#F4EFE6]/85">
+          <span className="tabular-nums font-medium">
             {currentMoment?.axisLabel} · {currentMoment?.dashaStack.md}–{currentMoment?.dashaStack.ad}–
             {currentMoment?.dashaStack.pd}
           </span>
@@ -424,11 +409,10 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
 
           {/* LAYER 2: Dual-Channel Support (Up) & Constraint (Down) River + Catalyst Pins */}
           <div className="relative">
-            <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#F4EFE6]/55 mb-1">
+            <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#F4EFE6]/65 mb-1">
               <span className="text-[#6AC496]">
                 {isPractitioner ? '▲ Support Channel (T_S)' : '▲ Supportive Momentum'}
               </span>
-              <span>Separate Polarity Spine · Never Subtracted</span>
               <span className="text-[#E07A6B]">
                 {isPractitioner ? '▼ Constraint Channel (T_C)' : '▼ Friction & Checks'}
               </span>
@@ -492,19 +476,19 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
 
           {/* LAYER 3: Dasha Stack Lanes */}
           {layers.dasha && dataset.dashaLanes.length > 0 && (
-            <div className="space-y-1 pt-1 border-t border-white/8">
-              <div className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/55">
-                {isPractitioner ? 'Vimshottari Dasha Stack' : 'Active Planetary Chapters'}
+            <div className="space-y-1.5 pt-2 border-t border-white/8">
+              <div className="text-xs font-semibold uppercase tracking-[0.08em] text-[#F4EFE6]/70">
+                {isPractitioner ? 'Vimshottari Dasha Stack' : 'Active Dashas'}
               </div>
               {(['MD', 'AD', 'PD'] as const).map((lvl) => {
                 const segs = dataset.dashaLanes.filter((d) => d.level === lvl);
                 if (segs.length === 0) return null;
                 return (
-                  <div key={lvl} className="flex items-center gap-2">
-                    <span className="w-6 text-[10px] font-semibold text-[#F4EFE6]/55 shrink-0">
+                  <div key={lvl} className="flex items-center gap-2.5">
+                    <span className="w-8 text-xs font-semibold text-[#F4EFE6]/75 shrink-0">
                       {lvl}
                     </span>
-                    <div className="relative flex-1 h-5 rounded-lg bg-white/5 overflow-hidden">
+                    <div className="relative flex-1 h-7 sm:h-8 rounded-lg bg-white/5 overflow-hidden">
                       {segs.map((seg) => {
                         const theme = getPlanetColorTheme(seg.lord);
                         const w = Math.max(1.5, seg.endPct - seg.startPct);
@@ -518,7 +502,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
                               backgroundColor: theme.darkBg,
                               borderLeft: `2px solid ${theme.accent}`,
                             }}
-                            className="absolute inset-y-0 px-1.5 flex items-center text-[10px] font-medium text-[#F4EFE6] truncate"
+                            className="absolute inset-y-0 px-2 flex items-center text-xs sm:text-[13px] font-medium text-[#F4EFE6] truncate"
                           >
                             {w >= 8 ? seg.lord : seg.lord.slice(0, 2)}
                           </div>
@@ -533,18 +517,18 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
 
           {/* LAYER 4: Transit Ribbons */}
           {layers.transits && dataset.transitRibbons.length > 0 && (
-            <div className="space-y-1 pt-1 border-t border-white/8">
-              <div className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/55">
+            <div className="space-y-1.5 pt-2 border-t border-white/8">
+              <div className="text-xs font-semibold uppercase tracking-[0.08em] text-[#F4EFE6]/70">
                 {isPractitioner
                   ? 'Planetary Transits (Sign · Whole-Sign House · ✦ TNI11 Return)'
                   : 'Planetary Sky Positions (✦ Natal Return)'}
               </div>
               {dataset.transitRibbons.map((ribbon) => (
-                <div key={ribbon.planet} className="flex items-center gap-2">
-                  <span className="w-12 sm:w-14 text-[10px] font-medium text-[#F4EFE6]/70 truncate shrink-0">
+                <div key={ribbon.planet} className="flex items-center gap-2.5">
+                  <span className="w-16 sm:w-20 text-xs sm:text-[13px] font-medium text-[#F4EFE6]/85 truncate shrink-0">
                     {ribbon.planet}
                   </span>
-                  <div className="relative flex-1 h-5 rounded-lg bg-white/5 overflow-hidden">
+                  <div className="relative flex-1 h-7 sm:h-8 rounded-lg bg-white/5 overflow-hidden">
                     {ribbon.segments.map((seg) => {
                       const w = Math.max(1.5, seg.endPct - seg.startPct);
                       const theme = getPlanetColorTheme(ribbon.planet);
@@ -560,7 +544,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
                               : theme.darkBg,
                             borderRight: '1px solid rgba(255,255,255,0.1)',
                           }}
-                          className="absolute inset-y-0 px-1.5 flex items-center gap-1 text-[10px] text-[#F4EFE6]/90 truncate"
+                          className="absolute inset-y-0 px-2 flex items-center gap-1.5 text-xs sm:text-[13px] font-medium text-[#F4EFE6]/95 truncate"
                         >
                           <span className="truncate">
                             {w >= 12 ? seg.label : seg.sign.slice(0, 3)}
@@ -580,16 +564,16 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
 
           {/* LAYER 5: Domain Posture Matrix */}
           {layers.domains && visibleDomainTracks.length > 0 && (
-            <div className="space-y-1 pt-1 border-t border-white/8">
-              <div className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/55">
+            <div className="space-y-1.5 pt-2 border-t border-white/8">
+              <div className="text-xs font-semibold uppercase tracking-[0.08em] text-[#F4EFE6]/70">
                 Domain Activation Posture
               </div>
               {visibleDomainTracks.map((dt) => (
-                <div key={dt.domainId} className="flex items-center gap-2">
-                  <span className="w-12 sm:w-20 text-[10px] font-medium text-[#F4EFE6]/70 truncate shrink-0">
+                <div key={dt.domainId} className="flex items-center gap-2.5">
+                  <span className="w-16 sm:w-20 text-xs sm:text-[13px] font-medium text-[#F4EFE6]/85 truncate shrink-0">
                     {dt.label.split(' ')[0]}
                   </span>
-                  <div className="relative flex-1 h-3.5 rounded bg-white/5 overflow-hidden flex">
+                  <div className="relative flex-1 h-5 sm:h-6 rounded-md bg-white/5 overflow-hidden flex">
                     {dt.segments.map((seg, i) => {
                       const bg =
                         seg.state === 'Core Activated'
@@ -617,7 +601,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
           )}
 
           {/* Time Axis Ticks */}
-          <div className="relative h-5 pt-1 border-t border-white/10">
+          <div className="relative h-6 pt-1.5 border-t border-white/10">
             {dataset.axisTicks.map((tick, idx) => {
               const alignClass =
                 idx === 0
@@ -629,7 +613,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
                 <div
                   key={`${tick.pct}-${idx}`}
                   style={{ left: `${tick.pct}%` }}
-                  className={`absolute top-1.5 ${alignClass} text-[10px] text-[#F4EFE6]/60 tabular-nums whitespace-nowrap`}
+                  className={`absolute top-1.5 ${alignClass} text-xs font-medium text-[#F4EFE6]/75 tabular-nums whitespace-nowrap`}
                 >
                   {tick.label}
                 </div>
@@ -640,8 +624,8 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
 
         {/* Catalyst Quick-Jump Strip */}
         {dataset.catalysts.length > 0 && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 text-[11px]">
-            <span className="inline-flex items-center gap-1 text-[#F4EFE6]/55 shrink-0">
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 text-xs">
+            <span className="inline-flex items-center gap-1.5 text-[#F4EFE6]/65 shrink-0 font-medium">
               <CalendarClock className="h-3.5 w-3.5 text-[#B8965A]" />
               Key Moments:
             </span>
@@ -650,9 +634,9 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
                 key={cat.id}
                 type="button"
                 onClick={() => snapToCatalyst(cat)}
-                className="min-h-[32px] shrink-0 rounded-lg border border-white/12 bg-white/5 px-2.5 py-1 text-[#F4EFE6]/85 hover:bg-white/12 hover:border-[#B8965A]/50 transition-colors tabular-nums"
+                className="min-h-[34px] shrink-0 rounded-lg bg-white/[0.07] px-3 py-1.5 text-[#F4EFE6]/90 hover:bg-white/[0.14] transition-colors tabular-nums cursor-pointer"
               >
-                <span className="text-[#B8965A] mr-1.5">{cat.localLabel}</span>
+                <span className="text-[#B8965A] font-medium mr-1.5">{cat.localLabel}</span>
                 <span>{cat.label}</span>
               </button>
             ))}

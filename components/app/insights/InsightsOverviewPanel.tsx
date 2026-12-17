@@ -40,7 +40,7 @@ export interface InsightsOverviewPanelProps {
   profileLabel: string;
   birthDate?: string | null;
   isAiHeroSynthesis: boolean;
-  onSelectTab: (tabId: 'life_chapters' | 'strengths' | 'challenges' | 'navamsa' | 'planets' | 'houses' | 'special_patterns') => void;
+  onSelectTab: (tabId: 'strengths' | 'challenges' | 'navamsa' | 'planets' | 'houses' | 'special_patterns') => void;
 }
 
 function d9TierTone(tier: D9DignityTier): StatusTone {
@@ -727,14 +727,17 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onSelectTab('life_chapters')}
-            className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#7A634C] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          <Link
+            to={
+              profileId
+                ? `/app/timing/dasha-tracker/${encodeURIComponent(profileId)}`
+                : '/app/timing/dasha-tracker'
+            }
+            className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#7A634C] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors whitespace-nowrap shrink-0"
           >
             <Layers className="h-4 w-4" />
             <span>Explore Full Dasha</span>
-          </button>
+          </Link>
         </div>
 
         <VimshottariDashaExplorer

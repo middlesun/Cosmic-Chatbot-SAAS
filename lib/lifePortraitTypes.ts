@@ -46,6 +46,7 @@ export interface LifePortraitDomainMeta {
 export interface LifePortraitSignatureDiscovery {
   id: string;
   title: string;
+  editorialTitle?: string;
   subtitle: string;
   category: LifePortraitDiscoveryCategory;
   categoryLabel: string;
@@ -322,7 +323,7 @@ export interface LifePortraitTopicAdminRecord {
 export interface LifePortraitIllustrationMeta {
   key: string;
   label: string;
-  kind: 'domain' | 'planet';
+  kind: 'domain' | 'planet' | 'discovery';
   planetAnchor: LifePortraitPlanetAnchor;
   assetLabel: string;
   notes: string;
@@ -352,51 +353,51 @@ export interface LifePortraitHomeTeaser {
 export const LIFE_PORTRAIT_ILLUSTRATION_REGISTRY: readonly LifePortraitIllustrationMeta[] = [
   {
     key: 'domain-life',
-    label: 'Chapter I — Solar Compass Plate',
+    label: 'Chapter I — Celestial Compass & Armillary Plate',
     kind: 'domain',
     planetAnchor: 'Sun',
-    assetLabel: 'sun-banner.jpg',
-    notes: 'Primary Life & Lagnesh editorial banner with warm solar astrolabe rings.',
+    assetLabel: 'domain_life_compass_1797482340337.jpg',
+    notes: 'Gilded zodiac armillary sphere and lapis celestial compass plate for Purpose & Path.',
   },
   {
     key: 'domain-relationships',
-    label: 'Chapter II — Relational Mirror Plate',
+    label: 'Chapter II — Crescent Moon & Heirloom Roses Plate',
     kind: 'domain',
     planetAnchor: 'Venus',
-    assetLabel: 'lp_domain_relationships_plate.jpg',
-    notes: 'Bespoke relational & Navamsa union editorial illustration plate.',
+    assetLabel: 'domain_relationships_moon_1797482340578.jpg',
+    notes: 'Luminous crescent moon, stardust constellations, and roses plate for Love & Union.',
   },
   {
     key: 'domain-career',
-    label: 'Chapter III — Architectural Saturn Plate',
+    label: 'Chapter III — Ascent & Solar Corona Plate',
     kind: 'domain',
     planetAnchor: 'Saturn',
-    assetLabel: 'saturn-banner.jpg',
-    notes: 'D10 craft, discipline, and vocational architecture plate.',
+    assetLabel: 'domain_career_ascent_1797482340521.jpg',
+    notes: 'Elevated stone staircase rising toward solar horizon plate for Craft & Calling.',
   },
   {
     key: 'domain-wealth',
-    label: 'Chapter IV — Prosperity Vault Plate',
+    label: 'Chapter IV — Sacred Golden Tree Plate',
     kind: 'domain',
     planetAnchor: 'Jupiter',
-    assetLabel: 'lp_domain_wealth_plate.jpg',
-    notes: 'Bespoke D2 Hora, Dhana & compounding resource editorial plate.',
+    assetLabel: 'domain_wealth_tree_1797482340184.jpg',
+    notes: 'Ancient emerald-and-gold tree with solar medallions plate for Wealth & Flow.',
   },
   {
     key: 'domain-wellbeing',
-    label: 'Chapter V — Lunar Equilibrium Plate',
+    label: 'Chapter V — Twilight Full Moon & Botanicals Plate',
     kind: 'domain',
     planetAnchor: 'Moon',
-    assetLabel: 'moon-banner.jpg',
-    notes: 'Vitality, nervous-system rhythm, and lunar steadiness plate.',
+    assetLabel: 'domain_wellbeing_luna_1797482344482.jpg',
+    notes: 'Full moon suspended over twilight indigo sky with silver herbs plate for Mind & Vitality.',
   },
   {
     key: 'domain-evolution',
-    label: 'Chapter VI — Nodal & Soul Plate',
+    label: 'Chapter VI — Solar Eclipse & Standing Stones Plate',
     kind: 'domain',
     planetAnchor: 'Ketu',
-    assetLabel: 'lp_domain_evolution_plate.jpg',
-    notes: 'Bespoke Atmakaraka, Moksha & nodal transformation editorial plate.',
+    assetLabel: 'domain_evolution_eclipse_1797482342428.jpg',
+    notes: 'Sacred stone circle beneath a golden-haloed eclipse plate for Soul & Growth.',
   },
   {
     key: 'planet-sun',
@@ -477,6 +478,54 @@ export const LIFE_PORTRAIT_ILLUSTRATION_REGISTRY: readonly LifePortraitIllustrat
     planetAnchor: 'Ascendant',
     assetLabel: 'Observatory SVG Astrolabe',
     notes: 'Procedural brass orbital geometry anchored to the rising degree.',
+  },
+  {
+    key: 'discovery-core-axis',
+    label: 'Discovery Plate — Lagna Armillary & Horizon',
+    kind: 'discovery',
+    planetAnchor: 'Ascendant',
+    assetLabel: 'discovery_core_axis_1797483812969.jpg',
+    notes: 'Antique brass armillary sphere over dawn ocean horizon for Core Axis & Lagnesh discoveries.',
+  },
+  {
+    key: 'discovery-yoga',
+    label: 'Discovery Plate — Twin Spheres & Marble Arches',
+    kind: 'discovery',
+    planetAnchor: 'Jupiter',
+    assetLabel: 'discovery_yoga_grace_1797483811923.jpg',
+    notes: 'Luminous twin golden and pearl spheres above classical arches for Classical Yoga discoveries.',
+  },
+  {
+    key: 'discovery-varga-contrast',
+    label: 'Discovery Plate — Navamsa Mirror Lake',
+    kind: 'discovery',
+    planetAnchor: 'Moon',
+    assetLabel: 'discovery_varga_mirror_1797483812265.jpg',
+    notes: 'Tranquil alpine reflection of gilded zodiac and crescent moon for Rashi-Navamsa contrasts.',
+  },
+  {
+    key: 'discovery-karmic-knot',
+    label: 'Discovery Plate — Lantern Sanctuary & Stardust',
+    kind: 'discovery',
+    planetAnchor: 'Ketu',
+    assetLabel: 'discovery_karmic_depth_1797483812581.jpg',
+    notes: 'Contemplative temple threshold beneath silver-violet mist for Karmic & Dusthana depth.',
+  },
+  {
+    key: 'discovery-house-architecture',
+    label: 'Discovery Plate — Sunlit Astronomical Colonnade',
+    kind: 'discovery',
+    planetAnchor: 'Saturn',
+    assetLabel: 'discovery_house_pillars_1797483814342.jpg',
+    notes: 'Classical colonnade with intersecting solar beams on inlaid zodiac marble for House Architecture.',
+  },
+  {
+    key: 'discovery-planetary-strength',
+    label: 'Discovery Plate — Sovereign Golden Orb',
+    kind: 'discovery',
+    planetAnchor: 'Sun',
+    assetLabel: 'discovery_planetary_dignity_1797483814331.jpg',
+    notes: 'Radiant golden planet in etched brass rings against cerulean skies for Planetary Strength.',
   },
 ];
 

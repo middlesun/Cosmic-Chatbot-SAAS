@@ -3,7 +3,6 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
-  Compass,
   Loader2,
   MapPin,
   Search,
@@ -187,52 +186,30 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
 
   return (
     <section aria-label="Personal Timing Overview" className="space-y-6">
-      {/* Top Observatory Title + Chart / Date / Location Switchers */}
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2 text-xs font-medium tracking-[0.14em] uppercase text-[#8B8275]">
-            <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
-            <span>Time Tracker</span>
-            <span>·</span>
-            <span>Personal Astrological Calendar</span>
+      {/* Top-Right Profile Switcher + Observatory Title + Date / Location Switchers */}
+      <div className="space-y-3">
+        <div className="flex justify-end">
+          <div className="w-full sm:w-64">
+            <CustomSelect
+              ariaLabel="Chart profile"
+              value={selectedProfileValue}
+              onChange={onChangeProfileValue}
+              icon={<User className="h-3.5 w-3.5 text-[#8B8275]" />}
+              size="sm"
+              options={profileOptions}
+            />
           </div>
-          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#3D3830]">
-            {formattedFocusedDate}
-          </h1>
-          <p className="text-xs sm:text-sm text-[#5C5449] tabular-nums flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span>
-              {intradayBundle.vedicDay.sanskritVara} ({intradayBundle.vedicDay.dayRuler} Day)
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              {location.city} (UTC
-              {intradayBundle.solar.utcOffsetHours >= 0 ? '+' : ''}
-              {intradayBundle.solar.utcOffsetHours})
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              Sunrise {intradayBundle.solar.sunriseLocalTime?.slice(0, 5) ?? '—'} · Sunset{' '}
-              {intradayBundle.solar.sunsetLocalTime?.slice(0, 5) ?? '—'}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="text-[#8B8275]">
-              {intradayBundle.provenance === 'local_astronomical_ephemeris'
-                ? 'Local NOAA/Meeus Astronomy'
-                : 'Provider Series'}
-            </span>
-          </p>
         </div>
 
-        {/* Controls: Profile CustomSelect, Date Picker, and Live City Search Popover */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full xl:w-auto xl:min-w-[600px]">
-          <CustomSelect
-            ariaLabel="Chart profile"
-            value={selectedProfileValue}
-            onChange={onChangeProfileValue}
-            icon={<User className="h-3.5 w-3.5 text-[#8B8275]" />}
-            size="sm"
-            options={profileOptions}
-          />
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-1.5">
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#3D3830]">
+              {formattedFocusedDate}
+            </h1>
+          </div>
+
+          {/* Controls: Date Picker and Live City Search Popover */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full lg:w-auto lg:min-w-[380px]">
 
           <CustomDatePicker
             ariaLabel="Jump to date"
@@ -375,6 +352,7 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
           </div>
         </div>
       </div>
+    </div>
 
       {/* Polar / Pre-Sunrise Contextual Notices */}
       {(intradayBundle.vedicDay.preDawnNote || intradayBundle.solar.polarCondition !== 'normal') && (
@@ -396,9 +374,6 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
               <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
                 Your Week at a Glance
               </h2>
-              <p className="text-xs text-[#5C5449] mt-0.5">
-                Tap any day to focus its sunrise-to-sunrise rhythm and transits.
-              </p>
             </div>
             <div className="flex items-center gap-4 text-[11px] font-medium text-[#5C5449]">
               <span className="inline-flex items-center gap-1.5">
@@ -563,7 +538,6 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
             <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
               Explore Your Life Domains
             </h2>
-            <p className="text-xs text-[#5C5449] mt-0.5">{activeLensDef?.plainFocus}</p>
           </div>
           <button
             type="button"

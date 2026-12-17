@@ -283,9 +283,9 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
     const md = compactSummary.mahadasha;
     const ad = compactSummary.antardasha;
     const pd = compactSummary.pratyantardasha;
-    const insightsUrl = `/app/insights/${encodeURIComponent(
+    const insightsUrl = `/app/timing/dasha-tracker/${encodeURIComponent(
       compactSummary.profileId
-    )}?tab=life_chapters`;
+    )}`;
     const askPrompt = `Walk me through my active ${md.lord} Mahadasha${
       ad ? ` / ${ad.lord} Antardasha` : ''
     }${pd ? ` / ${pd.lord} Pratyantardasha` : ''} period (${formatDashaDateRange(

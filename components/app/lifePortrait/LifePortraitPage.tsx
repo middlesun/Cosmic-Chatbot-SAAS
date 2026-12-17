@@ -26,10 +26,10 @@ import type {
   LifePortraitSignatureDiscovery,
   LifePortraitUnlockResponse,
 } from '../../../lib/lifePortraitTypes';
-import SignatureDiscoveriesShowcase from './SignatureDiscoveriesShowcase';
 import DomainWorkspaceView from './DomainWorkspaceView';
 import ExploreArticleModal from './ExploreArticleModal';
 import ReportModeReader from './ReportModeReader';
+import { formatHouseOrdinals } from './lifePortraitFormatters';
 
 const VALID_DOMAIN_KEYS = new Set<LifePortraitDomainKey>([
   'life',
@@ -476,13 +476,13 @@ export const LifePortraitPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="lp-editorial min-h-[70vh] bg-[#FAF7F2] px-5 sm:px-8 py-12 flex items-center justify-center">
+      <div className="min-h-[70vh] bg-[#FAF7F2] px-5 sm:px-8 py-12 flex items-center justify-center font-sans">
         <div className="max-w-md text-center space-y-2">
-          <p className="lp-serif text-2xl font-medium text-[#3D3830]">
+          <p className="font-cc-display text-2xl font-semibold text-[#3D3830]">
             Composing your Life Portrait...
           </p>
           <p className="text-xs text-[#8B8275]">
-            Extracting deterministic chart signatures and editorial chapters
+            Extracting deterministic chart signatures and readings
           </p>
         </div>
       </div>
@@ -491,18 +491,15 @@ export const LifePortraitPage: React.FC = () => {
 
   if (!error && !data) {
     return (
-      <div className="lp-editorial min-h-[70vh] bg-[#FAF7F2] px-5 sm:px-8 py-12 flex items-center justify-center">
+      <div className="min-h-[70vh] bg-[#FAF7F2] px-5 sm:px-8 py-12 flex items-center justify-center font-sans">
         <div className="max-w-xl w-full rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-8 sm:p-10 space-y-5 text-center">
-          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8B6A37]">
-            Life Portrait · Personal Observatory Library
-          </p>
-          <h1 className="lp-serif text-3xl font-medium text-[#3D3830] leading-tight">
+          <h1 className="font-cc-display text-3xl font-bold text-[#3D3830] leading-tight">
             Create &amp; Activate a Birth Profile
           </h1>
           <p className="text-sm text-[#5C5449] leading-relaxed">
-            Life Portrait maps chart-verified Signature Discoveries and editorial chapters directly
-            from an activated Vedic birth chart. Your first profile&rsquo;s Chapter I (
-            <span className="font-medium text-[#3D3830]">Life</span>) is complimentary.
+            Life Portrait maps chart-verified discoveries and readings directly from an activated
+            Vedic birth chart. Your first profile&rsquo;s{' '}
+            <span className="font-semibold text-[#3D3830]">Life</span> section is complimentary.
           </p>
           <div className="pt-2 flex justify-center">
             <Link
@@ -519,9 +516,9 @@ export const LifePortraitPage: React.FC = () => {
 
   if (error || !data) {
     return (
-      <div className="lp-editorial min-h-[70vh] bg-[#FAF7F2] px-5 sm:px-8 py-12 flex items-center justify-center">
+      <div className="min-h-[70vh] bg-[#FAF7F2] px-5 sm:px-8 py-12 flex items-center justify-center font-sans">
         <div className="max-w-md rounded-2xl border border-[#7A3E36]/25 bg-[#FDFBF7] p-6 text-center space-y-3">
-          <p className="lp-serif text-xl font-medium text-[#3D3830]">
+          <p className="font-cc-display text-xl font-semibold text-[#3D3830]">
             Unable to open Life Portrait
           </p>
           <p className="text-xs text-[#7A3E36]">{error || 'Unexpected empty response'}</p>
@@ -548,76 +545,72 @@ export const LifePortraitPage: React.FC = () => {
       ? domainStates[unlockTargetDomain.meta.key]
       : null;
 
+  const portraitHeading =
+    chartSummary?.label && chartSummary.label !== 'Chart Profile'
+      ? `${chartSummary.label}'s Life Portrait`
+      : 'Your Life Portrait';
+
   return (
-    <div className="lp-editorial min-h-screen bg-[#FAF7F2] text-[#3D3830] overflow-x-hidden">
-      <div className="mx-auto max-w-[1260px] px-4 sm:px-8 py-6 sm:py-10 space-y-10">
-        {/* Editorial Publication Masthead + Profile Switcher */}
-        <header className="border-b border-[#3D3830]/14 pb-6 space-y-5">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-            <div className="space-y-2.5 max-w-3xl">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#8B8275]">
-                <span className="font-semibold text-[#8B6A37]">Life Portrait</span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {isPreviewMode
-                    ? 'Aarav (Sample Edition)'
-                    : liveData
-                    ? liveData.profileLabel
-                    : `${chartSummary?.label ?? 'Editorial'} Reference Edition`}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>{chartSummary?.traditionalSystem ?? 'Vedic Sidereal'}</span>
-                {chartSummary?.currentDashaLabel && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>Active Dasha: {chartSummary.currentDashaLabel}</span>
-                  </>
-                )}
-              </div>
-
-              <h1 className="lp-serif text-3xl sm:text-4xl lg:text-[42px] font-medium text-[#3D3830] tracking-[-0.02em] leading-[1.12]">
-                {chartSummary?.archetypeLabel ?? `${liveData ? liveData.profileLabel : 'Your'} Birth Chart Library`}
+    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-sans overflow-x-hidden">
+      <div className="mx-auto max-w-[1260px] px-4 sm:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8">
+        {/* Level 1 — Compact Introductory Masthead */}
+        <header className="border-b border-[#3D3830]/12 pb-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+            <div className="space-y-1 max-w-xl">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#8B6A37]">
+                Life Portrait · Personal Edition
+              </p>
+              <h1 className="font-cc-display text-2xl sm:text-3xl font-bold text-[#3D3830] tracking-[-0.02em] leading-tight">
+                {portraitHeading}
               </h1>
-
-              {chartSummary && (
-                <p className="text-sm sm:text-[15px] text-[#5C5449] leading-relaxed">
-                  {chartSummary.chartSummaryNote}
-                </p>
-              )}
+              <p className="text-xs sm:text-[13.5px] text-[#5C5449] leading-relaxed">
+                A curated exploration of your enduring nature, relationships, calling, and unfolding chapters.
+              </p>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3 self-start lg:self-end shrink-0 w-full sm:w-auto">
-              <div className="w-full sm:w-64">
-                <CustomSelect
-                  value={selectedSourceId}
-                  onChange={handleSelectSource}
-                  options={sourceOptions}
-                  ariaLabel="Select birth profile for Life Portrait"
-                  variant="light"
-                  surface="elevated"
-                  size="md"
-                />
-              </div>
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto lg:justify-end">
+              {sourceOptions.length > 0 && (
+                <div className="w-full sm:w-56">
+                  <CustomSelect
+                    value={selectedSourceId}
+                    onChange={handleSelectSource}
+                    options={sourceOptions}
+                    ariaLabel="Select birth profile for Life Portrait"
+                    variant="light"
+                    surface="elevated"
+                    size="md"
+                  />
+                </div>
+              )}
+
+              {isPreviewMode && (
+                <Link
+                  to="/app/login"
+                  className="inline-flex items-center justify-center min-h-[42px] px-4 py-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-xs sm:text-[13px] font-semibold whitespace-nowrap transition-colors shrink-0"
+                >
+                  Sign in for your own chart
+                </Link>
+              )}
 
               {/* Mode Switcher: Explore Mode vs Report Mode */}
               {blueprint && (
                 <div
                   role="tablist"
                   aria-label="Reading experience mode"
-                  className="inline-flex items-center p-1 rounded-xl border border-[#3D3830]/15 bg-[#F1ECE3] shrink-0 self-start"
+                  className="inline-flex items-center p-1 rounded-xl border border-[#3D3830]/15 bg-[#F1ECE3] shrink-0"
                 >
                   <button
                     type="button"
                     role="tab"
                     aria-selected={readingMode === 'explore'}
                     onClick={() => handleChangeMode('explore')}
-                    className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-lg text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                       readingMode === 'explore'
                         ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
                         : 'text-[#5C5449] hover:text-[#3D3830]'
                     }`}
                   >
-                    <Compass className="h-4 w-4 text-[#8B6A37]" />
+                    <Compass className="h-3.5 w-3.5 text-[#8B6A37]" />
                     <span>Explore Mode</span>
                   </button>
 
@@ -626,34 +619,19 @@ export const LifePortraitPage: React.FC = () => {
                     role="tab"
                     aria-selected={readingMode === 'report'}
                     onClick={() => handleChangeMode('report')}
-                    className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-lg text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                       readingMode === 'report'
                         ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
                         : 'text-[#5C5449] hover:text-[#3D3830]'
                     }`}
                   >
-                    <BookOpen className="h-4 w-4 text-[#8B6A37]" />
+                    <BookOpen className="h-3.5 w-3.5 text-[#8B6A37]" />
                     <span>Report Mode</span>
                   </button>
                 </div>
               )}
             </div>
           </div>
-
-          {isPreviewMode && (
-            <div className="rounded-2xl border border-[#B8965A]/35 bg-[#FDFBF7] px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-xs sm:text-[13px] text-[#5C5449] leading-relaxed">
-                <span className="font-semibold text-[#3D3830]">Interactive Sample Portrait (Aarav):</span>{' '}
-                Chapter I (<span className="font-medium text-[#3D3830]">Life</span>) is open to read in full across Explore and Report modes, and all mapped discoveries across Chapters II–VI are live from Aarav&rsquo;s chart.
-              </p>
-              <Link
-                to="/app/login"
-                className="inline-flex items-center justify-center min-h-[36px] px-4 py-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-xs font-semibold whitespace-nowrap transition-colors shrink-0"
-              >
-                Sign in for your own chart
-              </Link>
-            </div>
-          )}
 
           {liveData && liveData.isStale && (
             <div className="rounded-2xl border border-[#B8965A]/45 bg-[#FDFBF7] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -664,7 +642,7 @@ export const LifePortraitPage: React.FC = () => {
                     Birth details changed since this edition was composed
                   </p>
                   <p className="text-xs text-[#5C5449]">
-                    Refresh this Life Portrait blueprint to realign all discoveries and unlocked chapters with the updated chart at no extra credit cost.
+                    Refresh this Life Portrait blueprint to realign all discoveries and unlocked sections with the updated chart at no extra credit cost.
                   </p>
                 </div>
               </div>
@@ -694,16 +672,13 @@ export const LifePortraitPage: React.FC = () => {
         {/* Non-activated / Non-Vedic Guard States */}
         {liveData && liveData.notActivated ? (
           <div className="rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] p-8 sm:p-10 max-w-2xl space-y-4">
-            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8B6A37]">
-              Profile Activation Required
-            </p>
-            <h2 className="lp-serif text-2xl font-medium text-[#3D3830]">
+            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
               Activate {liveData.profileLabel} to build its Discovery Blueprint
             </h2>
             <p className="text-sm text-[#5C5449] leading-relaxed">
               Life Portrait maps placements, Navamsa dignities, and classical yogas directly
               from an activated Vedic birth chart. Activate this profile first—your first
-              profile’s Chapter I (<span className="font-medium text-[#3D3830]">Life</span>) is
+              profile’s <span className="font-semibold text-[#3D3830]">Life</span> section is
               complimentary.
             </p>
             <div className="pt-1 flex flex-wrap gap-3">
@@ -726,10 +701,7 @@ export const LifePortraitPage: React.FC = () => {
           </div>
         ) : liveData && liveData.unsupportedMethodology ? (
           <div className="rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] p-8 sm:p-10 max-w-2xl space-y-4">
-            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8B6A37]">
-              Vedic Sidereal Only
-            </p>
-            <h2 className="lp-serif text-2xl font-medium text-[#3D3830]">
+            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
               {liveData.unsupportedMethodology}
             </h2>
             <p className="text-sm text-[#5C5449] leading-relaxed">
@@ -740,37 +712,25 @@ export const LifePortraitPage: React.FC = () => {
           </div>
         ) : blueprint ? (
           readingMode === 'explore' ? (
-            <div className="space-y-12">
-              {/* CENTREPIECE: Prominent Chart-Specific Signature Discoveries Directly on Main Dashboard */}
-              <SignatureDiscoveriesShowcase
-                discoveries={blueprint.signatureDiscoveries}
-                onSelectDiscovery={handleSelectDiscovery}
-                onJumpToDomain={(dom) => {
-                  handleSelectDomain(dom);
-                  const target = document.getElementById('lp-domain-heading');
-                  target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }}
-              />
-
-              {/* Six Life Domains Workspace */}
-              <DomainWorkspaceView
-                domains={blueprint.domains}
-                activeDomainKey={activeDomainKey}
-                domainStates={domainStates}
-                onSelectDomain={handleSelectDomain}
-                onOpenCard={handleOpenCard}
-                onRequestUnlockPreview={(dom) => {
-                  setUnlockError(null);
-                  setUnlockTargetDomain(dom);
-                }}
-                onRetryDomain={handleRetryDomain}
-                onSwitchToReportMode={(domKey) => {
-                  setActiveDomainKey(domKey);
-                  handleChangeMode('report');
-                }}
-                retryingDomainKey={retryingDomainKey}
-              />
-            </div>
+            <DomainWorkspaceView
+              domains={blueprint.domains}
+              activeDomainKey={activeDomainKey}
+              domainStates={domainStates}
+              signatureDiscoveries={blueprint.signatureDiscoveries}
+              onSelectDomain={handleSelectDomain}
+              onOpenCard={handleOpenCard}
+              onSelectDiscovery={handleSelectDiscovery}
+              onRequestUnlockPreview={(dom) => {
+                setUnlockError(null);
+                setUnlockTargetDomain(dom);
+              }}
+              onRetryDomain={handleRetryDomain}
+              onSwitchToReportMode={(domKey) => {
+                setActiveDomainKey(domKey);
+                handleChangeMode('report');
+              }}
+              retryingDomainKey={retryingDomainKey}
+            />
           ) : (
             <ReportModeReader
               blueprint={blueprint}
@@ -788,16 +748,6 @@ export const LifePortraitPage: React.FC = () => {
             />
           )
         ) : null}
-
-        {/* Quiet Epistemic Footnote */}
-        <footer className="border-t border-[#3D3830]/12 pt-6 pb-8 text-xs text-[#8B8275] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <span>
-            {chartSummary?.traditionalSystem ?? 'Vedic Sidereal'} ·{' '}
-            {chartSummary?.ayanamsha ?? 'Lahiri'} · Analytical computation is not empirically
-            validated predictive probability.
-          </span>
-          <span>CosmicCouncil Editorial Observatory</span>
-        </footer>
       </div>
 
       {/* Explore Mode Deep Essay Slide-Over Reader */}
@@ -841,24 +791,24 @@ export const LifePortraitPage: React.FC = () => {
           onClick={() => !isUnlocking && setUnlockTargetDomain(null)}
         >
           <div
-            className="lp-editorial max-w-lg w-full rounded-3xl border border-[#3D3830]/15 bg-[#FAF7F2] p-6 sm:p-8 space-y-5 shadow-2xl"
+            className="max-w-lg w-full rounded-3xl border border-[#3D3830]/15 bg-[#FAF7F2] p-6 sm:p-8 space-y-5 shadow-2xl font-sans"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
-                <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8B6A37]">
-                  Chapter {unlockTargetDomain.meta.chapterRoman} ·{' '}
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B6A37]">
+                  {unlockTargetDomain.meta.navLabel} ·{' '}
                   {isPreviewMode
                     ? 'Sample Edition Preview'
                     : data.isPrototype
                     ? 'Prototype Showcase'
                     : targetUnlockState?.complimentaryEligible
                     ? 'Complimentary First-Profile Offer'
-                    : `${targetUnlockState?.creditCost ?? 500} Credits`}
+                    : 'Full Life Portrait - 20,000 Credits'}
                 </p>
                 <h2
                   id="lp-locked-domain-title"
-                  className="lp-serif text-2xl font-medium text-[#3D3830]"
+                  className="font-cc-display text-2xl font-semibold text-[#3D3830]"
                 >
                   {unlockTargetDomain.meta.editorialTitle}
                 </h2>
@@ -881,11 +831,10 @@ export const LifePortraitPage: React.FC = () => {
                   <strong className="text-[#3D3830]">
                     {unlockTargetDomain.discoveryCount} chart-specific topics
                   </strong>{' '}
-                  in {unlockTargetDomain.meta.navLabel}. Chapter I (
-                  <span className="font-medium text-[#3D3830]">Life</span>) is open to read in
-                  full right now; sign in to compose your own birth chart and unlock every chapter
-                  (your first <span className="font-medium text-[#3D3830]">Life</span> chapter is
-                  complimentary).
+                  in {unlockTargetDomain.meta.navLabel}. The{' '}
+                  <span className="font-semibold text-[#3D3830]">Life</span> section is open to
+                  read in full right now; sign in to compose your own birth chart and unlock
+                  every section.
                 </>
               ) : data.isPrototype ? (
                 <>
@@ -894,12 +843,11 @@ export const LifePortraitPage: React.FC = () => {
                     {unlockTargetDomain.discoveryCount} chart-specific topics
                   </strong>{' '}
                   in {unlockTargetDomain.meta.navLabel}. Select your own activated birth profile
-                  above to unlock any chapter with your account credits (your first{' '}
-                  <span className="font-medium text-[#3D3830]">Life</span> chapter is complimentary).
+                  above to unlock any section with your account credits.
                 </>
               ) : (
                 <>
-                  Unlocking composes full whole-chart editorial essays for every one of the{' '}
+                  Unlocking composes full whole-chart readings for every one of the{' '}
                   <strong className="text-[#3D3830]">
                     {unlockTargetDomain.discoveryCount} mapped discoveries
                   </strong>{' '}
@@ -918,8 +866,10 @@ export const LifePortraitPage: React.FC = () => {
                   key={c.id}
                   className="text-xs border-b last:border-b-0 border-[#3D3830]/8 pb-2 last:pb-0"
                 >
-                  <p className="font-semibold text-[#3D3830]">{c.title}</p>
-                  <p className="text-[#8B8275]">{c.astrologicalSignature}</p>
+                  <p className="font-semibold text-[#3D3830]">{formatHouseOrdinals(c.title)}</p>
+                  <p className="text-[#8B8275]">
+                    {formatHouseOrdinals(c.astrologicalSignature, { expandShortH: true })}
+                  </p>
                 </div>
               ))}
             </div>
@@ -969,7 +919,7 @@ export const LifePortraitPage: React.FC = () => {
                     }}
                     className="min-h-[42px] px-4 py-2 rounded-xl border border-[#3D3830]/15 bg-[#F1ECE3] hover:bg-[#EAE3D7] text-xs font-semibold text-[#3D3830] cursor-pointer"
                   >
-                    Read Chapter I (Life)
+                    Read Life Section
                   </button>
                   <Link
                     to="/app/login"
@@ -1011,15 +961,15 @@ export const LifePortraitPage: React.FC = () => {
                   {isUnlocking ? (
                     <>
                       <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E3C893]" />
-                      <span>Starting Chapter...</span>
+                      <span>Starting Generation...</span>
                     </>
                   ) : (
                     <>
                       <Sparkles className="h-3.5 w-3.5 text-[#E3C893]" />
                       <span>
                         {targetUnlockState?.complimentaryEligible
-                          ? 'Unlock Complimentary Chapter'
-                          : `Unlock Chapter (${targetUnlockState?.creditCost ?? 500} Credits)`}
+                          ? 'Unlock Complimentary Section'
+                          : 'Full Life Portrait - 20,000 Credits'}
                       </span>
                     </>
                   )}
