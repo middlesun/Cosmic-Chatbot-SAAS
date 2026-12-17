@@ -28,6 +28,24 @@ C:.
 |   wrangler.jsonc
 |   wrangler.prep.jsonc
 |   
++---Chart Intelligence Plan
+|   |   CHART_INTELLIGENCE_MASTER_HANDOVER.md
+|   |   README.md
+|   |   RESUMPTION_CHECKPOINT.md
+|   |   STRATEGIC_DECISION.md
+|   |   
+|   +---Development
+|   |       README.md
+|   |       
+|   +---Future Development
+|   |       README.md
+|   |       
+|   +---Specifications
+|   |       README.md
+|   |       
+|   \---Verification
+|           README.md
+|           
 +---components
 |   |   articleData.ts
 |   |   BlogPage.tsx
@@ -307,6 +325,73 @@ C:.
 |               ShowcaseInteractiveDemos.tsx
 |               showcaseTypes.ts
 |               
++---docs
+|   |   ANALYTICAL_KERNEL_K01.md
+|   |   ANALYTICAL_KERNEL_K02.md
+|   |   ANALYTICAL_KERNEL_K03.md
+|   |   ANALYTICAL_KERNEL_K04.md
+|   |   ANALYTICAL_KERNEL_K05.md
+|   |   ANALYTICAL_KERNEL_K06.md
+|   |   ANALYTICAL_KERNEL_K07.md
+|   |   AUTONOMOUS_PREPARATION_SERVICE.md
+|   |   BIRTH_CHART_EXTRACTION_ARCHITECTURE.md
+|   |   BIRTH_CHART_JSON_BREAKDOWN_PROMPT.md
+|   |   CANONICAL_QUESTION_LIBRARY.md
+|   |   CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md
+|   |   CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md
+|   |   COSMICCOUNCIL_PROJECT_KNOWLEDGE_TRANSFER.md
+|   |   DESH_KAAL_PATRA_AND_JEV_SCHEMA.md
+|   |   DEV07_K08_K09_CHECKPOINT.md
+|   |   DEV08_CHART_INTELLIGENCE_CHECKPOINT.md
+|   |   DEV09_CI_DESIGN_UPGRADE_CHECKPOINT.md
+|   |   DEV10_CI_RESPONSIVE_UPGRADE_CHECKPOINT.md
+|   |   DEVELOPMENT_PLAN.md
+|   |   FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md
+|   |   IDEAS_UNDER_CONSIDERATION.md
+|   |   OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md
+|   |   PHASE2_COLLABORATIVE_CONFIG_GUIDE.md
+|   |   PROJECT_STATUS.md
+|   |   QUANTITATIVE_KERNEL_Q01.md
+|   |   QUANTITATIVE_KERNEL_Q02.md
+|   |   QUANTITATIVE_KERNEL_Q03_Q04.md
+|   |   QUANTITATIVE_KERNEL_Q05_Q06.md
+|   |   QUANTITATIVE_KERNEL_Q07_Q08.md
+|   |   SHADBALA_BHAVABALA_ISSUE_REGISTER.md
+|   |   SUTRADHARA_ENGINE_CHANGELOG.md
+|   |   SUTRADHARA_ENGINE_DEVELOPMENT_PLAN.md
+|   |   UPCOMING_ENGINE_ARCHITECTURE.md
+|   |   V2_LAYER_C_INTERFACE.md
+|   |   VEDIC_FORMULA_AND_PRIORITY_LIBRARY.md
+|   |   WESTERN_FORMULA_AND_PRIORITY_LIBRARY.md
+|   |   
+|   +---phase2-exports
+|   |       A-flagship-vedic-council-config.json
+|   |       B-representative-vedic-astrologer-dev.v2.json
+|   |       C-shared-global-companion-config.v2.json
+|   |       D-template-blank-companion.v2.json
+|   |       D-template-blank-global-companion.v2.json
+|   |       D-template-council-engine-import.v1.json
+|   |       
+|   +---specs
+|   |       CosmicCouncil_Final_Foundational_Development_Master_v1.0_7643de8c.md
+|   |       CosmicCouncil_Implementation_Approval_Directive_2026-12-05.md
+|   |       CosmicCouncil_K05_Interaction_Intelligence_v1.0_a2e3163d.md
+|   |       CosmicCouncil_K06_Structural_Intelligence_v1.0_a790887e.md
+|   |       CosmicCouncil_K07_Conflict_Intelligence_v1.0_8e4a84a1.md
+|   |       CosmicCouncil_K08_Deliverability_Intelligence_v1.0.md
+|   |       CosmicCouncil_K09_Temporal_Intelligence_v1.0.md
+|   |       CosmicCouncil_Phased_Implementation_Plan_P0_P8.md
+|   |       DEV06_Q03_Q04_Implementation_Plan.md
+|   |       DEV07_Master_Implementation_Directive.md
+|   |       Package_05_Master_Plan_Reference.md
+|   |       Q02_Phase_Prompts_And_Gap_Inventory_Reference.md
+|   |       
+|   \---v2-templates
+|           companion-v2-blank-template.json
+|           companions-v2-migrated-export.json
+|           global-companion-config-v2-export.json
+|           global-companion-config-v2-template.json
+|           
 +---lib
 |       chartExport.ts
 |       chartInsightsViewModel.ts
@@ -330,81 +415,16 @@ C:.
 |       workingNotesTypes.ts
 |       
 +---public
-|   |   aiastrologer-reddit.png
-|   |   favicon.png
 |   |   favicon.svg
-|   |   logo.png
 |   |   qr.jpeg
 |   |   robots.txt
 |   |   sitemap.xml
 |   |   
 |   \---assets
 |       +---companions
-|       |       aira.jpg
-|       |       anya.jpg
-|       |       bella.jpg
-|       |       camila.jpg
-|       |       dev.jpg
-|       |       elia.jpg
-|       |       julian.jpg
-|       |       kabir.jpg
-|       |       kai.jpg
-|       |       kira.jpg
-|       |       leo.jpg
-|       |       luna.jpg
-|       |       marc.jpg
-|       |       mateo.jpg
-|       |       max.jpg
-|       |       maya.jpg
-|       |       mira.jpg
-|       |       nandini.jpg
-|       |       rohan.jpg
-|       |       samir.jpg
-|       |       sofia.jpg
-|       |       tara.jpg
-|       |       valeria.jpg
-|       |       
 |       +---intelligence
-|       |       jupiter-banner.jpg
-|       |       mars-banner.jpg
-|       |       moon-banner.jpg
-|       |       saturn-banner.jpg
-|       |       sun-banner.jpg
-|       |       venus-banner.jpg
-|       |       
 |       +---landing
-|       |       astrologer-man.jpg
-|       |       astrologer-woman.jpg
-|       |       chart-parchment.jpg
-|       |       dp-aira.jpg
-|       |       dp-bella.jpg
-|       |       dp-isla.jpg
-|       |       dp-lucas.jpg
-|       |       dp-neha.jpg
-|       |       dp-nikhil.jpg
-|       |       guidance-studio.jpg
-|       |       guide-ananya.jpg
-|       |       guide-dev.jpg
-|       |       guide-kavya.jpg
-|       |       guide-nandini.jpg
-|       |       hero-lake-dawn.jpg
-|       |       life-career.jpg
-|       |       life-family.jpg
-|       |       life-growth.jpg
-|       |       life-relationships.jpg
-|       |       support-window.jpg
-|       |       
 |       \---tarot
-|           |   style1-woodcut.jpg
-|           |   style2-illuminated.jpg
-|           |   style3-riderwaite.jpg
-|           |   
-|           \---deck
-|                   back.webp
-|                   cups-01-ace.webp
-|                   cups-02-two.webp
-|                   cups-03-three.webp
-|                   
 +---scripts
 |   |   auditKnowledgeCatalogReconciliation.ts
 |   |   auditVerificationReport.ts
@@ -844,164 +864,6 @@ C:.
 +---src
 |   \---assets
 |       \---images
-|               analytical_integrity_lens_1796460994223.jpg
-|               banner_concept_activation_v2_1796356673655.jpg
-|               banner_concept_domains_v2_1796355937240.jpg
-|               banner_concept_exploration_1796356674698.jpg
-|               banner_concept_integrity_1796357257191.jpg
-|               banner_concept_interactions_1796355319421.jpg
-|               banner_concept_overview_v2_1796355933980.jpg
-|               banner_concept_pathways_v2_1796356673313.jpg
-|               banner_concept_perspectives_1796357257230.jpg
-|               banner_concept_potential_v4_1796356314087.jpg
-|               banner_concept_structure_1796355320066.jpg
-|               banner_concept_timing_v2_1796356674691.jpg
-|               banner_cross_divisional_1796448261590.jpg
-|               banner_dynamic_life_phases_v3_1796449250531.jpg
-|               banner_foundational_health_1796447761355.jpg
-|               banner_functional_deliverability_v2_1796448731747.jpg
-|               banner_house_strength_1796447993776.jpg
-|               banner_idea_architectural_dome_1796353390211.jpg
-|               banner_idea_brass_instrument_1796353389322.jpg
-|               banner_idea_daylight_horizon_1796353391451.jpg
-|               banner_idea_network_graph_1796353390308.jpg
-|               banner_planetary_authority_v2_1796448717533.jpg
-|               banner_planetary_health_v2_1796449245999.jpg
-|               banner_structural_dependencies_v2_1796448723210.jpg
-|               banner_yoga_dosha_potency_v2_1796449249409.jpg
-|               chart_potential_banner_1796452254930.jpg
-|               chart_potential_lens_1796453674994.jpg
-|               companion_julian_portrait_1795563647099.jpg
-|               companion_maya_portrait_1795563648876.jpg
-|               companion_nandini_portrait_1795563646596.jpg
-|               companion_samir_portrait_1795563648013.jpg
-|               cross_divisional_lenses_1796460348021.jpg
-|               dasha_cosmic_backdrop_1797510354830.jpg
-|               dashboard_charts_folio_1797495704290.jpg
-|               dashboard_chart_insights_1797495708606.jpg
-|               dashboard_chat_counsel_1797495702795.jpg
-|               dashboard_discover_portal_1797495705631.jpg
-|               dashboard_life_portrait_1797495703652.jpg
-|               dash_v2_about_1797497648167.jpg
-|               dash_v2_apps_1797497644157.jpg
-|               dash_v2_intelligence_1797497645201.jpg
-|               dash_v2_portrait_1797496656085.jpg
-|               dash_v2_reports_1797497646045.jpg
-|               dash_v3_charts_1797497188745.jpg
-|               dash_v3_discover_1797497185705.jpg
-|               dash_v4_about_1797500729976.jpg
-|               dash_v4_discover_1797500664432.jpg
-|               dash_v4_portrait_1797500664199.jpg
-|               dash_v4_timetracker_1797500727235.jpg
-|               dash_v5_discover_1797501694429.jpg
-|               dash_v5_insights_1797501694514.jpg
-|               dash_v7_apps_1797505822507.jpg
-|               dash_v7_charts_1797505028635.jpg
-|               dash_v7_chat_1797505027390.jpg
-|               dash_v7_discover_1797505027138.jpg
-|               dash_v7_insights_1797505027618.jpg
-|               dash_v7_intelligence_1797505821394.jpg
-|               dash_v7_portrait_1797505027053.jpg
-|               dash_v7_reports_1797505822668.jpg
-|               dash_v7_timetracker_1797505821991.jpg
-|               discovery_core_axis_1797483812969.jpg
-|               discovery_karmic_depth_1797483812581.jpg
-|               discovery_planetary_dignity_1797483814331.jpg
-|               discovery_varga_mirror_1797483812265.jpg
-|               discovery_yoga_grace_1797483811923.jpg
-|               domain_career_ascent_1797482340521.jpg
-|               domain_evolution_eclipse_1797482342428.jpg
-|               domain_life_compass_1797482340337.jpg
-|               domain_relationships_moon_1797482340578.jpg
-|               domain_wealth_tree_1797482340184.jpg
-|               domain_wellbeing_luna_1797482344482.jpg
-|               foundational_health_banner_1796452254892.jpg
-|               foundational_health_lens_1796460985903.jpg
-|               graha_jupiter_1797509542892.jpg
-|               graha_mars_1797510357182.jpg
-|               graha_mercury_1797509542773.jpg
-|               graha_moon_1797510357583.jpg
-|               graha_rahu_1797510355894.jpg
-|               graha_saturn_1797510359212.jpg
-|               graha_sun_1797510354747.jpg
-|               guide_astro_kai_1795650265084.jpg
-|               guide_astro_luna_1795650264334.jpg
-|               guide_astro_sofia_1795650265131.jpg
-|               guide_astro_vikram_1795650264703.jpg
-|               guide_numerology_1797512487253.jpg
-|               guide_numerology_v2_1797513104658.jpg
-|               guide_tarot_1797512488409.jpg
-|               guide_tarot_ananya_1795649706141.jpg
-|               guide_tarot_bella_1795649707930.jpg
-|               guide_vedic_astrologer_1797512487346.jpg
-|               guide_vedic_dev_1795649705038.jpg
-|               guide_vedic_nandini_1795649705091.jpg
-|               guide_vedic_v2_1797513103559.jpg
-|               guide_western_astrologer_1797512487780.jpg
-|               guide_western_marc_1795649706257.jpg
-|               guide_western_v2_1797513106961.jpg
-|               hero_human_connection_1795582207788.jpg
-|               hero_observatory_study_1795581605733.jpg
-|               house_strength_dial_1796453676876.jpg
-|               landing_astrologer_man_1795577408703.jpg
-|               landing_astrologer_woman_1795577363570.jpg
-|               landing_chart_parchment_1795577359603.jpg
-|               landing_dp_aira_1795577559335.jpg
-|               landing_dp_bella_1795577556904.jpg
-|               landing_dp_isla_1795577557949.jpg
-|               landing_dp_neha_1795577557277.jpg
-|               landing_dp_nikhil_1795577559402.jpg
-|               landing_hero_lake_dawn_1795577356080.jpg
-|               landing_life_career_1795577361112.jpg
-|               landing_life_family_1795577362277.jpg
-|               landing_life_growth_1795577362817.jpg
-|               lp_domain_evolution_plate_1797402053609.jpg
-|               lp_domain_relationships_plate_1797402055190.jpg
-|               lp_domain_wealth_plate_1797402054887.jpg
-|               lp_ketu_plate_1797402052570.jpg
-|               lp_mercury_plate_1797402053524.jpg
-|               lp_rahu_plate_1797402051605.jpg
-|               natal_architecture_banner_1796452252122.jpg
-|               new_chart_study_1796218772584.jpg
-|               new_counsel_portrait_1796218771990.jpg
-|               new_hero_observatory_1796218772252.jpg
-|               observatory_showcase_banner_1796346824580.jpg
-|               pathways_constraints_dial_1796460346259.jpg
-|               perspective_hellenistic_instruments_1796352830326.jpg
-|               perspective_modern_silhouette_1796352830327.jpg
-|               perspective_numerology_geometry_1796352832169.jpg
-|               perspective_tarot_cards_1796352831337.jpg
-|               perspective_vedic_chart_1796352828432.jpg
-|               perspective_western_wheel_1796352830144.jpg
-|               planet_jupiter_observatory_1796609353687.jpg
-|               planet_mars_observatory_1796609354532.jpg
-|               planet_moon_observatory_1796609353482.jpg
-|               planet_saturn_observatory_1796609353331.jpg
-|               planet_sun_observatory_1796609354001.jpg
-|               planet_venus_observatory_1796609353573.jpg
-|               saturn_banner_1796190961255.jpg
-|               structural_dependencies_lens_1796460992844.jpg
-|               tarot_illuminated_back_1795423265652.jpg
-|               tarot_sheet_01_major_a_1795423265704.jpg
-|               tarot_sheet_02_major_b_1795423265224.jpg
-|               tarot_sheet_03_major_c_1795423265623.jpg
-|               tarot_sheet_04_major_d_wands_1795423265510.jpg
-|               tarot_sheet_05_wands_a_1795423292150.jpg
-|               tarot_sheet_06_wands_b_1795423292256.jpg
-|               tarot_sheet_07_cups_a_1795423291660.jpg
-|               tarot_sheet_08_cups_b_1795423292108.jpg
-|               tarot_sheet_09_cups_swords_1795423291365.jpg
-|               tarot_sheet_10_swords_a_1795423313059.jpg
-|               tarot_sheet_11_swords_pent_1795423313738.jpg
-|               tarot_sheet_12_pentacles_a_1795423346972.jpg
-|               tarot_sheet_13_pentacles_b_1795423346744.jpg
-|               tarot_style_illuminated_1795422099260.jpg
-|               tarot_style_riderwaite_1795422099715.jpg
-|               tarot_style_woodcut_1795422099414.jpg
-|               test_banner_brass_glass_1796451243878.jpg
-|               test_banner_glyph_style_1796451241489.jpg
-|               yoga_dosha_conjunction_1796453681742.jpg
-|               
 +---supabase
 |   \---migrations
 |           001_initial_schema.sql
