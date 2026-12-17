@@ -23,6 +23,7 @@ import { ActiveProfileProvider } from './ActiveProfileContext';
 import BirthChartPage from './BirthChartPage';
 import AboutCosmicCouncilPage from './AboutCosmicCouncilPage';
 import LifePortraitPage from './lifePortrait/LifePortraitPage';
+import LifePortraitReaderPage from './lifePortrait/LifePortraitReaderPage';
 import AdminPanel from '../admin/AdminPanel';
 import TimeTrackerPage from './timetracker/TimeTrackerPage';
 import DashaTrackerPage from './dasha/DashaTrackerPage';
@@ -78,14 +79,18 @@ const AppRoutes: React.FC = () => {
           <Route path="apps" element={<AppsHub />} />
           <Route path="apps/:appSlug" element={<MiniAppRunner />} />
           <Route path="profiles" element={<ProfileManager />} />
+          <Route path="birth-charts" element={<Navigate to="/app/profiles" replace />} />
           <Route path="birth-chart" element={<BirthChartPage />} />
           <Route path="about" element={<AboutCosmicCouncilPage />} />
           <Route path="life-portrait/*" element={<LifePortraitPage />} />
+          <Route path="life-portrait/read/:cardSlug" element={<LifePortraitReaderPage />} />
           <Route path="videos" element={<DiscoverVideosPage />} />
           <Route path="videos/library/:slug" element={<DiscoverVideosPage />} />
           <Route path="videos/watch/:videoId" element={<DiscoverVideoWatchPage />} />
           <Route path="insights" element={<ChartInsightsPage />} />
           <Route path="insights/:profileId" element={<ChartInsightsPage />} />
+          <Route path="chart-breakdown" element={<Navigate to="/app/insights" replace />} />
+          <Route path="chart-breakdown/:profileId" element={<Navigate to="/app/insights/:profileId" replace />} />
           <Route path="intelligence" element={<ChartIntelligenceWorkspace />}>
             <Route index element={null} />
             <Route path=":pillar/:view" element={null} />

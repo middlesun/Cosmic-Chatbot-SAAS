@@ -448,7 +448,7 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
         {
           kind: 'group',
           id: 'group-chart-insights',
-          label: 'Chart Insights',
+          label: 'Chart Breakdown',
           icon: 'sparkles',
           to: '/app/insights',
           children: [
@@ -604,9 +604,10 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
       {
         kind: 'link',
         id: 'shortcut-profiles',
-        label: 'Profiles',
+        label: 'Birth Charts',
         to: '/app/profiles',
         icon: 'users',
+        activeMatchPaths: ['/app/profiles', '/app/birth-charts'],
       },
     ],
     sections: rawSections.map((sec) => ({

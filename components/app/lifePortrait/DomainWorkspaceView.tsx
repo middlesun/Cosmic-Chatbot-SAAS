@@ -7,6 +7,7 @@ import {
   Lock,
   RotateCw,
   Sparkles,
+  LayoutGrid,
 } from 'lucide-react';
 import type {
   LifePortraitCardSummary,
@@ -19,6 +20,7 @@ import type {
 import LifePortraitIllustration, {
   LIFE_PORTRAIT_CATEGORY_ART,
 } from './LifePortraitIllustration';
+import LifePortraitGalleryHome from './LifePortraitGalleryHome';
 import {
   formatHouseOrdinals,
   getDiscoveryDualTitle,
@@ -30,6 +32,7 @@ interface DomainWorkspaceViewProps {
   activeDomainKey: LifePortraitDomainKey;
   domainStates?: Record<LifePortraitDomainKey, LifePortraitDomainEntitlementState> | null;
   signatureDiscoveries: LifePortraitSignatureDiscovery[];
+  chartSummary?: any;
   onSelectDomain: (key: LifePortraitDomainKey) => void;
   onOpenCard: (card: LifePortraitCardSummary) => void;
   onSelectDiscovery: (discovery: LifePortraitSignatureDiscovery) => void;
@@ -152,6 +155,7 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
   activeDomainKey,
   domainStates,
   signatureDiscoveries,
+  chartSummary,
   onSelectDomain,
   onOpenCard,
   onSelectDiscovery,
@@ -160,17 +164,13 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
   onSwitchToReportMode,
   retryingDomainKey,
 }) => {
+  const [isGalleryHome, setIsGalleryHome] = useState<boolean>(true);
+
   const activeDomain =
     domains.find((d) => d.meta.key === activeDomainKey) ?? domains[0];
 
   const [failedCatArt, setFailedCatArt] = useState<Record<string, boolean>>({});
 
-  /**
-   * Preserve every meaningful discovery without fixed caps:
-   * - On Life (overview sphere), surface all signature discoveries sorted by chart prominence
-   *   so none of Strongest Aspects, Top Yogas, or Special Placements are dropped.
-   * - On any other domain tab, surface all discoveries mapped to that domain.
-   */
   const domainDiscoveries = useMemo(() => {
     if (!activeDomain) return [];
     const pool =
@@ -205,6 +205,46 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
 
   if (!activeDomain) return null;
 
+  if (isGalleryHome) {
+    return (
+      <LifePortraitGalleryHome
+        blueprint={{
+          domains,
+          signatureDiscoveries,
+          chartSummary: chartSummary ?? {
+            label: 'Birth Chart',
+            traditionalSystem: 'Vedic Sidereal',
+            ayanamsha: 'Lahiri',
+            ascendantSign: 'Aries',
+            ascendantNakshatra: 'Ashwini',
+            ascendantDegreeMaturity: '15°',
+            lagnesh: 'Mars',
+            moonSign: 'Taurus',
+            moonNakshatra: 'Rohini',
+            sunSign: 'Aries',
+            currentDashaLabel: 'Jupiter MD',
+            archetypeLabel: 'Explorer',
+            birthTimeCaution: null,
+            chartSummaryNote: '',
+            canonicalEventProbability: null,
+            canonicalCompositeScore: null,
+            empiricalStatus: 'not_validated',
+          },
+          factIndex: {},
+        }}
+        domainStates={domainStates}
+        onOpenCard={onOpenCard}
+        onSelectDiscovery={onSelectDiscovery}
+        onRequestUnlockPreview={onRequestUnlockPreview}
+        onSwitchToReportMode={onSwitchToReportMode}
+        onSelectDomain={(domKey) => {
+          setIsGalleryHome(false);
+          onSelectDomain(domKey);
+        }}
+      />
+    );
+  }
+
   const { meta, overviewCard, foundationalCards, patternCards } = activeDomain;
   const activeState = domainStates?.[meta.key] ?? null;
   const activeCatArt = LIFE_PORTRAIT_CATEGORY_ART[meta.key];
@@ -226,12 +266,33 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
 
   return (
     <section aria-labelledby="lp-domain-heading" className="space-y-8">
-      {/* Level 2 — Six Standalone Domain Artwork Plates (2x3 mobile, 6x1 desktop) */}
+      {/* Top Bar: Gallery Home Toggle + Standalone Domain Plates */}
       <nav
         aria-label="Life Portrait chapters"
         role="tablist"
-        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 sm:gap-4"
+        className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 sm:gap-3.5"
       >
+        {/* Gallery Home Button */}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={false}
+          onClick={() => setIsGalleryHome(true)}
+          className="group flex flex-col text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-offset-4 focus-visible:ring-offset-[#FAF7F2] rounded-[20px]"
+        >
+          <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[20px] bg-[#3D3830] transition-all duration-200 ease-out group-hover:-translate-y-0.5 ring-1 ring-[#3D3830]/10 flex flex-col items-center justify-center p-3 text-center text-[#FAF7F2]">
+            <LayoutGrid className="h-6 w-6 text-[#E3C893] mb-1.5" />
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#E3C893]">
+              Overview
+            </span>
+          </div>
+          <div className="pt-2 px-2">
+            <p className="font-['Plus_Jakarta_Sans',-apple-system,BlinkMacSystemFont,sans-serif] text-[13px] font-bold text-[#3D3830]">
+              Gallery Home
+            </p>
+          </div>
+        </button>
+
         {domains.map((dom) => {
           const isActive = dom.meta.key === activeDomain.meta.key;
           const st = domainStates?.[dom.meta.key];
@@ -245,10 +306,12 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
               type="button"
               role="tab"
               aria-selected={isActive}
-              onClick={() => onSelectDomain(dom.meta.key)}
+              onClick={() => {
+                setIsGalleryHome(false);
+                onSelectDomain(dom.meta.key);
+              }}
               className="group flex flex-col text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-offset-4 focus-visible:ring-offset-[#FAF7F2] rounded-[20px]"
             >
-              {/* Generous 4:3 Rounded Artwork Plate with Subtle Gold Selection Outline & Hover Zoom */}
               <div
                 className={`relative aspect-[4/3] w-full overflow-hidden rounded-[20px] bg-[#221F1A] transition-all duration-200 ease-out group-hover:-translate-y-0.5 ${
                   isActive
@@ -277,7 +340,6 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
                   />
                 )}
 
-                {/* Top-right lock / composing glyph */}
                 {(isGen || !dom.isUnlocked) && (
                   <span className="absolute top-2.5 right-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#1E1B17]/60 backdrop-blur-sm border border-white/15">
                     {isGen ? (
@@ -295,10 +357,9 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
                 )}
               </div>
 
-              {/* Standalone Plus Jakarta Sans Title Below */}
-              <div className="pt-2.5 px-2.5 sm:px-3">
+              <div className="pt-2 px-1">
                 <p
-                  className={`font-['Plus_Jakarta_Sans',-apple-system,BlinkMacSystemFont,sans-serif] text-[13.5px] sm:text-[14px] font-bold tracking-[-0.015em] leading-tight truncate transition-colors ${
+                  className={`font-['Plus_Jakarta_Sans',-apple-system,BlinkMacSystemFont,sans-serif] text-[12.5px] font-bold tracking-[-0.015em] leading-tight truncate transition-colors ${
                     isActive
                       ? 'text-[#2B2721]'
                       : 'text-[#524A3F] group-hover:text-[#3D3830]'
@@ -321,7 +382,6 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
         {/* TIER 1 — Domain Hero */}
         <article className="overflow-hidden rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] shadow-2xs">
           <div className="grid grid-cols-1 lg:grid-cols-12">
-            {/* Full-Saturation Domain Artwork Frame */}
             <div className="lg:col-span-5 relative aspect-[4/3] lg:aspect-auto lg:min-h-[300px] overflow-hidden bg-[#221F1A]">
               {activeCatArt && !heroArtFailed ? (
                 <img
@@ -344,7 +404,6 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
               )}
             </div>
 
-            {/* Editorial Title, Narrative Brief & Distinct Actions */}
             <div className="lg:col-span-7 p-6 sm:p-8 lg:p-9 flex flex-col justify-between gap-6">
               <div className="space-y-3">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-[#8B6A37]">
@@ -420,7 +479,6 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {/* Desirable Personalized Editorial Chapter Preview */}
                   {lockedPreviewCards.length > 0 && (
                     <div className="rounded-2xl border border-[#B8965A]/28 bg-[#FAF7F2] p-4 space-y-2.5">
                       <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#8B6A37]">
@@ -496,7 +554,7 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
           </div>
         )}
 
-        {/* TIER 2 — Signature Discoveries (Organic Significance-Driven Editorial Showcase) */}
+        {/* TIER 2 — Signature Discoveries */}
         {domainDiscoveries.length > 0 && (
           <section aria-labelledby="lp-tab-discoveries-heading" className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-[#3D3830]/12 pb-3.5">
@@ -518,7 +576,6 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
               </p>
             </div>
 
-            {/* Lead Prominent Discovery Spread */}
             {leadDiscovery && (() => {
               const leadDual = getDiscoveryDualTitle(leadDiscovery);
               const leadGroup =
@@ -557,7 +614,6 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
                           {formatHouseOrdinals(leadDiscovery.hook, { expandShortH: true })}
                         </p>
 
-                        {/* I01 Separate Support vs Discipline Notes */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-3 border-t border-[#3D3830]/10">
                           <div className="space-y-1">
                             <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#2D6A4F]">
@@ -601,7 +657,6 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
               );
             })()}
 
-            {/* Organic Supporting Discoveries Grid (Zero items dropped) */}
             {supportingDiscoveries.length > 0 && (
               <div className={`grid gap-4 sm:gap-5 ${supportingGridCols}`}>
                 {supportingDiscoveries.map((item) => {
@@ -616,7 +671,6 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
                       className="group flex flex-col justify-between rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden transition-colors hover:border-[#B8965A]/55"
                     >
                       <div>
-                        {/* Framed Celestial Plate Strip */}
                         <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-[#3D3830]/10 bg-[#221F1A]">
                           <LifePortraitIllustration
                             planetAnchor={item.planetAnchor}
@@ -677,7 +731,7 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
           </section>
         )}
 
-        {/* TIER 3 — Foundational Planetary Placements (Warm Ivory Editorial Cards) */}
+        {/* TIER 3 — Foundational Planetary Placements */}
         {foundationalCards.length > 0 && (
           <section aria-labelledby="lp-foundational-heading" className="space-y-4">
             <div className="flex items-baseline justify-between gap-3">
@@ -705,7 +759,7 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
           </section>
         )}
 
-        {/* TIER 3 — Yogas, Doshas & Special Patterns (Warm Ivory Editorial Cards) */}
+        {/* TIER 3 — Yogas, Doshas & Special Patterns */}
         {patternCards.length > 0 && (
           <section aria-labelledby="lp-patterns-heading" className="space-y-4">
             <div className="flex items-baseline justify-between gap-3">

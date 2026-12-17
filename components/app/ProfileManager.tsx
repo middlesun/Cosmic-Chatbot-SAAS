@@ -569,7 +569,7 @@ const ProfileManager: React.FC = () => {
             className="inline-flex items-center gap-2 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>Back to Profiles</span>
+            <span>Back to Birth Charts</span>
           </button>
           <div className="flex flex-wrap items-center gap-3">
             <button
@@ -678,7 +678,7 @@ const ProfileManager: React.FC = () => {
             {profiles.length} / {tierLimit} saved profile slots
           </p>
           <h1 className="col-start-1 row-start-2 font-cc-display text-4xl md:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em]">
-            Profiles
+            Birth Charts
           </h1>
         </div>
 

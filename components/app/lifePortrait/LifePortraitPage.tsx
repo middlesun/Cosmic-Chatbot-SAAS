@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   BookOpen,
@@ -52,6 +52,7 @@ function isLivePortraitProfile(
 
 export const LifePortraitPage: React.FC = () => {
   const { appUser, isPreviewMode, getAccessToken, refreshUser } = useAuth();
+  const navigate = useNavigate();
   const isAdmin = Boolean(appUser?.is_admin);
   const profileCtx = useOptionalActiveProfile();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -302,7 +303,7 @@ export const LifePortraitPage: React.FC = () => {
     setActiveDomainKey(discovery.domainKey);
     syncQuery('explore', discovery.domainKey);
     if (data?.articlesById[discovery.targetSectionId]) {
-      setActiveArticleId(discovery.targetSectionId);
+      navigate(`/app/life-portrait/read/${discovery.targetSectionId}`);
       return;
     }
     const targetDomain = data?.blueprint?.domains.find(
@@ -316,7 +317,7 @@ export const LifePortraitPage: React.FC = () => {
 
   const handleOpenCard = (card: LifePortraitCardSummary) => {
     if (data?.articlesById[card.id]) {
-      setActiveArticleId(card.id);
+      navigate(`/app/life-portrait/read/${card.id}`);
       return;
     }
     const targetDomain = data?.blueprint?.domains.find(
@@ -717,6 +718,7 @@ export const LifePortraitPage: React.FC = () => {
               activeDomainKey={activeDomainKey}
               domainStates={domainStates}
               signatureDiscoveries={blueprint.signatureDiscoveries}
+              chartSummary={chartSummary}
               onSelectDomain={handleSelectDomain}
               onOpenCard={handleOpenCard}
               onSelectDiscovery={handleSelectDiscovery}
