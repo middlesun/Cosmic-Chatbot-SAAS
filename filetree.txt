@@ -1,0 +1,1113 @@
+Folder PATH listing
+Volume serial number is F2D7-0339
+C:.
+|   .env.example
+|   .gitignore
+|   AGENTS.md
+|   App.tsx
+|   cloudflare-env.d.ts
+|   companions-new-bio.json
+|   constants.tsx
+|   DESIGN_CHANGE_REGISTER.md
+|   filetree.txt
+|   index.html
+|   index.tsx
+|   metadata.json
+|   package.json
+|   README.md
+|   ROADMAP.md
+|   server.ts
+|   tarot cards.json
+|   tsconfig.json
+|   types.ts
+|   uncondensed_cl.json
+|   vite.config.ts
+|   worker.prep.ts
+|   worker.ts
+|   wrangler.jsonc
+|   wrangler.prep.jsonc
+|   
++---components
+|   |   articleData.ts
+|   |   BlogPage.tsx
+|   |   ComingSoonPage.tsx
+|   |   FloatingScrollControls.tsx
+|   |   Home22CopyLandingPage.tsx
+|   |   LandingBirthChartCard.tsx
+|   |   MetaTags.tsx
+|   |   NewLandingPage.tsx
+|   |   PrivacyPage.tsx
+|   |   TarotStyleShowcase.tsx
+|   |   TermsPage.tsx
+|   |   TypographyWorkspacePage.tsx
+|   |   
+|   +---admin
+|   |   |   AdminAiSettings.tsx
+|   |   |   AdminAppsAnalytics.tsx
+|   |   |   AdminBirthChartCompiler.tsx
+|   |   |   AdminChatbotControl.tsx
+|   |   |   AdminChatbotLogs.tsx
+|   |   |   AdminCompanionsManager.tsx
+|   |   |   AdminLifePortraitManager.tsx
+|   |   |   AdminPanel.tsx
+|   |   |   AdminPlatformHealth.tsx
+|   |   |   AdminPricingPlans.tsx
+|   |   |   AdminReportsManager.tsx
+|   |   |   AdminSupportDesk.tsx
+|   |   |   AdminWorkingNotesManager.tsx
+|   |   |   CanonicalStrengthDiagnosticsPanel.tsx
+|   |   |   ChatbotEngineImportExportModal.tsx
+|   |   |   ClientBulkImport.tsx
+|   |   |   ConsultationInspectorView.tsx
+|   |   |   KnowledgeLibraryManager.tsx
+|   |   |   PromptChainEditor.tsx
+|   |   |   PromptLibraryManager.tsx
+|   |   |   RichMarkdownEditor.tsx
+|   |   |   UserAnalytics.tsx
+|   |   |   V2ChartEngineLaboratory.tsx
+|   |   |   
+|   |   +---companions
+|   |   |       CompanionChatAiSettingsTab.tsx
+|   |   |       CompanionCoreIdentityTab.tsx
+|   |   |       CompanionImportExportModal.tsx
+|   |   |       CompanionNuancesDialoguesTab.tsx
+|   |   |       CompanionPublicProfileTab.tsx
+|   |   |       CompanionSpecialistRulesTab.tsx
+|   |   |       companionStudioTypes.ts
+|   |   |       CompanionTestingStudio.tsx
+|   |   |       CompanionVersionsTab.tsx
+|   |   |       GlobalIntelligencePanel.tsx
+|   |   |       
+|   |   \---knowledge
+|   |           KnowledgeBulkIoModal.tsx
+|   |           KnowledgeMasterLibraries.tsx
+|   |           KnowledgeReviewAndVideos.tsx
+|   |           KnowledgeSourcesAndImports.tsx
+|   |           
+|   +---app
+|   |   |   AboutCosmicCouncilPage.tsx
+|   |   |   AccountSettingsModal.tsx
+|   |   |   ActiveProfileContext.tsx
+|   |   |   AppDashboardHome.tsx
+|   |   |   AppLayout.tsx
+|   |   |   AppRoutes.tsx
+|   |   |   AppsHub.tsx
+|   |   |   AskLaterDrawer.tsx
+|   |   |   AstrologyModeToggle.tsx
+|   |   |   AuthContext.tsx
+|   |   |   AuthPage.tsx
+|   |   |   BackupModal.tsx
+|   |   |   BillingCredits.tsx
+|   |   |   BirthChartModal.tsx
+|   |   |   BirthChartPage.tsx
+|   |   |   ChartInsightsPage.tsx
+|   |   |   ChartViewer.tsx
+|   |   |   ChatComposer.tsx
+|   |   |   ChatSettingsModal.tsx
+|   |   |   ChatSidebar.tsx
+|   |   |   chatTypes.ts
+|   |   |   chatUtilities.ts
+|   |   |   ChatWorkspace.tsx
+|   |   |   CompanionAvatar.tsx
+|   |   |   CompanionDiscoveryControls.tsx
+|   |   |   CompanionProfileSheet.tsx
+|   |   |   CompanionSetupView.tsx
+|   |   |   CompanionsPage.tsx
+|   |   |   companionStarters.ts
+|   |   |   ComposerTabStrip.tsx
+|   |   |   CouncilToCompanionModal.tsx
+|   |   |   CustomDatePicker.tsx
+|   |   |   CustomSelect.tsx
+|   |   |   DiscoverVideosPage.tsx
+|   |   |   DiscoverVideoWatchPage.tsx
+|   |   |   FavouritesPage.tsx
+|   |   |   KundliChartCanvas.tsx
+|   |   |   LifeContextModal.tsx
+|   |   |   MessageThread.tsx
+|   |   |   MiniAppRunner.tsx
+|   |   |   miniAppsClientData.ts
+|   |   |   miniAppsTypes.ts
+|   |   |   MyPromptsModal.tsx
+|   |   |   NotesPage.tsx
+|   |   |   PendingOnboardingHydrator.tsx
+|   |   |   PhasePlaceholder.tsx
+|   |   |   previewDiscoverChartData.ts
+|   |   |   previewDossierFixture.ts
+|   |   |   previewFixtures.ts
+|   |   |   ProfileManager.tsx
+|   |   |   QuickToolsModal.tsx
+|   |   |   ReportOrderDetail.tsx
+|   |   |   ReportsStore.tsx
+|   |   |   SetPasswordModal.tsx
+|   |   |   SettingsPage.tsx
+|   |   |   SharedReadingNotesModal.tsx
+|   |   |   SuggestionsPanel.tsx
+|   |   |   SupportModal.tsx
+|   |   |   TarotCardSpread.tsx
+|   |   |   TimingRadarDashboard.tsx
+|   |   |   Tooltip.tsx
+|   |   |   UserAvatar.tsx
+|   |   |   
+|   |   +---dasha
+|   |   |       DashaTrackerPage.tsx
+|   |   |       VimshottariDashaExplorer.tsx
+|   |   |       
+|   |   +---discover
+|   |   |       AdminVideoInspectDrawer.tsx
+|   |   |       discoverTypes.ts
+|   |   |       DiscoverVideoOptionsMenu.tsx
+|   |   |       PlanetSnapshotCard.tsx
+|   |   |       
+|   |   +---insights
+|   |   |       InsightsComparisonTable.tsx
+|   |   |       InsightsDetailTabs.tsx
+|   |   |       InsightsOverviewPanel.tsx
+|   |   |       
+|   |   +---intelligence
+|   |   |   |   AnalyticalDataGrid.tsx
+|   |   |   |   AnalyticalKundliPanel.tsx
+|   |   |   |   AvailabilityStateBadge.tsx
+|   |   |   |   BirthChartFullView.tsx
+|   |   |   |   canonicalAxes.ts
+|   |   |   |   CapacityIntegrityScatterplot.tsx
+|   |   |   |   ChartIntelligenceWorkspace.tsx
+|   |   |   |   ContextualAnalyticalInspector.tsx
+|   |   |   |   DependencyFlowView.tsx
+|   |   |   |   discoveryEngine.ts
+|   |   |   |   DiscoveryHighlightsStrip.tsx
+|   |   |   |   DiscreteHeatMatrix.tsx
+|   |   |   |   DualChannelComparator.tsx
+|   |   |   |   dynamicEntityResolver.ts
+|   |   |   |   EmbeddedChartExplorer.tsx
+|   |   |   |   EpistemicBadgeInline.tsx
+|   |   |   |   GovernanceLordshipMap.tsx
+|   |   |   |   humanizeIntelligence.ts
+|   |   |   |   IntelligenceContext.tsx
+|   |   |   |   intelligenceDesignTokens.ts
+|   |   |   |   IntelligenceHeaderBar.tsx
+|   |   |   |   intelligencePreviewFixture.ts
+|   |   |   |   intelligenceTypes.ts
+|   |   |   |   IntelligenceViewRenderer.tsx
+|   |   |   |   kundliOverlayAdapter.ts
+|   |   |   |   ModificationLedgerView.tsx
+|   |   |   |   MultiaxisRadarChart.tsx
+|   |   |   |   MultiClockSwimlane.tsx
+|   |   |   |   MyWorkspacesModal.tsx
+|   |   |   |   PageArchetypeShells.tsx
+|   |   |   |   panelRegistry.ts
+|   |   |   |   PanelShellCard.tsx
+|   |   |   |   PlanetaryIntelligenceWorkspace.tsx
+|   |   |   |   PlanetaryVisualAsset.tsx
+|   |   |   |   RankedBenchmarkStrip.tsx
+|   |   |   |   StructuralRelationalWorkspace.tsx
+|   |   |   |   TopAnalyticalNavMenu.tsx
+|   |   |   |   VectorAxisStrip.tsx
+|   |   |   |   WorkstationCanvas.tsx
+|   |   |   |   workstationPresets.ts
+|   |   |   |   
+|   |   |   +---lab
+|   |   |   |       ExperimentalModelSandboxView.tsx
+|   |   |   |       LabComparisonColumn.tsx
+|   |   |   |       LabOarDiagnosticPin.tsx
+|   |   |   |       RefinementWorkbenchView.tsx
+|   |   |   |       
+|   |   |   +---ui
+|   |   |   |       AdaptiveSplitHeader.tsx
+|   |   |   |       AnalyticalViewMenuList.tsx
+|   |   |   |       BentoAccordion.tsx
+|   |   |   |       FloatingPopover.tsx
+|   |   |   |       ModuleTabBar.tsx
+|   |   |   |       SlidingSegmentedControl.tsx
+|   |   |   |       TactileSwitch.tsx
+|   |   |   |       useContainerBreakpoint.ts
+|   |   |   |       
+|   |   |   \---views
+|   |   |           AnalyticalWorkbenchWorkspace.tsx
+|   |   |           AscendantIntelligenceWorkspace.tsx
+|   |   |           DivisionalIntelligenceWorkspace.tsx
+|   |   |           EvidenceReliabilityWorkspace.tsx
+|   |   |           FunctionalIntelligenceWorkspace.tsx
+|   |   |           HouseIntelligenceWorkspace.tsx
+|   |   |           LifeDomainsWorkspace.tsx
+|   |   |           OverviewWorkspace.tsx
+|   |   |           sharedHelpers.tsx
+|   |   |           SignsNakshatrasWorkspace.tsx
+|   |   |           TimingIntelligenceWorkspace.tsx
+|   |   |           YogaDoshaWorkspace.tsx
+|   |   |           
+|   |   +---lifePortrait
+|   |   |       aaravDemoPortrait.ts
+|   |   |       CardDesignWorkshopPage.tsx
+|   |   |       DomainWorkspaceView.tsx
+|   |   |       ExploreArticleModal.tsx
+|   |   |       lifePortraitFormatters.ts
+|   |   |       LifePortraitIllustration.tsx
+|   |   |       LifePortraitPage.tsx
+|   |   |       ReportModeReader.tsx
+|   |   |       SignatureDiscoveriesShowcase.tsx
+|   |   |       
+|   |   +---navigation
+|   |   |       sidebarNavSchema.ts
+|   |   |       SidebarNavTree.tsx
+|   |   |       SidebarProfileSwitcher.tsx
+|   |   |       
+|   |   \---timetracker
+|   |           AlmanacReadingPanels.tsx
+|   |           chris4FixtureChart.ts
+|   |           DeepWindowDrawer.tsx
+|   |           MomentInspectorCard.tsx
+|   |           TimeTrackerPage.tsx
+|   |           timeTrackerPrototypeData.ts
+|   |           TodayWeekHeaderAndGlance.tsx
+|   |           WarmObsidianTimeline.tsx
+|   |           
+|   +---archive
+|   |   |   Home22Archived.tsx
+|   |   |   Home23Archived.tsx
+|   |   |   Home33Archived.tsx
+|   |   |   README.md
+|   |   |   
+|   |   \---home33
+|   |           HomePage33.tsx
+|   |           platformShowcaseData.ts
+|   |           PlatformShowcaseSection.tsx
+|   |           
+|   \---landing
+|       |   BannerStyleTestPage.tsx
+|       |   BirthChartPreviewPanel.tsx
+|       |   EditorialPrimitives.tsx
+|       |   FlagshipHomePage.tsx
+|       |   flagshipTranscripts.ts
+|       |   HomeLandingPage.tsx
+|       |   landingData.ts
+|       |   ModernLandingPage.tsx
+|       |   platformShowcaseData.ts
+|       |   PlatformShowcaseSection.tsx
+|       |   PricingSection.tsx
+|       |   ResearchPrimitives.tsx
+|       |   ShowcaseExtendedModules.tsx
+|       |   TypographySwitcherDock.tsx
+|       |   
+|       +---sections
+|       |       ComparisonAndCtaSections.tsx
+|       |       ConvergenceDependabilityFoundationsSections.tsx
+|       |       DeliverabilityTimingDomainsSections.tsx
+|       |       IntelligenceSuiteSections.tsx
+|       |       ProductExperienceSections.tsx
+|       |       
+|       \---showcase
+|               chartIntelligencePart1Data.ts
+|               chartIntelligencePart2Data.ts
+|               overviewAndProData.ts
+|               personalGuidanceData.ts
+|               ShowcaseInteractiveDemos.tsx
+|               showcaseTypes.ts
+|               
++---docs
+|   |   ANALYTICAL_KERNEL_K01.md
+|   |   ANALYTICAL_KERNEL_K02.md
+|   |   ANALYTICAL_KERNEL_K03.md
+|   |   ANALYTICAL_KERNEL_K04.md
+|   |   ANALYTICAL_KERNEL_K05.md
+|   |   ANALYTICAL_KERNEL_K06.md
+|   |   ANALYTICAL_KERNEL_K07.md
+|   |   AUTONOMOUS_PREPARATION_SERVICE.md
+|   |   BIRTH_CHART_EXTRACTION_ARCHITECTURE.md
+|   |   BIRTH_CHART_JSON_BREAKDOWN_PROMPT.md
+|   |   CANONICAL_QUESTION_LIBRARY.md
+|   |   CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md
+|   |   CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md
+|   |   COSMICCOUNCIL_PROJECT_KNOWLEDGE_TRANSFER.md
+|   |   DESH_KAAL_PATRA_AND_JEV_SCHEMA.md
+|   |   DEV07_K08_K09_CHECKPOINT.md
+|   |   DEV08_CHART_INTELLIGENCE_CHECKPOINT.md
+|   |   DEV09_CI_DESIGN_UPGRADE_CHECKPOINT.md
+|   |   DEV10_CI_RESPONSIVE_UPGRADE_CHECKPOINT.md
+|   |   DEVELOPMENT_PLAN.md
+|   |   FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md
+|   |   IDEAS_UNDER_CONSIDERATION.md
+|   |   OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md
+|   |   PHASE2_COLLABORATIVE_CONFIG_GUIDE.md
+|   |   PROJECT_STATUS.md
+|   |   QUANTITATIVE_KERNEL_Q01.md
+|   |   QUANTITATIVE_KERNEL_Q02.md
+|   |   QUANTITATIVE_KERNEL_Q03_Q04.md
+|   |   QUANTITATIVE_KERNEL_Q05_Q06.md
+|   |   QUANTITATIVE_KERNEL_Q07_Q08.md
+|   |   SHADBALA_BHAVABALA_ISSUE_REGISTER.md
+|   |   SUTRADHARA_ENGINE_CHANGELOG.md
+|   |   SUTRADHARA_ENGINE_DEVELOPMENT_PLAN.md
+|   |   UPCOMING_ENGINE_ARCHITECTURE.md
+|   |   V2_LAYER_C_INTERFACE.md
+|   |   VEDIC_FORMULA_AND_PRIORITY_LIBRARY.md
+|   |   WESTERN_FORMULA_AND_PRIORITY_LIBRARY.md
+|   |   
+|   +---phase2-exports
+|   |       A-flagship-vedic-council-config.json
+|   |       B-representative-vedic-astrologer-dev.v2.json
+|   |       C-shared-global-companion-config.v2.json
+|   |       D-template-blank-companion.v2.json
+|   |       D-template-blank-global-companion.v2.json
+|   |       D-template-council-engine-import.v1.json
+|   |       
+|   +---specs
+|   |       CosmicCouncil_Final_Foundational_Development_Master_v1.0_7643de8c.md
+|   |       CosmicCouncil_Implementation_Approval_Directive_2026-12-05.md
+|   |       CosmicCouncil_K05_Interaction_Intelligence_v1.0_a2e3163d.md
+|   |       CosmicCouncil_K06_Structural_Intelligence_v1.0_a790887e.md
+|   |       CosmicCouncil_K07_Conflict_Intelligence_v1.0_8e4a84a1.md
+|   |       CosmicCouncil_K08_Deliverability_Intelligence_v1.0.md
+|   |       CosmicCouncil_K09_Temporal_Intelligence_v1.0.md
+|   |       CosmicCouncil_Phased_Implementation_Plan_P0_P8.md
+|   |       DEV06_Q03_Q04_Implementation_Plan.md
+|   |       DEV07_Master_Implementation_Directive.md
+|   |       Package_05_Master_Plan_Reference.md
+|   |       Q02_Phase_Prompts_And_Gap_Inventory_Reference.md
+|   |       
+|   \---v2-templates
+|           companion-v2-blank-template.json
+|           companions-v2-migrated-export.json
+|           global-companion-config-v2-export.json
+|           global-companion-config-v2-template.json
+|           
++---lib
+|       chartExport.ts
+|       chartInsightsViewModel.ts
+|       chartMetaAndVarga.ts
+|       companionV2Schema.ts
+|       consultationInspectorTypes.ts
+|       knowledgeDictionary.ts
+|       knowledgeTypes.ts
+|       lifeContextSchema.ts
+|       lifePortraitTypes.ts
+|       modelDefaults.ts
+|       pendingOnboarding.ts
+|       previewSampleChart.ts
+|       sanity.ts
+|       supabaseClient.ts
+|       tarotDeck.ts
+|       timeTrackerTypes.ts
+|       typographyPresets.ts
+|       vedicTypes.ts
+|       vimshottariHelpers.ts
+|       workingNotesTypes.ts
+|       
++---public
+|   |   aiastrologer-reddit.png
+|   |   favicon.png
+|   |   favicon.svg
+|   |   logo.png
+|   |   qr.jpeg
+|   |   robots.txt
+|   |   sitemap.xml
+|   |   
+|   \---assets
+|       +---aistudio
+|       |       CHART_INTELLIGENCE_MASTER_HANDOVER_81c09a61.md
+|       |       CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN_09af3bab.md
+|       |       image_30b5e207.png
+|       |       image_515875aa.png
+|       |       image_58c1af2f.png
+|       |       image_a0301326.png
+|       |       image_ae8ea24c.png
+|       |       image_b29f3720.png
+|       |       image_be35f1a5.png
+|       |       image_cfa3282e.png
+|       |       image_d7003ac5.png
+|       |       image_e47dcc9a.png
+|       |       image_e6f88fb1.png
+|       |       
+|       +---companions
+|       |       aira.jpg
+|       |       anya.jpg
+|       |       bella.jpg
+|       |       camila.jpg
+|       |       dev.jpg
+|       |       elia.jpg
+|       |       julian.jpg
+|       |       kabir.jpg
+|       |       kai.jpg
+|       |       kira.jpg
+|       |       leo.jpg
+|       |       luna.jpg
+|       |       marc.jpg
+|       |       mateo.jpg
+|       |       max.jpg
+|       |       maya.jpg
+|       |       mira.jpg
+|       |       nandini.jpg
+|       |       rohan.jpg
+|       |       samir.jpg
+|       |       sofia.jpg
+|       |       tara.jpg
+|       |       valeria.jpg
+|       |       
+|       +---intelligence
+|       |       jupiter-banner.jpg
+|       |       mars-banner.jpg
+|       |       moon-banner.jpg
+|       |       saturn-banner.jpg
+|       |       sun-banner.jpg
+|       |       venus-banner.jpg
+|       |       
+|       +---landing
+|       |       astrologer-man.jpg
+|       |       astrologer-woman.jpg
+|       |       chart-parchment.jpg
+|       |       dp-aira.jpg
+|       |       dp-bella.jpg
+|       |       dp-isla.jpg
+|       |       dp-lucas.jpg
+|       |       dp-neha.jpg
+|       |       dp-nikhil.jpg
+|       |       guidance-studio.jpg
+|       |       guide-ananya.jpg
+|       |       guide-dev.jpg
+|       |       guide-kavya.jpg
+|       |       guide-nandini.jpg
+|       |       hero-lake-dawn.jpg
+|       |       life-career.jpg
+|       |       life-family.jpg
+|       |       life-growth.jpg
+|       |       life-relationships.jpg
+|       |       support-window.jpg
+|       |       
+|       \---tarot
+|           |   style1-woodcut.jpg
+|           |   style2-illuminated.jpg
+|           |   style3-riderwaite.jpg
+|           |   
+|           \---deck
+|                   back.webp
+|                   cups-01-ace.webp
+|                   cups-02-two.webp
+|                   cups-03-three.webp
+|                   
++---scripts
+|   |   auditKnowledgeCatalogReconciliation.ts
+|   |   auditVerificationReport.ts
+|   |   backfillSnapshots.ts
+|   |   benchmarkDev14CrossMode.ts
+|   |   benchmarkWestern.ts
+|   |   cleanIntelligenceFonts.ts
+|   |   exportPhase2ConfigBundles.ts
+|   |   pocFreeAstroApi.ts
+|   |   runPreparationWorker.ts
+|   |   sutraBenchmarkVedic.ts
+|   |   tmp_dev08a_eval.ts
+|   |   verifyAnalyticalDigests.ts
+|   |   verifyAnalyticalEquivalence.ts
+|   |   verifyClosureIntegration.ts
+|   |   verifyCloudflareOptimizations.ts
+|   |   verifyConsultationInspector.ts
+|   |   verifyDev08aClosure.ts
+|   |   verifyDev08bAcceptance.ts
+|   |   verifyDev15T01T04.ts
+|   |   verifyDev16T05T07.ts
+|   |   verifyDev17T08AndReports.ts
+|   |   verifyDev18AndFinalConsistency.ts
+|   |   verifyFootprintMatrixRegression.ts
+|   |   verifyK10Acceptance.ts
+|   |   verifyKnowledgeAstrologyLibrary.ts
+|   |   verifyKnowledgeCatalogAndRepair.ts
+|   |   verifyKnowledgeDryRunRoute.ts
+|   |   verifyKnowledgeEnhancements.ts
+|   |   verifyKnowledgePhase1.ts
+|   |   verifyKnowledgePhase1ConditionIntegrity.ts
+|   |   verifyKnowledgePhase1LayerAParity.ts
+|   |   verifyKnowledgePhase1PurityFix.ts
+|   |   verifyKnowledgePhase2.ts
+|   |   verifyKnowledgePhase21ExactTopic.ts
+|   |   verifyKnowledgePhase22MyChartAscendant.ts
+|   |   verifyKnowledgePhase23Parity.ts
+|   |   verifyKnowledgePhase2Hardening.ts
+|   |   verifyKnowledgePhase2Retrieval.ts
+|   |   verifyKnowledgePhase3.ts
+|   |   verifyKnowledgePhase3Hardening.ts
+|   |   verifyKnowledgePhase4.ts
+|   |   verifyKnowledgePhase4UiHelpers.ts
+|   |   verifyKnowledgePhase5.ts
+|   |   verifyKnowledgeReconciliationCorpus.ts
+|   |   verifyKnowledgeReconciliationPlanner.ts
+|   |   verifyKnowledgeStrictApplicability.ts
+|   |   verifyLifePortrait.ts
+|   |   verifyLifePortraitPhase2.ts
+|   |   verifyO01O12Orchestration.ts
+|   |   verifyOperationalFixes.ts
+|   |   verifyPhase03ACorrections.ts
+|   |   verifyPhase03B.ts
+|   |   verifyPhase1ConsultationIntelligence.ts
+|   |   verifyPhase2CouncilAndStudio.ts
+|   |   verifyPhase2SnapshotIsolation.ts
+|   |   verifyPhaseB1Enrichment.ts
+|   |   verifyPhaseB2BackendPipeline.ts
+|   |   verifyPhaseB2DossierAndAdmin.ts
+|   |   verifyPhaseB3DashaAndInsights.ts
+|   |   verifyProductionBudgets.ts
+|   |   verifyQ01Phase1.ts
+|   |   verifyQ01Phase2.ts
+|   |   verifyQ02Acceptance.ts
+|   |   verifyQ02Phase1.ts
+|   |   verifyQ02Phase2.ts
+|   |   verifyQ02Phase3.ts
+|   |   verifyQ02Phase4.ts
+|   |   verifyQ03Phase2.ts
+|   |   verifyQ03Q04Acceptance.ts
+|   |   verifyQ03Q04Phase1.ts
+|   |   verifyQ04Phase3.ts
+|   |   verifyQ05Q06Acceptance.ts
+|   |   verifyQ07Q08Acceptance.ts
+|   |   verifySubphase32DashboardAndSnapshots.ts
+|   |   verifySubphase33AToolkitSnapshots.ts
+|   |   verifySubphase33BVedicAdvanced.ts
+|   |   verifyTimeTrackerPhase1.ts
+|   |   verifyTimeTrackerPhase2.ts
+|   |   verifyTimeTrackerPhase3.ts
+|   |   verifyToolkitGateway.ts
+|   |   verifyV2Engine.ts
+|   |   verifyWorkingNotesPhase1.ts
+|   |   verifyWorkingNotesPhase2.ts
+|   |   verifyWorkingNotesPhase3.ts
+|   |   
+|   +---fixtures
+|   |   |   astroway-chris4-sanitized.json
+|   |   |   freeastroapi-v2-synthetic-layer-a-sanitized.json
+|   |   |   freeastroapiExportAdapter.ts
+|   |   |   v2-offline-verification-fixtures.json
+|   |   |   
+|   |   \---charts
+|   |           chris-3-birth-chart_0f73e755.json
+|   |           chris-4-birth-chart_8e64429a.json
+|   |           chris-new-birth-chart_c00320ea.json
+|   |           
+|   \---lib
+|           cliEnv.ts
+|           snapshotArtifactBuilder.ts
+|           
++---server
+|   |   app.ts
+|   |   
+|   +---lib
+|   |       apiRoutesManifest.ts
+|   |       backgroundTask.ts
+|   |       logger.ts
+|   |       prepQueueDispatch.ts
+|   |       prepQueueProducer.ts
+|   |       supabaseAdmin.ts
+|   |       
+|   +---middleware
+|   |       auth.ts
+|   |       
+|   +---routes
+|   |       admin.ts
+|   |       adminKnowledge.ts
+|   |       adminLifePortrait.ts
+|   |       adminWorkingNotes.ts
+|   |       apps.ts
+|   |       chat.ts
+|   |       favourites.ts
+|   |       intelligence.ts
+|   |       knowledge.ts
+|   |       lifePortrait.ts
+|   |       notes.ts
+|   |       payments.ts
+|   |       profiles.ts
+|   |       publicKnowledge.ts
+|   |       radar.ts
+|   |       reports.ts
+|   |       temporalEvaluation.ts
+|   |       timeTracker.ts
+|   |       
+|   +---scripts
+|   |       verifyAstroSage.ts
+|   |       
+|   +---services
+|   |   |   abuseGuard.ts
+|   |   |   astraMoonBenchmark.ts
+|   |   |   astrologyApi.ts
+|   |   |   canonicalPlaybooks.ts
+|   |   |   chartCompiler.ts
+|   |   |   chartEnrichment.ts
+|   |   |   chartIntelligenceSnapshotStore.ts
+|   |   |   companionEngine.ts
+|   |   |   companionPresets.ts
+|   |   |   companionV2Mapper.ts
+|   |   |   companionV2Service.ts
+|   |   |   consultationInspector.ts
+|   |   |   contextSlicer.ts
+|   |   |   dailyTransitsService.ts
+|   |   |   deepCouncilAudit.ts
+|   |   |   divinationEngines.ts
+|   |   |   email.ts
+|   |   |   enginePromptDefaults.ts
+|   |   |   formulaCartridgesSeed.ts
+|   |   |   freeAstroApiPocRunner.ts
+|   |   |   geminiOrchestrator.ts
+|   |   |   intentRouter.ts
+|   |   |   jyotishMath.ts
+|   |   |   knowledgeBulkIo.ts
+|   |   |   knowledgeCatalogService.ts
+|   |   |   knowledgeClassifier.ts
+|   |   |   knowledgeImporter.ts
+|   |   |   knowledgeProfileMatcher.ts
+|   |   |   knowledgeReconciliationService.ts
+|   |   |   knowledgeTaxonomy.ts
+|   |   |   lifeContextGuard.ts
+|   |   |   memoryArchivist.ts
+|   |   |   miniAppsCatalog.ts
+|   |   |   miniAppsRegistry.ts
+|   |   |   natalDossier.ts
+|   |   |   natalDossierDeterministic.ts
+|   |   |   openrouter.ts
+|   |   |   pdfGenerator.ts
+|   |   |   pipelineLogger.ts
+|   |   |   platformSettings.ts
+|   |   |   preparationJobProcessor.ts
+|   |   |   promptDefaults.ts
+|   |   |   readingNotes.ts
+|   |   |   referralReward.ts
+|   |   |   reportDefaults.ts
+|   |   |   suggestionEngine.ts
+|   |   |   temporalEvaluationService.ts
+|   |   |   timingRadar.ts
+|   |   |   timingRadarProjection.ts
+|   |   |   vedicAstrologerEngine.ts
+|   |   |   westernContextSlicer.ts
+|   |   |   westernFormulaSeed.ts
+|   |   |   youtubeEngine.ts
+|   |   |   
+|   |   +---analyticalKernel
+|   |   |   |   contextualAuthorityEngine.ts
+|   |   |   |   dev08aGovernanceRegistry.ts
+|   |   |   |   dispositorDependencyEngine.ts
+|   |   |   |   graphTraversal.ts
+|   |   |   |   index.ts
+|   |   |   |   k03k04Pipeline.ts
+|   |   |   |   k03Types.ts
+|   |   |   |   k04Types.ts
+|   |   |   |   k05ConfigurationAndCycleEngine.ts
+|   |   |   |   k05Engine.ts
+|   |   |   |   k05k07Pipeline.ts
+|   |   |   |   k05MechanismsEngine.ts
+|   |   |   |   k05OrderingAndLedger.ts
+|   |   |   |   k05QualificationEngine.ts
+|   |   |   |   k05Types.ts
+|   |   |   |   k06DimensionsAndTopology.ts
+|   |   |   |   k06Engine.ts
+|   |   |   |   k06GraphOperations.ts
+|   |   |   |   k06HouseDomainAndSensitivity.ts
+|   |   |   |   k06Types.ts
+|   |   |   |   k07AlignmentAndDetection.ts
+|   |   |   |   k07ClassificationAndMath.ts
+|   |   |   |   k07ReconciliationEngine.ts
+|   |   |   |   k07Types.ts
+|   |   |   |   k08CoreDeliverability.ts
+|   |   |   |   k08k09Pipeline.ts
+|   |   |   |   k08MatrixAndSignature.ts
+|   |   |   |   k08Types.ts
+|   |   |   |   k09ChronologyAndActivation.ts
+|   |   |   |   k09TransitAndOverlayEngine.ts
+|   |   |   |   k09Types.ts
+|   |   |   |   k10AdjudicationEngine.ts
+|   |   |   |   k10RefineEngine.ts
+|   |   |   |   k10Types.ts
+|   |   |   |   lineage.ts
+|   |   |   |   natalIntelligenceGraph.ts
+|   |   |   |   p08FootprintEnrichment.ts
+|   |   |   |   package05Types.ts
+|   |   |   |   phiPreparation.ts
+|   |   |   |   planetaryStateBuilder.ts
+|   |   |   |   planetaryStateEngine.ts
+|   |   |   |   q01CompletenessAndDependability.ts
+|   |   |   |   q01EligibilityAndIndependence.ts
+|   |   |   |   q01Normalization.ts
+|   |   |   |   q01Pipeline.ts
+|   |   |   |   q01RankingAndTracing.ts
+|   |   |   |   q01Registry.ts
+|   |   |   |   q01Sensitivity.ts
+|   |   |   |   q01Types.ts
+|   |   |   |   q01WeightingAndAggregation.ts
+|   |   |   |   q02ExperimentalAndComparative.ts
+|   |   |   |   q02FingerprintsAndOverlays.ts
+|   |   |   |   q02IntrinsicDimensions.ts
+|   |   |   |   q02ModificationAndChannels.ts
+|   |   |   |   q02NodalIntelligence.ts
+|   |   |   |   q02Pipeline.ts
+|   |   |   |   q02PlanetPoliciesAndRelational.ts
+|   |   |   |   q02Registry.ts
+|   |   |   |   q02Types.ts
+|   |   |   |   q03BoundaryAndLagnesh.ts
+|   |   |   |   q03NetworkAndFrames.ts
+|   |   |   |   q03Pipeline.ts
+|   |   |   |   q03Registry.ts
+|   |   |   |   q03ResilienceAndFingerprints.ts
+|   |   |   |   q03Types.ts
+|   |   |   |   q04ComparisonAndFingerprints.ts
+|   |   |   |   q04CriticalityAndDistribution.ts
+|   |   |   |   q04DirectAndFootprint.ts
+|   |   |   |   q04Pipeline.ts
+|   |   |   |   q04Registry.ts
+|   |   |   |   q04Types.ts
+|   |   |   |   q05q06ConfigurationCore.ts
+|   |   |   |   q05q06DimensionsAndComparison.ts
+|   |   |   |   q05q06Pipeline.ts
+|   |   |   |   q05q06Registry.ts
+|   |   |   |   q05q06Types.ts
+|   |   |   |   q07ComparativeAndComposite.ts
+|   |   |   |   q07q08Pipeline.ts
+|   |   |   |   q07Types.ts
+|   |   |   |   q08DependabilityAndScenarios.ts
+|   |   |   |   q08Types.ts
+|   |   |   |   r01QualificationRegistry.ts
+|   |   |   |   r03InteractionRegistry.ts
+|   |   |   |   r04AuthorityRegistry.ts
+|   |   |   |   r05DeliverabilityRegistry.ts
+|   |   |   |   r06TemporalRegistry.ts
+|   |   |   |   r08VerificationRegistry.ts
+|   |   |   |   r09AdjudicationRegistry.ts
+|   |   |   |   repositoryBuilder.ts
+|   |   |   |   ruleRegistry.ts
+|   |   |   |   t01TemporalFoundation.ts
+|   |   |   |   t01Types.ts
+|   |   |   |   t02PeriodIntelligence.ts
+|   |   |   |   t03TransitContactEngine.ts
+|   |   |   |   t04ActivationEngine.ts
+|   |   |   |   t05DynamicDomainsAndPhases.ts
+|   |   |   |   t06ConvergenceEngine.ts
+|   |   |   |   t07WindowsAndPursuit.ts
+|   |   |   |   t08TemporalAdjudication.ts
+|   |   |   |   transitEphemerisSeries.ts
+|   |   |   |   types.ts
+|   |   |   |   uncertaintyBridge.ts
+|   |   |   |   
+|   |   |   \---extractors
+|   |   |           dignityStrengthExtractor.ts
+|   |   |           helpers.ts
+|   |   |           positionalExtractor.ts
+|   |   |           relationalConditionExtractor.ts
+|   |   |           stellarDivisionalExtractor.ts
+|   |   |           yogaHouseTimingExtractor.ts
+|   |   |           
+|   |   +---analyticalToolkit
+|   |   |       cacheManager.ts
+|   |   |       capabilityRegistry.ts
+|   |   |       gateway.ts
+|   |   |       index.ts
+|   |   |       retrievalAdapters.ts
+|   |   |       snapshotSliceFallback.ts
+|   |   |       toolIds.ts
+|   |   |       types.ts
+|   |   |       v2UpgradeBridge.ts
+|   |   |       
+|   |   +---astrologyProviders
+|   |   |       freeAstroApiAdapter.ts
+|   |   |       freeAstroApiRateLimiter.ts
+|   |   |       registry.ts
+|   |   |       types.ts
+|   |   |       
+|   |   +---chartIntelligence
+|   |   |       accessPolicy.ts
+|   |   |       analyticalDigestTypes.ts
+|   |   |       compression.ts
+|   |   |       entityRefResolver.ts
+|   |   |       index.ts
+|   |   |       labComparator.ts
+|   |   |       lineageResolver.ts
+|   |   |       natalDigestExtractor.ts
+|   |   |       pipelineRunner.ts
+|   |   |       profileBridge.ts
+|   |   |       sliceProjector.ts
+|   |   |       snapshotCache.ts
+|   |   |       temporalT01ToT08Resolver.ts
+|   |   |       timingDigestExtractor.ts
+|   |   |       types.ts
+|   |   |       
+|   |   +---lifePortrait
+|   |   |       discoveryBlueprint.ts
+|   |   |       editorialGenerator.ts
+|   |   |       entitlements.ts
+|   |   |       evidenceAssembler.ts
+|   |   |       prototypeFixtures.ts
+|   |   |       repository.ts
+|   |   |       
+|   |   +---orchestration
+|   |   |       adjudication.ts
+|   |   |       archetypes.ts
+|   |   |       expression.ts
+|   |   |       framing.ts
+|   |   |       index.ts
+|   |   |       investigation.ts
+|   |   |       isr.ts
+|   |   |       memory.ts
+|   |   |       orchestrator.ts
+|   |   |       supabaseToolkitRepo.ts
+|   |   |       types.ts
+|   |   |       
+|   |   +---timeTracker
+|   |   |       almanacService.ts
+|   |   |       digestAdapter.ts
+|   |   |       horizonProjectionService.ts
+|   |   |       intentLensesCatalog.ts
+|   |   |       intradayAstronomy.ts
+|   |   |       
+|   |   +---v2Engine
+|   |   |   |   acquisition.ts
+|   |   |   |   astrowayCoordinator.ts
+|   |   |   |   astrowayEval.ts
+|   |   |   |   astrowayNormalizer.ts
+|   |   |   |   birthInstant.ts
+|   |   |   |   compiler.ts
+|   |   |   |   datasetManifest.ts
+|   |   |   |   index.ts
+|   |   |   |   layerCContract.ts
+|   |   |   |   legacyComparison.ts
+|   |   |   |   localAshtakavarga.ts
+|   |   |   |   localVedicMath.ts
+|   |   |   |   normalizer.ts
+|   |   |   |   profileImpactAudit.ts
+|   |   |   |   runtimeTelemetry.ts
+|   |   |   |   secretEnv.ts
+|   |   |   |   shadbalaReconciliation.ts
+|   |   |   |   supplementaryCompatibility.ts
+|   |   |   |   types.ts
+|   |   |   |   verifier.ts
+|   |   |   |   
+|   |   |   \---canonicalStrength
+|   |   |       |   calculationTrace.ts
+|   |   |       |   consumptionProjection.ts
+|   |   |       |   conventionRegistry.ts
+|   |   |       |   diagnosticLaboratoryReport.ts
+|   |   |       |   index.ts
+|   |   |       |   inputResolver.ts
+|   |   |       |   mathematicalPrimitives.ts
+|   |   |       |   selectionPolicy.ts
+|   |   |       |   strengthCompiler.ts
+|   |   |       |   strengthVerification.ts
+|   |   |       |   types.ts
+|   |   |       |   
+|   |   |       +---associated
+|   |   |       |       index.ts
+|   |   |       |       ishtaKashta.ts
+|   |   |       |       minimumStrength.ts
+|   |   |       |       
+|   |   |       +---bhavabala
+|   |   |       |       bhavabalaCompiler.ts
+|   |   |       |       bhavadhipatiBala.ts
+|   |   |       |       bhavaDigBala.ts
+|   |   |       |       bhavaDrishtiBala.ts
+|   |   |       |       houseReferenceResolver.ts
+|   |   |       |       index.ts
+|   |   |       |       
+|   |   |       \---shadbala
+|   |   |               cheshtaBala.ts
+|   |   |               digBala.ts
+|   |   |               drikBala.ts
+|   |   |               index.ts
+|   |   |               kalaBala.ts
+|   |   |               naisargikaBala.ts
+|   |   |               recordHelper.ts
+|   |   |               shadbalaCompiler.ts
+|   |   |               sthanaBala.ts
+|   |   |               
+|   |   \---workingNotes
+|   |           digestAssembler.ts
+|   |           executionEngine.ts
+|   |           fixtureRegistry.ts
+|   |           repository.ts
+|   |           sourceSlicer.ts
+|   |           
+|   \---workers
+|           reportWorker.ts
+|           
++---src
+|   \---assets
+|       \---images
+|               analytical_integrity_lens_1796460994223.jpg
+|               banner_concept_activation_1796355937781.jpg
+|               banner_concept_activation_v2_1796356673655.jpg
+|               banner_concept_domains_1796355320716.jpg
+|               banner_concept_domains_v2_1796355937240.jpg
+|               banner_concept_exploration_1796356674698.jpg
+|               banner_concept_integrity_1796357257191.jpg
+|               banner_concept_interactions_1796355319421.jpg
+|               banner_concept_overview_1796355318947.jpg
+|               banner_concept_overview_v2_1796355933980.jpg
+|               banner_concept_pathways_1796355937520.jpg
+|               banner_concept_pathways_v2_1796356673313.jpg
+|               banner_concept_perspectives_1796357257230.jpg
+|               banner_concept_potential_1796355318937.jpg
+|               banner_concept_potential_v2_1796355935833.jpg
+|               banner_concept_potential_v3_1796356276480.jpg
+|               banner_concept_potential_v4_1796356314087.jpg
+|               banner_concept_structure_1796355320066.jpg
+|               banner_concept_timing_1796355939149.jpg
+|               banner_concept_timing_v2_1796356674691.jpg
+|               banner_cross_divisional_1796448261590.jpg
+|               banner_dynamic_life_phases_1796448267631.jpg
+|               banner_dynamic_life_phases_v2_1796448730082.jpg
+|               banner_dynamic_life_phases_v3_1796449250531.jpg
+|               banner_foundational_health_1796447761355.jpg
+|               banner_functional_deliverability_1796448263293.jpg
+|               banner_functional_deliverability_v2_1796448731747.jpg
+|               banner_house_strength_1796447993776.jpg
+|               banner_idea_architectural_dome_1796353390211.jpg
+|               banner_idea_brass_instrument_1796353389322.jpg
+|               banner_idea_daylight_horizon_1796353391451.jpg
+|               banner_idea_network_graph_1796353390308.jpg
+|               banner_planetary_authority_1796447764936.jpg
+|               banner_planetary_authority_v2_1796448717533.jpg
+|               banner_planetary_health_1796447767643.jpg
+|               banner_planetary_health_v2_1796449245999.jpg
+|               banner_structural_dependencies_1796447995259.jpg
+|               banner_structural_dependencies_v2_1796448723210.jpg
+|               banner_yoga_dosha_potency_1796447995208.jpg
+|               banner_yoga_dosha_potency_v2_1796449249409.jpg
+|               chart_potential_banner_1796452254930.jpg
+|               chart_potential_lens_1796453674994.jpg
+|               companion_julian_portrait_1795563647099.jpg
+|               companion_maya_portrait_1795563648876.jpg
+|               companion_nandini_portrait_1795563646596.jpg
+|               companion_samir_portrait_1795563648013.jpg
+|               cross_divisional_lenses_1796460348021.jpg
+|               discovery_core_axis_1797483812969.jpg
+|               discovery_house_pillars_1797483814342.jpg
+|               discovery_karmic_depth_1797483812581.jpg
+|               discovery_planetary_dignity_1797483814331.jpg
+|               discovery_varga_mirror_1797483812265.jpg
+|               discovery_yoga_grace_1797483811923.jpg
+|               domain_career_ascent_1797482340521.jpg
+|               domain_evolution_eclipse_1797482342428.jpg
+|               domain_life_compass_1797482340337.jpg
+|               domain_relationships_moon_1797482340578.jpg
+|               domain_wealth_tree_1797482340184.jpg
+|               domain_wellbeing_luna_1797482344482.jpg
+|               foundational_health_banner_1796452254892.jpg
+|               foundational_health_lens_1796460985903.jpg
+|               guide_astro_kai_1795650265084.jpg
+|               guide_astro_luna_1795650264334.jpg
+|               guide_astro_sofia_1795650265131.jpg
+|               guide_astro_vikram_1795650264703.jpg
+|               guide_tarot_ananya_1795649706141.jpg
+|               guide_tarot_bella_1795649707930.jpg
+|               guide_vedic_dev_1795649705038.jpg
+|               guide_vedic_nandini_1795649705091.jpg
+|               guide_western_marc_1795649706257.jpg
+|               hero_human_clarity_1795582208303.jpg
+|               hero_human_connection_1795582207788.jpg
+|               hero_human_counsel_1795581606668.jpg
+|               hero_human_horizon_1795581607732.jpg
+|               hero_human_reflection_1795582207524.jpg
+|               hero_observatory_study_1795581605733.jpg
+|               house_strength_dial_1796453676876.jpg
+|               landing_astrologer_man_1795577408703.jpg
+|               landing_astrologer_woman_1795577363570.jpg
+|               landing_chart_parchment_1795577359603.jpg
+|               landing_dp_aira_1795577559335.jpg
+|               landing_dp_bella_1795577556904.jpg
+|               landing_dp_isla_1795577557949.jpg
+|               landing_dp_lucas_1795577558332.jpg
+|               landing_dp_neha_1795577557277.jpg
+|               landing_dp_nikhil_1795577559402.jpg
+|               landing_guidance_studio_1795577357884.jpg
+|               landing_hero_lake_dawn_1795577356080.jpg
+|               landing_life_career_1795577361112.jpg
+|               landing_life_family_1795577362277.jpg
+|               landing_life_growth_1795577362817.jpg
+|               landing_life_relationships_1795577360858.jpg
+|               landing_support_window_1795577359431.jpg
+|               lp_domain_evolution_plate_1797402053609.jpg
+|               lp_domain_relationships_plate_1797402055190.jpg
+|               lp_domain_wealth_plate_1797402054887.jpg
+|               lp_ketu_plate_1797402052570.jpg
+|               lp_mercury_plate_1797402053524.jpg
+|               lp_rahu_plate_1797402051605.jpg
+|               natal_architecture_banner_1796452252122.jpg
+|               new_chart_study_1796218772584.jpg
+|               new_counsel_portrait_1796218771990.jpg
+|               new_hero_observatory_1796218772252.jpg
+|               observatory_showcase_banner_1796346824580.jpg
+|               pathways_constraints_dial_1796460346259.jpg
+|               perspective_hellenistic_instruments_1796352830326.jpg
+|               perspective_modern_silhouette_1796352830327.jpg
+|               perspective_numerology_geometry_1796352832169.jpg
+|               perspective_tarot_cards_1796352831337.jpg
+|               perspective_vedic_chart_1796352828432.jpg
+|               perspective_western_wheel_1796352830144.jpg
+|               planet_jupiter_observatory_1796609353687.jpg
+|               planet_mars_observatory_1796609354532.jpg
+|               planet_moon_observatory_1796609353482.jpg
+|               planet_saturn_observatory_1796609353331.jpg
+|               planet_sun_observatory_1796609354001.jpg
+|               planet_venus_observatory_1796609353573.jpg
+|               saturn_banner_1796190961255.jpg
+|               structural_dependencies_lens_1796460992844.jpg
+|               tarot_illuminated_back_1795423265652.jpg
+|               tarot_sheet_01_major_a_1795423265704.jpg
+|               tarot_sheet_02_major_b_1795423265224.jpg
+|               tarot_sheet_03_major_c_1795423265623.jpg
+|               tarot_sheet_04_major_d_wands_1795423265510.jpg
+|               tarot_sheet_05_wands_a_1795423292150.jpg
+|               tarot_sheet_06_wands_b_1795423292256.jpg
+|               tarot_sheet_07_cups_a_1795423291660.jpg
+|               tarot_sheet_08_cups_b_1795423292108.jpg
+|               tarot_sheet_09_cups_swords_1795423291365.jpg
+|               tarot_sheet_10_swords_a_1795423313059.jpg
+|               tarot_sheet_11_swords_pent_1795423313738.jpg
+|               tarot_sheet_12_pentacles_a_1795423346972.jpg
+|               tarot_sheet_13_pentacles_b_1795423346744.jpg
+|               tarot_style_illuminated_1795422099260.jpg
+|               tarot_style_riderwaite_1795422099715.jpg
+|               tarot_style_woodcut_1795422099414.jpg
+|               test_banner_brass_glass_1796451243878.jpg
+|               test_banner_glyph_style_1796451241489.jpg
+|               yoga_dosha_conjunction_1796453681742.jpg
+|               
++---supabase
+|   \---migrations
+|           001_initial_schema.sql
+|           002_v2_foundations.sql
+|           003_welcome_credits_and_free_activations.sql
+|           004_admin_console_and_recipes.sql
+|           005_council_suggestions_and_location.sql
+|           006_pillars_companions_and_tabs.sql
+|           007_mini_apps_and_usage.sql
+|           008_pro_charts_notes_favourites.sql
+|           009_master_prompts_category.sql
+|           010_tone_prompt_category.sql
+|           011_sutradhara_foundation.sql
+|           012_pipeline_logs_and_stress_context.sql
+|           013_per_guide_chatbot_settings.sql
+|           014_rename_council_synthesis_to_vedic_astrologer.sql
+|           015_companions_v2_and_chat_styles.sql
+|           016_mini_apps_manager.sql
+|           017_companion_soul_backstory_and_app_rules.sql
+|           018_companion_capabilities_and_memory.sql
+|           019_companion_nonbinary_and_feel.sql
+|           020_natural_pace_cue_default.sql
+|           021_user_living_context_and_hooks.sql
+|           022_companion_v2_authoring_and_versioning.sql
+|           023_companion_runtime_refinements.sql
+|           024_pipeline_logs_pillar_and_retention.sql
+|           025_profile_analytical_snapshots.sql
+|           026_intelligence_saved_workspaces.sql
+|           027_temporal_evaluation_tables.sql
+|           028_snapshot_rpc_and_temporal_cache.sql
+|           029_snapshot_compression.sql
+|           030_preparation_queue.sql
+|           031_preparation_queue_hardening.sql
+|           032_knowledge_library.sql
+|           033_knowledge_user_collections.sql
+|           034_knowledge_astrology_curated.sql
+|           035_knowledge_applicability_and_channels.sql
+|           036_knowledge_targeted_retrieval_rpc.sql
+|           037_preparation_queue_catchup.sql
+|           038_profile_analytical_updated_at.sql
+|           039_profile_canonical_layer_a.sql
+|           040_knowledge_cosmic_library_rpc.sql
+|           041_life_portrait.sql
+|           042_time_tracker_almanac_cache.sql
+|           043_working_notes_generator.sql
+|           
+\---Upcoming Development
+        Upcoming Development.md
+        
