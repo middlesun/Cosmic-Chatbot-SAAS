@@ -1,7 +1,8 @@
-import heroHumanCounselImg from '../../src/assets/images/hero_human_counsel_1795581606668.jpg';
-import heroHumanReflectionImg from '../../src/assets/images/hero_human_reflection_1795582207524.jpg';
-import heroHumanConnectionImg from '../../src/assets/images/hero_human_connection_1795582207788.jpg';
-import heroHumanClarityImg from '../../src/assets/images/hero_human_clarity_1795582208303.jpg';
+import { getSupabaseAssetUrl, getSupabaseImageUrl } from '../../lib/supabaseAssets';
+
+const heroHumanCounselImg = getSupabaseImageUrl('hero_human_counsel_1795581606668.jpg');
+const heroHumanReflectionImg = getSupabaseImageUrl('hero_human_reflection_1795582207524.jpg');
+const heroHumanClarityImg = getSupabaseImageUrl('hero_human_clarity_1795582208303.jpg');
 
 export interface EditorialFeatureItem {
   title: string;
@@ -66,7 +67,7 @@ export const HERO_CONTENT = {
     {
       id: 'human-connection',
       label: 'Quiet Conversation',
-      imageUrl: heroHumanConnectionImg,
+      imageUrl: getSupabaseImageUrl('hero_human_connection_1795582207788.jpg'),
       imageAlt: 'Couple sharing an empathetic conversation beside sunlit sheer curtains',
       tone: 'light',
       objectPositionClass: 'object-[76%_center] md:object-right',
@@ -94,7 +95,7 @@ export const BIRTHCHART_CONTENT = {
   indexLabel: 'Deep Birth Chart Analysis',
   headline: 'Your birth chart holds more clues than you realise.',
   lead: 'The relationships you attract. The patterns that repeat. Your natural strengths, untapped potential and the unexpected turning points that shape your life.',
-  chartImageUrl: '/assets/landing/chart-parchment.jpg',
+  chartImageUrl: getSupabaseAssetUrl('assets/landing/chart-parchment.jpg'),
   chartImageAlt: 'Luminous parchment engraving of a celestial natal birth chart with zodiac rings and house divisions',
   closingLead:
     'Discover the hidden promises and patterns within your birth chart. Understand your experiences through a deeper astrological perspective, explore the karmic themes of your life and make more considered decisions as you navigate its changing cycles.',
@@ -141,17 +142,17 @@ export const CONSULTATION_CONTENT = {
   lead: "Your circumstances. Your relationships. Your past experiences. Your ambitions. The questions you've been carrying for years.",
   triptych: [
     {
-      src: '/assets/companions/nandini.jpg',
+      src: getSupabaseAssetUrl('assets/companions/nandini.jpg'),
       alt: 'Nandini, Vedic relationships astrologer in warm study light',
       caption: 'Vedic Tradition & Timing',
     },
     {
-      src: '/assets/landing/astrologer-woman.jpg',
+      src: getSupabaseAssetUrl('assets/landing/astrologer-woman.jpg'),
       alt: 'Warm portrait of an astrologer with celestial chart artwork behind her',
       caption: 'Life Context & Counsel',
     },
     {
-      src: '/assets/landing/astrologer-man.jpg',
+      src: getSupabaseAssetUrl('assets/landing/astrologer-man.jpg'),
       alt: 'Calm portrait of an astrologer seated outdoors in golden afternoon light',
       caption: 'Thoughtful Dialogue',
     },
@@ -162,7 +163,7 @@ export const CONSULTATION_CONTENT = {
   dialogueCompanion: {
     name: 'Dev',
     role: 'Vedic Astrology · Life & Wisdom',
-    avatarUrl: '/assets/landing/astrologer-man.jpg',
+    avatarUrl: getSupabaseAssetUrl('assets/landing/astrologer-man.jpg'),
   },
   dialogueLines: [
     {
@@ -233,31 +234,31 @@ export const CONSULTATION_CONTENT = {
     {
       name: 'Nandini',
       role: 'Vedic Relationships',
-      imageUrl: '/assets/companions/nandini.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/companions/nandini.jpg'),
       alt: 'Nandini — Vedic Relationships portrait',
     },
     {
       name: 'Marc',
       role: 'Western Astrology',
-      imageUrl: '/assets/landing/astrologer-man.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/landing/astrologer-man.jpg'),
       alt: 'Marc — Western Astrology portrait',
     },
     {
       name: 'Luna',
       role: 'Love & Connection',
-      imageUrl: '/assets/aistudio/image_e0027d30.png',
+      imageUrl: getSupabaseImageUrl('guide_astro_luna_1795650264334.jpg'),
       alt: 'Luna — Love & Connection portrait',
     },
     {
       name: 'Tara',
       role: 'Modern Astrology',
-      imageUrl: '/assets/landing/astrologer-woman.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/landing/astrologer-woman.jpg'),
       alt: 'Tara — Modern Astrology portrait',
     },
     {
       name: 'Bella',
       role: 'Tarot',
-      imageUrl: '/assets/landing/dp-bella.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/landing/dp-bella.jpg'),
       alt: 'Bella — Tarot portrait',
     },
   ] satisfies CompanionCarouselItem[],
@@ -269,7 +270,7 @@ export const GUIDANCE_CONTENT = {
   lead1:
     "Knowing why certain patterns may be repeating, understanding the phase of life you're in and gaining perspective on what lies ahead can bring tremendous clarity.",
   lead2: 'But ultimately, we have decisions to make. Problems to solve. Habits to change. And a life to build.',
-  studioImageUrl: '/assets/landing/guidance-studio.jpg',
+  studioImageUrl: getSupabaseAssetUrl('assets/landing/guidance-studio.jpg'),
   studioImageAlt: 'Sunlit minimalist timber study with linen notebooks, olive tree and calm morning light',
   dialogueHeadingLine1: 'Find real solutions.',
   dialogueHeadingLine2: 'Make meaningful changes.',
@@ -278,7 +279,7 @@ export const GUIDANCE_CONTENT = {
   dialogueCompanion: {
     name: 'Ethan',
     role: 'Candid Friend',
-    avatarUrl: '/assets/companions/samir.jpg',
+    avatarUrl: getSupabaseAssetUrl('assets/companions/samir.jpg'),
   },
   dialogueLines: [
     {
@@ -308,26 +309,26 @@ export const GUIDANCE_CONTENT = {
     {
       title: 'Love & Relationships',
       description: 'Navigate complicated relationships, heartbreak, marriage and new beginnings.',
-      imageUrl: '/assets/landing/life-relationships.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/landing/life-relationships.jpg'),
       alt: 'Couple having an earnest conversation over tea by a sunlit window',
     },
     {
       title: 'Career & Business',
       description: 'Work through professional uncertainty, delayed success and important career decisions.',
-      imageUrl: '/assets/landing/life-career.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/landing/life-career.jpg'),
       alt: 'Woman pausing thoughtfully at a bright window-side wooden work desk',
     },
     {
       title: 'Family & Life Challenges',
       description:
         'Find perspective through family difficulties, financial pressures, disputes and major life transitions.',
-      imageUrl: '/assets/landing/life-family.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/landing/life-family.jpg'),
       alt: 'Mother and young child sitting warmly together on a cream sofa',
     },
     {
       title: 'Personal Growth',
       description: 'Break old patterns, build confidence, discover new ideas and live more intentionally.',
-      imageUrl: '/assets/landing/life-growth.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/landing/life-growth.jpg'),
       alt: 'Open linen journal, brass pen and steaming ceramic mug of herbal tea on oak desk',
     },
   ] satisfies LifeAreaItem[],
@@ -371,31 +372,31 @@ export const GUIDANCE_CONTENT = {
     {
       name: 'Maya',
       role: 'Wise Mentor',
-      imageUrl: '/assets/companions/maya.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/companions/maya.jpg'),
       alt: 'Maya — Wise Mentor portrait',
     },
     {
       name: 'Neha',
       role: 'Career',
-      imageUrl: '/assets/landing/dp-neha.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/landing/dp-neha.jpg'),
       alt: 'Neha — Career portrait',
     },
     {
       name: 'Isla',
       role: 'Love & Relationships',
-      imageUrl: '/assets/landing/dp-isla.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/landing/dp-isla.jpg'),
       alt: 'Isla — Love & Relationships portrait',
     },
     {
       name: 'Lucas',
       role: 'Life Direction',
-      imageUrl: '/assets/landing/dp-lucas.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/landing/dp-lucas.jpg'),
       alt: 'Lucas — Life Direction portrait',
     },
     {
       name: 'Nikhil',
       role: 'Business',
-      imageUrl: '/assets/landing/dp-nikhil.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/landing/dp-nikhil.jpg'),
       alt: 'Nikhil — Business portrait',
     },
   ] satisfies CompanionCarouselItem[],
@@ -409,7 +410,7 @@ export const SUPPORT_CONTENT = {
     'As life goes on, our responsibilities grow, our circles become smaller and the things we truly want to talk about become increasingly difficult to share.',
   lead2:
     'There are things we hesitate to tell our families. Feelings our friends may not understand. Questions we feel uncomfortable asking. And moments when we simply wish we had someone to talk to.',
-  windowImageUrl: '/assets/landing/support-window.jpg',
+  windowImageUrl: getSupabaseAssetUrl('assets/landing/support-window.jpg'),
   windowImageAlt: 'Woman in a soft knit sweater cradling a warm mug of tea on a sunlit sofa',
   dialogue1Heading: 'A little space to be yourself.',
   dialogue1Intro:
@@ -417,7 +418,7 @@ export const SUPPORT_CONTENT = {
   dialogue1Companion: {
     name: 'Mira',
     role: 'Listener',
-    avatarUrl: '/assets/aistudio/image_e0027d30.png',
+    avatarUrl: getSupabaseAssetUrl('assets/companions/mira.jpg'),
   },
   dialogue1Lines: [
     {
@@ -474,7 +475,7 @@ export const SUPPORT_CONTENT = {
   dialogue2Companion: {
     name: 'Aira',
     role: 'Mood Lifter',
-    avatarUrl: '/assets/landing/dp-aira.jpg',
+    avatarUrl: getSupabaseAssetUrl('assets/landing/dp-aira.jpg'),
   },
   dialogue2Lines: [
     {
@@ -499,31 +500,31 @@ export const SUPPORT_CONTENT = {
     {
       name: 'Mira',
       role: 'Listener',
-      imageUrl: '/assets/aistudio/image_e0027d30.png',
+      imageUrl: getSupabaseAssetUrl('assets/companions/mira.jpg'),
       alt: 'Mira — Listener portrait',
     },
     {
       name: 'Aira',
       role: 'Mood Lifter',
-      imageUrl: '/assets/landing/dp-aira.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/landing/dp-aira.jpg'),
       alt: 'Aira — Mood Lifter portrait',
     },
     {
       name: 'Noah',
       role: 'Comforter',
-      imageUrl: '/assets/companions/samir.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/companions/samir.jpg'),
       alt: 'Noah — Comforter portrait',
     },
     {
       name: 'Zoya',
       role: 'Fun Friend',
-      imageUrl: '/assets/landing/dp-isla.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/landing/dp-isla.jpg'),
       alt: 'Zoya — Fun Friend portrait',
     },
     {
       name: 'Elias',
       role: 'Deep Conversations',
-      imageUrl: '/assets/companions/julian.jpg',
+      imageUrl: getSupabaseAssetUrl('assets/companions/julian.jpg'),
       alt: 'Elias — Deep Conversations portrait',
     },
   ] satisfies CompanionCarouselItem[],

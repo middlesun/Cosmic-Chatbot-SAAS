@@ -1,6 +1,8 @@
-import heroHumanCounselImg from '../../src/assets/images/hero_human_counsel_1795581606668.jpg';
-import heroHumanClarityImg from '../../src/assets/images/hero_human_clarity_1795582208303.jpg';
 import type { ConversationLine } from './landingData';
+import { getSupabaseAssetUrl, getSupabaseImageUrl } from '../../lib/supabaseAssets';
+
+const heroHumanCounselImg = getSupabaseImageUrl('hero_human_counsel_1795581606668.jpg');
+const heroHumanClarityImg = getSupabaseImageUrl('hero_human_clarity_1795582208303.jpg');
 
 export interface FlagshipScenarioTabItem {
   id: string;
@@ -21,7 +23,7 @@ export const FLAGSHIP_CONSULTATION_SCENARIOS: FlagshipScenarioTabItem[] = [
     situationLabel: 'Career & Timing',
     companionName: 'Dev',
     companionRole: 'Vedic Astrology · Life & Wisdom',
-    portraitUrl: '/assets/landing/guide-dev.jpg',
+    portraitUrl: getSupabaseAssetUrl('assets/landing/guide-dev.jpg'),
     portraitAlt: 'Dev — Vedic Astrology portrait in warm daylight',
     heading: 'Ask the questions that really matter.',
     lines: [
@@ -124,7 +126,7 @@ export const FLAGSHIP_CONSULTATION_SCENARIOS: FlagshipScenarioTabItem[] = [
     situationLabel: 'Love & Relationships',
     companionName: 'Nandini',
     companionRole: 'Vedic Astrology · Life & Relationships',
-    portraitUrl: '/assets/landing/guide-nandini.jpg',
+    portraitUrl: getSupabaseAssetUrl('assets/landing/guide-nandini.jpg'),
     portraitAlt: 'Nandini — Vedic Astrology and relationships portrait',
     heading: 'Understand why certain relationships keep unfolding the same way.',
     lines: [
@@ -239,7 +241,7 @@ export const FLAGSHIP_CONSULTATION_SCENARIOS: FlagshipScenarioTabItem[] = [
     situationLabel: 'Recurring Life Patterns',
     companionName: 'Kavya',
     companionRole: 'Evolutionary Astrology · Personal Growth',
-    portraitUrl: '/assets/landing/guide-kavya.jpg',
+    portraitUrl: getSupabaseAssetUrl('assets/landing/guide-kavya.jpg'),
     portraitAlt: 'Kavya — Evolutionary Astrology portrait in warm study',
     heading: 'Why do certain chapters of your life keep repeating?',
     lines: [
@@ -362,7 +364,7 @@ export const FLAGSHIP_CONSULTATION_SCENARIOS: FlagshipScenarioTabItem[] = [
     situationLabel: 'Life Transitions',
     companionName: 'Marc',
     companionRole: "Western Astrology · Life's Turning Points",
-    portraitUrl: '/assets/companions/julian.jpg',
+    portraitUrl: getSupabaseAssetUrl('assets/companions/julian.jpg'),
     portraitAlt: 'Marc — Western Astrology portrait in warm study',
     heading: 'Prepare for the next chapter of your life.',
     lines: [
@@ -485,7 +487,7 @@ export const FLAGSHIP_GUIDANCE_SCENARIOS: FlagshipScenarioTabItem[] = [
     situationLabel: 'Career Decisions',
     companionName: 'Ethan',
     companionRole: 'Candid Friend',
-    portraitUrl: '/assets/landing/dp-lucas.jpg',
+    portraitUrl: getSupabaseAssetUrl('assets/landing/dp-lucas.jpg'),
     portraitAlt: 'Ethan — Candid Friend portrait',
     heading: 'Find real solutions. Make meaningful changes.',
     lines: [
@@ -624,7 +626,7 @@ export const FLAGSHIP_GUIDANCE_SCENARIOS: FlagshipScenarioTabItem[] = [
     situationLabel: 'Relationship Clarity',
     companionName: 'Isla',
     companionRole: 'Love & Relationships',
-    portraitUrl: '/assets/landing/dp-isla.jpg',
+    portraitUrl: getSupabaseAssetUrl('assets/landing/dp-isla.jpg'),
     portraitAlt: 'Isla — Love & Relationships portrait',
     heading: 'See your relationship more clearly.',
     lines: [
@@ -771,7 +773,7 @@ export const FLAGSHIP_GUIDANCE_SCENARIOS: FlagshipScenarioTabItem[] = [
     situationLabel: 'Business & Growth',
     companionName: 'Nikhil',
     companionRole: 'Business & Entrepreneurship',
-    portraitUrl: '/assets/landing/dp-nikhil.jpg',
+    portraitUrl: getSupabaseAssetUrl('assets/landing/dp-nikhil.jpg'),
     portraitAlt: 'Nikhil — Business & Entrepreneurship portrait',
     heading: 'Work on the problem that actually matters.',
     lines: [
@@ -926,7 +928,7 @@ export const FLAGSHIP_GUIDANCE_SCENARIOS: FlagshipScenarioTabItem[] = [
     situationLabel: 'Personal Growth & Wisdom',
     companionName: 'Maya',
     companionRole: 'Wise Mentor',
-    portraitUrl: '/assets/companions/maya.jpg',
+    portraitUrl: getSupabaseAssetUrl('assets/companions/maya.jpg'),
     portraitAlt: 'Maya — Wise Mentor portrait',
     heading: 'Turn what you know into how you live.',
     lines: [
@@ -1077,7 +1079,7 @@ export const FLAGSHIP_SUPPORT_SCENARIOS: FlagshipScenarioTabItem[] = [
     situationLabel: 'Listener',
     companionName: 'Mira',
     companionRole: 'Listener',
-    portraitUrl: '/assets/aistudio/image_e0027d30.png',
+    portraitUrl: getSupabaseAssetUrl('assets/companions/mira.jpg'),
     portraitAlt: 'Mira — Listener portrait by warm sunlit window',
     heading: 'A little space to be yourself.',
     lines: [
@@ -1528,7 +1530,7 @@ export const FLAGSHIP_SUPPORT_SCENARIOS: FlagshipScenarioTabItem[] = [
     situationLabel: 'Everyday Companionship',
     companionName: 'Aira',
     companionRole: 'Everyday Companionship',
-    portraitUrl: '/assets/landing/dp-aira.jpg',
+    portraitUrl: getSupabaseAssetUrl('assets/landing/dp-aira.jpg'),
     portraitAlt: 'Aira — Everyday Companionship portrait',
     heading: 'And sometimes, just have a good laugh.',
     lines: [

@@ -54,7 +54,7 @@
     "gender_variants": {},
     "override_group_rules": false,
     "cultural_fluency": "English · Hindi · Warm, thoughtful & philosophical",
-    "avatar_url": "/assets/companions/dev.jpg",
+    "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/dev.jpg",
     "monogram_palette": {
       "bg": "#F3EBDD",
       "ring": "#B8965A",

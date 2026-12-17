@@ -49,24 +49,27 @@ import {
   Wallet,
   Zap,
 } from 'lucide-react';
-import observatoryBannerImg from '../../../src/assets/images/observatory_showcase_banner_1796346824580.jpg';
-import bannerConceptOverviewImg from '../../../src/assets/images/banner_concept_overview_v2_1796355933980.jpg';
-import bannerConceptPotentialImg from '../../../src/assets/images/banner_concept_potential_v4_1796356314087.jpg';
-import bannerConceptInteractionsImg from '../../../src/assets/images/banner_concept_interactions_1796355319421.jpg';
-import bannerConceptStructureImg from '../../../src/assets/images/banner_concept_structure_1796355320066.jpg';
-import bannerConceptDomainsImg from '../../../src/assets/images/banner_concept_domains_v2_1796355937240.jpg';
-import bannerConceptPathwaysImg from '../../../src/assets/images/banner_concept_pathways_v2_1796356673313.jpg';
-import bannerConceptActivationImg from '../../../src/assets/images/banner_concept_activation_v2_1796356673655.jpg';
-import bannerConceptTimingImg from '../../../src/assets/images/banner_concept_timing_v2_1796356674691.jpg';
-import bannerConceptExplorationImg from '../../../src/assets/images/banner_concept_exploration_1796356674698.jpg';
-import bannerConceptIntegrityImg from '../../../src/assets/images/banner_concept_integrity_1796357257191.jpg';
-import bannerConceptPerspectivesImg from '../../../src/assets/images/banner_concept_perspectives_1796357257230.jpg';
-import perspectiveVedicImg from '../../../src/assets/images/perspective_vedic_chart_1796352828432.jpg';
-import perspectiveWesternImg from '../../../src/assets/images/perspective_western_wheel_1796352830144.jpg';
-import perspectiveHellenisticImg from '../../../src/assets/images/perspective_hellenistic_instruments_1796352830326.jpg';
-import perspectiveModernImg from '../../../src/assets/images/perspective_modern_silhouette_1796352830327.jpg';
-import perspectiveTarotImg from '../../../src/assets/images/perspective_tarot_cards_1796352831337.jpg';
-import perspectiveNumerologyImg from '../../../src/assets/images/perspective_numerology_geometry_1796352832169.jpg';
+import { getSupabaseImageUrl } from '../../../lib/supabaseAssets';
+
+const observatoryBannerImg = getSupabaseImageUrl('observatory_showcase_banner_1796346824580.jpg');
+const perspectiveVedicImg = getSupabaseImageUrl('perspective_vedic_chart_1796352828432.jpg');
+const perspectiveWesternImg = getSupabaseImageUrl('perspective_western_wheel_1796352830144.jpg');
+const perspectiveHellenisticImg = getSupabaseImageUrl('perspective_hellenistic_instruments_1796352830326.jpg');
+const perspectiveModernImg = getSupabaseImageUrl('perspective_modern_silhouette_1796352830327.jpg');
+const perspectiveTarotImg = getSupabaseImageUrl('perspective_tarot_cards_1796352831337.jpg');
+const perspectiveNumerologyImg = getSupabaseImageUrl('perspective_numerology_geometry_1796352832169.jpg');
+
+const bannerConceptOverviewImg = getSupabaseImageUrl('banner_concept_overview_v2_1796355933980.jpg');
+const bannerConceptPotentialImg = getSupabaseImageUrl('banner_concept_potential_v4_1796356314087.jpg');
+const bannerConceptInteractionsImg = getSupabaseImageUrl('banner_concept_interactions_1796355319421.jpg');
+const bannerConceptStructureImg = getSupabaseImageUrl('banner_concept_structure_1796355320066.jpg');
+const bannerConceptDomainsImg = getSupabaseImageUrl('banner_concept_domains_v2_1796355937240.jpg');
+const bannerConceptPathwaysImg = getSupabaseImageUrl('banner_concept_pathways_v2_1796356673313.jpg');
+const bannerConceptActivationImg = getSupabaseImageUrl('banner_concept_activation_v2_1796356673655.jpg');
+const bannerConceptTimingImg = getSupabaseImageUrl('banner_concept_timing_v2_1796356674691.jpg');
+const bannerConceptExplorationImg = getSupabaseImageUrl('banner_concept_exploration_1796356674698.jpg');
+const bannerConceptIntegrityImg = getSupabaseImageUrl('banner_concept_integrity_1796357257191.jpg');
+const bannerConceptPerspectivesImg = getSupabaseImageUrl('banner_concept_perspectives_1796357257230.jpg');
 import {
   PLATFORM_SHOWCASE_ITEMS,
   type PerspectiveImageKey,

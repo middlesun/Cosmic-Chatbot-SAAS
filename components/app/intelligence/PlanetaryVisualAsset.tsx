@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { getSupabaseAssetUrl } from '../../../lib/supabaseAssets';
 
 export type PlanetaryBodyKey =
   | 'Sun'
@@ -28,7 +29,7 @@ export const PLANETARY_VISUAL_REGISTRY: Record<PlanetaryBodyKey, PlanetaryVisual
   Sun: {
     key: 'Sun',
     assetType: 'raster',
-    src: '/assets/intelligence/sun-banner.jpg',
+    src: getSupabaseAssetUrl('assets/intelligence/sun-banner.jpg'),
     alt: 'Incandescent solar photosphere with aged-brass corona filaments framed against warm obsidian void',
     objectPosition: '82% 50%',
     thumbnailObjectPosition: '100% 50%',
@@ -38,7 +39,7 @@ export const PLANETARY_VISUAL_REGISTRY: Record<PlanetaryBodyKey, PlanetaryVisual
   Moon: {
     key: 'Moon',
     assetType: 'raster',
-    src: '/assets/intelligence/moon-banner.jpg',
+    src: getSupabaseAssetUrl('assets/intelligence/moon-banner.jpg'),
     alt: 'Cratered silvery-ivory lunar crescent against deep warm obsidian void',
     objectPosition: '84% 50%',
     thumbnailObjectPosition: '100% 50%',
@@ -48,7 +49,7 @@ export const PLANETARY_VISUAL_REGISTRY: Record<PlanetaryBodyKey, PlanetaryVisual
   Mars: {
     key: 'Mars',
     assetType: 'raster',
-    src: '/assets/intelligence/mars-banner.jpg',
+    src: getSupabaseAssetUrl('assets/intelligence/mars-banner.jpg'),
     alt: 'Iron-oxide Martian desert plains and canyon ridges illuminated by muted terracotta rim light',
     objectPosition: '80% 50%',
     thumbnailObjectPosition: '98% 50%',
@@ -67,7 +68,7 @@ export const PLANETARY_VISUAL_REGISTRY: Record<PlanetaryBodyKey, PlanetaryVisual
   Jupiter: {
     key: 'Jupiter',
     assetType: 'raster',
-    src: '/assets/intelligence/jupiter-banner.jpg',
+    src: getSupabaseAssetUrl('assets/intelligence/jupiter-banner.jpg'),
     alt: 'Banded amber-ochre gas giant atmosphere of Jupiter with swirling storm eddies',
     objectPosition: '80% 50%',
     thumbnailObjectPosition: '98% 50%',
@@ -77,7 +78,7 @@ export const PLANETARY_VISUAL_REGISTRY: Record<PlanetaryBodyKey, PlanetaryVisual
   Venus: {
     key: 'Venus',
     assetType: 'raster',
-    src: '/assets/intelligence/venus-banner.jpg',
+    src: getSupabaseAssetUrl('assets/intelligence/venus-banner.jpg'),
     alt: 'Luminous champagne-cream cloud veils of Venus with delicate golden terminator glow',
     objectPosition: '80% 50%',
     thumbnailObjectPosition: '98% 50%',
@@ -87,7 +88,7 @@ export const PLANETARY_VISUAL_REGISTRY: Record<PlanetaryBodyKey, PlanetaryVisual
   Saturn: {
     key: 'Saturn',
     assetType: 'raster',
-    src: '/assets/intelligence/saturn-banner.jpg',
+    src: getSupabaseAssetUrl('assets/intelligence/saturn-banner.jpg'),
     alt: 'Warm sandstone globe of Saturn encircled by aged-brass and bronze ring planes',
     objectPosition: '79% 50%',
     thumbnailObjectPosition: '98% 50%',

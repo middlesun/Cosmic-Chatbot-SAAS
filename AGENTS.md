@@ -177,3 +177,38 @@ Rules when updating documentation:
 - Preserve stable `OPS-001`–`OPS-016` and `ADR` IDs; mark superseded decisions explicitly rather than erasing history.
 - Record branch/commit, applied migrations vs. disk migrations, deployment state, remaining blockers, and next approval required.
 - **Never commit real API keys, secret tokens, passwords, personal profile UUIDs, personal emails, birth dates/times/coordinates, or raw private consultation traces into any Markdown file.**
+
+---
+
+## 6. AI Studio Import Integrity & Image Storage Policy
+
+### AI Studio Import Integrity — Critical Instruction
+
+The original GitHub repository is the authoritative source of truth for CosmicCouncil's codebase.
+
+If imported source files, services, modules, dependencies, configurations, documentation or chart fixtures appear to be missing:
+
+- First investigate whether the issue is caused by an incomplete GitHub import.
+- Do not reconstruct missing services or analytical logic.
+- Do not substitute chart fixtures with generic or synthetic sample data.
+- Do not create placeholder implementations, mock services or fabricated data to satisfy compilation.
+- Do not remove functionality or dependencies to make the application compile.
+- Do not modify existing architecture to compensate for an incomplete import.
+- Do not assume that a successful Vite build establishes functional or analytical correctness.
+- Report the exact missing files, their referencing modules and the resulting errors.
+- Stop the affected work and await explicit instructions.
+
+Missing files during an import must first be investigated as a potential import integrity issue, rather than assumed to be an application defect.
+
+An incomplete import must never be repaired through speculative code generation.
+
+**Exception:** Explicitly authorised file relocations, such as the migration of image assets to Supabase Storage, may be implemented strictly according to the supplied migration instructions.
+
+### Permanent Image Storage Policy
+
+- Supabase Storage is the designated location for CosmicCouncil's generated artwork and migrated image assets.
+- Do not add large collections of image files to the GitHub repository.
+- New artwork should be uploaded to Supabase Storage before being integrated into the application.
+- If direct upload is unavailable, request that the founder upload the generated artwork and provide its public URL.
+- Preserve existing asset references unless a replacement has been explicitly authorised.
+

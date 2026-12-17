@@ -35,12 +35,14 @@ import {
   ObservatoryBannerShell,
   ResearchSectionHeader,
 } from '../ResearchPrimitives';
-import guideDevImg from '../../../src/assets/images/guide_vedic_dev_1795649705038.jpg';
-import guideNandiniImg from '../../../src/assets/images/guide_vedic_nandini_1795649705091.jpg';
-import guideMarcImg from '../../../src/assets/images/guide_western_marc_1795649706257.jpg';
-import guideAnanyaImg from '../../../src/assets/images/guide_tarot_ananya_1795649706141.jpg';
-import guideLunaImg from '../../../src/assets/images/guide_astro_luna_1795650264334.jpg';
-import guideSofiaImg from '../../../src/assets/images/guide_astro_sofia_1795650265131.jpg';
+import { getSupabaseImageUrl } from '../../../lib/supabaseAssets';
+
+const guideDevImg = getSupabaseImageUrl('guide_vedic_dev_1795649705038.jpg');
+const guideNandiniImg = getSupabaseImageUrl('guide_vedic_nandini_1795649705091.jpg');
+const guideMarcImg = getSupabaseImageUrl('guide_western_marc_1795649706257.jpg');
+const guideAnanyaImg = getSupabaseImageUrl('guide_tarot_ananya_1795649706141.jpg');
+const guideLunaImg = getSupabaseImageUrl('guide_astro_luna_1795650264334.jpg');
+const guideSofiaImg = getSupabaseImageUrl('guide_astro_sofia_1795650265131.jpg');
 
 /* -------------------------------------------------------------------------- */
 /*  SECTION 16 DATA: INTERACTIVE CHART ANALYTICS WORKSPACE                    */

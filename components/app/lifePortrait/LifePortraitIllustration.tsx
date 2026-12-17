@@ -4,21 +4,24 @@ import type {
   LifePortraitDomainKey,
   LifePortraitPlanetAnchor,
 } from '../../../lib/lifePortraitTypes';
-import mercuryPlateImg from '../../../src/assets/images/lp_mercury_plate_1797402053524.jpg';
-import rahuPlateImg from '../../../src/assets/images/lp_rahu_plate_1797402051605.jpg';
-import ketuPlateImg from '../../../src/assets/images/lp_ketu_plate_1797402052570.jpg';
-import domainLifeCompassImg from '../../../src/assets/images/domain_life_compass_1797482340337.jpg';
-import domainRelationshipsMoonImg from '../../../src/assets/images/domain_relationships_moon_1797482340578.jpg';
-import domainCareerAscentImg from '../../../src/assets/images/domain_career_ascent_1797482340521.jpg';
-import domainWealthTreeImg from '../../../src/assets/images/domain_wealth_tree_1797482340184.jpg';
-import domainWellbeingLunaImg from '../../../src/assets/images/domain_wellbeing_luna_1797482344482.jpg';
-import domainEvolutionEclipseImg from '../../../src/assets/images/domain_evolution_eclipse_1797482342428.jpg';
-import discoveryCoreAxisImg from '../../../src/assets/images/discovery_core_axis_1797483812969.jpg';
-import discoveryYogaGraceImg from '../../../src/assets/images/discovery_yoga_grace_1797483811923.jpg';
-import discoveryVargaMirrorImg from '../../../src/assets/images/discovery_varga_mirror_1797483812265.jpg';
-import discoveryKarmicDepthImg from '../../../src/assets/images/discovery_karmic_depth_1797483812581.jpg';
-import discoveryHousePillarsImg from '../../../src/assets/images/discovery_house_pillars_1797483814342.jpg';
-import discoveryPlanetaryDignityImg from '../../../src/assets/images/discovery_planetary_dignity_1797483814331.jpg';
+import { getSupabaseAssetUrl, getSupabaseImageUrl } from '../../../lib/supabaseAssets';
+
+const mercuryPlateImg = getSupabaseImageUrl('lp_mercury_plate_1797402053524.jpg');
+const rahuPlateImg = getSupabaseImageUrl('lp_rahu_plate_1797402051605.jpg');
+const ketuPlateImg = getSupabaseImageUrl('lp_ketu_plate_1797402052570.jpg');
+const discoveryHousePillarsImg = getSupabaseImageUrl('discovery_house_pillars_1797483814342.jpg');
+
+const domainLifeCompassImg = getSupabaseImageUrl('domain_life_compass_1797482340337.jpg');
+const domainRelationshipsMoonImg = getSupabaseImageUrl('domain_relationships_moon_1797482340578.jpg');
+const domainCareerAscentImg = getSupabaseImageUrl('domain_career_ascent_1797482340521.jpg');
+const domainWealthTreeImg = getSupabaseImageUrl('domain_wealth_tree_1797482340184.jpg');
+const domainWellbeingLunaImg = getSupabaseImageUrl('domain_wellbeing_luna_1797482344482.jpg');
+const domainEvolutionEclipseImg = getSupabaseImageUrl('domain_evolution_eclipse_1797482342428.jpg');
+const discoveryCoreAxisImg = getSupabaseImageUrl('discovery_core_axis_1797483812969.jpg');
+const discoveryYogaGraceImg = getSupabaseImageUrl('discovery_yoga_grace_1797483811923.jpg');
+const discoveryVargaMirrorImg = getSupabaseImageUrl('discovery_varga_mirror_1797483812265.jpg');
+const discoveryKarmicDepthImg = getSupabaseImageUrl('discovery_karmic_depth_1797483812581.jpg');
+const discoveryPlanetaryDignityImg = getSupabaseImageUrl('discovery_planetary_dignity_1797483814331.jpg');
 
 export const LIFE_PORTRAIT_CATEGORY_ART: Record<LifePortraitDomainKey, string> = {
   life: domainLifeCompassImg,
@@ -57,13 +60,13 @@ interface LifePortraitIllustrationProps {
 }
 
 const PLANET_BANNER_SRC: Partial<Record<LifePortraitPlanetAnchor, string>> = {
-  Sun: '/assets/intelligence/sun-banner.jpg',
-  Moon: '/assets/intelligence/moon-banner.jpg',
-  Mars: '/assets/intelligence/mars-banner.jpg',
+  Sun: getSupabaseAssetUrl('assets/intelligence/sun-banner.jpg'),
+  Moon: getSupabaseAssetUrl('assets/intelligence/moon-banner.jpg'),
+  Mars: getSupabaseAssetUrl('assets/intelligence/mars-banner.jpg'),
   Mercury: mercuryPlateImg,
-  Jupiter: '/assets/intelligence/jupiter-banner.jpg',
-  Venus: '/assets/intelligence/venus-banner.jpg',
-  Saturn: '/assets/intelligence/saturn-banner.jpg',
+  Jupiter: getSupabaseAssetUrl('assets/intelligence/jupiter-banner.jpg'),
+  Venus: getSupabaseAssetUrl('assets/intelligence/venus-banner.jpg'),
+  Saturn: getSupabaseAssetUrl('assets/intelligence/saturn-banner.jpg'),
   Rahu: rahuPlateImg,
   Ketu: ketuPlateImg,
 };

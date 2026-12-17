@@ -43,20 +43,23 @@ import {
   type MiniAppCategoryRecord,
   type MiniAppDefinition,
 } from './miniAppsTypes';
-import chatCounselArt from '../../src/assets/images/dash_v7_chat_1797505027390.jpg';
-import chartsFolioArt from '../../src/assets/images/dash_v7_charts_1797505028635.jpg';
-import discoverPortalArt from '../../src/assets/images/dash_v7_discover_1797505027138.jpg';
-import lifePortraitArt from '../../src/assets/images/dash_v7_portrait_1797505027053.jpg';
-import chartInsightsArt from '../../src/assets/images/dash_v7_insights_1797505027618.jpg';
-import timeTrackerArt from '../../src/assets/images/dash_v7_timetracker_1797505821991.jpg';
-import chartIntelligenceArt from '../../src/assets/images/dash_v7_intelligence_1797505821394.jpg';
-import appsObservatoryArt from '../../src/assets/images/dash_v7_apps_1797505822507.jpg';
-import reportsArchiveArt from '../../src/assets/images/dash_v7_reports_1797505822668.jpg';
-import aboutHorizonArt from '../../src/assets/images/dash_v5_about_1797501757130.jpg';
-import vedicGuideArt from '../../src/assets/images/guide_vedic_v2_1797513103559.jpg';
-import westernGuideArt from '../../src/assets/images/guide_western_v2_1797513106961.jpg';
-import tarotGuideArt from '../../src/assets/images/guide_tarot_1797512488409.jpg';
-import numerologyGuideArt from '../../src/assets/images/guide_numerology_v2_1797513104658.jpg';
+import { getSupabaseImageUrl } from '../../lib/supabaseAssets';
+
+const aboutHorizonArt = getSupabaseImageUrl('dash_v5_about_1797501757130.jpg');
+
+const chatCounselArt = getSupabaseImageUrl('dash_v7_chat_1797505027390.jpg');
+const chartsFolioArt = getSupabaseImageUrl('dash_v7_charts_1797505028635.jpg');
+const discoverPortalArt = getSupabaseImageUrl('dash_v7_discover_1797505027138.jpg');
+const lifePortraitArt = getSupabaseImageUrl('dash_v7_portrait_1797505027053.jpg');
+const chartInsightsArt = getSupabaseImageUrl('dash_v7_insights_1797505027618.jpg');
+const timeTrackerArt = getSupabaseImageUrl('dash_v7_timetracker_1797505821991.jpg');
+const chartIntelligenceArt = getSupabaseImageUrl('dash_v7_intelligence_1797505821394.jpg');
+const appsObservatoryArt = getSupabaseImageUrl('dash_v7_apps_1797505822507.jpg');
+const reportsArchiveArt = getSupabaseImageUrl('dash_v7_reports_1797505822668.jpg');
+const vedicGuideArt = getSupabaseImageUrl('guide_vedic_v2_1797513103559.jpg');
+const westernGuideArt = getSupabaseImageUrl('guide_western_v2_1797513106961.jpg');
+const tarotGuideArt = getSupabaseImageUrl('guide_tarot_1797512488409.jpg');
+const numerologyGuideArt = getSupabaseImageUrl('guide_numerology_v2_1797513104658.jpg');
 
 const FAVORITES_STORAGE_KEY = 'cc_favorite_apps_v1';
 

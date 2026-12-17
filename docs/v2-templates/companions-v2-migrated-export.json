@@ -360,7 +360,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Hindi · Warm, thoughtful & philosophical",
-      "avatar_url": "/assets/companions/dev.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/dev.jpg",
       "monogram_palette": {
         "bg": "#F3EBDD",
         "ring": "#B8965A",
@@ -491,7 +491,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Hindi · Gentle, intuitive & reassuring",
-      "avatar_url": "/assets/companions/nandini.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/nandini.jpg",
       "monogram_palette": {
         "bg": "#E4ECE5",
         "ring": "#5C8266",
@@ -617,7 +617,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Composed, insightful & intellectually curious",
-      "avatar_url": "/assets/companions/marc.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/marc.jpg",
       "monogram_palette": {
         "bg": "#EAE3D7",
         "ring": "#7E7262",
@@ -750,7 +750,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Expressive, intuitive & emotionally curious",
-      "avatar_url": "/assets/companions/luna.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/luna.jpg",
       "monogram_palette": {
         "bg": "#E3E8EC",
         "ring": "#5A7080",
@@ -882,7 +882,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Reflective, curious & open-minded",
-      "avatar_url": "/assets/companions/sofia.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/sofia.jpg",
       "monogram_palette": {
         "bg": "#E4E7F0",
         "ring": "#5A678C",
@@ -1016,7 +1016,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Casual, cheerful & expressive",
-      "avatar_url": "/assets/companions/tara.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/tara.jpg",
       "monogram_palette": {
         "bg": "#E4E7F0",
         "ring": "#5A678C",
@@ -1143,7 +1143,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Warm, expressive & playfully intuitive",
-      "avatar_url": "/assets/companions/bella.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/bella.jpg",
       "monogram_palette": {
         "bg": "#F1E3E6",
         "ring": "#A36673",
@@ -1269,7 +1269,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Thoughtful, composed & quietly curious",
-      "avatar_url": "/assets/companions/julian.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/julian.jpg",
       "monogram_palette": {
         "bg": "#E3E8EC",
         "ring": "#5A7080",
@@ -1514,7 +1514,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Measured, analytical & philosophical",
-      "avatar_url": "/assets/companions/kai.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/kai.jpg",
       "monogram_palette": {
         "bg": "#E4ECE5",
         "ring": "#5C8266",
@@ -1647,7 +1647,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Reflective, intuitive & quietly mysterious",
-      "avatar_url": "/assets/companions/anya.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/anya.jpg",
       "monogram_palette": {
         "bg": "#F3EBDD",
         "ring": "#B8965A",
@@ -2152,7 +2152,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Gentle, thoughtful & reflective",
-      "avatar_url": "/assets/companions/mira.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/mira.jpg",
       "monogram_palette": {
         "bg": "#E4ECE5",
         "ring": "#5C8266",
@@ -2279,7 +2279,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Hindi · Relaxed, attentive & down-to-earth",
-      "avatar_url": "/assets/companions/samir.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/samir.jpg",
       "monogram_palette": {
         "bg": "#E3E8EC",
         "ring": "#5A7080",
@@ -2656,7 +2656,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Sweet, cheerful & tender-hearted",
-      "avatar_url": "/assets/companions/kira.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/kira.jpg",
       "monogram_palette": {
         "bg": "#F2EAD9",
         "ring": "#A88246",
@@ -2784,7 +2784,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Warm, playful & expressive",
-      "avatar_url": "/assets/companions/aira.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/aira.jpg",
       "monogram_palette": {
         "bg": "#F1E3E6",
         "ring": "#A36673",
@@ -2915,7 +2915,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Sensitive, thoughtful & emotionally expressive",
-      "avatar_url": "/assets/companions/elia.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/elia.jpg",
       "monogram_palette": {
         "bg": "#F2E4DC",
         "ring": "#B6725B",
@@ -3165,7 +3165,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Easygoing, practical & encouraging",
-      "avatar_url": "/assets/companions/max.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/max.jpg",
       "monogram_palette": {
         "bg": "#F3EBDD",
         "ring": "#B8965A",
@@ -3411,7 +3411,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Spanish · Expressive, outspoken & warm",
-      "avatar_url": "/assets/companions/valeria.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/valeria.jpg",
       "monogram_palette": {
         "bg": "#F1E3E6",
         "ring": "#A36673",
@@ -3660,7 +3660,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Energetic, spontaneous & playful",
-      "avatar_url": "/assets/companions/leo.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/leo.jpg",
       "monogram_palette": {
         "bg": "#F2EAD9",
         "ring": "#A88246",
@@ -3913,7 +3913,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Hindi · Relaxed, familiar & conversational",
-      "avatar_url": "/assets/companions/kabir.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/kabir.jpg",
       "monogram_palette": {
         "bg": "#EAE3D7",
         "ring": "#7E7262",
@@ -4291,7 +4291,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Mature, thoughtful & gently humorous",
-      "avatar_url": "/assets/companions/maya.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/maya.jpg",
       "monogram_palette": {
         "bg": "#E3E8EC",
         "ring": "#5A7080",
@@ -4416,7 +4416,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Spanish · Warm, familiar & easygoing",
-      "avatar_url": "/assets/companions/mateo.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/mateo.jpg",
       "monogram_palette": {
         "bg": "#F2E4DC",
         "ring": "#B6725B",
@@ -5292,7 +5292,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Sweet, expressive & affectionate",
-      "avatar_url": "/assets/companions/camila.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/camila.jpg",
       "monogram_palette": {
         "bg": "#E4E7F0",
         "ring": "#5A678C",
@@ -6654,7 +6654,7 @@
       "gender_variants": {},
       "override_group_rules": false,
       "cultural_fluency": "English · Hindi · Steady, thoughtful & compassionate",
-      "avatar_url": "/assets/companions/rohan.jpg",
+      "avatar_url": "https://grvgdkzdtcoqwqwkjcxf.supabase.co/storage/v1/object/public/cosmic%20council/assets/companions/rohan.jpg",
       "monogram_palette": {
         "bg": "#E3E8EC",
         "ring": "#5A7080",

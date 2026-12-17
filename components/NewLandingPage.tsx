@@ -46,17 +46,10 @@ import {
 } from './app/previewFixtures';
 import { CLIENT_MINI_APPS, renderMiniAppIcon } from './app/miniAppsClientData';
 import { isConsultantCatalogEntryAllowed } from '../lib/companionV2Schema';
-import guideVedicDevImg from '../src/assets/images/guide_vedic_dev_1795649705038.jpg';
-import guideVedicNandiniImg from '../src/assets/images/guide_vedic_nandini_1795649705091.jpg';
-import guideWesternMarcImg from '../src/assets/images/guide_western_marc_1795649706257.jpg';
-import guideTarotAnanyaImg from '../src/assets/images/guide_tarot_ananya_1795649706141.jpg';
-import guideTarotBellaImg from '../src/assets/images/guide_tarot_bella_1795649707930.jpg';
-import guideAstroLunaImg from '../src/assets/images/guide_astro_luna_1795650264334.jpg';
-import guideAstroVikramImg from '../src/assets/images/guide_astro_vikram_1795650264703.jpg';
-import guideAstroSofiaImg from '../src/assets/images/guide_astro_sofia_1795650265131.jpg';
-import guideAstroKaiImg from '../src/assets/images/guide_astro_kai_1795650265084.jpg';
-import heroHumanCounselImg from '../src/assets/images/hero_human_counsel_1795581606668.jpg';
-import heroHumanClarityImg from '../src/assets/images/hero_human_clarity_1795582208303.jpg';
+import { getSupabaseAssetUrl, getSupabaseImageUrl } from '../lib/supabaseAssets';
+
+const heroHumanCounselImg = getSupabaseImageUrl('hero_human_counsel_1795581606668.jpg');
+const heroHumanClarityImg = getSupabaseImageUrl('hero_human_clarity_1795582208303.jpg');
 
 interface NewLandingPageProps {
   currency?: Currency;
@@ -447,7 +440,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'spiritual_guides',
     name: 'Dev',
     role: 'Vedic Astrology',
-    imageUrl: guideVedicDevImg,
+    imageUrl: getSupabaseImageUrl('guide_vedic_dev_1795649705038.jpg'),
     alt: 'Dev — Vedic Astrology portrait',
     aspectClass: 'aspect-[3/4]',
     imgClassName: 'object-center',
@@ -457,7 +450,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'spiritual_guides',
     name: 'Nandini',
     role: 'Vedic Astrology',
-    imageUrl: guideVedicNandiniImg,
+    imageUrl: getSupabaseImageUrl('guide_vedic_nandini_1795649705091.jpg'),
     alt: 'Nandini — Vedic Astrology portrait',
     aspectClass: 'aspect-[2/3]',
     imgClassName: 'object-top',
@@ -467,7 +460,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'spiritual_guides',
     name: 'Marc',
     role: 'Western Astrology',
-    imageUrl: guideWesternMarcImg,
+    imageUrl: getSupabaseImageUrl('guide_western_marc_1795649706257.jpg'),
     alt: 'Marc — Western Astrology portrait',
     aspectClass: 'aspect-[4/5]',
     imgClassName: 'object-top',
@@ -477,7 +470,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'spiritual_guides',
     name: 'Kavya',
     role: 'Evolutionary Astrology',
-    imageUrl: '/assets/landing/guide-kavya.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/guide-kavya.jpg'),
     alt: 'Kavya — Evolutionary Astrology portrait',
     aspectClass: 'aspect-[3/4]',
     imgClassName: 'object-top',
@@ -487,7 +480,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'spiritual_guides',
     name: 'Ananya',
     role: 'Tarot',
-    imageUrl: guideTarotAnanyaImg,
+    imageUrl: getSupabaseImageUrl('guide_tarot_ananya_1795649706141.jpg'),
     alt: 'Ananya — Tarot portrait',
     aspectClass: 'aspect-[3/4]',
     imgClassName: 'object-center',
@@ -498,7 +491,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'spiritual_guides',
     name: 'Tara',
     role: 'Western Astrology',
-    imageUrl: '/assets/aistudio/image_81038a2a.png',
+    imageUrl: getSupabaseAssetUrl('assets/companions/tara.jpg'),
     alt: 'Tara — Western Astrology portrait',
     aspectClass: 'aspect-square',
     imgClassName: 'object-[50%_20%]',
@@ -508,7 +501,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'spiritual_guides',
     name: 'Bella',
     role: 'Tarot',
-    imageUrl: guideTarotBellaImg,
+    imageUrl: getSupabaseImageUrl('guide_tarot_bella_1795649707930.jpg'),
     alt: 'Bella — Tarot portrait',
     aspectClass: 'aspect-[4/5]',
     imgClassName: 'object-top',
@@ -518,7 +511,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'spiritual_guides',
     name: 'Luna',
     role: 'Western Astrology · Love & Synastry',
-    imageUrl: guideAstroLunaImg,
+    imageUrl: getSupabaseImageUrl('guide_astro_luna_1795650264334.jpg'),
     alt: 'Luna — Western Astrology portrait',
     aspectClass: 'aspect-[3/4]',
     imgClassName: 'object-top',
@@ -528,7 +521,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'spiritual_guides',
     name: 'Vikram',
     role: 'Vedic Astrology · Dharma & Karma',
-    imageUrl: guideAstroVikramImg,
+    imageUrl: getSupabaseImageUrl('guide_astro_vikram_1795650264703.jpg'),
     alt: 'Vikram — Vedic Astrology portrait',
     aspectClass: 'aspect-[2/3]',
     imgClassName: 'object-top',
@@ -538,7 +531,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'spiritual_guides',
     name: 'Sofia',
     role: 'Evolutionary Astrology',
-    imageUrl: guideAstroSofiaImg,
+    imageUrl: getSupabaseImageUrl('guide_astro_sofia_1795650265131.jpg'),
     alt: 'Sofia — Evolutionary Astrology portrait',
     aspectClass: 'aspect-square',
     imgClassName: 'object-top',
@@ -548,7 +541,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'spiritual_guides',
     name: 'Kai',
     role: 'Numerology & Timing',
-    imageUrl: guideAstroKaiImg,
+    imageUrl: getSupabaseImageUrl('guide_astro_kai_1795650265084.jpg'),
     alt: 'Kai — Numerology & Timing portrait',
     aspectClass: 'aspect-[3/4]',
     imgClassName: 'object-top',
@@ -558,7 +551,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'spiritual_guides',
     name: 'Inés',
     role: 'Modern Astrology',
-    imageUrl: '/assets/landing/astrologer-woman.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/astrologer-woman.jpg'),
     alt: 'Inés — Modern Astrology portrait',
     aspectClass: 'aspect-[4/5]',
     imgClassName: 'object-top',
@@ -568,7 +561,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'spiritual_guides',
     name: 'Julian',
     role: 'Tarot · Crossroads & Clarity',
-    imageUrl: '/assets/companions/julian.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/companions/julian.jpg'),
     alt: 'Julian — Tarot portrait',
     aspectClass: 'aspect-square',
     imgClassName: 'object-top',
@@ -578,7 +571,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'spiritual_guides',
     name: 'Anya',
     role: 'Vedic Astrology · Karmic Patterns',
-    imageUrl: '/assets/landing/dp-neha.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/dp-neha.jpg'),
     alt: 'Anya — Vedic Astrology portrait',
     aspectClass: 'aspect-[4/5]',
     imgClassName: 'object-top',
@@ -588,7 +581,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'everyday_companions',
     name: 'Samir',
     role: 'Vedic & Everyday Counsel',
-    imageUrl: '/assets/companions/samir.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/companions/samir.jpg'),
     alt: 'Samir — Vedic & Everyday Counsel portrait',
     aspectClass: 'aspect-square',
     imgClassName: 'object-top',
@@ -598,7 +591,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'spiritual_guides',
     name: 'Omar',
     role: 'Spiritual Philosophy',
-    imageUrl: '/assets/landing/astrologer-man.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/astrologer-man.jpg'),
     alt: 'Omar — Spiritual Philosophy portrait',
     aspectClass: 'aspect-[3/4]',
     imgClassName: 'object-top',
@@ -609,7 +602,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'everyday_companions',
     name: 'Ethan',
     role: 'Candid Friend',
-    imageUrl: '/assets/landing/dp-lucas.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/dp-lucas.jpg'),
     alt: 'Ethan — Candid Friend portrait',
     aspectClass: 'aspect-[3/4]',
     imgClassName: 'object-top',
@@ -619,7 +612,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'life_companions',
     name: 'Isla',
     role: 'Love & Relationships',
-    imageUrl: '/assets/landing/dp-isla.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/dp-isla.jpg'),
     alt: 'Isla — Love & Relationships portrait',
     aspectClass: 'aspect-[4/5]',
     imgClassName: 'object-top',
@@ -629,7 +622,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'life_companions',
     name: 'Nikhil',
     role: 'Business & Entrepreneurship',
-    imageUrl: '/assets/landing/dp-nikhil.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/dp-nikhil.jpg'),
     alt: 'Nikhil — Business & Entrepreneurship portrait',
     aspectClass: 'aspect-[3/4]',
     imgClassName: 'object-top',
@@ -639,7 +632,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'everyday_companions',
     name: 'Maya',
     role: 'Wise Mentor',
-    imageUrl: '/assets/companions/maya.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/companions/maya.jpg'),
     alt: 'Maya — Wise Mentor portrait',
     aspectClass: 'aspect-square',
     imgClassName: 'object-top',
@@ -649,7 +642,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'everyday_companions',
     name: 'Mira',
     role: 'Listener',
-    imageUrl: '/assets/landing/support-window.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/support-window.jpg'),
     alt: 'Mira — Listener portrait',
     aspectClass: 'aspect-[4/5]',
     imgClassName: 'object-[42%_24%]',
@@ -679,7 +672,7 @@ const SPIRITUAL_GUIDES_MASONRY: SpiritualGuideMasonryItem[] = [
     companionGroup: 'everyday_companions',
     name: 'Aira',
     role: 'Everyday Companionship',
-    imageUrl: '/assets/landing/dp-aira.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/dp-aira.jpg'),
     alt: 'Aira — Everyday Companionship portrait',
     aspectClass: 'aspect-[4/5]',
     imgClassName: 'object-top',
@@ -2400,7 +2393,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
                   <div className="lg:col-span-5 flex flex-col justify-between gap-4">
                     <div className="aspect-[3/4] w-full rounded-2xl sm:rounded-3xl overflow-hidden border border-[#3D3830]/10">
                       <EditorialImage
-                        src={isTarotConsultation ? '/assets/landing/guide-ananya.jpg' : activeConsultation.portraitUrl}
+                        src={isTarotConsultation ? getSupabaseAssetUrl('assets/landing/guide-ananya.jpg') : activeConsultation.portraitUrl}
                         alt={isTarotConsultation ? 'Ananya — Tarot Companion portrait' : activeConsultation.portraitAlt}
                         className="h-full w-full"
                         imgClassName="object-top"

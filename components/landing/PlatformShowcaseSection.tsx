@@ -52,32 +52,35 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import bannerConceptOverviewImg from '../../src/assets/images/banner_concept_overview_v2_1796355933980.jpg';
-import bannerConceptPotentialImg from '../../src/assets/images/chart_potential_lens_1796453674994.jpg';
-import bannerConceptInteractionsImg from '../../src/assets/images/banner_concept_interactions_1796355319421.jpg';
-import bannerConceptStructureImg from '../../src/assets/images/natal_architecture_banner_1796452252122.jpg';
-import bannerConceptDomainsImg from '../../src/assets/images/banner_concept_domains_v2_1796355937240.jpg';
-import bannerConceptPathwaysImg from '../../src/assets/images/pathways_constraints_dial_1796460346259.jpg';
-import bannerConceptActivationImg from '../../src/assets/images/banner_concept_activation_v2_1796356673655.jpg';
-import bannerConceptTimingImg from '../../src/assets/images/banner_concept_timing_v2_1796356674691.jpg';
-import bannerConceptExplorationImg from '../../src/assets/images/banner_concept_exploration_1796356674698.jpg';
-import bannerConceptIntegrityImg from '../../src/assets/images/analytical_integrity_lens_1796460994223.jpg';
-import bannerConceptPerspectivesImg from '../../src/assets/images/banner_concept_perspectives_1796357257230.jpg';
-import bannerFoundationalHealthImg from '../../src/assets/images/foundational_health_lens_1796460985903.jpg';
-import bannerPlanetaryHealthImg from '../../src/assets/images/banner_planetary_health_v2_1796449245999.jpg';
-import bannerPlanetaryAuthorityImg from '../../src/assets/images/banner_planetary_authority_v2_1796448717533.jpg';
-import bannerHouseStrengthImg from '../../src/assets/images/house_strength_dial_1796453676876.jpg';
-import bannerStructuralDependenciesImg from '../../src/assets/images/structural_dependencies_lens_1796460992844.jpg';
-import bannerYogaDoshaPotencyImg from '../../src/assets/images/yoga_dosha_conjunction_1796453681742.jpg';
-import bannerCrossDivisionalImg from '../../src/assets/images/cross_divisional_lenses_1796460348021.jpg';
-import bannerFunctionalDeliverabilityImg from '../../src/assets/images/banner_functional_deliverability_v2_1796448731747.jpg';
-import bannerDynamicLifePhasesImg from '../../src/assets/images/banner_dynamic_life_phases_v3_1796449250531.jpg';
-import perspectiveVedicImg from '../../src/assets/images/perspective_vedic_chart_1796352828432.jpg';
-import perspectiveWesternImg from '../../src/assets/images/perspective_western_wheel_1796352830144.jpg';
-import perspectiveHellenisticImg from '../../src/assets/images/perspective_hellenistic_instruments_1796352830326.jpg';
-import perspectiveModernImg from '../../src/assets/images/perspective_modern_silhouette_1796352830327.jpg';
-import perspectiveTarotImg from '../../src/assets/images/perspective_tarot_cards_1796352831337.jpg';
-import perspectiveNumerologyImg from '../../src/assets/images/perspective_numerology_geometry_1796352832169.jpg';
+import { getSupabaseImageUrl } from '../../lib/supabaseAssets';
+
+const bannerConceptStructureImg = getSupabaseImageUrl('natal_architecture_banner_1796452252122.jpg');
+const bannerConceptPathwaysImg = getSupabaseImageUrl('pathways_constraints_dial_1796460346259.jpg');
+const bannerStructuralDependenciesImg = getSupabaseImageUrl('structural_dependencies_lens_1796460992844.jpg');
+const bannerYogaDoshaPotencyImg = getSupabaseImageUrl('yoga_dosha_conjunction_1796453681742.jpg');
+const perspectiveVedicImg = getSupabaseImageUrl('perspective_vedic_chart_1796352828432.jpg');
+const perspectiveWesternImg = getSupabaseImageUrl('perspective_western_wheel_1796352830144.jpg');
+const perspectiveHellenisticImg = getSupabaseImageUrl('perspective_hellenistic_instruments_1796352830326.jpg');
+const perspectiveModernImg = getSupabaseImageUrl('perspective_modern_silhouette_1796352830327.jpg');
+const perspectiveTarotImg = getSupabaseImageUrl('perspective_tarot_cards_1796352831337.jpg');
+const perspectiveNumerologyImg = getSupabaseImageUrl('perspective_numerology_geometry_1796352832169.jpg');
+
+const bannerConceptOverviewImg = getSupabaseImageUrl('banner_concept_overview_v2_1796355933980.jpg');
+const bannerConceptPotentialImg = getSupabaseImageUrl('chart_potential_lens_1796453674994.jpg');
+const bannerConceptInteractionsImg = getSupabaseImageUrl('banner_concept_interactions_1796355319421.jpg');
+const bannerConceptDomainsImg = getSupabaseImageUrl('banner_concept_domains_v2_1796355937240.jpg');
+const bannerConceptActivationImg = getSupabaseImageUrl('banner_concept_activation_v2_1796356673655.jpg');
+const bannerConceptTimingImg = getSupabaseImageUrl('banner_concept_timing_v2_1796356674691.jpg');
+const bannerConceptExplorationImg = getSupabaseImageUrl('banner_concept_exploration_1796356674698.jpg');
+const bannerConceptIntegrityImg = getSupabaseImageUrl('analytical_integrity_lens_1796460994223.jpg');
+const bannerConceptPerspectivesImg = getSupabaseImageUrl('banner_concept_perspectives_1796357257230.jpg');
+const bannerFoundationalHealthImg = getSupabaseImageUrl('foundational_health_lens_1796460985903.jpg');
+const bannerPlanetaryHealthImg = getSupabaseImageUrl('banner_planetary_health_v2_1796449245999.jpg');
+const bannerPlanetaryAuthorityImg = getSupabaseImageUrl('banner_planetary_authority_v2_1796448717533.jpg');
+const bannerHouseStrengthImg = getSupabaseImageUrl('house_strength_dial_1796453676876.jpg');
+const bannerCrossDivisionalImg = getSupabaseImageUrl('cross_divisional_lenses_1796460348021.jpg');
+const bannerFunctionalDeliverabilityImg = getSupabaseImageUrl('banner_functional_deliverability_v2_1796448731747.jpg');
+const bannerDynamicLifePhasesImg = getSupabaseImageUrl('banner_dynamic_life_phases_v3_1796449250531.jpg');
 import {
   PLATFORM_SHOWCASE_ITEMS,
   resolveShowcaseItemId,

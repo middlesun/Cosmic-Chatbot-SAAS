@@ -1,12 +1,15 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
-import testGlyphImg from '../../src/assets/images/test_banner_glyph_style_1796451241489.jpg';
-import testBrassGlassImg from '../../src/assets/images/test_banner_brass_glass_1796451243878.jpg';
-import keeperOverviewImg from '../../src/assets/images/banner_concept_overview_v2_1796355933980.jpg';
-import keeperInteractionsImg from '../../src/assets/images/banner_concept_interactions_1796355319421.jpg';
-import keeperTimingImg from '../../src/assets/images/banner_concept_timing_v2_1796356674691.jpg';
-import keeperExplorationImg from '../../src/assets/images/banner_concept_exploration_1796356674698.jpg';
+import { getSupabaseImageUrl } from '../../lib/supabaseAssets';
+
+const testGlyphImg = getSupabaseImageUrl('test_banner_glyph_style_1796451241489.jpg');
+const testBrassGlassImg = getSupabaseImageUrl('test_banner_brass_glass_1796451243878.jpg');
+
+const keeperOverviewImg = getSupabaseImageUrl('banner_concept_overview_v2_1796355933980.jpg');
+const keeperInteractionsImg = getSupabaseImageUrl('banner_concept_interactions_1796355319421.jpg');
+const keeperTimingImg = getSupabaseImageUrl('banner_concept_timing_v2_1796356674691.jpg');
+const keeperExplorationImg = getSupabaseImageUrl('banner_concept_exploration_1796356674698.jpg');
 
 const SAMPLE_COPY = {
   eyebrow: 'CHART INTELLIGENCE',

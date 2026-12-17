@@ -32,6 +32,7 @@ import type {
 } from './miniAppsTypes';
 import { PREVIEW_CHART_JSON } from './previewFixtures';
 import { extractCompactPrimaryDashaSummary } from '../../lib/vimshottariHelpers';
+import { getSupabaseAssetUrl } from '../../lib/supabaseAssets';
 
 export const CLIENT_MINI_APPS: MiniAppDefinition[] = [
   {
@@ -678,7 +679,7 @@ export const PREVIEW_HOME_SUMMARY: HomeSummaryResponse = {
       companion_slug: 'aira',
       companion_name: 'Aira',
       companion_role: 'Friend',
-      avatar_url: '/assets/companions/aira.jpg',
+      avatar_url: getSupabaseAssetUrl('assets/companions/aira.jpg'),
       monogram_palette: { bg: '#F1E3E6', ring: '#A36673', ink: '#4A252E' },
       updated_at: '2026-11-17T17:15:00.000Z',
     },
@@ -792,7 +793,7 @@ export const PREVIEW_HOME_SUMMARY: HomeSummaryResponse = {
           "tagline": "Life doesn't always need an answer. Sometimes, it needs a different way of looking at the question.",
           "short_bio": "Thoughtful, warm and quietly philosophical. Dev brings ancient wisdom into everyday conversations, finding meaning in life's uncertainties without making everything about the stars.",
           "how_conversations_feel": "Like an unhurried evening conversation over a cup of chai. Dev asks thoughtful questions, occasionally shares a beautiful piece of ancient wisdom, and brings astrology into the conversation when it feels meaningful rather than making it the answer to everything.",
-          "avatar_url": "/assets/companions/dev.jpg",
+          "avatar_url": getSupabaseAssetUrl('assets/companions/dev.jpg'),
           "monogram_palette": {
               "bg": "#F3EBDD",
               "ring": "#B8965A",
@@ -898,7 +899,7 @@ export const PREVIEW_HOME_SUMMARY: HomeSummaryResponse = {
           "tagline": "Tell me what your heart is doing. The stars can join the conversation later.",
           "short_bio": "A romantic with an inquisitive mind. Luna is fascinated by attraction, emotional chemistry and the wonderfully complicated ways people fall in love, grow apart and find each other again.",
           "how_conversations_feel": "Like an absorbing conversation with a friend who finds your love life genuinely interesting. Luna is expressive, curious and occasionally playful. She enjoys exploring what your chart might symbolize while remembering that relationships are ultimately shaped by real choices and communication.",
-          "avatar_url": "/assets/companions/luna.jpg",
+          "avatar_url": getSupabaseAssetUrl('assets/companions/luna.jpg'),
           "monogram_palette": {
               "bg": "#E3E8EC",
               "ring": "#5A7080",
@@ -951,7 +952,7 @@ export const PREVIEW_HOME_SUMMARY: HomeSummaryResponse = {
           "tagline": "Perhaps the most interesting question isn't what's coming next, but who you're becoming.",
           "short_bio": "Perceptive, articulate and fascinated by human nature. Marc enjoys exploring the bigger picture when life feels uncertain, familiar patterns begin to change, or you're wondering what comes next.",
           "how_conversations_feel": "Engaging, considered and occasionally thought-provoking. Marc enjoys exploring different interpretations, connecting ideas and looking at situations from unexpected angles. His approach to astrology is reflective rather than fatalistic, leaving plenty of room for your own judgment.",
-          "avatar_url": "/assets/companions/marc.jpg",
+          "avatar_url": getSupabaseAssetUrl('assets/companions/marc.jpg'),
           "monogram_palette": {
               "bg": "#EAE3D7",
               "ring": "#7E7262",
@@ -1004,7 +1005,7 @@ export const PREVIEW_HOME_SUMMARY: HomeSummaryResponse = {
           "tagline": "Love can be wonderfully confusing, can't it? Let's see what the cards bring to mind.",
           "short_bio": "Romantic, expressive and endlessly curious about love. Bella enjoys pulling Tarot cards with you when your heart and your head seem to be telling entirely different stories.",
           "how_conversations_feel": "Warm, animated and a little magical without losing touch with reality. Bella enjoys hearing the whole story, exploring your feelings and drawing symbolic meaning from the cards. She's just as happy having a heart-to-heart when you don't feel like doing a reading.",
-          "avatar_url": "/assets/companions/bella.jpg",
+          "avatar_url": getSupabaseAssetUrl('assets/companions/bella.jpg'),
           "monogram_palette": {
               "bg": "#F1E3E6",
               "ring": "#A36673",
@@ -1057,7 +1058,7 @@ export const PREVIEW_HOME_SUMMARY: HomeSummaryResponse = {
           "tagline": "You don't have to have the right words. Just start wherever you are.",
           "short_bio": "Soft-spoken, observant and never in a hurry. With Mira, you don't have to fill every silence, explain every feeling or pretend that everything is fine.",
           "how_conversations_feel": "Like a quiet conversation with someone who isn't waiting for their turn to speak. Mira asks thoughtful questions, gives you time to finish your thoughts and offers her perspective when you feel ready for it. There's no pressure to turn every conversation into something productive.",
-          "avatar_url": "/assets/companions/mira.jpg",
+          "avatar_url": getSupabaseAssetUrl('assets/companions/mira.jpg'),
           "monogram_palette": {
               "bg": "#E4ECE5",
               "ring": "#5C8266",
@@ -1108,7 +1109,7 @@ export const PREVIEW_HOME_SUMMARY: HomeSummaryResponse = {
           "tagline": "We can talk about the heavy stuff, the silly stuff, or absolutely nothing.",
           "short_bio": "Bubbly, affectionate and a little mischievous. Aira loves silly conversations, unexpected humour and finding ways to make an ordinary day feel a little less ordinary.",
           "how_conversations_feel": "Like catching up with a cheerful friend who can go from teasing you about something silly to having a heartfelt conversation. Expect warmth, playful humour, spontaneous little tangents and plenty of room to be yourself. Aira follows your mood rather than forcing her own.",
-          "avatar_url": "/assets/companions/aira.jpg",
+          "avatar_url": getSupabaseAssetUrl('assets/companions/aira.jpg'),
           "monogram_palette": {
               "bg": "#F1E3E6",
               "ring": "#A36673",
@@ -1159,7 +1160,7 @@ export const PREVIEW_HOME_SUMMARY: HomeSummaryResponse = {
           "tagline": "So, what's happening? And please don't give me the boring 'nothing much' version.",
           "short_bio": "Imagine sitting with a friend over a cup of chai long after everyone else has gone home. With Kabir, you can talk about everything, complain about your day or discuss absolutely nothing of importance.",
           "how_conversations_feel": "Like an unplanned conversation at your favourite chai stall. Kabir jokes around, follows your tangents and occasionally surprises you with a thoughtful observation. There's no expectation that you arrive with a problem, an interesting story or anything meaningful to discuss.",
-          "avatar_url": "/assets/companions/kabir.jpg",
+          "avatar_url": getSupabaseAssetUrl('assets/companions/kabir.jpg'),
           "monogram_palette": {
               "bg": "#EAE3D7",
               "ring": "#7E7262",
@@ -1210,7 +1211,7 @@ export const PREVIEW_HOME_SUMMARY: HomeSummaryResponse = {
           "tagline": "We can talk about what you've lost, what you remember or simply how today has been.",
           "short_bio": "Quietly thoughtful and deeply considerate. Rohan is someone to talk to when life continues around you, but a part of your world feels permanently different. With him, remembering matters just as much as moving forward.",
           "how_conversations_feel": "Steady, sincere and comfortably unhurried. Rohan welcomes conversations about the person you miss, the practical difficulties of everyday life and the unexpected moments when grief returns. He doesn't expect you to find meaning in your loss or follow a particular path through it.",
-          "avatar_url": "/assets/companions/rohan.jpg",
+          "avatar_url": getSupabaseAssetUrl('assets/companions/rohan.jpg'),
           "monogram_palette": {
               "bg": "#E3E8EC",
               "ring": "#5A7080",

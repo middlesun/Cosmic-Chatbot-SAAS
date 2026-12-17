@@ -3,6 +3,7 @@ import { RotateCcw, Sparkles } from 'lucide-react';
 import CompanionAvatar from './app/CompanionAvatar';
 import TarotCardSpread from './app/TarotCardSpread';
 import type { DrawnTarotSpread } from '../lib/tarotDeck';
+import { getSupabaseAssetUrl } from '../lib/supabaseAssets';
 
 const CUSTOM_CARD_MEANINGS: Record<number, string> = {
   0: 'Eight of Pentacles · You have been putting in steady, quiet effort—you have built more solid ground here than it feels like right now.',
@@ -82,7 +83,7 @@ const TarotStyleShowcase: React.FC = () => {
             <div className="space-y-4">
               <div className="overflow-hidden rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] aspect-[4/3]">
                 <img
-                  src="/assets/tarot/style2-illuminated.jpg"
+                  src={getSupabaseAssetUrl('assets/tarot/style2-illuminated.jpg')}
                   alt="Tarot reading cards"
                   loading="lazy"
                   referrerPolicy="no-referrer"
@@ -117,7 +118,7 @@ const TarotStyleShowcase: React.FC = () => {
               <div className="flex items-center gap-3">
                 <CompanionAvatar
                   name="Bella"
-                  avatarUrl="/assets/companions/bella.jpg"
+                  avatarUrl={getSupabaseAssetUrl('assets/companions/bella.jpg')}
                   size="sm"
                   shape="circle"
                 />

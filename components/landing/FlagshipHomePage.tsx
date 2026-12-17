@@ -19,9 +19,11 @@ import {
   PREVIEW_CHART_JSON,
   PREVIEW_DAILY_TRANSITS,
 } from '../app/previewFixtures';
-import heroHumanCounselImg from '../../src/assets/images/hero_human_counsel_1795581606668.jpg';
-import heroHumanReflectionImg from '../../src/assets/images/hero_human_reflection_1795582207524.jpg';
-import heroHumanClarityImg from '../../src/assets/images/hero_human_clarity_1795582208303.jpg';
+import { getSupabaseAssetUrl, getSupabaseImageUrl } from '../../lib/supabaseAssets';
+
+const heroHumanCounselImg = getSupabaseImageUrl('hero_human_counsel_1795581606668.jpg');
+const heroHumanReflectionImg = getSupabaseImageUrl('hero_human_reflection_1795582207524.jpg');
+const heroHumanClarityImg = getSupabaseImageUrl('hero_human_clarity_1795582208303.jpg');
 import {
   CompanionCarousel,
   EditorialImage,
@@ -147,31 +149,31 @@ const SPIRITUAL_GUIDES_CAROUSEL: CompanionCarouselItem[] = [
   {
     name: 'Dev',
     role: 'Vedic Astrology',
-    imageUrl: '/assets/landing/astrologer-man.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/astrologer-man.jpg'),
     alt: 'Dev — Vedic Astrology portrait',
   },
   {
     name: 'Nandini',
     role: 'Vedic Astrology',
-    imageUrl: '/assets/companions/nandini.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/companions/nandini.jpg'),
     alt: 'Nandini — Vedic Astrology portrait',
   },
   {
     name: 'Marc',
     role: 'Western Astrology',
-    imageUrl: '/assets/companions/julian.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/companions/julian.jpg'),
     alt: 'Marc — Western Astrology portrait',
   },
   {
     name: 'Sofia',
     role: 'Evolutionary Astrology',
-    imageUrl: '/assets/landing/astrologer-woman.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/astrologer-woman.jpg'),
     alt: 'Sofia — Evolutionary Astrology portrait',
   },
   {
     name: 'Bella',
     role: 'Tarot',
-    imageUrl: '/assets/landing/dp-bella.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/dp-bella.jpg'),
     alt: 'Bella — Tarot portrait',
   },
 ];
@@ -180,37 +182,37 @@ const LIFE_COMPANIONS_CAROUSEL: CompanionCarouselItem[] = [
   {
     name: 'Isla',
     role: 'Relationships',
-    imageUrl: '/assets/landing/dp-isla.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/dp-isla.jpg'),
     alt: 'Isla — Relationships portrait',
   },
   {
     name: 'Neha',
     role: 'Career',
-    imageUrl: '/assets/landing/dp-neha.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/dp-neha.jpg'),
     alt: 'Neha — Career portrait',
   },
   {
     name: 'Nikhil',
     role: 'Business',
-    imageUrl: '/assets/landing/dp-nikhil.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/dp-nikhil.jpg'),
     alt: 'Nikhil — Business portrait',
   },
   {
     name: 'Maya',
     role: 'Mentorship',
-    imageUrl: '/assets/companions/maya.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/companions/maya.jpg'),
     alt: 'Maya — Mentorship portrait',
   },
   {
     name: 'Ethan',
     role: 'Candid Friend',
-    imageUrl: '/assets/landing/dp-lucas.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/dp-lucas.jpg'),
     alt: 'Ethan — Candid Friend portrait',
   },
   {
     name: 'Elena',
     role: 'Decision Partner',
-    imageUrl: '/assets/landing/life-career.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/life-career.jpg'),
     alt: 'Elena — Decision Partner portrait',
   },
 ];
@@ -219,19 +221,19 @@ const EVERYDAY_COMPANIONS_CAROUSEL: CompanionCarouselItem[] = [
   {
     name: 'Mira',
     role: 'Listener',
-    imageUrl: '/assets/aistudio/image_e0027d30.png',
+    imageUrl: getSupabaseAssetUrl('assets/companions/mira.jpg'),
     alt: 'Mira — Listener portrait',
   },
   {
     name: 'Aira',
     role: 'Mood Lifter',
-    imageUrl: '/assets/landing/dp-aira.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/dp-aira.jpg'),
     alt: 'Aira — Mood Lifter portrait',
   },
   {
     name: 'Noah',
     role: 'Comforter',
-    imageUrl: '/assets/companions/samir.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/companions/samir.jpg'),
     alt: 'Noah — Comforter portrait',
   },
   {

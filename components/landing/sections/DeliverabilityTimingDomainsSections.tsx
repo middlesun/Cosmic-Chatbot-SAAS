@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { getSupabaseAssetUrl } from '../../../lib/supabaseAssets';
 import { Link } from 'react-router-dom';
 import {
   Activity,
@@ -332,7 +333,7 @@ const LIFE_DOMAINS: LifeDomainProfile[] = [
     id: 'career',
     title: 'Career & Profession',
     shortLabel: 'Career',
-    imageUrl: '/assets/landing/life-career.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/life-career.jpg'),
     imageAlt: 'Warm sunlit architectural study representing long-term career and strategic work',
     houses: 'H10 Karma · H1 Lagna · H11 Gains',
     planetaryAuthority: 'Mercury (10L & 1L) · Saturn (Karma Karaka)',
@@ -468,7 +469,7 @@ const LIFE_DOMAINS: LifeDomainProfile[] = [
     id: 'relationships',
     title: 'Marriage & Relationships',
     shortLabel: 'Relationships',
-    imageUrl: '/assets/landing/life-relationships.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/life-relationships.jpg'),
     imageAlt: 'Quiet sunlit dialogue across warm travertine table representing committed partnership',
     houses: 'H7 Kalatra · H1 Lagna · D9 Navamsa',
     planetaryAuthority: 'Jupiter (7L & 4L) · Venus (Karaka)',
@@ -529,7 +530,7 @@ const LIFE_DOMAINS: LifeDomainProfile[] = [
     id: 'family',
     title: 'Family & Domestic Life',
     shortLabel: 'Family',
-    imageUrl: '/assets/landing/life-family.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/life-family.jpg'),
     imageAlt: 'Warm modern timber interior bathed in morning light representing family and home continuity',
     houses: 'H2 Lineage · H4 Home · H5',
     planetaryAuthority: 'Jupiter (4L) · Venus (2L) · Moon',
@@ -703,7 +704,7 @@ const LIFE_DOMAINS: LifeDomainProfile[] = [
     id: 'spirituality',
     title: 'Spiritual & Personal Development',
     shortLabel: 'Development',
-    imageUrl: '/assets/landing/life-growth.jpg',
+    imageUrl: getSupabaseAssetUrl('assets/landing/life-growth.jpg'),
     imageAlt: 'Warm sunlit limestone courtyard representing contemplative focus and personal growth',
     houses: 'H9 Dharma · H12 Contemplation · H5 · H1',
     planetaryAuthority: 'Jupiter · Ketu (H10) · Saturn (H5)',

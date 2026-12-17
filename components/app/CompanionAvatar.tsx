@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { CompanionMonogramPalette } from './chatTypes';
+import { resolveMigratedAssetUrl } from '../../lib/supabaseAssets';
 
 export type CompanionAvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
@@ -49,9 +50,10 @@ const CompanionAvatar: React.FC<CompanionAvatarProps> = ({
     setImgFailed(false);
   }, [avatarUrl]);
 
+  const resolvedAvatarUrl = resolveMigratedAssetUrl(avatarUrl);
   const activePalette = palette || DEFAULT_PALETTE;
   const radiusClass = shape === 'rounded' ? 'rounded-2xl' : 'rounded-full';
-  const showImage = Boolean(avatarUrl && avatarUrl.trim()) && !imgFailed;
+  const showImage = Boolean(resolvedAvatarUrl && resolvedAvatarUrl.trim()) && !imgFailed;
   const initials = getInitials(name);
 
   return (
@@ -66,7 +68,7 @@ const CompanionAvatar: React.FC<CompanionAvatarProps> = ({
     >
       {showImage ? (
         <img
-          src={avatarUrl!.trim()}
+          src={resolvedAvatarUrl!.trim()}
           alt={`${name} portrait`}
           referrerPolicy="no-referrer"
           loading="lazy"

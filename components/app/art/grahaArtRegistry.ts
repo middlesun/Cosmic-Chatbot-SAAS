@@ -1,11 +1,13 @@
-import cosmicBackdropArt from '../../../src/assets/images/dasha_cosmic_backdrop_1797510354830.jpg';
-import sunArt from '../../../src/assets/images/graha_sun_1797510354747.jpg';
-import moonArt from '../../../src/assets/images/graha_moon_1797510357583.jpg';
-import marsArt from '../../../src/assets/images/graha_mars_1797510357182.jpg';
-import mercuryArt from '../../../src/assets/images/graha_mercury_1797509542773.jpg';
-import jupiterArt from '../../../src/assets/images/graha_jupiter_1797509542892.jpg';
-import saturnArt from '../../../src/assets/images/graha_saturn_1797510359212.jpg';
-import rahuArt from '../../../src/assets/images/graha_rahu_1797510355894.jpg';
+import { getSupabaseImageUrl } from '../../../lib/supabaseAssets';
+
+const cosmicBackdropArt = getSupabaseImageUrl('dasha_cosmic_backdrop_1797510354830.jpg');
+const sunArt = getSupabaseImageUrl('graha_sun_1797510354747.jpg');
+const moonArt = getSupabaseImageUrl('graha_moon_1797510357583.jpg');
+const marsArt = getSupabaseImageUrl('graha_mars_1797510357182.jpg');
+const mercuryArt = getSupabaseImageUrl('graha_mercury_1797509542773.jpg');
+const jupiterArt = getSupabaseImageUrl('graha_jupiter_1797509542892.jpg');
+const saturnArt = getSupabaseImageUrl('graha_saturn_1797510359212.jpg');
+const rahuArt = getSupabaseImageUrl('graha_rahu_1797510355894.jpg');
 
 /**
  * Client-only registry of CosmicCouncil's canonical Graha & cosmic interface paintings.
