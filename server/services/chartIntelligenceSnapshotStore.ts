@@ -34,10 +34,12 @@ import {
   type ChartIntelligenceSnapshotRecord,
   type EpistemicEnvelope,
   type LineageInspectionPayload,
+  type NatalDedupDocument,
   type NatalTemporalCore,
   type OverviewTimingOverlay,
   type PreProjectedFrameKey,
   type ProjectedSliceSerialized,
+  type TemporalDedupDocument,
 } from './chartIntelligence';
 
 export type SnapshotCacheTier = 'memory_hit' | 'supabase_hit';
@@ -86,6 +88,19 @@ export interface SelectiveTemporalCoreResult {
   cacheTier: SnapshotCacheTier;
 }
 
+export interface SelectiveNatalDedupResult {
+  dedup: NatalDedupDocument;
+  header: SnapshotMetaHeader;
+  cacheTier: SnapshotCacheTier;
+}
+
+export interface SelectiveNatalMarkdownResult {
+  format: 'full' | 'micro';
+  markdown: string;
+  header: SnapshotMetaHeader;
+  cacheTier: SnapshotCacheTier;
+}
+
 export interface TemporalSnapshotColumnsRequest {
   profileId: string;
   userId: string;
@@ -98,6 +113,8 @@ export interface TemporalSnapshotColumnsRequest {
   selectTemporalSlice?: boolean;
   selectDomainsSlice?: boolean;
   selectTimingRadar?: boolean;
+  selectTemporalDedup?: boolean;
+  selectTemporalMdFull?: boolean;
 }
 
 export interface TemporalSnapshotColumnsResult {
@@ -111,6 +128,8 @@ export interface TemporalSnapshotColumnsResult {
   temporalSlice?: ProjectedSliceSerialized | null;
   domainsSlice?: ProjectedSliceSerialized | null;
   timingRadar?: Record<string, unknown> | null;
+  temporalDedup?: TemporalDedupDocument | null;
+  temporalMdFull?: string | null;
 }
 
 const TEMPORAL_TODAY_TTL_MS = 12 * 60 * 60 * 1000;
@@ -133,7 +152,12 @@ function resolveSnapshotSupabase(): ReturnType<typeof getSupabaseAdmin> {
 
 function isMissingColumnError(err: { code?: string; message?: string } | null | undefined): boolean {
   if (!err) return false;
-  return err.code === '42703' || /column .* does not exist/i.test(String(err.message || ''));
+  return (
+    err.code === '42703' ||
+    err.code === 'PGRST204' ||
+    /column .* does not exist/i.test(String(err.message || '')) ||
+    /could not find the '.*' column/i.test(String(err.message || ''))
+  );
 }
 
 function isMissingFunctionError(err: { code?: string; message?: string } | null | undefined): boolean {
@@ -335,6 +359,18 @@ export async function persistSnapshotToSupabase(
   const compressedTemporalCore = record.natalTemporalCore
     ? await compressJsonForStorage(record.natalTemporalCore)
     : null;
+  const compressedNatalDedup =
+    record.natalDedup !== undefined
+      ? record.natalDedup
+        ? await compressJsonForStorage(record.natalDedup)
+        : null
+      : undefined;
+  const compressedNatalMdFull =
+    record.natalMdFull !== undefined
+      ? record.natalMdFull
+        ? await compressJsonForStorage(record.natalMdFull)
+        : null
+      : undefined;
 
   const birthInputRevision =
     record.birthInputRevision ?? record.natalTemporalCore?.birthInputRevision ?? null;
@@ -359,11 +395,25 @@ export async function persistSnapshotToSupabase(
     updated_at: record.updatedAtUtc,
   };
 
-  const fullPayload = {
+  const payload028 = {
     ...basePayload,
     frame_slices_json: compressedFrameSlices,
     natal_temporal_core_json: compressedTemporalCore,
   };
+
+  const has044Fields =
+    compressedNatalDedup !== undefined ||
+    compressedNatalMdFull !== undefined ||
+    record.natalMdMicro !== undefined;
+
+  const fullPayload = has044Fields
+    ? {
+        ...payload028,
+        ...(compressedNatalDedup !== undefined ? { natal_dedup_gz: compressedNatalDedup } : {}),
+        ...(compressedNatalMdFull !== undefined ? { natal_md_full_gz: compressedNatalMdFull } : {}),
+        ...(record.natalMdMicro !== undefined ? { natal_md_micro: record.natalMdMicro } : {}),
+      }
+    : payload028;
 
   try {
     let { error } = await supabaseAdmin
@@ -371,6 +421,19 @@ export async function persistSnapshotToSupabase(
       .upsert(fullPayload, {
         onConflict: 'profile_id,natal_cache_identity_hash,engine_bundle_version',
       });
+
+    if (error && isMissingColumnError(error) && has044Fields) {
+      logger.warn('[intelligence] Migration 044 columns missing on persist; falling back to 028 columns', {
+        profileId: record.profileId,
+        code: error.code,
+      });
+      const retry028 = await supabaseAdmin
+        .from('profile_analytical_snapshots')
+        .upsert(payload028, {
+          onConflict: 'profile_id,natal_cache_identity_hash,engine_bundle_version',
+        });
+      error = retry028.error;
+    }
 
     if (error && isMissingColumnError(error)) {
       logger.warn('[intelligence] Migration 028 columns missing on persist; falling back to 025 columns', {
@@ -1108,6 +1171,215 @@ export async function loadLineageEntrySelectively(
   }
 }
 
+export async function loadNatalDedupSelectively(
+  profileId: string,
+  userId: string,
+  freshnessExpectation: SnapshotFreshnessExpectation
+): Promise<SelectiveNatalDedupResult | null> {
+  const expected = normalizeFreshnessExpectation(freshnessExpectation);
+  const revisionHints = {
+    birthInputRevision: expected.birthInputRevision,
+    chartInputRevision: expected.chartInputRevision,
+    analyticalUpdatedAt: expected.analyticalUpdatedAt,
+  };
+  const memSnapshot = getCachedSnapshotRecord(
+    profileId,
+    expected.profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION,
+    revisionHints
+  );
+  if (
+    memSnapshot?.natalDedup &&
+    memSnapshot.natalDedup.epistemicAndConventions?.schemaVersion === 'full_natal_intelligence.v1'
+  ) {
+    return {
+      dedup: memSnapshot.natalDedup,
+      header: {
+        profileId: memSnapshot.profileId,
+        userId: memSnapshot.userId,
+        natalCacheIdentityHash: memSnapshot.natalCacheIdentityHash,
+        engineBundleVersion: memSnapshot.engineBundleVersion,
+        birthInputRevision:
+          memSnapshot.birthInputRevision ?? memSnapshot.natalTemporalCore?.birthInputRevision ?? null,
+        chartInputRevision:
+          memSnapshot.chartInputRevision ?? memSnapshot.natalTemporalCore?.chartInputRevision ?? null,
+        bridgeStatus: memSnapshot.bridgeStatus,
+        bridgeReport: memSnapshot.bridgeReport,
+        profileUpdatedAt: memSnapshot.natalTemporalCore?.profileUpdatedAt || expected.profileUpdatedAt,
+        updatedAtUtc: memSnapshot.updatedAtUtc,
+      },
+      cacheTier: 'memory_hit',
+    };
+  }
+
+  const supabaseAdmin = resolveSnapshotSupabase();
+  if (!supabaseAdmin) return null;
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('profile_analytical_snapshots')
+      .select(
+        'profile_id, user_id, natal_cache_identity_hash, engine_bundle_version, bridge_status, dataset_provenance_json, natal_dedup_gz, updated_at'
+      )
+      .eq('profile_id', profileId)
+      .eq('user_id', userId)
+      .eq('engine_bundle_version', CHART_INTELLIGENCE_BUNDLE_VERSION)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      if (!isMissingColumnError(error) && !isMissingTableError(error)) {
+        logger.warn('[intelligence] Failed loading natal_dedup_gz', {
+          profileId,
+          code: error.code,
+        });
+      }
+      return null;
+    }
+    if (!data) return null;
+
+    const row = data as unknown as Record<string, unknown>;
+    const provCheck = isProvenanceFresh(row.dataset_provenance_json, freshnessExpectation);
+    if (!provCheck.fresh) return null;
+
+    const dedup = await decompressJsonFromStorage<NatalDedupDocument>(row.natal_dedup_gz);
+    if (
+      !dedup ||
+      dedup.epistemicAndConventions?.schemaVersion !== 'full_natal_intelligence.v1' ||
+      dedup.epistemicAndConventions?.natalCacheIdentityHash !== String(row.natal_cache_identity_hash)
+    ) {
+      return null;
+    }
+
+    return {
+      dedup,
+      header: {
+        profileId: String(row.profile_id),
+        userId: String(row.user_id),
+        natalCacheIdentityHash: String(row.natal_cache_identity_hash),
+        engineBundleVersion: String(row.engine_bundle_version),
+        birthInputRevision: provCheck.savedBirthInputRevision ?? expected.birthInputRevision,
+        chartInputRevision: provCheck.savedChartInputRevision ?? expected.chartInputRevision,
+        bridgeStatus: String(row.bridge_status || 'bridged'),
+        bridgeReport: provCheck.bridgeReport,
+        profileUpdatedAt: provCheck.savedUpdatedAt || expected.profileUpdatedAt,
+        updatedAtUtc: String(row.updated_at || new Date().toISOString()),
+      },
+      cacheTier: 'supabase_hit',
+    };
+  } catch (err) {
+    logger.warn('[intelligence] Unexpected natal_dedup_gz fetch error', { profileId, error: err });
+    return null;
+  }
+}
+
+export async function loadNatalMarkdownSelectively(
+  profileId: string,
+  userId: string,
+  freshnessExpectation: SnapshotFreshnessExpectation,
+  format: 'full' | 'micro'
+): Promise<SelectiveNatalMarkdownResult | null> {
+  const expected = normalizeFreshnessExpectation(freshnessExpectation);
+  const revisionHints = {
+    birthInputRevision: expected.birthInputRevision,
+    chartInputRevision: expected.chartInputRevision,
+    analyticalUpdatedAt: expected.analyticalUpdatedAt,
+  };
+  const memSnapshot = getCachedSnapshotRecord(
+    profileId,
+    expected.profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION,
+    revisionHints
+  );
+  const memMd = format === 'full' ? memSnapshot?.natalMdFull : memSnapshot?.natalMdMicro;
+  if (memSnapshot && typeof memMd === 'string' && memMd.length > 0) {
+    return {
+      format,
+      markdown: memMd,
+      header: {
+        profileId: memSnapshot.profileId,
+        userId: memSnapshot.userId,
+        natalCacheIdentityHash: memSnapshot.natalCacheIdentityHash,
+        engineBundleVersion: memSnapshot.engineBundleVersion,
+        birthInputRevision:
+          memSnapshot.birthInputRevision ?? memSnapshot.natalTemporalCore?.birthInputRevision ?? null,
+        chartInputRevision:
+          memSnapshot.chartInputRevision ?? memSnapshot.natalTemporalCore?.chartInputRevision ?? null,
+        bridgeStatus: memSnapshot.bridgeStatus,
+        bridgeReport: memSnapshot.bridgeReport,
+        profileUpdatedAt: memSnapshot.natalTemporalCore?.profileUpdatedAt || expected.profileUpdatedAt,
+        updatedAtUtc: memSnapshot.updatedAtUtc,
+      },
+      cacheTier: 'memory_hit',
+    };
+  }
+
+  const supabaseAdmin = resolveSnapshotSupabase();
+  if (!supabaseAdmin) return null;
+
+  const mdColumn = format === 'full' ? 'natal_md_full_gz' : 'natal_md_micro';
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('profile_analytical_snapshots')
+      .select(
+        `profile_id, user_id, natal_cache_identity_hash, engine_bundle_version, bridge_status, dataset_provenance_json, ${mdColumn}, updated_at`
+      )
+      .eq('profile_id', profileId)
+      .eq('user_id', userId)
+      .eq('engine_bundle_version', CHART_INTELLIGENCE_BUNDLE_VERSION)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      if (!isMissingColumnError(error) && !isMissingTableError(error)) {
+        logger.warn(`[intelligence] Failed loading ${mdColumn}`, {
+          profileId,
+          code: error.code,
+        });
+      }
+      return null;
+    }
+    if (!data) return null;
+
+    const row = data as unknown as Record<string, unknown>;
+    const provCheck = isProvenanceFresh(row.dataset_provenance_json, freshnessExpectation);
+    if (!provCheck.fresh) return null;
+
+    const markdown =
+      format === 'full'
+        ? await decompressJsonFromStorage<string>(row.natal_md_full_gz)
+        : typeof row.natal_md_micro === 'string'
+          ? row.natal_md_micro
+          : null;
+    if (typeof markdown !== 'string' || markdown.length === 0) {
+      return null;
+    }
+
+    return {
+      format,
+      markdown,
+      header: {
+        profileId: String(row.profile_id),
+        userId: String(row.user_id),
+        natalCacheIdentityHash: String(row.natal_cache_identity_hash),
+        engineBundleVersion: String(row.engine_bundle_version),
+        birthInputRevision: provCheck.savedBirthInputRevision ?? expected.birthInputRevision,
+        chartInputRevision: provCheck.savedChartInputRevision ?? expected.chartInputRevision,
+        bridgeStatus: String(row.bridge_status || 'bridged'),
+        bridgeReport: provCheck.bridgeReport,
+        profileUpdatedAt: provCheck.savedUpdatedAt || expected.profileUpdatedAt,
+        updatedAtUtc: String(row.updated_at || new Date().toISOString()),
+      },
+      cacheTier: 'supabase_hit',
+    };
+  } catch (err) {
+    logger.warn(`[intelligence] Unexpected ${mdColumn} fetch error`, { profileId, error: err });
+    return null;
+  }
+}
+
 export async function loadTemporalSnapshotColumns(
   req: TemporalSnapshotColumnsRequest
 ): Promise<TemporalSnapshotColumnsResult | null> {
@@ -1121,7 +1393,7 @@ export async function loadTemporalSnapshotColumns(
     activeHash = header.natalCacheIdentityHash;
   }
 
-  const cols = [
+  const baseCols = [
     'natal_cache_identity_hash',
     'target_date_iso',
     'house_frame',
@@ -1129,12 +1401,17 @@ export async function loadTemporalSnapshotColumns(
     'expires_at',
     'updated_at',
   ];
-  if (req.selectOverviewTiming) cols.push('overview_timing_json');
-  if (req.selectTemporalSlice) cols.push('temporal_slice_json');
-  if (req.selectDomainsSlice) cols.push('domains_slice_json');
-  if (req.selectTimingRadar) cols.push('timing_radar_json');
+  if (req.selectOverviewTiming) baseCols.push('overview_timing_json');
+  if (req.selectTemporalSlice) baseCols.push('temporal_slice_json');
+  if (req.selectDomainsSlice) baseCols.push('domains_slice_json');
+  if (req.selectTimingRadar) baseCols.push('timing_radar_json');
 
-  try {
+  const colsWith044 = [...baseCols];
+  const requested044Cols = Boolean(req.selectTemporalDedup || req.selectTemporalMdFull);
+  if (req.selectTemporalDedup) colsWith044.push('temporal_dedup_gz');
+  if (req.selectTemporalMdFull) colsWith044.push('temporal_md_full_gz');
+
+  const runTemporalSelect = async (cols: string[]) => {
     const nowIso = new Date().toISOString();
     const baseQuery = supabaseAdmin
       .from('profile_temporal_snapshots')
@@ -1149,12 +1426,26 @@ export async function loadTemporalSnapshotColumns(
       ? baseQuery.eq('transit_variant_key', req.transitVariantKey)
       : baseQuery;
 
-    const { data, error } = await (
+    return (
       req.transitVariantKey
         ? filteredQuery.gt('expires_at', nowIso)
         : filteredQuery.gt('expires_at', nowIso).order('updated_at', { ascending: false }).limit(1)
     ).maybeSingle();
+  };
 
+  try {
+    const nowIso = new Date().toISOString();
+    let res = await runTemporalSelect(colsWith044);
+
+    if (res.error && requested044Cols && isMissingColumnError(res.error)) {
+      logger.warn('[intelligence] Migration 044 temporal columns missing on read; falling back to base temporal columns', {
+        profileId: req.profileId,
+        code: res.error.code,
+      });
+      res = await runTemporalSelect(baseCols);
+    }
+
+    const { data, error } = res;
     if (error) {
       if (!isMissingTableError(error)) {
         logger.warn('[intelligence] Failed reading profile_temporal_snapshots', {
@@ -1168,14 +1459,32 @@ export async function loadTemporalSnapshotColumns(
     if (!data) return null;
 
     const row = data as unknown as Record<string, unknown>;
-    const [decodedTemporalSlice, decodedDomainsSlice] = await Promise.all([
-      req.selectTemporalSlice
-        ? decompressJsonFromStorage(row.temporal_slice_json)
-        : Promise.resolve(null),
-      req.selectDomainsSlice
-        ? decompressJsonFromStorage(row.domains_slice_json)
-        : Promise.resolve(null),
-    ]);
+    const [decodedTemporalSlice, decodedDomainsSlice, decodedTemporalDedup, decodedTemporalMdFull] =
+      await Promise.all([
+        req.selectTemporalSlice
+          ? decompressJsonFromStorage(row.temporal_slice_json)
+          : Promise.resolve(null),
+        req.selectDomainsSlice
+          ? decompressJsonFromStorage(row.domains_slice_json)
+          : Promise.resolve(null),
+        req.selectTemporalDedup && row.temporal_dedup_gz !== undefined
+          ? decompressJsonFromStorage<TemporalDedupDocument>(row.temporal_dedup_gz)
+          : Promise.resolve(null),
+        req.selectTemporalMdFull && row.temporal_md_full_gz !== undefined
+          ? decompressJsonFromStorage<string>(row.temporal_md_full_gz)
+          : Promise.resolve(null),
+      ]);
+
+    const validTemporalDedup =
+      decodedTemporalDedup &&
+      decodedTemporalDedup.epistemicAndNatalReference?.schemaVersion === 'full_temporal_intelligence.v1'
+        ? decodedTemporalDedup
+        : null;
+    const validTemporalMdFull =
+      typeof decodedTemporalMdFull === 'string' && decodedTemporalMdFull.length > 0
+        ? decodedTemporalMdFull
+        : null;
+
     return {
       natalCacheIdentityHash: String(row.natal_cache_identity_hash),
       targetDateIso: String(row.target_date_iso),
@@ -1195,6 +1504,8 @@ export async function loadTemporalSnapshotColumns(
       ...(req.selectTimingRadar
         ? { timingRadar: (row.timing_radar_json as Record<string, unknown> | null) ?? null }
         : {}),
+      ...(req.selectTemporalDedup ? { temporalDedup: validTemporalDedup } : {}),
+      ...(req.selectTemporalMdFull ? { temporalMdFull: validTemporalMdFull } : {}),
     };
   } catch (err) {
     logger.warn('[intelligence] Unexpected temporal snapshot lookup failure', {
@@ -1250,6 +1561,8 @@ export async function upsertTemporalSnapshotToSupabase(params: {
   domainsSlice?: ProjectedSliceSerialized | null;
   overviewTiming?: OverviewTimingOverlay | null;
   timingRadar?: Record<string, unknown> | null;
+  temporalDedup?: TemporalDedupDocument | null;
+  temporalMdFull?: string | null;
 }): Promise<void> {
   const supabaseAdmin = resolveSnapshotSupabase();
   if (!supabaseAdmin) return;
@@ -1258,7 +1571,7 @@ export async function upsertTemporalSnapshotToSupabase(params: {
   const nowIso = new Date(nowMs).toISOString();
   const expiresAtIso = computeTemporalSnapshotExpiresAtIso(params.targetDateIso, nowMs);
 
-  const rowPayload: Record<string, unknown> = {
+  const basePayload: Record<string, unknown> = {
     profile_id: params.profileId,
     user_id: params.userId,
     natal_cache_identity_hash: params.natalCacheIdentityHash,
@@ -1269,29 +1582,60 @@ export async function upsertTemporalSnapshotToSupabase(params: {
     updated_at: nowIso,
   };
   if (params.temporalSlice !== undefined) {
-    rowPayload.temporal_slice_json = params.temporalSlice
+    basePayload.temporal_slice_json = params.temporalSlice
       ? await compressJsonForStorage(params.temporalSlice)
       : null;
   }
   if (params.domainsSlice !== undefined) {
-    rowPayload.domains_slice_json = params.domainsSlice
+    basePayload.domains_slice_json = params.domainsSlice
       ? await compressJsonForStorage(params.domainsSlice)
       : null;
   }
   if (params.overviewTiming !== undefined) {
-    rowPayload.overview_timing_json = params.overviewTiming;
+    basePayload.overview_timing_json = params.overviewTiming;
   }
   if (params.timingRadar !== undefined) {
-    rowPayload.timing_radar_json = params.timingRadar;
+    basePayload.timing_radar_json = params.timingRadar;
+  }
+
+  const has044TemporalFields =
+    params.temporalDedup !== undefined || params.temporalMdFull !== undefined;
+  const fullPayload: Record<string, unknown> = { ...basePayload };
+  if (params.temporalDedup !== undefined) {
+    fullPayload.temporal_dedup_gz = params.temporalDedup
+      ? await compressJsonForStorage(params.temporalDedup)
+      : null;
+  }
+  if (params.temporalMdFull !== undefined) {
+    fullPayload.temporal_md_full_gz = params.temporalMdFull
+      ? await compressJsonForStorage(params.temporalMdFull)
+      : null;
   }
 
   try {
-    const { error } = await supabaseAdmin
+    let { error } = await supabaseAdmin
       .from('profile_temporal_snapshots')
-      .upsert(rowPayload, {
+      .upsert(fullPayload, {
         onConflict:
           'profile_id,natal_cache_identity_hash,target_date_iso,house_frame,transit_variant_key',
       });
+
+    if (error && has044TemporalFields && isMissingColumnError(error)) {
+      logger.warn(
+        '[intelligence] Migration 044 temporal columns missing on upsert; falling back to base temporal columns',
+        {
+          profileId: params.profileId,
+          code: error.code,
+        }
+      );
+      const retry = await supabaseAdmin
+        .from('profile_temporal_snapshots')
+        .upsert(basePayload, {
+          onConflict:
+            'profile_id,natal_cache_identity_hash,target_date_iso,house_frame,transit_variant_key',
+        });
+      error = retry.error;
+    }
 
     if (error && !isMissingTableError(error)) {
       logger.warn('[intelligence] Failed upserting profile_temporal_snapshots', {

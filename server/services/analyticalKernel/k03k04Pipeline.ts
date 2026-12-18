@@ -397,13 +397,16 @@ export function evaluateK03K04FromRepository(
     },
   };
 
+  const isProductionPruned =
+    Boolean(options.productionLean) && !options.laboratoryActive && !isKernelInvariantChecksEnabled();
+
   // Stage 3: K03 Contextual Authority Pass 1 (strictly no relationalContext — non-circular)
   const s3Start = Date.now();
-  const k03Pass1Authority = evaluateK03ContextualAuthority(
-    k01Repository,
-    k02State,
-    options.k03Pass1Options
-  );
+  const k03Pass1Authority = evaluateK03ContextualAuthority(k01Repository, k02State, {
+    ...options.k03Pass1Options,
+    productionLean: options.productionLean,
+    laboratoryActive: options.laboratoryActive,
+  });
   const s3Dur = Math.max(0, Date.now() - s3Start);
   const stage3Telemetry: K01ToK04StageTelemetry = {
     stageNumber: 3,
@@ -446,8 +449,6 @@ export function evaluateK03K04FromRepository(
 
   const pass1CearCount = k03Pass1Authority.cearRecords.length;
   const pass1RelationalContextApplied = k03Pass1Authority.relationalContextApplied;
-  const isProductionPruned =
-    Boolean(options.productionLean) && !options.laboratoryActive && !isKernelInvariantChecksEnabled();
   if (isProductionPruned) {
     // Release Pass 1 CEAR/trace/registry allocations immediately after K04 before K03 Pass 2 allocates
     const pass1Mutable = k03Pass1Authority as unknown as Record<string, unknown>;
@@ -467,6 +468,8 @@ export function evaluateK03K04FromRepository(
   const k03Authority = evaluateK03ContextualAuthority(k01Repository, k02State, {
     ...options.k03Pass1Options,
     ...options.k03Pass2Options,
+    productionLean: options.productionLean,
+    laboratoryActive: options.laboratoryActive,
     relationalContext: k03RelationalContextBridge,
   });
   const s5Dur = Math.max(0, Date.now() - s5Start);
@@ -487,20 +490,22 @@ export function evaluateK03K04FromRepository(
   const totalDurationMs =
     stage1DurationMs + Math.max(0, Date.now() - pipelineStartedMs);
 
-  const enrichmentProjection: UnifiedK03K04EnrichmentProjection = {
-    schemaVersion: K03_K04_PIPELINE_VERSION,
-    p05AuthorityBySubject: k03Authority.planetaryAuthorityEnrichment,
-    p08InfluenceFootprint: k04Relational.p08InfluenceFootprint,
-    p09FunctionalOrientationBySubject: k03Authority.functionalOrientationProfiles,
-    epistemicGuarantees: {
-      mutatedK01Repository: false,
-      mutatedK02State: false,
-      circularDependencyDetected: false,
-      nonCircularStageOrder: K01_TO_K04_STAGE_ORDER,
-      k03Pass1RelationalContextApplied: pass1RelationalContextApplied,
-      k03Pass2RelationalContextApplied: k03Authority.relationalContextApplied,
-    },
-  };
+  const enrichmentProjection: UnifiedK03K04EnrichmentProjection = isProductionPruned
+    ? (null as unknown as UnifiedK03K04EnrichmentProjection)
+    : {
+        schemaVersion: K03_K04_PIPELINE_VERSION,
+        p05AuthorityBySubject: k03Authority.planetaryAuthorityEnrichment,
+        p08InfluenceFootprint: k04Relational.p08InfluenceFootprint,
+        p09FunctionalOrientationBySubject: k03Authority.functionalOrientationProfiles,
+        epistemicGuarantees: {
+          mutatedK01Repository: false,
+          mutatedK02State: false,
+          circularDependencyDetected: false,
+          nonCircularStageOrder: K01_TO_K04_STAGE_ORDER,
+          k03Pass1RelationalContextApplied: pass1RelationalContextApplied,
+          k03Pass2RelationalContextApplied: k03Authority.relationalContextApplied,
+        },
+      };
 
   const stages = [
     stage1Telemetry,

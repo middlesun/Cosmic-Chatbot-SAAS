@@ -11,6 +11,7 @@ import type {
 } from '../analyticalKernel/dev08aGovernanceRegistry';
 import type { Q01MeasurementState } from '../analyticalKernel/q01Types';
 import type { PropagatedTrustLevel } from '../analyticalKernel/types';
+import type { NatalDedupDocument } from './dedupTypes';
 
 export const CHART_INTELLIGENCE_SLICE_KEYS = [
   'overview',
@@ -367,6 +368,9 @@ export interface ChartIntelligenceSnapshotRecord {
   natalSlices: Record<string, Record<string, unknown>>;
   frameSlices?: PreProjectedFrameSlices;
   natalTemporalCore?: NatalTemporalCore | null;
+  natalDedup?: NatalDedupDocument | null;
+  natalMdFull?: string | null;
+  natalMdMicro?: string | null;
   lineageIndex: Record<string, LineageInspectionPayload>;
   updatedAtUtc: string;
 }

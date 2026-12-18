@@ -22,11 +22,15 @@ import {
   buildDeterministicTransitSnapshotForDate,
   buildLineageIndex,
   buildMultiFrameSlicesMap,
+  buildNatalDedupDocument,
+  buildTemporalDedupDocument,
   CHART_INTELLIGENCE_BUNDLE_VERSION,
   compressJsonForStorage,
   extractNatalTemporalCore,
   projectChartIntelligenceSlice,
   projectOverviewTimingOverlay,
+  renderHybridMarkdown,
+  renderTemporalHybridMarkdown,
   resolveProfileAnalyticalUpdatedAt,
   runChartIntelligenceNatalPipeline,
   runChartIntelligenceTemporalStage,
@@ -93,6 +97,9 @@ export interface BuiltSnapshotArtifacts {
     frame_slices_json: Record<string, Record<string, CompressedJsonEnvelope>>;
     natal_temporal_core_json: CompressedJsonEnvelope;
     lineage_index_json: CompressedJsonEnvelope;
+    natal_dedup_gz?: CompressedJsonEnvelope;
+    natal_md_full_gz?: CompressedJsonEnvelope;
+    natal_md_micro?: string;
     updated_at: string;
   };
   temporalSnapshotPayload: {
@@ -106,6 +113,8 @@ export interface BuiltSnapshotArtifacts {
     domains_slice_json: CompressedJsonEnvelope;
     overview_timing_json: Record<string, unknown>;
     timing_radar_json: Record<string, unknown>;
+    temporal_dedup_gz?: CompressedJsonEnvelope;
+    temporal_md_full_gz?: CompressedJsonEnvelope;
     expires_at: string;
     updated_at: string;
   };
@@ -221,6 +230,22 @@ export async function buildSnapshotArtifactsForProfile(
   const birthInputRevision = natalBundle.birthInputRevision;
   const chartInputRevision = natalBundle.chartInputRevision;
 
+  // Build & compress Natal Dedup Form A + Hybrid Markdown sheets immediately and release
+  // temporary structures before advancing into temporal/slice projections to minimize peak heap.
+  let natalDedup: ReturnType<typeof buildNatalDedupDocument> | null =
+    buildNatalDedupDocument(natalBundle);
+  const compressedNatalDedup = await compressJsonForStorage(natalDedup);
+  const natalMdMicro = renderHybridMarkdown(natalDedup, null, { mode: 'micro' }).markdown;
+  let natalMdFull: string | null = renderHybridMarkdown(natalDedup, null, { mode: 'full' }).markdown;
+  natalDedup = null;
+  const compressedNatalMdFull = await compressJsonForStorage(natalMdFull);
+  natalMdFull = null;
+
+  let natalTemporalCore: ReturnType<typeof extractNatalTemporalCore> | null =
+    extractNatalTemporalCore(natalBundle);
+  const compressedTemporalCore = await compressJsonForStorage(natalTemporalCore);
+  natalTemporalCore = null;
+
   let transitSnapshot: ReturnType<typeof buildDeterministicTransitSnapshotForDate> | null =
     buildDeterministicTransitSnapshotForDate(todayIso);
   let engine: ReturnType<typeof runChartIntelligenceTemporalStage> | null =
@@ -231,12 +256,18 @@ export async function buildSnapshotArtifactsForProfile(
       suppliedProviderSource: null,
     });
   transitSnapshot = null;
-
-  let natalTemporalCore: ReturnType<typeof extractNatalTemporalCore> | null =
-    extractNatalTemporalCore(natalBundle);
   natalBundle = null;
-  const compressedTemporalCore = await compressJsonForStorage(natalTemporalCore);
-  natalTemporalCore = null;
+
+  // Build & compress Temporal Dedup Form A + standalone Temporal Hybrid Markdown section immediately
+  let temporalDedup: ReturnType<typeof buildTemporalDedupDocument> | null =
+    buildTemporalDedupDocument(engine);
+  const compressedTemporalDedup = await compressJsonForStorage(temporalDedup);
+  let temporalMdFull: string | null = renderTemporalHybridMarkdown(temporalDedup, {
+    mode: 'full',
+  }).markdown;
+  temporalDedup = null;
+  const compressedTemporalMdFull = await compressJsonForStorage(temporalMdFull);
+  temporalMdFull = null;
 
   const natalCacheIdentityHash = engine.natalCacheIdentityHash;
   const bridgeReport = engine.bridge.bridgeReport;
@@ -345,6 +376,9 @@ export async function buildSnapshotArtifactsForProfile(
       frame_slices_json: compressedFrameSlices,
       natal_temporal_core_json: compressedTemporalCore,
       lineage_index_json: compressedLineageIndex,
+      natal_dedup_gz: compressedNatalDedup,
+      natal_md_full_gz: compressedNatalMdFull,
+      natal_md_micro: natalMdMicro,
       updated_at: nowIso,
     },
     temporalSnapshotPayload: {
@@ -358,6 +392,8 @@ export async function buildSnapshotArtifactsForProfile(
       domains_slice_json: compressedDomainsSlice,
       overview_timing_json: overviewTiming as unknown as Record<string, unknown>,
       timing_radar_json: timingRadar as unknown as Record<string, unknown>,
+      temporal_dedup_gz: compressedTemporalDedup,
+      temporal_md_full_gz: compressedTemporalMdFull,
       expires_at: computeTemporalSnapshotExpiresAtIso(todayIso),
       updated_at: nowIso,
     },
@@ -380,9 +416,22 @@ export function alignSnapshotProvenanceUpdatedAt(
   };
 }
 
+function isArtifactMissingColumnError(
+  err: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!err) return false;
+  return (
+    err.code === '42703' ||
+    err.code === 'PGRST204' ||
+    /column .* does not exist/i.test(String(err.message || '')) ||
+    /could not find the '.*' column/i.test(String(err.message || ''))
+  );
+}
+
 /**
- * Persists natal & temporal snapshot rows with legacy Migration 025 column fallback
- * (`42703`) and non-fatal handling when `profile_temporal_snapshots` (`42P01`) is absent.
+ * Persists natal & temporal snapshot rows with cascading Migration 044 (`42703`/`PGRST204`)
+ * -> Migration 028 -> legacy Migration 025 column fallback and non-fatal handling when
+ * `profile_temporal_snapshots` (`42P01`/`PGRST205`) is absent.
  */
 export async function upsertSnapshotArtifactsToSupabase(
   supabase: SupabaseClient,
@@ -395,16 +444,29 @@ export async function upsertSnapshotArtifactsToSupabase(
       onConflict: 'profile_id,natal_cache_identity_hash,engine_bundle_version',
     });
 
-  if (snapshotErr && snapshotErr.code === '42703') {
+  if (snapshotErr && isArtifactMissingColumnError(snapshotErr)) {
     const {
-      frame_slices_json: _fs,
-      natal_temporal_core_json: _ntc,
-      ...legacyPayload
+      natal_dedup_gz: _ndg,
+      natal_md_full_gz: _nmfg,
+      natal_md_micro: _nmm,
+      ...payload028
     } = artifacts.snapshotPayload;
-    const retry = await supabase.from('profile_analytical_snapshots').upsert(legacyPayload, {
+    const retry028 = await supabase.from('profile_analytical_snapshots').upsert(payload028, {
       onConflict: 'profile_id,natal_cache_identity_hash,engine_bundle_version',
     });
-    snapshotErr = retry.error;
+    snapshotErr = retry028.error;
+
+    if (snapshotErr && isArtifactMissingColumnError(snapshotErr)) {
+      const {
+        frame_slices_json: _fs,
+        natal_temporal_core_json: _ntc,
+        ...legacyPayload
+      } = payload028;
+      const retry025 = await supabase.from('profile_analytical_snapshots').upsert(legacyPayload, {
+        onConflict: 'profile_id,natal_cache_identity_hash,engine_bundle_version',
+      });
+      snapshotErr = retry025.error;
+    }
   }
 
   if (snapshotErr) {
@@ -413,14 +475,29 @@ export async function upsertSnapshotArtifactsToSupabase(
     );
   }
 
-  const { error: tempErr } = await supabase
+  let { error: tempErr } = await supabase
     .from('profile_temporal_snapshots')
     .upsert(artifacts.temporalSnapshotPayload, {
       onConflict:
         'profile_id,natal_cache_identity_hash,target_date_iso,house_frame,transit_variant_key',
     });
 
-  if (tempErr && tempErr.code !== '42P01') {
+  if (tempErr && isArtifactMissingColumnError(tempErr)) {
+    const {
+      temporal_dedup_gz: _tdg,
+      temporal_md_full_gz: _tmfg,
+      ...baseTemporalPayload
+    } = artifacts.temporalSnapshotPayload;
+    const retryTemp = await supabase
+      .from('profile_temporal_snapshots')
+      .upsert(baseTemporalPayload, {
+        onConflict:
+          'profile_id,natal_cache_identity_hash,target_date_iso,house_frame,transit_variant_key',
+      });
+    tempErr = retryTemp.error;
+  }
+
+  if (tempErr && tempErr.code !== '42P01' && tempErr.code !== 'PGRST205') {
     console.warn(`${logPrefix} Non-fatal temporal snapshot upsert warning:`, {
       profileId: artifacts.snapshotPayload.profile_id,
       code: tempErr.code,

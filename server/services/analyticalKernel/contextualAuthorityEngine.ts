@@ -21,7 +21,7 @@
  *  - Optional `relationalContext` parameter supports staged Phase 6 Pass 1 (without K04) and Pass 2 (with K04).
  */
 
-import { sha256Hex } from './lineage';
+import { isKernelInvariantChecksEnabled, sha256Hex } from './lineage';
 import {
   ANALYTICAL_OBJECTIVE_IDS,
   AUTHORITY_CLASSIFICATIONS,
@@ -643,6 +643,8 @@ export function evaluateK03ContextualAuthority(
       individualPreference?.strictNonProvisionalOverride
   );
   const relationalContext: K03RelationalContextInput | null = options.relationalContext ?? null;
+  const isProductionPruned =
+    Boolean(options.productionLean) && !options.laboratoryActive && !isKernelInvariantChecksEnabled();
 
   const shadbalaUnassigned = repo.natalEvidence.some(
     (e) =>
@@ -1284,6 +1286,7 @@ export function evaluateK03ContextualAuthority(
   const traceMap = new Map<string, K03RuleExecutionTrace>();
 
   const pushExclusion = (entry: Omit<K03ExclusionAndLimitationRecord, 'recordId'>) => {
+    if (isProductionPruned) return;
     const key = `${entry.objectiveId}:${entry.evidenceId ?? 'none'}:${entry.subject.id}:${entry.reasonCode}`;
     const recordId = `excl_${sha256Hex(key).slice(0, 20)}`;
     if (!exclusionAndLimitationRecords.some((x) => x.recordId === recordId)) {
@@ -1308,6 +1311,7 @@ export function evaluateK03ContextualAuthority(
     cearId: string | null;
     reason: string;
   }) => {
+    if (isProductionPruned) return;
     const traceKey = `${params.rule.ruleId}:${params.objectiveId}:${params.subject}:${params.status}`;
     const existing = traceMap.get(traceKey);
     if (existing) {
@@ -2560,13 +2564,20 @@ export function evaluateK03ContextualAuthority(
     },
     relationalContextApplied: Boolean(relationalContext),
     cearRecords,
-    r04RegistrySnapshot: exportR04RuleRegistrySnapshot(),
+    r04RegistrySnapshot: isProductionPruned
+      ? ({
+          registryVersion: R04_AUTHORITY_REGISTRY_VERSION,
+          totalRules: 0,
+          objectivesCovered: [],
+          rules: [],
+        } as unknown as ReturnType<typeof exportR04RuleRegistrySnapshot>)
+      : exportR04RuleRegistrySnapshot(),
     classificationsByObjective,
     planetaryAuthorityEnrichment,
     functionalOrientationProfiles,
     independenceSummaries,
     exclusionAndLimitationRecords,
     unresolvedRequirements,
-    ruleExecutionTraces: Array.from(traceMap.values()),
+    ruleExecutionTraces: isProductionPruned ? [] : Array.from(traceMap.values()),
   };
 }

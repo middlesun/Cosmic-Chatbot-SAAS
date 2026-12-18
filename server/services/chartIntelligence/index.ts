@@ -12,3 +12,6 @@ export * from './compression';
 export * from './analyticalDigestTypes';
 export * from './natalDigestExtractor';
 export * from './timingDigestExtractor';
+export * from './dedupTypes';
+export * from './dedupBuilder';
+export * from './markdownRenderer';

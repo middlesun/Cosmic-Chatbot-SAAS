@@ -60,6 +60,11 @@ export interface PreparationSnapshotByteSizes {
   temporalCoreBytes: number;
   lineageIndexBytes: number;
   temporalSnapshotBytes: number;
+  natalDedupGzBytes?: number;
+  natalMdFullGzBytes?: number;
+  natalMdMicroBytes?: number;
+  temporalDedupGzBytes?: number;
+  temporalMdFullGzBytes?: number;
 }
 
 export interface ProcessJobResult {
@@ -938,6 +943,21 @@ export async function processJob(
     temporalCoreBytes: utf8JsonByteLength(artifacts.snapshotPayload.natal_temporal_core_json),
     lineageIndexBytes: utf8JsonByteLength(artifacts.snapshotPayload.lineage_index_json),
     temporalSnapshotBytes: utf8JsonByteLength(artifacts.temporalSnapshotPayload),
+    ...(artifacts.snapshotPayload.natal_dedup_gz
+      ? { natalDedupGzBytes: utf8JsonByteLength(artifacts.snapshotPayload.natal_dedup_gz) }
+      : {}),
+    ...(artifacts.snapshotPayload.natal_md_full_gz
+      ? { natalMdFullGzBytes: utf8JsonByteLength(artifacts.snapshotPayload.natal_md_full_gz) }
+      : {}),
+    ...(artifacts.snapshotPayload.natal_md_micro
+      ? { natalMdMicroBytes: utf8JsonByteLength(artifacts.snapshotPayload.natal_md_micro) }
+      : {}),
+    ...(artifacts.temporalSnapshotPayload.temporal_dedup_gz
+      ? { temporalDedupGzBytes: utf8JsonByteLength(artifacts.temporalSnapshotPayload.temporal_dedup_gz) }
+      : {}),
+    ...(artifacts.temporalSnapshotPayload.temporal_md_full_gz
+      ? { temporalMdFullGzBytes: utf8JsonByteLength(artifacts.temporalSnapshotPayload.temporal_md_full_gz) }
+      : {}),
   };
 
   // 6. Persist compressed natal & temporal snapshot rows

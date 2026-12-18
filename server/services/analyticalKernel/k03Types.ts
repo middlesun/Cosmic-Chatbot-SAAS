@@ -650,6 +650,8 @@ export interface EvaluateK03ContextualAuthorityOptions {
    * Optional verification hook: any unregistered rule ID triggers `UnregisteredRuleError`.
    */
   verifyRegisteredRuleIds?: readonly string[];
+  productionLean?: boolean;
+  laboratoryActive?: boolean;
 }
 
 export interface K03P05ObjectiveAuthorityEntry {

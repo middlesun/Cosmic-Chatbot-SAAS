@@ -1568,40 +1568,70 @@ export function evaluateQ07Q08CombinedPackage(params: {
     productionPruned: isProductionPruned,
   });
 
-  const modelApprovalRegister = getConsolidatedModelApprovalRegister();
-  const expandedForensic: Q07Q08ExpandedForensicOutput = {
-    tier: 'expanded_forensic',
-    schemaVersion: Q07_Q08_SCHEMA_VERSION,
-    pipelineVersion: Q07_Q08_PIPELINE_VERSION,
-    q07EngineVersion: Q07_ENGINE_VERSION,
-    q08EngineVersion: Q08_ENGINE_VERSION,
-    chartId: q07WithOverlay.chartId,
-    chartVersion,
-    sourceInputFingerprint,
-    cacheIdentityHash,
-    usagePolicyTier,
-    strictNonProvisional,
-    canonicalCompositePhi: null,
-    canonicalCompositeNci: null,
-    canonicalCompositeAhi: null,
-    canonicalCompositePai: null,
-    canonicalCompositeYsi: null,
-    canonicalCompositeDsi: null,
-    canonicalCompositeHouse: null,
-    compositeAuthorized: false,
-    empiricalStatus: 'not_validated',
-    q07Baseline,
-    q07WithOverlay,
-    q08DependabilityAndScenarios,
-    projections,
-    governanceSnapshot: {
-      carryForwardRegister: Q02_CARRY_FORWARD_REGISTER,
-      modelApprovalRegister,
-      canonicalStrengthIssueRegister: CANONICAL_STRENGTH_ISSUE_BRIDGE_REGISTER,
-      governingLawsCount: Object.keys(Q07_Q08_GOVERNING_LAWS_REGISTRY).length,
-      acceptanceCriteriaCount: Object.keys(Q07_Q08_ACCEPTANCE_CRITERIA_REGISTRY).length,
-    },
-  };
+  const modelApprovalRegister = isProductionPruned
+    ? (null as unknown as ReturnType<typeof getConsolidatedModelApprovalRegister>)
+    : getConsolidatedModelApprovalRegister();
+  const expandedForensic: Q07Q08ExpandedForensicOutput = isProductionPruned
+    ? ({
+        tier: 'expanded_forensic',
+        schemaVersion: Q07_Q08_SCHEMA_VERSION,
+        pipelineVersion: Q07_Q08_PIPELINE_VERSION,
+        q07EngineVersion: Q07_ENGINE_VERSION,
+        q08EngineVersion: Q08_ENGINE_VERSION,
+        chartId: q07WithOverlay.chartId,
+        chartVersion,
+        sourceInputFingerprint,
+        cacheIdentityHash,
+        usagePolicyTier,
+        strictNonProvisional,
+        canonicalCompositePhi: null,
+        canonicalCompositeNci: null,
+        canonicalCompositeAhi: null,
+        canonicalCompositePai: null,
+        canonicalCompositeYsi: null,
+        canonicalCompositeDsi: null,
+        canonicalCompositeHouse: null,
+        compositeAuthorized: false,
+        empiricalStatus: 'not_validated',
+        q07Baseline: null,
+        q07WithOverlay: null,
+        q08DependabilityAndScenarios,
+        projections: null,
+        governanceSnapshot: null,
+      } as unknown as Q07Q08ExpandedForensicOutput)
+    : {
+        tier: 'expanded_forensic',
+        schemaVersion: Q07_Q08_SCHEMA_VERSION,
+        pipelineVersion: Q07_Q08_PIPELINE_VERSION,
+        q07EngineVersion: Q07_ENGINE_VERSION,
+        q08EngineVersion: Q08_ENGINE_VERSION,
+        chartId: q07WithOverlay.chartId,
+        chartVersion,
+        sourceInputFingerprint,
+        cacheIdentityHash,
+        usagePolicyTier,
+        strictNonProvisional,
+        canonicalCompositePhi: null,
+        canonicalCompositeNci: null,
+        canonicalCompositeAhi: null,
+        canonicalCompositePai: null,
+        canonicalCompositeYsi: null,
+        canonicalCompositeDsi: null,
+        canonicalCompositeHouse: null,
+        compositeAuthorized: false,
+        empiricalStatus: 'not_validated',
+        q07Baseline,
+        q07WithOverlay,
+        q08DependabilityAndScenarios,
+        projections,
+        governanceSnapshot: {
+          carryForwardRegister: Q02_CARRY_FORWARD_REGISTER,
+          modelApprovalRegister,
+          canonicalStrengthIssueRegister: CANONICAL_STRENGTH_ISSUE_BRIDGE_REGISTER,
+          governingLawsCount: Object.keys(Q07_Q08_GOVERNING_LAWS_REGISTRY).length,
+          acceptanceCriteriaCount: Object.keys(Q07_Q08_ACCEPTANCE_CRITERIA_REGISTRY).length,
+        },
+      };
 
   const normalizedCanonical = buildNormalizedCanonicalOutput({
     q07WithOverlay,
@@ -1674,7 +1704,9 @@ export function evaluateQ07Q08CombinedPackage(params: {
     compositeAuthorized: false,
     empiricalStatus: 'not_validated',
 
-    q07Baseline,
+    q07Baseline: isProductionPruned
+      ? (null as unknown as Q07Q08CombinedPackageResult['q07Baseline'])
+      : q07Baseline,
     q07ComparativeAndComposite: q07WithOverlay,
     q08DependabilityAndScenarios,
 
@@ -1714,11 +1746,19 @@ export function evaluateQ07Q08CombinedPackage(params: {
       upstreamPostHash,
       inputImmutabilityVerified: upstreamPreHash === upstreamPostHash,
       cacheIdentityHash,
-      carryForwardRegister: Q02_CARRY_FORWARD_REGISTER,
+      carryForwardRegister: isProductionPruned
+        ? (null as unknown as typeof Q02_CARRY_FORWARD_REGISTER)
+        : Q02_CARRY_FORWARD_REGISTER,
       modelApprovalRegister,
-      canonicalStrengthIssueRegister: CANONICAL_STRENGTH_ISSUE_BRIDGE_REGISTER,
-      governingLawsRegistry: Q07_Q08_GOVERNING_LAWS_REGISTRY,
-      acceptanceCriteriaRegistry: Q07_Q08_ACCEPTANCE_CRITERIA_REGISTRY,
+      canonicalStrengthIssueRegister: isProductionPruned
+        ? (null as unknown as typeof CANONICAL_STRENGTH_ISSUE_BRIDGE_REGISTER)
+        : CANONICAL_STRENGTH_ISSUE_BRIDGE_REGISTER,
+      governingLawsRegistry: isProductionPruned
+        ? ({} as typeof Q07_Q08_GOVERNING_LAWS_REGISTRY)
+        : Q07_Q08_GOVERNING_LAWS_REGISTRY,
+      acceptanceCriteriaRegistry: isProductionPruned
+        ? ({} as typeof Q07_Q08_ACCEPTANCE_CRITERIA_REGISTRY)
+        : Q07_Q08_ACCEPTANCE_CRITERIA_REGISTRY,
       zeroNodeBuiltins: true,
       zeroLlmCalls: true,
       zeroLiveApiCalls: true,
