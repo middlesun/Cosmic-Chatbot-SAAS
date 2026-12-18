@@ -17,6 +17,7 @@ import {
   Check,
   ArrowRight,
   Compass,
+  FileDown,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import ChartViewer, {
@@ -28,6 +29,7 @@ import ChartViewer, {
 import { BirthChartForm } from './BirthChartModal';
 import CustomSelect from './CustomSelect';
 import LifeContextModal from './LifeContextModal';
+import PortableExportModal from './intelligence/PortableExportModal';
 import Tooltip from './Tooltip';
 import type { LifeContextData, PlaceSuggestion } from './chatTypes';
 import type { CouncilAnalystNote, DeepProfileData } from '../../lib/lifeContextSchema';
@@ -129,6 +131,7 @@ const ProfileManager: React.FC = () => {
   const [editError, setEditError] = useState<string | null>(null);
   const [starringId, setStarringId] = useState<string | null>(null);
   const [lifeContextTarget, setLifeContextTarget] = useState<ProfileSummary | null>(null);
+  const [portableExportTarget, setPortableExportTarget] = useState<ProfileSummary | null>(null);
 
   const loadProfiles = useCallback(async () => {
     if (isPreviewMode) {
@@ -1006,6 +1009,19 @@ const ProfileManager: React.FC = () => {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3">
+                    {profile.is_activated && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPortableExportTarget(profile);
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#8B7355] hover:text-[#3D3830] transition-colors cursor-pointer"
+                      >
+                        <FileDown className="h-3.5 w-3.5" />
+                        <span>Export (.md)</span>
+                      </button>
+                    )}
                     {isPreviewMode && (
                       <button
                         type="button"
@@ -1352,6 +1368,13 @@ const ProfileManager: React.FC = () => {
                 : prev
             );
           }}
+        />
+      )}
+      {portableExportTarget && (
+        <PortableExportModal
+          profileId={portableExportTarget.id}
+          profileLabel={portableExportTarget.short_name || portableExportTarget.name}
+          onClose={() => setPortableExportTarget(null)}
         />
       )}
     </div>

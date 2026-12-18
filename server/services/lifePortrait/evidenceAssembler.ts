@@ -34,6 +34,9 @@ import {
   type NatalTruthDossierLayerA,
 } from '../natalDossierDeterministic';
 import { LIFE_PORTRAIT_DOMAINS } from './discoveryBlueprint';
+import type { NatalDedupDocument, TemporalDedupDocument } from '../chartIntelligence/dedupTypes';
+import { mapInquiryToHybridDomain } from '../chartIntelligence/domainMapping';
+import { renderHybridMarkdown } from '../chartIntelligence/markdownRenderer';
 
 /**
  * Clean optional adapter interface for future Natal Digest integration.
@@ -75,6 +78,11 @@ export interface LifePortraitChartEvidenceBundle {
   toolkitStatus: 'available' | 'pending' | 'unavailable' | 'not_requested';
   toolkitByTool: Record<string, ToolkitDomainSummary>;
   optionalDigest: OptionalNatalDigestInput | null;
+  /** Optional Phase 3 Full Natal Hybrid .md sheet (Snapshot 044). */
+  fullNatalMarkdown?: string | null;
+  /** Optional Phase 3 per-chapter Domain Slice Hybrid .md sheets (K08 + K10 + T06–T08). */
+  domainSliceMarkdownByKey?: Partial<Record<LifePortraitDomainKey, string>>;
+  markdownSource?: 'snapshot_044' | null;
 }
 
 export interface LifePortraitSectionEvidencePacket {
@@ -139,6 +147,10 @@ export interface LifePortraitSectionEvidencePacket {
   relevantFactIndex: Record<string, string>;
   toolkitInsights: ToolkitDomainSummary[];
   optionalDigestHighlights: string[];
+  /** Optional Phase 3 Full Natal Hybrid .md sheet (Snapshot 044). */
+  fullNatalMarkdown?: string | null;
+  /** Optional Phase 3 per-chapter Domain Slice Hybrid .md sheet matching `domainMeta.key`. */
+  domainSliceMarkdown?: string | null;
 }
 
 const DOMAIN_TO_FORMULA_DOMAINS: Record<LifePortraitDomainKey, string[]> = {
@@ -290,6 +302,16 @@ export async function assembleLifePortraitChartEvidence(params: {
   actorIsAdmin?: boolean;
   toolkitGateway?: AnalyticalToolkitGateway | null;
   optionalDigest?: OptionalNatalDigestInput | null;
+  /** Optional Phase 3 Snapshot 044 Full Natal .md loader. */
+  loadFullNatalMarkdown?: () => Promise<string | null>;
+  /** Optional Phase 3 Snapshot 044 Natal Dedup Form A loader (for per-chapter Domain Slice .md). */
+  loadNatalDedup?: () => Promise<NatalDedupDocument | null>;
+  /** Optional Phase 3 Snapshot 044 Temporal Dedup Form A loader (for T06–T08 in Domain Slices). */
+  loadTemporalDedup?: () => Promise<TemporalDedupDocument | null>;
+  /** Optional pre-supplied Full Natal .md string (e.g., prototype/test fixture). */
+  fullNatalMarkdown?: string | null;
+  /** Optional pre-supplied per-chapter Domain Slice .md map (e.g., prototype/test fixture). */
+  domainSliceMarkdownByKey?: Partial<Record<LifePortraitDomainKey, string>> | null;
 }): Promise<LifePortraitChartEvidenceBundle> {
   const layerA = buildNatalTruthDossierLayerA(params.chart);
   const facts = extractVedicChartFacts(params.chart, layerA);
@@ -351,6 +373,83 @@ export async function assembleLifePortraitChartEvidence(params: {
     toolkitStatus = anyAvailable ? 'available' : anyPending ? 'pending' : 'unavailable';
   }
 
+  let fullNatalMarkdown: string | null = params.fullNatalMarkdown ?? null;
+  const domainSliceMarkdownByKey: Partial<Record<LifePortraitDomainKey, string>> = {
+    ...(params.domainSliceMarkdownByKey ?? {}),
+  };
+
+  if (!fullNatalMarkdown && params.loadFullNatalMarkdown) {
+    try {
+      const loaded = await params.loadFullNatalMarkdown();
+      if (typeof loaded === 'string' && loaded.trim().length > 0) {
+        fullNatalMarkdown = loaded.trim();
+      }
+    } catch {
+      fullNatalMarkdown = null;
+    }
+  }
+
+  if (params.loadNatalDedup) {
+    try {
+      const natalDedup = await params.loadNatalDedup();
+      if (
+        natalDedup &&
+        natalDedup.epistemicAndConventions?.schemaVersion === 'full_natal_intelligence.v1'
+      ) {
+        let temporalDedup: TemporalDedupDocument | null = null;
+        if (params.loadTemporalDedup) {
+          try {
+            const loadedT = await params.loadTemporalDedup();
+            if (
+              loadedT &&
+              loadedT.epistemicAndNatalReference?.schemaVersion === 'full_temporal_intelligence.v1'
+            ) {
+              temporalDedup = loadedT;
+            }
+          } catch {
+            temporalDedup = null;
+          }
+        }
+
+        if (!fullNatalMarkdown) {
+          try {
+            const fullRendered = renderHybridMarkdown(natalDedup, temporalDedup, {
+              mode: 'full',
+              profileLabel: params.profileLabel,
+            });
+            if (fullRendered.markdown.trim().length > 0) {
+              fullNatalMarkdown = fullRendered.markdown.trim();
+            }
+          } catch {
+            // Leave null cleanly
+          }
+        }
+
+        for (const domMeta of LIFE_PORTRAIT_DOMAINS) {
+          if (domainSliceMarkdownByKey[domMeta.key]) continue;
+          const hybridDomain = mapInquiryToHybridDomain(domMeta.key, domMeta.navLabel, domMeta.editorialTitle);
+          if (!hybridDomain) continue;
+          try {
+            const rendered = renderHybridMarkdown(natalDedup, temporalDedup, {
+              mode: 'domain',
+              domain: hybridDomain,
+              profileLabel: params.profileLabel,
+            });
+            if (rendered.markdown.trim().length > 0) {
+              domainSliceMarkdownByKey[domMeta.key] = rendered.markdown.trim();
+            }
+          } catch {
+            // Skip failed chapter slice cleanly
+          }
+        }
+      }
+    } catch {
+      // Soft fallback when Dedup Form A columns are null or unavailable
+    }
+  }
+
+  const hasMarkdown = Boolean(fullNatalMarkdown || Object.keys(domainSliceMarkdownByKey).length > 0);
+
   return {
     profileId: params.profileId,
     profileLabel: params.profileLabel,
@@ -362,6 +461,9 @@ export async function assembleLifePortraitChartEvidence(params: {
     toolkitStatus,
     toolkitByTool,
     optionalDigest: params.optionalDigest ?? null,
+    ...(fullNatalMarkdown ? { fullNatalMarkdown } : {}),
+    ...(Object.keys(domainSliceMarkdownByKey).length > 0 ? { domainSliceMarkdownByKey } : {}),
+    markdownSource: hasMarkdown ? 'snapshot_044' : null,
   };
 }
 
@@ -507,5 +609,9 @@ export function buildSectionEvidencePacket(
     relevantFactIndex,
     toolkitInsights,
     optionalDigestHighlights,
+    ...(bundle.fullNatalMarkdown ? { fullNatalMarkdown: bundle.fullNatalMarkdown } : {}),
+    ...(bundle.domainSliceMarkdownByKey?.[domainMeta.key]
+      ? { domainSliceMarkdown: bundle.domainSliceMarkdownByKey[domainMeta.key] }
+      : {}),
   };
 }

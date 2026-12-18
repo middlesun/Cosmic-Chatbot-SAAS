@@ -40,6 +40,7 @@ import type {
   ChartIntelligenceSliceKey,
   LineageInspectionPayload,
 } from '../chartIntelligence/types';
+import type { NatalDedupDocument, TemporalDedupDocument } from '../chartIntelligence/dedupTypes';
 import type {
   ChartIntelligenceEngineResult,
   ChartIntelligenceNatalBundle,
@@ -284,6 +285,7 @@ export type CacheScopeLevel = 'C1' | 'C2' | 'C3' | 'C4';
 export type CacheTierResult =
   | 'c4_memory_hit'
   | 'natal_bundle_hit'
+  | 'persisted_dedup_hit'
   | 'persisted_slice_hit'
   | 'computed_fresh'
   | 'bypassed';
@@ -640,9 +642,55 @@ export interface ToolkitProfileRepository {
     bundleVersion: string;
   }): Promise<boolean>;
   /**
+   * Optional persisted Dedup Form A natal document loader (`profile_analytical_snapshots.natal_dedup_gz`).
+   * Enables AT01–AT08 deep lookups with ZERO natal pipeline recomputations.
+   */
+  loadPersistedNatalDedup?(params: {
+    profileId: string;
+    userId: string;
+    profileUpdatedAt: string;
+    analyticalUpdatedAt?: string | null;
+    birthInputRevision?: string | null;
+    chartInputRevision?: string | null;
+  }): Promise<PersistedNatalDedupLoadResult | null>;
+  /**
+   * Optional persisted Dedup Form A temporal document loader (`profile_temporal_snapshots.temporal_dedup_gz`).
+   * Enables AT06 / domain temporal lookups with ZERO temporal recomputations.
+   */
+  loadPersistedTemporalDedup?(params: {
+    profileId: string;
+    userId: string;
+    profileUpdatedAt: string;
+    analyticalUpdatedAt?: string | null;
+    natalCacheIdentityHash?: string;
+    referenceDateIso: string;
+    houseFrame: ChartIntelligenceHouseFrame;
+    transitVariantKey?: string;
+    birthInputRevision?: string | null;
+    chartInputRevision?: string | null;
+  }): Promise<PersistedTemporalDedupLoadResult | null>;
+  /**
    * Optional persistence hook invoked asynchronously / non-destructively when
    * lazy V2 bridge generates a new snapshot. Must NEVER touch `profiles.chart_json`
    * or deduct credits.
    */
   saveGeneratedSnapshotNonDestructive?(snapshot: SnapshotBundle): Promise<void>;
+}
+
+export interface PersistedNatalDedupLoadResult {
+  dedup: NatalDedupDocument;
+  header: {
+    natalCacheIdentityHash: string;
+    engineBundleVersion: string;
+    bridgeStatus: string;
+    profileUpdatedAt: string;
+  };
+  cacheTier: 'memory_hit' | 'supabase_hit' | 'persisted_fixture';
+}
+
+export interface PersistedTemporalDedupLoadResult {
+  dedup: TemporalDedupDocument;
+  houseFrame: ChartIntelligenceHouseFrame;
+  targetDateIso: string;
+  cacheTier: 'memory_hit' | 'supabase_hit' | 'persisted_fixture';
 }

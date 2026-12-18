@@ -30,6 +30,7 @@ import {
 import {
   enqueueProfilePreparationJob,
   loadLineageEntrySelectively,
+  loadNatalDedupSelectively,
   loadNatalSliceSelectively,
   loadNatalTemporalCoreSelectively,
   loadTemporalSnapshotColumns,
@@ -333,6 +334,82 @@ export function createSupabaseToolkitRepository(
         houseFrame: row.houseFrame,
         epistemic: (chosen.epistemic as unknown as Record<string, unknown>) ?? {},
         data: (chosen.data as unknown as Record<string, unknown>) ?? {},
+        cacheTier: 'supabase_hit' as const,
+      };
+    },
+
+    async loadPersistedNatalDedup({
+      profileId,
+      userId,
+      profileUpdatedAt,
+      analyticalUpdatedAt,
+      birthInputRevision,
+      chartInputRevision,
+    }) {
+      const res = await loadNatalDedupSelectively(profileId, userId, {
+        profileUpdatedAt,
+        analyticalUpdatedAt: analyticalUpdatedAt ?? null,
+        birthInputRevision: birthInputRevision ?? null,
+        chartInputRevision: chartInputRevision ?? null,
+      });
+      if (!res?.dedup) return null;
+      return {
+        dedup: res.dedup,
+        header: {
+          natalCacheIdentityHash: res.header.natalCacheIdentityHash,
+          engineBundleVersion: res.header.engineBundleVersion,
+          bridgeStatus: res.header.bridgeStatus,
+          profileUpdatedAt: res.header.profileUpdatedAt,
+        },
+        cacheTier: res.cacheTier,
+      };
+    },
+
+    async loadPersistedTemporalDedup({
+      profileId,
+      userId,
+      profileUpdatedAt,
+      analyticalUpdatedAt,
+      natalCacheIdentityHash,
+      referenceDateIso,
+      houseFrame,
+      transitVariantKey,
+      birthInputRevision,
+      chartInputRevision,
+    }) {
+      const freshness = {
+        profileUpdatedAt,
+        analyticalUpdatedAt: analyticalUpdatedAt ?? null,
+        birthInputRevision: birthInputRevision ?? null,
+        chartInputRevision: chartInputRevision ?? null,
+      };
+      let row = await loadTemporalSnapshotColumns({
+        profileId,
+        userId,
+        profileUpdatedAt: freshness,
+        natalCacheIdentityHash,
+        targetDateIso: referenceDateIso,
+        houseFrame,
+        transitVariantKey,
+        selectTemporalDedup: true,
+      });
+      if (!row && houseFrame !== 'whole_sign') {
+        row = await loadTemporalSnapshotColumns({
+          profileId,
+          userId,
+          profileUpdatedAt: freshness,
+          natalCacheIdentityHash,
+          targetDateIso: referenceDateIso,
+          houseFrame: 'whole_sign',
+          transitVariantKey,
+          selectTemporalDedup: true,
+        });
+      }
+      if (!row?.temporalDedup) return null;
+      return {
+        dedup: row.temporalDedup,
+        houseFrame: row.houseFrame,
+        targetDateIso: row.targetDateIso,
         cacheTier: 'supabase_hit' as const,
       };
     },

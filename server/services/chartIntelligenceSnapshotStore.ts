@@ -41,6 +41,14 @@ import {
   type ProjectedSliceSerialized,
   type TemporalDedupDocument,
 } from './chartIntelligence';
+import {
+  renderHybridMarkdown,
+  renderTemporalHybridMarkdown,
+} from './chartIntelligence/markdownRenderer';
+import type { HybridMdDomainId, MarkdownRenderMode } from './chartIntelligence/dedupTypes';
+import { mapInquiryToHybridDomain, isHybridMdDomainId } from './chartIntelligence/domainMapping';
+
+export { mapInquiryToHybridDomain, isHybridMdDomainId };
 
 export type SnapshotCacheTier = 'memory_hit' | 'supabase_hit';
 
@@ -1378,6 +1386,286 @@ export async function loadNatalMarkdownSelectively(
     logger.warn(`[intelligence] Unexpected ${mdColumn} fetch error`, { profileId, error: err });
     return null;
   }
+}
+
+export interface SelectiveTemporalMarkdownResult {
+  targetDateIso: string;
+  houseFrame: ChartIntelligenceHouseFrame;
+  markdown: string;
+  source: 'temporal_md_full_gz' | 'rendered_from_temporal_dedup';
+  temporalDedup: TemporalDedupDocument | null;
+  cacheTier: SnapshotCacheTier;
+}
+
+export interface SelectiveDomainMarkdownResult {
+  domain: HybridMdDomainId;
+  markdown: string;
+  includesTemporal: boolean;
+  header: SnapshotMetaHeader;
+  cacheTier: SnapshotCacheTier;
+}
+
+export interface ConsultationMarkdownBundleResult {
+  mode: MarkdownRenderMode;
+  domain: HybridMdDomainId | null;
+  natalMarkdown: string;
+  temporalMarkdown: string | null;
+  combinedMarkdown: string;
+  includesTemporal: boolean;
+  header: SnapshotMetaHeader;
+  cacheTier: SnapshotCacheTier;
+}
+
+/**
+ * Selectively loads the active target-date Temporal Hybrid `.md` section from
+ * `profile_temporal_snapshots` (`temporal_md_full_gz` or rendered on demand from
+ * `temporal_dedup_gz`). Never uses `select('*')`. Fails soft to `null` when
+ * Migration 044 columns are absent or null.
+ */
+export async function loadTemporalMarkdownSelectively(params: {
+  profileId: string;
+  userId: string;
+  freshnessExpectation: SnapshotFreshnessExpectation;
+  natalCacheIdentityHash?: string | null;
+  targetDateIso: string;
+  houseFrame?: ChartIntelligenceHouseFrame;
+  transitVariantKey?: string;
+  mode?: MarkdownRenderMode;
+  domain?: HybridMdDomainId;
+  profileLabel?: string;
+}): Promise<SelectiveTemporalMarkdownResult | null> {
+  const houseFrame: ChartIntelligenceHouseFrame = params.houseFrame || 'whole_sign';
+  const mode: MarkdownRenderMode = params.mode || 'micro';
+  try {
+    const row = await loadTemporalSnapshotColumns({
+      profileId: params.profileId,
+      userId: params.userId,
+      profileUpdatedAt: params.freshnessExpectation,
+      natalCacheIdentityHash: params.natalCacheIdentityHash || undefined,
+      targetDateIso: params.targetDateIso,
+      houseFrame,
+      transitVariantKey: params.transitVariantKey,
+      selectTemporalMdFull: mode === 'full',
+      selectTemporalDedup: true,
+    });
+    if (!row) return null;
+
+    if (mode === 'full' && typeof row.temporalMdFull === 'string' && row.temporalMdFull.length > 0) {
+      return {
+        targetDateIso: row.targetDateIso,
+        houseFrame: row.houseFrame,
+        markdown: row.temporalMdFull,
+        source: 'temporal_md_full_gz',
+        temporalDedup: row.temporalDedup ?? null,
+        cacheTier: 'supabase_hit',
+      };
+    }
+
+    if (
+      row.temporalDedup &&
+      row.temporalDedup.epistemicAndNatalReference?.schemaVersion === 'full_temporal_intelligence.v1'
+    ) {
+      const rendered = renderTemporalHybridMarkdown(row.temporalDedup, {
+        mode: mode === 'domain' && params.domain ? 'domain' : mode === 'full' ? 'full' : 'micro',
+        domain: mode === 'domain' ? params.domain : undefined,
+        profileLabel: params.profileLabel,
+      });
+      if (rendered.markdown.length > 0) {
+        return {
+          targetDateIso: row.targetDateIso,
+          houseFrame: row.houseFrame,
+          markdown: rendered.markdown,
+          source: 'rendered_from_temporal_dedup',
+          temporalDedup: row.temporalDedup,
+          cacheTier: 'supabase_hit',
+        };
+      }
+    }
+
+    if (typeof row.temporalMdFull === 'string' && row.temporalMdFull.length > 0) {
+      return {
+        targetDateIso: row.targetDateIso,
+        houseFrame: row.houseFrame,
+        markdown: row.temporalMdFull,
+        source: 'temporal_md_full_gz',
+        temporalDedup: row.temporalDedup ?? null,
+        cacheTier: 'supabase_hit',
+      };
+    }
+
+    return null;
+  } catch (err) {
+    logger.warn('[intelligence] Non-fatal temporal markdown fetch error', {
+      profileId: params.profileId,
+      error: err,
+    });
+    return null;
+  }
+}
+
+/**
+ * Selectively loads `natal_dedup_gz` (plus optional `temporal_dedup_gz` for
+ * `targetDateIso`) and renders a targeted Domain Slice Hybrid `.md` sheet
+ * containing K08 + K10 + T06–T08 for `domain`. Never uses `select('*')`.
+ */
+export async function loadDomainMarkdownSelectively(params: {
+  profileId: string;
+  userId: string;
+  freshnessExpectation: SnapshotFreshnessExpectation;
+  domain: HybridMdDomainId;
+  targetDateIso?: string | null;
+  houseFrame?: ChartIntelligenceHouseFrame;
+  includeTemporal?: boolean;
+  transitVariantKey?: string;
+  profileLabel?: string;
+}): Promise<SelectiveDomainMarkdownResult | null> {
+  if (!isHybridMdDomainId(params.domain)) {
+    return null;
+  }
+  const dedupRes = await loadNatalDedupSelectively(
+    params.profileId,
+    params.userId,
+    params.freshnessExpectation
+  );
+  if (!dedupRes?.dedup) {
+    return null;
+  }
+
+  let temporalDedup: TemporalDedupDocument | null = null;
+  if (params.includeTemporal !== false && params.targetDateIso) {
+    try {
+      const tRow = await loadTemporalSnapshotColumns({
+        profileId: params.profileId,
+        userId: params.userId,
+        profileUpdatedAt: params.freshnessExpectation,
+        natalCacheIdentityHash: dedupRes.header.natalCacheIdentityHash,
+        targetDateIso: params.targetDateIso,
+        houseFrame: params.houseFrame || 'whole_sign',
+        transitVariantKey: params.transitVariantKey,
+        selectTemporalDedup: true,
+      });
+      if (
+        tRow?.temporalDedup &&
+        tRow.temporalDedup.epistemicAndNatalReference?.schemaVersion === 'full_temporal_intelligence.v1'
+      ) {
+        temporalDedup = tRow.temporalDedup;
+      }
+    } catch {
+      temporalDedup = null;
+    }
+  }
+
+  try {
+    const rendered = renderHybridMarkdown(dedupRes.dedup, temporalDedup, {
+      mode: 'domain',
+      domain: params.domain,
+      profileLabel: params.profileLabel,
+    });
+    if (!rendered.markdown.length) return null;
+    return {
+      domain: params.domain,
+      markdown: rendered.markdown,
+      includesTemporal: rendered.includesTemporal,
+      header: dedupRes.header,
+      cacheTier: dedupRes.cacheTier,
+    };
+  } catch (err) {
+    logger.warn('[intelligence] Non-fatal domain markdown render error', {
+      profileId: params.profileId,
+      domain: params.domain,
+      error: err,
+    });
+    return null;
+  }
+}
+
+/**
+ * Unified selective loader for Chat (`micro`), Reports (`domain` | `full`), and
+ * Life Portrait (`full` | `domain`) Hybrid `.md` consultation sheets.
+ * Always fails soft to `null` when Migration 044 columns are null or absent.
+ */
+export async function loadConsultationMarkdownBundle(params: {
+  profileId: string;
+  userId: string;
+  freshnessExpectation: SnapshotFreshnessExpectation;
+  mode: MarkdownRenderMode;
+  domain?: HybridMdDomainId | null;
+  targetDateIso?: string | null;
+  houseFrame?: ChartIntelligenceHouseFrame;
+  includeTemporal?: boolean;
+  transitVariantKey?: string;
+  profileLabel?: string;
+}): Promise<ConsultationMarkdownBundleResult | null> {
+  const effectiveMode: MarkdownRenderMode =
+    params.mode === 'domain' && params.domain && isHybridMdDomainId(params.domain)
+      ? 'domain'
+      : params.mode === 'full'
+        ? 'full'
+        : 'micro';
+
+  if (effectiveMode === 'domain' && params.domain) {
+    const domainRes = await loadDomainMarkdownSelectively({
+      profileId: params.profileId,
+      userId: params.userId,
+      freshnessExpectation: params.freshnessExpectation,
+      domain: params.domain,
+      targetDateIso: params.targetDateIso,
+      houseFrame: params.houseFrame,
+      includeTemporal: params.includeTemporal,
+      transitVariantKey: params.transitVariantKey,
+      profileLabel: params.profileLabel,
+    });
+    if (!domainRes) return null;
+    return {
+      mode: 'domain',
+      domain: domainRes.domain,
+      natalMarkdown: domainRes.markdown,
+      temporalMarkdown: null,
+      combinedMarkdown: domainRes.markdown,
+      includesTemporal: domainRes.includesTemporal,
+      header: domainRes.header,
+      cacheTier: domainRes.cacheTier,
+    };
+  }
+
+  const natalRes = await loadNatalMarkdownSelectively(
+    params.profileId,
+    params.userId,
+    params.freshnessExpectation,
+    effectiveMode === 'full' ? 'full' : 'micro'
+  );
+  if (!natalRes?.markdown) {
+    return null;
+  }
+
+  let temporalMarkdown: string | null = null;
+  if (params.includeTemporal !== false && params.targetDateIso) {
+    const tempRes = await loadTemporalMarkdownSelectively({
+      profileId: params.profileId,
+      userId: params.userId,
+      freshnessExpectation: params.freshnessExpectation,
+      natalCacheIdentityHash: natalRes.header.natalCacheIdentityHash,
+      targetDateIso: params.targetDateIso,
+      houseFrame: params.houseFrame,
+      transitVariantKey: params.transitVariantKey,
+      mode: effectiveMode === 'full' ? 'full' : 'micro',
+      profileLabel: params.profileLabel,
+    });
+    temporalMarkdown = tempRes?.markdown ?? null;
+  }
+
+  return {
+    mode: effectiveMode,
+    domain: null,
+    natalMarkdown: natalRes.markdown,
+    temporalMarkdown,
+    combinedMarkdown: temporalMarkdown
+      ? `${natalRes.markdown}\n\n---\n\n${temporalMarkdown}`
+      : natalRes.markdown,
+    includesTemporal: Boolean(temporalMarkdown),
+    header: natalRes.header,
+    cacheTier: natalRes.cacheTier,
+  };
 }
 
 export async function loadTemporalSnapshotColumns(

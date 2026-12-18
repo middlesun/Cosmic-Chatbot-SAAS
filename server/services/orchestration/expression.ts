@@ -572,6 +572,28 @@ export async function runExpressionSynthesis(params: {
         )
       : policy.methodologicalDirectives;
 
+  const vedicMicroMd =
+    isVedic && !isSnapshotPending && typeof input.vedicConsultationMarkdown === 'string'
+      ? input.vedicConsultationMarkdown.trim()
+      : '';
+  const vedicTemporalMd =
+    isVedic && !isSnapshotPending && typeof input.vedicTemporalMarkdown === 'string'
+      ? input.vedicTemporalMarkdown.trim()
+      : '';
+  const vedicMdBlock =
+    isVedic && !isSnapshotPending && (vedicMicroMd || vedicTemporalMd)
+      ? [
+          vedicMicroMd
+            ? `VERIFIED VEDIC CONSULTATION SHEET (${input.vedicMarkdownMode === 'domain' ? 'Domain .md' : input.vedicMarkdownMode === 'full' ? 'Full .md' : 'Micro .md'} · Deterministic Snapshot 044 — Authoritative Grounding):\n${vedicMicroMd}`
+            : '',
+          vedicTemporalMd
+            ? `ACTIVE TARGET-DATE TEMPORAL SHEET (Temporal .md · Deterministic Snapshot 044):\n${vedicTemporalMd}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n\n---\n\n')
+      : '';
+
   const systemParts: string[] = [
     policy.constitutionPrompt,
     policy.empathyGuardrailPrompt,
@@ -592,7 +614,8 @@ export async function runExpressionSynthesis(params: {
     isrBrief
       ? `VERIFIED ORCHESTRATION EVIDENCE BRIEF (Internal grounding — NEVER quote headers or schemas):\n${isrBrief}`
       : '',
-    chartContextBlock,
+    vedicMdBlock,
+    vedicMdBlock && isVedic ? '' : chartContextBlock,
     !suppressPendingVedicAnchorsAndTransits && input.gocharFeedText?.trim()
       ? `${isWestern ? 'CURRENT TROPICAL TRANSITS' : 'CURRENT SIDEREAL TRANSITS (GOCHAR)'}:\n${input.gocharFeedText.trim()}`
       : '',

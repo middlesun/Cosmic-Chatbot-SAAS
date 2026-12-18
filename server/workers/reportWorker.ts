@@ -32,6 +32,11 @@ import { createSupabaseToolkitRepository } from '../services/orchestration/supab
 import { getActiveRecipeBySlug, getResolvedOpenRouterRuntime } from '../services/platformSettings';
 import { CORE_COUNCIL_CONSTITUTION, resolvePromptModules } from '../services/promptDefaults';
 import type { ReportPromptStep } from '../services/reportDefaults';
+import {
+  loadConsultationMarkdownBundle,
+  mapInquiryToHybridDomain,
+} from '../services/chartIntelligenceSnapshotStore';
+import type { HybridMdDomainId } from '../services/chartIntelligence/dedupTypes';
 
 export interface StepOutputRecord {
   stepNumber: number;
@@ -103,6 +108,9 @@ export interface ReportAnalyticalDossierContext {
   entityCitations: EntityRef[];
   structuredEvidenceBriefMarkdown: string;
   provenanceNotices: string[];
+  markdownSheetMode?: 'domain' | 'full' | null;
+  markdownSheetDomain?: HybridMdDomainId | null;
+  markdownSheetSource?: 'snapshot_044' | null;
 }
 
 export interface ReportWorkerPersistenceAdapter {
@@ -114,6 +122,18 @@ export interface ReportWorkerPersistenceAdapter {
   updateOrder(orderId: string, fields: Record<string, unknown>): Promise<void>;
   refundCredits(params: { userId: string; amount: number; orderId: string }): Promise<void>;
   getToolkitRepository(profile: ReportProfileRecord): ToolkitProfileRepository;
+  loadReportMarkdownSheet?(params: {
+    profile: ReportProfileRecord;
+    userId: string;
+    mode: 'vedic' | 'western';
+    domain: HybridMdDomainId | null;
+    targetDateIso: string;
+  }): Promise<{
+    mode: 'domain' | 'full';
+    domain: HybridMdDomainId | null;
+    markdown: string;
+    includesTemporal: boolean;
+  } | null>;
   getTransitsText(mode: 'vedic' | 'western'): Promise<string>;
   getRuntimeConfig(): Promise<{ consultationModel: string; reportPassMaxTokens: number }>;
   resolveRecipe(slug: string): Promise<{ model_id?: string | null; steps_json?: Array<{ enabled?: boolean; prompt_slug?: string; inline_override?: string | null }> } | null>;
@@ -225,6 +245,7 @@ export async function buildReportAnalyticalDossierContext(params: {
   mode: 'vedic' | 'western';
   toolkitRepo: ToolkitProfileRepository;
   referenceDateIso?: string;
+  loadReportMarkdownSheet?: ReportWorkerPersistenceAdapter['loadReportMarkdownSheet'];
 }): Promise<ReportAnalyticalDossierContext> {
   const { profile, actorUserId, reportName, reportCategory, mode, toolkitRepo } = params;
   const referenceDateIso = params.referenceDateIso || new Date().toISOString().slice(0, 10);
@@ -522,9 +543,44 @@ export async function buildReportAnalyticalDossierContext(params: {
     };
   }
 
+  let markdownSheetBlock = '';
+  let markdownSheetMode: 'domain' | 'full' | null = null;
+  let markdownSheetDomain: HybridMdDomainId | null = null;
+  let markdownSheetSource: 'snapshot_044' | null = null;
+
+  // Phase 3: Inject targeted Vedic Domain Slice .md or Full .md (+ Temporal .md).
+  // Strict tradition isolation: NEVER inject Vedic Hybrid .md into Western reports!
+  if (mode === 'vedic' && params.loadReportMarkdownSheet) {
+    try {
+      const mappedDomain = mapInquiryToHybridDomain(reportName, reportCategory);
+      const sheet = await params.loadReportMarkdownSheet({
+        profile,
+        userId: actorUserId,
+        mode,
+        domain: mappedDomain,
+        targetDateIso: referenceDateIso,
+      });
+      if (sheet?.markdown?.trim()) {
+        markdownSheetMode = sheet.mode;
+        markdownSheetDomain = sheet.domain;
+        markdownSheetSource = 'snapshot_044';
+        const label =
+          sheet.mode === 'domain' && sheet.domain
+            ? `Domain Slice .md (${sheet.domain}${sheet.includesTemporal ? ' + Temporal T06–T08' : ''})`
+            : `Full Natal .md${sheet.includesTemporal ? ' + Full Temporal .md' : ''}`;
+        markdownSheetBlock = `### 0. Deterministic Hybrid Consultation Sheet (${label} · Snapshot 044)\n${sheet.markdown.trim()}\n\n---\n\n`;
+      }
+    } catch {
+      markdownSheetBlock = '';
+    }
+  }
+
   const header = [
     `PIPELINE: Shared Analytical Toolkit Gateway (K01–K10 + T01–T08) · Domain Focus: ${targetDomain}`,
     `CHART VERSION: ${chartVersion} · Conclusion Class: ${conclusionClass ?? 'conditional'} · Precision Ceiling: ${precisionCeiling ?? 'monthly'}`,
+    ...(markdownSheetMode
+      ? [`HYBRID MARKDOWN SHEET: ${markdownSheetMode}${markdownSheetDomain ? ` (${markdownSheetDomain})` : ''} · source=${markdownSheetSource}`]
+      : []),
     `TOOLKIT CALLS: ${toolCallsExecuted.join(', ')}`,
     `EPISTEMIC GUARDRAIL: empiricalStatus=not_validated, canonicalEventProbability=null (do NOT invent numerical prediction percentages; preserve support vs constraint channels separately).`,
     provenanceNotices.length > 0
@@ -544,8 +600,11 @@ export async function buildReportAnalyticalDossierContext(params: {
     precisionCeiling,
     toolCallsExecuted,
     entityCitations,
-    structuredEvidenceBriefMarkdown: `${header}\n\n${sections.join('\n\n')}`,
+    structuredEvidenceBriefMarkdown: `${header}\n\n${markdownSheetBlock}${sections.join('\n\n')}`,
     provenanceNotices,
+    markdownSheetMode,
+    markdownSheetDomain,
+    markdownSheetSource,
   };
 }
 
@@ -654,6 +713,32 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
 
     getToolkitRepository(profile) {
       return createSupabaseToolkitRepository(profile);
+    },
+
+    async loadReportMarkdownSheet({ profile, userId, mode, domain, targetDateIso }) {
+      if (mode !== 'vedic') return null;
+      const desiredMode = domain ? 'domain' : 'full';
+      const bundle = await loadConsultationMarkdownBundle({
+        profileId: profile.id,
+        userId,
+        freshnessExpectation: {
+          profileUpdatedAt: profile.updated_at ?? null,
+          analyticalUpdatedAt: profile.analytical_updated_at ?? null,
+        },
+        mode: desiredMode,
+        domain: domain ?? undefined,
+        targetDateIso,
+        houseFrame: 'whole_sign',
+        includeTemporal: true,
+        profileLabel: profile.short_name || profile.name,
+      });
+      if (!bundle?.combinedMarkdown) return null;
+      return {
+        mode: bundle.mode === 'domain' ? 'domain' : 'full',
+        domain: bundle.domain,
+        markdown: bundle.combinedMarkdown,
+        includesTemporal: bundle.includesTemporal,
+      };
     },
 
     async getTransitsText(mode) {
@@ -858,6 +943,7 @@ export async function processReportOrderWithDeps(
       reportCategory: catalogItem.category,
       mode,
       toolkitRepo,
+      loadReportMarkdownSheet: deps.loadReportMarkdownSheet,
     });
 
     const steps = (

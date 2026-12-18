@@ -35,11 +35,16 @@ import {
   normalizeHouseFrame,
   normalizeRetrievalDepth,
 } from './retrievalAdapters';
+import { adaptDedupToToolResult } from './dedupToolkitAdapter';
 import {
   adaptPersistedLineageToToolResult,
   adaptPersistedSliceToToolResult,
   scrubCoreStubAdapterOutput,
 } from './snapshotSliceFallback';
+import {
+  computeProfileAnalyticalRevisions,
+  resolveProfileAnalyticalUpdatedAt,
+} from '../chartIntelligence/profileBridge';
 import {
   ANALYTICAL_TOOLKIT_SCHEMA_VERSION,
   ANALYTICAL_TOOLKIT_VERSION,
@@ -279,6 +284,218 @@ export class AnalyticalToolkitGateway {
         },
         startedMs,
       });
+    }
+
+    // 3b. Phase 3 Dedup Form A fast path (0 natal/temporal pipeline recomputations!)
+    if (spec.status !== 'unavailable' && this.repository.loadPersistedNatalDedup) {
+      try {
+        const profile = authResult.record.profile;
+        const profileUpdatedAt = resolveProfileAnalyticalUpdatedAt(profile);
+        const analyticalUpdatedAt = profile.analytical_updated_at ?? null;
+        const revisions = computeProfileAnalyticalRevisions(profile);
+        const dedupNatalRes = await this.repository.loadPersistedNatalDedup({
+          profileId: profile.id,
+          userId: authResult.record.userId,
+          profileUpdatedAt,
+          analyticalUpdatedAt,
+          birthInputRevision: revisions.birthInputRevision,
+          chartInputRevision: revisions.chartInputRevision,
+        });
+        if (dedupNatalRes?.dedup) {
+          const depth = normalizeRetrievalDepth(request.retrievalDepth);
+          const houseFrame = normalizeHouseFrame(request.houseFrame);
+          const referenceDateIso =
+            request.referenceDateIso?.slice(0, 10) || new Date().toISOString().slice(0, 10);
+          const natalHash = dedupNatalRes.header.natalCacheIdentityHash;
+          const chartVersion = `${dedupNatalRes.header.engineBundleVersion}:${natalHash.slice(0, 16)}:${dedupNatalRes.header.profileUpdatedAt || 'v0'}`;
+
+          if (request.expectedChartVersion && request.expectedChartVersion !== chartVersion) {
+            return buildErrorResponse({
+              request,
+              spec,
+              status: 'failed',
+              chartVersion,
+              natalHash,
+              bridgeStatus: dedupNatalRes.header.bridgeStatus === 'full_canonical' ? 'full_canonical' : 'partial_bridged',
+              lazyV2BridgeInvoked: false,
+              fallbackUsed: false,
+              error: {
+                code: 'CHART_VERSION_MISMATCH',
+                message: `Client expected chartVersion "${request.expectedChartVersion}", but server resolved "${chartVersion}". Refresh snapshot before retrying.`,
+                details: {
+                  expectedChartVersion: request.expectedChartVersion,
+                  actualChartVersion: chartVersion,
+                },
+              },
+              startedMs,
+            });
+          }
+
+          const needsTemporalDedup =
+            spec.family === 'AT06' ||
+            spec.targetSliceKey === 'domains' ||
+            spec.toolId === 'refineInvestigation';
+          const temporalRes =
+            needsTemporalDedup && this.repository.loadPersistedTemporalDedup
+              ? await this.repository
+                  .loadPersistedTemporalDedup({
+                    profileId: profile.id,
+                    userId: authResult.record.userId,
+                    profileUpdatedAt,
+                    analyticalUpdatedAt,
+                    natalCacheIdentityHash: natalHash,
+                    referenceDateIso,
+                    houseFrame,
+                    birthInputRevision: revisions.birthInputRevision,
+                    chartInputRevision: revisions.chartInputRevision,
+                  })
+                  .catch(() => null)
+              : null;
+
+          const temporalHash =
+            temporalRes?.dedup?.epistemicAndNatalReference?.temporalCacheIdentityHash ||
+            `natal_only:${referenceDateIso}`;
+
+          const dedupCacheKey = buildDeterministicToolkitCacheKey({
+            profileId: profile.id,
+            chartVersion,
+            natalCacheIdentityHash: natalHash,
+            temporalCacheIdentityHash: temporalHash,
+            toolId: spec.toolId,
+            retrievalDepth: depth,
+            houseFrame,
+            referenceDateIso,
+            request,
+            conventions: {
+              ayanamsa:
+                typeof dedupNatalRes.dedup.epistemicAndConventions?.conventions?.ayanamsa ===
+                'string'
+                  ? dedupNatalRes.dedup.epistemicAndConventions.conventions.ayanamsa
+                  : 'lahiri',
+              nodeConvention:
+                typeof dedupNatalRes.dedup.epistemicAndConventions?.conventions?.nodeConvention ===
+                'string'
+                  ? dedupNatalRes.dedup.epistemicAndConventions.conventions.nodeConvention
+                  : 'mean',
+              canonicalStrengthStatus: `dedup_form_a:${temporalRes?.dedup ? 'temporal' : 'natal'}:${dedupNatalRes.header.bridgeStatus}`,
+            },
+            ruleVersions: ANALYTICAL_TOOLKIT_VERSION,
+          });
+
+          const cachedDedup = getCachedToolkitResponse(dedupCacheKey);
+          if (cachedDedup) {
+            return {
+              ...cachedDedup,
+              trace: {
+                ...cachedDedup.trace,
+                executionId: generateExecutionId(spec.toolId, profile.id),
+                cacheHit: true,
+                cacheTier: 'c4_memory_hit',
+                lazyV2BridgeInvoked: false,
+                latencyMs: Math.max(0, Number((nowMs() - startedMs).toFixed(3))),
+              },
+            };
+          }
+
+          const adapted = adaptDedupToToolResult({
+            spec,
+            request,
+            natalDedup: dedupNatalRes.dedup,
+            temporalDedup: temporalRes?.dedup ?? null,
+            depth,
+            houseFrame,
+            profileId: profile.id,
+            chartVersion,
+            referenceDateIso,
+            bridgeStatusRaw: dedupNatalRes.header.bridgeStatus,
+          });
+
+          const outputClass = classifyChartIntelligenceOutput({
+            trustCeiling: adapted.isProvisional ? 'provisional' : 'usable',
+            isClassicalCalculation: true,
+            hasMethodologicalCaveat: adapted.isProvisional,
+          });
+          const verification: VerificationMetadata = {
+            outputCategory: outputClass.category,
+            outputCategoryLabel: outputClass.spec.displayLabel,
+            consumerAllowed: outputClass.spec.consumerAllowed,
+            trustCeiling: adapted.isProvisional ? 'provisional' : 'usable',
+            provisional: adapted.isProvisional,
+            provisionalTags: adapted.provisionalTags,
+            canonicalCompositesAuthorized: false,
+            empiricalStatus: 'not_validated',
+            bridgeStatus: adapted.bridgeStatus,
+            evidenceIds: adapted.findings.flatMap((f) => f.evidenceRefs).slice(0, 24),
+            ruleRefs: adapted.findings.flatMap((f) => f.ruleRefs).slice(0, 24),
+            epistemicNotices: [
+              'Persisted Dedup Form A hit (0 natal/temporal pipeline recomputations).',
+              'canonicalEventProbability=null; empiricalStatus=not_validated.',
+            ],
+          };
+
+          const trace: DiagnosticTrace = {
+            schemaVersion: ANALYTICAL_TOOLKIT_SCHEMA_VERSION,
+            toolkitVersion: ANALYTICAL_TOOLKIT_VERSION,
+            executionId: generateExecutionId(spec.toolId, profile.id),
+            toolId: spec.toolId,
+            family: spec.family,
+            toolClass: spec.toolClass,
+            capabilityStatus: spec.status,
+            retrievalDepth: depth,
+            chartVersion,
+            natalCacheIdentityHash: natalHash,
+            temporalCacheIdentityHash: temporalHash,
+            cacheScope: resolveCacheScopeForTool(spec.family),
+            cacheTier: 'persisted_dedup_hit',
+            cacheHit: true,
+            cacheKey: dedupCacheKey,
+            latencyMs: Math.max(0, Number((nowMs() - startedMs).toFixed(3))),
+            evidenceRefsCount: adapted.evidenceRefsCount,
+            ruleRefsCount: adapted.ruleRefsCount,
+            llmCallsExecuted: 0,
+            creditsMutated: 0,
+            lazyV2BridgeInvoked: false,
+            fallbackUsed: false,
+          };
+
+          const isOk = adapted.status === 'complete' || adapted.status === 'partial';
+          const response: AnalyticalToolResponse = {
+            ok: isOk,
+            status: adapted.status,
+            toolId: spec.toolId,
+            family: spec.family,
+            toolClass: spec.toolClass,
+            capabilityStatus: spec.status,
+            retrievalDepth: depth,
+            profileId: profile.id,
+            chartVersion,
+            referenceDateIso,
+            houseFrame,
+            data: adapted.data,
+            findings: adapted.findings,
+            entityRefs: adapted.entityRefs,
+            availableFollowUps: adapted.availableFollowUps,
+            limitations: adapted.limitations,
+            verification,
+            trace,
+            error: isOk
+              ? null
+              : {
+                  code: 'CAPABILITY_UNAVAILABLE',
+                  message:
+                    adapted.limitations[adapted.limitations.length - 1] ??
+                    `Tool "${spec.toolId}" returned status=${adapted.status}.`,
+                },
+          };
+
+          if (isOk) {
+            setCachedToolkitResponse(dedupCacheKey, profile.id, response);
+          }
+          return response;
+        }
+      } catch {
+        // Non-fatal Dedup Form A lookup failure; fall through to standard bridge path
+      }
     }
 
     // 4. Resolve or lazily bridge V2 + K01-K09 + Q01-Q08 SnapshotBundle (credit-free, non-destructive)

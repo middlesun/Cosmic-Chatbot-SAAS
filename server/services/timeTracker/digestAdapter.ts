@@ -16,6 +16,8 @@ import type {
   TimeTrackerDigestWorkingNoteExcerpt,
 } from '../../../lib/timeTrackerTypes';
 import { getSupabaseAdmin } from '../../lib/supabaseAdmin';
+import { decompressJsonFromStorage } from '../chartIntelligence/compression';
+import type { NatalDedupDocument, TemporalDedupDocument } from '../chartIntelligence/dedupTypes';
 
 export interface DigestAdapterSupabaseLike {
   from: (table: string) => {
@@ -118,6 +120,152 @@ function extractHighlightsFromDigestJson(
   return out.slice(0, MAX_HIGHLIGHTS);
 }
 
+function asRec(val: unknown): Record<string, unknown> | null {
+  return val && typeof val === 'object' && !Array.isArray(val)
+    ? (val as Record<string, unknown>)
+    : null;
+}
+
+async function decodeDedupCandidate<T extends object>(raw: unknown): Promise<T | null> {
+  if (!raw) return null;
+  if (typeof raw === 'string') {
+    return decompressJsonFromStorage<T>(raw);
+  }
+  const rec = asRec(raw);
+  if (!rec) return null;
+  if ('epistemicAndConventions' in rec || 'epistemicAndNatalReference' in rec) {
+    return raw as T;
+  }
+  return decompressJsonFromStorage<T>(raw);
+}
+
+function extractHighlightsFromNatalDedup(
+  dedup: NatalDedupDocument,
+  domainId?: K08KernelDomainId
+): string[] {
+  const out: string[] = [];
+  const pushText = (val: unknown) => {
+    if (out.length >= MAX_HIGHLIGHTS) return;
+    const text = truncateClean(val, MAX_HIGHLIGHT_CHARS);
+    if (text && !out.includes(text)) {
+      out.push(text);
+    }
+  };
+
+  if (domainId) {
+    const domRec = asRec(dedup.deliverabilityAndDomains?.domainDeliverabilityAll9?.[domainId]);
+    if (domRec) {
+      pushText(
+        domRec.headline ??
+          domRec.summary ??
+          domRec.synthesis ??
+          domRec.deliverabilityStatus ??
+          (typeof domRec.status === 'string' ? `${domainId}: ${domRec.status}` : null)
+      );
+    }
+  }
+
+  const lagna = asRec(dedup.chartFoundation?.lagnaProfileQ03);
+  if (lagna) {
+    const lagnaSign = typeof lagna.sign === 'string' ? lagna.sign : null;
+    const lagnaLord = typeof lagna.lord === 'string' ? lagna.lord : null;
+    if (lagnaSign) {
+      pushText(`Lagna in ${lagnaSign}${lagnaLord ? ` (lord: ${lagnaLord})` : ''}`);
+    }
+  }
+
+  const counts = asRec(dedup.natalK10Complete?.summaryCounts);
+  if (counts && typeof counts.totalPropositions === 'number') {
+    pushText(`K10 adjudicated propositions: ${counts.totalPropositions}`);
+  }
+
+  const props = Array.isArray(dedup.natalK10Complete?.propositions)
+    ? dedup.natalK10Complete.propositions
+    : [];
+  for (const prop of props) {
+    if (out.length >= MAX_HIGHLIGHTS) break;
+    const pRec = asRec(prop);
+    if (!pRec) continue;
+    const pDomain = typeof pRec.domain === 'string' ? pRec.domain : '';
+    if (domainId && pDomain && pDomain !== domainId) continue;
+    pushText(pRec.statement ?? pRec.summary ?? pRec.label ?? pRec.title);
+  }
+
+  if (out.length < MAX_HIGHLIGHTS) {
+    const yogasCount = Array.isArray(dedup.configurationsAndModifications?.yogas)
+      ? dedup.configurationsAndModifications.yogas.length
+      : 0;
+    const doshasCount = Array.isArray(dedup.configurationsAndModifications?.doshas)
+      ? dedup.configurationsAndModifications.doshas.length
+      : 0;
+    if (yogasCount > 0 || doshasCount > 0) {
+      pushText(`Configurations cataloged: ${yogasCount} yogas, ${doshasCount} doshas`);
+    }
+  }
+
+  return out.slice(0, MAX_HIGHLIGHTS);
+}
+
+function extractHighlightsFromTemporalDedup(
+  dedup: TemporalDedupDocument,
+  domainId?: K08KernelDomainId
+): string[] {
+  const out: string[] = [];
+  const pushText = (val: unknown) => {
+    if (out.length >= MAX_HIGHLIGHTS) return;
+    const text = truncateClean(val, MAX_HIGHLIGHT_CHARS);
+    if (text && !out.includes(text)) {
+      out.push(text);
+    }
+  };
+
+  const targetDate = dedup.epistemicAndNatalReference?.targetDateIso;
+  const chron = asRec(dedup.chronologyAndPeriodsT01T02K09);
+  const activeDasha = asRec(chron?.activeDashaStack ?? chron?.currentDasha);
+  if (activeDasha) {
+    const stack = [activeDasha.mahadasha, activeDasha.antardasha, activeDasha.pratyantardasha]
+      .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      .join(' / ');
+    if (stack) {
+      pushText(`Active Dasha${targetDate ? ` (${targetDate})` : ''}: ${stack}`);
+    }
+  }
+
+  if (domainId) {
+    const domRec = asRec(
+      dedup.multiClockConvergenceAndAdjudicationAll9DomainsT06ToT08?.byDomain?.[domainId]
+    );
+    if (domRec) {
+      pushText(
+        domRec.headline ??
+          domRec.summary ??
+          domRec.convergenceLabel ??
+          (typeof domRec.status === 'string' ? `${domainId} timing: ${domRec.status}` : null)
+      );
+    }
+  }
+
+  const summaryRows = Array.isArray(
+    dedup.multiClockConvergenceAndAdjudicationAll9DomainsT06ToT08?.crossDomainSummaryTable
+  )
+    ? dedup.multiClockConvergenceAndAdjudicationAll9DomainsT06ToT08.crossDomainSummaryTable
+    : [];
+  for (const row of summaryRows) {
+    if (out.length >= MAX_HIGHLIGHTS) break;
+    const r = asRec(row);
+    if (!r) continue;
+    const rDom = typeof r.domain === 'string' ? r.domain : '';
+    if (domainId && rDom && rDom !== domainId) continue;
+    pushText(
+      r.summary ??
+        r.label ??
+        (rDom && typeof r.activationState === 'string' ? `${rDom}: ${r.activationState}` : null)
+    );
+  }
+
+  return out.slice(0, MAX_HIGHLIGHTS);
+}
+
 function normalizeWorkingNotes(
   rawNotes: unknown[],
   domainId?: K08KernelDomainId
@@ -183,6 +331,7 @@ export async function resolveProfileDigestAndWorkingNotes(params: {
   userId: string;
   domainId?: K08KernelDomainId;
   intentLensId?: IntentLensId;
+  targetDateIso?: string;
   supabaseClient?: unknown;
   customDigestProvider?: CustomDigestProviderFn;
 }): Promise<TimeTrackerDigestSlice> {
@@ -256,24 +405,51 @@ export async function resolveProfileDigestAndWorkingNotes(params: {
   let timingHighlights: string[] = [];
   let workingNotesExcerpts: TimeTrackerDigestWorkingNoteExcerpt[] = [];
 
-  // 1. Selective check for optional digest columns on profile_analytical_snapshots
+  // 1. Selective check for persisted Dedup Form A + optional legacy digest columns on profile_analytical_snapshots
   try {
-    const snapRes = await db
+    let snapRes = await db
       .from('profile_analytical_snapshots')
-      .select('digest_version, natal_digest_json, timing_digest_json, updated_at')
+      .select('natal_dedup_gz, digest_version, natal_digest_json, timing_digest_json, updated_at')
       .eq('profile_id', params.profileId)
       .eq('user_id', params.userId)
       .maybeSingle();
+
+    if (snapRes?.error && isMissingSchemaErr(snapRes.error)) {
+      snapRes = await db
+        .from('profile_analytical_snapshots')
+        .select('digest_version, natal_digest_json, timing_digest_json, updated_at')
+        .eq('profile_id', params.profileId)
+        .eq('user_id', params.userId)
+        .maybeSingle();
+    }
 
     if (!snapRes?.error && snapRes?.data) {
       digestVersion =
         typeof snapRes.data.digest_version === 'string' ? snapRes.data.digest_version : null;
       digestUpdatedAt =
         typeof snapRes.data.updated_at === 'string' ? snapRes.data.updated_at : null;
-      natalHighlights = extractHighlightsFromDigestJson(
-        snapRes.data.natal_digest_json,
-        params.domainId
-      );
+
+      if (snapRes.data.natal_dedup_gz !== undefined && snapRes.data.natal_dedup_gz !== null) {
+        const natalDedup = await decodeDedupCandidate<NatalDedupDocument>(
+          snapRes.data.natal_dedup_gz
+        );
+        if (
+          natalDedup &&
+          natalDedup.epistemicAndConventions?.schemaVersion === 'full_natal_intelligence.v1'
+        ) {
+          natalHighlights = extractHighlightsFromNatalDedup(natalDedup, params.domainId);
+          if (!digestVersion) {
+            digestVersion = 'full_natal_intelligence.v1';
+          }
+        }
+      }
+
+      if (natalHighlights.length === 0) {
+        natalHighlights = extractHighlightsFromDigestJson(
+          snapRes.data.natal_digest_json,
+          params.domainId
+        );
+      }
       timingHighlights = extractHighlightsFromDigestJson(
         snapRes.data.timing_digest_json,
         params.domainId
@@ -282,7 +458,46 @@ export async function resolveProfileDigestAndWorkingNotes(params: {
       // Non-fatal; continue to deterministic fallback
     }
   } catch {
-    // Graceful fallback when schema does not have optional digest columns
+    // Graceful fallback when schema does not have optional digest or 044 columns
+  }
+
+  // 1b. Selective check for persisted temporal Dedup Form A (`temporal_dedup_gz`)
+  try {
+    let tempQuery = db
+      .from('profile_temporal_snapshots')
+      .select('temporal_dedup_gz, target_date_iso, updated_at')
+      .eq('profile_id', params.profileId)
+      .eq('user_id', params.userId);
+    if (params.targetDateIso && typeof tempQuery?.eq === 'function') {
+      tempQuery = tempQuery.eq('target_date_iso', params.targetDateIso);
+    }
+    const tempRes =
+      typeof tempQuery?.order === 'function'
+        ? await tempQuery.order('updated_at', { ascending: false }).limit(1).maybeSingle()
+        : await tempQuery?.maybeSingle?.();
+
+    if (!tempRes?.error && tempRes?.data?.temporal_dedup_gz) {
+      const temporalDedup = await decodeDedupCandidate<TemporalDedupDocument>(
+        tempRes.data.temporal_dedup_gz
+      );
+      if (
+        temporalDedup &&
+        temporalDedup.epistemicAndNatalReference?.schemaVersion === 'full_temporal_intelligence.v1'
+      ) {
+        const dedupTiming = extractHighlightsFromTemporalDedup(temporalDedup, params.domainId);
+        if (dedupTiming.length > 0) {
+          timingHighlights = dedupTiming;
+          if (!digestVersion) {
+            digestVersion = 'full_temporal_intelligence.v1';
+          }
+          if (!digestUpdatedAt && typeof tempRes.data.updated_at === 'string') {
+            digestUpdatedAt = tempRes.data.updated_at;
+          }
+        }
+      }
+    }
+  } catch {
+    // Graceful fallback when profile_temporal_snapshots or 044 column does not exist
   }
 
   // 2. Selective check for optional profile_working_notes table (strictly bounded)

@@ -71,6 +71,7 @@ import {
 import {
   enqueueProfilePreparationJob,
   loadLineageEntrySelectively,
+  loadNatalDedupSelectively,
   loadNatalSliceSelectively,
   loadNatalTemporalCoreSelectively,
   loadOverviewSnapshotSelectively,
@@ -79,6 +80,20 @@ import {
   persistSnapshotToSupabase,
   upsertTemporalSnapshotToSupabase,
 } from '../services/chartIntelligenceSnapshotStore';
+import { buildTemporalDedupDocument } from '../services/chartIntelligence/dedupBuilder';
+import { renderTemporalHybridMarkdown } from '../services/chartIntelligence/markdownRenderer';
+import {
+  buildRefundRefId,
+  PORTABLE_MD_TX_TYPE_TEMPORAL,
+} from '../services/chartIntelligence/portableExportBuilder';
+import {
+  exportPortableNatalPack,
+  exportPortableTemporalRefresh,
+  getPortableExportStatus,
+  PortableExportHttpError,
+  type PortableExportPersistenceAdapter,
+  type PortableExportProfileHeader,
+} from '../services/chartIntelligence/portableExportService';
 import { projectTimingRadarFromEngine } from '../services/timingRadar';
 import {
   listResumableAstroWaySessions,
@@ -3281,5 +3296,321 @@ router.delete('/workspaces/:workspaceId', requireAuth, async (req: Authenticated
     res.status(500).json({ error: 'Unable to delete saved workspace.' });
   }
 });
+
+// ─── 9. Phase 4 Portable AI Chart (.md) Export & Future-Date Temporal Refresh ──
+function createPortableExportSupabaseAdapter(
+  supabaseAdmin: NonNullable<ReturnType<typeof getSupabaseAdmin>>
+): PortableExportPersistenceAdapter {
+  const buildFreshnessForHeader = (p: PortableExportProfileHeader) => ({
+    profileUpdatedAt: String(p.analytical_updated_at || p.updated_at || ''),
+    analyticalUpdatedAt: p.analytical_updated_at ?? null,
+  });
+
+  return {
+    async getProfile(profileId) {
+      let { data, error } = await supabaseAdmin
+        .from('profiles')
+        .select('id, user_id, name, short_name, is_activated, updated_at, analytical_updated_at')
+        .eq('id', profileId)
+        .maybeSingle();
+      if (error && isMissingProfileColumnErr(error)) {
+        const legacy = await supabaseAdmin
+          .from('profiles')
+          .select('id, user_id, name, short_name, is_activated, updated_at')
+          .eq('id', profileId)
+          .maybeSingle();
+        data = legacy.data as typeof data;
+        error = legacy.error;
+      }
+      if (error || !data) return null;
+      return data as unknown as PortableExportProfileHeader;
+    },
+
+    async getUserCreditsBalance(userId) {
+      const { data } = await supabaseAdmin
+        .from('users')
+        .select('credits_balance')
+        .eq('id', userId)
+        .maybeSingle();
+      return Number((data as { credits_balance?: number } | null)?.credits_balance ?? 0);
+    },
+
+    async hasEntitlement({ userId, txType, referenceId }) {
+      const refundRefId = buildRefundRefId(referenceId);
+      const { data, error } = await supabaseAdmin
+        .from('credit_transactions')
+        .select('tx_type, reference_id, amount')
+        .eq('user_id', userId)
+        .in('reference_id', [referenceId, refundRefId])
+        .order('created_at', { ascending: false })
+        .limit(10);
+      if (error || !Array.isArray(data)) return false;
+      const charges = data.filter(
+        (r) => String(r.tx_type) === txType && String(r.reference_id) === referenceId
+      ).length;
+      const refunds = data.filter(
+        (r) => String(r.tx_type) === 'refund' && String(r.reference_id) === refundRefId
+      ).length;
+      return charges > refunds;
+    },
+
+    async listUnlockedTemporalDates({ userId, profileId }) {
+      const prefix = `portable_md_temp:${profileId}:`;
+      const { data, error } = await supabaseAdmin
+        .from('credit_transactions')
+        .select('tx_type, reference_id')
+        .eq('user_id', userId)
+        .in('tx_type', [PORTABLE_MD_TX_TYPE_TEMPORAL, 'refund'])
+        .limit(200);
+      if (error || !Array.isArray(data)) return [];
+      const counts = new Map<string, number>();
+      for (const row of data) {
+        const ref = String(row.reference_id || '');
+        if (String(row.tx_type) === PORTABLE_MD_TX_TYPE_TEMPORAL && ref.startsWith(prefix)) {
+          counts.set(ref, (counts.get(ref) ?? 0) + 1);
+        } else if (String(row.tx_type) === 'refund' && ref.startsWith(`refund:${prefix}`)) {
+          const orig = ref.slice('refund:'.length);
+          counts.set(orig, (counts.get(orig) ?? 0) - 1);
+        }
+      }
+      return Array.from(counts.entries())
+        .filter(([, net]) => net > 0)
+        .map(([ref]) => ref.slice(prefix.length))
+        .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+        .sort()
+        .reverse();
+    },
+
+    async deductCredits({ userId, amount, txType, referenceId, description }) {
+      const { error } = await supabaseAdmin.rpc('deduct_user_credits', {
+        p_user_id: userId,
+        p_amount: amount,
+        p_tx_type: txType,
+        p_reference_id: referenceId,
+        p_description: description,
+      });
+      if (error) {
+        return { ok: false, message: error.message || 'Insufficient credits.' };
+      }
+      return { ok: true };
+    },
+
+    async refundCredits({ userId, amount, referenceId, description }) {
+      await supabaseAdmin.rpc('grant_user_credits', {
+        p_user_id: userId,
+        p_amount: amount,
+        p_tx_type: 'refund',
+        p_reference_id: referenceId,
+        p_description: description,
+      });
+    },
+
+    async loadNatalDedup(profile) {
+      const res = await loadNatalDedupSelectively(
+        profile.id,
+        profile.user_id,
+        buildFreshnessForHeader(profile)
+      );
+      if (!res) return null;
+      return {
+        dedup: res.dedup,
+        natalCacheIdentityHash: res.header.natalCacheIdentityHash,
+      };
+    },
+
+    async loadCachedTemporalDedup({ profile, natalCacheIdentityHash, targetDateIso }) {
+      const row = await loadTemporalSnapshotColumns({
+        profileId: profile.id,
+        userId: profile.user_id,
+        profileUpdatedAt: buildFreshnessForHeader(profile),
+        natalCacheIdentityHash,
+        targetDateIso,
+        houseFrame: 'whole_sign',
+        selectTemporalDedup: true,
+      });
+      return row?.temporalDedup ?? null;
+    },
+
+    async generateTemporalForDate({ profile, targetDateIso }) {
+      const coreRes = await loadNatalTemporalCoreSelectively(
+        profile.id,
+        profile.user_id,
+        buildFreshnessForHeader(profile)
+      );
+      if (!coreRes) return null;
+
+      const todayIso = new Date().toISOString().slice(0, 10);
+      let transitSnapshot = buildDeterministicTransitSnapshotForDate(targetDateIso);
+      let suppliedDailyPlanets: DailyTransitVariant['suppliedDailyPlanets'] = null;
+      let suppliedProviderSource: string | null = null;
+      let variantKey = `det:${targetDateIso}`;
+
+      // Reuse shared daily_transits cache when requesting today's snapshot
+      if (targetDateIso === todayIso) {
+        try {
+          const daily = await getOrFetchDailyTransits();
+          if (daily?.planets && daily.planets.length > 0) {
+            suppliedDailyPlanets = daily.planets;
+            suppliedProviderSource = daily.source || 'daily_transits';
+            variantKey = `daily:${todayIso}`;
+          }
+        } catch {
+          // Graceful fallback to deterministic transit calculation
+        }
+      }
+
+      const engine = runTemporalStageFromCore(coreRes.core, {
+        targetDateIso,
+        transitSnapshot,
+        suppliedDailyPlanets,
+        suppliedProviderSource,
+      });
+      const temporalDedup = buildTemporalDedupDocument(engine);
+      const renderedTemp = renderTemporalHybridMarkdown(temporalDedup, {
+        mode: 'full',
+        profileLabel: profile.short_name || profile.name,
+      });
+
+      await upsertTemporalSnapshotToSupabase({
+        profileId: profile.id,
+        userId: profile.user_id,
+        natalCacheIdentityHash: engine.natalCacheIdentityHash,
+        targetDateIso,
+        houseFrame: 'whole_sign',
+        transitVariantKey: variantKey,
+        temporalDedup,
+        temporalMdFull: renderedTemp.markdown,
+      }).catch(() => {});
+
+      return temporalDedup;
+    },
+  };
+}
+
+function handlePortableExportError(res: Response, err: unknown) {
+  if (err instanceof PortableExportHttpError) {
+    res.status(err.status).json({
+      error: err.message,
+      code: err.code,
+      ...(err.details ?? {}),
+    });
+    return;
+  }
+  logger.error('[intelligence] Unexpected portable export error', { error: err });
+  res.status(500).json({
+    error: 'Unable to process portable chart export right now.',
+    code: 'PORTABLE_EXPORT_FAILED',
+  });
+}
+
+// 9a. GET /api/intelligence/profiles/:profileId/portable-export/status
+router.get(
+  '/profiles/:profileId/portable-export/status',
+  requireAuth,
+  async (req: AuthenticatedRequest, res) => {
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin || !req.appUser) {
+      res.status(503).json({ error: 'Backend unavailable' });
+      return;
+    }
+    if (sendRateLimitedIfExceeded(req, res)) return;
+
+    const profileId = paramStr(req.params.profileId).trim();
+    if (!isValidUuid(profileId)) {
+      res.status(400).json({ error: 'Invalid profile ID.' });
+      return;
+    }
+
+    try {
+      const adapter = createPortableExportSupabaseAdapter(supabaseAdmin);
+      const status = await getPortableExportStatus(adapter, {
+        profileId,
+        actorUserId: req.appUser.id,
+        actorIsAdmin: Boolean(req.appUser.is_admin),
+      });
+      res.json(status);
+    } catch (err) {
+      handlePortableExportError(res, err);
+    }
+  }
+);
+
+// 9b. POST /api/intelligence/profiles/:profileId/portable-export/natal
+router.post(
+  '/profiles/:profileId/portable-export/natal',
+  requireAuth,
+  async (req: AuthenticatedRequest, res) => {
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin || !req.appUser) {
+      res.status(503).json({ error: 'Backend unavailable' });
+      return;
+    }
+    if (sendRateLimitedIfExceeded(req, res)) return;
+
+    const profileId = paramStr(req.params.profileId).trim();
+    if (!isValidUuid(profileId)) {
+      res.status(400).json({ error: 'Invalid profile ID.' });
+      return;
+    }
+
+    const includeCoordinates = req.body?.includeCoordinates === true;
+    const rawTargetDate =
+      typeof req.body?.targetDateIso === 'string' && req.body.targetDateIso.trim()
+        ? req.body.targetDateIso.trim()
+        : undefined;
+
+    try {
+      const adapter = createPortableExportSupabaseAdapter(supabaseAdmin);
+      const result = await exportPortableNatalPack(adapter, {
+        profileId,
+        actorUserId: req.appUser.id,
+        actorIsAdmin: Boolean(req.appUser.is_admin),
+        includeCoordinates,
+        targetDateIso: rawTargetDate,
+      });
+      res.json(result);
+    } catch (err) {
+      handlePortableExportError(res, err);
+    }
+  }
+);
+
+// 9c. POST /api/intelligence/profiles/:profileId/portable-export/temporal
+router.post(
+  '/profiles/:profileId/portable-export/temporal',
+  requireAuth,
+  async (req: AuthenticatedRequest, res) => {
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin || !req.appUser) {
+      res.status(503).json({ error: 'Backend unavailable' });
+      return;
+    }
+    if (sendRateLimitedIfExceeded(req, res)) return;
+
+    const profileId = paramStr(req.params.profileId).trim();
+    if (!isValidUuid(profileId)) {
+      res.status(400).json({ error: 'Invalid profile ID.' });
+      return;
+    }
+
+    const targetDateIso =
+      typeof req.body?.targetDateIso === 'string' ? req.body.targetDateIso.trim() : '';
+    const includeCoordinates = req.body?.includeCoordinates === true;
+
+    try {
+      const adapter = createPortableExportSupabaseAdapter(supabaseAdmin);
+      const result = await exportPortableTemporalRefresh(adapter, {
+        profileId,
+        actorUserId: req.appUser.id,
+        actorIsAdmin: Boolean(req.appUser.is_admin),
+        targetDateIso,
+        includeCoordinates,
+      });
+      res.json(result);
+    } catch (err) {
+      handlePortableExportError(res, err);
+    }
+  }
+);
 
 export default router;

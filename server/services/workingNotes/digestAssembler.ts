@@ -47,11 +47,14 @@ import {
   type DigestEvidenceOrigin,
   type DigestOmissionEntry,
   type NatalAnalyticalDigest,
+  type NatalDedupDocument,
   type PersistedSliceBundleInput,
   type SavedProfileBridgeInput,
+  type TemporalDedupDocument,
   type TimingAnalyticalDigest,
 } from '../chartIntelligence';
 import {
+  loadNatalDedupSelectively,
   loadNatalSliceSelectively,
   loadSnapshotMetaHeader,
   loadTemporalSnapshotColumns,
@@ -946,6 +949,272 @@ async function loadModeBPersistedSlicesForProfile(params: {
   };
 }
 
+const CLASSICAL_7_DEDUP_PLANETS = new Set([
+  'Sun',
+  'Moon',
+  'Mars',
+  'Mercury',
+  'Jupiter',
+  'Venus',
+  'Saturn',
+]);
+
+function projectDedupToPersistedSlices(params: {
+  row: RawProfileRow;
+  targetDateIso: string;
+  houseFrame: WorkingNoteHouseFrame;
+  natalDedup: NatalDedupDocument;
+  temporalDedup: TemporalDedupDocument | null;
+  header: {
+    natalCacheIdentityHash: string;
+    bridgeStatus: string;
+    updatedAtUtc: string;
+    bridgeReport?: {
+      canonicalStrengthStatus?: string;
+      ayanamsa?: string;
+      nodeConvention?: string;
+    } | null;
+  };
+  temporalVariantKey?: string | null;
+}): PersistedSliceBundleInput {
+  const { row, targetDateIso, houseFrame, natalDedup, temporalDedup, header, temporalVariantKey } =
+    params;
+  const epi = natalDedup.epistemicAndConventions;
+  const conv = asRec(epi.conventions) ?? {};
+  const planetsMap = natalDedup.chartFoundation.planets ?? {};
+  const classicalPlanets: Record<string, unknown>[] = [];
+  const lunarNodes: Record<string, unknown>[] = [];
+
+  for (const [planetName, rawPlanet] of Object.entries(planetsMap)) {
+    const pRec = asRec(rawPlanet) ?? {};
+    const isClassical = CLASSICAL_7_DEDUP_PLANETS.has(planetName);
+    const entry: Record<string, unknown> = {
+      planet: planetName,
+      positions: asRec(pRec.positions) ?? pRec,
+      operating: asRec(pRec.operating) ?? asRec(pRec.functionalRole) ?? null,
+      shadbala: isClassical ? (asRec(pRec.shadbala) ?? null) : null,
+      shadbalaSixFold: isClassical ? (asRec(pRec.shadbalaSixFold) ?? null) : null,
+      ashtakavargaAndVimshopaka: isClassical
+        ? (asRec(pRec.ashtakavargaAndVimshopaka) ?? null)
+        : null,
+    };
+    if (isClassical) {
+      classicalPlanets.push(entry);
+    } else {
+      lunarNodes.push(entry);
+    }
+  }
+
+  const slices: NonNullable<PersistedSliceBundleInput['slices']> = {
+    overview: {
+      data: {
+        profileId: row.id,
+        profileName: row.name,
+        sourceAuthority: 'persisted_dedup_form_a',
+        epistemicLocks: epi.epistemicLocksOnce,
+        k10SummaryCounts: natalDedup.natalK10Complete.summaryCounts,
+        ...(temporalDedup
+          ? {
+              activeIntervals:
+                asRec(temporalDedup.chronologyAndPeriodsT01T02K09)?.activeIntervals ?? undefined,
+            }
+          : {}),
+      },
+    },
+    core: {
+      data: {
+        profileId: row.id,
+        profileName: row.name,
+        birthInstant: epi.birthInstant,
+        conventions: epi.conventions,
+        sourceAuthority: 'persisted_dedup_form_a',
+      },
+    },
+    dependability: {
+      data: {
+        ...epi.q08DependabilityOverview,
+        sourceAuthority: 'persisted_dedup_form_a',
+      },
+    },
+    ascendant: {
+      data: {
+        ascendantsByFrame: natalDedup.chartFoundation.ascendantsByFrame,
+        lagnaProfileQ03: natalDedup.chartFoundation.lagnaProfileQ03,
+      },
+    },
+    planets: {
+      data: {
+        classicalPlanets,
+        lunarNodes,
+        ashtakavarga: natalDedup.chartFoundation.ashtakavarga,
+      },
+    },
+    houses: {
+      data: {
+        houses: natalDedup.chartFoundation.houses,
+      },
+    },
+    vargas: {
+      data: {
+        ...natalDedup.chartFoundation.vargas,
+      },
+    },
+    dispositors: {
+      data: {
+        ...natalDedup.relationalAndStructural.dispositorArchitecture,
+      },
+    },
+    structural: {
+      data: {
+        ...natalDedup.relationalAndStructural.k06StructuralArchitecture,
+        panchadhaMaitri: natalDedup.relationalAndStructural.panchadhaMaitri,
+        grahaDrishtiAndConjunctions:
+          natalDedup.relationalAndStructural.grahaDrishtiAndConjunctions,
+        q08BirthTimeSensitivity: natalDedup.relationalAndStructural.q08BirthTimeSensitivity,
+      },
+    },
+    yogas_doshas: {
+      data: {
+        coverageSummary: natalDedup.configurationsAndModifications.coverageSummary,
+        yogas: natalDedup.configurationsAndModifications.yogas,
+        doshas: natalDedup.configurationsAndModifications.doshas,
+      },
+    },
+    modifications: {
+      data: {
+        k05PmlEntriesCount: natalDedup.configurationsAndModifications.k05PmlEntriesCount,
+        k05PmlEntries: natalDedup.configurationsAndModifications.k05PmlEntries,
+        k05ConfigurationIntegrityRecordsRestored:
+          natalDedup.configurationsAndModifications.k05ConfigurationIntegrityRecordsRestored,
+      },
+    },
+    conflicts: {
+      data: {
+        totalCirs: natalDedup.conflictsAndReconciliation.totalCirs,
+        fourAxisStatusDistribution:
+          natalDedup.conflictsAndReconciliation.fourAxisStatusDistribution,
+        cirRecords: natalDedup.conflictsAndReconciliation.cirRecords,
+        reconciliationRecords: natalDedup.conflictsAndReconciliation.reconciliationRecords,
+      },
+    },
+    deliverability: {
+      data: {
+        responsibilitiesCount: natalDedup.deliverabilityAndDomains.responsibilitiesCount,
+        planetaryResponsibilities: natalDedup.deliverabilityAndDomains.planetaryResponsibilities,
+        pathwaysCount: natalDedup.deliverabilityAndDomains.pathwaysCount,
+        allFunctionalExpressionPathwaysUntruncated:
+          natalDedup.deliverabilityAndDomains.allFunctionalExpressionPathwaysUntruncated,
+      },
+    },
+    domains: {
+      data: {
+        domains: natalDedup.deliverabilityAndDomains.domainDeliverabilityAll9,
+        ...(temporalDedup
+          ? {
+              temporalConvergenceByDomain:
+                temporalDedup.multiClockConvergenceAndAdjudicationAll9DomainsT06ToT08.byDomain,
+              temporalCrossDomainSummary:
+                temporalDedup.multiClockConvergenceAndAdjudicationAll9DomainsT06ToT08
+                  .crossDomainSummaryTable,
+            }
+          : {}),
+      },
+    },
+  };
+
+  if (temporalDedup) {
+    const tEpi = temporalDedup.epistemicAndNatalReference;
+    slices.temporal = {
+      data: {
+        referenceDateIso: tEpi.targetDateIso,
+        targetUtcIso: tEpi.targetUtcIso,
+        sourceAuthority: 'persisted_dedup_form_a',
+        t01ToT08Provenance: tEpi.provenanceAndEphemeris,
+        t03Transits: {
+          ...temporalDedup.transitsT03K09,
+          deferredMechanisms: tEpi.deferredMechanismsT03 ?? [],
+        },
+        chronology: temporalDedup.chronologyAndPeriodsT01T02K09,
+        activation: temporalDedup.activationT04K09,
+        dynamicDomains: temporalDedup.dynamicDomainsT05K09,
+        multiClockByDomain:
+          temporalDedup.multiClockConvergenceAndAdjudicationAll9DomainsT06ToT08.byDomain,
+      },
+    };
+  }
+
+  const temporalCacheIdentityHash = temporalDedup
+    ? temporalDedup.epistemicAndNatalReference.temporalCacheIdentityHash ||
+      `${header.natalCacheIdentityHash}:${targetDateIso}:${houseFrame}:${temporalVariantKey || 'default'}`
+    : undefined;
+
+  return {
+    metadata: {
+      profileId: row.id,
+      profileName: row.name,
+      birthDate: epi.birthInstant.birthDate || row.birth_date,
+      birthTime: epi.birthInstant.birthTime || row.birth_time,
+      targetDateIso,
+      generatedAtUtc: header.updatedAtUtc,
+      bridgeStatus: header.bridgeStatus,
+      canonicalStrengthStatus: header.bridgeReport?.canonicalStrengthStatus,
+      natalCacheIdentityHash: header.natalCacheIdentityHash,
+      temporalCacheIdentityHash,
+      ayanamsa:
+        (typeof conv.ayanamsa === 'string' ? conv.ayanamsa : undefined) ??
+        header.bridgeReport?.ayanamsa,
+      nodeConvention:
+        (typeof conv.nodeConvention === 'string' ? conv.nodeConvention : undefined) ??
+        header.bridgeReport?.nodeConvention,
+      sourceAuthority: 'persisted_dedup_form_a',
+    },
+    slices,
+  };
+}
+
+async function loadDedupFormAAsPersistedSlices(params: {
+  row: RawProfileRow;
+  targetDateIso: string;
+  houseFrame: WorkingNoteHouseFrame;
+  needTiming: boolean;
+}): Promise<PersistedSliceBundleInput | null> {
+  const { row, targetDateIso, houseFrame, needTiming } = params;
+  const freshness = {
+    profileUpdatedAt: String(row.analytical_updated_at || row.updated_at || ''),
+    analyticalUpdatedAt: row.analytical_updated_at ?? null,
+  };
+  const dedupRes = await loadNatalDedupSelectively(row.id, row.user_id, freshness);
+  if (!dedupRes) return null;
+
+  let temporalDedup: TemporalDedupDocument | null = null;
+  let temporalVariantKey: string | null = null;
+  if (needTiming) {
+    const temporalCols = await loadTemporalSnapshotColumns({
+      profileId: row.id,
+      userId: row.user_id,
+      profileUpdatedAt: freshness,
+      natalCacheIdentityHash: dedupRes.header.natalCacheIdentityHash,
+      targetDateIso,
+      houseFrame,
+      selectTemporalDedup: true,
+    });
+    if (temporalCols?.temporalDedup) {
+      temporalDedup = temporalCols.temporalDedup;
+      temporalVariantKey = temporalCols.transitVariantKey;
+    }
+  }
+
+  return projectDedupToPersistedSlices({
+    row,
+    targetDateIso,
+    houseFrame,
+    natalDedup: dedupRes.dedup,
+    temporalDedup,
+    header: dedupRes.header,
+    temporalVariantKey,
+  });
+}
+
 function runTimingStageAndExtract(params: {
   natalBundle: ChartIntelligenceNatalBundle;
   targetDateIso: string;
@@ -1196,6 +1465,53 @@ export async function assembleChartDigests(
   }
 
   const profileMeta = buildProfileMetaForExtract(row);
+
+  // Phase 3: Prefer persisted Dedup Form A (`natal_dedup_gz` + optional `temporal_dedup_gz`)
+  // before invoking heavy natal pipelines or legacy slice projection fallbacks.
+  const dedupProjectedSlices = await loadDedupFormAAsPersistedSlices({
+    row,
+    targetDateIso,
+    houseFrame,
+    needTiming,
+  });
+  if (dedupProjectedSlices) {
+    const natalDigest = extractNatalAnalyticalDigest({
+      persistedSlicesExport: dedupProjectedSlices,
+      profileMeta,
+    });
+    const timingDigest = needTiming
+      ? extractTimingAnalyticalDigest({
+          persistedSlicesExport: dedupProjectedSlices,
+          profileMeta,
+        })
+      : null;
+
+    const entry: DigestLruEntry = {
+      cacheKey,
+      createdAtMs: Date.now(),
+      lastAccessMs: Date.now(),
+      chartSourceKind: 'db_profile',
+      chartLabel: row.short_name || row.name || profileId,
+      profileId: row.id,
+      fixtureKey: null,
+      targetDateIso,
+      houseFrame,
+      mode,
+      engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      natalBundle: null,
+      persistedSlicesForModeB: dedupProjectedSlices,
+      profileMetaForExtract: profileMeta,
+      natalDigest,
+      timingDigest,
+    };
+    setLruEntry(entry);
+    return buildResultFromEntry(entry, {
+      needTiming,
+      cacheHit: false,
+      natalReusedFromCache: false,
+    });
+  }
+
   let natalBundle: ChartIntelligenceNatalBundle | null = null;
 
   if (mode !== 'mode_b_persisted_slices') {

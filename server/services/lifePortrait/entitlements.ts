@@ -30,6 +30,11 @@ import { scheduleBackgroundTask } from '../../lib/backgroundTask';
 import { logger } from '../../lib/logger';
 import type { AnalyticalToolkitGateway } from '../analyticalToolkit/gateway';
 import type { CompiledChartData } from '../chartCompiler';
+import {
+  loadNatalDedupSelectively,
+  loadNatalMarkdownSelectively,
+  loadTemporalSnapshotColumns,
+} from '../chartIntelligenceSnapshotStore';
 import { CURRENT_NATAL_DOSSIER_VERSION } from '../natalDossierDeterministic';
 import { isOpenRouterConfiguredAsync } from '../openrouter';
 import {
@@ -713,6 +718,12 @@ export async function unlockDomainAndStartGeneration(params: {
 
   const runGenerationTask = async () => {
     try {
+      const freshness = {
+        profileUpdatedAt: (fullProfile as unknown as { updated_at?: string | null }).updated_at ?? null,
+        analyticalUpdatedAt:
+          (fullProfile as unknown as { analytical_updated_at?: string | null }).analytical_updated_at ?? null,
+      };
+      const todayIso = new Date().toISOString().slice(0, 10);
       const evidenceBundle = await assembleLifePortraitChartEvidence({
         profileId,
         profileLabel,
@@ -721,6 +732,22 @@ export async function unlockDomainAndStartGeneration(params: {
         actorIsAdmin,
         toolkitGateway: deps?.toolkitGateway ?? null,
         optionalDigest: deps?.optionalDigest ?? null,
+        loadFullNatalMarkdown: async () =>
+          (await loadNatalMarkdownSelectively(profileId, fullProfile.user_id, freshness, 'full'))
+            ?.markdown ?? null,
+        loadNatalDedup: async () =>
+          (await loadNatalDedupSelectively(profileId, fullProfile.user_id, freshness))?.dedup ?? null,
+        loadTemporalDedup: async () =>
+          (
+            await loadTemporalSnapshotColumns({
+              profileId,
+              userId: fullProfile.user_id,
+              profileUpdatedAt: freshness,
+              targetDateIso: todayIso,
+              houseFrame: 'whole_sign',
+              selectTemporalDedup: true,
+            })
+          )?.temporalDedup ?? null,
       });
 
       const batchRes = await generateDomainSectionsBatchWithDeps({
@@ -832,6 +859,12 @@ export async function retryDomainGeneration(params: {
 
   const runRetryTask = async () => {
     try {
+      const freshness = {
+        profileUpdatedAt: (fullProfile as unknown as { updated_at?: string | null }).updated_at ?? null,
+        analyticalUpdatedAt:
+          (fullProfile as unknown as { analytical_updated_at?: string | null }).analytical_updated_at ?? null,
+      };
+      const todayIso = new Date().toISOString().slice(0, 10);
       const evidenceBundle = await assembleLifePortraitChartEvidence({
         profileId,
         profileLabel,
@@ -840,6 +873,22 @@ export async function retryDomainGeneration(params: {
         actorIsAdmin,
         toolkitGateway: deps?.toolkitGateway ?? null,
         optionalDigest: deps?.optionalDigest ?? null,
+        loadFullNatalMarkdown: async () =>
+          (await loadNatalMarkdownSelectively(profileId, fullProfile.user_id, freshness, 'full'))
+            ?.markdown ?? null,
+        loadNatalDedup: async () =>
+          (await loadNatalDedupSelectively(profileId, fullProfile.user_id, freshness))?.dedup ?? null,
+        loadTemporalDedup: async () =>
+          (
+            await loadTemporalSnapshotColumns({
+              profileId,
+              userId: fullProfile.user_id,
+              profileUpdatedAt: freshness,
+              targetDateIso: todayIso,
+              houseFrame: 'whole_sign',
+              selectTemporalDedup: true,
+            })
+          )?.temporalDedup ?? null,
       });
 
       await generateDomainSectionsBatchWithDeps({
@@ -949,6 +998,12 @@ export async function refreshProfileBlueprint(params: {
     const schedule = deps?.scheduleTask ?? scheduleBackgroundTask;
     schedule(async () => {
       try {
+        const freshness = {
+          profileUpdatedAt: (fullProfile as unknown as { updated_at?: string | null }).updated_at ?? null,
+          analyticalUpdatedAt:
+            (fullProfile as unknown as { analytical_updated_at?: string | null }).analytical_updated_at ?? null,
+        };
+        const todayIso = new Date().toISOString().slice(0, 10);
         const evidenceBundle = await assembleLifePortraitChartEvidence({
           profileId,
           profileLabel,
@@ -957,6 +1012,22 @@ export async function refreshProfileBlueprint(params: {
           actorIsAdmin,
           toolkitGateway: deps?.toolkitGateway ?? null,
           optionalDigest: deps?.optionalDigest ?? null,
+          loadFullNatalMarkdown: async () =>
+            (await loadNatalMarkdownSelectively(profileId, fullProfile.user_id, freshness, 'full'))
+              ?.markdown ?? null,
+          loadNatalDedup: async () =>
+            (await loadNatalDedupSelectively(profileId, fullProfile.user_id, freshness))?.dedup ?? null,
+          loadTemporalDedup: async () =>
+            (
+              await loadTemporalSnapshotColumns({
+                profileId,
+                userId: fullProfile.user_id,
+                profileUpdatedAt: freshness,
+                targetDateIso: todayIso,
+                houseFrame: 'whole_sign',
+                selectTemporalDedup: true,
+              })
+            )?.temporalDedup ?? null,
         });
         for (const domKey of activeUnlockedDomains) {
           await generateDomainSectionsBatchWithDeps({

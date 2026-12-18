@@ -546,12 +546,25 @@ Respond strictly with valid JSON matching:
     ? `\nAdmin Topic Editorial Guidance:\n${packet.topicPromptOverride}\n`
     : '';
 
+  const hybridMdParts: string[] = [];
+  if (packet.domainSliceMarkdown?.trim()) {
+    hybridMdParts.push(
+      `DOMAIN SLICE CONSULTATION SHEET (${packet.domainMeta.key} · K08 + K10 + T06–T08 · Snapshot 044):\n${packet.domainSliceMarkdown.trim()}`
+    );
+  }
+  if (packet.fullNatalMarkdown?.trim()) {
+    hybridMdParts.push(
+      `FULL NATAL CONSULTATION SHEET (Deterministic Snapshot 044):\n${packet.fullNatalMarkdown.trim()}`
+    );
+  }
+  const hybridMdBlock = hybridMdParts.length > 0 ? `\n\n${hybridMdParts.join('\n\n---\n\n')}` : '';
+
   const user = `Publication Chapter: Chapter ${packet.domainMeta.chapterRoman} — ${packet.domainMeta.editorialTitle}
 Section Kind: ${packet.card.sectionKind}
 Topic Title: ${packet.card.title}
 Subtitle: ${packet.card.subtitle}
 Astrological Signature: ${packet.card.astrologicalSignature}
-Deterministic Hook: ${packet.card.summaryHook}${overrideInstruction}
+Deterministic Hook: ${packet.card.summaryHook}${overrideInstruction}${hybridMdBlock}
 
 WHOLE-CHART EVIDENCE PACKET (${packet.profileLabel}):
 ${JSON.stringify({

@@ -74,6 +74,7 @@ import {
 } from './enginePromptDefaults';
 import { createInMemoryToolkitRepository } from './analyticalToolkit/gateway';
 import type { ToolkitProfileRepository } from './analyticalToolkit/types';
+import { loadConsultationMarkdownBundle } from './chartIntelligenceSnapshotStore';
 import {
   createOpenRouterOrchestrationAdapter,
   executeO01O12Orchestration,
@@ -322,6 +323,12 @@ export interface StreamConsultationParams {
   dailyTransitsOverride?: DailyTransitSliceInput | null;
   llmAdapterOverride?: OrchestrationLlmAdapter;
   toolkitRepositoryOverride?: ToolkitProfileRepository;
+  consultationMarkdownOverride?: {
+    microMd?: string | null;
+    temporalMd?: string | null;
+    mode?: 'micro' | 'domain' | 'full' | null;
+    source?: 'snapshot_044' | null;
+  } | null;
   abortSignal: AbortSignal;
   onStatus?: (statusText: string) => void;
   onTimingWidgets?: (widgets: TimingProgressWidget[]) => void;
@@ -1518,6 +1525,42 @@ User's specific question: ${finalUserText}`;
         : {}),
     };
 
+    let councilVedicMicroMd: string | null = null;
+    let councilVedicTemporalMd: string | null = null;
+    let councilVedicMdMode: 'micro' | 'domain' | 'full' | null = null;
+    let councilVedicMdSource: 'snapshot_044' | null = null;
+    if (!isWesternCouncilTurn && astroTradition === 'vedic' && effectiveProfile?.id) {
+      if (params.consultationMarkdownOverride) {
+        councilVedicMicroMd = params.consultationMarkdownOverride.microMd ?? null;
+        councilVedicTemporalMd = params.consultationMarkdownOverride.temporalMd ?? null;
+        councilVedicMdMode = params.consultationMarkdownOverride.mode ?? 'micro';
+        councilVedicMdSource =
+          councilVedicMicroMd || councilVedicTemporalMd
+            ? params.consultationMarkdownOverride.source ?? 'snapshot_044'
+            : null;
+      } else {
+        const mdBundle = await loadConsultationMarkdownBundle({
+          profileId: effectiveProfile.id,
+          userId: params.userId,
+          freshnessExpectation: {
+            profileUpdatedAt: effectiveProfile.updated_at ?? null,
+            analyticalUpdatedAt: effectiveProfile.analytical_updated_at ?? null,
+          },
+          mode: 'micro',
+          targetDateIso: new Date().toISOString().slice(0, 10),
+          houseFrame: 'whole_sign',
+          includeTemporal: true,
+          profileLabel: effectiveProfile.short_name || effectiveProfile.name,
+        }).catch(() => null);
+        if (mdBundle) {
+          councilVedicMicroMd = mdBundle.natalMarkdown;
+          councilVedicTemporalMd = mdBundle.temporalMarkdown;
+          councilVedicMdMode = mdBundle.mode;
+          councilVedicMdSource = 'snapshot_044';
+        }
+      }
+    }
+
     const orchResult = await executeO01O12Orchestration({
       actorUserId: params.userId,
       actorIsAdmin: Boolean(params.adminPreview),
@@ -1536,6 +1579,10 @@ User's specific question: ${finalUserText}`;
       legacyChartContextText: isWesternCouncilTurn
         ? stage2Pkg?.renderedPromptContext ?? null
         : emergencyVedicFallback,
+      vedicConsultationMarkdown: isWesternCouncilTurn ? null : councilVedicMicroMd,
+      vedicTemporalMarkdown: isWesternCouncilTurn ? null : councilVedicTemporalMd,
+      vedicMarkdownMode: isWesternCouncilTurn ? null : councilVedicMdMode,
+      vedicMarkdownSource: isWesternCouncilTurn ? null : councilVedicMdSource,
       extraCompanionContextText: vedicPartnerSupplement,
       gocharFeedText: gocharWithLocation || null,
       profileMemoryText: memoryText,
@@ -1810,6 +1857,42 @@ User's specific question: ${finalUserText}`;
         : {}),
     };
 
+    let compVedicMicroMd: string | null = null;
+    let compVedicTemporalMd: string | null = null;
+    let compVedicMdMode: 'micro' | 'domain' | 'full' | null = null;
+    let compVedicMdSource: 'snapshot_044' | null = null;
+    if (policy.tradition === 'vedic' && effectiveProfile?.id && hasChartData) {
+      if (params.consultationMarkdownOverride) {
+        compVedicMicroMd = params.consultationMarkdownOverride.microMd ?? null;
+        compVedicTemporalMd = params.consultationMarkdownOverride.temporalMd ?? null;
+        compVedicMdMode = params.consultationMarkdownOverride.mode ?? 'micro';
+        compVedicMdSource =
+          compVedicMicroMd || compVedicTemporalMd
+            ? params.consultationMarkdownOverride.source ?? 'snapshot_044'
+            : null;
+      } else {
+        const mdBundle = await loadConsultationMarkdownBundle({
+          profileId: effectiveProfile.id,
+          userId: params.userId,
+          freshnessExpectation: {
+            profileUpdatedAt: effectiveProfile.updated_at ?? null,
+            analyticalUpdatedAt: effectiveProfile.analytical_updated_at ?? null,
+          },
+          mode: 'micro',
+          targetDateIso: new Date().toISOString().slice(0, 10),
+          houseFrame: 'whole_sign',
+          includeTemporal: true,
+          profileLabel: effectiveProfile.short_name || effectiveProfile.name,
+        }).catch(() => null);
+        if (mdBundle) {
+          compVedicMicroMd = mdBundle.natalMarkdown;
+          compVedicTemporalMd = mdBundle.temporalMarkdown;
+          compVedicMdMode = mdBundle.mode;
+          compVedicMdSource = 'snapshot_044';
+        }
+      }
+    }
+
     const orchResult = await executeO01O12Orchestration({
       actorUserId: params.userId,
       actorIsAdmin: Boolean(params.adminPreview),
@@ -1824,6 +1907,10 @@ User's specific question: ${finalUserText}`;
       engineOverrides,
       livingContextText,
       legacyChartContextText,
+      vedicConsultationMarkdown: policy.tradition === 'vedic' ? compVedicMicroMd : null,
+      vedicTemporalMarkdown: policy.tradition === 'vedic' ? compVedicTemporalMd : null,
+      vedicMarkdownMode: policy.tradition === 'vedic' ? compVedicMdMode : null,
+      vedicMarkdownSource: policy.tradition === 'vedic' ? compVedicMdSource : null,
       extraCompanionContextText: [
         extraCompanionContextText || '',
         lazyLocalFallbackApplied

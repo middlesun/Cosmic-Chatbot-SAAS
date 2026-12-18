@@ -550,7 +550,9 @@ export function addToolResponseToISR(params: {
   }
   isr.dependabilityProfile.bridgeStatus = toolResponse.verification.bridgeStatus;
   isr.dependabilityProfile.provenanceLabel =
-    toolResponse.trace.cacheTier === 'persisted_slice_hit'
+    toolResponse.trace.cacheTier === 'persisted_dedup_hit'
+      ? 'v2_persisted_dedup_form_a'
+      : toolResponse.trace.cacheTier === 'persisted_slice_hit'
       ? 'v2_persisted_snapshot_slice'
       : toolResponse.verification.bridgeStatus === 'snapshot_pending'
       ? 'snapshot_pending_async_preparation'

@@ -585,6 +585,12 @@ export interface OrchestrationRunInput {
   stage1Decision?: Stage1RoutingDecision | null;
   stage2Pkg?: Stage2ContextPackage | null;
   legacyChartContextText?: string | null;
+  /** Optional Phase 3 Vedic-only deterministic Hybrid .md sheet (strictly ignored outside tradition==='vedic'). */
+  vedicConsultationMarkdown?: string | null;
+  /** Optional Phase 3 Vedic-only active target-date Temporal .md sheet (strictly ignored outside tradition==='vedic'). */
+  vedicTemporalMarkdown?: string | null;
+  vedicMarkdownMode?: 'micro' | 'domain' | 'full' | null;
+  vedicMarkdownSource?: 'snapshot_044' | null;
   gocharFeedText?: string | null;
   livingContextText?: string | null;
   profileMemoryText?: string | null;

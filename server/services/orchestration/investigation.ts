@@ -258,7 +258,10 @@ export async function runProgressiveInvestigation(params: {
     const byTool = responsesByToolId.get(resp.toolId) ?? [];
     byTool.push(resp);
     responsesByToolId.set(resp.toolId, byTool);
-    if (resp.trace.cacheTier === 'persisted_slice_hit') {
+    if (
+      resp.trace.cacheTier === 'persisted_slice_hit' ||
+      resp.trace.cacheTier === 'persisted_dedup_hit'
+    ) {
       snapshotSliceFallbackCount += 1;
     }
   };
