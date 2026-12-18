@@ -12,11 +12,17 @@
  */
 
 import {
+  ANALYTICAL_LENS_LIBRARY_FORMAT_VERSION,
   deriveScopeClassification,
   normalizeSourceSpec,
+  WORKING_NOTE_CONTEXT_WARNING_TOKENS,
+  type AnalyticalLensImportPreviewItem,
+  type AnalyticalLensImportResult,
+  type AnalyticalLensLibraryExportPayload,
   type AnalyticalLensRecord,
   type LensModelParams,
   type LensVersionSnapshot,
+  type PortableAnalyticalLensDefinition,
   type WorkingNoteRunKind,
   type WorkingNoteRunRecord,
   type WorkingNoteRunStatus,
@@ -29,12 +35,19 @@ import { isRetiredOpenRouterModel } from '../enginePromptDefaults';
 export class WorkingNotesRepoError extends Error {
   readonly statusCode: number;
   readonly code: string;
+  readonly details?: Record<string, unknown>;
 
-  constructor(statusCode: number, code: string, message: string) {
+  constructor(
+    statusCode: number,
+    code: string,
+    message: string,
+    details?: Record<string, unknown>
+  ) {
     super(message);
     this.name = 'WorkingNotesRepoError';
     this.statusCode = statusCode;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -993,3 +1006,624 @@ export async function listChartProfilesForWorkingNotes(params?: {
     };
   });
 }
+
+// ============================================================================
+// Bulk Analytical Lens Library Export & Atomic Import
+// ============================================================================
+
+function canonicalizeModelParamsForComparison(raw: unknown): {
+  temperature: number | null;
+  maxTokens: number | null;
+  disableReasoning: boolean;
+} {
+  let clean: LensModelParams = {};
+  try {
+    clean = sanitizeLensModelParams(raw);
+  } catch {
+    clean = {};
+  }
+  return {
+    temperature: clean.temperature !== undefined ? clean.temperature : null,
+    maxTokens: clean.maxTokens !== undefined ? clean.maxTokens : null,
+    disableReasoning: Boolean(clean.disableReasoning),
+  };
+}
+
+function canonicalizePortableModelParams(raw: unknown): LensModelParams {
+  let clean: LensModelParams = {};
+  try {
+    clean = sanitizeLensModelParams(raw);
+  } catch {
+    clean = {};
+  }
+  const out: LensModelParams = {};
+  if (clean.temperature !== undefined) out.temperature = clean.temperature;
+  if (clean.maxTokens !== undefined) out.maxTokens = clean.maxTokens;
+  if (clean.disableReasoning === true) out.disableReasoning = true;
+  return out;
+}
+
+function collectBroadSourceWarnings(sourceSpec: WorkingNoteSourceSpec): string[] {
+  const warnings: string[] = [];
+  const selected = new Set(sourceSpec.selectedPaths);
+  const hasFullNatal = selected.has('natal');
+  const hasFullTiming = selected.has('timing');
+  if (hasFullNatal && hasFullTiming) {
+    warnings.push(
+      `Broad source selection includes both full "natal" and "timing" root digests. Verify assembled tokens against the ${WORKING_NOTE_CONTEXT_WARNING_TOKENS.toLocaleString()}-token warning threshold in Playground Source Preview.`
+    );
+  } else if (hasFullNatal || hasFullTiming || sourceSpec.selectedPaths.length >= 10) {
+    warnings.push(
+      `Large digest selection (${sourceSpec.selectedPaths.length} path(s)${hasFullNatal ? ', full natal root' : ''}${hasFullTiming ? ', full timing root' : ''}). Check Playground Source Preview against the ${WORKING_NOTE_CONTEXT_WARNING_TOKENS.toLocaleString()}-token advisory threshold.`
+    );
+  }
+  return warnings;
+}
+
+export async function exportAnalyticalLensesLibrary(): Promise<AnalyticalLensLibraryExportPayload> {
+  const lenses = await listAnalyticalLenses();
+  const portable: PortableAnalyticalLensDefinition[] = lenses.map((lens) => {
+    const normalizedSpec = normalizeSourceSpec(lens.source_spec_json).spec;
+    const derivedScope = deriveScopeClassification(normalizedSpec);
+    return {
+      slug: sanitizeLensSlug(lens.slug) || lens.slug,
+      name: String(lens.name || '').trim(),
+      description: String(lens.description || '').trim(),
+      scope_classification: derivedScope,
+      source_spec_json: normalizedSpec,
+      system_prompt: String(lens.system_prompt || ''),
+      user_prompt_template: String(lens.user_prompt_template || ''),
+      model_id:
+        typeof lens.model_id === 'string' && lens.model_id.trim()
+          ? lens.model_id.trim()
+          : null,
+      model_params_json: canonicalizePortableModelParams(lens.model_params_json),
+      is_active: Boolean(lens.is_active),
+      sort_order: Number.isFinite(Number(lens.sort_order))
+        ? Math.max(0, Math.min(99999, Math.round(Number(lens.sort_order))))
+        : 100,
+    };
+  });
+
+  return {
+    formatVersion: ANALYTICAL_LENS_LIBRARY_FORMAT_VERSION,
+    exportedAt: new Date().toISOString(),
+    lensCount: portable.length,
+    lenses: portable,
+  };
+}
+
+interface ParsedBulkLensCandidate {
+  index: number;
+  rawSlug: string;
+  slug: string;
+  name: string;
+  payload: NormalizedLensCreatePayload | null;
+  errors: string[];
+  warnings: string[];
+}
+
+function parseBulkLensCandidate(rawItem: unknown, index: number): ParsedBulkLensCandidate {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
+    return {
+      index,
+      rawSlug: '',
+      slug: '',
+      name: `Entry #${index + 1}`,
+      payload: null,
+      errors: ['Lens entry must be a JSON object.'],
+      warnings: [],
+    };
+  }
+
+  const obj = rawItem as Record<string, unknown>;
+  const rawSlug = typeof obj.slug === 'string' ? obj.slug : '';
+  const slug = sanitizeLensSlug(rawSlug);
+  const rawName = typeof obj.name === 'string' ? obj.name.trim() : '';
+  const displayName = rawName || slug || `Entry #${index + 1}`;
+
+  if (!slug) {
+    errors.push('A valid non-empty slug is required.');
+  }
+  if (!rawName || rawName.length > 160) {
+    errors.push('name must be a non-empty string (<= 160 characters).');
+  }
+
+  let description = '';
+  if (obj.description !== undefined && obj.description !== null) {
+    if (typeof obj.description !== 'string') {
+      errors.push('description must be a string when provided.');
+    } else {
+      description = obj.description.trim().slice(0, 1000);
+    }
+  }
+
+  let sourceSpec: WorkingNoteSourceSpec | null = null;
+  try {
+    sourceSpec = validateAndNormalizeSourceSpec(obj.source_spec_json);
+  } catch (err) {
+    errors.push(err instanceof Error ? err.message : 'Invalid source_spec_json.');
+  }
+
+  let systemPrompt = '';
+  if (obj.system_prompt !== undefined && obj.system_prompt !== null) {
+    if (typeof obj.system_prompt !== 'string') {
+      errors.push('system_prompt must be a string when provided.');
+    } else {
+      systemPrompt = obj.system_prompt.slice(0, 65536);
+    }
+  }
+
+  let userPromptTemplate = '';
+  if (typeof obj.user_prompt_template !== 'string' || !obj.user_prompt_template.trim()) {
+    errors.push('user_prompt_template is required and cannot be empty.');
+  } else {
+    userPromptTemplate = obj.user_prompt_template.slice(0, 65536);
+  }
+
+  let modelId: string | null = null;
+  try {
+    modelId = validateModelIdOrThrow(obj.model_id);
+  } catch (err) {
+    errors.push(err instanceof Error ? err.message : 'Invalid model_id.');
+  }
+
+  let modelParams: LensModelParams = {};
+  if (obj.model_params_json !== undefined && obj.model_params_json !== null) {
+    if (typeof obj.model_params_json !== 'object' || Array.isArray(obj.model_params_json)) {
+      errors.push('model_params_json must be an object when provided.');
+    } else {
+      try {
+        modelParams = canonicalizePortableModelParams(obj.model_params_json);
+      } catch (err) {
+        errors.push(err instanceof Error ? err.message : 'Invalid model_params_json.');
+      }
+    }
+  }
+
+  let isActive = true;
+  if (obj.is_active !== undefined && obj.is_active !== null) {
+    if (typeof obj.is_active !== 'boolean') {
+      errors.push('is_active must be a boolean when provided.');
+    } else {
+      isActive = obj.is_active;
+    }
+  }
+
+  let sortOrder = 100;
+  if (obj.sort_order !== undefined && obj.sort_order !== null) {
+    const n = Number(obj.sort_order);
+    if (!Number.isFinite(n)) {
+      errors.push('sort_order must be numeric when provided.');
+    } else {
+      sortOrder = Math.max(0, Math.min(99999, Math.round(n)));
+    }
+  }
+
+  const scopeClassification: WorkingNoteScopeClassification = sourceSpec
+    ? deriveScopeClassification(sourceSpec)
+    : 'natal_only';
+
+  if (
+    typeof obj.scope_classification === 'string' &&
+    obj.scope_classification.trim() &&
+    obj.scope_classification.trim() !== scopeClassification &&
+    sourceSpec
+  ) {
+    warnings.push(
+      `Declared scope_classification "${obj.scope_classification.trim()}" differs from selected paths; auto-derived as "${scopeClassification}".`
+    );
+  }
+
+  if (sourceSpec) {
+    warnings.push(...collectBroadSourceWarnings(sourceSpec));
+  }
+
+  if (errors.length > 0 || !sourceSpec) {
+    return {
+      index,
+      rawSlug,
+      slug,
+      name: displayName,
+      payload: null,
+      errors,
+      warnings,
+    };
+  }
+
+  return {
+    index,
+    rawSlug,
+    slug,
+    name: rawName,
+    payload: {
+      slug,
+      name: rawName,
+      description,
+      scope_classification: scopeClassification,
+      source_spec_json: sourceSpec,
+      system_prompt: systemPrompt,
+      user_prompt_template: userPromptTemplate,
+      model_id: modelId,
+      model_params_json: modelParams,
+      is_active: isActive,
+      sort_order: sortOrder,
+    },
+    errors: [],
+    warnings,
+  };
+}
+
+function computeChangedFieldsAgainstExisting(
+  existing: AnalyticalLensRecord,
+  incoming: NormalizedLensCreatePayload
+): string[] {
+  const changed: string[] = [];
+
+  if ((existing.name || '').trim() !== incoming.name) {
+    changed.push('name');
+  }
+  if ((existing.description || '').trim().slice(0, 1000) !== incoming.description) {
+    changed.push('description');
+  }
+
+  const existingSpec = normalizeSourceSpec(existing.source_spec_json).spec;
+  if (JSON.stringify(existingSpec) !== JSON.stringify(incoming.source_spec_json)) {
+    changed.push('source_spec_json');
+  }
+
+  if (existing.scope_classification !== incoming.scope_classification) {
+    changed.push('scope_classification');
+  }
+
+  if ((existing.system_prompt || '').slice(0, 65536) !== incoming.system_prompt) {
+    changed.push('system_prompt');
+  }
+
+  if ((existing.user_prompt_template || '').slice(0, 65536) !== incoming.user_prompt_template) {
+    changed.push('user_prompt_template');
+  }
+
+  const existingModel =
+    typeof existing.model_id === 'string' && existing.model_id.trim()
+      ? existing.model_id.trim()
+      : null;
+  if (existingModel !== incoming.model_id) {
+    changed.push('model_id');
+  }
+
+  const existingParams = canonicalizeModelParamsForComparison(existing.model_params_json);
+  const incomingParams = canonicalizeModelParamsForComparison(incoming.model_params_json);
+  if (
+    existingParams.temperature !== incomingParams.temperature ||
+    existingParams.maxTokens !== incomingParams.maxTokens ||
+    existingParams.disableReasoning !== incomingParams.disableReasoning
+  ) {
+    changed.push('model_params_json');
+  }
+
+  if (Boolean(existing.is_active) !== incoming.is_active) {
+    changed.push('is_active');
+  }
+
+  const existingSort = Number.isFinite(Number(existing.sort_order))
+    ? Math.max(0, Math.min(99999, Math.round(Number(existing.sort_order))))
+    : 100;
+  if (existingSort !== incoming.sort_order) {
+    changed.push('sort_order');
+  }
+
+  return changed;
+}
+
+export interface PreviewOrCommitAnalyticalLensImportParams {
+  body: unknown;
+  dryRun: boolean;
+  actorUserId: string | null;
+  expectedVersions?: Record<string, number>;
+  expectedAbsentSlugs?: string[];
+}
+
+export async function previewOrCommitAnalyticalLensImport(
+  params: PreviewOrCommitAnalyticalLensImportParams
+): Promise<AnalyticalLensImportResult> {
+  if (!params.body || typeof params.body !== 'object' || Array.isArray(params.body)) {
+    throw new WorkingNotesRepoError(
+      400,
+      'INVALID_IMPORT_PAYLOAD',
+      'Import payload must be a JSON object.'
+    );
+  }
+
+  const root = params.body as Record<string, unknown>;
+  const formatVersion =
+    typeof root.formatVersion === 'string' ? root.formatVersion.trim() : '';
+  if (formatVersion !== ANALYTICAL_LENS_LIBRARY_FORMAT_VERSION) {
+    throw new WorkingNotesRepoError(
+      400,
+      'UNSUPPORTED_LIBRARY_FORMAT_VERSION',
+      `Unsupported formatVersion "${formatVersion || 'missing'}". Expected "${ANALYTICAL_LENS_LIBRARY_FORMAT_VERSION}".`
+    );
+  }
+
+  if (!Array.isArray(root.lenses) || root.lenses.length === 0) {
+    throw new WorkingNotesRepoError(
+      400,
+      'EMPTY_LENS_LIBRARY',
+      'lenses must be a non-empty array of analytical lens definitions.'
+    );
+  }
+
+  const parsedCandidates = root.lenses.map((entry, idx) => parseBulkLensCandidate(entry, idx));
+
+  // Detect intra-batch duplicate sanitized slugs before classification/commit
+  const slugCounts = new Map<string, number>();
+  for (const c of parsedCandidates) {
+    if (c.slug) {
+      slugCounts.set(c.slug, (slugCounts.get(c.slug) ?? 0) + 1);
+    }
+  }
+  for (const c of parsedCandidates) {
+    if (c.slug && (slugCounts.get(c.slug) ?? 0) > 1) {
+      c.errors.push(
+        `Duplicate normalized slug "${c.slug}" appears multiple times in this import payload.`
+      );
+      c.payload = null;
+    }
+  }
+
+  const existingLenses = await listAnalyticalLenses();
+  const existingBySlug = new Map<string, AnalyticalLensRecord>();
+  for (const lens of existingLenses) {
+    const key = sanitizeLensSlug(lens.slug) || lens.slug;
+    existingBySlug.set(key, lens);
+  }
+
+  const items: AnalyticalLensImportPreviewItem[] = [];
+  const expectedVersions: Record<string, number> = {};
+  const expectedAbsentSlugs: string[] = [];
+
+  let createCount = 0;
+  let updateCount = 0;
+  let unchangedCount = 0;
+  let errorCount = 0;
+
+  const validCreateCandidates: Array<{ payload: NormalizedLensCreatePayload }> = [];
+  const validUpdateCandidates: Array<{
+    existing: AnalyticalLensRecord;
+    payload: NormalizedLensCreatePayload;
+  }> = [];
+
+  for (const candidate of parsedCandidates) {
+    if (candidate.errors.length > 0 || !candidate.payload) {
+      errorCount += 1;
+      items.push({
+        index: candidate.index,
+        rawSlug: candidate.rawSlug,
+        slug: candidate.slug,
+        name: candidate.name,
+        classification: 'error',
+        scopeClassification: 'natal_only',
+        changedFields: [],
+        errors: candidate.errors,
+        warnings: candidate.warnings,
+        existingVersion: candidate.slug ? existingBySlug.get(candidate.slug)?.version ?? null : null,
+        nextVersion: null,
+      });
+      continue;
+    }
+
+    const existing = existingBySlug.get(candidate.slug);
+    if (!existing) {
+      createCount += 1;
+      expectedAbsentSlugs.push(candidate.slug);
+      validCreateCandidates.push({ payload: candidate.payload });
+      items.push({
+        index: candidate.index,
+        rawSlug: candidate.rawSlug,
+        slug: candidate.slug,
+        name: candidate.payload.name,
+        classification: 'create',
+        scopeClassification: candidate.payload.scope_classification,
+        changedFields: [],
+        errors: [],
+        warnings: candidate.warnings,
+        existingVersion: null,
+        nextVersion: 1,
+      });
+      continue;
+    }
+
+    expectedVersions[candidate.slug] = existing.version;
+    const changedFields = computeChangedFieldsAgainstExisting(existing, candidate.payload);
+    if (changedFields.length === 0) {
+      unchangedCount += 1;
+      items.push({
+        index: candidate.index,
+        rawSlug: candidate.rawSlug,
+        slug: candidate.slug,
+        name: candidate.payload.name,
+        classification: 'unchanged',
+        scopeClassification: candidate.payload.scope_classification,
+        changedFields: [],
+        errors: [],
+        warnings: candidate.warnings,
+        existingVersion: existing.version,
+        nextVersion: existing.version,
+      });
+      continue;
+    }
+
+    updateCount += 1;
+    validUpdateCandidates.push({ existing, payload: candidate.payload });
+    items.push({
+      index: candidate.index,
+      rawSlug: candidate.rawSlug,
+      slug: candidate.slug,
+      name: candidate.payload.name,
+      classification: 'update',
+      scopeClassification: candidate.payload.scope_classification,
+      changedFields,
+      errors: [],
+      warnings: candidate.warnings,
+      existingVersion: existing.version,
+      nextVersion: existing.version + 1,
+    });
+  }
+
+  const baseResult: AnalyticalLensImportResult = {
+    formatVersion: ANALYTICAL_LENS_LIBRARY_FORMAT_VERSION,
+    dryRun: params.dryRun,
+    committed: false,
+    summary: {
+      total: items.length,
+      create: createCount,
+      update: updateCount,
+      unchanged: unchangedCount,
+      error: errorCount,
+    },
+    hasErrors: errorCount > 0,
+    concurrencyToken: {
+      expectedVersions,
+      expectedAbsentSlugs,
+    },
+    items,
+  };
+
+  if (params.dryRun) {
+    return baseResult;
+  }
+
+  // Strict all-or-nothing gate on commit
+  if (errorCount > 0) {
+    throw new WorkingNotesRepoError(
+      400,
+      'IMPORT_VALIDATION_FAILED',
+      `Import rejected: ${errorCount} analytical lens definition(s) failed validation. Fix all errors before importing.`,
+      { importResult: baseResult }
+    );
+  }
+
+  // Stale-preview concurrency protection (deleted, updated, or created since preview)
+  if (params.expectedVersions) {
+    for (const [slugKey, expectedVer] of Object.entries(params.expectedVersions)) {
+      const normalizedKey = sanitizeLensSlug(slugKey) || slugKey;
+      const current = existingBySlug.get(normalizedKey);
+      if (!current) {
+        throw new WorkingNotesRepoError(
+          409,
+          'IMPORT_CONFLICT_STALE_PREVIEW',
+          `Lens "${normalizedKey}" was deleted after your preview was generated. Re-run preview before importing.`
+        );
+      }
+      if (current.version !== expectedVer) {
+        throw new WorkingNotesRepoError(
+          409,
+          'IMPORT_CONFLICT_STALE_PREVIEW',
+          `Lens "${normalizedKey}" changed from v${expectedVer} to v${current.version} after your preview. Re-run preview before importing.`
+        );
+      }
+    }
+  }
+
+  if (Array.isArray(params.expectedAbsentSlugs)) {
+    for (const absentSlug of params.expectedAbsentSlugs) {
+      const normalizedKey = sanitizeLensSlug(absentSlug) || absentSlug;
+      if (existingBySlug.has(normalizedKey)) {
+        throw new WorkingNotesRepoError(
+          409,
+          'IMPORT_CONFLICT_STALE_PREVIEW',
+          `Lens "${normalizedKey}" was created after your preview was generated. Re-run preview before importing.`
+        );
+      }
+    }
+  }
+
+  if (validCreateCandidates.length === 0 && validUpdateCandidates.length === 0) {
+    return {
+      ...baseResult,
+      committed: false,
+      appliedLenses: [],
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const rowsToApply: Array<Record<string, unknown>> = [];
+
+  for (const { payload } of validCreateCandidates) {
+    rowsToApply.push({
+      id: crypto.randomUUID(),
+      slug: payload.slug,
+      name: payload.name,
+      description: payload.description,
+      scope_classification: payload.scope_classification,
+      source_spec_json: payload.source_spec_json,
+      system_prompt: payload.system_prompt,
+      user_prompt_template: payload.user_prompt_template,
+      model_id: payload.model_id,
+      model_params_json: payload.model_params_json,
+      is_active: payload.is_active,
+      sort_order: payload.sort_order,
+      version: 1,
+      previous_versions: [],
+      updated_by: params.actorUserId,
+      created_at: nowIso,
+      updated_at: nowIso,
+    });
+  }
+
+  for (const { existing, payload } of validUpdateCandidates) {
+    const priorHistory = Array.isArray(existing.previous_versions)
+      ? existing.previous_versions
+      : [];
+    const nextHistory = [buildLensVersionSnapshot(existing, nowIso), ...priorHistory].slice(
+      0,
+      MAX_ARCHIVED_VERSIONS
+    );
+
+    rowsToApply.push({
+      id: existing.id,
+      slug: existing.slug,
+      name: payload.name,
+      description: payload.description,
+      scope_classification: payload.scope_classification,
+      source_spec_json: payload.source_spec_json,
+      system_prompt: payload.system_prompt,
+      user_prompt_template: payload.user_prompt_template,
+      model_id: payload.model_id,
+      model_params_json: payload.model_params_json,
+      is_active: payload.is_active,
+      sort_order: payload.sort_order,
+      version: existing.version + 1,
+      previous_versions: nextHistory,
+      updated_by: params.actorUserId,
+      created_at: existing.created_at,
+      updated_at: nowIso,
+    });
+  }
+
+  const db = requireSupabase();
+  const { data, error } = await db
+    .from('analytical_lenses')
+    .upsert(rowsToApply, { onConflict: 'slug' })
+    .select(LENS_COLS);
+
+  if (error || !data) {
+    const status = error?.code === '23505' ? 409 : 500;
+    throw new WorkingNotesRepoError(
+      status,
+      error?.code === '23505' ? 'LENS_SLUG_CONFLICT' : 'LENS_BULK_IMPORT_FAILED',
+      error?.message || 'Failed committing analytical lens library.'
+    );
+  }
+
+  return {
+    ...baseResult,
+    committed: true,
+    appliedLenses: (Array.isArray(data) ? data : []) as unknown as AnalyticalLensRecord[],
+  };
+}
+

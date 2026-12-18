@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Copy,
   Database,
+  Download,
   Eye,
   FileCode2,
   FileJson,
@@ -30,11 +31,13 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import CustomDatePicker from '../app/CustomDatePicker';
 import CustomSelect, { type CustomSelectOption } from '../app/CustomSelect';
+import AnalyticalLensImportExportModal from './AnalyticalLensImportExportModal';
 import type { ModelChoiceOption } from './PromptLibraryManager';
 import {
   DIGEST_SOURCE_CATALOG,
   deriveScopeClassification,
   normalizeSourceSpec,
+  type AnalyticalLensImportResult,
   type AnalyticalLensRecord,
   type AssembledSectionStat,
   type DigestBlockDescriptor,
@@ -656,6 +659,8 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
   const [confirmDeleteLensId, setConfirmDeleteLensId] = useState<string | null>(null);
   const [showVersionHistoryDrawer, setShowVersionHistoryDrawer] = useState(false);
   const [rollingBackVersion, setRollingBackVersion] = useState<number | null>(null);
+  const [lensIoModalOpen, setLensIoModalOpen] = useState(false);
+  const [lensIoInitialFocus, setLensIoInitialFocus] = useState<'export' | 'import' | null>(null);
 
   // Sub-Tab 2: Inspector & Individual Playground state
   const [playgroundTargetMode, setPlaygroundTargetMode] = useState<'saved' | 'draft'>('saved');
@@ -1239,6 +1244,63 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
       }
     },
     [authFetch, lensDraft.id]
+  );
+
+  const handleLensLibraryImportSuccess = useCallback(
+    async (message: string, importedResult: AnalyticalLensImportResult) => {
+      setBannerError(null);
+      const res = await authFetch('/api/admin/working-notes/lenses');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Imported lenses, but failed refreshing lens roster.');
+      }
+      const loadedLenses: AnalyticalLensRecord[] = Array.isArray(data.lenses)
+        ? data.lenses
+        : [];
+      setLenses(loadedLenses);
+      setConfirmDeleteLensId(null);
+      setSourcePreview(null);
+
+      // Refresh active editor draft if editing a saved lens that was updated,
+      // or select the first lens when starting from an untouched blank state.
+      if (lensDraft.id) {
+        const refreshed = loadedLenses.find((l) => l.id === lensDraft.id) ?? null;
+        if (refreshed) {
+          setSelectedLensId(refreshed.id);
+          setLensDraft(lensRecordToDraft(refreshed));
+          setSlugManuallyEdited(true);
+        } else if (loadedLenses.length > 0) {
+          setSelectedLensId(loadedLenses[0].id);
+          setLensDraft(lensRecordToDraft(loadedLenses[0]));
+          setSlugManuallyEdited(true);
+        } else {
+          setSelectedLensId(null);
+          setLensDraft(emptyLensDraft());
+          setSlugManuallyEdited(false);
+        }
+      } else if (!lensDraft.name.trim() && !lensDraft.slug.trim() && loadedLenses.length > 0) {
+        setSelectedLensId(loadedLenses[0].id);
+        setLensDraft(lensRecordToDraft(loadedLenses[0]));
+        setSlugManuallyEdited(true);
+      }
+
+      setPlaygroundLensId((prev) =>
+        prev && loadedLenses.some((l) => l.id === prev)
+          ? prev
+          : (loadedLenses[0]?.id ?? '')
+      );
+
+      setCollectionSelectedLensIds((prev) => {
+        const validSet = new Set(loadedLenses.map((l) => l.id));
+        const kept = prev.filter((id) => validSet.has(id));
+        if (kept.length > 0) return kept;
+        return loadedLenses.filter((l) => l.is_active).map((l) => l.id);
+      });
+
+      const exactNotice = `Imported analytical lens library: ${importedResult.summary.create} created, ${importedResult.summary.update} updated, ${importedResult.summary.unchanged} unchanged.`;
+      setBannerNotice(message || exactNotice);
+    },
+    [authFetch, lensDraft.id, lensDraft.name, lensDraft.slug]
   );
 
   // Inspector & Preview handlers ($0 deterministic)
@@ -2009,18 +2071,45 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left Rail: Lens Roster */}
           <aside className="lg:col-span-4 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 space-y-3 min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-cc-display text-lg font-medium text-[#3D3830]">
-                Analytical Lenses
-              </h2>
-              <button
-                type="button"
-                onClick={handleCreateNewLens}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>New Lens</span>
-              </button>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-cc-display text-lg font-medium text-[#3D3830]">
+                  Analytical Lenses
+                </h2>
+                <button
+                  type="button"
+                  onClick={handleCreateNewLens}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>New Lens</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLensIoInitialFocus('export');
+                    setLensIoModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Download className="h-3 w-3 text-[#8B7355]" />
+                  <span>Export Library</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLensIoInitialFocus('import');
+                    setLensIoModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Upload className="h-3 w-3 text-[#8B7355]" />
+                  <span>Import Library</span>
+                </button>
+              </div>
             </div>
 
             {/* Search & Filters */}
@@ -4277,6 +4366,17 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
           </div>
         </div>
       )}
+      {/* ================================================================== */}
+      {/* MODAL: BULK ANALYTICAL LENS LIBRARY EXPORT / IMPORT                */}
+      {/* ================================================================== */}
+      <AnalyticalLensImportExportModal
+        isOpen={lensIoModalOpen}
+        onClose={() => setLensIoModalOpen(false)}
+        authFetch={authFetch}
+        lensCount={lenses.length}
+        initialFocus={lensIoInitialFocus}
+        onImportSuccess={handleLensLibraryImportSuccess}
+      />
     </div>
   );
 };

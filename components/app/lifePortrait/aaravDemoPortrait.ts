@@ -14,7 +14,7 @@ import type {
   LifePortraitProfileResponse,
 } from '../../../lib/lifePortraitTypes';
 import { SAMPLE_PREVIEW_CHART_JSON } from '../../../lib/previewSampleChart';
-import type { CompiledChartData } from '../../../server/services/chartCompiler';
+import type { CompiledChartData } from '../../../server/services/chartEnrichment';
 import { buildDiscoveryBlueprint } from '../../../server/services/lifePortrait/discoveryBlueprint';
 
 const ALL_DOMAIN_KEYS: readonly LifePortraitDomainKey[] = [

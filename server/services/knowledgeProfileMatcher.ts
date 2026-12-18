@@ -43,7 +43,7 @@ import {
   compileBirthChartLocalDeterministicFallback,
   hasMinimalBirthCoordinates,
   type CompiledChartData,
-} from './chartCompiler';
+} from './chartCompilerDeterministic';
 import {
   checkMrityuBhaga,
   checkPushkaraStatus,

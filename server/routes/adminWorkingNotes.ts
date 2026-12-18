@@ -39,12 +39,14 @@ import { listBenchmarkFixtures } from '../services/workingNotes/fixtureRegistry'
 import {
   createAnalyticalLens,
   deleteAnalyticalLens,
+  exportAnalyticalLensesLibrary,
   getAnalyticalLensById,
   getWorkingNoteRunById,
   listAnalyticalLenses,
   listChartProfilesForWorkingNotes,
   listWorkingNoteRuns,
   listWorkingNoteRunsByCollection,
+  previewOrCommitAnalyticalLensImport,
   rollbackAnalyticalLens,
   updateAnalyticalLens,
   validateAndNormalizeSourceSpec,
@@ -87,7 +89,11 @@ function handleRouteError(res: Parameters<Parameters<Router['get']>[1]>[1], err:
     return;
   }
   if (err instanceof DigestAssemblyError || err instanceof WorkingNotesRepoError) {
-    res.status(err.statusCode).json({ error: err.message, code: err.code });
+    res.status(err.statusCode).json({
+      error: err.message,
+      code: err.code,
+      ...(err instanceof WorkingNotesRepoError && err.details ? err.details : {}),
+    });
     return;
   }
   logger.error(`[admin/working-notes] ${label}`, { error: err });
@@ -245,6 +251,69 @@ router.get('/lenses', async (req: AuthenticatedRequest, res) => {
     res.json({ lenses });
   } catch (err) {
     handleRouteError(res, err, 'GET /lenses');
+  }
+});
+
+/**
+ * GET /api/admin/working-notes/lenses/export
+ * Exports all active and inactive Analytical Lenses as a portable re-importable JSON library.
+ */
+router.get('/lenses/export', async (_req: AuthenticatedRequest, res) => {
+  try {
+    const payload = await exportAnalyticalLensesLibrary();
+    res.json(payload);
+  } catch (err) {
+    handleRouteError(res, err, 'GET /lenses/export');
+  }
+});
+
+/**
+ * POST /api/admin/working-notes/lenses/import
+ * Dry-run preview (default) or atomic all-or-nothing upsert of a bulk lens library.
+ */
+router.post('/lenses/import', async (req: AuthenticatedRequest, res) => {
+  try {
+    const rawBody =
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+        ? (req.body as Record<string, unknown>)
+        : {};
+    const dryRun = rawBody.dryRun !== false;
+    const conc =
+      rawBody.concurrencyToken &&
+      typeof rawBody.concurrencyToken === 'object' &&
+      !Array.isArray(rawBody.concurrencyToken)
+        ? (rawBody.concurrencyToken as Record<string, unknown>)
+        : null;
+    const expectedVersionsRaw = rawBody.expectedVersions ?? conc?.expectedVersions;
+    const expectedAbsentRaw = rawBody.expectedAbsentSlugs ?? conc?.expectedAbsentSlugs;
+
+    const expectedVersions =
+      expectedVersionsRaw &&
+      typeof expectedVersionsRaw === 'object' &&
+      !Array.isArray(expectedVersionsRaw)
+        ? Object.fromEntries(
+            Object.entries(expectedVersionsRaw as Record<string, unknown>)
+              .filter(([, v]) => v !== null && v !== undefined && Number.isFinite(Number(v)))
+              .map(([k, v]) => [k, Math.round(Number(v))])
+          )
+        : undefined;
+
+    const expectedAbsentSlugs = Array.isArray(expectedAbsentRaw)
+      ? expectedAbsentRaw.filter(
+          (s): s is string => typeof s === 'string' && s.trim().length > 0
+        )
+      : undefined;
+
+    const result = await previewOrCommitAnalyticalLensImport({
+      body: req.body,
+      dryRun,
+      actorUserId: req.appUser?.id ?? null,
+      expectedVersions,
+      expectedAbsentSlugs,
+    });
+    res.json(result);
+  } catch (err) {
+    handleRouteError(res, err, 'POST /lenses/import');
   }
 });
 

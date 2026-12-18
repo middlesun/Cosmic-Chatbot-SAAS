@@ -1,0 +1,5 @@
+{
+  "summary":  "Proposed single-contract JSON format (`cosmiccouncil_analytical_lens_library.1.0`) for full-library Analytical Lens export, dry-run diff preview, and non-destructive upsert-by-slug import reusing `analytical_lenses` and `repository.ts` validation rules (with verified catalog paths).",
+  "updatedAt":  "2026-12-18T03:49:46.561287346Z",
+  "userFacing":  true
+}

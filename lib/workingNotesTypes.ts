@@ -1164,3 +1164,72 @@ export function deriveScopeClassification(
   }
   return 'natal_only';
 }
+
+// ============================================================================
+// Portable Analytical Lens Library Contract (Bulk Export / Import)
+// ============================================================================
+
+export const ANALYTICAL_LENS_LIBRARY_FORMAT_VERSION =
+  'cosmiccouncil_analytical_lens_library.1.0' as const;
+
+export const WORKING_NOTE_CONTEXT_WARNING_TOKENS = 400_000;
+
+export interface PortableAnalyticalLensDefinition {
+  slug: string;
+  name: string;
+  description: string;
+  scope_classification?: WorkingNoteScopeClassification;
+  source_spec_json: WorkingNoteSourceSpec;
+  system_prompt: string;
+  user_prompt_template: string;
+  model_id: string | null;
+  model_params_json: LensModelParams;
+  is_active: boolean;
+  sort_order: number;
+}
+
+export interface AnalyticalLensLibraryExportPayload {
+  formatVersion: typeof ANALYTICAL_LENS_LIBRARY_FORMAT_VERSION;
+  exportedAt: string;
+  lensCount: number;
+  lenses: PortableAnalyticalLensDefinition[];
+}
+
+export type LensImportClassification = 'create' | 'update' | 'unchanged' | 'error';
+
+export interface AnalyticalLensImportPreviewItem {
+  index: number;
+  rawSlug: string;
+  slug: string;
+  name: string;
+  classification: LensImportClassification;
+  scopeClassification: WorkingNoteScopeClassification;
+  changedFields: string[];
+  errors: string[];
+  warnings: string[];
+  existingVersion: number | null;
+  nextVersion: number | null;
+}
+
+export interface AnalyticalLensImportConcurrencyToken {
+  expectedVersions: Record<string, number>;
+  expectedAbsentSlugs: string[];
+}
+
+export interface AnalyticalLensImportResult {
+  formatVersion: typeof ANALYTICAL_LENS_LIBRARY_FORMAT_VERSION;
+  dryRun: boolean;
+  committed: boolean;
+  summary: {
+    total: number;
+    create: number;
+    update: number;
+    unchanged: number;
+    error: number;
+  };
+  hasErrors: boolean;
+  concurrencyToken: AnalyticalLensImportConcurrencyToken;
+  items: AnalyticalLensImportPreviewItem[];
+  appliedLenses?: AnalyticalLensRecord[];
+}
+
