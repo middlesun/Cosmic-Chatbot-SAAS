@@ -100,7 +100,7 @@ export const LifePortraitReaderPage: React.FC = () => {
         <p className="text-xs text-[#5C5449]">This section may require unlocking your Life Portrait.</p>
         <Link
           to="/app/life-portrait"
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#4A453D] text-[#FAF7F2] text-xs font-semibold"
+          className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#4A453D] text-[#FAF7F2] text-xs font-semibold"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Back to Life Portrait</span>
@@ -110,13 +110,13 @@ export const LifePortraitReaderPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-sans selection:bg-[#B8965A]/20">
+    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-sans selection:bg-[#B8965A]/20 overflow-x-hidden">
       <div className="mx-auto max-w-4xl px-4 sm:px-8 py-6 sm:py-10 space-y-8">
         {/* Top Masthead Header */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-[#3D3830]/12 bg-[#FAF7F2]/92 backdrop-blur-md py-4">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-[#3D3830]/12 bg-[#FAF7F2]/92 backdrop-blur-md py-3">
           <Link
             to="/app/life-portrait"
-            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#5C5449] hover:text-[#3D3830] transition-colors"
+            className="inline-flex items-center gap-2 min-h-[44px] text-xs sm:text-sm font-semibold text-[#5C5449] hover:text-[#3D3830] transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Back to Life Portrait</span>
@@ -150,7 +150,7 @@ export const LifePortraitReaderPage: React.FC = () => {
               variant="banner"
               className="h-full w-full"
             />
-            <div className="relative z-10 flex h-full flex-col justify-end p-6 sm:p-8 bg-gradient-to-t from-black/80 via-black/30 to-transparent">
+            <div className="relative z-10 flex h-full flex-col justify-end p-6 sm:p-8 bg-gradient-to-t from-[#161412]/88 via-[#161412]/35 to-transparent">
               <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#E3C893]">
                 {article.planetAnchor} Signature
               </p>
@@ -253,7 +253,7 @@ export const LifePortraitReaderPage: React.FC = () => {
               type="button"
               aria-expanded={techExpanded}
               onClick={() => setTechExpanded((prev) => !prev)}
-              className="w-full flex items-center justify-between gap-3 py-2 text-left cursor-pointer group"
+              className="w-full min-h-[44px] flex items-center justify-between gap-3 py-2 text-left cursor-pointer group"
             >
               <div>
                 <p className="text-sm font-semibold text-[#3D3830] group-hover:text-[#8B6A37] transition-colors">
@@ -317,7 +317,7 @@ export const LifePortraitReaderPage: React.FC = () => {
               type="button"
               disabled={!prevArticle}
               onClick={() => prevArticle && navigate(`/app/life-portrait/read/${prevArticle.id}`)}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <ChevronLeft className="h-4 w-4" />
               <span>Previous</span>
@@ -327,7 +327,7 @@ export const LifePortraitReaderPage: React.FC = () => {
               type="button"
               disabled={!nextArticle}
               onClick={() => nextArticle && navigate(`/app/life-portrait/read/${nextArticle.id}`)}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <span>Next</span>
               <ChevronRight className="h-4 w-4" />

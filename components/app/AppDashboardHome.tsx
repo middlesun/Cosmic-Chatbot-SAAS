@@ -45,7 +45,7 @@ import {
 } from './miniAppsTypes';
 import { getSupabaseImageUrl } from '../../lib/supabaseAssets';
 
-const aboutHorizonArt = getSupabaseImageUrl('dash_v5_about_1797501757130.jpg');
+const aboutHorizonArt = '/assets/dashboard/about-council.jpg?v=1';
 
 const chatCounselArt = getSupabaseImageUrl('dash_v7_chat_1797505027390.jpg');
 const chartsFolioArt = getSupabaseImageUrl('dash_v7_charts_1797505028635.jpg');
@@ -513,6 +513,7 @@ const AppDashboardHome: React.FC = () => {
                   src={item.art}
                   alt=""
                   aria-hidden="true"
+                  referrerPolicy="no-referrer"
                   className="h-full w-full object-cover object-center transition-transform duration-300 ease-out group-hover:scale-[1.04]"
                 />
               </div>

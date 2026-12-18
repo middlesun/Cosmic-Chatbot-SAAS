@@ -24,6 +24,7 @@ import BirthChartPage from './BirthChartPage';
 import AboutCosmicCouncilPage from './AboutCosmicCouncilPage';
 import LifePortraitPage from './lifePortrait/LifePortraitPage';
 import LifePortraitReaderPage from './lifePortrait/LifePortraitReaderPage';
+import LifePortraitExplorationPage from './lifePortrait/LifePortraitExplorationPage';
 import AdminPanel from '../admin/AdminPanel';
 import TimeTrackerPage from './timetracker/TimeTrackerPage';
 import DashaTrackerPage from './dasha/DashaTrackerPage';
@@ -82,8 +83,16 @@ const AppRoutes: React.FC = () => {
           <Route path="birth-charts" element={<Navigate to="/app/profiles" replace />} />
           <Route path="birth-chart" element={<BirthChartPage />} />
           <Route path="about" element={<AboutCosmicCouncilPage />} />
-          <Route path="life-portrait/*" element={<LifePortraitPage />} />
+          <Route
+            path="life-portrait/explore"
+            element={<Navigate to="/app/life-portrait/explore/ascendant" replace />}
+          />
+          <Route
+            path="life-portrait/explore/:topicSlug"
+            element={<LifePortraitExplorationPage />}
+          />
           <Route path="life-portrait/read/:cardSlug" element={<LifePortraitReaderPage />} />
+          <Route path="life-portrait/*" element={<LifePortraitPage />} />
           <Route path="videos" element={<DiscoverVideosPage />} />
           <Route path="videos/library/:slug" element={<DiscoverVideosPage />} />
           <Route path="videos/watch/:videoId" element={<DiscoverVideoWatchPage />} />

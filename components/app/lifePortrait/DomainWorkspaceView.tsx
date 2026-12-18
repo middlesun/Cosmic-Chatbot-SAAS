@@ -197,7 +197,7 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
       .slice(0, 2)
       .map((c) => ({
         id: c.id,
-        title: formatHouseOrdinals(c.title, { expandShortH: true }),
+        title: formatHouseOrdinals(stripChapterRomanPrefix(c.title), { expandShortH: true }),
         sig: formatHouseOrdinals(c.astrologicalSignature, { expandShortH: true }),
         hook: formatHouseOrdinals(c.summaryHook, { expandShortH: true }),
       }));
@@ -265,10 +265,10 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
   const overviewReady = Boolean(overviewCard?.isUnlocked && overviewCard?.hasArticle);
 
   return (
-    <section aria-labelledby="lp-domain-heading" className="space-y-8">
+    <section aria-labelledby="lp-domain-heading" className="space-y-8 min-w-0">
       {/* Top Bar: Gallery Home Toggle + Standalone Domain Plates */}
       <nav
-        aria-label="Life Portrait chapters"
+        aria-label="Explore your life domains"
         role="tablist"
         className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 sm:gap-3.5"
       >
@@ -411,7 +411,7 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
                   {activeDomain.isComplimentary
                     ? 'Complimentary Edition'
                     : activeDomain.isUnlocked
-                    ? 'Unlocked Chapter'
+                    ? 'Unlocked Domain'
                     : `${activeDomain.discoveryCount} Chart Topics Mapped`}
                 </p>
 
@@ -638,7 +638,7 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectDiscovery(leadDiscovery)}
-                          className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                          className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer"
                         >
                           {!leadDiscovery.isUnlocked ? (
                             <Lock className="h-3.5 w-3.5 text-[#E3C893]" />
@@ -646,7 +646,7 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
                             <BookOpen className="h-3.5 w-3.5 text-[#E3C893]" />
                           )}
                           <span>
-                            {leadDiscovery.isUnlocked ? 'Read Full Essay' : 'Explore Chapter Preview'}
+                            {leadDiscovery.isUnlocked ? 'Read Full Essay' : 'Explore Discovery Preview'}
                           </span>
                           <ArrowRight className="h-3.5 w-3.5" />
                         </button>
@@ -717,7 +717,7 @@ export const DomainWorkspaceView: React.FC<DomainWorkspaceViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectDiscovery(item)}
-                          className="inline-flex items-center gap-1.5 min-h-[38px] text-[13px] font-semibold text-[#3D3830] hover:text-[#8B6A37] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 min-h-[44px] text-[13px] font-semibold text-[#3D3830] hover:text-[#8B6A37] transition-colors cursor-pointer"
                         >
                           <span>{item.isUnlocked ? 'Read Essay' : 'Preview Discovery'}</span>
                           <ArrowRight className="h-3.5 w-3.5" />

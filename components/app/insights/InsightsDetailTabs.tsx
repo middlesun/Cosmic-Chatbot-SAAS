@@ -34,6 +34,7 @@ export interface InsightsDetailSharedProps {
   profileId?: string;
   profileLabel: string;
   isAiHeroSynthesis: boolean;
+  selectedPlanet?: string | null;
 }
 
 function bandToStatusTone(band: 'Strong' | 'Moderate' | 'Challenged'): StatusTone {
@@ -770,6 +771,7 @@ export const PlanetsDetailView: React.FC<InsightsDetailSharedProps> = ({
   profileId,
   profileLabel,
   isAiHeroSynthesis,
+  selectedPlanet = null,
 }) => {
   const hasHealthScores = useMemo(
     () => vm.d1Rankings.planetsRanked.some((p) => p.healthScore !== null),
@@ -955,6 +957,9 @@ export const PlanetsDetailView: React.FC<InsightsDetailSharedProps> = ({
         statusHeader="Health"
         surfaceTone="caramel"
         nowrapHeaders
+        highlightedRowId={
+          selectedPlanet ? `detail-planet-${selectedPlanet.toLowerCase()}` : null
+        }
         columns={[
           { key: 'd1SignDeg', label: 'D1' },
           { key: 'houseChalit', label: 'House' },

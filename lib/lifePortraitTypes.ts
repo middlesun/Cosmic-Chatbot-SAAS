@@ -30,6 +30,18 @@ export type LifePortraitPlanetAnchor =
   | 'Ketu'
   | 'Ascendant';
 
+export type LifePortraitNinePlanet = Exclude<LifePortraitPlanetAnchor, 'Ascendant'>;
+
+export type LifePortraitExplorationKey =
+  | 'ascendant'
+  | 'd1-analysis'
+  | 'd9-analysis'
+  | 'planets'
+  | 'houses'
+  | 'yogas-strengths'
+  | 'doshas-weaknesses'
+  | 'unique-patterns';
+
 export interface LifePortraitDomainMeta {
   key: LifePortraitDomainKey;
   chapterRoman: string;

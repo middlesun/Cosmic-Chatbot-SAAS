@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import type {
   LifePortraitDiscoveryCategory,
   LifePortraitDomainKey,
+  LifePortraitExplorationKey,
+  LifePortraitNinePlanet,
   LifePortraitPlanetAnchor,
 } from '../../../lib/lifePortraitTypes';
 import { getSupabaseAssetUrl, getSupabaseImageUrl } from '../../../lib/supabaseAssets';
@@ -49,6 +51,31 @@ const DISCOVERY_KEY_ART: Record<string, string> = {
   'discovery-house-architecture': discoveryHousePillarsImg,
   'discovery-planetary-strength': discoveryPlanetaryDignityImg,
 };
+
+export const BIRTH_CHART_EXPLORATION_ART: Record<LifePortraitExplorationKey, string> = {
+  ascendant: '/assets/life-portrait/explore-ascendant.jpg?v=2',
+  'd1-analysis': '/assets/life-portrait/explore-d1.jpg?v=2',
+  'd9-analysis': '/assets/life-portrait/explore-d9.jpg?v=2',
+  planets: '/assets/life-portrait/explore-planets.jpg',
+  houses: '/assets/life-portrait/explore-houses.jpg',
+  'yogas-strengths': '/assets/life-portrait/explore-yogas-strengths.jpg',
+  'doshas-weaknesses': '/assets/life-portrait/explore-doshas-weaknesses.jpg',
+  'unique-patterns': '/assets/life-portrait/explore-unique-patterns.jpg',
+};
+
+export const LIFE_PORTRAIT_PLANET_ART: Record<LifePortraitNinePlanet, string> = {
+  Sun: '/assets/life-portrait/planet-sun.jpg?v=4',
+  Moon: '/assets/life-portrait/planet-moon.jpg?v=3',
+  Mars: '/assets/life-portrait/planet-mars.jpg?v=3',
+  Mercury: '/assets/life-portrait/planet-mercury.jpg?v=3',
+  Jupiter: '/assets/life-portrait/planet-jupiter.jpg?v=3',
+  Venus: '/assets/life-portrait/planet-venus.jpg?v=3',
+  Saturn: '/assets/life-portrait/planet-saturn.jpg?v=3',
+  Rahu: '/assets/life-portrait/planet-rahu.jpg?v=4',
+  Ketu: '/assets/life-portrait/planet-ketu.jpg?v=4',
+};
+
+export const DARK_CELESTIAL_SKY_BG = '/assets/life-portrait/sky-backdrop.jpg';
 
 interface LifePortraitIllustrationProps {
   planetAnchor?: LifePortraitPlanetAnchor;
@@ -202,6 +229,11 @@ export function getLifePortraitPlanetAssetSrc(
     return DISCOVERY_KEY_ART[illustrationKey];
   }
 
+  // 1b. Birth Chart Exploration plates resolve directly when keyed
+  if (illustrationKey && illustrationKey in BIRTH_CHART_EXPLORATION_ART) {
+    return BIRTH_CHART_EXPLORATION_ART[illustrationKey as LifePortraitExplorationKey];
+  }
+
   // 2. Full-bleed domain artwork always takes domain painting
   if (variant === 'artwork') {
     if (DOMAIN_BANNER_SRC[domainKey]) return DOMAIN_BANNER_SRC[domainKey];
@@ -239,7 +271,8 @@ function isPainterlyIllustration(src: string | undefined): boolean {
   if (!src) return false;
   return (
     Object.values(LIFE_PORTRAIT_CATEGORY_ART).includes(src) ||
-    Object.values(DISCOVERY_CATEGORY_ART).includes(src)
+    Object.values(DISCOVERY_CATEGORY_ART).includes(src) ||
+    Object.values(BIRTH_CHART_EXPLORATION_ART).includes(src)
   );
 }
 

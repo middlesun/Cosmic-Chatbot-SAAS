@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ChevronDown,
@@ -49,6 +49,7 @@ export interface InsightsComparisonTableProps {
   statusHeader?: string;
   nowrapHeaders?: boolean;
   defaultExpandedIds?: string[];
+  highlightedRowId?: string | null;
 }
 
 function stripRawFactPrefix(line: string): string {
@@ -110,14 +111,23 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
   statusHeader,
   nowrapHeaders = false,
   defaultExpandedIds = [],
+  highlightedRowId = null,
 }) => {
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     for (const id of defaultExpandedIds) {
       initial[id] = true;
     }
+    if (highlightedRowId) {
+      initial[highlightedRowId] = true;
+    }
     return initial;
   });
+
+  useEffect(() => {
+    if (!highlightedRowId) return;
+    setExpandedMap((prev) => (prev[highlightedRowId] ? prev : { ...prev, [highlightedRowId]: true }));
+  }, [highlightedRowId]);
 
   const surface = SURFACE_CLASSES[surfaceTone];
 
@@ -295,13 +305,15 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
               const colSpan =
                 1 + columns.length + (showStatusColumn ? 1 : 0) + (anyExpandable ? 1 : 0);
               const tone = row.statusTone || 'neutral';
+              const isHighlighted = Boolean(highlightedRowId && row.id === highlightedRowId);
 
               return (
                 <React.Fragment key={row.id}>
                   <tr
-                    className={`transition-colors ${surface.rowHover} ${
-                      expandable ? 'cursor-pointer' : ''
-                    }`}
+                    id={row.id}
+                    className={`transition-colors ${
+                      isHighlighted ? 'bg-[#F5EBD6]/55' : surface.rowHover
+                    } ${expandable ? 'cursor-pointer' : ''}`}
                     onClick={expandable ? () => toggleRow(row.id) : undefined}
                   >
                     <td className={`py-3.5 pl-4 pr-3 sm:pl-5 align-top ${primaryColClassName}`}>
@@ -412,15 +424,18 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
           const expandable = hasRowDetails(row);
           const isExpanded = Boolean(expandedMap[row.id]);
           const tone = row.statusTone || 'neutral';
+          const isHighlighted = Boolean(highlightedRowId && row.id === highlightedRowId);
 
           return (
-            <div key={row.id}>
+            <div key={row.id} id={`${row.id}-mobile`}>
               {expandable ? (
                 <button
                   type="button"
                   aria-expanded={isExpanded}
                   onClick={() => toggleRow(row.id)}
-                  className={`w-full min-h-[52px] grid grid-cols-12 gap-2 items-center px-3 py-3 text-left transition-colors cursor-pointer ${surface.rowHover}`}
+                  className={`w-full min-h-[52px] grid grid-cols-12 gap-2 items-center px-3 py-3 text-left transition-colors cursor-pointer ${
+                    isHighlighted ? 'bg-[#F5EBD6]/55' : surface.rowHover
+                  }`}
                 >
                   <div className="col-span-4 min-w-0 flex items-start gap-1.5">
                     {row.accentColor && (
