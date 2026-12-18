@@ -19,7 +19,10 @@ import {
   type LensModelParams,
   type MandatoryEpistemicHeader,
   type WorkingNoteChartSourceKind,
+  type WorkingNoteExecutionOutcome,
+  type WorkingNoteExecutionTelemetry,
   type WorkingNoteHouseFrame,
+  type WorkingNoteReasoningEffort,
   type WorkingNoteRunKind,
   type WorkingNoteRunRecord,
   type WorkingNoteScopeClassification,
@@ -126,7 +129,7 @@ export type WorkingNoteExecutionEvent =
       run: WorkingNoteRunRecord;
       collectionRunId: string;
     }
-  | {
+    | {
       type: 'lens_failed';
       index: number;
       total: number;
@@ -134,6 +137,7 @@ export type WorkingNoteExecutionEvent =
       lensSlug: string;
       lensName: string;
       runId: string | null;
+      run?: WorkingNoteRunRecord | null;
       error: string;
       status: 'failed' | 'aborted';
       collectionRunId: string;
@@ -269,6 +273,7 @@ function clampModelParams(raw: LensModelParams | undefined | null): {
   temperature: number;
   maxTokens: number;
   disableReasoning: boolean;
+  reasoningEffort?: WorkingNoteReasoningEffort;
 } {
   const tempRaw = raw?.temperature;
   const temperature =
@@ -282,11 +287,36 @@ function clampModelParams(raw: LensModelParams | undefined | null): {
       ? Math.max(128, Math.min(65536, Math.round(maxTokRaw)))
       : 4096;
 
+  const effortRaw =
+    typeof raw?.reasoningEffort === 'string' ? raw.reasoningEffort.trim().toLowerCase() : '';
+  const reasoningEffort: WorkingNoteReasoningEffort | undefined =
+    effortRaw === 'low' || effortRaw === 'medium' || effortRaw === 'high'
+      ? effortRaw
+      : undefined;
+
   return {
     temperature,
     maxTokens,
     disableReasoning: Boolean(raw?.disableReasoning),
+    ...(reasoningEffort ? { reasoningEffort } : {}),
   };
+}
+
+function isTruncatedFinishReason(
+  finishReason: string | null,
+  nativeFinishReason: string | null
+): boolean {
+  const norm = (s: string | null): string => (s ? s.trim().toLowerCase() : '');
+  const f = norm(finishReason);
+  const nf = norm(nativeFinishReason);
+  return (
+    f === 'length' ||
+    f === 'max_tokens' ||
+    f === 'max_output_tokens' ||
+    nf === 'length' ||
+    nf === 'max_tokens' ||
+    nf === 'max_output_tokens'
+  );
 }
 
 interface ResolvedExecutionLens {
@@ -299,7 +329,12 @@ interface ResolvedExecutionLens {
   systemPrompt: string;
   userPromptTemplate: string;
   modelId: string | null;
-  modelParams: { temperature: number; maxTokens: number; disableReasoning: boolean };
+  modelParams: {
+    temperature: number;
+    maxTokens: number;
+    disableReasoning: boolean;
+    reasoningEffort?: WorkingNoteReasoningEffort;
+  };
 }
 
 async function resolveExecutionLens(params: {
@@ -597,96 +632,158 @@ export async function executeSingleLensRun(
   let accumulatedMarkdown = '';
   const useStreaming = params.stream !== false;
 
-  try {
-    if (useStreaming) {
-      const streamRes = await streamOpenRouterCompletion({
-        model: resolvedModel,
-        system: framed.system,
-        messages: framed.messages,
-        temperature: lens.modelParams.temperature,
-        maxTokens: lens.modelParams.maxTokens,
-        disableReasoning: lens.modelParams.disableReasoning,
-        abortSignal: params.abortSignal,
-        onChunk: (chunkText) => {
-          accumulatedMarkdown += chunkText;
-          params.onEvent?.({
-            type: 'chunk',
-            runId: runningRow.id,
-            lensId: lens.lensId,
-            lensSlug: lens.lensSlug,
-            text: chunkText,
-            collectionRunId: params.collectionRunId ?? null,
-          });
+  const finalizeEvaluatedOutcome = async (outcomeInput: {
+    finalOutput: string;
+    aborted: boolean;
+    finishReason: string | null;
+    nativeFinishReason: string | null;
+    reasoningTokens: number | null;
+    reasoningChars: number;
+    tokensIn: number;
+    tokensOut: number;
+    actualCostUsd: number | null;
+    elapsedMs: number;
+    reasoningRequested: Record<string, unknown> | null;
+    reasoningFallbackApplied: boolean;
+    reasoningFallbackReason: string | null;
+  }): Promise<ExecuteSingleLensResult> => {
+    const visibleOutputChars = outcomeInput.finalOutput.length;
+    const hasVisibleOutput = outcomeInput.finalOutput.trim().length > 0;
+    const truncated =
+      !outcomeInput.aborted &&
+      isTruncatedFinishReason(outcomeInput.finishReason, outcomeInput.nativeFinishReason);
+    const providerTelemetryMissing =
+      outcomeInput.finishReason === null && outcomeInput.nativeFinishReason === null;
+
+    const buildTelemetry = (
+      classification: WorkingNoteExecutionOutcome,
+      usableAsWorkingNote: boolean,
+      truncatedFlag: boolean
+    ): WorkingNoteExecutionTelemetry => ({
+      schemaVersion: 'working_note_execution_telemetry.1.0',
+      outcomeClassification: classification,
+      usableAsWorkingNote,
+      truncated: truncatedFlag,
+      finishReason: outcomeInput.finishReason,
+      nativeFinishReason: outcomeInput.nativeFinishReason,
+      reasoningTokens: outcomeInput.reasoningTokens,
+      reasoningChars: outcomeInput.reasoningChars,
+      visibleOutputChars,
+      promptTokens: outcomeInput.tokensIn,
+      completionTokens: outcomeInput.tokensOut,
+      reasoningRequested: outcomeInput.reasoningRequested,
+      reasoningFallbackApplied: outcomeInput.reasoningFallbackApplied,
+      reasoningFallbackReason: outcomeInput.reasoningFallbackReason,
+      providerTelemetryMissing,
+    });
+
+    const fallbackNote =
+      outcomeInput.reasoningFallbackApplied && outcomeInput.reasoningFallbackReason
+        ? ` [${outcomeInput.reasoningFallbackReason}]`
+        : '';
+
+    if (outcomeInput.aborted) {
+      const telemetry = buildTelemetry('aborted', false, truncated);
+      const abortedRun = await finalizeWorkingNoteRun(runningRow.id, {
+        status: 'aborted',
+        output_markdown: outcomeInput.finalOutput,
+        tokens_in: outcomeInput.tokensIn,
+        tokens_out: outcomeInput.tokensOut,
+        actual_cost_usd: outcomeInput.actualCostUsd,
+        latency_ms: outcomeInput.elapsedMs,
+        error_message: `Execution aborted before completion.${fallbackNote}`,
+        prompt_snapshot_json: {
+          ...promptSnapshotJson,
+          executionTelemetry: telemetry,
+        },
+      });
+      throw new WorkingNoteExecutionError(
+        499,
+        'EXECUTION_ABORTED',
+        'Working note generation was aborted.',
+        abortedRun
+      );
+    }
+
+    if (!hasVisibleOutput) {
+      const usedReasoning =
+        (outcomeInput.reasoningTokens !== null && outcomeInput.reasoningTokens > 0) ||
+        outcomeInput.reasoningChars > 0;
+      const classification: WorkingNoteExecutionOutcome = usedReasoning
+        ? 'reasoning_exhausted'
+        : 'empty_output';
+      const finishLabel =
+        outcomeInput.finishReason ?? outcomeInput.nativeFinishReason ?? (truncated ? 'length' : 'unknown');
+
+      const errorMessage = usedReasoning
+        ? truncated
+          ? `No visible Working Note content emitted: model exhausted output budget on internal reasoning (${outcomeInput.tokensOut} completion tokens${outcomeInput.reasoningTokens !== null ? `, ${outcomeInput.reasoningTokens} reasoning tokens` : ''}, finish_reason=${finishLabel}). Lower reasoningEffort, disable reasoning, trim digest scope, or raise maxTokens.${fallbackNote}`
+          : `No visible Working Note content emitted despite internal reasoning (${outcomeInput.reasoningTokens !== null ? `${outcomeInput.reasoningTokens} reasoning tokens, ` : ''}${outcomeInput.reasoningChars} reasoning chars, finish_reason=${finishLabel}).${fallbackNote}`
+        : `Model returned empty visible output (finish_reason=${finishLabel}, completion_tokens=${outcomeInput.tokensOut}).${fallbackNote}`;
+
+      const telemetry = buildTelemetry(classification, false, truncated);
+      const failedRun = await finalizeWorkingNoteRun(runningRow.id, {
+        status: 'failed',
+        output_markdown: outcomeInput.finalOutput,
+        tokens_in: outcomeInput.tokensIn,
+        tokens_out: outcomeInput.tokensOut,
+        actual_cost_usd: outcomeInput.actualCostUsd,
+        latency_ms: outcomeInput.elapsedMs,
+        error_message: errorMessage,
+        prompt_snapshot_json: {
+          ...promptSnapshotJson,
+          executionTelemetry: telemetry,
         },
       });
 
-      const finalOutput = streamRes.fullText || accumulatedMarkdown;
-      const elapsedMs = streamRes.latencyMs || Math.max(0, Date.now() - startedAtMs);
-
-      if (streamRes.aborted || params.abortSignal?.aborted) {
-        const abortedRun = await finalizeWorkingNoteRun(runningRow.id, {
-          status: 'aborted',
-          output_markdown: finalOutput,
-          tokens_in: streamRes.tokensIn,
-          tokens_out: streamRes.tokensOut,
-          actual_cost_usd: streamRes.actualCostUsd,
-          latency_ms: elapsedMs,
-          error_message: 'Execution aborted before completion.',
-        });
-        throw new WorkingNoteExecutionError(
-          499,
-          'EXECUTION_ABORTED',
-          'Working note generation was aborted.',
-          abortedRun
-        );
-      }
-
-      const completedRun = await finalizeWorkingNoteRun(runningRow.id, {
-        status: 'completed',
-        output_markdown: finalOutput,
-        tokens_in: streamRes.tokensIn,
-        tokens_out: streamRes.tokensOut,
-        actual_cost_usd: streamRes.actualCostUsd,
-        latency_ms: elapsedMs,
-        error_message: null,
-      });
-
-      params.onEvent?.({
-        type: 'completed',
-        run: completedRun,
-        contextWarning,
-        collectionRunId: params.collectionRunId ?? null,
-      });
-
-      return {
-        run: completedRun,
-        contextWarning,
-        assembledSourceBytes: sliced.assembledSourceBytes,
-        estimatedInputTokens: sliced.estimatedInputTokens,
-        cacheHit: assembled.cacheHit,
-        natalReusedFromCache: assembled.natalReusedFromCache,
-      };
+      throw new WorkingNoteExecutionError(
+        502,
+        usedReasoning ? 'WORKING_NOTE_REASONING_EXHAUSTED' : 'WORKING_NOTE_EMPTY_OUTPUT',
+        errorMessage,
+        failedRun
+      );
     }
 
-    // Non-streaming fallback path (when stream === false)
-    const compRes = await createOpenRouterCompletion({
-      model: resolvedModel,
-      system: framed.system,
-      messages: framed.messages,
-      temperature: lens.modelParams.temperature,
-      maxTokens: lens.modelParams.maxTokens,
-      disableReasoning: lens.modelParams.disableReasoning,
-      abortSignal: params.abortSignal,
-    });
+    if (truncated) {
+      const finishLabel =
+        outcomeInput.finishReason ?? outcomeInput.nativeFinishReason ?? 'length';
+      const errorMessage = `Output truncated before completion (finish_reason=${finishLabel}, tokens_out=${outcomeInput.tokensOut}${outcomeInput.reasoningTokens !== null ? `, reasoning_tokens=${outcomeInput.reasoningTokens}` : ''}, visible_chars=${visibleOutputChars}). Partial output preserved for inspection only; not usable as a complete Working Note.${fallbackNote}`;
+      const telemetry = buildTelemetry('truncated', false, true);
+      const truncatedRun = await finalizeWorkingNoteRun(runningRow.id, {
+        status: 'failed',
+        output_markdown: outcomeInput.finalOutput,
+        tokens_in: outcomeInput.tokensIn,
+        tokens_out: outcomeInput.tokensOut,
+        actual_cost_usd: outcomeInput.actualCostUsd,
+        latency_ms: outcomeInput.elapsedMs,
+        error_message: errorMessage,
+        prompt_snapshot_json: {
+          ...promptSnapshotJson,
+          executionTelemetry: telemetry,
+        },
+      });
 
+      throw new WorkingNoteExecutionError(
+        422,
+        'WORKING_NOTE_TRUNCATED',
+        errorMessage,
+        truncatedRun
+      );
+    }
+
+    const telemetry = buildTelemetry('completed', true, false);
     const completedRun = await finalizeWorkingNoteRun(runningRow.id, {
       status: 'completed',
-      output_markdown: compRes.text,
-      tokens_in: compRes.tokensIn,
-      tokens_out: compRes.tokensOut,
-      actual_cost_usd: compRes.usage.actualCostUsd,
-      latency_ms: compRes.usage.latencyMs || Math.max(0, Date.now() - startedAtMs),
+      output_markdown: outcomeInput.finalOutput,
+      tokens_in: outcomeInput.tokensIn,
+      tokens_out: outcomeInput.tokensOut,
+      actual_cost_usd: outcomeInput.actualCostUsd,
+      latency_ms: outcomeInput.elapsedMs,
       error_message: null,
+      prompt_snapshot_json: {
+        ...promptSnapshotJson,
+        executionTelemetry: telemetry,
+      },
     });
 
     params.onEvent?.({
@@ -704,6 +801,79 @@ export async function executeSingleLensRun(
       cacheHit: assembled.cacheHit,
       natalReusedFromCache: assembled.natalReusedFromCache,
     };
+  };
+
+  try {
+    if (useStreaming) {
+      const streamRes = await streamOpenRouterCompletion({
+        model: resolvedModel,
+        system: framed.system,
+        messages: framed.messages,
+        temperature: lens.modelParams.temperature,
+        maxTokens: lens.modelParams.maxTokens,
+        disableReasoning: lens.modelParams.disableReasoning,
+        reasoningEffort: lens.modelParams.reasoningEffort,
+        abortSignal: params.abortSignal,
+        onChunk: (chunkText) => {
+          accumulatedMarkdown += chunkText;
+          params.onEvent?.({
+            type: 'chunk',
+            runId: runningRow.id,
+            lensId: lens.lensId,
+            lensSlug: lens.lensSlug,
+            text: chunkText,
+            collectionRunId: params.collectionRunId ?? null,
+          });
+        },
+      });
+
+      const finalOutput = streamRes.fullText || accumulatedMarkdown;
+      const elapsedMs = streamRes.latencyMs || Math.max(0, Date.now() - startedAtMs);
+
+      return await finalizeEvaluatedOutcome({
+        finalOutput,
+        aborted: Boolean(streamRes.aborted || params.abortSignal?.aborted),
+        finishReason: streamRes.finishReason,
+        nativeFinishReason: streamRes.nativeFinishReason,
+        reasoningTokens: streamRes.reasoningTokens,
+        reasoningChars: streamRes.reasoningChars,
+        tokensIn: streamRes.tokensIn,
+        tokensOut: streamRes.tokensOut,
+        actualCostUsd: streamRes.actualCostUsd,
+        elapsedMs,
+        reasoningRequested: streamRes.reasoningRequested,
+        reasoningFallbackApplied: streamRes.reasoningFallbackApplied,
+        reasoningFallbackReason: streamRes.reasoningFallbackReason,
+      });
+    }
+
+    // Non-streaming fallback path (when stream === false)
+    const compRes = await createOpenRouterCompletion({
+      model: resolvedModel,
+      system: framed.system,
+      messages: framed.messages,
+      temperature: lens.modelParams.temperature,
+      maxTokens: lens.modelParams.maxTokens,
+      disableReasoning: lens.modelParams.disableReasoning,
+      reasoningEffort: lens.modelParams.reasoningEffort,
+      abortSignal: params.abortSignal,
+    });
+
+    return await finalizeEvaluatedOutcome({
+      finalOutput: compRes.text,
+      aborted: Boolean(params.abortSignal?.aborted),
+      finishReason: compRes.finishReason,
+      nativeFinishReason: compRes.nativeFinishReason,
+      reasoningTokens: compRes.reasoningTokens,
+      reasoningChars: compRes.reasoningChars,
+      tokensIn: compRes.tokensIn,
+      tokensOut: compRes.tokensOut,
+      actualCostUsd: compRes.usage.actualCostUsd,
+      elapsedMs: compRes.usage.latencyMs || Math.max(0, Date.now() - startedAtMs),
+      reasoningRequested: compRes.reasoningRequested,
+      reasoningFallbackApplied: compRes.reasoningFallbackApplied,
+      reasoningFallbackReason: compRes.reasoningFallbackReason,
+    });
   } catch (err) {
     if (err instanceof WorkingNoteExecutionError) {
       throw err;
@@ -715,6 +885,24 @@ export async function executeSingleLensRun(
     const rawMsg =
       err instanceof Error ? err.message : 'OpenRouter execution failed unexpectedly.';
 
+    const failureTelemetry: WorkingNoteExecutionTelemetry = {
+      schemaVersion: 'working_note_execution_telemetry.1.0',
+      outcomeClassification: aborted ? 'aborted' : 'failed',
+      usableAsWorkingNote: false,
+      truncated: false,
+      finishReason: null,
+      nativeFinishReason: null,
+      reasoningTokens: null,
+      reasoningChars: 0,
+      visibleOutputChars: accumulatedMarkdown.length,
+      promptTokens: 0,
+      completionTokens: 0,
+      reasoningRequested: null,
+      reasoningFallbackApplied: false,
+      reasoningFallbackReason: null,
+      providerTelemetryMissing: true,
+    };
+
     let finalizedRun: WorkingNoteRunRecord | null = null;
     try {
       finalizedRun = await finalizeWorkingNoteRun(runningRow.id, {
@@ -722,6 +910,10 @@ export async function executeSingleLensRun(
         output_markdown: accumulatedMarkdown,
         latency_ms: elapsedMs,
         error_message: rawMsg,
+        prompt_snapshot_json: {
+          ...promptSnapshotJson,
+          executionTelemetry: failureTelemetry,
+        },
       });
     } catch {
       // Best-effort finalize; surface primary failure
@@ -921,6 +1113,7 @@ export async function executeCollectionTest(
         lensSlug: lens.slug,
         lensName: lens.name,
         runId: execErr.run?.id ?? null,
+        run: execErr.run ?? null,
         error: execErr.message,
         status: isAborted ? 'aborted' : 'failed',
         collectionRunId,

@@ -23,6 +23,7 @@ import {
   type LensModelParams,
   type LensVersionSnapshot,
   type PortableAnalyticalLensDefinition,
+  type WorkingNoteReasoningEffort,
   type WorkingNoteRunKind,
   type WorkingNoteRunRecord,
   type WorkingNoteRunStatus,
@@ -131,6 +132,33 @@ export function sanitizeLensModelParams(raw: unknown): LensModelParams {
 
   if (typeof obj.disableReasoning === 'boolean') {
     out.disableReasoning = obj.disableReasoning;
+  }
+
+  if (
+    obj.reasoningEffort !== undefined &&
+    obj.reasoningEffort !== null &&
+    obj.reasoningEffort !== ''
+  ) {
+    if (typeof obj.reasoningEffort !== 'string') {
+      throw new WorkingNotesRepoError(
+        400,
+        'INVALID_MODEL_PARAMS',
+        "model_params_json.reasoningEffort must be 'low', 'medium', or 'high'."
+      );
+    }
+    const normalizedEffort = obj.reasoningEffort.trim().toLowerCase();
+    if (
+      normalizedEffort !== 'low' &&
+      normalizedEffort !== 'medium' &&
+      normalizedEffort !== 'high'
+    ) {
+      throw new WorkingNotesRepoError(
+        400,
+        'INVALID_MODEL_PARAMS',
+        "model_params_json.reasoningEffort must be 'low', 'medium', or 'high'."
+      );
+    }
+    out.reasoningEffort = normalizedEffort as WorkingNoteReasoningEffort;
   }
 
   return out;
@@ -778,6 +806,7 @@ export interface FinalizeWorkingNoteRunInput {
   actual_cost_usd?: number | null;
   latency_ms?: number;
   error_message?: string | null;
+  prompt_snapshot_json?: Record<string, unknown>;
   completed_at?: string;
 }
 
@@ -814,6 +843,9 @@ export async function finalizeWorkingNoteRun(
       patch.actual_cost_usd !== null && Number.isFinite(Number(patch.actual_cost_usd))
         ? Number(patch.actual_cost_usd)
         : null;
+  }
+  if (patch.prompt_snapshot_json !== undefined) {
+    updateBody.prompt_snapshot_json = patch.prompt_snapshot_json;
   }
 
   const { data, error } = await db
@@ -1015,6 +1047,7 @@ function canonicalizeModelParamsForComparison(raw: unknown): {
   temperature: number | null;
   maxTokens: number | null;
   disableReasoning: boolean;
+  reasoningEffort: WorkingNoteReasoningEffort | null;
 } {
   let clean: LensModelParams = {};
   try {
@@ -1026,6 +1059,7 @@ function canonicalizeModelParamsForComparison(raw: unknown): {
     temperature: clean.temperature !== undefined ? clean.temperature : null,
     maxTokens: clean.maxTokens !== undefined ? clean.maxTokens : null,
     disableReasoning: Boolean(clean.disableReasoning),
+    reasoningEffort: clean.reasoningEffort ?? null,
   };
 }
 
@@ -1040,6 +1074,7 @@ function canonicalizePortableModelParams(raw: unknown): LensModelParams {
   if (clean.temperature !== undefined) out.temperature = clean.temperature;
   if (clean.maxTokens !== undefined) out.maxTokens = clean.maxTokens;
   if (clean.disableReasoning === true) out.disableReasoning = true;
+  if (clean.reasoningEffort) out.reasoningEffort = clean.reasoningEffort;
   return out;
 }
 
@@ -1300,7 +1335,8 @@ function computeChangedFieldsAgainstExisting(
   if (
     existingParams.temperature !== incomingParams.temperature ||
     existingParams.maxTokens !== incomingParams.maxTokens ||
-    existingParams.disableReasoning !== incomingParams.disableReasoning
+    existingParams.disableReasoning !== incomingParams.disableReasoning ||
+    existingParams.reasoningEffort !== incomingParams.reasoningEffort
   ) {
     changed.push('model_params_json');
   }

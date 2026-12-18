@@ -61,10 +61,39 @@ export interface WorkingNoteSourceSpec {
   includeAvailabilityFlags?: boolean;
 }
 
+export type WorkingNoteReasoningEffort = 'low' | 'medium' | 'high';
+
+export type WorkingNoteExecutionOutcome =
+  | 'completed'
+  | 'truncated'
+  | 'reasoning_exhausted'
+  | 'empty_output'
+  | 'failed'
+  | 'aborted';
+
+export interface WorkingNoteExecutionTelemetry {
+  schemaVersion: 'working_note_execution_telemetry.1.0';
+  outcomeClassification: WorkingNoteExecutionOutcome;
+  usableAsWorkingNote: boolean;
+  truncated: boolean;
+  finishReason: string | null;
+  nativeFinishReason: string | null;
+  reasoningTokens: number | null;
+  reasoningChars: number;
+  visibleOutputChars: number;
+  promptTokens: number;
+  completionTokens: number;
+  reasoningRequested: Record<string, unknown> | null;
+  reasoningFallbackApplied: boolean;
+  reasoningFallbackReason: string | null;
+  providerTelemetryMissing: boolean;
+}
+
 export interface LensModelParams {
   temperature?: number;
   maxTokens?: number;
   disableReasoning?: boolean;
+  reasoningEffort?: WorkingNoteReasoningEffort;
 }
 
 export interface LensVersionSnapshot {
@@ -1231,5 +1260,154 @@ export interface AnalyticalLensImportResult {
   concurrencyToken: AnalyticalLensImportConcurrencyToken;
   items: AnalyticalLensImportPreviewItem[];
   appliedLenses?: AnalyticalLensRecord[];
+}
+
+export function extractRunExecutionTelemetry(
+  run: Pick<WorkingNoteRunRecord, 'status' | 'error_message'> &
+    Partial<Pick<WorkingNoteRunRecord, 'prompt_snapshot_json' | 'output_markdown'>>
+): WorkingNoteExecutionTelemetry | null {
+  const snapshot = run.prompt_snapshot_json;
+  if (snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot)) {
+    const raw = (snapshot as Record<string, unknown>).executionTelemetry;
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      return raw as WorkingNoteExecutionTelemetry;
+    }
+  }
+  return null;
+}
+
+export function classifyRunDiagnosticDisplay(
+  run: Pick<WorkingNoteRunRecord, 'status' | 'error_message'> &
+    Partial<Pick<WorkingNoteRunRecord, 'prompt_snapshot_json' | 'output_markdown'>>
+): {
+  outcome: WorkingNoteExecutionOutcome | 'running';
+  label: string;
+  tone: 'emerald' | 'amber' | 'terracotta';
+  usableAsWorkingNote: boolean;
+  truncated: boolean;
+  telemetry: WorkingNoteExecutionTelemetry | null;
+} {
+  const telemetry = extractRunExecutionTelemetry(run);
+  if (run.status === 'running') {
+    return {
+      outcome: 'running',
+      label: 'Running',
+      tone: 'amber',
+      usableAsWorkingNote: false,
+      truncated: false,
+      telemetry,
+    };
+  }
+  if (run.status === 'aborted' || telemetry?.outcomeClassification === 'aborted') {
+    return {
+      outcome: 'aborted',
+      label: 'Aborted',
+      tone: 'terracotta',
+      usableAsWorkingNote: false,
+      truncated: Boolean(telemetry?.truncated),
+      telemetry,
+    };
+  }
+  if (telemetry) {
+    if (telemetry.outcomeClassification === 'truncated') {
+      return {
+        outcome: 'truncated',
+        label: 'Truncated (Partial)',
+        tone: 'amber',
+        usableAsWorkingNote: false,
+        truncated: true,
+        telemetry,
+      };
+    }
+    if (telemetry.outcomeClassification === 'reasoning_exhausted') {
+      return {
+        outcome: 'reasoning_exhausted',
+        label: 'Reasoning Exhausted',
+        tone: 'terracotta',
+        usableAsWorkingNote: false,
+        truncated: telemetry.truncated,
+        telemetry,
+      };
+    }
+    if (telemetry.outcomeClassification === 'empty_output') {
+      return {
+        outcome: 'empty_output',
+        label: 'Empty Output',
+        tone: 'terracotta',
+        usableAsWorkingNote: false,
+        truncated: telemetry.truncated,
+        telemetry,
+      };
+    }
+    if (telemetry.outcomeClassification === 'failed') {
+      return {
+        outcome: 'failed',
+        label: 'Failed',
+        tone: 'terracotta',
+        usableAsWorkingNote: false,
+        truncated: telemetry.truncated,
+        telemetry,
+      };
+    }
+    return {
+      outcome: 'completed',
+      label: 'Completed',
+      tone: 'emerald',
+      usableAsWorkingNote: telemetry.usableAsWorkingNote !== false && run.status === 'completed',
+      truncated: false,
+      telemetry,
+    };
+  }
+
+  const errMsg = String(run.error_message || '');
+  if (run.status === 'failed') {
+    if (/^Output truncated/i.test(errMsg) || /finish_reason=length/i.test(errMsg)) {
+      return {
+        outcome: 'truncated',
+        label: 'Truncated (Partial)',
+        tone: 'amber',
+        usableAsWorkingNote: false,
+        truncated: true,
+        telemetry: null,
+      };
+    }
+    if (/exhausted output budget on internal reasoning/i.test(errMsg)) {
+      return {
+        outcome: 'reasoning_exhausted',
+        label: 'Reasoning Exhausted',
+        tone: 'terracotta',
+        usableAsWorkingNote: false,
+        truncated: false,
+        telemetry: null,
+      };
+    }
+    if (/returned empty visible output/i.test(errMsg)) {
+      return {
+        outcome: 'empty_output',
+        label: 'Empty Output',
+        tone: 'terracotta',
+        usableAsWorkingNote: false,
+        truncated: false,
+        telemetry: null,
+      };
+    }
+    return {
+      outcome: 'failed',
+      label: 'Failed',
+      tone: 'terracotta',
+      usableAsWorkingNote: false,
+      truncated: false,
+      telemetry: null,
+    };
+  }
+
+  return {
+    outcome: 'completed',
+    label: 'Completed',
+    tone: 'emerald',
+    usableAsWorkingNote: true,
+    truncated: false,
+    telemetry: null,
+  };
 }
 

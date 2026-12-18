@@ -1,5 +1,0 @@
-{
-  "summary":  "Complete machine-readable `DIGEST_SOURCE_CATALOG` (2 roots, 15 blocks, 101 sub-modules), normalization/validation rules, token budgets, `MandatoryEpistemicHeader` schema, and template placeholders from `lib/workingNotesTypes.ts` and `server/services/workingNotes/`.",
-  "updatedAt":  "2026-12-18T03:50:25.626691398Z",
-  "userFacing":  true
-}

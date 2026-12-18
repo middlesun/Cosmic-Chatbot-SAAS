@@ -34,8 +34,10 @@ import CustomSelect, { type CustomSelectOption } from '../app/CustomSelect';
 import AnalyticalLensImportExportModal from './AnalyticalLensImportExportModal';
 import type { ModelChoiceOption } from './PromptLibraryManager';
 import {
+  classifyRunDiagnosticDisplay,
   DIGEST_SOURCE_CATALOG,
   deriveScopeClassification,
+  extractRunExecutionTelemetry,
   normalizeSourceSpec,
   type AnalyticalLensImportResult,
   type AnalyticalLensRecord,
@@ -46,7 +48,9 @@ import {
   type LensVersionSnapshot,
   type MandatoryEpistemicHeader,
   type WorkingNoteChartSourceKind,
+  type WorkingNoteExecutionTelemetry,
   type WorkingNoteHouseFrame,
+  type WorkingNoteReasoningEffort,
   type WorkingNoteRunKind,
   type WorkingNoteRunRecord,
   type WorkingNoteRunStatus,
@@ -240,6 +244,7 @@ interface LensDraft {
   temperature: string;
   maxTokens: string;
   disableReasoning: boolean;
+  reasoningEffort: '' | WorkingNoteReasoningEffort;
   is_active: boolean;
   sort_order: string;
   version: number;
@@ -263,6 +268,7 @@ interface IndividualStreamState {
   estimatedInputTokens: number | null;
   contextWarning: string | null;
   cacheHit: boolean | null;
+  telemetry: WorkingNoteExecutionTelemetry | null;
   error: string | null;
   completedRun: WorkingNoteRunRecord | null;
 }
@@ -297,6 +303,29 @@ const DATA_MODE_OPTIONS: CustomSelectOption[] = [
     value: 'mode_b_persisted_slices',
     label: 'Mode B · Persisted Slices',
     hint: 'Projects saved Mode B snapshot slices without recomputation',
+  },
+];
+
+const REASONING_EFFORT_OPTIONS: CustomSelectOption[] = [
+  {
+    value: '',
+    label: 'Model Default',
+    hint: 'Uses provider default reasoning behavior',
+  },
+  {
+    value: 'low',
+    label: 'Low Effort',
+    hint: 'Minimal reasoning budget; reserves tokens for visible note',
+  },
+  {
+    value: 'medium',
+    label: 'Medium Effort',
+    hint: 'Balanced reasoning depth and output headroom',
+  },
+  {
+    value: 'high',
+    label: 'High Effort',
+    hint: 'Deep reasoning (ensure sufficient Max Tokens)',
   },
 ];
 
@@ -390,6 +419,7 @@ function emptyLensDraft(sortOrder = 100): LensDraft {
     temperature: '0.3',
     maxTokens: '4096',
     disableReasoning: false,
+    reasoningEffort: '',
     is_active: true,
     sort_order: String(sortOrder),
     version: 1,
@@ -399,6 +429,12 @@ function emptyLensDraft(sortOrder = 100): LensDraft {
 
 function lensRecordToDraft(lens: AnalyticalLensRecord): LensDraft {
   const params: LensModelParams = lens.model_params_json || {};
+  const effort =
+    params.reasoningEffort === 'low' ||
+    params.reasoningEffort === 'medium' ||
+    params.reasoningEffort === 'high'
+      ? params.reasoningEffort
+      : '';
   return {
     id: lens.id,
     slug: lens.slug,
@@ -417,12 +453,66 @@ function lensRecordToDraft(lens: AnalyticalLensRecord): LensDraft {
         ? String(params.maxTokens)
         : '',
     disableReasoning: Boolean(params.disableReasoning),
+    reasoningEffort: effort,
     is_active: Boolean(lens.is_active),
     sort_order: String(lens.sort_order ?? 100),
     version: lens.version ?? 1,
     previous_versions: Array.isArray(lens.previous_versions) ? lens.previous_versions : [],
   };
 }
+
+const RunExecutionDiagnosticNotice: React.FC<{
+  run: Pick<WorkingNoteRunRecord, 'status' | 'error_message'> &
+    Partial<Pick<WorkingNoteRunRecord, 'prompt_snapshot_json' | 'output_markdown'>> | null;
+  telemetry?: WorkingNoteExecutionTelemetry | null;
+  fallbackError?: string | null;
+}> = ({ run, telemetry: explicitTelemetry, fallbackError }) => {
+  const diag = run ? classifyRunDiagnosticDisplay(run) : null;
+  const telemetry = explicitTelemetry ?? diag?.telemetry ?? null;
+  const errorText = run?.error_message || fallbackError || null;
+  const showTruncated = diag?.outcome === 'truncated';
+  const showFallback = Boolean(telemetry?.reasoningFallbackApplied && telemetry.reasoningFallbackReason);
+  const showMissingTelemetry = Boolean(telemetry?.providerTelemetryMissing && run?.status === 'completed');
+
+  if (!showTruncated && !errorText && !showFallback && !showMissingTelemetry) {
+    return null;
+  }
+
+  return (
+    <div className="space-y-2">
+      {showTruncated && (
+        <div className="rounded-xl border border-[#B8965A]/45 bg-[#B8965A]/12 px-3.5 py-2.5 text-xs text-[#3D3830] space-y-1">
+          <p className="font-semibold text-[#7A3E36]">
+            Truncated Partial Output — Not Complete / Not Production-Usable
+          </p>
+          <p className="text-[#5C5449]">
+            {errorText ||
+              'Generation hit the output token limit before finishing. Partial markdown is preserved below for inspection only.'}
+          </p>
+        </div>
+      )}
+
+      {!showTruncated && errorText && (
+        <div className="rounded-xl border border-[#7A3E36]/30 bg-[#7A3E36]/8 px-3.5 py-2.5 text-xs text-[#7A3E36]">
+          {errorText}
+        </div>
+      )}
+
+      {showFallback && telemetry?.reasoningFallbackReason && (
+        <div className="rounded-xl border border-[#B8965A]/35 bg-[#B8965A]/10 px-3.5 py-2 text-xs text-[#5C5449]">
+          <span className="font-medium text-[#3D3830]">Reasoning Fallback Disclosure: </span>
+          {telemetry.reasoningFallbackReason}
+        </div>
+      )}
+
+      {showMissingTelemetry && (
+        <div className="rounded-xl border border-[#3D3830]/12 bg-[#F1ECE3]/65 px-3.5 py-2 text-[11px] text-[#5C5449]">
+          Provider omitted finish_reason metadata; completed status was determined from non-empty visible output.
+        </div>
+      )}
+    </div>
+  );
+};
 
 function isPathCoveredBySelected(
   selectedPaths: string[],
@@ -691,6 +781,7 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
     estimatedInputTokens: null,
     contextWarning: null,
     cacheHit: null,
+    telemetry: null,
     error: null,
     completedRun: null,
   });
@@ -1135,6 +1226,9 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
       modelParams.maxTokens = mt;
     }
     modelParams.disableReasoning = lensDraft.disableReasoning;
+    if (!lensDraft.disableReasoning && lensDraft.reasoningEffort) {
+      modelParams.reasoningEffort = lensDraft.reasoningEffort;
+    }
 
     const payload = {
       name: trimmedName,
@@ -1400,6 +1494,9 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
       if (lensDraft.temperature.trim() !== '') params.temperature = Number(lensDraft.temperature);
       if (lensDraft.maxTokens.trim() !== '') params.maxTokens = Math.round(Number(lensDraft.maxTokens));
       params.disableReasoning = lensDraft.disableReasoning;
+      if (!lensDraft.disableReasoning && lensDraft.reasoningEffort) {
+        params.reasoningEffort = lensDraft.reasoningEffort;
+      }
       if (lensDraft.id) body.lensId = lensDraft.id;
       body.lensOverride = {
         name: lensDraft.name.trim() || 'Unsaved Draft Lens',
@@ -1439,6 +1536,7 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
       estimatedInputTokens: null,
       contextWarning: null,
       cacheHit: null,
+      telemetry: null,
       error: null,
       completedRun: null,
     });
@@ -1489,6 +1587,7 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
           }
         } else if (type === 'completed') {
           const run = ev.run as WorkingNoteRunRecord | undefined;
+          const telemetry = run ? extractRunExecutionTelemetry(run) : null;
           setIndividualStream((prev) => ({
             ...prev,
             running: false,
@@ -1500,14 +1599,25 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
             tokensOut: run?.tokens_out ?? prev.tokensOut,
             actualCostUsd: run?.actual_cost_usd ?? prev.actualCostUsd,
             latencyMs: run?.latency_ms ?? prev.latencyMs,
+            telemetry,
             completedRun: run ?? null,
           }));
         } else if (type === 'error') {
           const run = (ev.run as WorkingNoteRunRecord | undefined) ?? null;
+          const telemetry = run ? extractRunExecutionTelemetry(run) : null;
+          const diag = run ? classifyRunDiagnosticDisplay(run) : null;
           setIndividualStream((prev) => ({
             ...prev,
             running: false,
-            phase: run?.status === 'aborted' ? 'Aborted' : 'Failed',
+            phase: diag ? diag.label : run?.status === 'aborted' ? 'Aborted' : 'Failed',
+            runId: run?.id ?? prev.runId,
+            outputMarkdown: run?.output_markdown || prev.outputMarkdown,
+            modelUsed: run?.model_used ?? prev.modelUsed,
+            tokensIn: run?.tokens_in ?? prev.tokensIn,
+            tokensOut: run?.tokens_out ?? prev.tokensOut,
+            actualCostUsd: run?.actual_cost_usd ?? prev.actualCostUsd,
+            latencyMs: run?.latency_ms ?? prev.latencyMs,
+            telemetry,
             error: String(ev.error || 'Execution error.'),
             completedRun: run,
           }));
@@ -1657,13 +1767,16 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
         } else if (type === 'lens_failed') {
           const lensId = String(ev.lensId || '');
           const status = ev.status === 'aborted' ? 'aborted' : 'failed';
+          const failedRun = (ev.run as WorkingNoteRunRecord | undefined) ?? null;
           setCollectionItems((prev) =>
             prev.map((item) =>
               item.lensId === lensId
                 ? {
                     ...item,
                     status,
-                    runId: typeof ev.runId === 'string' ? ev.runId : item.runId,
+                    runId: failedRun?.id ?? (typeof ev.runId === 'string' ? ev.runId : item.runId),
+                    outputMarkdown: failedRun?.output_markdown || item.outputMarkdown,
+                    run: failedRun ?? item.run,
                     error: String(ev.error || 'Lens execution failed.'),
                   }
                 : item
@@ -2870,7 +2983,7 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
                   />
                 </div>
 
-                <div className="sm:col-span-2 space-y-1.5">
+                <div className="sm:col-span-3 space-y-1.5">
                   <label className="block text-xs font-medium text-[#3D3830]">Temperature</label>
                   <input
                     type="number"
@@ -2886,7 +2999,7 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
                   />
                 </div>
 
-                <div className="sm:col-span-2 space-y-1.5">
+                <div className="sm:col-span-3 space-y-1.5">
                   <label className="block text-xs font-medium text-[#3D3830]">Max Tokens</label>
                   <input
                     type="number"
@@ -2902,7 +3015,27 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
                   />
                 </div>
 
-                <div className="sm:col-span-2 pb-1.5">
+                <div className="sm:col-span-6 space-y-1.5 min-w-0">
+                  <label className="block text-xs font-medium text-[#3D3830]">
+                    Reasoning Effort (Optional)
+                  </label>
+                  <CustomSelect
+                    value={lensDraft.disableReasoning ? '' : lensDraft.reasoningEffort}
+                    onChange={(val) =>
+                      setLensDraft((prev) => ({
+                        ...prev,
+                        reasoningEffort: val as '' | WorkingNoteReasoningEffort,
+                      }))
+                    }
+                    options={REASONING_EFFORT_OPTIONS}
+                    disabled={lensDraft.disableReasoning}
+                    ariaLabel="Reasoning Effort"
+                    size="sm"
+                    surface="elevated"
+                  />
+                </div>
+
+                <div className="sm:col-span-6 pb-1.5 space-y-1">
                   <label className="inline-flex items-center gap-2 text-xs text-[#3D3830] cursor-pointer select-none">
                     <input
                       type="checkbox"
@@ -2914,6 +3047,11 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
                     />
                     <span>Disable reasoning</span>
                   </label>
+                  <p className="text-[11px] text-[#8B8275]">
+                    {lensDraft.disableReasoning
+                      ? 'Disable reasoning overrides Reasoning Effort for compatible models.'
+                      : 'Reasoning models share Max Tokens across internal reasoning and visible output.'}
+                  </p>
                 </div>
               </div>
             </div>
@@ -3376,62 +3514,99 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
               </div>
 
               {/* Telemetry Strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-4 py-3 text-xs">
-                <div className="min-w-0">
-                  <p className="text-[11px] text-[#8B8275]">Model</p>
-                  <p className="font-mono text-[#3D3830] truncate">
-                    {individualStream.modelUsed || '—'}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-[#8B8275]">Tokens In</p>
-                  <p className="font-mono tabular-nums text-[#3D3830]">
-                    {individualStream.tokensIn !== null
-                      ? formatTokens(individualStream.tokensIn)
-                      : individualStream.estimatedInputTokens !== null
-                        ? `~${formatTokens(individualStream.estimatedInputTokens)}`
+              <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-4 py-3 space-y-2.5 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-[#8B8275]">Model</p>
+                    <p className="font-mono text-[#3D3830] truncate">
+                      {individualStream.modelUsed || '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-[#8B8275]">Tokens In</p>
+                    <p className="font-mono tabular-nums text-[#3D3830]">
+                      {individualStream.tokensIn !== null
+                        ? formatTokens(individualStream.tokensIn)
+                        : individualStream.estimatedInputTokens !== null
+                          ? `~${formatTokens(individualStream.estimatedInputTokens)}`
+                          : '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-[#8B8275]">Tokens Out</p>
+                    <p className="font-mono tabular-nums text-[#3D3830]">
+                      {formatTokens(individualStream.tokensOut)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-[#8B8275]">Cost (USD)</p>
+                    <p className="font-mono tabular-nums text-[#3D3830]">
+                      {formatCostUsd(individualStream.actualCostUsd)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-[#8B8275]">Latency</p>
+                    <p className="font-mono tabular-nums text-[#3D3830]">
+                      {formatLatencyMs(individualStream.latencyMs)}
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-[#8B8275]">Evidence Origin</p>
+                    <p className="font-mono text-[#3D3830] truncate">
+                      {individualStream.evidenceOrigin || '—'}
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-[#8B8275]">Source Hash</p>
+                    <p className="font-mono text-[#3D3830] truncate">
+                      {individualStream.assembledSourceHash
+                        ? individualStream.assembledSourceHash.slice(0, 12)
                         : '—'}
-                  </p>
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-[11px] text-[#8B8275]">Tokens Out</p>
-                  <p className="font-mono tabular-nums text-[#3D3830]">
-                    {formatTokens(individualStream.tokensOut)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-[#8B8275]">Cost (USD)</p>
-                  <p className="font-mono tabular-nums text-[#3D3830]">
-                    {formatCostUsd(individualStream.actualCostUsd)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-[#8B8275]">Latency</p>
-                  <p className="font-mono tabular-nums text-[#3D3830]">
-                    {formatLatencyMs(individualStream.latencyMs)}
-                  </p>
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] text-[#8B8275]">Evidence Origin</p>
-                  <p className="font-mono text-[#3D3830] truncate">
-                    {individualStream.evidenceOrigin || '—'}
-                  </p>
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] text-[#8B8275]">Source Hash</p>
-                  <p className="font-mono text-[#3D3830] truncate">
-                    {individualStream.assembledSourceHash
-                      ? individualStream.assembledSourceHash.slice(0, 12)
-                      : '—'}
-                  </p>
-                </div>
+
+                {individualStream.telemetry && (
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 border-t border-[#3D3830]/8 pt-2.5">
+                    <div>
+                      <p className="text-[11px] text-[#8B8275]">Finish Reason</p>
+                      <p className="font-mono text-[#3D3830]">
+                        {individualStream.telemetry.finishReason || '—'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-[#8B8275]">Native Finish</p>
+                      <p className="font-mono text-[#3D3830]">
+                        {individualStream.telemetry.nativeFinishReason || '—'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-[#8B8275]">Reasoning Tokens</p>
+                      <p className="font-mono tabular-nums text-[#3D3830]">
+                        {formatTokens(individualStream.telemetry.reasoningTokens)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-[#8B8275]">Reasoning Chars</p>
+                      <p className="font-mono tabular-nums text-[#3D3830]">
+                        {individualStream.telemetry.reasoningChars.toLocaleString()}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-[#8B8275]">Visible Chars</p>
+                      <p className="font-mono tabular-nums text-[#3D3830]">
+                        {individualStream.telemetry.visibleOutputChars.toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {individualStream.error && (
-                <div className="rounded-2xl border border-[#7A3E36]/30 bg-[#7A3E36]/8 px-4 py-2.5 text-xs text-[#7A3E36]">
-                  {individualStream.error}
-                </div>
-              )}
+              <RunExecutionDiagnosticNotice
+                run={individualStream.completedRun}
+                telemetry={individualStream.telemetry}
+                fallbackError={individualStream.error}
+              />
 
               {individualStream.outputMarkdown &&
                 (playgroundRenderMode === 'rendered' ? (
@@ -3620,11 +3795,23 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
 
               {/* Combined Total Metrics */}
               {collectionSummary && (
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] px-4 py-3 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] px-4 py-3 text-xs">
                   <div>
                     <p className="text-[11px] text-[#8B8275]">Completed</p>
                     <p className="font-mono tabular-nums text-[#3D3830] font-medium">
                       {collectionSummary.completedCount} / {collectionSummary.totalRuns}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-[#8B8275]">Failed / Partial</p>
+                    <p
+                      className={`font-mono tabular-nums font-medium ${
+                        collectionSummary.failedCount + collectionSummary.abortedCount > 0
+                          ? 'text-[#7A3E36]'
+                          : 'text-[#3D3830]'
+                      }`}
+                    >
+                      {collectionSummary.failedCount + collectionSummary.abortedCount}
                     </p>
                   </div>
                   <div>
@@ -3658,6 +3845,7 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
               <div className="flex flex-wrap gap-2">
                 {collectionItems.map((item, idx) => {
                   const isActive = activeCollectionItem?.lensId === item.lensId;
+                  const itemDiag = item.run ? classifyRunDiagnosticDisplay(item.run) : null;
                   return (
                     <button
                       key={item.lensId}
@@ -3680,7 +3868,11 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
                         <Check className="h-3 w-3 text-[#2D6A4F]" />
                       )}
                       {(item.status === 'failed' || item.status === 'aborted') && (
-                        <AlertCircle className="h-3 w-3 text-[#7A3E36]" />
+                        <AlertCircle
+                          className={`h-3 w-3 ${
+                            itemDiag?.tone === 'amber' ? 'text-[#B8965A]' : 'text-[#7A3E36]'
+                          }`}
+                        />
                       )}
                     </button>
                   );
@@ -3688,45 +3880,80 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
               </div>
 
               {/* Active Collection Lens Output */}
-              {activeCollectionItem && (
-                <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3D3830]/10 pb-2.5 text-xs">
-                    <div className="space-y-0.5">
-                      <p className="font-medium text-[#3D3830]">{activeCollectionItem.lensName}</p>
-                      <p className="font-mono tabular-nums text-[11px] text-[#5C5449]">
-                        Status: {activeCollectionItem.status} · Model:{' '}
-                        {activeCollectionItem.run?.model_used || activeCollectionItem.modelUsed || '—'} ·
-                        In: {formatTokens(activeCollectionItem.run?.tokens_in)} · Out:{' '}
-                        {formatTokens(activeCollectionItem.run?.tokens_out)} · Cost:{' '}
-                        {formatCostUsd(activeCollectionItem.run?.actual_cost_usd)} · Latency:{' '}
-                        {formatLatencyMs(activeCollectionItem.run?.latency_ms)}
-                      </p>
-                    </div>
+              {activeCollectionItem &&
+                (() => {
+                  const activeDiag = activeCollectionItem.run
+                    ? classifyRunDiagnosticDisplay(activeCollectionItem.run)
+                    : null;
+                  const activeTelem = activeDiag?.telemetry ?? null;
+                  const statusLabel = activeDiag?.label || activeCollectionItem.status;
+                  return (
+                    <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3D3830]/10 pb-2.5 text-xs">
+                        <div className="space-y-1">
+                          <p className="font-medium text-[#3D3830]">
+                            {activeCollectionItem.lensName}{' '}
+                            <span
+                              className={`ml-1.5 text-[11px] font-medium ${
+                                activeDiag?.tone === 'emerald'
+                                  ? 'text-[#2D6A4F]'
+                                  : activeDiag?.tone === 'amber'
+                                    ? 'text-[#B8965A]'
+                                    : activeCollectionItem.status === 'completed'
+                                      ? 'text-[#2D6A4F]'
+                                      : 'text-[#7A3E36]'
+                              }`}
+                            >
+                              · {statusLabel}
+                            </span>
+                          </p>
+                          <p className="font-mono tabular-nums text-[11px] text-[#5C5449]">
+                            Model:{' '}
+                            {activeCollectionItem.run?.model_used ||
+                              activeCollectionItem.modelUsed ||
+                              '—'}{' '}
+                            · In: {formatTokens(activeCollectionItem.run?.tokens_in)} · Out:{' '}
+                            {formatTokens(activeCollectionItem.run?.tokens_out)} · Cost:{' '}
+                            {formatCostUsd(activeCollectionItem.run?.actual_cost_usd)} · Latency:{' '}
+                            {formatLatencyMs(activeCollectionItem.run?.latency_ms)}
+                          </p>
+                          {activeTelem && (
+                            <p className="font-mono tabular-nums text-[11px] text-[#8B8275]">
+                              Finish: {activeTelem.finishReason || '—'}
+                              {activeTelem.nativeFinishReason
+                                ? ` (${activeTelem.nativeFinishReason})`
+                                : ''}{' '}
+                              · Reasoning: {formatTokens(activeTelem.reasoningTokens)} tok (
+                              {activeTelem.reasoningChars.toLocaleString()} chars) · Visible:{' '}
+                              {activeTelem.visibleOutputChars.toLocaleString()} chars
+                            </p>
+                          )}
+                        </div>
 
-                    {activeCollectionItem.outputMarkdown && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void copyToClipboard(
-                            `col-${activeCollectionItem.lensId}`,
-                            activeCollectionItem.outputMarkdown
-                          )
-                        }
-                        className="inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] cursor-pointer"
-                      >
-                        <Copy className="h-3 w-3 text-[#8B7355]" />
-                        <span>
-                          {copiedId === `col-${activeCollectionItem.lensId}` ? 'Copied' : 'Copy'}
-                        </span>
-                      </button>
-                    )}
-                  </div>
+                        {activeCollectionItem.outputMarkdown && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void copyToClipboard(
+                                `col-${activeCollectionItem.lensId}`,
+                                activeCollectionItem.outputMarkdown
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] cursor-pointer"
+                          >
+                            <Copy className="h-3 w-3 text-[#8B7355]" />
+                            <span>
+                              {copiedId === `col-${activeCollectionItem.lensId}` ? 'Copied' : 'Copy'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
 
-                  {activeCollectionItem.error && (
-                    <div className="rounded-xl border border-[#7A3E36]/30 bg-[#7A3E36]/8 px-3 py-2 text-xs text-[#7A3E36]">
-                      {activeCollectionItem.error}
-                    </div>
-                  )}
+                      <RunExecutionDiagnosticNotice
+                        run={activeCollectionItem.run}
+                        telemetry={activeTelem}
+                        fallbackError={activeCollectionItem.error}
+                      />
 
                   {activeCollectionItem.outputMarkdown ? (
                     collectionRenderMode === 'rendered' ? (
@@ -3750,7 +3977,8 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
                     </p>
                   )}
                 </div>
-              )}
+                  );
+                })()}
             </section>
           )}
         </div>
@@ -3883,18 +4111,23 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
                               {run.model_used || '—'}
                             </p>
                           </td>
-                          <td className="px-3 py-2.5 text-[11px] font-medium capitalize">
-                            <span
-                              className={
-                                run.status === 'completed'
-                                  ? 'text-[#2D6A4F]'
-                                  : run.status === 'running'
-                                    ? 'text-[#B8965A]'
-                                    : 'text-[#7A3E36]'
-                              }
-                            >
-                              {run.status}
-                            </span>
+                          <td className="px-3 py-2.5 text-[11px] font-medium">
+                            {(() => {
+                              const diag = classifyRunDiagnosticDisplay(run);
+                              return (
+                                <span
+                                  className={
+                                    diag.tone === 'emerald'
+                                      ? 'text-[#2D6A4F]'
+                                      : diag.tone === 'amber'
+                                        ? 'text-[#B8965A]'
+                                        : 'text-[#7A3E36]'
+                                  }
+                                >
+                                  {diag.label}
+                                </span>
+                              );
+                            })()}
                             {run.collection_run_id && (
                               <span className="block text-[10px] font-mono text-[#8B8275]">
                                 Collection
@@ -4063,7 +4296,8 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
                 </h3>
                 {selectedRunDetail && (
                   <p className="text-xs text-[#5C5449] font-mono tabular-nums truncate">
-                    {selectedRunDetail.chart_label} · {selectedRunDetail.status} ·{' '}
+                    {selectedRunDetail.chart_label} ·{' '}
+                    {classifyRunDiagnosticDisplay(selectedRunDetail).label} ·{' '}
                     {selectedRunDetail.model_used || '—'} ·{' '}
                     {formatShortDateTime(selectedRunDetail.created_at)}
                   </p>
@@ -4085,53 +4319,93 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
                 <span>Loading persisted run output...</span>
               </div>
             ) : (
-              selectedRunDetail && (
-                <div className="p-5 space-y-4 overflow-y-auto flex-1">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-4 py-3 text-xs">
-                    <div>
-                      <p className="text-[11px] text-[#8B8275]">Tokens (In / Out)</p>
-                      <p className="font-mono tabular-nums text-[#3D3830]">
-                        {formatTokens(selectedRunDetail.tokens_in)} /{' '}
-                        {formatTokens(selectedRunDetail.tokens_out)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-[#8B8275]">Cost (USD)</p>
-                      <p className="font-mono tabular-nums text-[#3D3830]">
-                        {formatCostUsd(selectedRunDetail.actual_cost_usd)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-[#8B8275]">Latency</p>
-                      <p className="font-mono tabular-nums text-[#3D3830]">
-                        {formatLatencyMs(selectedRunDetail.latency_ms)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-[#8B8275]">Evidence Origin</p>
-                      <p className="font-mono text-[#3D3830] truncate">
-                        {selectedRunDetail.evidence_origin || '—'}
-                      </p>
-                    </div>
-                  </div>
+              selectedRunDetail &&
+              (() => {
+                const detailDiag = classifyRunDiagnosticDisplay(selectedRunDetail);
+                const detailTelem = detailDiag.telemetry;
+                return (
+                  <div className="p-5 space-y-4 overflow-y-auto flex-1">
+                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-4 py-3 space-y-2.5 text-xs">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div>
+                          <p className="text-[11px] text-[#8B8275]">Tokens (In / Out)</p>
+                          <p className="font-mono tabular-nums text-[#3D3830]">
+                            {formatTokens(selectedRunDetail.tokens_in)} /{' '}
+                            {formatTokens(selectedRunDetail.tokens_out)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-[#8B8275]">Cost (USD)</p>
+                          <p className="font-mono tabular-nums text-[#3D3830]">
+                            {formatCostUsd(selectedRunDetail.actual_cost_usd)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-[#8B8275]">Latency</p>
+                          <p className="font-mono tabular-nums text-[#3D3830]">
+                            {formatLatencyMs(selectedRunDetail.latency_ms)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-[#8B8275]">Evidence Origin</p>
+                          <p className="font-mono text-[#3D3830] truncate">
+                            {selectedRunDetail.evidence_origin || '—'}
+                          </p>
+                        </div>
+                      </div>
 
-                  <div className="text-[11px] font-mono text-[#8B8275] space-y-0.5 break-all">
-                    <p>
-                      source_spec_hash: {selectedRunDetail.source_spec_hash || '—'} ·
-                      assembled_source_hash: {selectedRunDetail.assembled_source_hash || '—'}
-                    </p>
-                    <p>
-                      assembled_source_bytes: {selectedRunDetail.assembled_source_bytes} ·
-                      estimated_input_tokens: {selectedRunDetail.estimated_input_tokens} ·
-                      house_frame: {selectedRunDetail.house_frame || '—'}
-                    </p>
-                  </div>
-
-                  {selectedRunDetail.error_message && (
-                    <div className="rounded-xl border border-[#7A3E36]/30 bg-[#7A3E36]/8 px-3.5 py-2.5 text-xs text-[#7A3E36]">
-                      {selectedRunDetail.error_message}
+                      {detailTelem && (
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 border-t border-[#3D3830]/8 pt-2.5">
+                          <div>
+                            <p className="text-[11px] text-[#8B8275]">Finish Reason</p>
+                            <p className="font-mono text-[#3D3830]">
+                              {detailTelem.finishReason || '—'}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-[#8B8275]">Native Finish</p>
+                            <p className="font-mono text-[#3D3830]">
+                              {detailTelem.nativeFinishReason || '—'}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-[#8B8275]">Reasoning Tokens</p>
+                            <p className="font-mono tabular-nums text-[#3D3830]">
+                              {formatTokens(detailTelem.reasoningTokens)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-[#8B8275]">Reasoning Chars</p>
+                            <p className="font-mono tabular-nums text-[#3D3830]">
+                              {detailTelem.reasoningChars.toLocaleString()}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-[#8B8275]">Visible Chars</p>
+                            <p className="font-mono tabular-nums text-[#3D3830]">
+                              {detailTelem.visibleOutputChars.toLocaleString()}
+                            </p>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  )}
+
+                    <div className="text-[11px] font-mono text-[#8B8275] space-y-0.5 break-all">
+                      <p>
+                        source_spec_hash: {selectedRunDetail.source_spec_hash || '—'} ·
+                        assembled_source_hash: {selectedRunDetail.assembled_source_hash || '—'}
+                      </p>
+                      <p>
+                        assembled_source_bytes: {selectedRunDetail.assembled_source_bytes} ·
+                        estimated_input_tokens: {selectedRunDetail.estimated_input_tokens} ·
+                        house_frame: {selectedRunDetail.house_frame || '—'}
+                      </p>
+                    </div>
+
+                    <RunExecutionDiagnosticNotice
+                      run={selectedRunDetail}
+                      telemetry={detailTelem}
+                    />
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1 rounded-xl bg-[#F1ECE3] p-0.5 text-[11px]">
@@ -4209,7 +4483,8 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
                     <p className="text-xs text-[#8B8275]">No output markdown saved for this run.</p>
                   )}
                 </div>
-              )
+                );
+              })()
             )}
           </div>
         </div>
@@ -4286,28 +4561,35 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
                   </div>
 
                   <div className="flex flex-wrap gap-2">
-                    {collectionDrawerData.runs.map((r, idx) => (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => setCollectionDrawerActiveRunId(r.id)}
-                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs cursor-pointer ${
-                          collectionDrawerActiveRunId === r.id
-                            ? 'border-[#4A453D] bg-[#F1ECE3] text-[#3D3830] font-medium'
-                            : 'border-[#3D3830]/12 bg-[#FAF7F2] text-[#5C5449]'
-                        }`}
-                      >
-                        <span className="font-mono tabular-nums text-[#8B8275]">{idx + 1}.</span>
-                        <span>{r.lens_name}</span>
-                        <span
-                          className={
-                            r.status === 'completed' ? 'text-[#2D6A4F]' : 'text-[#7A3E36]'
-                          }
+                    {collectionDrawerData.runs.map((r, idx) => {
+                      const diag = classifyRunDiagnosticDisplay(r);
+                      return (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => setCollectionDrawerActiveRunId(r.id)}
+                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs cursor-pointer ${
+                            collectionDrawerActiveRunId === r.id
+                              ? 'border-[#4A453D] bg-[#F1ECE3] text-[#3D3830] font-medium'
+                              : 'border-[#3D3830]/12 bg-[#FAF7F2] text-[#5C5449]'
+                          }`}
                         >
-                          ({r.status})
-                        </span>
-                      </button>
-                    ))}
+                          <span className="font-mono tabular-nums text-[#8B8275]">{idx + 1}.</span>
+                          <span>{r.lens_name}</span>
+                          <span
+                            className={
+                              diag.tone === 'emerald'
+                                ? 'text-[#2D6A4F]'
+                                : diag.tone === 'amber'
+                                  ? 'text-[#B8965A]'
+                                  : 'text-[#7A3E36]'
+                            }
+                          >
+                            ({diag.label})
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
 
                   {(() => {
@@ -4316,15 +4598,29 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
                         (r) => r.id === collectionDrawerActiveRunId
                       ) ?? collectionDrawerData.runs[0];
                     if (!activeRun) return null;
+                    const activeTelem = extractRunExecutionTelemetry(activeRun);
                     return (
                       <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-3">
                         <div className="text-[11px] font-mono text-[#5C5449] flex flex-wrap items-center justify-between gap-2 border-b border-[#3D3830]/10 pb-2">
-                          <span>
-                            {activeRun.model_used || '—'} · In: {formatTokens(activeRun.tokens_in)} ·
-                            Out: {formatTokens(activeRun.tokens_out)} ·{' '}
-                            {formatCostUsd(activeRun.actual_cost_usd)} ·{' '}
-                            {formatLatencyMs(activeRun.latency_ms)}
-                          </span>
+                          <div className="space-y-0.5">
+                            <p>
+                              {activeRun.model_used || '—'} · In: {formatTokens(activeRun.tokens_in)}{' '}
+                              · Out: {formatTokens(activeRun.tokens_out)} ·{' '}
+                              {formatCostUsd(activeRun.actual_cost_usd)} ·{' '}
+                              {formatLatencyMs(activeRun.latency_ms)}
+                            </p>
+                            {activeTelem && (
+                              <p className="text-[#8B8275]">
+                                Finish: {activeTelem.finishReason || '—'}
+                                {activeTelem.nativeFinishReason
+                                  ? ` (${activeTelem.nativeFinishReason})`
+                                  : ''}{' '}
+                                · Reasoning: {formatTokens(activeTelem.reasoningTokens)} tok (
+                                {activeTelem.reasoningChars.toLocaleString()} chars) · Visible:{' '}
+                                {activeTelem.visibleOutputChars.toLocaleString()} chars
+                              </p>
+                            )}
+                          </div>
                           {activeRun.output_markdown && (
                             <button
                               type="button"
@@ -4343,11 +4639,7 @@ export const AdminWorkingNotesManager: React.FC<AdminWorkingNotesManagerProps> =
                             </button>
                           )}
                         </div>
-                        {activeRun.error_message && (
-                          <div className="rounded-xl border border-[#7A3E36]/30 bg-[#7A3E36]/8 px-3 py-2 text-xs text-[#7A3E36]">
-                            {activeRun.error_message}
-                          </div>
-                        )}
+                        <RunExecutionDiagnosticNotice run={activeRun} telemetry={activeTelem} />
                         {activeRun.output_markdown ? (
                           <div className={MARKDOWN_PROSE_CLASSES}>
                             <ReactMarkdown remarkPlugins={[remarkGfm]}>

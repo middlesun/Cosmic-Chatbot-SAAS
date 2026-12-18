@@ -185,6 +185,8 @@ export function safeExtractJson<T = unknown>(rawText: string, fallback: T): T {
   }
 }
 
+export type OpenRouterReasoningEffort = 'low' | 'medium' | 'high';
+
 export interface OpenRouterUsageTelemetry {
   promptTokens: number;
   completionTokens: number;
@@ -206,29 +208,115 @@ function parseFiniteCostUsd(raw: unknown): number | null {
   return null;
 }
 
+function parseNonNegativeInt(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
+    return Math.round(raw);
+  }
+  return null;
+}
+
+function extractReasoningTokensFromUsage(usage: unknown): number | null {
+  if (!usage || typeof usage !== 'object' || Array.isArray(usage)) return null;
+  const u = usage as Record<string, unknown>;
+  const completionDetails =
+    u.completion_tokens_details &&
+    typeof u.completion_tokens_details === 'object' &&
+    !Array.isArray(u.completion_tokens_details)
+      ? (u.completion_tokens_details as Record<string, unknown>)
+      : null;
+  const outputDetails =
+    u.output_tokens_details &&
+    typeof u.output_tokens_details === 'object' &&
+    !Array.isArray(u.output_tokens_details)
+      ? (u.output_tokens_details as Record<string, unknown>)
+      : null;
+
+  return (
+    parseNonNegativeInt(completionDetails?.reasoning_tokens) ??
+    parseNonNegativeInt(outputDetails?.reasoning_tokens) ??
+    parseNonNegativeInt(u.reasoning_tokens)
+  );
+}
+
+function countReasoningPayloadChars(raw: unknown): number {
+  if (typeof raw === 'string') return raw.length;
+  if (Array.isArray(raw)) {
+    let total = 0;
+    for (const item of raw) {
+      total += countReasoningPayloadChars(item);
+    }
+    return total;
+  }
+  if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    let total = 0;
+    for (const key of ['text', 'reasoning', 'reasoning_content', 'summary', 'content']) {
+      if (obj[key] !== undefined && obj[key] !== null) {
+        total += countReasoningPayloadChars(obj[key]);
+      }
+    }
+    return total;
+  }
+  return 0;
+}
+
+const MANDATORY_REASONING_MODEL_REGEX = /deepseek\/deepseek-r1|openai\/o[134](?:\b|-)|qwen\/qwq/i;
+const HYBRID_REASONING_MODEL_REGEX =
+  /deepseek\/|gemini-2\.5|gemini-3|openai\/gpt-5|qwen|anthropic\/claude-(?:3\.7|4|sonnet-4|opus-4|haiku-4)|x-ai\/grok|z-ai\/glm|minimax/i;
+const KNOWN_NON_REASONING_MODEL_REGEX =
+  /openai\/gpt-(?:3\.5|4(?:o|\b|-|\.))|anthropic\/claude-3(?:[.-]5)?-(?:haiku|sonnet|opus)|google\/gemini-(?:1\.5|2\.0)|meta-llama\/llama-[23]/i;
+
+function resolveReasoningConfigInternal(
+  modelId: string,
+  disableReasoning?: boolean,
+  reasoningEffort?: OpenRouterReasoningEffort
+): {
+  payload: Record<string, unknown> | undefined;
+  proactiveOmittedReason: string | null;
+} {
+  const id = String(modelId || '').trim().toLowerCase();
+  if (!id) {
+    return { payload: undefined, proactiveOmittedReason: null };
+  }
+
+  if (disableReasoning) {
+    // Mandatory-reasoning models reject effort: 'none' -> cap cleanly to 'low' instead of burning full budget
+    if (MANDATORY_REASONING_MODEL_REGEX.test(id)) {
+      return { payload: { effort: 'low' }, proactiveOmittedReason: null };
+    }
+    if (HYBRID_REASONING_MODEL_REGEX.test(id)) {
+      return { payload: { effort: 'none' }, proactiveOmittedReason: null };
+    }
+    return { payload: undefined, proactiveOmittedReason: null };
+  }
+
+  if (
+    reasoningEffort === 'low' ||
+    reasoningEffort === 'medium' ||
+    reasoningEffort === 'high'
+  ) {
+    if (
+      KNOWN_NON_REASONING_MODEL_REGEX.test(id) &&
+      !MANDATORY_REASONING_MODEL_REGEX.test(id) &&
+      !HYBRID_REASONING_MODEL_REGEX.test(id)
+    ) {
+      return {
+        payload: undefined,
+        proactiveOmittedReason: `Model "${modelId}" does not support configurable reasoning effort; omitted reasoning parameter.`,
+      };
+    }
+    return { payload: { effort: reasoningEffort }, proactiveOmittedReason: null };
+  }
+
+  return { payload: undefined, proactiveOmittedReason: null };
+}
+
 export function resolveReasoningPayloadForModel(
   modelId: string,
-  disableReasoning?: boolean
+  disableReasoning?: boolean,
+  reasoningEffort?: OpenRouterReasoningEffort
 ): Record<string, unknown> | undefined {
-  if (!disableReasoning) return undefined;
-  const id = String(modelId || '').trim().toLowerCase();
-  if (!id) return undefined;
-
-  // Mandatory-reasoning models reject effort: 'none' -> cap cleanly to 'low' instead of burning full budget
-  if (/deepseek\/deepseek-r1|openai\/o[134](?:\b|-)|qwen\/qwq/i.test(id)) {
-    return { effort: 'low' };
-  }
-
-  // Hybrid / configurable reasoning families (DeepSeek v3/v4/flash, Gemini 2.5/3, GPT-5, Qwen3, Claude 3.7+/4, Grok, GLM, MiniMax)
-  if (
-    /deepseek\/|gemini-2\.5|gemini-3|openai\/gpt-5|qwen|anthropic\/claude-(?:3\.7|4|sonnet-4|opus-4|haiku-4)|x-ai\/grok|z-ai\/glm|minimax/i.test(
-      id
-    )
-  ) {
-    return { effort: 'none' };
-  }
-
-  return undefined;
+  return resolveReasoningConfigInternal(modelId, disableReasoning, reasoningEffort).payload;
 }
 
 export async function createOpenRouterCompletion(params: {
@@ -239,12 +327,21 @@ export async function createOpenRouterCompletion(params: {
   maxTokens?: number;
   jsonMode?: boolean;
   disableReasoning?: boolean;
+  reasoningEffort?: OpenRouterReasoningEffort;
   abortSignal?: AbortSignal;
 }): Promise<{
   text: string;
   tokensIn: number;
   tokensOut: number;
   usage: OpenRouterUsageTelemetry;
+  finishReason: string | null;
+  nativeFinishReason: string | null;
+  reasoningTokens: number | null;
+  reasoningChars: number;
+  visibleOutputChars: number;
+  reasoningRequested: Record<string, unknown> | null;
+  reasoningFallbackApplied: boolean;
+  reasoningFallbackReason: string | null;
 }> {
   const runtime = await getResolvedOpenRouterRuntime();
   if (!runtime.apiKey) {
@@ -271,9 +368,21 @@ export async function createOpenRouterCompletion(params: {
   if (params.jsonMode) {
     bodyPayload.response_format = { type: 'json_object' };
   }
-  const reasoningCfg = resolveReasoningPayloadForModel(selectedModel, params.disableReasoning);
-  if (reasoningCfg) {
-    bodyPayload.reasoning = reasoningCfg;
+  const reasoningResolution = resolveReasoningConfigInternal(
+    selectedModel,
+    params.disableReasoning,
+    params.reasoningEffort
+  );
+  const reasoningRequested = reasoningResolution.payload
+    ? { ...reasoningResolution.payload }
+    : !params.disableReasoning && params.reasoningEffort
+      ? { effort: params.reasoningEffort }
+      : null;
+  let reasoningFallbackApplied = Boolean(reasoningResolution.proactiveOmittedReason);
+  let reasoningFallbackReason: string | null = reasoningResolution.proactiveOmittedReason;
+
+  if (reasoningResolution.payload) {
+    bodyPayload.reasoning = reasoningResolution.payload;
   }
 
   const startedAt = Date.now();
@@ -288,6 +397,9 @@ export async function createOpenRouterCompletion(params: {
     const errPreview = await response.text().catch(() => '');
     if (/reasoning|effort|exclude|enabled|unsupported parameter/i.test(errPreview)) {
       delete bodyPayload.reasoning;
+      reasoningFallbackApplied = true;
+      reasoningFallbackReason =
+        'Provider rejected requested reasoning parameter (HTTP 400); retried without reasoning configuration.';
       response = await fetch(OPENROUTER_API_URL, {
         method: 'POST',
         headers: buildOpenRouterHeaders(runtime.apiKey),
@@ -315,11 +427,24 @@ export async function createOpenRouterCompletion(params: {
   }
 
   const json = (await response.json()) as {
-    choices?: Array<{ message?: { content?: unknown } }>;
+    choices?: Array<{
+      message?: {
+        content?: unknown;
+        reasoning?: unknown;
+        reasoning_content?: unknown;
+        reasoning_details?: unknown;
+      };
+      finish_reason?: string | null;
+      native_finish_reason?: string | null;
+    }>;
+    native_finish_reason?: string | null;
     usage?: {
       prompt_tokens?: number;
       completion_tokens?: number;
       total_tokens?: number;
+      reasoning_tokens?: number;
+      completion_tokens_details?: { reasoning_tokens?: number };
+      output_tokens_details?: { reasoning_tokens?: number };
       cost?: number | string | null;
       total_cost?: number | string | null;
     };
@@ -332,7 +457,24 @@ export async function createOpenRouterCompletion(params: {
     throw new Error(`OpenRouter error: ${json.error.message}`);
   }
 
-  const text = extractMessageText(json.choices?.[0]?.message?.content);
+  const choice = json.choices?.[0];
+  const text = extractMessageText(choice?.message?.content);
+  const finishReason =
+    typeof choice?.finish_reason === 'string' && choice.finish_reason.trim()
+      ? choice.finish_reason.trim()
+      : null;
+  const nativeFinishReason =
+    typeof choice?.native_finish_reason === 'string' && choice.native_finish_reason.trim()
+      ? choice.native_finish_reason.trim()
+      : typeof json.native_finish_reason === 'string' && json.native_finish_reason.trim()
+        ? json.native_finish_reason.trim()
+        : null;
+  const reasoningChars =
+    countReasoningPayloadChars(choice?.message?.reasoning) +
+    countReasoningPayloadChars(choice?.message?.reasoning_content) +
+    countReasoningPayloadChars(choice?.message?.reasoning_details);
+  const reasoningTokens = extractReasoningTokensFromUsage(json.usage);
+
   const promptTokens =
     typeof json.usage?.prompt_tokens === 'number' && Number.isFinite(json.usage.prompt_tokens)
       ? json.usage.prompt_tokens
@@ -361,6 +503,14 @@ export async function createOpenRouterCompletion(params: {
       actualCostUsd,
       latencyMs,
     },
+    finishReason,
+    nativeFinishReason,
+    reasoningTokens,
+    reasoningChars,
+    visibleOutputChars: text.length,
+    reasoningRequested,
+    reasoningFallbackApplied,
+    reasoningFallbackReason,
   };
 }
 
@@ -371,6 +521,7 @@ export async function streamOpenRouterCompletion(params: {
   temperature?: number;
   maxTokens?: number;
   disableReasoning?: boolean;
+  reasoningEffort?: OpenRouterReasoningEffort;
   abortSignal?: AbortSignal;
   onChunk: (chunkText: string) => void;
 }): Promise<{
@@ -379,8 +530,15 @@ export async function streamOpenRouterCompletion(params: {
   tokensOut: number;
   aborted: boolean;
   finishReason: string | null;
+  nativeFinishReason: string | null;
+  reasoningTokens: number | null;
+  reasoningChars: number;
+  visibleOutputChars: number;
   actualCostUsd: number | null;
   latencyMs: number;
+  reasoningRequested: Record<string, unknown> | null;
+  reasoningFallbackApplied: boolean;
+  reasoningFallbackReason: string | null;
 }> {
   const runtime = await getResolvedOpenRouterRuntime();
   if (!runtime.apiKey) {
@@ -405,12 +563,21 @@ export async function streamOpenRouterCompletion(params: {
   if (params.maxTokens) {
     bodyPayload.max_tokens = params.maxTokens;
   }
-  const streamReasoningCfg = resolveReasoningPayloadForModel(
+  const streamReasoningResolution = resolveReasoningConfigInternal(
     selectedStreamModel,
-    params.disableReasoning
+    params.disableReasoning,
+    params.reasoningEffort
   );
-  if (streamReasoningCfg) {
-    bodyPayload.reasoning = streamReasoningCfg;
+  const reasoningRequested = streamReasoningResolution.payload
+    ? { ...streamReasoningResolution.payload }
+    : !params.disableReasoning && params.reasoningEffort
+      ? { effort: params.reasoningEffort }
+      : null;
+  let reasoningFallbackApplied = Boolean(streamReasoningResolution.proactiveOmittedReason);
+  let reasoningFallbackReason: string | null = streamReasoningResolution.proactiveOmittedReason;
+
+  if (streamReasoningResolution.payload) {
+    bodyPayload.reasoning = streamReasoningResolution.payload;
   }
 
   const startedAt = Date.now();
@@ -425,6 +592,9 @@ export async function streamOpenRouterCompletion(params: {
     const errPreview = await response.text().catch(() => '');
     if (/reasoning|effort|exclude|enabled|unsupported parameter/i.test(errPreview)) {
       delete bodyPayload.reasoning;
+      reasoningFallbackApplied = true;
+      reasoningFallbackReason =
+        'Provider rejected requested reasoning parameter (HTTP 400); retried without reasoning configuration.';
       response = await fetch(OPENROUTER_API_URL, {
         method: 'POST',
         headers: buildOpenRouterHeaders(runtime.apiKey),
@@ -461,9 +631,12 @@ export async function streamOpenRouterCompletion(params: {
   let fullText = '';
   let tokensIn = 0;
   let tokensOut = 0;
+  let reasoningTokens: number | null = null;
+  let reasoningChars = 0;
   let actualCostUsd: number | null = null;
   let aborted = false;
   let finishReason: string | null = null;
+  let nativeFinishReason: string | null = null;
   let seenDone = false;
 
   const processStreamLine = (rawLine: string) => {
@@ -479,12 +652,22 @@ export async function streamOpenRouterCompletion(params: {
     try {
       const parsed = JSON.parse(payload) as {
         choices?: Array<{
-          delta?: { content?: string };
+          delta?: {
+            content?: unknown;
+            reasoning?: unknown;
+            reasoning_content?: unknown;
+            reasoning_details?: unknown;
+          };
           finish_reason?: string | null;
+          native_finish_reason?: string | null;
         }>;
+        native_finish_reason?: string | null;
         usage?: {
           prompt_tokens?: number;
           completion_tokens?: number;
+          reasoning_tokens?: number;
+          completion_tokens_details?: { reasoning_tokens?: number };
+          output_tokens_details?: { reasoning_tokens?: number };
           cost?: number | string | null;
           total_cost?: number | string | null;
         };
@@ -497,19 +680,41 @@ export async function streamOpenRouterCompletion(params: {
       }
 
       const choice = parsed.choices?.[0];
-      if (typeof choice?.finish_reason === 'string' && choice.finish_reason) {
-        finishReason = choice.finish_reason;
+      if (typeof choice?.finish_reason === 'string' && choice.finish_reason.trim()) {
+        finishReason = choice.finish_reason.trim();
+      }
+      const chunkNativeFinish =
+        typeof choice?.native_finish_reason === 'string' && choice.native_finish_reason.trim()
+          ? choice.native_finish_reason.trim()
+          : typeof parsed.native_finish_reason === 'string' && parsed.native_finish_reason.trim()
+            ? parsed.native_finish_reason.trim()
+            : null;
+      if (chunkNativeFinish) {
+        nativeFinishReason = chunkNativeFinish;
       }
 
-      const delta = choice?.delta?.content;
-      if (typeof delta === 'string' && delta.length > 0) {
-        fullText += delta;
-        params.onChunk(delta);
+      // Count reasoning chars safely without retaining or emitting raw reasoning content
+      const deltaObj = choice?.delta;
+      if (deltaObj) {
+        reasoningChars +=
+          countReasoningPayloadChars(deltaObj.reasoning) +
+          countReasoningPayloadChars(deltaObj.reasoning_content) +
+          countReasoningPayloadChars(deltaObj.reasoning_details);
+      }
+
+      const deltaText = extractMessageText(deltaObj?.content);
+      if (deltaText.length > 0) {
+        fullText += deltaText;
+        params.onChunk(deltaText);
       }
 
       if (parsed.usage) {
         tokensIn = parsed.usage.prompt_tokens ?? tokensIn;
         tokensOut = parsed.usage.completion_tokens ?? tokensOut;
+        const parsedReasoningTok = extractReasoningTokensFromUsage(parsed.usage);
+        if (parsedReasoningTok !== null) {
+          reasoningTokens = parsedReasoningTok;
+        }
         const parsedUsageCost = parseFiniteCostUsd(
           parsed.usage.cost ?? parsed.usage.total_cost ?? parsed.total_cost
         );
@@ -574,7 +779,14 @@ export async function streamOpenRouterCompletion(params: {
     tokensOut,
     aborted,
     finishReason,
+    nativeFinishReason,
+    reasoningTokens,
+    reasoningChars,
+    visibleOutputChars: fullText.length,
     actualCostUsd,
     latencyMs: Math.max(0, Date.now() - startedAt),
+    reasoningRequested,
+    reasoningFallbackApplied,
+    reasoningFallbackReason,
   };
 }

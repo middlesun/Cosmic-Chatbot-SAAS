@@ -218,6 +218,7 @@ router.get('/catalog', (_req: AuthenticatedRequest, res) => {
       temperature: { min: 0, max: 2, default: 0.3 },
       maxTokens: { min: 128, max: 65536, default: 4096 },
       disableReasoning: { type: 'boolean', default: false },
+      reasoningEffort: { type: 'string', enum: ['low', 'medium', 'high'], nullable: true, default: null },
     },
   });
 });
