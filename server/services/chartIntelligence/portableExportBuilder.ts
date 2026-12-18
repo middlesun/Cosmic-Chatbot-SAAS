@@ -307,18 +307,100 @@ export function buildExternalAiStarterHeader(params: {
   ].join('\n');
 }
 
+function formatAyanamsaConvention(raw: unknown): string {
+  if (typeof raw === 'string' && raw.trim()) return raw.trim();
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const rec = raw as Record<string, unknown>;
+    const vedic = typeof rec.vedic === 'string' && rec.vedic.trim() ? rec.vedic.trim() : null;
+    const deg =
+      typeof rec.vedicValueDegrees === 'number' && Number.isFinite(rec.vedicValueDegrees)
+        ? ` (${rec.vedicValueDegrees.toFixed(6)}°)`
+        : '';
+    const kp = typeof rec.kp === 'string' && rec.kp.trim() ? rec.kp.trim() : null;
+    const kpDeg =
+      typeof rec.kpValueDegrees === 'number' && Number.isFinite(rec.kpValueDegrees)
+        ? ` (${rec.kpValueDegrees.toFixed(6)}°)`
+        : '';
+    const parts: string[] = [];
+    if (vedic) parts.push(`${vedic}${deg}`);
+    if (kp) parts.push(`KP: ${kp}${kpDeg}`);
+    if (parts.length > 0) return parts.join(' / ');
+  }
+  return 'lahiri';
+}
+
+function formatNodeConvention(raw: unknown): string {
+  if (typeof raw === 'string' && raw.trim()) return raw.trim();
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const rec = raw as Record<string, unknown>;
+    const parts: string[] = [];
+    if (typeof rec.requested === 'string' && rec.requested.trim()) {
+      parts.push(`req:${rec.requested.trim()}`);
+    }
+    if (typeof rec.vedicObserved === 'string' && rec.vedicObserved.trim()) {
+      parts.push(`vedic:${rec.vedicObserved.trim()}`);
+    }
+    if (typeof rec.kpObserved === 'string' && rec.kpObserved.trim()) {
+      parts.push(`kp:${rec.kpObserved.trim()}`);
+    }
+    if (parts.length > 0) return parts.join(' / ');
+    if (typeof rec.ephemerisObserved === 'string' && rec.ephemerisObserved.trim()) {
+      return rec.ephemerisObserved.trim();
+    }
+  }
+  return 'mean';
+}
+
+function formatTemporalEphemerisProvenance(provRaw: unknown): string {
+  const prov =
+    provRaw && typeof provRaw === 'object' && !Array.isArray(provRaw)
+      ? (provRaw as Record<string, unknown>)
+      : {};
+  const ephemerisProvenance =
+    typeof prov.ephemerisProvenance === 'string' && prov.ephemerisProvenance.trim()
+      ? prov.ephemerisProvenance.trim()
+      : 'unknown';
+  const precisionClass =
+    typeof prov.precisionClass === 'string' && prov.precisionClass.trim()
+      ? prov.precisionClass.trim()
+      : 'unknown';
+  const providerSource =
+    typeof prov.providerSource === 'string' && prov.providerSource.trim()
+      ? prov.providerSource.trim()
+      : 'unknown';
+  const inputLimited = prov.inputLimited === true;
+
+  const isLocalFallback =
+    precisionClass === 'simplified_local_fallback' ||
+    /local_deterministic|fallback/i.test(providerSource);
+  const isDailyCache = !isLocalFallback && /daily_transits|daily/i.test(providerSource);
+
+  const label = isLocalFallback
+    ? 'Local deterministic approximate sidereal ephemeris fallback (non-today or uncached date; intraday Muhurta and exact stations input-limited)'
+    : isDailyCache
+      ? `Cached provider daily_transits ephemeris (${providerSource})`
+      : `Provider ephemeris (${providerSource})`;
+
+  return `${label} [provenance=\`${ephemerisProvenance}\`, precision=\`${precisionClass}\`, source=\`${providerSource}\`, inputLimited=\`${inputLimited}\`]`;
+}
+
 export function buildExternalAiTemporalRefreshHeader(params: {
   profileLabel: string;
   targetDateIso: string;
   natalCacheIdentityHash: string;
   includeCoordinates: boolean;
+  ephemerisProvenanceLabel?: string;
 }): string {
+  const provLine = params.ephemerisProvenanceLabel
+    ? `> Ephemeris Source: ${params.ephemerisProvenanceLabel}`
+    : null;
   return [
     `> **INSTRUCTIONS FOR EXTERNAL AI ASSISTANTS — TEMPORAL REFRESH (\`${PORTABLE_MD_EXPORT_VERSION}\`)**`,
     `> *This header is guidance for reading the file below — it is NOT a chart calculation.*`,
     `>`,
     `> This is a **Future-Date / Target-Date Temporal Refresh** for **${params.profileLabel}** targeting **\`${params.targetDateIso}\`**.`,
     `> Paired Natal Hash Link: \`${params.natalCacheIdentityHash}\` | Coordinates Included: **${params.includeCoordinates ? 'Yes' : 'No (redacted for privacy)'}**`,
+    ...(provLine ? [provLine] : []),
     `>`,
     `> Pair \`§4\` below with the user's **Lifetime Natal Portable \`.md\`** sharing the same Natal Hash Link. Preserve \`I01\` non-subtraction (\`T_S\` vs \`T_C\`), \`[S]\`/\`[D]\`/\`[U]\` tags, zero fabricated probabilities, and real-world agency.`,
     '',
@@ -412,12 +494,19 @@ export function assemblePortableTemporalRefreshMarkdown(params: {
     ? `${bi.city}${bi.state ? `, ${bi.state}` : ''}, ${bi.country} (${bi.latitude.toFixed(4)}, ${bi.longitude.toFixed(4)})`
     : `${bi.city}${bi.state ? `, ${bi.state}` : ''}, ${bi.country} [coordinates omitted for privacy]`;
 
+  const ayanamsaText = formatAyanamsaConvention(epi.conventions?.ayanamsa);
+  const nodeConvText = formatNodeConvention(epi.conventions?.nodeConvention);
+  const ephemerisProvenanceText = formatTemporalEphemerisProvenance(
+    params.temporalDedup.epistemicAndNatalReference?.provenanceAndEphemeris
+  );
+
   const sec0Link = [
     '## §0 Profile Link & Calculation Convention Anchor',
     `- **Profile:** ${params.profileLabel} | **Birth Date:** \`${bi.birthDate}\` | **Birth Time:** \`${bi.birthTime}\` (${bi.birthTimePrecision})`,
     `- **Location:** ${locationLine} | **Timezone:** \`${bi.ianaTimezone}\` (UTC${bi.historicalUtcOffsetHours >= 0 ? '+' : ''}${bi.historicalUtcOffsetHours})`,
     `- **Natal Hash Link:** \`${epi.natalCacheIdentityHash}\` | **Bundle Version:** \`${epi.engineBundleVersion}\``,
-    `- **Conventions:** Ayanamsa \`${String(epi.conventions?.ayanamsa ?? 'lahiri')}\` | Node \`${String(epi.conventions?.nodeConvention ?? 'mean')}\``,
+    `- **Conventions:** Ayanamsa \`${ayanamsaText}\` | Node \`${nodeConvText}\``,
+    `- **Ephemeris Provenance (${params.targetDateIso}):** ${ephemerisProvenanceText}`,
     '',
   ].join('\n');
 
@@ -431,6 +520,7 @@ export function assemblePortableTemporalRefreshMarkdown(params: {
     targetDateIso: params.targetDateIso,
     natalCacheIdentityHash: epi.natalCacheIdentityHash,
     includeCoordinates,
+    ephemerisProvenanceLabel: ephemerisProvenanceText,
   });
 
   const scrubbed = scrubPortableMarkdownForExport(

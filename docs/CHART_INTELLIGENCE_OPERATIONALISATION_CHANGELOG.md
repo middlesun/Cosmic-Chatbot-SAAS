@@ -676,6 +676,95 @@
 
 ---
 
+> *Documentation Reconciliation Note (`2026-12-18`): The four entries below (`Checkpoint 4.0-PLAN`, `Phase 1`, `Phase 2`, and `Phase 3`) were backfilled during the Phase 3 documentation continuity pass to close the chronological gap between `Subphase 3.3-C (2026-12-15)` and `Phase 4 (2026-12-18)`. Existing `Subphase 3.3-C` and `Phase 4` entries are preserved verbatim. No unverified historical command outputs or timestamps were invented; items not re-executed on `2026-12-18` are labeled `HISTORICAL_REPORT` / `IMPLEMENTED`.*
+
+## Checkpoint `4.0-PLAN` — Dedup Form A & Hybrid `.md` Architecture Artifacts *(Backfilled Summary, `2026-12-18` Reconciliation)*
+
+1. **Date, checkpoint ID, and status:** Undated prior to `Phase 4 (2026-12-18)` | **Checkpoint `4.0-PLAN` (Backfilled Summary)** | `HISTORICAL_REPORT` & `IMPLEMENTED` *(no standalone `4.0-PLAN` markdown plan file exists under `/docs/` on disk)*
+2. **Approved assignment and objective:** Define the canonical Dedup Form A (`NatalDedupDocument` / `TemporalDedupDocument`) and Hybrid `.md` representation (`full`, `micro`, `domain:*`) benchmarked against full JSON exports to reduce token/egress overhead while preserving analytical fidelity and Web-ESM purity.
+3. **Starting repository revision / baseline:** Local workspace following `Subphase 3.3-C` (`VERIFIED_OFFLINE`, `2026-12-15`).
+4. **Exact files created, modified, deleted, or renamed:**
+   - Disk-verified artifact directory: `/scripts/experiments/output/` (note: actual path is `scripts/experiments/output/`, not `scripts/experimental-output/`), containing `astroway_chris4.full_natal.json`, `astroway_chris4.full_temporal.json`, `freeastroapi_chris4_v2.full_natal.json`, `freeastroapi_chris4_v2.full_temporal.json`, `benchmark_summary.json`, and sample rendered `.md` sheets (`chris4-faa.{full,micro,domain_career}.md`, `chris4-aw.{full,micro,domain_career}.md`).
+   - Disk-verified type/builder modules: `/server/services/chartIntelligence/dedupTypes.ts`, `/server/services/chartIntelligence/dedupBuilder.ts`.
+5. **Summary of implementation and scope boundaries respected:** Replaced ad-hoc raw JSON context dumps with canonical deduplicated JSON envelopes (`NatalDedupDocument`, `TemporalDedupDocument`) and human/LLM-readable Hybrid `.md` projections, preserving all `K01–K10`, `Q01–Q08`, `T01–T08` structures and `I01` non-subtraction without altering analytical kernel math.
+6. **Important engineering decisions and rationale:** Adopted Dedup Form A as the single persisted canonical structure from which `full`, `micro`, and `domain:*` Markdown sheets and `AT01–AT08` / consumer views derive, avoiding duplicate parallel calculation engines.
+7. **Actual verification commands executed and actual results:** Original planning-turn command outputs were not recorded in this ledger (`HISTORICAL_REPORT`). Current disk presence verified via read-only `ls -la scripts/experiments/output/` on `2026-12-18`.
+8. **Failed checks, skipped tests, or unsuccessful attempts:** Standalone `4.0-PLAN` planning document was not found under `/docs/` during `2026-12-18` reconciliation (`grep -rnIE "4\.0-PLAN" docs/` returned no matches).
+9. **Known limitations, residual risks, and unresolved dependencies:** Benchmark fixtures in `/scripts/experiments/output/` are local `chris4` exports (`FreeAstroAPI v2` and `AstroWay`); external live AI ingestion quality remains `UNVERIFIED_EXTERNAL`.
+10. **Confirmation of compliance with Binding Architectural Preservation Mandate (§0):** Confirmed on disk — no modifications to underlying kernel formulas, `K10` non-composite rules, or Rahu/Ketu `null` isolation.
+11. **Offline verification vs production verification status:** `HISTORICAL_REPORT` / `IMPLEMENTED` offline artifacts; production ingestion quality remains `UNVERIFIED_EXTERNAL`.
+12. **Deployment, migration, or runtime environment status:** Artifacts only; `0` live DB/Cloudflare deployments.
+13. **Recoverable implementation revision / diff / source package reference:** Local workspace files `/scripts/experiments/output/*`, `/server/services/chartIntelligence/dedupTypes.ts`, `/server/services/chartIntelligence/dedupBuilder.ts`.
+14. **Remaining work and exact next approved checkpoint:** Superseded sequentially by **Phase 1** (Pure Hybrid `.md` Renderer) below.
+
+---
+
+## Phase 1 — Pure Hybrid `.md` Renderer *(Backfilled Summary, Re-Verified Offline `2026-12-18`)*
+
+1. **Date, checkpoint ID, and status:** Undated prior to `Phase 4 (2026-12-18)` | **Phase 1 (Pure Hybrid `.md` Renderer — Backfilled Summary)** | `IMPLEMENTED` & `VERIFIED_OFFLINE` *(re-verified `2026-12-18`)*
+2. **Approved assignment and objective:** Implement a pure Web-Standard (`0 node:*`) Hybrid Markdown renderer converting `NatalDedupDocument` and `TemporalDedupDocument` into deterministic `full`, `micro`, and `domain:*` `.md` sheets with interned evidence references and epistemic markers.
+3. **Starting repository revision / baseline:** Local workspace after `Checkpoint 4.0-PLAN` (`dedupTypes.ts`, `dedupBuilder.ts`, and `scripts/experiments/output/` fixtures).
+4. **Exact files created, modified, deleted, or renamed:**
+   - Disk-verified implementation & verification files: `/server/services/chartIntelligence/markdownRenderer.ts` (`0 node:*`), `/scripts/verifyMarkdownRenderer.ts`, and regenerated sample outputs in `/scripts/experiments/output/` (`chris4-faa.{full,micro,domain_career}.md`, `chris4-aw.{full,micro,domain_career}.md`).
+5. **Summary of implementation and scope boundaries respected:** Produces `full` (complete natal + optional temporal), `micro` (compact fast consultation sheet), and `domain:*` (focused domain slice) Markdown renders with interned `L/R/C/TL/TC` reference tables, zero Rahu/Ketu `null -> 0` coercions, and browser/Cloudflare Workers compatibility (`0 node:*`). Subsequent `2026-12-18` remediation removed the Western/Hellenistic §1.9 block from Vedic exports (see Remediation Pass entry below).
+6. **Important engineering decisions and rationale:** Kept renderer strictly pure TypeScript / Web-Standard ESM so it runs identically inside Node, Cloudflare Workers (`worker.ts` / `worker.prep.ts`), and offline scripts without bundling Node built-ins.
+7. **Actual verification commands executed and actual results:**
+   - Re-verified on `2026-12-18` via `npx tsx scripts/verifyMarkdownRenderer.ts`: **PASS** (`exit 0`; `esbuild --platform=browser` bundled `171.5 KB`, `node:* imports = 0`; `chris4-faa` `full (natal+temp)` `149.8 KB` / `32.6 KB` gz / `38,348` tokDiv4, `micro (natal+temp)` `63.4 KB` / `16.3 KB` gz, `domain:career` `93.4 KB` / `24.4 KB` gz; `chris4-aw` `full (natal+temp)` `199.5 KB` / `39.8 KB` gz / `51,082` tokDiv4, `micro (natal+temp)` `76.5 KB` / `18.9 KB` gz, `domain:career` `116.9 KB` / `28.7 KB` gz; sample `.md` files written to `/app/applet/scripts/experiments/output`).
+   - Original pre-remediation Phase 1 run output was not recorded in this ledger (`HISTORICAL_REPORT`).
+8. **Failed checks, skipped tests, or unsuccessful attempts:** None on `2026-12-18` re-verification. Note: earlier pre-remediation version emitted a §1.9 Western/Hellenistic block inside Vedic renders and inline `JSON.stringify` fragments (fixed in the `2026-12-18` Remediation Pass entry).
+9. **Known limitations, residual risks, and unresolved dependencies:** External LLM comprehension/ingestion quality on the rendered `.md` sheets remains `UNVERIFIED_EXTERNAL`.
+10. **Confirmation of compliance with Binding Architectural Preservation Mandate (§0):** Confirmed — `0 node:*` imports, read-only projection over Dedup Form A, `0` kernel math mutations.
+11. **Offline verification vs production verification status:** `VERIFIED_OFFLINE` (`2026-12-18` re-execution); live external AI ingestion quality remains `UNVERIFIED_EXTERNAL`.
+12. **Deployment, migration, or runtime environment status:** Pure module; `0` live DB/Cloudflare deployments.
+13. **Recoverable implementation revision / diff / source package reference:** Local workspace files `/server/services/chartIntelligence/markdownRenderer.ts`, `/scripts/verifyMarkdownRenderer.ts`, `/scripts/experiments/output/*.md`.
+14. **Remaining work and exact next approved checkpoint:** Superseded sequentially by **Phase 2** (Source De-Bloat & Additive Migration `044`) below.
+
+---
+
+## Phase 2 — Source De-Bloat & Additive Migration `044` Persistence *(Backfilled Summary, Re-Verified Offline `2026-12-18`)*
+
+1. **Date, checkpoint ID, and status:** Undated prior to `Phase 4 (2026-12-18)` | **Phase 2 (Source De-Bloat & Additive Migration `044` — Backfilled Summary)** | `IMPLEMENTED` & `VERIFIED_OFFLINE` *(re-verified `2026-12-18`; live Supabase Migration `044` apply and live Cloudflare `worker.prep.ts` telemetry remain `UNVERIFIED_EXTERNAL`)*
+2. **Approved assignment and objective:** Add `productionLean` intermediate pruning inside the natal pipeline to keep artifact builds within Cloudflare Workers `128 MB` isolate memory headroom, persist compressed Dedup Form A and pre-rendered Hybrid `.md` columns via additive Migration `044`, and ensure graceful pre-`044` / pre-`028` column-missing fallbacks (`PGRST204` / `42703`).
+3. **Starting repository revision / baseline:** Local workspace after `Phase 1` (`markdownRenderer.ts` and `dedupBuilder.ts`).
+4. **Exact files created, modified, deleted, or renamed:**
+   - Disk-verified migration: `/supabase/migrations/044_dedup_and_markdown_snapshots.sql` (adds `natal_dedup_gz jsonb`, `natal_md_full_gz jsonb`, `natal_md_micro text` to `public.profile_analytical_snapshots`; adds `temporal_dedup_gz jsonb`, `temporal_md_full_gz jsonb` to `public.profile_temporal_snapshots`).
+   - Disk-verified implementation & test files: `/scripts/lib/snapshotArtifactBuilder.ts`, `/server/services/chartIntelligenceSnapshotStore.ts`, `/server/services/preparationJobProcessor.ts`, `/scripts/verifyPhase2DedupAndPersistence.ts`.
+5. **Summary of implementation and scope boundaries respected:** Builds and gzip-compresses `natal_dedup_gz`, `natal_md_full_gz`, `natal_md_micro`, `temporal_dedup_gz`, and `temporal_md_full_gz` during snapshot generation; implements selective readers (`loadNatalDedupSelectively`, `loadNatalMarkdownSelectively`, `loadTemporalSnapshotColumns`) without `select('*')`; falls back cleanly when Migration `044` (`PGRST204`, `42703`) or Migration `028` columns are absent on older schemas.
+6. **Important engineering decisions and rationale:** Kept Migration `044` strictly additive and idempotent (`ADD COLUMN IF NOT EXISTS`) with runtime fallback so code remains safe before founder-authorized SQL application. Kept `worker.prep.ts` pure Web-Standard ESM (`0 node:*`).
+7. **Actual verification commands executed and actual results:**
+   - Re-verified on `2026-12-18` (after fixing `verifyPhase2DedupAndPersistence.ts` in the Remediation Pass below) via `NODE_OPTIONS="--max-old-space-size=128" npx tsx scripts/verifyPhase2DedupAndPersistence.ts`: **PASS** (`exit 0`; `natalLeanMs: 1474.2`, `dedupPlusTemporalMs: 192.5`, `fullBuildSnapshotArtifactsMs: 1235.4`, `peakHeapDuringBuildMB: 111.86`, `afterHeapMB: 87.83`, `maxOldSpaceLimitMB: 128`, `natalDedupGzBytes: 111027`, `natalMdFullGzBytes: 34679`, `natalMdMicroBytes: 48589`, `temporalDedupGzBytes: 42239`, `temporalMdFullGzBytes: 10519`, `workerPrepBundle`: `bundledBytes: 3817080`, `gzipBytes: 1002666`, `nodeBuiltinsFound: 0`, `pre044FallbacksVerified: ["PGRST204", "42703", "pre028_cascade"]`).
+   - Original pre-remediation Phase 2 command output was not recorded in this ledger (`HISTORICAL_REPORT`).
+8. **Failed checks, skipped tests, or unsuccessful attempts:** Prior to the `2026-12-18` Remediation Pass, `verifyPhase2DedupAndPersistence.ts` had a `TS2339` type error (`k03k04` on line 296) and a `productionLean` pruning failure caused by `verify*.ts` auto-enabling kernel invariant checks; both were fixed in the Remediation Pass. Live Supabase Migration `044` apply and live `workerd` telemetry were not executed (`UNVERIFIED_EXTERNAL`).
+9. **Known limitations, residual risks, and unresolved dependencies:** Migration `044` has **not** been verified live on Supabase (`UNVERIFIED_EXTERNAL`); live Cloudflare Workers `worker.prep.ts` C++/bytecode memory telemetry has **not** been verified in production (`UNVERIFIED_EXTERNAL`). Node `--max-old-space-size=128` enforces JS heap only.
+10. **Confirmation of compliance with Binding Architectural Preservation Mandate (§0):** Confirmed — `0` edits to existing historical migrations (`001–043`), `0` RLS/RPC removals, `0` kernel math mutations, `0 node:*` in `worker.prep.ts`.
+11. **Offline verification vs production verification status:** `VERIFIED_OFFLINE` (`2026-12-18` re-execution); live Supabase `044` schema & live Cloudflare `worker.prep.ts` telemetry remain `UNVERIFIED_EXTERNAL`.
+12. **Deployment, migration, or runtime environment status:** Migration `044_dedup_and_markdown_snapshots.sql` is on disk only (**not** applied live by this agent); `0` Cloudflare deploys.
+13. **Recoverable implementation revision / diff / source package reference:** Local workspace files `/supabase/migrations/044_dedup_and_markdown_snapshots.sql`, `/scripts/lib/snapshotArtifactBuilder.ts`, `/server/services/chartIntelligenceSnapshotStore.ts`, `/server/services/preparationJobProcessor.ts`, `/scripts/verifyPhase2DedupAndPersistence.ts`.
+14. **Remaining work and exact next approved checkpoint:** Superseded sequentially by **Phase 3** (Unified Internal Wiring) below.
+
+---
+
+## Phase 3 — Unified Internal Wiring (Chat, Reports, Life Portrait, `AT01–AT08`, Time Tracker, Working Notes) *(Backfilled Summary, `2026-12-18` Reconciliation)*
+
+1. **Date, checkpoint ID, and status:** Undated prior to `Phase 4 (2026-12-18)` | **Phase 3 (Unified Internal Wiring — Backfilled Summary)** | `IMPLEMENTED` & `HISTORICAL_REPORT` *(consumer schema fixes subsequently applied in `2026-12-18` Remediation Pass; `verifyPhase3UnifiedWiring.ts` was **not** re-executed in this docs-only turn)*
+2. **Approved assignment and objective:** Route internal Vedic consumers — Chat (`expression.ts`), Reports (`reportWorker.ts`), Life Portrait (`evidenceAssembler.ts`), `AT01–AT08` (`supabaseToolkitRepo.ts`), Time Tracker (`digestAdapter.ts`), and Working Notes (`digestAssembler.ts`) — onto persisted Dedup Form A / Hybrid `.md` columns with strict tradition separation (no Vedic `.md` leaking into Western/Tarot/Clarity) and clean fallbacks when Migration `044` columns are absent.
+3. **Starting repository revision / baseline:** Local workspace after `Phase 2` (`044_dedup_and_markdown_snapshots.sql` and selective readers in `chartIntelligenceSnapshotStore.ts`).
+4. **Exact files created, modified, deleted, or renamed:**
+   - Disk-verified consumer/wiring files: `/server/services/chartIntelligenceSnapshotStore.ts`, `/server/services/orchestration/expression.ts`, `/server/services/orchestration/supabaseToolkitRepo.ts`, `/server/workers/reportWorker.ts`, `/server/services/lifePortrait/evidenceAssembler.ts`, `/server/services/lifePortrait/entitlements.ts`, `/server/services/timeTracker/digestAdapter.ts`, `/server/services/workingNotes/digestAssembler.ts`, `/server/services/analyticalToolkit/types.ts`.
+   - Disk-verified test harness: `/scripts/verifyPhase3UnifiedWiring.ts`.
+5. **Summary of implementation and scope boundaries respected:** Wires Vedic Chat to `micro` + target-date temporal `.md` (suppressed when `snapshotPending`), Reports to matching domain/full `.md`, Life Portrait to full natal + per-chapter domain `.md` (retaining legacy JSON packet per founder decision), `AT01–AT08` via `AnalyticalToolkitGateway` to persisted Dedup Form A (`0` recomputations), and Time Tracker / Working Notes to Dedup Form A with pre-`044` fallback. Keeps Western, Tarot, Clarity, and cross-tradition turns strictly isolated from Vedic `.md`.
+6. **Important engineering decisions and rationale:** Centralized selective loading and domain mapping (`loadConsultationMarkdownBundle`, `loadNatalDedupSelectively`, `mapInquiryToHybridDomain`) inside `chartIntelligenceSnapshotStore.ts` to avoid duplicated Supabase queries and preserve `0` `select('*')` discipline.
+7. **Actual verification commands executed and actual results:** `scripts/verifyPhase3UnifiedWiring.ts` is referenced as passing offline in the existing `Phase 4 (2026-12-18)` entry (`HISTORICAL_REPORT`), **not** re-executed during this docs-only reconciliation turn. Disk presence and wiring imports were confirmed via `grep` and `ls` on `2026-12-18`.
+8. **Failed checks, skipped tests, or unsuccessful attempts:** `verifyPhase3UnifiedWiring.ts` was intentionally skipped in this docs-only turn (per requested verification scope). Pre-remediation schema mismatches in `timeTracker/digestAdapter.ts` and `workingNotes/digestAssembler.ts` were fixed in the Phase 1 Remediation Pass (recorded below).
+9. **Known limitations, residual risks, and unresolved dependencies:** `server/services/lifePortrait/editorialGenerator.ts` intentionally retains both `.md` sheets and the legacy JSON packet (founder decision #1). Live end-to-end execution against Migration `044` columns on Supabase remains `UNVERIFIED_EXTERNAL`.
+10. **Confirmation of compliance with Binding Architectural Preservation Mandate (§0):** Confirmed on disk — strict tradition isolation, `snapshotPending` honesty, Rahu/Ketu `null` isolation, `I01` non-subtraction, and `0` practitioner personality changes.
+11. **Offline verification vs production verification status:** `IMPLEMENTED` / `HISTORICAL_REPORT` offline (re-execution pending if desired); live Supabase / LLM consultation behavior remains `UNVERIFIED_EXTERNAL`.
+12. **Deployment, migration, or runtime environment status:** `0` live DB migrations applied, `0` Cloudflare deployments, `0` paid LLM calls.
+13. **Recoverable implementation revision / diff / source package reference:** Local workspace files listed in field 4 above and `/scripts/verifyPhase3UnifiedWiring.ts`.
+14. **Remaining work and exact next approved checkpoint:** Followed by **Phase 4** (Flagship Portable AI Chart `.md` Export) below and the `2026-12-18` **Remediation Pass** appended after Phase 4.
+
+---
+
 ## Phase 4 — Flagship Portable AI Chart (`.md`) Commercial Export & Future-Date Temporal Refresh (`2026-12-18`)
 
 1. **Date, checkpoint ID, and status:** `2026-12-18` | **Phase 4 (`PORTABLE_MD_EXPORT_V1`)** | `IMPLEMENTED` & `VERIFIED_OFFLINE` *(live Dodo/Supabase credit RPC execution and Migration `044` live apply remain `UNVERIFIED_EXTERNAL`)*
@@ -712,3 +801,59 @@
 12. **Deployment, migration, or runtime environment status:** `0` Git pushes, `0` Cloudflare deployments, `0` live SQL migrations applied, `0` paid API calls.
 13. **Recoverable implementation revision / diff / source package reference:** Local workspace on disk (`server/services/chartIntelligence/portableExportBuilder.ts`, `server/services/chartIntelligence/portableExportService.ts`, `server/routes/intelligence.ts`, `components/app/intelligence/PortableExportModal.tsx`, `components/app/ProfileManager.tsx`, `scripts/verifyPhase4PortableExport.ts`).
 14. **Remaining work and exact next approved checkpoint:** **Phase 4 Offline Implementation Complete** — await founder review of the downloadable `.md` UX/pricing constants (`$24` / `2,500` credits & `250`-credit Temporal Refresh) and authorization before any live Migration `044` apply, live Dodo product mapping, or production deployment.
+
+---
+
+## Remediation Pass (Phases 1 & 2) — Output Bugs, Vedic Isolation, Consumer Schema Fixes, Verification & Export Hardening (`2026-12-18`)
+
+1. **Date, checkpoint ID, and status:** `2026-12-18` | **Remediation Pass (Phases 1 & 2) + Phase 3 Docs Reconciliation** | `IMPLEMENTED` & `VERIFIED_OFFLINE` *(live Supabase Migration `044`, live Cloudflare `worker.prep.ts` telemetry, live concurrent RPC behavior, and live external AI ingestion quality remain `UNVERIFIED_EXTERNAL`)*
+2. **Approved assignment and objective:** Close verified defects across the Dedup Form A / Hybrid `.md` pipeline and Phase 4 Portable Export without rebuilding working modules, touching database migrations, adding dependencies, or changing billing/Life Portrait architecture:
+   - Fix `[object Object]` convention serialization and add honest ephemeris provenance labeling in Temporal Refresh `.md`.
+   - Omit the Western/Hellenistic §1.9 block from Vedic `.md` exports for strict tradition isolation.
+   - Fix Dedup Form A consumer schema mismatches in Time Tracker and Working Notes.
+   - Fix `scripts/verifyPhase2DedupAndPersistence.ts` typecheck/runtime `productionLean` failures without weakening `lineage.ts`.
+   - Eliminate 200-row truncation in `listUnlockedTemporalDates` and add in-isolate single-flight concurrency protection in `portableExportService.ts`.
+   - Reconcile missing changelog entries (`4.0-PLAN`, Phases 1–3) and `docs/PROJECT_STATUS.md` pointers.
+3. **Starting repository revision / baseline:** Local workspace after `Phase 4 (2026-12-18)` (`PORTABLE_MD_EXPORT_V1`).
+4. **Exact files created, modified, deleted, or renamed:**
+   - **Code fixes (prior Remediation Phases 1 & 2, preserved untouched during this docs-only pass):**
+     - `/server/services/chartIntelligence/portableExportBuilder.ts` (`formatAyanamsaConvention`, `formatNodeConvention`, `formatTemporalEphemerisProvenance`; Temporal Refresh header & `§0` provenance).
+     - `/server/routes/intelligence.ts` (explicit `'local_deterministic_ephemeris_fallback'` provenance on non-today dates; extracted `listUnlockedTemporalDatesFromSupabase` with explicit `select('tx_type, reference_id, created_at')`, `.or(...)` prefix filter, descending `created_at` ordering, and `.range()` pagination at `500` rows/page, up to `20` pages).
+     - `/server/services/chartIntelligence/markdownRenderer.ts` (removed §1.9 Western/Hellenistic block from `renderSection1Bedrock()`, added `formatKvInline()`, replaced inline `JSON.stringify` fragments).
+     - `/server/services/timeTracker/digestAdapter.ts` (aligned Dedup Form A field lookups and added guarded `.eq('house_frame', 'whole_sign')` / `.gt('expires_at', ...)` filters).
+     - `/server/services/workingNotes/digestAssembler.ts` (mapped real Dedup Form A planet keys with backward-compatible aliases, preserved Rahu/Ketu `null`, unwrapped nested `ayanamsa` and `nodeConvention` objects).
+     - `/server/services/chartIntelligence/portableExportService.ts` (added Web-Standard `inFlightPortableExportLocks` single-flight guard keyed by `${actorUserId}:${refId}` around `exportPortableNatalPack` and `exportPortableTemporalRefresh`).
+     - `/scripts/verifyPhase2DedupAndPersistence.ts` (fixed `k03k04` assertion to `enrichmentProjection` on `k01ToK07`; scoped `ENABLE_KERNEL_INVARIANT_CHECKS='false'` inside `try/finally` around `productionLean` natal + `buildSnapshotArtifactsForProfile` checks).
+     - `/scripts/verifyPhase4PortableExport.ts` (added tests `(7)` concurrent single-flight dedup and `(8)` >200-row `listUnlockedTemporalDates` pagination, profile scoping, and refund exclusion).
+   - **Documentation updates (this Phase 3 docs-only turn — zero `.ts`, `.tsx`, `.sql`, or config edits):**
+     - `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md` (backfilled `4.0-PLAN`, `Phase 1`, `Phase 2`, `Phase 3` + this Remediation Pass entry).
+     - `/docs/PROJECT_STATUS.md` (updated concise status pointer and corrected actual sample output path to `scripts/experiments/output/`).
+5. **Summary of implementation and scope boundaries respected:**
+   - **4 Locked Founder Decisions (Enforced):**
+     1. **Life Portrait (`server/services/lifePortrait/editorialGenerator.ts`):** Keep both `.md` sheets (`domainSliceMarkdown`, `fullNatalMarkdown`) and the legacy JSON packet for now (`editorialGenerator.ts` untouched).
+     2. **Phase 4 Billing:** Stay **credits-only** for now (no Dodo SKU / Admin pricing config; `payments.ts` and `platformSettings.ts` untouched).
+     3. **Vedic Portable `.md`:** Omit §1.9 Western/Hellenistic block for strict tradition isolation.
+     4. **Temporal Refresh Non-Today Dates:** Retain local deterministic approximate fallback with explicit ephemeris provenance labeling (distinct from today's cached `daily_transits`).
+   - **Unchanged Protected Surfaces:** Chart Insights UI (`components/app/intelligence/*`), practitioner prompts/personalities, `server/services/analyticalKernel/lineage.ts`, `supabase/migrations/001–044`, and `worker.prep.ts` were left untouched.
+6. **Important engineering decisions and rationale:** Kept `lineage.ts` auto-detection intact so other invariant-focused `verify*.ts` scripts are unaffected. Used `listUnlockedTemporalDatesFromSupabase` with explicit columns and bounded `.range()` pagination rather than `select('*')`. Used an in-isolate Promise chain lock in `portableExportService.ts` so concurrent callers re-check entitlement/cache and honor their own options (`includeCoordinates`) without cross-request leakage; left cross-isolate DB uniqueness out of scope to avoid unapproved SQL migrations.
+7. **Actual verification commands executed and actual results (`2026-12-18` reconciliation run):**
+   - `lint_applet` (`npm run lint` / `tsc --noEmit`): **PASS** (`0` errors).
+   - `compile_applet` (`npm run build` / `vite build`): **PASS** (`Build succeeded - the applet is compiled`).
+   - `npx tsx scripts/verifyMarkdownRenderer.ts`: **PASS** (`exit 0`; `171.5 KB` browser bundle, `node:* imports = 0`; `chris4-faa` full `149.8 KB` / `32.6 KB` gz / `38,348` tokDiv4; `chris4-aw` full `199.5 KB` / `39.8 KB` gz / `51,082` tokDiv4; sample `.md` files written to `/app/applet/scripts/experiments/output`).
+   - `NODE_OPTIONS="--max-old-space-size=128" npx tsx scripts/verifyPhase2DedupAndPersistence.ts`: **PASS** (`exit 0`; `natalLeanMs: 1474.2`, `dedupPlusTemporalMs: 192.5`, `fullBuildSnapshotArtifactsMs: 1235.4`, `peakHeapDuringBuildMB: 111.86`, `afterHeapMB: 87.83`, `maxOldSpaceLimitMB: 128`, `natalDedupGzBytes: 111027`, `natalMdFullGzBytes: 34679`, `natalMdMicroBytes: 48589`, `temporalDedupGzBytes: 42239`, `temporalMdFullGzBytes: 10519`, `workerPrepBundle`: `bundledBytes: 3817080`, `gzipBytes: 1002666`, `nodeBuiltinsFound: 0`, `pre044FallbacksVerified: ["PGRST204", "42703", "pre028_cascade"]`).
+   - `npx tsx scripts/verifyPhase4PortableExport.ts`: **PASS** (`exit 0`; all 8 checks passed including `(7)` concurrent single-flight guard for Natal & Temporal and `(8)` `listUnlockedTemporalDates` >200-row pagination/filtering/refund exclusion; Full Natal `154,067 B`, `~38,517 tok`, Future Temporal `40,302 B`).
+   - `grep -rnIE "from ['\"]node:|require\(['\"]node:" server/services/chartIntelligence/ worker.prep.ts`: **PASS** (`ZERO_NODE_IMPORTS`).
+8. **Failed checks, skipped tests, or unsuccessful attempts:**
+   - Earlier (during Remediation Phase 2 prior to this docs-only run), running `verifyPhase2DedupAndPersistence.ts` *without* `NODE_OPTIONS="--max-old-space-size=128"` reached `126.20 MB` peak V8 heap under lazy GC and failed the `< 120 MB` assertion; under `--max-old-space-size=128` it passes cleanly at `111.86 MB` peak.
+   - `verifyPhase3UnifiedWiring.ts` was **not** re-executed during this docs-only turn.
+   - No live Supabase, Cloudflare Workers, Dodo checkout, or paid API checks were run (`UNVERIFIED_EXTERNAL`).
+9. **Known limitations, residual risks, and unresolved dependencies:**
+   - **Cross-isolate concurrency (`UNRESOLVED` / Future Additive Migration):** The in-isolate single-flight lock in `portableExportService.ts` guards concurrent requests within **one Node/Worker isolate** only; enforcing cross-isolate atomic uniqueness on `credit_transactions` requires a future additive DB migration.
+   - **Non-today ephemeris provenance:** Temporal Refresh for dates other than today uses the local deterministic approximate sidereal fallback (honestly labeled in `.md` header/`§0`), not a live provider ephemeris API.
+   - **Live verification pending (`UNVERIFIED_EXTERNAL`):** Live Supabase Migration `044` apply, live Cloudflare Workers `worker.prep.ts` telemetry, live concurrent RPC behavior, and live external AI ingestion quality remain unverified in production.
+   - **Sample output directory path:** Verified disk path is `scripts/experiments/output/` (not `scripts/experimental-output/`).
+10. **Confirmation of compliance with Binding Architectural Preservation Mandate (§0):** Confirmed — `0` kernel math changes, `0` Rahu/Ketu `null -> 0` coercions, `0` `select('*')` queries introduced, `0 node:*` imports in `server/services/chartIntelligence/` and `worker.prep.ts`, and `0` code/SQL/config modifications in this docs-only Phase 3 turn.
+11. **Offline verification vs production verification status:** **`VERIFIED_OFFLINE`** for the 5 executed checks above (`lint`, `build`, `verifyMarkdownRenderer`, `verifyPhase2DedupAndPersistence`, `verifyPhase4PortableExport`); live production database/worker/RPC/external-AI behavior remains **`UNVERIFIED_EXTERNAL`**.
+12. **Deployment, migration, or runtime environment status:** `0` Git pushes, `0` Cloudflare deployments, `0` live SQL migrations applied (`044_dedup_and_markdown_snapshots.sql` remains local-only), `0` paid API calls.
+13. **Recoverable implementation revision / diff / source package reference:** Local workspace files listed in field 4 above (`server/services/chartIntelligence/*`, `server/routes/intelligence.ts`, `server/services/timeTracker/digestAdapter.ts`, `server/services/workingNotes/digestAssembler.ts`, `scripts/verifyPhase2DedupAndPersistence.ts`, `scripts/verifyPhase4PortableExport.ts`, `docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, `docs/PROJECT_STATUS.md`).
+14. **Remaining work and exact next approved checkpoint:** Documentation continuity and Phases 1–2 remediation are complete offline. Await explicit founder direction before any live Migration `044` apply, cross-isolate `credit_transactions` uniqueness migration, Dodo SKU / Admin pricing work, live `worker.prep.ts` canary telemetry, or live external AI ingestion testing.

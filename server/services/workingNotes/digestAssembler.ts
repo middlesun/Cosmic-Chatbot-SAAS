@@ -988,15 +988,33 @@ function projectDedupToPersistedSlices(params: {
   for (const [planetName, rawPlanet] of Object.entries(planetsMap)) {
     const pRec = asRec(rawPlanet) ?? {};
     const isClassical = CLASSICAL_7_DEDUP_PLANETS.has(planetName);
+    const coords = asRec(pRec.coords);
+    const operatingAndSpecialVedic = asRec(pRec.operatingAndSpecialVedic);
+    const functionalAuthorityK03AndQ04 = asRec(pRec.functionalAuthorityK03AndQ04);
+    const shadbala = isClassical ? (asRec(pRec.shadbala) ?? null) : null;
+    const ashtakavargaBav = isClassical ? (asRec(pRec.ashtakavargaBav) ?? null) : null;
+    const vimshopaka = isClassical ? (asRec(pRec.vimshopaka) ?? null) : null;
     const entry: Record<string, unknown> = {
       planet: planetName,
-      positions: asRec(pRec.positions) ?? pRec,
-      operating: asRec(pRec.operating) ?? asRec(pRec.functionalRole) ?? null,
-      shadbala: isClassical ? (asRec(pRec.shadbala) ?? null) : null,
-      shadbalaSixFold: isClassical ? (asRec(pRec.shadbalaSixFold) ?? null) : null,
-      ashtakavargaAndVimshopaka: isClassical
-        ? (asRec(pRec.ashtakavargaAndVimshopaka) ?? null)
-        : null,
+      kind: typeof pRec.kind === 'string' ? pRec.kind : isClassical ? 'classical_planet' : 'lunar_node',
+      coords: coords ?? null,
+      operatingAndSpecialVedic: operatingAndSpecialVedic ?? null,
+      functionalAuthorityK03AndQ04: functionalAuthorityK03AndQ04 ?? null,
+      analyticalHealthQ02: asRec(pRec.analyticalHealthQ02) ?? null,
+      dispositorSummary: asRec(pRec.dispositorSummary) ?? null,
+      influenceFootprintP08: asRec(pRec.influenceFootprintP08) ?? null,
+      // Backward-compatible keys populated from actual Dedup Form A structures
+      positions: coords ?? null,
+      operating: operatingAndSpecialVedic ?? null,
+      functionalRole: functionalAuthorityK03AndQ04 ?? null,
+      shadbala,
+      shadbalaSixFold: shadbala,
+      ashtakavargaBav,
+      vimshopaka,
+      ashtakavargaAndVimshopaka:
+        isClassical && (ashtakavargaBav || vimshopaka)
+          ? { bav: ashtakavargaBav, vimshopaka }
+          : null,
     };
     if (isClassical) {
       classicalPlanets.push(entry);
@@ -1148,6 +1166,30 @@ function projectDedupToPersistedSlices(params: {
       `${header.natalCacheIdentityHash}:${targetDateIso}:${houseFrame}:${temporalVariantKey || 'default'}`
     : undefined;
 
+  const ayaRec = asRec(conv.ayanamsa);
+  const resolvedAyanamsa =
+    (typeof conv.ayanamsa === 'string' && conv.ayanamsa.trim() ? conv.ayanamsa.trim() : undefined) ??
+    (typeof ayaRec?.vedic === 'string' && ayaRec.vedic.trim() ? ayaRec.vedic.trim() : undefined) ??
+    (typeof ayaRec?.name === 'string' && ayaRec.name.trim() ? ayaRec.name.trim() : undefined) ??
+    (typeof ayaRec?.label === 'string' && ayaRec.label.trim() ? ayaRec.label.trim() : undefined) ??
+    header.bridgeReport?.ayanamsa;
+
+  const nodeRec = asRec(conv.nodeConvention);
+  const resolvedNodeConvention =
+    (typeof conv.nodeConvention === 'string' && conv.nodeConvention.trim()
+      ? conv.nodeConvention.trim()
+      : undefined) ??
+    (typeof nodeRec?.vedicObserved === 'string' && nodeRec.vedicObserved.trim()
+      ? nodeRec.vedicObserved.trim()
+      : undefined) ??
+    (typeof nodeRec?.requested === 'string' && nodeRec.requested.trim()
+      ? nodeRec.requested.trim()
+      : undefined) ??
+    (typeof nodeRec?.ephemerisObserved === 'string' && nodeRec.ephemerisObserved.trim()
+      ? nodeRec.ephemerisObserved.trim()
+      : undefined) ??
+    header.bridgeReport?.nodeConvention;
+
   return {
     metadata: {
       profileId: row.id,
@@ -1160,12 +1202,8 @@ function projectDedupToPersistedSlices(params: {
       canonicalStrengthStatus: header.bridgeReport?.canonicalStrengthStatus,
       natalCacheIdentityHash: header.natalCacheIdentityHash,
       temporalCacheIdentityHash,
-      ayanamsa:
-        (typeof conv.ayanamsa === 'string' ? conv.ayanamsa : undefined) ??
-        header.bridgeReport?.ayanamsa,
-      nodeConvention:
-        (typeof conv.nodeConvention === 'string' ? conv.nodeConvention : undefined) ??
-        header.bridgeReport?.nodeConvention,
+      ayanamsa: resolvedAyanamsa,
+      nodeConvention: resolvedNodeConvention,
       sourceAuthority: 'persisted_dedup_form_a',
     },
     slices,

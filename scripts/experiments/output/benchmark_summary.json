@@ -1,39 +1,39 @@
 {
-  "generatedAtUtc": "2026-12-18T11:52:15.394Z",
+  "generatedAtUtc": "2026-12-18T21:10:59.867Z",
   "targetDateIso": "2026-12-15",
   "tokenizerNote": "No local BPE tokenizer package is installed in package.json; all token figures are explicit estimates from UTF-8 bytes.",
   "benchmarks": {
     "freeastroapi_chris4_v2": {
       "fixtureKey": "freeastroapi_chris4_v2",
       "timingsMs": {
-        "natalEngineMs": 1707.65,
-        "tempStageMs": 60.83,
-        "k10FullMs": 13.04,
-        "t06ToT08All9Ms": 25.75,
-        "dedupExtractorMs": 73.07
+        "natalEngineMs": 1798.68,
+        "tempStageMs": 66.04,
+        "k10FullMs": 17.97,
+        "t06ToT08All9Ms": 21.92,
+        "dedupExtractorMs": 88
       },
       "sizesBytes": {
         "rawEngineNatalPlusK10": 59145597,
         "rawEngineTemporalAll9": 3162047,
         "slices16AllCompact": 1992112,
         "slices12NatalCompact": 836793,
-        "existingNatalDigestCompact": 871997,
-        "existingTimingDigestCompact": 506355,
-        "passA_pureDedupNatalCompact": 735391,
+        "existingNatalDigestCompact": 871998,
+        "existingTimingDigestCompact": 506354,
+        "passA_pureDedupNatalCompact": 737548,
         "passA_pureDedupTemporalCompact": 366220,
-        "passB_canonicalFullNatalCompact": 630531,
-        "passB_canonicalFullNatalFormatted": 1037690,
-        "passB_canonicalFullNatalGzip": 83236,
+        "passB_canonicalFullNatalCompact": 632688,
+        "passB_canonicalFullNatalFormatted": 1041005,
+        "passB_canonicalFullNatalGzip": 83680,
         "passB_canonicalFullTemporalCompact": 298322,
         "passB_canonicalFullTemporalFormatted": 476583,
         "passB_canonicalFullTemporalGzip": 31625,
-        "passB_combinedCompact": 928853
+        "passB_combinedCompact": 931010
       },
       "tokenEstimates": {
         "existingNatalDigest": {
           "conservative_3_2_bpt": 272499,
           "midpoint_3_5_bpt": 249142,
-          "charsDiv4_4_0_bpt": 217999,
+          "charsDiv4_4_0_bpt": 218000,
           "tokenizerNote": "ESTIMATE_ONLY_NO_LOCAL_BPE_TOKENIZER"
         },
         "existingTimingDigest": {
@@ -43,15 +43,15 @@
           "tokenizerNote": "ESTIMATE_ONLY_NO_LOCAL_BPE_TOKENIZER"
         },
         "passA_pureDedupNatal": {
-          "conservative_3_2_bpt": 229810,
-          "midpoint_3_5_bpt": 210112,
-          "charsDiv4_4_0_bpt": 183848,
+          "conservative_3_2_bpt": 230484,
+          "midpoint_3_5_bpt": 210728,
+          "charsDiv4_4_0_bpt": 184387,
           "tokenizerNote": "ESTIMATE_ONLY_NO_LOCAL_BPE_TOKENIZER"
         },
         "passB_canonicalFullNatal": {
-          "conservative_3_2_bpt": 197041,
-          "midpoint_3_5_bpt": 180152,
-          "charsDiv4_4_0_bpt": 157633,
+          "conservative_3_2_bpt": 197715,
+          "midpoint_3_5_bpt": 180768,
+          "charsDiv4_4_0_bpt": 158172,
           "tokenizerNote": "ESTIMATE_ONLY_NO_LOCAL_BPE_TOKENIZER"
         },
         "passA_pureDedupTemporal": {
@@ -67,23 +67,23 @@
           "tokenizerNote": "ESTIMATE_ONLY_NO_LOCAL_BPE_TOKENIZER"
         },
         "passB_combinedNatalPlusTemporal": {
-          "conservative_3_2_bpt": 290267,
-          "midpoint_3_5_bpt": 265387,
-          "charsDiv4_4_0_bpt": 232213,
+          "conservative_3_2_bpt": 290941,
+          "midpoint_3_5_bpt": 266003,
+          "charsDiv4_4_0_bpt": 232753,
           "tokenizerNote": "ESTIMATE_ONLY_NO_LOCAL_BPE_TOKENIZER"
         }
       },
       "dedupVsRepresentationSplit": {
         "natal": {
-          "rawToPassA_pureDedupRatio": 80.43,
-          "digestToPassA_bytesSaved": 136606,
+          "rawToPassA_pureDedupRatio": 80.19,
+          "digestToPassA_bytesSaved": 134450,
           "passAToPassB_representationBytesSaved": 104860,
-          "passAToPassB_representationPct": 14.3,
-          "digestToPassB_reductionPct": 27.7
+          "passAToPassB_representationPct": 14.2,
+          "digestToPassB_reductionPct": 27.4
         },
         "temporal": {
           "rawToPassA_pureDedupRatio": 8.63,
-          "digestToPassA_bytesSaved": 140135,
+          "digestToPassA_bytesSaved": 140134,
           "passAToPassB_representationBytesSaved": 67898,
           "passAToPassB_representationPct": 18.5,
           "digestToPassB_reductionPct": 41.1
@@ -92,7 +92,7 @@
       "blockBreakdownBytes": {
         "fullNatal": {
           "epistemicAndConventions": 35273,
-          "chartFoundation": 123172,
+          "chartFoundation": 125329,
           "relationalAndStructural": 146548,
           "configurationsAndModifications": 142836,
           "conflictsAndReconciliation": 28656,
@@ -142,28 +142,28 @@
     "astroway_chris4": {
       "fixtureKey": "astroway_chris4",
       "timingsMs": {
-        "natalEngineMs": 1704.82,
-        "tempStageMs": 36.45,
-        "k10FullMs": 51.85,
-        "t06ToT08All9Ms": 18.25,
-        "dedupExtractorMs": 61.45
+        "natalEngineMs": 1780.42,
+        "tempStageMs": 39.86,
+        "k10FullMs": 44.27,
+        "t06ToT08All9Ms": 31.56,
+        "dedupExtractorMs": 83.37
       },
       "sizesBytes": {
-        "rawEngineNatalPlusK10": 88395312,
+        "rawEngineNatalPlusK10": 88395321,
         "rawEngineTemporalAll9": 3699935,
         "slices16AllCompact": 2685480,
         "slices12NatalCompact": 1188657,
         "existingNatalDigestCompact": 1262200,
-        "existingTimingDigestCompact": 594190,
-        "passA_pureDedupNatalCompact": 1246333,
+        "existingTimingDigestCompact": 594191,
+        "passA_pureDedupNatalCompact": 1249333,
         "passA_pureDedupTemporalCompact": 409017,
-        "passB_canonicalFullNatalCompact": 1068948,
-        "passB_canonicalFullNatalFormatted": 1790642,
-        "passB_canonicalFullNatalGzip": 126561,
+        "passB_canonicalFullNatalCompact": 1071948,
+        "passB_canonicalFullNatalFormatted": 1794465,
+        "passB_canonicalFullNatalGzip": 127243,
         "passB_canonicalFullTemporalCompact": 331520,
         "passB_canonicalFullTemporalFormatted": 525798,
         "passB_canonicalFullTemporalGzip": 36066,
-        "passB_combinedCompact": 1400468
+        "passB_combinedCompact": 1403468
       },
       "tokenEstimates": {
         "existingNatalDigest": {
@@ -173,21 +173,21 @@
           "tokenizerNote": "ESTIMATE_ONLY_NO_LOCAL_BPE_TOKENIZER"
         },
         "existingTimingDigest": {
-          "conservative_3_2_bpt": 185684,
+          "conservative_3_2_bpt": 185685,
           "midpoint_3_5_bpt": 169769,
           "charsDiv4_4_0_bpt": 148548,
           "tokenizerNote": "ESTIMATE_ONLY_NO_LOCAL_BPE_TOKENIZER"
         },
         "passA_pureDedupNatal": {
-          "conservative_3_2_bpt": 389479,
-          "midpoint_3_5_bpt": 356095,
-          "charsDiv4_4_0_bpt": 311583,
+          "conservative_3_2_bpt": 390417,
+          "midpoint_3_5_bpt": 356952,
+          "charsDiv4_4_0_bpt": 312333,
           "tokenizerNote": "ESTIMATE_ONLY_NO_LOCAL_BPE_TOKENIZER"
         },
         "passB_canonicalFullNatal": {
-          "conservative_3_2_bpt": 334046,
-          "midpoint_3_5_bpt": 305414,
-          "charsDiv4_4_0_bpt": 267237,
+          "conservative_3_2_bpt": 334984,
+          "midpoint_3_5_bpt": 306271,
+          "charsDiv4_4_0_bpt": 267987,
           "tokenizerNote": "ESTIMATE_ONLY_NO_LOCAL_BPE_TOKENIZER"
         },
         "passA_pureDedupTemporal": {
@@ -203,23 +203,23 @@
           "tokenizerNote": "ESTIMATE_ONLY_NO_LOCAL_BPE_TOKENIZER"
         },
         "passB_combinedNatalPlusTemporal": {
-          "conservative_3_2_bpt": 437646,
-          "midpoint_3_5_bpt": 400134,
-          "charsDiv4_4_0_bpt": 350117,
+          "conservative_3_2_bpt": 438584,
+          "midpoint_3_5_bpt": 400991,
+          "charsDiv4_4_0_bpt": 350867,
           "tokenizerNote": "ESTIMATE_ONLY_NO_LOCAL_BPE_TOKENIZER"
         }
       },
       "dedupVsRepresentationSplit": {
         "natal": {
-          "rawToPassA_pureDedupRatio": 70.92,
-          "digestToPassA_bytesSaved": 15867,
+          "rawToPassA_pureDedupRatio": 70.75,
+          "digestToPassA_bytesSaved": 12867,
           "passAToPassB_representationBytesSaved": 177385,
           "passAToPassB_representationPct": 14.2,
-          "digestToPassB_reductionPct": 15.3
+          "digestToPassB_reductionPct": 15.1
         },
         "temporal": {
           "rawToPassA_pureDedupRatio": 9.05,
-          "digestToPassA_bytesSaved": 185173,
+          "digestToPassA_bytesSaved": 185174,
           "passAToPassB_representationBytesSaved": 77497,
           "passAToPassB_representationPct": 18.9,
           "digestToPassB_reductionPct": 44.2
@@ -228,7 +228,7 @@
       "blockBreakdownBytes": {
         "fullNatal": {
           "epistemicAndConventions": 57850,
-          "chartFoundation": 260929,
+          "chartFoundation": 263929,
           "relationalAndStructural": 157440,
           "configurationsAndModifications": 298703,
           "conflictsAndReconciliation": 47373,

@@ -3298,6 +3298,66 @@ router.delete('/workspaces/:workspaceId', requireAuth, async (req: Authenticated
 });
 
 // ─── 9. Phase 4 Portable AI Chart (.md) Export & Future-Date Temporal Refresh ──
+const UNLOCKED_TEMPORAL_PAGE_SIZE = 500;
+const UNLOCKED_TEMPORAL_MAX_PAGES = 20;
+
+export async function listUnlockedTemporalDatesFromSupabase(
+  supabaseAdmin: {
+    from: (table: string) => any;
+  },
+  params: { userId: string; profileId: string },
+  pageSize: number = UNLOCKED_TEMPORAL_PAGE_SIZE
+): Promise<string[]> {
+  const prefix = `portable_md_temp:${params.profileId}:`;
+  const refundPrefix = `refund:${prefix}`;
+  const orFilter = `reference_id.like.${prefix}%,reference_id.like.${refundPrefix}%`;
+  const counts = new Map<string, number>();
+
+  for (let page = 0; page < UNLOCKED_TEMPORAL_MAX_PAGES; page += 1) {
+    const start = page * pageSize;
+    const end = start + pageSize - 1;
+    let query = supabaseAdmin
+      .from('credit_transactions')
+      .select('tx_type, reference_id, created_at')
+      .eq('user_id', params.userId)
+      .in('tx_type', [PORTABLE_MD_TX_TYPE_TEMPORAL, 'refund']);
+
+    if (typeof query?.or === 'function') {
+      query = query.or(orFilter);
+    }
+    if (typeof query?.order === 'function') {
+      query = query.order('created_at', { ascending: false });
+    }
+    const { data, error } =
+      typeof query?.range === 'function'
+        ? await query.range(start, end)
+        : await query.limit(pageSize);
+
+    if (error || !Array.isArray(data) || data.length === 0) break;
+
+    for (const row of data) {
+      const ref = String(row.reference_id || '');
+      if (String(row.tx_type) === PORTABLE_MD_TX_TYPE_TEMPORAL && ref.startsWith(prefix)) {
+        counts.set(ref, (counts.get(ref) ?? 0) + 1);
+      } else if (String(row.tx_type) === 'refund' && ref.startsWith(refundPrefix)) {
+        const orig = ref.slice('refund:'.length);
+        counts.set(orig, (counts.get(orig) ?? 0) - 1);
+      }
+    }
+
+    if (typeof query?.range !== 'function' || data.length < pageSize) {
+      break;
+    }
+  }
+
+  return Array.from(counts.entries())
+    .filter(([, net]) => net > 0)
+    .map(([ref]) => ref.slice(prefix.length))
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort()
+    .reverse();
+}
+
 function createPortableExportSupabaseAdapter(
   supabaseAdmin: NonNullable<ReturnType<typeof getSupabaseAdmin>>
 ): PortableExportPersistenceAdapter {
@@ -3355,30 +3415,7 @@ function createPortableExportSupabaseAdapter(
     },
 
     async listUnlockedTemporalDates({ userId, profileId }) {
-      const prefix = `portable_md_temp:${profileId}:`;
-      const { data, error } = await supabaseAdmin
-        .from('credit_transactions')
-        .select('tx_type, reference_id')
-        .eq('user_id', userId)
-        .in('tx_type', [PORTABLE_MD_TX_TYPE_TEMPORAL, 'refund'])
-        .limit(200);
-      if (error || !Array.isArray(data)) return [];
-      const counts = new Map<string, number>();
-      for (const row of data) {
-        const ref = String(row.reference_id || '');
-        if (String(row.tx_type) === PORTABLE_MD_TX_TYPE_TEMPORAL && ref.startsWith(prefix)) {
-          counts.set(ref, (counts.get(ref) ?? 0) + 1);
-        } else if (String(row.tx_type) === 'refund' && ref.startsWith(`refund:${prefix}`)) {
-          const orig = ref.slice('refund:'.length);
-          counts.set(orig, (counts.get(orig) ?? 0) - 1);
-        }
-      }
-      return Array.from(counts.entries())
-        .filter(([, net]) => net > 0)
-        .map(([ref]) => ref.slice(prefix.length))
-        .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
-        .sort()
-        .reverse();
+      return listUnlockedTemporalDatesFromSupabase(supabaseAdmin, { userId, profileId });
     },
 
     async deductCredits({ userId, amount, txType, referenceId, description }) {
@@ -3445,7 +3482,7 @@ function createPortableExportSupabaseAdapter(
       let suppliedProviderSource: string | null = null;
       let variantKey = `det:${targetDateIso}`;
 
-      // Reuse shared daily_transits cache when requesting today's snapshot
+      // Reuse shared daily_transits cache when requesting today's snapshot; otherwise explicitly label local fallback
       if (targetDateIso === todayIso) {
         try {
           const daily = await getOrFetchDailyTransits();
@@ -3453,10 +3490,15 @@ function createPortableExportSupabaseAdapter(
             suppliedDailyPlanets = daily.planets;
             suppliedProviderSource = daily.source || 'daily_transits';
             variantKey = `daily:${todayIso}`;
+          } else {
+            suppliedProviderSource = 'local_deterministic_ephemeris_fallback';
           }
         } catch {
           // Graceful fallback to deterministic transit calculation
+          suppliedProviderSource = 'local_deterministic_ephemeris_fallback';
         }
+      } else {
+        suppliedProviderSource = 'local_deterministic_ephemeris_fallback';
       }
 
       const engine = runTemporalStageFromCore(coreRes.core, {

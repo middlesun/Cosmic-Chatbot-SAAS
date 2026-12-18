@@ -155,23 +155,33 @@ function extractHighlightsFromNatalDedup(
   if (domainId) {
     const domRec = asRec(dedup.deliverabilityAndDomains?.domainDeliverabilityAll9?.[domainId]);
     if (domRec) {
+      const status = typeof domRec.status === 'string' ? domRec.status : null;
+      const supCount = Array.isArray(domRec.supportingRefs) ? domRec.supportingRefs.length : null;
+      const conCount = Array.isArray(domRec.constrainingRefs) ? domRec.constrainingRefs.length : null;
+      const channelCounts =
+        supCount !== null || conCount !== null
+          ? ` (${supCount ?? 0} support / ${conCount ?? 0} constraint refs)`
+          : '';
       pushText(
         domRec.headline ??
           domRec.summary ??
           domRec.synthesis ??
           domRec.deliverabilityStatus ??
-          (typeof domRec.status === 'string' ? `${domainId}: ${domRec.status}` : null)
+          (status ? `${domainId}: ${status}${channelCounts}` : null)
       );
     }
   }
 
+  const ascVedic = asRec(dedup.chartFoundation?.ascendantsByFrame?.vedicD1);
   const lagna = asRec(dedup.chartFoundation?.lagnaProfileQ03);
-  if (lagna) {
-    const lagnaSign = typeof lagna.sign === 'string' ? lagna.sign : null;
-    const lagnaLord = typeof lagna.lord === 'string' ? lagna.lord : null;
-    if (lagnaSign) {
-      pushText(`Lagna in ${lagnaSign}${lagnaLord ? ` (lord: ${lagnaLord})` : ''}`);
-    }
+  const lagnaSign = typeof ascVedic?.sign === 'string' ? ascVedic.sign : null;
+  const lagnaLord = typeof lagna?.lagnesh === 'string' ? lagna.lagnesh : null;
+  if (lagnaSign || lagnaLord) {
+    pushText(
+      lagnaSign
+        ? `Lagna in ${lagnaSign}${lagnaLord ? ` (lord: ${lagnaLord})` : ''}`
+        : `Lagnesh: ${lagnaLord}`
+    );
   }
 
   const counts = asRec(dedup.natalK10Complete?.summaryCounts);
@@ -186,9 +196,15 @@ function extractHighlightsFromNatalDedup(
     if (out.length >= MAX_HIGHLIGHTS) break;
     const pRec = asRec(prop);
     if (!pRec) continue;
-    const pDomain = typeof pRec.domain === 'string' ? pRec.domain : '';
+    const pDomain = typeof pRec.dom === 'string' ? pRec.dom : '';
     if (domainId && pDomain && pDomain !== domainId) continue;
-    pushText(pRec.statement ?? pRec.summary ?? pRec.label ?? pRec.title);
+    const title = typeof pRec.title === 'string' ? pRec.title : null;
+    const adjVerdict = typeof pRec.adjVerdict === 'string' ? pRec.adjVerdict : null;
+    pushText(
+      title
+        ? `${title}${adjVerdict ? ` [${adjVerdict}]` : ''}`
+        : (pRec.statement ?? pRec.summary ?? pRec.label)
+    );
   }
 
   if (out.length < MAX_HIGHLIGHTS) {
@@ -221,7 +237,7 @@ function extractHighlightsFromTemporalDedup(
 
   const targetDate = dedup.epistemicAndNatalReference?.targetDateIso;
   const chron = asRec(dedup.chronologyAndPeriodsT01T02K09);
-  const activeDasha = asRec(chron?.activeDashaStack ?? chron?.currentDasha);
+  const activeDasha = asRec(chron?.activeStack);
   if (activeDasha) {
     const stack = [activeDasha.mahadasha, activeDasha.antardasha, activeDasha.pratyantardasha]
       .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
@@ -236,12 +252,21 @@ function extractHighlightsFromTemporalDedup(
       dedup.multiClockConvergenceAndAdjudicationAll9DomainsT06ToT08?.byDomain?.[domainId]
     );
     if (domRec) {
-      pushText(
-        domRec.headline ??
-          domRec.summary ??
-          domRec.convergenceLabel ??
-          (typeof domRec.status === 'string' ? `${domainId} timing: ${domRec.status}` : null)
-      );
+      const mccd = asRec(asRec(domRec.t06Convergence)?.mccd);
+      const t07 = asRec(domRec.t07WindowsAndPursuit);
+      const t08 = asRec(domRec.t08Adjudication);
+      const epr = asRec(t07?.epr);
+      const apr = asRec(t07?.apr);
+      const parts: string[] = [];
+      if (typeof t08?.primaryVerdict === 'string') parts.push(`verdict: ${t08.primaryVerdict}`);
+      if (typeof t08?.conclusionClass === 'string') parts.push(t08.conclusionClass);
+      if (typeof mccd?.verdict === 'string') parts.push(`MCCD: ${mccd.verdict}`);
+      if (typeof epr?.ladderLevel === 'string') parts.push(`EPR: ${epr.ladderLevel}`);
+      if (typeof apr?.actionMode === 'string') parts.push(`APR: ${apr.actionMode}`);
+      if (typeof t08?.precisionCeiling === 'string') parts.push(`ceiling: ${t08.precisionCeiling}`);
+      if (parts.length > 0) {
+        pushText(`${domainId} timing — ${parts.join(' · ')}`);
+      }
     }
   }
 
@@ -256,11 +281,16 @@ function extractHighlightsFromTemporalDedup(
     if (!r) continue;
     const rDom = typeof r.domain === 'string' ? r.domain : '';
     if (domainId && rDom && rDom !== domainId) continue;
-    pushText(
-      r.summary ??
-        r.label ??
-        (rDom && typeof r.activationState === 'string' ? `${rDom}: ${r.activationState}` : null)
-    );
+    const rowParts: string[] = [];
+    if (typeof r.t08Verdict === 'string') rowParts.push(r.t08Verdict);
+    else if (typeof r.t08Class === 'string') rowParts.push(r.t08Class);
+    if (typeof r.mccdVerdict === 'string') rowParts.push(`MCCD=${r.mccdVerdict}`);
+    if (typeof r.eprLadder === 'string') rowParts.push(r.eprLadder);
+    if (typeof r.aprMode === 'string') rowParts.push(`APR=${r.aprMode}`);
+    if (typeof r.precisionCeiling === 'string') rowParts.push(`ceil=${r.precisionCeiling}`);
+    if (rDom && rowParts.length > 0) {
+      pushText(`${rDom}: ${rowParts.join(' · ')}`);
+    }
   }
 
   return out.slice(0, MAX_HIGHLIGHTS);
@@ -468,8 +498,14 @@ export async function resolveProfileDigestAndWorkingNotes(params: {
       .select('temporal_dedup_gz, target_date_iso, updated_at')
       .eq('profile_id', params.profileId)
       .eq('user_id', params.userId);
+    if (typeof tempQuery?.eq === 'function') {
+      tempQuery = tempQuery.eq('house_frame', 'whole_sign');
+    }
     if (params.targetDateIso && typeof tempQuery?.eq === 'function') {
       tempQuery = tempQuery.eq('target_date_iso', params.targetDateIso);
+    }
+    if (typeof tempQuery?.gt === 'function') {
+      tempQuery = tempQuery.gt('expires_at', new Date().toISOString());
     }
     const tempRes =
       typeof tempQuery?.order === 'function'

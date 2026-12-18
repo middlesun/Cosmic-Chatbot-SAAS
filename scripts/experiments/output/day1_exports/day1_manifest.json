@@ -1,0 +1,67 @@
+{
+  "generatedAtUtc": "2026-12-18T21:13:53.138Z",
+  "scope": "Day 1 complete untruncated K06, K08, and K10 exports (raw engine outputs + dedup projections + resolved catalogs)",
+  "epistemicNote": "Zero new interpretations, zero summarization, zero truncation. All existing findings, mechanisms, evidence references, qualifications, adjudication reasoning, and functional expression pathways preserved verbatim.",
+  "exports": {
+    "chris4-faa": {
+      "fixtureKey": "freeastroapi_chris4_v2",
+      "k06File": "scripts/experiments/output/day1_exports/chris4-faa.k06_full.json",
+      "k06Bytes": 725906,
+      "k06Counts": {
+        "rawFindingsCount": 67,
+        "dedupFindingsCount": 67,
+        "houseRecordsCount": 12
+      },
+      "k08File": "scripts/experiments/output/day1_exports/chris4-faa.k08_full.json",
+      "k08Bytes": 3093636,
+      "k08Counts": {
+        "domainsCount": 9,
+        "houseProfilesCount": 12,
+        "planetaryResponsibilitiesCount": 28,
+        "configurationDeliverabilityRecordsCount": 2,
+        "functionalExpressionPathwaysCount": 12
+      },
+      "k10File": "scripts/experiments/output/day1_exports/chris4-faa.k10_full.json",
+      "k10Bytes": 597349,
+      "k10Counts": {
+        "rawPropositionResultsCount": 21,
+        "dedupPropositionsCount": 21,
+        "k10FindingCatalogCount": 42
+      },
+      "correctedMicroMd": "scripts/experiments/output/chris4-faa.micro.md",
+      "correctedMicroMdBytes": 64964,
+      "correctedFullMd": "scripts/experiments/output/chris4-faa.full.md",
+      "correctedFullMdBytes": 153393
+    },
+    "chris4-aw": {
+      "fixtureKey": "astroway_chris4",
+      "k06File": "scripts/experiments/output/day1_exports/chris4-aw.k06_full.json",
+      "k06Bytes": 753322,
+      "k06Counts": {
+        "rawFindingsCount": 67,
+        "dedupFindingsCount": 67,
+        "houseRecordsCount": 12
+      },
+      "k08File": "scripts/experiments/output/day1_exports/chris4-aw.k08_full.json",
+      "k08Bytes": 4777237,
+      "k08Counts": {
+        "domainsCount": 9,
+        "houseProfilesCount": 12,
+        "planetaryResponsibilitiesCount": 56,
+        "configurationDeliverabilityRecordsCount": 28,
+        "functionalExpressionPathwaysCount": 12
+      },
+      "k10File": "scripts/experiments/output/day1_exports/chris4-aw.k10_full.json",
+      "k10Bytes": 1471487,
+      "k10Counts": {
+        "rawPropositionResultsCount": 47,
+        "dedupPropositionsCount": 47,
+        "k10FindingCatalogCount": 70
+      },
+      "correctedMicroMd": "scripts/experiments/output/chris4-aw.micro.md",
+      "correctedMicroMdBytes": 79216,
+      "correctedFullMd": "scripts/experiments/output/chris4-aw.full.md",
+      "correctedFullMdBytes": 205250
+    }
+  }
+}

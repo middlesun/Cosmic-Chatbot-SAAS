@@ -93,6 +93,79 @@ function roundNum(n: unknown, dp = 4): number | null {
   return Math.round(n * f) / f;
 }
 
+const ALL_9_GRAHAS_SET = new Set<string>(ALL_9_GRAHAS);
+
+const ASTROWAY_GRAHA_ID_TO_NAME: Record<number, string> = {
+  0: 'Sun',
+  1: 'Moon',
+  2: 'Mercury',
+  3: 'Venus',
+  4: 'Mars',
+  5: 'Jupiter',
+  6: 'Saturn',
+  11: 'Rahu',
+  100: 'Ketu',
+};
+
+const CANONICAL_SIGN_NAMES = [
+  'Aries',
+  'Taurus',
+  'Gemini',
+  'Cancer',
+  'Leo',
+  'Virgo',
+  'Libra',
+  'Scorpio',
+  'Sagittarius',
+  'Capricorn',
+  'Aquarius',
+  'Pisces',
+] as const;
+
+const BPHS_MIN_RUPAS_BY_PLANET: Record<string, number> = {
+  Sun: 6.5,
+  Moon: 6.0,
+  Mars: 5.0,
+  Mercury: 7.0,
+  Jupiter: 6.5,
+  Venus: 5.5,
+  Saturn: 5.0,
+};
+
+function normalizeLordName(...candidates: unknown[]): string | null {
+  for (const c of candidates) {
+    if (typeof c === 'string') {
+      const trimmed = stripPrefix(c).trim();
+      if (trimmed && ALL_9_GRAHAS_SET.has(trimmed)) return trimmed;
+    } else if (typeof c === 'number' && Number.isFinite(c)) {
+      const mapped = ASTROWAY_GRAHA_ID_TO_NAME[c];
+      if (mapped) return mapped;
+    }
+  }
+  return null;
+}
+
+function normalizeSignName(val: unknown, fallback?: unknown): string | null {
+  for (const c of [fallback, val]) {
+    if (typeof c === 'string' && c.trim() && !/^\d+$/.test(c.trim())) return c.trim();
+    if (typeof c === 'number' && Number.isInteger(c) && c >= 0 && c < 12) {
+      return CANONICAL_SIGN_NAMES[c];
+    }
+  }
+  return null;
+}
+
+function normalizeSignIndex(idxCandidate: unknown, signNameCandidate: unknown): number | null {
+  if (typeof idxCandidate === 'number' && Number.isInteger(idxCandidate) && idxCandidate >= 0 && idxCandidate < 12) {
+    return idxCandidate;
+  }
+  if (typeof signNameCandidate === 'string') {
+    const idx = CANONICAL_SIGN_NAMES.indexOf(signNameCandidate.trim() as (typeof CANONICAL_SIGN_NAMES)[number]);
+    if (idx >= 0) return idx;
+  }
+  return null;
+}
+
 function stripPrefix(id: unknown): string {
   if (typeof id !== 'string') return '';
   return id.replace(/^(planet:|house:vedic_lahiri:|house:|ascendant:|configuration:|config:|domain:)/, '');
@@ -714,24 +787,76 @@ function buildCompletePlanetStrength(
     }
   }
 
+  const totalRupasVal = roundNum(sb.totalRupas ?? csFocused?.shadbalaTotalRupas ?? sbSrc?.totalRupas, 3);
+  const totalVirupasVal = roundNum(csFocused?.shadbalaTotalVirupas ?? sbSrc?.totalVirupas, 2);
+  const bphsMinVal = roundNum(
+    sb.bphsMinRupas ?? csFocused?.shadbalaBphsMinimumRupas ?? BPHS_MIN_RUPAS_BY_PLANET[planet],
+    2
+  );
+  const sixFoldVirupas = {
+    sthana: roundNum(sbSrc?.sthanaBala ?? csFocused?.sthanaBalaVirupas, 2),
+    dig: roundNum(sbSrc?.digBala ?? csFocused?.digBalaVirupas, 2),
+    kala: roundNum(sbSrc?.kalaBala ?? csFocused?.kalaBalaVirupas, 2),
+    cheshta: roundNum((sbSrc as any)?.cheshtaBala ?? (sbSrc as any)?.chestaBala ?? csFocused?.cheshtaBalaVirupas, 2),
+    naisargika: roundNum(sbSrc?.naisargikaBala ?? csFocused?.naisargikaBalaVirupas, 2),
+    drik: roundNum(sbSrc?.drikBala ?? csFocused?.drikBalaVirupas, 2),
+  };
+  const sixVals = [
+    sixFoldVirupas.sthana,
+    sixFoldVirupas.dig,
+    sixFoldVirupas.kala,
+    sixFoldVirupas.cheshta,
+    sixFoldVirupas.naisargika,
+    sixFoldVirupas.drik,
+  ];
+  const allSixPresent = sixVals.every((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const componentSumVirupas = allSixPresent
+    ? roundNum(sixVals.reduce((acc, v) => acc + v, 0), 2)
+    : null;
+  const componentSumRupas = componentSumVirupas !== null ? roundNum(componentSumVirupas / 60, 3) : null;
+  const componentSumBphsRatio =
+    componentSumRupas !== null && bphsMinVal !== null && bphsMinVal > 0
+      ? roundNum(componentSumRupas / bphsMinVal, 4)
+      : null;
+  const effectiveProviderVirupas =
+    totalVirupasVal !== null ? totalVirupasVal : totalRupasVal !== null ? totalRupasVal * 60 : null;
+  const providerVsComponentDiffVirupas =
+    componentSumVirupas !== null && effectiveProviderVirupas !== null
+      ? roundNum(componentSumVirupas - effectiveProviderVirupas, 2)
+      : null;
+  const discrepancyDetected =
+    providerVsComponentDiffVirupas !== null && Math.abs(providerVsComponentDiffVirupas) > 1.0;
+  const providerPassBphs =
+    totalRupasVal !== null && bphsMinVal !== null ? totalRupasVal >= bphsMinVal : null;
+  const componentSumPassBphs =
+    componentSumRupas !== null && bphsMinVal !== null ? componentSumRupas >= bphsMinVal : null;
+  const passLowFlip =
+    providerPassBphs !== null && componentSumPassBphs !== null
+      ? providerPassBphs !== componentSumPassBphs
+      : false;
+  const provenanceNote =
+    discrepancyDetected && effectiveProviderVirupas !== null && componentSumVirupas !== null
+      ? `Provider-reported total (${roundNum(effectiveProviderVirupas, 2)}V / ${totalRupasVal}R, BPHS ${providerPassBphs ? 'PASS' : 'LOW'}) differs from 6-component sum (${componentSumVirupas}V / ${componentSumRupas}R, BPHS ${componentSumPassBphs ? 'PASS' : 'LOW'}) by ${providerVsComponentDiffVirupas! >= 0 ? '+' : ''}${providerVsComponentDiffVirupas}V${passLowFlip ? ' — PASS/LOW FLIP' : ''}. Both values retained with provenance.`
+      : null;
+
   return {
     shadbala: {
       source: sbRecon?.provider ? 'provider' : 'canonical_local',
       status: csFocused?.shadbalaStatus ?? (sb.totalRupas != null ? 'AVAILABLE' : 'UNAVAILABLE'),
-      totalRupas: roundNum(sb.totalRupas ?? csFocused?.shadbalaTotalRupas ?? sbSrc?.totalRupas, 3),
-      totalVirupas: roundNum(csFocused?.shadbalaTotalVirupas ?? sbSrc?.totalVirupas, 2),
-      bphsMinRupas: roundNum(sb.bphsMinRupas ?? csFocused?.shadbalaBphsMinimumRupas, 2),
+      totalRupas: totalRupasVal,
+      totalVirupas: totalVirupasVal,
+      bphsMinRupas: bphsMinVal,
       bphsUncappedRatio: roundNum(sb.bphsUncappedRatio ?? csFocused?.shadbalaBphsRatio, 4),
       modernMinRupas: roundNum(sb.modernMinRupas, 2),
       modernUncappedRatio: roundNum(sb.modernUncappedRatio, 4),
-      sixFoldVirupas: {
-        sthana: roundNum(sbSrc?.sthanaBala ?? csFocused?.sthanaBalaVirupas, 2),
-        dig: roundNum(sbSrc?.digBala ?? csFocused?.digBalaVirupas, 2),
-        kala: roundNum(sbSrc?.kalaBala ?? csFocused?.kalaBalaVirupas, 2),
-        cheshta: roundNum((sbSrc as any)?.cheshtaBala ?? (sbSrc as any)?.chestaBala ?? csFocused?.cheshtaBalaVirupas, 2),
-        naisargika: roundNum(sbSrc?.naisargikaBala ?? csFocused?.naisargikaBalaVirupas, 2),
-        drik: roundNum(sbSrc?.drikBala ?? csFocused?.drikBalaVirupas, 2),
-      },
+      sixFoldVirupas,
+      componentSumVirupas,
+      componentSumRupas,
+      componentSumBphsRatio,
+      providerVsComponentDiffVirupas,
+      discrepancyDetected,
+      passLowFlip,
+      provenanceNote,
       canonicalSubcomponentsVirupas: Object.keys(subcomponents).length > 0 ? subcomponents : null,
       providerSubcomponentsNormalized: subNorm,
       ishtaKashta: {
@@ -1003,22 +1128,30 @@ function buildDeduplicatedOutputs(
     const strength = buildCompletePlanetStrength(graha, lb, q02c, vp);
     const p08Fp = k01ToK07.k04Relational.p08InfluenceFootprint?.subjectFootprints[graha];
 
+    const vpLonRaw = vp?.longitude ?? vp?.fullDegree ?? vp?.absolute_degree ?? vp?.degree;
+    const vpSign = vp?.sign ?? q02c?.positionalAndDivisionalCompact?.d1Sign ?? null;
+    const vpDegInSignRaw =
+      vp?.degreeInSign ??
+      vp?.degree_in_sign ??
+      vp?.normDegree ??
+      (typeof vpLonRaw === 'number' ? vpLonRaw % 30 : null);
+
     planets[graha] = {
       kind: isClassical ? 'classical_planet' : 'lunar_node',
       coords: {
-        d1Lon: roundNum(vp?.longitude ?? vp?.fullDegree, 4),
-        d1Sign: vp?.sign ?? q02c?.positionalAndDivisionalCompact?.d1Sign ?? null,
-        d1SignIdx: vp?.signIndex ?? null,
-        degInSign: roundNum(vp?.degreeInSign ?? vp?.normDegree ?? (typeof vp?.longitude === 'number' ? vp.longitude % 30 : null), 4),
+        d1Lon: roundNum(vpLonRaw, 4),
+        d1Sign: vpSign,
+        d1SignIdx: normalizeSignIndex(vp?.signIndex ?? vp?.sign_index, vpSign),
+        degInSign: roundNum(vpDegInSignRaw, 4),
         d1HouseWS: vp?.house ?? q02c?.positionalAndDivisionalCompact?.d1House ?? null,
         bhavaChalitHouse: bp?.house ?? (bp as any)?.chalitHouse ?? q02c?.positionalAndDivisionalCompact?.bhavaChalitHouse ?? null,
-        kpHouse: kp?.house ?? (kp as any)?.kpHouse ?? q02c?.positionalAndDivisionalCompact?.kpHouse ?? null,
+        kpHouse: kp?.house ?? (kp as any)?.kp_house ?? (kp as any)?.kpHouse ?? q02c?.positionalAndDivisionalCompact?.kpHouse ?? null,
         nakshatra: vp?.nakshatra ?? null,
         pada: vp?.pada ?? null,
-        nakshatraLord: vp?.nakshatraLord ?? kp?.starLord ?? null,
-        signLord: vp?.signLord ?? d1Disp?.directDispositorSubject ?? null,
-        kpSubLord: kp?.subLord ?? null,
-        kpSubSubLord: kp?.subSubLord ?? null,
+        nakshatraLord: normalizeLordName(vp?.nakshatraLord, vp?.nakshatra_lord, kp?.star_lord, kp?.starLordName, kp?.starLord),
+        signLord: normalizeLordName(vp?.signLord, vp?.sign_lord, d1Disp?.directDispositorSubject, kp?.sign_lord, kp?.signLordName, kp?.signLord),
+        kpSubLord: normalizeLordName(kp?.sub_lord, kp?.subName, kp?.subLord),
+        kpSubSubLord: normalizeLordName(kp?.sub_sub_lord, kp?.subSubName, kp?.subSubLord),
         d1Dignity: q02c?.positionalAndDivisionalCompact?.d1DignityLabel ?? vp?.dignity ?? null,
         d9Sign: q02c?.positionalAndDivisionalCompact?.d9Sign ?? null,
         d9Dignity: q02c?.positionalAndDivisionalCompact?.d9DignityLabel ?? null,
@@ -1028,13 +1161,13 @@ function buildDeduplicatedOutputs(
           ? {
               sign: wp.sign ?? null,
               house: wp.house ?? null,
-              degInSign: roundNum(wp.degreeInSign ?? wp.normDegree ?? (typeof wp.longitude === 'number' ? wp.longitude % 30 : null), 4),
+              degInSign: roundNum(wp.degreeInSign ?? wp.degree_in_sign ?? wp.normDegree ?? (typeof (wp.longitude ?? wp.absolute_degree) === 'number' ? Number(wp.longitude ?? wp.absolute_degree) % 30 : null), 4),
               dignity: wp.dignity ?? null,
             }
           : null,
       },
       operatingAndSpecialVedic: {
-        isRetrograde: Boolean(vp?.isRetrograde ?? q02c?.operatingCompact?.isRetrograde),
+        isRetrograde: Boolean(vp?.isRetrograde ?? vp?.is_retrograde ?? q02c?.operatingCompact?.isRetrograde),
         isCombust: Boolean(q02c?.operatingCompact?.isCombust ?? vp?.isCombust),
         combustionStatus: q02c?.operatingCompact?.combustionStatus ?? null,
         sunSeparationDeg: roundNum((q02c?.operatingCompact as any)?.sunSeparationDeg ?? lc?.sunSeparationDeg ?? (csPlanetsFocused?.[graha] as Rec | undefined)?.sunSeparationDeg, 3),
@@ -1119,17 +1252,30 @@ function buildDeduplicatedOutputs(
     const kh = asArr<Rec>(kpData?.cusps).find((x) => Number(x.house ?? x.houseNumber) === h) ?? null;
     const q07h = q07q08.normalizedCanonical.houseSummaryByNumber[h];
     const k08h = k08.houseDeliverabilityProfiles[h];
-    const k06h = k06HouseRecs[h];
+    const k06h = Array.isArray(k06HouseRecs)
+      ? (k06HouseRecs.find((r: any) => Number(r?.houseNumber) === h) ?? null)
+      : ((k06HouseRecs as Rec)[String(h)] as Rec | undefined) ?? null;
     const csH = asRec(csHousesFocused?.[String(h)]);
     const bbExt = bbExtHouses.find((x) => Number(x.house ?? x.houseNumber) === h) ?? null;
     const sav = q07h?.savBindus ?? savArr[(ascSignIdx + idx) % 12] ?? null;
+
+    const rawOccList = Array.isArray(k06h?.occupants)
+      ? k06h.occupants
+      : vedicPlanets.filter((p) => Number(p.house) === h && ALL_9_GRAHAS_SET.has(String(p.name))).map((p) => String(p.name));
+    const occupantsWholeSign = rawOccList
+      .map((s: unknown) => stripPrefix(String(s)).trim())
+      .filter((s: string) => ALL_9_GRAHAS_SET.has(s));
+
+    const aspectingPlanets = asArr<unknown>(k06h?.aspectingPlanets)
+      .map((s) => stripPrefix(String(s)).trim())
+      .filter((s) => ALL_9_GRAHAS_SET.has(s));
 
     return {
       house: h,
       wholeSign: k08h?.wholeSignName ?? vh?.sign ?? null,
       lord: k08h?.bhaveshaSubject ?? q07h?.lordPlanet ?? null,
       lordPlacedD1House: k08h?.framesPreserved?.wholeSignLordPlacedInHouse ?? null,
-      occupantsWholeSign: k06h?.occupants ?? vedicPlanets.filter((p) => Number(p.house) === h && String(p.name) !== 'Ascendant').map((p) => String(p.name)),
+      occupantsWholeSign,
       sripati: {
         sign: bh?.sign ?? null,
         midpointDeg: roundNum(bh?.midpointLongitude ?? bh?.cuspLongitude, 4),
@@ -1138,12 +1284,12 @@ function buildDeduplicatedOutputs(
         shiftedOccupants: k08h?.framesPreserved?.sripatiShiftedOccupants ?? [],
       },
       kpPlacidus: {
-        cuspDeg: roundNum(kh?.longitude, 4),
-        sign: kh?.sign ?? null,
-        signLord: kh?.signLord ?? null,
-        starLord: kh?.starLord ?? null,
-        subLord: kh?.subLord ?? k08h?.framesPreserved?.kpCuspalSubLord ?? null,
-        subSubLord: kh?.subSubLord ?? null,
+        cuspDeg: roundNum(kh?.longitude ?? kh?.cusp_degree ?? kh?.absolute_degree, 4),
+        sign: normalizeSignName(kh?.sign, kh?.signName),
+        signLord: normalizeLordName(kh?.sign_lord, kh?.signLordName, kh?.signLord),
+        starLord: normalizeLordName(kh?.star_lord, kh?.starLordName, kh?.starLord),
+        subLord: normalizeLordName(kh?.sub_lord, kh?.subName, kh?.subLord) ?? normalizeLordName(k08h?.framesPreserved?.kpCuspalSubLord),
+        subSubLord: normalizeLordName(kh?.sub_sub_lord, kh?.subSubName, kh?.subSubLord),
         shiftedOccupants: k08h?.framesPreserved?.kpShiftedOccupants ?? [],
       },
       savBindus: sav,
@@ -1154,7 +1300,7 @@ function buildDeduplicatedOutputs(
         bhavaDigbalaVirupas: roundNum(csH?.bhavaDigBalaVirupas ?? bbExt?.bhavaDigBala, 2),
         bhavaDrishtiVirupas: roundNum(csH?.bhavaDrishtiBalaVirupas ?? bbExt?.bhavaDrishtiBala, 2),
       },
-      aspectingPlanets: k06h?.aspectingPlanets ?? [],
+      aspectingPlanets,
       k08Deliverability: k08h
         ? {
             status: k08h.deliverabilityStatus,
@@ -1227,10 +1373,19 @@ function buildDeduplicatedOutputs(
     sadeSatiNatal: vedicData?.sadeSati ?? null,
     ascendantsByFrame: {
       vedicD1: ascVedic
-        ? { sign: ascVedic.sign, signIdx: ascVedic.signIndex, lonDeg: roundNum(ascVedic.longitude, 4), degInSign: roundNum(ascVedic.degreeInSign, 4), dms: ascVedic.dms ?? null, nakshatra: ascVedic.nakshatra ?? null, pada: ascVedic.pada ?? null, nakshatraLord: ascVedic.nakshatraLord ?? null }
+        ? {
+            sign: normalizeSignName(ascVedic.sign, ascVedic.signName),
+            signIdx: normalizeSignIndex(ascVedic.signIndex ?? ascVedic.sign_index, ascVedic.sign ?? ascVedic.signName),
+            lonDeg: roundNum(ascVedic.longitude ?? ascVedic.absolute_degree ?? ascVedic.degree, 4),
+            degInSign: roundNum(ascVedic.degreeInSign ?? ascVedic.degree_in_sign ?? (typeof (ascVedic.longitude ?? ascVedic.absolute_degree ?? ascVedic.degree) === 'number' ? Number(ascVedic.longitude ?? ascVedic.absolute_degree ?? ascVedic.degree) % 30 : null), 4),
+            dms: ascVedic.dms ?? null,
+            nakshatra: ascVedic.nakshatra ?? null,
+            pada: ascVedic.pada ?? null,
+            nakshatraLord: normalizeLordName(ascVedic.nakshatraLord, ascVedic.nakshatra_lord),
+          }
         : null,
-      bhavaChalit: ascBhava ? { sign: ascBhava.sign ?? null, lonDeg: roundNum(ascBhava.longitude, 4) } : null,
-      kpPlacidus: ascKp ? { sign: ascKp.sign ?? null, lonDeg: roundNum(ascKp.longitude, 4), starLord: ascKp.starLord ?? null, subLord: ascKp.subLord ?? null } : null,
+      bhavaChalit: ascBhava ? { sign: normalizeSignName(ascBhava.sign, ascBhava.signName), lonDeg: roundNum(ascBhava.longitude ?? ascBhava.absolute_degree ?? ascBhava.degree, 4) } : null,
+      kpPlacidus: ascKp ? { sign: normalizeSignName(ascKp.sign, ascKp.signName), lonDeg: roundNum(ascKp.longitude ?? ascKp.degree ?? ascKp.absolute_degree, 4), starLord: normalizeLordName(ascKp.star_lord, ascKp.starLordName, ascKp.starLord), subLord: normalizeLordName(ascKp.sub_lord, ascKp.subName, ascKp.subLord) } : null,
       westernTropical: ascWest ? { sign: ascWest.sign ?? null, lonDeg: roundNum(ascWest.longitude ?? ascWest.abs_pos, 4) } : null,
     },
     lagnaProfileQ03: stripBookkeepingObject(
@@ -1261,7 +1416,14 @@ function buildDeduplicatedOutputs(
       byDivision: vargasGrid,
     },
     kpSignificatorsAndRulingPlanets: {
-      planets: kpPlanets.map((p) => ({ planet: p.name, house: p.house, signLord: p.signLord, starLord: p.starLord, subLord: p.subLord, subSubLord: p.subSubLord })),
+      planets: kpPlanets.map((p) => ({
+        planet: p.name,
+        house: p.house ?? (p as any).kp_house ?? null,
+        signLord: normalizeLordName(p.sign_lord, p.signLordName, p.signLord),
+        starLord: normalizeLordName(p.star_lord, p.starLordName, p.starLord),
+        subLord: normalizeLordName(p.sub_lord, p.subName, p.subLord),
+        subSubLord: normalizeLordName(p.sub_sub_lord, p.subSubName, p.subSubLord),
+      })),
       significators: asRec(kpData?.significators) ?? null,
       rulingPlanetsExtended: kpExtRaw ? stripBookkeepingObject(kpExtRaw, limCat) : null,
     },

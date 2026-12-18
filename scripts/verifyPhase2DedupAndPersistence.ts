@@ -273,117 +273,142 @@ async function main() {
 
   // 1. Source-level bloat elimination check on natal pipeline
   invalidateProfileChartIntelligenceCache(profileId);
-  const natalStart = performance.now();
-  const natalBundle = runChartIntelligenceNatalPipeline(bridgeInput, {
-    productionLean: true,
-    laboratoryActive: false,
-  });
-  const natalMs = performance.now() - natalStart;
+  const prevInvariantEnv = process.env.ENABLE_KERNEL_INVARIANT_CHECKS;
+  process.env.ENABLE_KERNEL_INVARIANT_CHECKS = 'false';
+  let natalMs = 0;
+  let dedupAndTempMs = 0;
+  let buildMs = 0;
+  let peakHeapBytes = 0;
+  let afterHeapBytes = 0;
+  let natalDedup!: ReturnType<typeof buildNatalDedupDocument>;
+  let engine!: ReturnType<typeof runChartIntelligenceTemporalStage>;
+  let temporalDedup!: ReturnType<typeof buildTemporalDedupDocument>;
+  let standaloneTempMd = '';
+  let artifacts!: Awaited<ReturnType<typeof buildSnapshotArtifactsForProfile>>;
+  let backfillRow!: BackfillProfileRow;
 
-  assert(
-    natalBundle.k01ToK07!.k03Authority.ruleExecutionTraces.length === 0,
-    'k03Authority.ruleExecutionTraces must be pruned under productionLean'
-  );
-  assert(
-    natalBundle.k01ToK07!.k03Authority.exclusionAndLimitationRecords.length === 0,
-    'k03Authority.exclusionAndLimitationRecords must be pruned under productionLean'
-  );
-  assert(
-    natalBundle.k01ToK07!.k03Authority.r04RegistrySnapshot.totalRules === 0,
-    'k03Authority.r04RegistrySnapshot must be pruned under productionLean'
-  );
-  assert(
-    natalBundle.k01ToK07!.k03k04.enrichmentProjection === null,
-    'k03k04.enrichmentProjection must be pruned under productionLean'
-  );
-  assert(
-    natalBundle.q07q08!.sharedMetadata.carryForwardRegister === null,
-    'q07q08.sharedMetadata.carryForwardRegister must be pruned under productionLean'
-  );
-  assert(
-    natalBundle.q07q08!.expandedForensic.q07Baseline === null,
-    'q07q08.expandedForensic.q07Baseline must be pruned under productionLean'
-  );
-  assert(
-    Boolean(natalBundle.q07q08!.projections && natalBundle.q07q08!.expandedForensic.q08DependabilityAndScenarios),
-    'Dependability slice sources (projections & q08DependabilityAndScenarios) must remain intact'
-  );
+  try {
+    const natalStart = performance.now();
+    const natalBundle = runChartIntelligenceNatalPipeline(bridgeInput, {
+      productionLean: true,
+      laboratoryActive: false,
+    });
+    natalMs = performance.now() - natalStart;
 
-  // 2. Pure Web-Standard Dedup Builder + Temporal parity checks
-  const dedupStart = performance.now();
-  const natalDedup = buildNatalDedupDocument(natalBundle);
-  const engine = runChartIntelligenceTemporalStage(natalBundle, { targetDateIso: todayIso });
-  const temporalDedup = buildTemporalDedupDocument(engine);
-  const dedupAndTempMs = performance.now() - dedupStart;
-
-  assert(
-    natalDedup.epistemicAndConventions.schemaVersion === 'full_natal_intelligence.v1',
-    'Invalid natal dedup schemaVersion'
-  );
-  assert(
-    Object.keys(natalDedup.chartFoundation.planets).length === 9,
-    'NatalDedup must contain all 9 Grahas'
-  );
-  assert(
-    natalDedup.chartFoundation.houses.length === 12,
-    'NatalDedup must contain all 12 houses'
-  );
-  assert(
-    natalDedup.natalK10Complete.propositions.length >= 19,
-    `Expected full charter K10 propositions (>=19), got ${natalDedup.natalK10Complete.propositions.length}`
-  );
-  for (const node of ['Rahu', 'Ketu']) {
-    const pObj = natalDedup.chartFoundation.planets[node];
-    assert(pObj && pObj.shadbala === null, `${node} shadbala must remain null in NatalDedup`);
-  }
-  for (const dom of HYBRID_MD_K08_DOMAINS) {
     assert(
-      Boolean(temporalDedup.multiClockConvergenceAndAdjudicationAll9DomainsT06ToT08.byDomain[dom]),
-      `TemporalDedup missing domain ${dom}`
+      natalBundle.k01ToK07!.k03Authority.ruleExecutionTraces.length === 0,
+      'k03Authority.ruleExecutionTraces must be pruned under productionLean'
     );
+    assert(
+      natalBundle.k01ToK07!.k03Authority.exclusionAndLimitationRecords.length === 0,
+      'k03Authority.exclusionAndLimitationRecords must be pruned under productionLean'
+    );
+    assert(
+      natalBundle.k01ToK07!.k03Authority.r04RegistrySnapshot.totalRules === 0,
+      'k03Authority.r04RegistrySnapshot must be pruned under productionLean'
+    );
+    assert(
+      (natalBundle.k01ToK07 as unknown as Record<string, unknown>).enrichmentProjection === null,
+      'k01ToK07.enrichmentProjection must be pruned under productionLean'
+    );
+    assert(
+      natalBundle.q07q08!.sharedMetadata.carryForwardRegister === null,
+      'q07q08.sharedMetadata.carryForwardRegister must be pruned under productionLean'
+    );
+    assert(
+      natalBundle.q07q08!.expandedForensic.q07Baseline === null,
+      'q07q08.expandedForensic.q07Baseline must be pruned under productionLean'
+    );
+    assert(
+      Boolean(natalBundle.q07q08!.projections && natalBundle.q07q08!.expandedForensic.q08DependabilityAndScenarios),
+      'Dependability slice sources (projections & q08DependabilityAndScenarios) must remain intact'
+    );
+
+    // 2. Pure Web-Standard Dedup Builder + Temporal parity checks
+    const dedupStart = performance.now();
+    natalDedup = buildNatalDedupDocument(natalBundle);
+    engine = runChartIntelligenceTemporalStage(natalBundle, { targetDateIso: todayIso });
+    temporalDedup = buildTemporalDedupDocument(engine);
+    dedupAndTempMs = performance.now() - dedupStart;
+
+    assert(
+      natalDedup.epistemicAndConventions.schemaVersion === 'full_natal_intelligence.v1',
+      'Invalid natal dedup schemaVersion'
+    );
+    assert(
+      Object.keys(natalDedup.chartFoundation.planets).length === 9,
+      'NatalDedup must contain all 9 Grahas'
+    );
+    assert(
+      natalDedup.chartFoundation.houses.length === 12,
+      'NatalDedup must contain all 12 houses'
+    );
+    assert(
+      natalDedup.natalK10Complete.propositions.length >= 19,
+      `Expected full charter K10 propositions (>=19), got ${natalDedup.natalK10Complete.propositions.length}`
+    );
+    for (const node of ['Rahu', 'Ketu']) {
+      const pObj = natalDedup.chartFoundation.planets[node];
+      assert(pObj && pObj.shadbala === null, `${node} shadbala must remain null in NatalDedup`);
+    }
+    for (const dom of HYBRID_MD_K08_DOMAINS) {
+      assert(
+        Boolean(temporalDedup.multiClockConvergenceAndAdjudicationAll9DomainsT06ToT08.byDomain[dom]),
+        `TemporalDedup missing domain ${dom}`
+      );
+    }
+
+    standaloneTempMd = renderTemporalHybridMarkdown(temporalDedup, { mode: 'full' }).markdown;
+    assert(
+      standaloneTempMd.includes('## §4 Temporal Intelligence Module') &&
+        standaloneTempMd.includes('#### Temporal Domain `career`'),
+      'renderTemporalHybridMarkdown missing expected temporal sections'
+    );
+
+    // 3. Measure full buildSnapshotArtifactsForProfile CPU & peak V8 heap under --max-old-space-size=128
+    invalidateProfileChartIntelligenceCache(profileId);
+    backfillRow = {
+      id: profileId,
+      user_id: userId,
+      name: bridgeInput.name,
+      short_name: bridgeInput.short_name ?? null,
+      is_default: true,
+      birth_date: bridgeInput.birth_date,
+      birth_time: bridgeInput.birth_time,
+      birth_city: bridgeInput.birth_city,
+      birth_state: bridgeInput.birth_state ?? null,
+      birth_country: bridgeInput.birth_country,
+      latitude: bridgeInput.latitude,
+      longitude: bridgeInput.longitude,
+      timezone_offset: bridgeInput.timezone_offset,
+      is_activated: true,
+      updated_at: updatedAt,
+      analytical_updated_at: updatedAt,
+      chart_json: rawChart as unknown as BackfillProfileRow['chart_json'],
+    };
+
+    peakHeapBytes = process.memoryUsage().heapUsed;
+    const sampler = setInterval(() => {
+      const used = process.memoryUsage().heapUsed;
+      if (used > peakHeapBytes) peakHeapBytes = used;
+    }, 10);
+
+    const buildStart = performance.now();
+    try {
+      artifacts = await buildSnapshotArtifactsForProfile(backfillRow, todayIso);
+    } finally {
+      clearInterval(sampler);
+    }
+    buildMs = performance.now() - buildStart;
+    afterHeapBytes = process.memoryUsage().heapUsed;
+    if (afterHeapBytes > peakHeapBytes) peakHeapBytes = afterHeapBytes;
+  } finally {
+    if (prevInvariantEnv === undefined) {
+      delete process.env.ENABLE_KERNEL_INVARIANT_CHECKS;
+    } else {
+      process.env.ENABLE_KERNEL_INVARIANT_CHECKS = prevInvariantEnv;
+    }
   }
-
-  const standaloneTempMd = renderTemporalHybridMarkdown(temporalDedup, { mode: 'full' }).markdown;
-  assert(
-    standaloneTempMd.includes('## §4 Temporal Intelligence Module') &&
-      standaloneTempMd.includes('#### Temporal Domain `career`'),
-    'renderTemporalHybridMarkdown missing expected temporal sections'
-  );
-
-  // 3. Measure full buildSnapshotArtifactsForProfile CPU & peak V8 heap under --max-old-space-size=128
-  invalidateProfileChartIntelligenceCache(profileId);
-  const backfillRow: BackfillProfileRow = {
-    id: profileId,
-    user_id: userId,
-    name: bridgeInput.name,
-    short_name: bridgeInput.short_name ?? null,
-    is_default: true,
-    birth_date: bridgeInput.birth_date,
-    birth_time: bridgeInput.birth_time,
-    birth_city: bridgeInput.birth_city,
-    birth_state: bridgeInput.birth_state ?? null,
-    birth_country: bridgeInput.birth_country,
-    latitude: bridgeInput.latitude,
-    longitude: bridgeInput.longitude,
-    timezone_offset: bridgeInput.timezone_offset,
-    is_activated: true,
-    updated_at: updatedAt,
-    analytical_updated_at: updatedAt,
-    chart_json: rawChart as unknown as BackfillProfileRow['chart_json'],
-  };
-
-  let peakHeapBytes = process.memoryUsage().heapUsed;
-  const sampler = setInterval(() => {
-    const used = process.memoryUsage().heapUsed;
-    if (used > peakHeapBytes) peakHeapBytes = used;
-  }, 10);
-
-  const buildStart = performance.now();
-  const artifacts = await buildSnapshotArtifactsForProfile(backfillRow, todayIso);
-  const buildMs = performance.now() - buildStart;
-  clearInterval(sampler);
-  const afterHeapBytes = process.memoryUsage().heapUsed;
-  if (afterHeapBytes > peakHeapBytes) peakHeapBytes = afterHeapBytes;
 
   assert(
     peakHeapBytes < 120 * 1024 * 1024,

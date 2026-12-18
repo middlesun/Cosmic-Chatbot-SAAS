@@ -248,6 +248,34 @@ export async function getPortableExportStatus(
  * - Re-downloading an already unlocked profile charges **0 credits**.
  * - If generation or snapshot assembly fails after deduction, atomically refunds **100%**.
  */
+// In-process single-flight lock per `${actorUserId}:${refId}`.
+// Serializes concurrent requests within a single Node/Worker isolate so the
+// second caller re-checks `hasEntitlement()` after the first finishes, preventing
+// duplicate deductions while preserving per-request options (e.g. includeCoordinates).
+// Note: Cross-isolate atomic uniqueness on `credit_transactions` requires an
+// additive DB migration (out of scope for Phase 2).
+const inFlightPortableExportLocks = new Map<string, Promise<unknown>>();
+
+async function runWithPortableExportLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = inFlightPortableExportLocks.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = prev.catch(() => undefined).then(() => gate);
+  inFlightPortableExportLocks.set(key, tail);
+
+  try {
+    await prev.catch(() => undefined);
+    return await fn();
+  } finally {
+    release();
+    if (inFlightPortableExportLocks.get(key) === tail) {
+      inFlightPortableExportLocks.delete(key);
+    }
+  }
+}
+
 export async function exportPortableNatalPack(
   deps: PortableExportPersistenceAdapter,
   params: {
@@ -280,113 +308,117 @@ export async function exportPortableNatalPack(
   }
 
   const refId = buildNatalPackRefId(profile.id);
-  const alreadyUnlocked = await deps.hasEntitlement({
-    userId: profile.user_id,
-    txType: PORTABLE_MD_TX_TYPE_NATAL_PACK,
-    referenceId: refId,
-  });
+  const lockKey = `${params.actorUserId}:${refId}`;
 
-  // Check snapshot availability BEFORE charging when unlocking for the first time
-  const natalLoaded = await deps.loadNatalDedup(profile);
-  if (!natalLoaded) {
-    throw new PortableExportHttpError(
-      409,
-      'Analytical snapshot for this profile is still preparing. No credits were charged.',
-      'SNAPSHOT_PENDING'
-    );
-  }
-
-  let creditsCharged = 0;
-  let deductedThisCall = false;
-  let refundedThisCall = false;
-
-  const refundOnceIfNeeded = async () => {
-    if (!deductedThisCall || refundedThisCall || creditsCharged <= 0) return;
-    refundedThisCall = true;
-    await deps.refundCredits({
-      userId: params.actorUserId,
-      amount: creditsCharged,
-      referenceId: buildRefundRefId(refId),
-      description: `Automatic refund: Portable AI Chart (.md) export failed for ${profileLabel}`,
-    });
-  };
-
-  if (!alreadyUnlocked && pricing.packCredits > 0) {
-    const deductRes = await deps.deductCredits({
-      userId: params.actorUserId,
-      amount: pricing.packCredits,
+  return runWithPortableExportLock(lockKey, async () => {
+    const alreadyUnlocked = await deps.hasEntitlement({
+      userId: profile.user_id,
       txType: PORTABLE_MD_TX_TYPE_NATAL_PACK,
       referenceId: refId,
-      description: `Lifetime Portable AI Chart Pack (.md) for ${profileLabel}`,
     });
-    if (deductRes.ok === false) {
-      const availableCredits = await deps.getUserCreditsBalance(params.actorUserId);
+
+    // Check snapshot availability BEFORE charging when unlocking for the first time
+    const natalLoaded = await deps.loadNatalDedup(profile);
+    if (!natalLoaded) {
       throw new PortableExportHttpError(
-        402,
-        deductRes.message || 'Insufficient credits to unlock this Portable AI Chart Pack.',
-        'INSUFFICIENT_CREDITS',
-        {
-          requiredCredits: pricing.packCredits,
-          availableCredits,
-        }
+        409,
+        'Analytical snapshot for this profile is still preparing. No credits were charged.',
+        'SNAPSHOT_PENDING'
       );
     }
-    creditsCharged = pricing.packCredits;
-    deductedThisCall = true;
-  }
 
-  try {
-    let temporalDedup: TemporalDedupDocument | null = null;
-    let cacheReused = true;
+    let creditsCharged = 0;
+    let deductedThisCall = false;
+    let refundedThisCall = false;
 
-    if (targetDateIso) {
-      temporalDedup = await deps.loadCachedTemporalDedup({
-        profile,
-        natalCacheIdentityHash: natalLoaded.natalCacheIdentityHash,
-        targetDateIso,
+    const refundOnceIfNeeded = async () => {
+      if (!deductedThisCall || refundedThisCall || creditsCharged <= 0) return;
+      refundedThisCall = true;
+      await deps.refundCredits({
+        userId: params.actorUserId,
+        amount: creditsCharged,
+        referenceId: buildRefundRefId(refId),
+        description: `Automatic refund: Portable AI Chart (.md) export failed for ${profileLabel}`,
       });
-      if (!temporalDedup) {
-        cacheReused = false;
-        temporalDedup = await deps.generateTemporalForDate({
+    };
+
+    if (!alreadyUnlocked && pricing.packCredits > 0) {
+      const deductRes = await deps.deductCredits({
+        userId: params.actorUserId,
+        amount: pricing.packCredits,
+        txType: PORTABLE_MD_TX_TYPE_NATAL_PACK,
+        referenceId: refId,
+        description: `Lifetime Portable AI Chart Pack (.md) for ${profileLabel}`,
+      });
+      if (deductRes.ok === false) {
+        const availableCredits = await deps.getUserCreditsBalance(params.actorUserId);
+        throw new PortableExportHttpError(
+          402,
+          deductRes.message || 'Insufficient credits to unlock this Portable AI Chart Pack.',
+          'INSUFFICIENT_CREDITS',
+          {
+            requiredCredits: pricing.packCredits,
+            availableCredits,
+          }
+        );
+      }
+      creditsCharged = pricing.packCredits;
+      deductedThisCall = true;
+    }
+
+    try {
+      let temporalDedup: TemporalDedupDocument | null = null;
+      let cacheReused = true;
+
+      if (targetDateIso) {
+        temporalDedup = await deps.loadCachedTemporalDedup({
           profile,
           natalCacheIdentityHash: natalLoaded.natalCacheIdentityHash,
           targetDateIso,
         });
+        if (!temporalDedup) {
+          cacheReused = false;
+          temporalDedup = await deps.generateTemporalForDate({
+            profile,
+            natalCacheIdentityHash: natalLoaded.natalCacheIdentityHash,
+            targetDateIso,
+          });
+        }
       }
-    }
 
-    const assembled = assemblePortableFullMarkdown({
-      natalDedup: natalLoaded.dedup,
-      temporalDedup,
-      profileId: profile.id,
-      profileLabel,
-      includeCoordinates: Boolean(params.includeCoordinates),
-      targetDateIso,
-    });
+      const assembled = assemblePortableFullMarkdown({
+        natalDedup: natalLoaded.dedup,
+        temporalDedup,
+        profileId: profile.id,
+        profileLabel,
+        includeCoordinates: Boolean(params.includeCoordinates),
+        targetDateIso,
+      });
 
-    if (!assembled.markdown || assembled.markdown.trim().length < 80) {
-      throw new Error('Generated portable markdown export was unexpectedly empty.');
-    }
+      if (!assembled.markdown || assembled.markdown.trim().length < 80) {
+        throw new Error('Generated portable markdown export was unexpectedly empty.');
+      }
 
-    return {
-      ok: true,
-      ...assembled,
-      creditsCharged,
-      idempotentRedownload: alreadyUnlocked,
-      cacheReused,
-    };
-  } catch (err) {
-    await refundOnceIfNeeded();
-    if (err instanceof PortableExportHttpError) {
-      throw err;
+      return {
+        ok: true,
+        ...assembled,
+        creditsCharged,
+        idempotentRedownload: alreadyUnlocked,
+        cacheReused,
+      };
+    } catch (err) {
+      await refundOnceIfNeeded();
+      if (err instanceof PortableExportHttpError) {
+        throw err;
+      }
+      throw new PortableExportHttpError(
+        500,
+        'Failed to assemble Portable AI Chart (.md). Any deducted credits have been refunded.',
+        'PORTABLE_EXPORT_FAILED',
+        { refunded: refundedThisCall }
+      );
     }
-    throw new PortableExportHttpError(
-      500,
-      'Failed to assemble Portable AI Chart (.md). Any deducted credits have been refunded.',
-      'PORTABLE_EXPORT_FAILED',
-      { refunded: refundedThisCall }
-    );
-  }
+  });
 }
 
 /**
@@ -424,106 +456,110 @@ export async function exportPortableTemporalRefresh(
     );
   }
 
-  const natalLoaded = await deps.loadNatalDedup(profile);
-  if (!natalLoaded) {
-    throw new PortableExportHttpError(
-      409,
-      'Analytical snapshot for this profile is still preparing. No credits were charged.',
-      'SNAPSHOT_PENDING'
-    );
-  }
-
   const refId = buildTemporalRefreshRefId(profile.id, targetDateIso);
-  const alreadyUnlocked = await deps.hasEntitlement({
-    userId: profile.user_id,
-    txType: PORTABLE_MD_TX_TYPE_TEMPORAL,
-    referenceId: refId,
-  });
+  const lockKey = `${params.actorUserId}:${refId}`;
 
-  let creditsCharged = 0;
-  let deductedThisCall = false;
-  let refundedThisCall = false;
-
-  const refundOnceIfNeeded = async () => {
-    if (!deductedThisCall || refundedThisCall || creditsCharged <= 0) return;
-    refundedThisCall = true;
-    await deps.refundCredits({
-      userId: params.actorUserId,
-      amount: creditsCharged,
-      referenceId: buildRefundRefId(refId),
-      description: `Automatic refund: Temporal Refresh (.md) failed for ${profileLabel} (${targetDateIso})`,
-    });
-  };
-
-  if (!alreadyUnlocked && pricing.temporalRefreshCredits > 0) {
-    const deductRes = await deps.deductCredits({
-      userId: params.actorUserId,
-      amount: pricing.temporalRefreshCredits,
-      txType: PORTABLE_MD_TX_TYPE_TEMPORAL,
-      referenceId: refId,
-      description: `Temporal Refresh (.md) for ${profileLabel} (${targetDateIso})`,
-    });
-    if (deductRes.ok === false) {
-      const availableCredits = await deps.getUserCreditsBalance(params.actorUserId);
+  return runWithPortableExportLock(lockKey, async () => {
+    const natalLoaded = await deps.loadNatalDedup(profile);
+    if (!natalLoaded) {
       throw new PortableExportHttpError(
-        402,
-        deductRes.message || 'Insufficient credits for this Temporal Refresh (.md).',
-        'INSUFFICIENT_CREDITS',
-        {
-          requiredCredits: pricing.temporalRefreshCredits,
-          availableCredits,
-        }
+        409,
+        'Analytical snapshot for this profile is still preparing. No credits were charged.',
+        'SNAPSHOT_PENDING'
       );
     }
-    creditsCharged = pricing.temporalRefreshCredits;
-    deductedThisCall = true;
-  }
 
-  try {
-    let cacheReused = true;
-    let temporalDedup = await deps.loadCachedTemporalDedup({
-      profile,
-      natalCacheIdentityHash: natalLoaded.natalCacheIdentityHash,
-      targetDateIso,
+    const alreadyUnlocked = await deps.hasEntitlement({
+      userId: profile.user_id,
+      txType: PORTABLE_MD_TX_TYPE_TEMPORAL,
+      referenceId: refId,
     });
-    if (!temporalDedup) {
-      cacheReused = false;
-      temporalDedup = await deps.generateTemporalForDate({
+
+    let creditsCharged = 0;
+    let deductedThisCall = false;
+    let refundedThisCall = false;
+
+    const refundOnceIfNeeded = async () => {
+      if (!deductedThisCall || refundedThisCall || creditsCharged <= 0) return;
+      refundedThisCall = true;
+      await deps.refundCredits({
+        userId: params.actorUserId,
+        amount: creditsCharged,
+        referenceId: buildRefundRefId(refId),
+        description: `Automatic refund: Temporal Refresh (.md) failed for ${profileLabel} (${targetDateIso})`,
+      });
+    };
+
+    if (!alreadyUnlocked && pricing.temporalRefreshCredits > 0) {
+      const deductRes = await deps.deductCredits({
+        userId: params.actorUserId,
+        amount: pricing.temporalRefreshCredits,
+        txType: PORTABLE_MD_TX_TYPE_TEMPORAL,
+        referenceId: refId,
+        description: `Temporal Refresh (.md) for ${profileLabel} (${targetDateIso})`,
+      });
+      if (deductRes.ok === false) {
+        const availableCredits = await deps.getUserCreditsBalance(params.actorUserId);
+        throw new PortableExportHttpError(
+          402,
+          deductRes.message || 'Insufficient credits for this Temporal Refresh (.md).',
+          'INSUFFICIENT_CREDITS',
+          {
+            requiredCredits: pricing.temporalRefreshCredits,
+            availableCredits,
+          }
+        );
+      }
+      creditsCharged = pricing.temporalRefreshCredits;
+      deductedThisCall = true;
+    }
+
+    try {
+      let cacheReused = true;
+      let temporalDedup = await deps.loadCachedTemporalDedup({
         profile,
         natalCacheIdentityHash: natalLoaded.natalCacheIdentityHash,
         targetDateIso,
       });
-    }
-    if (!temporalDedup) {
-      throw new Error(`Temporal snapshot could not be generated for ${targetDateIso}.`);
-    }
+      if (!temporalDedup) {
+        cacheReused = false;
+        temporalDedup = await deps.generateTemporalForDate({
+          profile,
+          natalCacheIdentityHash: natalLoaded.natalCacheIdentityHash,
+          targetDateIso,
+        });
+      }
+      if (!temporalDedup) {
+        throw new Error(`Temporal snapshot could not be generated for ${targetDateIso}.`);
+      }
 
-    const assembled = assemblePortableTemporalRefreshMarkdown({
-      natalDedup: natalLoaded.dedup,
-      temporalDedup,
-      profileId: profile.id,
-      profileLabel,
-      includeCoordinates: Boolean(params.includeCoordinates),
-      targetDateIso,
-    });
+      const assembled = assemblePortableTemporalRefreshMarkdown({
+        natalDedup: natalLoaded.dedup,
+        temporalDedup,
+        profileId: profile.id,
+        profileLabel,
+        includeCoordinates: Boolean(params.includeCoordinates),
+        targetDateIso,
+      });
 
-    return {
-      ok: true,
-      ...assembled,
-      creditsCharged,
-      idempotentRedownload: alreadyUnlocked,
-      cacheReused,
-    };
-  } catch (err) {
-    await refundOnceIfNeeded();
-    if (err instanceof PortableExportHttpError) {
-      throw err;
+      return {
+        ok: true,
+        ...assembled,
+        creditsCharged,
+        idempotentRedownload: alreadyUnlocked,
+        cacheReused,
+      };
+    } catch (err) {
+      await refundOnceIfNeeded();
+      if (err instanceof PortableExportHttpError) {
+        throw err;
+      }
+      throw new PortableExportHttpError(
+        500,
+        `Failed to generate Temporal Refresh (.md) for ${targetDateIso}. Any deducted credits have been refunded.`,
+        'TEMPORAL_REFRESH_FAILED',
+        { refunded: refundedThisCall }
+      );
     }
-    throw new PortableExportHttpError(
-      500,
-      `Failed to generate Temporal Refresh (.md) for ${targetDateIso}. Any deducted credits have been refunded.`,
-      'TEMPORAL_REFRESH_FAILED',
-      { refunded: refundedThisCall }
-    );
-  }
+  });
 }

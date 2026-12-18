@@ -45,6 +45,7 @@ import {
   type PortableExportPersistenceAdapter,
   type PortableExportProfileHeader,
 } from '../server/services/chartIntelligence/portableExportService';
+import { listUnlockedTemporalDatesFromSupabase } from '../server/routes/intelligence';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {
@@ -446,6 +447,223 @@ async function main() {
   assert(futureRefresh2.markdown.includes('23.2557'), 'Opt-in includeCoordinates=true must include latitude');
 
   console.log('PASS (3): Re-download idempotency verified (0 duplicate charges)');
+
+  // 7. Concurrent double-deduct single-flight protection (Natal pack & Temporal Refresh)
+  let raceDeductCalls = 0;
+  let raceNatalBalance = 10000;
+  const raceLedger: TxRecord[] = [];
+  const raceCached = new Map<string, TemporalDedupDocument>();
+  const raceProfileId = '00000000-0000-4000-8000-000000000707';
+  const raceProfile: PortableExportProfileHeader = {
+    ...profileHeader,
+    id: raceProfileId,
+  };
+  const raceAdapter: PortableExportPersistenceAdapter = {
+    async getProfile(pid) {
+      return pid === raceProfileId ? raceProfile : null;
+    },
+    async getUserCreditsBalance() {
+      return raceNatalBalance;
+    },
+    async hasEntitlement({ userId, txType, referenceId }) {
+      await new Promise((r) => setTimeout(r, 15));
+      const refundRef = `refund:${referenceId}`;
+      const charges = raceLedger.filter(
+        (t) => t.userId === userId && t.txType === txType && t.referenceId === referenceId
+      ).length;
+      const refunds = raceLedger.filter(
+        (t) => t.userId === userId && t.txType === 'refund' && t.referenceId === refundRef
+      ).length;
+      return charges > refunds;
+    },
+    async listUnlockedTemporalDates() {
+      return [];
+    },
+    async deductCredits({ userId, amount, txType, referenceId }) {
+      raceDeductCalls += 1;
+      await new Promise((r) => setTimeout(r, 20));
+      if (raceNatalBalance < amount) return { ok: false, message: 'Insufficient' };
+      raceNatalBalance -= amount;
+      raceLedger.push({ userId, txType, referenceId, amount: -amount });
+      return { ok: true };
+    },
+    async refundCredits({ userId, amount, referenceId }) {
+      raceNatalBalance += amount;
+      raceLedger.push({ userId, txType: 'refund', referenceId, amount });
+    },
+    async loadNatalDedup() {
+      return { dedup: natalDedup, natalCacheIdentityHash: natalHash };
+    },
+    async loadCachedTemporalDedup({ targetDateIso }) {
+      return raceCached.get(targetDateIso) ?? null;
+    },
+    async generateTemporalForDate({ targetDateIso }) {
+      await new Promise((r) => setTimeout(r, 25));
+      const doc = targetDateIso === futureIso ? futureTemporalDedup : todayTemporalDedup;
+      raceCached.set(targetDateIso, doc);
+      return doc;
+    },
+  };
+
+  const [natalRaceA, natalRaceB] = await Promise.all([
+    exportPortableNatalPack(raceAdapter, {
+      profileId: raceProfileId,
+      actorUserId: ownerId,
+      targetDateIso: todayIso,
+      includeCoordinates: false,
+    }),
+    exportPortableNatalPack(raceAdapter, {
+      profileId: raceProfileId,
+      actorUserId: ownerId,
+      targetDateIso: todayIso,
+      includeCoordinates: true,
+    }),
+  ]);
+  assert(raceDeductCalls === 1, `Concurrent Natal pack calls must deduct exactly once, got ${raceDeductCalls}`);
+  assert(
+    natalRaceA.creditsCharged + natalRaceB.creditsCharged === PORTABLE_MD_PACK_PRICE_CREDITS,
+    'Only one concurrent Natal pack request may charge credits'
+  );
+  assert(
+    natalRaceB.idempotentRedownload === true && natalRaceB.markdown.includes('23.2557'),
+    'Second concurrent Natal pack request must be free redownload with its own includeCoordinates option'
+  );
+
+  const deductBeforeTempRace = raceDeductCalls;
+  const [tempRaceA, tempRaceB] = await Promise.all([
+    exportPortableTemporalRefresh(raceAdapter, {
+      profileId: raceProfileId,
+      actorUserId: ownerId,
+      targetDateIso: futureIso,
+      includeCoordinates: false,
+    }),
+    exportPortableTemporalRefresh(raceAdapter, {
+      profileId: raceProfileId,
+      actorUserId: ownerId,
+      targetDateIso: futureIso,
+      includeCoordinates: true,
+    }),
+  ]);
+  assert(
+    raceDeductCalls - deductBeforeTempRace === 1,
+    `Concurrent Temporal Refresh calls must deduct exactly once, got ${raceDeductCalls - deductBeforeTempRace}`
+  );
+  assert(
+    tempRaceA.creditsCharged + tempRaceB.creditsCharged === PORTABLE_MD_TEMPORAL_REFRESH_CREDITS,
+    'Only one concurrent Temporal Refresh request may charge credits'
+  );
+  assert(
+    tempRaceB.idempotentRedownload === true && tempRaceB.cacheReused === true && tempRaceB.markdown.includes('23.2557'),
+    'Second concurrent Temporal Refresh request must reuse cache, charge 0, and honor its own includeCoordinates'
+  );
+  console.log('PASS (7): Concurrent single-flight guard prevents duplicate deductions (Natal & Temporal)');
+
+  // 8. listUnlockedTemporalDates >200 rows + unrelated profiles + refund exclusion + ordering
+  const targetPid = '00000000-0000-4000-8000-000000000808';
+  const otherPid = '00000000-0000-4000-8000-000000000909';
+  const allRows: Array<{ user_id: string; tx_type: string; reference_id: string; created_at: string }> = [];
+
+  // 250 newer rows for an unrelated profile (would evict target profile under bare .limit(200))
+  for (let i = 0; i < 250; i += 1) {
+    const day = String((i % 28) + 1).padStart(2, '0');
+    const month = String((Math.floor(i / 28) % 12) + 1).padStart(2, '0');
+    allRows.push({
+      user_id: ownerId,
+      tx_type: 'portable_md_temporal',
+      reference_id: `portable_md_temp:${otherPid}:2028-${month}-${day}`,
+      created_at: new Date(Date.UTC(2028, 0, 1, 0, 0, i)).toISOString(),
+    });
+  }
+  // 25 unlocked dates for target profile (oldest one well beyond row 250), plus 1 refunded date
+  const expectedTargetDates: string[] = [];
+  for (let i = 0; i < 25; i += 1) {
+    const iso = `2026-01-${String(i + 1).padStart(2, '0')}`;
+    expectedTargetDates.push(iso);
+    allRows.push({
+      user_id: ownerId,
+      tx_type: 'portable_md_temporal',
+      reference_id: `portable_md_temp:${targetPid}:${iso}`,
+      created_at: new Date(Date.UTC(2026, 0, i + 1, 12, 0, 0)).toISOString(),
+    });
+  }
+  const refundedIso = '2026-02-14';
+  allRows.push({
+    user_id: ownerId,
+    tx_type: 'portable_md_temporal',
+    reference_id: `portable_md_temp:${targetPid}:${refundedIso}`,
+    created_at: new Date(Date.UTC(2026, 1, 14, 12, 0, 0)).toISOString(),
+  });
+  allRows.push({
+    user_id: ownerId,
+    tx_type: 'refund',
+    reference_id: `refund:portable_md_temp:${targetPid}:${refundedIso}`,
+    created_at: new Date(Date.UTC(2026, 1, 14, 12, 1, 0)).toISOString(),
+  });
+
+  let capturedOrFilter = '';
+  let capturedOrderAsc: boolean | null = null;
+  let capturedSelectCols = '';
+  const mockSupabaseForList = {
+    from(table: string) {
+      assert(table === 'credit_transactions', `Unexpected table ${table}`);
+      let rows = [...allRows];
+      const q: any = {
+        select(cols: string) {
+          capturedSelectCols = cols;
+          assert(!cols.includes('*'), 'Must never select(*)');
+          return q;
+        },
+        eq(col: string, val: string) {
+          rows = rows.filter((r) => (r as any)[col] === val);
+          return q;
+        },
+        in(col: string, vals: string[]) {
+          rows = rows.filter((r) => vals.includes((r as any)[col]));
+          return q;
+        },
+        or(expr: string) {
+          capturedOrFilter = expr;
+          const patterns = expr
+            .split(',')
+            .map((part) => part.replace(/^reference_id\.like\./, '').replace(/%$/, ''));
+          rows = rows.filter((r) => patterns.some((p) => r.reference_id.startsWith(p)));
+          return q;
+        },
+        order(col: string, opts?: { ascending?: boolean }) {
+          capturedOrderAsc = Boolean(opts?.ascending);
+          rows.sort((a, b) =>
+            opts?.ascending
+              ? String((a as any)[col]).localeCompare(String((b as any)[col]))
+              : String((b as any)[col]).localeCompare(String((a as any)[col]))
+          );
+          return q;
+        },
+        async range(from: number, to: number) {
+          return { data: rows.slice(from, to + 1), error: null };
+        },
+      };
+      return q;
+    },
+  };
+
+  // Force page size of 10 to prove multi-page pagination works across all 27 target rows
+  const unlocked = await listUnlockedTemporalDatesFromSupabase(
+    mockSupabaseForList,
+    { userId: ownerId, profileId: targetPid },
+    10
+  );
+  assert(capturedSelectCols.includes('reference_id') && capturedSelectCols.includes('created_at'), 'Must explicitly select tx_type, reference_id, created_at');
+  assert(
+    capturedOrFilter.includes(`portable_md_temp:${targetPid}:%`) &&
+      capturedOrFilter.includes(`refund:portable_md_temp:${targetPid}:%`),
+    'Query must scope strictly to target profile prefix and refund prefix'
+  );
+  assert(capturedOrderAsc === false, 'Query must order created_at descending');
+  assert(!unlocked.includes(refundedIso), 'Refunded date must be excluded');
+  assert(unlocked.length === expectedTargetDates.length, `Expected ${expectedTargetDates.length} dates, got ${unlocked.length}`);
+  assert(unlocked[0] === '2026-01-25' && unlocked[unlocked.length - 1] === '2026-01-01', 'Dates must be sorted descending with zero truncation');
+  console.log('PASS (8): listUnlockedTemporalDates (>200 rows, unrelated profiles, refund exclusion, pagination) verified');
+
   console.log(
     `PASS (5): Full Natal (${firstFull.stats.bytes} B, ~${firstFull.stats.estimatedTokens} tok) & Future Temporal (${futureRefresh1.stats.bytes} B) generated cleanly`
   );

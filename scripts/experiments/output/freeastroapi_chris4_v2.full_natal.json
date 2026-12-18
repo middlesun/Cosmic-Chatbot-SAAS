@@ -1851,22 +1851,23 @@
     "ascendantsByFrame": {
       "vedicD1": {
         "sign": "Scorpio",
+        "signIdx": 7,
         "lonDeg": 225.1875,
-        "degInSign": null,
+        "degInSign": 15.1875,
         "dms": null,
         "nakshatra": "Anuradha",
         "pada": 4,
-        "nakshatraLord": null
+        "nakshatraLord": "Saturn"
       },
       "bhavaChalit": {
         "sign": "Scorpio",
-        "lonDeg": null
+        "lonDeg": 15.1875
       },
       "kpPlacidus": {
         "sign": "Scorpio",
         "lonDeg": 225.1875,
-        "starLord": null,
-        "subLord": null
+        "starLord": "Saturn",
+        "subLord": "Jupiter"
       },
       "westernTropical": null
     },
@@ -3479,17 +3480,17 @@
         "coords": {
           "d1Lon": 249.4416,
           "d1Sign": "Sagittarius",
-          "d1SignIdx": null,
+          "d1SignIdx": 8,
           "degInSign": 9.4416,
           "d1HouseWS": 2,
           "bhavaChalitHouse": 2,
           "kpHouse": null,
           "nakshatra": "Mula",
           "pada": 3,
-          "nakshatraLord": null,
+          "nakshatraLord": "Ketu",
           "signLord": "Jupiter",
-          "kpSubLord": null,
-          "kpSubSubLord": null,
+          "kpSubLord": "Saturn",
+          "kpSubSubLord": "Saturn",
           "d1Dignity": "Adhi Mitra",
           "d9Sign": "Gemini",
           "d9Dignity": "Neutral",
@@ -3539,6 +3540,13 @@
             "naisargika": 60,
             "drik": 0
           },
+          "componentSumVirupas": 378.7,
+          "componentSumRupas": 6.312,
+          "componentSumBphsRatio": 0.9711,
+          "providerVsComponentDiffVirupas": 0,
+          "discrepancyDetected": false,
+          "passLowFlip": false,
+          "provenanceNote": null,
           "canonicalSubcomponentsVirupas": null,
           "providerSubcomponentsNormalized": null,
           "ishtaKashta": {
@@ -3888,17 +3896,17 @@
         "coords": {
           "d1Lon": 43.4175,
           "d1Sign": "Taurus",
-          "d1SignIdx": null,
+          "d1SignIdx": 1,
           "degInSign": 13.4175,
           "d1HouseWS": 7,
           "bhavaChalitHouse": 7,
           "kpHouse": null,
           "nakshatra": "Rohini",
           "pada": 2,
-          "nakshatraLord": null,
+          "nakshatraLord": "Moon",
           "signLord": "Venus",
-          "kpSubLord": null,
-          "kpSubSubLord": null,
+          "kpSubLord": "Rahu",
+          "kpSubSubLord": "Venus",
           "d1Dignity": "Moolatrikona",
           "d9Sign": "Taurus",
           "d9Dignity": "Exalted",
@@ -3948,6 +3956,13 @@
             "naisargika": 51.4,
             "drik": 3.8
           },
+          "componentSumVirupas": 619.8,
+          "componentSumRupas": 10.33,
+          "componentSumBphsRatio": 1.7217,
+          "providerVsComponentDiffVirupas": 0,
+          "discrepancyDetected": false,
+          "passLowFlip": false,
+          "provenanceNote": null,
           "canonicalSubcomponentsVirupas": null,
           "providerSubcomponentsNormalized": null,
           "ishtaKashta": {
@@ -4310,17 +4325,17 @@
         "coords": {
           "d1Lon": 192.608,
           "d1Sign": "Libra",
-          "d1SignIdx": null,
+          "d1SignIdx": 6,
           "degInSign": 12.608,
           "d1HouseWS": 12,
           "bhavaChalitHouse": 12,
           "kpHouse": null,
           "nakshatra": "Swati",
           "pada": 2,
-          "nakshatraLord": null,
+          "nakshatraLord": "Rahu",
           "signLord": "Venus",
-          "kpSubLord": null,
-          "kpSubSubLord": null,
+          "kpSubLord": "Mercury",
+          "kpSubSubLord": "Mercury",
           "d1Dignity": "Mitra",
           "d9Sign": "Capricorn",
           "d9Dignity": "Exalted",
@@ -4370,6 +4385,13 @@
             "naisargika": 17.1,
             "drik": 0
           },
+          "componentSumVirupas": 353.1,
+          "componentSumRupas": 5.885,
+          "componentSumBphsRatio": 1.177,
+          "providerVsComponentDiffVirupas": 0,
+          "discrepancyDetected": false,
+          "passLowFlip": false,
+          "provenanceNote": null,
           "canonicalSubcomponentsVirupas": null,
           "providerSubcomponentsNormalized": null,
           "ishtaKashta": {
@@ -4746,17 +4768,17 @@
         "coords": {
           "d1Lon": 229.4577,
           "d1Sign": "Scorpio",
-          "d1SignIdx": null,
+          "d1SignIdx": 7,
           "degInSign": 19.4577,
           "d1HouseWS": 1,
           "bhavaChalitHouse": 1,
           "kpHouse": null,
           "nakshatra": "Jyeshtha",
           "pada": 1,
-          "nakshatraLord": null,
+          "nakshatraLord": "Mercury",
           "signLord": "Mars",
-          "kpSubLord": null,
-          "kpSubSubLord": null,
+          "kpSubLord": "Venus",
+          "kpSubSubLord": "Venus",
           "d1Dignity": "Mitra",
           "d9Sign": "Sagittarius",
           "d9Dignity": "Neutral",
@@ -4806,6 +4828,13 @@
             "naisargika": 25.7,
             "drik": 15
           },
+          "componentSumVirupas": 498.3,
+          "componentSumRupas": 8.305,
+          "componentSumBphsRatio": 1.1864,
+          "providerVsComponentDiffVirupas": -0.1,
+          "discrepancyDetected": false,
+          "passLowFlip": false,
+          "provenanceNote": null,
           "canonicalSubcomponentsVirupas": null,
           "providerSubcomponentsNormalized": null,
           "ishtaKashta": {
@@ -5168,17 +5197,17 @@
         "coords": {
           "d1Lon": 293.132,
           "d1Sign": "Capricorn",
-          "d1SignIdx": null,
+          "d1SignIdx": 9,
           "degInSign": 23.132,
           "d1HouseWS": 3,
           "bhavaChalitHouse": 3,
           "kpHouse": null,
           "nakshatra": "Shravana",
           "pada": 4,
-          "nakshatraLord": null,
+          "nakshatraLord": "Moon",
           "signLord": "Saturn",
-          "kpSubLord": null,
-          "kpSubSubLord": null,
+          "kpSubLord": "Sun",
+          "kpSubSubLord": "Mercury",
           "d1Dignity": "Debilitated",
           "d9Sign": "Cancer",
           "d9Dignity": "Exalted",
@@ -5228,6 +5257,13 @@
             "naisargika": 34.3,
             "drik": -22.5
           },
+          "componentSumVirupas": 335.5,
+          "componentSumRupas": 5.592,
+          "componentSumBphsRatio": 0.8603,
+          "providerVsComponentDiffVirupas": -0.1,
+          "discrepancyDetected": false,
+          "passLowFlip": false,
+          "provenanceNote": null,
           "canonicalSubcomponentsVirupas": null,
           "providerSubcomponentsNormalized": null,
           "ishtaKashta": {
@@ -5585,17 +5621,17 @@
         "coords": {
           "d1Lon": 243.3004,
           "d1Sign": "Sagittarius",
-          "d1SignIdx": null,
+          "d1SignIdx": 8,
           "degInSign": 3.3004,
           "d1HouseWS": 2,
           "bhavaChalitHouse": 2,
           "kpHouse": null,
           "nakshatra": "Mula",
           "pada": 1,
-          "nakshatraLord": null,
+          "nakshatraLord": "Ketu",
           "signLord": "Jupiter",
-          "kpSubLord": null,
-          "kpSubSubLord": null,
+          "kpSubLord": "Sun",
+          "kpSubSubLord": "Jupiter",
           "d1Dignity": "Mitra",
           "d9Sign": "Aries",
           "d9Dignity": "Neutral",
@@ -5645,6 +5681,13 @@
             "naisargika": 42.9,
             "drik": 0
           },
+          "componentSumVirupas": 334.3,
+          "componentSumRupas": 5.572,
+          "componentSumBphsRatio": 1.0131,
+          "providerVsComponentDiffVirupas": 0.1,
+          "discrepancyDetected": false,
+          "passLowFlip": false,
+          "provenanceNote": null,
           "canonicalSubcomponentsVirupas": null,
           "providerSubcomponentsNormalized": null,
           "ishtaKashta": {
@@ -6009,17 +6052,17 @@
         "coords": {
           "d1Lon": 220.7548,
           "d1Sign": "Scorpio",
-          "d1SignIdx": null,
+          "d1SignIdx": 7,
           "degInSign": 10.7548,
           "d1HouseWS": 1,
           "bhavaChalitHouse": 1,
           "kpHouse": null,
           "nakshatra": "Anuradha",
           "pada": 3,
-          "nakshatraLord": null,
+          "nakshatraLord": "Saturn",
           "signLord": "Mars",
-          "kpSubLord": null,
-          "kpSubSubLord": null,
+          "kpSubLord": "Sun",
+          "kpSubSubLord": "Saturn",
           "d1Dignity": "Sama",
           "d9Sign": "Libra",
           "d9Dignity": "Exalted",
@@ -6069,6 +6112,13 @@
             "naisargika": 8.6,
             "drik": 15
           },
+          "componentSumVirupas": 389.7,
+          "componentSumRupas": 6.495,
+          "componentSumBphsRatio": 1.299,
+          "providerVsComponentDiffVirupas": 0.1,
+          "discrepancyDetected": false,
+          "passLowFlip": false,
+          "provenanceNote": null,
           "canonicalSubcomponentsVirupas": null,
           "providerSubcomponentsNormalized": null,
           "ishtaKashta": {
@@ -6432,17 +6482,17 @@
         "coords": {
           "d1Lon": 12.5352,
           "d1Sign": "Aries",
-          "d1SignIdx": null,
+          "d1SignIdx": 0,
           "degInSign": 12.5352,
           "d1HouseWS": 6,
           "bhavaChalitHouse": null,
           "kpHouse": null,
           "nakshatra": "Ashwini",
           "pada": 4,
-          "nakshatraLord": null,
+          "nakshatraLord": "Ketu",
           "signLord": "Mars",
-          "kpSubLord": null,
-          "kpSubSubLord": null,
+          "kpSubLord": "Mercury",
+          "kpSubSubLord": "Rahu",
           "d1Dignity": "Neutral",
           "d9Sign": null,
           "d9Dignity": null,
@@ -6451,7 +6501,7 @@
           "western": null
         },
         "operatingAndSpecialVedic": {
-          "isRetrograde": false,
+          "isRetrograde": true,
           "isCombust": false,
           "combustionStatus": null,
           "sunSeparationDeg": 123.094,
@@ -6698,17 +6748,17 @@
         "coords": {
           "d1Lon": 192.5352,
           "d1Sign": "Libra",
-          "d1SignIdx": null,
+          "d1SignIdx": 6,
           "degInSign": 12.5352,
           "d1HouseWS": 12,
           "bhavaChalitHouse": null,
           "kpHouse": null,
           "nakshatra": "Swati",
           "pada": 2,
-          "nakshatraLord": null,
+          "nakshatraLord": "Rahu",
           "signLord": "Venus",
-          "kpSubLord": null,
-          "kpSubSubLord": null,
+          "kpSubLord": "Saturn",
+          "kpSubSubLord": "Jupiter",
           "d1Dignity": "Neutral",
           "d9Sign": null,
           "d9Dignity": null,
@@ -6717,7 +6767,7 @@
           "western": null
         },
         "operatingAndSpecialVedic": {
-          "isRetrograde": false,
+          "isRetrograde": true,
           "isCombust": false,
           "combustionStatus": null,
           "sunSeparationDeg": 56.906,
@@ -6969,8 +7019,8 @@
         "lord": "Mars",
         "lordPlacedD1House": 12,
         "occupantsWholeSign": [
-          "planet:Sun",
-          "planet:Venus"
+          "Mercury",
+          "Saturn"
         ],
         "sripati": {
           "sign": "Scorpio",
@@ -6982,8 +7032,8 @@
         "kpPlacidus": {
           "cuspDeg": 225.2859,
           "sign": "Scorpio",
-          "signLord": null,
-          "starLord": null,
+          "signLord": "Mars",
+          "starLord": "Saturn",
           "subLord": "Jupiter",
           "subSubLord": null,
           "shiftedOccupants": []
@@ -6996,7 +7046,9 @@
           "bhavaDigbalaVirupas": null,
           "bhavaDrishtiVirupas": null
         },
-        "aspectingPlanets": [],
+        "aspectingPlanets": [
+          "Moon"
+        ],
         "k08Deliverability": {
           "status": "conditional",
           "orientation": "mixed",
@@ -7047,7 +7099,8 @@
         "lord": "Jupiter",
         "lordPlacedD1House": 3,
         "occupantsWholeSign": [
-          "planet:Jupiter"
+          "Sun",
+          "Venus"
         ],
         "sripati": {
           "sign": "Sagittarius",
@@ -7059,8 +7112,8 @@
         "kpPlacidus": {
           "cuspDeg": 268.2539,
           "sign": "Sagittarius",
-          "signLord": null,
-          "starLord": null,
+          "signLord": "Jupiter",
+          "starLord": "Sun",
           "subLord": "Moon",
           "subSubLord": null,
           "shiftedOccupants": []
@@ -7073,10 +7126,7 @@
           "bhavaDigbalaVirupas": null,
           "bhavaDrishtiVirupas": null
         },
-        "aspectingPlanets": [
-          "planet:Mars",
-          "planet:Saturn"
-        ],
+        "aspectingPlanets": [],
         "k08Deliverability": {
           "status": "conditional",
           "orientation": "mixed",
@@ -7126,7 +7176,9 @@
         "wholeSign": "Capricorn",
         "lord": "Saturn",
         "lordPlacedD1House": 1,
-        "occupantsWholeSign": [],
+        "occupantsWholeSign": [
+          "Jupiter"
+        ],
         "sripati": {
           "sign": "Capricorn",
           "midpointDeg": null,
@@ -7137,8 +7189,8 @@
         "kpPlacidus": {
           "cuspDeg": 293.3251,
           "sign": "Capricorn",
-          "signLord": null,
-          "starLord": null,
+          "signLord": "Saturn",
+          "starLord": "Moon",
           "subLord": "Sun",
           "subSubLord": null,
           "shiftedOccupants": []
@@ -7151,7 +7203,10 @@
           "bhavaDigbalaVirupas": null,
           "bhavaDrishtiVirupas": null
         },
-        "aspectingPlanets": [],
+        "aspectingPlanets": [
+          "Mars",
+          "Saturn"
+        ],
         "k08Deliverability": {
           "status": "conditional",
           "orientation": "mixed",
@@ -7212,8 +7267,8 @@
         "kpPlacidus": {
           "cuspDeg": 322.3356,
           "sign": "Aquarius",
-          "signLord": null,
-          "starLord": null,
+          "signLord": "Saturn",
+          "starLord": "Jupiter",
           "subLord": "Saturn",
           "subSubLord": null,
           "shiftedOccupants": []
@@ -7268,9 +7323,7 @@
         "wholeSign": "Pisces",
         "lord": "Jupiter",
         "lordPlacedD1House": 3,
-        "occupantsWholeSign": [
-          "planet:Rahu"
-        ],
+        "occupantsWholeSign": [],
         "sripati": {
           "sign": "Pisces",
           "midpointDeg": null,
@@ -7281,8 +7334,8 @@
         "kpPlacidus": {
           "cuspDeg": 356.0829,
           "sign": "Pisces",
-          "signLord": null,
-          "starLord": null,
+          "signLord": "Jupiter",
+          "starLord": "Mercury",
           "subLord": "Rahu",
           "subSubLord": null,
           "shiftedOccupants": []
@@ -7295,10 +7348,7 @@
           "bhavaDigbalaVirupas": null,
           "bhavaDrishtiVirupas": null
         },
-        "aspectingPlanets": [
-          "planet:Ketu",
-          "planet:Mars"
-        ],
+        "aspectingPlanets": [],
         "k08Deliverability": {
           "status": "conditional",
           "orientation": "mixed",
@@ -7347,7 +7397,7 @@
         "lord": "Mars",
         "lordPlacedD1House": 12,
         "occupantsWholeSign": [
-          "planet:Moon"
+          "Rahu"
         ],
         "sripati": {
           "sign": "Aries",
@@ -7359,8 +7409,8 @@
         "kpPlacidus": {
           "cuspDeg": 31.5045,
           "sign": "Taurus",
-          "signLord": null,
-          "starLord": null,
+          "signLord": "Venus",
+          "starLord": "Sun",
           "subLord": "Jupiter",
           "subSubLord": null,
           "shiftedOccupants": []
@@ -7374,10 +7424,8 @@
           "bhavaDrishtiVirupas": null
         },
         "aspectingPlanets": [
-          "planet:Jupiter",
-          "planet:Mars",
-          "planet:Mercury",
-          "planet:Saturn"
+          "Ketu",
+          "Mars"
         ],
         "k08Deliverability": {
           "status": "conditional",
@@ -7424,7 +7472,9 @@
         "wholeSign": "Taurus",
         "lord": "Venus",
         "lordPlacedD1House": 2,
-        "occupantsWholeSign": [],
+        "occupantsWholeSign": [
+          "Moon"
+        ],
         "sripati": {
           "sign": "Taurus",
           "midpointDeg": null,
@@ -7435,8 +7485,8 @@
         "kpPlacidus": {
           "cuspDeg": 45.2859,
           "sign": "Taurus",
-          "signLord": null,
-          "starLord": null,
+          "signLord": "Venus",
+          "starLord": "Moon",
           "subLord": "Jupiter",
           "subSubLord": null,
           "shiftedOccupants": []
@@ -7450,8 +7500,10 @@
           "bhavaDrishtiVirupas": null
         },
         "aspectingPlanets": [
-          "planet:Sun",
-          "planet:Venus"
+          "Jupiter",
+          "Mars",
+          "Mercury",
+          "Saturn"
         ],
         "k08Deliverability": {
           "status": "conditional",
@@ -7524,8 +7576,8 @@
         "kpPlacidus": {
           "cuspDeg": 88.2539,
           "sign": "Gemini",
-          "signLord": null,
-          "starLord": null,
+          "signLord": "Mercury",
+          "starLord": "Jupiter",
           "subLord": "Venus",
           "subSubLord": null,
           "shiftedOccupants": []
@@ -7539,7 +7591,8 @@
           "bhavaDrishtiVirupas": null
         },
         "aspectingPlanets": [
-          "planet:Jupiter"
+          "Sun",
+          "Venus"
         ],
         "k08Deliverability": {
           "status": "mixed",
@@ -7588,8 +7641,8 @@
         "kpPlacidus": {
           "cuspDeg": 113.3251,
           "sign": "Cancer",
-          "signLord": null,
-          "starLord": null,
+          "signLord": "Moon",
+          "starLord": "Mercury",
           "subLord": "Moon",
           "subSubLord": null,
           "shiftedOccupants": []
@@ -7603,7 +7656,7 @@
           "bhavaDrishtiVirupas": null
         },
         "aspectingPlanets": [
-          "planet:Saturn"
+          "Jupiter"
         ],
         "k08Deliverability": {
           "status": "mixed",
@@ -7656,8 +7709,8 @@
         "kpPlacidus": {
           "cuspDeg": 142.3356,
           "sign": "Leo",
-          "signLord": null,
-          "starLord": null,
+          "signLord": "Sun",
+          "starLord": "Venus",
           "subLord": "Saturn",
           "subSubLord": null,
           "shiftedOccupants": []
@@ -7671,7 +7724,7 @@
           "bhavaDrishtiVirupas": null
         },
         "aspectingPlanets": [
-          "planet:Jupiter"
+          "Saturn"
         ],
         "k08Deliverability": {
           "status": "mixed",
@@ -7712,10 +7765,7 @@
         "wholeSign": "Virgo",
         "lord": "Mercury",
         "lordPlacedD1House": 1,
-        "occupantsWholeSign": [
-          "planet:Ketu",
-          "planet:Mars"
-        ],
+        "occupantsWholeSign": [],
         "sripati": {
           "sign": "Virgo",
           "midpointDeg": null,
@@ -7726,8 +7776,8 @@
         "kpPlacidus": {
           "cuspDeg": 176.0829,
           "sign": "Virgo",
-          "signLord": null,
-          "starLord": null,
+          "signLord": "Mercury",
+          "starLord": "Mars",
           "subLord": "Rahu",
           "subSubLord": null,
           "shiftedOccupants": []
@@ -7741,7 +7791,7 @@
           "bhavaDrishtiVirupas": null
         },
         "aspectingPlanets": [
-          "planet:Rahu"
+          "Jupiter"
         ],
         "k08Deliverability": {
           "status": "mixed",
@@ -7780,8 +7830,8 @@
         "lord": "Venus",
         "lordPlacedD1House": 2,
         "occupantsWholeSign": [
-          "Mars",
-          "Ketu"
+          "Ketu",
+          "Mars"
         ],
         "sripati": {
           "sign": "Libra",
@@ -7793,8 +7843,8 @@
         "kpPlacidus": {
           "cuspDeg": 211.5045,
           "sign": "Scorpio",
-          "signLord": null,
-          "starLord": null,
+          "signLord": "Mars",
+          "starLord": "Jupiter",
           "subLord": "Rahu",
           "subSubLord": null,
           "shiftedOccupants": []
@@ -7807,7 +7857,9 @@
           "bhavaDigbalaVirupas": null,
           "bhavaDrishtiVirupas": null
         },
-        "aspectingPlanets": [],
+        "aspectingPlanets": [
+          "Rahu"
+        ],
         "k08Deliverability": {
           "status": "conditional",
           "orientation": "mixed",
@@ -9501,31 +9553,76 @@
     "kpSignificatorsAndRulingPlanets": {
       "planets": [
         {
-          "planet": "Sun"
+          "planet": "Sun",
+          "house": null,
+          "signLord": null,
+          "starLord": "Ketu",
+          "subLord": "Saturn",
+          "subSubLord": "Saturn"
         },
         {
-          "planet": "Moon"
+          "planet": "Moon",
+          "house": null,
+          "signLord": null,
+          "starLord": "Moon",
+          "subLord": "Rahu",
+          "subSubLord": "Venus"
         },
         {
-          "planet": "Mars"
+          "planet": "Mars",
+          "house": null,
+          "signLord": null,
+          "starLord": "Rahu",
+          "subLord": "Mercury",
+          "subSubLord": "Mercury"
         },
         {
-          "planet": "Mercury"
+          "planet": "Mercury",
+          "house": null,
+          "signLord": null,
+          "starLord": "Mercury",
+          "subLord": "Venus",
+          "subSubLord": "Venus"
         },
         {
-          "planet": "Jupiter"
+          "planet": "Jupiter",
+          "house": null,
+          "signLord": null,
+          "starLord": "Moon",
+          "subLord": "Sun",
+          "subSubLord": "Mercury"
         },
         {
-          "planet": "Venus"
+          "planet": "Venus",
+          "house": null,
+          "signLord": null,
+          "starLord": "Ketu",
+          "subLord": "Sun",
+          "subSubLord": "Jupiter"
         },
         {
-          "planet": "Saturn"
+          "planet": "Saturn",
+          "house": null,
+          "signLord": null,
+          "starLord": "Saturn",
+          "subLord": "Sun",
+          "subSubLord": "Saturn"
         },
         {
-          "planet": "Rahu"
+          "planet": "Rahu",
+          "house": null,
+          "signLord": null,
+          "starLord": "Ketu",
+          "subLord": "Mercury",
+          "subSubLord": "Rahu"
         },
         {
-          "planet": "Ketu"
+          "planet": "Ketu",
+          "house": null,
+          "signLord": null,
+          "starLord": "Rahu",
+          "subLord": "Saturn",
+          "subSubLord": "Jupiter"
         }
       ],
       "significators": null,

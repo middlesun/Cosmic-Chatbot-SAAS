@@ -1,0 +1,438 @@
+{
+  "exportedAt": "2026-12-18T22:46:18.572Z",
+  "urlBuilder": "lib/vimshottariHelpers.ts:988 (buildAskCouncilUrl)",
+  "supportedQueryParams": [
+    "pillar",
+    "new",
+    "expert",
+    "profileId",
+    "prompt",
+    "entityRef",
+    "formationId",
+    "chartVersion"
+  ],
+  "noteOnWhatPasses": "Passes natural-language `prompt`, `profileId`, `expert`, and optional `entityRef`/`formationId`/`chartVersion`. Does NOT pass full displayed interpretation text, originating UI card JSON, or selected Time Tracker horizon slice/date unless embedded in `prompt` string.",
+  "totalMatches": 84,
+  "hits": [
+    {
+      "file": "components/app/DiscoverVideoWatchPage.tsx",
+      "line": 23,
+      "snippet": "FRIENDLY_VIDEO_FETCH_ERROR,\n  buildAskCouncilVideoPrompt,\n  formatVideoDuration,\n  safeFetchJson,\n  type DiscoverBrowseSavedState,\n  type KnowledgeSeekerWatchResponse,\n} from './discover/discoverTypes';\nimport { buildPreviewDiscoverWatch } from './previewFixtures';"
+    },
+    {
+      "file": "components/app/DiscoverVideoWatchPage.tsx",
+      "line": 239,
+      "snippet": "const handleAskCouncil = () => {\n    if (!data?.video) return;\n    const primaryFact = data.chartApplicationFacts[0];\n    const primaryLib = data.relatedLibraries[0];\n    const prompt = buildAskCouncilVideoPrompt({\n      title: data.video.title,\n      primaryLibraryTitle:\n        primaryFact?.libraryTitle || primaryLib?.title || 'Vedic Astrology',"
+    },
+    {
+      "file": "components/app/DiscoverVideoWatchPage.tsx",
+      "line": 243,
+      "snippet": "const primaryLib = data.relatedLibraries[0];\n    const prompt = buildAskCouncilVideoPrompt({\n      title: data.video.title,\n      primaryLibraryTitle:\n        primaryFact?.libraryTitle || primaryLib?.title || 'Vedic Astrology',\n      chartFactLabel: primaryFact?.detail || null,\n    });\n    const params = new URLSearchParams();\n    if (profileId || data.profile?.id) {"
+    },
+    {
+      "file": "components/app/DiscoverVideoWatchPage.tsx",
+      "line": 545,
+      "snippet": "type=\"button\"\n                onClick={handleAskCouncil}\n                className=\"w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-4 py-3 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer\"\n              >\n                <MessageSquare className=\"h-4 w-4\" />\n                <span>Ask your Council about this</span>\n              </button>\n            </section>"
+    },
+    {
+      "file": "components/app/DiscoverVideosPage.tsx",
+      "line": 1250,
+      "snippet": "const handleAskCouncil = (prompt: string) => {\n    const params = new URLSearchParams();\n    if (profileId) params.set('profileId', profileId);\n    params.set('pillar', 'vedic');\n    params.set('new', '1');\n    params.set('prompt', prompt);\n    navigate(`/app/chat?${params.toString()}`);\n  };"
+    },
+    {
+      "file": "components/app/DiscoverVideosPage.tsx",
+      "line": 2032,
+      "snippet": "onClearPlanetFilter={handleClearPlanetFilter}\n                  onAskCouncil={handleAskCouncil}\n                  onSelectTopic={handleSelectSnapshotCrossLinkTopic}\n                  planetsTopics={unfilteredPlanetsFeed?.topics || []}\n                  allChartTopics={baseFeedData?.topics || []}\n                />\n                <div ref={planetGalleryAnchorRef} className=\"sr-only\" aria-hidden=\"true\" />\n              </>\n            )}"
+    },
+    {
+      "file": "components/app/DiscoverVideosPage.tsx",
+      "line": 2047,
+      "snippet": "profile={activeProfileSummary}\n                onAskCouncil={handleAskCouncil}\n                onCopied={() => showToast('Search phrase copied')}\n              />\n\n              {focusedLibraryDetail.library.videos.length === 0 ? (\n                <div className=\"rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-2\">\n                  <p className=\"text-sm font-semibold text-[#3D3830]\">\n                    No published videos in this topic yet"
+    },
+    {
+      "file": "components/app/DiscoverVideosPage.tsx",
+      "line": 2074,
+      "snippet": "onExploreLibrary={handleExploreLibrary}\n                      onAskCouncil={handleAskCouncil}\n                      onShare={handleShareVideo}\n                      onInspectVideo={handleInspectVideo}\n                    />\n                  ))}\n                </div>\n              )}"
+    },
+    {
+      "file": "components/app/DiscoverVideosPage.tsx",
+      "line": 2090,
+      "snippet": "onExploreLibrary={handleExploreLibrary}\n                onAskCouncil={handleAskCouncil}\n                onShare={handleShareVideo}\n                onInspectVideo={handleInspectVideo}\n                onCopied={() => showToast('Search phrase copied')}\n              />\n            </div>\n          ) : navStyle === 'grid' ? (\n            /* GRID VIEW MODE — Grouped Clean Button-Style Topic Cards */"
+    },
+    {
+      "file": "components/app/DiscoverVideosPage.tsx",
+      "line": 2210,
+      "snippet": "profile={activeProfileSummary}\n                    onAskCouncil={handleAskCouncil}\n                    onCopied={() => showToast('Search phrase copied')}\n                  />\n                )}\n\n                <div className=\"-mx-4 sm:-mx-6 md:mx-0 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-y-6 md:gap-x-5 md:gap-y-7\">\n                  {feedVideos.map((video) => (\n                    <VideoCardItem"
+    },
+    {
+      "file": "components/app/DiscoverVideosPage.tsx",
+      "line": 2227,
+      "snippet": "onExploreLibrary={handleExploreLibrary}\n                      onAskCouncil={handleAskCouncil}\n                      onShare={handleShareVideo}\n                      onInspectVideo={handleInspectVideo}\n                    />\n                  ))}\n                </div>\n\n                {derivedFeed?.hasMoreFeed && ("
+    },
+    {
+      "file": "components/app/DiscoverVideosPage.tsx",
+      "line": 2262,
+      "snippet": "onExploreLibrary={handleExploreLibrary}\n                    onAskCouncil={handleAskCouncil}\n                    onShare={handleShareVideo}\n                    onInspectVideo={handleInspectVideo}\n                    onCopied={() => showToast('Search phrase copied')}\n                  />\n                )}\n              </div>\n            )"
+    },
+    {
+      "file": "components/app/DiscoverVideosPage.tsx",
+      "line": 2390,
+      "snippet": "onExploreLibrary={handleExploreLibrary}\n                                  onAskCouncil={handleAskCouncil}\n                                  onShare={handleShareVideo}\n                                  onInspectVideo={handleInspectVideo}\n                                />\n                              </div>\n                            ))}\n                          </div>\n                        </section>"
+    },
+    {
+      "file": "components/app/DiscoverVideosPage.tsx",
+      "line": 2410,
+      "snippet": "profile={activeProfileSummary}\n                  onAskCouncil={handleAskCouncil}\n                  onCopied={() => showToast('Search phrase copied')}\n                />\n              )}\n\n              {librarySections.map((section: KnowledgeSeekerLibrarySection) => (\n                <section key={section.libraryId} className=\"space-y-3\">\n                  {!focusedFeedOrLibrarySection && ("
+    },
+    {
+      "file": "components/app/DiscoverVideosPage.tsx",
+      "line": 2468,
+      "snippet": "onExploreLibrary={handleExploreLibrary}\n                          onAskCouncil={handleAskCouncil}\n                          onShare={handleShareVideo}\n                          onInspectVideo={handleInspectVideo}\n                        />\n                      </div>\n                    ))}\n                  </div>\n                </section>"
+    },
+    {
+      "file": "components/app/DiscoverVideosPage.tsx",
+      "line": 2487,
+      "snippet": "onExploreLibrary={handleExploreLibrary}\n                  onAskCouncil={handleAskCouncil}\n                  onShare={handleShareVideo}\n                  onInspectVideo={handleInspectVideo}\n                  onCopied={() => showToast('Search phrase copied')}\n                />\n              )}\n            </div>\n          )}"
+    },
+    {
+      "file": "components/app/DiscoverVideosPage.tsx",
+      "line": 2683,
+      "snippet": "setShowCollectionsDrawer(false);\n                        handleAskCouncil(p);\n                      }}\n                      onShare={handleShareVideo}\n                      onInspectVideo={(v) => {\n                        setShowCollectionsDrawer(false);\n                        handleInspectVideo(v);\n                      }}\n                    />"
+    },
+    {
+      "file": "components/app/DiscoverVideosPage.tsx",
+      "line": 3083,
+      "snippet": "<MessageSquare className=\"h-3.5 w-3.5\" />\n            <span>Ask Council</span>\n          </button>\n\n          <ExploreFurtherActionButtons\n            slug={section.slug}\n            title={section.title}\n            searchKeywords={section.searchKeywords}\n            onCopied={onCopied}"
+    },
+    {
+      "file": "components/app/dasha/VimshottariDashaExplorer.tsx",
+      "line": 16,
+      "snippet": "import {\n  buildAskCouncilUrl,\n  buildExploreVideosUrl,\n  buildTimelineWithAges,\n  computeAgeAtDate,\n  computePeriodProgress,\n  dateIsoFromTimelineProgress,\n  extractCompactPrimaryDashaSummary,\n  extractPlanetDashaInsight,"
+    },
+    {
+      "file": "components/app/dasha/VimshottariDashaExplorer.tsx",
+      "line": 320,
+      "snippet": ")}) and how to work with its themes practically.`;\n    const askUrl = buildAskCouncilUrl({\n      profileId: compactSummary.profileId,\n      prompt: askPrompt,\n      entityRef: `period:dasha:${md.lord}${ad ? `-${ad.lord}` : ''}${pd ? `-${pd.lord}` : ''}`,\n    });\n\n    const containerSurfaceStyle: React.CSSProperties = {\n      backgroundColor: '#1B152A',"
+    },
+    {
+      "file": "components/app/dasha/VimshottariDashaExplorer.tsx",
+      "line": 451,
+      "snippet": "/>\n                <span>Ask Council</span>\n              </Link>\n            </div>\n          </div>\n\n          {/* 3 Active Planetary Period Plates */}\n          <div className={periodGridClass}>\n            <CompactDashaLevelCard"
+    },
+    {
+      "file": "components/app/dasha/VimshottariDashaExplorer.tsx",
+      "line": 639,
+      "snippet": "const askCouncilPrompt = `Interpret this Vimshottari period for ${\n    profileName || chart?.meta?.name || 'this chart'\n  }: ${selectedMd?.lord || ''} Mahadasha${\n    selectedAd ? ` › ${selectedAd.lord} Antardasha` : ''\n  }${selectedPd ? ` › ${selectedPd.lord} Pratyantardasha` : ''} (${\n    focusedNode ? formatDashaDateRange(focusedNode.startDate, focusedNode.endDate) : ''\n  }${\n    selectedAgeYears !== null ? `, around age ${selectedAgeYears} yrs` : ''"
+    },
+    {
+      "file": "components/app/dasha/VimshottariDashaExplorer.tsx",
+      "line": 1295,
+      "snippet": "<Link\n              to={buildAskCouncilUrl({\n                profileId,\n                prompt: askCouncilPrompt,\n                entityRef,\n                chartVersion,\n              })}\n              className=\"min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap\"\n            >"
+    },
+    {
+      "file": "components/app/dasha/VimshottariDashaExplorer.tsx",
+      "line": 1297,
+      "snippet": "profileId,\n                prompt: askCouncilPrompt,\n                entityRef,\n                chartVersion,\n              })}\n              className=\"min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap\"\n            >\n              <MessageSquare className=\"h-4 w-4\" />\n              <span>Ask Council</span>"
+    },
+    {
+      "file": "components/app/dasha/VimshottariDashaExplorer.tsx",
+      "line": 1304,
+      "snippet": "<MessageSquare className=\"h-4 w-4\" />\n              <span>Ask Council</span>\n            </Link>\n          </div>\n        </div>\n\n        {/* Deterministic Natal Placement Cards for Active MD / AD / PD Lords */}\n        <div className=\"grid grid-cols-1 md:grid-cols-3 gap-4\">\n          {selectedPlanetInsights.map(({ role, insight }) => {"
+    },
+    {
+      "file": "components/app/discover/DiscoverVideoOptionsMenu.tsx",
+      "line": 15,
+      "snippet": "import {\n  buildAskCouncilVideoPrompt,\n  type KnowledgeSeekerVideoCard,\n} from './discoverTypes';\n\ninterface DiscoverVideoOptionsMenuProps {\n  video: KnowledgeSeekerVideoCard;\n  profileId: string | null;\n  isAdmin: boolean;"
+    },
+    {
+      "file": "components/app/discover/DiscoverVideoOptionsMenu.tsx",
+      "line": 171,
+      "snippet": "setOpen(false);\n                onAskCouncil(buildAskCouncilVideoPrompt(video));\n              }}\n              className=\"w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer\"\n            >\n              <MessageSquare className=\"h-4 w-4 text-[#8B7355] shrink-0\" />\n              <span>Ask CosmicCouncil</span>\n            </button>"
+    },
+    {
+      "file": "components/app/discover/PlanetSnapshotCard.tsx",
+      "line": 5,
+      "snippet": "DISCOVER_PLANET_ORDER,\n  buildAskCouncilPlanetPrompt,\n  findMatchingPlanetTopicSlug,\n  type KnowledgeDiscoverPlanetName,\n  type KnowledgeDiscoverPlanetProfile,\n  type KnowledgeSeekerTopicChip,\n  type PlanetSnapshotCrossLinkKind,\n} from './discoverTypes';"
+    },
+    {
+      "file": "components/app/discover/PlanetSnapshotCard.tsx",
+      "line": 225,
+      "snippet": "{/* Snapshot Top Header + Ask Council CTA */}\n      <div className=\"flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[#3D3830]/10 min-w-0\">\n        <div className=\"flex items-center gap-3 min-w-0\">\n          <span\n            aria-hidden=\"true\"\n            className=\"h-10 w-10 rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 flex items-center justify-center text-lg font-medium text-[#3D3830] shrink-0 select-none\"\n          >\n            {SNAPSHOT_PLANET_GLYPHS[activeProfile.planet]}"
+    },
+    {
+      "file": "components/app/discover/PlanetSnapshotCard.tsx",
+      "line": 246,
+      "snippet": "type=\"button\"\n          onClick={() => onAskCouncil(buildAskCouncilPlanetPrompt(activeProfile))}\n          className=\"min-h-[40px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#7A634C] hover:bg-[#65513E] px-4 py-2 text-xs font-semibold text-[#FAF7F2] shadow-2xs transition-colors cursor-pointer shrink-0 whitespace-nowrap\"\n        >\n          <MessageSquare className=\"h-3.5 w-3.5 shrink-0\" />\n          <span>Ask Council about {activeProfile.planet}</span>\n        </button>\n      </div>"
+    },
+    {
+      "file": "components/app/discover/PlanetSnapshotCard.tsx",
+      "line": 250,
+      "snippet": "<MessageSquare className=\"h-3.5 w-3.5 shrink-0\" />\n          <span>Ask Council about {activeProfile.planet}</span>\n        </button>\n      </div>\n\n      {/* 14-Row Deterministic Planet Intelligence Grid */}\n      <dl className=\"grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 min-w-0\">\n        {/* 1. Sign */}\n        <div className=\"rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-3 py-2.5 min-w-0\">"
+    },
+    {
+      "file": "components/app/discover/discoverTypes.ts",
+      "line": 1091,
+      "snippet": "export function buildAskCouncilPlanetPrompt(\n  profile: KnowledgeDiscoverPlanetProfile\n): string {\n  const details: string[] = [\n    profile.sign,\n    profile.house,\n    `${profile.nakshatra} (${profile.pada})`,\n    `Dignity: ${profile.dignity}`,"
+    },
+    {
+      "file": "components/app/discover/discoverTypes.ts",
+      "line": 1299,
+      "snippet": "export function buildAskCouncilVideoPrompt(\n  video: Pick<KnowledgeSeekerVideoCard, 'title' | 'primaryLibraryTitle' | 'chartFactLabel'>\n): string {\n  const contextPart = video.chartFactLabel\n    ? ` (${video.chartFactLabel})`\n    : '';\n  return `Explain how \"${video.primaryLibraryTitle}\"${contextPart} applies specifically in my Vedic birth chart, inspired by the teaching \"${video.title}\".`;\n}"
+    },
+    {
+      "file": "components/app/insights/InsightsComparisonTable.tsx",
+      "line": 249,
+      "snippet": "<MessageSquare className=\"h-3.5 w-3.5\" />\n                <span>Ask Council</span>\n              </Link>\n            )}\n          </div>\n        )}\n      </div>\n    );\n  };"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 20,
+      "snippet": "import {\n  buildAskCouncilUrl,\n  buildExploreVideosUrl,\n  formatOrdinal,\n  getPlanetColorTheme,\n} from '../../../lib/vimshottariHelpers';\nimport InsightsComparisonTable, {\n  type InsightsComparisonRow,\n  type StatusTone,"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 135,
+      "snippet": "}),\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `Explain the Ascendant strength (${vm.ascendantSummary.sign}, ${qualNotes}) in ${profileLabel}'s chart.`,\n          entityRef: vm.ascendantSummary.factRef,\n        }),\n      });\n    }"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 219,
+      "snippet": "}),\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `How do ${p.planet}'s D1 (${p.sign} H${p.house}, ${p.dignity}) and D9 (${p.d9Sign}, ${p.d9Dignity}) strengths express in ${profileLabel}'s chart?`,\n          entityRef: p.factRef,\n        }),\n      });\n    }"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 242,
+      "snippet": "label: q,\n            url: buildAskCouncilUrl({\n              profileId,\n              prompt: q,\n              entityRef: item.factRef || `yoga:${item.id}`,\n              formationId: item.id,\n            }),\n          })\n        );"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 273,
+      "snippet": "}),\n          askCouncilUrl: buildAskCouncilUrl({\n            profileId,\n            prompt: `How does ${item.title} manifest in ${profileLabel}'s chart, and which Dashas activate it strongest?`,\n            entityRef: item.factRef || `yoga:${item.id}`,\n            formationId: item.id,\n          }),\n        };\n      });"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 303,
+      "snippet": "astrologicalDetails: item.astrologicalDetails,\n      askCouncilUrl: buildAskCouncilUrl({\n        profileId,\n        prompt: `What conditions affect ${item.title} in ${profileLabel}'s chart?`,\n        entityRef: item.factRef || `yoga:${item.id}`,\n        formationId: item.id,\n      }),\n    }));"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 391,
+      "snippet": "}),\n          askCouncilUrl: buildAskCouncilUrl({\n            profileId,\n            prompt: `Walk me through ${profileLabel}'s strong ${formatOrdinal(h.house)} house (${h.houseSign}, SAV ${h.sav}, KP ${h.kpVerdict}).`,\n            entityRef: h.factRef,\n          }),\n        };\n      });\n  }, [vm, layerA?.planetary_facts, profileId, profileLabel]);"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 540,
+      "snippet": "label: q,\n            url: buildAskCouncilUrl({\n              profileId,\n              prompt: q,\n              entityRef: row.factRef || `dosha:${row.id}`,\n              formationId: row.id,\n            }),\n          })\n        );"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 575,
+      "snippet": "}),\n          askCouncilUrl: buildAskCouncilUrl({\n            profileId,\n            prompt: `Help me understand ${row.title} (${row.triggerDetail}) without fatalism, focusing on its offset (${row.offset}).`,\n            entityRef: row.factRef || `dosha:${row.id}`,\n            formationId: row.id,\n          }),\n        };\n      });"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 634,
+      "snippet": "}),\n          askCouncilUrl: buildAskCouncilUrl({\n            profileId,\n            prompt: `Explain ${row.subject} (${exactSignals.join(', ')}) and its balancing context (${row.mitigatingInfluence}) in ${profileLabel}'s chart.`,\n            entityRef: row.factRef || `sensitivity:${row.id}`,\n            formationId: row.id,\n          }),\n        };\n      }"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 654,
+      "snippet": "label: q,\n            url: buildAskCouncilUrl({\n              profileId,\n              prompt: q,\n              entityRef: row.factRef || `weakness:${row.id}`,\n              formationId: row.id,\n            }),\n          })\n        );"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 686,
+      "snippet": "}),\n          askCouncilUrl: buildAskCouncilUrl({\n            profileId,\n            prompt: `Walk me through ${row.title} (${row.involvedPlanets.join(', ')}) in ${profileLabel}'s chart and how to work with it constructively.`,\n            entityRef: row.factRef || `weakness:${row.id}`,\n            formationId: row.id,\n          }),\n        };\n      });"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 899,
+      "snippet": "}),\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `Interpret ${pfRow.planet} in ${pfRow.sign} House ${pfRow.house} (${pfRow.nakshatra}${pfRow.pada ? ` Pada ${pfRow.pada}` : ''}, ${pfRow.dignity}) in ${profileLabel}'s chart.`,\n          entityRef: pfRow.factRef,\n        }),\n      };\n    });\n  }, ["
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 1053,
+      "snippet": "}),\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `Walk me through ${profileLabel}'s ${formatOrdinal(h.house)} house (${h.houseSign}, lord ${h.lordPlanet} in H${h.lordPlacedInHouse ?? '?'}, SAV ${h.sav}, KP ${h.kpVerdict}).`,\n          entityRef: h.factRef,\n        }),\n      };\n    });\n  }, ["
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 1196,
+      "snippet": "}),\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `Compare ${row.planet}'s D1 (${row.d1Sign} H${row.d1House}, ${row.d1Dignity}) and D9 Navamsa (${row.d9Sign}, ${row.d9Dignity}) placements in ${profileLabel}'s chart.`,\n          entityRef: row.factRef,\n        }),\n      };\n    });\n  }, [vm.d9SnapshotAndMatrix.d1D9Matrix, profileId, profileLabel]);"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 1232,
+      "snippet": "verificationLabel: 'Verified',\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `What does D1 ${formatOrdinal(entry.d1House)} lord ${entry.lordPlanet} occupying D9 House ${entry.vargaHouse} (${entry.vargaSign}, ${entry.vargaDignity}) indicate in ${profileLabel}'s chart?`,\n          entityRef: entry.factRef,\n        }),\n      };\n    });\n  }, [layerA?.d1_lord_in_varga_house, profileId, profileLabel]);"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 1270,
+      "snippet": "astrologicalDetails: k.astrologicalDetails,\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `Explain ${k.role} (${k.code}: ${k.planet} in D1 ${k.d1Sign} H${k.d1House} and D9 ${k.d9Sign}) in ${profileLabel}'s chart.`,\n          entityRef: k.factRef,\n        }),\n      };\n    });\n  }, [vm.coreTriadAndKarakas.charaKarakas, profileId, profileLabel]);"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 1482,
+      "snippet": "astrologicalDetails: orbsText ? [`Angular orbs: ${orbsText}`] : undefined,\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `How do ${conj.planets.join(', ')} blend in ${conj.sign} House ${conj.house} for ${profileLabel}?`,\n          entityRef: conj.factRef,\n          formationId: fId,\n        }),\n      });\n    }"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 1507,
+      "snippet": "verificationLabel: 'Verified',\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `Interpret the mutual 7th-aspect link between ${ma.planets[0]} and ${ma.planets[1]} in ${profileLabel}'s chart.`,\n          entityRef: ma.factRef,\n          formationId: fId,\n        }),\n      });\n    }"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 1532,
+      "snippet": "verificationLabel: 'Verified',\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `How does Graha Yuddha between ${gy.planets.join(' and ')} (${gy.orbDeg.toFixed(2)}° orb in ${gy.sign} H${gy.house}) work in ${profileLabel}'s chart?`,\n          entityRef: gy.factRef,\n          formationId: fId,\n        }),\n      });\n    }"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 1557,
+      "snippet": "verificationLabel: 'Verified',\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `Explain the Parivartana sign exchange between ${ex.planets[0]} (House ${ex.houses[0]}) and ${ex.planets[1]} (House ${ex.houses[1]}) in ${profileLabel}'s chart.`,\n          entityRef: ex.factRef,\n          formationId: fId,\n        }),\n      });\n    }"
+    },
+    {
+      "file": "components/app/insights/InsightsDetailTabs.tsx",
+      "line": 1590,
+      "snippet": "}),\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `Tell me more about ${sf.title} in ${profileLabel}'s chart.`,\n          entityRef: sf.factRef || `formation:${sf.id}`,\n          formationId: sf.id,\n        }),\n      });\n    }"
+    },
+    {
+      "file": "components/app/insights/InsightsOverviewPanel.tsx",
+      "line": 25,
+      "snippet": "import {\n  buildAskCouncilUrl,\n  buildExploreVideosUrl,\n  formatOrdinal,\n  getPlanetColorTheme,\n} from '../../../lib/vimshottariHelpers';\nimport InsightsComparisonTable, {\n  type InsightsComparisonRow,\n  type StatusTone,"
+    },
+    {
+      "file": "components/app/insights/InsightsOverviewPanel.tsx",
+      "line": 153,
+      "snippet": "}),\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `Compare ${row.planet}'s D1 placement (${row.d1Sign} H${row.d1House}, ${row.d1Dignity}) with D9 Navamsa (${row.d9Sign}, ${row.d9Dignity}) in ${profileLabel}'s chart.`,\n          entityRef: row.factRef,\n        }),\n      };\n    });\n  }, [vm.d9SnapshotAndMatrix.d1D9Matrix, profileId, profileLabel]);"
+    },
+    {
+      "file": "components/app/insights/InsightsOverviewPanel.tsx",
+      "line": 169,
+      "snippet": "label: q,\n        url: buildAskCouncilUrl({\n          profileId,\n          prompt: q,\n          entityRef: item.factRef || `strength:${item.id}`,\n          formationId: item.id,\n        }),\n      }));"
+    },
+    {
+      "file": "components/app/insights/InsightsOverviewPanel.tsx",
+      "line": 200,
+      "snippet": "}),\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `Walk me through ${item.title} (${item.placementLabel}) in ${profileLabel}'s chart and how to use this strength constructively.`,\n          entityRef: item.factRef || `strength:${item.id}`,\n          formationId: item.id,\n        }),\n      };\n    });"
+    },
+    {
+      "file": "components/app/insights/InsightsOverviewPanel.tsx",
+      "line": 246,
+      "snippet": "}),\n          askCouncilUrl: buildAskCouncilUrl({\n            profileId,\n            prompt: `How does ${row.planet}'s D9 Navamsa position (${row.d9Sign}, ${row.d9Dignity}) reinforce its D1 placement (${row.d1Sign} H${row.d1House}) in ${profileLabel}'s chart?`,\n            entityRef: row.factRef,\n          }),\n        };\n      });\n  }, [vm.d9SnapshotAndMatrix.d1D9Matrix, profileId, profileLabel]);"
+    },
+    {
+      "file": "components/app/insights/InsightsOverviewPanel.tsx",
+      "line": 266,
+      "snippet": "label: q,\n        url: buildAskCouncilUrl({\n          profileId,\n          prompt: q,\n          entityRef: item.factRef || `yoga:${item.id}`,\n          formationId: item.id,\n        }),\n      }));"
+    },
+    {
+      "file": "components/app/insights/InsightsOverviewPanel.tsx",
+      "line": 297,
+      "snippet": "}),\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `How does ${item.title} manifest in ${profileLabel}'s chart and which life chapters activate it?`,\n          entityRef: item.factRef || `yoga:${item.id}`,\n          formationId: item.id,\n        }),\n      };\n    });"
+    },
+    {
+      "file": "components/app/insights/InsightsOverviewPanel.tsx",
+      "line": 360,
+      "snippet": "}),\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `Explain ${row.subject} (${row.challengeDetail}) and its balancing context (${row.mitigatingInfluence}) in ${profileLabel}'s chart.`,\n          entityRef: row.factRef || `challenge:${row.id}`,\n          formationId: row.id,\n        }),\n      };\n    });"
+    },
+    {
+      "file": "components/app/insights/InsightsOverviewPanel.tsx",
+      "line": 374,
+      "snippet": "label: q,\n        url: buildAskCouncilUrl({\n          profileId,\n          prompt: q,\n          entityRef: row.factRef || `challenge:${row.id}`,\n          formationId: row.id,\n        }),\n      }));"
+    },
+    {
+      "file": "components/app/insights/InsightsOverviewPanel.tsx",
+      "line": 406,
+      "snippet": "}),\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `Help me understand ${row.title} (${row.triggerDetail}) without fatalism, focusing on its offset (${row.offset}).`,\n          entityRef: row.factRef || `challenge:${row.id}`,\n          formationId: row.id,\n        }),\n      };\n    });"
+    },
+    {
+      "file": "components/app/insights/InsightsOverviewPanel.tsx",
+      "line": 443,
+      "snippet": "astrologicalDetails: st.astrologicalDetails,\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `Explain the ${st.planets.length}-planet Stellium (${st.planets.join(', ')}) in ${st.sign} House ${st.house} for ${profileLabel}.`,\n          entityRef: st.factRef || `stellium:${st.id}`,\n          formationId: st.id,\n        }),\n      });\n    }"
+    },
+    {
+      "file": "components/app/insights/InsightsOverviewPanel.tsx",
+      "line": 467,
+      "snippet": "astrologicalDetails: gy.astrologicalDetails,\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `How does Graha Yuddha between ${gy.planets.join(' and ')} (${gy.orbDeg.toFixed(2)}° in ${gy.sign} H${gy.house}) work in ${profileLabel}'s chart?`,\n          entityRef: gy.factRef || `graha_yuddha:${gy.id}`,\n          formationId: gy.id,\n        }),\n      });\n    }"
+    },
+    {
+      "file": "components/app/insights/InsightsOverviewPanel.tsx",
+      "line": 491,
+      "snippet": "astrologicalDetails: ma.astrologicalDetails,\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `Interpret the mutual aspect between ${ma.planets[0]} and ${ma.planets[1]} in ${profileLabel}'s chart.`,\n          entityRef: ma.factRef || `mutual_aspect:${ma.id}`,\n          formationId: ma.id,\n        }),\n      });\n    }"
+    },
+    {
+      "file": "components/app/insights/InsightsOverviewPanel.tsx",
+      "line": 522,
+      "snippet": "}),\n        askCouncilUrl: buildAskCouncilUrl({\n          profileId,\n          prompt: `Tell me more about ${sf.title} in ${profileLabel}'s chart.`,\n          entityRef: sf.factRef || `formation:${sf.id}`,\n          formationId: sf.id,\n        }),\n      });\n    }"
+    },
+    {
+      "file": "components/app/insights/InsightsOverviewPanel.tsx",
+      "line": 702,
+      "snippet": "<Link\n              to={buildAskCouncilUrl({\n                profileId,\n                prompt: `Give me an executive overview of ${profileLabel}'s ${ascendantSummary.sign} Ascendant, Lagnesh ${ascendantSummary.lagnesh}, core strengths, and priorities.`,\n                entityRef: ascendantSummary.factRef || 'ascendant:lagnesh',\n              })}\n              className=\"min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-[#7A634C] px-4 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors whitespace-nowrap shrink-0\"\n            >\n              <MessageSquare"
+    },
+    {
+      "file": "components/app/insights/InsightsOverviewPanel.tsx",
+      "line": 710,
+      "snippet": "<MessageSquare className=\"h-4 w-4\" />\n              <span>Ask Council</span>\n            </Link>\n          </div>\n        </div>\n      </section>\n\n      {/* =====================================================================\n          CURRENT DASHA (Compact VimshottariDashaExplorer directly below Overview)"
+    },
+    {
+      "file": "components/app/intelligence/views/TimingIntelligenceWorkspace.tsx",
+      "line": 764,
+      "snippet": "<MessageSquare className=\"h-4 w-4\" />\n          <span>Ask Council</span>\n        </button>\n      </div>\n    </div>\n  );\n\n  const timingFilterDescription =\n    focusFilter === 'md_ad_10th_lord'"
+    },
+    {
+      "file": "components/app/intelligence/views/TimingIntelligenceWorkspace.tsx",
+      "line": 1706,
+      "snippet": "<MessageSquare className=\"h-3.5 w-3.5\" />\n                        <span>Ask Council</span>\n                      </button>\n                    </div>\n                  </div>\n                );\n              })}\n            </div>\n          </div>"
+    },
+    {
+      "file": "components/app/intelligence/views/TimingIntelligenceWorkspace.tsx",
+      "line": 2096,
+      "snippet": "<MessageSquare className=\"h-3.5 w-3.5\" />\n                        <span>Ask Council</span>\n                      </button>\n                    </div>\n                  </div>\n                );\n              })}\n            </div>\n          )}"
+    },
+    {
+      "file": "components/app/lifePortrait/LifePortraitExplorationPage.tsx",
+      "line": 25,
+      "snippet": "import {\n  buildAskCouncilUrl,\n  buildExploreVideosUrl,\n  formatOrdinal,\n  getPlanetColorTheme,\n} from '../../../lib/vimshottariHelpers';\nimport {\n  ChallengesDetailView,\n  HousesDetailView,"
+    },
+    {
+      "file": "components/app/lifePortrait/LifePortraitExplorationPage.tsx",
+      "line": 994,
+      "snippet": "<Link\n                        to={buildAskCouncilUrl({\n                          profileId: loadedProfile?.id,\n                          prompt: `Walk me through ${profileLabel}'s ${vm.ascendantSummary.sign} Ascendant (${vm.ascendantSummary.dms}, ${vm.ascendantSummary.nakshatra}) and Lagnesh ${vm.ascendantSummary.lagnesh}.`,\n                          entityRef: vm.ascendantSummary.factRef || 'ascendant:lagnesh',\n                        })}\n                        className=\"min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-4 py-2 text-xs font-semibold text-[#FAF7F2] ho"
+    },
+    {
+      "file": "components/app/lifePortrait/LifePortraitExplorationPage.tsx",
+      "line": 1002,
+      "snippet": "<MessageSquare className=\"h-4 w-4\" />\n                        <span>Ask Council about Ascendant</span>\n                      </Link>\n                    </div>\n                  </section>\n                </div>\n\n                {/* Core Triad & Chara Karaka Anchors */}\n                <section className=\"rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 sm:p-6 space-y-4\">"
+    },
+    {
+      "file": "components/app/lifePortrait/LifePortraitExplorationPage.tsx",
+      "line": 1533,
+      "snippet": "<Link\n                            to={buildAskCouncilUrl({\n                              profileId: loadedProfile?.id,\n                              prompt: `Interpret ${selectedPlanetSpotlight.pfRow.planet} in ${selectedPlanetSpotlight.pfRow.sign} House ${selectedPlanetSpotlight.pfRow.house} (${selectedPlanetSpotlight.pfRow.nakshatra}${\n                                selectedPlanetSpotlight.pfRow.pada\n                                  ? ` Pada ${selectedPlanetSpotlight.pfRow.pada}`\n                                  : ''\n                              }, ${selectedPlanetSpotlight.pfRow.dignity"
+    },
+    {
+      "file": "components/app/lifePortrait/LifePortraitExplorationPage.tsx",
+      "line": 1545,
+      "snippet": "<MessageSquare className=\"h-4 w-4\" />\n                            <span>Ask Council about {selectedPlanetSpotlight.pfRow.planet}</span>\n                          </Link>\n                        </div>\n                      </div>\n                    </div>\n                  </section>\n                )}"
+    },
+    {
+      "file": "components/app/timetracker/MomentInspectorCard.tsx",
+      "line": 18,
+      "snippet": "} from '../../../lib/timeTrackerTypes';\nimport { buildAskCouncilUrl } from '../../../lib/vimshottariHelpers';\n\ninterface MomentInspectorCardProps {\n  moment: TimelineMomentSlice;\n  intradayBundle: IntradayDayBundle;\n  mode: 'plain' | 'telemetry';\n  onChangeMode: (mode: 'plain' | 'telemetry') => void;\n  profileId?: string | null;"
+    },
+    {
+      "file": "components/app/timetracker/MomentInspectorCard.tsx",
+      "line": 232,
+      "snippet": "{/* Right: Dual-Channel Summary + Deep Inspection + Ask Council Actions */}\n        <div className=\"lg:col-span-5 rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 flex flex-col justify-between gap-4\">\n          <div className=\"space-y-3\">\n            <div className=\"flex items-center justify-between\">\n              <span className=\"text-xs font-semibold uppercase tracking-[0.12em] text-[#8B8275]\">\n                Dual-Channel Balance\n              </span>\n              <span className=\"text-xs font-semibold text-[#3D3830]\">{moment.structuralState}</span>"
+    },
+    {
+      "file": "components/app/timetracker/MomentInspectorCard.tsx",
+      "line": 301,
+      "snippet": "<Link\n              to={buildAskCouncilUrl({\n                profileId: profileId || undefined,\n                prompt: askPrompt,\n                expert: 'vedic_astrologer',\n              })}\n              className=\"min-h-[44px] w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-4 py-2.5 text-xs font-semibold text-[#FAF7F2] transition-colors\"\n            >\n              <span>Discuss this window with Vedic Astrologer</span>"
+    },
+    {
+      "file": "lib/vimshottariHelpers.ts",
+      "line": 988,
+      "snippet": "export function buildAskCouncilUrl(params: {\n  profileId?: string | null;\n  prompt: string;\n  entityRef?: string | null;\n  formationId?: string | null;\n  chartVersion?: string | null;\n  expert?: string;\n}): string {"
+    }
+  ]
+}

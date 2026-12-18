@@ -34,24 +34,24 @@
 | Jupiter | 293.1320 | Cap 23.13° | 3 | 3 | — | Shravana (4) | Moon | Saturn | Sun | Mercury | Debilitated | Can (Exalted) | No | — |
 | Venus | 243.3004 | Sag 3.30° | 2 | 2 | — | Mula (1) | Ketu | Jupiter | Sun | Jupiter | Mitra | Ari (Neutral) | No | Comb(6.1°), Gandanta |
 | Saturn | 220.7548 | Sco 10.75° | 1 | 1 | — | Anuradha (3) | Saturn | Mars | Sun | Saturn | Sama | Lib (Exalted) | No | — |
-| Rahu | 12.5352 | Ari 12.54° | 6 | — | — | Ashwini (4) | Ketu | Mars | Mercury | Rahu | Neutral | — | No | — |
-| Ketu | 192.5352 | Lib 12.54° | 12 | — | — | Swati (2) | Rahu | Venus | Saturn | Jupiter | Neutral | — | No | — |
+| Rahu | 12.5352 | Ari 12.54° | 6 | — | — | Ashwini (4) | Ketu | Mars | Mercury | Rahu | Neutral | — | No | R |
+| Ketu | 192.5352 | Lib 12.54° | 12 | — | — | Swati (2) | Rahu | Venus | Saturn | Jupiter | Neutral | — | No | R |
 
 ### §1.3 Houses — Whole-Sign, Sripati Bhava Chalit, KP Cusps & Bhavabala [S/D]
 | H | WS Sign | Lord (->H) | WS Occ | Sripati (Sign/Mid/Span & Shifts) | KP Cusp (Deg / Sign / Star / Sub) | KP Shifts | SAV | Bhavabala V (R) [Adh/Dig/Dri] | K08 Status (Ori) |
 | -: | :--- | :--- | :--- | :--- | :--- | :--- | -: | :--- | :--- |
-| 1 | Sco | Mars (H12) | Sun, Venus | Sco (whole-sign ref) | 225.29° Sco (Saturn/Jupiter) | — | 30 | —V (—R) [—/—/—] | conditional (mixed) |
-| 2 | Sag | Jupiter (H3) | Jupiter | Sag (whole-sign ref) | 268.25° Sag (Sun/Moon) | — | 20 | —V (—R) [—/—/—] | conditional (mixed) |
-| 3 | Cap | Saturn (H1) | — | Cap (whole-sign ref) | 293.33° Cap (Moon/Sun) | — | 28 | —V (—R) [—/—/—] | conditional (mixed) |
+| 1 | Sco | Mars (H12) | Mercury, Saturn | Sco (whole-sign ref) | 225.29° Sco (Saturn/Jupiter) | — | 30 | —V (—R) [—/—/—] | conditional (mixed) |
+| 2 | Sag | Jupiter (H3) | Sun, Venus | Sag (whole-sign ref) | 268.25° Sag (Sun/Moon) | — | 20 | —V (—R) [—/—/—] | conditional (mixed) |
+| 3 | Cap | Saturn (H1) | Jupiter | Cap (whole-sign ref) | 293.33° Cap (Moon/Sun) | — | 28 | —V (—R) [—/—/—] | conditional (mixed) |
 | 4 | Aqu | Saturn (H1) | — | Aqu (whole-sign ref) | 322.34° Aqu (Jupiter/Saturn) | — | 24 | —V (—R) [—/—/—] | conditional (mixed) |
-| 5 | Pis | Jupiter (H3) | Rahu | Pis (whole-sign ref) | 356.08° Pis (Mercury/Rahu) | — | 29 | —V (—R) [—/—/—] | conditional (mixed) |
-| 6 | Ari | Mars (H12) | Moon | Ari (whole-sign ref) | 31.50° Tau (Sun/Jupiter) | — | 28 | —V (—R) [—/—/—] | conditional (mixed) |
-| 7 | Tau | Venus (H2) | — | Tau (whole-sign ref) | 45.29° Tau (Moon/Jupiter) | — | 21 | —V (—R) [—/—/—] | conditional (mixed) |
+| 5 | Pis | Jupiter (H3) | — | Pis (whole-sign ref) | 356.08° Pis (Mercury/Rahu) | — | 29 | —V (—R) [—/—/—] | conditional (mixed) |
+| 6 | Ari | Mars (H12) | Rahu | Ari (whole-sign ref) | 31.50° Tau (Sun/Jupiter) | — | 28 | —V (—R) [—/—/—] | conditional (mixed) |
+| 7 | Tau | Venus (H2) | Moon | Tau (whole-sign ref) | 45.29° Tau (Moon/Jupiter) | — | 21 | —V (—R) [—/—/—] | conditional (mixed) |
 | 8 | Gem | Mercury (H1) | — | Gem (whole-sign ref) | 88.25° Gem (Jupiter/Venus) | — | 25 | —V (—R) [—/—/—] | mixed (mixed) |
 | 9 | Can | Moon (H7) | — | Can (whole-sign ref) | 113.33° Can (Mercury/Moon) | — | 32 | —V (—R) [—/—/—] | mixed (mixed) |
 | 10 | Leo | Sun (H2) | — | Leo (whole-sign ref) | 142.34° Leo (Venus/Saturn) | — | 35 | —V (—R) [—/—/—] | mixed (mixed) |
-| 11 | Vir | Mercury (H1) | Ketu, Mars | Vir (whole-sign ref) | 176.08° Vir (Mars/Rahu) | — | 34 | —V (—R) [—/—/—] | mixed (mixed) |
-| 12 | Lib | Venus (H2) | Mars, Ketu | Lib (whole-sign ref) | 211.50° Sco (Jupiter/Rahu) | — | 31 | —V (—R) [—/—/—] | conditional (mixed) |
+| 11 | Vir | Mercury (H1) | — | Vir (whole-sign ref) | 176.08° Vir (Mars/Rahu) | — | 34 | —V (—R) [—/—/—] | mixed (mixed) |
+| 12 | Lib | Venus (H2) | Ketu, Mars | Lib (whole-sign ref) | 211.50° Sco (Jupiter/Rahu) | — | 31 | —V (—R) [—/—/—] | conditional (mixed) |
 
 ### §1.4 Divisional Charts Matrix (16 Vargas D1–D60) [S]
 | Div | Asc | Su | Mo | Ma | Me | Ju | Ve | Sa | Ra | Ke |
@@ -136,7 +136,6 @@
 
 ### §1.9 Extended Sidereal & Strictly Isolated Tradition Modules
 - **Jaimini System:** `unavailable_on_provider` [U]
-- **Western Tropical & Hellenistic (STRICTLY ISOLATED):** `unavailable_on_bridge_or_provider` [U]
 
 ## §2 Quantitative Vectors, Networks, Configurations & Birth-Time Resilience
 
@@ -458,7 +457,7 @@
 ## §3 Conflict Ledger (`K07`), Domain Deliverability (`K08`) & Adjudication (`K10`)
 
 ### §3.1 `K07` Contradiction & Reconciliation Ledger (24/24 CIRs) [S/D]
-- **4-Axis Distribution:** `{"detection":{"established":18,"provisional":5,"suspected":0,"indeterminate":1},"classification":{"compatible":9,"contrasting":6,"competing":9,"contradictory":0},"reconciliation":{"resolved":8,"partially_reconciled":7,"unresolved":9,"not_required":0},"robustness":{"stable":8,"sensitive":15,"untested":0,"indeterminate":1}}`
+- **4-Axis Distribution:** detection(established=18, provisional=5, suspected=0, indeterminate=1) | classification(compatible=9, contrasting=6, competing=9, contradictory=0) | reconciliation(resolved=8, partially_reconciled=7, unresolved=9, not_required=0) | robustness(stable=8, sensitive=15, untested=0, indeterminate=1)
 | CIR ID | Family | Class | Prop | Subjects | Pole A vs Pole B | Sig | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | cir_e84dada6a509432b75d20664 | CF01 | CR06 | prop:ishta_kashta_balance:Mars | Mars | A: Mars Ishta Phala (23.957009207100633V) // B: Mars Kashta Phala (36.01512300240514V) | core_hub | unresolved |

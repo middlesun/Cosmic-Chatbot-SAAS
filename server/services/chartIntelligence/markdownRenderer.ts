@@ -784,6 +784,30 @@ function renderSection0(
   return lines.join('\n');
 }
 
+function formatKvInline(raw: unknown, maxPairs = 12): string {
+  const rec = asRec(raw);
+  if (!rec) {
+    if (raw === null || raw === undefined) return '—';
+    return String(raw);
+  }
+  const parts: string[] = [];
+  for (const [k, v] of Object.entries(rec)) {
+    if (v === undefined) continue;
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const subParts = Object.entries(v as Record<string, unknown>)
+        .filter(([, sv]) => sv !== undefined)
+        .map(([sk, sv]) => `${sk}=${sv === null ? 'null' : String(sv)}`);
+      parts.push(`${k}(${subParts.join(', ')})`);
+    } else if (Array.isArray(v)) {
+      parts.push(`${k}=[${v.slice(0, 6).map((x) => String(x)).join(', ')}${v.length > 6 ? ', …' : ''}]`);
+    } else {
+      parts.push(`${k}=${v === null ? 'null' : String(v)}`);
+    }
+    if (parts.length >= maxPairs) break;
+  }
+  return parts.length > 0 ? parts.join(' | ') : '—';
+}
+
 function renderSection1Bedrock(
   natal: NatalDedupDocument,
   dict: InternedDictionary,
@@ -798,7 +822,7 @@ function renderSection1Bedrock(
   lines.push('', '### §1.1 Panchang & Birth Context [S]');
   lines.push(...formatPanchang(cf.panchang));
   if (cf.sadeSatiNatal) {
-    lines.push(`- **Natal Sade Sati:** \`${JSON.stringify(cf.sadeSatiNatal)}\``);
+    lines.push(`- **Natal Sade Sati:** ${formatKvInline(cf.sadeSatiNatal)}`);
   }
 
   // 1.2 Ascendants & 9 Grahas
@@ -978,6 +1002,7 @@ function renderSection1Bedrock(
   );
 
   const subCompRows: string[] = [];
+  const discrepancyRows: string[] = [];
   for (const graha of ALL_9_GRAHAS) {
     const pRec = asRec(cf.planets?.[graha]);
     const op = asRec(pRec?.operatingAndSpecialVedic);
@@ -1029,6 +1054,45 @@ function renderSection1Bedrock(
           ? effR / modMin
           : null;
 
+    // Provider-total vs 6-component sum check (retain BOTH values with provenance)
+    const sixVals = [six?.sthana, six?.dig, six?.kala, six?.cheshta, six?.naisargika, six?.drik];
+    const allSixNum = sixVals.every((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    const sum6V =
+      typeof sb?.componentSumVirupas === 'number'
+        ? sb.componentSumVirupas
+        : allSixNum
+          ? Number(sixVals.reduce((acc, v) => acc + v, 0).toFixed(2))
+          : null;
+    const sum6R =
+      typeof sb?.componentSumRupas === 'number'
+        ? sb.componentSumRupas
+        : sum6V !== null
+          ? Number((sum6V / 60).toFixed(3))
+          : null;
+    const effProvV = totalV !== null ? totalV : providerR !== null ? providerR * 60 : null;
+    const diffV =
+      typeof sb?.providerVsComponentDiffVirupas === 'number'
+        ? sb.providerVsComponentDiffVirupas
+        : sum6V !== null && effProvV !== null
+          ? Number((sum6V - effProvV).toFixed(2))
+          : null;
+    const hasDiscrepancy =
+      Boolean(sb?.discrepancyDetected) || (diffV !== null && Math.abs(diffV) > 1.0);
+    const provPass = effR !== null ? effR >= bphsMin : null;
+    const sumPass = sum6R !== null ? sum6R >= bphsMin : null;
+    const passLowFlip =
+      Boolean(sb?.passLowFlip) ||
+      (provPass !== null && sumPass !== null && provPass !== sumPass);
+
+    if (hasDiscrepancy && effProvV !== null && sum6V !== null && sum6R !== null && diffV !== null) {
+      const sumRatio = sum6R / bphsMin;
+      const flipFlag = passLowFlip ? ' **PASS/LOW FLIP**' : '';
+      discrepancyRows.push(
+        `- **${graha}:** provider=\`${fmtNum(effProvV, 2)}V\` (\`${fmtNum(effR, 3)}R\`, BPHS \`${fmtNum(bphsRatio, 3)} ${provPass ? 'PASS' : 'LOW'}\`) vs sum6=\`${fmtNum(sum6V, 2)}V\` (\`${fmtNum(sum6R, 3)}R\`, BPHS \`${fmtNum(sumRatio, 3)} ${sumPass ? 'PASS' : 'LOW'}\`), diff=\`${diffV >= 0 ? '+' : ''}${fmtNum(diffV, 2)}V\`${flipFlag}`
+      );
+    }
+
+    const totalCell = `${totalV !== null ? `${fmtNum(totalV, 2)}V` : '—'} (${rLabel})${hasDiscrepancy ? ' [!=sum6]' : ''}`;
     const bphsCell = `${fmtNum(bphsMin, 1)}R / ${bphsRatio !== null ? `${fmtNum(bphsRatio, 3)} (${effR !== null && effR >= bphsMin ? 'PASS' : 'LOW'})` : '—'}`;
     const modCell = `${fmtNum(modMin, 1)}R / ${modRatio !== null ? `${fmtNum(modRatio, 3)} (${effR !== null && effR >= modMin ? 'PASS' : 'LOW'})` : '—'}`;
 
@@ -1039,7 +1103,7 @@ function renderSection1Bedrock(
         : '— [U]';
 
     lines.push(
-      `| ${graha} | ${sb?.source ?? '—'}/${sb?.status ?? '—'} | ${totalV !== null ? `${fmtNum(totalV, 2)}V` : '—'} (${rLabel}) | ${bphsCell} | ${modCell} | ${fmtNum(six?.sthana, 2)} | ${fmtNum(six?.dig, 2)} | ${fmtNum(six?.kala, 2)} | ${fmtNum(six?.cheshta, 2)} | ${fmtNum(six?.naisargika, 2)} | ${fmtNum(six?.drik, 2)} | ${ikCell} | ${baladiStr} | ${jagStr} | ${deepStr} |`
+      `| ${graha} | ${sb?.source ?? '—'}/${sb?.status ?? '—'} | ${totalCell} | ${bphsCell} | ${modCell} | ${fmtNum(six?.sthana, 2)} | ${fmtNum(six?.dig, 2)} | ${fmtNum(six?.kala, 2)} | ${fmtNum(six?.cheshta, 2)} | ${fmtNum(six?.naisargika, 2)} | ${fmtNum(six?.drik, 2)} | ${ikCell} | ${baladiStr} | ${jagStr} | ${deepStr} |`
     );
 
     if (options.mode === 'full') {
@@ -1067,6 +1131,13 @@ function renderSection1Bedrock(
         if (entries) subCompRows.push(`- **${graha} Canonical Subcomponents (V):** ${entries}`);
       }
     }
+  }
+  if (discrepancyRows.length > 0) {
+    lines.push(
+      '',
+      '**Shadbala Provider-Total vs 6-Component Sum Discrepancy [U — both retained]:**',
+      ...discrepancyRows
+    );
   }
   if (subCompRows.length > 0) {
     lines.push('', '**Shadbala Subcomponents [S/D]:**', ...subCompRows);
@@ -1151,21 +1222,7 @@ function renderSection1Bedrock(
       lines.push(`- **Upagrahas [S]:** ${items.length > 0 ? items.join(' | ') : 'present'}`);
     }
 
-    const west = asRec(cf.westernTropicalTelemetry);
-    if (west && west.status === 'available') {
-      const angles = asRec(west.angles);
-      const aspects = asArr<unknown[]>(west.aspects).slice(0, 24);
-      const aspStr = aspects.map((a) => `${a[0]} ${a[1]} ${a[2]} (${a[3]}°)`).join(', ');
-      lines.push(
-        `- **Western Tropical & Hellenistic (STRICTLY ISOLATED — NOT Vedic Sidereal) [S]:** Zodiac=${west.zodiacType}, Houses=${west.houseSystem}, Angles=${angles ? JSON.stringify(angles) : '—'}, Major/Minor Aspects (${west.aspectsCount}): ${aspStr}`
-      );
-      const wh = asRec(ext?.westernAndHellenistic);
-      if (wh && wh.status !== 'unavailable_on_provider') {
-        lines.push(`- **Hellenistic Lots/Profections/Firdaria (STRICTLY ISOLATED) [S]:** Profections=${JSON.stringify(wh.profections ?? null)} | Firdaria=${JSON.stringify(wh.firdaria ?? null)}`);
-      }
-    } else {
-      lines.push(`- **Western Tropical & Hellenistic (STRICTLY ISOLATED):** \`${west?.status ?? 'unavailable'}\` [U]`);
-    }
+    // Strict tradition isolation: omit Western Tropical & Hellenistic telemetry from Vedic Sidereal exports
   }
 
   lines.push('');
@@ -1520,7 +1577,7 @@ function renderSection2And3Body(
       ? cirs.filter((c) => !String(c.prop ?? '').startsWith('configuration:'))
       : cirs;
   s3.push('', `### §3.1 \`K07\` Contradiction & Reconciliation Ledger (${filteredCirs.length}/${cirs.length} CIRs) [S/D]`);
-  s3.push(`- **4-Axis Distribution:** \`${JSON.stringify(cr.fourAxisStatusDistribution ?? {})}\``);
+  s3.push(`- **4-Axis Distribution:** ${formatKvInline(cr.fourAxisStatusDistribution ?? {})}`);
   if (isMicro && cirs.length > filteredCirs.length) {
     const cfgCount = cirs.length - filteredCirs.length;
     s3.push(`- **Configuration-Level CIRs (${cfgCount}):** compact-omitted in micro sheet (retained in \`full\` mode).`);
@@ -1928,8 +1985,8 @@ function renderSection4Temporal(
     if (!d) continue;
     const ts = asRec(d.supportChannelTS);
     const tc = asRec(d.constraintChannelTC);
-    const tsStr = ts ? `${ts.level ?? ts.status ?? ts.summary ?? JSON.stringify(ts).slice(0, 80)}` : '—';
-    const tcStr = tc ? `${tc.level ?? tc.status ?? tc.summary ?? JSON.stringify(tc).slice(0, 80)}` : '—';
+    const tsStr = ts ? `${ts.level ?? ts.status ?? ts.summary ?? formatKvInline(ts, 4)}` : '—';
+    const tcStr = tc ? `${tc.level ?? tc.status ?? tc.summary ?? formatKvInline(tc, 4)}` : '—';
     body.push(
       `| **${dom}** | ${escCell(d.natalBaseline)} | ${escCell(d.dynamicQualification)} | ${escCell(asArr(d.ddCodes).join(', '))} | ${escCell(tDict.ref(tsStr, 'TS'))} | ${escCell(tDict.ref(tcStr, 'TS'))} |`
     );
