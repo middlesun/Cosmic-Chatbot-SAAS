@@ -403,7 +403,11 @@ export function buildStage4StructuredSeeds(params: {
   const pivotalCancellation = (params.stage2Pkg.triggeredCancellations || []).find(
     (c) => c.severity === 'high' || pivotalCodes.has(c.code)
   );
-  const splitConvergence = params.vedicMeta.convergencePillarsAligned <= 3;
+  const isDirectCi = params.vedicMeta.executionPath === 'direct_ci';
+  const splitConvergence =
+    !isDirectCi &&
+    Boolean(params.vedicMeta.convergenceBandLabel?.trim()) &&
+    params.vedicMeta.convergencePillarsAligned <= 3;
   const highStakes = (params.routerResult?.complexity_intensity ?? 5) >= 8;
 
   const needsDeepAuditEscalation =
@@ -582,23 +586,23 @@ export function buildDeterministicFallbackSuggestions(
     const c = seeds.unusedContradictions[i];
     const text = seeds.isWestern
       ? c.kind === 'configuration'
-        ? `Explore how ${c.title} directly shapes this exact topic`
+        ? `How does ${c.title} shape the way this plays out for me?`
         : c.kind === 'mutual_reception'
-        ? `Check how ${c.title} turns friction on this issue into skill`
+        ? `How could ${c.title} turn friction here into a real strength?`
         : c.kind === 'tight_aspect'
-        ? `Test how your tight ${c.title} reacts to current transits on this theme`
+        ? `How are current transits activating my tight ${c.title} around this?`
         : c.kind === 'cancellation'
-        ? `Examine whether ${c.title} softens or redirects this exact timing`
-        : `Resolve the chart tension around ${c.title} for this question`
+        ? `Does ${c.title} soften or redirect the timing on this?`
+        : `How should I weigh the tension around ${c.title} for this question?`
       : c.kind === 'chalit_shift'
-      ? `Check how ${c.title} modifies real-world results on this exact question`
+      ? `How does ${c.title} change the real-world outcome on this?`
       : c.kind === 'cancellation'
-      ? `Test whether ${c.title} softens or reverses this exact timing`
+      ? `Does ${c.title} soften or change how this unfolds for me?`
       : c.kind === 'yoga'
-      ? `Verify how ${c.title} activates in the current sub-period for this topic`
+      ? `How might ${c.title} show up during my current sub-period?`
       : c.kind === 'dosha'
-      ? `Check if ${c.title} affects this exact area or stays neutralized`
-      : `Examine how ${c.title} influences this specific reading`;
+      ? `Does ${c.title} meaningfully affect this area, or is it cushioned?`
+      : `How does ${c.title} quietly influence this specific reading?`;
     const key = text.toLowerCase();
     if (seenKeys.has(key)) continue;
     seenKeys.add(key);
@@ -615,21 +619,21 @@ export function buildDeterministicFallbackSuggestions(
   const deeperTopicFallbacks = seeds.isWestern
     ? [
         {
-          text: 'Verify the exact Placidus house ruler and Sect condition behind this answer',
+          text: 'What deeper house conditions sit behind this answer?',
           directive: `Audit the primary Placidus cusp ruler, Diurnal/Nocturnal Sect role, and tight <=2° aspects directly governing the user's last question.`,
         },
         {
-          text: 'Cross-check Annual Profection and Progressed Moon timing on this same topic',
+          text: 'How do my annual timing cycles line up with this exact question?',
           directive: `Test Annual Profection Lord of the Year and Secondary Progressed Moon timing strictly for the user's last question.`,
         },
       ]
     : [
         {
-          text: 'Verify the KP Sub-Lord promise and Navamsa strength behind this exact reading',
+          text: 'What deeper chart promise confirms or tempers this outcome?',
           directive: `Check KP Cuspal Sub-Lord, D9 Navamsa dignity, and Ashtakavarga SAV bindus specifically for the house and planet in the user's last question.`,
         },
         {
-          text: 'Cross-check Pratyantardasha and Saturn-Jupiter Double Transit for this exact window',
+          text: 'Which shorter timing windows stand out most clearly here?',
           directive: `Trace Vimshottari MD/AD/PD shifts and Saturn/Jupiter Gochar from Lagna & Moon strictly for the timing question just asked.`,
         },
       ];
@@ -778,7 +782,11 @@ export async function generateAlignedStage4Suggestions(
     .replace(/\{\{FLUENCY_BRIDGE_DIRECTIVE\}\}/g, seeds.fluencyBridgeDirective);
 
   const prompt = `IMMEDIATE CONVERSATION ANCHOR (PRIMARY — EVERY SUGGESTION MUST RELATE DIRECTLY TO THIS EXACT Q&A):
-Playbook: ${seeds.playbookId} | Domain: ${seeds.domain} | Convergence: ${params.vedicMeta.convergenceBandLabel}
+Playbook: ${seeds.playbookId} | Domain: ${seeds.domain}${
+    params.vedicMeta.convergenceBandLabel?.trim()
+      ? ` | Convergence: ${params.vedicMeta.convergenceBandLabel}`
+      : ' | Execution Path: Direct CI'
+  }
 User's Last Question: ${params.userQuestion.slice(0, 600)}
 Just-Delivered Answer Summary: ${params.assistantAnswer.slice(0, 1500)}
 

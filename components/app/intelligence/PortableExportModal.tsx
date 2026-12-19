@@ -530,7 +530,7 @@ const PortableExportModal: React.FC<PortableExportModalProps> = ({
 
                     <div className="space-y-1.5">
                       <label className="block text-xs font-medium text-[#3D3830]">
-                        Target Date
+                        Analysis Date
                       </label>
                       <CustomDatePicker
                         value={targetDateIso}

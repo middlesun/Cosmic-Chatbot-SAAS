@@ -170,6 +170,9 @@ export function normalizeChatNumericFont(raw: unknown): ChatNumericFont {
   return 'dm_sans';
 }
 
+export type VedicExecutionMode = 'legacy_o01_o12' | 'direct_ci';
+export type DirectCiRepresentation = 'micro' | 'domain' | 'full';
+
 export interface ChatbotConfig {
   welcome_title: string;
   welcome_subtitle: string;
@@ -187,6 +190,11 @@ export interface ChatbotConfig {
   language_order: string[];
   features: ChatbotFeaturesConfig;
   conversational_rules: string;
+  vedic_execution_mode?: VedicExecutionMode;
+  direct_ci_master_prompt_slug?: string;
+  direct_ci_default_representation?: DirectCiRepresentation;
+  direct_ci_strict_no_legacy_fallback?: boolean;
+  direct_ci_allow_domain_escalation?: boolean;
 }
 
 export interface SuggestionsConfig {
@@ -520,6 +528,11 @@ export const DEFAULT_CHATBOT_CONFIG: ChatbotConfig = {
     memory_summary: true,
   },
   conversational_rules: DEFAULT_CONVERSATIONAL_RULES,
+  vedic_execution_mode: 'legacy_o01_o12',
+  direct_ci_master_prompt_slug: '',
+  direct_ci_default_representation: 'micro',
+  direct_ci_strict_no_legacy_fallback: true,
+  direct_ci_allow_domain_escalation: true,
 };
 
 export const DEFAULT_FOLLOWUPS_RULES = `FOLLOW-UP SUGGESTIONS ("followups"):
@@ -1136,6 +1149,34 @@ export async function getChatbotConfig(): Promise<ChatbotConfig> {
       typeof stored?.conversational_rules === 'string' && stored.conversational_rules.trim()
         ? stored.conversational_rules.trim()
         : DEFAULT_CHATBOT_CONFIG.conversational_rules,
+    vedic_execution_mode:
+      stored?.vedic_execution_mode === 'direct_ci' ||
+      stored?.vedic_execution_mode === 'legacy_o01_o12'
+        ? stored.vedic_execution_mode
+        : typeof process !== 'undefined' &&
+          process.env?.VEDIC_CONSULTATION_EXECUTION_MODE?.trim().toLowerCase() === 'direct_ci'
+        ? 'direct_ci'
+        : DEFAULT_CHATBOT_CONFIG.vedic_execution_mode,
+    direct_ci_master_prompt_slug:
+      typeof stored?.direct_ci_master_prompt_slug === 'string'
+        ? stored.direct_ci_master_prompt_slug.trim()
+        : typeof process !== 'undefined' && process.env?.DIRECT_CI_MASTER_PROMPT_SLUG?.trim()
+        ? process.env.DIRECT_CI_MASTER_PROMPT_SLUG.trim()
+        : DEFAULT_CHATBOT_CONFIG.direct_ci_master_prompt_slug,
+    direct_ci_default_representation:
+      stored?.direct_ci_default_representation === 'micro' ||
+      stored?.direct_ci_default_representation === 'domain' ||
+      stored?.direct_ci_default_representation === 'full'
+        ? stored.direct_ci_default_representation
+        : DEFAULT_CHATBOT_CONFIG.direct_ci_default_representation,
+    direct_ci_strict_no_legacy_fallback:
+      typeof stored?.direct_ci_strict_no_legacy_fallback === 'boolean'
+        ? stored.direct_ci_strict_no_legacy_fallback
+        : DEFAULT_CHATBOT_CONFIG.direct_ci_strict_no_legacy_fallback,
+    direct_ci_allow_domain_escalation:
+      typeof stored?.direct_ci_allow_domain_escalation === 'boolean'
+        ? stored.direct_ci_allow_domain_escalation
+        : DEFAULT_CHATBOT_CONFIG.direct_ci_allow_domain_escalation,
   };
 
   chatbotConfigCache = { value: merged, expiresAt: now + CACHE_TTL_MS };

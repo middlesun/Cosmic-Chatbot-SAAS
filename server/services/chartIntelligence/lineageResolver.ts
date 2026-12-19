@@ -467,7 +467,17 @@ export function buildLineageIndex(
           cfg.polarClass === 'yoga'
             ? '7D Yoga Strength Intelligence (formation purity, potency, participant health, dependency, structural significance, reinforcement, residual constraints).'
             : '7D Dosha Strength Intelligence (mechanism severity, original baseline, structural exposure, mitigation/cancellation vs independent compensation, residual severity).',
-        measurementState: cfg.qualificationState === 'qualified' ? 'measured' : 'provisional',
+        measurementState:
+          cfg.qualificationState === 'qualified'
+            ? 'measured'
+            : cfg.qualificationState === 'not_evaluated'
+            ? 'missing'
+            : cfg.qualificationState === 'indeterminate' ||
+              cfg.qualificationState === 'unsupported_by_current_registry'
+            ? 'indeterminate'
+            : cfg.qualificationState === 'not_qualified'
+            ? 'excluded'
+            : 'provisional',
         trustCeiling: cfgTrust,
         conventionBindings: [`Rule: ${cfg.ruleId}`],
       },
@@ -475,10 +485,13 @@ export function buildLineageIndex(
       supportingVsConstraining: {
         supporting: cfg.participants
           .filter((p) => p.primaryRole === 'mandatory' || p.roles.includes('mandatory'))
-          .map((p) => ({ label: `Mandatory: ${p.entityId}`, detail: p.roles.join(', ') })),
-        constraining: cfg.contradictoryEvidenceIds.map((id) => ({
+          .map((p) => ({
+            label: `Mandatory: ${String(p.entityId || '').replace(/^(planet|house|sign|configuration):/i, '')}`,
+            detail: p.roles.map((r) => r.replace(/_/g, ' ')).join(', '),
+          })),
+        constraining: lookupEvidence(cfg.contradictoryEvidenceIds).map((ev) => ({
           label: 'Contradictory / Limiting Evidence',
-          detail: id,
+          detail: ev.valueSummary || ev.label || ev.code,
         })),
       },
       modificationTrail: [],
@@ -528,8 +541,62 @@ export function buildLineageIndex(
       },
       evidenceObservations: [],
       supportingVsConstraining: {
-        supporting: (dom?.supportingArchitectureRefs ?? []).map((r) => ({ label: 'Supporting Pathway', detail: r })),
-        constraining: (dom?.constrainingArchitectureRefs ?? []).map((r) => ({ label: 'Constraining Pathway', detail: r })),
+        supporting: (dom?.supportingArchitectureRefs ?? []).map((r) => {
+          const ep = k08?.functionalExpressionPathways.find((p) => p.id === r);
+          if (ep) {
+            const hMatch = String(ep.propositionRef || '').match(/^(?:house|house_expression):(\d+)/i);
+            const hLabel = hMatch ? `H${hMatch[1]}` : String(ep.propositionRef || '').replace(/^(house|house_expression|planet):/i, '').replace(/_/g, ' ');
+            const parts = (ep.participantRefs ?? [])
+              .slice(0, 3)
+              .map((p) => {
+                const s = String(p).replace(/^(planet|house|sign):/i, '');
+                const idx = s.indexOf(':');
+                return idx > 0
+                  ? `${s.slice(0, idx).replace(/_/g, ' ')}: ${s.slice(idx + 1).replace(/_/g, ' ')}`
+                  : s.replace(/_/g, ' ');
+              })
+              .join(', ');
+            const supCount = ep.supportingFindingRefs?.length ?? 0;
+            const isMixed = supCount > 0 && (ep.constrainingFindingRefs?.length ?? 0) > 0;
+            return {
+              label: `${hLabel} ${String(ep.architectureKind || 'pathway').replace(/_/g, ' ')}`,
+              detail: `${parts ? `via ${parts}` : String(ep.deliverabilityStatus || '').replace(/_/g, ' ')}${supCount > 0 ? ` · ${supCount} supporting signal${supCount === 1 ? '' : 's'}` : ''}${isMixed ? ' (mixed pathway)' : ''}`,
+            };
+          }
+          const cdr = k08?.configurationDeliverabilityRecords.find((c) => c.cdrId === r);
+          return {
+            label: cdr ? 'Supporting Configuration' : 'Supporting Pathway',
+            detail: cdr ? String(cdr.name).replace(/_/g, ' ') : String(r).replace(/_/g, ' '),
+          };
+        }),
+        constraining: (dom?.constrainingArchitectureRefs ?? []).map((r) => {
+          const ep = k08?.functionalExpressionPathways.find((p) => p.id === r);
+          if (ep) {
+            const hMatch = String(ep.propositionRef || '').match(/^(?:house|house_expression):(\d+)/i);
+            const hLabel = hMatch ? `H${hMatch[1]}` : String(ep.propositionRef || '').replace(/^(house|house_expression|planet):/i, '').replace(/_/g, ' ');
+            const parts = (ep.participantRefs ?? [])
+              .slice(0, 3)
+              .map((p) => {
+                const s = String(p).replace(/^(planet|house|sign):/i, '');
+                const idx = s.indexOf(':');
+                return idx > 0
+                  ? `${s.slice(0, idx).replace(/_/g, ' ')}: ${s.slice(idx + 1).replace(/_/g, ' ')}`
+                  : s.replace(/_/g, ' ');
+              })
+              .join(', ');
+            const conCount = ep.constrainingFindingRefs?.length ?? 0;
+            const isMixed = conCount > 0 && (ep.supportingFindingRefs?.length ?? 0) > 0;
+            return {
+              label: `${hLabel} ${String(ep.architectureKind || 'pathway').replace(/_/g, ' ')}`,
+              detail: `${parts ? `via ${parts}` : String(ep.deliverabilityStatus || '').replace(/_/g, ' ')}${conCount > 0 ? ` · ${conCount} constraining signal${conCount === 1 ? '' : 's'}` : ''}${isMixed ? ' (mixed pathway)' : ''}`,
+            };
+          }
+          const cdr = k08?.configurationDeliverabilityRecords.find((c) => c.cdrId === r);
+          return {
+            label: cdr ? 'Constraining Configuration' : 'Constraining Pathway',
+            detail: cdr ? String(cdr.name).replace(/_/g, ' ') : String(r).replace(/_/g, ' '),
+          };
+        }),
       },
       modificationTrail: [],
       mathematicalScaleRules: {

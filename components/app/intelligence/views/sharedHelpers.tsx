@@ -474,7 +474,7 @@ export interface InlineReferenceDateControlProps {
 export const InlineReferenceDateControl: React.FC<InlineReferenceDateControlProps> = ({
   panelContext,
   variant = 'toolbar',
-  label = 'Reference Date',
+  label = 'Analysis Date',
   rightSlot,
   className = '',
 }) => {

@@ -337,7 +337,16 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         shadbalaRupas: typeof sb.totalRupas === 'number' ? Number(sb.totalRupas) : null,
         bphsMinRupas: typeof sb.bphsMinRupas === 'number' ? Number(sb.bphsMinRupas) : null,
         bphsRatio: typeof sb.bphsUncappedRatio === 'number' ? Number(sb.bphsUncappedRatio) : null,
-        passesBphsMin: typeof sb.passesBphsMin === 'boolean' ? sb.passesBphsMin : null,
+        passesBphsMin:
+          typeof sb.passesBphsMin === 'boolean'
+            ? sb.passesBphsMin
+            : typeof sb.meetsMinimum === 'boolean'
+            ? sb.meetsMinimum
+            : typeof sb.bphsThresholdMet === 'boolean'
+            ? sb.bphsThresholdMet
+            : typeof sb.bphsUncappedRatio === 'number' && Number.isFinite(sb.bphsUncappedRatio)
+            ? sb.bphsUncappedRatio >= 1
+            : null,
         issue5Sensitive: Boolean(sb.issue5FlipsPassFail),
         shadbalaSixFold:
           p.shadbalaSixFold && typeof p.shadbalaSixFold === 'object'
@@ -698,8 +707,10 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             <BlockedCellValue label="Node N/A" />
           ) : r.phiMap['PH-D01']?.val != null ? (
             `${Math.round(r.phiMap['PH-D01'].val * 100)}%`
+          ) : r.phiMap['PH-D01']?.display ? (
+            <span className="ci-num text-[#3D3830] font-medium">{r.phiMap['PH-D01'].display}</span>
           ) : (
-            <BlockedCellValue label="Pending" />
+            <BlockedCellValue label="Unavailable" />
           ),
       },
       {
@@ -714,21 +725,29 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             <BlockedCellValue label={lab ? '7D NCI' : 'Nodal Axis'} />
           ) : r.phiMap['PH-D03']?.val != null ? (
             `${Math.round(r.phiMap['PH-D03'].val * 100)}%`
+          ) : r.phiMap['PH-D03']?.display ? (
+            <span className="text-[#3D3830] font-medium capitalize">{r.phiMap['PH-D03'].display}</span>
           ) : (
-            <BlockedCellValue label="Pending" />
+            <BlockedCellValue label="Unavailable" />
           ),
       },
       {
         key: 'channels',
-        label: 'Support / Strain',
+        label: lab ? 'K05 Channels' : 'Competing Ch.',
         columnGroup: 'phi',
         render: (r) =>
           r.supportingCount != null || r.constrainingCount != null ? (
-            <span className="ci-num">
-              <span className="text-[#2D6A4F]">+{r.supportingCount ?? 0}</span>
-              {' / '}
-              <span className="text-[#9E4438]">−{r.constrainingCount ?? 0}</span>
-            </span>
+            (r.supportingCount ?? 0) === 0 && (r.constrainingCount ?? 0) === 0 ? (
+              <span className="text-[#8B8275]" title="No formal K05 competing channels recorded">
+                None
+              </span>
+            ) : (
+              <span className="ci-num" title="Formal K05 supporting / constraining competing channels">
+                <span className="text-[#2D6A4F]">+{r.supportingCount ?? 0}</span>
+                {' / '}
+                <span className="text-[#9E4438]">−{r.constrainingCount ?? 0}</span>
+              </span>
+            )
           ) : (
             <span className="text-[#716B60]">{lab ? '7D Nodal Axis' : 'Nodal Axis'}</span>
           ),
@@ -1225,8 +1244,8 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           ].filter(Boolean);
           return (
             <span className="ci-num text-[11px] text-[#716B60]">
-              {!r.isNode && (
-                <span className="mr-1.5">
+              {!r.isNode && ((r.supportingCount ?? 0) > 0 || (r.constrainingCount ?? 0) > 0) && (
+                <span className="mr-1.5" title="Formal K05 competing channels">
                   <span className="text-[#2D6A4F]">+{r.supportingCount ?? 0}</span>/
                   <span className="text-[#9E4438]">−{r.constrainingCount ?? 0}</span>
                 </span>
@@ -2816,7 +2835,15 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
   // ═════════════════════════════════════════════════════════════════════════════
   // VIEW C: UNIFIED PLANETARY COMPARISON, STRENGTH & HEALTH MATRIX (Default)
   // ═════════════════════════════════════════════════════════════════════════════
+  const evaluatedBphs = normalizedRows.classical.filter((r) => r.passesBphsMin !== null).length;
   const passingBphs = normalizedRows.classical.filter((r) => r.passesBphsMin === true).length;
+  const totalClassical = normalizedRows.classical.length;
+  const bphsSummaryValue =
+    evaluatedBphs === 0
+      ? `Unavailable (0/${totalClassical})`
+      : evaluatedBphs < totalClassical
+      ? `${passingBphs}/${evaluatedBphs} (${totalClassical - evaluatedBphs} N/A)`
+      : `${passingBphs}/${totalClassical}`;
   const retroCount = normalizedRows.classical.filter((r) => r.isRetrograde).length;
   const vargottamaCount = normalizedRows.classical.filter((r) => r.isVargottama).length;
 
@@ -2847,8 +2874,13 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
       <ComparativeMatrixArchetype
         metadata={[
           { label: 'Active Frame', value: humanize(effectiveHouseFrame) },
-          { label: 'Classical Planets', value: `${normalizedRows.classical.length}`, mono: true },
-          { label: 'BPHS Threshold Met', value: `${passingBphs}/${normalizedRows.classical.length}`, mono: true, tone: 'support' },
+          { label: 'Classical Planets', value: `${totalClassical}`, mono: true },
+          {
+            label: 'BPHS Threshold Met',
+            value: bphsSummaryValue,
+            mono: true,
+            tone: evaluatedBphs === 0 ? undefined : 'support',
+          },
           { label: 'Retrograde / Vargottama', value: `${retroCount} / ${vargottamaCount}`, mono: true },
           {
             label: 'Lunar Nodes',
@@ -3089,7 +3121,9 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     ? 'support'
                     : p.passesBphsMin === false
                     ? 'constraint'
-                    : ratio >= 1
+                    : p.bphsRatio == null
+                    ? 'neutral'
+                    : p.bphsRatio >= 1
                     ? 'support'
                     : 'mixed',
               };

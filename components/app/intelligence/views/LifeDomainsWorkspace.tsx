@@ -386,6 +386,12 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
     const id = String(dom.domainId || '');
     const sup = asArr<string>(dom.supportingArchitectureRefs);
     const con = asArr<string>(dom.constrainingArchitectureRefs);
+    const supItems = asArr<{ ref?: string; label?: string; detail?: string }>(
+      dom.supportingArchitectureItems
+    );
+    const conItems = asArr<{ ref?: string; label?: string; detail?: string }>(
+      dom.constrainingArchitectureItems
+    );
     const crit = asArr<string>(dom.criticalDependencyRefs);
     const subfns = asArr(dom.subfunctions);
     const temp = asRec(dom.temporalOverlay);
@@ -554,11 +560,22 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
               }
               supportLabel={isLabMode ? 'Supporting Pathways (D_S)' : 'Supporting Pathways'}
               supportValue={sup.length}
-              supportSummary={humanizeCopyText(sup.join(' · ') || 'Baseline neutral', isLabMode)}
+              supportSummary={humanizeCopyText(
+                supItems.slice(0, 2).map((item) => item.label).join(' · ') ||
+                  (sup.some((r) => /^(fep|cdr)_/i.test(r))
+                    ? `${sup.length} resolved pathway${sup.length === 1 ? '' : 's'} (inspect tearsheet)`
+                    : sup.join(' · ')) ||
+                  'Baseline neutral',
+                isLabMode
+              )}
               constraintLabel={isLabMode ? 'Constraining Pressures (D_C)' : 'Constraining Pressures'}
               constraintValue={con.length}
               constraintSummary={humanizeCopyText(
-                con.join(' · ') || 'No primary structural blockers',
+                conItems.slice(0, 2).map((item) => item.label).join(' · ') ||
+                  (con.some((r) => /^(fep|cdr)_/i.test(r))
+                    ? `${con.length} resolved pathway${con.length === 1 ? '' : 's'} (inspect tearsheet)`
+                    : con.join(' · ')) ||
+                  'No primary structural blockers',
                 isLabMode
               )}
               maxValue={Math.max(3, sup.length, con.length)}
@@ -571,11 +588,29 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                   Supporting Architecture ({sup.length})
                 </p>
                 <ul className="space-y-1.5 text-[#3D3830]">
-                  {sup.length > 0 ? (
+                  {supItems.length > 0 ? (
+                    supItems.map((item, i) => (
+                      <li key={item.ref || i} className="flex items-start gap-1.5">
+                        <span className="text-[#2D6A4F] font-semibold">+</span>
+                        <span className="min-w-0 break-words">
+                          <span className="font-medium">{humanizeCopyText(item.label, isLabMode)}</span>
+                          {item.detail && (
+                            <span className="block text-[10.5px] text-[#8B8275]">
+                              {humanizeCopyText(item.detail, isLabMode)}
+                            </span>
+                          )}
+                        </span>
+                      </li>
+                    ))
+                  ) : sup.length > 0 ? (
                     sup.map((s, i) => (
                       <li key={i} className="flex items-start gap-1.5">
                         <span className="text-[#2D6A4F] font-semibold">+</span>
-                        <span>{humanizeCopyText(s, isLabMode)}</span>
+                        <span className="min-w-0 break-words">
+                          {/^(fep|cdr)_/i.test(s)
+                            ? 'Supporting expression pathway (summary unavailable in cached slice)'
+                            : humanizeCopyText(s, isLabMode)}
+                        </span>
                       </li>
                     ))
                   ) : (
@@ -589,11 +624,29 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                   Constraining Pressures ({con.length})
                 </p>
                 <ul className="space-y-1.5 text-[#3D3830]">
-                  {con.length > 0 ? (
+                  {conItems.length > 0 ? (
+                    conItems.map((item, i) => (
+                      <li key={item.ref || i} className="flex items-start gap-1.5">
+                        <span className="text-[#9E4438] font-semibold">−</span>
+                        <span className="min-w-0 break-words">
+                          <span className="font-medium">{humanizeCopyText(item.label, isLabMode)}</span>
+                          {item.detail && (
+                            <span className="block text-[10.5px] text-[#8B8275]">
+                              {humanizeCopyText(item.detail, isLabMode)}
+                            </span>
+                          )}
+                        </span>
+                      </li>
+                    ))
+                  ) : con.length > 0 ? (
                     con.map((c, i) => (
                       <li key={i} className="flex items-start gap-1.5">
                         <span className="text-[#9E4438] font-semibold">−</span>
-                        <span>{humanizeCopyText(c, isLabMode)}</span>
+                        <span className="min-w-0 break-words">
+                          {/^(fep|cdr)_/i.test(c)
+                            ? 'Constraining expression pathway (summary unavailable in cached slice)'
+                            : humanizeCopyText(c, isLabMode)}
+                        </span>
                       </li>
                     ))
                   ) : (
@@ -1059,7 +1112,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
             tone: 'support',
           },
           {
-            label: 'Snapshot Date',
+            label: 'Analysis Date',
             value: String(data.referenceDateIso || 'Natal Baseline'),
             mono: true,
           },
@@ -1207,26 +1260,42 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                       </span>
                     </div>
 
-                    <DualChannelComparator
-                      mode="support_constraint"
-                      isLabMode={isLabMode}
-                      supportValue={sup.length}
-                      supportSummary={humanizeCopyText(
-                        sup.slice(0, 2).join(' · ') || 'Baseline structural neutral',
-                        isLabMode
-                      )}
-                      constraintValue={con.length}
-                      constraintSummary={humanizeCopyText(
-                        con.slice(0, 2).join(' · ') || 'No primary blockers flagged',
-                        isLabMode
-                      )}
-                      maxValue={Math.max(3, sup.length, con.length)}
-                    />
+                    {(() => {
+                      const supItems = asArr<{ ref?: string; label?: string }>(dom.supportingArchitectureItems)
+                        .map((item) => String(item.label || '').trim())
+                        .filter(Boolean);
+                      const conItems = asArr<{ ref?: string; label?: string }>(dom.constrainingArchitectureItems)
+                        .map((item) => String(item.label || '').trim())
+                        .filter(Boolean);
+                      const supText =
+                        supItems.length > 0
+                          ? supItems.slice(0, 2).join(' · ')
+                          : sup.some((r) => /^(fep|cdr)_/i.test(r))
+                          ? `${sup.length} supporting pathway${sup.length === 1 ? '' : 's'}`
+                          : sup.slice(0, 2).join(' · ') || 'Baseline structural neutral';
+                      const conText =
+                        conItems.length > 0
+                          ? conItems.slice(0, 2).join(' · ')
+                          : con.some((r) => /^(fep|cdr)_/i.test(r))
+                          ? `${con.length} constraining pathway${con.length === 1 ? '' : 's'}`
+                          : con.slice(0, 2).join(' · ') || 'No primary blockers flagged';
+                      return (
+                        <DualChannelComparator
+                          mode="support_constraint"
+                          isLabMode={isLabMode}
+                          supportValue={sup.length}
+                          supportSummary={humanizeCopyText(supText, isLabMode)}
+                          constraintValue={con.length}
+                          constraintSummary={humanizeCopyText(conText, isLabMode)}
+                          maxValue={Math.max(3, sup.length, con.length)}
+                        />
+                      );
+                    })()}
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#DED6C8]/60 text-[11px]">
                     <span className="text-[#8B8275] capitalize truncate">
-                      Snapshot: {humanize(temp.dynamicTemporalQualification)}
+                      Timing: {humanize(temp.dynamicTemporalQualification)}
                     </span>
                     <button
                       type="button"

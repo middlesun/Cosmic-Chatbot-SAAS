@@ -2883,6 +2883,25 @@ router.get('/settings/chatbot', async (_req: AuthenticatedRequest, res) => {
     perGuideConfigs[resolved.slug] = resolved;
   }
 
+  const masterPrompts = promptRows
+    .filter((row) => row.category === 'master_prompts' || row.slug === 'vedic_astrologer')
+    .sort((a, b) => {
+      if (a.category === 'master_prompts' && b.category !== 'master_prompts') return -1;
+      if (a.category !== 'master_prompts' && b.category === 'master_prompts') return 1;
+      return a.display_name.localeCompare(b.display_name);
+    })
+    .map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      category: row.category,
+      display_name: row.display_name,
+      subtitle: row.subtitle,
+      is_active: row.is_active !== false,
+      version: row.version ?? 1,
+      updated_at: row.updated_at || null,
+      char_count: typeof row.prompt_body === 'string' ? row.prompt_body.length : 0,
+    }));
+
   res.json({
     config,
     suggestionsConfig,
@@ -2895,6 +2914,7 @@ router.get('/settings/chatbot', async (_req: AuthenticatedRequest, res) => {
     perGuideConfigs,
     guideSystemPrompts,
     libraryPrompts,
+    masterPrompts,
     enginePrompts: {
       overrides: engineOverrides,
       defaults: getEnginePromptDefaultsBundle(),
@@ -2980,6 +3000,29 @@ router.put('/settings/chatbot', async (req: AuthenticatedRequest, res) => {
       typeof body.conversational_rules === 'string' && body.conversational_rules.trim()
         ? body.conversational_rules.trim().slice(0, 4000)
         : current.conversational_rules,
+    vedic_execution_mode:
+      body.vedic_execution_mode === 'direct_ci' ||
+      body.vedic_execution_mode === 'legacy_o01_o12'
+        ? body.vedic_execution_mode
+        : current.vedic_execution_mode ?? 'legacy_o01_o12',
+    direct_ci_master_prompt_slug:
+      typeof body.direct_ci_master_prompt_slug === 'string'
+        ? body.direct_ci_master_prompt_slug.trim().slice(0, 140)
+        : current.direct_ci_master_prompt_slug ?? '',
+    direct_ci_default_representation:
+      body.direct_ci_default_representation === 'micro' ||
+      body.direct_ci_default_representation === 'domain' ||
+      body.direct_ci_default_representation === 'full'
+        ? body.direct_ci_default_representation
+        : current.direct_ci_default_representation ?? 'micro',
+    direct_ci_strict_no_legacy_fallback:
+      typeof body.direct_ci_strict_no_legacy_fallback === 'boolean'
+        ? body.direct_ci_strict_no_legacy_fallback
+        : current.direct_ci_strict_no_legacy_fallback ?? true,
+    direct_ci_allow_domain_escalation:
+      typeof body.direct_ci_allow_domain_escalation === 'boolean'
+        ? body.direct_ci_allow_domain_escalation
+        : current.direct_ci_allow_domain_escalation ?? true,
   };
 
   const saved = await savePlatformSetting('chatbot_config', nextConfig, req.appUser.id);

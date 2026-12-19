@@ -127,56 +127,64 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
           </div>
         )}
 
-        <div className="ci-cq-grid-2 gap-3">
+        <div className="ci-cq-grid-2 gap-3 items-stretch">
           {/* Supporting Channel */}
-          <div className="min-w-0 rounded-xl border border-[#2D6A4F]/22 bg-[#FDFBF7] p-3 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
-              <span className="inline-flex items-center gap-1 font-semibold text-[#2D6A4F]">
-                <span aria-hidden="true" className="ci-num tabular-nums">
+          <div className="min-w-0 flex flex-col rounded-xl border border-[#2D6A4F]/22 bg-[#FDFBF7] p-3 gap-2 overflow-hidden">
+            <div className="flex items-start justify-between gap-2 text-[11px] min-w-0">
+              <span className="inline-flex items-start gap-1 font-semibold text-[#2D6A4F] min-w-0">
+                <span aria-hidden="true" className="ci-num tabular-nums shrink-0">
                   +
                 </span>
-                <span>{props.supportLabel || (props.isLabMode ? 'Support (D_S)' : 'Supporting Factors')}</span>
+                <span className="leading-tight break-words">
+                  {props.supportLabel || (props.isLabMode ? 'Support (D_S)' : 'Supporting Factors')}
+                </span>
               </span>
-              <span className="ci-num tabular-nums font-semibold text-[#2D6A4F]">
+              <span className="ci-num tabular-nums font-semibold text-[#2D6A4F] shrink-0">
                 {Number.isInteger(props.supportValue)
                   ? props.supportValue
                   : props.supportValue.toFixed(2)}
               </span>
             </div>
-            <div className="h-2.5 w-full rounded-full bg-[#ECE5D9] overflow-hidden">
+            <div className="h-2.5 w-full rounded-full bg-[#ECE5D9] overflow-hidden shrink-0">
               <div
                 className="h-full rounded-full bg-[#2D6A4F] transition-[width] duration-300"
                 style={{ width: `${props.supportValue > 0 ? Math.max(6, supPct) : 0}%` }}
               />
             </div>
             {props.supportSummary && (
-              <p className="text-[11px] text-[#5C5449] leading-snug">{props.supportSummary}</p>
+              <p className="text-[11px] text-[#5C5449] leading-snug break-words [overflow-wrap:anywhere] min-w-0">
+                {props.supportSummary}
+              </p>
             )}
           </div>
 
           {/* Constraining Channel */}
-          <div className="min-w-0 rounded-xl border border-[#9E4438]/25 bg-[#FDFBF7] p-3 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
-              <span className="inline-flex items-center gap-1 font-semibold text-[#9E4438]">
-                <span aria-hidden="true" className="ci-num tabular-nums">
+          <div className="min-w-0 flex flex-col rounded-xl border border-[#9E4438]/25 bg-[#FDFBF7] p-3 gap-2 overflow-hidden">
+            <div className="flex items-start justify-between gap-2 text-[11px] min-w-0">
+              <span className="inline-flex items-start gap-1 font-semibold text-[#9E4438] min-w-0">
+                <span aria-hidden="true" className="ci-num tabular-nums shrink-0">
                   −
                 </span>
-                <span>{props.constraintLabel || (props.isLabMode ? 'Constraint (D_C)' : 'Constraining Factors')}</span>
+                <span className="leading-tight break-words">
+                  {props.constraintLabel || (props.isLabMode ? 'Constraint (D_C)' : 'Constraining Factors')}
+                </span>
               </span>
-              <span className="ci-num tabular-nums font-semibold text-[#9E4438]">
+              <span className="ci-num tabular-nums font-semibold text-[#9E4438] shrink-0">
                 {Number.isInteger(props.constraintValue)
                   ? props.constraintValue
                   : props.constraintValue.toFixed(2)}
               </span>
             </div>
-            <div className="h-2.5 w-full rounded-full bg-[#ECE5D9] overflow-hidden">
+            <div className="h-2.5 w-full rounded-full bg-[#ECE5D9] overflow-hidden shrink-0">
               <div
                 className="h-full rounded-full bg-[#9E4438] transition-[width] duration-300"
                 style={{ width: `${props.constraintValue > 0 ? Math.max(6, conPct) : 0}%` }}
               />
             </div>
             {props.constraintSummary && (
-              <p className="text-[11px] text-[#5C5449] leading-snug">{props.constraintSummary}</p>
+              <p className="text-[11px] text-[#5C5449] leading-snug break-words [overflow-wrap:anywhere] min-w-0">
+                {props.constraintSummary}
+              </p>
             )}
           </div>
         </div>

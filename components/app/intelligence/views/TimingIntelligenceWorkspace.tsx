@@ -993,10 +993,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
             </div>
             <div className="flex flex-wrap gap-2 text-[11px]">
               <span className="rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5 ci-num tabular-nums">
-                Precision Ceiling: {humanize(t08Adjudication.precisionCeiling || 'monthly')}
+                Precision Ceiling: {t08Adjudication.precisionCeiling ? humanize(t08Adjudication.precisionCeiling) : 'Not specified'}
               </span>
               <span className="rounded-xl border border-[#B8965A]/45 bg-[#B8965A]/15 px-3 py-1.5 ci-num tabular-nums text-[#F4EFE6]">
-                Mode: {humanize(t08Adjudication.evaluationMode || 'blind_predictive')}
+                Mode: {t08Adjudication.evaluationMode ? humanize(t08Adjudication.evaluationMode) : 'Not specified'}
               </span>
               <span className="rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5">
                 Pool Eligible:{' '}
@@ -2459,7 +2459,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           <span className="text-[#716B60]">Reference Horizon:</span>
           <SlidingSegmentedControl
             items={[
-              { id: 'current', label: 'Reference Date' },
+              { id: 'current', label: 'Analysis Date' },
               { id: '1y', label: 'Next 1 Year' },
               { id: '5y', label: 'Next 5 Years' },
               { id: 'full_md', label: 'Full Mahadasha' },

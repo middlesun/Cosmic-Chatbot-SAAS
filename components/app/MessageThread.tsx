@@ -2094,6 +2094,8 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                     msg.suggestions_json?.vedic_meta || msg.suggestions_json?.sutra_meta;
                   const showBadge =
                     Boolean(vedicMeta) &&
+                    vedicMeta!.executionPath !== 'direct_ci' &&
+                    Boolean(vedicMeta!.convergenceBandLabel && vedicMeta!.convergenceBandLabel.trim()) &&
                     (vedicMeta!.isDeepAudit ||
                       vedicMeta!.intent === 'HARD_DECISION' ||
                       vedicMeta!.intent === 'TIMING' ||

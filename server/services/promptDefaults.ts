@@ -392,11 +392,24 @@ let priorityRulesCache: {
   expiresAt: number;
 } | null = null;
 
+const promptCacheInvalidators = new Set<() => void>();
+
+export function registerPromptCacheInvalidator(fn: () => void): void {
+  promptCacheInvalidators.add(fn);
+}
+
 export function invalidatePromptCache(): void {
   promptBodyCache.clear();
   publicCatalogCache = null;
   formulaCartridgesCache = null;
   priorityRulesCache = null;
+  for (const fn of promptCacheInvalidators) {
+    try {
+      fn();
+    } catch {
+      // Non-fatal
+    }
+  }
 }
 
 export function getPublicChatCatalog() {

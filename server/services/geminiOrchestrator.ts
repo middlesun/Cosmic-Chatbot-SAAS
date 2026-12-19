@@ -75,6 +75,7 @@ import {
 import { createInMemoryToolkitRepository } from './analyticalToolkit/gateway';
 import type { ToolkitProfileRepository } from './analyticalToolkit/types';
 import { loadConsultationMarkdownBundle } from './chartIntelligenceSnapshotStore';
+import { runDirectCiVedicConsultation } from './directCiConsultation';
 import {
   createOpenRouterOrchestrationAdapter,
   executeO01O12Orchestration,
@@ -105,6 +106,7 @@ import {
 } from './promptDefaults';
 import {
   getActiveRecipeForTarget,
+  getChatbotConfig,
   getEnginePromptOverrides,
   getPricingConfig,
   getResolvedGuideConfig,
@@ -113,6 +115,7 @@ import {
   type ChatBillingWeights,
   type GuideSuggestionsConfig,
   type SuggestionsConfig,
+  type VedicExecutionMode,
 } from './platformSettings';
 import {
   PROMPT_EXTRACTION_REFUSAL,
@@ -328,7 +331,13 @@ export interface StreamConsultationParams {
     temporalMd?: string | null;
     mode?: 'micro' | 'domain' | 'full' | null;
     source?: 'snapshot_044' | null;
+    natalCacheIdentityHash?: string | null;
+    engineBundleVersion?: string | null;
+    bridgeStatus?: string | null;
   } | null;
+  vedicExecutionModeOverride?: VedicExecutionMode | null;
+  masterPromptOverride?: string | null;
+  masterPromptSlugOverride?: string | null;
   abortSignal: AbortSignal;
   onStatus?: (statusText: string) => void;
   onTimingWidgets?: (widgets: TimingProgressWidget[]) => void;
@@ -1051,14 +1060,16 @@ export async function streamConsultationResponse(
   params: StreamConsultationParams
 ): Promise<StreamConsultationResult> {
   const turnStartedAtMs = Date.now();
-  const [runtime, pricingConfig, engineOverrides, inspectorCaptureEnabled] = await Promise.all([
-    getResolvedOpenRouterRuntime(),
-    getPricingConfig(),
-    getEnginePromptOverrides(),
-    params.captureAdminInspector
-      ? isAdminInspectorCaptureEnabled().catch(() => true)
-      : Promise.resolve(false),
-  ]);
+  const [runtime, pricingConfig, engineOverrides, chatbotConfig, inspectorCaptureEnabled] =
+    await Promise.all([
+      getResolvedOpenRouterRuntime(),
+      getPricingConfig(),
+      getEnginePromptOverrides(),
+      getChatbotConfig(),
+      params.captureAdminInspector
+        ? isAdminInspectorCaptureEnabled().catch(() => true)
+        : Promise.resolve(false),
+    ]);
   const shouldCaptureInspector = Boolean(params.captureAdminInspector && inspectorCaptureEnabled);
 
   const activePillar: ChatPillar =
@@ -1390,6 +1401,92 @@ User's specific question: ${finalUserText}`;
             }),
           ].join('\n\n')
         : null;
+
+    // Configurable Direct CI Single-Pass Path (additive alternative; legacy O01–O12 remains untouched below)
+    const effectiveVedicExecutionMode: VedicExecutionMode =
+      params.vedicExecutionModeOverride || chatbotConfig.vedic_execution_mode || 'legacy_o01_o12';
+    if (!isWesternCouncilTurn && astroTradition === 'vedic' && effectiveVedicExecutionMode === 'direct_ci') {
+      const directBillingWeights = params.deepAudit
+        ? {
+            ...pricingConfig.chat_billing,
+            min_credits_per_reply: Math.max(pricingConfig.chat_billing.min_credits_per_reply * 2, 50),
+            max_credits_per_reply: pricingConfig.chat_billing.max_credits_per_reply * 2,
+          }
+        : pricingConfig.chat_billing;
+      const memSources: string[] = [];
+      if (params.conversation.use_full_profile_memory && effectiveProfile.profile_memory_summary) {
+        memSources.push('profile_memory_summary');
+      }
+      if (deepProfileBlock) memSources.push('deep_profile_json');
+      if (vedicPartnerSupplement) memSources.push('partner_ephemeris_supplement');
+
+      const directRes = await runDirectCiVedicConsultation({
+        userId: params.userId,
+        userEmail: params.userEmail,
+        conversationId: params.conversation.id,
+        profile: effectiveProfile,
+        chatbotConfig,
+        userPrompt: params.userPrompt,
+        finalUserText,
+        historyMessages: historyOpenRouterMessages,
+        attachments: params.attachments,
+        technicalDirective: params.technicalDirective,
+        deepAudit: params.deepAudit,
+        modeSlug: params.modeSlug,
+        outputSlug: params.outputSlug,
+        languageSlug: params.languageSlug,
+        toneMode,
+        responseLength,
+        preferredCallName: params.preferredCallName,
+        effectiveFluency,
+        model: vedicModel,
+        maxOutputTokens: vedicBaseTokens,
+        temperature: 0.45,
+        chatStyle: guideCfg.chat_style,
+        stage1Decision: resolvedDecision,
+        stage2Pkg,
+        gocharFeedText: gocharWithLocation || null,
+        profileMemoryText: memoryText,
+        memorySources: memSources,
+        useFullProfileMemory: params.conversation.use_full_profile_memory,
+        partnerSupplementText: vedicPartnerSupplement,
+        resolvedContextNote: params.parentQuoteMessage
+          ? 'Direct reply to quoted assistant insight'
+          : null,
+        captureInspector: shouldCaptureInspector,
+        turnStartedAtMs,
+        calculateCredits: (tin, tout, text) =>
+          calculateCreditsFromUsage(tin, tout, text, directBillingWeights),
+        masterPromptOverride: params.masterPromptOverride,
+        masterPromptSlugOverride: params.masterPromptSlugOverride,
+        consultationMarkdownOverride: params.consultationMarkdownOverride,
+        llmAdapterOverride: params.llmAdapterOverride,
+        abortSignal: params.abortSignal,
+        onStatus: params.onStatus,
+        onTimingWidgets: params.onTimingWidgets,
+        onChunk: params.onChunk,
+      });
+
+      return {
+        fullText: directRes.fullText,
+        techBreakdown: directRes.techBreakdown,
+        timingWidgets: directRes.timingWidgets,
+        tokensIn: directRes.tokensIn,
+        tokensOut: directRes.tokensOut,
+        creditsCharged: directRes.creditsCharged,
+        aborted: directRes.aborted,
+        leakIntercepted: directRes.leakIntercepted,
+        pendingProfile: null,
+        suggestions: null,
+        vedicMeta: directRes.vedicMeta,
+        stage2Pkg: directRes.stage2Pkg,
+        renderStyle: directRes.renderStyle,
+        bridgeStatus: directRes.bridgeStatus,
+        isSnapshotPendingAnalyticalWait: directRes.isSnapshotPendingAnalyticalWait,
+        legacyFallbackUsed: directRes.legacyFallbackUsed,
+        inspectorTrace: directRes.inspectorTrace,
+      };
+    }
 
     // Minimal plain ephemeris emergency fallback for Vedic Council turns (NO legacy SUTRA formulas!).
     // `expression.ts` strictly ignores this whenever AT01–AT08 or persisted snapshot slices return findings.

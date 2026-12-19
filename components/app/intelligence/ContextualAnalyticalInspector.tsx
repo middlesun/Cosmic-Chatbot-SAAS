@@ -315,7 +315,13 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
         ) || null
       : null;
 
-    // 1. Tier 1: 2x2 Telemetry Snapshot
+    // 1. Tier 1: Entity-aware 2x2 Telemetry Snapshot
+    let kpiLabels: [string, string, string, string] = [
+      'Sign & Degree',
+      'House',
+      'Functional Role',
+      'Primary Scalar',
+    ];
     let signDegree = '—';
     let houseVal = '—';
     let funcResp = '—';
@@ -390,6 +396,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
           : 'Ascendant Vitality Profile';
       primaryScalarNote = ascA.nakshatra ? String(ascA.nakshatra) : null;
     } else if (domainRec) {
+      kpiLabels = ['Entity Type', 'Primary Houses', 'Key Dependencies', 'Deliverability'];
       signDegree = 'Life Domain';
       const subfns = asArr(domainRec.subfunctions);
       const hNums = Array.from(
@@ -401,22 +408,37 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
         depRefs.length > 0
           ? depRefs.map((r) => cleanEntityShortName(r)).join(', ')
           : 'Pathway Driven';
-      primaryScalar = humanize(domainRec.natalDeliverabilityStatus || 'Evaluated');
+      primaryScalar = domainRec.natalDeliverabilityStatus
+        ? humanize(domainRec.natalDeliverabilityStatus)
+        : 'Unavailable';
       primaryScalarNote = `${subfns.length} sub-function${subfns.length === 1 ? '' : 's'}`;
     } else if (configRec) {
+      kpiLabels = ['Family', 'Participants', 'Purity Class', 'Qualification'];
       signDegree = humanize(configRec.category || 'Configuration');
       const parts = asArr(configRec.participants);
       houseVal =
         parts.length > 0
-          ? parts.map((p) => String(p.subject || '')).filter(Boolean).join(' · ')
+          ? parts
+              .map((p) =>
+                String(
+                  p.subject ||
+                    p.label ||
+                    String(p.entityId || '').replace(/^(planet|house|sign|config):/i, '')
+                ).trim()
+              )
+              .filter(Boolean)
+              .join(' · ') || '—'
           : 'Chart Pattern';
-      funcResp = humanize(configRec.purityClass || 'Qualified');
-      primaryScalar = humanize(configRec.qualificationState || 'Qualified');
+      funcResp = configRec.purityClass ? humanize(configRec.purityClass) : 'Unspecified';
+      primaryScalar = configRec.qualificationState
+        ? humanize(configRec.qualificationState)
+        : 'Indeterminate';
       primaryScalarNote =
         typeof configRec.conditionCoverageRatio === 'number'
           ? `${Math.round(configRec.conditionCoverageRatio * 100)}% condition coverage`
           : null;
     } else if (ref.startsWith('period:')) {
+      kpiLabels = ['Period & Lord', 'Date Range', 'Responsibilities', 'Progress'];
       const periodKey = ref.replace('period:', '').toLowerCase();
       const intervals = asArr(asRec(temporalSlice?.t02Periods).activeIntervals ?? temporalSlice?.activeIntervals);
       const ivRec =
@@ -447,6 +469,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
           : 'No scalar weight';
       primaryScalarNote = String(asRec(asRec(temporalSlice?.t02Periods).convention).displayLabel || '');
     } else if (ref.startsWith('transit:')) {
+      kpiLabels = ['Sign & Degree', 'Nakshatra / House', 'Motion', 'Ashtakavarga'];
       const trPlanet = ref.replace('transit:', '');
       const t03 = asRec(temporalSlice?.t03Transits);
       const body = asArr(t03.transitBodiesAtTarget).find(
@@ -473,8 +496,11 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
           : legacy?.savBindusInOccupiedSign != null
           ? `${String(legacy.savBindusInOccupiedSign)} SAV`
           : 'Unweighted';
-      primaryScalarNote = String(t03.ephemerisProvenance || 'fixture_verified').replace(/_/g, ' ');
+      primaryScalarNote = t03.ephemerisProvenance
+        ? String(t03.ephemerisProvenance).replace(/_/g, ' ')
+        : null;
     } else if (ref.startsWith('phase:')) {
+      kpiLabels = ['Phase', 'Date Range', 'Dominant Domains', 'Span'];
       const phId = ref.replace('phase:', '');
       const t05 = asRec(temporalSlice?.t05Dynamic);
       const ph = asArr(t05.emergentPhasesELPR).find((p) => String(p.phaseId) === phId) || null;
@@ -496,6 +522,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
         : 'Non-Dasha Phase';
       primaryScalarNote = isLabMode ? 'T_S / T_C separated' : 'Supporting & Constraining Channels';
     } else if (ref.startsWith('window:')) {
+      kpiLabels = ['Pathway', 'Date Range', 'Domain & Horizon', 'Activation'];
       const wId = ref.replace('window:', '');
       const t07 = asRec(temporalSlice?.t07Windows);
       const cw = asArr(t07.candidateWindows).find((w) => String(w.windowId) === wId) || null;
@@ -509,11 +536,12 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
       primaryScalar = cw ? humanize(cw.activationLadder || cw.qualificationStatus) : 'Non-Predictive';
       primaryScalarNote = '0% event probability claim';
     } else {
+      kpiLabels = ['Entity Type', 'House Frame', 'Trust Ceiling', 'State'];
       signDegree = data?.target.entityType || 'Analytical Target';
       houseVal = humanize(houseFrame);
-      funcResp = formatTrustCeiling(data?.metricDefinition.trustCeiling || 'usable', isLabMode);
+      funcResp = formatTrustCeiling(data?.metricDefinition.trustCeiling || '', isLabMode);
       primaryScalar = formatMeasurementState(
-        data?.metricDefinition.measurementState || 'measured',
+        data?.metricDefinition.measurementState || '',
         isLabMode
       );
     }
@@ -680,6 +708,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
       houseRec,
       domainRec,
       configRec,
+      kpiLabels,
       signDegree,
       houseVal,
       funcResp,
@@ -944,11 +973,11 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
           );
         })()}
 
-        {/* TIER 1: Responsive 2×2 Telemetry Snapshot */}
+        {/* TIER 1: Responsive Entity-Aware 2×2 Telemetry Snapshot */}
         <div className="ci-cq-inspector-kpi border-b border-[#DED6C8] bg-[#FDFBF7] shrink-0">
           <div className="px-3.5 py-2.5">
             <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#716B60]">
-              Sign &amp; Degree
+              {hydrated.kpiLabels[0]}
             </span>
             <span className="mt-0.5 block ci-num tabular-nums text-[12px] font-semibold text-[#3D3830] truncate">
               {hydrated.signDegree}
@@ -956,7 +985,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
           </div>
           <div className="px-3.5 py-2.5">
             <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
-              House
+              {hydrated.kpiLabels[1]}
             </span>
             <span className="mt-0.5 block ci-num tabular-nums text-[12px] font-semibold text-[#3D3830] truncate">
               {hydrated.houseVal}
@@ -964,7 +993,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
           </div>
           <div className="px-3.5 py-2.5">
             <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
-              Functional Role
+              {hydrated.kpiLabels[2]}
             </span>
             <span className="mt-0.5 block text-[12px] font-semibold text-[#3D3830] capitalize truncate">
               {hydrated.funcResp}
@@ -972,7 +1001,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
           </div>
           <div className="px-3.5 py-2.5">
             <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
-              Primary Scalar
+              {hydrated.kpiLabels[3]}
             </span>
             <span
               className={`mt-0.5 block ci-num tabular-nums text-[12px] font-semibold truncate ${

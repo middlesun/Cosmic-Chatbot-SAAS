@@ -62,6 +62,59 @@ export interface InspectorProfilePiiContext {
   messageId?: string | null;
 }
 
+export interface DirectCiInspectorDiagnostics {
+  executionPath: 'direct_ci' | 'legacy_o01_o12';
+  masterPrompt: {
+    slug: string | null;
+    category: string | null;
+    version: number | string | null;
+    updatedAt: string | null;
+    source: 'db_master_prompt' | 'override' | 'missing' | 'inactive' | 'error';
+    charCount: number;
+    contentHash: string | null;
+  };
+  ciBundle: {
+    representation: 'micro' | 'domain' | 'full' | null;
+    domain: string | null;
+    loadStatus:
+      | 'hit_memory'
+      | 'hit_supabase'
+      | 'rendered_on_demand'
+      | 'override_fixture'
+      | 'missing_or_null'
+      | 'error';
+    natalChars: number;
+    temporalChars: number;
+    includesTemporal: boolean;
+    temporalDateIso: string | null;
+  };
+  snapshot: {
+    natalCacheIdentityHash: string | null;
+    engineBundleVersion: string | null;
+    bridgeStatus: string | null;
+    freshnessStatus: 'fresh' | 'override' | 'unavailable';
+    profileUpdatedAt: string | null;
+    analyticalUpdatedAt: string | null;
+  };
+  temporalCoverage: {
+    source: 'temporal_sheet_044' | 'daily_transits_gochar' | 'both' | 'none';
+    targetDateIso: string;
+    gocharIncluded: boolean;
+    temporalSheetIncluded: boolean;
+    timingWidgetsCount: number;
+  };
+  additionalRetrieval: {
+    used: boolean;
+    items: string[];
+  };
+  fallback: {
+    used: boolean;
+    reason: string | null;
+    strictNoLegacyFallback: boolean;
+    legacySlicesSubstituted: boolean;
+  };
+}
+
 export interface ConsultationInspectorTrace {
   schemaVersion: 'cc_inspector.1.0';
   capturedAt: string;
@@ -69,6 +122,7 @@ export interface ConsultationInspectorTrace {
   traceCompleteness: 'complete' | 'partial' | 'unavailable';
   unavailableReasons: string[];
   truncatedFields: InspectorTruncatedField[];
+  directCiDiagnostics?: DirectCiInspectorDiagnostics | null;
 
   overview: {
     conversationId: string | null;
@@ -941,6 +995,20 @@ export function formatInspectorTraceAsMarkdown(
   lines.push(`| Model / Calls / Tokens | \`${ov.modelUsed || 'n/a'}\` · ${ov.modelCalls} call(s) · ${ov.tokensIn} in / ${ov.tokensOut} out |`);
   lines.push(`| Latency / Est. Cost | ${ov.totalLatencyMs}ms · ${ov.estimatedCostUsd !== null ? `~$${ov.estimatedCostUsd.toFixed(4)} (${ov.costEstimationNote})` : 'unavailable'} |`);
   lines.push(`| Snapshot / Birth Precision | bridge=\`${ov.snapshotStatus.bridgeStatus}\`, legacyFallback=${ov.snapshotStatus.legacyFallbackUsed}, sliceHits=${ov.snapshotStatus.snapshotSliceFallbackCount}, birthTime=\`${ov.snapshotStatus.birthTimePrecision || 'n/a'}\`, ceiling=\`${ov.snapshotStatus.trustCeiling || 'n/a'}\` |`);
+
+  if (t.directCiDiagnostics) {
+    const dc = t.directCiDiagnostics;
+    lines.push(`\n## 1B. Direct CI Consultation Diagnostics`);
+    lines.push(`| Field | Value |`);
+    lines.push(`|---|---|`);
+    lines.push(`| Execution Path | \`${dc.executionPath}\` |`);
+    lines.push(`| Master Prompt | slug=\`${dc.masterPrompt.slug || 'unset'}\`, category=\`${dc.masterPrompt.category || 'n/a'}\`, source=\`${dc.masterPrompt.source}\`, version=\`${dc.masterPrompt.version ?? 'n/a'}\`, chars=${dc.masterPrompt.charCount}, sha256=\`${dc.masterPrompt.contentHash ? `${dc.masterPrompt.contentHash.slice(0, 16)}…` : 'n/a'}\` |`);
+    lines.push(`| CI Bundle | mode=\`${dc.ciBundle.representation || 'n/a'}\`${dc.ciBundle.domain ? ` (domain=\`${dc.ciBundle.domain}\`)` : ''}, loadStatus=\`${dc.ciBundle.loadStatus}\`, natalChars=${dc.ciBundle.natalChars}, temporalChars=${dc.ciBundle.temporalChars}, includesTemporal=${dc.ciBundle.includesTemporal} |`);
+    lines.push(`| Snapshot Identity | hash=\`${dc.snapshot.natalCacheIdentityHash || 'n/a'}\`, bundle=\`${dc.snapshot.engineBundleVersion || 'n/a'}\`, bridge=\`${dc.snapshot.bridgeStatus || 'n/a'}\`, freshness=\`${dc.snapshot.freshnessStatus}\` |`);
+    lines.push(`| Temporal Coverage | source=\`${dc.temporalCoverage.source}\`, targetDate=\`${dc.temporalCoverage.targetDateIso}\`, temporalSheet=${dc.temporalCoverage.temporalSheetIncluded}, gochar=${dc.temporalCoverage.gocharIncluded}, timingWidgets=${dc.temporalCoverage.timingWidgetsCount} |`);
+    lines.push(`| Additional Retrieval | used=${dc.additionalRetrieval.used}${dc.additionalRetrieval.items.length ? ` (${dc.additionalRetrieval.items.join('; ')})` : ''} |`);
+    lines.push(`| Fallback / Guard | used=${dc.fallback.used}, strictNoLegacyFallback=${dc.fallback.strictNoLegacyFallback}, legacySlicesSubstituted=${dc.fallback.legacySlicesSubstituted}${dc.fallback.reason ? ` — ${dc.fallback.reason}` : ''} |`);
+  }
 
   lines.push(`\n## 2. Question Understanding (O01–O02)`);
   lines.push(`- **Original Question**: ${qu.originalQuestion || '(unavailable)'}`);

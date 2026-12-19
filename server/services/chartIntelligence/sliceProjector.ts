@@ -30,6 +30,7 @@ import {
   type Q05Q06ConfigurationFoundationProfile,
 } from '../analyticalKernel';
 import { Q02_CLASSICAL_PLANETS, Q02_LUNAR_NODES } from '../analyticalKernel/q02Types';
+import { Q05_DIMENSION_KEYS, Q06_DIMENSION_KEYS } from '../analyticalKernel/q05q06Types';
 import { formatDMS, normalizeDeg } from '../jyotishMath';
 import { wrapWithEpistemicEnvelope } from './accessPolicy';
 import {
@@ -1338,7 +1339,16 @@ function projectPlanetsSlice(
         isGandanta: q02Compact?.positionalAndDivisionalCompact.isGandanta ?? false,
       },
       operating: q02Compact?.operatingCompact ?? null,
-      shadbala: q02Compact?.shadbalaBphsVsModern ?? null,
+      shadbala: q02Compact?.shadbalaBphsVsModern
+        ? {
+            ...q02Compact.shadbalaBphsVsModern,
+            meetsMinimum:
+              typeof q02Compact.shadbalaBphsVsModern.bphsUncappedRatio === 'number' &&
+              Number.isFinite(q02Compact.shadbalaBphsVsModern.bphsUncappedRatio)
+                ? q02Compact.shadbalaBphsVsModern.bphsUncappedRatio >= 1
+                : null,
+          }
+        : null,
       shadbalaSixFold: sbSrc
         ? {
             sthanaBala: sbSrc.sthanaBala ?? null,
@@ -2076,8 +2086,9 @@ function projectYogasDoshasSlice(
         compositeAuthorized: false,
         participants: cfg.participants,
         activeFingerprints: vecEntry?.activeFingerprints ?? [],
-        vector: Q05_DIMENSION_IDS.map((dimId) => {
-          const slot = vecEntry?.vector?.[dimId];
+        vector: Q05_DIMENSION_IDS.map((dimId, idx) => {
+          const dimKey = Q05_DIMENSION_KEYS[idx];
+          const slot = vecEntry?.vector?.[dimKey] ?? vecEntry?.vector?.[dimId];
           return {
             dimensionId: dimId,
             measurementState: slot?.measurementState ?? 'missing',
@@ -2119,8 +2130,9 @@ function projectYogasDoshasSlice(
         residualStatus: vecEntry?.residualStatus ?? 'unresolved',
         qualifiedCancellationApplied: vecEntry?.qualifiedCancellationApplied ?? false,
         hasIndependentCompensation: vecEntry?.hasIndependentCompensation ?? false,
-        vector: Q06_DIMENSION_IDS.map((dimId) => {
-          const slot = vecEntry?.vector?.[dimId];
+        vector: Q06_DIMENSION_IDS.map((dimId, idx) => {
+          const dimKey = Q06_DIMENSION_KEYS[idx];
+          const slot = vecEntry?.vector?.[dimKey] ?? vecEntry?.vector?.[dimId];
           return {
             dimensionId: dimId,
             measurementState: slot?.measurementState ?? 'missing',
@@ -2368,6 +2380,84 @@ function projectDeliverabilitySlice(engine: ChartIntelligenceEngineResult): Proj
   };
 }
 
+function formatCleanEntityRef(raw: string): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (s.startsWith('planet:')) return s.slice('planet:'.length);
+  if (s.startsWith('house:') || s.startsWith('house_expression:')) {
+    return `H${s.split(':')[1]}`;
+  }
+  if (s.startsWith('configuration:')) return s.slice('configuration:'.length).replace(/_/g, ' ');
+  const colonIdx = s.indexOf(':');
+  if (colonIdx > 0) {
+    const left = s.slice(0, colonIdx).replace(/_/g, ' ');
+    const right = s.slice(colonIdx + 1).replace(/_/g, ' ');
+    return `${left}: ${right}`;
+  }
+  return s.replace(/_/g, ' ');
+}
+
+function resolveDomainArchitectureItem(
+  ref: string,
+  channel: 'supporting' | 'constraining',
+  k08: ChartIntelligenceEngineResult['k08']
+): {
+  ref: string;
+  label: string;
+  detail: string;
+  orientation: string;
+  signalCount: number | null;
+} {
+  const ep = k08?.functionalExpressionPathways.find((p) => p.id === ref);
+  if (ep) {
+    const houseMatch = String(ep.propositionRef || '').match(/^(?:house|house_expression):(\d+)/i);
+    const houseLabel = houseMatch ? `H${houseMatch[1]}` : formatCleanEntityRef(ep.propositionRef || ep.targetFunctionRef);
+    const archLabel = String(ep.architectureKind || 'pathway').replace(/_/g, ' ');
+    const parts = (ep.participantRefs ?? [])
+      .slice(0, 3)
+      .map(formatCleanEntityRef)
+      .filter(Boolean);
+    const findingCount =
+      channel === 'supporting'
+        ? ep.supportingFindingRefs?.length ?? 0
+        : ep.constrainingFindingRefs?.length ?? 0;
+    const isMixed =
+      (ep.supportingFindingRefs?.length ?? 0) > 0 &&
+      (ep.constrainingFindingRefs?.length ?? 0) > 0;
+    const partText = parts.length > 0 ? ` via ${parts.join(', ')}` : '';
+    const countText =
+      findingCount > 0
+        ? ` (${findingCount} ${channel} signal${findingCount === 1 ? '' : 's'}${isMixed ? ', mixed pathway' : ''})`
+        : isMixed
+        ? ' (mixed pathway)'
+        : '';
+    return {
+      ref,
+      label: `${houseLabel} ${archLabel}${partText}${countText}`.trim(),
+      detail: `${String(ep.deliverabilityStatus || ep.qualificationStatus || 'evaluated').replace(/_/g, ' ')}${isMixed ? ' · carries both support and constraint findings' : ''}`,
+      orientation: ep.orientation,
+      signalCount: findingCount,
+    };
+  }
+  const cdr = k08?.configurationDeliverabilityRecords.find((c) => c.cdrId === ref);
+  if (cdr) {
+    return {
+      ref,
+      label: String(cdr.name || ref).replace(/_/g, ' '),
+      detail: `${String(cdr.orientation || channel).replace(/_/g, ' ')} configuration`,
+      orientation: cdr.orientation,
+      signalCount: null,
+    };
+  }
+  return {
+    ref,
+    label: formatCleanEntityRef(ref),
+    detail: `${channel} architecture reference`,
+    orientation: channel,
+    signalCount: null,
+  };
+}
+
 function projectDomainsSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
   const { k08, k09, t05 } = engine;
 
@@ -2376,6 +2466,14 @@ function projectDomainsSlice(engine: ChartIntelligenceEngineResult): ProjectedSl
     const temporal = k09?.domainTemporalMatrix.domains[domainId];
     const t05Dom = t05?.domainProfiles?.[domainId];
     const meta = DOMAIN_LABELS[domainId];
+    const supportingRefs = profile?.supportingArchitectureRefs ?? [];
+    const constrainingRefs = profile?.constrainingArchitectureRefs ?? [];
+    const supportingArchitectureItems = supportingRefs.map((ref) =>
+      resolveDomainArchitectureItem(ref, 'supporting', k08)
+    );
+    const constrainingArchitectureItems = constrainingRefs.map((ref) =>
+      resolveDomainArchitectureItem(ref, 'constraining', k08)
+    );
 
     return {
       entityRef: `domain:${domainId}`,
@@ -2384,8 +2482,10 @@ function projectDomainsSlice(engine: ChartIntelligenceEngineResult): ProjectedSl
       subtitle: meta.subtitle,
       natalDeliverabilityStatus: profile?.functionalDeliverabilitySummary ?? 'indeterminate',
       structuralResilienceNote: profile?.structuralResilienceNote ?? '',
-      supportingArchitectureRefs: profile?.supportingArchitectureRefs ?? [],
-      constrainingArchitectureRefs: profile?.constrainingArchitectureRefs ?? [],
+      supportingArchitectureRefs: supportingRefs,
+      constrainingArchitectureRefs: constrainingRefs,
+      supportingArchitectureItems,
+      constrainingArchitectureItems,
       criticalDependencyRefs: profile?.criticalDependencyRefs ?? [],
       subfunctions: (profile?.subfunctions ?? []).map((sf) => {
         const dfRec = t05Dom?.dynamicFunctionalRecords.find((d) => d.subfunctionId === sf.subfunctionId);

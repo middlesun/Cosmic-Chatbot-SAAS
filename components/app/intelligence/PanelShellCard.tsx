@@ -478,7 +478,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                     <div className="space-y-1.5" data-popover-keep-open="true">
                       <div className="flex items-center justify-between gap-2 px-2">
                         <p className="py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
-                          Panel Reference Date
+                          Panel Analysis Date
                         </p>
                         {activeTargetDateOverride && (
                           <button

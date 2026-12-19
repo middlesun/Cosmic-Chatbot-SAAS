@@ -224,23 +224,37 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
   const qualifiedYogasPreview = asArr(data.qualifiedYogasPreview);
   const doshaHighlightsPreview = asArr(data.doshaHighlightsPreview);
 
-  const rankedCapacityItems: RankedBenchmarkItem[] = shadbalaRankings.map((row) => {
+  const rankedCapacityItems: RankedBenchmarkItem[] = [];
+  const unavailableCapacityItems: RankedExcludedItem[] = [];
+  for (const row of shadbalaRankings) {
     const planet = String(row.planet || 'Planet');
-    const ratio = asNum(row.bphsRatio ?? row.bphsUncappedRatio) ?? 0;
+    const ratio = asNum(row.bphsRatio ?? row.bphsUncappedRatio);
     const totalRupas = asNum(row.totalRupas);
     const minRupas = asNum(row.bphsMinRupas);
     const dignityStr = row.d1Dignity || row.dignity;
-    return {
+    const subtitle = [
+      row.sign ? formatShortSign(row.sign) : null,
+      row.house != null ? `H${String(row.house)}` : null,
+      dignityStr ? humanize(dignityStr) : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+    if (ratio == null) {
+      unavailableCapacityItems.push({
+        id: planet,
+        entityRef: String(row.entityRef || `planet:${planet}`),
+        label: planet,
+        reason: `${subtitle ? `${subtitle} · ` : ''}Shadbala ratio unavailable (never coerced to 0.00×)`,
+      });
+      continue;
+    }
+
+    rankedCapacityItems.push({
       id: planet,
       entityRef: String(row.entityRef || `planet:${planet}`),
       label: planet,
-      subtitle: [
-        row.sign ? formatShortSign(row.sign) : null,
-        row.house != null ? `H${String(row.house)}` : null,
-        dignityStr ? humanize(dignityStr) : null,
-      ]
-        .filter(Boolean)
-        .join(' · '),
+      subtitle,
       value: ratio,
       formattedValue: `${ratio.toFixed(2)}×`,
       secondaryMetric:
@@ -248,23 +262,24 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
           ? `${totalRupas.toFixed(1)}/${minRupas.toFixed(1)}R`
           : undefined,
       polarity: ratio >= 1 ? 'support' : ratio >= 0.85 ? 'mixed' : 'constraint',
-    };
-  });
+    });
+  }
 
   const sortedCapacity = [...rankedCapacityItems].sort((a, b) => b.value - a.value);
   const topCapacityItem = sortedCapacity[0] ?? null;
   const lowestCapacityItem = sortedCapacity[sortedCapacity.length - 1] ?? null;
 
-  const excludedTray: RankedExcludedItem[] = (
-    excludedNodes.length > 0 ? excludedNodes : ['Rahu', 'Ketu']
-  ).map((n) => ({
-    id: String(n),
-    entityRef: `planet:${String(n)}`,
-    label: String(n),
-    reason: effectiveLabMode
-      ? 'Shadow Node — evaluated via 7D NCI axis, never coerced to Shadbala 0'
-      : 'Shadow Node — evaluated by dispositor & nodal axis, not Shadbala',
-  }));
+  const excludedTray: RankedExcludedItem[] = [
+    ...(excludedNodes.length > 0 ? excludedNodes : ['Rahu', 'Ketu']).map((n) => ({
+      id: String(n),
+      entityRef: `planet:${String(n)}`,
+      label: String(n),
+      reason: effectiveLabMode
+        ? 'Shadow Node — evaluated via 7D NCI axis, never coerced to Shadbala 0'
+        : 'Shadow Node — evaluated by dispositor & nodal axis, not Shadbala',
+    })),
+    ...unavailableCapacityItems,
+  ];
 
   const occupiedHouseByPlanet: Record<string, number | null> = {};
   for (const r of shadbalaRankings) {

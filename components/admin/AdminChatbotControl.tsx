@@ -75,6 +75,23 @@ interface ChatbotConfigState {
   language_order: string[];
   features: ChatbotFeaturesConfig;
   conversational_rules: string;
+  vedic_execution_mode?: 'legacy_o01_o12' | 'direct_ci';
+  direct_ci_master_prompt_slug?: string;
+  direct_ci_default_representation?: 'micro' | 'domain' | 'full';
+  direct_ci_strict_no_legacy_fallback?: boolean;
+  direct_ci_allow_domain_escalation?: boolean;
+}
+
+interface MasterPromptOption {
+  id: string;
+  slug: string;
+  category?: string;
+  display_name: string;
+  subtitle?: string | null;
+  is_active: boolean;
+  version: number;
+  updated_at?: string | null;
+  char_count: number;
 }
 
 interface SuggestionsConfigState {
@@ -609,6 +626,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
   const [suggestionsConfig, setSuggestionsConfig] = useState<SuggestionsConfigState | null>(null);
   const [prompts, setPrompts] = useState<ChatbotPromptSummary[]>([]);
   const [libraryPrompts, setLibraryPrompts] = useState<LibraryPromptOption[]>([]);
+  const [masterPrompts, setMasterPrompts] = useState<MasterPromptOption[]>([]);
   const [recipes, setRecipes] = useState<PromptRecipeRecord[]>([]);
   const [pipelineLoggingEnabled, setPipelineLoggingEnabled] = useState(false);
   const [togglingPipelineLogging, setTogglingPipelineLogging] = useState(false);
@@ -684,6 +702,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
       }
       setPrompts(data.prompts || []);
       setLibraryPrompts(data.libraryPrompts || []);
+      setMasterPrompts(data.masterPrompts || []);
       setRecipes(data.recipes || []);
       setGuidesMeta(data.guidesMeta || []);
       setPerGuideConfigs(data.perGuideConfigs || {});
@@ -2209,6 +2228,136 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                               </p>
                             );
                           })()}
+                        </div>
+
+                        {/* Vedic Consultation Execution Mode (Direct CI vs Legacy O01–O12) */}
+                        <div className="space-y-3 rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 sm:col-span-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <p className="text-xs font-semibold text-[#3D3830]">
+                                Vedic Consultation Execution Mode
+                              </p>
+                              <p className="text-[11px] text-[#8B8275]">
+                                Switch safely between the legacy O01–O12 multi-stage pipeline and single-pass Direct CI using your saved Master Prompt.
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="space-y-1.5">
+                              <span className="text-xs font-medium text-[#5C5449]">
+                                Execution Path
+                              </span>
+                              <CustomSelect
+                                value={config.vedic_execution_mode || 'legacy_o01_o12'}
+                                onChange={(val) =>
+                                  setConfig({
+                                    ...config,
+                                    vedic_execution_mode:
+                                      val === 'direct_ci' ? 'direct_ci' : 'legacy_o01_o12',
+                                  })
+                                }
+                                ariaLabel="Vedic consultation execution path"
+                                surface="canvas"
+                                className="w-full"
+                                options={[
+                                  {
+                                    value: 'legacy_o01_o12',
+                                    label: 'Legacy O01–O12 Multi-Stage Pipeline',
+                                  },
+                                  {
+                                    value: 'direct_ci',
+                                    label: 'Direct CI Single-Pass (Master Prompt + 044)',
+                                  },
+                                ]}
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <span className="text-xs font-medium text-[#5C5449]">
+                                Default CI Representation
+                              </span>
+                              <CustomSelect
+                                value={config.direct_ci_default_representation || 'micro'}
+                                onChange={(val) =>
+                                  setConfig({
+                                    ...config,
+                                    direct_ci_default_representation:
+                                      val === 'domain' || val === 'full' ? val : 'micro',
+                                  })
+                                }
+                                ariaLabel="Default CI representation"
+                                surface="canvas"
+                                className="w-full"
+                                options={[
+                                  { value: 'micro', label: 'Micro CI (Default fast baseline)' },
+                                  { value: 'domain', label: 'Domain CI (On-demand from Dedup)' },
+                                  { value: 'full', label: 'Full CI (Comprehensive sheet)' },
+                                ]}
+                              />
+                            </div>
+
+                            <div className="space-y-1.5 sm:col-span-2">
+                              <span className="text-xs font-medium text-[#5C5449]">
+                                Master Consultation Prompt (master_prompts · vedic_astrologer)
+                              </span>
+                              <CustomSelect
+                                value={config.direct_ci_master_prompt_slug || ''}
+                                onChange={(val) =>
+                                  setConfig({
+                                    ...config,
+                                    direct_ci_master_prompt_slug: val,
+                                  })
+                                }
+                                ariaLabel="Direct CI Master Prompt"
+                                surface="canvas"
+                                className="w-full"
+                                options={[
+                                  { value: '', label: '— Select saved Master Prompt —' },
+                                  ...masterPrompts.map((mp) => ({
+                                    value: mp.slug,
+                                    label: `${mp.display_name} (${mp.slug}${mp.category ? ` · ${mp.category}` : ''} · v${mp.version} · ${mp.char_count} chars${mp.is_active ? '' : ' · inactive'})`,
+                                  })),
+                                ]}
+                              />
+                            </div>
+
+                            <label className="flex items-start gap-2.5 text-xs text-[#5C5449] cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={config.direct_ci_strict_no_legacy_fallback !== false}
+                                onChange={(e) =>
+                                  setConfig({
+                                    ...config,
+                                    direct_ci_strict_no_legacy_fallback: e.target.checked,
+                                  })
+                                }
+                                className="mt-0.5 rounded border-[#3D3830]/25"
+                              />
+                              <span>
+                                <strong className="text-[#3D3830]">Strict no legacy fallback</strong>{' '}
+                                — Block (0 credits) if Master Prompt or Migration 044 CI is unavailable rather than substituting legacy slices.
+                              </span>
+                            </label>
+
+                            <label className="flex items-start gap-2.5 text-xs text-[#5C5449] cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={config.direct_ci_allow_domain_escalation !== false}
+                                onChange={(e) =>
+                                  setConfig({
+                                    ...config,
+                                    direct_ci_allow_domain_escalation: e.target.checked,
+                                  })
+                                }
+                                className="mt-0.5 rounded border-[#3D3830]/25"
+                              />
+                              <span>
+                                <strong className="text-[#3D3830]">Allow Domain / Full escalation</strong>{' '}
+                                — Render Domain CI or Full CI on demand for deep audits or targeted probes.
+                              </span>
+                            </label>
+                          </div>
                         </div>
                       </div>
 

@@ -60,7 +60,7 @@ export function capitalizeSentence(raw: unknown): string {
 
 export function formatTrustCeiling(raw: unknown, isLabMode = false): string {
   const val = String(raw || '').trim();
-  if (!val) return isLabMode ? 'usable' : 'Verified';
+  if (!val) return isLabMode ? 'unspecified' : 'Unspecified';
   if (isLabMode) return val;
 
   const lower = val.toLowerCase();
@@ -84,7 +84,7 @@ export function formatTrustCeiling(raw: unknown, isLabMode = false): string {
 
 export function formatMeasurementState(raw: unknown, isLabMode = false): string {
   const val = String(raw || '').trim();
-  if (!val) return isLabMode ? 'measured' : 'Calculated';
+  if (!val) return isLabMode ? 'missing' : 'Unavailable';
   if (isLabMode) return val;
 
   const lower = val.toLowerCase();

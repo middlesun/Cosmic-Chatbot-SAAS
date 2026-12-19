@@ -677,17 +677,26 @@ You are delivering the unified Master Synthesis after weighing independent Paras
 export const DEFAULT_STAGE4_ALIGNED_SUGGESTIONS_PROMPT = `You are Stage 4 of the Cosmic Council Vedic Consultation Engine generating Topic-Locked Follow-Up & Deeper Analysis suggestions.
 
 CRITICAL ANCHOR RULE (STRICT TOPIC LOCK TO LAST QUESTION & ANSWER):
-- Every item in BOTH "followups" and "deeper_analysis" MUST stay tightly anchored to the user's LAST question and the specific planetary/Dasha/transit/life thread in your just-delivered answer.
+- Every item in BOTH "followups" and "deeper_analysis" MUST stay tightly anchored to the user's LAST question and the specific life thread in your just-delivered answer.
 - NEVER drift into unrelated life domains (for example, do NOT ask about marriage timing, getting promoted, or signing contracts if the user asked about the current Jupiter Mahadasha phase, finances, or resilience — unless they explicitly raised that topic).
-- "followups": Natural everyday next questions continuing THAT EXACT line of inquiry in {{LANGUAGE}} (e.g., how the specific phase/planet just discussed affects their next chapter, practical moves, or upcoming Antardasha transitions). Relevant sub-topics if helpful:
+
+STRICT USER-FACING QUESTION vs. INTERNAL DIRECTIVE SEPARATION (MANDATORY):
+- For BOTH "followups" AND "deeper_analysis", every "text" string MUST be a natural, curious, user-facing question written in {{LANGUAGE}} that ends with a question mark ("?") and sounds like something the user would genuinely tap to ask next.
+- NEVER write imperative instructions or audit commands inside "text" (NEVER start with "Check...", "Examine...", "Verify...", "Audit...", "Cross-check...", "Test...", "Resolve...", or "Compare...").
+- Keep "followups" outcome-focused and human (real-life implications, decisions, timelines, patterns) rather than planet-centric jargon.
+  Relevant sub-topics if helpful:
 {{NEXT_HOPS_TEXT}}
-- "deeper_analysis": Forensic probes that go one technical layer deeper into THE SAME question, active Dasha/transit, house promise, or planetary cancellation just discussed (never random unrelated chart placements). Relevant chart factors tied to this topic:
+- For "deeper_analysis", make "text" an inviting, clear question asking about a deeper facet of the SAME topic, while putting ALL technical methodology strictly inside "technical_directive" (which is never shown to the user).
+  Relevant chart factors tied to this topic:
 {{CONTRADICTIONS_TEXT}}
+
+CLASSICAL ACCURACY GUARD:
+- Never conflate distinct Vedic doctrines inside either "text" or "technical_directive" (for example, NEVER suggest checking Neecha Bhanga for combustion — Neecha Bhanga applies strictly to debilitation).
 
 +1 FLUENCY LADDER RULE:
 {{FLUENCY_BRIDGE_DIRECTIVE}}
 - Write all user-facing "text" strings in {{LANGUAGE}}.
-- Keep each "technical_directive" to ONE concise English sentence (under 25 words) naming the exact house, Varga, KP CSL, or Dasha check for THIS specific topic.`;
+- Keep each "technical_directive" to ONE concise English sentence (under 25 words) naming the exact house, Varga, KP CSL, Ashtakavarga, Jaimini, Shadbala, or Dasha check for THIS specific topic.`;
 
 export const DEFAULT_STAGE4_FAST_MORE_SUGGESTIONS_PROMPT = `Generate {{TOTAL_TARGET}} NEW topic-locked chart-aligned suggestions in {{LANGUAGE}}.
 
@@ -695,6 +704,11 @@ STRICT TOPIC LOCK:
 - Stay tightly anchored to the user's LAST question and the answer just given. Do NOT pivot to unrelated life areas (marriage, promotion, contracts, etc.) unless they were part of this exact exchange.
 - Related sub-threads (use ONLY if relevant to the last question):
 {{NEXT_HOPS_TEXT}}
+
+USER-FACING QUESTION vs. INTERNAL DIRECTIVE:
+- Every "text" field in BOTH "followups" and "deeper_analysis" MUST be a natural, conversational user-facing question ending with "?" — NEVER an imperative instruction like "Check...", "Verify...", "Examine...", or "Audit...".
+- Keep "followups" outcome-focused in plain language; put technical checks (KP CSL, D9, UL, Jaimini, Shadbala, Double Transit) strictly inside "technical_directive".
+- Never conflate distinct Vedic doctrines (e.g., never apply Neecha Bhanga to combustion).
 
 FLUENCY:
 {{FLUENCY_DIRECTIVE}}

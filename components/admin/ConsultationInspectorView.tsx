@@ -463,6 +463,98 @@ const ConsultationInspectorView: React.FC<ConsultationInspectorViewProps> = ({
             )}
           </div>
 
+          {trace.directCiDiagnostics && (
+            <div className="rounded-2xl border border-[#2D6A4F]/25 bg-[#FAF7F2] p-3.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#2D6A4F]">
+                  Direct CI Consultation Diagnostics
+                </p>
+                <span className="font-mono text-[10px] text-[#5C5449]">
+                  path={trace.directCiDiagnostics.executionPath}
+                </span>
+              </div>
+              <div className="grid gap-1.5 text-[11px] sm:grid-cols-2">
+                <div>
+                  <span className="text-[#8B8275]">Master Prompt: </span>
+                  <span className="font-mono text-[#3D3830]">
+                    {trace.directCiDiagnostics.masterPrompt.slug || 'unset'} (
+                    {trace.directCiDiagnostics.masterPrompt.source})
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[#8B8275]">Prompt Version / Size / Hash: </span>
+                  <span className="font-mono tabular-nums text-[#3D3830]">
+                    v{trace.directCiDiagnostics.masterPrompt.version ?? 'n/a'} ·{' '}
+                    {trace.directCiDiagnostics.masterPrompt.charCount} chars ·{' '}
+                    {trace.directCiDiagnostics.masterPrompt.contentHash
+                      ? `${trace.directCiDiagnostics.masterPrompt.contentHash.slice(0, 12)}…`
+                      : 'n/a'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[#8B8275]">CI Representation: </span>
+                  <span className="font-mono text-[#3D3830]">
+                    {trace.directCiDiagnostics.ciBundle.representation || 'n/a'}
+                    {trace.directCiDiagnostics.ciBundle.domain
+                      ? ` (${trace.directCiDiagnostics.ciBundle.domain})`
+                      : ''}{' '}
+                    · {trace.directCiDiagnostics.ciBundle.loadStatus}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[#8B8275]">CI Sizes: </span>
+                  <span className="font-mono tabular-nums text-[#3D3830]">
+                    natal={trace.directCiDiagnostics.ciBundle.natalChars} chars · temporal=
+                    {trace.directCiDiagnostics.ciBundle.temporalChars} chars
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[#8B8275]">Snapshot Hash / Bundle: </span>
+                  <span className="font-mono text-[#3D3830]">
+                    {trace.directCiDiagnostics.snapshot.natalCacheIdentityHash || 'n/a'} ·{' '}
+                    {trace.directCiDiagnostics.snapshot.engineBundleVersion || 'n/a'} (
+                    {trace.directCiDiagnostics.snapshot.freshnessStatus})
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[#8B8275]">Temporal Coverage: </span>
+                  <span className="font-mono text-[#3D3830]">
+                    {trace.directCiDiagnostics.temporalCoverage.source} (
+                    {trace.directCiDiagnostics.temporalCoverage.targetDateIso}) · widgets=
+                    {trace.directCiDiagnostics.temporalCoverage.timingWidgetsCount}
+                  </span>
+                </div>
+                <div className="sm:col-span-2">
+                  <span className="text-[#8B8275]">Fallback Guard: </span>
+                  <span
+                    className={`font-mono ${
+                      trace.directCiDiagnostics.fallback.used
+                        ? 'text-[#A94438] font-semibold'
+                        : 'text-[#2D6A4F]'
+                    }`}
+                  >
+                    used={String(trace.directCiDiagnostics.fallback.used)} · strictNoLegacy=
+                    {String(trace.directCiDiagnostics.fallback.strictNoLegacyFallback)} · legacySubstituted=
+                    {String(trace.directCiDiagnostics.fallback.legacySlicesSubstituted)}
+                  </span>
+                  {trace.directCiDiagnostics.fallback.reason && (
+                    <span className="block text-[#7A3E36] mt-0.5">
+                      {trace.directCiDiagnostics.fallback.reason}
+                    </span>
+                  )}
+                </div>
+                {trace.directCiDiagnostics.additionalRetrieval.items.length > 0 && (
+                  <div className="sm:col-span-2">
+                    <span className="text-[#8B8275]">Additional Retrieval: </span>
+                    <span className="text-[#5C5449]">
+                      {trace.directCiDiagnostics.additionalRetrieval.items.join(' · ')}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {ev.deterministicArtifacts && (
             <div className="rounded-2xl border border-[#B8965A]/35 bg-[#FAF7F2] p-3.5 space-y-1.5">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8B7355]">

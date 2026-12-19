@@ -105,7 +105,100 @@ const OVERLAP_BADGE_LEGEND: HeatMatrixBadgeLegendItem[] = [
   { code: 'Ct', label: 'Constraining', tone: 'constraint' },
 ];
 
-type QualBucket = 'qualified' | 'conditional' | 'negated';
+type QualBucket = 'qualified' | 'conditional' | 'negated' | 'indeterminate';
+
+function formatStructuralSignificance(raw: unknown): string {
+  if (!raw) return '';
+  if (typeof raw === 'string') return raw.trim();
+  if (typeof raw !== 'object' || Array.isArray(raw)) return '';
+  const obj = raw as AnyRec;
+  const parts: string[] = [];
+  if (typeof obj.contextualRelevance === 'string' && obj.contextualRelevance.trim()) {
+    parts.push(obj.contextualRelevance.trim());
+  }
+  const houses = asArr<number>(obj.relevantHouses).filter((h) => Number.isFinite(Number(h)));
+  if (parts.length === 0 && houses.length > 0) {
+    parts.push(`Touches house${houses.length === 1 ? '' : 's'} ${houses.map((h) => `H${h}`).join(', ')}`);
+  }
+  const gov = asArr<string>(obj.governanceResponsibilities).filter(Boolean);
+  if (gov.length > 0) {
+    parts.push(gov.slice(0, 2).join('; '));
+  }
+  const rels = asArr<string>(obj.foundationalRelations).filter(Boolean);
+  if (rels.length > 0) {
+    parts.push(rels.slice(0, 2).map((r) => r.replace(/_/g, ' ')).join(', '));
+  }
+  if (obj.inCycleBasin === true) {
+    parts.push('In dispositor cycle basin');
+  }
+  return parts.join(' · ');
+}
+
+function formatReinforcementSummary(raw: unknown): string {
+  if (!raw) return '';
+  if (typeof raw === 'string') return raw.trim();
+  if (typeof raw !== 'object' || Array.isArray(raw)) return '';
+  const obj = raw as AnyRec;
+  const items: string[] = [];
+  const div = asNum(obj.divisionalSupportCount);
+  const ch = asNum(obj.reinforcementChannelCount);
+  const mods = asNum(obj.appliedModificationsCount);
+  const cons = asNum(obj.constraintCount);
+  if (div != null) items.push(`${div} divisional support${div === 1 ? '' : 's'}`);
+  if (ch != null) items.push(`${ch} reinforcement channel${ch === 1 ? '' : 's'}`);
+  if (mods != null && mods > 0) items.push(`${mods} modification${mods === 1 ? '' : 's'}`);
+  if (cons != null && cons > 0) items.push(`${cons} constraint${cons === 1 ? '' : 's'}`);
+  return items.join(' · ');
+}
+
+function formatResidualSummary(raw: unknown): string {
+  if (!raw) return '';
+  if (typeof raw === 'string') return raw.trim();
+  if (typeof raw !== 'object' || Array.isArray(raw)) return '';
+  const obj = raw as AnyRec;
+  if (typeof obj.summary === 'string' && obj.summary.trim()) return obj.summary.trim();
+  const status = typeof obj.residualStatus === 'string' ? obj.residualStatus.replace(/_/g, ' ') : '';
+  const ratio = asNum(obj.residualRetentionRatio);
+  if (status && ratio != null) return `${status} (${Math.round(ratio * 100)}% retained)`;
+  return status;
+}
+
+function formatMitigationSummary(mitObj: AnyRec, lab: boolean): string {
+  if (typeof mitObj.summary === 'string' && mitObj.summary.trim()) return mitObj.summary.trim();
+  if (typeof mitObj.rationale === 'string' && mitObj.rationale.trim()) return mitObj.rationale.trim();
+  const parts: string[] = [];
+  if (mitObj.qualifiedCancellationApplied === true) {
+    parts.push(lab ? 'I05 qualified cancellation applied' : 'Qualified cancellation applied');
+  }
+  if (mitObj.transformationApplied === true) {
+    parts.push('Transformation modifier active');
+  }
+  const ch = asNum(mitObj.mitigationChannelCount);
+  if (ch != null && ch > 0) {
+    parts.push(`${ch} mitigation channel${ch === 1 ? '' : 's'}`);
+  }
+  const mods = asArr<AnyRec>(mitObj.targetSpecificModifications);
+  const firstMod = mods.find((m) => typeof m.summary === 'string' || typeof m.description === 'string' || typeof m.ruleId === 'string');
+  if (firstMod) {
+    const desc = String(firstMod.summary || firstMod.description || '').trim();
+    if (desc) parts.push(desc);
+  }
+  return parts.join(' · ') || 'Qualified mitigating factor moderates expression without erasing baseline.';
+}
+
+function formatIndependentCompSummary(indCompObj: AnyRec, fallback: unknown): string {
+  if (typeof indCompObj.summary === 'string' && indCompObj.summary.trim()) return indCompObj.summary.trim();
+  const recs = asArr<AnyRec>(indCompObj.compensationRecords);
+  const descriptions = recs
+    .map((r) => (typeof r.description === 'string' ? r.description.trim() : ''))
+    .filter(Boolean);
+  if (descriptions.length > 0) return descriptions.slice(0, 2).join(' · ');
+  const entities = asArr<string>(indCompObj.compensatingEntities)
+    .map((e) => String(e).replace(/^(planet|house|config):/i, ''))
+    .filter(Boolean);
+  if (entities.length > 0) return `Supported independently via ${entities.join(', ')}.`;
+  return formatResidualSummary(fallback) || 'Independent benefic support buffers downstream friction.';
+}
 
 function classifyQualification(cfg: AnyRec): QualBucket {
   const strict = String(cfg.strictViewQualificationState || '').toLowerCase();
@@ -114,6 +207,15 @@ function classifyQualification(cfg: AnyRec): QualBucket {
   if (q === 'qualified') return 'qualified';
   if (q === 'not_qualified' || q === 'negated' || base === 'not_qualified' || base === 'negated') {
     return 'negated';
+  }
+  if (
+    !q ||
+    q === 'not_evaluated' ||
+    q === 'indeterminate' ||
+    q === 'unsupported_by_current_registry' ||
+    q === 'unknown'
+  ) {
+    return 'indeterminate';
   }
   return 'conditional';
 }
@@ -283,8 +385,8 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
 
   const matchesFocusFilter = (cfg: AnyRec): boolean => {
     if (!focusFilter || filterCleared) return true;
-    const text = `${String(cfg.name || '')} ${String(cfg.category || '')} ${String(
-      cfg.structuralSignificance || ''
+    const text = `${String(cfg.name || '')} ${String(cfg.category || '')} ${formatStructuralSignificance(
+      cfg.structuralSignificance
     )}`;
     if (focusFilter === 'career_raja') {
       const textHit =
@@ -1369,6 +1471,8 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                   const statusPillCls =
                     qual === 'negated'
                       ? CI_SEMANTIC_PILLS.neutral
+                      : qual === 'indeterminate'
+                      ? CI_SEMANTIC_PILLS.neutral
                       : hasI05 || hasI06 || qual === 'conditional'
                       ? CI_SEMANTIC_PILLS.mixed
                       : CI_SEMANTIC_PILLS.constrained;
@@ -1376,6 +1480,8 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                   const statusLabel =
                     qual === 'negated'
                       ? 'Cancelled / Mitigated'
+                      : qual === 'indeterminate'
+                      ? 'Indeterminate / Pending'
                       : hasI05 || hasI06 || qual === 'conditional'
                       ? 'Partial / Modified'
                       : 'Qualified / Active';
@@ -1520,25 +1626,14 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                             {hasI05 && (
                               <p className="text-[#2D6A4F]">
                                 <strong>{lab ? 'I05 Cancellation:' : 'Mitigation:'}</strong>{' '}
-                                {humanizeCopyText(
-                                  String(
-                                    mitObj.summary ||
-                                      mitObj.rationale ||
-                                      'Qualified mitigating factor moderates expression.'
-                                  ),
-                                  lab
-                                )}
+                                {humanizeCopyText(formatMitigationSummary(mitObj, lab), lab)}
                               </p>
                             )}
                             {hasI06 && (
                               <p className="text-[#8B6D34]">
                                 <strong>{lab ? 'I06 Compensation:' : 'Independent Support:'}</strong>{' '}
                                 {humanizeCopyText(
-                                  String(
-                                    indCompObj.summary ||
-                                      resCond.residualSummary ||
-                                      'Independent benefic support buffers downstream friction.'
-                                  ),
+                                  formatIndependentCompSummary(indCompObj, resCond.residualSummary),
                                   lab
                                 )}
                               </p>
@@ -1658,6 +1753,8 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                 ? 'text-[#2D6A4F]'
                 : b === 'negated'
                 ? 'text-[#9E4438]'
+                : b === 'indeterminate'
+                ? 'text-[#8B8275]'
                 : 'text-[#8B6D34]'
             }`}
           >
@@ -1665,6 +1762,8 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
               ? '✓ Qualified / Active'
               : b === 'negated'
               ? '✕ Negated'
+              : b === 'indeterminate'
+              ? '∅ Indeterminate'
               : '◐ Partial / Modified'}
           </span>
         );
@@ -1675,7 +1774,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       label: 'Coverage',
       align: 'right',
       numeric: true,
-      sortValue: (r) => Number(r.conditionCoverageRatio ?? 0),
+      sortValue: (r) => (r.conditionCoverageRatio != null ? Number(r.conditionCoverageRatio) : null),
       render: (r) => (
         <span className="ci-num tabular-nums text-[#3D3830]">
           {r.conditionCoverageRatio != null
@@ -1691,7 +1790,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       numeric: true,
       sortValue: (r) => {
         const v = asArr(r.vector).find((slot) => String(slot.dimensionId) === 'YS-D02');
-        return asNum(v?.scalarValue) ?? -1;
+        return asNum(v?.scalarValue);
       },
       render: (r) => {
         const v = asArr(r.vector).find((slot) => String(slot.dimensionId) === 'YS-D02');
@@ -1934,8 +2033,8 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                   id: String(slot.dimensionId),
                   label: YS_DIM_LABELS[String(slot.dimensionId)] || String(slot.dimensionId),
                   value: asNum(slot.scalarValue),
-                  state: (slot.measurementState as VectorAxisItem['state']) || 'measured',
-                  trustCeiling: String(slot.trustCeiling || 'usable'),
+                  state: (slot.measurementState as VectorAxisItem['state']) || 'missing',
+                  trustCeiling: String(slot.trustCeiling || 'unavailable'),
                   polarity: String(slot.dimensionId) === 'YS-D07' ? 'neutral' : 'support',
                   entityRef: String(y.entityRef),
                 }));
@@ -1945,6 +2044,8 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     ? CI_SEMANTIC_PILLS.supportive
                     : qual === 'negated'
                     ? CI_SEMANTIC_PILLS.constrained
+                    : qual === 'indeterminate'
+                    ? CI_SEMANTIC_PILLS.neutral
                     : CI_SEMANTIC_PILLS.mixed;
 
                 const qualPillLabel =
@@ -1952,6 +2053,8 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     ? 'Qualified / Active'
                     : qual === 'negated'
                     ? 'Negated / Cancelled'
+                    : qual === 'indeterminate'
+                    ? 'Indeterminate / Pending'
                     : 'Partial / Modified';
 
                 return (
@@ -1998,11 +2101,14 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                       </button>
                     </div>
 
-                    {y.structuralSignificance && (
-                      <p className="text-[#5C5449] leading-relaxed line-clamp-2">
-                        {humanizeCopyText(String(y.structuralSignificance), lab)}
-                      </p>
-                    )}
+                    {(() => {
+                      const structText = formatStructuralSignificance(y.structuralSignificance);
+                      return structText ? (
+                        <p className="text-[#5C5449] leading-relaxed line-clamp-2">
+                          {humanizeCopyText(structText, lab)}
+                        </p>
+                      ) : null;
+                    })()}
 
                     {/* Thick Rounded Coverage & Potency Bars */}
                     <div className="ci-cq-grid-2-compact gap-3">
@@ -2016,14 +2122,19 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                         <div className="h-2.5 rounded-full bg-[#ECE5D9] overflow-hidden">
                           <div
                             className={`h-full rounded-full ${
-                              qual === 'negated'
+                              covRatio == null
+                                ? 'bg-transparent'
+                                : qual === 'negated'
                                 ? 'bg-[#9E4438]'
                                 : qual === 'conditional'
                                 ? 'bg-[#B8965A]'
                                 : 'bg-[#2D6A4F]'
                             }`}
                             style={{
-                              width: `${Math.min(100, Math.max(4, Math.round((covRatio ?? 0) * 100)))}%`,
+                              width:
+                                covRatio == null
+                                  ? '0%'
+                                  : `${Math.min(100, Math.max(4, Math.round(covRatio * 100)))}%`,
                             }}
                           />
                         </div>
@@ -2037,9 +2148,12 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                         </div>
                         <div className="h-2.5 rounded-full bg-[#ECE5D9] overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-[#25221E]"
+                            className={`h-full rounded-full ${potRatio == null ? 'bg-transparent' : 'bg-[#25221E]'}`}
                             style={{
-                              width: `${Math.min(100, Math.max(4, Math.round((potRatio ?? 0) * 100)))}%`,
+                              width:
+                                potRatio == null
+                                  ? '0%'
+                                  : `${Math.min(100, Math.max(4, Math.round(potRatio * 100)))}%`,
                             }}
                           />
                         </div>
@@ -2093,26 +2207,30 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                           isLabMode={lab}
                           onSelectAxis={() => onInspectEntity(String(y.entityRef))}
                         />
-                        {(y.reinforcementSummary || y.residualSummary) && (
-                          <div className="ci-cq-grid-2-compact gap-2.5 pt-2 border-t border-[#DED6C8]/70">
-                            {y.reinforcementSummary && (
-                              <div>
-                                <p className="font-semibold text-[#2D6A4F]">Reinforcement</p>
-                                <p className="text-[#5C5449] mt-0.5">
-                                  {humanizeCopyText(String(y.reinforcementSummary), lab)}
-                                </p>
-                              </div>
-                            )}
-                            {y.residualSummary && (
-                              <div>
-                                <p className="font-semibold text-[#3D3830]">Residual Condition</p>
-                                <p className="text-[#5C5449] mt-0.5">
-                                  {humanizeCopyText(String(y.residualSummary), lab)}
-                                </p>
-                              </div>
-                            )}
-                          </div>
-                        )}
+                        {(() => {
+                          const reinfText = formatReinforcementSummary(y.reinforcementSummary);
+                          const residText = formatResidualSummary(y.residualSummary);
+                          return reinfText || residText ? (
+                            <div className="ci-cq-grid-2-compact gap-2.5 pt-2 border-t border-[#DED6C8]/70">
+                              {reinfText && (
+                                <div>
+                                  <p className="font-semibold text-[#2D6A4F]">Reinforcement</p>
+                                  <p className="text-[#5C5449] mt-0.5">
+                                    {humanizeCopyText(reinfText, lab)}
+                                  </p>
+                                </div>
+                              )}
+                              {residText && (
+                                <div>
+                                  <p className="font-semibold text-[#3D3830]">Residual Condition</p>
+                                  <p className="text-[#5C5449] mt-0.5">
+                                    {humanizeCopyText(residText, lab)}
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+                          ) : null;
+                        })()}
                         {configOverlays && (
                           <LabConfigOverlayBadge
                             entry={configOverlays[String(y.entityRef)]}
@@ -2150,12 +2268,18 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                       className={`ci-num tabular-nums text-[10.5px] uppercase tracking-wider font-semibold ${
                         classifyQualification(selectedYoga) === 'negated'
                           ? 'text-[#9E4438]'
+                          : classifyQualification(selectedYoga) === 'indeterminate'
+                          ? 'text-[#8B8275]'
                           : classifyQualification(selectedYoga) === 'conditional'
                           ? 'text-[#8B6D34]'
                           : 'text-[#2D6A4F]'
                       }`}
                     >
-                      {classifyQualification(selectedYoga) === 'negated' ? '✕' : '✓'}{' '}
+                      {classifyQualification(selectedYoga) === 'negated'
+                        ? '✕'
+                        : classifyQualification(selectedYoga) === 'indeterminate'
+                        ? '∅'
+                        : '✓'}{' '}
                       {humanize(selectedYoga.category)} · {humanize(selectedYoga.qualificationState)}
                     </p>
                     <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">

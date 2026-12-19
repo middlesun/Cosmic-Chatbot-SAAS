@@ -36,6 +36,7 @@ import {
   type K10Proposition,
 } from '../analyticalKernel';
 import { evaluateK10Adjudication } from '../analyticalKernel/k10RefineEngine';
+import { Q05_DIMENSION_KEYS, Q06_DIMENSION_KEYS } from '../analyticalKernel/q05q06Types';
 import type {
   NatalDedupBirthInstant,
   NatalDedupDocument,
@@ -1827,11 +1828,14 @@ export function buildNatalDedupDocument(
             return { id: stripPrefix(pr.entityId ?? pr.id ?? p), role: pr.role ?? null };
           }),
           vector: v
-            ? Q05_DIMENSION_IDS.map((d) => ({
-                dim: d,
-                state: v.vector?.[d]?.measurementState,
-                val: roundNum(v.vector?.[d]?.scalarValue, 4),
-              }))
+            ? Q05_DIMENSION_IDS.map((d, idx) => {
+                const slot = v.vector?.[Q05_DIMENSION_KEYS[idx]] ?? v.vector?.[d];
+                return {
+                  dim: d,
+                  state: slot?.measurementState,
+                  val: roundNum(slot?.scalarValue, 4),
+                };
+              })
             : [],
           activeFingerprints: v?.activeFingerprints ?? [],
           structuralSig: c.structuralSignificance ?? null,
@@ -1867,11 +1871,14 @@ export function buildNatalDedupDocument(
           independentCompensation: prof?.independentCompensation ?? null,
           residualCondition: prof?.residualCondition ?? null,
           vector: v
-            ? Q06_DIMENSION_IDS.map((d) => ({
-                dim: d,
-                state: v.vector?.[d]?.measurementState,
-                val: roundNum(v.vector?.[d]?.scalarValue, 4),
-              }))
+            ? Q06_DIMENSION_IDS.map((d, idx) => {
+                const slot = v.vector?.[Q06_DIMENSION_KEYS[idx]] ?? v.vector?.[d];
+                return {
+                  dim: d,
+                  state: slot?.measurementState,
+                  val: roundNum(slot?.scalarValue, 4),
+                };
+              })
             : [],
           limitationRefs: limCat.internMany(c.limitations),
         };
