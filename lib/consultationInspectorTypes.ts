@@ -115,6 +115,132 @@ export interface DirectCiInspectorDiagnostics {
   };
 }
 
+export interface AdaptiveCiPromptComponent {
+  order: number;
+  source:
+    | 'db_prompt'
+    | 'code_default'
+    | 'engine_override'
+    | 'ci_snapshot_044'
+    | 'runtime_context'
+    | 'guide_rules'
+    | 'override';
+  key: string;
+  label: string;
+  slug: string | null;
+  versionOrHash: string | null;
+  role: string;
+  charCount: number;
+  approxTokens: number;
+  deduplicated?: boolean;
+  truncated: false;
+}
+
+export interface AdaptiveCiInspectorDiagnostics {
+  executionPath: 'adaptive_ci';
+  jevRouting: {
+    source:
+      | 'jev'
+      | 'greeting_bypass'
+      | 'disabled'
+      | 'no_eligible_specialists'
+      | 'missing_api_key'
+      | 'fallback_error'
+      | 'fallback_timeout'
+      | 'fallback_invalid_response';
+    jevAttempted: boolean;
+    model: string | null;
+    endpoint: string;
+    catalogueVersion: string;
+    eligibleSlugs: string[];
+    rawClassifiedSlugs: string[];
+    selectedSpecialistSlugs: string[];
+    excludedByLimitSlugs: string[];
+    maxSpecialistsApplied: number;
+    intent: string;
+    legacyIntent: string;
+    fluency: string;
+    nativeConfidence: {
+      primarySpecialist: number | null;
+      secondarySpecialist: number | null;
+      intent: number | null;
+      fluency: number | null;
+    } | null;
+    latencyMs: number;
+    routingCallsCount: number;
+    estimatedCostUsd: number | null;
+    costBasis: 'reported' | 'unavailable';
+    fallbackUsed: boolean;
+    fallbackReason: string | null;
+    error: string | null;
+    historyTurnsCount: number;
+    questionLength?: number;
+    rawResponse?: unknown;
+  };
+  readiness: {
+    ready: boolean;
+    blockedReason: string | null;
+    masterPromptSlug: string | null;
+    generalCartridgeSlug: string | null;
+    outputFormatSlug: string | null;
+    outputFormatSource: 'guide_override' | 'global_default' | 'missing';
+    specialistWarnings: string[];
+  };
+  promptAssembly: {
+    totalChars: number;
+    totalApproxTokens: number;
+    promptBudgetWarnChars: number;
+    promptBudgetWarning: boolean;
+    anySilentTruncation: false;
+    components: AdaptiveCiPromptComponent[];
+    duplicateWarnings: string[];
+    disabledOrBypassedModules: string[];
+    compatibilityWarnings: string[];
+  };
+  ciEvidence: {
+    representation: 'micro' | null;
+    loadStatus:
+      | 'hit_memory'
+      | 'hit_supabase'
+      | 'rendered_on_demand'
+      | 'override_fixture'
+      | 'missing_or_null'
+      | 'error';
+    natalChars: number;
+    temporalChars: number;
+    includesTemporal: boolean;
+    temporalDateIso: string;
+    gocharIncluded: boolean;
+    partnerSupplementIncluded: boolean;
+    natalCacheIdentityHash: string | null;
+    engineBundleVersion: string | null;
+    bridgeStatus: string | null;
+    freshnessStatus: 'fresh' | 'override' | 'unavailable';
+    profileUpdatedAt: string | null;
+    analyticalUpdatedAt: string | null;
+    legacyChartEvidenceInjected: false;
+  };
+  execution: {
+    modelUsed: string | null;
+    reasoningCallsCount: number;
+    continuationCallsCount: number;
+    routingLatencyMs: number;
+    reasoningLatencyMs: number;
+    totalLatencyMs: number;
+    tokensIn: number;
+    tokensOut: number;
+    cachedTokens: number | null;
+    reasoningTokens: number | null;
+    costUsd: number | null;
+    costBasis: 'reported' | 'estimated' | 'unavailable';
+    finishReason: string | null;
+    blocked: boolean;
+    aborted: boolean;
+    leakIntercepted: boolean;
+    creditsCharged: number;
+  };
+}
+
 export interface ConsultationInspectorTrace {
   schemaVersion: 'cc_inspector.1.0';
   capturedAt: string;
@@ -123,6 +249,7 @@ export interface ConsultationInspectorTrace {
   unavailableReasons: string[];
   truncatedFields: InspectorTruncatedField[];
   directCiDiagnostics?: DirectCiInspectorDiagnostics | null;
+  adaptiveCiDiagnostics?: AdaptiveCiInspectorDiagnostics | null;
 
   overview: {
     conversationId: string | null;

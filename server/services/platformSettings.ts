@@ -170,8 +170,45 @@ export function normalizeChatNumericFont(raw: unknown): ChatNumericFont {
   return 'dm_sans';
 }
 
-export type VedicExecutionMode = 'legacy_o01_o12' | 'direct_ci';
+export type VedicExecutionMode = 'legacy_o01_o12' | 'direct_ci' | 'adaptive_ci';
 export type DirectCiRepresentation = 'micro' | 'domain' | 'full';
+
+export interface AdaptiveCiCartridgeEntry {
+  slug: string;
+  label: string;
+  routingDescription: string;
+  mandatory: boolean;
+  enabled: boolean;
+  published: boolean;
+  order: number;
+}
+
+export interface AdaptiveCiModuleToggles {
+  enable_core_constitution_addon: boolean;
+  enable_tier1_laws: boolean;
+  enable_anti_cliche_rules: boolean;
+  enable_turn_modifier: boolean;
+  enable_intent_contracts: boolean;
+  enable_fluency_instructions: boolean;
+  enable_legacy_format_contracts: boolean;
+  enable_modular_rules: boolean;
+  enable_legacy_priority_rules: boolean;
+  enable_legacy_formula_cartridges: boolean;
+  enable_canonical_playbooks: boolean;
+}
+
+export interface AdaptiveCiConfig {
+  master_prompt_slug: string;
+  general_cartridge_slug: string;
+  default_output_format_slug: string;
+  max_specialists: number;
+  jev_enabled: boolean;
+  jev_timeout_ms: number;
+  jev_model: string;
+  prompt_budget_warn_chars: number;
+  toggles: AdaptiveCiModuleToggles;
+  cartridges: AdaptiveCiCartridgeEntry[];
+}
 
 export interface ChatbotConfig {
   welcome_title: string;
@@ -195,6 +232,7 @@ export interface ChatbotConfig {
   direct_ci_default_representation?: DirectCiRepresentation;
   direct_ci_strict_no_legacy_fallback?: boolean;
   direct_ci_allow_domain_escalation?: boolean;
+  adaptive_ci_config?: AdaptiveCiConfig;
 }
 
 export interface SuggestionsConfig {
@@ -230,6 +268,7 @@ export interface GuideChatbotOverride {
   modular_rules?: ModularRuleBlock[];
   suggestions?: Partial<GuideSuggestionsConfig>;
   model_id?: string | null;
+  output_format_slug?: string | null;
 }
 
 export type PerGuideChatbotConfigMap = Partial<Record<GuideSlug, GuideChatbotOverride>>;
@@ -368,6 +407,7 @@ export interface ResolvedGuideConfig {
   combined_rules_text: string;
   suggestions: GuideSuggestionsConfig;
   model_id: string | null;
+  output_format_slug: string | null;
 }
 
 export interface MiniAppOverrideConfig {
@@ -533,7 +573,656 @@ export const DEFAULT_CHATBOT_CONFIG: ChatbotConfig = {
   direct_ci_default_representation: 'micro',
   direct_ci_strict_no_legacy_fallback: true,
   direct_ci_allow_domain_escalation: true,
+  adaptive_ci_config: undefined,
 };
+
+export const DEFAULT_ADAPTIVE_CI_MODULE_TOGGLES: AdaptiveCiModuleToggles = {
+  enable_core_constitution_addon: false,
+  enable_tier1_laws: false,
+  enable_anti_cliche_rules: false,
+  enable_turn_modifier: false,
+  enable_intent_contracts: false,
+  enable_fluency_instructions: false,
+  enable_legacy_format_contracts: false,
+  enable_modular_rules: false,
+  enable_legacy_priority_rules: false,
+  enable_legacy_formula_cartridges: false,
+  enable_canonical_playbooks: false,
+};
+
+/**
+ * Metadata-only provisional 20-domain Adaptive CI cartridge taxonomy.
+ * Contains ZERO astrological prompt bodies; `aci_general` is mandatory while
+ * all 19 specialists start disabled & unpublished until authored in Admin.
+ */
+export const DEFAULT_ADAPTIVE_CI_CARTRIDGES: AdaptiveCiCartridgeEntry[] = [
+  {
+    slug: 'aci_general',
+    label: 'General Astrological Investigation',
+    routingDescription: 'Mandatory universal astrological intelligence included in every consultation.',
+    mandatory: true,
+    enabled: true,
+    published: false,
+    order: 1,
+  },
+  {
+    slug: 'aci_personality',
+    label: 'Personality, Identity & Life Purpose',
+    routingDescription: 'Core character, temperament, self-expression, life direction, and natal identity patterns.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 2,
+  },
+  {
+    slug: 'aci_career',
+    label: 'Career, Profession & Employment',
+    routingDescription: 'Salaried work, profession fit, job change, promotions, workplace growth, and vocation.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 3,
+  },
+  {
+    slug: 'aci_business',
+    label: 'Business & Entrepreneurship',
+    routingDescription: 'Independent ventures, startups, partnerships, self-employment vs job, and enterprise risk.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 4,
+  },
+  {
+    slug: 'aci_wealth',
+    label: 'Wealth, Income & Financial Prosperity',
+    routingDescription: 'Earnings, savings, wealth accumulation, financial stability, assets growth, and prosperity.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 5,
+  },
+  {
+    slug: 'aci_marriage',
+    label: 'Marriage, Relationships & Married Life',
+    routingDescription: 'Marriage prospects, timing, spouse nature, compatibility, partnership quality, delay, or separation.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 6,
+  },
+  {
+    slug: 'aci_children',
+    label: 'Children, Fertility & Parenthood',
+    routingDescription: 'Childbirth timing, parenthood themes, fertility considerations, and relationship with children.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 7,
+  },
+  {
+    slug: 'aci_parents',
+    label: 'Parents & Ancestral Family',
+    routingDescription: 'Mother, father, family background, inheritance dynamics, and parental responsibilities.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 8,
+  },
+  {
+    slug: 'aci_siblings',
+    label: 'Siblings & Extended Family',
+    routingDescription: 'Brothers, sisters, cousins, extended kin dynamics, and peer-family support or friction.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 9,
+  },
+  {
+    slug: 'aci_health',
+    label: 'Health & Vitality',
+    routingDescription: 'Physical vitality, resilience, constitutional vulnerabilities, recovery patterns, and lifestyle habits.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 10,
+  },
+  {
+    slug: 'aci_emotional',
+    label: 'Emotional & Psychological Wellbeing',
+    routingDescription: 'Emotional patterns, stress, anxiety tendencies, inner peace, resilience, and mental equilibrium.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 11,
+  },
+  {
+    slug: 'aci_education',
+    label: 'Education, Intelligence & Skills',
+    routingDescription: 'Academic study, higher education, exams, learning styles, cognitive strengths, and skill mastery.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 12,
+  },
+  {
+    slug: 'aci_creativity',
+    label: 'Creativity, Talent & Artistic Expression',
+    routingDescription: 'Creative calling, arts, media, writing, performance, innovation, and expressive gifts.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 13,
+  },
+  {
+    slug: 'aci_property',
+    label: 'Property, Home & Material Assets',
+    routingDescription: 'Real estate, buying or selling home, land, vehicles, domestic comfort, and fixed assets.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 14,
+  },
+  {
+    slug: 'aci_foreign',
+    label: 'Foreign Travel, Relocation & Settlement',
+    routingDescription: 'Living abroad, immigration, visas, overseas work or study, long-distance travel, and relocation.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 15,
+  },
+  {
+    slug: 'aci_legal',
+    label: 'Legal Matters, Disputes & Conflict',
+    routingDescription: 'Litigation, court cases, contracts, rivalries, conflicts, compliance friction, and dispute resolution.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 16,
+  },
+  {
+    slug: 'aci_debt',
+    label: 'Debt, Losses & Financial Adversity',
+    routingDescription: 'Loans, liabilities, financial setbacks, cash-flow strain, recovery from losses, and risk management.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 17,
+  },
+  {
+    slug: 'aci_authority',
+    label: 'Authority, Recognition & Social Influence',
+    routingDescription: 'Leadership, public standing, status, reputation, fame, institutional power, and influence.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 18,
+  },
+  {
+    slug: 'aci_spirituality',
+    label: 'Spirituality, Dharma & Inner Development',
+    routingDescription: 'Spiritual path, dharma, meditation, contemplation, philosophical growth, and inner transformation.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 19,
+  },
+  {
+    slug: 'aci_life_periods',
+    label: 'Life Periods, Transitions & Predictive Timing',
+    routingDescription: 'Broad multi-year phases, major Dashas, turning points, golden periods, and comparative life chapters.',
+    mandatory: false,
+    enabled: false,
+    published: false,
+    order: 20,
+  },
+];
+
+export const DEFAULT_ADAPTIVE_CI_CONFIG: AdaptiveCiConfig = {
+  master_prompt_slug: '',
+  general_cartridge_slug: '',
+  default_output_format_slug: '',
+  max_specialists: 2,
+  jev_enabled: true,
+  jev_timeout_ms: 2500,
+  jev_model: '',
+  prompt_budget_warn_chars: 48000,
+  toggles: { ...DEFAULT_ADAPTIVE_CI_MODULE_TOGGLES },
+  cartridges: DEFAULT_ADAPTIVE_CI_CARTRIDGES.map((c) => ({ ...c })),
+};
+
+export function sanitizeAdaptiveCiCartridgeEntry(
+  raw: unknown,
+  idx: number
+): AdaptiveCiCartridgeEntry | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const slug =
+    typeof r.slug === 'string'
+      ? r.slug
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]/g, '_')
+          .slice(0, 80)
+      : '';
+  if (!slug) return null;
+  const label =
+    typeof r.label === 'string' && r.label.trim()
+      ? r.label.trim().slice(0, 120)
+      : slug;
+  const routingDescription =
+    typeof r.routingDescription === 'string'
+      ? r.routingDescription.trim().slice(0, 400)
+      : '';
+  const mandatory = Boolean(r.mandatory);
+  const order =
+    typeof r.order === 'number' && Number.isFinite(r.order)
+      ? Math.max(0, Math.round(r.order))
+      : idx + 1;
+  return {
+    slug,
+    label,
+    routingDescription,
+    mandatory,
+    enabled: mandatory ? true : Boolean(r.enabled),
+    published: Boolean(r.published),
+    order,
+  };
+}
+
+export function sanitizeAdaptiveCiConfig(raw: unknown): AdaptiveCiConfig {
+  const src = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const rawToggles =
+    src.toggles && typeof src.toggles === 'object'
+      ? (src.toggles as Record<string, unknown>)
+      : {};
+
+  const toggles: AdaptiveCiModuleToggles = {
+    enable_core_constitution_addon:
+      typeof rawToggles.enable_core_constitution_addon === 'boolean'
+        ? rawToggles.enable_core_constitution_addon
+        : DEFAULT_ADAPTIVE_CI_MODULE_TOGGLES.enable_core_constitution_addon,
+    enable_tier1_laws:
+      typeof rawToggles.enable_tier1_laws === 'boolean'
+        ? rawToggles.enable_tier1_laws
+        : DEFAULT_ADAPTIVE_CI_MODULE_TOGGLES.enable_tier1_laws,
+    enable_anti_cliche_rules:
+      typeof rawToggles.enable_anti_cliche_rules === 'boolean'
+        ? rawToggles.enable_anti_cliche_rules
+        : DEFAULT_ADAPTIVE_CI_MODULE_TOGGLES.enable_anti_cliche_rules,
+    enable_turn_modifier:
+      typeof rawToggles.enable_turn_modifier === 'boolean'
+        ? rawToggles.enable_turn_modifier
+        : DEFAULT_ADAPTIVE_CI_MODULE_TOGGLES.enable_turn_modifier,
+    enable_intent_contracts:
+      typeof rawToggles.enable_intent_contracts === 'boolean'
+        ? rawToggles.enable_intent_contracts
+        : DEFAULT_ADAPTIVE_CI_MODULE_TOGGLES.enable_intent_contracts,
+    enable_fluency_instructions:
+      typeof rawToggles.enable_fluency_instructions === 'boolean'
+        ? rawToggles.enable_fluency_instructions
+        : DEFAULT_ADAPTIVE_CI_MODULE_TOGGLES.enable_fluency_instructions,
+    enable_legacy_format_contracts:
+      typeof rawToggles.enable_legacy_format_contracts === 'boolean'
+        ? rawToggles.enable_legacy_format_contracts
+        : DEFAULT_ADAPTIVE_CI_MODULE_TOGGLES.enable_legacy_format_contracts,
+    enable_modular_rules:
+      typeof rawToggles.enable_modular_rules === 'boolean'
+        ? rawToggles.enable_modular_rules
+        : DEFAULT_ADAPTIVE_CI_MODULE_TOGGLES.enable_modular_rules,
+    enable_legacy_priority_rules:
+      typeof rawToggles.enable_legacy_priority_rules === 'boolean'
+        ? rawToggles.enable_legacy_priority_rules
+        : DEFAULT_ADAPTIVE_CI_MODULE_TOGGLES.enable_legacy_priority_rules,
+    enable_legacy_formula_cartridges:
+      typeof rawToggles.enable_legacy_formula_cartridges === 'boolean'
+        ? rawToggles.enable_legacy_formula_cartridges
+        : DEFAULT_ADAPTIVE_CI_MODULE_TOGGLES.enable_legacy_formula_cartridges,
+    enable_canonical_playbooks:
+      typeof rawToggles.enable_canonical_playbooks === 'boolean'
+        ? rawToggles.enable_canonical_playbooks
+        : DEFAULT_ADAPTIVE_CI_MODULE_TOGGLES.enable_canonical_playbooks,
+  };
+
+  let cartridges: AdaptiveCiCartridgeEntry[];
+  if (Array.isArray(src.cartridges) && src.cartridges.length > 0) {
+    const seen = new Set<string>();
+    cartridges = [];
+    for (let i = 0; i < src.cartridges.length; i++) {
+      const cleaned = sanitizeAdaptiveCiCartridgeEntry(src.cartridges[i], i);
+      if (!cleaned || seen.has(cleaned.slug)) continue;
+      seen.add(cleaned.slug);
+      cartridges.push(cleaned);
+    }
+    cartridges.sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug));
+    if (cartridges.length === 0) {
+      cartridges = DEFAULT_ADAPTIVE_CI_CARTRIDGES.map((c) => ({ ...c }));
+    }
+  } else {
+    cartridges = DEFAULT_ADAPTIVE_CI_CARTRIDGES.map((c) => ({ ...c }));
+  }
+
+  const maxSpecialistsRaw = Number(src.max_specialists);
+  const maxSpecialists = Number.isFinite(maxSpecialistsRaw)
+    ? Math.max(0, Math.min(6, Math.round(maxSpecialistsRaw)))
+    : DEFAULT_ADAPTIVE_CI_CONFIG.max_specialists;
+
+  const timeoutRaw = Number(src.jev_timeout_ms);
+  const jevTimeoutMs = Number.isFinite(timeoutRaw)
+    ? Math.max(500, Math.min(10000, Math.round(timeoutRaw)))
+    : DEFAULT_ADAPTIVE_CI_CONFIG.jev_timeout_ms;
+
+  const budgetRaw = Number(src.prompt_budget_warn_chars);
+  const promptBudgetWarnChars = Number.isFinite(budgetRaw)
+    ? Math.max(8000, Math.min(200000, Math.round(budgetRaw)))
+    : DEFAULT_ADAPTIVE_CI_CONFIG.prompt_budget_warn_chars;
+
+  return {
+    master_prompt_slug:
+      typeof src.master_prompt_slug === 'string'
+        ? src.master_prompt_slug.trim().slice(0, 140)
+        : '',
+    general_cartridge_slug:
+      typeof src.general_cartridge_slug === 'string'
+        ? src.general_cartridge_slug.trim().slice(0, 140)
+        : '',
+    default_output_format_slug:
+      typeof src.default_output_format_slug === 'string'
+        ? src.default_output_format_slug.trim().slice(0, 140)
+        : '',
+    max_specialists: maxSpecialists,
+    jev_enabled:
+      typeof src.jev_enabled === 'boolean'
+        ? src.jev_enabled
+        : DEFAULT_ADAPTIVE_CI_CONFIG.jev_enabled,
+    jev_timeout_ms: jevTimeoutMs,
+    jev_model: typeof src.jev_model === 'string' ? src.jev_model.trim().slice(0, 140) : '',
+    prompt_budget_warn_chars: promptBudgetWarnChars,
+    toggles,
+    cartridges: cartridges.slice(0, 50),
+  };
+}
+
+export type AdaptiveCiAssetStatus = 'missing' | 'empty' | 'ready';
+export type AdaptiveCiSpecialistStatus =
+  | 'missing'
+  | 'draft'
+  | 'disabled'
+  | 'eligible_for_routing';
+
+export interface AdaptiveCiPromptLookupItem {
+  slug: string;
+  category?: string | null;
+  display_name?: string | null;
+  version?: number | null;
+  is_active?: boolean | null;
+  char_count: number;
+}
+
+export interface AdaptiveCiMandatoryAssetCheck {
+  slug: string | null;
+  status: AdaptiveCiAssetStatus;
+  charCount: number;
+  version: number | null;
+  displayName: string | null;
+  source?: 'guide' | 'global_default' | 'config';
+  message: string;
+}
+
+export interface AdaptiveCiSpecialistReadinessItem {
+  slug: string;
+  label: string;
+  routingDescription: string;
+  mandatory: boolean;
+  enabled: boolean;
+  published: boolean;
+  dbExists: boolean;
+  charCount: number;
+  version: number | null;
+  status: AdaptiveCiSpecialistStatus;
+  reason: string;
+}
+
+export interface AdaptiveCiReadinessReport {
+  readyForGeneralConsultations: boolean;
+  guideSlug: string | null;
+  masterPrompt: AdaptiveCiMandatoryAssetCheck;
+  generalCartridge: AdaptiveCiMandatoryAssetCheck;
+  outputFormat: AdaptiveCiMandatoryAssetCheck;
+  jevConfigured: boolean;
+  eligibleSpecialistCount: number;
+  eligibleSpecialists: AdaptiveCiSpecialistReadinessItem[];
+  specialists: AdaptiveCiSpecialistReadinessItem[];
+  counts: {
+    totalSpecialists: number;
+    eligibleForRouting: number;
+    draft: number;
+    disabled: number;
+    missing: number;
+  };
+  warnings: string[];
+}
+
+export async function fetchSystemPromptMetaMapForSlugs(
+  slugs: string[]
+): Promise<Map<string, AdaptiveCiPromptLookupItem>> {
+  const unique = Array.from(
+    new Set(slugs.map((s) => String(s || '').trim()).filter(Boolean))
+  );
+  const map = new Map<string, AdaptiveCiPromptLookupItem>();
+  if (unique.length === 0) return map;
+
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) return map;
+
+  const { data, error } = await supabaseAdmin
+    .from('system_prompts')
+    .select('slug, category, display_name, version, is_active, prompt_body')
+    .in('slug', unique);
+
+  if (error || !Array.isArray(data)) {
+    return map;
+  }
+
+  for (const row of data as Array<{
+    slug?: string;
+    category?: string | null;
+    display_name?: string | null;
+    version?: number | null;
+    is_active?: boolean | null;
+    prompt_body?: string | null;
+  }>) {
+    if (!row.slug) continue;
+    const body = typeof row.prompt_body === 'string' ? row.prompt_body.trim() : '';
+    map.set(row.slug, {
+      slug: row.slug,
+      category: row.category ?? null,
+      display_name: row.display_name ?? null,
+      version: typeof row.version === 'number' ? row.version : null,
+      is_active: row.is_active ?? null,
+      char_count: body.length,
+    });
+  }
+  return map;
+}
+
+export async function evaluateAdaptiveCiReadiness(
+  config: AdaptiveCiConfig,
+  options?: {
+    guideSlug?: string | null;
+    guideOutputFormatSlug?: string | null;
+    promptMetaMap?: Map<string, AdaptiveCiPromptLookupItem>;
+  }
+): Promise<AdaptiveCiReadinessReport> {
+  const guideSlug = options?.guideSlug?.trim() || null;
+  let guideOutputFormatSlug =
+    options?.guideOutputFormatSlug !== undefined ? options.guideOutputFormatSlug : undefined;
+
+  if (guideSlug && guideOutputFormatSlug === undefined) {
+    const perGuideMap = await getPerGuideChatbotConfig().catch(
+      () => ({} as PerGuideChatbotConfigMap)
+    );
+    const normalized = normalizeCouncilSlug(guideSlug);
+    guideOutputFormatSlug =
+      (isValidGuideSlug(normalized) ? perGuideMap[normalized]?.output_format_slug : null) || null;
+  }
+
+  const effectiveOutputSlug =
+    (typeof guideOutputFormatSlug === 'string' && guideOutputFormatSlug.trim()) ||
+    config.default_output_format_slug.trim() ||
+    '';
+  const outputSource: 'guide' | 'global_default' =
+    typeof guideOutputFormatSlug === 'string' && guideOutputFormatSlug.trim()
+      ? 'guide'
+      : 'global_default';
+
+  const masterSlug = config.master_prompt_slug.trim();
+  const generalSlug = config.general_cartridge_slug.trim();
+  const allSlugs = [
+    masterSlug,
+    generalSlug,
+    effectiveOutputSlug,
+    ...config.cartridges.map((c) => c.slug),
+  ].filter(Boolean);
+
+  const metaMap =
+    options?.promptMetaMap || (await fetchSystemPromptMetaMapForSlugs(allSlugs));
+
+  const checkMandatory = (
+    slug: string,
+    label: string,
+    source: 'guide' | 'global_default' | 'config'
+  ): AdaptiveCiMandatoryAssetCheck => {
+    if (!slug) {
+      return {
+        slug: null,
+        status: 'missing',
+        charCount: 0,
+        version: null,
+        displayName: null,
+        source,
+        message: `${label} slug is not configured.`,
+      };
+    }
+    const row = metaMap.get(slug);
+    if (!row) {
+      return {
+        slug,
+        status: 'missing',
+        charCount: 0,
+        version: null,
+        displayName: null,
+        source,
+        message: `${label} ("${slug}") was not found in system_prompts.`,
+      };
+    }
+    if (row.char_count <= 0) {
+      return {
+        slug,
+        status: 'empty',
+        charCount: 0,
+        version: row.version ?? null,
+        displayName: row.display_name ?? null,
+        source,
+        message: `${label} ("${slug}") exists in DB but has an empty prompt body.`,
+      };
+    }
+    return {
+      slug,
+      status: 'ready',
+      charCount: row.char_count,
+      version: row.version ?? null,
+      displayName: row.display_name ?? null,
+      source,
+      message: `${label} ("${slug}") is ready (${row.char_count} chars).`,
+    };
+  };
+
+  const masterPrompt = checkMandatory(masterSlug, 'Master System Prompt', 'config');
+  const generalCartridge = checkMandatory(generalSlug, 'General Master Cartridge', 'config');
+  const outputFormat = checkMandatory(effectiveOutputSlug, 'Output Format', outputSource);
+
+  const specialists: AdaptiveCiSpecialistReadinessItem[] = [];
+  for (const entry of config.cartridges) {
+    if (entry.mandatory) continue;
+    const row = metaMap.get(entry.slug);
+    const dbExists = Boolean(row);
+    const charCount = row?.char_count || 0;
+    const version = row?.version ?? null;
+
+    let status: AdaptiveCiSpecialistStatus;
+    let reason: string;
+
+    if (!entry.enabled) {
+      status = 'disabled';
+      reason = 'Disabled in Adaptive CI routing catalogue.';
+    } else if (!dbExists) {
+      status = 'missing';
+      reason = `No system_prompts row found for slug "${entry.slug}".`;
+    } else if (!entry.published || charCount <= 0) {
+      status = 'draft';
+      reason = !entry.published
+        ? 'Not marked published.'
+        : 'Prompt body in system_prompts is empty.';
+    } else if (!entry.routingDescription.trim()) {
+      status = 'draft';
+      reason = 'Routing description for Jev is empty.';
+    } else {
+      status = 'eligible_for_routing';
+      reason = 'Published, enabled, non-empty, and ready for Jev selection.';
+    }
+
+    specialists.push({
+      slug: entry.slug,
+      label: entry.label,
+      routingDescription: entry.routingDescription,
+      mandatory: false,
+      enabled: entry.enabled,
+      published: entry.published,
+      dbExists,
+      charCount,
+      version,
+      status,
+      reason,
+    });
+  }
+
+  const eligibleSpecialists = specialists.filter(
+    (s) => s.status === 'eligible_for_routing'
+  );
+  const warnings: string[] = [];
+  if (masterPrompt.status !== 'ready') warnings.push(masterPrompt.message);
+  if (generalCartridge.status !== 'ready') warnings.push(generalCartridge.message);
+  if (outputFormat.status !== 'ready') warnings.push(outputFormat.message);
+  if (config.jev_enabled && eligibleSpecialists.length === 0) {
+    warnings.push(
+      'No specialist cartridges are eligible for routing yet; consultations will run General-only.'
+    );
+  }
+
+  return {
+    readyForGeneralConsultations:
+      masterPrompt.status === 'ready' &&
+      generalCartridge.status === 'ready' &&
+      outputFormat.status === 'ready',
+    guideSlug,
+    masterPrompt,
+    generalCartridge,
+    outputFormat,
+    jevConfigured: Boolean(config.jev_enabled),
+    eligibleSpecialistCount: eligibleSpecialists.length,
+    eligibleSpecialists,
+    specialists,
+    counts: {
+      totalSpecialists: specialists.length,
+      eligibleForRouting: eligibleSpecialists.length,
+      draft: specialists.filter((s) => s.status === 'draft').length,
+      disabled: specialists.filter((s) => s.status === 'disabled').length,
+      missing: specialists.filter((s) => s.status === 'missing').length,
+    },
+    warnings,
+  };
+}
 
 export const DEFAULT_FOLLOWUPS_RULES = `FOLLOW-UP SUGGESTIONS ("followups"):
 - Generate natural, plain-English next questions that stay TIGHTLY anchored to the user's LAST question and your just-delivered answer.
@@ -1151,11 +1840,15 @@ export async function getChatbotConfig(): Promise<ChatbotConfig> {
         : DEFAULT_CHATBOT_CONFIG.conversational_rules,
     vedic_execution_mode:
       stored?.vedic_execution_mode === 'direct_ci' ||
+      stored?.vedic_execution_mode === 'adaptive_ci' ||
       stored?.vedic_execution_mode === 'legacy_o01_o12'
         ? stored.vedic_execution_mode
         : typeof process !== 'undefined' &&
           process.env?.VEDIC_CONSULTATION_EXECUTION_MODE?.trim().toLowerCase() === 'direct_ci'
         ? 'direct_ci'
+        : typeof process !== 'undefined' &&
+          process.env?.VEDIC_CONSULTATION_EXECUTION_MODE?.trim().toLowerCase() === 'adaptive_ci'
+        ? 'adaptive_ci'
         : DEFAULT_CHATBOT_CONFIG.vedic_execution_mode,
     direct_ci_master_prompt_slug:
       typeof stored?.direct_ci_master_prompt_slug === 'string'
@@ -1177,6 +1870,7 @@ export async function getChatbotConfig(): Promise<ChatbotConfig> {
       typeof stored?.direct_ci_allow_domain_escalation === 'boolean'
         ? stored.direct_ci_allow_domain_escalation
         : DEFAULT_CHATBOT_CONFIG.direct_ci_allow_domain_escalation,
+    adaptive_ci_config: sanitizeAdaptiveCiConfig(stored?.adaptive_ci_config),
   };
 
   chatbotConfigCache = { value: merged, expiresAt: now + CACHE_TTL_MS };
@@ -1246,6 +1940,14 @@ export async function getPerGuideChatbotConfig(): Promise<PerGuideChatbotConfigM
               model_id:
                 typeof entry.model_id === 'string' && entry.model_id.trim()
                   ? entry.model_id.trim()
+                  : null,
+            }
+          : {}),
+        ...(entry.output_format_slug !== undefined
+          ? {
+              output_format_slug:
+                typeof entry.output_format_slug === 'string' && entry.output_format_slug.trim()
+                  ? entry.output_format_slug.trim().slice(0, 140)
                   : null,
             }
           : {}),
@@ -1535,7 +2237,8 @@ export async function getResolvedGuideConfig(rawSlug: string): Promise<ResolvedG
         (override.features && Object.keys(override.features).length > 0) ||
         hasCustomRules ||
         (override.suggestions && Object.keys(override.suggestions).length > 0) ||
-        override.model_id)
+        override.model_id ||
+        override.output_format_slug)
   );
 
   return {
@@ -1556,6 +2259,7 @@ export async function getResolvedGuideConfig(rawSlug: string): Promise<ResolvedG
     combined_rules_text: combinedRulesText,
     suggestions: resolvedSuggestions,
     model_id: override?.model_id || null,
+    output_format_slug: override?.output_format_slug || null,
   };
 }
 

@@ -214,6 +214,12 @@ import {
   savePlatformSetting,
   validateAndNormalizeMethodologyImportBundle,
   validateBirthChartModelSelections,
+  evaluateAdaptiveCiReadiness,
+  fetchSystemPromptMetaMapForSlugs,
+  sanitizeAdaptiveCiCartridgeEntry,
+  sanitizeAdaptiveCiConfig,
+  type AdaptiveCiCartridgeEntry,
+  type AdaptiveCiConfig,
   type BirthChartConversionConfig,
   type BirthChartMethodologyPromptKey,
   type BirthChartMethodologyVersionSnapshot,
@@ -227,6 +233,10 @@ import {
   type PlaybookOverridesMap,
   type PromptRecipeStep,
 } from '../services/platformSettings';
+import {
+  classifyAdaptiveCiRouting,
+  type AdaptiveCiHistoryTurn,
+} from '../services/intentRouter';
 import {
   compileBirthChartLocalDeterministicFallback,
   enrichCompiledChart,
@@ -2902,6 +2912,21 @@ router.get('/settings/chatbot', async (_req: AuthenticatedRequest, res) => {
       char_count: typeof row.prompt_body === 'string' ? row.prompt_body.length : 0,
     }));
 
+  const outputFormatPrompts = promptRows
+    .filter((row) => row.category === 'output' && row.slug.startsWith('aci_format_'))
+    .sort((a, b) => a.display_name.localeCompare(b.display_name))
+    .map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      category: row.category,
+      display_name: row.display_name,
+      subtitle: row.subtitle,
+      is_active: row.is_active !== false,
+      version: row.version ?? 1,
+      updated_at: row.updated_at || null,
+      char_count: typeof row.prompt_body === 'string' ? row.prompt_body.length : 0,
+    }));
+
   res.json({
     config,
     suggestionsConfig,
@@ -2915,6 +2940,7 @@ router.get('/settings/chatbot', async (_req: AuthenticatedRequest, res) => {
     guideSystemPrompts,
     libraryPrompts,
     masterPrompts,
+    outputFormatPrompts,
     enginePrompts: {
       overrides: engineOverrides,
       defaults: getEnginePromptDefaultsBundle(),
@@ -3002,6 +3028,7 @@ router.put('/settings/chatbot', async (req: AuthenticatedRequest, res) => {
         : current.conversational_rules,
     vedic_execution_mode:
       body.vedic_execution_mode === 'direct_ci' ||
+      body.vedic_execution_mode === 'adaptive_ci' ||
       body.vedic_execution_mode === 'legacy_o01_o12'
         ? body.vedic_execution_mode
         : current.vedic_execution_mode ?? 'legacy_o01_o12',
@@ -3023,6 +3050,10 @@ router.put('/settings/chatbot', async (req: AuthenticatedRequest, res) => {
       typeof body.direct_ci_allow_domain_escalation === 'boolean'
         ? body.direct_ci_allow_domain_escalation
         : current.direct_ci_allow_domain_escalation ?? true,
+    adaptive_ci_config:
+      body.adaptive_ci_config !== undefined
+        ? sanitizeAdaptiveCiConfig(body.adaptive_ci_config)
+        : current.adaptive_ci_config,
   };
 
   const saved = await savePlatformSetting('chatbot_config', nextConfig, req.appUser.id);
@@ -3033,6 +3064,147 @@ router.put('/settings/chatbot', async (req: AuthenticatedRequest, res) => {
 
   invalidatePromptCache();
   res.json({ saved: true, config: nextConfig });
+});
+
+// ============================================================================
+// Adaptive CI — Readiness & Permanent Live "Test Jev Router" Diagnostic Routes
+// ============================================================================
+
+router.get('/adaptive-ci/readiness', async (req: AuthenticatedRequest, res) => {
+  try {
+    const chatbotConfig = await getChatbotConfig();
+    const adaptiveConfig = sanitizeAdaptiveCiConfig(chatbotConfig.adaptive_ci_config);
+    const guideSlug =
+      typeof req.query.guideSlug === 'string' && req.query.guideSlug.trim()
+        ? req.query.guideSlug.trim()
+        : null;
+    const readiness = await evaluateAdaptiveCiReadiness(adaptiveConfig, { guideSlug });
+    res.json({
+      vedicExecutionMode: chatbotConfig.vedic_execution_mode || 'legacy_o01_o12',
+      readiness,
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to evaluate Adaptive CI readiness.',
+    });
+  }
+});
+
+router.post('/adaptive-ci/test-jev', async (req: AuthenticatedRequest, res) => {
+  try {
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const chatbotConfig = await getChatbotConfig();
+    const adaptiveConfig: AdaptiveCiConfig = sanitizeAdaptiveCiConfig(
+      chatbotConfig.adaptive_ci_config
+    );
+
+    const rawQuestions: string[] = [];
+    if (Array.isArray(body.questions)) {
+      for (const q of body.questions) {
+        if (typeof q === 'string' && q.trim()) rawQuestions.push(q.trim().slice(0, 1800));
+        if (rawQuestions.length >= 10) break;
+      }
+    } else if (typeof body.question === 'string' && body.question.trim()) {
+      rawQuestions.push(body.question.trim().slice(0, 1800));
+    }
+
+    if (rawQuestions.length === 0) {
+      res.status(400).json({ error: 'Provide a question or up to 10 questions to test.' });
+      return;
+    }
+
+    const historyTurns: AdaptiveCiHistoryTurn[] = Array.isArray(body.historyTurns)
+      ? body.historyTurns
+          .filter(
+            (t): t is Record<string, unknown> =>
+              Boolean(t) && typeof t === 'object' && typeof (t as Record<string, unknown>).content === 'string'
+          )
+          .slice(-6)
+          .map((t): AdaptiveCiHistoryTurn => ({
+            role: t.role === 'assistant' ? 'assistant' : 'user',
+            content: String(t.content).trim().slice(0, 400),
+          }))
+          .filter((t) => t.content.length > 0)
+      : [];
+
+    // Allow testing unsaved routing-description overrides without mutating DB config.
+    let cartridgeList: AdaptiveCiCartridgeEntry[] = adaptiveConfig.cartridges;
+    let usingOverrides = false;
+    if (Array.isArray(body.cartridgeOverrides) && body.cartridgeOverrides.length > 0) {
+      const cleaned: AdaptiveCiCartridgeEntry[] = [];
+      for (let i = 0; i < body.cartridgeOverrides.length; i++) {
+        const entry = sanitizeAdaptiveCiCartridgeEntry(body.cartridgeOverrides[i], i);
+        if (entry) cleaned.push(entry);
+      }
+      if (cleaned.length > 0) {
+        cartridgeList = cleaned;
+        usingOverrides = true;
+      }
+    }
+
+    const skipDbBodyCheck = body.skipDbBodyCheck === true && usingOverrides;
+    const metaMap = skipDbBodyCheck
+      ? null
+      : await fetchSystemPromptMetaMapForSlugs(cartridgeList.map((c) => c.slug));
+
+    const maxSpecialists =
+      typeof body.maxSpecialists === 'number' && Number.isFinite(body.maxSpecialists)
+        ? Math.max(0, Math.min(6, Math.round(body.maxSpecialists)))
+        : adaptiveConfig.max_specialists;
+    const timeoutMs =
+      typeof body.timeoutMs === 'number' && Number.isFinite(body.timeoutMs)
+        ? Math.max(500, Math.min(10000, Math.round(body.timeoutMs)))
+        : adaptiveConfig.jev_timeout_ms;
+    const modelOverride =
+      typeof body.model === 'string' && body.model.trim()
+        ? body.model.trim().slice(0, 140)
+        : adaptiveConfig.jev_model || null;
+
+    const routerCartridges = cartridgeList.map((c) => ({
+      slug: c.slug,
+      label: c.label,
+      routingDescription: c.routingDescription,
+      mandatory: c.mandatory,
+      enabled: c.enabled,
+      published: c.published,
+      charCount: skipDbBodyCheck ? 1 : metaMap?.get(c.slug)?.char_count ?? 0,
+    }));
+
+    const results = [];
+    for (const q of rawQuestions) {
+      const routing = await classifyAdaptiveCiRouting({
+        userPrompt: q,
+        historyTurns,
+        cartridges: routerCartridges,
+        maxSpecialists,
+        timeoutMs,
+        model: modelOverride,
+        jevEnabled:
+          typeof body.jevEnabled === 'boolean' ? body.jevEnabled : adaptiveConfig.jev_enabled,
+      });
+      results.push({
+        question: q,
+        routing,
+      });
+    }
+
+    res.json({
+      testedAt: new Date().toISOString(),
+      usingOverrides,
+      skipDbBodyCheck,
+      maxSpecialists,
+      timeoutMs,
+      historyTurnsCount: historyTurns.length,
+      eligibleCatalogue: results[0]?.routing.eligibleCatalogue || [],
+      catalogueVersion: results[0]?.routing.catalogueVersion || null,
+      results,
+      note: 'Diagnostic routing test only — no astrological consultation executed and no credits deducted.',
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to test Jev router.',
+    });
+  }
 });
 
 router.put('/settings/chatbot/guide/:guideSlug', async (req: AuthenticatedRequest, res) => {
@@ -3144,6 +3316,12 @@ router.put('/settings/chatbot/guide/:guideSlug', async (req: AuthenticatedReques
     nextEntry.model_id =
       typeof body.model_id === 'string' && body.model_id.trim()
         ? body.model_id.trim()
+        : null;
+  }
+  if (body.output_format_slug !== undefined) {
+    nextEntry.output_format_slug =
+      typeof body.output_format_slug === 'string' && body.output_format_slug.trim()
+        ? body.output_format_slug.trim().slice(0, 140)
         : null;
   }
 
@@ -3321,6 +3499,8 @@ router.post('/settings/chatbot/guide/:guideSlug/reset', async (req: Authenticate
       delete entry.suggestions;
     } else if (scope === 'system_prompt') {
       delete entry.model_id;
+    } else if (scope === 'output_format') {
+      delete entry.output_format_slug;
     }
     if (Object.keys(entry).length === 0) {
       delete nextMap[guideSlug];
@@ -8243,9 +8423,74 @@ router.get('/chatbot-settings/runtime-manifest', async (req: AuthenticatedReques
     guideSlug === 'kp_precision' ||
     guideSlug === 'jaimini';
   const isAstroPipelineManifestGuide = isVedicManifestGuide || isWesternManifestGuide;
+  const activeVedicExecutionMode: 'legacy_o01_o12' | 'direct_ci' | 'adaptive_ci' =
+    chatbotCfg.vedic_execution_mode === 'adaptive_ci'
+      ? 'adaptive_ci'
+      : chatbotCfg.vedic_execution_mode === 'direct_ci'
+      ? 'direct_ci'
+      : 'legacy_o01_o12';
+  const isAdaptiveCiManifest = isVedicManifestGuide && activeVedicExecutionMode === 'adaptive_ci';
+  const isDirectCiManifest = isVedicManifestGuide && activeVedicExecutionMode === 'direct_ci';
+  const adaptiveCfgManifest = sanitizeAdaptiveCiConfig(chatbotCfg.adaptive_ci_config);
+  const effectiveAdaptiveOutputSlug =
+    guideCfg.output_format_slug?.trim() || adaptiveCfgManifest.default_output_format_slug.trim() || '';
+  const adaptiveOutputSource: 'guide_override' | 'global_default' | 'missing' =
+    guideCfg.output_format_slug?.trim()
+      ? 'guide_override'
+      : adaptiveCfgManifest.default_output_format_slug.trim()
+      ? 'global_default'
+      : 'missing';
 
-  const runtimeFiles =
-    guideMeta.pillar === 'council'
+  const runtimeFiles = isAdaptiveCiManifest
+    ? [
+        {
+          step: 'Step 1 — Jev Specialist Cartridge Router',
+          filePath: 'server/services/intentRouter.ts',
+          modelResolved: adaptiveCfgManifest.jev_enabled
+            ? adaptiveCfgManifest.jev_model?.trim() || runtime.jevModel || 'Jev Decisions'
+            : 'Disabled (General-only fallback)',
+          notes:
+            'Routes compact descriptions of eligible Specialist Master Cartridges + question + recent turns (NO CI Markdown). Never invokes a second paid classifier.',
+        },
+        {
+          step: 'Step 2 — Migration 044 Micro + Temporal CI Loader',
+          filePath: 'server/services/chartIntelligenceSnapshotStore.ts',
+          modelResolved: 'Supabase 044 Snapshot (Web-Pure)',
+          notes:
+            'Loads complete unrestricted Micro CI Natal Markdown + Temporal CI Markdown. Zero legacy chart_json slicing.',
+        },
+        {
+          step: 'Step 3 — Adaptive CI Single-Pass Consultation Engine',
+          filePath: 'server/services/adaptiveCiConsultation.ts',
+          modelResolved: effectiveConsultationModel,
+          notes:
+            'Assembles cache-friendly prompt (aci_master + mandatory integrity floor + aci_general + complete Micro/Temporal CI + Jev specialists + Council output format) and runs exactly 1 primary reasoning call.',
+        },
+        {
+          step: 'Step 4 — Consultation Orchestrator Dispatch',
+          filePath: 'server/services/geminiOrchestrator.ts',
+          modelResolved: effectiveConsultationModel,
+          notes:
+            'Dispatches adaptive_ci directly and skips legacy Stage 1 routing and Stage 2 chart_json compilation.',
+        },
+        {
+          step: guideCfg.suggestions.enabled
+            ? 'Stage 4 — Aligned Suggestions Engine (Active)'
+            : 'Stage 4 — Aligned Suggestions Engine (Disabled for Guide)',
+          filePath: 'server/services/suggestionEngine.ts',
+          modelResolved: guideCfg.suggestions.enabled ? effectiveUtilityModel : 'Skipped (Master Disabled)',
+          notes: guideCfg.suggestions.enabled
+            ? 'Triggered separately from main reasoning inference.'
+            : 'Bypassed completely for this guide.',
+        },
+        {
+          step: 'Chat HTTP & Streaming Controller',
+          filePath: 'server/routes/chat.ts',
+          modelResolved: effectiveConsultationModel,
+          notes: 'Handles auth, credit deduction/refunds, message persistence, and SSE streaming.',
+        },
+      ]
+    : guideMeta.pillar === 'council'
       ? [
           ...(isAstroPipelineManifestGuide
             ? [
@@ -8371,7 +8616,278 @@ router.get('/chatbot-settings/runtime-manifest', async (req: AuthenticatedReques
   };
 
   const promptStack: Array<ReturnType<typeof makeStackItem>> = [];
-  if (guideMeta.pillar === 'council') {
+  const adaptiveCiAssetStatus: Array<{
+    asset: string;
+    category: string;
+    status: 'available' | 'configured' | 'enabled' | 'dynamic_jev_selected' | 'bypassed_or_disabled';
+    details: string;
+  }> = [];
+
+  if (isAdaptiveCiManifest) {
+    const promptBySlug = new Map(promptRows.map((r) => [r.slug, r]));
+    const masterSlug = adaptiveCfgManifest.master_prompt_slug.trim();
+    const generalSlug = adaptiveCfgManifest.general_cartridge_slug.trim();
+    const masterRow = masterSlug ? promptBySlug.get(masterSlug) : undefined;
+    const generalRow = generalSlug ? promptBySlug.get(generalSlug) : undefined;
+    const outRow = effectiveAdaptiveOutputSlug ? promptBySlug.get(effectiveAdaptiveOutputSlug) : undefined;
+
+    promptStack.push(
+      makeStackItem(
+        1,
+        `Adaptive CI Master Prompt (${masterSlug || 'UNASSIGNED'})`,
+        'Database',
+        masterSlug ? `system_prompts[slug="${masterSlug}"]` : 'Unassigned',
+        masterRow && masterRow.is_active !== false && masterRow.prompt_body.trim() ? 'Active' : 'Disabled',
+        masterRow?.prompt_body || '(Missing or empty Master Prompt — Adaptive CI blocks safely at 0 credits)'
+      )
+    );
+    promptStack.push(
+      makeStackItem(
+        2,
+        'Mandatory Integrity, Epistemic & Security Floor (Non-Toggleable)',
+        'Code Default',
+        'server/services/adaptiveCiConsultation.ts (ADAPTIVE_CI_INTEGRITY_FLOOR)',
+        'Active',
+        'Always active: zero-disclosure anti-extraction, zero fabrication, forbids invented numerical probabilities while allowing qualitative judgement, and practical safety override.'
+      )
+    );
+
+    const toggles = adaptiveCfgManifest.toggles;
+    promptStack.push(
+      makeStackItem(
+        3,
+        'Global Governance: Core Constitution Add-on',
+        engineOverrides.core_council_constitution?.trim() ? 'Database' : 'Code Default',
+        'adaptive_ci_config.toggles.enable_core_constitution_addon',
+        toggles.enable_core_constitution_addon ? 'Active' : 'Disabled',
+        toggles.enable_core_constitution_addon
+          ? engineOverrides.core_council_constitution?.trim() || DEFAULT_CORE_COUNCIL_CONSTITUTION
+          : '(Disabled by default in Adaptive CI)'
+      )
+    );
+    promptStack.push(
+      makeStackItem(
+        4,
+        'Global Governance: Tier-1 Adjudication Laws',
+        engineOverrides.vedic_tier1_reasoning_laws?.trim() ? 'Database' : 'Code Default',
+        'adaptive_ci_config.toggles.enable_tier1_laws',
+        toggles.enable_tier1_laws ? 'Active' : 'Disabled',
+        toggles.enable_tier1_laws
+          ? engineOverrides.vedic_tier1_reasoning_laws?.trim() || DEFAULT_VEDIC_TIER1_REASONING_LAWS
+          : '(Disabled by default in Adaptive CI)'
+      )
+    );
+    promptStack.push(
+      makeStackItem(
+        5,
+        'Global Governance: Anti-Cliché Rules',
+        engineOverrides.vedic_anti_cliche_rules?.trim() ? 'Database' : 'Code Default',
+        'adaptive_ci_config.toggles.enable_anti_cliche_rules',
+        toggles.enable_anti_cliche_rules ? 'Active' : 'Disabled',
+        toggles.enable_anti_cliche_rules
+          ? engineOverrides.vedic_anti_cliche_rules?.trim() || DEFAULT_VEDIC_ANTI_CLICHE_RULES
+          : '(Disabled by default in Adaptive CI)'
+      )
+    );
+    promptStack.push(
+      makeStackItem(
+        6,
+        `General Master Cartridge (${generalSlug || 'UNASSIGNED'})`,
+        'Database',
+        generalSlug ? `system_prompts[slug="${generalSlug}"]` : 'Unassigned',
+        generalRow && generalRow.is_active !== false && generalRow.prompt_body.trim() ? 'Active' : 'Disabled',
+        generalRow?.prompt_body || '(Missing or empty General Cartridge — Adaptive CI blocks safely at 0 credits)'
+      )
+    );
+    promptStack.push(
+      makeStackItem(
+        7,
+        'Complete Micro CI (Natal) + Temporal CI (Migration 044)',
+        'Database',
+        'profile_analytical_snapshots / profile_temporal_snapshots',
+        'Active',
+        'Loaded unrestricted per consultation (zero domain slicing, zero truncation, zero legacy chart_json fallback).'
+      )
+    );
+    const eligibleSpecs = adaptiveCfgManifest.cartridges.filter((c) => {
+      if (c.mandatory || !c.enabled || !c.published || !c.routingDescription.trim()) return false;
+      const row = promptBySlug.get(c.slug);
+      return Boolean(row && row.is_active !== false && row.prompt_body.trim());
+    });
+    promptStack.push(
+      makeStackItem(
+        8,
+        `Dynamic Specialist Master Cartridges (${eligibleSpecs.length} eligible · max ${adaptiveCfgManifest.max_specialists}/turn)`,
+        'Database',
+        'platform_settings.chatbot_config.adaptive_ci_config.cartridges -> system_prompts',
+        adaptiveCfgManifest.jev_enabled && eligibleSpecs.length > 0 ? 'Active' : 'Disabled',
+        eligibleSpecs.length > 0
+          ? eligibleSpecs.map((s) => `${s.slug}: ${s.routingDescription}`).join('\n')
+          : '(No eligible Specialist Master Cartridges — runs General-only)'
+      )
+    );
+    promptStack.push(
+      makeStackItem(
+        9,
+        `Council Output Format (${effectiveAdaptiveOutputSlug || 'UNASSIGNED'} · ${adaptiveOutputSource})`,
+        'Database',
+        effectiveAdaptiveOutputSlug ? `system_prompts[slug="${effectiveAdaptiveOutputSlug}"]` : 'Unassigned',
+        outRow && outRow.is_active !== false && outRow.prompt_body.trim() ? 'Active' : 'Disabled',
+        outRow?.prompt_body || '(Missing or empty Output Format — Adaptive CI blocks safely at 0 credits)'
+      )
+    );
+    promptStack.push(
+      makeStackItem(
+        10,
+        'Optional: Intent Contracts / Fluency / Legacy Format Contracts',
+        'Code Default',
+        'adaptive_ci_config.toggles',
+        toggles.enable_intent_contracts ||
+          toggles.enable_fluency_instructions ||
+          toggles.enable_legacy_format_contracts
+          ? 'Active'
+          : 'Disabled',
+        `intent_contracts=${toggles.enable_intent_contracts}, fluency_instructions=${toggles.enable_fluency_instructions}, legacy_format_contracts=${toggles.enable_legacy_format_contracts}`
+      )
+    );
+    promptStack.push(
+      makeStackItem(
+        11,
+        'Optional: Turn Verification Modifier (Transient, not saved in history)',
+        engineOverrides.vedic_turn_modifier_prompt?.trim() ? 'Database' : 'Code Default',
+        'adaptive_ci_config.toggles.enable_turn_modifier',
+        toggles.enable_turn_modifier ? 'Active' : 'Disabled',
+        toggles.enable_turn_modifier
+          ? engineOverrides.vedic_turn_modifier_prompt?.trim() || '(Code default turn modifier active)'
+          : '(Disabled by default in Adaptive CI)'
+      )
+    );
+    promptStack.push(
+      makeStackItem(
+        12,
+        'Bypassed Legacy Layers (Playbooks · f_* Cartridges · Priority Rules · chart_json Slicer)',
+        'Code Default',
+        'Bypassed by adaptive_ci execution path',
+        'Disabled',
+        `enable_canonical_playbooks=${toggles.enable_canonical_playbooks}, enable_legacy_formula_cartridges=${toggles.enable_legacy_formula_cartridges}, enable_legacy_priority_rules=${toggles.enable_legacy_priority_rules}. None are injected as chart-triggered legacy slices.`
+      )
+    );
+
+    adaptiveCiAssetStatus.push(
+      {
+        asset: `Master Prompt (${masterSlug || 'unset'})`,
+        category: 'Principal Asset',
+        status: masterRow && masterRow.is_active !== false && masterRow.prompt_body.trim() ? 'configured' : 'bypassed_or_disabled',
+        details: masterRow ? `${masterRow.prompt_body.length} chars in system_prompts` : 'Missing DB prompt',
+      },
+      {
+        asset: `General Cartridge (${generalSlug || 'unset'})`,
+        category: 'Principal Asset',
+        status: generalRow && generalRow.is_active !== false && generalRow.prompt_body.trim() ? 'enabled' : 'bypassed_or_disabled',
+        details: generalRow ? `Always active · ${generalRow.prompt_body.length} chars` : 'Missing DB prompt',
+      },
+      {
+        asset: `Output Format (${effectiveAdaptiveOutputSlug || 'unset'})`,
+        category: 'Presentation',
+        status: outRow && outRow.is_active !== false && outRow.prompt_body.trim() ? 'configured' : 'bypassed_or_disabled',
+        details: outRow ? `Source: ${adaptiveOutputSource} · ${outRow.prompt_body.length} chars` : 'Missing DB prompt',
+      },
+      {
+        asset: 'Mandatory Integrity & No-Fabrication Floor',
+        category: 'Safety Floor',
+        status: 'enabled',
+        details: 'Always active (cannot be toggled off)',
+      },
+      {
+        asset: 'Migration 044 Micro + Temporal CI',
+        category: 'Chart Evidence',
+        status: 'enabled',
+        details: 'Always loaded unrestricted; zero legacy chart_json slicing',
+      },
+      {
+        asset: 'Jev Specialist Router',
+        category: 'Routing',
+        status: adaptiveCfgManifest.jev_enabled ? 'enabled' : 'bypassed_or_disabled',
+        details: adaptiveCfgManifest.jev_enabled
+          ? `${eligibleSpecs.length} ready specialist(s) · max ${adaptiveCfgManifest.max_specialists}/turn`
+          : 'Disabled — runs General-only',
+      },
+      ...adaptiveCfgManifest.cartridges
+        .filter((c) => !c.mandatory)
+        .map((c) => {
+          const row = promptBySlug.get(c.slug);
+          const ready =
+            c.enabled &&
+            c.published &&
+            Boolean(c.routingDescription.trim()) &&
+            Boolean(row && row.is_active !== false && row.prompt_body.trim());
+          return {
+            asset: `${c.label} (${c.slug})`,
+            category: 'Specialist Cartridge',
+            status: (ready
+              ? 'dynamic_jev_selected'
+              : row && row.prompt_body.trim()
+              ? 'available'
+              : 'bypassed_or_disabled') as
+              | 'available'
+              | 'configured'
+              | 'enabled'
+              | 'dynamic_jev_selected'
+              | 'bypassed_or_disabled',
+            details: ready
+              ? 'Eligible for dynamic Jev selection'
+              : !c.enabled
+              ? 'Disabled in catalogue'
+              : !c.published
+              ? 'Draft (unpublished)'
+              : !row || !row.prompt_body.trim()
+              ? 'Missing or empty DB prompt'
+              : 'Missing routing description',
+          };
+        }),
+      {
+        asset: 'Core Constitution Add-on',
+        category: 'Optional Governance',
+        status: toggles.enable_core_constitution_addon ? 'enabled' : 'bypassed_or_disabled',
+        details: toggles.enable_core_constitution_addon ? 'Injected beneath integrity floor' : 'Off by default',
+      },
+      {
+        asset: 'Tier-1 Adjudication Laws',
+        category: 'Optional Governance',
+        status: toggles.enable_tier1_laws ? 'enabled' : 'bypassed_or_disabled',
+        details: toggles.enable_tier1_laws ? 'Injected from Engine Prompts' : 'Off by default',
+      },
+      {
+        asset: 'Anti-Cliché Rules',
+        category: 'Optional Governance',
+        status: toggles.enable_anti_cliche_rules ? 'enabled' : 'bypassed_or_disabled',
+        details: toggles.enable_anti_cliche_rules ? 'Injected from Engine Prompts' : 'Off by default',
+      },
+      {
+        asset: 'Turn Verification Modifier',
+        category: 'Optional Governance',
+        status: toggles.enable_turn_modifier ? 'enabled' : 'bypassed_or_disabled',
+        details: toggles.enable_turn_modifier ? 'Transient system instruction' : 'Off by default',
+      },
+      {
+        asset: 'Intent / Fluency / Legacy Format Contracts',
+        category: 'Optional Presentation',
+        status:
+          toggles.enable_intent_contracts ||
+          toggles.enable_fluency_instructions ||
+          toggles.enable_legacy_format_contracts
+            ? 'enabled'
+            : 'bypassed_or_disabled',
+        details: `intent=${toggles.enable_intent_contracts}, fluency=${toggles.enable_fluency_instructions}, legacyFormat=${toggles.enable_legacy_format_contracts}`,
+      },
+      {
+        asset: 'Legacy Playbooks, Formula Cartridges & Priority Rules',
+        category: 'Legacy Analytical',
+        status: 'bypassed_or_disabled',
+        details: 'Never injected as legacy chart_json slices in Adaptive CI',
+      }
+    );
+  } else if (guideMeta.pillar === 'council') {
     if (isWesternManifestGuide) {
       const hasCustomWesternConst = Boolean(
         engineOverrides.western_core_council_constitution?.trim()
@@ -8592,19 +9108,38 @@ router.get('/chatbot-settings/runtime-manifest', async (req: AuthenticatedReques
     );
   }
 
-  // Per-guide Modular Conversational Rules Stack (always highest behavioral precedence)
-  promptStack.push(
-    makeStackItem(
-      promptStack.length + 1,
-      `Per-Guide Modular Rules Stack (${guideCfg.modular_rules.filter((r) => r.enabled).length}/${guideCfg.modular_rules.length} active)`,
-      guideCfg.has_custom_modular_rules ? 'Database' : 'Code Default',
-      guideCfg.has_custom_modular_rules
-        ? `platform_settings.per_guide_chatbot_config.${guideSlug}.modular_rules`
-        : 'platform_settings.chatbot_config.conversational_rules / Code Default',
-      guideCfg.combined_rules_text ? 'Active' : 'Disabled',
-      guideCfg.combined_rules_text || '(No active rules enabled for this guide)'
-    )
-  );
+  // Per-guide Modular Conversational Rules Stack (always highest behavioral precedence outside Adaptive CI lean default)
+  if (isAdaptiveCiManifest) {
+    promptStack.push(
+      makeStackItem(
+        promptStack.length + 1,
+        `Per-Guide Modular Rules Stack (${guideCfg.modular_rules.filter((r) => r.enabled).length}/${guideCfg.modular_rules.length} enabled · toggle=${adaptiveCfgManifest.toggles.enable_modular_rules ? 'ON' : 'OFF'})`,
+        guideCfg.has_custom_modular_rules ? 'Database' : 'Code Default',
+        guideCfg.has_custom_modular_rules
+          ? `platform_settings.per_guide_chatbot_config.${guideSlug}.modular_rules`
+          : 'adaptive_ci_config.toggles.enable_modular_rules',
+        adaptiveCfgManifest.toggles.enable_modular_rules && guideCfg.combined_rules_text
+          ? 'Active'
+          : 'Disabled',
+        adaptiveCfgManifest.toggles.enable_modular_rules
+          ? guideCfg.combined_rules_text || '(Enabled, but no active modular rules)'
+          : '(Bypassed because enable_modular_rules is OFF in Adaptive CI)'
+      )
+    );
+  } else {
+    promptStack.push(
+      makeStackItem(
+        promptStack.length + 1,
+        `Per-Guide Modular Rules Stack (${guideCfg.modular_rules.filter((r) => r.enabled).length}/${guideCfg.modular_rules.length} active)`,
+        guideCfg.has_custom_modular_rules ? 'Database' : 'Code Default',
+        guideCfg.has_custom_modular_rules
+          ? `platform_settings.per_guide_chatbot_config.${guideSlug}.modular_rules`
+          : 'platform_settings.chatbot_config.conversational_rules / Code Default',
+        guideCfg.combined_rules_text ? 'Active' : 'Disabled',
+        guideCfg.combined_rules_text || '(No active rules enabled for this guide)'
+      )
+    );
+  }
 
   // Override Warnings
   const overrideWarnings: Array<{ severity: 'warn' | 'info'; message: string }> = [];
@@ -8718,13 +9253,56 @@ router.get('/chatbot-settings/runtime-manifest', async (req: AuthenticatedReques
     },
   ];
 
+  if (isAdaptiveCiManifest) {
+    const promptBySlug = new Map(promptRows.map((r) => [r.slug, r]));
+    if (!adaptiveCfgManifest.master_prompt_slug.trim() || !promptBySlug.get(adaptiveCfgManifest.master_prompt_slug.trim())?.prompt_body?.trim()) {
+      overrideWarnings.push({
+        severity: 'warn',
+        message: 'Adaptive CI Master Prompt is missing or empty. Consultations will block safely at 0 credits until configured.',
+      });
+    }
+    if (!adaptiveCfgManifest.general_cartridge_slug.trim() || !promptBySlug.get(adaptiveCfgManifest.general_cartridge_slug.trim())?.prompt_body?.trim()) {
+      overrideWarnings.push({
+        severity: 'warn',
+        message: 'Adaptive CI General Master Cartridge is missing or empty. Consultations will block safely at 0 credits until configured.',
+      });
+    }
+    if (!effectiveAdaptiveOutputSlug || !promptBySlug.get(effectiveAdaptiveOutputSlug)?.prompt_body?.trim()) {
+      overrideWarnings.push({
+        severity: 'warn',
+        message: 'Adaptive CI Output Format prompt is missing or empty. Assign a global default or per-guide Output Format before live use.',
+      });
+    }
+    if (
+      adaptiveCfgManifest.toggles.enable_legacy_priority_rules ||
+      adaptiveCfgManifest.toggles.enable_legacy_formula_cartridges ||
+      adaptiveCfgManifest.toggles.enable_canonical_playbooks
+    ) {
+      overrideWarnings.push({
+        severity: 'info',
+        message:
+          'One or more Legacy Analytical Asset toggles are enabled, but Adaptive CI never invokes legacy chart_json slicing or trigger flags.',
+      });
+    }
+  } else if (isDirectCiManifest) {
+    overrideWarnings.push({
+      severity: 'info',
+      message:
+        'Vedic execution mode is Direct CI (baseline control). Master Prompt + Migration 044 Markdown are active; legacy O01–O12 is bypassed.',
+    });
+  }
+
   res.json({
     guide: guideSlug,
     guideMeta,
+    executionMode: activeVedicExecutionMode,
+    adaptiveCiAssetStatus,
     resolvedModels: {
       consultationModel: runtime.consultationModel,
       utilityModel: effectiveUtilityModel,
-      jevModel,
+      jevModel: isAdaptiveCiManifest
+        ? adaptiveCfgManifest.jev_model?.trim() || jevModel
+        : jevModel,
       guideModelOverride,
       effectiveModel: effectiveConsultationModel,
     },

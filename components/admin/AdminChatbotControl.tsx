@@ -38,6 +38,7 @@ import ChatbotEngineImportExportModal, {
   type ChatbotEngineIoScope,
 } from './ChatbotEngineImportExportModal';
 import AdminBirthChartCompiler from './AdminBirthChartCompiler';
+import AdaptiveCiControlsSection from './AdaptiveCiControlsSection';
 
 interface ChatbotFeaturesConfig {
   voice_input: boolean;
@@ -75,11 +76,12 @@ interface ChatbotConfigState {
   language_order: string[];
   features: ChatbotFeaturesConfig;
   conversational_rules: string;
-  vedic_execution_mode?: 'legacy_o01_o12' | 'direct_ci';
+  vedic_execution_mode?: 'legacy_o01_o12' | 'direct_ci' | 'adaptive_ci';
   direct_ci_master_prompt_slug?: string;
   direct_ci_default_representation?: 'micro' | 'domain' | 'full';
   direct_ci_strict_no_legacy_fallback?: boolean;
   direct_ci_allow_domain_escalation?: boolean;
+  adaptive_ci_config?: Record<string, unknown>;
 }
 
 interface MasterPromptOption {
@@ -145,6 +147,7 @@ interface ResolvedGuideConfigState {
   combined_rules_text: string;
   suggestions: GuideSuggestionsState;
   model_id: string | null;
+  output_format_slug?: string | null;
 }
 
 interface GuideSystemPromptState {
@@ -290,6 +293,13 @@ interface ChatbotPromptSummary {
 interface RuntimeManifestResponse {
   guide: string;
   guideMeta: GuideCatalogMetaItem;
+  executionMode?: 'legacy_o01_o12' | 'direct_ci' | 'adaptive_ci';
+  adaptiveCiAssetStatus?: Array<{
+    asset: string;
+    category: string;
+    status: 'available' | 'configured' | 'enabled' | 'dynamic_jev_selected' | 'bypassed_or_disabled';
+    details: string;
+  }>;
   resolvedModels: {
     consultationModel: string;
     utilityModel: string;
@@ -627,6 +637,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
   const [prompts, setPrompts] = useState<ChatbotPromptSummary[]>([]);
   const [libraryPrompts, setLibraryPrompts] = useState<LibraryPromptOption[]>([]);
   const [masterPrompts, setMasterPrompts] = useState<MasterPromptOption[]>([]);
+  const [outputFormatPrompts, setOutputFormatPrompts] = useState<MasterPromptOption[]>([]);
   const [recipes, setRecipes] = useState<PromptRecipeRecord[]>([]);
   const [pipelineLoggingEnabled, setPipelineLoggingEnabled] = useState(false);
   const [togglingPipelineLogging, setTogglingPipelineLogging] = useState(false);
@@ -703,6 +714,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
       setPrompts(data.prompts || []);
       setLibraryPrompts(data.libraryPrompts || []);
       setMasterPrompts(data.masterPrompts || []);
+      setOutputFormatPrompts(data.outputFormatPrompts || []);
       setRecipes(data.recipes || []);
       setGuidesMeta(data.guidesMeta || []);
       setPerGuideConfigs(data.perGuideConfigs || {});
@@ -965,6 +977,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
           modular_rules: activeGuide.modular_rules,
           suggestions: activeGuide.suggestions,
           model_id: activeGuide.model_id || null,
+          output_format_slug: activeGuide.output_format_slug || null,
         };
         if (activeGuideMeta?.hasSystemPromptRow && sp) {
           guidePayload.display_name = sp.display_name;
@@ -1604,6 +1617,39 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                           options={guideModelDropdownOptions}
                         />
                       </div>
+
+                      {activeGuideMeta?.pillar === 'council' && activeGuide && (
+                        <div className="space-y-1.5 sm:col-span-2">
+                          <span className="text-xs font-medium text-[#5C5449]">
+                            Council Output Format (<span className="font-mono">Adaptive CI · aci_format_*</span>)
+                          </span>
+                          <CustomSelect
+                            value={activeGuide.output_format_slug || '__global_default__'}
+                            onChange={(val) =>
+                              updateActiveGuide((g) => ({
+                                ...g,
+                                output_format_slug: val === '__global_default__' ? null : val,
+                              }))
+                            }
+                            ariaLabel="Guide Output Format override"
+                            surface="canvas"
+                            className="w-full"
+                            options={[
+                              {
+                                value: '__global_default__',
+                                label: 'Use Global Default Output Format',
+                              },
+                              ...outputFormatPrompts.map((ofp) => ({
+                                value: ofp.slug,
+                                label: `${ofp.display_name} (${ofp.slug} · v${ofp.version} · ${ofp.char_count} chars${ofp.is_active ? '' : ' · inactive'})`,
+                              })),
+                            ]}
+                          />
+                          <p className="text-[11px] text-[#8B8275]">
+                            Lets each Council astrologer (e.g., No Jargon, Friendly, Technical, Few Words) share the same analytical cartridges while presenting differently.
+                          </p>
+                        </div>
+                      )}
                     </div>
 
                     <div className="space-y-1.5">
@@ -2254,7 +2300,9 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                                   setConfig({
                                     ...config,
                                     vedic_execution_mode:
-                                      val === 'direct_ci' ? 'direct_ci' : 'legacy_o01_o12',
+                                      val === 'direct_ci' || val === 'adaptive_ci'
+                                        ? val
+                                        : 'legacy_o01_o12',
                                   })
                                 }
                                 ariaLabel="Vedic consultation execution path"
@@ -2262,12 +2310,16 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                                 className="w-full"
                                 options={[
                                   {
-                                    value: 'legacy_o01_o12',
-                                    label: 'Legacy O01–O12 Multi-Stage Pipeline',
+                                    value: 'direct_ci',
+                                    label: 'Direct CI (baseline control)',
                                   },
                                   {
-                                    value: 'direct_ci',
-                                    label: 'Direct CI Single-Pass (Master Prompt + 044)',
+                                    value: 'adaptive_ci',
+                                    label: 'Adaptive CI (specialist cartridges + Jev)',
+                                  },
+                                  {
+                                    value: 'legacy_o01_o12',
+                                    label: 'Orchestrated Legacy (O01–O12)',
                                   },
                                 ]}
                               />
@@ -2357,6 +2409,23 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                                 — Render Domain CI or Full CI on demand for deep audits or targeted probes.
                               </span>
                             </label>
+                          </div>
+
+                          <div className="pt-2">
+                            <AdaptiveCiControlsSection
+                              value={config.adaptive_ci_config}
+                              onChange={(nextAdaptive) =>
+                                setConfig({
+                                  ...config,
+                                  adaptive_ci_config: nextAdaptive as unknown as Record<string, unknown>,
+                                })
+                              }
+                              masterPrompts={masterPrompts}
+                              outputFormatPrompts={outputFormatPrompts}
+                              getAccessToken={getAccessToken}
+                              activeMode={config.vedic_execution_mode || 'legacy_o01_o12'}
+                              selectedGuideSlug={selectedGuide}
+                            />
                           </div>
                         </div>
                       </div>
@@ -3880,6 +3949,67 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                   </div>
                 ) : manifest ? (
                   <>
+                    {manifest.executionMode && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#B8965A]/30 bg-[#B8965A]/8 px-4 py-2.5 text-xs">
+                        <span className="font-medium text-[#3D3830]">
+                          Active Vedic Execution Mode:{' '}
+                          <span className="font-mono font-semibold">
+                            {manifest.executionMode === 'adaptive_ci'
+                              ? 'Adaptive CI (specialist cartridges + Jev)'
+                              : manifest.executionMode === 'direct_ci'
+                              ? 'Direct CI (baseline control)'
+                              : 'Orchestrated Legacy (O01–O12)'}
+                          </span>
+                        </span>
+                        <span className="text-[11px] text-[#5C5449]">
+                          Statuses reflect actual runtime participation vs. bypassed layers.
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Adaptive CI Asset & Layer Classification */}
+                    {manifest.adaptiveCiAssetStatus && manifest.adaptiveCiAssetStatus.length > 0 && (
+                      <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 space-y-3">
+                        <h4 className="font-cc-display text-lg font-medium text-[#3D3830]">
+                          Adaptive CI Asset Participation Matrix
+                        </h4>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                          {manifest.adaptiveCiAssetStatus.map((row, idx) => {
+                            const badgeCls =
+                              row.status === 'enabled'
+                                ? 'bg-[#2D6A4F]/12 text-[#2D6A4F]'
+                                : row.status === 'configured'
+                                ? 'bg-[#B8965A]/20 text-[#3D3830]'
+                                : row.status === 'dynamic_jev_selected'
+                                ? 'bg-[#4A453D]/12 text-[#3D3830]'
+                                : row.status === 'available'
+                                ? 'bg-[#EAE3D7] text-[#5C5449]'
+                                : 'bg-[#7A3E36]/12 text-[#7A3E36]';
+                            return (
+                              <div
+                                key={`${row.asset}-${idx}`}
+                                className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-3.5 py-2.5 space-y-1"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="text-xs font-medium text-[#3D3830]">
+                                    {row.asset}
+                                  </span>
+                                  <span
+                                    className={`rounded px-2 py-0.5 font-mono text-[10px] font-medium ${badgeCls}`}
+                                  >
+                                    {row.status}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-[#8B8275]">
+                                  {row.category} · {row.details}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    )}
+
                     {/* Override Warnings */}
                     {manifest.overrideWarnings.length > 0 && (
                       <div className="space-y-2">

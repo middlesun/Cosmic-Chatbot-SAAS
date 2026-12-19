@@ -1866,7 +1866,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
                     className="font-cc-display text-4xl sm:text-5xl md:text-[54px] font-semibold text-[#3D3830] tracking-[-0.025em] leading-[1.06]"
                     style={{ textWrap: 'balance' }}
                   >
-                    Explore the deeper patterns of your life.
+                    Take all the guesswork out of your Birth Chart
                   </h1>
 
                   {/* Mobile quick-jump to form */}

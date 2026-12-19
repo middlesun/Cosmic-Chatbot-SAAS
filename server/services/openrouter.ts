@@ -238,6 +238,30 @@ function extractReasoningTokensFromUsage(usage: unknown): number | null {
   );
 }
 
+function extractCachedTokensFromUsage(usage: unknown): number | null {
+  if (!usage || typeof usage !== 'object' || Array.isArray(usage)) return null;
+  const u = usage as Record<string, unknown>;
+  const promptDetails =
+    u.prompt_tokens_details &&
+    typeof u.prompt_tokens_details === 'object' &&
+    !Array.isArray(u.prompt_tokens_details)
+      ? (u.prompt_tokens_details as Record<string, unknown>)
+      : null;
+  const inputDetails =
+    u.input_tokens_details &&
+    typeof u.input_tokens_details === 'object' &&
+    !Array.isArray(u.input_tokens_details)
+      ? (u.input_tokens_details as Record<string, unknown>)
+      : null;
+
+  return (
+    parseNonNegativeInt(promptDetails?.cached_tokens) ??
+    parseNonNegativeInt(inputDetails?.cached_tokens) ??
+    parseNonNegativeInt(u.cache_read_input_tokens) ??
+    parseNonNegativeInt(u.cached_tokens)
+  );
+}
+
 function countReasoningPayloadChars(raw: unknown): number {
   if (typeof raw === 'string') return raw.length;
   if (Array.isArray(raw)) {
@@ -532,6 +556,7 @@ export async function streamOpenRouterCompletion(params: {
   finishReason: string | null;
   nativeFinishReason: string | null;
   reasoningTokens: number | null;
+  cachedTokens?: number | null;
   reasoningChars: number;
   visibleOutputChars: number;
   actualCostUsd: number | null;
@@ -632,6 +657,7 @@ export async function streamOpenRouterCompletion(params: {
   let tokensIn = 0;
   let tokensOut = 0;
   let reasoningTokens: number | null = null;
+  let cachedTokens: number | null = null;
   let reasoningChars = 0;
   let actualCostUsd: number | null = null;
   let aborted = false;
@@ -666,6 +692,10 @@ export async function streamOpenRouterCompletion(params: {
           prompt_tokens?: number;
           completion_tokens?: number;
           reasoning_tokens?: number;
+          cached_tokens?: number;
+          cache_read_input_tokens?: number;
+          prompt_tokens_details?: { cached_tokens?: number };
+          input_tokens_details?: { cached_tokens?: number };
           completion_tokens_details?: { reasoning_tokens?: number };
           output_tokens_details?: { reasoning_tokens?: number };
           cost?: number | string | null;
@@ -714,6 +744,10 @@ export async function streamOpenRouterCompletion(params: {
         const parsedReasoningTok = extractReasoningTokensFromUsage(parsed.usage);
         if (parsedReasoningTok !== null) {
           reasoningTokens = parsedReasoningTok;
+        }
+        const parsedCachedTok = extractCachedTokensFromUsage(parsed.usage);
+        if (parsedCachedTok !== null) {
+          cachedTokens = parsedCachedTok;
         }
         const parsedUsageCost = parseFiniteCostUsd(
           parsed.usage.cost ?? parsed.usage.total_cost ?? parsed.total_cost
@@ -781,6 +815,7 @@ export async function streamOpenRouterCompletion(params: {
     finishReason,
     nativeFinishReason,
     reasoningTokens,
+    cachedTokens,
     reasoningChars,
     visibleOutputChars: fullText.length,
     actualCostUsd,

@@ -2095,6 +2095,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                   const showBadge =
                     Boolean(vedicMeta) &&
                     vedicMeta!.executionPath !== 'direct_ci' &&
+                    vedicMeta!.executionPath !== 'adaptive_ci' &&
                     Boolean(vedicMeta!.convergenceBandLabel && vedicMeta!.convergenceBandLabel.trim()) &&
                     (vedicMeta!.isDeepAudit ||
                       vedicMeta!.intent === 'HARD_DECISION' ||

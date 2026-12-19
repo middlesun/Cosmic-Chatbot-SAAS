@@ -5272,10 +5272,13 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     // Persist Admin Consultation Inspector trace synchronously BEFORE emitting SSE 'done'
     // so clicking "Inspect" right after the reply completes never races with async DB writes.
     if (isAdminOwnerTurn) {
+      const upstreamActionTaken = streamResult.inspectorTrace?.overview?.actionTaken;
       const actionTakenLabel = wasLeakIntercepted
         ? 'leak_intercepted'
         : streamResult.aborted
         ? 'aborted'
+        : upstreamActionTaken && upstreamActionTaken.startsWith('blocked_')
+        ? upstreamActionTaken
         : 'proceed';
       const finalizedInspectorTrace =
         finalizeInspectorTrace(streamResult.inspectorTrace, {

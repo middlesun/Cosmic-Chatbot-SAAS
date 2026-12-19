@@ -534,7 +534,7 @@ function matchPlaybookHeuristic(
   let intent: VedicIntentArchetype = 'CONVERSATIONAL';
   let requiresSynastry = false;
 
-  if (/\b(?:compare|synastry|kundli\s*milan|ashtakoot|compatibility\s+with|are\s+we\s+(?:a\s+good\s+)?(?:compatible|match)|compatible\s+for|match\s+between|our\s+(?:charts?|compatibility|synastry)|his\s+chart|her\s+chart|partner'?s?\s+chart)\b/i.test(q)) {
+  if (/\b(?:compare\s+(?:our\s+|two\s+|both\s+|the\s+)?(?:charts?|kundlis?|horoscopes?|compatibility|partners?|birth\s*charts?)|synastry|kundli\s*milan|ashtakoot|compatibility\s+with|are\s+we\s+(?:a\s+good\s+)?(?:compatible|match)|compatible\s+for|match\s+between|our\s+(?:charts?|compatibility|synastry)|his\s+chart|her\s+chart|partner'?s?\s+chart)\b/i.test(q)) {
     playbookId = 'MAR_21';
     intent = 'HARD_DECISION';
     requiresSynastry = true;
@@ -1082,4 +1082,597 @@ export async function evaluateStage1Routing(
     contextTrapPromptNote: trapCheck.promptNote,
     creditsCharged: null,
   };
+}
+
+// ============================================================================
+// Adaptive CI — Dedicated Jev Specialist Cartridge Classifier
+// Isolated from legacy `classifyStage1Intent` so legacy modes stay untouched.
+// Never silently falls back to a second paid LLM classifier.
+// ============================================================================
+
+export type AdaptiveCiIntent =
+  | 'CONVERSATIONAL'
+  | 'STRUCTURAL_EXPLORATORY'
+  | 'EXPLANATORY_DIAGNOSTIC'
+  | 'COMPARATIVE_DECISION'
+  | 'TEMPORAL_PREDICTIVE'
+  | 'TECHNICAL_VERIFICATION';
+
+export const ADAPTIVE_CI_INTENT_TO_LEGACY: Record<AdaptiveCiIntent, VedicIntentArchetype> = {
+  CONVERSATIONAL: 'CONVERSATIONAL',
+  STRUCTURAL_EXPLORATORY: 'SOFT_HORIZON',
+  EXPLANATORY_DIAGNOSTIC: 'SOFT_HORIZON',
+  COMPARATIVE_DECISION: 'HARD_DECISION',
+  TEMPORAL_PREDICTIVE: 'TIMING',
+  TECHNICAL_VERIFICATION: 'PEER_AUDIT',
+};
+
+const ADAPTIVE_CI_INTENT_CRITERIA: Record<AdaptiveCiIntent, string> = {
+  CONVERSATIONAL:
+    'Open-ended discussion, greeting, reflection, or gentle follow-up without demanding a specific technical investigation.',
+  STRUCTURAL_EXPLORATORY:
+    'Establish natal architecture, core potential, dominant patterns, strengths, vulnerabilities, or broad life prospects.',
+  EXPLANATORY_DIAGNOSTIC:
+    'Diagnose why a specific pattern, struggle, delay, mismatch, or recurring difficulty is manifesting despite effort.',
+  COMPARATIVE_DECISION:
+    'Evaluate competing life pathways, options, or trade-offs (e.g., job vs business, stay vs relocate, marry vs remain single).',
+  TEMPORAL_PREDICTIVE:
+    'Investigate timing, Dashas, transits, activation windows, upcoming periods, or when a phase/event may unfold.',
+  TECHNICAL_VERIFICATION:
+    'Examine specific astrological placements, Yogas, Vargas, KP Sub-Lords, Shadbala, Ashtakavarga, or verify technical claims.',
+};
+
+const VALID_ADAPTIVE_CI_INTENTS = new Set<AdaptiveCiIntent>([
+  'CONVERSATIONAL',
+  'STRUCTURAL_EXPLORATORY',
+  'EXPLANATORY_DIAGNOSTIC',
+  'COMPARATIVE_DECISION',
+  'TEMPORAL_PREDICTIVE',
+  'TECHNICAL_VERIFICATION',
+]);
+
+export interface AdaptiveCiEligibleCartridge {
+  slug: string;
+  label: string;
+  routingDescription: string;
+  mandatory?: boolean;
+  enabled?: boolean;
+  published?: boolean;
+  charCount?: number;
+}
+
+export interface AdaptiveCiHistoryTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface AdaptiveCiRoutingInput {
+  userPrompt: string;
+  historySummary?: string | null;
+  historyTurns?: AdaptiveCiHistoryTurn[] | null;
+  lifeContext?: LifeContextData | null;
+  cartridges: AdaptiveCiEligibleCartridge[];
+  maxSpecialists?: number;
+  timeoutMs?: number;
+  model?: string | null;
+  jevEnabled?: boolean;
+  modeSlug?: string | null;
+  /** Internal / test-only overrides so offline tests never hit paid APIs. */
+  fetchImpl?: typeof fetch;
+  apiKeyOverride?: string | null;
+}
+
+export interface AdaptiveCiNativeConfidence {
+  primarySpecialist: number | null;
+  secondarySpecialist: number | null;
+  intent: number | null;
+  fluency: number | null;
+}
+
+export interface AdaptiveCiRoutingResult {
+  source:
+    | 'jev'
+    | 'greeting_bypass'
+    | 'disabled'
+    | 'no_eligible_specialists'
+    | 'missing_api_key'
+    | 'fallback_error'
+    | 'fallback_timeout'
+    | 'fallback_invalid_response';
+  jevAttempted: boolean;
+  model: string | null;
+  endpoint: string;
+  catalogueVersion: string;
+  eligibleSlugs: string[];
+  eligibleCatalogue: Array<{ slug: string; label: string; routingDescription: string }>;
+  rawResponse: unknown;
+  rawClassifiedSlugs: string[];
+  selectedSpecialistSlugs: string[];
+  excludedByLimitSlugs: string[];
+  intent: AdaptiveCiIntent;
+  legacyIntent: VedicIntentArchetype;
+  fluency: UserFluencyTier;
+  nativeConfidence: AdaptiveCiNativeConfidence | null;
+  latencyMs: number;
+  routingCallsCount: number;
+  estimatedCostUsd: number | null;
+  costBasis: 'reported' | 'unavailable';
+  fallbackUsed: boolean;
+  fallbackReason: string | null;
+  error: string | null;
+  historyTurnsCount: number;
+  questionLength: number;
+  maxSpecialistsApplied: number;
+}
+
+/**
+ * Simple deterministic 32-bit FNV-1a hex hash (web-pure, zero Node built-ins)
+ * over the eligible routing slugs & descriptions.
+ */
+export function computeAdaptiveCiCatalogueVersion(
+  eligible: Array<{ slug: string; routingDescription: string }>
+): string {
+  const canonical = eligible
+    .map((e) => `${e.slug}:${e.routingDescription.trim()}`)
+    .sort()
+    .join('|');
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < canonical.length; i++) {
+    hash ^= canonical.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `aci_cat_${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function buildCompactHistorySummary(
+  historySummary?: string | null,
+  historyTurns?: AdaptiveCiHistoryTurn[] | null
+): { text: string | null; count: number } {
+  const turns = Array.isArray(historyTurns)
+    ? historyTurns.filter((t) => t && typeof t.content === 'string' && t.content.trim().length > 0)
+    : [];
+  if (turns.length > 0) {
+    const recent = turns.slice(-6);
+    const formatted = recent
+      .map((t) => `${t.role === 'assistant' ? 'Assistant' : 'User'}: ${t.content.trim().slice(0, 240)}`)
+      .join('\n');
+    return { text: formatted.slice(0, 1200), count: recent.length };
+  }
+  if (typeof historySummary === 'string' && historySummary.trim()) {
+    return { text: historySummary.trim().slice(0, 1200), count: 1 };
+  }
+  return { text: null, count: 0 };
+}
+
+function extractNativeConfidence(raw: unknown): number | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = raw as Record<string, unknown>;
+  if (typeof rec.confidence === 'number' && Number.isFinite(rec.confidence)) {
+    return Math.max(0, Math.min(1, Number(rec.confidence.toFixed(4))));
+  }
+  const choice =
+    typeof rec.choice === 'string'
+      ? rec.choice
+      : typeof rec.value === 'string'
+      ? rec.value
+      : null;
+  if (choice && rec.probabilities && typeof rec.probabilities === 'object') {
+    const probs = rec.probabilities as Record<string, unknown>;
+    if (typeof probs[choice] === 'number' && Number.isFinite(probs[choice] as number)) {
+      return Math.max(0, Math.min(1, Number((probs[choice] as number).toFixed(4))));
+    }
+  }
+  return null;
+}
+
+function parseNoulChoiceBool(raw: unknown): { yes: boolean; confidence: number | null } {
+  if (!raw || typeof raw !== 'object') return { yes: false, confidence: null };
+  const rec = raw as Record<string, unknown>;
+  if (typeof rec.noul === 'boolean') return { yes: rec.noul, confidence: null };
+  if (typeof rec.noul === 'number' && Number.isFinite(rec.noul)) {
+    return { yes: rec.noul >= 0.65, confidence: Number(rec.noul.toFixed(4)) };
+  }
+  if (typeof rec.value === 'boolean') return { yes: rec.value, confidence: null };
+  if (typeof rec.probability === 'number' && Number.isFinite(rec.probability)) {
+    return { yes: rec.probability >= 0.65, confidence: Number(rec.probability.toFixed(4)) };
+  }
+  if (typeof rec.choice === 'string') {
+    const lowered = rec.choice.trim().toLowerCase();
+    return {
+      yes: lowered === 'true' || lowered === 'yes',
+      confidence: extractNativeConfidence(raw),
+    };
+  }
+  return { yes: false, confidence: null };
+}
+
+/**
+ * Dedicated Jev specialist-cartridge classifier for Adaptive CI.
+ * - Sends ONLY concise `routingDescription` strings of eligible specialists
+ *   (`!mandatory && enabled !== false && published !== false && non-empty`).
+ * - Never sends full cartridge prompt bodies.
+ * - Never invokes a second paid LLM classifier on failure; falls back cleanly
+ *   to General-only (`selectedSpecialistSlugs: []`) with exact `fallbackReason`.
+ */
+export async function classifyAdaptiveCiRouting(
+  input: AdaptiveCiRoutingInput
+): Promise<AdaptiveCiRoutingResult> {
+  const started = Date.now();
+  const prompt = (input.userPrompt || '').trim();
+  const maxSpecialists = Number.isFinite(Number(input.maxSpecialists))
+    ? Math.max(0, Math.min(6, Math.round(Number(input.maxSpecialists))))
+    : 2;
+  const timeoutMs = Number.isFinite(Number(input.timeoutMs))
+    ? Math.max(500, Math.min(10000, Math.round(Number(input.timeoutMs))))
+    : 2500;
+  const historyMeta = buildCompactHistorySummary(input.historySummary, input.historyTurns);
+
+  // Strictly filter eligible specialists: never mandatory, enabled, published, non-empty description & body (when charCount known).
+  const eligible = (input.cartridges || [])
+    .filter((c) => {
+      if (!c || !c.slug) return false;
+      if (c.mandatory === true) return false;
+      if (c.enabled === false) return false;
+      if (c.published === false) return false;
+      if (typeof c.charCount === 'number' && c.charCount <= 0) return false;
+      if (!String(c.routingDescription || '').trim()) return false;
+      return true;
+    })
+    .map((c) => ({
+      slug: c.slug.trim(),
+      label: String(c.label || c.slug).trim(),
+      routingDescription: String(c.routingDescription || '').trim().slice(0, 400),
+    }));
+
+  const eligibleSlugs = eligible.map((e) => e.slug);
+  const eligibleSet = new Set(eligibleSlugs);
+  const catalogueVersion = computeAdaptiveCiCatalogueVersion(eligible);
+  const inferredFluency = inferUserFluencyFromPrompt(prompt);
+
+  const baseResult = (
+    overrides: Partial<AdaptiveCiRoutingResult>
+  ): AdaptiveCiRoutingResult => {
+    const intent: AdaptiveCiIntent = overrides.intent || 'STRUCTURAL_EXPLORATORY';
+    return {
+      source: 'fallback_error',
+      jevAttempted: false,
+      model: input.model?.trim() || null,
+      endpoint: OPENROUTER_DECISIONS_URL,
+      catalogueVersion,
+      eligibleSlugs,
+      eligibleCatalogue: eligible,
+      rawResponse: null,
+      rawClassifiedSlugs: [],
+      selectedSpecialistSlugs: [],
+      excludedByLimitSlugs: [],
+      intent,
+      legacyIntent: ADAPTIVE_CI_INTENT_TO_LEGACY[intent],
+      fluency: overrides.fluency || inferredFluency,
+      nativeConfidence: null,
+      latencyMs: Date.now() - started,
+      routingCallsCount: 0,
+      estimatedCostUsd: null,
+      costBasis: 'unavailable',
+      fallbackUsed: false,
+      fallbackReason: null,
+      error: null,
+      historyTurnsCount: historyMeta.count,
+      questionLength: prompt.length,
+      maxSpecialistsApplied: maxSpecialists,
+      ...overrides,
+    };
+  };
+
+  // 1. Bare greeting / non-analytical short-circuit (zero API cost)
+  if (!prompt || (historyMeta.count === 0 && isUnidentifiableOrGreetingOnlyPrompt(prompt, input.modeSlug))) {
+    return baseResult({
+      source: 'greeting_bypass',
+      intent: 'CONVERSATIONAL',
+      legacyIntent: 'CONVERSATIONAL',
+      fallbackUsed: false,
+      fallbackReason: null,
+      jevAttempted: false,
+    });
+  }
+
+  // 2. Prompt-extraction / empty / disabled / no-specialists guards
+  if (input.jevEnabled === false) {
+    return baseResult({
+      source: 'disabled',
+      fallbackUsed: true,
+      fallbackReason: 'Jev routing is disabled in Adaptive CI settings; running General-only.',
+    });
+  }
+
+  if (eligible.length === 0) {
+    return baseResult({
+      source: 'no_eligible_specialists',
+      fallbackUsed: true,
+      fallbackReason:
+        'No specialist cartridges are published, enabled, and non-empty; running General-only.',
+    });
+  }
+
+  const runtime =
+    input.apiKeyOverride !== undefined
+      ? { apiKey: input.apiKeyOverride, jevModel: input.model?.trim() || 'typesafe/jev-1.14' }
+      : await getResolvedOpenRouterRuntime();
+
+  const apiKey = runtime.apiKey;
+  const resolvedModel =
+    (typeof input.model === 'string' && input.model.trim()) ||
+    runtime.jevModel ||
+    'typesafe/jev-1.14';
+
+  if (!apiKey) {
+    return baseResult({
+      source: 'missing_api_key',
+      model: resolvedModel,
+      fallbackUsed: true,
+      fallbackReason: 'OPENROUTER_API_KEY is not configured; running General-only.',
+    });
+  }
+
+  // 3. Build single OpenRouter Decisions request (compact descriptions only!)
+  const specialistCriteria: Record<string, string> = {
+    none: 'No specialist domain cartridge is clearly required; rely on the mandatory General Master Cartridge alone.',
+  };
+  for (const item of eligible) {
+    specialistCriteria[item.slug] = `${item.label}: ${item.routingDescription}`;
+  }
+
+  const questions: Record<string, unknown> = {
+    primary_specialist: {
+      type: 'choice',
+      instructions:
+        'Which single specialist astrological domain cartridge best fits the user question (considering any recent conversation context)? Pick "none" for general/broad chart questions.',
+      criteria: specialistCriteria,
+    },
+    secondary_specialist: {
+      type: 'choice',
+      instructions:
+        'ONLY if the question genuinely spans a second distinct life domain beyond primary_specialist, choose that second specialist slug. Otherwise choose "none". Do not repeat primary_specialist.',
+      criteria: specialistCriteria,
+    },
+    intent: {
+      type: 'choice',
+      instructions:
+        'Which investigative intent best describes what the user wants established?',
+      criteria: ADAPTIVE_CI_INTENT_CRITERIA,
+    },
+    fluency: {
+      type: 'choice',
+      instructions:
+        'What level of Vedic astrology terminology does the user show in their message?',
+      criteria: FLUENCY_CRITERIA,
+    },
+  };
+
+  // Optional tertiary choice when maxSpecialists === 2 so 3-domain queries explicitly record
+  // the capped 3rd slug inside `excludedByLimitSlugs` within the same single Decisions call.
+  const useTertiaryChoice = maxSpecialists === 2 && eligible.length >= 3;
+  if (useTertiaryChoice) {
+    questions.tertiary_specialist = {
+      type: 'choice',
+      instructions:
+        'ONLY if the question genuinely spans a THIRD distinct life domain beyond primary_specialist and secondary_specialist, choose that third specialist slug. Otherwise choose "none". Do not repeat primary_specialist or secondary_specialist.',
+      criteria: specialistCriteria,
+    };
+  }
+
+  // Optional multi-domain expansion inside the SAME single Decisions call when maxSpecialists > 2.
+  const usePerDomainNouls = maxSpecialists > 2;
+  if (usePerDomainNouls) {
+    for (const item of eligible) {
+      questions[`domain_${item.slug}`] = {
+        type: 'noul',
+        instructions: `Does this question (in conversation context) genuinely require the "${item.label}" specialist cartridge?`,
+        criteria: {
+          true: `Core focus explicitly involves: ${item.routingDescription}`,
+          false: 'Not central to the user question.',
+        },
+      };
+    }
+  }
+
+  const compactCtx: Record<string, unknown> = {};
+  if (input.lifeContext) {
+    if (input.lifeContext.relationship_status) {
+      compactCtx.relationship_status = input.lifeContext.relationship_status;
+    }
+    if (input.lifeContext.career_mode) {
+      compactCtx.career_mode = input.lifeContext.career_mode;
+    }
+    if (input.lifeContext.location_status) {
+      compactCtx.location_status = input.lifeContext.location_status;
+    }
+  }
+
+  const state: Record<string, unknown> = {
+    ...(historyMeta.text ? { recent_conversation: historyMeta.text } : {}),
+    ...(Object.keys(compactCtx).length > 0 ? { confirmed_life_context: compactCtx } : {}),
+    user_message: prompt.slice(0, 1800),
+  };
+
+  const fetchFn = input.fetchImpl || fetch;
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeoutHandle = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    const response = await fetchFn(OPENROUTER_DECISIONS_URL, {
+      method: 'POST',
+      headers: buildOpenRouterHeaders(apiKey),
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: resolvedModel,
+        state,
+        questions,
+      }),
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      return baseResult({
+        source: 'fallback_error',
+        jevAttempted: true,
+        model: resolvedModel,
+        routingCallsCount: 1,
+        fallbackUsed: true,
+        fallbackReason: `Jev Decisions HTTP ${response.status}; fell back to General-only.`,
+        error: `HTTP ${response.status}: ${errText.slice(0, 240)}`,
+      });
+    }
+
+    let json: Record<string, unknown>;
+    try {
+      json = (await response.json()) as Record<string, unknown>;
+    } catch (parseErr) {
+      return baseResult({
+        source: 'fallback_invalid_response',
+        jevAttempted: true,
+        model: resolvedModel,
+        routingCallsCount: 1,
+        fallbackUsed: true,
+        fallbackReason: 'Jev Decisions returned invalid JSON; fell back to General-only.',
+        error: parseErr instanceof Error ? parseErr.message : String(parseErr),
+      });
+    }
+
+    if (json && typeof json.error === 'object' && json.error && 'message' in json.error) {
+      const msg = String((json.error as { message?: unknown }).message || 'Unknown Jev error');
+      return baseResult({
+        source: 'fallback_error',
+        jevAttempted: true,
+        model: resolvedModel,
+        rawResponse: json,
+        routingCallsCount: 1,
+        fallbackUsed: true,
+        fallbackReason: 'Jev Decisions returned an API error; fell back to General-only.',
+        error: msg,
+      });
+    }
+
+    const answers = (json.answers || json.decisions) as Record<string, unknown> | undefined;
+    if (!answers || typeof answers !== 'object') {
+      return baseResult({
+        source: 'fallback_invalid_response',
+        jevAttempted: true,
+        model: resolvedModel,
+        rawResponse: json,
+        routingCallsCount: 1,
+        fallbackUsed: true,
+        fallbackReason: 'Jev Decisions response lacked answers/decisions object; fell back to General-only.',
+        error: 'Missing answers/decisions payload.',
+      });
+    }
+
+    const primaryParsed = parseChoiceAnswer(answers.primary_specialist);
+    const secondaryParsed = parseChoiceAnswer(answers.secondary_specialist);
+    const tertiaryParsed = parseChoiceAnswer(answers.tertiary_specialist);
+    const intentParsed = parseChoiceAnswer(answers.intent);
+    const fluencyParsed = parseChoiceAnswer(answers.fluency);
+
+    const rawCandidates: string[] = [];
+    const addCandidate = (slug: string | null | undefined) => {
+      if (!slug) return;
+      const cleaned = slug.trim();
+      if (!cleaned || cleaned === 'none') return;
+      if (!eligibleSet.has(cleaned)) return;
+      if (!rawCandidates.includes(cleaned)) rawCandidates.push(cleaned);
+    };
+
+    addCandidate(primaryParsed.choice);
+    addCandidate(secondaryParsed.choice);
+    addCandidate(tertiaryParsed.choice);
+
+    const extraScored: Array<{ slug: string; score: number }> = [];
+    for (const item of eligible) {
+      const domainAns = answers[`domain_${item.slug}`];
+      if (domainAns === undefined) continue;
+      const parsed = parseNoulChoiceBool(domainAns);
+      if (parsed.yes && !rawCandidates.includes(item.slug)) {
+        extraScored.push({ slug: item.slug, score: parsed.confidence ?? 0.65 });
+      }
+    }
+    extraScored.sort((a, b) => b.score - a.score);
+    for (const ex of extraScored) addCandidate(ex.slug);
+
+    const selectedSpecialistSlugs = rawCandidates.slice(0, maxSpecialists);
+    const excludedByLimitSlugs = rawCandidates.slice(maxSpecialists);
+
+    const resolvedIntent: AdaptiveCiIntent =
+      intentParsed.choice && VALID_ADAPTIVE_CI_INTENTS.has(intentParsed.choice as AdaptiveCiIntent)
+        ? (intentParsed.choice as AdaptiveCiIntent)
+        : 'STRUCTURAL_EXPLORATORY';
+
+    const resolvedFluency: UserFluencyTier =
+      fluencyParsed.choice && VALID_FLUENCIES.has(fluencyParsed.choice as UserFluencyTier)
+        ? (fluencyParsed.choice as UserFluencyTier)
+        : inferredFluency;
+
+    // Extract native confidence ONLY if actually returned by OpenRouter Decisions API.
+    const confPrimary = extractNativeConfidence(answers.primary_specialist);
+    const confSecondary = extractNativeConfidence(answers.secondary_specialist);
+    const confIntent = extractNativeConfidence(answers.intent);
+    const confFluency = extractNativeConfidence(answers.fluency);
+    const hasAnyConfidence =
+      confPrimary !== null || confSecondary !== null || confIntent !== null || confFluency !== null;
+
+    // Reported cost ONLY when OpenRouter includes usage.cost (never invented).
+    const usage =
+      json.usage && typeof json.usage === 'object'
+        ? (json.usage as Record<string, unknown>)
+        : null;
+    const reportedCost =
+      usage && typeof usage.cost === 'number' && Number.isFinite(usage.cost)
+        ? usage.cost
+        : null;
+
+    return baseResult({
+      source: 'jev',
+      jevAttempted: true,
+      model: resolvedModel,
+      rawResponse: json,
+      rawClassifiedSlugs: rawCandidates,
+      selectedSpecialistSlugs,
+      excludedByLimitSlugs,
+      intent: resolvedIntent,
+      legacyIntent: ADAPTIVE_CI_INTENT_TO_LEGACY[resolvedIntent],
+      fluency: resolvedFluency,
+      nativeConfidence: hasAnyConfidence
+        ? {
+            primarySpecialist: confPrimary,
+            secondarySpecialist: confSecondary,
+            intent: confIntent,
+            fluency: confFluency,
+          }
+        : null,
+      routingCallsCount: 1,
+      estimatedCostUsd: reportedCost,
+      costBasis: reportedCost !== null ? 'reported' : 'unavailable',
+      fallbackUsed: false,
+      fallbackReason: null,
+      error: null,
+    });
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    const isTimeout = timedOut || /abort/i.test(errMsg);
+    return baseResult({
+      source: isTimeout ? 'fallback_timeout' : 'fallback_error',
+      jevAttempted: true,
+      model: resolvedModel,
+      routingCallsCount: 1,
+      fallbackUsed: true,
+      fallbackReason: isTimeout
+        ? `Jev Decisions timed out after ${timeoutMs}ms; fell back to General-only.`
+        : 'Jev Decisions request failed; fell back to General-only.',
+      error: errMsg.slice(0, 240),
+    });
+  } finally {
+    clearTimeout(timeoutHandle);
+  }
 }

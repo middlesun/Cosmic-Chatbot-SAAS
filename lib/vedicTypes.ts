@@ -68,7 +68,7 @@ export interface ClarificationPayload {
 
 export interface VedicSynthesisMeta {
   tradition?: 'vedic' | 'western';
-  executionPath?: 'legacy_o01_o12' | 'direct_ci';
+  executionPath?: 'legacy_o01_o12' | 'direct_ci' | 'adaptive_ci';
   intent: VedicIntentArchetype;
   playbookId: string;
   domain: string;

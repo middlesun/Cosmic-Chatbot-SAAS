@@ -428,6 +428,7 @@ export interface OrchestrationLlmCompletionOutput {
   tokensOut: number;
   finishReason?: string | null;
   aborted?: boolean;
+  cachedTokens?: number | null;
 }
 
 export interface OrchestrationLlmStreamInput extends OrchestrationLlmCompletionInput {

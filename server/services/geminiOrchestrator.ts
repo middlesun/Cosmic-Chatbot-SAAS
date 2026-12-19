@@ -77,6 +77,10 @@ import type { ToolkitProfileRepository } from './analyticalToolkit/types';
 import { loadConsultationMarkdownBundle } from './chartIntelligenceSnapshotStore';
 import { runDirectCiVedicConsultation } from './directCiConsultation';
 import {
+  runAdaptiveCiVedicConsultation,
+  type AdaptiveCiTestOverrides,
+} from './adaptiveCiConsultation';
+import {
   createOpenRouterOrchestrationAdapter,
   executeO01O12Orchestration,
   resolveCouncilMethodologyProfile,
@@ -338,6 +342,7 @@ export interface StreamConsultationParams {
   vedicExecutionModeOverride?: VedicExecutionMode | null;
   masterPromptOverride?: string | null;
   masterPromptSlugOverride?: string | null;
+  adaptiveCiOverrides?: AdaptiveCiTestOverrides;
   abortSignal: AbortSignal;
   onStatus?: (statusText: string) => void;
   onTimingWidgets?: (widgets: TimingProgressWidget[]) => void;
@@ -1229,6 +1234,13 @@ User's specific question: ${finalUserText}`;
       new Set([normalizedExpertSlug, ...recipeSteps.map((s) => s.prompt_slug)])
     );
 
+    const effectiveVedicExecutionMode: VedicExecutionMode =
+      params.vedicExecutionModeOverride || chatbotConfig.vedic_execution_mode || 'legacy_o01_o12';
+    const isAdaptiveCiTurn =
+      !isWesternCouncilTurn &&
+      astroTradition === 'vedic' &&
+      effectiveVedicExecutionMode === 'adaptive_ci';
+
     const [{ bodies: promptBodies, models: promptModels }, dailyTransitData, resolvedDecision] =
       await Promise.all([
         resolvePromptModules(slugsToResolve),
@@ -1251,20 +1263,22 @@ User's specific question: ${finalUserText}`;
             return { slice: null, feedText: null };
           }
         })(),
-        params.stage1Decision
-          ? Promise.resolve(params.stage1Decision)
-          : evaluateStage1Routing({
-              userPrompt: params.userPrompt,
-              lifeContext: effectiveProfile.life_context_json || null,
-              profileName: effectiveProfile.name,
-              hasPrimaryProfile: true,
-              extraProfilesCount: params.extraProfiles?.length || 0,
-              modeSlug: params.modeSlug,
-              isFollowUpTurn: activeHistory.some((m) => m.role === 'user'),
-              bypassClarification: true,
-              technicalDirective: params.technicalDirective,
-              tradition: astroTradition,
-            }),
+        isAdaptiveCiTurn
+          ? Promise.resolve(null)
+          : params.stage1Decision
+            ? Promise.resolve(params.stage1Decision)
+            : evaluateStage1Routing({
+                userPrompt: params.userPrompt,
+                lifeContext: effectiveProfile.life_context_json || null,
+                profileName: effectiveProfile.name,
+                hasPrimaryProfile: true,
+                extraProfilesCount: params.extraProfiles?.length || 0,
+                modeSlug: params.modeSlug,
+                isFollowUpTurn: activeHistory.some((m) => m.role === 'user'),
+                bypassClarification: true,
+                technicalDirective: params.technicalDirective,
+                tradition: astroTradition,
+              }),
       ]);
 
     const astroModelOverride =
@@ -1297,21 +1311,22 @@ User's specific question: ${finalUserText}`;
     // - Western / Hellenistic Council keeps its complete Stage 2 pipeline (WesternTruthDossierV1 + 18 w_* + 14 w_prio_*).
     // - Vedic Council runs independently on V2 / K01–K10 / Q01–Q08 / T01–T08 / AT01–AT08 / O01–O12
     //   WITHOUT legacy SUTRA formula cartridges, canonical playbooks, or raw legacy dossier injection!
-    const stage2Pkg: Stage2ContextPackage | null = effectiveProfile?.chart_json
-      ? await compileStage2ContextPackage({
-          tradition: isWesternCouncilTurn ? 'western' : 'vedic',
-          routerResult: resolvedDecision.routerResult,
-          playbook: resolvedDecision.playbook,
-          chart: effectiveProfile.chart_json,
-          dossier: effectiveProfile.natal_truth_dossier_json || null,
-          lifeContext: effectiveProfile.life_context_json || null,
-          dailyTransits: dailyTransitData.slice,
-          extraProfiles: extraSlices,
-          contextTrapPromptNote: resolvedDecision.contextTrapPromptNote || null,
-          userPrompt: params.userPrompt,
-          expertSlug: normalizedExpertSlug,
-        })
-      : null;
+    const stage2Pkg: Stage2ContextPackage | null =
+      !isAdaptiveCiTurn && effectiveProfile?.chart_json && resolvedDecision
+        ? await compileStage2ContextPackage({
+            tradition: isWesternCouncilTurn ? 'western' : 'vedic',
+            routerResult: resolvedDecision.routerResult,
+            playbook: resolvedDecision.playbook,
+            chart: effectiveProfile.chart_json,
+            dossier: effectiveProfile.natal_truth_dossier_json || null,
+            lifeContext: effectiveProfile.life_context_json || null,
+            dailyTransits: dailyTransitData.slice,
+            extraProfiles: extraSlices,
+            contextTrapPromptNote: resolvedDecision.contextTrapPromptNote || null,
+            userPrompt: params.userPrompt,
+            expertSlug: normalizedExpertSlug,
+          })
+        : null;
 
     if (isWesternCouncilTurn && stage2Pkg?.timingWidgets && stage2Pkg.timingWidgets.length > 0) {
       params.onTimingWidgets?.(stage2Pkg.timingWidgets);
@@ -1356,7 +1371,7 @@ User's specific question: ${finalUserText}`;
     const memoryText = memoryParts.length > 0 ? memoryParts.join('\n\n') : null;
 
     const westernPromptBuilt =
-      stage2Pkg
+      stage2Pkg && resolvedDecision
         ? buildVedicPathAPrompt({
             constitutionPrompt: effectiveConstitution,
             conversationalRules: guideCfg.combined_rules_text,
@@ -1385,7 +1400,7 @@ User's specific question: ${finalUserText}`;
       westernPromptBuilt?.effectiveFluency ??
       (toneMode === 'technical'
         ? 'practitioner'
-        : resolvedDecision.routerResult.detected_user_fluency ||
+        : resolvedDecision?.routerResult.detected_user_fluency ||
           params.userPriorFluency ||
           'beginner');
 
@@ -1402,10 +1417,99 @@ User's specific question: ${finalUserText}`;
           ].join('\n\n')
         : null;
 
+    // Configurable Adaptive CI Single-Pass Path (additive; direct_ci and legacy O01–O12 remain untouched)
+    if (isAdaptiveCiTurn) {
+      const adaptiveBillingWeights = params.deepAudit
+        ? {
+            ...pricingConfig.chat_billing,
+            min_credits_per_reply: Math.max(pricingConfig.chat_billing.min_credits_per_reply * 2, 50),
+            max_credits_per_reply: pricingConfig.chat_billing.max_credits_per_reply * 2,
+          }
+        : pricingConfig.chat_billing;
+      const memSources: string[] = [];
+      if (params.conversation.use_full_profile_memory && effectiveProfile.profile_memory_summary) {
+        memSources.push('profile_memory_summary');
+      }
+      if (deepProfileBlock) memSources.push('deep_profile_json');
+      if (vedicPartnerSupplement) memSources.push('partner_ephemeris_supplement');
+
+      const adaptiveRes = await runAdaptiveCiVedicConsultation({
+        userId: params.userId,
+        userEmail: params.userEmail,
+        conversationId: params.conversation.id,
+        profile: effectiveProfile,
+        chatbotConfig,
+        guideOutputFormatSlug: guideCfg.output_format_slug ?? null,
+        conversationalRulesText: guideCfg.combined_rules_text,
+        engineOverrides,
+        expertSlug: normalizedExpertSlug,
+        userPrompt: params.userPrompt,
+        finalUserText,
+        historyMessages: historyOpenRouterMessages,
+        attachments: params.attachments,
+        technicalDirective: params.technicalDirective,
+        deepAudit: params.deepAudit,
+        modeSlug: params.modeSlug,
+        outputSlug: params.outputSlug,
+        languageSlug: params.languageSlug,
+        toneMode,
+        responseLength,
+        preferredCallName: params.preferredCallName,
+        voicePreset: params.voicePreset,
+        effectiveFluencyFallback: effectiveFluency,
+        model: vedicModel,
+        maxOutputTokens: vedicBaseTokens,
+        temperature: 0.45,
+        chatStyle: guideCfg.chat_style,
+        gocharFeedText: gocharWithLocation || null,
+        profileMemoryText: memoryText,
+        memorySources: memSources,
+        useFullProfileMemory: params.conversation.use_full_profile_memory,
+        partnerSupplementText: vedicPartnerSupplement,
+        resolvedContextNote: params.parentQuoteMessage
+          ? 'Direct reply to quoted assistant insight'
+          : null,
+        captureInspector: shouldCaptureInspector,
+        turnStartedAtMs,
+        calculateCredits: (tin, tout, text) =>
+          calculateCreditsFromUsage(tin, tout, text, adaptiveBillingWeights),
+        consultationMarkdownOverride: params.consultationMarkdownOverride,
+        llmAdapterOverride: params.llmAdapterOverride,
+        adaptiveCiOverrides: params.adaptiveCiOverrides,
+        abortSignal: params.abortSignal,
+        onStatus: params.onStatus,
+        onTimingWidgets: params.onTimingWidgets,
+        onChunk: params.onChunk,
+      });
+
+      return {
+        fullText: adaptiveRes.fullText,
+        techBreakdown: adaptiveRes.techBreakdown,
+        timingWidgets: adaptiveRes.timingWidgets,
+        tokensIn: adaptiveRes.tokensIn,
+        tokensOut: adaptiveRes.tokensOut,
+        creditsCharged: adaptiveRes.creditsCharged,
+        aborted: adaptiveRes.aborted,
+        leakIntercepted: adaptiveRes.leakIntercepted,
+        pendingProfile: null,
+        suggestions: null,
+        vedicMeta: adaptiveRes.vedicMeta,
+        stage2Pkg: null,
+        renderStyle: adaptiveRes.renderStyle,
+        bridgeStatus: adaptiveRes.bridgeStatus,
+        isSnapshotPendingAnalyticalWait: adaptiveRes.isSnapshotPendingAnalyticalWait,
+        legacyFallbackUsed: false,
+        inspectorTrace: adaptiveRes.inspectorTrace,
+      };
+    }
+
     // Configurable Direct CI Single-Pass Path (additive alternative; legacy O01–O12 remains untouched below)
-    const effectiveVedicExecutionMode: VedicExecutionMode =
-      params.vedicExecutionModeOverride || chatbotConfig.vedic_execution_mode || 'legacy_o01_o12';
-    if (!isWesternCouncilTurn && astroTradition === 'vedic' && effectiveVedicExecutionMode === 'direct_ci') {
+    if (
+      !isWesternCouncilTurn &&
+      astroTradition === 'vedic' &&
+      effectiveVedicExecutionMode === 'direct_ci' &&
+      resolvedDecision
+    ) {
       const directBillingWeights = params.deepAudit
         ? {
             ...pricingConfig.chat_billing,

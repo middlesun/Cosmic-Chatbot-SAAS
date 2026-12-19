@@ -20,6 +20,7 @@ import {
   type ConsultationInspectorTrace,
   type InspectorExportMode,
 } from '../../lib/consultationInspectorTypes';
+import { AdaptiveCiInspectorPanel } from './AdaptiveCiInspectorPanel';
 
 export interface ConsultationInspectorViewProps {
   trace: ConsultationInspectorTrace | null;
@@ -553,6 +554,10 @@ const ConsultationInspectorView: React.FC<ConsultationInspectorViewProps> = ({
                 )}
               </div>
             </div>
+          )}
+
+          {trace.adaptiveCiDiagnostics && (
+            <AdaptiveCiInspectorPanel trace={trace} diagnostics={trace.adaptiveCiDiagnostics} />
           )}
 
           {ev.deterministicArtifacts && (

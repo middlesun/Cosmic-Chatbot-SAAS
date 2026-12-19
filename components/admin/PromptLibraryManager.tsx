@@ -118,6 +118,28 @@ function getCategoryLabel(category: string): string {
   return CATEGORY_LABEL_MAP[category] || category;
 }
 
+const LOGICAL_MASTER_PROMPTS = 'logical_master_prompts';
+const LOGICAL_MASTER_CARTRIDGES = 'logical_master_cartridges';
+const LOGICAL_OUTPUT_FORMATS = 'logical_output_formats';
+
+function isMasterCartridgePrompt(p: Pick<SystemPromptRecord, 'category' | 'slug'>): boolean {
+  return p.category === 'master_prompts' && p.slug.startsWith('aci_') && p.slug !== 'aci_master';
+}
+
+function isOutputFormatPrompt(p: Pick<SystemPromptRecord, 'category' | 'slug'>): boolean {
+  return p.category === 'output' && p.slug.startsWith('aci_format_');
+}
+
+function isStandardMasterPrompt(p: Pick<SystemPromptRecord, 'category' | 'slug'>): boolean {
+  return p.category === 'master_prompts' && (!p.slug.startsWith('aci_') || p.slug === 'aci_master');
+}
+
+function getLogicalGroupLabel(p: Pick<SystemPromptRecord, 'category' | 'slug'>): string {
+  if (isMasterCartridgePrompt(p)) return 'Master Cartridge';
+  if (isOutputFormatPrompt(p)) return 'Output Format';
+  return getCategoryLabel(p.category);
+}
+
 function formatCharsCompact(len: number): string {
   if (len >= 10000) return `${Math.round(len / 1000)}K`;
   if (len >= 1000) return `${Number((len / 1000).toFixed(1))}K`;
@@ -281,9 +303,22 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
   }, [prompts]);
 
   const categoryCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: prompts.length };
+    const counts: Record<string, number> = {
+      all: prompts.length,
+      [LOGICAL_MASTER_PROMPTS]: 0,
+      [LOGICAL_MASTER_CARTRIDGES]: 0,
+      [LOGICAL_OUTPUT_FORMATS]: 0,
+    };
     for (const p of prompts) {
       counts[p.category] = (counts[p.category] || 0) + 1;
+      if (isStandardMasterPrompt(p)) {
+        counts[LOGICAL_MASTER_PROMPTS] += 1;
+      } else if (isMasterCartridgePrompt(p)) {
+        counts[LOGICAL_MASTER_CARTRIDGES] += 1;
+      }
+      if (isOutputFormatPrompt(p)) {
+        counts[LOGICAL_OUTPUT_FORMATS] += 1;
+      }
     }
     return counts;
   }, [prompts]);
@@ -307,7 +342,15 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
     const tagQ = q.replace(/^#+/, '');
     return prompts
       .filter((p) => {
-        if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
+        if (categoryFilter === LOGICAL_MASTER_PROMPTS) {
+          if (!isStandardMasterPrompt(p)) return false;
+        } else if (categoryFilter === LOGICAL_MASTER_CARTRIDGES) {
+          if (!isMasterCartridgePrompt(p)) return false;
+        } else if (categoryFilter === LOGICAL_OUTPUT_FORMATS) {
+          if (!isOutputFormatPrompt(p)) return false;
+        } else if (categoryFilter !== 'all' && p.category !== categoryFilter) {
+          return false;
+        }
         if (activeOnly && !p.is_active) return false;
         const normalizedTags = (p.tags || []).map((t) => normalizeTagToken(t)).filter(Boolean);
         if (tagFilter && !normalizedTags.includes(tagFilter)) return false;
@@ -427,12 +470,29 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
   const startNewPrompt = () => {
     setIsCreatingPrompt(true);
     setSelectedPromptId(null);
-    setDraftSlug('');
-    setDraftCategory(categoryFilter !== 'all' ? (categoryFilter as SystemPromptRecord['category']) : 'analysis');
+    if (categoryFilter === LOGICAL_MASTER_CARTRIDGES) {
+      setDraftSlug('aci_');
+      setDraftCategory('master_prompts');
+      setDraftTagsList(Array.from(new Set([...(tagFilter ? [tagFilter] : []), 'adaptive_ci', 'cartridge'])));
+      setDraftDescription('Specialist Master Cartridge for Adaptive CI (stored under master_prompts category).');
+    } else if (categoryFilter === LOGICAL_OUTPUT_FORMATS) {
+      setDraftSlug('aci_format_');
+      setDraftCategory('output');
+      setDraftTagsList(Array.from(new Set([...(tagFilter ? [tagFilter] : []), 'adaptive_ci', 'output_format'])));
+      setDraftDescription('Council Output Format for Adaptive CI (stored under output category).');
+    } else if (categoryFilter === LOGICAL_MASTER_PROMPTS) {
+      setDraftSlug('');
+      setDraftCategory('master_prompts');
+      setDraftTagsList(tagFilter ? [tagFilter] : []);
+      setDraftDescription('');
+    } else {
+      setDraftSlug('');
+      setDraftCategory(categoryFilter !== 'all' ? (categoryFilter as SystemPromptRecord['category']) : 'analysis');
+      setDraftTagsList(tagFilter ? [tagFilter] : []);
+      setDraftDescription('');
+    }
     setDraftName('');
     setDraftSubtitle('');
-    setDraftDescription('');
-    setDraftTagsList(tagFilter ? [tagFilter] : []);
     setTagInput('');
     setDraftSortOrder(100);
     setDraftModelId('');
@@ -1164,7 +1224,40 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
               >
                 All ({categoryCounts.all || 0})
               </button>
-              {PROMPT_CATEGORIES.map((cat) => (
+              <button
+                type="button"
+                onClick={() => setCategoryFilter(LOGICAL_MASTER_PROMPTS)}
+                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  categoryFilter === LOGICAL_MASTER_PROMPTS
+                    ? 'bg-[#3D3830] text-[#FAF7F2]'
+                    : 'bg-[#FDFBF7] border border-[#3D3830]/15 text-[#5C5449] hover:bg-[#EAE3D7]/60'
+                }`}
+              >
+                Master Prompts ({categoryCounts[LOGICAL_MASTER_PROMPTS] || 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => setCategoryFilter(LOGICAL_MASTER_CARTRIDGES)}
+                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  categoryFilter === LOGICAL_MASTER_CARTRIDGES
+                    ? 'bg-[#3D3830] text-[#FAF7F2]'
+                    : 'bg-[#FDFBF7] border border-[#B8965A]/40 text-[#3D3830] hover:bg-[#B8965A]/15'
+                }`}
+              >
+                Master Cartridges ({categoryCounts[LOGICAL_MASTER_CARTRIDGES] || 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => setCategoryFilter(LOGICAL_OUTPUT_FORMATS)}
+                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  categoryFilter === LOGICAL_OUTPUT_FORMATS
+                    ? 'bg-[#3D3830] text-[#FAF7F2]'
+                    : 'bg-[#FDFBF7] border border-[#B8965A]/40 text-[#3D3830] hover:bg-[#B8965A]/15'
+                }`}
+              >
+                Output Formats ({categoryCounts[LOGICAL_OUTPUT_FORMATS] || 0})
+              </button>
+              {PROMPT_CATEGORIES.filter((cat) => cat.value !== 'master_prompts').map((cat) => (
                 <button
                   key={cat.value}
                   type="button"
@@ -1175,7 +1268,7 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
                       : 'bg-[#FDFBF7] border border-[#3D3830]/15 text-[#5C5449] hover:bg-[#EAE3D7]/60'
                   }`}
                 >
-                  {cat.label} ({categoryCounts[cat.value] || 0})
+                  {cat.value === 'output' ? 'Output (All)' : cat.label} ({categoryCounts[cat.value] || 0})
                 </button>
               ))}
               {allLibraryTags.length > 0 && (
@@ -1205,6 +1298,24 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
                 </button>
               )}
             </div>
+
+            {categoryFilter === LOGICAL_MASTER_CARTRIDGES && (
+              <div className="rounded-xl border border-[#B8965A]/30 bg-[#B8965A]/8 px-3.5 py-2 text-[11px] text-[#5C5449]">
+                Logical view over <span className="font-mono text-[#3D3830]">master_prompts</span> slugs starting with{' '}
+                <span className="font-mono text-[#3D3830]">aci_</span> (excluding{' '}
+                <span className="font-mono text-[#3D3830]">aci_master</span>). Zero database migration required — click{' '}
+                <strong className="text-[#3D3830]">New</strong> to create a cartridge pre-configured with{' '}
+                <span className="font-mono text-[#3D3830]">aci_</span>.
+              </div>
+            )}
+            {categoryFilter === LOGICAL_OUTPUT_FORMATS && (
+              <div className="rounded-xl border border-[#B8965A]/30 bg-[#B8965A]/8 px-3.5 py-2 text-[11px] text-[#5C5449]">
+                Logical view over <span className="font-mono text-[#3D3830]">output</span> slugs starting with{' '}
+                <span className="font-mono text-[#3D3830]">aci_format_</span>. Zero database migration required — click{' '}
+                <strong className="text-[#3D3830]">New</strong> to create a Council Output Format pre-configured with{' '}
+                <span className="font-mono text-[#3D3830]">aci_format_</span>.
+              </div>
+            )}
 
             {/* Tag Discovery Bar */}
             {allLibraryTags.length > 0 && showTagFilterBar && (
@@ -1366,12 +1477,23 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
                               >
                                 {p.display_name}
                               </span>
+                              {isMasterCartridgePrompt(p) && (
+                                <span
+                                  className={`rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide shrink-0 ${
+                                    p.slug === 'aci_general'
+                                      ? 'bg-[#2D6A4F]/12 text-[#2D6A4F]'
+                                      : 'bg-[#B8965A]/20 text-[#3D3830]'
+                                  }`}
+                                >
+                                  {p.slug === 'aci_general' ? 'Mandatory' : 'Specialist'}
+                                </span>
+                              )}
                               <span className="font-mono text-[10px] text-[#8B8275] shrink-0">
                                 v{p.version}
                               </span>
                             </div>
                             <p className="mt-1 font-mono text-[10px] text-[#8B7355] truncate tabular-nums">
-                              {getCategoryLabel(p.category)} - {formatCharsCompact(charLen)} characters - {tokenCount} Tokens
+                              {getLogicalGroupLabel(p)} - {formatCharsCompact(charLen)} characters - {tokenCount} Tokens
                             </p>
                           </button>
 
