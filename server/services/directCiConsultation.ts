@@ -740,7 +740,7 @@ export async function runDirectCiVedicConsultation(
     params.chatbotConfig.direct_ci_master_prompt_slug?.trim() ||
     '';
 
-  params.onStatus?.('Loading Master Consultation Prompt & Chart Intelligence...');
+  params.onStatus?.('Analysing your chart…');
 
   const masterPrompt = await resolveMasterPromptFromDb(configuredSlug, {
     overrideText: params.masterPromptOverride ?? null,
@@ -1301,7 +1301,8 @@ export async function runDirectCiVedicConsultation(
       if (earliestHidden > flushedLength) {
         const prefix = sanitizeVedicProse(
           rawAccumulated.slice(flushedLength, earliestHidden),
-          allowedTimingWidgetIds
+          allowedTimingWidgetIds,
+          true
         );
         flushedLength = earliestHidden;
         if (prefix) params.onChunk(prefix);
@@ -1320,7 +1321,8 @@ export async function runDirectCiVedicConsultation(
       if (safeEnd > flushedLength) {
         const toEmit = sanitizeVedicProse(
           rawAccumulated.slice(flushedLength, safeEnd),
-          allowedTimingWidgetIds
+          allowedTimingWidgetIds,
+          true
         );
         flushedLength = safeEnd;
         if (toEmit) params.onChunk(toEmit);
@@ -1328,7 +1330,7 @@ export async function runDirectCiVedicConsultation(
     }
   };
 
-  params.onStatus?.('Generating Direct CI consultation...');
+  params.onStatus?.('Analysing your chart…');
 
   let totalTokensIn = 0;
   let totalTokensOut = 0;

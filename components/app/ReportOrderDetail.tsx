@@ -8,11 +8,22 @@ import {
   Check,
   CheckCircle2,
   Download,
+  Languages,
   Loader2,
   MessageSquare,
   AlertCircle,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import CustomSelect from './CustomSelect';
+import {
+  LANGUAGE_CATALOG,
+  resolveLanguageMeta,
+  sortLanguagesEnglishFirst,
+} from '../../lib/languageCatalog';
+import {
+  ensureScriptFontForLanguage,
+  getContentTypographyProps,
+} from '../../lib/scriptFonts';
 
 interface StepOutputRecord {
   stepNumber: number;
@@ -69,6 +80,16 @@ const ReportOrderDetail: React.FC = () => {
   const [savedToNotes, setSavedToNotes] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Free cached web-reader translation editions
+  const [enabledLangSlugs, setEnabledLangSlugs] = useState<string[] | null>(null);
+  const [cachedEditions, setCachedEditions] = useState<
+    Array<{ language_code: string; language_name: string; dir: 'ltr' | 'rtl'; created_at: string }>
+  >([]);
+  const [loadedTranslations, setLoadedTranslations] = useState<Record<string, string>>({});
+  const [activeEditionCode, setActiveEditionCode] = useState<string>('original');
+  const [translatingLangName, setTranslatingLangName] = useState<string | null>(null);
+  const [translationError, setTranslationError] = useState<string | null>(null);
+
   const fetchOrder = useCallback(async (pollOnly = false) => {
     if (!orderId) return;
     try {
@@ -110,6 +131,135 @@ const ReportOrderDetail: React.FC = () => {
   useEffect(() => {
     void fetchOrder(false);
   }, [fetchOrder]);
+
+  // Load enabled language list from /api/chat/config (respects Admin enable/disable toggles)
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const token = await getAccessToken();
+        if (!token) return;
+        const res = await fetch('/api/chat/config', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok || !active) return;
+        const data = await res.json();
+        const langs = data?.catalog?.languages;
+        if (Array.isArray(langs) && langs.length > 0) {
+          setEnabledLangSlugs(
+            langs.map((l: { slug?: string }) => String(l.slug || '')).filter(Boolean)
+          );
+        }
+      } catch {
+        // Fallback to full catalog
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [getAccessToken]);
+
+  // Load lightweight list of cached translation editions once order is completed
+  useEffect(() => {
+    if (!order?.id || order.status !== 'completed') return;
+    let active = true;
+    void (async () => {
+      try {
+        const token = await getAccessToken();
+        if (!token) return;
+        const res = await fetch(`/api/reports/orders/${order.id}/translations`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok || !active) return;
+        const data = await res.json();
+        if (Array.isArray(data?.translations)) {
+          setCachedEditions(data.translations);
+        }
+      } catch {
+        // Non-blocking
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [order?.id, order?.status, getAccessToken]);
+
+  // Load Noto script font on demand for active translated edition
+  useEffect(() => {
+    if (activeEditionCode !== 'original') {
+      ensureScriptFontForLanguage(activeEditionCode);
+    }
+  }, [activeEditionCode]);
+
+  const handleSelectReaderLanguage = async (nextCode: string) => {
+    setTranslationError(null);
+    if (nextCode === 'original' || nextCode === 'en') {
+      setActiveEditionCode('original');
+      return;
+    }
+    if (!order) return;
+
+    const meta = resolveLanguageMeta(nextCode);
+    if (!meta) return;
+
+    // Instant switch when already loaded in session memory
+    if (loadedTranslations[meta.code]) {
+      ensureScriptFontForLanguage(meta.code);
+      setActiveEditionCode(meta.code);
+      return;
+    }
+
+    const isCached = cachedEditions.some((e) => e.language_code === meta.code);
+    setTranslatingLangName(meta.englishName);
+
+    try {
+      const token = await getAccessToken();
+      if (!token) throw new Error('Authentication required');
+
+      const res = isCached
+        ? await fetch(`/api/reports/orders/${order.id}/translations/${meta.code}`, {
+            headers: { Authorization: `Bearer ${token}` },
+          })
+        : await fetch(`/api/reports/orders/${order.id}/translations`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ languageCode: meta.code }),
+          });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.translation?.translated_markdown) {
+        throw new Error(data.error || `Could not prepare ${meta.englishName} edition.`);
+      }
+
+      setLoadedTranslations((prev) => ({
+        ...prev,
+        [meta.code]: String(data.translation.translated_markdown),
+      }));
+      setCachedEditions((prev) => {
+        if (prev.some((e) => e.language_code === meta.code)) return prev;
+        return [
+          ...prev,
+          {
+            language_code: meta.code,
+            language_name: meta.englishName,
+            dir: meta.dir,
+            created_at: data.translation.created_at || new Date().toISOString(),
+          },
+        ];
+      });
+      ensureScriptFontForLanguage(meta.code);
+      setActiveEditionCode(meta.code);
+    } catch (err) {
+      setTranslationError(
+        err instanceof Error ? err.message : `Could not prepare ${meta.englishName} edition.`
+      );
+    } finally {
+      setTranslatingLangName(null);
+    }
+  };
 
   // Live polling while report sequential passes run in background (lightweight ?mode=poll)
   useEffect(() => {
@@ -398,16 +548,102 @@ const ReportOrderDetail: React.FC = () => {
       )}
 
       {/* Completed Dossier Reading View */}
-      {order.status === 'completed' && order.final_markdown && (
-        <article className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-7 md:p-10 space-y-4">
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            components={{
-              h1: ({ children }) => (
-                <h2 className="font-cc-display text-3xl font-medium text-[#3D3830] pt-3 pb-1 border-b border-[#3D3830]/10">
-                  {children}
-                </h2>
-              ),
+      {order.status === 'completed' && order.final_markdown && (() => {
+        const cachedCodeSet = new Set(cachedEditions.map((e) => e.language_code));
+        const availableLangs = sortLanguagesEnglishFirst(
+          LANGUAGE_CATALOG.filter((lang) => {
+            if (lang.code === 'en') return false;
+            if (!enabledLangSlugs) return true;
+            return enabledLangSlugs.some(
+              (s) => s.toLowerCase() === lang.slug.toLowerCase()
+            );
+          }).map((lang) => ({ ...lang, slug: lang.slug, englishName: lang.englishName }))
+        );
+
+        const languageOptions = [
+          { value: 'original', label: 'Original (English)', hint: 'Source edition · PDF available' },
+          ...availableLangs.map((lang) => ({
+            value: lang.code,
+            label:
+              lang.nativeName === lang.englishName
+                ? lang.englishName
+                : `${lang.nativeName} — ${lang.englishName}`,
+            hint: cachedCodeSet.has(lang.code) ? 'Saved · instant' : 'Free edition',
+          })),
+        ];
+
+        const activeTranslationText =
+          activeEditionCode !== 'original' ? loadedTranslations[activeEditionCode] : null;
+        const displayedMarkdown = activeTranslationText || order.final_markdown;
+        const isViewingTranslation = Boolean(activeTranslationText);
+        const activeMeta = isViewingTranslation
+          ? resolveLanguageMeta(activeEditionCode)
+          : null;
+        const typography = getContentTypographyProps(
+          isViewingTranslation ? activeEditionCode : 'en'
+        );
+
+        return (
+          <div className="space-y-4">
+            {/* Web-Reader Language Bar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[#3D3830]/12 bg-[#F1ECE3]/80 px-4 py-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Languages className="h-4 w-4 text-[#8B7355] shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[#3D3830]">
+                    Read this report in another language
+                  </p>
+                  <p className="text-[11px] text-[#8B8275]">
+                    {translatingLangName
+                      ? `Preparing ${translatingLangName} edition…`
+                      : isViewingTranslation
+                      ? `Viewing ${activeMeta?.englishName || activeEditionCode} web edition · PDF download remains English for now.`
+                      : 'Free web editions — prepared once and saved for instant reading.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="w-full sm:w-64 shrink-0 flex items-center gap-2">
+                {translatingLangName && (
+                  <Loader2 className="h-4 w-4 animate-spin text-[#B8965A] shrink-0" />
+                )}
+                <CustomSelect
+                  value={activeEditionCode}
+                  onChange={(val) => void handleSelectReaderLanguage(val)}
+                  ariaLabel="Read this report in another language"
+                  size="sm"
+                  surface="elevated"
+                  searchable
+                  searchPlaceholder="Search language…"
+                  disabled={Boolean(translatingLangName)}
+                  className="w-full"
+                  options={languageOptions}
+                />
+              </div>
+            </div>
+
+            {translationError && (
+              <div className="rounded-2xl bg-[#7A3E36]/10 border border-[#7A3E36]/20 px-4 py-2.5 text-xs text-[#7A3E36]">
+                {translationError}
+              </div>
+            )}
+
+            <article
+              dir={typography.dir}
+              lang={typography.lang}
+              style={typography.fontFamily ? { fontFamily: typography.fontFamily } : undefined}
+              className={`rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-7 md:p-10 space-y-4 ${
+                typography.dir === 'rtl' ? 'text-right' : 'text-left'
+              }`}
+            >
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={{
+                  h1: ({ children }) => (
+                    <h2 className="font-cc-display text-3xl font-medium text-[#3D3830] pt-3 pb-1 border-b border-[#3D3830]/10">
+                      {children}
+                    </h2>
+                  ),
               h2: ({ children }) => (
                 <h3 className="font-cc-display text-2xl font-medium text-[#3D3830] pt-4">
                   {children}
@@ -458,10 +694,12 @@ const ReportOrderDetail: React.FC = () => {
               ),
             }}
           >
-            {order.final_markdown}
+            {displayedMarkdown}
           </ReactMarkdown>
-        </article>
-      )}
+            </article>
+          </div>
+        );
+      })()}
     </div>
   );
 };

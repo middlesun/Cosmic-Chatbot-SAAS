@@ -560,7 +560,8 @@ export function sanitizeHumanCallName(raw?: string | null): string | null {
  */
 export function sanitizeVedicProse(
   text: string,
-  allowedTimingWidgetIds?: Set<string> | null
+  allowedTimingWidgetIds?: Set<string> | null,
+  preserveTrailingWhitespace = false
 ): string {
   if (!text) return text;
 
@@ -643,7 +644,7 @@ export function sanitizeVedicProse(
     working = working.replace(/__CC_CODE_BLOCK_(\d+)__/g, (_, i) => codeBlocks[Number(i)] || '');
   }
 
-  return working.trimEnd();
+  return preserveTrailingWhitespace ? working : working.trimEnd();
 }
 
 export function sanitizeAssistantOutput(

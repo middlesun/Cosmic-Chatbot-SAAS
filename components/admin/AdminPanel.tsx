@@ -19,6 +19,7 @@ import {
   RefreshCw,
   ScrollText,
   Server,
+  ShoppingBag,
   Users,
   X,
 } from 'lucide-react';
@@ -43,6 +44,7 @@ import AdminBirthChartCompiler from './AdminBirthChartCompiler';
 import KnowledgeLibraryManager from './KnowledgeLibraryManager';
 import AdminLifePortraitManager from './AdminLifePortraitManager';
 import AdminWorkingNotesManager from './AdminWorkingNotesManager';
+import AdminStoreManager from './AdminStoreManager';
 import { DEFAULT_OPENROUTER_MODEL } from '../../lib/modelDefaults';
 
 type AdminSectionKey =
@@ -60,6 +62,7 @@ type AdminSectionKey =
   | 'ai-settings'
   | 'birth-chart'
   | 'pricing'
+  | 'store'
   | 'support'
   | 'platform';
 
@@ -204,6 +207,13 @@ const PRIMARY_ADMIN_NAV: SidebarNavItem[] = [
     icon: Coins,
   },
   {
+    key: 'store',
+    label: 'Store',
+    path: '/app/admin/store',
+    description: 'Auto-seeded storefront merchandising: visibility, ordering, featured items, and cover copy.',
+    icon: ShoppingBag,
+  },
+  {
     key: 'support',
     label: 'Support',
     path: '/app/admin/support',
@@ -254,6 +264,8 @@ function resolveSectionFromPath(pathname: string): AdminSectionKey {
       return 'birth-chart';
     case 'pricing':
       return 'pricing';
+    case 'store':
+      return 'store';
     case 'support':
       return 'support';
     case 'platform':
@@ -1011,6 +1023,11 @@ const AdminPanel: React.FC = () => {
           {/* SECTION 7: Pricing & Plans */}
           {activeSection === 'pricing' && (
             <AdminPricingPlans getAccessToken={getAccessToken} />
+          )}
+
+          {/* SECTION 7B: Store Merchandising */}
+          {activeSection === 'store' && (
+            <AdminStoreManager getAccessToken={getAccessToken} />
           )}
 
           {/* SECTION 8: Support */}

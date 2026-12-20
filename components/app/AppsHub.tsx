@@ -460,8 +460,39 @@ const AppsHub: React.FC = () => {
                 className="group flex flex-col justify-between gap-3.5 sm:gap-6 rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-3.5 sm:p-6 transition-all hover:bg-[#F1ECE3]/55 hover:border-[#3D3830]/22 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] min-w-0"
               >
                 <div className="flex items-start justify-between gap-2 sm:gap-3">
-                  <div className="h-9 w-9 sm:h-11 sm:w-11 rounded-xl sm:rounded-2xl bg-[#F1ECE3] border border-[#3D3830]/10 flex items-center justify-center text-[#5C5449] group-hover:text-[#3D3830] transition-colors shrink-0">
-                    {renderMiniAppIcon(app.iconKey, 'h-4 w-4 sm:h-5 sm:w-5')}
+                  <div
+                    className="relative h-9 w-9 sm:h-11 sm:w-11 rounded-xl sm:rounded-2xl overflow-hidden bg-[#F1ECE3] flex items-center justify-center text-[#5C5449] group-hover:text-[#3D3830] transition-all shrink-0"
+                    style={{
+                      backgroundImage: app.iconUrl
+                        ? undefined
+                        : 'linear-gradient(145deg, rgba(255,252,245,0.68) 0%, rgba(255,252,245,0) 52%, rgba(61,56,48,0.10) 100%)',
+                      boxShadow:
+                        '0 3px 8px rgba(61,56,48,0.14), 0 1px 2px rgba(61,56,48,0.10), inset 0 1px 0 rgba(255,252,245,0.75), inset 0 -2px 3px rgba(61,56,48,0.10), inset 0 0 0 1px rgba(184,150,90,0.28)',
+                    }}
+                  >
+                    {app.iconUrl ? (
+                      <>
+                        <img
+                          src={app.iconUrl}
+                          alt={`${app.title} icon`}
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                          decoding="async"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0"
+                          style={{
+                            background:
+                              'linear-gradient(160deg, rgba(255,252,245,0.22) 0%, rgba(255,252,245,0) 48%, rgba(61,56,48,0.10) 100%)',
+                            boxShadow: 'inset 0 0 0 1px rgba(184,150,90,0.28)',
+                            borderRadius: 'inherit',
+                          }}
+                        />
+                      </>
+                    ) : (
+                      renderMiniAppIcon(app.iconKey, 'h-4 w-4 sm:h-5 sm:w-5')
+                    )}
                   </div>
 
                   <button

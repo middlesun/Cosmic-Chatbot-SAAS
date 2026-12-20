@@ -3,6 +3,10 @@ import { Brain, Check, Loader2, Lock, UserCheck, X } from 'lucide-react';
 import { useAuth, type AstrologyMode } from './AuthContext';
 import CustomSelect from './CustomSelect';
 import {
+  sortLanguagesEnglishFirst,
+  toLanguageSelectOption,
+} from '../../lib/languageCatalog';
+import {
   CHAT_NUMERIC_FONT_CLASSES,
   CHAT_NUMERIC_FONT_OPTIONS,
   COMPANION_LABEL_PLURAL,
@@ -333,11 +337,12 @@ const ChatSettingsModal: React.FC<ChatSettingsModalProps> = ({
                   ariaLabel="Select consultation language"
                   size="sm"
                   surface="elevated"
+                  searchable
+                  searchPlaceholder="Search language…"
                   className="w-full"
-                  options={(catalog?.languages || []).map((opt) => ({
-                    value: opt.slug,
-                    label: opt.displayName,
-                  }))}
+                  options={sortLanguagesEnglishFirst(catalog?.languages || []).map((opt) =>
+                    toLanguageSelectOption(opt)
+                  )}
                 />
               </div>
             </div>

@@ -698,9 +698,6 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                                 <h3 className="font-cc-display text-xl font-semibold text-[#3D3830] truncate">
                                   {p.name}
                                 </h3>
-                                <span className="text-xs font-mono tabular-nums text-[#8B8275] shrink-0">
-                                  {p.age}
-                                </span>
                               </div>
                               {confirmRemoveCustomSlug === item.slug ? (
                                 <div className="flex items-center gap-1.5 shrink-0">
@@ -872,9 +869,6 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                                 <h3 className="font-cc-display text-[21px] font-semibold text-[#3D3830] leading-tight truncate">
                                   {card.name}
                                 </h3>
-                                <span className="text-xs font-mono tabular-nums text-[#8B8275] shrink-0">
-                                  {card.age}
-                                </span>
                               </button>
 
                               {hasHistory && (
@@ -985,9 +979,6 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                                     <h3 className="font-cc-display text-[21px] font-semibold text-[#3D3830] leading-tight truncate">
                                       {card.name}
                                     </h3>
-                                    <span className="text-xs font-mono tabular-nums text-[#8B8275] shrink-0">
-                                      {card.age}
-                                    </span>
                                   </button>
 
                                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1409,9 +1400,6 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                             <h3 className="font-cc-display text-xl font-semibold text-[#3D3830] truncate">
                               {persona.name}
                             </h3>
-                            <span className="text-xs font-mono tabular-nums text-[#8B8275]">
-                              {persona.age}
-                            </span>
                           </div>
                           <p className="text-xs text-[#5C5449] leading-snug">
                             {persona.role_label} · {persona.background}

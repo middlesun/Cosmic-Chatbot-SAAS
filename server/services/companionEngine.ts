@@ -16,6 +16,7 @@ import type {
   LifeContextData,
 } from '../../lib/lifeContextSchema';
 import { getOrFetchDailyTransits } from './astrologyApi';
+import { buildNativeLanguageEditorialDoctrine } from '../../lib/languageCatalog';
 import type { ConsultationInspectorTrace } from '../../lib/consultationInspectorTypes';
 import { buildSandboxInspectorTrace } from './consultationInspector';
 import {
@@ -808,6 +809,10 @@ export interface CompanionPromptProfileContext {
   current_country?: string | null;
   chart_text_context?: string | null;
   chart_json?: CompiledChartData | null;
+  /** Optional pre-compiled 044 Vedic Micro natal markdown (never injected into Western/non-chart companions). */
+  vedic_micro_md?: string | null;
+  /** Optional pre-compiled 044 Vedic temporal markdown for the active target date. */
+  vedic_temporal_md?: string | null;
   life_context_json?: LifeContextData | null;
   deep_profile_json?: DeepProfileData | null;
   analyst_notes_json?: CouncilAnalystNote[] | null;
@@ -1734,7 +1739,33 @@ function buildCompanionSkillAndProfileBlock(params: {
     // Sub-block 1A: Vedic Sidereal ONLY when access.vedic is enabled
     if (wantsVedicChart) {
       const vedicSubParts: string[] = [vedicHeader];
-      if (hasCompiledChartJson && userDefaultProfile.chart_json) {
+      const microMd =
+        typeof userDefaultProfile.vedic_micro_md === 'string' &&
+        userDefaultProfile.vedic_micro_md.trim()
+          ? userDefaultProfile.vedic_micro_md.trim()
+          : null;
+      const temporalMd =
+        typeof userDefaultProfile.vedic_temporal_md === 'string' &&
+        userDefaultProfile.vedic_temporal_md.trim()
+          ? userDefaultProfile.vedic_temporal_md.trim()
+          : null;
+
+      if (microMd) {
+        chartInjected = true;
+        vedicSiderealInjected = true;
+        vedicSiderealChars += microMd.length;
+        vedicSubParts.push(
+          `AUTHORITATIVE VEDIC MICRO SNAPSHOT (Pre-compiled Sidereal Observatory summary — do NOT contradict or fabricate missing values):\n${microMd}`
+        );
+        if (temporalMd) {
+          transitsInjected = true;
+          vedicTransitsInjected = true;
+          vedicTransitsChars += temporalMd.length;
+          vedicSubParts.push(
+            `AUTHORITATIVE VEDIC TEMPORAL SNAPSHOT (Active timing & Gochar summary):\n${temporalMd}`
+          );
+        }
+      } else if (hasCompiledChartJson && userDefaultProfile.chart_json) {
         const fullVedicContext = formatChartForLLM(userDefaultProfile.chart_json, 'vedic');
         if (fullVedicContext) {
           chartInjected = true;
@@ -1769,7 +1800,7 @@ function buildCompanionSkillAndProfileBlock(params: {
         );
       }
 
-      if (params.dailyTransits?.transitsText) {
+      if (params.dailyTransits?.transitsText && !userDefaultProfile.vedic_temporal_md?.trim()) {
         transitsInjected = true;
         vedicTransitsInjected = true;
         vedicTransitsChars += params.dailyTransits.transitsText.length;
@@ -2863,7 +2894,7 @@ If the user explicitly asks for a discipline outside yours (e.g., asking an emot
 
   if (params.languageSlug && params.languageSlug !== 'English') {
     layer6Parts.push(
-      `LANGUAGE REQUIREMENT: Converse naturally and idiomatically in ${params.languageSlug}, matching your authored character register and tone rather than stiff textbook translation.`
+      `${buildNativeLanguageEditorialDoctrine(params.languageSlug)}\nMatch your authored character register and warmth naturally rather than stiff textbook translation.`
     );
   } else {
     layer6Parts.push(
@@ -3370,7 +3401,7 @@ export function buildClaritySystemPrompt(params: {
   }
 
   if (params.languageSlug && params.languageSlug !== 'English') {
-    sections.push(`LANGUAGE: Respond clearly and naturally in ${params.languageSlug}.`);
+    sections.push(buildNativeLanguageEditorialDoctrine(params.languageSlug));
   }
 
   // Clarity answers directly as "you/your" without repeating names or greetings

@@ -414,6 +414,7 @@ export interface MiniAppOverrideConfig {
   enabled?: boolean;
   featured_on_home?: boolean;
   model_id?: string | null;
+  icon_url?: string | null;
 }
 
 export interface MiniAppsGovernanceConfig {
@@ -1416,6 +1417,7 @@ let birthChartMethodologyVersionsCache: {
 } | null = null;
 let knowledgeDiscoveryConfigCache: { value: { publicationMode: 'broad' | 'curated' }; expiresAt: number } | null = null;
 let lifePortraitConfigCache: { value: LifePortraitAdminConfig; expiresAt: number } | null = null;
+let storeCatalogConfigCache: { value: unknown; expiresAt: number } | null = null;
 
 export function invalidateAllPlatformCaches(): void {
   aiSettingsCache = null;
@@ -1433,6 +1435,7 @@ export function invalidateAllPlatformCaches(): void {
   birthChartMethodologyVersionsCache = null;
   knowledgeDiscoveryConfigCache = null;
   lifePortraitConfigCache = null;
+  storeCatalogConfigCache = null;
 }
 
 export function invalidateRecipesCache(): void {
@@ -1441,6 +1444,18 @@ export function invalidateRecipesCache(): void {
 
 export function invalidateLifePortraitConfigCache(): void {
   lifePortraitConfigCache = null;
+}
+
+export function invalidateStoreCatalogConfigCache(): void {
+  storeCatalogConfigCache = null;
+}
+
+export function getStoreCatalogConfigCache(): { value: unknown; expiresAt: number } | null {
+  return storeCatalogConfigCache;
+}
+
+export function setStoreCatalogConfigCache(value: unknown, ttlMs = CACHE_TTL_MS): void {
+  storeCatalogConfigCache = { value, expiresAt: Date.now() + ttlMs };
 }
 
 async function readSettingRow<T>(key: string): Promise<Partial<T> | null> {
@@ -1481,7 +1496,8 @@ export type PlatformSettingKey =
   | 'birth_chart_conversion_config'
   | 'birth_chart_methodology_versions'
   | 'knowledge_discovery_config'
-  | 'life_portrait_config';
+  | 'life_portrait_config'
+  | 'store_catalog_config';
 
 export async function readPlatformSettingJson<T>(
   key: PlatformSettingKey
@@ -1551,6 +1567,9 @@ export async function savePlatformSetting(
   }
   if (key === 'life_portrait_config') {
     lifePortraitConfigCache = null;
+  }
+  if (key === 'store_catalog_config') {
+    storeCatalogConfigCache = null;
   }
   return { ok: true };
 }
@@ -3132,6 +3151,12 @@ export async function getMiniAppsConfig(): Promise<MiniAppsGovernanceConfig> {
         typeof val.model_id === 'string' && val.model_id.trim()
           ? val.model_id.trim()
           : val.model_id === null
+          ? null
+          : undefined,
+      icon_url:
+        typeof val.icon_url === 'string' && val.icon_url.trim()
+          ? val.icon_url.trim()
+          : val.icon_url === null
           ? null
           : undefined,
     };

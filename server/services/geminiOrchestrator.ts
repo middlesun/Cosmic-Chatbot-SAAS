@@ -2506,7 +2506,11 @@ User's specific question: ${finalUserText}`;
           }
         }
         if (safeEnd > flushedLength) {
-          const toEmit = sanitizeVedicProse(rawAccumulated.slice(flushedLength, safeEnd));
+          const toEmit = sanitizeVedicProse(
+            rawAccumulated.slice(flushedLength, safeEnd),
+            undefined,
+            true
+          );
           flushedLength = safeEnd;
           if (toEmit) params.onChunk(toEmit);
         }

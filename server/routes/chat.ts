@@ -44,6 +44,10 @@ import {
 } from '../services/memoryArchivist';
 import { getPublicChatCatalogCached } from '../services/promptDefaults';
 import {
+  loadNatalMarkdownSelectively,
+  loadTemporalMarkdownSelectively,
+} from '../services/chartIntelligenceSnapshotStore';
+import {
   getEnginePromptOverrides,
   getPricingConfig,
   getPublicChatbotUiConfig,
@@ -3017,6 +3021,8 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     has_birth_chart?: boolean;
     chart_text_context: string | null;
     chart_json?: CompiledChartData | null;
+    vedic_micro_md?: string | null;
+    vedic_temporal_md?: string | null;
     canonical_layer_a_json?: Record<string, unknown> | null;
     natal_truth_dossier_json?: NatalTruthDossierV1 | null;
     profile_memory_summary: string | null;
@@ -3573,8 +3579,51 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
         astrologicalMemoryMode,
       });
 
+      let vedicMicroMd: string | null = null;
+      let vedicTemporalMd: string | null = null;
+      // STRICT TRADITION ISOLATION: Load 044 Vedic Micro/Temporal artifacts ONLY for Vedic chart-enabled companions.
+      if (
+        companionCaps.chart_access.vedic === true &&
+        focusedCompanionProf.id &&
+        (focusedCompanionProf.analytical_updated_at || focusedCompanionProf.updated_at)
+      ) {
+        const freshnessExpectation = {
+          profileUpdatedAt: focusedCompanionProf.updated_at || null,
+          analyticalUpdatedAt: focusedCompanionProf.analytical_updated_at || null,
+        };
+        const targetDateIso = new Date().toISOString().slice(0, 10);
+        try {
+          const [natalRes, temporalRes] = await Promise.all([
+            loadNatalMarkdownSelectively(
+              focusedCompanionProf.id,
+              req.appUser.id,
+              freshnessExpectation,
+              'micro'
+            ),
+            loadTemporalMarkdownSelectively({
+              profileId: focusedCompanionProf.id,
+              userId: req.appUser.id,
+              freshnessExpectation,
+              targetDateIso,
+              mode: 'micro',
+              profileLabel: focusedCompanionProf.name,
+            }),
+          ]);
+          if (natalRes?.markdown) {
+            vedicMicroMd = natalRes.markdown;
+          }
+          if (temporalRes?.markdown) {
+            vedicTemporalMd = temporalRes.markdown;
+          }
+        } catch {
+          // Graceful fallback to existing chart_json / chart_text_context when 044 artifacts are unavailable/pending.
+        }
+      }
+
       profileData = {
         ...focusedCompanionProf,
+        vedic_micro_md: vedicMicroMd,
+        vedic_temporal_md: vedicTemporalMd,
         analyst_notes_json:
           astrologicalMemoryMode === 'shared'
             ? focusedCompanionProf.analyst_notes_json

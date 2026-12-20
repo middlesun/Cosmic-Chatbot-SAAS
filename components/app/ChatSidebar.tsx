@@ -299,17 +299,45 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
             }}
             className="flex flex-1 items-center gap-2 min-w-0 text-left cursor-pointer"
           >
-            {isCompanion && !options?.inPersonGroup && (
-              <CompanionAvatar
-                name={companionName || displayTitle}
-                avatarUrl={catalogCard?.avatar_url ?? conv.companion_persona_json?.avatar_url}
-                palette={
-                  catalogCard?.monogram_palette ??
-                  conv.companion_persona_json?.monogram_palette
-                }
-                size="xs"
-                shape="circle"
-              />
+            {isCompanion ? (
+              !options?.inPersonGroup && (
+                <CompanionAvatar
+                  name={companionName || displayTitle}
+                  avatarUrl={catalogCard?.avatar_url ?? conv.companion_persona_json?.avatar_url}
+                  palette={
+                    catalogCard?.monogram_palette ??
+                    conv.companion_persona_json?.monogram_palette
+                  }
+                  size="xs"
+                  shape="circle"
+                />
+              )
+            ) : conv.pillar === 'clarity' ? (
+              <span
+                className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center bg-[#F1ECE3] text-[#B8965A]"
+                style={{
+                  backgroundImage:
+                    'linear-gradient(145deg, rgba(255,252,245,0.6) 0%, rgba(61,56,48,0.06) 100%)',
+                  boxShadow:
+                    '0 2px 5px rgba(61,56,48,0.12), inset 0 1px 0 rgba(255,252,245,0.7), inset 0 0 0 1px rgba(184,150,90,0.28)',
+                }}
+                aria-hidden="true"
+              >
+                <Lightbulb className="h-3.5 w-3.5" />
+              </span>
+            ) : (
+              <span
+                className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center bg-[#EAE3D7] text-[#3D3830]"
+                style={{
+                  backgroundImage:
+                    'linear-gradient(145deg, rgba(255,252,245,0.6) 0%, rgba(61,56,48,0.08) 100%)',
+                  boxShadow:
+                    '0 2px 5px rgba(61,56,48,0.12), inset 0 1px 0 rgba(255,252,245,0.7), inset 0 0 0 1px rgba(184,150,90,0.32)',
+                }}
+                aria-hidden="true"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#8B7355]" />
+              </span>
             )}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">

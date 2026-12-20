@@ -274,7 +274,7 @@ export async function runAdjudicationAndChallenge(params: {
     };
   }
 
-  onStatus?.('Adjudicating contradictions & sensitivity...');
+  onStatus?.('Analysing your chart…');
 
   const isCoreRehydrated = Boolean(snapshot?.natalBundle?.isCoreRehydrated);
   if (isCoreRehydrated) {

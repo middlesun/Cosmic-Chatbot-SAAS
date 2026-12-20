@@ -293,7 +293,7 @@ export async function runProgressiveInvestigation(params: {
         ? 'single_pass_zero_tools'
         : 'no_planned_tools';
   } else if (gateway && profileId) {
-    onStatus?.('Checking chart structure...');
+    onStatus?.('Analysing your chart…');
     let stepIndex = 0;
     let consecutiveZeroGainSteps = 0;
     const seenToolSignatures = new Set<string>();
@@ -586,7 +586,7 @@ export async function runProgressiveInvestigation(params: {
     hasEvidenceForLenses &&
     isr.remainingBudget.aiCallsRemaining > 1
   ) {
-    onStatus?.('Cross-checking planetary perspectives...');
+    onStatus?.('Analysing your chart…');
     const lensBaseSystem =
       params.investigationOverridePrompt?.trim() || DEFAULT_COMPANION_ANALYSIS_INVESTIGATION_PROMPT;
 

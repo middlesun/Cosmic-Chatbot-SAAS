@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { getLanguageSpeechLocale } from '../../lib/languageCatalog';
 import {
   ArrowUp,
   Bookmark,
@@ -463,7 +464,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
       const recognition = new SpeechRec();
       recognition.continuous = true;
       recognition.interimResults = true;
-      recognition.lang = languageSlug === 'Hindi' ? 'hi-IN' : 'en-IN';
+      recognition.lang = getLanguageSpeechLocale(languageSlug);
       baseVoiceDraftRef.current = draftText.trim();
 
       recognition.onresult = (event) => {
@@ -1130,47 +1131,6 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                       )}
 
                       <div className="flex flex-wrap items-center gap-1.5 ml-auto">
-                        <div
-                          role="group"
-                          aria-label="Response depth mode"
-                          className="inline-flex items-center rounded-full border border-[#3D3830]/12 bg-[#F1ECE3] p-0.5"
-                        >
-                          <Tooltip
-                            content="Easy to understand"
-                            placement="top"
-                          >
-                            <button
-                              type="button"
-                              aria-pressed={responseMode === 'simple'}
-                              onClick={() => onChangeResponseMode('simple')}
-                              className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                                responseMode === 'simple'
-                                  ? 'bg-[#4A453D] text-[#FAF7F2] shadow-xs'
-                                  : 'text-[#5C5449] hover:text-[#3D3830]'
-                              }`}
-                            >
-                              Simple
-                            </button>
-                          </Tooltip>
-                          <Tooltip
-                            content="With technical explanations"
-                            placement="top"
-                          >
-                            <button
-                              type="button"
-                              aria-pressed={responseMode === 'detailed'}
-                              onClick={() => onChangeResponseMode('detailed')}
-                              className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                                responseMode === 'detailed'
-                                  ? 'bg-[#4A453D] text-[#FAF7F2] shadow-xs'
-                                  : 'text-[#5C5449] hover:text-[#3D3830]'
-                              }`}
-                            >
-                              Detailed
-                            </button>
-                          </Tooltip>
-                        </div>
-
                         <Tooltip content="Chat Settings" placement="top">
                           <button
                             type="button"

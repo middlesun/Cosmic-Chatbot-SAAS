@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Search } from 'lucide-react';
 
 export interface CustomSelectOption {
   value: string;
@@ -25,6 +25,8 @@ export interface CustomSelectProps {
   minMenuWidth?: number;
   icon?: React.ReactNode;
   boldTrigger?: boolean;
+  searchable?: boolean;
+  searchPlaceholder?: string;
   className?: string;
   triggerClassName?: string;
 }
@@ -53,6 +55,8 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
   minMenuWidth = 0,
   icon,
   boldTrigger = false,
+  searchable = false,
+  searchPlaceholder = 'Search…',
   className = '',
   triggerClassName = '',
 }) => {
@@ -60,10 +64,12 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
   const listboxId = `${id || generatedId}-listbox`;
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [isOpen, setIsOpen] = useState(false);
   const [coords, setCoords] = useState<MenuCoords | null>(null);
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
+  const [searchQuery, setSearchQuery] = useState('');
   const [inCiWorkspace, setInCiWorkspace] = useState(false);
 
   useLayoutEffect(() => {
@@ -82,6 +88,16 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
     () => options.find((opt) => opt.value === value),
     [options, value]
   );
+
+  const filteredOptions = useMemo(() => {
+    if (!searchable) return options;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter((opt) => {
+      const hay = `${opt.label} ${opt.hint || ''} ${opt.value}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [options, searchQuery, searchable]);
 
   const computeCoords = useCallback((): MenuCoords | null => {
     const el = triggerRef.current;
@@ -130,14 +146,21 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
     if (disabled || options.length === 0) return;
     const nextCoords = computeCoords();
     if (!nextCoords) return;
+    setSearchQuery('');
     setCoords(nextCoords);
     const currentIdx = options.findIndex((o) => o.value === value && !o.disabled);
     setHighlightedIndex(currentIdx >= 0 ? currentIdx : options.findIndex((o) => !o.disabled));
     setIsOpen(true);
-  }, [computeCoords, disabled, options, value]);
+    if (searchable) {
+      window.setTimeout(() => {
+        searchInputRef.current?.focus();
+      }, 20);
+    }
+  }, [computeCoords, disabled, options, searchable, value]);
 
   const closeMenu = useCallback(() => {
     setIsOpen(false);
+    setSearchQuery('');
   }, []);
 
   const selectOption = useCallback(
@@ -145,6 +168,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
       if (opt.disabled) return;
       onChange(opt.value);
       setIsOpen(false);
+      setSearchQuery('');
       triggerRef.current?.focus();
     },
     [onChange]
@@ -197,11 +221,11 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
   }, [highlightedIndex, isOpen]);
 
   const moveHighlight = (delta: 1 | -1) => {
-    if (options.length === 0) return;
+    if (filteredOptions.length === 0) return;
     let next = highlightedIndex;
-    for (let i = 0; i < options.length; i++) {
-      next = (next + delta + options.length) % options.length;
-      if (!options[next].disabled) {
+    for (let i = 0; i < filteredOptions.length; i++) {
+      next = (next + delta + filteredOptions.length) % filteredOptions.length;
+      if (!filteredOptions[next].disabled) {
         setHighlightedIndex(next);
         return;
       }
@@ -241,15 +265,15 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
 
     if (e.key === 'Home' && isOpen) {
       e.preventDefault();
-      const firstIdx = options.findIndex((o) => !o.disabled);
+      const firstIdx = filteredOptions.findIndex((o) => !o.disabled);
       if (firstIdx >= 0) setHighlightedIndex(firstIdx);
       return;
     }
 
     if (e.key === 'End' && isOpen) {
       e.preventDefault();
-      for (let i = options.length - 1; i >= 0; i--) {
-        if (!options[i].disabled) {
+      for (let i = filteredOptions.length - 1; i >= 0; i--) {
+        if (!filteredOptions[i].disabled) {
           setHighlightedIndex(i);
           break;
         }
@@ -261,8 +285,8 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
       e.preventDefault();
       if (!isOpen) {
         openMenu();
-      } else if (highlightedIndex >= 0 && options[highlightedIndex]) {
-        selectOption(options[highlightedIndex]);
+      } else if (highlightedIndex >= 0 && filteredOptions[highlightedIndex]) {
+        selectOption(filteredOptions[highlightedIndex]);
       }
       return;
     }
@@ -343,68 +367,126 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
                 : 'bg-[#FDFBF7] text-[#3D3830] border border-[#3D3830]/15 shadow-[0_18px_42px_-12px_rgba(61,56,48,0.22),0_4px_12px_-4px_rgba(61,56,48,0.08)]'
             }`}
           >
+            {searchable && (
+              <div
+                className={`flex items-center gap-2 px-2.5 py-2 mb-1 rounded-xl border ${
+                  isDark
+                    ? 'bg-[#292D36] border-white/10 text-[#F4EFE6]'
+                    : 'bg-[#FAF7F2] border-[#3D3830]/12 text-[#3D3830]'
+                }`}
+              >
+                <Search
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    isDark ? 'text-[#F4EFE6]/50' : 'text-[#8B8275]'
+                  }`}
+                />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setHighlightedIndex(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      closeMenu();
+                      triggerRef.current?.focus();
+                    } else if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      moveHighlight(1);
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      moveHighlight(-1);
+                    } else if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const first = filteredOptions[highlightedIndex] || filteredOptions[0];
+                      if (first && !first.disabled) {
+                        selectOption(first);
+                      }
+                    }
+                  }}
+                  placeholder={searchPlaceholder}
+                  aria-label={searchPlaceholder}
+                  className={`w-full bg-transparent text-xs focus:outline-none ${
+                    isDark ? 'placeholder:text-[#F4EFE6]/45' : 'placeholder:text-[#8B8275]'
+                  }`}
+                />
+              </div>
+            )}
             <div
               style={{ maxHeight: `${coords.maxHeight}px` }}
               className={`overflow-y-auto overscroll-contain space-y-0.5 pr-0.5 ${
                 isDark ? 'observatory-dark-scroll' : ''
               }`}
             >
-              {options.map((opt, idx) => {
-                const isSelected = opt.value === value;
-                const isHighlighted = idx === highlightedIndex;
+              {filteredOptions.length === 0 ? (
+                <div
+                  className={`px-3 py-4 text-center text-xs ${
+                    isDark ? 'text-[#F4EFE6]/50' : 'text-[#8B8275]'
+                  }`}
+                >
+                  No matches found
+                </div>
+              ) : (
+                filteredOptions.map((opt, idx) => {
+                  const isSelected = opt.value === value;
+                  const isHighlighted = idx === highlightedIndex;
 
-                const rowClasses = isDark
-                  ? opt.disabled
-                    ? 'text-[#F4EFE6]/30 cursor-not-allowed'
+                  const rowClasses = isDark
+                    ? opt.disabled
+                      ? 'text-[#F4EFE6]/30 cursor-not-allowed'
+                      : isSelected
+                      ? `bg-[#292D36] text-[#F4EFE6] ${useBoldControls ? 'font-bold' : 'font-medium'}`
+                      : isHighlighted
+                      ? `bg-white/10 text-[#F4EFE6] ${useBoldControls ? 'font-semibold' : ''}`
+                      : `text-[#D4CFC7] hover:bg-white/10 hover:text-[#F4EFE6] ${useBoldControls ? 'font-semibold' : ''}`
+                    : opt.disabled
+                    ? 'text-[#8B8275]/50 cursor-not-allowed'
                     : isSelected
-                    ? `bg-[#292D36] text-[#F4EFE6] ${useBoldControls ? 'font-bold' : 'font-medium'}`
+                    ? `bg-[#F1ECE3] text-[#3D3830] ${useBoldControls ? 'font-bold' : 'font-medium'}`
                     : isHighlighted
-                    ? `bg-white/10 text-[#F4EFE6] ${useBoldControls ? 'font-semibold' : ''}`
-                    : `text-[#D4CFC7] hover:bg-white/10 hover:text-[#F4EFE6] ${useBoldControls ? 'font-semibold' : ''}`
-                  : opt.disabled
-                  ? 'text-[#8B8275]/50 cursor-not-allowed'
-                  : isSelected
-                  ? `bg-[#F1ECE3] text-[#3D3830] ${useBoldControls ? 'font-bold' : 'font-medium'}`
-                  : isHighlighted
-                  ? `bg-[#F1ECE3]/65 text-[#3D3830] ${useBoldControls ? 'font-semibold' : ''}`
-                  : `text-[#5C5449] hover:bg-[#F1ECE3]/65 hover:text-[#3D3830] ${useBoldControls ? 'font-semibold' : ''}`;
+                    ? `bg-[#F1ECE3]/65 text-[#3D3830] ${useBoldControls ? 'font-semibold' : ''}`
+                    : `text-[#5C5449] hover:bg-[#F1ECE3]/65 hover:text-[#3D3830] ${useBoldControls ? 'font-semibold' : ''}`;
 
-                return (
-                  <button
-                    key={`${opt.value}-${idx}`}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    disabled={opt.disabled}
-                    data-select-option
-                    onMouseEnter={() => setHighlightedIndex(idx)}
-                    onClick={() => selectOption(opt)}
-                    className={`w-full flex items-center justify-between gap-2.5 rounded-xl text-left transition-colors duration-150 ${
-                      size === 'md' ? 'px-3 py-2 text-sm' : 'px-2.5 py-2 text-xs'
-                    } ${rowClasses}`}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate">{opt.label}</span>
-                      {opt.hint && (
-                        <span
-                          className={`block truncate text-[10px] mt-0.5 ${
-                            isDark ? 'text-[#F4EFE6]/50' : 'text-[#8B8275]'
+                  return (
+                    <button
+                      key={`${opt.value}-${idx}`}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      disabled={opt.disabled}
+                      data-select-option
+                      onMouseEnter={() => setHighlightedIndex(idx)}
+                      onClick={() => selectOption(opt)}
+                      className={`w-full flex items-center justify-between gap-2.5 rounded-xl text-left transition-colors duration-150 ${
+                        size === 'md' ? 'px-3 py-2 text-sm' : 'px-2.5 py-2 text-xs'
+                      } ${rowClasses}`}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{opt.label}</span>
+                        {opt.hint && (
+                          <span
+                            className={`block truncate text-[10px] mt-0.5 ${
+                              isDark ? 'text-[#F4EFE6]/50' : 'text-[#8B8275]'
+                            }`}
+                          >
+                            {opt.hint}
+                          </span>
+                        )}
+                      </span>
+                      {isSelected && (
+                        <Check
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            isDark ? 'text-[#B8965A]' : 'text-[#8B7355]'
                           }`}
-                        >
-                          {opt.hint}
-                        </span>
+                        />
                       )}
-                    </span>
-                    {isSelected && (
-                      <Check
-                        className={`h-3.5 w-3.5 shrink-0 ${
-                          isDark ? 'text-[#B8965A]' : 'text-[#8B7355]'
-                        }`}
-                      />
-                    )}
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })
+              )}
             </div>
           </div>,
           document.body

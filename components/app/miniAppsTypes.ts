@@ -38,6 +38,7 @@ export interface MiniAppDefinition {
   categoryLabel: string;
   template: MiniAppTemplate;
   iconKey: string;
+  iconUrl?: string | null;
   popular: boolean;
   featuredOnHome: boolean;
   requiresProfile: boolean;

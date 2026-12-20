@@ -37,6 +37,7 @@ import {
   mapInquiryToHybridDomain,
 } from '../services/chartIntelligenceSnapshotStore';
 import type { HybridMdDomainId } from '../services/chartIntelligence/dedupTypes';
+import { buildNativeLanguageEditorialDoctrine } from '../../lib/languageCatalog';
 
 export interface StepOutputRecord {
   stepNumber: number;
@@ -1038,7 +1039,7 @@ export async function processReportOrderWithDeps(
 
       const prompt = `REPORT: ${catalogItem.name} (${catalogItem.category}) — **(${modeLabel})**
 CLIENT PROFILE: ${profile.name} (${profile.birth_date} ${profile.birth_time}, ${profile.birth_city}, ${profile.birth_country})
-LANGUAGE: ${languagePref}
+${buildNativeLanguageEditorialDoctrine(languagePref)}
 
 ${systemModeRule}
 

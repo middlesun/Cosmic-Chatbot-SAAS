@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Search,
   Settings2,
+  Sparkles,
   Star,
   UserCheck,
   X,
@@ -105,6 +106,7 @@ import {
 
 const SIDEBAR_LOCK_STORAGE_KEY = 'cc_chat_sidebar_locked';
 const ACTIVE_TABS_STORAGE_KEY = 'cc_active_tabs_v1';
+const ACTIVE_TAB_ID_STORAGE_KEY = 'cc_active_tab_id_v1';
 const LOCAL_CONV_META_STORAGE_KEY = 'cc_conv_pillar_meta_v1';
 const MAX_ACTIVE_TABS = 10;
 
@@ -323,6 +325,20 @@ function loadInitialTabs(isPreview: boolean): ActiveChatTab[] {
   }
 }
 
+function loadInitialActiveTabId(initialTabs: ActiveChatTab[], isPreview: boolean): string {
+  const fallback = initialTabs[0]?.tabId || 'core-council';
+  if (isPreview) return fallback;
+  try {
+    const saved = localStorage.getItem(ACTIVE_TAB_ID_STORAGE_KEY)?.trim();
+    if (saved && initialTabs.some((t) => t.tabId === saved)) {
+      return saved;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return fallback;
+}
+
 const getHeaderProfileLabel = (p: ChatProfile | null, _modeType?: string): string => {
   if (p) {
     return p.short_name?.trim() || p.name;
@@ -447,9 +463,10 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   const [failedTurn, setFailedTurn] = useState<FailedTurnState | null>(null);
 
   // Phase 2: Multi-Thread Tabs (Closable; at least 1 tab stays open)
-  const [tabs, setTabs] = useState<ActiveChatTab[]>(() => loadInitialTabs(isPreviewMode));
-  const [activeTabId, setActiveTabId] = useState<string>(
-    () => loadInitialTabs(isPreviewMode)[0]?.tabId || 'core-council'
+  const [initialTabsOnce] = useState<ActiveChatTab[]>(() => loadInitialTabs(isPreviewMode));
+  const [tabs, setTabs] = useState<ActiveChatTab[]>(initialTabsOnce);
+  const [activeTabId, setActiveTabId] = useState<string>(() =>
+    loadInitialActiveTabId(initialTabsOnce, isPreviewMode)
   );
   const [companionSetupArchetype, setCompanionSetupArchetype] =
     useState<CompanionArchetypeSlug | null>(null);
@@ -604,6 +621,20 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       // Ignore storage quota errors
     }
   }, [tabs, isPreviewMode, embeddedPreview]);
+
+  // Persist activeTabId locally and fall back cleanly if the active tab is closed/removed
+  useEffect(() => {
+    if (isPreviewMode || embeddedPreview) return;
+    if (tabs.length > 0 && !tabs.some((t) => t.tabId === activeTabId)) {
+      setActiveTabId(tabs[0].tabId);
+      return;
+    }
+    try {
+      localStorage.setItem(ACTIVE_TAB_ID_STORAGE_KEY, activeTabId);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [activeTabId, tabs, isPreviewMode, embeddedPreview]);
 
   // Sync defaults once appUser loads
   useEffect(() => {
@@ -1349,34 +1380,40 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         activateTab(newClarityTab, { skipSnapshot: true });
       }
     } else if (seedPillar === 'council' || seedExpert || seedSystem || seedProfileId || seedPrompt || seedNew) {
-      const councilTab = tabs.find((t) => t.pillar === 'council');
-      if (councilTab) {
-        setActiveTabId(councilTab.tabId);
-        if (seedExpert || seedSystem || seedPrompt || seedNew) {
+      const normalizedSeedExpert = seedExpert ? normalizeCouncilSlug(seedExpert) : null;
+      const defaultLabel = seedExpert
+        ? resolveCouncilDisplayName(seedExpert, catalog)
+        : seedSystem === 'western'
+        ? 'Western Astrologer'
+        : 'Vedic Astrologer';
+      const emptyCouncilTab = tabs.find((t) => t.pillar === 'council' && !t.conversationId);
+      const anyCouncilTab = tabs.find((t) => t.pillar === 'council');
+      const wantsFreshThread = Boolean(seedExpert || seedSystem || seedPrompt || seedNew);
+
+      if (emptyCouncilTab && (wantsFreshThread || !anyCouncilTab)) {
+        setActiveTabId(emptyCouncilTab.tabId);
+        if (wantsFreshThread) {
           seededCouncilFreshRef.current = true;
           setActiveConversation(null);
           setMessages([]);
           setAskLaterItems([]);
-          const defaultLabel = seedExpert
-            ? resolveCouncilDisplayName(seedExpert, catalog)
-            : seedSystem === 'western'
-            ? 'Western Astrologer'
-            : 'Vedic Astrologer';
           setTabs((prev) =>
             prev.map((t) =>
-              t.tabId === councilTab.tabId
-                ? { ...t, conversationId: null, label: defaultLabel, expertSlug: seedExpert || t.expertSlug }
+              t.tabId === emptyCouncilTab.tabId
+                ? {
+                    ...t,
+                    conversationId: null,
+                    label: defaultLabel,
+                    expertSlug: normalizedSeedExpert || t.expertSlug,
+                  }
                 : t
             )
           );
         }
+      } else if (anyCouncilTab && !wantsFreshThread) {
+        setActiveTabId(anyCouncilTab.tabId);
       } else {
-        const defaultLabel = seedExpert
-          ? resolveCouncilDisplayName(seedExpert, catalog)
-          : seedSystem === 'western'
-          ? 'Western Astrologer'
-          : 'Vedic Astrologer';
-        const normalizedSeedExpert = seedExpert ? normalizeCouncilSlug(seedExpert) : null;
+        // Never clobber an existing active conversation — spawn a new council tab instead
         const newCouncilTab: ActiveChatTab = {
           tabId: `tab-council-${Date.now()}`,
           pillar: 'council',
@@ -1391,7 +1428,19 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         setActiveConversation(null);
         setMessages([]);
         setAskLaterItems([]);
-        setTabs((prev) => (prev.length < MAX_ACTIVE_TABS ? [...prev, newCouncilTab] : prev));
+        setTabs((prev) => {
+          if (prev.length < MAX_ACTIVE_TABS) return [...prev, newCouncilTab];
+          // Evict oldest inactive non-streaming tab to stay within MAX_ACTIVE_TABS
+          const evictIdx = prev.findIndex(
+            (t) => t.tabId !== activeTabId && t.tabId !== streamingTabId
+          );
+          if (evictIdx >= 0) {
+            const next = prev.slice();
+            next.splice(evictIdx, 1);
+            return [...next, newCouncilTab];
+          }
+          return [...prev.slice(1), newCouncilTab];
+        });
         setActiveTabId(newCouncilTab.tabId);
       }
     }
@@ -3584,15 +3633,38 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     setReplyTarget(null);
     setPendingProfileConfirm(null);
 
-    // Flip Send -> Stop immediately on click (covers auth + conversation setup + Stage 1 routing + streaming)
+    // Flip Send -> Stop immediately on click and render optimistic user bubble with zero delay
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    const optimisticUserMsgId = !vedicOptions?.reuseUserMessageId
+      ? `temp-user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+      : null;
     setIsStreaming(true);
     setStreamingTabId(sendTabId);
     setStreamingText('');
-    setStreamingStatus('Preparing consultation...');
+    setStreamingStatus(sendPillar === 'council' ? 'Analysing your chart…' : null);
     setStreamingTimingWidgets([]);
     setStreamingTarotSpread(null);
+
+    if (optimisticUserMsgId) {
+      const optimisticMsg: ChatMessageRecord = {
+        id: optimisticUserMsgId,
+        conversation_id: (overrideConversation || activeConversation)?.id || 'pending',
+        parent_message_id: currentReplyTarget?.id || null,
+        role: 'user',
+        content: promptToSend,
+        word_count: promptToSend.split(/\s+/).filter(Boolean).length,
+        expert_used: sendPillar === 'council' ? expertSlug : null,
+        mode_used: null,
+        output_format_used: null,
+        language_used: languageSlug,
+        is_starred: false,
+        excluded_from_context: false,
+        followups_json: [],
+        created_at: new Date().toISOString(),
+      };
+      setMessages((prev) => [...prev, optimisticMsg]);
+    }
 
     let createdConvForTurn: ConversationRecord | null = null;
     let serverUserMsgId: string | null = null;
@@ -3619,10 +3691,12 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       if (currentReplyTarget) {
         setReplyTarget(currentReplyTarget);
       }
-      if (serverUserMsgId) {
+      if (optimisticUserMsgId || serverUserMsgId) {
         const msgIdToRemove = serverUserMsgId;
-        setMessages((prev) => prev.filter((m) => m.id !== msgIdToRemove));
-        if (authTokenForCleanup && !createdConvForTurn) {
+        setMessages((prev) =>
+          prev.filter((m) => m.id !== optimisticUserMsgId && m.id !== msgIdToRemove)
+        );
+        if (msgIdToRemove && authTokenForCleanup && !createdConvForTurn) {
           void fetch(`/api/chat/messages/${msgIdToRemove}`, {
             method: 'DELETE',
             headers: { Authorization: `Bearer ${authTokenForCleanup}` },
@@ -3803,15 +3877,23 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         const isCurrentStreamOwner = abortControllerRef.current === controller;
 
         if (evt.type === 'user_message' && evt.message) {
-          serverUserMsgId = evt.message.id;
-          setMessages((prev) =>
-            prev.some((m) => m.id === evt.message!.id)
-              ? prev.map((m) => (m.id === evt.message!.id ? evt.message! : m))
-              : [...prev, evt.message!]
-          );
-        } else if (evt.type === 'status' && evt.text) {
+          const confirmedMsg = evt.message;
+          serverUserMsgId = confirmedMsg.id;
+          setMessages((prev) => {
+            const hasConfirmed = prev.some((m) => m.id === confirmedMsg.id);
+            if (hasConfirmed) {
+              return prev
+                .filter((m) => !optimisticUserMsgId || m.id !== optimisticUserMsgId)
+                .map((m) => (m.id === confirmedMsg.id ? confirmedMsg : m));
+            }
+            if (optimisticUserMsgId && prev.some((m) => m.id === optimisticUserMsgId)) {
+              return prev.map((m) => (m.id === optimisticUserMsgId ? confirmedMsg : m));
+            }
+            return [...prev, confirmedMsg];
+          });
+        } else if (evt.type === 'status' && typeof evt.text === 'string') {
           if (isCurrentStreamOwner) {
-            setStreamingStatus(evt.text);
+            setStreamingStatus(evt.text || null);
           }
         } else if (evt.type === 'timing_widgets' && Array.isArray(evt.timingWidgets)) {
           if (isCurrentStreamOwner) {
@@ -4171,11 +4253,14 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             followups_json: [],
             created_at: new Date().toISOString(),
           };
-          setMessages((prev) =>
-            prev.some((m) => m.id === syntheticUserMsg.id)
+          setMessages((prev) => {
+            if (optimisticUserMsgId && prev.some((m) => m.id === optimisticUserMsgId)) {
+              return prev.map((m) => (m.id === optimisticUserMsgId ? syntheticUserMsg : m));
+            }
+            return prev.some((m) => m.id === syntheticUserMsg.id)
               ? prev
-              : [...prev, syntheticUserMsg]
-          );
+              : [...prev, syntheticUserMsg];
+          });
         }
 
         setErrorBanner(null);
@@ -5424,6 +5509,18 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                   aria-label="Switch conversations for this profile"
                   className="group inline-flex items-center gap-1 sm:gap-1.5 min-w-0 max-w-full rounded-xl px-1.5 sm:px-2 py-1 -ml-1.5 sm:-ml-2 hover:bg-[#F1ECE3]/80 transition-colors cursor-pointer text-left"
                 >
+                  <span
+                    className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center bg-[#EAE3D7] text-[#8B7355]"
+                    style={{
+                      backgroundImage:
+                        'linear-gradient(145deg, rgba(255,252,245,0.65) 0%, rgba(61,56,48,0.08) 100%)',
+                      boxShadow:
+                        '0 2px 5px rgba(61,56,48,0.13), inset 0 1px 0 rgba(255,252,245,0.7), inset 0 0 0 1px rgba(184,150,90,0.34)',
+                    }}
+                    aria-hidden="true"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                  </span>
                   <h1 className="font-cc-display text-[15px] sm:text-base font-medium text-[#3D3830] truncate min-w-0">
                     {(() => {
                       const councilName = resolveCouncilDisplayName(expertSlug, catalog);

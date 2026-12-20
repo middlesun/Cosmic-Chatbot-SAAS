@@ -2143,6 +2143,10 @@ export function buildMiniAppPrompt(params: {
     chart_json?: CompiledChartData | null;
   } | null;
   transitSummary?: string | null;
+  /** Optional pre-compiled 044 Vedic Micro natal markdown (strictly Vedic mode only). */
+  vedicMicroMd?: string | null;
+  /** Optional pre-compiled 044 Vedic temporal markdown (strictly Vedic mode only). */
+  vedicTemporalMd?: string | null;
   inputs?: Record<string, unknown>;
   customPrompts?: {
     vedicPrompt?: string | null;
@@ -2159,6 +2163,8 @@ export function buildMiniAppPrompt(params: {
     profile,
     partnerProfile,
     transitSummary,
+    vedicMicroMd,
+    vedicTemporalMd,
     inputs = {},
     customPrompts,
   } = params;
@@ -2196,6 +2202,10 @@ export function buildMiniAppPrompt(params: {
       profileContextLines.push(
         `\nVERIFIED WESTERN TROPICAL CHART DATA (Authoritative — cite these Tropical signs, Placidus houses & aspects):\n${westernCtx.slice(0, 6200)}`
       );
+    } else if (!isWestern && vedicMicroMd && vedicMicroMd.trim()) {
+      profileContextLines.push(
+        `\nAUTHORITATIVE VEDIC MICRO SNAPSHOT (Pre-compiled Sidereal Observatory summary — cite these placements, never invent contrary degrees):\n${vedicMicroMd.trim().slice(0, 6200)}`
+      );
     } else if (profile.chart_text_context) {
       profileContextLines.push(
         `\nVERIFIED NATAL CHART DATA (Authoritative — cite these placements, never invent contrary degrees):\n${profile.chart_text_context.slice(0, 6200)}`
@@ -2205,7 +2215,11 @@ export function buildMiniAppPrompt(params: {
     profileContextLines.push('NO BIRTH PROFILE ATTACHED — provide grounded general astrology guidance.');
   }
 
-  if (transitSummary) {
+  if (!isWestern && vedicTemporalMd && vedicTemporalMd.trim()) {
+    profileContextLines.push(
+      `\nAUTHORITATIVE VEDIC TEMPORAL SNAPSHOT (${now.toISOString().slice(0, 10)}):\n${vedicTemporalMd.trim().slice(0, 4200)}`
+    );
+  } else if (transitSummary) {
     profileContextLines.push(
       `\nVERIFIED CURRENT ${isWestern ? 'TROPICAL' : 'SIDEREAL GOCHAR'} TRANSITS (${now.toISOString().slice(0, 10)}):\n${transitSummary}`
     );

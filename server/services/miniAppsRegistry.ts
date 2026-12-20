@@ -44,6 +44,7 @@ interface StoredRegistryBlob {
     category: string;
     template: MiniAppTemplate;
     iconKey: string;
+    iconUrl?: string | null;
     popular: boolean;
     featuredOnHome: boolean;
     requiresProfile: boolean;
@@ -166,6 +167,7 @@ function enrichAdminAppRecord(
     categoryLabel: cat?.label || builtIn?.categoryLabel || raw.category,
     template: raw.template || 'auto_brief',
     iconKey: raw.iconKey || 'sparkles',
+    iconUrl: typeof raw.iconUrl === 'string' && raw.iconUrl.trim() ? raw.iconUrl.trim() : null,
     popular: Boolean(raw.popular),
     featuredOnHome: Boolean(raw.featuredOnHome),
     requiresProfile: raw.requiresProfile !== false,
@@ -200,6 +202,7 @@ function toPublicMiniAppDefinition(app: AdminMiniAppRecord): MiniAppDefinition {
     categoryLabel: app.categoryLabel,
     template: app.template,
     iconKey: app.iconKey,
+    iconUrl: app.iconUrl || null,
     popular: app.popular,
     featuredOnHome: app.featuredOnHome,
     requiresProfile: app.requiresProfile,
@@ -466,6 +469,7 @@ async function loadResolvedRegistry(): Promise<{
             category: String(r.category_slug || 'self_chart'),
             template: String(r.template || 'auto_brief') as MiniAppTemplate,
             iconKey: String(r.icon_key || 'sparkles'),
+            iconUrl: cfg.overrides[slugStr]?.icon_url ?? null,
             popular: Boolean(r.popular),
             featuredOnHome: Boolean(r.featured_on_home),
             requiresProfile: r.requires_profile !== false,
@@ -504,7 +508,18 @@ async function loadResolvedRegistry(): Promise<{
     );
     const catMap = new Map(categories.map((c) => [c.slug, c]));
     const apps = settingsBlob.apps
-      .map((a) => enrichAdminAppRecord(a, catMap))
+      .map((a) =>
+        enrichAdminAppRecord(
+          {
+            ...a,
+            iconUrl:
+              cfg.overrides[a.slug]?.icon_url !== undefined
+                ? cfg.overrides[a.slug].icon_url
+                : a.iconUrl ?? null,
+          },
+          catMap
+        )
+      )
       .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title));
     registryCache = { categories, apps, source: 'settings', expiresAt: now + REGISTRY_TTL_MS };
     return { categories, apps, source: 'settings' };
@@ -530,6 +545,7 @@ async function persistSettingsRegistrySnapshot(
       category: a.category,
       template: a.template,
       iconKey: a.iconKey,
+      iconUrl: a.iconUrl ?? null,
       popular: a.popular,
       featuredOnHome: a.featuredOnHome,
       requiresProfile: a.requiresProfile,
@@ -552,7 +568,12 @@ async function persistSettingsRegistrySnapshot(
 
 async function syncOverrideFieldsToMiniAppsConfig(
   slug: string,
-  patch: { isActive?: boolean; featuredOnHome?: boolean; modelId?: string | null },
+  patch: {
+    isActive?: boolean;
+    featuredOnHome?: boolean;
+    modelId?: string | null;
+    iconUrl?: string | null;
+  },
   adminUserId?: string | null
 ): Promise<void> {
   try {
@@ -569,6 +590,7 @@ async function syncOverrideFieldsToMiniAppsConfig(
             ? { featured_on_home: patch.featuredOnHome }
             : {}),
           ...(patch.modelId !== undefined ? { model_id: patch.modelId } : {}),
+          ...(patch.iconUrl !== undefined ? { icon_url: patch.iconUrl } : {}),
         },
       },
     };
@@ -734,6 +756,7 @@ export interface MiniAppMutationPayload {
   category: string;
   template?: MiniAppTemplate;
   iconKey?: string;
+  iconUrl?: string | null;
   popular?: boolean;
   featuredOnHome?: boolean;
   requiresProfile?: boolean;
@@ -789,6 +812,8 @@ export async function createDynamicMiniApp(
         ? input.template
         : 'auto_brief',
     iconKey: String(input.iconKey || 'sparkles').trim() || 'sparkles',
+    iconUrl:
+      typeof input.iconUrl === 'string' && input.iconUrl.trim() ? input.iconUrl.trim() : null,
     popular: Boolean(input.popular),
     featuredOnHome: Boolean(input.featuredOnHome),
     requiresProfile: input.requiresProfile !== false,
@@ -874,6 +899,7 @@ export async function createDynamicMiniApp(
       isActive: enriched.isActive,
       featuredOnHome: enriched.featuredOnHome,
       modelId: enriched.modelId,
+      iconUrl: enriched.iconUrl ?? null,
     },
     adminUserId
   );
@@ -911,6 +937,12 @@ export async function updateDynamicMiniApp(
         : existing.category,
     template: patch.template || existing.template,
     iconKey: typeof patch.iconKey === 'string' && patch.iconKey.trim() ? patch.iconKey.trim() : existing.iconKey,
+    iconUrl:
+      patch.iconUrl !== undefined
+        ? patch.iconUrl && String(patch.iconUrl).trim()
+          ? String(patch.iconUrl).trim()
+          : null
+        : existing.iconUrl ?? null,
     popular: typeof patch.popular === 'boolean' ? patch.popular : existing.popular,
     featuredOnHome:
       typeof patch.featuredOnHome === 'boolean' ? patch.featuredOnHome : existing.featuredOnHome,
@@ -1007,6 +1039,7 @@ export async function updateDynamicMiniApp(
       isActive: enriched.isActive,
       featuredOnHome: enriched.featuredOnHome,
       modelId: enriched.modelId,
+      ...(patch.iconUrl !== undefined ? { iconUrl: enriched.iconUrl ?? null } : {}),
     },
     adminUserId
   );

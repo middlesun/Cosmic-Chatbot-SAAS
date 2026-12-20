@@ -499,6 +499,39 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
     return <Sparkles className={cls} />;
   };
 
+  const conversationById = useMemo(() => {
+    const map = new Map<string, ConversationRecord>();
+    for (const c of pastCompanionConversations) map.set(c.id, c);
+    for (const c of recentConversations) map.set(c.id, c);
+    return map;
+  }, [pastCompanionConversations, recentConversations]);
+
+  const renderTabIcon = (tab: ActiveChatTab, active: boolean) => {
+    if (tab.pillar === 'companion') {
+      const conv = tab.conversationId ? conversationById.get(tab.conversationId) : undefined;
+      const slug = (conv?.companion_slug || conv?.companion_persona_json?.slug || '')
+        .trim()
+        .toLowerCase();
+      const card = slug ? companionBySlug.get(slug) : undefined;
+      const name = card?.name || conv?.companion_persona_json?.name || tab.label;
+      const avatarUrl = card?.avatar_url ?? conv?.companion_persona_json?.avatar_url ?? null;
+      const palette = card?.monogram_palette ?? conv?.companion_persona_json?.monogram_palette ?? null;
+      if (conv || card) {
+        return (
+          <CompanionAvatar
+            name={name}
+            avatarUrl={avatarUrl}
+            palette={palette}
+            size="2xs"
+            shape="circle"
+          />
+        );
+      }
+      return <HeartHandshake className={`h-3 w-3 shrink-0 ${active ? 'text-[#B8965A]' : 'text-[#8B8275]'}`} />;
+    }
+    return renderPillarIcon(tab.pillar, active);
+  };
+
   const addMenuPortal =
     showAddMenu && customizeTabId && addMenuCoords && typeof document !== 'undefined'
       ? createPortal(
@@ -840,7 +873,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                   >
                     {isEditing ? (
                       <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                        {renderPillarIcon(tab.pillar, isActive)}
+                        {renderTabIcon(tab, isActive)}
                         <input
                           ref={renameInputRef}
                           type="text"
@@ -919,7 +952,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                         }}
                         className="flex items-center gap-2 flex-1 min-w-0 text-left text-xs cursor-pointer"
                       >
-                        {renderPillarIcon(tab.pillar, isActive)}
+                        {renderTabIcon(tab, isActive)}
                         <span className="truncate">{tab.label}</span>
                         {isTabStreaming && (
                           <span
@@ -1103,7 +1136,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
               >
                 {isEditing ? (
                   <div className="inline-flex items-center gap-1 min-w-0 w-full">
-                    {renderPillarIcon(tab.pillar, isActive)}
+                    {renderTabIcon(tab, isActive)}
                     <input
                       ref={renameInputRef}
                       type="text"
@@ -1139,7 +1172,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                       }}
                       className="inline-flex items-center gap-1 w-full min-w-0 cursor-pointer whitespace-nowrap"
                     >
-                      {renderPillarIcon(tab.pillar, isActive)}
+                      {renderTabIcon(tab, isActive)}
                       <span className="truncate">{formatFixedTabLabel(tab.label)}</span>
                       {isTabStreaming && (
                         <span

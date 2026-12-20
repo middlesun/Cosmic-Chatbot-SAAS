@@ -728,7 +728,8 @@ export async function runExpressionSynthesis(params: {
       if (safeEnd > flushedLength) {
         const toEmit = sanitizeVedicProse(
           rawAccumulated.slice(flushedLength, safeEnd),
-          allowedTimingWidgetIds
+          allowedTimingWidgetIds,
+          true
         );
         flushedLength = safeEnd;
         if (toEmit) onChunk(toEmit);

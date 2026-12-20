@@ -12,6 +12,7 @@ import BillingCredits from './BillingCredits';
 import SettingsPage from './SettingsPage';
 import ReportsStore from './ReportsStore';
 import ReportOrderDetail from './ReportOrderDetail';
+import StorePage from './StorePage';
 import AppsHub from './AppsHub';
 import MiniAppRunner from './MiniAppRunner';
 import CompanionsPage from './CompanionsPage';
@@ -116,6 +117,7 @@ const AppRoutes: React.FC = () => {
           <Route path="consultants" element={<CompanionsPage />} />
           <Route path="reports" element={<ReportsStore />} />
           <Route path="reports/:orderId" element={<ReportOrderDetail />} />
+          <Route path="store" element={<StorePage />} />
           <Route path="billing" element={<BillingCredits />} />
           <Route path="settings" element={<SettingsPage />} />
         </Route>

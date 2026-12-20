@@ -12,6 +12,10 @@ import {
   safeExtractJson,
 } from '../services/openrouter';
 import { getOrFetchDailyTransits, isAstrologyApiConfigured } from '../services/astrologyApi';
+import {
+  loadNatalMarkdownSelectively,
+  loadTemporalMarkdownSelectively,
+} from '../services/chartIntelligenceSnapshotStore';
 import { enrichCompiledChart, type CompiledChartData } from '../services/chartCompiler';
 import type { PlanetPosition, WesternPlanetPosition } from '../services/jyotishMath';
 import {
@@ -1030,15 +1034,17 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
     current_country?: string | null;
     gender?: string | null;
     is_activated: boolean;
+    updated_at?: string | null;
+    analytical_updated_at?: string | null;
     chart_json?: CompiledChartData | null;
     chart_text_context?: string | null;
   }
 
   let profile: FullProfileRow | null = null;
   const selectWithV5 =
-    'id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_country, current_city, current_country, gender, is_activated, chart_json, chart_text_context';
+    'id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_country, current_city, current_country, gender, is_activated, updated_at, analytical_updated_at, chart_json, chart_text_context';
   const selectBase =
-    'id, name, birth_date, birth_time, birth_city, birth_country, gender, is_activated, chart_json, chart_text_context';
+    'id, name, birth_date, birth_time, birth_city, birth_country, gender, is_activated, updated_at, chart_json, chart_text_context';
 
   const loadSingleProfile = async (pid: string): Promise<FullProfileRow | null> => {
     const r1 = await supabaseAdmin
@@ -1350,12 +1356,56 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
       ? formatWesternTransitsSummary(westernTransitPlanets, profile?.chart_json || null)
       : formatTransitsSummary(transitPlanets, profile?.chart_json || null);
 
+  let vedicMicroMd: string | null = null;
+  let vedicTemporalMd: string | null = null;
+  // STRICT TRADITION ISOLATION: Load 044 Vedic Micro/Temporal artifacts ONLY in Vedic mode.
+  if (
+    astrologyMode === 'vedic' &&
+    profile?.id &&
+    (profile.analytical_updated_at || profile.updated_at)
+  ) {
+    const freshnessExpectation = {
+      profileUpdatedAt: profile.updated_at || null,
+      analyticalUpdatedAt: profile.analytical_updated_at || null,
+    };
+    try {
+      const [natalRes, temporalRes] = await Promise.all([
+        loadNatalMarkdownSelectively(
+          profile.id,
+          req.appUser.id,
+          freshnessExpectation,
+          'micro'
+        ),
+        needsTransits
+          ? loadTemporalMarkdownSelectively({
+              profileId: profile.id,
+              userId: req.appUser.id,
+              freshnessExpectation,
+              targetDateIso: transitDate || new Date().toISOString().slice(0, 10),
+              mode: 'micro',
+              profileLabel: profile.name,
+            })
+          : Promise.resolve(null),
+      ]);
+      if (natalRes?.markdown) {
+        vedicMicroMd = natalRes.markdown;
+      }
+      if (temporalRes?.markdown) {
+        vedicTemporalMd = temporalRes.markdown;
+      }
+    } catch {
+      // Fail soft to existing chart_json / chart_text_context when 044 artifacts are unavailable/pending.
+    }
+  }
+
   const promptSpec = buildMiniAppPrompt({
     slug,
     astrologyMode,
     profile,
     partnerProfile,
     transitSummary: transitSummary || null,
+    vedicMicroMd,
+    vedicTemporalMd,
     inputs,
     customPrompts: {
       vedicPrompt: appDef.vedicPrompt,

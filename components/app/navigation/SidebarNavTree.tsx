@@ -14,6 +14,7 @@ import {
   PlaySquare,
   ScrollText,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
   Star,
   Users,
@@ -81,6 +82,8 @@ function renderSidebarIcon(icon: SidebarIconName | undefined, className = 'h-4 w
       return <LayoutGrid className={className} />;
     case 'scroll-text':
       return <ScrollText className={className} />;
+    case 'shopping-bag':
+      return <ShoppingBag className={className} />;
     case 'notebook-pen':
       return <NotebookPen className={className} />;
     case 'star':

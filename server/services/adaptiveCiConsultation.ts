@@ -1443,7 +1443,7 @@ export async function runAdaptiveCiVedicConsultation(
   // ========================================================================
   // STEP 2: Jev Specialist Cartridge Routing (compact descriptions only — NO CI Markdown)
   // ========================================================================
-  params.onStatus?.('Routing question to relevant Vedic expertise...');
+  params.onStatus?.('Analysing your chart…');
   const specialistEntries: AdaptiveCiCartridgeEntry[] = [...adaptiveConfig.cartridges]
     .filter((c) => !c.mandatory)
     .sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug));
@@ -1499,7 +1499,7 @@ export async function runAdaptiveCiVedicConsultation(
   // ========================================================================
   // STEP 3: Load Complete Migration 044 Micro CI + Temporal CI (ZERO legacy chart_json)
   // ========================================================================
-  params.onStatus?.('Loading verified Chart Intelligence...');
+  params.onStatus?.('Analysing your chart…');
   let natalMarkdown: string | null = null;
   let temporalMarkdown: string | null = null;
   let ciLoadStatus: AdaptiveCiInspectorDiagnostics['ciEvidence']['loadStatus'] = 'missing_or_null';
@@ -1814,7 +1814,8 @@ export async function runAdaptiveCiVedicConsultation(
       if (earliestHidden > flushedLength) {
         const prefix = sanitizeVedicProse(
           rawAccumulated.slice(flushedLength, earliestHidden),
-          allowedTimingWidgetIds
+          allowedTimingWidgetIds,
+          true
         );
         flushedLength = earliestHidden;
         if (prefix) params.onChunk(prefix);
@@ -1833,7 +1834,8 @@ export async function runAdaptiveCiVedicConsultation(
       if (safeEnd > flushedLength) {
         const toEmit = sanitizeVedicProse(
           rawAccumulated.slice(flushedLength, safeEnd),
-          allowedTimingWidgetIds
+          allowedTimingWidgetIds,
+          true
         );
         flushedLength = safeEnd;
         if (toEmit) params.onChunk(toEmit);
@@ -1841,7 +1843,7 @@ export async function runAdaptiveCiVedicConsultation(
     }
   };
 
-  params.onStatus?.('Generating Adaptive CI consultation...');
+  params.onStatus?.('Analysing your chart…');
 
   const reasoningStartedAt = Date.now();
   let totalTokensIn = 0;

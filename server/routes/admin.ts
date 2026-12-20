@@ -10148,6 +10148,12 @@ router.put('/apps/config', async (req: AuthenticatedRequest, res) => {
           typeof ov.model_id === 'string' && ov.model_id.trim()
             ? ov.model_id.trim()
             : null,
+        icon_url:
+          ov.icon_url !== undefined
+            ? typeof ov.icon_url === 'string' && ov.icon_url.trim()
+              ? ov.icon_url.trim()
+              : null
+            : current.overrides[slug]?.icon_url,
       };
     }
   } else {
@@ -10771,13 +10777,13 @@ router.post('/platform/cache-flush', async (_req: AuthenticatedRequest, res) => 
   res.json({ flushed: true, miniAppsMemoryCleared, timestamp: new Date().toISOString() });
 });
 
-// 15. Companions Manager (Full CRUD, DP Upload, Ordering, Portrait Library & Defaults Reset)
-router.post('/companions/upload-dp', async (req: AuthenticatedRequest, res) => {
-  const rawDataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl.trim() : '';
+function validateAndNormalizeImageDataUrl(
+  rawDataUrl: string,
+  label: string
+): { ok: true; dataUrl: string } | { ok: false; error: string } {
   const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(rawDataUrl);
   if (!match) {
-    res.status(400).json({ error: 'Portrait must be a PNG, JPEG, or WebP image.' });
-    return;
+    return { ok: false, error: `${label} must be a PNG, JPEG, or WebP image.` };
   }
 
   const mimeSubtype = match[1].toLowerCase();
@@ -10786,13 +10792,11 @@ router.post('/companions/upload-dp', async (req: AuthenticatedRequest, res) => {
   try {
     buf = Buffer.from(base64Body, 'base64');
   } catch {
-    res.status(400).json({ error: 'Invalid image encoding.' });
-    return;
+    return { ok: false, error: 'Invalid image encoding.' };
   }
 
   if (buf.length === 0 || buf.length > 250 * 1024) {
-    res.status(400).json({ error: 'Portrait image must be under 250KB.' });
-    return;
+    return { ok: false, error: `${label} image must be under 250KB.` };
   }
 
   const isPng =
@@ -10815,12 +10819,32 @@ router.post('/companions/upload-dp', async (req: AuthenticatedRequest, res) => {
     buf.subarray(8, 12).toString('ascii') === 'WEBP';
 
   if (!isPng && !isJpeg && !isWebp) {
-    res.status(400).json({ error: 'Uploaded file signature does not match PNG, JPEG, or WebP.' });
-    return;
+    return { ok: false, error: 'Uploaded file signature does not match PNG, JPEG, or WebP.' };
   }
 
-  const normalizedUrl = `data:image/${mimeSubtype};base64,${buf.toString('base64')}`;
-  res.status(201).json({ avatar_url: normalizedUrl });
+  return { ok: true, dataUrl: `data:image/${mimeSubtype};base64,${buf.toString('base64')}` };
+}
+
+// 14b. Mini-App Custom Icon Upload (reuses the same validation/encoding pipeline as Companion DP upload)
+router.post('/apps/upload-icon', async (req: AuthenticatedRequest, res) => {
+  const rawDataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl.trim() : '';
+  const result = validateAndNormalizeImageDataUrl(rawDataUrl, 'App icon');
+  if ('error' in result) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+  res.status(201).json({ icon_url: result.dataUrl });
+});
+
+// 15. Companions Manager (Full CRUD, DP Upload, Ordering, Portrait Library & Defaults Reset)
+router.post('/companions/upload-dp', async (req: AuthenticatedRequest, res) => {
+  const rawDataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl.trim() : '';
+  const result = validateAndNormalizeImageDataUrl(rawDataUrl, 'Portrait');
+  if ('error' in result) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+  res.status(201).json({ avatar_url: result.dataUrl });
 });
 
 router.get('/companions', async (_req: AuthenticatedRequest, res) => {

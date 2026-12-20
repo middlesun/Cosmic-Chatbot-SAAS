@@ -75,11 +75,6 @@ const CompanionProfileSheet: React.FC<CompanionProfileSheetProps> = ({
                 >
                   {companion.name}
                 </h2>
-                {typeof companion.age === 'number' && companion.age > 0 && (
-                  <span className="text-xs font-mono tabular-nums text-[#8B8275]">
-                    {companion.age}
-                  </span>
-                )}
               </div>
               <p className="text-xs text-[#8B8275]">
                 {companion.card_subtitle ||

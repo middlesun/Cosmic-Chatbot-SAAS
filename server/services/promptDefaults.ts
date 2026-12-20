@@ -12,6 +12,11 @@ import {
   WESTERN_PRIORITY_RULES_SEED,
 } from './westernFormulaSeed';
 import { getChatbotConfig, getEnginePromptOverrides } from './platformSettings';
+import {
+  LANGUAGE_CATALOG,
+  buildNativeLanguageEditorialDoctrine,
+  sortLanguagesEnglishFirst,
+} from '../../lib/languageCatalog';
 
 export type PromptCategory =
   | 'system'
@@ -266,29 +271,22 @@ Organize the entire reading into clean scannable sections with concise bullet po
   },
 ];
 
-export const LANGUAGE_OPTIONS: DefaultPromptSeed[] = [
-  {
-    slug: 'English',
-    category: 'language',
-    display_name: 'English',
-    subtitle: 'Refined, natural modern English with Sanskrit Jyotish terms explained clearly.',
-    prompt_body: `LANGUAGE: ENGLISH. Write in clear, calm, articulate modern English. Keep Sanskrit Jyotish terms accurate (e.g., Lagna, Nakshatra, Antardasha) with concise plain-English clarity.`,
-  },
-  {
-    slug: 'Hindi',
-    category: 'language',
-    display_name: 'Hindi',
-    subtitle: 'शुद्ध, सहज और सटीक हिंदी में विस्तृत ज्योतिषीय मार्गदर्शन।',
-    prompt_body: `LANGUAGE: HINDI (Devanagari script). Respond entirely in natural, articulate, respectful Hindi (देवनागरी). Use standard Hindi/Sanskrit Jyotish terminology cleanly without awkward literal translations.`,
-  },
-  {
-    slug: 'Hinglish',
-    category: 'language',
-    display_name: 'Hinglish',
-    subtitle: 'Conversational Roman Hindi + English for effortless everyday clarity.',
-    prompt_body: `LANGUAGE: HINGLISH. Respond in natural, warm conversational Hinglish (Roman script mixing Hindi & English naturally as urban Indian speakers communicate—clear, insightful, never forced).`,
-  },
-];
+export const LANGUAGE_OPTIONS: DefaultPromptSeed[] = LANGUAGE_CATALOG.map((lang, idx) => ({
+  slug: lang.slug,
+  category: 'language',
+  display_name:
+    lang.code === 'en'
+      ? 'English'
+      : lang.nativeName === lang.englishName
+      ? lang.englishName
+      : `${lang.nativeName} — ${lang.englishName}`,
+  subtitle:
+    lang.code === 'en'
+      ? 'Original English with classical astrology terms explained clearly.'
+      : lang.englishName,
+  sort_order: lang.code === 'en' ? 0 : idx + 1,
+  prompt_body: buildNativeLanguageEditorialDoctrine(lang.slug),
+}));
 
 export const TOOL_PROMPTS: DefaultPromptSeed[] = [
   {
@@ -563,6 +561,23 @@ export async function getPublicChatCatalogCached() {
       }
     }
 
+    // Auto-promote newly added languages while respecting any existing Admin is_active=false toggles
+    const dbSeenLanguagesLower = new Set(
+      rows
+        .filter((r) => r.category === 'language')
+        .map((r) => String(r.slug || '').trim().toLowerCase())
+    );
+    for (const defLang of LANGUAGE_OPTIONS) {
+      if (!dbSeenLanguagesLower.has(defLang.slug.toLowerCase())) {
+        activeByCategory.languages.push({
+          slug: defLang.slug,
+          category: defLang.category,
+          displayName: defLang.display_name,
+          subtitle: defLang.subtitle,
+        });
+      }
+    }
+
     const sortWithPriority = (items: PromptCatalogOption[], preferredOrder: string[]) =>
       [...items].sort((a, b) => {
         const ia = preferredOrder.indexOf(a.slug);
@@ -605,8 +620,8 @@ export async function getPublicChatCatalogCached() {
           : base.outputs,
       languages:
         activeByCategory.languages.length > 0
-          ? sortWithPriority(activeByCategory.languages, languageOrder)
-          : base.languages,
+          ? sortLanguagesEnglishFirst(activeByCategory.languages)
+          : sortLanguagesEnglishFirst(base.languages),
       tools:
         activeByCategory.tools.length > 0
           ? sortWithPriority(activeByCategory.tools, TOOL_PROMPTS.map((x) => x.slug))

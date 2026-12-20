@@ -5,6 +5,8 @@ import { isOpenRouterConfiguredAsync } from '../services/openrouter';
 import { isAstrologyApiConfigured } from '../services/astrologyApi';
 import { ensureReportCatalogSeeded } from '../services/reportDefaults';
 import { enqueueReportOrder } from '../workers/reportWorker';
+import { resolveLanguageMeta } from '../../lib/languageCatalog';
+import { translateReportMarkdown } from '../services/reportTranslation';
 
 const router = Router();
 
@@ -537,6 +539,210 @@ router.get('/orders/:id/pdf', requireAuth, async (req: AuthenticatedRequest, res
     `attachment; filename="${safeFileSlug}.pdf"`
   );
   res.send(pdfBuffer);
+});
+
+// 5. List cached web-reader translation editions for a completed report order (lightweight, NO markdown body)
+router.get('/orders/:id/translations', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const orderId = String(req.params.id || '').trim();
+  const { data: order } = await supabaseAdmin
+    .from('report_orders')
+    .select('id, user_id')
+    .eq('id', orderId)
+    .maybeSingle();
+
+  if (!order) {
+    res.status(404).json({ error: 'Report order not found' });
+    return;
+  }
+  if (order.user_id !== req.appUser.id) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+
+  const { data: rows, error } = await supabaseAdmin
+    .from('report_order_translations')
+    .select('language_code, language_name, dir, created_at')
+    .eq('report_order_id', orderId)
+    .eq('user_id', req.appUser.id)
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    // Gracefully return empty list if migration 045 has not yet been applied
+    res.json({ translations: [], tableAvailable: false });
+    return;
+  }
+
+  res.json({ translations: rows || [], tableAvailable: true });
+});
+
+// 6. Fetch a specific cached translated web-reader edition
+router.get(
+  '/orders/:id/translations/:languageCode',
+  requireAuth,
+  async (req: AuthenticatedRequest, res) => {
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin || !req.appUser) {
+      res.status(503).json({ error: 'Backend unavailable' });
+      return;
+    }
+
+    const orderId = String(req.params.id || '').trim();
+    const meta = resolveLanguageMeta(String(req.params.languageCode || '').trim());
+    if (!meta || meta.code === 'en') {
+      res.status(400).json({ error: 'Unsupported target language.' });
+      return;
+    }
+
+    const { data: order } = await supabaseAdmin
+      .from('report_orders')
+      .select('id, user_id')
+      .eq('id', orderId)
+      .maybeSingle();
+
+    if (!order) {
+      res.status(404).json({ error: 'Report order not found' });
+      return;
+    }
+    if (order.user_id !== req.appUser.id) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+
+    const { data: cached, error } = await supabaseAdmin
+      .from('report_order_translations')
+      .select('language_code, language_name, dir, translated_markdown, created_at')
+      .eq('report_order_id', orderId)
+      .eq('user_id', req.appUser.id)
+      .eq('language_code', meta.code)
+      .maybeSingle();
+
+    if (error || !cached) {
+      res.status(404).json({ error: 'Translation not cached yet.' });
+      return;
+    }
+
+    res.json({ translation: cached });
+  }
+);
+
+// 7. Create or retrieve a FREE cached web-reader translation edition (0 credits charged)
+router.post('/orders/:id/translations', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const orderId = String(req.params.id || '').trim();
+  const body = (req.body || {}) as { languageCode?: string; languageSlug?: string };
+  const requestedLang = String(body.languageCode || body.languageSlug || '').trim();
+  const meta = resolveLanguageMeta(requestedLang);
+  if (!meta || meta.code === 'en') {
+    res.status(400).json({ error: 'Please select a supported non-English language.' });
+    return;
+  }
+
+  // Strictly select explicit columns; verify ownership before loading markdown
+  const { data: order } = await supabaseAdmin
+    .from('report_orders')
+    .select('id, user_id, report_catalog_id, status, final_markdown')
+    .eq('id', orderId)
+    .maybeSingle();
+
+  if (!order) {
+    res.status(404).json({ error: 'Report order not found' });
+    return;
+  }
+  if (order.user_id !== req.appUser.id) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+  if (order.status !== 'completed' || !order.final_markdown || !String(order.final_markdown).trim()) {
+    res.status(409).json({ error: 'Report is not completed yet.' });
+    return;
+  }
+
+  // Return permanently cached edition immediately (0 LLM calls, 0 credits)
+  const existingRes = await supabaseAdmin
+    .from('report_order_translations')
+    .select('language_code, language_name, dir, translated_markdown, created_at')
+    .eq('report_order_id', orderId)
+    .eq('user_id', req.appUser.id)
+    .eq('language_code', meta.code)
+    .maybeSingle();
+
+  if (!existingRes.error && existingRes.data?.translated_markdown) {
+    res.json({ translation: existingRes.data, cached: true, creditsCharged: 0 });
+    return;
+  }
+
+  if (!(await isOpenRouterConfiguredAsync())) {
+    res.status(503).json({ error: 'Translation service is temporarily unavailable.' });
+    return;
+  }
+
+  const { data: catalogItem } = await supabaseAdmin
+    .from('report_catalog')
+    .select('name')
+    .eq('id', order.report_catalog_id)
+    .maybeSingle();
+
+  try {
+    const result = await translateReportMarkdown({
+      sourceMarkdown: String(order.final_markdown),
+      languageSlugOrCode: meta.code,
+      reportTitle: catalogItem?.name || null,
+    });
+
+    const rowPayload = {
+      report_order_id: orderId,
+      user_id: req.appUser.id,
+      language_code: meta.code,
+      language_name: meta.englishName,
+      dir: meta.dir,
+      translated_markdown: result.translatedMarkdown,
+      model_used: result.modelUsed,
+    };
+
+    const savedRes = await supabaseAdmin
+      .from('report_order_translations')
+      .upsert(rowPayload, { onConflict: 'report_order_id,language_code' })
+      .select('language_code, language_name, dir, translated_markdown, created_at')
+      .single();
+
+    if (savedRes.error || !savedRes.data) {
+      // If migration 045 hasn't been applied yet, still return the translated edition without failing silently
+      res.json({
+        translation: {
+          language_code: meta.code,
+          language_name: meta.englishName,
+          dir: meta.dir,
+          translated_markdown: result.translatedMarkdown,
+          created_at: new Date().toISOString(),
+        },
+        cached: false,
+        persisted: false,
+        creditsCharged: 0,
+      });
+      return;
+    }
+
+    res.status(201).json({
+      translation: savedRes.data,
+      cached: false,
+      persisted: true,
+      creditsCharged: 0,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Could not prepare this language edition.';
+    res.status(502).json({ error: msg });
+  }
 });
 
 export default router;

@@ -656,6 +656,8 @@ export function createExpressApp(): Express {
   app.use('/api/payments', lazyRouter(() => import('./routes/payments')));
   app.use('/api/radar', lazyRouter(() => import('./routes/radar')));
   app.use('/api/reports', lazyRouter(() => import('./routes/reports')));
+  app.use('/api/store', lazyRouter(() => import('./routes/store')));
+  app.use('/api/admin/store', lazyRouter(() => import('./routes/adminStore')));
   app.use('/api/admin', lazyRouter(() => import('./routes/admin')));
   app.use('/api/apps', lazyRouter(() => import('./routes/apps')));
   app.use('/api/notes', lazyRouter(() => import('./routes/notes')));

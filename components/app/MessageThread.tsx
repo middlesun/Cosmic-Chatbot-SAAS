@@ -28,6 +28,10 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {
+  ensureScriptFontForLanguage,
+  getContentTypographyProps,
+} from '../../lib/scriptFonts';
+import {
   CHAT_NUMERIC_FONT_CLASSES,
   COMPANION_LABEL_SINGULAR,
   DEFAULT_COUNCIL_EXPERT_SLUG,
@@ -857,6 +861,15 @@ const MessageThread: React.FC<MessageThreadProps> = ({
       return () => window.clearTimeout(timer);
     }
   }, [isStreaming, isBubbleThread, streamingText, revealedBubbleCount]);
+
+  useEffect(() => {
+    ensureScriptFontForLanguage(languageSlug);
+    for (const m of messages) {
+      if (m.language_used) {
+        ensureScriptFontForLanguage(m.language_used);
+      }
+    }
+  }, [languageSlug, messages]);
 
   const companionCatalogBySlug = useMemo(() => {
     const map = new Map<string, PublicCompanionCard>();
@@ -2168,6 +2181,13 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                 {(() => {
                   const hasTechBreakdown = Boolean(msg.suggestions_json?.tech_breakdown);
                   const cleanText = cleanCompanionMarkupText(msg.content);
+                  const msgTypography = getContentTypographyProps(
+                    msg.language_used || languageSlug
+                  );
+                  const msgProseStyle = msgTypography.fontFamily
+                    ? { fontFamily: msgTypography.fontFamily }
+                    : undefined;
+                  const msgDirClass = msgTypography.dir === 'rtl' ? 'text-right' : '';
                   const msgTarotSpread =
                     msg.suggestions_json?.tarot_spread &&
                     Array.isArray(msg.suggestions_json.tarot_spread.cards) &&
@@ -2239,7 +2259,10 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                           {bubbleList.map((bubbleText, bIdx) => (
                             <div
                               key={`${msg.id}-b-${bIdx}`}
-                              className="w-fit max-w-[90%] sm:max-w-[80%] rounded-2xl rounded-tl-sm border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-2.5 shadow-[0_1px_2px_rgba(61,56,48,0.03)] min-w-0"
+                              dir={msgTypography.dir}
+                              lang={msgTypography.lang}
+                              style={msgProseStyle}
+                              className={`w-fit max-w-[90%] sm:max-w-[80%] rounded-2xl rounded-tl-sm border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-2.5 shadow-[0_1px_2px_rgba(61,56,48,0.03)] min-w-0 ${msgDirClass}`}
                             >
                               {renderMarkdownWithWidgets(
                                 stripInlineTechBreakdown(bubbleText),
@@ -2266,7 +2289,12 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                     return (
                       <div className="space-y-3 min-w-0">
                         {spreadBanner}
-                        <div className="rounded-3xl border border-[#B8965A]/25 border-l-[3px] border-l-[#B8965A] bg-[#FDFBF7] px-5 sm:px-6 py-4 sm:py-5 shadow-[0_1px_2px_rgba(61,56,48,0.03)] min-w-0">
+                        <div
+                          dir={msgTypography.dir}
+                          lang={msgTypography.lang}
+                          style={msgProseStyle}
+                          className={`rounded-3xl border border-[#B8965A]/25 border-l-[3px] border-l-[#B8965A] bg-[#FDFBF7] px-5 sm:px-6 py-4 sm:py-5 shadow-[0_1px_2px_rgba(61,56,48,0.03)] min-w-0 ${msgDirClass}`}
+                        >
                           {renderEditorialContent(
                             cleanText,
                             false,
@@ -2281,7 +2309,12 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                     return (
                       <div className="space-y-3 min-w-0">
                         {spreadBanner}
-                        <div className="rounded-2xl border border-[#3D3830]/14 bg-[#FDFBF7] px-4 py-3.5 shadow-[0_1px_2px_rgba(61,56,48,0.03)] min-w-0">
+                        <div
+                          dir={msgTypography.dir}
+                          lang={msgTypography.lang}
+                          style={msgProseStyle}
+                          className={`rounded-2xl border border-[#3D3830]/14 bg-[#FDFBF7] px-4 py-3.5 shadow-[0_1px_2px_rgba(61,56,48,0.03)] min-w-0 ${msgDirClass}`}
+                        >
                           <p className="text-[10px] font-semibold uppercase tracking-[0.11em] text-[#8B8275] mb-1.5">
                             Quick Brief
                           </p>
@@ -2297,7 +2330,12 @@ const MessageThread: React.FC<MessageThreadProps> = ({
 
                   if (msgRenderStyle === 'editorial') {
                     return (
-                      <div className="space-y-3 min-w-0">
+                      <div
+                        dir={msgTypography.dir}
+                        lang={msgTypography.lang}
+                        style={msgProseStyle}
+                        className={`space-y-3 min-w-0 ${msgDirClass}`}
+                      >
                         {spreadBanner}
                         {renderEditorialContent(
                           cleanText,
@@ -2320,7 +2358,12 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                       msg.output_format_used === 'dual_view' ||
                       responseMode === 'detailed');
                   return (
-                    <div className="space-y-3 min-w-0">
+                    <div
+                      dir={msgTypography.dir}
+                      lang={msgTypography.lang}
+                      style={msgProseStyle}
+                      className={`space-y-3 min-w-0 ${msgDirClass}`}
+                    >
                       {spreadBanner}
                       {renderEditorialContent(
                         cleanText,
@@ -2889,9 +2932,19 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                       initialRevealed={false}
                     />
                   )}
-                  {streamingText ? (
-                    activeThreadChatStyle === 'dialogue' ? (
-                      <div className="rounded-3xl border border-[#B8965A]/25 border-l-[3px] border-l-[#B8965A] bg-[#FDFBF7] px-5 sm:px-6 py-4 sm:py-5 shadow-[0_1px_2px_rgba(61,56,48,0.03)] min-w-0">
+                  {streamingText ? (() => {
+                    const streamTypo = getContentTypographyProps(languageSlug);
+                    const streamStyle = streamTypo.fontFamily
+                      ? { fontFamily: streamTypo.fontFamily }
+                      : undefined;
+                    const streamDirClass = streamTypo.dir === 'rtl' ? 'text-right' : '';
+                    return activeThreadChatStyle === 'dialogue' ? (
+                      <div
+                        dir={streamTypo.dir}
+                        lang={streamTypo.lang}
+                        style={streamStyle}
+                        className={`rounded-3xl border border-[#B8965A]/25 border-l-[3px] border-l-[#B8965A] bg-[#FDFBF7] px-5 sm:px-6 py-4 sm:py-5 shadow-[0_1px_2px_rgba(61,56,48,0.03)] min-w-0 ${streamDirClass}`}
+                      >
                         {renderEditorialContent(
                           cleanCompanionMarkupText(streamingText),
                           false,
@@ -2899,7 +2952,12 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                         )}
                       </div>
                     ) : activeThreadChatStyle === 'concise_brief' ? (
-                      <div className="rounded-2xl border border-[#3D3830]/14 bg-[#FDFBF7] px-4 py-3.5 shadow-[0_1px_2px_rgba(61,56,48,0.03)] min-w-0">
+                      <div
+                        dir={streamTypo.dir}
+                        lang={streamTypo.lang}
+                        style={streamStyle}
+                        className={`rounded-2xl border border-[#3D3830]/14 bg-[#FDFBF7] px-4 py-3.5 shadow-[0_1px_2px_rgba(61,56,48,0.03)] min-w-0 ${streamDirClass}`}
+                      >
                         <p className="text-[10px] font-semibold uppercase tracking-[0.11em] text-[#8B8275] mb-1.5">
                           Quick Brief
                         </p>
@@ -2910,28 +2968,45 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                         )}
                       </div>
                     ) : (
-                      renderEditorialContent(
-                        cleanCompanionMarkupText(streamingText),
-                        activeThreadChatStyle === 'structured',
-                        streamingTimingWidgets
-                      )
-                    )
-                  ) : (
+                      <div
+                        dir={streamTypo.dir}
+                        lang={streamTypo.lang}
+                        style={streamStyle}
+                        className={`min-w-0 ${streamDirClass}`}
+                      >
+                        {renderEditorialContent(
+                          cleanCompanionMarkupText(streamingText),
+                          activeThreadChatStyle === 'structured',
+                          streamingTimingWidgets
+                        )}
+                      </div>
+                    );
+                  })() : (
                     <div className="flex items-center gap-2 text-xs text-[#8B8275]">
-                      {streamingStatus && (
-                        <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#B8965A] animate-pulse shrink-0" />
+                      {streamingStatus ? (
+                        <>
+                          <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#B8965A] animate-pulse shrink-0" />
+                          <span>{streamingStatus}</span>
+                        </>
+                      ) : activePillar === 'companion' || activePillar === 'clarity' ? (
+                        <span
+                          className="inline-flex items-center gap-1 py-0.5"
+                          aria-label={
+                            activePillar === 'companion'
+                              ? `${activeCompanionPersona?.name || COMPANION_LABEL_SINGULAR} is typing`
+                              : 'Thinking'
+                          }
+                        >
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#8B8275]/75 animate-bounce [animation-delay:-0.3s]" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#8B8275]/75 animate-bounce [animation-delay:-0.15s]" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#8B8275]/75 animate-bounce" />
+                        </span>
+                      ) : (
+                        <>
+                          <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#B8965A] animate-pulse shrink-0" />
+                          <span>Analysing your chart…</span>
+                        </>
                       )}
-                      <span>
-                        {streamingStatus
-                          ? streamingStatus
-                          : activePillar === 'companion'
-                          ? `${activeCompanionPersona?.name || COMPANION_LABEL_SINGULAR} is typing...`
-                          : activePillar === 'clarity'
-                          ? 'Thinking clearly...'
-                          : isWesternSystem
-                          ? 'Synthesizing Tropical chart positions, houses, aspects, and transits...'
-                          : 'Synthesizing chart positions, Dasha periods, and Gochar transits...'}
-                      </span>
                     </div>
                   )}
                 </>

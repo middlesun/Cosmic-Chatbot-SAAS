@@ -408,11 +408,7 @@ export async function runDeepCouncilAudit(
     western_contrarian_auditor: 'Contrarian Audit',
   };
   const completedLabels: string[] = [];
-  params.onStatus?.(
-    tradition === 'western'
-      ? 'Running 4-system Western audit (Sect & Dignity, Aspects, Timing, Contrarian)…'
-      : 'Running 4-system council audit (Parashari, KP, Timing, Contrarian)…'
-  );
+  params.onStatus?.('Analysing your chart…');
 
   // Step 1: 4 Parallel Isolated Lens Calls via Promise.allSettled
   const settled = await Promise.allSettled(
@@ -427,9 +423,7 @@ export async function runDeepCouncilAudit(
       });
       completedLabels.push(lensShortLabels[spec.id]);
       if (completedLabels.length < lensSpecs.length) {
-        params.onStatus?.(
-          `Audited ${completedLabels.join(', ')} (${completedLabels.length}/${lensSpecs.length} checks)…`
-        );
+        params.onStatus?.('Analysing your chart…');
       }
       return {
         id: spec.id,
@@ -490,7 +484,7 @@ export async function runDeepCouncilAudit(
   }
 
   // Step 2: Streaming Master Convergence Adjudicator
-  params.onStatus?.('Adjudicating Truth Gates & synthesizing reading…');
+  params.onStatus?.('Analysing your chart…');
   const adjudicatorSystem = buildAdjudicatorSystemPrompt({
     base: params,
     convergence,
@@ -552,7 +546,8 @@ export async function runDeepCouncilAudit(
         if (safeEnd > flushedLength) {
           const toEmit = sanitizeVedicProse(
             rawAccumulated.slice(flushedLength, safeEnd),
-            allowedTimingWidgetIds
+            allowedTimingWidgetIds,
+            true
           );
           flushedLength = safeEnd;
           if (toEmit) params.onChunk(toEmit);

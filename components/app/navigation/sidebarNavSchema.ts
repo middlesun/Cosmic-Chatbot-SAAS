@@ -23,6 +23,7 @@ export type SidebarIconName =
   | 'heart-handshake'
   | 'layout-grid'
   | 'scroll-text'
+  | 'shopping-bag'
   | 'notebook-pen'
   | 'star'
   | 'info';
@@ -539,6 +540,14 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
           to: '/app/reports',
           icon: 'scroll-text',
           activeMatchPaths: ['/app/reports'],
+        },
+        {
+          kind: 'link',
+          id: 'nav-store',
+          label: 'Store',
+          to: '/app/store',
+          icon: 'shopping-bag',
+          activeMatchPaths: ['/app/store'],
         },
       ],
     },
