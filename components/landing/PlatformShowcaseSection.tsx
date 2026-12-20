@@ -597,12 +597,12 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-6 sm:space-y-8">
         {/* Section Heading */}
-        <div className="space-y-2 max-w-3xl">
-          <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
-            EXPLORE THE COSMICCOUNCIL PLATFORM
+        <div className="mx-auto max-w-5xl text-center space-y-3 sm:space-y-4 pb-2 sm:pb-4">
+          <p className="text-xs sm:text-[13px] font-semibold uppercase tracking-[0.18em] text-[#8B7355]">
+            Chart Intelligence (Beta)
           </p>
-          <h2 className="font-cc-display text-3xl sm:text-4xl font-semibold tracking-[-0.022em] leading-[1.12] text-[#3D3830] text-balance">
-            Discover a Deeper Dimension of Astrology
+          <h2 className="font-['Plus_Jakarta_Sans',sans-serif] text-[clamp(2.25rem,5vw,4rem)] font-bold tracking-[-0.03em] leading-[1.06] text-[#3D3830] text-balance">
+            All Powered by the Most Advanced Birth Chart Analysis System
           </h2>
         </div>
 
@@ -834,7 +834,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
                     </p>
 
                     <h3
-                      className={`font-cc-display font-semibold tracking-[-0.022em] leading-[1.12] text-[#3D3830] text-balance ${
+                      className={`font-cc-recoleta font-semibold tracking-[-0.016em] leading-[1.14] text-[#3D3830] text-balance ${
                         isCompactTopBanner
                           ? 'text-xl sm:text-2xl lg:text-[27px]'
                           : 'text-2xl sm:text-3xl lg:text-[32px]'

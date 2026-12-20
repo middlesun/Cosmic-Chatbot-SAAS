@@ -49,6 +49,8 @@ import CouncilToCompanionModal, {
   type CouncilHandoffSource,
 } from './CouncilToCompanionModal';
 import SharedReadingNotesModal from './SharedReadingNotesModal';
+import ChatBirthChartDrawer from './ChatBirthChartDrawer';
+import QuickLanguagePopover from './QuickLanguagePopover';
 import EmbeddedChartExplorer from './intelligence/EmbeddedChartExplorer';
 import type { ChartIntelligenceSliceKey } from './intelligence/intelligenceTypes';
 import ConsultationInspectorView from '../admin/ConsultationInspectorView';
@@ -511,6 +513,11 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   const [showSharedReadingNotesModal, setShowSharedReadingNotesModal] = useState(false);
   const [deletingReadingNoteId, setDeletingReadingNoteId] = useState<string | null>(null);
   const [explorerOpen, setExplorerOpen] = useState(false);
+  const [birthChartOpen, setBirthChartOpen] = useState(false);
+  const [birthChartTarget, setBirthChartTarget] = useState<{
+    profileId: string;
+    profileLabel?: string | null;
+  } | null>(null);
   const [explorerFocus, setExplorerFocus] = useState<{
     profileId: string;
     profileLabel?: string | null;
@@ -5863,24 +5870,22 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
 
             {((activePillar === 'council' && activeProfile) ||
               (activePillar === 'companion' && activeConversation && companionFocusedProfile)) && (
-              <Tooltip content="Explore birth chart details (no AI credits used)" placement="bottom">
+              <Tooltip content="Open main birth chart (no AI credits used)" placement="bottom">
                 <button
                   type="button"
                   onClick={() => {
                     const targetProf =
                       activePillar === 'companion' ? companionFocusedProfile : activeProfile;
                     if (!targetProf) return;
-                    setExplorerFocus({
+                    setBirthChartTarget({
                       profileId: targetProf.id,
                       profileLabel: targetProf.short_name?.trim() || targetProf.name,
-                      expectedChartVersion: seededEntityContext?.chartVersion || null,
-                      entityRef: seededEntityContext?.entityRef || null,
                     });
-                    setExplorerOpen(true);
+                    setBirthChartOpen(true);
                   }}
                   aria-label="Explore Chart"
                   className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[11px] font-medium whitespace-nowrap shrink-0 transition-all active:scale-[0.96] cursor-pointer ${
-                    explorerOpen
+                    birthChartOpen
                       ? 'border-[#B8965A] bg-[#F1ECE3] text-[#3D3830]'
                       : 'border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3]'
                   }`}
@@ -5890,6 +5895,12 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                 </button>
               </Tooltip>
             )}
+
+            <QuickLanguagePopover
+              value={languageSlug}
+              availableLanguages={catalog?.languages}
+              onChange={setLanguageSlug}
+            />
 
             {!isCompanionSetupMode && (
               <Tooltip content="Search within conversation" placement="bottom">
@@ -6528,6 +6539,26 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         deletingId={deletingReadingNoteId}
         onDeleteNote={handleDeleteSharedReadingNote}
         onClose={() => setShowSharedReadingNotesModal(false)}
+      />
+
+      {/* Main Birth Chart Drawer (friendly default when clicking Explore Chart) */}
+      <ChatBirthChartDrawer
+        isOpen={birthChartOpen}
+        profileId={
+          birthChartTarget?.profileId ||
+          (activePillar === 'companion'
+            ? companionFocusedProfile?.id || null
+            : effectiveProfileId || null)
+        }
+        profileLabel={
+          birthChartTarget?.profileLabel ||
+          (activePillar === 'companion'
+            ? companionFocusedProfile?.short_name?.trim() || companionFocusedProfile?.name
+            : activeProfile?.short_name?.trim() || activeProfile?.name) ||
+          null
+        }
+        initialMode={astrologyMode === 'western' ? 'western' : 'vedic'}
+        onClose={() => setBirthChartOpen(false)}
       />
 
       {/* Embedded Chart Explorer Drawer (Zero-LLM Deterministic Chart & Lineage View) */}

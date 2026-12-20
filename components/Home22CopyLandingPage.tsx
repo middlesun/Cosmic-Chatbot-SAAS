@@ -33,6 +33,8 @@ import FloatingScrollControls from './FloatingScrollControls';
 import LandingBirthChartCard from './LandingBirthChartCard';
 import ChartViewer from './app/ChartViewer';
 import PricingSection from './landing/PricingSection';
+import LifePortraitShowcaseSection from './landing/LifePortraitShowcaseSection';
+import EditorialShowcaseSections from './landing/EditorialShowcaseSections';
 import PlatformShowcaseSection, { renderShowcaseIcon } from './landing/PlatformShowcaseSection';
 import {
   PLATFORM_SHOWCASE_ITEMS,
@@ -937,9 +939,9 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
           <Link
             to="/"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="font-cc-display text-xl font-bold tracking-[-0.02em] text-[#1F2229] whitespace-nowrap shrink-0 transition-opacity duration-200 hover:opacity-80"
+            className="font-cc-recoleta text-xl sm:text-[22px] font-semibold tracking-[-0.015em] text-[#1F2229] whitespace-nowrap shrink-0 transition-opacity duration-200 hover:opacity-80"
           >
-            Cosmic Council
+            CosmicCouncil
           </Link>
 
           {/* Zone 2: Clean Single-Line Nav Links */}
@@ -1863,7 +1865,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
                   </p>
 
                   <h1
-                    className="font-cc-display text-4xl sm:text-5xl md:text-[54px] font-semibold text-[#3D3830] tracking-[-0.025em] leading-[1.06]"
+                    className="font-cc-recoleta text-4xl sm:text-5xl md:text-[54px] font-semibold text-[#3D3830] tracking-[-0.018em] leading-[1.08]"
                     style={{ textWrap: 'balance' }}
                   >
                     Take all the guesswork out of your Birth Chart
@@ -1966,7 +1968,13 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
           </div>
         </section>
 
-        {/* 1.5 NESTED INTERACTIVE PLATFORM SHOWCASE */}
+        {/* 1.1 YOUR LIFE PORTRAIT (ALL 14 LIVE GALLERY CARDS) */}
+        <LifePortraitShowcaseSection />
+
+        {/* 1.2 EDITORIAL EXPERIENCE SHOWCASE (Monitor Your Time -> Strengths -> Videos -> Traditions 2x2) */}
+        <EditorialShowcaseSections />
+
+        {/* 1.25 NESTED INTERACTIVE PLATFORM SHOWCASE */}
         <PlatformShowcaseSection jumpRequest={showcaseJump} />
 
         {/* 1A. 6 WAYS AI ASTROLOGY IS BETTER THAN HUMAN ASTROLOGY */}
@@ -1982,7 +1990,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
                     THE COSMICCOUNCIL ADVANTAGE
                   </p>
                   <h2
-                    className="font-cc-display text-[clamp(2rem,3.6vw,3rem)] font-semibold tracking-[-0.022em] leading-[1.08] text-[#F4EFE6]"
+                    className="font-cc-recoleta text-[clamp(2rem,3.6vw,3rem)] font-semibold tracking-[-0.015em] leading-[1.1] text-[#F4EFE6]"
                     style={{ textWrap: 'balance' }}
                   >
                     The depth of astrology.
@@ -2026,7 +2034,8 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
           </div>
         </section>
 
-        {/* 3. PRODUCTS A: BIRTH CHART ANALYSIS */}
+        {/* 3. PRODUCTS A: BIRTH CHART ANALYSIS (temporarily hidden) */}
+        {false && (
         <section
           id="observatory-showcase"
           className="scroll-mt-24 border-t border-[#3D3830]/10 bg-[#FDFBF7] py-16 md:py-24"
@@ -2035,7 +2044,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
             <Reveal direction="up">
               <div className="max-w-3xl space-y-4 text-left">
                 <h2
-                  className="font-cc-display text-[clamp(2.35rem,5vw,4.1rem)] font-semibold leading-[1.04] tracking-[-0.025em] text-[#3D3830]"
+                  className="font-cc-recoleta text-[clamp(2.35rem,5vw,4.1rem)] font-semibold leading-[1.06] tracking-[-0.018em] text-[#3D3830]"
                   style={{ textWrap: 'balance' }}
                 >
                   Deep Birth Chart Analysis
@@ -2062,6 +2071,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
             </Reveal>
           </div>
         </section>
+        )}
 
         {/* 4B. COMPARISON: CONVENTIONAL ASTROLOGY VS COSMICCOUNCIL */}
         <section
@@ -2076,7 +2086,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
                   THE COSMICCOUNCIL ADVANTAGE
                 </p>
                 <h2
-                  className="font-cc-display text-[clamp(2rem,3.6vw,3rem)] font-semibold tracking-[-0.022em] leading-[1.08] text-[#F4EFE6]"
+                  className="font-cc-recoleta text-[clamp(2rem,3.6vw,3rem)] font-semibold tracking-[-0.015em] leading-[1.1] text-[#F4EFE6]"
                   style={{ textWrap: 'balance' }}
                 >
                   What happens when astrology is no longer limited by human capacity?
@@ -2205,7 +2215,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
             <Reveal direction="up" delay={100}>
               <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-6 sm:p-8 space-y-2.5">
                 <h3
-                  className="font-cc-display text-2xl sm:text-[28px] font-semibold tracking-[-0.02em] text-[#F4EFE6] leading-snug"
+                  className="font-cc-recoleta text-2xl sm:text-[28px] font-semibold tracking-[-0.015em] text-[#F4EFE6] leading-snug"
                   style={{ textWrap: 'balance' }}
                 >
                   More indicators considered. More perspectives explored. More room for questions.
@@ -2231,7 +2241,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
                     THE COSMICCOUNCIL ADVANTAGE
                   </p>
                   <h2
-                    className="font-cc-display text-[clamp(2rem,3.6vw,3rem)] font-semibold tracking-[-0.022em] leading-[1.08] text-[#F4EFE6]"
+                    className="font-cc-recoleta text-[clamp(2rem,3.6vw,3rem)] font-semibold tracking-[-0.015em] leading-[1.1] text-[#F4EFE6]"
                     style={{ textWrap: 'balance' }}
                   >
                     Why choose CosmicCouncil?
@@ -2278,7 +2288,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
               >
                 <div className="max-w-3xl space-y-2">
                   <h3
-                    className="font-cc-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#F4EFE6] leading-snug"
+                    className="font-cc-recoleta text-2xl sm:text-3xl font-semibold tracking-[-0.015em] text-[#F4EFE6] leading-snug"
                     style={{ textWrap: 'balance' }}
                   >
                     {activeObjectionComparison.heading}
@@ -2515,7 +2525,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
                   A MORE PERSONAL APPROACH TO ASTROLOGY
                 </p>
                 <h2
-                  className="font-cc-display text-3xl sm:text-4xl md:text-[42px] font-semibold text-[#3D3830] tracking-[-0.022em] leading-[1.08]"
+                  className="font-cc-recoleta text-3xl sm:text-4xl md:text-[42px] font-semibold text-[#3D3830] tracking-[-0.016em] leading-[1.1]"
                   style={{ textWrap: 'balance' }}
                 >
                   Beyond a conventional astrology consultation.
@@ -2558,8 +2568,8 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
       <footer id="support" className="scroll-mt-24 border-t border-[#3D3830]/10 bg-[#F1ECE3] py-10">
         <div className="mx-auto max-w-7xl px-5 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#5C5449]">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-cc-display text-lg font-semibold tracking-[-0.015em] text-[#3D3830]">
-              Cosmic Council
+            <span className="font-cc-recoleta text-lg font-semibold tracking-[-0.015em] text-[#3D3830]">
+              CosmicCouncil
             </span>
             <span aria-hidden="true">·</span>
             <span>Private, encrypted &amp; personalized to your birth chart</span>

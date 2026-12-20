@@ -15,6 +15,8 @@ import { logger } from '../lib/logger';
 import { dispatchPreparationQueueWakeupNonBlocking } from '../lib/prepQueueDispatch';
 import type { PrepQueueWakeupReason } from '../lib/prepQueueProducer';
 import {
+  buildDeterministicTransitSnapshotForDate,
+  buildTemporalDedupDocument,
   CHART_INTELLIGENCE_BUNDLE_VERSION,
   compressFrameSlicesMapForStorage,
   compressJsonForStorage,
@@ -25,6 +27,7 @@ import {
   getCachedSelectiveSlice,
   getCachedSnapshotRecord,
   resolveLazyHimLineageEntry,
+  runTemporalStageFromCore,
   setCachedLineageEntry,
   setCachedNatalTemporalCore,
   setCachedSelectiveSlice,
@@ -41,6 +44,7 @@ import {
   type ProjectedSliceSerialized,
   type TemporalDedupDocument,
 } from './chartIntelligence';
+import type { PlanetPosition } from './jyotishMath';
 import {
   renderHybridMarkdown,
   renderTemporalHybridMarkdown,
@@ -1392,7 +1396,7 @@ export interface SelectiveTemporalMarkdownResult {
   targetDateIso: string;
   houseFrame: ChartIntelligenceHouseFrame;
   markdown: string;
-  source: 'temporal_md_full_gz' | 'rendered_from_temporal_dedup';
+  source: 'temporal_md_full_gz' | 'rendered_from_temporal_dedup' | 'regenerated_from_core';
   temporalDedup: TemporalDedupDocument | null;
   cacheTier: SnapshotCacheTier;
 }
@@ -1412,6 +1416,7 @@ export interface ConsultationMarkdownBundleResult {
   temporalMarkdown: string | null;
   combinedMarkdown: string;
   includesTemporal: boolean;
+  temporalSource?: SelectiveTemporalMarkdownResult['source'] | null;
   header: SnapshotMetaHeader;
   cacheTier: SnapshotCacheTier;
 }
@@ -1448,7 +1453,15 @@ export async function loadTemporalMarkdownSelectively(params: {
       selectTemporalMdFull: mode === 'full',
       selectTemporalDedup: true,
     });
-    if (!row) return null;
+    if (!row || row.targetDateIso !== params.targetDateIso) return null;
+
+    const dedupTargetDate = row.temporalDedup?.epistemicAndNatalReference?.targetDateIso;
+    const hasMatchingTemporalDedup = Boolean(
+      row.temporalDedup &&
+        row.temporalDedup.epistemicAndNatalReference?.schemaVersion ===
+          'full_temporal_intelligence.v1' &&
+        (!dedupTargetDate || dedupTargetDate === params.targetDateIso)
+    );
 
     if (mode === 'full' && typeof row.temporalMdFull === 'string' && row.temporalMdFull.length > 0) {
       return {
@@ -1456,15 +1469,12 @@ export async function loadTemporalMarkdownSelectively(params: {
         houseFrame: row.houseFrame,
         markdown: row.temporalMdFull,
         source: 'temporal_md_full_gz',
-        temporalDedup: row.temporalDedup ?? null,
+        temporalDedup: hasMatchingTemporalDedup ? (row.temporalDedup ?? null) : null,
         cacheTier: 'supabase_hit',
       };
     }
 
-    if (
-      row.temporalDedup &&
-      row.temporalDedup.epistemicAndNatalReference?.schemaVersion === 'full_temporal_intelligence.v1'
-    ) {
+    if (hasMatchingTemporalDedup && row.temporalDedup) {
       const rendered = renderTemporalHybridMarkdown(row.temporalDedup, {
         mode: mode === 'domain' && params.domain ? 'domain' : mode === 'full' ? 'full' : 'micro',
         domain: mode === 'domain' ? params.domain : undefined,
@@ -1488,7 +1498,7 @@ export async function loadTemporalMarkdownSelectively(params: {
         houseFrame: row.houseFrame,
         markdown: row.temporalMdFull,
         source: 'temporal_md_full_gz',
-        temporalDedup: row.temporalDedup ?? null,
+        temporalDedup: hasMatchingTemporalDedup ? (row.temporalDedup ?? null) : null,
         cacheTier: 'supabase_hit',
       };
     }
@@ -1497,6 +1507,111 @@ export async function loadTemporalMarkdownSelectively(params: {
   } catch (err) {
     logger.warn('[intelligence] Non-fatal temporal markdown fetch error', {
       profileId: params.profileId,
+      error: err,
+    });
+    return null;
+  }
+}
+
+/**
+ * Rebuilds the target-date Temporal Dedup Form A and standalone Temporal Hybrid
+ * `.md` sheet strictly from the existing persisted `natal_temporal_core_json`
+ * (zero Natal recomputation, zero external API calls) and persists both columns
+ * to `profile_temporal_snapshots` so subsequent turns on the same date hit cache.
+ */
+export async function regenerateAndPersistTemporalMarkdown(params: {
+  profileId: string;
+  userId: string;
+  freshnessExpectation: SnapshotFreshnessExpectation;
+  natalCacheIdentityHash?: string | null;
+  targetDateIso: string;
+  houseFrame?: ChartIntelligenceHouseFrame;
+  mode?: MarkdownRenderMode;
+  domain?: HybridMdDomainId;
+  profileLabel?: string;
+  suppliedDailyPlanets?: readonly PlanetPosition[] | null;
+  suppliedTransitDateIso?: string | null;
+  suppliedProviderSource?: string | null;
+}): Promise<SelectiveTemporalMarkdownResult | null> {
+  const houseFrame: ChartIntelligenceHouseFrame = params.houseFrame || 'whole_sign';
+  const mode: MarkdownRenderMode = params.mode || 'micro';
+  try {
+    const coreRes = await loadNatalTemporalCoreSelectively(
+      params.profileId,
+      params.userId,
+      params.freshnessExpectation
+    );
+    if (!coreRes?.core) return null;
+
+    if (
+      params.natalCacheIdentityHash &&
+      coreRes.core.natalCacheIdentityHash !== params.natalCacheIdentityHash
+    ) {
+      return null;
+    }
+
+    const useSuppliedPlanets = Boolean(
+      params.suppliedDailyPlanets &&
+        params.suppliedDailyPlanets.length > 0 &&
+        params.suppliedTransitDateIso === params.targetDateIso
+    );
+    const transitPlanets = useSuppliedPlanets ? params.suppliedDailyPlanets! : undefined;
+    const transitSnapshot = buildDeterministicTransitSnapshotForDate(
+      params.targetDateIso,
+      transitPlanets
+    );
+    const variantKey = useSuppliedPlanets
+      ? `daily:${params.targetDateIso}`
+      : 'deterministic_local';
+    const providerSource = useSuppliedPlanets
+      ? params.suppliedProviderSource || `daily_transits_${params.targetDateIso}`
+      : 'local_deterministic_ephemeris_fallback';
+
+    const engine = runTemporalStageFromCore(coreRes.core, {
+      targetDateIso: params.targetDateIso,
+      transitSnapshot,
+      suppliedDailyPlanets: transitPlanets ?? null,
+      suppliedProviderSource: providerSource,
+    });
+    const temporalDedup = buildTemporalDedupDocument(engine);
+    const fullRendered = renderTemporalHybridMarkdown(temporalDedup, {
+      mode: 'full',
+      profileLabel: params.profileLabel,
+    });
+    const requestedRendered =
+      mode === 'full'
+        ? fullRendered
+        : renderTemporalHybridMarkdown(temporalDedup, {
+            mode: mode === 'domain' && params.domain ? 'domain' : 'micro',
+            domain: mode === 'domain' ? params.domain : undefined,
+            profileLabel: params.profileLabel,
+          });
+
+    if (!requestedRendered.markdown.length) return null;
+
+    await upsertTemporalSnapshotToSupabase({
+      profileId: params.profileId,
+      userId: params.userId,
+      natalCacheIdentityHash: engine.natalCacheIdentityHash,
+      targetDateIso: params.targetDateIso,
+      houseFrame,
+      transitVariantKey: variantKey,
+      temporalDedup,
+      temporalMdFull: fullRendered.markdown,
+    }).catch(() => {});
+
+    return {
+      targetDateIso: params.targetDateIso,
+      houseFrame,
+      markdown: requestedRendered.markdown,
+      source: 'regenerated_from_core',
+      temporalDedup,
+      cacheTier: coreRes.cacheTier,
+    };
+  } catch (err) {
+    logger.warn('[intelligence] Non-fatal temporal markdown regeneration error', {
+      profileId: params.profileId,
+      targetDateIso: params.targetDateIso,
       error: err,
     });
     return null;
@@ -1595,6 +1710,10 @@ export async function loadConsultationMarkdownBundle(params: {
   includeTemporal?: boolean;
   transitVariantKey?: string;
   profileLabel?: string;
+  regenerateTemporalIfMissing?: boolean;
+  suppliedDailyPlanets?: readonly PlanetPosition[] | null;
+  suppliedTransitDateIso?: string | null;
+  suppliedProviderSource?: string | null;
 }): Promise<ConsultationMarkdownBundleResult | null> {
   const effectiveMode: MarkdownRenderMode =
     params.mode === 'domain' && params.domain && isHybridMdDomainId(params.domain)
@@ -1623,6 +1742,7 @@ export async function loadConsultationMarkdownBundle(params: {
       temporalMarkdown: null,
       combinedMarkdown: domainRes.markdown,
       includesTemporal: domainRes.includesTemporal,
+      temporalSource: null,
       header: domainRes.header,
       cacheTier: domainRes.cacheTier,
     };
@@ -1639,8 +1759,9 @@ export async function loadConsultationMarkdownBundle(params: {
   }
 
   let temporalMarkdown: string | null = null;
+  let temporalSource: SelectiveTemporalMarkdownResult['source'] | null = null;
   if (params.includeTemporal !== false && params.targetDateIso) {
-    const tempRes = await loadTemporalMarkdownSelectively({
+    let tempRes = await loadTemporalMarkdownSelectively({
       profileId: params.profileId,
       userId: params.userId,
       freshnessExpectation: params.freshnessExpectation,
@@ -1651,7 +1772,23 @@ export async function loadConsultationMarkdownBundle(params: {
       mode: effectiveMode === 'full' ? 'full' : 'micro',
       profileLabel: params.profileLabel,
     });
+    if (!tempRes?.markdown && params.regenerateTemporalIfMissing) {
+      tempRes = await regenerateAndPersistTemporalMarkdown({
+        profileId: params.profileId,
+        userId: params.userId,
+        freshnessExpectation: params.freshnessExpectation,
+        natalCacheIdentityHash: natalRes.header.natalCacheIdentityHash,
+        targetDateIso: params.targetDateIso,
+        houseFrame: params.houseFrame,
+        mode: effectiveMode === 'full' ? 'full' : 'micro',
+        profileLabel: params.profileLabel,
+        suppliedDailyPlanets: params.suppliedDailyPlanets,
+        suppliedTransitDateIso: params.suppliedTransitDateIso,
+        suppliedProviderSource: params.suppliedProviderSource,
+      });
+    }
     temporalMarkdown = tempRes?.markdown ?? null;
+    temporalSource = tempRes?.source ?? null;
   }
 
   return {
@@ -1663,6 +1800,7 @@ export async function loadConsultationMarkdownBundle(params: {
       ? `${natalRes.markdown}\n\n---\n\n${temporalMarkdown}`
       : natalRes.markdown,
     includesTemporal: Boolean(temporalMarkdown),
+    temporalSource,
     header: natalRes.header,
     cacheTier: natalRes.cacheTier,
   };
@@ -1714,16 +1852,28 @@ export async function loadTemporalSnapshotColumns(
       ? baseQuery.eq('transit_variant_key', req.transitVariantKey)
       : baseQuery;
 
-    return (
-      req.transitVariantKey
-        ? filteredQuery.gt('expires_at', nowIso)
-        : filteredQuery.gt('expires_at', nowIso).order('updated_at', { ascending: false }).limit(1)
-    ).maybeSingle();
+    if (req.transitVariantKey) {
+      return filteredQuery.gt('expires_at', nowIso).maybeSingle();
+    }
+
+    if (requested044Cols && cols === colsWith044) {
+      return filteredQuery
+        .gt('expires_at', nowIso)
+        .order('updated_at', { ascending: false })
+        .limit(6);
+    }
+
+    return filteredQuery
+      .gt('expires_at', nowIso)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
   };
 
   try {
     const nowIso = new Date().toISOString();
-    let res = await runTemporalSelect(colsWith044);
+    let res: { data: unknown; error: { code?: string; message?: string } | null } =
+      await runTemporalSelect(colsWith044);
 
     if (res.error && requested044Cols && isMissingColumnError(res.error)) {
       logger.warn('[intelligence] Migration 044 temporal columns missing on read; falling back to base temporal columns', {
@@ -1746,7 +1896,22 @@ export async function loadTemporalSnapshotColumns(
     }
     if (!data) return null;
 
-    const row = data as unknown as Record<string, unknown>;
+    let row: Record<string, unknown> | null = null;
+    if (Array.isArray(data)) {
+      if (data.length === 0) return null;
+      const rows = data as Array<Record<string, unknown>>;
+      const has044Payload = (candidate: Record<string, unknown>): boolean =>
+        Boolean(
+          (req.selectTemporalDedup && candidate.temporal_dedup_gz != null) ||
+            (req.selectTemporalMdFull && candidate.temporal_md_full_gz != null)
+        );
+      // Avoid letting a newer non-044 row (e.g., daily_api_* from Timing Radar)
+      // shadow an unexpired row that holds Migration 044 temporal artifacts.
+      row = (requested044Cols ? rows.find(has044Payload) : null) ?? rows[0];
+    } else {
+      row = data as Record<string, unknown>;
+    }
+    if (!row) return null;
     const [decodedTemporalSlice, decodedDomainsSlice, decodedTemporalDedup, decodedTemporalMdFull] =
       await Promise.all([
         req.selectTemporalSlice

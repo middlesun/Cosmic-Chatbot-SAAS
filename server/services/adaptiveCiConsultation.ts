@@ -72,6 +72,7 @@ import {
   type OpenRouterMessage,
 } from './openrouter';
 import type { OrchestrationLlmAdapter } from './orchestration/types';
+import type { PlanetPosition } from './jyotishMath';
 import { redactTelemetrySecrets } from './pipelineLogger';
 import {
   DEFAULT_ADAPTIVE_CI_CONFIG,
@@ -516,6 +517,11 @@ export function buildAdaptiveCiSystemPrompt(
     temporalParts.push(
       `### Temporal Chart Intelligence Sheet (Target Date: ${params.targetDateIso})\n\n${params.temporalMarkdown.trim()}`
     );
+  } else {
+    temporalParts.push(
+      `### Temporal Chart Intelligence Notice (Target Date: ${params.targetDateIso})\n\n` +
+        `Verified Temporal Chart Intelligence (T01–T08, including the active Mahadasha / Antardasha / Pratyantardasha stack for ${params.targetDateIso}) is UNAVAILABLE for this consultation. Do NOT calculate, infer, or guess which Mahadasha, Antardasha, Pratyantardasha, or subordinate period is active on ${params.targetDateIso} from the static §1.8 natal timeline. If timing is asked, state clearly that verified active-period evidence is currently unavailable rather than estimating it.`
+    );
   }
   if (params.gocharFeedText && params.gocharFeedText.trim()) {
     temporalParts.push(`### Current Daily Gochar / Transits\n\n${params.gocharFeedText.trim()}`);
@@ -818,6 +824,8 @@ export interface RunAdaptiveCiConsultationParams {
   temperature?: number;
   chatStyle: ChatStyle;
   gocharFeedText?: string | null;
+  dailyTransitsPlanets?: readonly PlanetPosition[] | null;
+  dailyTransitsDateIso?: string | null;
   profileMemoryText?: string | null;
   memorySources?: string[];
   useFullProfileMemory?: boolean;
@@ -1507,6 +1515,7 @@ export async function runAdaptiveCiVedicConsultation(
   let snapshotBundleVersion: string | null = null;
   let snapshotBridgeStatus: string | null = null;
   let freshnessStatus: 'fresh' | 'override' | 'unavailable' = 'unavailable';
+  let temporalSource: ConsultationMarkdownBundleResult['temporalSource'] = null;
 
   const mdOverride = params.consultationMarkdownOverride;
   if (mdOverride && typeof mdOverride.microMd === 'string' && mdOverride.microMd.trim()) {
@@ -1531,6 +1540,9 @@ export async function runAdaptiveCiVedicConsultation(
         },
         mode: 'micro',
         includeTemporal: true,
+        regenerateTemporalIfMissing: true,
+        suppliedDailyPlanets: params.dailyTransitsPlanets ?? null,
+        suppliedTransitDateIso: params.dailyTransitsDateIso ?? null,
         houseFrame: 'whole_sign',
         targetDateIso,
         profileLabel: params.profile.short_name || params.profile.name,
@@ -1538,11 +1550,20 @@ export async function runAdaptiveCiVedicConsultation(
       if (bundle && bundle.natalMarkdown && bundle.natalMarkdown.trim()) {
         natalMarkdown = bundle.natalMarkdown.trim();
         temporalMarkdown = bundle.temporalMarkdown?.trim() || null;
-        ciLoadStatus = bundle.cacheTier === 'memory_hit' ? 'hit_memory' : 'hit_supabase';
+        temporalSource = bundle.temporalSource ?? null;
+        ciLoadStatus =
+          temporalSource === 'regenerated_from_core'
+            ? 'rendered_on_demand'
+            : bundle.cacheTier === 'memory_hit'
+              ? 'hit_memory'
+              : 'hit_supabase';
         snapshotHash = bundle.header?.natalCacheIdentityHash || null;
         snapshotBundleVersion = bundle.header?.engineBundleVersion || null;
-        snapshotBridgeStatus = bundle.header?.bridgeStatus || 'ready';
-        freshnessStatus = 'fresh';
+        snapshotBridgeStatus = temporalMarkdown
+          ? bundle.header?.bridgeStatus || 'ready'
+          : 'temporal_ci_unavailable';
+        // Never report freshnessStatus='fresh' when Temporal CI is absent.
+        freshnessStatus = temporalMarkdown ? 'fresh' : 'unavailable';
       } else {
         ciLoadStatus = 'missing_or_null';
       }
@@ -1685,12 +1706,156 @@ export async function runAdaptiveCiVedicConsultation(
     };
   }
 
+  // Block explicitly time-bound consultations when verified Temporal CI is missing
+  // so the model cannot fabricate active Mahadasha/Antardasha from static §1.8 tables.
+  if (!temporalMarkdown && !mdOverride && jevResult.intent === 'TEMPORAL_PREDICTIVE') {
+    const blockedReason = `Current Temporal Chart Intelligence (active Dasha stack and T01–T08 timing evidence for ${targetDateIso}) is not yet available for this profile. Adaptive CI does not estimate active periods from static natal tables or daily Gochar alone. Please retry shortly or refresh your Chart Intelligence snapshot. No credits were charged.`;
+    const diagnostics: AdaptiveCiInspectorDiagnostics = {
+      executionPath: 'adaptive_ci',
+      jevRouting: {
+        source: jevResult.source,
+        jevAttempted: jevResult.jevAttempted,
+        model: jevResult.model,
+        endpoint: jevResult.endpoint,
+        catalogueVersion: jevResult.catalogueVersion,
+        eligibleSlugs: jevResult.eligibleSlugs,
+        rawClassifiedSlugs: jevResult.rawClassifiedSlugs,
+        selectedSpecialistSlugs: jevResult.selectedSpecialistSlugs,
+        excludedByLimitSlugs: jevResult.excludedByLimitSlugs,
+        maxSpecialistsApplied: jevResult.maxSpecialistsApplied,
+        intent: jevResult.intent,
+        legacyIntent: jevResult.legacyIntent,
+        fluency: jevResult.fluency,
+        nativeConfidence: jevResult.nativeConfidence,
+        latencyMs: jevResult.latencyMs,
+        routingCallsCount: jevResult.routingCallsCount,
+        estimatedCostUsd: jevResult.estimatedCostUsd,
+        costBasis: jevResult.costBasis,
+        fallbackUsed: jevResult.fallbackUsed,
+        fallbackReason: jevResult.fallbackReason,
+        error: jevResult.error,
+        historyTurnsCount: jevResult.historyTurnsCount,
+        questionLength: jevResult.questionLength,
+        rawResponse: boundJevRawResponse(jevResult.rawResponse),
+      },
+      readiness: {
+        ready: false,
+        blockedReason,
+        masterPromptSlug: masterSlug,
+        generalCartridgeSlug: generalSlug,
+        outputFormatSlug: resolvedOutSlug,
+        outputFormatSource,
+        specialistWarnings: [
+          `Temporal CI unavailable for ${targetDateIso} after cache lookup and core regeneration attempt.`,
+        ],
+      },
+      promptAssembly: {
+        totalChars: 0,
+        totalApproxTokens: 0,
+        promptBudgetWarnChars: adaptiveConfig.prompt_budget_warn_chars,
+        promptBudgetWarning: false,
+        anySilentTruncation: false,
+        components: [],
+        duplicateWarnings: [],
+        disabledOrBypassedModules: [],
+        compatibilityWarnings: [
+          `Blocked TEMPORAL_PREDICTIVE turn because Migration 044 Temporal CI was unavailable for ${targetDateIso}.`,
+        ],
+      },
+      ciEvidence: {
+        representation: 'micro',
+        loadStatus: ciLoadStatus,
+        natalChars: natalMarkdown.length,
+        temporalChars: 0,
+        includesTemporal: false,
+        temporalDateIso: targetDateIso,
+        gocharIncluded,
+        partnerSupplementIncluded,
+        natalCacheIdentityHash: snapshotHash,
+        engineBundleVersion: snapshotBundleVersion,
+        bridgeStatus: 'temporal_ci_unavailable',
+        freshnessStatus: 'unavailable',
+        profileUpdatedAt: params.profile.updated_at ?? null,
+        analyticalUpdatedAt: params.profile.analytical_updated_at ?? null,
+        legacyChartEvidenceInjected: false,
+      },
+      execution: {
+        modelUsed: null,
+        reasoningCallsCount: 0,
+        continuationCallsCount: 0,
+        routingLatencyMs: jevResult.latencyMs,
+        reasoningLatencyMs: 0,
+        totalLatencyMs: Math.max(0, Date.now() - startedAtMs),
+        tokensIn: 0,
+        tokensOut: 0,
+        cachedTokens: null,
+        reasoningTokens: null,
+        costUsd: null,
+        costBasis: 'unavailable',
+        finishReason: null,
+        blocked: true,
+        aborted: false,
+        leakIntercepted: false,
+        creditsCharged: 0,
+      },
+    };
+    const vedicMeta: VedicSynthesisMeta = {
+      tradition: 'vedic',
+      executionPath: 'adaptive_ci',
+      intent: jevResult.legacyIntent,
+      playbookId: 'adaptive_ci_missing_temporal_ci',
+      domain: jevResult.selectedSpecialistSlugs[0] || 'general',
+      convergencePillarsAligned: 0,
+      convergenceBandLabel: '',
+      effectiveFluency: jevResult.fluency,
+      isDeepAudit: Boolean(params.deepAudit),
+      cancellationsCount: 0,
+    };
+    return {
+      fullText: blockedReason,
+      techBreakdown: null,
+      timingWidgets: [],
+      tokensIn: 0,
+      tokensOut: 0,
+      creditsCharged: 0,
+      aborted: false,
+      leakIntercepted: false,
+      vedicMeta,
+      stage2Pkg: null,
+      renderStyle: params.chatStyle,
+      bridgeStatus: 'temporal_ci_unavailable',
+      isSnapshotPendingAnalyticalWait: true,
+      legacyFallbackUsed: false,
+      adaptiveCiDiagnostics: diagnostics,
+      inspectorTrace: params.captureInspector
+        ? buildTraceObject({
+            systemPrompt: null,
+            finalResponse: blockedReason,
+            tokensIn: 0,
+            tokensOut: 0,
+            creditsCharged: 0,
+            aborted: false,
+            leakIntercepted: false,
+            actionTaken: 'blocked_missing_temporal_ci_044',
+            promptSections: [],
+            diagnostics,
+            unavailableReasons: [blockedReason],
+          })
+        : null,
+    };
+  }
+
   // Load selected specialist cartridge bodies verbatim (deterministic order by config `order`)
   const entryOrderBySlug = new Map(specialistEntries.map((e) => [e.slug, e.order]));
   const orderedSelectedSlugs = [...jevResult.selectedSpecialistSlugs].sort(
     (a, b) => (entryOrderBySlug.get(a) ?? 999) - (entryOrderBySlug.get(b) ?? 999) || a.localeCompare(b)
   );
   const specialistWarnings: string[] = [];
+  if (!temporalMarkdown) {
+    specialistWarnings.push(
+      `Temporal CI (T01–T08) was unavailable for ${targetDateIso}; an explicit boundary notice was injected to prevent guessing active periods from static natal tables.`
+    );
+  }
   const loadedSpecialists: ResolvedMasterPromptRecord[] = [];
   if (orderedSelectedSlugs.length > 0) {
     const specialistLoads = await Promise.all(

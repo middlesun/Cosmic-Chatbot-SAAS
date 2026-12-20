@@ -1,14 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   ArrowUpRight,
   Calendar,
+  ChevronDown,
   Compass,
   Clock,
   Layers,
   MessageSquare,
   PlayCircle,
+  RefreshCw,
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
@@ -44,6 +46,15 @@ import {
   getGrahaArtwork,
   getGrahaArtworkClassName,
 } from '../art/grahaArtRegistry';
+import { useOptionalAuth } from '../AuthContext';
+import { PREVIEW_CHART_JSON } from '../previewFixtures';
+import {
+  CompactActivePeriodDetailsDrawer,
+  CompactDashaTimelinePreview,
+  type CompactDashaPreviewLevel,
+} from './CompactDashaPreviewDrawers';
+
+type CompactPreviewLevel = CompactDashaPreviewLevel;
 
 export interface VimshottariDashaExplorerProps {
   variant: 'compact' | 'comprehensive';
@@ -67,7 +78,18 @@ const CompactDashaLevelCard: React.FC<{
   sublabel: string;
   period: CompactDashaPeriod;
   compactMobile?: boolean;
-}> = ({ label, sublabel, period, compactMobile = false }) => {
+  isActive?: boolean;
+  onClick?: () => void;
+  expandHint?: string;
+}> = ({
+  label,
+  sublabel,
+  period,
+  compactMobile = false,
+  isActive = false,
+  onClick,
+  expandHint,
+}) => {
   const token = getGrahaAtmosphereToken(period.lord);
   const artwork = getGrahaArtwork(period.lord);
   const progress = computePeriodProgress(period.startDate, period.endDate);
@@ -75,11 +97,22 @@ const CompactDashaLevelCard: React.FC<{
   const pct = Math.min(100, Math.max(0, period.percentElapsed));
 
   return (
-    <div
+    <button
+      type="button"
+      onClick={onClick}
+      aria-expanded={isActive}
       className={
         compactMobile
-          ? 'relative overflow-hidden rounded-2xl border border-white/[0.16] px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-between gap-3.5 min-w-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_28px_-12px_rgba(6,5,10,0.62)]'
-          : 'relative overflow-hidden rounded-2xl border border-white/[0.16] px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-between gap-3.5 min-w-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_28px_-12px_rgba(6,5,10,0.62)]'
+          ? `w-full text-left cursor-pointer transition-all duration-200 relative overflow-hidden rounded-2xl border px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-between gap-3.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBE4B4] ${
+              isActive
+                ? 'border-[#FBE4B4]/75 ring-1 ring-[#FBE4B4]/75 shadow-[inset_0_1px_0_rgba(255,248,225,0.28),0_14px_30px_-10px_rgba(6,5,10,0.72)]'
+                : 'border-white/[0.16] hover:border-white/32 hover:-translate-y-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_28px_-12px_rgba(6,5,10,0.62)]'
+            }`
+          : `w-full text-left cursor-pointer transition-all duration-200 relative overflow-hidden rounded-2xl border px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-between gap-3.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBE4B4] ${
+              isActive
+                ? 'border-[#FBE4B4]/75 ring-1 ring-[#FBE4B4]/75 shadow-[inset_0_1px_0_rgba(255,248,225,0.28),0_14px_30px_-10px_rgba(6,5,10,0.72)]'
+                : 'border-white/[0.16] hover:border-white/32 hover:-translate-y-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_28px_-12px_rgba(6,5,10,0.62)]'
+            }`
       }
       style={
         artwork
@@ -166,11 +199,26 @@ const CompactDashaLevelCard: React.FC<{
           />
         </div>
 
-        <div className="text-[11px] sm:text-[11.5px] tabular-nums text-[#FAF7F2]/78">
-          {formatDashaDate(period.startDate)} – {formatDashaDate(period.endDate)}
+        <div className="flex items-center justify-between gap-2 text-[11px] sm:text-[11.5px] tabular-nums text-[#FAF7F2]/78">
+          <span className="truncate">
+            {formatDashaDate(period.startDate)} – {formatDashaDate(period.endDate)}
+          </span>
+          <span
+            className={`inline-flex items-center gap-1 shrink-0 font-medium ${
+              isActive ? 'text-[#FBE4B4]' : 'text-[#FAF7F2]/75'
+            }`}
+          >
+            {expandHint && <span className="text-[10.5px]">{expandHint}</span>}
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                isActive ? 'rotate-180 text-[#FBE4B4]' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </span>
         </div>
       </div>
-    </div>
+    </button>
   );
 };
 
@@ -186,6 +234,21 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
   mobileCompactLayout = false,
   onNavigateIntelligence,
 }) => {
+  const auth = useOptionalAuth();
+  const isPreviewMode = Boolean(auth?.isPreviewMode);
+  const getAccessToken = auth?.getAccessToken;
+
+  const [activeTimelineLevel, setActiveTimelineLevel] = useState<CompactPreviewLevel | null>(
+    null
+  );
+  const [detailsExpanded, setDetailsExpanded] = useState(false);
+
+  const lazyChartCacheRef = useRef<Map<string, ChartJsonLike>>(new Map());
+  const lazyFetchTargetRef = useRef<string | null>(null);
+  const [lazyChart, setLazyChart] = useState<ChartJsonLike | null>(null);
+  const [loadingLazyChart, setLoadingLazyChart] = useState(false);
+  const [lazyChartError, setLazyChartError] = useState<string | null>(null);
+
   // ---------------------------------------------------------------------------
   // VARIANT 1: COMPACT HOME EXPLORER (Independent of Chart Intelligence snapshots)
   // ---------------------------------------------------------------------------
@@ -201,6 +264,112 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
     }
     return null;
   }, [propSummary, chart, profileId, profileName, birthDate]);
+
+  const resolvedCompactProfileId = compactSummary?.profileId || profileId || null;
+
+  useEffect(() => {
+    setActiveTimelineLevel(null);
+    setDetailsExpanded(false);
+    setLazyChartError(null);
+    setLoadingLazyChart(false);
+    lazyFetchTargetRef.current = resolvedCompactProfileId;
+    if (resolvedCompactProfileId && lazyChartCacheRef.current.has(resolvedCompactProfileId)) {
+      setLazyChart(lazyChartCacheRef.current.get(resolvedCompactProfileId) ?? null);
+    } else {
+      setLazyChart(null);
+    }
+  }, [resolvedCompactProfileId]);
+
+  const ensureCompactChartLoaded = useCallback(
+    async (forceRetry = false) => {
+      if (chart) return;
+      const targetId = resolvedCompactProfileId;
+      if (!targetId) {
+        setLazyChartError('Select a birth profile to inspect full planetary timelines.');
+        return;
+      }
+
+      if (isPreviewMode) {
+        const previewChart = PREVIEW_CHART_JSON as unknown as ChartJsonLike;
+        lazyChartCacheRef.current.set(targetId, previewChart);
+        setLazyChart(previewChart);
+        setLazyChartError(null);
+        return;
+      }
+
+      if (!forceRetry && lazyChartCacheRef.current.has(targetId)) {
+        setLazyChart(lazyChartCacheRef.current.get(targetId) ?? null);
+        setLazyChartError(null);
+        return;
+      }
+
+      if (!getAccessToken) {
+        setLazyChartError('Sign in to load full planetary timeline details.');
+        return;
+      }
+
+      lazyFetchTargetRef.current = targetId;
+      setLoadingLazyChart(true);
+      setLazyChartError(null);
+      try {
+        const token = await getAccessToken();
+        if (!token) {
+          if (lazyFetchTargetRef.current === targetId) {
+            setLazyChartError('Session unavailable. Please sign in again to load chart details.');
+          }
+          return;
+        }
+        const res = await fetch(`/api/profiles/${encodeURIComponent(targetId)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          profile?: { chart_json?: ChartJsonLike | null };
+          error?: string;
+        };
+        if (lazyFetchTargetRef.current !== targetId) return;
+        if (!res.ok || !data.profile?.chart_json) {
+          setLazyChartError(data.error || 'Unable to load full Dasha timeline right now.');
+          return;
+        }
+        lazyChartCacheRef.current.set(targetId, data.profile.chart_json);
+        setLazyChart(data.profile.chart_json);
+      } catch {
+        if (lazyFetchTargetRef.current === targetId) {
+          setLazyChartError('Unable to load full Dasha timeline right now.');
+        }
+      } finally {
+        if (lazyFetchTargetRef.current === targetId) {
+          setLoadingLazyChart(false);
+        }
+      }
+    },
+    [chart, resolvedCompactProfileId, isPreviewMode, getAccessToken]
+  );
+
+  const handleToggleCompactLevel = useCallback(
+    (level: CompactPreviewLevel) => {
+      setActiveTimelineLevel((prev) => {
+        const next = prev === level ? null : level;
+        if (next) {
+          void ensureCompactChartLoaded();
+        }
+        return next;
+      });
+    },
+    [ensureCompactChartLoaded]
+  );
+
+  const handleToggleCompactDetails = useCallback(() => {
+    setDetailsExpanded((prev) => {
+      const next = !prev;
+      if (next) {
+        void ensureCompactChartLoaded();
+      }
+      return next;
+    });
+  }, [ensureCompactChartLoaded]);
+
+  const resolvedCompactChart = chart || lazyChart;
 
   if (variant === 'compact') {
     if (loading) {
@@ -460,6 +629,9 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
               sublabel="Multi-year life chapter"
               period={md}
               compactMobile={mobileCompactLayout}
+              isActive={activeTimelineLevel === 'mahadasha'}
+              onClick={() => handleToggleCompactLevel('mahadasha')}
+              expandHint={activeTimelineLevel === 'mahadasha' ? 'Hide' : 'Timeline'}
             />
             {ad && (
               <CompactDashaLevelCard
@@ -467,6 +639,9 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                 sublabel={`Inside ${md.lord} chapter`}
                 period={ad}
                 compactMobile={mobileCompactLayout}
+                isActive={activeTimelineLevel === 'antardasha'}
+                onClick={() => handleToggleCompactLevel('antardasha')}
+                expandHint={activeTimelineLevel === 'antardasha' ? 'Hide' : 'Timeline'}
               />
             )}
             {pd && (
@@ -475,19 +650,58 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                 sublabel="Immediate seasonal focus"
                 period={pd}
                 compactMobile={mobileCompactLayout}
+                isActive={activeTimelineLevel === 'pratyantardasha'}
+                onClick={() => handleToggleCompactLevel('pratyantardasha')}
+                expandHint={activeTimelineLevel === 'pratyantardasha' ? 'Hide' : 'Timeline'}
               />
             )}
           </div>
 
-          {/* Seamless Next Transition Strip */}
-          {compactSummary.nextTransitionDate && compactSummary.nextTransitionLabel && (
-            <div
-              className={
-                mobileCompactLayout
-                  ? 'pt-2.5 sm:pt-3 border-t border-white/[0.12] flex flex-wrap items-center justify-between gap-2 text-xs sm:text-[13px] text-[#FAF7F2]/80'
-                  : 'pt-3 border-t border-white/[0.12] flex flex-wrap items-center justify-between gap-2 text-[13px] text-[#FAF7F2]/80'
-              }
-            >
+          {/* Expandable Preview Timeline (Read-only Cosmic Preview) */}
+          {activeTimelineLevel !== null &&
+            (resolvedCompactChart ? (
+              <CompactDashaTimelinePreview
+                level={activeTimelineLevel}
+                chart={resolvedCompactChart}
+                profileId={compactSummary.profileId}
+                birthDate={birthDate || compactSummary.birthDate}
+                onClose={() => setActiveTimelineLevel(null)}
+              />
+            ) : (
+              <div
+                data-preview-slot={activeTimelineLevel}
+                className="rounded-2xl border border-white/[0.14] bg-[#130E21]/78 backdrop-blur-md p-4 sm:p-5 text-[#FAF7F2]"
+              >
+                {loadingLazyChart ? (
+                  <div className="flex items-center gap-3 text-sm text-[#FAF7F2]/80">
+                    <RefreshCw className="h-4 w-4 animate-spin text-[#FBE4B4] shrink-0" />
+                    <span>Loading {activeTimelineLevel} timeline…</span>
+                  </div>
+                ) : lazyChartError ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                    <span className="text-[#F8C4B4]">{lazyChartError}</span>
+                    <button
+                      type="button"
+                      onClick={() => void ensureCompactChartLoaded(true)}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.10] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] hover:bg-white/[0.18] transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5 text-[#FBE4B4]" />
+                      <span>Retry</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ))}
+
+          {/* Seamless Next Transition Strip + Downward-Arrow Toggle */}
+          <div
+            className={
+              mobileCompactLayout
+                ? 'pt-2.5 sm:pt-3 border-t border-white/[0.12] flex flex-wrap items-center justify-between gap-2.5 text-xs sm:text-[13px] text-[#FAF7F2]/80'
+                : 'pt-3 border-t border-white/[0.12] flex flex-wrap items-center justify-between gap-2.5 text-[13px] text-[#FAF7F2]/80'
+            }
+          >
+            {compactSummary.nextTransitionDate && compactSummary.nextTransitionLabel ? (
               <div className="flex items-center gap-2 min-w-0">
                 <Clock className="h-4 w-4 text-[#FBE4B4] shrink-0" />
                 <span>
@@ -500,11 +714,37 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                   </span>
                 </span>
               </div>
+            ) : (
+              <span className="text-xs text-[#FAF7F2]/65">
+                Tap any card above to preview upcoming transitions
+              </span>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 ml-auto">
+              <button
+                type="button"
+                onClick={handleToggleCompactDetails}
+                aria-expanded={detailsExpanded}
+                className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                  detailsExpanded
+                    ? 'border-[#FBE4B4]/65 bg-white/[0.14] text-[#FBE4B4]'
+                    : 'border-white/20 bg-white/[0.08] text-[#FAF7F2] hover:bg-white/[0.15]'
+                }`}
+              >
+                <span>Planetary details</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                    detailsExpanded ? 'rotate-180 text-[#FBE4B4]' : 'text-[#FBE4B4]'
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+
               <Link
                 to={`/app/insights/${encodeURIComponent(compactSummary.profileId)}`}
                 className={
                   mobileCompactLayout
-                    ? 'min-h-[36px] sm:min-h-0 inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-semibold text-[#FBE4B4] hover:text-[#FAF7F2] transition-colors whitespace-nowrap'
+                    ? 'min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-semibold text-[#FBE4B4] hover:text-[#FAF7F2] transition-colors whitespace-nowrap'
                     : 'inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#FBE4B4] hover:text-[#FAF7F2] transition-colors whitespace-nowrap'
                 }
               >
@@ -512,7 +752,44 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
-          )}
+          </div>
+
+          {/* Expandable Active Period Details Drawer */}
+          {detailsExpanded &&
+            (resolvedCompactChart ? (
+              <CompactActivePeriodDetailsDrawer
+                chart={resolvedCompactChart}
+                profileId={compactSummary.profileId}
+                profileName={compactSummary.profileName}
+                birthDate={birthDate || compactSummary.birthDate}
+                chartVersion={chartVersion || resolvedCompactChart.meta?.ayanamsha}
+                onClose={() => setDetailsExpanded(false)}
+              />
+            ) : (
+              <div
+                data-details-slot="true"
+                className="rounded-2xl border border-white/[0.14] bg-[#130E21]/78 backdrop-blur-md p-4 sm:p-5 text-[#FAF7F2]"
+              >
+                {loadingLazyChart ? (
+                  <div className="flex items-center gap-3 text-sm text-[#FAF7F2]/80">
+                    <RefreshCw className="h-4 w-4 animate-spin text-[#FBE4B4] shrink-0" />
+                    <span>Loading active planetary details…</span>
+                  </div>
+                ) : lazyChartError ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                    <span className="text-[#F8C4B4]">{lazyChartError}</span>
+                    <button
+                      type="button"
+                      onClick={() => void ensureCompactChartLoaded(true)}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.10] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] hover:bg-white/[0.18] transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5 text-[#FBE4B4]" />
+                      <span>Retry</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ))}
         </div>
       </section>
     );

@@ -1462,6 +1462,8 @@ User's specific question: ${finalUserText}`;
         temperature: 0.45,
         chatStyle: guideCfg.chat_style,
         gocharFeedText: gocharWithLocation || null,
+        dailyTransitsPlanets: dailyTransitData.slice?.planets ?? null,
+        dailyTransitsDateIso: dailyTransitData.slice?.transitDate ?? null,
         profileMemoryText: memoryText,
         memorySources: memSources,
         useFullProfileMemory: params.conversation.use_full_profile_memory,
