@@ -259,14 +259,16 @@ export interface AdaptiveCiInspectorDiagnostics {
     tokensOut: number;
     cachedTokens: number | null;
     reasoningTokens: number | null;
-    reasoningEffortRequested?: 'none' | 'low' | 'medium' | 'high';
+    reasoningEffortRequested?: 'none' | 'auto' | 'low' | 'medium' | 'high';
     reasoningPayloadSent?: Record<string, unknown> | null;
     reasoningFallbackApplied?: boolean;
     reasoningFallbackReason?: string | null;
     reasoningChars?: number | null;
+    maxOutputTokens?: number | null;
     costUsd: number | null;
     costBasis: 'reported' | 'estimated' | 'unavailable';
     finishReason: string | null;
+    nativeFinishReason?: string | null;
     blocked: boolean;
     aborted: boolean;
     leakIntercepted: boolean;

@@ -185,7 +185,7 @@ export function safeExtractJson<T = unknown>(rawText: string, fallback: T): T {
   }
 }
 
-export type OpenRouterReasoningEffort = 'low' | 'medium' | 'high';
+export type OpenRouterReasoningEffort = 'auto' | 'low' | 'medium' | 'high';
 
 export interface OpenRouterUsageTelemetry {
   promptTokens: number;
@@ -314,6 +314,20 @@ function resolveReasoningConfigInternal(
     return { payload: undefined, proactiveOmittedReason: null };
   }
 
+  if (reasoningEffort === 'auto') {
+    if (
+      KNOWN_NON_REASONING_MODEL_REGEX.test(id) &&
+      !MANDATORY_REASONING_MODEL_REGEX.test(id) &&
+      !HYBRID_REASONING_MODEL_REGEX.test(id)
+    ) {
+      return {
+        payload: undefined,
+        proactiveOmittedReason: `Model "${modelId}" does not support configurable reasoning; omitted reasoning parameter.`,
+      };
+    }
+    return { payload: { enabled: true }, proactiveOmittedReason: null };
+  }
+
   if (
     reasoningEffort === 'low' ||
     reasoningEffort === 'medium' ||
@@ -419,11 +433,12 @@ export async function createOpenRouterCompletion(params: {
 
   if (!response.ok && response.status === 400 && bodyPayload.reasoning) {
     const errPreview = await response.text().catch(() => '');
-    if (/reasoning|effort|exclude|enabled|unsupported parameter/i.test(errPreview)) {
+    const reasoningWasExplicitlyEnabled = !params.disableReasoning && Boolean(params.reasoningEffort);
+    if (!reasoningWasExplicitlyEnabled && /reasoning|effort|exclude|enabled|unsupported parameter/i.test(errPreview)) {
       delete bodyPayload.reasoning;
       reasoningFallbackApplied = true;
       reasoningFallbackReason =
-        'Provider rejected requested reasoning parameter (HTTP 400); retried without reasoning configuration.';
+        'Provider rejected requested reasoning-disable parameter (HTTP 400); retried without reasoning configuration.';
       response = await fetch(OPENROUTER_API_URL, {
         method: 'POST',
         headers: buildOpenRouterHeaders(runtime.apiKey),
@@ -615,11 +630,12 @@ export async function streamOpenRouterCompletion(params: {
 
   if (!response.ok && response.status === 400 && bodyPayload.reasoning) {
     const errPreview = await response.text().catch(() => '');
-    if (/reasoning|effort|exclude|enabled|unsupported parameter/i.test(errPreview)) {
+    const reasoningWasExplicitlyEnabled = !params.disableReasoning && Boolean(params.reasoningEffort);
+    if (!reasoningWasExplicitlyEnabled && /reasoning|effort|exclude|enabled|unsupported parameter/i.test(errPreview)) {
       delete bodyPayload.reasoning;
       reasoningFallbackApplied = true;
       reasoningFallbackReason =
-        'Provider rejected requested reasoning parameter (HTTP 400); retried without reasoning configuration.';
+        'Provider rejected requested reasoning-disable parameter (HTTP 400); retried without reasoning configuration.';
       response = await fetch(OPENROUTER_API_URL, {
         method: 'POST',
         headers: buildOpenRouterHeaders(runtime.apiKey),

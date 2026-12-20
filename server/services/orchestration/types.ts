@@ -419,7 +419,7 @@ export interface OrchestrationLlmCompletionInput {
   temperature?: number;
   jsonMode?: boolean;
   disableReasoning?: boolean;
-  reasoningEffort?: 'low' | 'medium' | 'high';
+  reasoningEffort?: 'auto' | 'low' | 'medium' | 'high';
   abortSignal?: AbortSignal;
 }
 

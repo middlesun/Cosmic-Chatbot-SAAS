@@ -4724,11 +4724,38 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     const rawFinalText = streamResult.fullText.trim();
 
     if (!rawFinalText) {
-      const emptyTrace = await buildFallbackTurnTrace({
-        executionMode: 'empty_upstream_response',
-        actionTaken: 'error',
-        reason: 'Upstream consultation stream completed with empty output.',
-      });
+      const adaptiveExec = streamResult.inspectorTrace?.adaptiveCiDiagnostics?.execution;
+      const exhaustedOnReasoning = Boolean(
+        adaptiveExec &&
+          adaptiveExec.finishReason === 'length' &&
+          ((adaptiveExec.reasoningTokens ?? 0) > 0 || (adaptiveExec.reasoningChars ?? 0) > 0)
+      );
+      const diagnosticReason = adaptiveExec
+        ? exhaustedOnReasoning
+          ? `Model exhausted completion budget (${adaptiveExec.maxOutputTokens ?? 'unknown'} tokens) on internal reasoning before producing visible output (finish_reason=${adaptiveExec.finishReason}${adaptiveExec.nativeFinishReason ? `, native=${adaptiveExec.nativeFinishReason}` : ''}, reasoning=${adaptiveExec.reasoningEffortRequested ?? 'n/a'} ${JSON.stringify(adaptiveExec.reasoningPayloadSent ?? null)}, reasoningTokens=${adaptiveExec.reasoningTokens ?? 'n/a'}, reasoningChars=${adaptiveExec.reasoningChars ?? 0}, tokensIn=${adaptiveExec.tokensIn}, tokensOut=${adaptiveExec.tokensOut}, model=${adaptiveExec.modelUsed ?? 'unknown'}).`
+          : `Upstream consultation stream completed with empty visible output (finish_reason=${adaptiveExec.finishReason ?? 'n/a'}${adaptiveExec.nativeFinishReason ? `, native=${adaptiveExec.nativeFinishReason}` : ''}, maxTokens=${adaptiveExec.maxOutputTokens ?? 'n/a'}, reasoning=${adaptiveExec.reasoningEffortRequested ?? 'n/a'} ${JSON.stringify(adaptiveExec.reasoningPayloadSent ?? null)}, reasoningTokens=${adaptiveExec.reasoningTokens ?? 'n/a'}, reasoningChars=${adaptiveExec.reasoningChars ?? 0}, tokensIn=${adaptiveExec.tokensIn}, tokensOut=${adaptiveExec.tokensOut}, model=${adaptiveExec.modelUsed ?? 'unknown'}).`
+        : 'Upstream consultation stream completed with empty output.';
+      const userFacingEmptyError = exhaustedOnReasoning
+        ? 'The model used its entire response allowance on internal reasoning before producing a visible answer. No credits were charged.'
+        : 'No response generated from OpenRouter.';
+      const preservedEmptyTrace =
+        finalizeInspectorTrace(streamResult.inspectorTrace, {
+          finalResponse: null,
+          creditsCharged: 0,
+          totalLatencyMs: Date.now() - turnStartedAt,
+          actionTaken: 'error',
+        }) ||
+        (await buildFallbackTurnTrace({
+          executionMode: 'empty_upstream_response',
+          actionTaken: 'error',
+          reason: diagnosticReason,
+        }));
+      if (preservedEmptyTrace.performance) {
+        preservedEmptyTrace.performance.errorsAndDegradedNotes = [
+          ...(preservedEmptyTrace.performance.errorsAndDegradedNotes || []),
+          diagnosticReason,
+        ];
+      }
       await persistPipelineLogForTurn({
         user_id: req.appUser!.id,
         conversation_id: conversation.id,
@@ -4743,11 +4770,29 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
         stage1_json: stage1Decision
           ? ({ pillar: activePillar, ...stage1Decision.routerResult } as unknown as Record<string, unknown>)
           : { pillar: activePillar },
-        inspector_trace: emptyTrace,
+        stage3_json: adaptiveExec
+          ? {
+              execution_path: 'adaptive_ci',
+              model_id: adaptiveExec.modelUsed,
+              max_output_tokens: adaptiveExec.maxOutputTokens ?? null,
+              finish_reason: adaptiveExec.finishReason,
+              native_finish_reason: adaptiveExec.nativeFinishReason ?? null,
+              reasoning_effort_requested: adaptiveExec.reasoningEffortRequested ?? null,
+              reasoning_payload_sent: adaptiveExec.reasoningPayloadSent ?? null,
+              reasoning_fallback_applied: Boolean(adaptiveExec.reasoningFallbackApplied),
+              reasoning_fallback_reason: adaptiveExec.reasoningFallbackReason ?? null,
+              reasoning_tokens: adaptiveExec.reasoningTokens,
+              reasoning_chars: adaptiveExec.reasoningChars ?? null,
+              tokens_in: adaptiveExec.tokensIn,
+              tokens_out: adaptiveExec.tokensOut,
+              latency_ms: adaptiveExec.reasoningLatencyMs,
+            }
+          : null,
+        inspector_trace: preservedEmptyTrace,
         total_latency_ms: Date.now() - turnStartedAt,
-        error_message: 'No response generated from OpenRouter.',
+        error_message: diagnosticReason,
       });
-      sendEvent({ type: 'error', error: 'No response generated from OpenRouter.' });
+      sendEvent({ type: 'error', error: userFacingEmptyError });
       res.end();
       return;
     }
@@ -5575,11 +5620,23 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
 
     const sanitized = sanitizeErr(err, rawMessage);
 
-    const errorTrace = await buildFallbackTurnTrace({
-      executionMode: 'turn_exception',
-      actionTaken: 'error',
-      reason: `Turn terminated with exception (${sanitized.code}): ${loggedErrorDetail.slice(0, 240)}`,
-    });
+    const attachedErrTrace =
+      err && typeof err === 'object' && 'inspectorTrace' in err
+        ? ((err as { inspectorTrace?: ConsultationInspectorTrace | null }).inspectorTrace ?? null)
+        : null;
+    const errorTrace =
+      finalizeInspectorTrace(attachedErrTrace, {
+        finalResponse: null,
+        creditsCharged: 0,
+        totalLatencyMs: Date.now() - turnStartedAt,
+        actionTaken: 'error',
+      }) ||
+      (await buildFallbackTurnTrace({
+        executionMode: 'turn_exception',
+        actionTaken: 'error',
+        reason: `Turn terminated with exception (${sanitized.code}): ${loggedErrorDetail.slice(0, 240)}`,
+      }));
+    const errExec = errorTrace.adaptiveCiDiagnostics?.execution ?? null;
 
     await persistPipelineLogForTurn({
       user_id: req.appUser!.id,
@@ -5605,6 +5662,23 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
             ),
           }
         : { pillar: activePillar },
+      stage3_json: errExec
+        ? {
+            execution_path: 'adaptive_ci',
+            model_id: errExec.modelUsed,
+            max_output_tokens: errExec.maxOutputTokens ?? null,
+            finish_reason: errExec.finishReason,
+            native_finish_reason: errExec.nativeFinishReason ?? null,
+            reasoning_effort_requested: errExec.reasoningEffortRequested ?? null,
+            reasoning_payload_sent: errExec.reasoningPayloadSent ?? null,
+            reasoning_fallback_applied: Boolean(errExec.reasoningFallbackApplied),
+            reasoning_fallback_reason: errExec.reasoningFallbackReason ?? null,
+            tokens_in: errExec.tokensIn,
+            tokens_out: errExec.tokensOut,
+            latency_ms: errExec.reasoningLatencyMs,
+            exception_code: sanitized.code,
+          }
+        : null,
       inspector_trace: errorTrace,
       total_latency_ms: Date.now() - turnStartedAt,
       error_message: loggedErrorDetail,

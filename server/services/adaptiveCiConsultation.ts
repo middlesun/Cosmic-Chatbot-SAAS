@@ -2195,11 +2195,14 @@ export async function runAdaptiveCiVedicConsultation(
   let reportedCachedTokens: number | null = null;
   let reportedReasoningPayload: Record<string, unknown> | null = disableReasoningForCall
     ? { effort: 'none' }
-    : { effort: effectiveReasoningEffort };
+    : effectiveReasoningEffort === 'auto'
+      ? { enabled: true }
+      : { effort: effectiveReasoningEffort };
   let reportedReasoningFallbackApplied = false;
   let reportedReasoningFallbackReason: string | null = null;
   let reportedReasoningChars: number | null = null;
   let finishReason: string | null = null;
+  let nativeFinishReason: string | null = null;
   let reasoningCallsCount = 0;
   let continuationCallsCount = 0;
   let aborted = false;
@@ -2239,6 +2242,10 @@ export async function runAdaptiveCiVedicConsultation(
     totalTokensOut += streamRes.tokensOut;
     aborted = Boolean(streamRes.aborted);
     finishReason = streamRes.finishReason ?? null;
+    nativeFinishReason =
+      typeof (streamRes as { nativeFinishReason?: string | null }).nativeFinishReason === 'string'
+        ? (streamRes as { nativeFinishReason: string }).nativeFinishReason
+        : null;
     if (
       typeof (streamRes as { actualCostUsd?: number | null }).actualCostUsd === 'number' &&
       Number.isFinite((streamRes as { actualCostUsd?: number | null }).actualCostUsd)
@@ -2309,6 +2316,9 @@ export async function runAdaptiveCiVedicConsultation(
         reportedCostUsd = (reportedCostUsd ?? 0) + (contRes as { actualCostUsd: number }).actualCostUsd;
         anyReportedCost = true;
       }
+      if (typeof (contRes as { nativeFinishReason?: string | null }).nativeFinishReason === 'string') {
+        nativeFinishReason = (contRes as { nativeFinishReason: string }).nativeFinishReason;
+      }
       if (
         typeof (contRes as { cachedTokens?: number | null }).cachedTokens === 'number' &&
         Number.isFinite((contRes as { cachedTokens?: number | null }).cachedTokens)
@@ -2317,6 +2327,121 @@ export async function runAdaptiveCiVedicConsultation(
           (reportedCachedTokens ?? 0) + (contRes as { cachedTokens: number }).cachedTokens;
       }
     }
+  } catch (streamErr) {
+    if (params.captureInspector && streamErr && typeof streamErr === 'object') {
+      const errMsg = streamErr instanceof Error ? streamErr.message : String(streamErr);
+      const errDiagnostics: AdaptiveCiInspectorDiagnostics = {
+        executionPath: 'adaptive_ci',
+        jevRouting: {
+          source: jevResult.source,
+          jevAttempted: jevResult.jevAttempted,
+          model: jevResult.model,
+          endpoint: jevResult.endpoint,
+          catalogueVersion: jevResult.catalogueVersion,
+          eligibleSlugs: jevResult.eligibleSlugs,
+          rawClassifiedSlugs: jevResult.rawClassifiedSlugs,
+          selectedSpecialistSlugs: jevResult.selectedSpecialistSlugs,
+          excludedByLimitSlugs: jevResult.excludedByLimitSlugs,
+          maxSpecialistsApplied: jevResult.maxSpecialistsApplied,
+          intent: jevResult.intent,
+          legacyIntent: jevResult.legacyIntent,
+          fluency: effectiveFluency,
+          nativeConfidence: jevResult.nativeConfidence,
+          latencyMs: jevResult.latencyMs,
+          routingCallsCount: jevResult.routingCallsCount,
+          estimatedCostUsd: jevResult.estimatedCostUsd,
+          costBasis: jevResult.costBasis,
+          fallbackUsed: jevResult.fallbackUsed,
+          fallbackReason: jevResult.fallbackReason,
+          error: jevResult.error,
+          historyTurnsCount: jevResult.historyTurnsCount,
+          questionLength: jevResult.questionLength,
+          rawResponse: boundJevRawResponse(jevResult.rawResponse),
+        },
+        readiness: {
+          ready: true,
+          blockedReason: null,
+          masterPromptSlug: masterPrompt.slug,
+          generalCartridgeSlug: generalCartridge.slug,
+          outputFormatSlug: outputFormatPrompt.slug,
+          outputFormatSource,
+          specialistWarnings,
+        },
+        promptAssembly: {
+          totalChars: built.totalChars,
+          totalApproxTokens: built.totalApproxTokens,
+          promptBudgetWarnChars: adaptiveConfig.prompt_budget_warn_chars,
+          promptBudgetWarning: built.promptBudgetWarning,
+          anySilentTruncation: false,
+          components: built.components,
+          duplicateWarnings: built.duplicateWarnings,
+          disabledOrBypassedModules: built.disabledOrBypassedModules,
+          compatibilityWarnings: built.compatibilityWarnings,
+        },
+        ciEvidence: {
+          representation: 'micro',
+          loadStatus: ciLoadStatus,
+          natalChars: natalMarkdown.length,
+          temporalChars: temporalMarkdown?.length || 0,
+          includesTemporal: Boolean(temporalMarkdown && temporalMarkdown.length > 0),
+          temporalDateIso: targetDateIso,
+          gocharIncluded,
+          partnerSupplementIncluded,
+          natalCacheIdentityHash: snapshotHash,
+          engineBundleVersion: snapshotBundleVersion,
+          bridgeStatus: snapshotBridgeStatus || 'ready',
+          freshnessStatus,
+          profileUpdatedAt: params.profile.updated_at ?? null,
+          analyticalUpdatedAt: params.profile.analytical_updated_at ?? null,
+          legacyChartEvidenceInjected: false,
+        },
+        execution: {
+          modelUsed: resolvedModel,
+          reasoningCallsCount,
+          continuationCallsCount,
+          routingLatencyMs: jevResult.latencyMs,
+          reasoningLatencyMs: Math.max(0, Date.now() - reasoningStartedAt),
+          totalLatencyMs: Math.max(0, Date.now() - startedAtMs),
+          tokensIn: totalTokensIn,
+          tokensOut: totalTokensOut,
+          cachedTokens: reportedCachedTokens,
+          reasoningTokens: reportedReasoningTokens,
+          reasoningEffortRequested: effectiveReasoningEffort,
+          reasoningPayloadSent: reportedReasoningPayload,
+          reasoningFallbackApplied: reportedReasoningFallbackApplied,
+          reasoningFallbackReason: reportedReasoningFallbackReason || redactTelemetrySecrets(errMsg).slice(0, 400),
+          reasoningChars: reportedReasoningChars,
+          maxOutputTokens: params.maxOutputTokens,
+          costUsd: reportedCostUsd,
+          costBasis: anyReportedCost ? 'reported' : 'unavailable',
+          finishReason,
+          nativeFinishReason,
+          blocked: false,
+          aborted: params.abortSignal.aborted,
+          leakIntercepted: false,
+          creditsCharged: 0,
+        },
+        injectedEvidence: null,
+      };
+      const attachedTrace = buildTraceObject({
+        systemPrompt: built.systemPrompt,
+        finalResponse: null,
+        tokensIn: totalTokensIn,
+        tokensOut: totalTokensOut,
+        creditsCharged: 0,
+        aborted: params.abortSignal.aborted,
+        leakIntercepted: false,
+        actionTaken: 'error',
+        promptSections: built.inspectorSections,
+        diagnostics: errDiagnostics,
+      });
+      attachedTrace.performance.errorsAndDegradedNotes = [
+        ...attachedTrace.performance.errorsAndDegradedNotes,
+        redactTelemetrySecrets(errMsg).slice(0, 500),
+      ];
+      (streamErr as { inspectorTrace?: ConsultationInspectorTrace }).inspectorTrace = attachedTrace;
+    }
+    throw streamErr;
   } finally {
     params.abortSignal.removeEventListener('abort', onOuterAbort);
   }
@@ -2483,9 +2608,11 @@ export async function runAdaptiveCiVedicConsultation(
       reasoningFallbackApplied: reportedReasoningFallbackApplied,
       reasoningFallbackReason: reportedReasoningFallbackReason,
       reasoningChars: reportedReasoningChars,
+      maxOutputTokens: params.maxOutputTokens,
       costUsd,
       costBasis,
       finishReason,
+      nativeFinishReason,
       blocked: false,
       aborted,
       leakIntercepted,

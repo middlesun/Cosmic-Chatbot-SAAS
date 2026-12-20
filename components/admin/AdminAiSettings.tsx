@@ -672,7 +672,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
               <input
                 type="number"
                 min={200}
-                max={16000}
+                max={32768}
                 value={tokenLimits.chat_detailed}
                 onChange={(e) =>
                   setTokenLimits((prev) => ({

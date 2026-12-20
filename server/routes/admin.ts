@@ -2191,7 +2191,7 @@ router.put('/settings/ai', async (req: AuthenticatedRequest, res) => {
         : current.token_limits.chat_short,
     chat_detailed:
       typeof token_limits?.chat_detailed === 'number' && token_limits.chat_detailed >= 200
-        ? Math.min(16000, Math.round(token_limits.chat_detailed))
+        ? Math.min(32768, Math.round(token_limits.chat_detailed))
         : current.token_limits.chat_detailed,
     companion_detailed:
       typeof token_limits?.companion_detailed === 'number' && token_limits.companion_detailed >= 400

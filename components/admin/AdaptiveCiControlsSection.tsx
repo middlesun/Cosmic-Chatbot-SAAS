@@ -49,7 +49,8 @@ export interface AdaptiveCiConfigState {
   jev_timeout_ms: number;
   jev_model: string;
   prompt_budget_warn_chars: number;
-  reasoning_effort?: 'none' | 'low' | 'medium' | 'high';
+  reasoning_effort?: 'none' | 'auto' | 'low' | 'medium' | 'high';
+  max_output_tokens?: number | null;
   toggles: AdaptiveCiModuleTogglesState;
   cartridges: AdaptiveCiCartridgeState[];
 }
@@ -168,12 +169,21 @@ function normalizeAdaptiveConfig(raw?: Record<string, unknown> | null): Adaptive
         ? Math.max(4000, Math.round(r.prompt_budget_warn_chars))
         : 48000,
     reasoning_effort:
+      r.reasoning_effort === 'auto' ||
       r.reasoning_effort === 'low' ||
       r.reasoning_effort === 'medium' ||
       r.reasoning_effort === 'high' ||
       r.reasoning_effort === 'none'
         ? r.reasoning_effort
         : 'none',
+    max_output_tokens: (() => {
+      if (r.max_output_tokens === null || r.max_output_tokens === undefined || r.max_output_tokens === '') {
+        return null;
+      }
+      const n = Number(r.max_output_tokens);
+      if (!Number.isFinite(n) || n <= 0) return null;
+      return Math.max(400, Math.min(32768, Math.round(n)));
+    })(),
     toggles: { ...EMPTY_TOGGLES, ...toggles },
     cartridges,
   };
@@ -201,9 +211,10 @@ const MAX_SPECIALIST_OPTIONS = ['0', '1', '2', '3', '4', '5', '6'].map((v) => ({
 
 const REASONING_EFFORT_OPTIONS = [
   { value: 'none', label: 'Off (default — fast, no reasoning tokens)' },
-  { value: 'low', label: 'Low (light reasoning on supported models)' },
-  { value: 'medium', label: 'Medium (balanced reasoning)' },
-  { value: 'high', label: 'High (deep reasoning)' },
+  { value: 'auto', label: 'Enabled / Auto (model default reasoning)' },
+  { value: 'low', label: 'Low (light reasoning effort)' },
+  { value: 'medium', label: 'Medium (balanced reasoning effort)' },
+  { value: 'high', label: 'High (deep reasoning effort)' },
 ];
 
 const TOGGLE_GROUPS: Array<{
@@ -795,7 +806,7 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
                 />
               </div>
             </div>
-            <div className="grid gap-3 pt-1 border-t border-[#3D3830]/8 sm:grid-cols-2 lg:grid-cols-3 items-end">
+            <div className="grid gap-3 pt-2 border-t border-[#3D3830]/8 sm:grid-cols-2 lg:grid-cols-3 items-start">
               <div className="space-y-1">
                 <span className="text-[11px] text-[#5C5449]">Primary Reasoning Effort</span>
                 <CustomSelect
@@ -804,7 +815,9 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
                   onChange={(val) =>
                     updateCfg({
                       reasoning_effort:
-                        val === 'low' || val === 'medium' || val === 'high' ? val : 'none',
+                        val === 'auto' || val === 'low' || val === 'medium' || val === 'high'
+                          ? val
+                          : 'none',
                     })
                   }
                   ariaLabel="Adaptive CI primary reasoning effort"
@@ -813,8 +826,43 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
                   options={REASONING_EFFORT_OPTIONS}
                 />
               </div>
-              <p className="text-[10px] text-[#8B8275] sm:col-span-1 lg:col-span-2 pb-1">
-                Sent to the single primary consultation model only (mandatory-reasoning models automatically map <span className="font-mono">none</span> → <span className="font-mono">low</span>; non-reasoning models omit the parameter and record fallback in Inspector).
+
+              <div className="space-y-1">
+                <span className="text-[11px] text-[#5C5449]">Max Output Tokens (Adaptive CI ceiling)</span>
+                <input
+                  type="number"
+                  min={400}
+                  max={32768}
+                  step={256}
+                  value={cfg.max_output_tokens ?? ''}
+                  placeholder="Inherit global Detailed Max (e.g. 16384)"
+                  onChange={(e) => {
+                    const raw = e.target.value.trim();
+                    if (!raw) {
+                      updateCfg({ max_output_tokens: null });
+                      return;
+                    }
+                    const parsed = Number(raw);
+                    updateCfg({
+                      max_output_tokens: Number.isFinite(parsed)
+                        ? Math.max(1, Math.min(32768, Math.round(parsed)))
+                        : null,
+                    });
+                  }}
+                  onBlur={() => {
+                    if (typeof cfg.max_output_tokens === 'number' && cfg.max_output_tokens < 400) {
+                      updateCfg({ max_output_tokens: 400 });
+                    }
+                  }}
+                  className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 font-mono text-xs tabular-nums text-[#3D3830]"
+                />
+                <p className="text-[10px] text-[#8B8275]">
+                  Blank inherits <strong>AI settings → Detailed Reply Max Tokens</strong>. Reasoning tokens and visible answer share this ceiling.
+                </p>
+              </div>
+
+              <p className="text-[10px] text-[#8B8275] sm:col-span-2 lg:col-span-1 pt-1 lg:pt-5">
+                Sent to the single primary consultation model only. <strong>Enabled / Auto</strong> sends <span className="font-mono">{`{"enabled":true}`}</span>. Explicitly enabled reasoning is never silently disabled on HTTP 400 — failures are preserved in Inspector logs.
               </p>
             </div>
           </div>

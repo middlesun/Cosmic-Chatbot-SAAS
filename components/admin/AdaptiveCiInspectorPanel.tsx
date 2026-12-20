@@ -1020,7 +1020,13 @@ export const AdaptiveCiInspectorPanel: React.FC<AdaptiveCiInspectorPanelProps> =
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-[#5C5449]">
-              <span>finishReason={execution.finishReason || 'n/a'}</span>
+              <span>
+                finishReason={execution.finishReason || 'n/a'}
+                {execution.nativeFinishReason ? ` (${execution.nativeFinishReason})` : ''}
+              </span>
+              {typeof execution.maxOutputTokens === 'number' && (
+                <span>· maxTokens={execution.maxOutputTokens.toLocaleString()}</span>
+              )}
               <span>· blocked={String(execution.blocked)}</span>
               <span>· aborted={String(execution.aborted)}</span>
               <span className={execution.leakIntercepted ? 'text-[#7A3E36] font-semibold' : ''}>

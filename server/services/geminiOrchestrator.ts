@@ -1461,7 +1461,12 @@ User's specific question: ${finalUserText}`;
         voicePreset: params.voicePreset,
         effectiveFluencyFallback: effectiveFluency,
         model: vedicModel,
-        maxOutputTokens: vedicBaseTokens,
+        maxOutputTokens:
+          typeof chatbotConfig.adaptive_ci_config?.max_output_tokens === 'number' &&
+          Number.isFinite(chatbotConfig.adaptive_ci_config.max_output_tokens) &&
+          chatbotConfig.adaptive_ci_config.max_output_tokens >= 400
+            ? Math.min(32768, Math.round(chatbotConfig.adaptive_ci_config.max_output_tokens))
+            : vedicBaseTokens,
         temperature: 0.45,
         chatStyle: guideCfg.chat_style,
         gocharFeedText: gocharWithLocation || null,
