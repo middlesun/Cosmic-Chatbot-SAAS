@@ -22,6 +22,7 @@ import {
 import CustomSelect from '../app/CustomSelect';
 import type { ModelChoiceOption } from './PromptLibraryManager';
 import V2ChartEngineLaboratory from './V2ChartEngineLaboratory';
+import AdminCiDataDownloader from './AdminCiDataDownloader';
 import { DEFAULT_OPENROUTER_MODEL } from '../../lib/modelDefaults';
 
 export type AstrologyProviderOptionId =
@@ -1035,6 +1036,9 @@ const AdminBirthChartCompiler: React.FC<AdminBirthChartCompilerProps> = ({
           </p>
         </div>
       </div>
+
+      {/* Admin CI Data Exporter (Micro, Full, Domain Slice, Portable, Dedup JSON) */}
+      <AdminCiDataDownloader getAccessToken={getAccessToken} />
 
       {/* Ephemeris API & Layer A Extraction Limits */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
