@@ -53,6 +53,9 @@ export interface DailyTransitSliceInput {
   planets: PlanetPosition[];
   slowTransitPairs?: SlowPlanetTransitPair[];
   westernPlanets?: WesternPlanetPosition[];
+  source?: 'provider_api' | 'deterministic_fallback';
+  providerId?: string;
+  referenceUtcIso?: string;
 }
 
 export interface ExtraProfileSliceInput {

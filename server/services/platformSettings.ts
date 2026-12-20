@@ -200,6 +200,7 @@ export interface AdaptiveCiModuleToggles {
 export interface AdaptiveCiConfig {
   master_prompt_slug: string;
   general_cartridge_slug: string;
+  temporal_modifier_slug?: string;
   default_output_format_slug: string;
   max_specialists: number;
   jev_enabled: boolean;
@@ -782,6 +783,7 @@ export const DEFAULT_ADAPTIVE_CI_CARTRIDGES: AdaptiveCiCartridgeEntry[] = [
 export const DEFAULT_ADAPTIVE_CI_CONFIG: AdaptiveCiConfig = {
   master_prompt_slug: '',
   general_cartridge_slug: '',
+  temporal_modifier_slug: 'aci_temporal',
   default_output_format_slug: '',
   max_specialists: 2,
   jev_enabled: true,
@@ -927,6 +929,10 @@ export function sanitizeAdaptiveCiConfig(raw: unknown): AdaptiveCiConfig {
       typeof src.general_cartridge_slug === 'string'
         ? src.general_cartridge_slug.trim().slice(0, 140)
         : '',
+    temporal_modifier_slug:
+      typeof src.temporal_modifier_slug === 'string'
+        ? src.temporal_modifier_slug.trim().slice(0, 140)
+        : 'aci_temporal',
     default_output_format_slug:
       typeof src.default_output_format_slug === 'string'
         ? src.default_output_format_slug.trim().slice(0, 140)

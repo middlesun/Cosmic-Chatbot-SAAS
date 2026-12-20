@@ -43,8 +43,10 @@ import {
 } from './abuseGuard';
 import {
   loadConsultationMarkdownBundle,
+  loadNatalTemporalCoreSelectively,
   type ConsultationMarkdownBundleResult,
 } from './chartIntelligenceSnapshotStore';
+import { computeVimshottari5LevelStackAtInstant } from './analyticalKernel/k09ChronologyAndActivation';
 import {
   buildProfilePiiContextFromRecord,
   INSPECTOR_MAX_RESPONSE_CHARS,
@@ -268,6 +270,7 @@ export interface BuildAdaptiveCiSystemPromptParams {
   adaptiveConfig: AdaptiveCiConfig;
   masterPrompt: ResolvedMasterPromptRecord;
   generalCartridge: ResolvedMasterPromptRecord;
+  temporalModifier?: ResolvedMasterPromptRecord | null;
   specialistCartridges: ResolvedMasterPromptRecord[];
   outputFormatPrompt: ResolvedMasterPromptRecord;
   outputFormatSource: 'guide_override' | 'global_default' | 'missing';
@@ -275,6 +278,7 @@ export interface BuildAdaptiveCiSystemPromptParams {
   natalBundleHash?: string | null;
   natalBundleVersion?: string | null;
   temporalMarkdown?: string | null;
+  consultationInstantDashaNote?: string | null;
   gocharFeedText?: string | null;
   partnerSupplementText?: string | null;
   profile: ConsultationProfileRecord;
@@ -492,6 +496,23 @@ export function buildAdaptiveCiSystemPrompt(
     trackSlug: true,
   });
 
+  // 4b. Conditional Temporal Analysis Master Modifier (TEMPORAL_PREDICTIVE only, immediately after General Universal, deduplicated)
+  if (params.temporalModifier && params.temporalModifier.promptBody?.trim()) {
+    pushComponent({
+      source: mapPromptSourceToComponentSource(params.temporalModifier),
+      inspectorSource:
+        params.temporalModifier.source === 'override' ? 'preset_override' : 'db_override',
+      key: `aci_temporal_modifier_${params.temporalModifier.slug || 'aci_temporal'}`,
+      label: `Temporal Analysis Modifier (${params.temporalModifier.slug || 'aci_temporal'})`,
+      slug: params.temporalModifier.slug,
+      versionOrHash: formatVersionOrHash(params.temporalModifier),
+      role: 'temporal_modifier',
+      heading: 'TEMPORAL ANALYSIS MASTER MODIFIER (ACTIVE FOR TEMPORAL_PREDICTIVE)',
+      body: params.temporalModifier.promptBody,
+      trackSlug: true,
+    });
+  }
+
   // 5. Complete Micro CI — Natal Markdown (unrestricted, ZERO truncation, ZERO domain slicing)
   const natalVersionLabel = [
     params.natalBundleVersion || null,
@@ -514,6 +535,9 @@ export function buildAdaptiveCiSystemPrompt(
   // 6. Temporal CI Markdown & Daily Gochar (+ optional supplemental partner chart)
   const temporalParts: string[] = [];
   if (params.temporalMarkdown && params.temporalMarkdown.trim()) {
+    if (params.consultationInstantDashaNote && params.consultationInstantDashaNote.trim()) {
+      temporalParts.push(params.consultationInstantDashaNote.trim());
+    }
     temporalParts.push(
       `### Temporal Chart Intelligence Sheet (Target Date: ${params.targetDateIso})\n\n${params.temporalMarkdown.trim()}`
     );
@@ -788,6 +812,7 @@ export interface AdaptiveCiTestOverrides {
   adaptiveConfig?: AdaptiveCiConfig;
   masterPromptText?: string | null;
   generalCartridgeText?: string | null;
+  temporalModifierPromptText?: string | null;
   outputFormatPromptText?: string | null;
   specialistPromptsBySlug?: Record<string, string>;
   jevFetchImpl?: typeof fetch;
@@ -826,6 +851,9 @@ export interface RunAdaptiveCiConsultationParams {
   gocharFeedText?: string | null;
   dailyTransitsPlanets?: readonly PlanetPosition[] | null;
   dailyTransitsDateIso?: string | null;
+  dailyTransitsSource?: 'provider_api' | 'deterministic_fallback' | null;
+  dailyTransitsProviderId?: string | null;
+  dailyTransitsReferenceUtcIso?: string | null;
   profileMemoryText?: string | null;
   memorySources?: string[];
   useFullProfileMemory?: boolean;
@@ -959,6 +987,8 @@ export async function runAdaptiveCiVedicConsultation(
 
   const masterSlug = adaptiveConfig.master_prompt_slug.trim() || null;
   const generalSlug = adaptiveConfig.general_cartridge_slug.trim() || null;
+  const temporalModifierSlug = (adaptiveConfig.temporal_modifier_slug ?? 'aci_temporal').trim() || null;
+  const temporalModifierSlugLower = temporalModifierSlug ? temporalModifierSlug.toLowerCase() : null;
   const guideOutSlug =
     typeof params.guideOutputFormatSlug === 'string' && params.guideOutputFormatSlug.trim()
       ? params.guideOutputFormatSlug.trim()
@@ -1453,7 +1483,11 @@ export async function runAdaptiveCiVedicConsultation(
   // ========================================================================
   params.onStatus?.('Analysing your chart…');
   const specialistEntries: AdaptiveCiCartridgeEntry[] = [...adaptiveConfig.cartridges]
-    .filter((c) => !c.mandatory)
+    .filter(
+      (c) =>
+        !c.mandatory &&
+        (!temporalModifierSlugLower || c.slug.trim().toLowerCase() !== temporalModifierSlugLower)
+    )
     .sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug));
 
   const overridePrompts = overrides?.specialistPromptsBySlug;
@@ -1516,6 +1550,7 @@ export async function runAdaptiveCiVedicConsultation(
   let snapshotBridgeStatus: string | null = null;
   let freshnessStatus: 'fresh' | 'override' | 'unavailable' = 'unavailable';
   let temporalSource: ConsultationMarkdownBundleResult['temporalSource'] = null;
+  let loadedTemporalDedup: ConsultationMarkdownBundleResult['temporalDedup'] = null;
 
   const mdOverride = params.consultationMarkdownOverride;
   if (mdOverride && typeof mdOverride.microMd === 'string' && mdOverride.microMd.trim()) {
@@ -1543,6 +1578,9 @@ export async function runAdaptiveCiVedicConsultation(
         regenerateTemporalIfMissing: true,
         suppliedDailyPlanets: params.dailyTransitsPlanets ?? null,
         suppliedTransitDateIso: params.dailyTransitsDateIso ?? null,
+        suppliedProviderSource: params.dailyTransitsProviderId ?? null,
+        suppliedTransitSource: params.dailyTransitsSource ?? null,
+        suppliedReferenceUtcIso: params.dailyTransitsReferenceUtcIso ?? null,
         houseFrame: 'whole_sign',
         targetDateIso,
         profileLabel: params.profile.short_name || params.profile.name,
@@ -1551,6 +1589,7 @@ export async function runAdaptiveCiVedicConsultation(
         natalMarkdown = bundle.natalMarkdown.trim();
         temporalMarkdown = bundle.temporalMarkdown?.trim() || null;
         temporalSource = bundle.temporalSource ?? null;
+        loadedTemporalDedup = bundle.temporalDedup ?? null;
         ciLoadStatus =
           temporalSource === 'regenerated_from_core'
             ? 'rendered_on_demand'
@@ -1845,10 +1884,13 @@ export async function runAdaptiveCiVedicConsultation(
     };
   }
 
-  // Load selected specialist cartridge bodies verbatim (deterministic order by config `order`)
+  // Load selected specialist cartridge bodies + conditional Temporal Modifier (in parallel, ZERO extra LLM calls)
   const entryOrderBySlug = new Map(specialistEntries.map((e) => [e.slug, e.order]));
-  const orderedSelectedSlugs = [...jevResult.selectedSpecialistSlugs].sort(
-    (a, b) => (entryOrderBySlug.get(a) ?? 999) - (entryOrderBySlug.get(b) ?? 999) || a.localeCompare(b)
+  const orderedSelectedSlugs = [...jevResult.selectedSpecialistSlugs]
+    .filter((slug) => !temporalModifierSlugLower || slug.trim().toLowerCase() !== temporalModifierSlugLower)
+    .sort((a, b) => (entryOrderBySlug.get(a) ?? 999) - (entryOrderBySlug.get(b) ?? 999) || a.localeCompare(b));
+  const shouldLoadTemporalModifier = Boolean(
+    jevResult.intent === 'TEMPORAL_PREDICTIVE' && temporalModifierSlug
   );
   const specialistWarnings: string[] = [];
   if (!temporalMarkdown) {
@@ -1856,41 +1898,162 @@ export async function runAdaptiveCiVedicConsultation(
       `Temporal CI (T01–T08) was unavailable for ${targetDateIso}; an explicit boundary notice was injected to prevent guessing active periods from static natal tables.`
     );
   }
-  const loadedSpecialists: ResolvedMasterPromptRecord[] = [];
-  if (orderedSelectedSlugs.length > 0) {
-    const specialistLoads = await Promise.all(
-      orderedSelectedSlugs.map(async (slug) => {
-        if (overridePrompts && typeof overridePrompts[slug] === 'string') {
-          const body = overridePrompts[slug].trim();
-          if (!body) {
-            return emptyMissingPromptRecord(slug, `Override body for "${slug}" is empty.`);
-          }
-          const hash = await sha256HexWeb(body);
-          return {
-            status: 'found' as const,
-            slug,
-            category: 'master_prompts',
-            displayName: specialistEntries.find((e) => e.slug === slug)?.label || slug,
-            version: 'override',
-            updatedAt: null,
-            modelId: null,
-            promptBody: body,
-            charCount: body.length,
-            contentHash: hash,
-            source: 'override' as const,
-          };
-        }
-        return resolveMasterPromptFromDb(slug, { skipCache });
-      })
-    );
-    for (const rec of specialistLoads) {
-      if (rec.status === 'found' && rec.promptBody?.trim()) {
-        loadedSpecialists.push(rec);
-      } else {
-        specialistWarnings.push(
-          `Selected specialist "${rec.slug || 'unknown'}" could not be loaded (status=${rec.status}); continuing with remaining cartridges.`
-        );
+  const loadSinglePromptSlug = async (
+    slug: string,
+    overrideBody?: string | null,
+    displayLabel?: string
+  ): Promise<ResolvedMasterPromptRecord> => {
+    if (typeof overrideBody === 'string') {
+      const body = overrideBody.trim();
+      if (!body) {
+        return emptyMissingPromptRecord(slug, `Override body for "${slug}" is empty.`);
       }
+      const hash = await sha256HexWeb(body);
+      return {
+        status: 'found' as const,
+        slug,
+        category: 'master_prompts',
+        displayName: displayLabel || slug,
+        version: 'override',
+        updatedAt: null,
+        modelId: null,
+        promptBody: body,
+        charCount: body.length,
+        contentHash: hash,
+        source: 'override' as const,
+      };
+    }
+    return resolveMasterPromptFromDb(slug, { skipCache });
+  };
+
+  // Lightweight consultation-instant Dasha check (no full-bundle regen; MD-AD-PD principal, SD/Prana supplementary)
+  const resolveConsultationInstantDashaNote = async (): Promise<string | null> => {
+    if (!loadedTemporalDedup) return null;
+    const chrono = loadedTemporalDedup.chronologyAndPeriodsT01T02K09;
+    const activeIntervals = Array.isArray(chrono?.activeIntervals) ? chrono.activeIntervals : [];
+    if (activeIntervals.length === 0) return null;
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const refUtcIso =
+      loadedTemporalDedup.epistemicAndNatalReference?.targetUtcIso || `${targetDateIso}T12:00:00.000Z`;
+    const allStillActive = activeIntervals.every((iv) => {
+      const s = Date.parse(String(iv.start || ''));
+      const e = Date.parse(String(iv.endExcl || ''));
+      return Number.isFinite(s) && Number.isFinite(e) && nowMs >= s && nowMs < e;
+    });
+    const pick = (lvl: string) => activeIntervals.find((iv) => iv.level === lvl);
+    if (allStillActive) {
+      const md = pick('mahadasha');
+      const ad = pick('antardasha');
+      const pd = pick('pratyantardasha');
+      const sd = pick('sookshma');
+      const pr = pick('prana');
+      const fmtPair = (iv: typeof md) =>
+        iv ? `${iv.lord} (${String(iv.start).slice(0, 10)} → ${String(iv.endExcl).slice(0, 10)})` : 'unavailable';
+      const fmtSub = (iv: typeof md) =>
+        iv ? `${iv.lord} (ends ${String(iv.endExcl).slice(0, 16).replace('T', ' ')} UTC)` : 'unavailable';
+      return [
+        `### Active Dasha Hierarchy at Consultation Instant (${nowIso})`,
+        `- **Principal framework (MD–AD–PD):** ${fmtPair(md)} › ${fmtPair(ad)} › ${fmtPair(pd)}`,
+        `- **Supplementary intraday levels:** Sookshma: ${fmtSub(sd)} | Prana: ${fmtSub(pr)}`,
+        `- Matches the cached Temporal CI sheet below (reference instant: ${refUtcIso}).`,
+      ].join('\n');
+    }
+
+    try {
+      const coreRes = await loadNatalTemporalCoreSelectively(
+        params.profile.id,
+        params.userId,
+        {
+          profileUpdatedAt: params.profile.updated_at ?? null,
+          analyticalUpdatedAt: params.profile.analytical_updated_at ?? null,
+        }
+      );
+      const core = coreRes?.core;
+      const birthMs = (core?.k01?.canonicalBirthInstant as { utc?: { timestampMs?: number } } | undefined)?.utc?.timestampMs;
+      const moonEv = (core?.k01?.natalEvidenceCore as Array<{ frame?: string; subject?: { id?: string }; observation?: { code?: string }; measurements?: Array<{ metric?: string; value?: number }> }> | undefined)?.find(
+        (e) =>
+          e.frame === 'vedic_lahiri' &&
+          e.subject?.id === 'Moon' &&
+          e.observation?.code === 'VEDIC_D1_PLANET_LONGITUDE'
+      );
+      const moonLon = moonEv?.measurements?.find((m) => m.metric === 'longitude_deg')?.value;
+      const rawYearDays = Number(
+        (chrono?.timebase as Record<string, unknown> | undefined)?.dashaYearConventionDays
+      );
+      const dashaYearConventionDays =
+        Number.isFinite(rawYearDays) && rawYearDays > 300 ? rawYearDays : 365.24219;
+      if (typeof birthMs !== 'number' || !Number.isFinite(birthMs) || typeof moonLon !== 'number' || !Number.isFinite(moonLon)) {
+        return null;
+      }
+      const liveStack = computeVimshottari5LevelStackAtInstant({
+        moonSiderealLonDeg: moonLon,
+        birthTimestampMs: birthMs,
+        targetMs: nowMs,
+        dashaYearConventionDays,
+      });
+      const findIv = (lvl: string) => liveStack.intervals.find((iv) => iv.hierarchyLevel === lvl);
+      const fmtIv = (iv: ReturnType<typeof findIv>) =>
+        iv ? `${iv.lord} (${iv.startUtc.slice(0, 10)} → ${iv.endUtcExclusive.slice(0, 10)})` : 'unavailable';
+      const fmtIntraday = (iv: ReturnType<typeof findIv>) =>
+        iv ? `${iv.lord} (${iv.startUtc.slice(0, 16).replace('T', ' ')} → ${iv.endUtcExclusive.slice(0, 16).replace('T', ' ')} UTC)` : 'unavailable';
+      return [
+        `### Active Dasha Hierarchy at Consultation Instant (${nowIso}) — Authoritative for Current Moment`,
+        `- **Principal framework (MD–AD–PD):** ${fmtIv(findIv('mahadasha'))} › ${fmtIv(findIv('antardasha'))} › ${fmtIv(findIv('pratyantardasha'))}`,
+        `- **Supplementary intraday levels:** Sookshma: ${fmtIntraday(findIv('sookshma'))} | Prana: ${fmtIntraday(findIv('prana'))}`,
+        `- *Reference-time reconciliation:* The cached Temporal CI sheet below is anchored at ${refUtcIso}; an intraday boundary has since rolled over. Use the consultation-instant hierarchy above for what is active right now, while keeping MD–AD–PD as the principal interpretative frame.`,
+      ].join('\n');
+    } catch {
+      return null;
+    }
+  };
+
+  const loadedSpecialists: ResolvedMasterPromptRecord[] = [];
+  let loadedTemporalModifier: ResolvedMasterPromptRecord | null = null;
+
+  const [specialistLoads, temporalModLoad, consultationInstantDashaNote] = await Promise.all([
+    orderedSelectedSlugs.length > 0
+      ? Promise.all(
+          orderedSelectedSlugs.map((slug) =>
+            loadSinglePromptSlug(
+              slug,
+              overridePrompts && typeof overridePrompts[slug] === 'string'
+                ? overridePrompts[slug]
+                : undefined,
+              specialistEntries.find((e) => e.slug === slug)?.label || slug
+            )
+          )
+        )
+      : Promise.resolve([] as ResolvedMasterPromptRecord[]),
+    shouldLoadTemporalModifier && temporalModifierSlug
+      ? loadSinglePromptSlug(
+          temporalModifierSlug,
+          typeof overrides?.temporalModifierPromptText === 'string'
+            ? overrides.temporalModifierPromptText
+            : undefined,
+          'Temporal Analysis Modifier'
+        )
+      : Promise.resolve(null),
+    resolveConsultationInstantDashaNote(),
+  ]);
+
+  for (const rec of specialistLoads) {
+    if (rec.status === 'found' && rec.promptBody?.trim()) {
+      loadedSpecialists.push(rec);
+    } else {
+      specialistWarnings.push(
+        `Selected specialist "${rec.slug || 'unknown'}" could not be loaded (status=${rec.status}); continuing with remaining cartridges.`
+      );
+    }
+  }
+  if (shouldLoadTemporalModifier && temporalModLoad) {
+    if (temporalModLoad.status === 'found' && temporalModLoad.promptBody?.trim()) {
+      loadedTemporalModifier = temporalModLoad;
+    } else {
+      specialistWarnings.push(
+        `Temporal modifier "${temporalModifierSlug}" could not be loaded (status=${temporalModLoad.status}); continuing without it.`
+      );
     }
   }
 
@@ -1906,6 +2069,7 @@ export async function runAdaptiveCiVedicConsultation(
     adaptiveConfig,
     masterPrompt,
     generalCartridge,
+    temporalModifier: loadedTemporalModifier,
     specialistCartridges: loadedSpecialists,
     outputFormatPrompt,
     outputFormatSource,
@@ -1913,6 +2077,7 @@ export async function runAdaptiveCiVedicConsultation(
     natalBundleHash: snapshotHash,
     natalBundleVersion: snapshotBundleVersion,
     temporalMarkdown,
+    consultationInstantDashaNote,
     gocharFeedText: params.gocharFeedText,
     partnerSupplementText: params.partnerSupplementText,
     profile: params.profile,

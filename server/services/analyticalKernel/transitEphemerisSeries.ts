@@ -142,7 +142,11 @@ function buildBodySample(params: {
       : speed !== null
         ? speed < 0
         : null;
-  const isStationary = speed !== null ? Math.abs(speed) < 0.05 : null;
+  const isStationary =
+    speed !== null &&
+    !(params.precisionClass === 'simplified_local_fallback' && params.velocityDerived)
+      ? Math.abs(speed) < 0.05
+      : null;
 
   return {
     planet: params.planet,
@@ -179,6 +183,7 @@ export function normalizeTransitEphemerisSeriesStub(
   options?: {
     provenance?: EphemerisProvenanceKind;
     deriveAdjacentVelocitiesWhenMissing?: boolean;
+    markAllVelocitiesDerived?: boolean;
   }
 ): NormalizedTransitEphemerisSeries {
   const provenance = inferProvenanceFromStub(stub, options?.provenance);
@@ -196,7 +201,11 @@ export function normalizeTransitEphemerisSeriesStub(
       const rawBody = row.inst.bodies?.[planet];
       if (!rawBody) continue;
       let speed = rawBody.speedDegPerDay;
-      let velocityDerived = false;
+      let velocityDerived = Boolean(
+        options?.markAllVelocitiesDerived &&
+          typeof speed === 'number' &&
+          Number.isFinite(speed)
+      );
       if (
         (speed === undefined || speed === null || !Number.isFinite(speed)) &&
         options?.deriveAdjacentVelocitiesWhenMissing &&
@@ -406,6 +415,6 @@ export function buildLocalFallbackTransitEphemerisSeries(params: {
           : 'Offline Meeus Sun/Moon only; outer planet positions/velocities marked unavailable without external TransitEphemerisSeries.',
       ],
     },
-    { provenance: 'fixture_verified' }
+    { provenance: 'fixture_verified', markAllVelocitiesDerived: true }
   );
 }

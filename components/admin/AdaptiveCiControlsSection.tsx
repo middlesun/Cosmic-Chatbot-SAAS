@@ -42,6 +42,7 @@ export interface AdaptiveCiModuleTogglesState {
 export interface AdaptiveCiConfigState {
   master_prompt_slug: string;
   general_cartridge_slug: string;
+  temporal_modifier_slug?: string;
   default_output_format_slug: string;
   max_specialists: number;
   jev_enabled: boolean;
@@ -147,6 +148,8 @@ function normalizeAdaptiveConfig(raw?: Record<string, unknown> | null): Adaptive
     master_prompt_slug: typeof r.master_prompt_slug === 'string' ? r.master_prompt_slug : '',
     general_cartridge_slug:
       typeof r.general_cartridge_slug === 'string' ? r.general_cartridge_slug : '',
+    temporal_modifier_slug:
+      typeof r.temporal_modifier_slug === 'string' ? r.temporal_modifier_slug : 'aci_temporal',
     default_output_format_slug:
       typeof r.default_output_format_slug === 'string' ? r.default_output_format_slug : '',
     max_specialists:
@@ -352,6 +355,20 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
     ];
   }, [masterPrompts]);
 
+  const temporalModifierOptions = useMemo(() => {
+    const aciRows = masterPrompts.filter(
+      (p) => p.slug.startsWith('aci_') && p.slug !== 'aci_master'
+    );
+    const ordered = aciRows.length > 0 ? aciRows : masterPrompts;
+    return [
+      { value: '', label: '— Disabled (no automatic Temporal Modifier) —' },
+      ...ordered.map((p) => ({
+        value: p.slug,
+        label: `${p.display_name} (${p.slug} · v${p.version} · ${p.char_count} chars${p.is_active ? '' : ' · inactive'})`,
+      })),
+    ];
+  }, [masterPrompts]);
+
   const outputFormatOptions = useMemo(
     () => [
       { value: '', label: '— Select Default Output Format (e.g. aci_format_default) —' },
@@ -537,7 +554,7 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
           {/* 1. Principal Assets */}
           <div className="space-y-3 rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-4">
             <p className="text-xs font-semibold text-[#3D3830]">1. Principal Assets</p>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="space-y-1.5">
                 <span className="text-[11px] font-medium text-[#5C5449]">
                   Master Prompt (<span className="font-mono">aci_master</span>)
@@ -563,6 +580,20 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
                   surface="canvas"
                   className="w-full"
                   options={generalCartridgeOptions}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-medium text-[#5C5449]">
+                  Temporal Modifier (<span className="font-mono">aci_temporal</span>)
+                </span>
+                <CustomSelect
+                  value={cfg.temporal_modifier_slug ?? 'aci_temporal'}
+                  onChange={(val) => updateCfg({ temporal_modifier_slug: val })}
+                  ariaLabel="Adaptive CI Temporal Modifier"
+                  surface="canvas"
+                  className="w-full"
+                  options={temporalModifierOptions}
                 />
               </div>
 

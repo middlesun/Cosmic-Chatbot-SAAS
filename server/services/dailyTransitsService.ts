@@ -72,6 +72,7 @@ export interface DailyTransitsResult {
   westernTransitsText: string;
   source: DailyTransitSource;
   providerId: DailyTransitProviderId;
+  referenceUtcIso: string;
 }
 
 export interface DailyTransitsFetchOptions {
@@ -608,6 +609,8 @@ export async function getOrFetchDailyTransits(
               westernTransitsText: buildWesternTransitsText(westernPlanets, todayISO),
               source: 'provider_api',
               providerId: provenance.providerId,
+              // Both supported daily transit providers fetch 12:00 Asia/Kolkata (IST = UTC+5:30).
+              referenceUtcIso: `${todayISO}T06:30:00.000Z`,
             };
 
             dailyTransitsMemoryCache = {
@@ -722,6 +725,9 @@ export async function getOrFetchDailyTransits(
       westernTransitsText,
       source,
       providerId: usedProviderId,
+      referenceUtcIso: fetchedFromApi
+        ? `${todayISO}T06:30:00.000Z`
+        : `${todayISO}T12:00:00.000Z`,
     };
 
     dailyTransitsMemoryCache = {

@@ -1417,8 +1417,20 @@ export interface ConsultationMarkdownBundleResult {
   combinedMarkdown: string;
   includesTemporal: boolean;
   temporalSource?: SelectiveTemporalMarkdownResult['source'] | null;
+  temporalDedup?: TemporalDedupDocument | null;
+  temporalTransitVariantKey?: string | null;
   header: SnapshotMetaHeader;
   cacheTier: SnapshotCacheTier;
+}
+
+export const TEMPORAL_MD_ASTRO_EPOCH = 'v2';
+
+function isProviderV2VariantKey(key: string): boolean {
+  return key.startsWith(`daily_provider_${TEMPORAL_MD_ASTRO_EPOCH}:`);
+}
+
+function isCurrentTemporalV2VariantKey(key: string): boolean {
+  return isProviderV2VariantKey(key) || key === `deterministic_local_${TEMPORAL_MD_ASTRO_EPOCH}`;
 }
 
 /**
@@ -1438,6 +1450,8 @@ export async function loadTemporalMarkdownSelectively(params: {
   mode?: MarkdownRenderMode;
   domain?: HybridMdDomainId;
   profileLabel?: string;
+  requireCurrentAstroEpoch?: boolean;
+  preferProviderVariant?: boolean;
 }): Promise<SelectiveTemporalMarkdownResult | null> {
   const houseFrame: ChartIntelligenceHouseFrame = params.houseFrame || 'whole_sign';
   const mode: MarkdownRenderMode = params.mode || 'micro';
@@ -1454,6 +1468,12 @@ export async function loadTemporalMarkdownSelectively(params: {
       selectTemporalDedup: true,
     });
     if (!row || row.targetDateIso !== params.targetDateIso) return null;
+    if (params.requireCurrentAstroEpoch && !isCurrentTemporalV2VariantKey(row.transitVariantKey)) {
+      return null;
+    }
+    if (params.preferProviderVariant && !isProviderV2VariantKey(row.transitVariantKey)) {
+      return null;
+    }
 
     const dedupTargetDate = row.temporalDedup?.epistemicAndNatalReference?.targetDateIso;
     const hasMatchingTemporalDedup = Boolean(
@@ -1532,6 +1552,8 @@ export async function regenerateAndPersistTemporalMarkdown(params: {
   suppliedDailyPlanets?: readonly PlanetPosition[] | null;
   suppliedTransitDateIso?: string | null;
   suppliedProviderSource?: string | null;
+  suppliedTransitSource?: 'provider_api' | 'deterministic_fallback' | null;
+  suppliedReferenceUtcIso?: string | null;
 }): Promise<SelectiveTemporalMarkdownResult | null> {
   const houseFrame: ChartIntelligenceHouseFrame = params.houseFrame || 'whole_sign';
   const mode: MarkdownRenderMode = params.mode || 'micro';
@@ -1555,16 +1577,21 @@ export async function regenerateAndPersistTemporalMarkdown(params: {
         params.suppliedDailyPlanets.length > 0 &&
         params.suppliedTransitDateIso === params.targetDateIso
     );
+    const isSuppliedProviderApi =
+      useSuppliedPlanets && params.suppliedTransitSource === 'provider_api';
     const transitPlanets = useSuppliedPlanets ? params.suppliedDailyPlanets! : undefined;
     const transitSnapshot = buildDeterministicTransitSnapshotForDate(
       params.targetDateIso,
       transitPlanets
     );
-    const variantKey = useSuppliedPlanets
-      ? `daily:${params.targetDateIso}`
-      : 'deterministic_local';
+    const variantKey = isSuppliedProviderApi
+      ? `daily_provider_${TEMPORAL_MD_ASTRO_EPOCH}:${params.targetDateIso}`
+      : `deterministic_local_${TEMPORAL_MD_ASTRO_EPOCH}`;
     const providerSource = useSuppliedPlanets
-      ? params.suppliedProviderSource || `daily_transits_${params.targetDateIso}`
+      ? params.suppliedProviderSource ||
+        (isSuppliedProviderApi
+          ? `daily_transits_${params.targetDateIso}`
+          : 'deterministic_ephemeris_fallback')
       : 'local_deterministic_ephemeris_fallback';
 
     const engine = runTemporalStageFromCore(coreRes.core, {
@@ -1572,6 +1599,12 @@ export async function regenerateAndPersistTemporalMarkdown(params: {
       transitSnapshot,
       suppliedDailyPlanets: transitPlanets ?? null,
       suppliedProviderSource: providerSource,
+      suppliedTransitSource: useSuppliedPlanets
+        ? params.suppliedTransitSource ?? 'deterministic_fallback'
+        : 'deterministic_fallback',
+      suppliedReferenceUtcIso: useSuppliedPlanets
+        ? params.suppliedReferenceUtcIso ?? null
+        : `${params.targetDateIso}T12:00:00.000Z`,
     });
     const temporalDedup = buildTemporalDedupDocument(engine);
     const fullRendered = renderTemporalHybridMarkdown(temporalDedup, {
@@ -1714,6 +1747,8 @@ export async function loadConsultationMarkdownBundle(params: {
   suppliedDailyPlanets?: readonly PlanetPosition[] | null;
   suppliedTransitDateIso?: string | null;
   suppliedProviderSource?: string | null;
+  suppliedTransitSource?: 'provider_api' | 'deterministic_fallback' | null;
+  suppliedReferenceUtcIso?: string | null;
 }): Promise<ConsultationMarkdownBundleResult | null> {
   const effectiveMode: MarkdownRenderMode =
     params.mode === 'domain' && params.domain && isHybridMdDomainId(params.domain)
@@ -1760,6 +1795,13 @@ export async function loadConsultationMarkdownBundle(params: {
 
   let temporalMarkdown: string | null = null;
   let temporalSource: SelectiveTemporalMarkdownResult['source'] | null = null;
+  let temporalDedup: TemporalDedupDocument | null = null;
+  const preferProviderVariant = Boolean(
+    params.suppliedTransitSource === 'provider_api' &&
+      params.suppliedDailyPlanets &&
+      params.suppliedDailyPlanets.length > 0 &&
+      params.suppliedTransitDateIso === params.targetDateIso
+  );
   if (params.includeTemporal !== false && params.targetDateIso) {
     let tempRes = await loadTemporalMarkdownSelectively({
       profileId: params.profileId,
@@ -1771,6 +1813,10 @@ export async function loadConsultationMarkdownBundle(params: {
       transitVariantKey: params.transitVariantKey,
       mode: effectiveMode === 'full' ? 'full' : 'micro',
       profileLabel: params.profileLabel,
+      requireCurrentAstroEpoch: Boolean(params.regenerateTemporalIfMissing && !params.transitVariantKey),
+      preferProviderVariant: Boolean(
+        params.regenerateTemporalIfMissing && !params.transitVariantKey && preferProviderVariant
+      ),
     });
     if (!tempRes?.markdown && params.regenerateTemporalIfMissing) {
       tempRes = await regenerateAndPersistTemporalMarkdown({
@@ -1785,10 +1831,13 @@ export async function loadConsultationMarkdownBundle(params: {
         suppliedDailyPlanets: params.suppliedDailyPlanets,
         suppliedTransitDateIso: params.suppliedTransitDateIso,
         suppliedProviderSource: params.suppliedProviderSource,
+        suppliedTransitSource: params.suppliedTransitSource,
+        suppliedReferenceUtcIso: params.suppliedReferenceUtcIso,
       });
     }
     temporalMarkdown = tempRes?.markdown ?? null;
     temporalSource = tempRes?.source ?? null;
+    temporalDedup = tempRes?.temporalDedup ?? null;
   }
 
   return {
@@ -1801,6 +1850,7 @@ export async function loadConsultationMarkdownBundle(params: {
       : natalRes.markdown,
     includesTemporal: Boolean(temporalMarkdown),
     temporalSource,
+    temporalDedup,
     header: natalRes.header,
     cacheTier: natalRes.cacheTier,
   };
@@ -1905,9 +1955,14 @@ export async function loadTemporalSnapshotColumns(
           (req.selectTemporalDedup && candidate.temporal_dedup_gz != null) ||
             (req.selectTemporalMdFull && candidate.temporal_md_full_gz != null)
         );
-      // Avoid letting a newer non-044 row (e.g., daily_api_* from Timing Radar)
-      // shadow an unexpired row that holds Migration 044 temporal artifacts.
-      row = (requested044Cols ? rows.find(has044Payload) : null) ?? rows[0];
+      // Prefer unexpired 044 rows using the current astronomical epoch (provider v2 > fallback v2 > legacy 044)
+      // so a fallback or non-044 row never shadows a valid provider_api v2 snapshot.
+      row =
+        (requested044Cols
+          ? rows.find((c) => has044Payload(c) && isProviderV2VariantKey(String(c.transit_variant_key || ''))) ??
+            rows.find((c) => has044Payload(c) && isCurrentTemporalV2VariantKey(String(c.transit_variant_key || ''))) ??
+            rows.find(has044Payload)
+          : null) ?? rows[0];
     } else {
       row = data as Record<string, unknown>;
     }

@@ -699,7 +699,6 @@ export function computeSiderealPlanetsAtUtcMs(utcMs: number): Array<{
     const jd = julianDayFromUtcMs(ms);
     const d = jd - 2451543.5;
     const lahiri = getLahiriAyanamsaDeg(jd);
-    const precession = 1.39697 * ((jd - 2451545.0) / 36525.0);
     const meeus = computeMeeusSunMoonAndLagnaAtUtcMs(ms, 0, 0);
 
     const solveKepler = (Mdeg: number, e: number): number => {
@@ -737,8 +736,9 @@ export function computeSiderealPlanetsAtUtcMs(utcMs: number): Array<{
     const xe = -rSun * Math.cos(lSun);
     const ye = -rSun * Math.sin(lSun);
 
+    // Schlyter elements are already in the mean ecliptic/equinox of date; subtract Lahiri directly (no extra precession).
     const siderealGeo = (xh: number, yh: number) =>
-      normalizeDeg(Math.atan2(yh - ye, xh - xe) * RAD_TO_DEG + precession - lahiri);
+      normalizeDeg(Math.atan2(yh - ye, xh - xe) * RAD_TO_DEG - lahiri);
 
     const me = helioXY(48.3313 + 3.24587e-5 * d, 7.0047 + 5.0e-8 * d, 29.1241 + 1.01444e-5 * d, 0.387098, 0.205635 + 5.59e-10 * d, 168.6562 + 4.0923344368 * d);
     const ve = helioXY(76.6799 + 2.4659e-5 * d, 3.3946 + 2.75e-8 * d, 54.891 + 1.38374e-5 * d, 0.72333, 0.006773 - 1.302e-9 * d, 48.0052 + 1.6021302244 * d);

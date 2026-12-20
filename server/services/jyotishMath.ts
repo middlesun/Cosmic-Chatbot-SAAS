@@ -3068,12 +3068,13 @@ function computeOuterAndMinorTropicalBodies(jd: number): Array<{
     // Mean Black Moon Lilith (Lunar Apogee: 83.353243 + 4069.0137287 * T)
     const lilithLon = normalizeDeg(83.35324312 + 4069.0137111 * T - 0.0103238 * T * T);
 
-    // Precess 2000 -> date of birth (+50.29"/yr)
+    // Precess J2000 -> date (+50.29"/yr) strictly for Chiron (mean J2000 elements).
+    // Uranus and Neptune use Schlyter of-date elements and must NOT add precession again.
     const precession = 1.39697 * T;
 
     return {
-      Uranus: normalizeDeg(geoLon(ur.xh, ur.yh) + precession),
-      Neptune: normalizeDeg(geoLon(ne.xh, ne.yh) + precession),
+      Uranus: normalizeDeg(geoLon(ur.xh, ur.yh)),
+      Neptune: normalizeDeg(geoLon(ne.xh, ne.yh)),
       Pluto: normalizeDeg(geoLon(xPl, yPl)),
       Chiron: normalizeDeg(geoLon(ch.xh, ch.yh) + precession),
       Lilith: lilithLon,
@@ -5379,7 +5380,6 @@ function computeSiderealSlowLongitudesAtJD(jd: number): {
   const toRad = Math.PI / 180;
   const toDeg = 180 / Math.PI;
   const lahiri = getLahiriAyanamsaApprox(jd);
-  const precession = 1.39697 * ((jd - 2451545.0) / 36525.0);
 
   const solveKepler = (Mdeg: number, e: number): number => {
     const M = normalizeDeg(Mdeg) * toRad;
@@ -5416,8 +5416,9 @@ function computeSiderealSlowLongitudesAtJD(jd: number): {
   const xe = -rSun * Math.cos(lSun);
   const ye = -rSun * Math.sin(lSun);
 
+  // Schlyter elements are already in the mean ecliptic/equinox of date; subtract Lahiri directly (no extra precession).
   const siderealGeo = (xh: number, yh: number) =>
-    normalizeDeg(Math.atan2(yh - ye, xh - xe) * toDeg + precession - lahiri);
+    normalizeDeg(Math.atan2(yh - ye, xh - xe) * toDeg - lahiri);
 
   // Jupiter & Saturn (Schlyter/Meeus elements)
   const ju = helioXY(100.4542 + 2.76854e-5 * d, 1.303 - 1.557e-7 * d, 273.8777 + 1.64505e-5 * d, 5.20256, 0.048498 + 4.469e-9 * d, 19.895 + 0.0830853001 * d);
@@ -5552,7 +5553,6 @@ function computeDeterministicSidereal9PlanetsAtJD(jd: number): PlanetPosition[] 
     const toRad = Math.PI / 180;
     const toDeg = 180 / Math.PI;
     const lahiri = getLahiriAyanamsaApprox(j);
-    const precession = 1.39697 * ((j - 2451545.0) / 36525.0);
 
     const solveKepler = (Mdeg: number, e: number): number => {
       const M = normalizeDeg(Mdeg) * toRad;
@@ -5589,8 +5589,9 @@ function computeDeterministicSidereal9PlanetsAtJD(jd: number): PlanetPosition[] 
     const xe = -rSun * Math.cos(lSun);
     const ye = -rSun * Math.sin(lSun);
 
+    // Schlyter elements are already in the mean ecliptic/equinox of date; subtract Lahiri directly (no extra precession).
     const siderealGeo = (xh: number, yh: number) =>
-      normalizeDeg(Math.atan2(yh - ye, xh - xe) * toDeg + precession - lahiri);
+      normalizeDeg(Math.atan2(yh - ye, xh - xe) * toDeg - lahiri);
 
     const sunSid = siderealGeo(0, 0);
 
@@ -5617,7 +5618,7 @@ function computeDeterministicSidereal9PlanetsAtJD(jd: number): PlanetPosition[] 
       0.015 * Math.sin((2 * Fm - 2 * Dm) * toRad) +
       0.011 * Math.sin((Mm - 4 * Dm) * toRad);
     const moonSid = normalizeDeg(
-      Math.atan2(moonXY.yh, moonXY.xh) * toDeg + deltaMoon + precession - lahiri
+      Math.atan2(moonXY.yh, moonXY.xh) * toDeg + deltaMoon - lahiri
     );
 
     const me = helioXY(
@@ -6204,7 +6205,6 @@ function computeTropicalCoreAtJD(jd: number): Record<string, number> {
   const d = jd - 2451543.5;
   const toRad = Math.PI / 180;
   const toDeg = 180 / Math.PI;
-  const precession = 1.39697 * ((jd - 2451545.0) / 36525.0);
 
   const solveKepler = (Mdeg: number, e: number): number => {
     const M = normalizeDeg(Mdeg) * toRad;
@@ -6239,8 +6239,9 @@ function computeTropicalCoreAtJD(jd: number): Record<string, number> {
   const rSun = Math.hypot(xvS, yvS);
   const xe = -rSun * Math.cos(lSun);
   const ye = -rSun * Math.sin(lSun);
+  // Schlyter elements are already in the mean ecliptic/equinox of date (no extra precession).
   const tropGeo = (xh: number, yh: number) =>
-    normalizeDeg(Math.atan2(yh - ye, xh - xe) * toDeg + precession);
+    normalizeDeg(Math.atan2(yh - ye, xh - xe) * toDeg);
 
   const Nm = 125.1228 - 0.0529538083 * d;
   const wm = 318.0634 + 0.1643573223 * d;
@@ -6273,7 +6274,7 @@ function computeTropicalCoreAtJD(jd: number): Record<string, number> {
 
   return {
     Sun: tropGeo(0, 0),
-    Moon: normalizeDeg(Math.atan2(moonXY.yh, moonXY.xh) * toDeg + deltaMoon + precession),
+    Moon: normalizeDeg(Math.atan2(moonXY.yh, moonXY.xh) * toDeg + deltaMoon),
     Mercury: tropGeo(me.xh, me.yh),
     Venus: tropGeo(ve.xh, ve.yh),
     Mars: tropGeo(ma.xh, ma.yh),

@@ -347,7 +347,10 @@ export function evaluateT03TransitEngine(input: EvaluateT03TransitEngineInput): 
         if (targetBody.velocityStatus !== 'velocity_unavailable' && targetBody.speedDegPerDay !== null) {
           if (withinAtTargetProx.orbOffsetDeg <= 0.15) {
             phaseAtTarget = 'exact';
-          } else if (Math.abs(targetBody.speedDegPerDay) < 0.03) {
+          } else if (
+            targetBody.velocityStatus === 'velocity_available' &&
+            Math.abs(targetBody.speedDegPerDay) < 0.03
+          ) {
             phaseAtTarget = 'stationary';
           } else {
             const steppedLon = normalizeDeg(targetBody.longitudeDeg + targetBody.speedDegPerDay / 24);
@@ -357,7 +360,9 @@ export function evaluateT03TransitEngine(input: EvaluateT03TransitEngineInput): 
                 ? 'applying'
                 : steppedProx.orbOffsetDeg > withinAtTargetProx.orbOffsetDeg
                   ? 'separating'
-                  : 'stationary';
+                  : targetBody.velocityStatus === 'velocity_available'
+                    ? 'stationary'
+                    : 'velocity_unavailable';
           }
         }
 
