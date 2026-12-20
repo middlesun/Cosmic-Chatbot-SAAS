@@ -54,7 +54,7 @@ export const PIPELINE_LOGS_MAX_ROWS = 500;
 export const PIPELINE_LOGS_RETENTION_DAYS = 30;
 export const MAX_TELEMETRY_PROMPT_PREVIEW_CHARS = 10_000;
 export const MAX_NON_ADMIN_STRING_CHARS = 1_500;
-export const MAX_INSPECTOR_STRING_CHARS = 30_000;
+export const MAX_INSPECTOR_STRING_CHARS = 65_000;
 
 const MAX_MEMORY_LOGS = 120;
 const memoryLogBuffer: ChatbotPipelineLogEntry[] = [];

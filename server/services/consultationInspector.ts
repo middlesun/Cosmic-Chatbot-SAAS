@@ -39,6 +39,7 @@ import { redactTelemetrySecrets } from './pipelineLogger';
 export const INSPECTOR_MAX_SYSTEM_PROMPT_CHARS = 29_000;
 export const INSPECTOR_MAX_BRIEF_CHARS = 18_000;
 export const INSPECTOR_MAX_RESPONSE_CHARS = 24_000;
+export const INSPECTOR_MAX_EVIDENCE_CHARS = 60_000;
 export const INSPECTOR_MAX_ESTABLISHED_FINDINGS = 40;
 export const INSPECTOR_MAX_STRING_FIELD_CHARS = 8_000;
 

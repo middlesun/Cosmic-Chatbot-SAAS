@@ -679,7 +679,8 @@ export function evaluateT05DynamicDomainsAndPhases(
 
       const involvedContacts = t03Transit.contacts.filter(
         (c) =>
-          c.withinOrbAtTarget &&
+          c.tradition !== 'western_geometric' &&
+          (c.withinOrbAtTarget || c.wholeSignDrishtiActive === true) &&
           (cell.significatorEntities.some((s) => c.natalTargetRef.toLowerCase().includes(s.toLowerCase())) ||
             involvedLords.includes(c.transitingPlanet))
       );

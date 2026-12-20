@@ -197,7 +197,9 @@ export function deriveT01ToT08ProvenanceDisclosure(
     reasons.push(t07.muhurtaAssessment.ephemerisPrecisionDisclosure);
   }
   if (t08.precisionCeiling !== 'daily_intraday') {
-    reasons.push(`T08 precision ceiling capped at "${t08.precisionCeiling}" pending higher-cadence verified ephemeris.`);
+    reasons.push(
+      `Supported timing resolution is currently ${t08.precisionCeiling}-level based on available ephemeris cadence and birth-time sensitivity; exact day-level event claims are not supported.`
+    );
   }
 
   return {

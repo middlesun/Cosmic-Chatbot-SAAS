@@ -498,6 +498,14 @@ export interface T03TransitContactRecord {
     gapCount: number;
     horizonCoverageFraction: number;
   };
+  /** Doctrinal isolation metadata separating classical whole-sign Parashari drishti from degree-orb proximity */
+  tradition?: 'vedic_parashari' | 'western_geometric';
+  aspectDoctrine?: 'parashari_whole_sign_drishti' | 'parashari_conjunction' | 'western_geometric_orb';
+  wholeSignDrishtiActive?: boolean;
+  wholeSignHouseOffset?: number | null;
+  directedForwardAngleDeg?: number | null;
+  degreeOrbActive?: boolean;
+  aspectLabel?: string;
   ruleRefs: string[];
 }
 

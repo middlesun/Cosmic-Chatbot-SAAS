@@ -23,7 +23,8 @@ import type { TransitNatalInteractionCode } from './k09Types';
 import { sha256Hex } from './lineage';
 import {
   assertRegisteredR06Rule,
-  computeAngularSeparationAndProximity,
+  computeDirectedForwardAspectProximity,
+  getParashariWholeSignAspect,
 } from './r06TemporalRegistry';
 import {
   T01_T04_SCHEMA_VERSION,
@@ -77,26 +78,8 @@ function getNatalSubjectLongitudes(
   return out;
 }
 
-function signedCircularErrorToTargetAngle(
-  transitLonDeg: number,
-  natalLonDeg: number,
-  targetAngleDeg: number
-): number {
-  let diff = normalizeDeg(transitLonDeg) - normalizeDeg(natalLonDeg);
-  if (diff > 180) diff -= 360;
-  if (diff < -180) diff += 360;
-  // Minimum signed offset to +targetAngleDeg or -targetAngleDeg
-  const errPos = diff - targetAngleDeg;
-  const errNeg = diff + targetAngleDeg;
-  const wrap = (x: number) => {
-    let r = x;
-    while (r > 180) r -= 360;
-    while (r < -180) r += 360;
-    return r;
-  };
-  const wp = wrap(errPos);
-  const wn = wrap(errNeg);
-  return Math.abs(wp) <= Math.abs(wn) ? wp : wn;
+function getWholeSignIndex(lonDeg: number): number {
+  return Math.floor(normalizeDeg(lonDeg) / 30) % 12;
 }
 
 function pickNearestInstant(
@@ -183,27 +166,31 @@ function segmentRetrogradeEpisodeForPlanet(
       passNumber: 1,
     });
   }
-  segments.push({
-    phase: 'station_retrograde',
-    startUtcIso: srxSample.iso,
-    endUtcExclusiveIso: new Date(srxSample.ms + 3600_000).toISOString(),
-    passNumber: 1,
-  });
+  if (srxIdx >= 0) {
+    segments.push({
+      phase: 'station_retrograde',
+      startUtcIso: srxSample.iso,
+      endUtcExclusiveIso: new Date(srxSample.ms + 3600_000).toISOString(),
+      passNumber: 1,
+    });
+  }
   if (srxSample.ms < sdSample.ms) {
     segments.push({
       phase: 'retrograde_pass',
       startUtcIso: srxSample.iso,
       endUtcExclusiveIso: sdSample.iso,
-      passNumber: 2,
+      passNumber: srxIdx >= 0 ? 2 : 1,
     });
   }
-  segments.push({
-    phase: 'station_direct',
-    startUtcIso: sdSample.iso,
-    endUtcExclusiveIso: new Date(sdSample.ms + 3600_000).toISOString(),
-    passNumber: 2,
-  });
-  if (sdSample.ms < Date.parse(postShadowEnd)) {
+  if (sdIdx >= 0) {
+    segments.push({
+      phase: 'station_direct',
+      startUtcIso: sdSample.iso,
+      endUtcExclusiveIso: new Date(sdSample.ms + 3600_000).toISOString(),
+      passNumber: srxIdx >= 0 ? 2 : 1,
+    });
+  }
+  if (sdIdx >= 0 && sdSample.ms < Date.parse(postShadowEnd)) {
     segments.push({
       phase: 'post_shadow',
       startUtcIso: sdSample.iso,
@@ -283,21 +270,98 @@ export function evaluateT03TransitEngine(input: EvaluateT03TransitEngineInput): 
     if (ep) retrogradeEpisodes.push(ep);
   }
 
-  // Exact orb-bounded contact geometry + multi-pass episode detection
+  // Strictly Vedic Parashari directed whole-sign Graha Drishti + conjunction, with degree-based
+  // orb/proximity attached as intensification & timing metadata.
+  // Western geometric aspects (TNI04_major_western_aspect) are intentionally excluded from Vedic T03
+  // to maintain strict tradition isolation (AGENTS.md §2.3).
   const aspectDefs: Array<{
     code: TransitNatalInteractionCode;
     angle: number;
+    houseOffset: number;
     orb: number;
     orbModelRef: string;
+    doctrine: 'parashari_conjunction' | 'parashari_whole_sign_drishti';
+    label: string;
     specialFor?: PlanetaryStateSubjectName[];
   }> = [
-    { code: 'TNI01_conjunction', angle: 0, orb: 8, orbModelRef: 'parashari_conjunction_8deg' },
-    { code: 'TNI02_opposition', angle: 180, orb: 8, orbModelRef: 'parashari_7th_aspect_8deg' },
-    { code: 'TNI04_major_western_aspect', angle: 120, orb: 6, orbModelRef: 'trine_orb_6deg' },
-    { code: 'TNI04_major_western_aspect', angle: 90, orb: 6, orbModelRef: 'square_orb_6deg' },
-    { code: 'TNI03_parashari_special_aspect', angle: 60, orb: 5, orbModelRef: 'saturn_3rd_10th_5deg', specialFor: ['Saturn'] },
-    { code: 'TNI03_parashari_special_aspect', angle: 90, orb: 5, orbModelRef: 'mars_4th_8th_5deg', specialFor: ['Mars'] },
-    { code: 'TNI03_parashari_special_aspect', angle: 120, orb: 5, orbModelRef: 'jupiter_5th_9th_5deg', specialFor: ['Jupiter'] },
+    {
+      code: 'TNI01_conjunction',
+      angle: 0,
+      houseOffset: 1,
+      orb: 8,
+      orbModelRef: 'parashari_conjunction_8deg',
+      doctrine: 'parashari_conjunction',
+      label: 'Conjunction (same-sign / 0°)',
+    },
+    {
+      code: 'TNI02_opposition',
+      angle: 180,
+      houseOffset: 7,
+      orb: 8,
+      orbModelRef: 'parashari_7th_aspect_8deg',
+      doctrine: 'parashari_whole_sign_drishti',
+      label: '7th-house aspect (Parashari)',
+    },
+    {
+      code: 'TNI03_parashari_special_aspect',
+      angle: 60,
+      houseOffset: 3,
+      orb: 5,
+      orbModelRef: 'saturn_3rd_special_5deg',
+      doctrine: 'parashari_whole_sign_drishti',
+      label: '3rd-house special aspect (Parashari)',
+      specialFor: ['Saturn'],
+    },
+    {
+      code: 'TNI03_parashari_special_aspect',
+      angle: 270,
+      houseOffset: 10,
+      orb: 5,
+      orbModelRef: 'saturn_10th_special_5deg',
+      doctrine: 'parashari_whole_sign_drishti',
+      label: '10th-house special aspect (Parashari)',
+      specialFor: ['Saturn'],
+    },
+    {
+      code: 'TNI03_parashari_special_aspect',
+      angle: 90,
+      houseOffset: 4,
+      orb: 5,
+      orbModelRef: 'mars_4th_special_5deg',
+      doctrine: 'parashari_whole_sign_drishti',
+      label: '4th-house special aspect (Parashari)',
+      specialFor: ['Mars'],
+    },
+    {
+      code: 'TNI03_parashari_special_aspect',
+      angle: 210,
+      houseOffset: 8,
+      orb: 5,
+      orbModelRef: 'mars_8th_special_5deg',
+      doctrine: 'parashari_whole_sign_drishti',
+      label: '8th-house special aspect (Parashari)',
+      specialFor: ['Mars'],
+    },
+    {
+      code: 'TNI03_parashari_special_aspect',
+      angle: 120,
+      houseOffset: 5,
+      orb: 5,
+      orbModelRef: 'jupiter_5th_special_5deg',
+      doctrine: 'parashari_whole_sign_drishti',
+      label: '5th-house special aspect (Parashari)',
+      specialFor: ['Jupiter'],
+    },
+    {
+      code: 'TNI03_parashari_special_aspect',
+      angle: 240,
+      houseOffset: 9,
+      orb: 5,
+      orbModelRef: 'jupiter_9th_special_5deg',
+      doctrine: 'parashari_whole_sign_drishti',
+      label: '9th-house special aspect (Parashari)',
+      specialFor: ['Jupiter'],
+    },
   ];
 
   const instants = ephemerisSeries.instants;
@@ -313,34 +377,48 @@ export function evaluateT03TransitEngine(input: EvaluateT03TransitEngineInput): 
     if (targetBody.longitudeDeg === null) continue;
     const planet = targetBody.planet;
     const rxEpisode = retrogradeEpisodes.find((e) => e.planet === planet);
+    const transitSignIdx = targetBody.signIndex ?? getWholeSignIndex(targetBody.longitudeDeg);
 
     for (const natalSubj of PLANETARY_STATE_SUBJECTS) {
       const natalLon = natalLongitudes[natalSubj];
       if (natalLon === undefined) continue;
+      const natalSignIdx = getWholeSignIndex(natalLon);
+      const wholeSignSpec = getParashariWholeSignAspect(planet, transitSignIdx, natalSignIdx);
 
       for (const asp of aspectDefs) {
         if (asp.specialFor && !asp.specialFor.includes(planet)) continue;
         const orbLimit = planet === 'Moon' ? Math.min(asp.orb, 6) : asp.orb;
 
-        // Evaluate across series instants
+        const isWholeSignMatch =
+          asp.doctrine === 'parashari_conjunction'
+            ? wholeSignSpec.aspectKind === 'parashari_conjunction'
+            : asp.doctrine === 'parashari_whole_sign_drishti' &&
+              wholeSignSpec.isParashariAspect &&
+              wholeSignSpec.wholeSignHouseOffset === asp.houseOffset;
+
+        // Evaluate across series instants using strictly directed forward arc
         const seriesEval = instants
           .map((inst) => {
             const b = inst.bodies[planet];
             if (!b || b.longitudeDeg === null) return null;
-            const prox = computeAngularSeparationAndProximity(b.longitudeDeg, natalLon, asp.angle, orbLimit);
-            const signedErr = signedCircularErrorToTargetAngle(b.longitudeDeg, natalLon, asp.angle);
-            return { inst, b, prox, signedErr };
+            const prox = computeDirectedForwardAspectProximity(
+              b.longitudeDeg,
+              natalLon,
+              asp.angle,
+              orbLimit
+            );
+            return { inst, b, prox, signedErr: prox.signedErrDeg };
           })
           .filter((x): x is NonNullable<typeof x> => x !== null);
 
-        const withinAtTargetProx = computeAngularSeparationAndProximity(
+        const withinAtTargetProx = computeDirectedForwardAspectProximity(
           targetBody.longitudeDeg,
           natalLon,
           asp.angle,
           orbLimit
         );
         const anyInOrbAcrossSeries = seriesEval.some((e) => e.prox.withinOrb);
-        if (!withinAtTargetProx.withinOrb && !anyInOrbAcrossSeries) continue;
+        if (!isWholeSignMatch && !withinAtTargetProx.withinOrb && !anyInOrbAcrossSeries) continue;
 
         // Determine exact phase at target instant strictly preserving velocity_unavailable
         let phaseAtTarget: TransitContactPhase = 'velocity_unavailable';
@@ -354,7 +432,12 @@ export function evaluateT03TransitEngine(input: EvaluateT03TransitEngineInput): 
             phaseAtTarget = 'stationary';
           } else {
             const steppedLon = normalizeDeg(targetBody.longitudeDeg + targetBody.speedDegPerDay / 24);
-            const steppedProx = computeAngularSeparationAndProximity(steppedLon, natalLon, asp.angle, orbLimit);
+            const steppedProx = computeDirectedForwardAspectProximity(
+              steppedLon,
+              natalLon,
+              asp.angle,
+              orbLimit
+            );
             phaseAtTarget =
               steppedProx.orbOffsetDeg < withinAtTargetProx.orbOffsetDeg
                 ? 'applying'
@@ -484,7 +567,7 @@ export function evaluateT03TransitEngine(input: EvaluateT03TransitEngineInput): 
           targetAngleDeg: asp.angle,
           orbModelRef: asp.orbModelRef,
           orbLimitDeg: orbLimit,
-          currentAngularSepDeg: withinAtTargetProx.angularSeparationDeg,
+          currentAngularSepDeg: withinAtTargetProx.directedForwardArcDeg,
           currentOrbOffsetDeg: withinAtTargetProx.orbOffsetDeg,
           withinOrbAtTarget: withinAtTargetProx.withinOrb,
           phaseAtTarget,
@@ -499,6 +582,13 @@ export function evaluateT03TransitEngine(input: EvaluateT03TransitEngineInput): 
             gapCount,
             horizonCoverageFraction: Number(Math.min(1, hoursInOrb / Math.max(1, horizonSpanHours)).toFixed(4)),
           },
+          tradition: 'vedic_parashari',
+          aspectDoctrine: asp.doctrine,
+          wholeSignDrishtiActive: isWholeSignMatch,
+          wholeSignHouseOffset: wholeSignSpec.wholeSignHouseOffset,
+          directedForwardAngleDeg: asp.angle,
+          degreeOrbActive: withinAtTargetProx.withinOrb,
+          aspectLabel: asp.label,
           ruleRefs: ['R06_TEMP_CONTINUOUS_TRANSIT_PROXIMITY'],
         });
       }

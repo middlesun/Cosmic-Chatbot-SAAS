@@ -185,9 +185,13 @@ export function evaluateT04ActivationEngine(
     const planet = resp.subject;
     const isPeriodLord = activeLordSet.has(planet);
     const matchingContacts = t03Transit.contacts.filter(
-      (c) => c.transitingPlanet === planet || c.natalTargetRef === `natal:${planet}`
+      (c) =>
+        c.tradition !== 'western_geometric' &&
+        (c.transitingPlanet === planet || c.natalTargetRef === `natal:${planet}`)
     );
-    const hasGeometricContact = matchingContacts.some((c) => c.withinOrbAtTarget);
+    const hasGeometricContact = matchingContacts.some(
+      (c) => c.withinOrbAtTarget || c.wholeSignDrishtiActive === true
+    );
     const alignment = t03Transit.periodAlignments.find((a) => a.transitingPlanet === planet);
 
     const k08HardBlocked =
@@ -433,7 +437,8 @@ export function evaluateT04ActivationEngine(
         t03Transit.contacts
           .filter(
             (c) =>
-              c.withinOrbAtTarget &&
+              c.tradition !== 'western_geometric' &&
+              (c.withinOrbAtTarget || c.wholeSignDrishtiActive === true) &&
               cdr.participantIntegrity.participantIds.some((pid) =>
                 pid.toLowerCase().includes(c.natalTargetRef.replace('natal:', '').toLowerCase())
               )

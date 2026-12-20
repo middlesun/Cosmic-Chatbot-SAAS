@@ -21,6 +21,7 @@
 import {
   computeVimshottariTimeline,
   getNakshatraAndSubs,
+  getNaturalSignRelationship,
   normalizeDeg,
   SIGN_ABBR,
   SIGN_LORDS,
@@ -1846,21 +1847,47 @@ function renderSection4Temporal(
     body.push('', `**TPAP Profiles (${tpaps.length}):** ${tpaps.map((tp) => `${tp.planet}(levels=${asArr(tp.activeLevels).join('/')}, resps=${asArr(tp.respDelivs).length}, dedupMechs=${tp.dedupDistinctMechCount})`).join(' | ')}`);
   }
 
-  // §4.2 Transits (T03)
+  // §4.2 Transits (T03) — Semantically explicit reference frames, dignity framework,
+  // directed whole-sign Parashari drishti vs degree-orb proximity, and forward milestones.
+  const periodTagsByPlanet = new Map<string, string[]>();
+  const addPeriodTag = (planet: unknown, tag: string) => {
+    const p = String(planet ?? '').trim();
+    if (!p || p === '—') return;
+    const arr = periodTagsByPlanet.get(p) ?? [];
+    if (!arr.includes(tag)) arr.push(tag);
+    periodTagsByPlanet.set(p, arr);
+  };
+  addPeriodTag(stack.mahadasha, 'MD');
+  addPeriodTag(stack.antardasha, 'AD');
+  addPeriodTag(stack.pratyantardasha, 'PD');
+  const formatPeriodBadge = (planet: unknown): string => {
+    const tags = periodTagsByPlanet.get(String(planet ?? '').trim());
+    return tags && tags.length > 0 ? ` [${tags.join('/')}]` : '';
+  };
+
   const bodies = asArr<DedupRecord>(tr.bodiesAtTarget);
   const avBindings = asArr<DedupRecord>(tr.ashtakavargaBindings);
-  const contacts = asArr<DedupRecord>(tr.contacts);
+  // Strict tradition isolation guard: never emit Western TNI04 geometric contacts in Vedic §4.2
+  const contacts = asArr<DedupRecord>(tr.contacts).filter(
+    (c) => c.tradition !== 'western_geometric' && c.code !== 'TNI04_major_western_aspect'
+  );
   const contactsToRender = isMicro
-    ? contacts.filter((c) => c.withinOrb || c.phase === 'exact' || c.phase === 'applying')
+    ? contacts.filter(
+        (c) =>
+          c.wholeSignDrishtiActive === true ||
+          c.withinOrb === true ||
+          c.phase === 'exact' ||
+          (c.phase === 'applying' && typeof c.orbOffsetDeg === 'number' && c.orbOffsetDeg <= 12)
+      )
     : contacts;
   const natalRefRec = asRec(ep.natalReference);
   const natalAscIdx = signIndexFromName(natalRefRec?.ascendantSign ?? natalRefRec?.lagnaSign);
   const savArr = asArr<number>(asRec(tr.natalAshtakavargaRef)?.sav12BySignIndex);
 
-  body.push('', `### §4.2 Gochar Positions, Transit BAV/SAV & Active Contacts (\`T03\`) [S/D]`);
+  body.push('', `### §4.2 Gochar Positions, Transit Dignity, Parashari Contacts & Forward Horizon (\`T03\`) [S/D]`);
   if (bodies.length > 0) {
-    body.push('| Body | Lon° | Sign (Deg°) | H_WS | Nakshatra (P) | Retro | Speed°/d | BAV / SAV @ Transit |');
-    body.push('| :--- | ---: | :--- | ---: | :--- | :---: | ---: | :--- |');
+    body.push('| Transiting Body | Lon° | Sign (Deg°) | H_WS | Dignity / Natural Maitri | Nakshatra (P) | Retro | Speed°/d | BAV / SAV @ Transit |');
+    body.push('| :--- | ---: | :--- | ---: | :--- | :--- | :---: | ---: | :--- |');
     const avMap = new Map<string, DedupRecord>();
     for (const b of avBindings) avMap.set(String(b.planet), b);
     for (const b of bodies) {
@@ -1875,6 +1902,8 @@ function renderSection4Temporal(
             : signIndexFromName(b.signName ?? b.sign);
       const signLabel =
         signIdx !== null ? SIGN_ABBR[signIdx] : signAbbr(b.signName ?? b.sign);
+      const digLabel =
+        signIdx !== null ? getNaturalSignRelationship(pName, signIdx).displayLabel : '—';
       const wsHouse =
         b.natalWholeSignHouse ??
         b.house ??
@@ -1887,17 +1916,116 @@ function renderSection4Temporal(
             ? `BAV=${avB.bav ?? '—'} / SAV=${avB.sav ?? (signIdx !== null && savArr[signIdx] != null ? savArr[signIdx] : '—')}`
             : '—';
       body.push(
-        `| ${pName} | ${fmtNum(lon, 2)} | ${signLabel} ${fmtNum(b.degreeInSign ?? (lon !== null ? lon % 30 : null), 2)}° | ${wsHouse} | ${nak ? `${nak.nakshatra} (${nak.pada})` : '—'} | ${b.isRetrograde ? 'R' : 'D'} | ${fmtNum(b.speedDegPerDay ?? b.speed, 3)} | ${avStr} |`
+        `| **Tr:${pName}**${formatPeriodBadge(pName)} | ${fmtNum(lon, 2)} | ${signLabel} ${fmtNum(b.degreeInSign ?? (lon !== null ? lon % 30 : null), 2)}° | H${wsHouse} | ${digLabel} | ${nak ? `${nak.nakshatra} (${nak.pada})` : '—'} | ${b.isRetrograde ? 'R' : 'D'} | ${fmtNum(b.speedDegPerDay ?? b.speed, 3)} | ${avStr} |`
       );
     }
   }
   if (contactsToRender.length > 0) {
-    body.push('', `**Transit Contacts (${contactsToRender.length}${isMicro ? ` active/applying of ${contacts.length}` : ''}):**`);
-    body.push('| Transit | Natal Target | Code | Target° | Sep° | OrbOffset° | WithinOrb | Phase | Vel |');
-    body.push('| :--- | :--- | :--- | ---: | ---: | ---: | :---: | :--- | :--- |');
+    body.push(
+      '',
+      `**Parashari Transit→Natal Contacts (${contactsToRender.length}${isMicro ? ` active/whole-sign/applying of ${contacts.length}` : ''}):** _Whole-sign Graha Drishti (Mars 4/7/8, Jupiter 5/7/9, Saturn 3/7/10, others 7) is evaluated independently of degree-orb proximity; personal significance remains subject to full-chart adjudication._`
+    );
+    body.push('| Source (Transit) | Target (Natal) | Relationship (Doctrine) | Whole-Sign | Degree Orb (Proximity) | Phase | Passes / Span |');
+    body.push('| :--- | :--- | :--- | :---: | :--- | :--- | :--- |');
     for (const c of contactsToRender) {
+      const targetName = String(c.natalTarget ?? '—').replace(/^natal:/, '');
+      const resolvedAspectLabel =
+        typeof c.aspectLabel === 'string' && c.aspectLabel.trim()
+          ? c.aspectLabel.trim()
+          : null;
+      const isWholeSignActiveNow = c.wholeSignDrishtiActive === true;
+      let relLabel: string;
+      if (c.aspectDoctrine === 'parashari_conjunction') {
+        relLabel = isWholeSignActiveNow
+          ? 'Conjunction (same sign)'
+          : 'Future conjunction pass (0°, not same sign now)';
+      } else if (c.aspectDoctrine === 'parashari_whole_sign_drishti' && !isWholeSignActiveNow) {
+        relLabel = `Cross-sign orb approach (${c.targetDeg ?? '—'}° forward, not whole-sign)`;
+      } else if (resolvedAspectLabel && !/^\[?T[A-Z]{1,2}\d+\]?$/i.test(resolvedAspectLabel.trim())) {
+        relLabel = resolvedAspectLabel;
+      } else if (isWholeSignActiveNow && typeof c.wholeSignHouseOffset === 'number') {
+        relLabel =
+          c.wholeSignHouseOffset === 7
+            ? '7th-house aspect (Parashari)'
+            : `${c.wholeSignHouseOffset}th-house special aspect (Parashari)`;
+      } else {
+        relLabel = `Transit contact (${c.targetDeg ?? '—'}° forward)`;
+      }
+      const wsFlag =
+        c.aspectDoctrine === 'parashari_conjunction'
+          ? isWholeSignActiveNow
+            ? 'Same sign'
+            : 'No (future)'
+          : isWholeSignActiveNow
+            ? `Yes (H+${c.wholeSignHouseOffset ?? '?'})`
+            : 'No';
+      const orbStr = `${c.withinOrb ? 'In orb' : 'Wide'} (Δ=${fmtNum(c.orbOffsetDeg, 2)}°/${c.orbLimitDeg ?? '—'}°)`;
+      const passArr = asArr<DedupRecord>(c.passes);
+      const pers = asRec(c.persistence);
+      const futurePassStr = passArr
+        .slice(0, isMicro ? 2 : 4)
+        .map((p) => {
+          const dt = shortDate(p.exact ?? p.start);
+          const kind = p.contactKind === 'root_crossing' ? 'exact' : p.contactKind === 'non_crossing_closest_approach' ? 'closest' : 'sample';
+          return `${dt}(${kind}${p.retro ? ',Rx' : ''})`;
+        })
+        .join(', ');
+      const spanDays =
+        pers && typeof pers.durationHoursInOrb === 'number' && pers.durationHoursInOrb > 0
+          ? `${(pers.durationHoursInOrb / 24).toFixed(0)}d`
+          : null;
+      const passCell = [
+        futurePassStr || '—',
+        spanDays ? `inOrb=${spanDays}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
       body.push(
-        `| ${escCell(c.trPlanet)} | ${escCell(c.natalTarget)} | ${escCell(c.code)} | ${c.targetDeg ?? '—'} | ${fmtNum(c.sepDeg, 2)} | ${fmtNum(c.orbOffsetDeg, 2)} | ${c.withinOrb ? 'Yes' : 'No'} | ${escCell(c.phase)} | ${escCell(c.velStatus)} |`
+        `| Tr:${escCell(c.trPlanet)}${formatPeriodBadge(c.trPlanet)} | Natal ${escCell(targetName)}${formatPeriodBadge(targetName)} | ${escCell(relLabel)} | ${wsFlag} | ${orbStr} | ${escCell(c.phase)} | ${escCell(passCell)} |`
+      );
+    }
+  }
+
+  // Forward Transit Milestones (strictly separated Stations vs Sign Ingresses)
+  const fm = asRec(tr.forwardMilestones);
+  if (fm) {
+    const stations = asArr<DedupRecord>(fm.stations);
+    const ingresses = asArr<DedupRecord>(fm.ingresses);
+    const maxStations = isMicro ? 10 : 20;
+    const maxIngresses = isMicro ? 12 : 28;
+    const stationsToShow = isMicro
+      ? stations.filter((s) => s.horizonBucket !== 'multi_year' || ['Jupiter', 'Saturn'].includes(String(s.planet))).slice(0, maxStations)
+      : stations.slice(0, maxStations);
+    const ingressesToShow = isMicro
+      ? ingresses.filter((ig) => ['Jupiter', 'Saturn', 'Rahu', 'Ketu', 'Mars', 'Venus', 'Mercury'].includes(String(ig.planet))).slice(0, maxIngresses)
+      : ingresses.slice(0, maxIngresses);
+
+    body.push(
+      '',
+      `**Forward Transit Horizon (\`${fm.anchorDateIso ?? ep.targetDateIso}\` → \`${fm.horizonEndDateIso ?? '—'}\`, ${fm.sampleCount ?? 0} shared samples):** _${fm.precisionDisclosure ?? 'Deterministic local approximation; astronomical dates ≠ predictive certainty.'}_`
+    );
+    if (stationsToShow.length > 0) {
+      body.push(
+        '- **Upcoming Stations (`SRx` = turns retrograde, `SDir` = turns direct — NOT sign ingresses):** ' +
+          stationsToShow
+            .map(
+              (s) =>
+                `Tr:${s.planet} **${s.stationType}** ~${s.approxDateIso} (±${s.resolutionDays ?? '?'}d, ${s.sign} ${s.degreeInSign ?? '?'}°)`
+            )
+            .join(' | ')
+      );
+    } else {
+      body.push('- **Upcoming Stations (`SRx`/`SDir`):** None detected in current sampled horizon.');
+    }
+    if (ingressesToShow.length > 0) {
+      body.push(
+        '- **Upcoming Sign Ingresses (sign boundary crossings ONLY — NOT retrograde/direct stations):** ' +
+          ingressesToShow
+            .map(
+              (ig) =>
+                `Tr:${ig.planet} ${ig.fromSign}→${ig.toSign} (${ig.direction}) ~${ig.approxDateIso} (±${ig.resolutionDays ?? '?'}d)`
+            )
+            .join(' | ')
       );
     }
   }
@@ -2021,7 +2149,7 @@ function renderSection4Temporal(
     targetDomain ? r.domain === targetDomain : true
   );
   if (summaryRows.length > 0) {
-    body.push('| Domain | MCCD Verdict | EPR Ladder | APR Mode | Win / Blk | T08 Class | Verdict | Prec Ceil | W_core |');
+    body.push('| Domain | MCCD Verdict | EPR Ladder | APR Mode | Win / Blk | T08 Class | Verdict | Resolution Cap | W_core |');
     body.push('| :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- | :--- |');
     for (const r of summaryRows) {
       const wc = asRec(r.wCore);

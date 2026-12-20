@@ -213,6 +213,115 @@ export function getDignity(planet: string, signIndex: number): string {
   return 'Neutral';
 }
 
+export type NaturalMaitriLabel = 'Friend' | 'Neutral' | 'Enemy';
+
+export interface SignDignityClassification {
+  signDignity: 'Lagna' | 'Exalted' | 'Debilitated' | 'Moolatrikona' | 'Own Sign' | 'None';
+  /** Naisargika Maitri (Natural Friendship) ONLY — never Panchadha Maitri compound terms such as Adhi Mitra. */
+  naturalMaitri: NaturalMaitriLabel | null;
+  signLord: string | null;
+  framework: 'lagna' | 'sign_dignity' | 'naisargika_maitri' | 'node_excluded';
+  displayLabel: string;
+}
+
+/**
+ * Classifies a planet's sign dignity or Naisargika Maitri (natural friendship with the sign lord)
+ * by reusing the existing EXALT_SIGNS / DEBIL_SIGNS / OWN_SIGNS / MOOLATRIKONA_SIGNS / NATURAL_FRIENDS tables.
+ * Strictly separates sign dignity from natural friendship and excludes Rahu/Ketu (null isolation).
+ */
+export function getNaturalSignRelationship(
+  planet: string,
+  signIndex: number
+): SignDignityClassification {
+  const normIdx = ((Math.floor(signIndex) % 12) + 12) % 12;
+  const signLord = SIGN_LORDS[normIdx] ?? null;
+
+  if (planet === 'Ascendant') {
+    return {
+      signDignity: 'Lagna',
+      naturalMaitri: null,
+      signLord,
+      framework: 'lagna',
+      displayLabel: 'Lagna',
+    };
+  }
+  if (planet === 'Rahu' || planet === 'Ketu') {
+    return {
+      signDignity: 'None',
+      naturalMaitri: null,
+      signLord,
+      framework: 'node_excluded',
+      displayLabel: 'Node (classical dignity N/A)',
+    };
+  }
+  if (EXALT_SIGNS[planet] === normIdx) {
+    return {
+      signDignity: 'Exalted',
+      naturalMaitri: null,
+      signLord,
+      framework: 'sign_dignity',
+      displayLabel: 'Exalted (Sign Dignity)',
+    };
+  }
+  if (DEBIL_SIGNS[planet] === normIdx) {
+    return {
+      signDignity: 'Debilitated',
+      naturalMaitri: null,
+      signLord,
+      framework: 'sign_dignity',
+      displayLabel: 'Debilitated (Sign Dignity)',
+    };
+  }
+  if (OWN_SIGNS[planet]?.includes(normIdx)) {
+    return {
+      signDignity: 'Own Sign',
+      naturalMaitri: null,
+      signLord,
+      framework: 'sign_dignity',
+      displayLabel: 'Own Sign (Sign Dignity)',
+    };
+  }
+
+  const rel = NATURAL_FRIENDS[planet];
+  if (rel && signLord) {
+    if (rel.friends.includes(signLord)) {
+      return {
+        signDignity: 'None',
+        naturalMaitri: 'Friend',
+        signLord,
+        framework: 'naisargika_maitri',
+        displayLabel: 'Natural Friend (Naisargika)',
+      };
+    }
+    if (rel.enemies.includes(signLord)) {
+      return {
+        signDignity: 'None',
+        naturalMaitri: 'Enemy',
+        signLord,
+        framework: 'naisargika_maitri',
+        displayLabel: 'Natural Enemy (Naisargika)',
+      };
+    }
+    if (rel.neutral.includes(signLord)) {
+      return {
+        signDignity: 'None',
+        naturalMaitri: 'Neutral',
+        signLord,
+        framework: 'naisargika_maitri',
+        displayLabel: 'Natural Neutral (Naisargika)',
+      };
+    }
+  }
+
+  return {
+    signDignity: 'None',
+    naturalMaitri: null,
+    signLord,
+    framework: 'naisargika_maitri',
+    displayLabel: 'Neutral',
+  };
+}
+
 // Exact BPHS Divisional Chart (Varga) mapping from sidereal longitude
 export function getVargaSignIndex(siderealLon: number, division: number): number {
   const lon = normalizeDeg(siderealLon);

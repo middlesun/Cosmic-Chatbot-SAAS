@@ -1423,7 +1423,7 @@ export interface ConsultationMarkdownBundleResult {
   cacheTier: SnapshotCacheTier;
 }
 
-export const TEMPORAL_MD_ASTRO_EPOCH = 'v2';
+export const TEMPORAL_MD_ASTRO_EPOCH = 'v3';
 
 function isProviderV2VariantKey(key: string): boolean {
   return key.startsWith(`daily_provider_${TEMPORAL_MD_ASTRO_EPOCH}:`);

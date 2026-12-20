@@ -487,6 +487,17 @@ export interface TransitInteractionRecord {
     quadraticProximity: number;
   };
   phaseDirection: 'applying' | 'separating' | 'stationary' | 'unavailable';
+  /** Doctrinal isolation metadata (Vedic Parashari whole-sign vs degree-orb vs Western geometric) */
+  tradition?: 'vedic_parashari' | 'western_geometric';
+  aspectDoctrine?:
+    | 'parashari_whole_sign_drishti'
+    | 'parashari_conjunction'
+    | 'natal_house_occupation'
+    | 'western_geometric_orb';
+  wholeSignDrishtiActive?: boolean;
+  wholeSignHouseOffset?: number | null;
+  directedForwardAngleDeg?: number | null;
+  degreeOrbActive?: boolean;
   orientation: DeliverabilityOrientation;
   episodes: TransitInteractionEpisode[];
   ruleRefs: string[];

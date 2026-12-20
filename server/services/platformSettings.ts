@@ -197,6 +197,8 @@ export interface AdaptiveCiModuleToggles {
   enable_canonical_playbooks: boolean;
 }
 
+export type AdaptiveCiReasoningEffort = 'none' | 'low' | 'medium' | 'high';
+
 export interface AdaptiveCiConfig {
   master_prompt_slug: string;
   general_cartridge_slug: string;
@@ -207,6 +209,7 @@ export interface AdaptiveCiConfig {
   jev_timeout_ms: number;
   jev_model: string;
   prompt_budget_warn_chars: number;
+  reasoning_effort?: AdaptiveCiReasoningEffort;
   toggles: AdaptiveCiModuleToggles;
   cartridges: AdaptiveCiCartridgeEntry[];
 }
@@ -790,6 +793,7 @@ export const DEFAULT_ADAPTIVE_CI_CONFIG: AdaptiveCiConfig = {
   jev_timeout_ms: 2500,
   jev_model: '',
   prompt_budget_warn_chars: 48000,
+  reasoning_effort: 'none',
   toggles: { ...DEFAULT_ADAPTIVE_CI_MODULE_TOGGLES },
   cartridges: DEFAULT_ADAPTIVE_CI_CARTRIDGES.map((c) => ({ ...c })),
 };
@@ -945,6 +949,13 @@ export function sanitizeAdaptiveCiConfig(raw: unknown): AdaptiveCiConfig {
     jev_timeout_ms: jevTimeoutMs,
     jev_model: typeof src.jev_model === 'string' ? src.jev_model.trim().slice(0, 140) : '',
     prompt_budget_warn_chars: promptBudgetWarnChars,
+    reasoning_effort:
+      src.reasoning_effort === 'low' ||
+      src.reasoning_effort === 'medium' ||
+      src.reasoning_effort === 'high' ||
+      src.reasoning_effort === 'none'
+        ? src.reasoning_effort
+        : 'none',
     toggles,
     cartridges: cartridges.slice(0, 50),
   };

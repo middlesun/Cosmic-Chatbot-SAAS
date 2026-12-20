@@ -49,6 +49,7 @@ export interface AdaptiveCiConfigState {
   jev_timeout_ms: number;
   jev_model: string;
   prompt_budget_warn_chars: number;
+  reasoning_effort?: 'none' | 'low' | 'medium' | 'high';
   toggles: AdaptiveCiModuleTogglesState;
   cartridges: AdaptiveCiCartridgeState[];
 }
@@ -166,6 +167,13 @@ function normalizeAdaptiveConfig(raw?: Record<string, unknown> | null): Adaptive
       typeof r.prompt_budget_warn_chars === 'number' && Number.isFinite(r.prompt_budget_warn_chars)
         ? Math.max(4000, Math.round(r.prompt_budget_warn_chars))
         : 48000,
+    reasoning_effort:
+      r.reasoning_effort === 'low' ||
+      r.reasoning_effort === 'medium' ||
+      r.reasoning_effort === 'high' ||
+      r.reasoning_effort === 'none'
+        ? r.reasoning_effort
+        : 'none',
     toggles: { ...EMPTY_TOGGLES, ...toggles },
     cartridges,
   };
@@ -190,6 +198,13 @@ const MAX_SPECIALIST_OPTIONS = ['0', '1', '2', '3', '4', '5', '6'].map((v) => ({
       ? '2 specialists (Recommended default)'
       : `${v} specialist${v === '1' ? '' : 's'}`,
 }));
+
+const REASONING_EFFORT_OPTIONS = [
+  { value: 'none', label: 'Off (default — fast, no reasoning tokens)' },
+  { value: 'low', label: 'Low (light reasoning on supported models)' },
+  { value: 'medium', label: 'Medium (balanced reasoning)' },
+  { value: 'high', label: 'High (deep reasoning)' },
+];
 
 const TOGGLE_GROUPS: Array<{
   title: string;
@@ -708,9 +723,9 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
             )}
           </div>
 
-          {/* 3. Jev Routing Controls */}
+          {/* 3. Jev Routing & Reasoning Controls */}
           <div className="space-y-3 rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-4">
-            <p className="text-xs font-semibold text-[#3D3830]">3. Jev Routing Controls</p>
+            <p className="text-xs font-semibold text-[#3D3830]">3. Jev Routing &amp; Reasoning Controls</p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <label className="flex items-center gap-2 text-xs text-[#3D3830] cursor-pointer sm:col-span-2 lg:col-span-1">
                 <input
@@ -779,6 +794,28 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
                   className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 font-mono text-xs text-[#3D3830]"
                 />
               </div>
+            </div>
+            <div className="grid gap-3 pt-1 border-t border-[#3D3830]/8 sm:grid-cols-2 lg:grid-cols-3 items-end">
+              <div className="space-y-1">
+                <span className="text-[11px] text-[#5C5449]">Primary Reasoning Effort</span>
+                <CustomSelect
+                  size="sm"
+                  value={cfg.reasoning_effort ?? 'none'}
+                  onChange={(val) =>
+                    updateCfg({
+                      reasoning_effort:
+                        val === 'low' || val === 'medium' || val === 'high' ? val : 'none',
+                    })
+                  }
+                  ariaLabel="Adaptive CI primary reasoning effort"
+                  surface="canvas"
+                  className="w-full"
+                  options={REASONING_EFFORT_OPTIONS}
+                />
+              </div>
+              <p className="text-[10px] text-[#8B8275] sm:col-span-1 lg:col-span-2 pb-1">
+                Sent to the single primary consultation model only (mandatory-reasoning models automatically map <span className="font-mono">none</span> → <span className="font-mono">low</span>; non-reasoning models omit the parameter and record fallback in Inspector).
+              </p>
             </div>
           </div>
 

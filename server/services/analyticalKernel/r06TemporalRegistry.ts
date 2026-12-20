@@ -302,6 +302,142 @@ export function computeAngularSeparationAndProximity(
 }
 
 /**
+ * Computes strictly directed forward zodiacal arc from `fromLonDeg` to `toLonDeg` in [0, 360)
+ * and evaluates proximity to `targetForwardAngleDeg` (e.g. Mars +90°/+210°, Jupiter +120°/+240°,
+ * Saturn +60°/+270°, universal 7th +180°, conjunction 0°).
+ *
+ * Unlike undirected `computeAngularSeparationAndProximity`, Mars in Leo (135°) -> Moon in Taurus (45°)
+ * yields forwardArcDeg = 270° (10th house), NOT 90° (4th house).
+ * `signedErrDeg` is positive when `fromLonDeg + targetForwardAngleDeg` has moved past `toLonDeg`
+ * (monotonic across root crossings for direct planetary motion).
+ */
+export function computeDirectedForwardAspectProximity(
+  fromLonDeg: number,
+  toLonDeg: number,
+  targetForwardAngleDeg: number,
+  orbLimitDeg: number
+): {
+  directedForwardArcDeg: number;
+  signedErrDeg: number;
+  orbOffsetDeg: number;
+  withinOrb: boolean;
+  binaryGate: boolean;
+  linearProximity: number;
+  quadraticProximity: number;
+} {
+  assertRegisteredR06Rule('R06_TEMP_CONTINUOUS_TRANSIT_PROXIMITY');
+  const norm = (x: number) => {
+    const m = x % 360;
+    return m < 0 ? m + 360 : m;
+  };
+  const wrap180 = (x: number) => {
+    let r = ((x % 360) + 360) % 360;
+    if (r > 180) r -= 360;
+    return r;
+  };
+  const fromNorm = norm(fromLonDeg);
+  const toNorm = norm(toLonDeg);
+  const targetNorm = norm(targetForwardAngleDeg);
+  const forwardArc = norm(toNorm - fromNorm);
+  const signedErr = wrap180(norm(fromNorm + targetNorm) - toNorm);
+  const delta = Math.abs(signedErr);
+  const safeOrb = Math.max(0.0001, orbLimitDeg);
+  const withinOrb = delta <= safeOrb;
+  const linear = withinOrb ? Math.max(0, 1 - delta / safeOrb) : 0;
+  const quadratic = withinOrb ? Math.max(0, 1 - (delta / safeOrb) ** 2) : 0;
+  return {
+    directedForwardArcDeg: Number(forwardArc.toFixed(6)),
+    signedErrDeg: Number(signedErr.toFixed(6)),
+    orbOffsetDeg: Number(delta.toFixed(6)),
+    withinOrb,
+    binaryGate: withinOrb,
+    linearProximity: Number(linear.toFixed(6)),
+    quadraticProximity: Number(quadratic.toFixed(6)),
+  };
+}
+
+export interface ParashariWholeSignAspectSpec {
+  isParashariAspect: boolean;
+  wholeSignHouseOffset: number;
+  aspectKind: 'parashari_conjunction' | 'parashari_7th' | 'parashari_special' | null;
+  targetForwardAngleDeg: number | null;
+  label: string;
+}
+
+/**
+ * Classical Parashari whole-sign Graha Drishti (strictly directed forward by sign offset,
+ * valid across the full target sign independent of degree orb):
+ *   - All planets: 7th (+180°)
+ *   - Mars: 4th (+90°), 8th (+210°)
+ *   - Jupiter: 5th (+120°), 9th (+240°)
+ *   - Saturn: 3rd (+60°), 10th (+270°)
+ *   - Conjunction (same sign, offset 1): handled separately as 'parashari_conjunction' (0°).
+ * Rahu/Ketu follow universal 7th-only unless an explicit node-drishti convention is requested.
+ */
+export function getParashariWholeSignAspect(
+  planet: string,
+  fromSignIdx: number,
+  toSignIdx: number
+): ParashariWholeSignAspectSpec {
+  const fromS = ((Math.floor(fromSignIdx) % 12) + 12) % 12;
+  const toS = ((Math.floor(toSignIdx) % 12) + 12) % 12;
+  const offset = ((toS - fromS + 12) % 12) + 1;
+
+  if (offset === 1) {
+    return {
+      isParashariAspect: false,
+      wholeSignHouseOffset: 1,
+      aspectKind: 'parashari_conjunction',
+      targetForwardAngleDeg: 0,
+      label: 'Conjunction (same sign)',
+    };
+  }
+  if (offset === 7) {
+    return {
+      isParashariAspect: true,
+      wholeSignHouseOffset: 7,
+      aspectKind: 'parashari_7th',
+      targetForwardAngleDeg: 180,
+      label: '7th-house aspect (Parashari)',
+    };
+  }
+  if (planet === 'Mars' && (offset === 4 || offset === 8)) {
+    return {
+      isParashariAspect: true,
+      wholeSignHouseOffset: offset,
+      aspectKind: 'parashari_special',
+      targetForwardAngleDeg: offset === 4 ? 90 : 210,
+      label: `${offset}th-house special aspect (Parashari)`,
+    };
+  }
+  if (planet === 'Jupiter' && (offset === 5 || offset === 9)) {
+    return {
+      isParashariAspect: true,
+      wholeSignHouseOffset: offset,
+      aspectKind: 'parashari_special',
+      targetForwardAngleDeg: offset === 5 ? 120 : 240,
+      label: `${offset}th-house special aspect (Parashari)`,
+    };
+  }
+  if (planet === 'Saturn' && (offset === 3 || offset === 10)) {
+    return {
+      isParashariAspect: true,
+      wholeSignHouseOffset: offset,
+      aspectKind: 'parashari_special',
+      targetForwardAngleDeg: offset === 3 ? 60 : 270,
+      label: `${offset}th-house special aspect (Parashari)`,
+    };
+  }
+  return {
+    isParashariAspect: false,
+    wholeSignHouseOffset: offset,
+    aspectKind: null,
+    targetForwardAngleDeg: null,
+    label: `${offset}th-house separation (not Parashari drishti)`,
+  };
+}
+
+/**
  * TM12: Compute robust core W_core = ∩ W_i and plausible envelope W_envelope = ∪ W_i.
  */
 export function computeRobustCoreAndEnvelopeIntervals(

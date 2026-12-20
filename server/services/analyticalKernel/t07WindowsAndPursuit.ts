@@ -617,7 +617,9 @@ export function evaluateT07WindowsAndPursuit(
           constraintBurden: dynDomain.temporalConstraintArchitecture.deduplicatedConstraintMechanismsCount,
           independentLineageCount: indCount,
           mandatoryGatesCleared: true,
-          transitContactCount: t03Transit.contacts.filter((c) => c.withinOrbAtTarget).length,
+          transitContactCount: t03Transit.contacts.filter(
+            (c) => c.tradition !== 'western_geometric' && (c.withinOrbAtTarget || c.wholeSignDrishtiActive === true)
+          ).length,
           phaseContinuityPreserved: t05Dynamic.spansAcrossDashaBoundariesCount > 0,
           durabilityDays: durDays,
           boundaryFragilityLevel: horizonScale === 'tactical' ? 'moderate' : 'low',

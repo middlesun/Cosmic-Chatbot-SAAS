@@ -39,6 +39,7 @@ import {
   type T08TemporalAdjudicationResult,
 } from '../analyticalKernel';
 import { isKernelInvariantChecksEnabled, sha256Hex } from '../analyticalKernel/lineage';
+import { buildSharedMultiInstantForwardEphemerisStub } from '../analyticalKernel/transitEphemerisSeries';
 import { computeDeterministicSiderealPlanets, type PlanetPosition } from '../jyotishMath';
 import { prepareLayerCAnalyticalInput, type LayerCAnalyticalInput } from '../v2Engine/layerCContract';
 import type { CompiledV2FoundationalChartResult } from '../v2Engine/types';
@@ -530,6 +531,16 @@ export function runChartIntelligenceTemporalStage(
     transitSnapshot = null;
   }
 
+  const birthNodeConv =
+    natalBundle.k01ToK07.k01Repository.sourceChart.canonicalBirthInstant.input.nodeConvention === 'true'
+      ? 'true'
+      : 'mean';
+  const sharedForwardStub = buildSharedMultiInstantForwardEphemerisStub(targetDateIso, {
+    nodeConvention: birthNodeConv,
+    suppliedDay0Planets: options?.suppliedDailyPlanets,
+    suppliedProviderSource: options?.suppliedProviderSource,
+  });
+
   const t01ToT08 = resolveT01ToT08Pipeline({
     k01ToK07: natalBundle.k01ToK07,
     q07q08: natalBundle.q07q08,
@@ -538,6 +549,7 @@ export function runChartIntelligenceTemporalStage(
     referenceDateIso: targetDateIso,
     targetUtcIso,
     ianaTimezone: options?.ianaTimezone,
+    ephemerisSeriesStub: sharedForwardStub,
     suppliedDailyPlanets: options?.suppliedDailyPlanets,
     suppliedProviderSource: options?.suppliedProviderSource,
     suppliedTransitSource: options?.suppliedTransitSource,

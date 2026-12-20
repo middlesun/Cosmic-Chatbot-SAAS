@@ -1182,7 +1182,7 @@ function buildTmr16Operations(params: {
       op: 'limit',
       resp: 'conclusion_limitation',
       fallbackRule: 'R09_LIMIT_SENSITIVITY_AND_BOUNDED_GAPS_Q08',
-      fallbackSummary: `Enforced precision ceiling "${precisionCeiling}" and honest empiricalStatus='not_validated'.`,
+      fallbackSummary: `Applied timing resolution cap "${precisionCeiling}" (approximate astronomical coverage) and empiricalStatus='not_validated'.`,
       refs: [precisionCeiling],
     },
     {
@@ -1430,13 +1430,13 @@ function resolvePrecisionCeilingAnd8DUncertainty(params: {
   const ephemClass = input.t03Transit.ephemerisSeries.precisionClass;
   if (ephemClass === 'unavailable') {
     maxTierIndex = Math.min(maxTierIndex, 2); // quarterly max when transit ephemeris is absent
-    limitingReasons.push('Transit ephemeris unavailable: capped at quarterly resolution.');
+    limitingReasons.push('Live/verified transit positions unavailable; timing resolution limited to quarterly windows.');
   } else if (ephemClass === 'simplified_local_fallback') {
     maxTierIndex = Math.min(maxTierIndex, 3); // monthly max for fallback ephemeris
-    limitingReasons.push('Simplified fallback ephemeris: capped at monthly resolution.');
+    limitingReasons.push('Deterministic local ephemeris projection; timing resolution limited to monthly windows (sub-monthly dates are approximate).');
   } else if (input.t03Transit.ephemerisSeries.cadence !== 'hourly') {
     maxTierIndex = Math.min(maxTierIndex, 4); // weekly max unless hourly sub-daily ephemeris supplied
-    limitingReasons.push('Daily ephemeris cadence caps sub-daily Muhurta precision at weekly resolution.');
+    limitingReasons.push('Daily ephemeris sampling; sub-daily Muhurta timing is limited to weekly resolution.');
   }
 
   const lagnaExposed = isAscendantBoundaryExposed(input.q07q08);
@@ -1450,7 +1450,7 @@ function resolvePrecisionCeilingAnd8DUncertainty(params: {
   );
   if (locoFailed) {
     maxTierIndex = Math.min(maxTierIndex, 2); // quarterly
-    limitingReasons.push('LOCO check failed: independent clock agreement insufficient for monthly/weekly precision.');
+    limitingReasons.push('Cross-clock agreement is insufficient to support monthly or weekly timing claims; keeping resolution at quarterly windows.');
   }
 
   const maxYearShiftDays = input.t01Foundation.timebase.conventionComparisonShiftsDays.reduce(

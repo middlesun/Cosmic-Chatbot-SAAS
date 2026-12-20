@@ -37,6 +37,7 @@ import {
 } from '../analyticalKernel';
 import { evaluateK10Adjudication } from '../analyticalKernel/k10RefineEngine';
 import { Q05_DIMENSION_KEYS, Q06_DIMENSION_KEYS } from '../analyticalKernel/q05q06Types';
+import { extractForwardTransitMilestones } from '../analyticalKernel/transitEphemerisSeries';
 import type {
   NatalDedupBirthInstant,
   NatalDedupDocument,
@@ -2434,6 +2435,7 @@ export function buildTemporalDedupDocument(
         profileId: natalSource.profileId,
         natalCacheIdentityHash: natalSource.natalCacheIdentityHash,
         bridgeStatus: natalSource.bridge.bridgeReport.bridgeStatus,
+        ascendantSign: natalSource.k01ToK07.k02State.ascendantConditionProfile.vedicD1.sign ?? null,
         note: 'Zero natal placement, Shadbala, Yoga, K08 responsibility, or K10 payload duplication; resolve entity/responsibility/pathway IDs against Full Natal.',
       },
       temporalCacheIdentityHash: tempEngine.temporalCacheIdentityHash,
@@ -2528,6 +2530,7 @@ export function buildTemporalDedupDocument(
       retrogradeEpisodes: stripBookkeepingObject(t03.retrogradeEpisodes, tLimCat),
       contacts: t03.contacts.map((c) => {
         const cr = c as unknown as Rec;
+        const pers = cr.persistence as Rec | undefined;
         return {
           trPlanet: cr.transitingPlanet,
           natalTarget: stripPrefix(cr.natalTargetRef),
@@ -2541,14 +2544,38 @@ export function buildTemporalDedupDocument(
           phase: cr.phaseAtTarget,
           speedDegDay: roundNum(cr.relativeSpeedDegPerDay, 4),
           velStatus: cr.velocityStatus,
+          tradition: cr.tradition ?? 'vedic_parashari',
+          aspectDoctrine: cr.aspectDoctrine ?? null,
+          wholeSignDrishtiActive: cr.wholeSignDrishtiActive === true,
+          wholeSignHouseOffset: typeof cr.wholeSignHouseOffset === 'number' ? cr.wholeSignHouseOffset : null,
+          directedForwardAngleDeg: typeof cr.directedForwardAngleDeg === 'number' ? cr.directedForwardAngleDeg : null,
+          degreeOrbActive: cr.degreeOrbActive === true,
+          aspectLabel: typeof cr.aspectLabel === 'string' ? cr.aspectLabel : null,
+          multiPassCount: typeof cr.multiPassRecurrenceCount === 'number' ? cr.multiPassRecurrenceCount : 0,
+          persistence: pers
+            ? {
+                durationHoursInOrb: roundNum(pers.durationHoursInOrb, 1),
+                uninterruptedSpanHours: roundNum(pers.uninterruptedSpanHours, 1),
+                gapCount: typeof pers.gapCount === 'number' ? pers.gapCount : 0,
+              }
+            : null,
           passes: asArr<Rec>(cr.passes).map((p) => ({
             start: p.startUtcIso ?? p.windowStartUtcIso ?? null,
-            exact: p.exactUtcIso ?? null,
+            exact: p.peakUtcIso ?? p.exactUtcIso ?? null,
             end: p.endUtcExclusiveIso ?? p.windowEndUtcExclusiveIso ?? null,
-            dir: p.direction ?? p.stationDirection ?? null,
+            contactKind: p.contactKind ?? null,
+            peakOrbDeg: roundNum(p.peakOrbOffsetDeg, 2),
+            passNumber: typeof p.passNumber === 'number' ? p.passNumber : null,
+            totalPasses: typeof p.totalPassesInEpisode === 'number' ? p.totalPassesInEpisode : null,
+            retro: p.retrogradeDuringPass === true,
+            dir: p.direction ?? p.stationDirection ?? (p.retrogradeDuringPass ? 'Rx' : 'D'),
           })),
         };
       }),
+      forwardMilestones: extractForwardTransitMilestones(
+        tempEngine.targetDateIso,
+        t03.ephemerisSeries.nodeConvention === 'true' ? 'true' : 'mean'
+      ),
       ashtakavargaBindings: t03.ashtakavargaBindings.map((b) => {
         const br = b as unknown as Rec;
         return {

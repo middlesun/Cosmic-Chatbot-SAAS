@@ -23,6 +23,8 @@
  */
 
 import type {
+  AdaptiveCiInjectedEvidence,
+  AdaptiveCiInjectedEvidenceBlock,
   AdaptiveCiInspectorDiagnostics,
   AdaptiveCiPromptComponent,
   ConsultationInspectorTrace,
@@ -49,6 +51,7 @@ import {
 import { computeVimshottari5LevelStackAtInstant } from './analyticalKernel/k09ChronologyAndActivation';
 import {
   buildProfilePiiContextFromRecord,
+  INSPECTOR_MAX_EVIDENCE_CHARS,
   INSPECTOR_MAX_RESPONSE_CHARS,
   INSPECTOR_MAX_SYSTEM_PROMPT_CHARS,
 } from './consultationInspector';
@@ -84,6 +87,7 @@ import {
   type AdaptiveCiCartridgeEntry,
   type AdaptiveCiConfig,
   type AdaptiveCiPromptLookupItem,
+  type AdaptiveCiReasoningEffort,
   type ChatbotConfig,
   type EnginePromptOverrides,
 } from './platformSettings';
@@ -873,6 +877,7 @@ export interface RunAdaptiveCiConsultationParams {
   } | null;
   llmAdapterOverride?: OrchestrationLlmAdapter;
   adaptiveCiOverrides?: AdaptiveCiTestOverrides;
+  reasoningEffortOverride?: AdaptiveCiReasoningEffort;
   abortSignal: AbortSignal;
   onStatus?: (statusText: string) => void;
   onTimingWidgets?: (widgets: TimingProgressWidget[]) => void;
@@ -2175,6 +2180,12 @@ export async function runAdaptiveCiVedicConsultation(
 
   params.onStatus?.('Analysing your chart…');
 
+  const effectiveReasoningEffort: AdaptiveCiReasoningEffort =
+    params.reasoningEffortOverride ?? adaptiveConfig.reasoning_effort ?? 'none';
+  const disableReasoningForCall = effectiveReasoningEffort === 'none';
+  const reasoningEffortForCall =
+    effectiveReasoningEffort === 'none' ? undefined : effectiveReasoningEffort;
+
   const reasoningStartedAt = Date.now();
   let totalTokensIn = 0;
   let totalTokensOut = 0;
@@ -2182,6 +2193,12 @@ export async function runAdaptiveCiVedicConsultation(
   let anyReportedCost = false;
   let reportedReasoningTokens: number | null = null;
   let reportedCachedTokens: number | null = null;
+  let reportedReasoningPayload: Record<string, unknown> | null = disableReasoningForCall
+    ? { effort: 'none' }
+    : { effort: effectiveReasoningEffort };
+  let reportedReasoningFallbackApplied = false;
+  let reportedReasoningFallbackReason: string | null = null;
+  let reportedReasoningChars: number | null = null;
   let finishReason: string | null = null;
   let reasoningCallsCount = 0;
   let continuationCallsCount = 0;
@@ -2197,7 +2214,8 @@ export async function runAdaptiveCiVedicConsultation(
           messages: msgs,
           maxTokens: maxTok,
           temperature: params.temperature ?? 0.45,
-          disableReasoning: true,
+          disableReasoning: disableReasoningForCall,
+          reasoningEffort: reasoningEffortForCall,
           abortSignal: internalAbort.signal,
           onChunk: handleChunk,
         });
@@ -2208,7 +2226,8 @@ export async function runAdaptiveCiVedicConsultation(
         messages: msgs,
         maxTokens: maxTok,
         temperature: params.temperature ?? 0.45,
-        disableReasoning: true,
+        disableReasoning: disableReasoningForCall,
+        reasoningEffort: reasoningEffortForCall,
         abortSignal: internalAbort.signal,
         onChunk: handleChunk,
       });
@@ -2238,6 +2257,24 @@ export async function runAdaptiveCiVedicConsultation(
       Number.isFinite((streamRes as { cachedTokens?: number | null }).cachedTokens)
     ) {
       reportedCachedTokens = (streamRes as { cachedTokens: number }).cachedTokens;
+    }
+    const streamReasoningMeta = streamRes as {
+      reasoningRequested?: Record<string, unknown> | null;
+      reasoningFallbackApplied?: boolean;
+      reasoningFallbackReason?: string | null;
+      reasoningChars?: number;
+    };
+    if (streamReasoningMeta.reasoningRequested !== undefined) {
+      reportedReasoningPayload = streamReasoningMeta.reasoningRequested;
+    }
+    if (typeof streamReasoningMeta.reasoningFallbackApplied === 'boolean') {
+      reportedReasoningFallbackApplied = streamReasoningMeta.reasoningFallbackApplied;
+    }
+    if (typeof streamReasoningMeta.reasoningFallbackReason === 'string') {
+      reportedReasoningFallbackReason = streamReasoningMeta.reasoningFallbackReason;
+    }
+    if (typeof streamReasoningMeta.reasoningChars === 'number' && Number.isFinite(streamReasoningMeta.reasoningChars)) {
+      reportedReasoningChars = streamReasoningMeta.reasoningChars;
     }
 
     if (
@@ -2327,6 +2364,44 @@ export async function runAdaptiveCiVedicConsultation(
   // ========================================================================
   // STEP 6: Full Honest Diagnostics Payload
   // ========================================================================
+  const buildInjectedBlock = async (
+    raw: string | null | undefined
+  ): Promise<AdaptiveCiInjectedEvidenceBlock> => {
+    const text = typeof raw === 'string' && raw.length > 0 ? raw : null;
+    if (!text) {
+      return { text: null, sha256: null, originalChars: 0, storedChars: 0, isTruncated: false };
+    }
+    const sha256 = await sha256HexWeb(text);
+    const isTruncated = text.length > INSPECTOR_MAX_EVIDENCE_CHARS;
+    const stored = isTruncated ? text.slice(0, INSPECTOR_MAX_EVIDENCE_CHARS) : text;
+    return {
+      text: stored,
+      sha256,
+      originalChars: text.length,
+      storedChars: stored.length,
+      isTruncated,
+    };
+  };
+
+  let injectedEvidence: AdaptiveCiInjectedEvidence | null = null;
+  if (params.captureInspector) {
+    injectedEvidence = {
+      capturedAtUtcIso: new Date().toISOString(),
+      captureKind: 'verbatim_consultation_time',
+      mode: 'micro',
+      source: ciLoadStatus,
+      targetDateIso,
+      natalCacheIdentityHash: snapshotHash,
+      engineBundleVersion: snapshotBundleVersion,
+      natalMd: await buildInjectedBlock(natalMarkdown),
+      temporalMd: await buildInjectedBlock(temporalMarkdown),
+      gocharFeed: gocharIncluded ? await buildInjectedBlock(params.gocharFeedText?.trim() || null) : null,
+      partnerSupplement: partnerSupplementIncluded
+        ? await buildInjectedBlock(params.partnerSupplementText?.trim() || null)
+        : null,
+    };
+  }
+
   const diagnostics: AdaptiveCiInspectorDiagnostics = {
     executionPath: 'adaptive_ci',
     jevRouting: {
@@ -2403,6 +2478,11 @@ export async function runAdaptiveCiVedicConsultation(
       tokensOut: totalTokensOut,
       cachedTokens: reportedCachedTokens,
       reasoningTokens: reportedReasoningTokens,
+      reasoningEffortRequested: effectiveReasoningEffort,
+      reasoningPayloadSent: reportedReasoningPayload,
+      reasoningFallbackApplied: reportedReasoningFallbackApplied,
+      reasoningFallbackReason: reportedReasoningFallbackReason,
+      reasoningChars: reportedReasoningChars,
       costUsd,
       costBasis,
       finishReason,
@@ -2411,6 +2491,7 @@ export async function runAdaptiveCiVedicConsultation(
       leakIntercepted,
       creditsCharged,
     },
+    injectedEvidence,
   };
 
   // Keep convergenceBandLabel empty so UI never shows legacy "X/5 Pillars Aligned" badge.
