@@ -984,46 +984,6 @@ export const PERSONAL_GUIDANCE_ITEMS: ShowcaseMenuItem[] = [
         ],
       },
     ],
-    secondaryCapabilitiesHeading: 'PURPOSE-BUILT TOOL EXPERIENCE',
-    capabilitiesColumns: 2,
-    capabilities: [
-      {
-        title: 'Zero Blank-Page Friction',
-        description:
-          'Every mini-app asks only the exact context required—or runs straight off your saved chart in one tap.',
-        icon: 'zap',
-      },
-      {
-        title: 'Two-Person Profile Pairing',
-        description:
-          'Compatibility and Ashtakoot matching tools let you pair any two saved birth profiles cleanly with balanced nuance.',
-        icon: 'users',
-      },
-      {
-        title: 'Grounded in Real Ephemeris & Rules',
-        description:
-          'Every tool pulls from the same verified planetary, Ashtakavarga, Dasha and numerology backbone as full consultations.',
-        icon: 'cpu',
-      },
-      {
-        title: 'Transparent Credit Usage',
-        description:
-          'Clear credit pricing upfront before running any tool—spending only from your free signup allowance or optional top-up packs.',
-        icon: 'wallet',
-      },
-      {
-        title: 'Structured, Scannable Outputs',
-        description:
-          'Designed with clean headings, calm cards and takeaways made to read comfortably on a phone screen without walls of text.',
-        icon: 'grid',
-      },
-      {
-        title: 'Save, Export or Discuss Further',
-        description:
-          'Archive meaningful mini-app outputs into favourites and notes, or bring any result straight into a guided chat thread.',
-        icon: 'book_open',
-      },
-    ],
   },
 
   // 11. Personal Workspace (10 cards — absorbs legacy Personal Use)

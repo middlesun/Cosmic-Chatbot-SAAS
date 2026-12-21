@@ -39,6 +39,7 @@ import { redactTelemetrySecrets } from './pipelineLogger';
 export const INSPECTOR_MAX_SYSTEM_PROMPT_CHARS = 29_000;
 export const INSPECTOR_MAX_BRIEF_CHARS = 18_000;
 export const INSPECTOR_MAX_RESPONSE_CHARS = 24_000;
+export const INSPECTOR_MAX_EVIDENCE_CHARS = 60_000;
 export const INSPECTOR_MAX_ESTABLISHED_FINDINGS = 40;
 export const INSPECTOR_MAX_STRING_FIELD_CHARS = 8_000;
 
@@ -258,7 +259,7 @@ export function buildOrchestratedInspectorTrace(
     orchResult.expressSystemPrompt,
     INSPECTOR_MAX_SYSTEM_PROMPT_CHARS,
     'expressionAndConfig.expressSystemPrompt',
-    `Bounded EXPRESS system prompt storage cap (${INSPECTOR_MAX_SYSTEM_PROMPT_CHARS} chars)`,
+    `Bounded EXPRESS system prompt storage cap (${INSPECTOR_MAX_SYSTEM_PROMPT_CHARS} chars; storage only — runtime LLM received full verbatim prompt)`,
     truncatedFields
   );
 
@@ -266,7 +267,7 @@ export function buildOrchestratedInspectorTrace(
     orchResult.isrEvidenceBrief,
     INSPECTOR_MAX_BRIEF_CHARS,
     'expressionAndConfig.isrEvidenceBrief',
-    `Bounded ISR Evidence Brief storage cap (${INSPECTOR_MAX_BRIEF_CHARS} chars)`,
+    `Bounded ISR Evidence Brief storage cap (${INSPECTOR_MAX_BRIEF_CHARS} chars; storage only — runtime LLM received full brief)`,
     truncatedFields
   );
 
@@ -274,7 +275,7 @@ export function buildOrchestratedInspectorTrace(
     orchResult.fullText,
     INSPECTOR_MAX_RESPONSE_CHARS,
     'expressionAndConfig.finalResponse',
-    `Bounded final response storage cap (${INSPECTOR_MAX_RESPONSE_CHARS} chars)`,
+    `Bounded final response storage cap (${INSPECTOR_MAX_RESPONSE_CHARS} chars; storage only — user stream received full response)`,
     truncatedFields
   );
 
@@ -973,14 +974,14 @@ export function buildLightPathInspectorTrace(
     params.systemPrompt,
     INSPECTOR_MAX_SYSTEM_PROMPT_CHARS,
     'expressionAndConfig.expressSystemPrompt',
-    `Bounded system prompt storage cap (${INSPECTOR_MAX_SYSTEM_PROMPT_CHARS} chars)`,
+    `Bounded system prompt storage cap (${INSPECTOR_MAX_SYSTEM_PROMPT_CHARS} chars; storage only — runtime LLM received full verbatim prompt)`,
     truncatedFields
   );
   const responseCap = capField(
     params.finalResponse,
     INSPECTOR_MAX_RESPONSE_CHARS,
     'expressionAndConfig.finalResponse',
-    `Bounded final response storage cap (${INSPECTOR_MAX_RESPONSE_CHARS} chars)`,
+    `Bounded final response storage cap (${INSPECTOR_MAX_RESPONSE_CHARS} chars; storage only — user stream received full response)`,
     truncatedFields
   );
 

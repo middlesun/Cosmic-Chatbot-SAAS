@@ -39,6 +39,7 @@ import {
   type T08TemporalAdjudicationResult,
 } from '../analyticalKernel';
 import { isKernelInvariantChecksEnabled, sha256Hex } from '../analyticalKernel/lineage';
+import { buildSharedMultiInstantForwardEphemerisStub } from '../analyticalKernel/transitEphemerisSeries';
 import { computeDeterministicSiderealPlanets, type PlanetPosition } from '../jyotishMath';
 import { prepareLayerCAnalyticalInput, type LayerCAnalyticalInput } from '../v2Engine/layerCContract';
 import type { CompiledV2FoundationalChartResult } from '../v2Engine/types';
@@ -55,7 +56,7 @@ import {
 } from './temporalT01ToT08Resolver';
 import type { NatalTemporalCore } from './types';
 
-export const CHART_INTELLIGENCE_BUNDLE_VERSION = 'chart_intelligence.dev08b.1.1' as const;
+export const CHART_INTELLIGENCE_BUNDLE_VERSION = 'chart_intelligence.dev08b.1.3' as const;
 
 export interface ChartIntelligenceNatalBundle {
   engineBundleVersion: typeof CHART_INTELLIGENCE_BUNDLE_VERSION;
@@ -135,12 +136,14 @@ export function buildDeterministicTransitSnapshotForDate(
   suppliedPlanets?: readonly PlanetPosition[] | null
 ): Partial<Record<PlanetaryStateSubjectName, ExternalTransitPlanetSnapshot>> {
   const dateIso = normalizeTargetDateIso(targetDateIso);
-  const basePlanets =
-    suppliedPlanets && suppliedPlanets.length > 0
-      ? suppliedPlanets
-      : computeDeterministicSiderealPlanets(dateIso);
+  const hasSuppliedPlanets = Boolean(suppliedPlanets && suppliedPlanets.length > 0);
+  const detBasePlanets = computeDeterministicSiderealPlanets(dateIso);
+  const basePlanets = hasSuppliedPlanets ? suppliedPlanets! : detBasePlanets;
+  const detBaseByName = new Map(detBasePlanets.map((p) => [p.name, p]));
 
   // Compute +1 day deterministic positions for daily speed / retrograde approximation
+  // Always pair nextDayPlanets with detBasePlanets (same ephemeris source) to avoid
+  // cross-provider offsets flipping retrograde/prograde signs on slow planets.
   const baseMs = Date.parse(`${dateIso}T12:00:00.000Z`);
   const nextDateIso = Number.isFinite(baseMs)
     ? new Date(baseMs + 86_400_000).toISOString().slice(0, 10)
@@ -165,10 +168,11 @@ export function buildDeterministicTransitSnapshotForDate(
     const name = planet.name as PlanetaryStateSubjectName;
     if (!validSubjects.has(name)) continue;
 
+    const detBase = detBaseByName.get(planet.name);
     const nextPlanet = nextByName.get(planet.name);
     let dailyMotionDegPerDay: number | undefined;
-    if (nextPlanet) {
-      let diff = nextPlanet.longitude - planet.longitude;
+    if (nextPlanet && detBase) {
+      let diff = nextPlanet.longitude - detBase.longitude;
       if (diff > 180) diff -= 360;
       if (diff < -180) diff += 360;
       dailyMotionDegPerDay = Number(diff.toFixed(4));
@@ -456,6 +460,8 @@ export function runChartIntelligenceTemporalStage(
     transitSnapshot?: Partial<Record<PlanetaryStateSubjectName, ExternalTransitPlanetSnapshot>> | null;
     suppliedDailyPlanets?: readonly PlanetPosition[] | null;
     suppliedProviderSource?: string | null;
+    suppliedTransitSource?: 'provider_api' | 'deterministic_fallback' | null;
+    suppliedReferenceUtcIso?: string | null;
     productionLean?: boolean;
     laboratoryActive?: boolean;
   }
@@ -525,6 +531,16 @@ export function runChartIntelligenceTemporalStage(
     transitSnapshot = null;
   }
 
+  const birthNodeConv =
+    natalBundle.k01ToK07.k01Repository.sourceChart.canonicalBirthInstant.input.nodeConvention === 'true'
+      ? 'true'
+      : 'mean';
+  const sharedForwardStub = buildSharedMultiInstantForwardEphemerisStub(targetDateIso, {
+    nodeConvention: birthNodeConv,
+    suppliedDay0Planets: options?.suppliedDailyPlanets,
+    suppliedProviderSource: options?.suppliedProviderSource,
+  });
+
   const t01ToT08 = resolveT01ToT08Pipeline({
     k01ToK07: natalBundle.k01ToK07,
     q07q08: natalBundle.q07q08,
@@ -533,8 +549,11 @@ export function runChartIntelligenceTemporalStage(
     referenceDateIso: targetDateIso,
     targetUtcIso,
     ianaTimezone: options?.ianaTimezone,
+    ephemerisSeriesStub: sharedForwardStub,
     suppliedDailyPlanets: options?.suppliedDailyPlanets,
     suppliedProviderSource: options?.suppliedProviderSource,
+    suppliedTransitSource: options?.suppliedTransitSource,
+    suppliedReferenceUtcIso: options?.suppliedReferenceUtcIso,
     domainId: 'career',
   });
 
@@ -1296,6 +1315,8 @@ export function runTemporalStageFromCore(
     transitSnapshot?: Partial<Record<PlanetaryStateSubjectName, ExternalTransitPlanetSnapshot>> | null;
     suppliedDailyPlanets?: readonly PlanetPosition[] | null;
     suppliedProviderSource?: string | null;
+    suppliedTransitSource?: 'provider_api' | 'deterministic_fallback' | null;
+    suppliedReferenceUtcIso?: string | null;
   }
 ): ChartIntelligenceEngineResult {
   const rehydrated = rehydrateNatalBundleFromCore(core);

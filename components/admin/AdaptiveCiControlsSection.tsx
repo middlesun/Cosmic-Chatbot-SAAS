@@ -1,14 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
-  CheckCircle2,
+  ArrowUpRight,
   ChevronDown,
   ChevronRight,
   Layers,
   Plus,
-  RefreshCw,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
@@ -42,12 +41,15 @@ export interface AdaptiveCiModuleTogglesState {
 export interface AdaptiveCiConfigState {
   master_prompt_slug: string;
   general_cartridge_slug: string;
+  temporal_modifier_slug?: string;
   default_output_format_slug: string;
   max_specialists: number;
   jev_enabled: boolean;
   jev_timeout_ms: number;
   jev_model: string;
   prompt_budget_warn_chars: number;
+  reasoning_effort?: 'none' | 'auto' | 'low' | 'medium' | 'high';
+  max_output_tokens?: number | null;
   toggles: AdaptiveCiModuleTogglesState;
   cartridges: AdaptiveCiCartridgeState[];
 }
@@ -61,39 +63,6 @@ export interface AdaptiveCiPromptOption {
   is_active: boolean;
   version: number;
   char_count: number;
-}
-
-interface ReadinessApiPayload {
-  vedicExecutionMode: string;
-  readiness: {
-    readyForGeneralConsultations: boolean;
-    masterPrompt: { slug: string | null; status: string; charCount: number; message: string };
-    generalCartridge: { slug: string | null; status: string; charCount: number; message: string };
-    outputFormat: {
-      slug: string | null;
-      status: string;
-      charCount: number;
-      source?: string;
-      message: string;
-    };
-    jevConfigured: boolean;
-    eligibleSpecialistCount: number;
-    specialists: Array<{
-      slug: string;
-      label: string;
-      status: 'eligible' | 'draft_empty' | 'disabled' | 'missing_db' | 'no_description';
-      charCount: number;
-      reason?: string;
-    }>;
-    counts: {
-      totalSpecialists: number;
-      eligibleForRouting: number;
-      draft: number;
-      disabled: number;
-      missing: number;
-    };
-    warnings: string[];
-  };
 }
 
 const EMPTY_TOGGLES: AdaptiveCiModuleTogglesState = {
@@ -110,7 +79,7 @@ const EMPTY_TOGGLES: AdaptiveCiModuleTogglesState = {
   enable_canonical_playbooks: false,
 };
 
-function normalizeAdaptiveConfig(raw?: Record<string, unknown> | null): AdaptiveCiConfigState {
+export function normalizeAdaptiveConfig(raw?: Record<string, unknown> | null): AdaptiveCiConfigState {
   const r = raw && typeof raw === 'object' ? raw : {};
   const rawToggles =
     r.toggles && typeof r.toggles === 'object' ? (r.toggles as Record<string, unknown>) : {};
@@ -147,6 +116,8 @@ function normalizeAdaptiveConfig(raw?: Record<string, unknown> | null): Adaptive
     master_prompt_slug: typeof r.master_prompt_slug === 'string' ? r.master_prompt_slug : '',
     general_cartridge_slug:
       typeof r.general_cartridge_slug === 'string' ? r.general_cartridge_slug : '',
+    temporal_modifier_slug:
+      typeof r.temporal_modifier_slug === 'string' ? r.temporal_modifier_slug : 'aci_temporal',
     default_output_format_slug:
       typeof r.default_output_format_slug === 'string' ? r.default_output_format_slug : '',
     max_specialists:
@@ -163,6 +134,22 @@ function normalizeAdaptiveConfig(raw?: Record<string, unknown> | null): Adaptive
       typeof r.prompt_budget_warn_chars === 'number' && Number.isFinite(r.prompt_budget_warn_chars)
         ? Math.max(4000, Math.round(r.prompt_budget_warn_chars))
         : 48000,
+    reasoning_effort:
+      r.reasoning_effort === 'auto' ||
+      r.reasoning_effort === 'low' ||
+      r.reasoning_effort === 'medium' ||
+      r.reasoning_effort === 'high' ||
+      r.reasoning_effort === 'none'
+        ? r.reasoning_effort
+        : 'none',
+    max_output_tokens: (() => {
+      if (r.max_output_tokens === null || r.max_output_tokens === undefined || r.max_output_tokens === '') {
+        return null;
+      }
+      const n = Number(r.max_output_tokens);
+      if (!Number.isFinite(n) || n <= 0) return null;
+      return Math.max(400, Math.min(32768, Math.round(n)));
+    })(),
     toggles: { ...EMPTY_TOGGLES, ...toggles },
     cartridges,
   };
@@ -176,6 +163,7 @@ interface AdaptiveCiControlsSectionProps {
   getAccessToken: () => Promise<string | null>;
   activeMode: 'legacy_o01_o12' | 'direct_ci' | 'adaptive_ci';
   selectedGuideSlug: string;
+  onOpenOverviewReadiness?: () => void;
 }
 
 const MAX_SPECIALIST_OPTIONS = ['0', '1', '2', '3', '4', '5', '6'].map((v) => ({
@@ -187,6 +175,14 @@ const MAX_SPECIALIST_OPTIONS = ['0', '1', '2', '3', '4', '5', '6'].map((v) => ({
       ? '2 specialists (Recommended default)'
       : `${v} specialist${v === '1' ? '' : 's'}`,
 }));
+
+const REASONING_EFFORT_OPTIONS = [
+  { value: 'none', label: 'Off (default — fast, no reasoning tokens)' },
+  { value: 'auto', label: 'Enabled / Auto (model default reasoning)' },
+  { value: 'low', label: 'Low (light reasoning effort)' },
+  { value: 'medium', label: 'Medium (balanced reasoning effort)' },
+  { value: 'high', label: 'High (deep reasoning effort)' },
+];
 
 const TOGGLE_GROUPS: Array<{
   title: string;
@@ -276,13 +272,11 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
   getAccessToken,
   activeMode,
   selectedGuideSlug,
+  onOpenOverviewReadiness,
 }) => {
   const cfg = useMemo(() => normalizeAdaptiveConfig(value), [value]);
   const [expanded, setExpanded] = useState(activeMode === 'adaptive_ci');
   const [catalogueExpanded, setCatalogueExpanded] = useState(false);
-  const [readiness, setReadiness] = useState<ReadinessApiPayload | null>(null);
-  const [readinessLoading, setReadinessLoading] = useState(false);
-  const [readinessError, setReadinessError] = useState<string | null>(null);
   const [newSlug, setNewSlug] = useState('aci_');
   const [newLabel, setNewLabel] = useState('');
   const [newDescription, setNewDescription] = useState('');
@@ -292,32 +286,6 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
       setExpanded(true);
     }
   }, [activeMode]);
-
-  const loadReadiness = useCallback(async () => {
-    setReadinessLoading(true);
-    setReadinessError(null);
-    try {
-      const token = await getAccessToken();
-      if (!token) throw new Error('Admin session token unavailable.');
-      const res = await fetch(
-        `/api/admin/adaptive-ci/readiness?guideSlug=${encodeURIComponent(selectedGuideSlug)}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      const data = (await res.json()) as ReadinessApiPayload & { error?: string };
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      setReadiness(data);
-    } catch (err) {
-      setReadinessError(err instanceof Error ? err.message : 'Unable to fetch readiness.');
-    } finally {
-      setReadinessLoading(false);
-    }
-  }, [getAccessToken, selectedGuideSlug]);
-
-  useEffect(() => {
-    if (expanded) {
-      void loadReadiness();
-    }
-  }, [expanded, loadReadiness]);
 
   const promptBySlug = useMemo(() => {
     const map = new Map<string, AdaptiveCiPromptOption>();
@@ -345,6 +313,20 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
     const ordered = aciRows.length > 0 ? aciRows : masterPrompts;
     return [
       { value: '', label: '— Select General Master Cartridge (e.g. aci_general) —' },
+      ...ordered.map((p) => ({
+        value: p.slug,
+        label: `${p.display_name} (${p.slug} · v${p.version} · ${p.char_count} chars${p.is_active ? '' : ' · inactive'})`,
+      })),
+    ];
+  }, [masterPrompts]);
+
+  const temporalModifierOptions = useMemo(() => {
+    const aciRows = masterPrompts.filter(
+      (p) => p.slug.startsWith('aci_') && p.slug !== 'aci_master'
+    );
+    const ordered = aciRows.length > 0 ? aciRows : masterPrompts;
+    return [
+      { value: '', label: '— Disabled (no automatic Temporal Modifier) —' },
       ...ordered.map((p) => ({
         value: p.slug,
         label: `${p.display_name} (${p.slug} · v${p.version} · ${p.char_count} chars${p.is_active ? '' : ' · inactive'})`,
@@ -525,23 +507,54 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
       </button>
 
       {expanded && (
-        <div className="border-t border-[#3D3830]/10 p-4 space-y-5 bg-[#FAF7F2]/60">
-          {/* Mandatory floor notice */}
-          <div className="flex items-start gap-2.5 rounded-xl border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-3.5 py-2.5 text-[11px] text-[#3D3830]">
-            <ShieldCheck className="h-4 w-4 text-[#2D6A4F] shrink-0 mt-0.5" />
-            <span>
-              <strong>Always Active (Non-Toggleable):</strong> Mandatory Integrity, Security &amp; No-Fabrication Floor (allows qualitative likelihood, forbids fabricated numerical probabilities) plus complete Migration 044 Micro + Temporal CI Markdown. Zero legacy <span className="font-mono">chart_json</span> slicing is ever used in Adaptive CI.
-            </span>
+        <div className="border-t border-[#3D3830]/10 p-4 sm:p-5 space-y-6 bg-[#FAF7F2]/60">
+          {/* Readiness Checklist moved to Overview & Readiness */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#3D3830]">
+                Saved Readiness Checklist &amp; Drift Alerts
+              </p>
+              <p className="text-[11px] text-[#5C5449]">
+                Live server readiness checks now live under <strong>Overview &amp; Readiness</strong>. Local editor counts:{' '}
+                <span className="font-mono text-[#3D3830]">{countsLocal.ready}</span> ready ·{' '}
+                <span className="font-mono text-[#3D3830]">{countsLocal.draft}</span> draft ·{' '}
+                <span className="font-mono text-[#3D3830]">{countsLocal.disabled}</span> disabled ·{' '}
+                <span className="font-mono text-[#3D3830]">{countsLocal.missing}</span> missing.
+              </p>
+            </div>
+            {onOpenOverviewReadiness && (
+              <button
+                type="button"
+                onClick={onOpenOverviewReadiness}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#3D3830]/18 bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-semibold text-[#3D3830] hover:bg-[#EAE3D7] shrink-0 cursor-pointer"
+              >
+                <span>Open Overview &amp; Readiness</span>
+                <ArrowUpRight className="h-3 w-3" />
+              </button>
+            )}
           </div>
 
-          {/* 1. Principal Assets */}
-          <div className="space-y-3 rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-4">
-            <p className="text-xs font-semibold text-[#3D3830]">1. Principal Assets</p>
-            <div className="grid gap-3 sm:grid-cols-3">
+          {/* 1. Core Intelligence */}
+          <div className="space-y-4 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5">
+            <div className="border-b border-[#3D3830]/10 pb-2.5">
+              <p className="text-sm font-bold text-[#3D3830]">1. Core Intelligence</p>
+              <p className="text-[11px] text-[#8B8275]">
+                Mandatory integrity floor and principal system assets loaded on every Adaptive CI consultation.
+              </p>
+            </div>
+
+            <div className="flex items-start gap-2.5 rounded-xl border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-3.5 py-2.5 text-[11px] text-[#3D3830]">
+              <ShieldCheck className="h-4 w-4 text-[#2D6A4F] shrink-0 mt-0.5" />
+              <span>
+                <strong>Always Active (Non-Toggleable):</strong> Mandatory Integrity, Security &amp; No-Fabrication Floor (allows qualitative likelihood, forbids fabricated numerical probabilities) plus complete Migration 044 Micro + Temporal CI Markdown. Zero legacy <span className="font-mono">chart_json</span> slicing is ever used in Adaptive CI.
+              </span>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div className="space-y-1.5">
-                <span className="text-[11px] font-medium text-[#5C5449]">
-                  Master Prompt (<span className="font-mono">aci_master</span>)
-                </span>
+                <label className="block text-xs font-bold text-[#3D3830]">
+                  Master Prompt <span className="font-mono font-normal text-[#8B8275]">(aci_master)</span>
+                </label>
                 <CustomSelect
                   value={cfg.master_prompt_slug}
                   onChange={(val) => updateCfg({ master_prompt_slug: val })}
@@ -553,9 +566,9 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <span className="text-[11px] font-medium text-[#5C5449]">
-                  General Cartridge (<span className="font-mono">aci_general</span>)
-                </span>
+                <label className="block text-xs font-bold text-[#3D3830]">
+                  General Cartridge <span className="font-mono font-normal text-[#8B8275]">(aci_general)</span>
+                </label>
                 <CustomSelect
                   value={cfg.general_cartridge_slug}
                   onChange={(val) => updateCfg({ general_cartridge_slug: val })}
@@ -567,132 +580,294 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <span className="text-[11px] font-medium text-[#5C5449]">
-                  Default Output Format (<span className="font-mono">aci_format_*</span>)
-                </span>
+                <label className="block text-xs font-bold text-[#3D3830]">
+                  Temporal Modifier <span className="font-mono font-normal text-[#8B8275]">(aci_temporal)</span>
+                </label>
                 <CustomSelect
-                  value={cfg.default_output_format_slug}
-                  onChange={(val) => updateCfg({ default_output_format_slug: val })}
-                  ariaLabel="Adaptive CI Default Output Format"
+                  value={cfg.temporal_modifier_slug ?? 'aci_temporal'}
+                  onChange={(val) => updateCfg({ temporal_modifier_slug: val })}
+                  ariaLabel="Adaptive CI Temporal Modifier"
                   surface="canvas"
                   className="w-full"
-                  options={outputFormatOptions}
+                  options={temporalModifierOptions}
                 />
               </div>
             </div>
             <p className="text-[11px] text-[#8B8275]">
-              Create or edit these prompts inside <strong>Prompt Library</strong> under the <strong>Master Prompts</strong>, <strong>Master Cartridges</strong>, or <strong>Output Formats</strong> filter tabs.
+              Create or edit these prompts inside <strong>Prompt Library</strong> under the <strong>Master Prompts</strong> or <strong>Master Cartridges</strong> filter tabs.
             </p>
           </div>
 
-          {/* 2. Configuration Readiness Card */}
-          <div className="space-y-3 rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-semibold text-[#3D3830]">
-                  2. Configuration Readiness Checklist (Saved Server State)
-                </p>
-                <p className="text-[11px] text-[#8B8275]">
-                  Save settings first to refresh server-side checks. Local editor counts: {countsLocal.ready} ready · {countsLocal.draft} draft · {countsLocal.disabled} disabled · {countsLocal.missing} missing.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void loadReadiness()}
-                disabled={readinessLoading}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#3D3830]/15 bg-[#FAF7F2] px-2.5 py-1.5 text-[11px] font-medium text-[#3D3830] hover:bg-[#EAE3D7]/60 disabled:opacity-50 cursor-pointer"
-              >
-                <RefreshCw className={`h-3 w-3 ${readinessLoading ? 'animate-spin' : ''}`} />
-                <span>Refresh Readiness</span>
-              </button>
+          {/* 2. Methodological Intelligence */}
+          <div className="space-y-4 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5">
+            <div className="border-b border-[#3D3830]/10 pb-2.5">
+              <p className="text-sm font-bold text-[#3D3830]">2. Methodological Intelligence</p>
+              <p className="text-[11px] text-[#8B8275]">
+                Specialist Master Cartridge catalogue routed by Jev, plus Adaptive-only governance and legacy compatibility flags.
+              </p>
             </div>
 
-            {readinessError && (
-              <div className="rounded-lg border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-3 py-2 text-[11px] text-[#7A3E36]">
-                {readinessError}
-              </div>
-            )}
-
-            {readiness && (
-              <div className="space-y-2.5 text-[11px]">
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                  {[
-                    {
-                      label: 'Master Prompt',
-                      ok: readiness.readiness.masterPrompt.status === 'ready',
-                      detail: readiness.readiness.masterPrompt.slug
-                        ? `${readiness.readiness.masterPrompt.slug} (${readiness.readiness.masterPrompt.charCount} chars)`
-                        : 'Unassigned',
-                    },
-                    {
-                      label: 'General Cartridge',
-                      ok: readiness.readiness.generalCartridge.status === 'ready',
-                      detail: readiness.readiness.generalCartridge.slug
-                        ? `${readiness.readiness.generalCartridge.slug} (${readiness.readiness.generalCartridge.charCount} chars)`
-                        : 'Unassigned',
-                    },
-                    {
-                      label: 'Output Format',
-                      ok: readiness.readiness.outputFormat.status === 'ready',
-                      detail: readiness.readiness.outputFormat.slug
-                        ? `${readiness.readiness.outputFormat.slug} (${readiness.readiness.outputFormat.source || 'global'})`
-                        : 'Unassigned',
-                    },
-                    {
-                      label: 'Jev Catalogue',
-                      ok: readiness.readiness.jevConfigured && readiness.readiness.counts.eligibleForRouting > 0,
-                      detail: `${readiness.readiness.counts.eligibleForRouting} ready · ${readiness.readiness.counts.draft} draft · ${readiness.readiness.counts.disabled} disabled`,
-                    },
-                  ].map((item) => (
-                    <div
-                      key={item.label}
-                      className={`rounded-xl border px-3 py-2 flex items-start gap-2 ${
-                        item.ok
-                          ? 'border-[#2D6A4F]/25 bg-[#2D6A4F]/6'
-                          : 'border-[#7A3E36]/25 bg-[#7A3E36]/6'
-                      }`}
-                    >
-                      {item.ok ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-[#2D6A4F] shrink-0 mt-0.5" />
-                      ) : (
-                        <AlertTriangle className="h-3.5 w-3.5 text-[#7A3E36] shrink-0 mt-0.5" />
-                      )}
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[#3D3830]">{item.label}</p>
-                        <p className="font-mono text-[10px] text-[#5C5449] truncate">
-                          {item.detail}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
+            {/* Specialist Master Cartridge Catalogue Editor */}
+            <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3.5 space-y-3">
+              <button
+                type="button"
+                onClick={() => setCatalogueExpanded((v) => !v)}
+                className="w-full flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-2">
+                  {catalogueExpanded ? (
+                    <ChevronDown className="h-4 w-4 text-[#8B8275]" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4 text-[#8B8275]" />
+                  )}
+                  <div>
+                    <p className="text-xs font-bold text-[#3D3830]">
+                      Specialist Master Cartridge Catalogue ({countsLocal.total} specialists)
+                    </p>
+                    <p className="text-[11px] text-[#8B8275]">
+                      Removing an entry only removes it from Jev routing — it never deletes the underlying <span className="font-mono">system_prompts</span> row.
+                    </p>
+                  </div>
                 </div>
-                {readiness.readiness.warnings.length > 0 && (
-                  <ul className="space-y-1 rounded-xl border border-[#B8965A]/30 bg-[#B8965A]/8 px-3 py-2 text-[#5C5449]">
-                    {readiness.readiness.warnings.map((w, i) => (
-                      <li key={i}>• {w}</li>
+                <span className="font-mono text-[11px] text-[#5C5449]">
+                  {countsLocal.ready} Ready · {countsLocal.draft} Draft · {countsLocal.disabled} Disabled · {countsLocal.missing} Missing
+                </span>
+              </button>
+
+              {catalogueExpanded && (
+                <div className="space-y-3 pt-2">
+                  <div className="divide-y divide-[#3D3830]/10 rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] max-h-[520px] overflow-y-auto">
+                    {cfg.cartridges.map((entry, idx) => {
+                      const pill = getSpecialistStatusPill(entry);
+                      return (
+                        <div key={`${entry.slug}-${idx}`} className="p-3 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                              <span className="font-mono text-[11px] text-[#8B8275]">
+                                #{entry.order}
+                              </span>
+                              <span
+                                className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${pill.cls}`}
+                              >
+                                {pill.label}
+                              </span>
+                              <input
+                                type="text"
+                                value={entry.label}
+                                onChange={(e) => updateCartridge(idx, { label: e.target.value })}
+                                placeholder="Domain label"
+                                className="rounded-lg border border-[#3D3830]/15 bg-[#FAF7F2] px-2.5 py-1 text-xs font-semibold text-[#3D3830] w-44"
+                              />
+                              <input
+                                type="text"
+                                value={entry.slug}
+                                disabled={entry.mandatory}
+                                onChange={(e) =>
+                                  updateCartridge(idx, {
+                                    slug: e.target.value
+                                      .toLowerCase()
+                                      .replace(/[^a-z0-9_-]/g, '_'),
+                                  })
+                                }
+                                placeholder="aci_domain"
+                                className="rounded-lg border border-[#3D3830]/15 bg-[#FAF7F2] px-2.5 py-1 font-mono text-[11px] text-[#5C5449] w-40 disabled:opacity-65"
+                              />
+                            </div>
+
+                            <div className="flex items-center gap-2 text-[11px]">
+                              {!entry.mandatory && (
+                                <>
+                                  <label className="inline-flex items-center gap-1 cursor-pointer font-medium text-[#3D3830]">
+                                    <input
+                                      type="checkbox"
+                                      checked={entry.enabled}
+                                      onChange={(e) =>
+                                        updateCartridge(idx, { enabled: e.target.checked })
+                                      }
+                                      className="accent-[#4A453D]"
+                                    />
+                                    Enabled
+                                  </label>
+                                  <label className="inline-flex items-center gap-1 cursor-pointer font-medium text-[#3D3830]">
+                                    <input
+                                      type="checkbox"
+                                      checked={entry.published}
+                                      onChange={(e) =>
+                                        updateCartridge(idx, { published: e.target.checked })
+                                      }
+                                      className="accent-[#2D6A4F]"
+                                    />
+                                    Published
+                                  </label>
+                                </>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => moveCartridge(idx, -1)}
+                                disabled={idx === 0}
+                                title="Move up"
+                                className="rounded p-1 border border-[#3D3830]/12 bg-[#FAF7F2] text-[#5C5449] hover:bg-[#EAE3D7]/60 disabled:opacity-35 cursor-pointer"
+                              >
+                                <ArrowUp className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => moveCartridge(idx, 1)}
+                                disabled={idx === cfg.cartridges.length - 1}
+                                title="Move down"
+                                className="rounded p-1 border border-[#3D3830]/12 bg-[#FAF7F2] text-[#5C5449] hover:bg-[#EAE3D7]/60 disabled:opacity-35 cursor-pointer"
+                              >
+                                <ArrowDown className="h-3 w-3" />
+                              </button>
+                              {!entry.mandatory && (
+                                <button
+                                  type="button"
+                                  onClick={() => removeCartridgeFromCatalogue(idx)}
+                                  title="Remove from routing catalogue (does not delete DB prompt)"
+                                  className="rounded p-1 border border-[#7A3E36]/20 bg-[#FAF7F2] text-[#7A3E36] hover:bg-[#7A3E36]/10 cursor-pointer"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[10px] text-[#8B8275]">
+                              <span className="font-bold text-[#5C5449]">Routing Description</span>
+                              <span className="italic">Sent to Jev only — keep concise</span>
+                            </div>
+                            <input
+                              type="text"
+                              value={entry.routingDescription}
+                              onChange={(e) =>
+                                updateCartridge(idx, { routingDescription: e.target.value })
+                              }
+                              placeholder="Short domain cues for Jev routing..."
+                              className="w-full rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] px-2.5 py-1.5 text-[11px] text-[#3D3830]"
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Add specialist entry */}
+                  <div className="rounded-xl border border-dashed border-[#B8965A]/45 bg-[#FDFBF7] p-3 space-y-2">
+                    <p className="text-xs font-bold text-[#3D3830]">
+                      Add Specialist to Routing Catalogue
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-4">
+                      {availableCartridgeSlugs.length > 0 ? (
+                        <CustomSelect
+                          size="sm"
+                          value={newSlug}
+                          onChange={(val) => {
+                            setNewSlug(val);
+                            const match = promptBySlug.get(val);
+                            if (match && !newLabel.trim()) setNewLabel(match.display_name);
+                          }}
+                          ariaLabel="Pick existing aci_ cartridge slug"
+                          surface="canvas"
+                          options={[
+                            { value: 'aci_', label: '— Custom aci_ slug —' },
+                            ...availableCartridgeSlugs,
+                          ]}
+                        />
+                      ) : null}
+                      <input
+                        type="text"
+                        value={newSlug}
+                        onChange={(e) => setNewSlug(e.target.value)}
+                        placeholder="aci_domain_slug"
+                        className="rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-2.5 py-1.5 font-mono text-xs text-[#3D3830]"
+                      />
+                      <input
+                        type="text"
+                        value={newLabel}
+                        onChange={(e) => setNewLabel(e.target.value)}
+                        placeholder="Display label"
+                        className="rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-2.5 py-1.5 text-xs text-[#3D3830]"
+                      />
+                      <button
+                        type="button"
+                        onClick={addSpecialistCartridge}
+                        className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#4A453D] px-3 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add Specialist
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      value={newDescription}
+                      onChange={(e) => setNewDescription(e.target.value)}
+                      placeholder="Routing description — Sent to Jev only — keep concise"
+                      className="w-full rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] px-2.5 py-1.5 text-[11px] text-[#3D3830]"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Governance & Legacy Compatibility Toggles */}
+            <div className="space-y-4 pt-1">
+              {TOGGLE_GROUPS.filter(
+                (g) => !g.title.startsWith('Presentation & Guidance')
+              ).map((group) => (
+                <div key={group.title} className="space-y-2">
+                  <div>
+                    <p className="text-xs font-bold text-[#3D3830]">{group.title}</p>
+                    <p className="text-[11px] text-[#8B8275]">{group.subtitle}</p>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {group.items.map((item) => (
+                      <label
+                        key={item.key}
+                        className="flex items-start gap-2 rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-2.5 text-[11px] cursor-pointer hover:border-[#3D3830]/20 transition-colors"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={Boolean(cfg.toggles[item.key])}
+                          onChange={(e) => updateToggle(item.key, e.target.checked)}
+                          className="mt-0.5 accent-[#4A453D]"
+                        />
+                        <span>
+                          <strong className="font-bold text-[#3D3830]">{item.label}</strong>
+                          <span className="block text-[10px] text-[#8B8275] mt-0.5">
+                            {item.desc}
+                          </span>
+                        </span>
+                      </label>
                     ))}
-                  </ul>
-                )}
-              </div>
-            )}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
 
-          {/* 3. Jev Routing Controls */}
-          <div className="space-y-3 rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-4">
-            <p className="text-xs font-semibold text-[#3D3830]">3. Jev Routing Controls</p>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <label className="flex items-center gap-2 text-xs text-[#3D3830] cursor-pointer sm:col-span-2 lg:col-span-1">
+          {/* 3. Routing & Orchestration (Jev) */}
+          <div className="space-y-4 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5">
+            <div className="border-b border-[#3D3830]/10 pb-2.5">
+              <p className="text-sm font-bold text-[#3D3830]">3. Routing &amp; Orchestration (Jev)</p>
+              <p className="text-[11px] text-[#8B8275]">
+                Lightweight classifier that selects eligible specialist cartridges before the primary consultation call.
+              </p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 items-end">
+              <label className="flex items-center gap-2 rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] px-3 py-2 text-xs text-[#3D3830] cursor-pointer sm:col-span-2 lg:col-span-1">
                 <input
                   type="checkbox"
                   checked={cfg.jev_enabled}
                   onChange={(e) => updateCfg({ jev_enabled: e.target.checked })}
                   className="accent-[#4A453D]"
                 />
-                <span className="font-medium">Jev Enabled</span>
+                <span className="font-bold">Jev Enabled</span>
               </label>
 
-              <div className="space-y-1">
-                <span className="text-[11px] text-[#5C5449]">Max Specialists</span>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-[#3D3830]">Max Specialists</label>
                 <CustomSelect
                   size="sm"
                   value={String(cfg.max_specialists)}
@@ -704,8 +879,8 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
                 />
               </div>
 
-              <div className="space-y-1">
-                <span className="text-[11px] text-[#5C5449]">Timeout (ms)</span>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-[#3D3830]">Timeout (ms)</label>
                 <input
                   type="number"
                   min={500}
@@ -721,8 +896,8 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
                 />
               </div>
 
-              <div className="space-y-1">
-                <span className="text-[11px] text-[#5C5449]">Jev Model Override</span>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-[#3D3830]">Jev Model Override</label>
                 <input
                   type="text"
                   value={cfg.jev_model}
@@ -732,8 +907,8 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
                 />
               </div>
 
-              <div className="space-y-1">
-                <span className="text-[11px] text-[#5C5449]">Budget Warn (chars)</span>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-[#3D3830]">Budget Warn (chars)</label>
                 <input
                   type="number"
                   min={4000}
@@ -749,233 +924,144 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
                 />
               </div>
             </div>
+
+            <div className="pt-2">
+              <AdminJevRouterTester
+                getAccessToken={getAccessToken}
+                cartridgeOverrides={cfg.cartridges}
+                maxSpecialistsDefault={cfg.max_specialists}
+                timeoutMsDefault={cfg.jev_timeout_ms}
+                guideSlug={selectedGuideSlug}
+              />
+            </div>
           </div>
 
-          {/* 4. Specialist Master Cartridge Catalogue Editor */}
-          <div className="space-y-3 rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-4">
-            <button
-              type="button"
-              onClick={() => setCatalogueExpanded((v) => !v)}
-              className="w-full flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer"
-            >
-              <div className="flex items-center gap-2">
-                {catalogueExpanded ? (
-                  <ChevronDown className="h-4 w-4 text-[#8B8275]" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 text-[#8B8275]" />
-                )}
-                <div>
-                  <p className="text-xs font-semibold text-[#3D3830]">
-                    4. Specialist Master Cartridge Catalogue ({countsLocal.total} specialists)
-                  </p>
-                  <p className="text-[11px] text-[#8B8275]">
-                    Removing an entry only removes it from Jev routing — it never deletes the underlying <span className="font-mono">system_prompts</span> row.
-                  </p>
-                </div>
-              </div>
-              <span className="font-mono text-[11px] text-[#5C5449]">
-                {countsLocal.ready} Ready · {countsLocal.draft} Draft · {countsLocal.disabled} Disabled · {countsLocal.missing} Missing
-              </span>
-            </button>
-
-            {catalogueExpanded && (
-              <div className="space-y-3 pt-2">
-                <div className="divide-y divide-[#3D3830]/10 rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] max-h-[520px] overflow-y-auto">
-                  {cfg.cartridges.map((entry, idx) => {
-                    const pill = getSpecialistStatusPill(entry);
-                    return (
-                      <div key={`${entry.slug}-${idx}`} className="p-3 space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2 min-w-0">
-                            <span className="font-mono text-[11px] text-[#8B8275]">
-                              #{entry.order}
-                            </span>
-                            <span
-                              className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${pill.cls}`}
-                            >
-                              {pill.label}
-                            </span>
-                            <input
-                              type="text"
-                              value={entry.label}
-                              onChange={(e) => updateCartridge(idx, { label: e.target.value })}
-                              placeholder="Domain label"
-                              className="rounded-lg border border-[#3D3830]/15 bg-[#FDFBF7] px-2.5 py-1 text-xs font-medium text-[#3D3830] w-44"
-                            />
-                            <input
-                              type="text"
-                              value={entry.slug}
-                              disabled={entry.mandatory}
-                              onChange={(e) =>
-                                updateCartridge(idx, {
-                                  slug: e.target.value
-                                    .toLowerCase()
-                                    .replace(/[^a-z0-9_-]/g, '_'),
-                                })
-                              }
-                              placeholder="aci_domain"
-                              className="rounded-lg border border-[#3D3830]/15 bg-[#FDFBF7] px-2.5 py-1 font-mono text-[11px] text-[#5C5449] w-40 disabled:opacity-65"
-                            />
-                          </div>
-
-                          <div className="flex items-center gap-2 text-[11px]">
-                            {!entry.mandatory && (
-                              <>
-                                <label className="inline-flex items-center gap-1 cursor-pointer text-[#5C5449]">
-                                  <input
-                                    type="checkbox"
-                                    checked={entry.enabled}
-                                    onChange={(e) =>
-                                      updateCartridge(idx, { enabled: e.target.checked })
-                                    }
-                                    className="accent-[#4A453D]"
-                                  />
-                                  Enabled
-                                </label>
-                                <label className="inline-flex items-center gap-1 cursor-pointer text-[#5C5449]">
-                                  <input
-                                    type="checkbox"
-                                    checked={entry.published}
-                                    onChange={(e) =>
-                                      updateCartridge(idx, { published: e.target.checked })
-                                    }
-                                    className="accent-[#2D6A4F]"
-                                  />
-                                  Published
-                                </label>
-                              </>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => moveCartridge(idx, -1)}
-                              disabled={idx === 0}
-                              title="Move up"
-                              className="rounded p-1 border border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:bg-[#EAE3D7]/60 disabled:opacity-35 cursor-pointer"
-                            >
-                              <ArrowUp className="h-3 w-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => moveCartridge(idx, 1)}
-                              disabled={idx === cfg.cartridges.length - 1}
-                              title="Move down"
-                              className="rounded p-1 border border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:bg-[#EAE3D7]/60 disabled:opacity-35 cursor-pointer"
-                            >
-                              <ArrowDown className="h-3 w-3" />
-                            </button>
-                            {!entry.mandatory && (
-                              <button
-                                type="button"
-                                onClick={() => removeCartridgeFromCatalogue(idx)}
-                                title="Remove from routing catalogue (does not delete DB prompt)"
-                                className="rounded p-1 border border-[#7A3E36]/20 bg-[#FDFBF7] text-[#7A3E36] hover:bg-[#7A3E36]/10 cursor-pointer"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between text-[10px] text-[#8B8275]">
-                            <span>Routing Description</span>
-                            <span className="italic">Sent to Jev only — keep concise</span>
-                          </div>
-                          <input
-                            type="text"
-                            value={entry.routingDescription}
-                            onChange={(e) =>
-                              updateCartridge(idx, { routingDescription: e.target.value })
-                            }
-                            placeholder="Short domain cues for Jev routing..."
-                            className="w-full rounded-lg border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-1.5 text-[11px] text-[#3D3830]"
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Add specialist entry */}
-                <div className="rounded-xl border border-dashed border-[#B8965A]/45 bg-[#FDFBF7] p-3 space-y-2">
-                  <p className="text-[11px] font-semibold text-[#3D3830]">
-                    Add Specialist to Routing Catalogue
-                  </p>
-                  <div className="grid gap-2 sm:grid-cols-4">
-                    {availableCartridgeSlugs.length > 0 ? (
-                      <CustomSelect
-                        size="sm"
-                        value={newSlug}
-                        onChange={(val) => {
-                          setNewSlug(val);
-                          const match = promptBySlug.get(val);
-                          if (match && !newLabel.trim()) setNewLabel(match.display_name);
-                        }}
-                        ariaLabel="Pick existing aci_ cartridge slug"
-                        surface="canvas"
-                        options={[
-                          { value: 'aci_', label: '— Custom aci_ slug —' },
-                          ...availableCartridgeSlugs,
-                        ]}
-                      />
-                    ) : null}
-                    <input
-                      type="text"
-                      value={newSlug}
-                      onChange={(e) => setNewSlug(e.target.value)}
-                      placeholder="aci_domain_slug"
-                      className="rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-2.5 py-1.5 font-mono text-xs text-[#3D3830]"
-                    />
-                    <input
-                      type="text"
-                      value={newLabel}
-                      onChange={(e) => setNewLabel(e.target.value)}
-                      placeholder="Display label"
-                      className="rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-2.5 py-1.5 text-xs text-[#3D3830]"
-                    />
-                    <button
-                      type="button"
-                      onClick={addSpecialistCartridge}
-                      className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#4A453D] px-3 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add Specialist
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    value={newDescription}
-                    onChange={(e) => setNewDescription(e.target.value)}
-                    placeholder="Routing description — Sent to Jev only — keep concise"
-                    className="w-full rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] px-2.5 py-1.5 text-[11px] text-[#3D3830]"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* 5. Optional Module Toggles (Mode-Specific to Adaptive CI only) */}
-          <div className="space-y-3 rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-4">
-            <div>
-              <p className="text-xs font-semibold text-[#3D3830]">
-                5. Optional Module Toggles (Adaptive CI only — all OFF by default)
-              </p>
+          {/* 4. Inference Configuration */}
+          <div className="space-y-4 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5">
+            <div className="border-b border-[#3D3830]/10 pb-2.5">
+              <p className="text-sm font-bold text-[#3D3830]">4. Inference Configuration</p>
               <p className="text-[11px] text-[#8B8275]">
-                These toggles do not affect Direct CI, Legacy O01–O12, Western Council, Companions, or Reports.
+                Core reasoning and completion ceilings applied to the single primary consultation model in Adaptive CI.
               </p>
             </div>
-            <div className="space-y-4">
-              {TOGGLE_GROUPS.map((group) => (
-                <div key={group.title} className="space-y-2">
+
+            <div className="grid gap-4 sm:grid-cols-2 items-start">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-[#3D3830]">
+                  Primary Reasoning Effort
+                </label>
+                <CustomSelect
+                  size="sm"
+                  value={cfg.reasoning_effort ?? 'none'}
+                  onChange={(val) =>
+                    updateCfg({
+                      reasoning_effort:
+                        val === 'auto' || val === 'low' || val === 'medium' || val === 'high'
+                          ? val
+                          : 'none',
+                    })
+                  }
+                  ariaLabel="Adaptive CI primary reasoning effort"
+                  surface="canvas"
+                  className="w-full"
+                  options={REASONING_EFFORT_OPTIONS}
+                />
+                <p className="text-[10px] text-[#8B8275]">
+                  <strong>Enabled / Auto</strong> sends <span className="font-mono">{`{"enabled":true}`}</span>. Explicitly enabled reasoning is never silently disabled on HTTP 400 — failures are preserved in Inspector logs.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-[#3D3830]">
+                  Max Output Tokens (Adaptive CI ceiling)
+                </label>
+                <input
+                  type="number"
+                  min={400}
+                  max={32768}
+                  step={256}
+                  value={cfg.max_output_tokens ?? ''}
+                  placeholder="Inherit global Detailed Max (e.g. 16384)"
+                  onChange={(e) => {
+                    const raw = e.target.value.trim();
+                    if (!raw) {
+                      updateCfg({ max_output_tokens: null });
+                      return;
+                    }
+                    const parsed = Number(raw);
+                    updateCfg({
+                      max_output_tokens: Number.isFinite(parsed)
+                        ? Math.max(1, Math.min(32768, Math.round(parsed)))
+                        : null,
+                    });
+                  }}
+                  onBlur={() => {
+                    if (typeof cfg.max_output_tokens === 'number' && cfg.max_output_tokens < 400) {
+                      updateCfg({ max_output_tokens: 400 });
+                    }
+                  }}
+                  className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 font-mono text-xs tabular-nums text-[#3D3830]"
+                />
+                <p className="text-[10px] text-[#8B8275]">
+                  Blank inherits <strong>AI Settings → Detailed Reply Max Tokens</strong>. Reasoning tokens and visible answer share this ceiling.
+                </p>
+              </div>
+            </div>
+
+            {/* Truthful read-only runtime defaults */}
+            <div className="grid gap-3 sm:grid-cols-2 rounded-xl border border-[#3D3830]/10 bg-[#F1ECE3]/55 px-3.5 py-3 text-[11px]">
+              <div>
+                <p className="font-bold text-[#3D3830]">Temperature (Read-only pipeline default)</p>
+                <p className="font-mono text-[#5C5449] mt-0.5">0.45</p>
+                <p className="text-[10px] text-[#8B8275] mt-0.5">
+                  Adaptive CI uses <span className="font-mono">0.45</span> by default inside <span className="font-mono">adaptiveCiConsultation.ts</span>.
+                </p>
+              </div>
+              <div>
+                <p className="font-bold text-[#3D3830]">Chart Representation (Read-only)</p>
+                <p className="font-mono text-[#5C5449] mt-0.5">Micro CI + Temporal CI</p>
+                <p className="text-[10px] text-[#8B8275] mt-0.5">
+                  Adaptive CI always injects complete Migration 044 Micro + Temporal Markdown (Direct CI uses its own selector above).
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* 5. Response Presentation */}
+          <div className="space-y-4 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5">
+            <div className="border-b border-[#3D3830]/10 pb-2.5">
+              <p className="text-sm font-bold text-[#3D3830]">5. Response Presentation</p>
+              <p className="text-[11px] text-[#8B8275]">
+                Council Output Format is the default presentation authority. Optional presentation add-ons are OFF by default.
+              </p>
+            </div>
+
+            <div className="max-w-md space-y-1.5">
+              <label className="block text-xs font-bold text-[#3D3830]">
+                Default Output Format <span className="font-mono font-normal text-[#8B8275]">(aci_format_*)</span>
+              </label>
+              <CustomSelect
+                value={cfg.default_output_format_slug}
+                onChange={(val) => updateCfg({ default_output_format_slug: val })}
+                ariaLabel="Adaptive CI Default Output Format"
+                surface="canvas"
+                className="w-full"
+                options={outputFormatOptions}
+              />
+            </div>
+
+            {TOGGLE_GROUPS.filter((g) => g.title.startsWith('Presentation & Guidance')).map(
+              (group) => (
+                <div key={group.title} className="space-y-2 pt-1">
                   <div>
-                    <p className="text-[11px] font-semibold text-[#3D3830]">{group.title}</p>
-                    <p className="text-[10px] text-[#8B8275]">{group.subtitle}</p>
+                    <p className="text-xs font-bold text-[#3D3830]">{group.title}</p>
+                    <p className="text-[11px] text-[#8B8275]">{group.subtitle}</p>
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2">
                     {group.items.map((item) => (
                       <label
                         key={item.key}
-                        className="flex items-start gap-2 rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-2.5 text-[11px] cursor-pointer"
+                        className="flex items-start gap-2 rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-2.5 text-[11px] cursor-pointer hover:border-[#3D3830]/20 transition-colors"
                       >
                         <input
                           type="checkbox"
@@ -984,7 +1070,7 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
                           className="mt-0.5 accent-[#4A453D]"
                         />
                         <span>
-                          <strong className="text-[#3D3830]">{item.label}</strong>
+                          <strong className="font-bold text-[#3D3830]">{item.label}</strong>
                           <span className="block text-[10px] text-[#8B8275] mt-0.5">
                             {item.desc}
                           </span>
@@ -993,18 +1079,9 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
                     ))}
                   </div>
                 </div>
-              ))}
-            </div>
+              )
+            )}
           </div>
-
-          {/* 6. Permanent Test Jev Router Tool */}
-          <AdminJevRouterTester
-            getAccessToken={getAccessToken}
-            cartridgeOverrides={cfg.cartridges}
-            maxSpecialistsDefault={cfg.max_specialists}
-            timeoutMsDefault={cfg.jev_timeout_ms}
-            guideSlug={selectedGuideSlug}
-          />
         </div>
       )}
     </div>

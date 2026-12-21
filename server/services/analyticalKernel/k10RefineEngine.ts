@@ -320,11 +320,14 @@ function adjudicateSingleProposition(params: {
     proposition.targetConfigurationIds.includes(c.configurationEntityId)
   );
   const hasFailedCdr = matchingCdrs.some((c) => c.formationValidity === 'failed');
+  const hasIndeterminateCdr = matchingCdrs.some((c) => c.formationValidity === 'indeterminate');
   const hasConstrainedCdr = matchingCdrs.some((c) => c.deliverabilityStatus === 'constrained');
   const s5Next = hasFailedCdr
     ? 'unsupported'
     : hasConstrainedCdr
     ? weakenVerdict(state, 'constrained')
+    : hasIndeterminateCdr
+    ? weakenVerdict(state, 'conditional')
     : state;
   pushAudit(
     'functional_reconstruction',
@@ -332,7 +335,7 @@ function adjudicateSingleProposition(params: {
     r5,
     matchingCdrs.length,
     s5Next,
-    `Reconstructed ${matchingCdrs.length} K08 CDR pathway(s); failed=${String(hasFailedCdr)}, constrained=${String(hasConstrainedCdr)}.`
+    `Reconstructed ${matchingCdrs.length} K08 CDR pathway(s); failed=${String(hasFailedCdr)}, indeterminate=${String(hasIndeterminateCdr)}, constrained=${String(hasConstrainedCdr)}.`
   );
 
   // Stage 6: Contradiction Adjudication & Preservation (K07)

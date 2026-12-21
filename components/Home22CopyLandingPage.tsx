@@ -7,6 +7,7 @@ import {
   BarChart3,
   BookOpen,
   Brain,
+  Briefcase,
   CalendarClock,
   ChartNoAxesCombined,
   Check,
@@ -15,7 +16,10 @@ import {
   Compass,
   Eye,
   GitBranch,
+  Globe2,
   HeartHandshake,
+  HeartPulse,
+  Infinity,
   Layers,
   Menu,
   Network,
@@ -25,6 +29,8 @@ import {
   Sparkles,
   SquareActivity,
   UserCheck,
+  Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import type { Category, Currency, Product } from '../types';
@@ -69,6 +75,10 @@ interface Home22CopyLandingPageProps {
   onPay?: () => void;
   hideScrollControlsInHero?: boolean;
 }
+
+type HeroVariant = 'split_with_form' | 'centered_editorial';
+const ACTIVE_HERO_VARIANT: HeroVariant = 'centered_editorial';
+const SHOW_COMBINED_PLATFORM_SHOWCASE = false;
 
 type RevealDirection = 'up' | 'down' | 'left' | 'right' | 'fade';
 
@@ -138,21 +148,17 @@ const Reveal: React.FC<RevealProps> = ({
 };
 
 const HERO_BULLET_POINTS = [
-  'Multidimensional Planetary Health Assessment',
-  'Planetary & House Dependency Analysis',
-  'Conflict, Reinforcement & Reconciliation Analysis',
-  'Yoga Potency & Integrity Analysis',
-  'Functional Potential & Deliverability Analysis',
-  'Advanced Comparative Chart Analytics',
+  'Pay once, ask unlimited questions',
+  'From different expert astrologers',
+  'Vedic, Western, Tarot, Numerology',
+  'Get Strategic guidance & remedies',
 ];
 
 const HERO_BULLET_ICONS = [
-  SquareActivity,
-  Network,
-  GitBranch,
-  Layers,
-  Route,
-  ChartNoAxesCombined,
+  Infinity,
+  Users,
+  Sparkles,
+  Compass,
 ] as const;
 
 const VEDIC_RASHI_GLYPHS = [
@@ -1604,7 +1610,77 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
       </header>
 
       <main className="flex-1">
-        {/* 1. TWO-COLUMN HERO SECTION */}
+        {/* 1. HERO SECTION (switch ACTIVE_HERO_VARIANT between 'split_with_form' and 'centered_editorial') */}
+        {ACTIVE_HERO_VARIANT === 'centered_editorial' ? (
+          <section
+            id="hero-centered-editorial"
+            className="relative overflow-hidden bg-gradient-to-b from-[#EFE9DF] via-[#FAF7F2] to-[#FAF7F2]"
+          >
+            {/* Subtle Observatory Atmospheric Texture & Centered Orbital Glow */}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+              <div
+                className="absolute inset-0 opacity-55"
+                style={{
+                  backgroundImage:
+                    'radial-gradient(rgba(61, 56, 48, 0.11) 1px, transparent 1px)',
+                  backgroundSize: '26px 26px',
+                  maskImage:
+                    'radial-gradient(ellipse 80% 70% at 50% 42%, #000 30%, transparent 100%)',
+                  WebkitMaskImage:
+                    'radial-gradient(ellipse 80% 70% at 50% 42%, #000 30%, transparent 100%)',
+                }}
+              />
+              <div
+                className="absolute left-1/2 top-[48%] h-[420px] w-[720px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
+                style={{
+                  background:
+                    'radial-gradient(circle, rgba(184, 150, 90, 0.16) 0%, rgba(234, 227, 215, 0.22) 48%, transparent 76%)',
+                }}
+              />
+            </div>
+
+            <div className="relative z-10 mx-auto max-w-5xl px-5 sm:px-6 pt-36 pb-8 sm:pt-40 sm:pb-10 md:pt-44 md:pb-12 text-center font-['Plus_Jakarta_Sans',sans-serif]">
+              <div className="mx-auto max-w-4xl flex flex-col items-center space-y-5 sm:space-y-6 animate-cc-slide-up" style={{ animationDelay: '40ms' }}>
+                <p className="text-xs sm:text-[13px] font-semibold uppercase tracking-[0.18em] text-[#8B7355]">
+                  ANCIENT WISDOM. MODERN INTELLIGENCE.
+                </p>
+
+                <h1
+                  className="font-['Plus_Jakarta_Sans',sans-serif] text-[clamp(2.35rem,5.6vw,4.5rem)] font-bold text-[#3D3830] tracking-[-0.032em] leading-[1.06]"
+                  style={{ textWrap: 'balance' }}
+                >
+                  Your Personal AI Astrologer &amp; Advanced Birth Chart Analyst
+                </h1>
+
+                <p
+                  className="max-w-2xl text-base sm:text-lg md:text-xl font-bold leading-[1.55] text-[#5C5449]"
+                  style={{ textWrap: 'balance' }}
+                >
+                  Get the clarity &amp; guidance you need for life&apos;s most critical phases.
+                </p>
+
+                <div className="pt-2 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+                  <Link
+                    to="/app/login"
+                    className="group inline-flex min-h-[48px] sm:min-h-[54px] items-center justify-center gap-2.5 rounded-full border border-[#3D3830]/25 bg-gradient-to-b from-[#EDE6DA] to-[#DFD5C5] px-6 py-3 sm:px-8 sm:py-3.5 text-sm sm:text-[15px] font-semibold text-[#3D3830] shadow-[0_10px_26px_-14px_rgba(61,56,48,0.28),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/80 hover:from-[#E7DFD1] hover:to-[#D6C9B5] hover:shadow-[0_14px_32px_-12px_rgba(61,56,48,0.32)] active:translate-y-0 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] whitespace-nowrap"
+                  >
+                    <span>Login</span>
+                    <ArrowRight className="h-4 w-4 shrink-0 text-[#7A6245] transition-transform duration-300 group-hover:translate-x-0.5" />
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('pricing')}
+                    className="group inline-flex min-h-[48px] sm:min-h-[54px] items-center justify-center gap-2.5 rounded-full border border-[#3D3830]/25 bg-gradient-to-b from-[#EDE6DA] to-[#DFD5C5] px-6 py-3 sm:px-8 sm:py-3.5 text-sm sm:text-[15px] font-semibold text-[#3D3830] shadow-[0_10px_26px_-14px_rgba(61,56,48,0.28),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/80 hover:from-[#E7DFD1] hover:to-[#D6C9B5] hover:shadow-[0_14px_32px_-12px_rgba(61,56,48,0.32)] active:translate-y-0 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] whitespace-nowrap cursor-pointer"
+                  >
+                    <span>Pricing</span>
+                    <ArrowRight className="h-4 w-4 shrink-0 text-[#7A6245] transition-transform duration-300 group-hover:translate-x-0.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : (
         <section
           id="hero-birth-chart"
           className="relative overflow-hidden bg-gradient-to-b from-[#EFE9DF] via-[#FAF7F2] to-[#FAF7F2]"
@@ -1866,8 +1942,12 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
                     className="font-cc-recoleta text-4xl sm:text-5xl md:text-[54px] font-semibold text-[#3D3830] tracking-[-0.018em] leading-[1.08]"
                     style={{ textWrap: 'balance' }}
                   >
-                    Take all the guesswork out of your Birth Chart
+                    Your Personal AI Astrologer, Birth Chart Analyser
                   </h1>
+
+                  <p className="max-w-xl text-base sm:text-lg font-bold leading-[1.55] text-[#3D3830]">
+                    Get the clarity &amp; guidance you need for life&apos;s most critical phases.
+                  </p>
 
                   {/* Mobile quick-jump to form */}
                   <div className="pt-1 lg:hidden">
@@ -1882,21 +1962,21 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
                   </div>
                 </div>
 
-                {/* 6 Premium Line Cards with Soft Sublime Sliding Animations */}
-                <ul className="space-y-3 pt-2">
+                {/* 4 Prominent Value-Prop Cards with Soft Sliding Animations */}
+                <ul className="space-y-3 pt-1">
                   {HERO_BULLET_POINTS.map((point, idx) => {
                     const BulletIcon = HERO_BULLET_ICONS[idx] || Orbit;
                     return (
                       <li key={point}>
-                        <Reveal direction="left" delay={80 + idx * 60}>
-                          <div className="group inline-flex w-fit max-w-full items-center gap-3.5 rounded-xl border border-[#3D3830]/16 bg-[#FDFBF7] px-5 py-3 shadow-[0_6px_18px_-10px_rgba(61,56,48,0.18)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:translate-x-1.5 hover:border-[#B8965A]/65 hover:shadow-[0_10px_24px_-10px_rgba(61,56,48,0.24)]">
+                        <Reveal direction="left" delay={70 + idx * 45}>
+                          <div className="group inline-flex w-fit max-w-full items-center gap-4 rounded-2xl border border-[#3D3830]/20 bg-[#FDFBF7] px-5 py-3.5 sm:px-6 sm:py-4 shadow-[0_8px_22px_-12px_rgba(61,56,48,0.22)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:translate-x-1.5 hover:border-[#B8965A]/75 hover:shadow-[0_12px_28px_-12px_rgba(61,56,48,0.28)]">
                             <span
                               aria-hidden="true"
-                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#EAE3D7] text-[#8B7355] transition-colors duration-300 group-hover:bg-[#4A453D] group-hover:text-[#FAF7F2]"
+                              className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full bg-[#EAE3D7] text-[#7A6245] transition-colors duration-300 group-hover:bg-[#4A453D] group-hover:text-[#FAF7F2]"
                             >
-                              <BulletIcon className="h-3.5 w-3.5 stroke-[2]" />
+                              <BulletIcon className="h-4 w-4 sm:h-[18px] sm:w-[18px] stroke-[2.25]" />
                             </span>
-                            <span className="text-[15px] sm:text-base font-medium text-[#3D3830] leading-snug">
+                            <span className="text-[16px] sm:text-[18px] md:text-[19px] font-bold tracking-[-0.01em] text-[#3D3830] leading-snug">
                               {point}
                             </span>
                           </div>
@@ -1910,28 +1990,20 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
                   <div className="pt-2 grid grid-cols-2 sm:flex sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3.5">
                     <Link
                       to="/app/login"
-                      className="group inline-flex min-h-[48px] sm:min-h-[54px] items-center justify-center gap-2 sm:gap-3 rounded-full border border-[#3D3830]/25 bg-gradient-to-b from-[#EDE6DA] to-[#DFD5C5] px-3.5 py-3 sm:px-7 sm:py-3.5 text-sm sm:text-[15px] font-medium text-[#3D3830] shadow-[0_10px_26px_-14px_rgba(61,56,48,0.28),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/80 hover:from-[#E7DFD1] hover:to-[#D6C9B5] hover:shadow-[0_14px_32px_-12px_rgba(61,56,48,0.32)] active:translate-y-0 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] whitespace-nowrap"
+                      className="group inline-flex min-h-[48px] sm:min-h-[54px] items-center justify-center gap-2 sm:gap-3 rounded-full border border-[#3D3830]/25 bg-gradient-to-b from-[#EDE6DA] to-[#DFD5C5] px-4 py-3 sm:px-8 sm:py-3.5 text-sm sm:text-[15px] font-medium text-[#3D3830] shadow-[0_10px_26px_-14px_rgba(61,56,48,0.28),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/80 hover:from-[#E7DFD1] hover:to-[#D6C9B5] hover:shadow-[0_14px_32px_-12px_rgba(61,56,48,0.32)] active:translate-y-0 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] whitespace-nowrap"
                     >
-                      <svg className="h-4 w-4 shrink-0 text-[#7A6245]" viewBox="0 0 24 24" aria-hidden="true">
-                        <path
-                          fill="currentColor"
-                          d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27c3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10c5.35 0 9.25-3.67 9.25-9.09c0-1.15-.15-1.81-.15-1.81Z"
-                        />
-                      </svg>
-                      <span className="sm:hidden">Login</span>
-                      <span className="hidden sm:inline">Login with Gmail</span>
+                      <span>Login</span>
                       <ArrowRight className="h-4 w-4 shrink-0 text-[#7A6245] transition-transform duration-300 group-hover:translate-x-0.5" />
                     </Link>
 
-                    <Link
-                      to="/app/home?preview=1"
-                      className="group inline-flex min-h-[48px] sm:min-h-[54px] items-center justify-center gap-2 sm:gap-3 rounded-full border border-[#3D3830]/25 bg-gradient-to-b from-[#EDE6DA] to-[#DFD5C5] px-3.5 py-3 sm:px-7 sm:py-3.5 text-sm sm:text-[15px] font-medium text-[#3D3830] shadow-[0_10px_26px_-14px_rgba(61,56,48,0.28),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/80 hover:from-[#E7DFD1] hover:to-[#D6C9B5] hover:shadow-[0_14px_32px_-12px_rgba(61,56,48,0.32)] active:translate-y-0 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] whitespace-nowrap"
+                    <button
+                      type="button"
+                      onClick={() => scrollToSection('pricing')}
+                      className="group inline-flex min-h-[48px] sm:min-h-[54px] items-center justify-center gap-2 sm:gap-3 rounded-full border border-[#3D3830]/25 bg-gradient-to-b from-[#EDE6DA] to-[#DFD5C5] px-4 py-3 sm:px-8 sm:py-3.5 text-sm sm:text-[15px] font-medium text-[#3D3830] shadow-[0_10px_26px_-14px_rgba(61,56,48,0.28),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/80 hover:from-[#E7DFD1] hover:to-[#D6C9B5] hover:shadow-[0_14px_32px_-12px_rgba(61,56,48,0.32)] active:translate-y-0 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] whitespace-nowrap cursor-pointer"
                     >
-                      <Eye className="h-4 w-4 shrink-0 text-[#7A6245]" />
-                      <span className="sm:hidden">Preview</span>
-                      <span className="hidden sm:inline">Live Preview</span>
+                      <span>Pricing</span>
                       <ArrowRight className="h-4 w-4 shrink-0 text-[#7A6245] transition-transform duration-300 group-hover:translate-x-0.5" />
-                    </Link>
+                    </button>
                   </div>
                 </Reveal>
               </div>
@@ -1965,6 +2037,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
             </div>
           </div>
         </section>
+        )}
 
         {/* 1.1 SEGMENTED SHOWCASE: PERSONAL USE | PROFESSIONAL USE | COMPARISON */}
         <SegmentedPlatformShowcase
@@ -1979,10 +2052,13 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
           comparisonRows={COMPARISON_ROWS}
           objectionTabs={OBJECTION_COMPARISON_TABS}
           onJumpToCombinedShowcase={jumpToShowcaseItem}
+          hideTopBorder={ACTIVE_HERO_VARIANT === 'centered_editorial'}
         />
 
-        {/* 1.25 PRESERVED COMBINED INTERACTIVE PLATFORM SHOWCASE */}
-        <PlatformShowcaseSection jumpRequest={showcaseJump} />
+        {/* 1.25 PRESERVED COMBINED INTERACTIVE PLATFORM SHOWCASE (hidden, not deleted) */}
+        {SHOW_COMBINED_PLATFORM_SHOWCASE && (
+          <PlatformShowcaseSection jumpRequest={showcaseJump} />
+        )}
 
         {/* 1A. 6 WAYS AI ASTROLOGY IS BETTER THAN HUMAN ASTROLOGY */}
         <section

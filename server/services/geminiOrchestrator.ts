@@ -1256,6 +1256,9 @@ User's specific question: ${finalUserText}`;
                 planets: daily.planets,
                 slowTransitPairs: daily.slowTransitPairs,
                 westernPlanets: daily.westernPlanets,
+                source: daily.source,
+                providerId: daily.providerId,
+                referenceUtcIso: daily.referenceUtcIso,
               },
               feedText: isWesternCouncilTurn ? daily.westernTransitsText : daily.transitsText,
             };
@@ -1458,12 +1461,21 @@ User's specific question: ${finalUserText}`;
         voicePreset: params.voicePreset,
         effectiveFluencyFallback: effectiveFluency,
         model: vedicModel,
-        maxOutputTokens: vedicBaseTokens,
+        maxOutputTokens:
+          typeof chatbotConfig.adaptive_ci_config?.max_output_tokens === 'number' &&
+          Number.isFinite(chatbotConfig.adaptive_ci_config.max_output_tokens) &&
+          chatbotConfig.adaptive_ci_config.max_output_tokens >= 400
+            ? Math.min(32768, Math.round(chatbotConfig.adaptive_ci_config.max_output_tokens))
+            : vedicBaseTokens,
         temperature: 0.45,
         chatStyle: guideCfg.chat_style,
         gocharFeedText: gocharWithLocation || null,
         dailyTransitsPlanets: dailyTransitData.slice?.planets ?? null,
+        dailyTransitsSlowPairs: dailyTransitData.slice?.slowTransitPairs ?? null,
         dailyTransitsDateIso: dailyTransitData.slice?.transitDate ?? null,
+        dailyTransitsSource: dailyTransitData.slice?.source ?? null,
+        dailyTransitsProviderId: dailyTransitData.slice?.providerId ?? null,
+        dailyTransitsReferenceUtcIso: dailyTransitData.slice?.referenceUtcIso ?? null,
         profileMemoryText: memoryText,
         memorySources: memSources,
         useFullProfileMemory: params.conversation.use_full_profile_memory,
@@ -2002,13 +2014,25 @@ User's specific question: ${finalUserText}`;
               .default_max_output_tokens!
           )
         : null;
+    const isLongFormCompanionStyle =
+      builtComp.chatStyle === 'editorial' ||
+      builtComp.chatStyle === 'structured' ||
+      builtComp.chatStyle === 'dialogue';
     const companionMaxOutputTokens =
       companionPresetTokens ??
-      companionGroupTokens ??
-      Math.max(
-        runtime.tokenLimits.companion_detailed || builtComp.capabilities?.max_output_tokens || 3200,
-        2800
-      );
+      (isLongFormCompanionStyle
+        ? Math.max(
+            runtime.tokenLimits.chat_detailed || 4800,
+            runtime.tokenLimits.companion_detailed || 4800,
+            companionGroupTokens || 4800,
+            builtComp.capabilities?.max_output_tokens || 4800,
+            4800
+          )
+        : companionGroupTokens ??
+          Math.max(
+            runtime.tokenLimits.companion_detailed || builtComp.capabilities?.max_output_tokens || 3200,
+            2800
+          ));
 
     const hasChartData = Boolean(
       effectiveProfile?.chart_json || effectiveProfile?.chart_text_context?.trim()
@@ -3069,14 +3093,24 @@ export async function runQuickTool(params: {
     params.expertSlug === 'western_astrologer' ||
     params.expertSlug === 'modern_astrologer' ||
     params.expertSlug === 'hellenistic_astrologer';
-  const [{ bodies: promptBodies, models: promptModels }, runtime] = await Promise.all([
-    resolvePromptModules([params.toolSlug]),
-    getResolvedOpenRouterRuntime(),
-  ]);
-  const baseToolInstruction = promptBodies[params.toolSlug] || '';
-  const toolInstruction = isWestern
-    ? `${baseToolInstruction}\n\nTRADITION OVERRIDE — WESTERN TROPICAL ASTROLOGY: Frame every question or refined prompt strictly using Western Tropical astrology concepts (Tropical zodiac, Placidus houses, tight aspects, Day/Night Sect, Annual Profections, Secondary Progressions, Solar Return, Outer Transits). NEVER include Vedic or Sanskrit terminology (no Lagna, D9/D10, Nakshatra, Dasha, Gochar, KP Sub-Lord, or Ashtakavarga).`
-    : baseToolInstruction;
+  const [{ bodies: promptBodies, models: promptModels }, runtime, resolvedGuideCfg] =
+    await Promise.all([
+      resolvePromptModules([params.toolSlug]),
+      getResolvedOpenRouterRuntime(),
+      params.toolSlug === 'question_generator' && params.expertSlug
+        ? getResolvedGuideConfig(params.expertSlug).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+  const perGuideDiscoverOverride =
+    params.toolSlug === 'question_generator' &&
+    resolvedGuideCfg?.discover_prompt_override?.trim()
+      ? resolvedGuideCfg.discover_prompt_override.trim()
+      : '';
+  const baseToolInstruction = perGuideDiscoverOverride || promptBodies[params.toolSlug] || '';
+  const toolInstruction =
+    isWestern && !perGuideDiscoverOverride
+      ? `${baseToolInstruction}\n\nTRADITION OVERRIDE — WESTERN TROPICAL ASTROLOGY: Frame every question or refined prompt strictly using Western Tropical astrology concepts (Tropical zodiac, Placidus houses, tight aspects, Day/Night Sect, Annual Profections, Secondary Progressions, Solar Return, Outer Transits). NEVER include Vedic or Sanskrit terminology (no Lagna, D9/D10, Nakshatra, Dasha, Gochar, KP Sub-Lord, or Ashtakavarga).`
+      : baseToolInstruction;
   const toolModel = promptModels[params.toolSlug] || runtime.utilityModel || getUtilityModel();
 
   let profileContext = '';
@@ -3294,6 +3328,9 @@ export async function runCouncilStudioSandboxTurn(params: {
             planets: daily.planets,
             slowTransitPairs: daily.slowTransitPairs,
             westernPlanets: daily.westernPlanets,
+            source: daily.source,
+            providerId: daily.providerId,
+            referenceUtcIso: daily.referenceUtcIso,
           },
           feedText: isWesternStyle ? daily.westernTransitsText : daily.transitsText,
         };

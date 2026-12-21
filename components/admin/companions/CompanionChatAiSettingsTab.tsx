@@ -9,16 +9,29 @@ interface CompanionChatAiSettingsTabProps {
   draft: AdminCompanionRecord;
   setDraft: React.Dispatch<React.SetStateAction<AdminCompanionRecord | null>>;
   modelOptions: ModelChoiceOption[];
+  publishedChatStyle?: ChatStyle | null;
+  publishing?: boolean;
+  onPublishStyleLive?: () => void;
 }
 
 const CompanionChatAiSettingsTab: React.FC<CompanionChatAiSettingsTabProps> = ({
   draft,
   setDraft,
   modelOptions,
+  publishedChatStyle,
+  publishing = false,
+  onPublishStyleLive,
 }) => {
+  const effectiveChatStyle: ChatStyle = draft.chat_style || 'chat_bubbles';
   const selectedChatStyleMeta =
-    CHAT_STYLE_OPTIONS.find((s) => s.value === (draft.chat_style || 'chat_bubbles')) ||
+    CHAT_STYLE_OPTIONS.find((s) => s.value === effectiveChatStyle) ||
     CHAT_STYLE_OPTIONS[2];
+  const hasUnpublishedStyleChange =
+    Boolean(publishedChatStyle) && publishedChatStyle !== effectiveChatStyle;
+  const publishedStyleLabel = publishedChatStyle
+    ? CHAT_STYLE_OPTIONS.find((s) => s.value === publishedChatStyle)?.label ||
+      publishedChatStyle
+    : null;
 
   return (
     <div className="space-y-5">
@@ -35,7 +48,7 @@ const CompanionChatAiSettingsTab: React.FC<CompanionChatAiSettingsTabProps> = ({
           <div className="space-y-1.5">
             <span className="text-xs font-semibold text-[#3D3830]">Chat Render Style</span>
             <CustomSelect
-              value={draft.chat_style}
+              value={effectiveChatStyle}
               onChange={(val) =>
                 setDraft((prev) =>
                   prev ? { ...prev, chat_style: val as ChatStyle } : prev
@@ -44,9 +57,30 @@ const CompanionChatAiSettingsTab: React.FC<CompanionChatAiSettingsTabProps> = ({
               ariaLabel="Companion chat render style"
               surface="elevated"
               className="w-full"
-              options={CHAT_STYLE_OPTIONS}
+              options={CHAT_STYLE_OPTIONS.map((opt) => ({
+                value: opt.value,
+                label: opt.label,
+                hint: opt.description,
+              }))}
             />
             <p className="text-[11px] text-[#8B8275]">{selectedChatStyleMeta.description}</p>
+            {hasUnpublishedStyleChange && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#B8965A]/35 bg-[#FDFBF7] px-2.5 py-1.5 text-[11px] text-[#5C5449]">
+                <span>
+                  Live chat is still <strong className="text-[#3D3830]">{publishedStyleLabel}</strong> until published.
+                </span>
+                {onPublishStyleLive && (
+                  <button
+                    type="button"
+                    disabled={publishing}
+                    onClick={onPublishStyleLive}
+                    className="rounded-full bg-[#4A453D] px-2.5 py-1 text-[10px] font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    {publishing ? 'Publishing...' : 'Publish Live'}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="space-y-1.5">

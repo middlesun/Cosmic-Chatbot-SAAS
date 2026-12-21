@@ -889,8 +889,16 @@ export function computeS03ToS06DependencyTopology(params: {
         });
       }
     } else if (bType === 'configurational') {
+      const isCancelledCfg = (c: { configurationEntityId: string; name: string; qualification: { result: boolean | string | null } }) =>
+        c.qualification.result === false ||
+        /\bcancelled\b|\bcanceled\b|_cancelled\b|_bhanga_cancelled\b/i.test(
+          `${c.configurationEntityId} ${c.name}`
+        );
       const compCfg = k05Result.configurationIntegrityRecords.find(
-        (c) => c.qualification.result === true && c.participantCondition.compromisedParticipantIds.length > 0
+        (c) =>
+          c.qualification.result === true &&
+          !isCancelledCfg(c) &&
+          c.participantCondition.compromisedParticipantIds.length > 0
       );
       if (compCfg) {
         bottlenecks.push({
@@ -909,26 +917,43 @@ export function computeS03ToS06DependencyTopology(params: {
         });
       } else {
         const qualifiedUncompromised = k05Result.configurationIntegrityRecords.find(
-          (c) => c.qualification.result === true
+          (c) => c.qualification.result === true && !isCancelledCfg(c)
         );
+        const cancelledOnly = !qualifiedUncompromised
+          ? k05Result.configurationIntegrityRecords.find((c) => isCancelledCfg(c))
+          : undefined;
         bottlenecks.push({
           bottleneckId: qualifiedUncompromised
             ? `btn_cfg_${fastIdHex(qualifiedUncompromised.configurationEntityId).slice(0, 10)}`
-            : 'btn_cfg_none_detected',
+            : cancelledOnly
+              ? `btn_cfg_cancelled_${fastIdHex(cancelledOnly.configurationEntityId).slice(0, 10)}`
+              : 'btn_cfg_none_detected',
           bottleneckType: 'configurational',
-          targetEntityId: qualifiedUncompromised?.configurationEntityId ?? 'configuration:none',
+          targetEntityId:
+            qualifiedUncompromised?.configurationEntityId ??
+            cancelledOnly?.configurationEntityId ??
+            'configuration:none',
           limitingNodeEntityId: null,
-          executionStatus: qualifiedUncompromised ? 'applicable_and_executed' : 'blocked_missing_inputs',
+          executionStatus: qualifiedUncompromised
+            ? 'applicable_and_executed'
+            : cancelledOnly
+              ? 'unresolved'
+              : 'blocked_missing_inputs',
           upstreamStrengths: qualifiedUncompromised
             ? qualifiedUncompromised.potency.supportingStrengthNotes
             : ['Planetary dispositor, foundational, and divisional channels remain evaluated independently.'],
           limitingFactor: qualifiedUncompromised
-            ? `Active configuration ${qualifiedUncompromised.name} shows no participant compromise bottleneck.`
-            : 'No qualified configuration records supplied in K05 input to form a configurational bottleneck.',
+            ? `Active configuration ${qualifiedUncompromised.name} shows no active participant compromise constraint.`
+            : cancelledOnly
+              ? `Configuration ${cancelledOnly.name} is cancelled/unresolved and is NOT an active configurational constraint.`
+              : 'No qualified configuration records supplied in K05 input to form a configuration-related dependency.',
           downstreamExposure: qualifiedUncompromised
             ? qualifiedUncompromised.participantCondition.participants.map((p) => p.entityId)
             : [],
-          applicableModifications: qualifiedUncompromised?.applicableModifications ?? [],
+          applicableModifications:
+            qualifiedUncompromised?.applicableModifications ??
+            cancelledOnly?.applicableModifications ??
+            [],
           alternativePathways: ['Individual planet/house governance channels tracked separately in S03/S08.'],
           weakestLinkAutomaticallyAssumed: false,
           uncertaintyPreserved: true,

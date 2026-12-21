@@ -17,7 +17,7 @@
  * ZERO LLM calls, ZERO live/paid API calls, ZERO database writes, ZERO mutation of K01–K08 or Q01–Q08.
  */
 
-import { normalizeDeg, VIMSHOTTARI_ORDER } from '../jyotishMath';
+import { normalizeDeg, SIGNS, VIMSHOTTARI_ORDER } from '../jyotishMath';
 import type { AnalyticalKernelK01ToK07Bundle } from './k05k07Pipeline';
 import type { K08CompleteDeliverabilityResult } from './k08Types';
 import { fastIdHex, sha256Hex } from './lineage';
@@ -29,6 +29,7 @@ import {
   R06_TEMPORAL_REGISTRY_VERSION,
   type CoPeriodInteractionCell,
   type CoPeriodInteractionType,
+  type CoPeriodPlanetaryFriendshipProfile,
   type ConfigurationActivationRecord,
   type DashaHierarchyLevel,
   type DependencyActivationRecord,
@@ -91,6 +92,82 @@ const NATURAL_ENEMIES: Readonly<Record<string, readonly string[]>> = {
   Rahu: ['Sun', 'Moon', 'Mars'],
   Ketu: ['Sun', 'Moon'],
 };
+
+function getNaturalDirection(a: string, b: string): 'friend' | 'neutral' | 'enemy' | 'self' {
+  if (a === b) return 'self';
+  if (NATURAL_FRIENDS[a]?.includes(b)) return 'friend';
+  if (NATURAL_ENEMIES[a]?.includes(b)) return 'enemy';
+  return 'neutral';
+}
+
+function getTatkalikaDirection(
+  signIdxA: number | null,
+  signIdxB: number | null,
+  samePlanet: boolean
+): 'friend' | 'enemy' | 'self' | 'unavailable' {
+  if (samePlanet) return 'self';
+  if (signIdxA === null || signIdxB === null) return 'unavailable';
+  const relHouse = ((signIdxB - signIdxA + 12) % 12) + 1;
+  return [2, 3, 4, 10, 11, 12].includes(relHouse) ? 'friend' : 'enemy';
+}
+
+function combinePanchadha(
+  natural: 'friend' | 'neutral' | 'enemy' | 'self',
+  tatkalika: 'friend' | 'enemy' | 'self' | 'unavailable'
+): 'adhi_mitra' | 'mitra' | 'sama' | 'shatru' | 'adhi_shatru' | 'self' | 'unavailable' {
+  if (natural === 'self') return 'self';
+  if (tatkalika === 'unavailable') return 'unavailable';
+  const nVal = natural === 'friend' ? 1 : natural === 'enemy' ? -1 : 0;
+  const tVal = tatkalika === 'friend' ? 1 : -1;
+  const sum = nVal + tVal;
+  if (sum >= 2) return 'adhi_mitra';
+  if (sum === 1) return 'mitra';
+  if (sum === 0) return 'sama';
+  if (sum === -1) return 'shatru';
+  return 'adhi_shatru';
+}
+
+function evaluateCoPeriodFriendship(
+  aLord: string,
+  bLord: string,
+  d1SignIndexByPlanet: ReadonlyMap<string, number>
+): CoPeriodPlanetaryFriendshipProfile {
+  const same = aLord === bLord;
+  const naturalAtoB = getNaturalDirection(aLord, bLord);
+  const naturalBtoA = getNaturalDirection(bLord, aLord);
+
+  let naturalRelation: CoPeriodPlanetaryFriendshipProfile['naturalRelation'];
+  if (same) naturalRelation = 'self';
+  else if (naturalAtoB === 'friend' && naturalBtoA === 'friend') naturalRelation = 'mutual_friend';
+  else if (naturalAtoB === 'enemy' && naturalBtoA === 'enemy') naturalRelation = 'mutual_enemy';
+  else if (
+    (naturalAtoB === 'friend' && naturalBtoA === 'enemy') ||
+    (naturalAtoB === 'enemy' && naturalBtoA === 'friend')
+  ) {
+    naturalRelation = 'mixed_friend_enemy';
+  } else if (naturalAtoB === 'friend' || naturalBtoA === 'friend') {
+    naturalRelation = 'one_way_friend';
+  } else if (naturalAtoB === 'enemy' || naturalBtoA === 'enemy') {
+    naturalRelation = 'one_way_enemy';
+  } else {
+    naturalRelation = 'neutral';
+  }
+
+  const sA = d1SignIndexByPlanet.get(aLord) ?? null;
+  const sB = d1SignIndexByPlanet.get(bLord) ?? null;
+  const tatkalikaAtoB = getTatkalikaDirection(sA, sB, same);
+  const tatkalikaBtoA = getTatkalikaDirection(sB, sA, same);
+
+  return {
+    naturalAtoB,
+    naturalBtoA,
+    naturalRelation,
+    tatkalikaAtoB,
+    tatkalikaBtoA,
+    panchadhaAtoB: combinePanchadha(naturalAtoB, tatkalikaAtoB),
+    panchadhaBtoA: combinePanchadha(naturalBtoA, tatkalikaBtoA),
+  };
+}
 
 function stableId(prefix: string, ...parts: Array<string | number | null | undefined>): string {
   return `${prefix}_${fastIdHex(parts.map((p) => String(p ?? '')).join('|')).slice(0, 20)}`;
@@ -652,19 +729,63 @@ export function evaluateK09ChronologyAndActivation(
     iv.hierarchyLevel === 'sookshma'
   );
 
+  const d1SignIndexByPlanet = new Map<string, number>();
+  for (const ev of k01.natalEvidence) {
+    if (
+      ev.observation.code === 'VEDIC_D1_SIGN_HOUSE_PLACEMENT' &&
+      ev.subject.type === 'planet'
+    ) {
+      const signMeas = ev.measurements.find((m) => m.metric === 'sign');
+      if (typeof signMeas?.value === 'string') {
+        const idx = (SIGNS as readonly string[]).indexOf(signMeas.value);
+        if (idx >= 0) d1SignIndexByPlanet.set(ev.subject.id, idx);
+      }
+    }
+  }
+
   for (let i = 0; i < activeTopIntervals.length; i++) {
     for (let j = i + 1; j < activeTopIntervals.length; j++) {
       const a = activeTopIntervals[i];
       const b = activeTopIntervals[j];
+      const isSelfPeriod = a.lord === b.lord;
       const interactionTypes: CoPeriodInteractionType[] = [];
       const rationales: string[] = [];
 
-      if (NATURAL_FRIENDS[a.lord]?.includes(b.lord)) {
-        interactionTypes.push('CPI01_mutual_friendship_resonance');
-        rationales.push(`${a.lord} and ${b.lord} share natural planetary friendship.`);
-      } else if (NATURAL_ENEMIES[a.lord]?.includes(b.lord) || NATURAL_ENEMIES[b.lord]?.includes(a.lord)) {
-        interactionTypes.push('CPI02_mutual_enmity_friction');
-        rationales.push(`${a.lord} and ${b.lord} carry natural enmity polarity requiring negotiation.`);
+      const friendship = evaluateCoPeriodFriendship(a.lord, b.lord, d1SignIndexByPlanet);
+      if (!isSelfPeriod) {
+        if (friendship.naturalRelation === 'mutual_friend') {
+          interactionTypes.push('CPI01_mutual_friendship_resonance');
+          rationales.push(
+            `${a.lord} and ${b.lord} share reciprocal natural friendship (natural: friend/friend; tatkalika: ${friendship.tatkalikaAtoB}/${friendship.tatkalikaBtoA}; panchadha: ${friendship.panchadhaAtoB}/${friendship.panchadhaBtoA}).`
+          );
+        } else if (friendship.naturalRelation === 'mutual_enemy') {
+          interactionTypes.push('CPI02_mutual_enmity_friction');
+          rationales.push(
+            `${a.lord} and ${b.lord} share reciprocal natural enmity (natural: enemy/enemy; tatkalika: ${friendship.tatkalikaAtoB}/${friendship.tatkalikaBtoA}; panchadha: ${friendship.panchadhaAtoB}/${friendship.panchadhaBtoA}). Polarity noted without independently forcing a restrictive verdict.`
+          );
+        } else if (friendship.naturalRelation === 'one_way_enemy') {
+          const enemyFrom = friendship.naturalAtoB === 'enemy' ? a.lord : b.lord;
+          const enemyTo = friendship.naturalAtoB === 'enemy' ? b.lord : a.lord;
+          const reverseRel = friendship.naturalAtoB === 'enemy' ? friendship.naturalBtoA : friendship.naturalAtoB;
+          rationales.push(
+            `Directional one-way natural enmity: ${enemyFrom} -> ${enemyTo} is enemy, while ${enemyTo} -> ${enemyFrom} is ${reverseRel} (NOT mutual enmity; tatkalika: ${friendship.tatkalikaAtoB}/${friendship.tatkalikaBtoA}; panchadha: ${friendship.panchadhaAtoB}/${friendship.panchadhaBtoA}).`
+          );
+        } else if (friendship.naturalRelation === 'one_way_friend') {
+          const friendFrom = friendship.naturalAtoB === 'friend' ? a.lord : b.lord;
+          const friendTo = friendship.naturalAtoB === 'friend' ? b.lord : a.lord;
+          const reverseRel = friendship.naturalAtoB === 'friend' ? friendship.naturalBtoA : friendship.naturalAtoB;
+          rationales.push(
+            `Directional one-way natural friendship: ${friendFrom} -> ${friendTo} is friend, while ${friendTo} -> ${friendFrom} is ${reverseRel} (tatkalika: ${friendship.tatkalikaAtoB}/${friendship.tatkalikaBtoA}; panchadha: ${friendship.panchadhaAtoB}/${friendship.panchadhaBtoA}).`
+          );
+        } else if (friendship.naturalRelation === 'mixed_friend_enemy') {
+          rationales.push(
+            `Asymmetric natural relationship: ${a.lord} -> ${b.lord} is ${friendship.naturalAtoB}, while ${b.lord} -> ${a.lord} is ${friendship.naturalBtoA} (tatkalika: ${friendship.tatkalikaAtoB}/${friendship.tatkalikaBtoA}; panchadha: ${friendship.panchadhaAtoB}/${friendship.panchadhaBtoA}).`
+          );
+        } else if (friendship.tatkalikaAtoB !== 'unavailable') {
+          rationales.push(
+            `Natural relationship is neutral/neutral (tatkalika: ${friendship.tatkalikaAtoB}/${friendship.tatkalikaBtoA}; panchadha: ${friendship.panchadhaAtoB}/${friendship.panchadhaBtoA}).`
+          );
+        }
       }
 
       const aTp = k05.targetProfiles.list.find((tp) => tp.subject === a.lord);
@@ -707,10 +828,16 @@ export function evaluateK09ChronologyAndActivation(
         rationales.push(`Nodal co-period involvement shifts expression toward dispositor & sign axis.`);
       }
 
-      const bothInScc = sccMemberSet.has(a.lord.toLowerCase()) && sccMemberSet.has(b.lord.toLowerCase());
+      // AUD-06: Guard against self-period (e.g. Ju/Ju) and never treat SCC co-membership as an independent constraining vote.
+      const bothInScc =
+        !isSelfPeriod &&
+        sccMemberSet.has(a.lord.toLowerCase()) &&
+        sccMemberSet.has(b.lord.toLowerCase());
       if (bothInScc) {
         interactionTypes.push('CPI10_bottleneck_amplification_pair');
-        rationales.push(`Both ${a.lord} and ${b.lord} belong to natal Tarjan SCC cycle core (damped per TM11).`);
+        rationales.push(
+          `Both ${a.lord} and ${b.lord} belong to natal Tarjan SCC cycle core (structural coupling damped per TM11; not counted as an independent constraining vote).`
+        );
       }
 
       // Check aspect / conjunction via NIG edges
@@ -732,11 +859,10 @@ export function evaluateK09ChronologyAndActivation(
           t === 'CPI07_yoga_co_activation' ||
           t === 'CPI04_exchange_parivartana_resonance'
       );
+      // AUD-05 & AUD-06: Neither one-way/compound enmity nor bare SCC co-membership independently forces 'constraining'.
       const hasCon = interactionTypes.some(
         (t) =>
-          t === 'CPI02_mutual_enmity_friction' ||
           t === 'CPI08_dosha_co_activation' ||
-          t === 'CPI10_bottleneck_amplification_pair' ||
           t === 'CPI09_karmic_nodal_override_axis'
       );
       const orientation: DeliverabilityOrientation =
@@ -765,6 +891,7 @@ export function evaluateK09ChronologyAndActivation(
         sharedHouseNumbers: sharedHouses,
         sharedConfigurationIds: sharedCdrs.map((c) => c.cdrId),
         sharedSccCycle: bothInScc,
+        planetaryFriendship: friendship,
         rationales,
         ruleRefs: ['R06_TEMP_CO_PERIOD_RELATIONAL_INTERACTION'],
       });

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { getSupabaseImageUrl } from '../../lib/supabaseAssets';
+import ClassicShowcaseHeader from './ClassicShowcaseHeader';
 
 export interface EditorialShowcaseSlide {
   id: string;
@@ -30,7 +31,7 @@ export interface EditorialShowcaseSectionSpec {
 export const EDITORIAL_SHOWCASE_SECTIONS: EditorialShowcaseSectionSpec[] = [
   {
     id: 'editorial-time-tracker',
-    headline: 'Monitor Your Time',
+    headline: 'Time tracker',
     copy: 'Keep track of your Dashas, planetary transits and significant astrological transitions.',
     layout: 'centered',
     mediaPosition: 'right',
@@ -46,7 +47,7 @@ export const EDITORIAL_SHOWCASE_SECTIONS: EditorialShowcaseSectionSpec[] = [
   },
   {
     id: 'editorial-ancient-wisdom',
-    headline: 'Discover your greatest strengths',
+    headline: 'Chart Breakdown',
     copy: 'All your planetary placements measured and ranked for easier understanding of your chart.',
     layout: 'split',
     mediaPosition: 'right',
@@ -74,7 +75,7 @@ export const EDITORIAL_SHOWCASE_SECTIONS: EditorialShowcaseSectionSpec[] = [
   },
   {
     id: 'editorial-video-horoscope',
-    headline: 'Go Deeper with Videos',
+    headline: 'Videos',
     copy: 'Your birth chart explained through different expert perspectives.',
     layout: 'split',
     mediaPosition: 'left',
@@ -507,47 +508,40 @@ export const EditorialShowcasePanel: React.FC<{ sectionId: string }> = ({
   const isSingleImage = section.layout !== 'grid2x2' && section.slides.length === 1;
 
   return (
-    <div className="p-5 sm:p-7 lg:p-8 space-y-7 sm:space-y-8">
-      <div className="mx-auto max-w-2xl text-center space-y-2.5">
-        <h2
-          className="font-cc-recoleta text-[clamp(1.85rem,3vw,2.65rem)] font-semibold tracking-[-0.018em] leading-[1.08] text-[#3D3830]"
-          style={{ textWrap: 'balance' }}
-        >
-          {section.headline}
-        </h2>
-        <p
-          className="text-sm sm:text-base leading-[1.6] text-[#5C5449]"
-          style={{ textWrap: 'balance' }}
-        >
-          {section.copy}
-        </p>
-      </div>
+    <div>
+      <ClassicShowcaseHeader
+        eyebrow="PERSONAL GUIDANCE"
+        headline={section.headline}
+        subtitle={section.copy}
+      />
 
-      {section.layout === 'grid2x2' && section.gridCards ? (
-        <div className="mx-auto max-w-4xl">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6">
-            {section.gridCards.map((card) => (
-              <TraditionGridCard key={card.id} card={card} />
-            ))}
+      <div className="p-5 sm:p-8 lg:p-9 space-y-7 sm:space-y-8">
+        {section.layout === 'grid2x2' && section.gridCards ? (
+          <div className="mx-auto max-w-4xl">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6">
+              {section.gridCards.map((card) => (
+                <TraditionGridCard key={card.id} card={card} />
+              ))}
+            </div>
           </div>
-        </div>
-      ) : isSingleImage ? (
-        <div className="mx-auto w-full">
-          <div className="overflow-hidden rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[0_18px_40px_-26px_rgba(61,56,48,0.18)]">
-            <img
-              src={section.slides[0].src}
-              alt={section.slides[0].alt}
-              loading="eager"
-              referrerPolicy="no-referrer"
-              className="block h-auto w-full"
-            />
+        ) : isSingleImage ? (
+          <div className="mx-auto w-full">
+            <div className="overflow-hidden rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[0_18px_40px_-26px_rgba(61,56,48,0.18)]">
+              <img
+                src={section.slides[0].src}
+                alt={section.slides[0].alt}
+                loading="eager"
+                referrerPolicy="no-referrer"
+                className="block h-auto w-full"
+              />
+            </div>
           </div>
-        </div>
-      ) : (
-        <div className="mx-auto w-full">
-          <EditorialMediaSlider sectionTitle={section.headline} slides={section.slides} />
-        </div>
-      )}
+        ) : (
+          <div className="mx-auto w-full">
+            <EditorialMediaSlider sectionTitle={section.headline} slides={section.slides} />
+          </div>
+        )}
+      </div>
     </div>
   );
 };

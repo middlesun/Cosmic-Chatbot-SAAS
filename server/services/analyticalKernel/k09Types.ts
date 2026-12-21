@@ -347,6 +347,23 @@ export interface PeriodLordIntelligenceDossier {
   sourceEvidenceIds: string[];
 }
 
+export interface CoPeriodPlanetaryFriendshipProfile {
+  naturalAtoB: 'friend' | 'neutral' | 'enemy' | 'self';
+  naturalBtoA: 'friend' | 'neutral' | 'enemy' | 'self';
+  naturalRelation:
+    | 'mutual_friend'
+    | 'mutual_enemy'
+    | 'one_way_friend'
+    | 'one_way_enemy'
+    | 'mixed_friend_enemy'
+    | 'neutral'
+    | 'self';
+  tatkalikaAtoB: 'friend' | 'enemy' | 'self' | 'unavailable';
+  tatkalikaBtoA: 'friend' | 'enemy' | 'self' | 'unavailable';
+  panchadhaAtoB: 'adhi_mitra' | 'mitra' | 'sama' | 'shatru' | 'adhi_shatru' | 'self' | 'unavailable';
+  panchadhaBtoA: 'adhi_mitra' | 'mitra' | 'sama' | 'shatru' | 'adhi_shatru' | 'self' | 'unavailable';
+}
+
 export interface CoPeriodInteractionCell {
   cpiId: string;
   pairLabel: string;
@@ -359,6 +376,7 @@ export interface CoPeriodInteractionCell {
   sharedHouseNumbers: number[];
   sharedConfigurationIds: string[];
   sharedSccCycle: boolean;
+  planetaryFriendship?: CoPeriodPlanetaryFriendshipProfile;
   rationales: string[];
   ruleRefs: string[];
 }
@@ -487,6 +505,17 @@ export interface TransitInteractionRecord {
     quadraticProximity: number;
   };
   phaseDirection: 'applying' | 'separating' | 'stationary' | 'unavailable';
+  /** Doctrinal isolation metadata (Vedic Parashari whole-sign vs degree-orb vs Western geometric) */
+  tradition?: 'vedic_parashari' | 'western_geometric';
+  aspectDoctrine?:
+    | 'parashari_whole_sign_drishti'
+    | 'parashari_conjunction'
+    | 'natal_house_occupation'
+    | 'western_geometric_orb';
+  wholeSignDrishtiActive?: boolean;
+  wholeSignHouseOffset?: number | null;
+  directedForwardAngleDeg?: number | null;
+  degreeOrbActive?: boolean;
   orientation: DeliverabilityOrientation;
   episodes: TransitInteractionEpisode[];
   ruleRefs: string[];

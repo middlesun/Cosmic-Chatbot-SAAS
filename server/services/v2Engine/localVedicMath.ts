@@ -198,6 +198,19 @@ export const VIMSHOPAKA_DIGNITY_POINTS: Readonly<Record<string, number>> = {
   'Adhi Shatru': 5,
 };
 
+/**
+ * Explicit doctrinal convention notes explaining D1 degree-sensitive vs divisional
+ * sign-only dignity and Parashari 2-sign Hora (D2) mapping (AUD-16).
+ */
+export const VEDIC_DIGNITY_CONVENTION_NOTES = {
+  d1DegreeSensitive:
+    'D1 uses exact degree-sensitive exaltation/moolatrikona spans (e.g., Moon Taurus 0°–3° Exalted, 3°–30° Moolatrikona; Mercury Virgo 0°–15° Exalted, 15°–20° Moolatrikona).',
+  divisionalSignOnly:
+    'Divisional charts (D2–D60) use sign-only classical dignity (e.g., Moon anywhere in Taurus D9/D10 is tagged Exalted under sign-only convention, independent of its D1 degree band).',
+  horaD2ParashariTwoSign:
+    'Hora (D2) uses ordinary Parashari 2-sign mapping: odd signs 0°–15° → Leo (Sun), 15°–30° → Cancer (Moon); even signs 0°–15° → Cancer (Moon), 15°–30° → Leo (Sun).',
+} as const;
+
 export interface PanchadhaMaitriEntry {
   target: Classical7Planet;
   naturalRelation: NaturalRelation | 'Self';

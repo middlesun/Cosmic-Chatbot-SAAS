@@ -3,11 +3,13 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   BookOpen,
+  Clock,
   Compass,
   Coins,
   Loader2,
   RefreshCw,
   Sparkles,
+  Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../AuthContext';
@@ -48,6 +50,85 @@ function isLivePortraitProfile(
   d: LoadedPortraitData | null
 ): d is LifePortraitProfileResponse {
   return Boolean(d && d.isPrototype === false);
+}
+
+interface BodyErrorBoundaryProps {
+  profileLabel: string;
+  canSwitchProfile: boolean;
+  onRetry: () => void;
+  onSwitchProfile: () => void;
+  resetKey: string;
+  children: React.ReactNode;
+}
+
+interface BodyErrorBoundaryState {
+  hasError: boolean;
+  errorMessage: string | null;
+}
+
+class LifePortraitBodyErrorBoundary extends React.Component<
+  BodyErrorBoundaryProps,
+  BodyErrorBoundaryState
+> {
+  state: BodyErrorBoundaryState = { hasError: false, errorMessage: null };
+
+  static getDerivedStateFromError(err: Error): BodyErrorBoundaryState {
+    return {
+      hasError: true,
+      errorMessage: err?.message || 'Unexpected rendering error.',
+    };
+  }
+
+  componentDidUpdate(prevProps: BodyErrorBoundaryProps) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false, errorMessage: null });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="rounded-3xl border border-[#7A3E36]/25 bg-[#FDFBF7] p-6 sm:p-10 max-w-2xl space-y-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 text-[#7A3E36] shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
+                Unable to display {this.props.profileLabel}&rsquo;s Life Portrait
+              </h2>
+              <p className="text-sm text-[#5C5449] leading-relaxed">
+                A display error occurred while rendering this chapter. You can try again or select
+                another birth profile above.
+              </p>
+            </div>
+          </div>
+          <div className="pt-1 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                this.setState({ hasError: false, errorMessage: null });
+                this.props.onRetry();
+              }}
+              className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-xs font-semibold cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Try again</span>
+            </button>
+            {this.props.canSwitchProfile && (
+              <button
+                type="button"
+                onClick={this.props.onSwitchProfile}
+                className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] hover:bg-[#F1ECE3] text-xs font-semibold text-[#3D3830] cursor-pointer"
+              >
+                <Users className="h-3.5 w-3.5" />
+                <span>Switch profile</span>
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 export const LifePortraitPage: React.FC = () => {
@@ -108,6 +189,12 @@ export const LifePortraitPage: React.FC = () => {
   const [data, setData] = useState<LoadedPortraitData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [boundaryResetTick, setBoundaryResetTick] = useState<number>(0);
+
+  const requestSeqRef = useRef<number>(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const profileSelectWrapRef = useRef<HTMLDivElement | null>(null);
 
   const [activeArticleId, setActiveArticleId] = useState<string | null>(null);
   const [unlockTargetDomain, setUnlockTargetDomain] =
@@ -152,9 +239,16 @@ export const LifePortraitPage: React.FC = () => {
   };
 
   const handleSelectSource = (nextId: string) => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    requestSeqRef.current += 1;
     setActiveArticleId(null);
     setUnlockTargetDomain(null);
     setUnlockError(null);
+    setError(null);
+    setErrorCode(null);
+    setData(null);
+    setLoading(Boolean(nextId));
     setSelectedSourceId(nextId);
     if (nextId !== PROTOTYPE_SELECTION_ID && profileCtx?.setActiveProfileId) {
       profileCtx.setActiveProfileId(nextId);
@@ -162,27 +256,47 @@ export const LifePortraitPage: React.FC = () => {
     syncQuery(readingMode, activeDomainKey, nextId);
   };
 
+  const handleOpenProfileSwitcher = useCallback(() => {
+    const btn = profileSelectWrapRef.current?.querySelector('button');
+    if (btn) {
+      btn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      btn.focus();
+      btn.click();
+    }
+  }, []);
+
   const loadPortrait = useCallback(
     async (silent = false) => {
+      if (!silent) {
+        abortControllerRef.current?.abort();
+        abortControllerRef.current = null;
+      }
+      const seq = ++requestSeqRef.current;
+
       if (isPreviewMode) {
         if (!silent) {
           setLoading(true);
           setError(null);
+          setErrorCode(null);
         }
         try {
           const { getAaravDemoPortraitPayload } = await import('./aaravDemoPortrait');
+          if (seq !== requestSeqRef.current) return;
           const demoPayload = getAaravDemoPortraitPayload();
           setData(demoPayload);
           if (!searchParams.get('mode') && demoPayload.defaultReadingMode) {
             setReadingMode(demoPayload.defaultReadingMode);
           }
           setError(null);
+          setErrorCode(null);
         } catch (err) {
+          if (seq !== requestSeqRef.current) return;
           if (!silent) {
             setError(err instanceof Error ? err.message : 'Unable to load sample Life Portrait.');
+            setErrorCode('SAMPLE_LOAD_FAILED');
           }
         } finally {
-          if (!silent) {
+          if (seq === requestSeqRef.current && !silent) {
             setLoading(false);
           }
         }
@@ -193,6 +307,7 @@ export const LifePortraitPage: React.FC = () => {
         if (profileCtx?.isLoading) return;
         setData(null);
         setError(null);
+        setErrorCode(null);
         setLoading(false);
         return;
       }
@@ -200,6 +315,7 @@ export const LifePortraitPage: React.FC = () => {
       if (selectedSourceId === PROTOTYPE_SELECTION_ID && !isAdmin) {
         setData(null);
         setError(null);
+        setErrorCode(null);
         setLoading(false);
         return;
       }
@@ -207,10 +323,17 @@ export const LifePortraitPage: React.FC = () => {
       if (!silent) {
         setLoading(true);
         setError(null);
+        setErrorCode(null);
+      }
+
+      const controller = new AbortController();
+      if (!silent) {
+        abortControllerRef.current = controller;
       }
 
       try {
         const token = await getAccessToken();
+        if (seq !== requestSeqRef.current) return;
         if (!token) {
           if (!silent) setLoading(false);
           return;
@@ -223,10 +346,15 @@ export const LifePortraitPage: React.FC = () => {
           headers: {
             Authorization: `Bearer ${token}`,
           },
+          signal: controller.signal,
         });
         const body = await res.json().catch(() => ({}));
+        if (seq !== requestSeqRef.current) return;
         if (!res.ok) {
-          throw new Error(body?.error || 'Unable to load Life Portrait.');
+          const typedCode = typeof body?.code === 'string' ? body.code : null;
+          const err = new Error(body?.error || 'Unable to load Life Portrait.');
+          (err as Error & { code?: string | null }).code = typedCode;
+          throw err;
         }
         const loadedPayload = body as LoadedPortraitData;
         setData(loadedPayload);
@@ -234,12 +362,20 @@ export const LifePortraitPage: React.FC = () => {
           setReadingMode(loadedPayload.defaultReadingMode);
         }
         setError(null);
+        setErrorCode(null);
       } catch (err) {
+        if (controller.signal.aborted || seq !== requestSeqRef.current) return;
         if (!silent) {
+          setData(null);
           setError(err instanceof Error ? err.message : 'Unable to load Life Portrait.');
+          setErrorCode(
+            err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+              ? String((err as { code?: unknown }).code)
+              : null
+          );
         }
       } finally {
-        if (!silent) {
+        if (seq === requestSeqRef.current && !silent) {
           setLoading(false);
         }
       }
@@ -249,6 +385,9 @@ export const LifePortraitPage: React.FC = () => {
 
   useEffect(() => {
     void loadPortrait(false);
+    return () => {
+      abortControllerRef.current?.abort();
+    };
   }, [loadPortrait]);
 
   const liveData = isLivePortraitProfile(data) ? data : null;
@@ -475,67 +614,17 @@ export const LifePortraitPage: React.FC = () => {
     return profileItems;
   }, [isAdmin, profileCtx?.profiles]);
 
-  if (loading) {
-    return (
-      <div className="min-h-[70vh] bg-[#FAF7F2] px-5 sm:px-8 py-12 flex items-center justify-center font-sans">
-        <div className="max-w-md text-center space-y-2">
-          <p className="font-cc-display text-2xl font-semibold text-[#3D3830]">
-            Composing your Life Portrait...
-          </p>
-          <p className="text-xs text-[#8B8275]">
-            Extracting deterministic chart signatures and readings
-          </p>
-        </div>
-      </div>
-    );
-  }
+  const selectedProfileMeta = useMemo(
+    () => (profileCtx?.profiles || []).find((p) => p.id === selectedSourceId) || null,
+    [profileCtx?.profiles, selectedSourceId]
+  );
+  const selectedProfileDisplayName =
+    liveData?.profileLabel ||
+    (selectedProfileMeta?.short_name || selectedProfileMeta?.name || '').trim() ||
+    (selectedSourceId === PROTOTYPE_SELECTION_ID ? 'Editorial Reference Chart' : 'Selected profile');
+  const canSwitchProfile = sourceOptions.length > 1;
 
-  if (!error && !data) {
-    return (
-      <div className="min-h-[70vh] bg-[#FAF7F2] px-5 sm:px-8 py-12 flex items-center justify-center font-sans">
-        <div className="max-w-xl w-full rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-8 sm:p-10 space-y-5 text-center">
-          <h1 className="font-cc-display text-3xl font-bold text-[#3D3830] leading-tight">
-            Create &amp; Activate a Birth Profile
-          </h1>
-          <p className="text-sm text-[#5C5449] leading-relaxed">
-            Life Portrait maps chart-verified discoveries and readings directly from an activated
-            Vedic birth chart. Your first profile&rsquo;s{' '}
-            <span className="font-semibold text-[#3D3830]">Life</span> section is complimentary.
-          </p>
-          <div className="pt-2 flex justify-center">
-            <Link
-              to="/app/profiles?new=1"
-              className="inline-flex items-center gap-2 min-h-[44px] px-6 py-2.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-sm font-semibold transition-colors"
-            >
-              <span>Create &amp; Activate a Birth Profile</span>
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (error || !data) {
-    return (
-      <div className="min-h-[70vh] bg-[#FAF7F2] px-5 sm:px-8 py-12 flex items-center justify-center font-sans">
-        <div className="max-w-md rounded-2xl border border-[#7A3E36]/25 bg-[#FDFBF7] p-6 text-center space-y-3">
-          <p className="font-cc-display text-xl font-semibold text-[#3D3830]">
-            Unable to open Life Portrait
-          </p>
-          <p className="text-xs text-[#7A3E36]">{error || 'Unexpected empty response'}</p>
-          <button
-            type="button"
-            onClick={() => void loadPortrait(false)}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#4A453D] text-[#FAF7F2] text-xs font-semibold cursor-pointer"
-          >
-            Try Again
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const blueprint = data.blueprint;
+  const blueprint = data?.blueprint ?? null;
   const chartSummary = blueprint?.chartSummary ?? null;
   const userBalance = liveData
     ? liveData.userCreditsBalance
@@ -549,12 +638,18 @@ export const LifePortraitPage: React.FC = () => {
   const portraitHeading =
     chartSummary?.label && chartSummary.label !== 'Chart Profile'
       ? `${chartSummary.label}'s Life Portrait`
+      : selectedProfileMeta && selectedSourceId !== PROTOTYPE_SELECTION_ID
+      ? `${selectedProfileMeta.short_name || selectedProfileMeta.name}'s Life Portrait`
       : 'Your Life Portrait';
+
+  const isPreparingState = Boolean(
+    (liveData && liveData.preparing) || errorCode === 'SNAPSHOT_PENDING'
+  );
 
   return (
     <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-sans overflow-x-hidden">
       <div className="mx-auto max-w-[1260px] px-4 sm:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8">
-        {/* Level 1 — Compact Introductory Masthead */}
+        {/* Level 1 — Always-Mounted Masthead & Profile Switcher */}
         <header className="border-b border-[#3D3830]/12 pb-5 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
             <div className="min-w-0 shrink-0">
@@ -565,7 +660,7 @@ export const LifePortraitPage: React.FC = () => {
 
             <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto lg:justify-end min-w-0">
               {sourceOptions.length > 0 && (
-                <div className="w-full sm:w-48">
+                <div ref={profileSelectWrapRef} className="w-full sm:w-56">
                   <CustomSelect
                     value={selectedSourceId}
                     onChange={handleSelectSource}
@@ -588,7 +683,7 @@ export const LifePortraitPage: React.FC = () => {
               )}
 
               {/* Mode Switcher: Explore Mode vs Report Mode */}
-              {blueprint && (
+              {blueprint && !loading && !error && (
                 <div
                   role="tablist"
                   aria-label="Reading experience mode"
@@ -628,7 +723,7 @@ export const LifePortraitPage: React.FC = () => {
             </div>
           </div>
 
-          {liveData && liveData.isStale && (
+          {liveData && liveData.isStale && !loading && !error && (
             <div className="rounded-2xl border border-[#B8965A]/45 bg-[#FDFBF7] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
                 <AlertTriangle className="h-4 w-4 text-[#8B6A37] shrink-0 mt-0.5" />
@@ -657,128 +752,304 @@ export const LifePortraitPage: React.FC = () => {
             </div>
           )}
 
-          {chartSummary?.birthTimeCaution && (
+          {chartSummary?.birthTimeCaution && !loading && !error && (
             <p className="text-xs text-[#7A3E36] bg-[#FDFBF7] border border-[#7A3E36]/20 rounded-xl px-4 py-2.5 max-w-3xl">
               Birth-time precision note: {chartSummary.birthTimeCaution}
             </p>
           )}
         </header>
 
-        {/* Non-activated / Non-Vedic Guard States */}
-        {liveData && liveData.notActivated ? (
-          <div className="rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] p-8 sm:p-10 max-w-2xl space-y-4">
-            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
-              Activate {liveData.profileLabel} to build its Discovery Blueprint
-            </h2>
-            <p className="text-sm text-[#5C5449] leading-relaxed">
-              Life Portrait maps placements, Navamsa dignities, and classical yogas directly
-              from an activated Vedic birth chart. Activate this profile first—your first
-              profile’s <span className="font-semibold text-[#3D3830]">Life</span> section is
-              complimentary.
-            </p>
-            <div className="pt-1 flex flex-wrap gap-3">
-              <Link
-                to="/app/profiles"
-                className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-xs font-semibold transition-colors"
-              >
-                <span>Open Birth Profiles</span>
-              </Link>
-              {isAdmin && (
+        {/* Body Content Protected by Lightweight Error Boundary (Header & Switcher stay safe) */}
+        <LifePortraitBodyErrorBoundary
+          profileLabel={selectedProfileDisplayName}
+          canSwitchProfile={canSwitchProfile}
+          resetKey={`${selectedSourceId}:${readingMode}:${boundaryResetTick}`}
+          onRetry={() => {
+            setBoundaryResetTick((t) => t + 1);
+            void loadPortrait(false);
+          }}
+          onSwitchProfile={handleOpenProfileSwitcher}
+        >
+          {loading ? (
+            <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-8 sm:p-12 text-center space-y-2.5 max-w-2xl">
+              <Loader2 className="h-5 w-5 animate-spin text-[#8B6A37] mx-auto" />
+              <p className="font-cc-display text-2xl font-semibold text-[#3D3830]">
+                Composing {selectedProfileDisplayName}&rsquo;s Life Portrait...
+              </p>
+              <p className="text-xs text-[#8B8275]">
+                Extracting deterministic chart signatures and readings. You can switch profiles
+                above at any time.
+              </p>
+            </div>
+          ) : !error && !data ? (
+            <div className="max-w-xl w-full rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-8 sm:p-10 space-y-5">
+              <h2 className="font-cc-display text-3xl font-bold text-[#3D3830] leading-tight">
+                Create &amp; Activate a Birth Profile
+              </h2>
+              <p className="text-sm text-[#5C5449] leading-relaxed">
+                Life Portrait maps chart-verified discoveries and readings directly from an
+                activated Vedic birth chart. Your first profile&rsquo;s{' '}
+                <span className="font-semibold text-[#3D3830]">Life</span> section is
+                complimentary.
+              </p>
+              <div className="pt-2 flex flex-wrap gap-3">
+                <Link
+                  to="/app/profiles?new=1"
+                  className="inline-flex items-center gap-2 min-h-[44px] px-6 py-2.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-sm font-semibold transition-colors"
+                >
+                  <span>Create &amp; Activate a Birth Profile</span>
+                </Link>
+              </div>
+            </div>
+          ) : isPreparingState ? (
+            <div className="rounded-3xl border border-[#B8965A]/35 bg-[#FDFBF7] p-6 sm:p-10 max-w-2xl space-y-4">
+              <div className="flex items-start gap-3">
+                <Clock className="h-5 w-5 text-[#8B6A37] shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
+                    Still preparing {selectedProfileDisplayName}&rsquo;s Life Portrait
+                  </h2>
+                  <p className="text-sm text-[#5C5449] leading-relaxed">
+                    {liveData?.errorSummary ||
+                      error ||
+                      'This chart snapshot is still being compiled. Check back shortly or switch to another birth profile.'}
+                  </p>
+                  {isAdmin && (liveData?.errorCode || errorCode) && (
+                    <p className="text-[11px] font-mono text-[#8B8275] pt-1">
+                      Admin code: {liveData?.errorCode || errorCode}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="pt-1 flex flex-wrap gap-3">
                 <button
                   type="button"
-                  onClick={() => handleSelectSource(PROTOTYPE_SELECTION_ID)}
-                  className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] text-xs font-semibold text-[#3D3830] cursor-pointer"
+                  onClick={() => void loadPortrait(false)}
+                  className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-xs font-semibold cursor-pointer"
                 >
-                  <span>View Editorial Reference Prototype</span>
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>Check again</span>
                 </button>
-              )}
+                {canSwitchProfile ? (
+                  <button
+                    type="button"
+                    onClick={handleOpenProfileSwitcher}
+                    className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] hover:bg-[#F1ECE3] text-xs font-semibold text-[#3D3830] cursor-pointer"
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    <span>Switch profile</span>
+                  </button>
+                ) : (
+                  <Link
+                    to="/app/profiles"
+                    className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] hover:bg-[#F1ECE3] text-xs font-semibold text-[#3D3830]"
+                  >
+                    <span>Open Birth Profiles</span>
+                  </Link>
+                )}
+              </div>
             </div>
-          </div>
-        ) : liveData && liveData.unsupportedMethodology ? (
-          <div className="rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] p-8 sm:p-10 max-w-2xl space-y-4">
-            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
-              {liveData.unsupportedMethodology}
-            </h2>
-            <p className="text-sm text-[#5C5449] leading-relaxed">
-              This vertical is strictly grounded in Vedic Sidereal astronomical kernels and
-              classical Jyotish rules. Switch to an activated Vedic profile above to open your
-              Life Portrait.
-            </p>
-          </div>
-        ) : blueprint ? (
-          readingMode === 'explore' ? (
-            <DomainWorkspaceView
-              domains={blueprint.domains}
-              activeDomainKey={activeDomainKey}
-              domainStates={domainStates}
-              signatureDiscoveries={blueprint.signatureDiscoveries}
-              chartSummary={chartSummary}
-              onSelectDomain={handleSelectDomain}
-              onOpenCard={handleOpenCard}
-              onSelectDiscovery={handleSelectDiscovery}
-              onRequestUnlockPreview={(dom) => {
-                setUnlockError(null);
-                setUnlockTargetDomain(dom);
-              }}
-              onRetryDomain={handleRetryDomain}
-              onSwitchToReportMode={(domKey) => {
-                setActiveDomainKey(domKey);
-                handleChangeMode('report');
-              }}
-              retryingDomainKey={retryingDomainKey}
-            />
-          ) : (
-            <ReportModeReader
-              blueprint={blueprint}
-              articlesById={data.articlesById}
-              bookOrder={data.bookOrder}
-              focusedDomainKey={activeDomainKey}
-              domainStates={domainStates}
-              onSelectChapter={handleSelectDomain}
-              onRequestUnlockPreview={(dom) => {
-                setUnlockError(null);
-                setUnlockTargetDomain(dom);
-              }}
-              onRetryDomain={handleRetryDomain}
-              onSwitchToExploreMode={() => handleChangeMode('explore')}
-            />
-          )
-        ) : null}
+          ) : error || !data ? (
+            <div className="rounded-3xl border border-[#7A3E36]/25 bg-[#FDFBF7] p-6 sm:p-10 max-w-2xl space-y-4">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="h-5 w-5 text-[#7A3E36] shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
+                    Unable to load this Life Portrait
+                  </h2>
+                  <p className="text-sm text-[#5C5449] leading-relaxed">
+                    You can try again or select another birth profile for{' '}
+                    <span className="font-semibold text-[#3D3830]">
+                      {selectedProfileDisplayName}
+                    </span>
+                    .
+                  </p>
+                  {error && (
+                    <p className="text-xs text-[#7A3E36] pt-0.5">{error}</p>
+                  )}
+                  {isAdmin && errorCode && (
+                    <p className="text-[11px] font-mono text-[#8B8275] pt-0.5">
+                      Admin code: {errorCode}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="pt-1 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => void loadPortrait(false)}
+                  className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-xs font-semibold cursor-pointer"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>Try again</span>
+                </button>
+                {canSwitchProfile ? (
+                  <button
+                    type="button"
+                    onClick={handleOpenProfileSwitcher}
+                    className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] hover:bg-[#F1ECE3] text-xs font-semibold text-[#3D3830] cursor-pointer"
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    <span>Switch profile</span>
+                  </button>
+                ) : (
+                  <Link
+                    to="/app/profiles"
+                    className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] hover:bg-[#F1ECE3] text-xs font-semibold text-[#3D3830]"
+                  >
+                    <span>Open Birth Profiles</span>
+                  </Link>
+                )}
+              </div>
+            </div>
+          ) : liveData && liveData.notActivated ? (
+            <div className="rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] p-6 sm:p-10 max-w-2xl space-y-4">
+              <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
+                Activate {liveData.profileLabel} to build its Discovery Blueprint
+              </h2>
+              <p className="text-sm text-[#5C5449] leading-relaxed">
+                Life Portrait maps placements, Navamsa dignities, and classical yogas directly
+                from an activated Vedic birth chart. Activate this profile first—your first
+                profile&rsquo;s <span className="font-semibold text-[#3D3830]">Life</span> section
+                is complimentary.
+              </p>
+              <div className="pt-1 flex flex-wrap gap-3">
+                <Link
+                  to="/app/profiles"
+                  className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-xs font-semibold transition-colors"
+                >
+                  <span>Open Birth Profiles</span>
+                </Link>
+                {canSwitchProfile && (
+                  <button
+                    type="button"
+                    onClick={handleOpenProfileSwitcher}
+                    className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] hover:bg-[#F1ECE3] text-xs font-semibold text-[#3D3830] cursor-pointer"
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    <span>Switch profile</span>
+                  </button>
+                )}
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSource(PROTOTYPE_SELECTION_ID)}
+                    className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] text-xs font-semibold text-[#3D3830] cursor-pointer"
+                  >
+                    <span>View Editorial Reference Prototype</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : liveData && liveData.unsupportedMethodology ? (
+            <div className="rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] p-6 sm:p-10 max-w-2xl space-y-4">
+              <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
+                {liveData.unsupportedMethodology}
+              </h2>
+              <p className="text-sm text-[#5C5449] leading-relaxed">
+                This vertical is strictly grounded in Vedic Sidereal astronomical kernels and
+                classical Jyotish rules. Switch to an activated Vedic profile to open{' '}
+                {liveData.profileLabel}&rsquo;s Life Portrait.
+              </p>
+              <div className="pt-1 flex flex-wrap gap-3">
+                {canSwitchProfile ? (
+                  <button
+                    type="button"
+                    onClick={handleOpenProfileSwitcher}
+                    className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-xs font-semibold cursor-pointer"
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    <span>Switch profile</span>
+                  </button>
+                ) : (
+                  <Link
+                    to="/app/profiles"
+                    className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-xs font-semibold"
+                  >
+                    <span>Open Birth Profiles</span>
+                  </Link>
+                )}
+              </div>
+            </div>
+          ) : blueprint ? (
+            readingMode === 'explore' ? (
+              <DomainWorkspaceView
+                domains={blueprint.domains}
+                activeDomainKey={activeDomainKey}
+                domainStates={domainStates}
+                signatureDiscoveries={blueprint.signatureDiscoveries}
+                chartSummary={chartSummary}
+                onSelectDomain={handleSelectDomain}
+                onOpenCard={handleOpenCard}
+                onSelectDiscovery={handleSelectDiscovery}
+                onRequestUnlockPreview={(dom) => {
+                  setUnlockError(null);
+                  setUnlockTargetDomain(dom);
+                }}
+                onRetryDomain={handleRetryDomain}
+                onSwitchToReportMode={(domKey) => {
+                  setActiveDomainKey(domKey);
+                  handleChangeMode('report');
+                }}
+                retryingDomainKey={retryingDomainKey}
+              />
+            ) : (
+              <ReportModeReader
+                blueprint={blueprint}
+                articlesById={data.articlesById}
+                bookOrder={data.bookOrder}
+                focusedDomainKey={activeDomainKey}
+                domainStates={domainStates}
+                onSelectChapter={handleSelectDomain}
+                onRequestUnlockPreview={(dom) => {
+                  setUnlockError(null);
+                  setUnlockTargetDomain(dom);
+                }}
+                onRetryDomain={handleRetryDomain}
+                onSwitchToExploreMode={() => handleChangeMode('explore')}
+              />
+            )
+          ) : null}
+        </LifePortraitBodyErrorBoundary>
       </div>
 
       {/* Explore Mode Deep Essay Slide-Over Reader */}
-      <ExploreArticleModal
-        article={activeArticle}
-        hasPrev={activeArticleIdx > 0}
-        hasNext={activeArticleIdx >= 0 && activeArticleIdx < orderedDomainArticles.length - 1}
-        onPrev={() => {
-          if (activeArticleIdx > 0) {
-            setActiveArticleId(orderedDomainArticles[activeArticleIdx - 1].id);
+      {data && (
+        <ExploreArticleModal
+          article={activeArticle}
+          hasPrev={activeArticleIdx > 0}
+          hasNext={activeArticleIdx >= 0 && activeArticleIdx < orderedDomainArticles.length - 1}
+          onPrev={() => {
+            if (activeArticleIdx > 0) {
+              setActiveArticleId(orderedDomainArticles[activeArticleIdx - 1].id);
+            }
+          }}
+          onNext={() => {
+            if (
+              activeArticleIdx >= 0 &&
+              activeArticleIdx < orderedDomainArticles.length - 1
+            ) {
+              setActiveArticleId(orderedDomainArticles[activeArticleIdx + 1].id);
+            }
+          }}
+          onClose={() => setActiveArticleId(null)}
+          onSwitchToReportMode={(domKey) => {
+            setActiveArticleId(null);
+            setActiveDomainKey(domKey);
+            handleChangeMode('report');
+          }}
+          isAdmin={Boolean(appUser?.is_admin)}
+          aiPreviewAvailable={
+            data.isPrototype ? (data as LifePortraitPrototypeResponse).aiPreviewAvailable : false
           }
-        }}
-        onNext={() => {
-          if (
-            activeArticleIdx >= 0 &&
-            activeArticleIdx < orderedDomainArticles.length - 1
-          ) {
-            setActiveArticleId(orderedDomainArticles[activeArticleIdx + 1].id);
-          }
-        }}
-        onClose={() => setActiveArticleId(null)}
-        onSwitchToReportMode={(domKey) => {
-          setActiveArticleId(null);
-          setActiveDomainKey(domKey);
-          handleChangeMode('report');
-        }}
-        isAdmin={Boolean(appUser?.is_admin)}
-        aiPreviewAvailable={data.isPrototype ? (data as LifePortraitPrototypeResponse).aiPreviewAvailable : false}
-        isGeneratingAiPreview={isGeneratingAiPreview}
-        aiPreviewError={aiPreviewError}
-        onRunAiPreview={data.isPrototype ? handleRunAiPreview : undefined}
-      />
+          isGeneratingAiPreview={isGeneratingAiPreview}
+          aiPreviewError={aiPreviewError}
+          onRunAiPreview={data.isPrototype ? handleRunAiPreview : undefined}
+        />
+      )}
 
       {/* Unlock Chapter Confirmation Modal (Live Credit / Complimentary Flow or Prototype Preview) */}
-      {unlockTargetDomain && (
+      {data && unlockTargetDomain && (
         <div
           role="dialog"
           aria-modal="true"

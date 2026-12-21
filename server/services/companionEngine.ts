@@ -2126,7 +2126,7 @@ export function buildChatStyleInstruction(
         ? `REFLECTIVE LETTERS STYLE:
 - Write with calm, unhurried emotional intimacy in clean, spacious prose paragraphs (no [[BUBBLE]] markers, no stiff report headings). Keep the tone reflective, personal, and deeply human.`
         : `DIALOGUE & PROSE FLOW FORMAT:
-- Write in clean, cohesive prose paragraphs with unhurried narrative flow and clear transitions (no [[BUBBLE]] markers, no stiff multi-card report headings).
+- Write in clean, cohesive, unhurried prose paragraphs with rich narrative depth, thoughtful reflection, and clear transitions — take the space the question genuinely deserves rather than compressing into short chat-bubble replies (no [[BUBBLE]] markers, no stiff multi-card report headings).
 - Format cleanly within this visual structure while preserving your exact authored tone, vocabulary, formality, and intellectual register.`;
     case 'concise_brief':
       return isCouncil
@@ -2139,16 +2139,18 @@ export function buildChatStyleInstruction(
       return isCouncil
         ? `STRUCTURED DOSSIER STYLE (COUNCIL):
 - Organize your reading cleanly using concise section headings, clear visual hierarchy, and scannable comparisons where helpful (no [[BUBBLE]] markers).`
-        : `STRUCTURED DOSSIER FORMAT:
-- Organize your response cleanly using concise markdown subheadings, clear visual hierarchy, and scannable lists or comparisons where helpful (no [[BUBBLE]] markers).
-- Format cleanly within this visual structure while preserving your exact authored tone, vocabulary, formality, and intellectual register.`;
+        : `STRUCTURED DOSSIER FORMAT (FULL DEPTH):
+- You have full permission to write thorough, lengthy, comprehensive, well-structured markdown responses comparable in depth and rigor to a main consultation — do NOT artificially truncate or compress your answer into brief chat-bubble replies (ZERO [[BUBBLE]] markers).
+- Organize complex questions clearly with clean markdown section headings (\`##\` / \`###\`), focused analytical paragraphs, crisp bullet points, and tables or side-by-side comparisons wherever they aid clarity.
+- Give complete reasoning, nuance, context, and actionable takeaways scaled to the depth of the user's question while preserving your exact authored tone, vocabulary, formality, and intellectual register.`;
     case 'editorial':
     default:
       return isCouncil
         ? `EDITORIAL PROSE STYLE (COUNCIL):
 - Write in calm, flowing, long-form markdown paragraphs with generous typographic breathing room and grounded clarity (no [[BUBBLE]] markers).`
-        : `EDITORIAL PROSE FORMAT:
-- Write in cohesive, well-paced long-form markdown paragraphs with generous typographic breathing room and clean transitions (no [[BUBBLE]] markers).
+        : `EDITORIAL ESSAY FORMAT (FULL LENGTH):
+- You have full permission to write thorough, lengthy, deeply developed, essay-like markdown responses comparable in depth and substance to a main consultation — do NOT artificially truncate or compress your answer into short text-message replies (ZERO [[BUBBLE]] markers).
+- Develop your ideas fully in cohesive, well-paced long-form paragraphs with clear narrative progression, nuanced reasoning, and generous typographic breathing room. When covering multiple layers or themes, use clean markdown subheadings (\`##\` / \`###\`) and focused lists or tables where genuinely helpful so long answers remain effortless to read.
 - Format cleanly within this visual structure while preserving your exact authored tone, vocabulary, formality, and intellectual register.`;
   }
 }
@@ -4268,7 +4270,7 @@ export async function runCompanionSandboxTest(params: {
         preferredCallName: effectiveCallName,
         responseLength: 'detailed',
         toneMode: 'friendly',
-        outputSlug: 'conversational',
+        outputSlug: built.chatStyle,
         languageSlug: effectiveLanguage,
         turnCount: resolvedHistory.length,
       });
@@ -4355,7 +4357,12 @@ export async function runCompanionSandboxTest(params: {
       historyMessages: resolvedHistory.slice(-12),
       policy,
       stageModels: sandboxStageModels,
-      maxOutputTokens: Math.min(2200, built.capabilities.max_output_tokens || 1600),
+      maxOutputTokens:
+        built.chatStyle === 'editorial' ||
+        built.chatStyle === 'structured' ||
+        built.chatStyle === 'dialogue'
+          ? Math.min(8000, Math.max(4800, built.capabilities.max_output_tokens || 4800))
+          : Math.min(4800, built.capabilities.max_output_tokens || 2800),
       engineOverrides: built.engineOverrides,
       livingContextText,
       legacyChartContextText,

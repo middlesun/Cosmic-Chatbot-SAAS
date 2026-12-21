@@ -16,6 +16,7 @@ import {
   formatDMS,
   getDignity,
   getNakshatraAndSubs,
+  getNaturalSignRelationship,
   normalizeDeg,
   SIGNS,
   type PlanetPosition,
@@ -72,6 +73,7 @@ export interface DailyTransitsResult {
   westernTransitsText: string;
   source: DailyTransitSource;
   providerId: DailyTransitProviderId;
+  referenceUtcIso: string;
 }
 
 export interface DailyTransitsFetchOptions {
@@ -524,12 +526,12 @@ function detectStoredTransitsProvenance(
 
 function buildUpcomingTransitionsText(pairs: SlowPlanetTransitPair[]): string {
   return [
-    'SLOW-PLANET SIGN TRANSIT WINDOWS (Estimated Sidereal Lahiri):',
+    'SLOW-PLANET SIGN INGRESSES (Estimated Sidereal Lahiri — sign crossings ONLY, NOT retrograde/direct stations):',
     ...pairs.map((p) => {
       const deg = Number.isFinite(p.currentDegreeInSign) ? p.currentDegreeInSign.toFixed(1) : '0.0';
-      return `- ${p.planet}: currently ${p.currentSign} (${deg}°${p.isRetrograde ? ' Rx' : ''}${
+      return `- Tr:${p.planet}: currently ${p.currentSign} (${deg}°${p.isRetrograde ? ' Rx' : ''}${
         p.currentSignEntryApproxDate ? `, entered ~${p.currentSignEntryApproxDate}` : ''
-      }) -> next enters ${p.nextSign} (${p.direction}) around ${p.nextIngressApproxDate} (~${p.daysUntilIngress}d)`;
+      }) -> sign ingress into ${p.nextSign} (${p.direction} motion, NOT a station) around ${p.nextIngressApproxDate} (~${p.daysUntilIngress}d)`;
     }),
   ].join('\n');
 }
@@ -608,6 +610,8 @@ export async function getOrFetchDailyTransits(
               westernTransitsText: buildWesternTransitsText(westernPlanets, todayISO),
               source: 'provider_api',
               providerId: provenance.providerId,
+              // Both supported daily transit providers fetch 12:00 Asia/Kolkata (IST = UTC+5:30).
+              referenceUtcIso: `${todayISO}T06:30:00.000Z`,
             };
 
             dailyTransitsMemoryCache = {
@@ -683,12 +687,15 @@ export async function getOrFetchDailyTransits(
 
     const transitsText = [
       headerLine,
-      ...planets.map(
-        (p) =>
-          `- ${p.name}: ${p.sign} ${p.dms} | ${p.nakshatra} (Pada ${p.pada})${
-            p.isRetrograde ? ' [Retrograde]' : ''
-          }`
-      ),
+      ...planets.map((p) => {
+        const signIdx = Number.isFinite(p.signIndex)
+          ? p.signIndex
+          : Math.floor(normalizeDeg(p.longitude) / 30) % 12;
+        const digInfo = getNaturalSignRelationship(p.name, signIdx);
+        return `- Tr:${p.name}: ${p.sign} ${p.dms} | ${p.nakshatra} (Pada ${p.pada}) | ${digInfo.displayLabel}${
+          p.isRetrograde ? ' [Retrograde]' : ''
+        }`;
+      }),
       '',
       upcomingTransitionsText,
     ].join('\n');
@@ -722,6 +729,9 @@ export async function getOrFetchDailyTransits(
       westernTransitsText,
       source,
       providerId: usedProviderId,
+      referenceUtcIso: fetchedFromApi
+        ? `${todayISO}T06:30:00.000Z`
+        : `${todayISO}T12:00:00.000Z`,
     };
 
     dailyTransitsMemoryCache = {

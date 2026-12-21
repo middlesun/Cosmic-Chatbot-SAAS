@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
   ArrowRight,
+  ArrowUpRight,
   Bookmark,
   Check,
   ChevronDown,
@@ -57,6 +58,14 @@ import {
 } from './chatTypes';
 import type { ChatFontSize } from './ChatSettingsModal';
 import CompanionAvatar from './CompanionAvatar';
+import AstrologerAvatar, { resolveCouncilExpertAvatarUrl } from './AstrologerAvatar';
+import {
+  TIMING_BAR_TOKEN_RE,
+  TIMING_BAR_ANY_RE,
+  stripTimingBarTokens,
+  splitMarkdownWithTimingWidgets,
+  TimingProgressBar,
+} from './TimingProgressCard';
 import Tooltip from './Tooltip';
 import SuggestionsPanel from './SuggestionsPanel';
 import TarotCardSpread from './TarotCardSpread';
@@ -86,6 +95,10 @@ export interface FailedTurnState {
   code?: string;
   retryable: boolean;
   wasCreatedConv?: boolean;
+  creditsCharged?: number;
+  creditsRefunded?: number;
+  billingStatus?: 'not_charged' | 'refunded' | 'charged';
+  pipelineLogId?: string | null;
 }
 
 interface MessageThreadProps {
@@ -151,6 +164,7 @@ interface MessageThreadProps {
   onLoadMoreSuggestions?: (messageId: string) => Promise<void> | void;
   askLaterItems?: AskLaterItem[];
   suggestionsDefaultExpanded?: boolean;
+  onToggleSuggestionsExpanded?: (nextExpanded: boolean) => void;
   onSelectProfile: (profileId: string) => void;
   onOpenAddChartModal: () => void;
   onSelectGeneralChart: () => void;
@@ -182,32 +196,11 @@ interface MessageThreadProps {
   onRetryFailedTurn?: () => void;
   onEditFailedTurn?: () => void;
   onDismissFailedTurn?: () => void;
+  onInspectFailedTurn?: (failedTurn: FailedTurnState) => void;
+  onAskAnotherAstrologer?: (message: ChatMessageRecord) => void;
+  highlightedMsgId?: string | null;
 }
 
-const TIMING_BAR_TOKEN_RE = /\[\[?TIMING_BAR\s*:\s*([a-z0-9_]+)\s*\]?\]/gi;
-const TIMING_BAR_ANY_RE = /\[\[?TIMING_BAR\s*:[^\]]*\]?\]?/gi;
-
-const stripTimingBarTokens = (text: string): string => {
-  const codeBlocks: string[] = [];
-  let working = text.replace(/```[\s\S]*?```/g, (match) => {
-    const idx = codeBlocks.length;
-    codeBlocks.push(match);
-    return `__CC_STRIP_CODE_${idx}__`;
-  });
-
-  working = working
-    .replace(TIMING_BAR_ANY_RE, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-
-  if (codeBlocks.length > 0) {
-    working = working.replace(
-      /__CC_STRIP_CODE_(\d+)__/g,
-      (_, i) => codeBlocks[Number(i)] || ''
-    );
-  }
-  return working;
-};
 
 const splitCompanionBubbles = (raw: string): string[] => {
   if (!raw) return [];
@@ -289,148 +282,6 @@ const stripInlineTechBreakdown = (text: string): string => {
   return working.trimEnd();
 };
 
-type MarkdownSegment =
-  | { kind: 'markdown'; text: string }
-  | { kind: 'widget'; widget: TimingProgressWidget };
-
-const splitMarkdownWithTimingWidgets = (
-  markdown: string,
-  widgetMap: Map<string, TimingProgressWidget>
-): MarkdownSegment[] => {
-  const codeBlocks: string[] = [];
-  const protectedMd = markdown.replace(/```[\s\S]*?```/g, (match) => {
-    const idx = codeBlocks.length;
-    codeBlocks.push(match);
-    return `__CC_WIDGET_CODE_${idx}__`;
-  });
-
-  const restoreCode = (chunk: string) =>
-    codeBlocks.length > 0
-      ? chunk.replace(/__CC_WIDGET_CODE_(\d+)__/g, (_, i) => codeBlocks[Number(i)] || '')
-      : chunk;
-
-  const segments: MarkdownSegment[] = [];
-  const pushMarkdown = (raw: string) => {
-    const cleaned = restoreCode(raw).replace(TIMING_BAR_ANY_RE, '').trim();
-    if (!cleaned) return;
-    const prev = segments[segments.length - 1];
-    if (prev && prev.kind === 'markdown') {
-      prev.text = `${prev.text}\n\n${cleaned}`;
-    } else {
-      segments.push({ kind: 'markdown', text: cleaned });
-    }
-  };
-
-  let lastIdx = 0;
-  TIMING_BAR_TOKEN_RE.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = TIMING_BAR_TOKEN_RE.exec(protectedMd)) !== null) {
-    if (match.index > lastIdx) {
-      pushMarkdown(protectedMd.slice(lastIdx, match.index));
-    }
-    const tokenId = match[1]?.toLowerCase();
-    const widget = tokenId ? widgetMap.get(tokenId) : undefined;
-    if (widget) {
-      segments.push({ kind: 'widget', widget });
-    }
-    lastIdx = match.index + match[0].length;
-  }
-
-  if (lastIdx < protectedMd.length) {
-    pushMarkdown(protectedMd.slice(lastIdx));
-  }
-
-  return segments;
-};
-
-const TimingProgressBar: React.FC<{
-  widget: TimingProgressWidget;
-  inCard: boolean;
-  numericFontClass: string;
-}> = ({ widget, inCard, numericFontClass }) => {
-  const pct = Math.max(0, Math.min(100, Math.round(widget.current.percentElapsed)));
-  const daysLeft = Math.max(0, Math.round(widget.current.daysLeft));
-
-  return (
-    <div
-      className={`my-2.5 rounded-xl border border-[#3D3830]/12 ${
-        inCard ? 'bg-[#FAF7F2]/95' : 'bg-[#FDFBF7]'
-      } px-3.5 py-3 shadow-[0_1px_2px_rgba(61,56,48,0.03)] min-w-0 max-w-full`}
-      role="region"
-      aria-label={`${widget.title}: ${widget.current.label}`}
-    >
-      <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.11em] text-[#8B8275] truncate">
-          {widget.title}
-        </span>
-      </div>
-
-      {/* 3-Step Stepper: [ Previous ] ---> [ Highlighted Current ] ---> [ Next ] */}
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1.25fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-2 mb-2.5 min-w-0">
-        <div className="min-w-0 flex items-center gap-1.5 text-[11px] leading-tight text-[#8B8275]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#8B8275]/45 shrink-0" />
-          <span className="line-clamp-2 break-words" title={widget.previous.label}>
-            {widget.previous.label}
-          </span>
-        </div>
-
-        <ArrowRight className="h-3 w-3 text-[#8B8275]/65 shrink-0" aria-hidden="true" />
-
-        <div className="min-w-0 flex flex-col items-center text-center rounded-lg border border-[#B8965A]/35 bg-[#F1ECE3]/75 px-2 py-1">
-          <div className="flex items-center justify-center gap-1.5 max-w-full min-w-0">
-            <span className="h-2 w-2 rounded-full bg-[#B8965A] ring-2 ring-[#B8965A]/25 shrink-0" />
-            <span
-              className="text-xs font-semibold leading-tight text-[#3D3830] line-clamp-2 break-words"
-              title={widget.current.label}
-            >
-              {widget.current.label}
-            </span>
-          </div>
-          <span className={`${numericFontClass} text-[10px] text-[#5C5449] leading-tight mt-0.5 truncate max-w-full`}>
-            {widget.current.startDisplay}
-          </span>
-        </div>
-
-        <ArrowRight className="h-3 w-3 text-[#8B8275]/65 shrink-0" aria-hidden="true" />
-
-        <div className="min-w-0 flex items-center justify-end gap-1.5 text-[11px] leading-tight text-[#8B8275] text-right">
-          <span className="line-clamp-2 break-words" title={widget.next.label}>
-            {widget.next.label}
-          </span>
-          <span className="h-1.5 w-1.5 rounded-full bg-[#8B8275]/45 shrink-0" />
-        </div>
-      </div>
-
-      {/* Progress Track */}
-      <div
-        className="h-1.5 w-full rounded-full bg-[#EAE3D7] overflow-hidden"
-        role="progressbar"
-        aria-valuenow={pct}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label={`${widget.current.label} progress`}
-      >
-        <div
-          className="h-full rounded-full bg-gradient-to-r from-[#B8965A] to-[#4A453D] transition-[width] duration-300"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-
-      {/* Bottom Metadata Row */}
-      <div className={`mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 ${numericFontClass} text-[11px] text-[#5C5449]`}>
-        <span>
-          {widget.current.startDisplay} · {pct}% complete
-        </span>
-        <span>
-          <strong className="font-semibold text-[#3D3830]">
-            {daysLeft} {daysLeft === 1 ? 'day' : 'days'} left
-          </strong>{' '}
-          · {widget.current.endDisplay}
-        </span>
-      </div>
-    </div>
-  );
-};
 
 const escapeRegExp = (str: string) =>
   str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -700,6 +551,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
   onLoadMoreSuggestions,
   askLaterItems = [],
   suggestionsDefaultExpanded = true,
+  onToggleSuggestionsExpanded,
   onSelectProfile,
   onOpenAddChartModal,
   onSelectGeneralChart,
@@ -728,6 +580,9 @@ const MessageThread: React.FC<MessageThreadProps> = ({
   onRetryFailedTurn,
   onEditFailedTurn,
   onDismissFailedTurn,
+  onInspectFailedTurn,
+  onAskAnotherAstrologer,
+  highlightedMsgId = null,
 }) => {
   const normalizedExpertSlug = normalizeCouncilSlug(expertSlug);
   const isWesternSystem =
@@ -1635,7 +1490,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
               !isStreaming &&
               !pendingProfileConfirm &&
               !inlineChartCreation;
-            const isActiveMatch = activeMatchMessageId === msg.id;
+            const isActiveMatch = activeMatchMessageId === msg.id || highlightedMsgId === msg.id;
             const isCopied = copiedMsgId === msg.id;
 
             if (isUser) {
@@ -1649,10 +1504,12 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                   key={msg.id}
                   data-msg-id={msg.id}
                   data-user-bubble={msg.id}
-                  className={`group animate-cc-message-in flex flex-col items-end space-y-1 transition-all ${
+                  className={`group animate-cc-message-in flex flex-col items-end space-y-1 transition-all duration-300 ${
                     msg.excluded_from_context ? 'opacity-50' : ''
                   } ${
-                    isActiveMatch
+                    highlightedMsgId === msg.id
+                      ? 'ring-2 ring-[#B8965A]/80 bg-[#B8965A]/[0.07] rounded-2xl p-2 -mx-2'
+                      : isActiveMatch
                       ? 'ring-1 ring-[#B8965A]/70 bg-[#B8965A]/[0.05] rounded-2xl p-2 -mx-2'
                       : ''
                   }`}
@@ -1710,6 +1567,20 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                           )}
                         </button>
                       </Tooltip>
+
+                      {onAskAnotherAstrologer && activePillar !== 'clarity' && msg.content.trim().length > 0 && (
+                        <Tooltip content="Ask another astrologer" placement="top">
+                          <button
+                            type="button"
+                            onClick={() => onAskAnotherAstrologer(msg)}
+                            aria-label="Ask another astrologer"
+                            className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830] transition-colors cursor-pointer"
+                          >
+                            <ArrowUpRight className="h-3.5 w-3.5 text-[#8B7355]" />
+                            <span className="hidden sm:inline">Ask another</span>
+                          </button>
+                        </Tooltip>
+                      )}
 
                       <Tooltip
                         content={msg.excluded_from_context ? 'Include' : 'Exclude'}
@@ -1795,11 +1666,13 @@ const MessageThread: React.FC<MessageThreadProps> = ({
               idx === messages.length - 1;
 
             const msgRenderStyle: ChatStyle =
-              msg.render_style ||
-              (activePillar === 'companion'
-                ? activeCompanionChatStyle
-                : activeGuideUi?.chat_style ||
-                  (responseMode === 'detailed' ? 'structured' : 'editorial'));
+              activePillar === 'companion'
+                ? activeCompanionCard?.chat_style ||
+                  msg.render_style ||
+                  activeCompanionChatStyle
+                : msg.render_style ||
+                  activeGuideUi?.chat_style ||
+                  (responseMode === 'detailed' ? 'structured' : 'editorial');
 
             const isBubbleMsg =
               activePillar !== 'clarity' && msgRenderStyle === 'chat_bubbles';
@@ -2118,25 +1991,33 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                   return (
                     <div className="flex flex-wrap items-center gap-2">
                       {!isBubbleMsg && (
-                        <p className="text-[11px] font-medium text-[#8B8275]">
-                          {msg.expert_used === 'parashari'
-                            ? 'Parashari Jyotish (Parashari)'
-                            : msg.expert_used === 'kp_precision'
-                            ? 'KP Astrology (KP)'
-                            : msg.expert_used === 'jaimini'
-                            ? 'Jaimini Jyotish (Jaimini)'
-                            : msg.expert_used === 'western_astrologer'
-                            ? 'Western Astrologer (Western)'
-                            : msg.expert_used === 'modern_astrologer'
-                            ? 'Modern Astrologer (Western)'
-                            : msg.expert_used === 'hellenistic_astrologer'
-                            ? 'Hellenistic Astrologer (Hellenistic)'
-                            : msg.expert_used === 'tarot_reader'
-                            ? 'Tarot'
-                            : msg.expert_used === 'numerologist'
-                            ? 'Numerology'
-                            : 'Vedic Astrologer (Vedic)'}
-                        </p>
+                        <div className="inline-flex items-center gap-1.5">
+                          <AstrologerAvatar
+                            name={getCouncilSpeakerLabel(msg.expert_used)}
+                            slug={msg.expert_used}
+                            avatarUrl={resolveCouncilExpertAvatarUrl(msg.expert_used, catalog)}
+                            size="2xs"
+                          />
+                          <p className="text-[11px] font-medium text-[#8B8275]">
+                            {msg.expert_used === 'parashari'
+                              ? 'Parashari Jyotish (Parashari)'
+                              : msg.expert_used === 'kp_precision'
+                              ? 'KP Astrology (KP)'
+                              : msg.expert_used === 'jaimini'
+                              ? 'Jaimini Jyotish (Jaimini)'
+                              : msg.expert_used === 'western_astrologer'
+                              ? 'Western Astrologer (Western)'
+                              : msg.expert_used === 'modern_astrologer'
+                              ? 'Modern Astrologer (Western)'
+                              : msg.expert_used === 'hellenistic_astrologer'
+                              ? 'Hellenistic Astrologer (Hellenistic)'
+                              : msg.expert_used === 'tarot_reader'
+                              ? 'Tarot'
+                              : msg.expert_used === 'numerologist'
+                              ? 'Numerology'
+                              : 'Vedic Astrologer (Vedic)'}
+                          </p>
+                        </div>
                       )}
                       {showBadge && vedicMeta && (
                         <Tooltip
@@ -2348,15 +2229,15 @@ const MessageThread: React.FC<MessageThreadProps> = ({
 
                   const useDetailedCards =
                     !hasTechBreakdown &&
-                    msg.output_format_used !== 'short' &&
-                    msg.output_format_used !== 'concise' &&
-                    msg.output_format_used !== 'conversational' &&
                     (msgRenderStyle === 'structured' ||
-                      msg.output_format_used === 'detailed' ||
-                      msg.output_format_used === 'bullets' ||
-                      msg.output_format_used === 'marriage_master' ||
-                      msg.output_format_used === 'dual_view' ||
-                      responseMode === 'detailed');
+                      (msg.output_format_used !== 'short' &&
+                        msg.output_format_used !== 'concise' &&
+                        msg.output_format_used !== 'conversational' &&
+                        (msg.output_format_used === 'detailed' ||
+                          msg.output_format_used === 'bullets' ||
+                          msg.output_format_used === 'marriage_master' ||
+                          msg.output_format_used === 'dual_view' ||
+                          responseMode === 'detailed')));
                   return (
                     <div
                       dir={msgTypography.dir}
@@ -2662,6 +2543,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                     legacyFollowups={msg.followups_json}
                     askLaterItems={askLaterItems}
                     defaultExpanded={suggestionsDefaultExpanded}
+                    onToggleExpanded={onToggleSuggestionsExpanded}
                     disabled={isStreaming}
                     utilityBar={utilityFooterContent}
                     triggerLabel={activePillar === 'companion' ? 'Continue' : 'Suggestions'}
@@ -2766,13 +2648,21 @@ const MessageThread: React.FC<MessageThreadProps> = ({
               >
                 <div className="space-y-1">
                   <p className="text-xs font-semibold text-[#7A3E36]">
-                    Reply could not be completed
+                    Unable to complete this consultation
                   </p>
                   <p className="text-xs sm:text-[13px] leading-relaxed text-[#5C5449]">
-                    {failedTurn.errorMessage}
+                    {failedTurn.errorMessage} Your question has been preserved.
                   </p>
                   <p className="text-[11px] text-[#8B8275]">
-                    No credits were charged for this attempt.
+                    {failedTurn.billingStatus === 'refunded'
+                      ? `${failedTurn.creditsRefunded ?? 0} credit${
+                          (failedTurn.creditsRefunded ?? 0) === 1 ? '' : 's'
+                        } automatically refunded.`
+                      : failedTurn.billingStatus === 'charged'
+                        ? `${failedTurn.creditsCharged ?? 0} credit${
+                            (failedTurn.creditsCharged ?? 0) === 1 ? '' : 's'
+                          } charged — automatic refund could not be confirmed.`
+                        : 'No credits were charged for this attempt.'}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
@@ -2794,6 +2684,16 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                     >
                       <Pencil className="h-3.5 w-3.5 shrink-0" />
                       <span>Edit prompt</span>
+                    </button>
+                  )}
+                  {isAdmin && onInspectFailedTurn && (
+                    <button
+                      type="button"
+                      onClick={() => onInspectFailedTurn(failedTurn)}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[#B8965A]/40 bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                    >
+                      <Eye className="h-3.5 w-3.5 shrink-0 text-[#B8965A]" />
+                      <span>Inspect</span>
                     </button>
                   )}
                   {onDismissFailedTurn && (

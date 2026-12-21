@@ -100,6 +100,8 @@ export function buildTransitEphemerisSeriesForChartEngine(params: {
   ephemerisSeriesStub?: T01TransitEphemerisSeriesStub | null;
   suppliedDailyPlanets?: readonly PlanetPosition[] | null;
   suppliedProviderSource?: string | null;
+  suppliedTransitSource?: 'provider_api' | 'deterministic_fallback' | null;
+  suppliedReferenceUtcIso?: string | null;
 }): NormalizedTransitEphemerisSeries {
   if (params.ephemerisSeriesStub) {
     return normalizeTransitEphemerisSeriesStub(params.ephemerisSeriesStub, {
@@ -109,9 +111,20 @@ export function buildTransitEphemerisSeriesForChartEngine(params: {
   }
 
   if (params.suppliedDailyPlanets && params.suppliedDailyPlanets.length > 0) {
-    const parsedMs = Date.parse(params.targetUtcIso);
-    const targetMs = Number.isFinite(parsedMs) ? parsedMs : Date.now();
+    const isFallbackSource = params.suppliedTransitSource === 'deterministic_fallback';
+    const refParsed = params.suppliedReferenceUtcIso
+      ? Date.parse(params.suppliedReferenceUtcIso)
+      : NaN;
+    const targetParsed = Date.parse(params.targetUtcIso);
+    const targetMs = Number.isFinite(refParsed)
+      ? refParsed
+      : Number.isFinite(targetParsed)
+        ? targetParsed
+        : Date.now();
     const iso = new Date(targetMs).toISOString();
+    const bodyPrecisionClass = isFallbackSource
+      ? 'simplified_local_fallback'
+      : 'provider_series_exact';
     const bodies: T01TransitEphemerisSeriesStub['instants'][number]['bodies'] = {};
     for (const p of params.suppliedDailyPlanets) {
       const subj = p.name as PlanetaryStateSubjectName;
@@ -122,26 +135,35 @@ export function buildTransitEphemerisSeriesForChartEngine(params: {
         isRetrograde: Boolean(p.isRetrograde),
         ayanamsa: 'lahiri',
         nodeConvention: params.nodeConvention ?? 'mean',
-        precisionClass: 'provider_series_exact',
+        precisionClass: bodyPrecisionClass,
       };
     }
     return normalizeTransitEphemerisSeriesStub(
       {
         contractVersion: FROZEN_T01_CONTRACT_VERSION,
-        seriesId: `daily_transits_${iso.slice(0, 10)}`,
-        providerSource: params.suppliedProviderSource || 'daily_transits_api',
+        seriesId: isFallbackSource
+          ? `local_fallback_${iso.slice(0, 10)}`
+          : `daily_transits_${iso.slice(0, 10)}`,
+        providerSource:
+          params.suppliedProviderSource ||
+          (isFallbackSource ? 'deterministic_ephemeris_fallback' : 'daily_transits_api'),
         ayanamsa: 'lahiri',
         nodeConvention: params.nodeConvention ?? 'mean',
-        precisionClass: 'provider_series_exact',
+        precisionClass: bodyPrecisionClass,
         cadence: 'single_instant',
         rangeStartUtcIso: iso,
         rangeEndUtcExclusiveIso: new Date(targetMs + 86_400_000).toISOString(),
         instants: [{ instantUtcIso: iso, bodies }],
         limitations: [
-          'Live single-instant Gochar snapshot; multi-instant retrograde station boundaries require a multi-day ephemeris series.',
+          isFallbackSource
+            ? 'Deterministic local sidereal fallback snapshot (live provider unavailable); velocities unavailable and station boundaries cannot be inferred.'
+            : 'Live single-instant Gochar snapshot; provider payload omits exact instantaneous velocity and multi-instant retrograde station boundaries require a multi-day ephemeris series.',
         ],
       },
-      { provenance: 'live_ephemeris', deriveAdjacentVelocitiesWhenMissing: false }
+      {
+        provenance: isFallbackSource ? 'fixture_verified' : 'live_ephemeris',
+        deriveAdjacentVelocitiesWhenMissing: false,
+      }
     );
   }
 
@@ -175,7 +197,9 @@ export function deriveT01ToT08ProvenanceDisclosure(
     reasons.push(t07.muhurtaAssessment.ephemerisPrecisionDisclosure);
   }
   if (t08.precisionCeiling !== 'daily_intraday') {
-    reasons.push(`T08 precision ceiling capped at "${t08.precisionCeiling}" pending higher-cadence verified ephemeris.`);
+    reasons.push(
+      `Supported timing resolution is currently ${t08.precisionCeiling}-level based on available ephemeris cadence and birth-time sensitivity; exact day-level event claims are not supported.`
+    );
   }
 
   return {
@@ -207,6 +231,8 @@ export interface ResolveT01ToT08PipelineParams {
   ephemerisSeriesStub?: T01TransitEphemerisSeriesStub | null;
   suppliedDailyPlanets?: readonly PlanetPosition[] | null;
   suppliedProviderSource?: string | null;
+  suppliedTransitSource?: 'provider_api' | 'deterministic_fallback' | null;
+  suppliedReferenceUtcIso?: string | null;
   domainId?: K08DomainId;
   propositionRef?: string;
   customMethodWindows?: readonly T06MethodologicalWindowInput[];
@@ -235,6 +261,8 @@ export function resolveT01ToT08Pipeline(params: ResolveT01ToT08PipelineParams): 
     ephemerisSeriesStub: params.ephemerisSeriesStub,
     suppliedDailyPlanets: params.suppliedDailyPlanets,
     suppliedProviderSource: params.suppliedProviderSource,
+    suppliedTransitSource: params.suppliedTransitSource,
+    suppliedReferenceUtcIso: params.suppliedReferenceUtcIso,
   });
 
   const t01 = evaluateT01TemporalFoundation({

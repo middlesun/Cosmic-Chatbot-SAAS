@@ -20,6 +20,7 @@ import {
   BPHS_SHADBALA_MIN_RUPAS,
   evaluateRuleMathModel,
 } from './ruleRegistry';
+import { evaluateShadbalaDualBasis } from './shadbalaBasisHelper';
 import {
   K02_PROJECTION_SCHEMA_VERSION,
   PHI_READY_PLANETS,
@@ -53,6 +54,59 @@ const VEDIC_SIGN_LORDS: Readonly<Record<string, string>> = Object.freeze({
   Aquarius: 'Saturn',
   Pisces: 'Jupiter',
 });
+
+const CLASSICAL_EXALT_SIGN: Readonly<Record<string, string>> = Object.freeze({
+  Sun: 'Aries',
+  Moon: 'Taurus',
+  Mars: 'Capricorn',
+  Mercury: 'Virgo',
+  Jupiter: 'Cancer',
+  Venus: 'Pisces',
+  Saturn: 'Libra',
+});
+
+const CLASSICAL_DEBIL_SIGN: Readonly<Record<string, string>> = Object.freeze({
+  Sun: 'Libra',
+  Moon: 'Scorpio',
+  Mars: 'Cancer',
+  Mercury: 'Pisces',
+  Jupiter: 'Capricorn',
+  Venus: 'Virgo',
+  Saturn: 'Aries',
+});
+
+const CLASSICAL_NATURAL_FRIENDS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  Sun: ['Moon', 'Mars', 'Jupiter'],
+  Moon: ['Sun', 'Mercury'],
+  Mars: ['Sun', 'Moon', 'Jupiter'],
+  Mercury: ['Sun', 'Venus'],
+  Jupiter: ['Sun', 'Moon', 'Mars'],
+  Venus: ['Mercury', 'Saturn'],
+  Saturn: ['Mercury', 'Venus'],
+});
+
+const CLASSICAL_NATURAL_ENEMIES: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  Sun: ['Venus', 'Saturn'],
+  Moon: [],
+  Mars: ['Mercury'],
+  Mercury: ['Moon'],
+  Jupiter: ['Mercury', 'Venus'],
+  Venus: ['Sun', 'Moon'],
+  Saturn: ['Sun', 'Moon', 'Mars'],
+});
+
+function deriveClassicalRashiDignity(planet: string, sign: string): string | null {
+  const normSign = sign.trim();
+  if (!normSign || !(planet in CLASSICAL_EXALT_SIGN)) return null;
+  if (CLASSICAL_EXALT_SIGN[planet] === normSign) return 'Exalted';
+  if (CLASSICAL_DEBIL_SIGN[planet] === normSign) return 'Debilitated';
+  const lord = VEDIC_SIGN_LORDS[normSign];
+  if (!lord) return null;
+  if (lord === planet) return 'Own Sign';
+  if (CLASSICAL_NATURAL_FRIENDS[planet]?.includes(lord)) return 'Friendly Sign';
+  if (CLASSICAL_NATURAL_ENEMIES[planet]?.includes(lord)) return 'Enemy Sign';
+  return 'Neutral Sign';
+}
 
 function getMetricVal(
   item: CanonicalEvidenceObject | undefined,
@@ -380,6 +434,15 @@ export function buildPhiAndSpecialProfiles(
       frameDivergenceFlags.push(`D1_H${d1House}_vs_KP_H${kpHouse}`);
     }
 
+    const sbDual = evaluateShadbalaDualBasis(sbItem, BPHS_SHADBALA_MIN_RUPAS[planet]);
+    const rawD9Sign = strVal(d9Item, 'sign');
+    const rawD9Dignity = strVal(d9Item, 'dignity');
+    const derivedD9Dignity =
+      !rawD9Dignity && rawD9Sign ? deriveClassicalRashiDignity(planet, rawD9Sign) : null;
+    const resolvedD9Dignity = rawD9Dignity ?? derivedD9Dignity;
+    const d9DignitySource: 'provider_evidence' | 'derived_rashi_classical' | 'unknown' =
+      rawD9Dignity ? 'provider_evidence' : derivedD9Dignity ? 'derived_rashi_classical' : 'unknown';
+
     const projection: PhiReadyPlanetProjection = {
       schemaVersion: K02_PROJECTION_SCHEMA_VERSION,
       planet,
@@ -391,6 +454,17 @@ export function buildPhiAndSpecialProfiles(
         ratio: sbSig?.normalizedValue ?? null,
         trust: sbSig?.trust ?? null,
         sourceEvidenceId: sbItem?.evidenceId ?? null,
+        providerTotalVirupas: sbDual.providerTotalVirupas,
+        componentSumVirupas: sbDual.componentSumVirupas,
+        componentSumRupas: sbDual.componentSumRupas,
+        componentSumBphsRatio: sbDual.componentSumBphsRatio,
+        providerVsComponentDiffVirupas: sbDual.providerVsComponentDiffVirupas,
+        providerPassBphs: sbDual.providerPassBphs,
+        componentSumPassBphs: sbDual.componentSumPassBphs,
+        discrepancyDetected: sbDual.discrepancyDetected,
+        passLowFlip: sbDual.passLowFlip,
+        measurementStatus: sbDual.measurementStatus,
+        basisNote: sbDual.basisNote,
       },
       ashtakavargaBav: {
         available: Boolean(bavSig),
@@ -432,8 +506,9 @@ export function buildPhiAndSpecialProfiles(
         ],
       },
       d9Reinforcement: {
-        d9Sign: strVal(d9Item, 'sign'),
-        d9Dignity: strVal(d9Item, 'dignity'),
+        d9Sign: rawD9Sign,
+        d9Dignity: resolvedD9Dignity,
+        d9DignitySource,
         isVargottama:
           Boolean(vargMod) || boolVal(condItem, 'is_vargottama') === true ? true : d9Item ? false : null,
         divergenceFlag: state.overlays.conflict.conflicts.some(

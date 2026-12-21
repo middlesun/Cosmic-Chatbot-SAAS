@@ -197,15 +197,20 @@ export interface AdaptiveCiModuleToggles {
   enable_canonical_playbooks: boolean;
 }
 
+export type AdaptiveCiReasoningEffort = 'none' | 'auto' | 'low' | 'medium' | 'high';
+
 export interface AdaptiveCiConfig {
   master_prompt_slug: string;
   general_cartridge_slug: string;
+  temporal_modifier_slug?: string;
   default_output_format_slug: string;
   max_specialists: number;
   jev_enabled: boolean;
   jev_timeout_ms: number;
   jev_model: string;
   prompt_budget_warn_chars: number;
+  reasoning_effort?: AdaptiveCiReasoningEffort;
+  max_output_tokens?: number | null;
   toggles: AdaptiveCiModuleToggles;
   cartridges: AdaptiveCiCartridgeEntry[];
 }
@@ -269,6 +274,8 @@ export interface GuideChatbotOverride {
   suggestions?: Partial<GuideSuggestionsConfig>;
   model_id?: string | null;
   output_format_slug?: string | null;
+  avatar_url?: string | null;
+  discover_prompt_override?: string | null;
 }
 
 export type PerGuideChatbotConfigMap = Partial<Record<GuideSlug, GuideChatbotOverride>>;
@@ -408,6 +415,8 @@ export interface ResolvedGuideConfig {
   suggestions: GuideSuggestionsConfig;
   model_id: string | null;
   output_format_slug: string | null;
+  avatar_url: string | null;
+  discover_prompt_override: string | null;
 }
 
 export interface MiniAppOverrideConfig {
@@ -782,12 +791,15 @@ export const DEFAULT_ADAPTIVE_CI_CARTRIDGES: AdaptiveCiCartridgeEntry[] = [
 export const DEFAULT_ADAPTIVE_CI_CONFIG: AdaptiveCiConfig = {
   master_prompt_slug: '',
   general_cartridge_slug: '',
+  temporal_modifier_slug: 'aci_temporal',
   default_output_format_slug: '',
   max_specialists: 2,
   jev_enabled: true,
   jev_timeout_ms: 2500,
   jev_model: '',
   prompt_budget_warn_chars: 48000,
+  reasoning_effort: 'none',
+  max_output_tokens: null,
   toggles: { ...DEFAULT_ADAPTIVE_CI_MODULE_TOGGLES },
   cartridges: DEFAULT_ADAPTIVE_CI_CARTRIDGES.map((c) => ({ ...c })),
 };
@@ -927,6 +939,10 @@ export function sanitizeAdaptiveCiConfig(raw: unknown): AdaptiveCiConfig {
       typeof src.general_cartridge_slug === 'string'
         ? src.general_cartridge_slug.trim().slice(0, 140)
         : '',
+    temporal_modifier_slug:
+      typeof src.temporal_modifier_slug === 'string'
+        ? src.temporal_modifier_slug.trim().slice(0, 140)
+        : 'aci_temporal',
     default_output_format_slug:
       typeof src.default_output_format_slug === 'string'
         ? src.default_output_format_slug.trim().slice(0, 140)
@@ -939,6 +955,22 @@ export function sanitizeAdaptiveCiConfig(raw: unknown): AdaptiveCiConfig {
     jev_timeout_ms: jevTimeoutMs,
     jev_model: typeof src.jev_model === 'string' ? src.jev_model.trim().slice(0, 140) : '',
     prompt_budget_warn_chars: promptBudgetWarnChars,
+    reasoning_effort:
+      src.reasoning_effort === 'auto' ||
+      src.reasoning_effort === 'low' ||
+      src.reasoning_effort === 'medium' ||
+      src.reasoning_effort === 'high' ||
+      src.reasoning_effort === 'none'
+        ? src.reasoning_effort
+        : 'none',
+    max_output_tokens: (() => {
+      if (src.max_output_tokens === null || src.max_output_tokens === undefined || src.max_output_tokens === '') {
+        return null;
+      }
+      const raw = Number(src.max_output_tokens);
+      if (!Number.isFinite(raw) || raw <= 0) return null;
+      return Math.max(400, Math.min(32768, Math.round(raw)));
+    })(),
     toggles,
     cartridges: cartridges.slice(0, 50),
   };
@@ -1970,6 +2002,34 @@ export async function getPerGuideChatbotConfig(): Promise<PerGuideChatbotConfigM
                   : null,
             }
           : {}),
+        ...(entry.avatar_url !== undefined
+          ? {
+              avatar_url: (() => {
+                if (typeof entry.avatar_url !== 'string') return null;
+                const trimmed = entry.avatar_url.trim();
+                if (!trimmed) return null;
+                if (
+                  /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed) &&
+                  trimmed.length <= 360_000
+                ) {
+                  return trimmed;
+                }
+                if (/^(https?:\/\/|\/)/.test(trimmed) && trimmed.length <= 1000) {
+                  return trimmed;
+                }
+                return null;
+              })(),
+            }
+          : {}),
+        ...(entry.discover_prompt_override !== undefined
+          ? {
+              discover_prompt_override:
+                typeof entry.discover_prompt_override === 'string' &&
+                entry.discover_prompt_override.trim()
+                  ? entry.discover_prompt_override.trim().slice(0, 12000)
+                  : null,
+            }
+          : {}),
       };
     }
   }
@@ -2257,7 +2317,10 @@ export async function getResolvedGuideConfig(rawSlug: string): Promise<ResolvedG
         hasCustomRules ||
         (override.suggestions && Object.keys(override.suggestions).length > 0) ||
         override.model_id ||
-        override.output_format_slug)
+        override.output_format_slug ||
+        override.avatar_url !== undefined ||
+        (typeof override.discover_prompt_override === 'string' &&
+          override.discover_prompt_override.trim().length > 0))
   );
 
   return {
@@ -2279,6 +2342,12 @@ export async function getResolvedGuideConfig(rawSlug: string): Promise<ResolvedG
     suggestions: resolvedSuggestions,
     model_id: override?.model_id || null,
     output_format_slug: override?.output_format_slug || null,
+    avatar_url: override?.avatar_url ?? null,
+    discover_prompt_override:
+      typeof override?.discover_prompt_override === 'string' &&
+      override.discover_prompt_override.trim().length > 0
+        ? override.discover_prompt_override.trim()
+        : null,
   };
 }
 

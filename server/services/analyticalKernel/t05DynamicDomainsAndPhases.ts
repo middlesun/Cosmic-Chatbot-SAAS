@@ -248,6 +248,8 @@ export interface T05CrossDomainInteractionRecord {
   sharedDependencyDenominator: number;
   sharedActivePeriodLords: PlanetaryStateSubjectName[];
   sharedCriticalDependencies: string[];
+  sharedDomainSpecificDependencies?: string[];
+  globalSccDependencies?: string[];
   couplingType: 'co_activated_synergy' | 'shared_bottleneck_tension' | 'mixed_resource_split' | 'minimal_overlap';
   doubleCountingPrevented: true;
 }
@@ -679,7 +681,8 @@ export function evaluateT05DynamicDomainsAndPhases(
 
       const involvedContacts = t03Transit.contacts.filter(
         (c) =>
-          c.withinOrbAtTarget &&
+          c.tradition !== 'western_geometric' &&
+          (c.withinOrbAtTarget || c.wholeSignDrishtiActive === true) &&
           (cell.significatorEntities.some((s) => c.natalTargetRef.toLowerCase().includes(s.toLowerCase())) ||
             involvedLords.includes(c.transitingPlanet))
       );
@@ -975,6 +978,25 @@ export function evaluateT05DynamicDomainsAndPhases(
       const sharedDeps = Array.from(domainDepSets.get(dA) ?? []).filter((x) =>
         (domainDepSets.get(dB) ?? new Set()).has(x)
       );
+      const isGlobalSccDep = (dep: string): boolean => {
+        const low = dep.toLowerCase();
+        return low.includes('scc') || low.startsWith('cycle:') || low.includes('global_cycle');
+      };
+      const globalSccDeps = sharedDeps.filter(isGlobalSccDep);
+      const domainSpecificSharedDeps = sharedDeps.filter((dep) => !isGlobalSccDep(dep));
+
+      // Also track genuinely shared active domain-specific bottlenecks/hard gates
+      const constPathA = new Set([
+        ...domainProfiles[dA].temporalConstraintArchitecture.activeBottleneckRefs,
+        ...domainProfiles[dA].temporalConstraintArchitecture.hardBlockedPrerequisiteRefs,
+      ]);
+      const sharedActiveConstPathways = [
+        ...domainProfiles[dB].temporalConstraintArchitecture.activeBottleneckRefs,
+        ...domainProfiles[dB].temporalConstraintArchitecture.hardBlockedPrerequisiteRefs,
+      ].filter((p) => constPathA.has(p));
+      const combinedDomainSpecificBottlenecks = Array.from(
+        new Set([...domainSpecificSharedDeps, ...sharedActiveConstPathways])
+      );
 
       if (evJ.numerator === 0 && depJ.numerator === 0 && sharedLords.length === 0) {
         continue;
@@ -984,7 +1006,7 @@ export function evaluateT05DynamicDomainsAndPhases(
         domainProfiles[dA].temporalConstraintArchitecture.constrainedOrBlockedSubfunctionsCount > 0 &&
         domainProfiles[dB].temporalConstraintArchitecture.constrainedOrBlockedSubfunctionsCount > 0;
       const couplingType: T05CrossDomainInteractionRecord['couplingType'] =
-        sharedDeps.length > 0 && bothMixed
+        combinedDomainSpecificBottlenecks.length > 0 && bothMixed
           ? 'shared_bottleneck_tension'
           : evJ.ratio >= 0.25 && sharedLords.length > 0
             ? 'co_activated_synergy'
@@ -999,7 +1021,7 @@ export function evaluateT05DynamicDomainsAndPhases(
         cdCodesActive: [
           'CD01_evidence_overlap_jaccard',
           'CD02_shared_period_lord_relay',
-          ...(sharedDeps.length > 0 ? ['CD04_shared_bottleneck_coupling'] : []),
+          ...(combinedDomainSpecificBottlenecks.length > 0 ? ['CD04_shared_bottleneck_coupling'] : []),
         ],
         sharedEvidenceJaccard: evJ.ratio,
         sharedEvidenceNumerator: evJ.numerator,
@@ -1008,6 +1030,8 @@ export function evaluateT05DynamicDomainsAndPhases(
         sharedDependencyDenominator: depJ.denominator,
         sharedActivePeriodLords: sharedLords,
         sharedCriticalDependencies: sharedDeps,
+        sharedDomainSpecificDependencies: combinedDomainSpecificBottlenecks,
+        globalSccDependencies: globalSccDeps,
         couplingType,
         doubleCountingPrevented: true,
       });

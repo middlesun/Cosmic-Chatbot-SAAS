@@ -366,7 +366,9 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
       ? PLATFORM_SHOWCASE_ITEMS.filter((i) => !COMPARISON_ITEM_IDS.has(i.id))
       : PLATFORM_SHOWCASE_ITEMS;
     if (isPersonalOnly) {
-      return filtered.filter((i) => i.menuGroup === 'PERSONAL GUIDANCE');
+      return filtered.filter(
+        (i) => i.id === 'overview' || i.menuGroup === 'PERSONAL GUIDANCE'
+      );
     }
     if (isProfessionalOnly) {
       return filtered.filter(
@@ -382,6 +384,15 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
   );
 
   const navOrderItems = useMemo(() => {
+    const overviewBase = scopedBaseItems.filter((i) => i.id === 'overview');
+    const nonOverviewBase = scopedBaseItems.filter((i) => i.id !== 'overview');
+    const overviewNav = overviewBase.map((i) => ({
+      id: i.id,
+      menuLabel: i.menuLabel,
+      menuIcon: i.menuIcon,
+      isLeading: false as const,
+      group: getItemTierGroup(i),
+    }));
     const leadingNav = leadingPanelItems.map((l) => ({
       id: l.id,
       menuLabel: l.menuLabel,
@@ -389,14 +400,14 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
       isLeading: true as const,
       group: 'LEADING' as const,
     }));
-    const baseNav = scopedBaseItems.map((i) => ({
+    const baseNav = nonOverviewBase.map((i) => ({
       id: i.id,
       menuLabel: i.menuLabel,
       menuIcon: i.menuIcon,
       isLeading: false as const,
       group: getItemTierGroup(i),
     }));
-    return [...leadingNav, ...baseNav];
+    return [...overviewNav, ...leadingNav, ...baseNav];
   }, [leadingPanelItems, scopedBaseItems]);
 
   const defaultActiveId = navOrderItems[0]?.id || PLATFORM_SHOWCASE_ITEMS[0].id;
@@ -548,7 +559,11 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
       return groupedCollections.overviewItem ? [groupedCollections.overviewItem] : [];
     }
     if (isPersonalOnly) {
-      return [...leadingPanelItems, ...groupedCollections.personalGuidance];
+      return [
+        ...(groupedCollections.overviewItem ? [groupedCollections.overviewItem] : []),
+        ...leadingPanelItems,
+        ...groupedCollections.personalGuidance,
+      ];
     }
     return [
       ...(groupedCollections.overviewItem ? [groupedCollections.overviewItem] : []),
@@ -563,7 +578,11 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
   ]);
 
   const customBannerSrc = SHOWCASE_BANNER_OVERRIDES[activeItem.id];
-  const hasVisibleBannerPhoto = Boolean(customBannerSrc && !bannerLoadError);
+  const isPersonalOverview = isPersonalOnly && activeItem.id === 'overview';
+  const isProfessionalOverview = isProfessionalOnly && activeItem.id === 'overview';
+  const hasVisibleBannerPhoto = Boolean(
+    customBannerSrc && !bannerLoadError && !isPersonalOverview
+  );
   const isCompactTopBanner =
     activeItem.layout === 'capability_grid' ||
     activeItem.layout === 'temporal_split' ||
@@ -581,10 +600,11 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
         continue;
       }
       const targetGroup = groupedCollections.groupById.get(card.targetItemId);
-      if (targetGroup === 'CHART INTELLIGENCE') chart.push(card);
-      else if (targetGroup === 'PERSONAL GUIDANCE') {
+      if (targetGroup === 'CHART INTELLIGENCE') {
+        if (!isPersonalOnly) chart.push(card);
+      } else if (targetGroup === 'PERSONAL GUIDANCE') {
         if (!isProfessionalOnly) guidance.push(card);
-      } else if (!isProfessionalOnly) {
+      } else if (isCombined) {
         practitioners.push(card);
       }
     }
@@ -593,7 +613,9 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
     activeItem.overviewCards,
     groupedCollections.groupById,
     excludeComparisonItems,
+    isPersonalOnly,
     isProfessionalOnly,
+    isCombined,
   ]);
 
   const resetShowcasePosition = () => {
@@ -689,16 +711,16 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
         type="button"
         aria-current={isSelected ? 'page' : undefined}
         onClick={() => handleSelectItem(item.id)}
-        className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] font-semibold leading-snug transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+        className={`w-full min-h-[44px] flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-[14px] font-bold leading-snug transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
           isSelected
             ? 'bg-[#4A433A] text-[#FAF7F2]'
             : 'text-[#3D3830] hover:bg-[#EAE3D7]/80 hover:text-[#3D3830]'
         }`}
       >
-        <span className="flex items-center gap-2 min-w-0">
+        <span className="flex items-center gap-2.5 min-w-0">
           {renderShowcaseIcon(
             item.menuIcon,
-            `h-3.5 w-3.5 shrink-0 ${
+            `h-4 w-4 shrink-0 ${
               isSelected ? 'text-[#E0C082]' : 'text-[#8B7355]'
             }`
           )}
@@ -707,7 +729,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
         {isSelected && (
           <ChevronRight
             aria-hidden="true"
-            className="h-3.5 w-3.5 text-[#E0C082] shrink-0"
+            className="h-4 w-4 text-[#E0C082] shrink-0"
           />
         )}
       </button>
@@ -790,7 +812,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
         {/* Two-Column Interactive Workspace */}
         <div
           ref={showcaseTopRef}
-          className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-[minmax(228px,21%)_minmax(0,1fr)] gap-5 lg:gap-7 items-start"
+          className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-[minmax(256px,23%)_minmax(0,1fr)] gap-5 lg:gap-7 items-start"
         >
           {/* Mobile Navigation (< lg) */}
           <div className="lg:hidden space-y-2.5 min-w-0">
@@ -859,25 +881,25 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
               aria-label="Platform capabilities navigation"
               className="lg:max-h-[calc(100vh-6.5rem)] lg:overflow-y-auto overscroll-contain no-scrollbar rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-2 space-y-2 shadow-[0_12px_32px_-24px_rgba(61,56,48,0.22)]"
             >
+              {/* Standalone Overview (all modes) */}
+              {groupedCollections.overviewItem && (
+                <div>{renderSidebarButton(groupedCollections.overviewItem)}</div>
+              )}
+
               {/* Leading Custom Experience Items (Personal use mode) */}
               {leadingPanelItems.length > 0 && (
-                <div className="space-y-0.5">
-                  <p className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
+                <div className={groupedCollections.overviewItem ? 'pt-2 border-t border-[#3D3830]/10 space-y-1' : 'space-y-1'}>
+                  <p className="px-3.5 pt-1 pb-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8B8275]">
                     {leadingGroupLabel}
                   </p>
                   {leadingPanelItems.map(renderNavItemButton)}
                 </div>
               )}
 
-              {/* Standalone Overview (combined & professional modes) */}
-              {groupedCollections.overviewItem && !isPersonalOnly && (
-                <div>{renderSidebarButton(groupedCollections.overviewItem)}</div>
-              )}
-
               {/* Group 1: CHART INTELLIGENCE */}
               {groupedCollections.chartIntelligence.length > 0 && (
-                <div className="pt-2 border-t border-[#3D3830]/10 space-y-0.5">
-                  <p className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
+                <div className="pt-2 border-t border-[#3D3830]/10 space-y-1">
+                  <p className="px-3.5 pt-1 pb-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8B8275]">
                     CHART INTELLIGENCE
                   </p>
                   {groupedCollections.chartIntelligence.map(renderSidebarButton)}
@@ -891,11 +913,11 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
                     leadingPanelItems.length > 0 ||
                     groupedCollections.chartIntelligence.length > 0 ||
                     groupedCollections.overviewItem
-                      ? 'pt-2 border-t border-[#3D3830]/10 space-y-0.5'
-                      : 'space-y-0.5'
+                      ? 'pt-2 border-t border-[#3D3830]/10 space-y-1'
+                      : 'space-y-1'
                   }
                 >
-                  <p className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
+                  <p className="px-3.5 pt-1 pb-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8B8275]">
                     PERSONAL GUIDANCE
                   </p>
                   {groupedCollections.personalGuidance.map(renderSidebarButton)}
@@ -904,8 +926,8 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
 
               {/* Bottom Divider: PRACTITIONERS (Professional Use — combined mode) */}
               {isCombined && groupedCollections.practitioners.length > 0 && (
-                <div className="pt-2 border-t border-[#3D3830]/10 space-y-0.5">
-                  <p className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
+                <div className="pt-2 border-t border-[#3D3830]/10 space-y-1">
+                  <p className="px-3.5 pt-1 pb-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8B8275]">
                     PRACTITIONERS
                   </p>
                   {groupedCollections.practitioners.map(renderSidebarButton)}
@@ -1042,7 +1064,9 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
                     }`}
                   >
                     <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
-                      {activeItem.eyebrow.replace(/\s*·\s*\d+(?:\s+SECTIONS)?$/i, '')}
+                      {isPersonalOverview
+                        ? 'PERSONAL GUIDANCE'
+                        : activeItem.eyebrow.replace(/\s*·\s*\d+(?:\s+SECTIONS)?$/i, '')}
                     </p>
 
                     <h3
@@ -1052,12 +1076,18 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
                           : 'text-2xl sm:text-3xl lg:text-[32px]'
                       }`}
                     >
-                      {activeItem.headline}
+                      {isProfessionalOverview
+                        ? 'The Most Advanced Birth Chart Analysis System'
+                        : isPersonalOverview
+                          ? 'Calm, Honest Clarity for the Questions That Actually Matter'
+                          : activeItem.headline}
                     </h3>
 
-                    {activeItem.plainEnglishBridge && (
+                    {!isPersonalOverview && (isProfessionalOverview || activeItem.plainEnglishBridge) && (
                       <p className="font-cc-display italic text-[17px] sm:text-[18.5px] leading-[1.35] text-[#6E6254]">
-                        {activeItem.plainEnglishBridge}
+                        {isProfessionalOverview
+                          ? '20 analytical workspaces built atop classical Jyotish.'
+                          : activeItem.plainEnglishBridge}
                       </p>
                     )}
 
@@ -1068,7 +1098,11 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
                           : 'text-sm sm:text-[15px] leading-[1.62]'
                       }`}
                     >
-                      {activeItem.subtitle}
+                      {isProfessionalOverview
+                        ? 'Audit planetary capacity, 7D nodal intelligence, 4-axis authority, non-destructive modification ledgers, dispositor graphs, 16 divisional charts, 35–56 deliverability profiles, 24 sensitivity checks and a 19-row desktop software comparison.'
+                        : isPersonalOverview
+                          ? 'Translate deep multi-system Vedic and complementary chart analytics into calm, empathetic, practical perspective for career pivots, relationships, family crossroads and personal timing—without fear-mongering or superstition.'
+                          : activeItem.subtitle}
                     </p>
                   </div>
 
@@ -1086,8 +1120,9 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
                 {/* 1. Layout: overview_grid */}
                 {activeItem.layout === 'overview_grid' && (
                   <div className="space-y-8">
-                    {/* Three Pillar Identity Story Cards */}
-                    {activeItem.overviewPillars &&
+                    {/* Three Pillar Identity Story Cards (combined mode only) */}
+                    {isCombined &&
+                      activeItem.overviewPillars &&
                       activeItem.overviewPillars.length > 0 && (
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                           {activeItem.overviewPillars.map((pillar, idx) => {

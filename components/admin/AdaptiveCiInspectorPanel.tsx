@@ -7,6 +7,7 @@ import {
   Copy,
   Check,
   Database,
+  Download,
   FileText,
   Layers,
   Lock,
@@ -143,6 +144,9 @@ export const AdaptiveCiInspectorPanel: React.FC<AdaptiveCiInspectorPanelProps> =
   const [showDisabledModules, setShowDisabledModules] = useState(false);
   const [showSystemPrompt, setShowSystemPrompt] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [showInjectedEvidence, setShowInjectedEvidence] = useState(false);
+  const [activeEvidenceTab, setActiveEvidenceTab] = useState<'natal' | 'temporal' | 'gochar' | 'partner'>('natal');
+  const [copiedEvidence, setCopiedEvidence] = useState(false);
 
   const toggleStage = (key: StageKey) =>
     setOpenStages((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -776,6 +780,154 @@ export const AdaptiveCiInspectorPanel: React.FC<AdaptiveCiInspectorPanelProps> =
                 </div>
               )}
             </div>
+
+            {/* Admin-only Exact Injected Chart Evidence (verbatim capture at consultation time) */}
+            <div className="mt-3 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowInjectedEvidence((v) => !v)}
+                className="flex w-full items-center justify-between px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-[#3D3830] hover:bg-[#F1ECE3]/60"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Lock className="h-3 w-3 text-[#8B7355]" />
+                  Exact Injected Chart Evidence (Admin-only · Verbatim Consultation Capture)
+                </span>
+                {showInjectedEvidence ? (
+                  <ChevronDown className="h-3.5 w-3.5 text-[#8B8275]" />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5 text-[#8B8275]" />
+                )}
+              </button>
+              {showInjectedEvidence && (
+                <div className="border-t border-[#3D3830]/10">
+                  {!diagnostics.injectedEvidence ? (
+                    <p className="p-3 text-[11px] text-[#8B8275] italic">
+                      Exact verbatim evidence was not captured for this trace (captured on consultations executed after Checkpoint D; never regenerated retroactively).
+                    </p>
+                  ) : (
+                    (() => {
+                      const ie = diagnostics.injectedEvidence;
+                      const tabs: Array<{
+                        id: 'natal' | 'temporal' | 'gochar' | 'partner';
+                        label: string;
+                        block: typeof ie.natalMd | null;
+                      }> = [
+                        { id: 'natal', label: 'Natal CI', block: ie.natalMd },
+                        { id: 'temporal', label: 'Temporal CI', block: ie.temporalMd },
+                        ...(ie.gocharFeed ? [{ id: 'gochar' as const, label: 'Gochar Feed', block: ie.gocharFeed }] : []),
+                        ...(ie.partnerSupplement ? [{ id: 'partner' as const, label: 'Partner', block: ie.partnerSupplement }] : []),
+                      ];
+                      const activeTab = tabs.find((t) => t.id === activeEvidenceTab) ?? tabs[0];
+                      const blk = activeTab?.block ?? null;
+                      const textSafe = blk?.text ? scrubClientDisplaySecrets(blk.text) : null;
+                      return (
+                        <div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F1ECE3] px-3 py-1.5 text-[10px]">
+                            <div className="flex flex-wrap items-center gap-1">
+                              {tabs.map((tab) => (
+                                <button
+                                  key={tab.id}
+                                  type="button"
+                                  onClick={() => setActiveEvidenceTab(tab.id)}
+                                  className={`rounded border px-2 py-0.5 font-medium transition-colors ${
+                                    activeTab?.id === tab.id
+                                      ? 'border-[#3D3830]/35 bg-[#3D3830] text-[#FAF7F2]'
+                                      : 'border-[#3D3830]/15 bg-[#FDFBF7] text-[#5C5449] hover:bg-white'
+                                  }`}
+                                >
+                                  {tab.label} ({tab.block?.originalChars.toLocaleString() ?? 0})
+                                </button>
+                              ))}
+                            </div>
+                            <div className="flex items-center gap-2 font-mono text-[#5C5449]">
+                              {blk?.sha256 && <span title={blk.sha256}>sha256:{blk.sha256.slice(0, 12)}</span>}
+                              {blk?.isTruncated && (
+                                <span className="text-[#7A3E36] font-semibold">
+                                  capped {blk.storedChars.toLocaleString()}/{blk.originalChars.toLocaleString()}
+                                </span>
+                              )}
+                              {textSafe && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        await navigator.clipboard.writeText(textSafe);
+                                        setCopiedEvidence(true);
+                                        window.setTimeout(() => setCopiedEvidence(false), 1800);
+                                      } catch {
+                                        // restricted iframe clipboard
+                                      }
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded border border-[#3D3830]/20 bg-[#FDFBF7] px-2 py-0.5 text-[10px] font-medium text-[#3D3830] hover:bg-white cursor-pointer"
+                                  >
+                                    {copiedEvidence ? (
+                                      <>
+                                        <Check className="h-3 w-3 text-[#2D6A4F]" /> Copied
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="h-3 w-3" /> Copy
+                                      </>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      try {
+                                        const safeTab = String(activeTab?.id || 'evidence')
+                                          .toLowerCase()
+                                          .replace(/[^a-z0-9_-]+/g, '-');
+                                        const safeDate = String(ie.targetDateIso || 'snapshot').replace(
+                                          /[^0-9-]+/g,
+                                          ''
+                                        );
+                                        const hashSuffix = blk?.sha256
+                                          ? `-${blk.sha256.slice(0, 8)}`
+                                          : '';
+                                        const filename = `adaptive-ci-${safeTab}-${safeDate}${hashSuffix}.md`;
+                                        const blob = new Blob([textSafe], {
+                                          type: 'text/markdown;charset=utf-8',
+                                        });
+                                        const url = URL.createObjectURL(blob);
+                                        const link = document.createElement('a');
+                                        link.href = url;
+                                        link.download = filename;
+                                        document.body.appendChild(link);
+                                        link.click();
+                                        document.body.removeChild(link);
+                                        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                                      } catch {
+                                        // restricted download sandbox fallback
+                                      }
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded border border-[#3D3830]/20 bg-[#FDFBF7] px-2 py-0.5 text-[10px] font-medium text-[#3D3830] hover:bg-white cursor-pointer"
+                                  >
+                                    <Download className="h-3 w-3" /> Download
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                          <p className="px-3 py-1 bg-[#FAF7F2] border-b border-[#3D3830]/8 text-[9px] font-mono text-[#8B8275]">
+                            capturedAt={ie.capturedAtUtcIso} · source={ie.source} · date={ie.targetDateIso} · kind={ie.captureKind}
+                          </p>
+                          {textSafe ? (
+                            <pre className="max-h-96 overflow-auto bg-[#25221E] p-3 font-mono text-[10px] leading-relaxed text-[#F4EFE6] whitespace-pre-wrap break-words">
+                              {textSafe}
+                            </pre>
+                          ) : (
+                            <p className="p-3 text-[11px] text-[#8B8275] italic">
+                              No content was injected for this block.
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </section>
@@ -905,12 +1057,32 @@ export const AdaptiveCiInspectorPanel: React.FC<AdaptiveCiInspectorPanelProps> =
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-[#5C5449]">
-              <span>finishReason={execution.finishReason || 'n/a'}</span>
+              <span>
+                finishReason={execution.finishReason || 'n/a'}
+                {execution.nativeFinishReason ? ` (${execution.nativeFinishReason})` : ''}
+              </span>
+              {typeof execution.maxOutputTokens === 'number' && (
+                <span>· maxTokens={execution.maxOutputTokens.toLocaleString()}</span>
+              )}
               <span>· blocked={String(execution.blocked)}</span>
               <span>· aborted={String(execution.aborted)}</span>
               <span className={execution.leakIntercepted ? 'text-[#7A3E36] font-semibold' : ''}>
                 · leakIntercepted={String(execution.leakIntercepted)}
               </span>
+              {execution.reasoningEffortRequested && (
+                <span>
+                  · reasoning={execution.reasoningEffortRequested}
+                  {execution.reasoningPayloadSent ? ` (${JSON.stringify(execution.reasoningPayloadSent)})` : ' (omitted)'}
+                </span>
+              )}
+              {typeof execution.reasoningChars === 'number' && execution.reasoningChars > 0 && (
+                <span>· reasoningChars={execution.reasoningChars.toLocaleString()}</span>
+              )}
+              {execution.reasoningFallbackApplied && (
+                <span className="text-[#7A3E36] font-semibold">
+                  · reasoningFallback={execution.reasoningFallbackReason || 'applied'}
+                </span>
+              )}
             </div>
           </div>
         )}

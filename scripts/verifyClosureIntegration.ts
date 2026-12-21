@@ -37,6 +37,7 @@ import {
   hasMinimalBirthCoordinates,
 } from '../server/services/chartCompiler';
 import {
+  CHART_INTELLIGENCE_BUNDLE_VERSION,
   deriveIntelligenceChartVersion,
   getCachedNatalBundle,
   runChartIntelligenceNatalPipeline,
@@ -622,7 +623,7 @@ async function run() {
   let natalBundle = getCachedNatalBundle(
     bridgeInput.id,
     String(bridgeInput.updated_at || ''),
-    'chart_intelligence.dev08b.1.1'
+    CHART_INTELLIGENCE_BUNDLE_VERSION
   );
   if (!natalBundle) {
     natalBundle = runChartIntelligenceNatalPipeline(bridgeInput);

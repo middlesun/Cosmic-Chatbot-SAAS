@@ -3,6 +3,7 @@ import {
   getConsultationModelAsync,
   isOpenRouterConfiguredAsync,
   testOpenRouterConnection,
+  testOpenRouterModel,
 } from '../services/openrouter';
 import crypto from 'crypto';
 import { Router } from 'express';
@@ -234,6 +235,15 @@ import {
   type PromptRecipeStep,
 } from '../services/platformSettings';
 import {
+  buildChatbotStudioExportBundle,
+  CHATBOT_STUDIO_EXPORT_SCOPES,
+  CHATBOT_STUDIO_IMPORT_SCOPES,
+  planChatbotStudioImport,
+  type ChatbotStudioImportScope,
+  type ChatbotStudioIoScope,
+  type GuideSystemPromptSnapshot,
+} from '../services/chatbotStudioBundle';
+import {
   classifyAdaptiveCiRouting,
   type AdaptiveCiHistoryTurn,
 } from '../services/intentRouter';
@@ -274,6 +284,7 @@ import {
   clearChatbotPipelineLogs,
   getChatbotPipelineLogs,
   getConsultationInspectorLog,
+  getConsultationInspectorLogById,
   isPipelineLogsTableReady,
   pruneChatbotPipelineLogs,
 } from '../services/pipelineLogger';
@@ -723,6 +734,659 @@ router.get('/users', async (req: AuthenticatedRequest, res) => {
   });
 
   res.json({ users: enriched });
+});
+
+// 2B. Per-User Economics Detail (User Credits vs AI Tokens & Provider Cost — Admin-only)
+const UUID_PARAM_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type CreditModuleLabel =
+  | 'Astrologer / Council'
+  | 'Companion'
+  | 'Reports'
+  | 'Apps'
+  | 'Life Portrait'
+  | 'Profiles'
+  | 'Other';
+
+function inferCreditModule(txType: string, description: string | null): CreditModuleLabel {
+  const t = (txType || '').toLowerCase();
+  const d = (description || '').toLowerCase();
+  if (t === 'life_portrait_unlock' || d.includes('life portrait')) return 'Life Portrait';
+  if (t === 'report_order' || d.includes('report')) return 'Reports';
+  if (t === 'profile_activation' || d.includes('profile activation')) return 'Profiles';
+  if (d.includes('mini-app') || d.includes('mini app') || d.includes('app run') || d.includes('app:')) {
+    return 'Apps';
+  }
+  if (d.includes('companion')) return 'Companion';
+  if (t === 'chat_usage' || d.includes('chat') || d.includes('consultation') || d.includes('astrologer')) {
+    return 'Astrologer / Council';
+  }
+  return 'Other';
+}
+
+function parseFiniteNum(val: unknown): number | null {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string' && val.trim() !== '') {
+    const n = Number(val);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+function extractPipelineTelemetry(row: Record<string, unknown>) {
+  const s3 =
+    row.stage3_json && typeof row.stage3_json === 'object'
+      ? (row.stage3_json as Record<string, unknown>)
+      : {};
+  const s4 =
+    row.stage4_json && typeof row.stage4_json === 'object'
+      ? (row.stage4_json as Record<string, unknown>)
+      : {};
+  const trace =
+    s4.inspector_trace && typeof s4.inspector_trace === 'object'
+      ? (s4.inspector_trace as Record<string, unknown>)
+      : {};
+  const traceTele =
+    trace.telemetry && typeof trace.telemetry === 'object'
+      ? (trace.telemetry as Record<string, unknown>)
+      : {};
+  const traceModelSel =
+    trace.modelSelection && typeof trace.modelSelection === 'object'
+      ? (trace.modelSelection as Record<string, unknown>)
+      : {};
+
+  const tokensIn =
+    parseFiniteNum(s3.tokens_in) ??
+    parseFiniteNum(s3.tokensIn) ??
+    parseFiniteNum(traceTele.tokensIn) ??
+    0;
+  const tokensOut =
+    parseFiniteNum(s3.tokens_out) ??
+    parseFiniteNum(s3.tokensOut) ??
+    parseFiniteNum(traceTele.tokensOut) ??
+    0;
+  const reasoningTokens =
+    parseFiniteNum(s3.reasoning_tokens) ??
+    parseFiniteNum(s3.reasoningTokens) ??
+    parseFiniteNum(traceTele.reasoningTokens) ??
+    null;
+
+  // Distinguish actual reported provider cost vs estimated vs unavailable
+  const reportedCost =
+    parseFiniteNum(s3.actual_cost_usd) ??
+    parseFiniteNum(s3.actualCostUsd) ??
+    parseFiniteNum(s3.cost_usd) ??
+    parseFiniteNum(s3.costUsd) ??
+    parseFiniteNum(traceTele.actualCostUsd) ??
+    parseFiniteNum(traceTele.costUsd) ??
+    null;
+  const estimatedCost =
+    reportedCost === null
+      ? parseFiniteNum(s3.estimated_cost_usd) ??
+        parseFiniteNum(s3.estimatedCostUsd) ??
+        parseFiniteNum(traceTele.estimatedCostUsd) ??
+        null
+      : null;
+
+  const model =
+    (typeof s3.model_id === 'string' && s3.model_id.trim()) ||
+    (typeof s3.model === 'string' && s3.model.trim()) ||
+    (typeof s3.modelUsed === 'string' && s3.modelUsed.trim()) ||
+    (typeof traceModelSel.activeModelUsed === 'string' && traceModelSel.activeModelUsed.trim()) ||
+    (typeof traceModelSel.consultationModel === 'string' && traceModelSel.consultationModel.trim()) ||
+    null;
+
+  const rawPillar =
+    (typeof row.pillar === 'string' && row.pillar.trim().toLowerCase()) ||
+    (typeof s3.pillar === 'string' && s3.pillar.trim().toLowerCase()) ||
+    '';
+  const moduleLabel =
+    rawPillar === 'companion'
+      ? 'Companion'
+      : rawPillar === 'clarity'
+      ? 'Clarity'
+      : 'Astrologer / Council';
+
+  return {
+    tokens_in: Math.max(0, Math.round(tokensIn)),
+    tokens_out: Math.max(0, Math.round(tokensOut)),
+    reasoning_tokens: reasoningTokens !== null ? Math.max(0, Math.round(reasoningTokens)) : null,
+    reported_cost_usd: reportedCost !== null && reportedCost >= 0 ? reportedCost : null,
+    estimated_cost_usd: estimatedCost !== null && estimatedCost >= 0 ? estimatedCost : null,
+    cost_status:
+      reportedCost !== null && reportedCost >= 0
+        ? ('reported' as const)
+        : estimatedCost !== null && estimatedCost >= 0
+        ? ('estimated' as const)
+        : ('unavailable' as const),
+    model,
+    module: moduleLabel,
+  };
+}
+
+router.get('/users/:id/economics', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const targetUserId = String(req.params.id || '').trim();
+  if (!UUID_PARAM_RE.test(targetUserId)) {
+    res.status(400).json({ error: 'Invalid user ID' });
+    return;
+  }
+
+  const rawLimit = Number(req.query.limit);
+  const rawOffset = Number(req.query.offset);
+  const limit = Number.isFinite(rawLimit) ? Math.max(5, Math.min(100, Math.round(rawLimit))) : 30;
+  const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.round(rawOffset)) : 0;
+
+  // 1. Account summary (explicit narrow column list — never select('*'))
+  const { data: userRow, error: userErr } = await supabaseAdmin
+    .from('users')
+    .select(
+      'id, email, full_name, tier, credits_balance, account_status, is_admin, currency_pref, location_country, location_city, created_at, last_active_at'
+    )
+    .eq('id', targetUserId)
+    .maybeSingle();
+
+  if (userErr) {
+    res.status(500).json({ error: 'Failed to load user record' });
+    return;
+  }
+  if (!userRow) {
+    res.status(404).json({ error: 'User not found' });
+    return;
+  }
+
+  // 2. Fetch parallel lightweight summaries & paginated history rows
+  const [
+    profilesAllRes,
+    convosRes,
+    reportsRes,
+    paymentsRes,
+    creditSummaryRes,
+    creditPageRes,
+  ] = await Promise.all([
+    supabaseAdmin
+      .from('profiles')
+      .select('id, is_activated')
+      .eq('user_id', targetUserId)
+      .limit(500),
+    supabaseAdmin
+      .from('conversations')
+      .select('id')
+      .eq('user_id', targetUserId)
+      .limit(1000),
+    supabaseAdmin
+      .from('report_orders')
+      .select('id, report_catalog_id, credits_charged, status, progress_step, error_message, created_at, completed_at')
+      .eq('user_id', targetUserId)
+      .order('created_at', { ascending: false })
+      .limit(100),
+    supabaseAdmin
+      .from('payment_orders')
+      .select('id, dodo_payment_id, order_type, package_slug, amount_paid, currency, credits_granted, status, created_at')
+      .eq('user_id', targetUserId)
+      .order('created_at', { ascending: false })
+      .limit(100),
+    supabaseAdmin
+      .from('credit_transactions')
+      .select('amount, tx_type, description')
+      .eq('user_id', targetUserId)
+      .order('created_at', { ascending: false })
+      .limit(5000),
+    supabaseAdmin
+      .from('credit_transactions')
+      .select('id, amount, balance_after, tx_type, reference_id, description, created_at', { count: 'exact' })
+      .eq('user_id', targetUserId)
+      .order('created_at', { ascending: false })
+      .range(offset, offset + limit - 1),
+  ]);
+
+  const profileRows = Array.isArray(profilesAllRes.data) ? profilesAllRes.data : [];
+  const profileCount = profileRows.length;
+  const activatedProfileCount = profileRows.filter((p) => Boolean((p as { is_activated?: boolean }).is_activated)).length;
+
+  const convoRows = Array.isArray(convosRes.data) ? convosRes.data : [];
+  const convoIds = convoRows.map((c) => String((c as { id?: string }).id || '')).filter(Boolean);
+
+  // Aggregate User Credits Summary (strictly separate from AI Tokens & Provider Cost)
+  let creditsPurchased = 0;
+  let creditsGranted = 0;
+  let creditsSpent = 0;
+  let creditsRefunded = 0;
+  let creditsAdminAdjustmentNet = 0;
+  const spendByModuleMap = new Map<CreditModuleLabel, { spent: number; refunded: number; net_spent: number; tx_count: number }>();
+
+  const creditAllRows = Array.isArray(creditSummaryRes.data) ? creditSummaryRes.data : [];
+  for (const rawTx of creditAllRows as Array<{ amount?: number; tx_type?: string; description?: string | null }>) {
+    const amt = Number(rawTx.amount || 0);
+    const txType = String(rawTx.tx_type || '');
+    const mod = inferCreditModule(txType, rawTx.description || null);
+
+    if (txType === 'purchase' || txType === 'subscription_grant') {
+      if (amt > 0) creditsPurchased += amt;
+    } else if (txType === 'welcome_bonus' || txType === 'referral_bonus') {
+      if (amt > 0) creditsGranted += amt;
+    } else if (txType === 'refund') {
+      if (amt > 0) creditsRefunded += amt;
+    } else if (txType === 'admin_adjustment') {
+      creditsAdminAdjustmentNet += amt;
+    } else if (amt < 0) {
+      creditsSpent += Math.abs(amt);
+    }
+
+    if (amt < 0 || txType === 'refund') {
+      const entry = spendByModuleMap.get(mod) || { spent: 0, refunded: 0, net_spent: 0, tx_count: 0 };
+      if (amt < 0) entry.spent += Math.abs(amt);
+      if (txType === 'refund' && amt > 0) entry.refunded += amt;
+      entry.net_spent = Math.max(0, entry.spent - entry.refunded);
+      entry.tx_count += 1;
+      spendByModuleMap.set(mod, entry);
+    }
+  }
+
+  const creditLedgerRows = (Array.isArray(creditPageRes.data) ? creditPageRes.data : []).map((r) => {
+    const tx = r as {
+      id: string;
+      amount: number;
+      balance_after: number;
+      tx_type: string;
+      reference_id?: string | null;
+      description?: string | null;
+      created_at: string;
+    };
+    return {
+      id: tx.id,
+      created_at: tx.created_at,
+      tx_type: tx.tx_type,
+      module: inferCreditModule(tx.tx_type, tx.description || null),
+      description: tx.description || null,
+      reference_id: tx.reference_id || null,
+      amount: Number(tx.amount || 0),
+      balance_after: Number(tx.balance_after || 0),
+    };
+  });
+
+  // 3. AI Token & Provider Cost Summary from chatbot_pipeline_logs (graceful pre-024 fallback)
+  let pipelineRowsAll: Record<string, unknown>[] = [];
+  let pipelinePageRows: Record<string, unknown>[] = [];
+  let pipelineTotalCount = 0;
+  let pipelineLogsUnavailable = false;
+
+  try {
+    const [sumRes, pageRes] = await Promise.all([
+      supabaseAdmin
+        .from('chatbot_pipeline_logs')
+        .select('id, created_at, pillar, expert_slug, action_taken, stage3_json, stage4_json')
+        .eq('user_id', targetUserId)
+        .order('created_at', { ascending: false })
+        .limit(1000),
+      supabaseAdmin
+        .from('chatbot_pipeline_logs')
+        .select('id, created_at, pillar, expert_slug, mode_slug, action_taken, total_latency_ms, error_message, stage3_json, stage4_json', {
+          count: 'exact',
+        })
+        .eq('user_id', targetUserId)
+        .order('created_at', { ascending: false })
+        .range(offset, offset + limit - 1),
+    ]);
+
+    if (sumRes.error) {
+      const msg = String(sumRes.error.message || '').toLowerCase();
+      if (msg.includes('pillar')) {
+        const [fbSum, fbPage] = await Promise.all([
+          supabaseAdmin
+            .from('chatbot_pipeline_logs')
+            .select('id, created_at, expert_slug, action_taken, stage3_json, stage4_json')
+            .eq('user_id', targetUserId)
+            .order('created_at', { ascending: false })
+            .limit(1000),
+          supabaseAdmin
+            .from('chatbot_pipeline_logs')
+            .select('id, created_at, expert_slug, mode_slug, action_taken, total_latency_ms, error_message, stage3_json, stage4_json', {
+              count: 'exact',
+            })
+            .eq('user_id', targetUserId)
+            .order('created_at', { ascending: false })
+            .range(offset, offset + limit - 1),
+        ]);
+        pipelineRowsAll = (fbSum.data || []) as Record<string, unknown>[];
+        pipelinePageRows = (fbPage.data || []) as Record<string, unknown>[];
+        pipelineTotalCount = typeof fbPage.count === 'number' ? fbPage.count : pipelineRowsAll.length;
+      } else {
+        pipelineLogsUnavailable = true;
+      }
+    } else {
+      pipelineRowsAll = (sumRes.data || []) as Record<string, unknown>[];
+      pipelinePageRows = (pageRes.data || []) as Record<string, unknown>[];
+      pipelineTotalCount = typeof pageRes.count === 'number' ? pageRes.count : pipelineRowsAll.length;
+    }
+  } catch {
+    pipelineLogsUnavailable = true;
+  }
+
+  // 4. Mini-app AI usage summary (graceful if table absent)
+  let appUsageRows: Array<{
+    id?: string;
+    app_slug: string;
+    cache_hit: boolean;
+    tokens_in: number;
+    tokens_out: number;
+    model_used: string | null;
+    created_at: string;
+  }> = [];
+  try {
+    const appRes = await supabaseAdmin
+      .from('app_usage_logs')
+      .select('id, app_slug, cache_hit, tokens_in, tokens_out, model_used, created_at')
+      .eq('user_id', targetUserId)
+      .order('created_at', { ascending: false })
+      .limit(500);
+    if (!appRes.error && Array.isArray(appRes.data)) {
+      appUsageRows = appRes.data.map((r) => {
+        const row = r as Record<string, unknown>;
+        return {
+          id: typeof row.id === 'string' ? row.id : undefined,
+          app_slug: String(row.app_slug || ''),
+          cache_hit: Boolean(row.cache_hit),
+          tokens_in: Number(row.tokens_in || 0),
+          tokens_out: Number(row.tokens_out || 0),
+          model_used: typeof row.model_used === 'string' ? row.model_used : null,
+          created_at: String(row.created_at || ''),
+        };
+      });
+    }
+  } catch {
+    // Graceful fallback if app_usage_logs isn't migrated
+  }
+
+  // 5. Fallback cross-check on messages table (narrow cols only, NO content/followups_json)
+  let messagesTokensIn = 0;
+  let messagesTokensOut = 0;
+  let messagesCreditsCharged = 0;
+  let assistantMessageCount = 0;
+  if (convoIds.length > 0) {
+    const sliceIds = convoIds.slice(0, 200);
+    const msgRes = await supabaseAdmin
+      .from('messages')
+      .select('tokens_in, tokens_out, credits_charged')
+      .eq('role', 'assistant')
+      .in('conversation_id', sliceIds)
+      .limit(2000);
+    if (!msgRes.error && Array.isArray(msgRes.data)) {
+      assistantMessageCount = msgRes.data.length;
+      for (const m of msgRes.data as Array<{ tokens_in?: number; tokens_out?: number; credits_charged?: number }>) {
+        messagesTokensIn += Number(m.tokens_in || 0);
+        messagesTokensOut += Number(m.tokens_out || 0);
+        messagesCreditsCharged += Number(m.credits_charged || 0);
+      }
+    }
+  }
+
+  // Aggregate AI Tokens & Provider Cost across pipeline logs + app runs
+  let totalTokensIn = 0;
+  let totalTokensOut = 0;
+  let totalReasoningTokens = 0;
+  let reasoningLoggedCalls = 0;
+  let totalReportedCostUsd = 0;
+  let reportedCostCalls = 0;
+  let totalEstimatedCostUsd = 0;
+  let estimatedCostCalls = 0;
+  let totalAiCalls = 0;
+
+  const byModuleMap = new Map<
+    string,
+    {
+      module: string;
+      calls: number;
+      tokens_in: number;
+      tokens_out: number;
+      reasoning_tokens: number | null;
+      reported_cost_usd: number | null;
+      reported_cost_calls: number;
+    }
+  >();
+  const byModelMap = new Map<
+    string,
+    {
+      model: string;
+      calls: number;
+      tokens_in: number;
+      tokens_out: number;
+      reasoning_tokens: number | null;
+      reported_cost_usd: number | null;
+      reported_cost_calls: number;
+    }
+  >();
+
+  const bumpBreakdown = (
+    map: Map<
+      string,
+      {
+        module?: string;
+        model?: string;
+        calls: number;
+        tokens_in: number;
+        tokens_out: number;
+        reasoning_tokens: number | null;
+        reported_cost_usd: number | null;
+        reported_cost_calls: number;
+      }
+    >,
+    key: string,
+    field: 'module' | 'model',
+    tIn: number,
+    tOut: number,
+    rTok: number | null,
+    repCost: number | null
+  ) => {
+    const curr = map.get(key) || {
+      ...(field === 'module' ? { module: key } : { model: key }),
+      calls: 0,
+      tokens_in: 0,
+      tokens_out: 0,
+      reasoning_tokens: null,
+      reported_cost_usd: null,
+      reported_cost_calls: 0,
+    };
+    curr.calls += 1;
+    curr.tokens_in += tIn;
+    curr.tokens_out += tOut;
+    if (rTok !== null) {
+      curr.reasoning_tokens = (curr.reasoning_tokens ?? 0) + rTok;
+    }
+    if (repCost !== null) {
+      curr.reported_cost_usd = Number(((curr.reported_cost_usd ?? 0) + repCost).toFixed(8));
+      curr.reported_cost_calls += 1;
+    }
+    map.set(key, curr);
+  };
+
+  for (const row of pipelineRowsAll) {
+    const t = extractPipelineTelemetry(row);
+    totalAiCalls += 1;
+    totalTokensIn += t.tokens_in;
+    totalTokensOut += t.tokens_out;
+    if (t.reasoning_tokens !== null) {
+      totalReasoningTokens += t.reasoning_tokens;
+      reasoningLoggedCalls += 1;
+    }
+    if (t.reported_cost_usd !== null) {
+      totalReportedCostUsd += t.reported_cost_usd;
+      reportedCostCalls += 1;
+    } else if (t.estimated_cost_usd !== null) {
+      totalEstimatedCostUsd += t.estimated_cost_usd;
+      estimatedCostCalls += 1;
+    }
+    bumpBreakdown(
+      byModuleMap as Map<string, { module: string; calls: number; tokens_in: number; tokens_out: number; reasoning_tokens: number | null; reported_cost_usd: number | null; reported_cost_calls: number }>,
+      t.module,
+      'module',
+      t.tokens_in,
+      t.tokens_out,
+      t.reasoning_tokens,
+      t.reported_cost_usd
+    );
+    bumpBreakdown(
+      byModelMap as Map<string, { model: string; calls: number; tokens_in: number; tokens_out: number; reasoning_tokens: number | null; reported_cost_usd: number | null; reported_cost_calls: number }>,
+      t.model || 'Unknown model',
+      'model',
+      t.tokens_in,
+      t.tokens_out,
+      t.reasoning_tokens,
+      t.reported_cost_usd
+    );
+  }
+
+  let appLiveRuns = 0;
+  let appCacheHits = 0;
+  let appTokensIn = 0;
+  let appTokensOut = 0;
+  for (const ar of appUsageRows) {
+    if (ar.cache_hit) {
+      appCacheHits += 1;
+    } else {
+      appLiveRuns += 1;
+      totalAiCalls += 1;
+    }
+    appTokensIn += ar.tokens_in;
+    appTokensOut += ar.tokens_out;
+    totalTokensIn += ar.tokens_in;
+    totalTokensOut += ar.tokens_out;
+    if (!ar.cache_hit || ar.tokens_in > 0 || ar.tokens_out > 0) {
+      bumpBreakdown(
+        byModuleMap as Map<string, { module: string; calls: number; tokens_in: number; tokens_out: number; reasoning_tokens: number | null; reported_cost_usd: number | null; reported_cost_calls: number }>,
+        'Apps',
+        'module',
+        ar.tokens_in,
+        ar.tokens_out,
+        null,
+        null
+      );
+      if (ar.model_used) {
+        bumpBreakdown(
+          byModelMap as Map<string, { model: string; calls: number; tokens_in: number; tokens_out: number; reasoning_tokens: number | null; reported_cost_usd: number | null; reported_cost_calls: number }>,
+          ar.model_used,
+          'model',
+          ar.tokens_in,
+          ar.tokens_out,
+          null,
+          null
+        );
+      }
+    }
+  }
+
+  const recentAiUsage = pipelinePageRows.map((row) => {
+    const t = extractPipelineTelemetry(row);
+    return {
+      id: String(row.id || ''),
+      created_at: String(row.created_at || ''),
+      module: t.module,
+      expert_slug: typeof row.expert_slug === 'string' ? row.expert_slug : null,
+      mode_slug: typeof row.mode_slug === 'string' ? row.mode_slug : null,
+      model: t.model,
+      tokens_in: t.tokens_in,
+      tokens_out: t.tokens_out,
+      reasoning_tokens: t.reasoning_tokens,
+      reported_cost_usd: t.reported_cost_usd,
+      estimated_cost_usd: t.estimated_cost_usd,
+      cost_status: t.cost_status,
+      action_taken: String(row.action_taken || 'proceed'),
+      total_latency_ms: Number(row.total_latency_ms || 0),
+      error_message: typeof row.error_message === 'string' ? row.error_message : null,
+    };
+  });
+
+  const paymentRows = Array.isArray(paymentsRes.data) ? paymentsRes.data : [];
+  const reportRows = Array.isArray(reportsRes.data) ? reportsRes.data : [];
+
+  res.json({
+    account: {
+      id: userRow.id,
+      email: userRow.email,
+      full_name: userRow.full_name,
+      tier: userRow.tier,
+      credits_balance: Number(userRow.credits_balance || 0),
+      account_status: userRow.account_status,
+      is_admin: Boolean(userRow.is_admin),
+      currency_pref: (userRow as { currency_pref?: string | null }).currency_pref || 'USD',
+      location_country: userRow.location_country,
+      location_city: userRow.location_city,
+      created_at: userRow.created_at,
+      last_active_at: userRow.last_active_at,
+      profile_count: profileCount,
+      activated_profile_count: activatedProfileCount,
+      conversation_count: convoRows.length,
+      report_order_count: reportRows.length,
+    },
+    credits: {
+      current_balance: Number(userRow.credits_balance || 0),
+      lifetime_purchased: creditsPurchased,
+      lifetime_granted: creditsGranted,
+      lifetime_purchased_or_granted: creditsPurchased + creditsGranted,
+      lifetime_spent: creditsSpent,
+      lifetime_refunded: creditsRefunded,
+      admin_adjustment_net: creditsAdminAdjustmentNet,
+      breakdown_by_module: Array.from(spendByModuleMap.entries())
+        .map(([module, stats]) => ({ module, ...stats }))
+        .sort((a, b) => b.net_spent - a.net_spent),
+      ledger_sample_capped: creditAllRows.length >= 5000,
+    },
+    ai_usage: {
+      total_calls: totalAiCalls,
+      pipeline_calls_logged: pipelineRowsAll.length,
+      pipeline_logs_unavailable: pipelineLogsUnavailable,
+      tokens_in: totalTokensIn,
+      tokens_out: totalTokensOut,
+      reasoning_tokens: reasoningLoggedCalls > 0 ? totalReasoningTokens : null,
+      reasoning_coverage_calls: reasoningLoggedCalls,
+      reported_cost_usd:
+        reportedCostCalls > 0 ? Number(totalReportedCostUsd.toFixed(6)) : null,
+      reported_cost_calls: reportedCostCalls,
+      estimated_cost_usd:
+        estimatedCostCalls > 0 ? Number(totalEstimatedCostUsd.toFixed(6)) : null,
+      estimated_cost_calls: estimatedCostCalls,
+      unavailable_cost_calls: Math.max(0, totalAiCalls - reportedCostCalls - estimatedCostCalls),
+      messages_fallback: {
+        assistant_messages: assistantMessageCount,
+        tokens_in: messagesTokensIn,
+        tokens_out: messagesTokensOut,
+        credits_charged: messagesCreditsCharged,
+      },
+      app_usage_summary: {
+        total_runs: appUsageRows.length,
+        live_runs: appLiveRuns,
+        cache_hits: appCacheHits,
+        tokens_in: appTokensIn,
+        tokens_out: appTokensOut,
+        recent_runs: appUsageRows.slice(0, 20),
+      },
+      by_module: Array.from(byModuleMap.values()).sort(
+        (a, b) => b.tokens_in + b.tokens_out - (a.tokens_in + a.tokens_out)
+      ),
+      by_model: Array.from(byModelMap.values()).sort(
+        (a, b) => b.tokens_in + b.tokens_out - (a.tokens_in + a.tokens_out)
+      ),
+    },
+    purchases: {
+      payment_orders: paymentRows,
+      report_orders: reportRows,
+    },
+    pagination: {
+      limit,
+      offset,
+      credit_transactions_total:
+        typeof creditPageRes.count === 'number' ? creditPageRes.count : creditLedgerRows.length,
+      ai_usage_total: pipelineTotalCount,
+    },
+    credit_transactions: creditLedgerRows,
+    recent_ai_usage: recentAiUsage,
+  });
 });
 
 // 3. Update User Tier / Status / Admin Flag / Atomic Credit Adjustment
@@ -2120,7 +2784,43 @@ router.get('/settings/ai', async (_req: AuthenticatedRequest, res) => {
   invalidateAllPlatformCaches();
   const runtime = await getResolvedOpenRouterRuntime();
   res.setHeader('Cache-Control', 'no-store');
-  res.json({
+  res.json(buildAiSettingsPayload(runtime));
+});
+
+function sanitizeCustomModelsList(raw: unknown): Array<{
+  id: string;
+  label: string;
+  provider?: string;
+  notes?: string;
+}> {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: Array<{ id: string; label: string; provider?: string; notes?: string }> = [];
+  for (const m of raw) {
+    if (!m || typeof m !== 'object') continue;
+    const item = m as Record<string, unknown>;
+    if (typeof item.id !== 'string' || !item.id.trim()) continue;
+    const id = item.id.trim().slice(0, 120);
+    const key = id.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      id,
+      label: String(item.label || id).trim().slice(0, 80) || id,
+      provider: typeof item.provider === 'string' && item.provider.trim()
+        ? item.provider.trim().slice(0, 50)
+        : undefined,
+      notes: typeof item.notes === 'string' && item.notes.trim()
+        ? item.notes.trim().slice(0, 160)
+        : undefined,
+    });
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+
+function buildAiSettingsPayload(runtime: Awaited<ReturnType<typeof getResolvedOpenRouterRuntime>>) {
+  return {
     keySource: runtime.keySource,
     maskedKey: runtime.maskedKey,
     hasDatabaseOverride: runtime.hasDatabaseOverride,
@@ -2136,8 +2836,8 @@ router.get('/settings/ai', async (_req: AuthenticatedRequest, res) => {
     token_limits: runtime.tokenLimits,
     orchestration_stage_models: runtime.stageModelOverrides,
     resolved_stage_models: runtime.stageModels,
-  });
-});
+  };
+}
 
 router.put('/settings/ai', async (req: AuthenticatedRequest, res) => {
   if (!req.appUser) {
@@ -2173,15 +2873,7 @@ router.put('/settings/ai', async (req: AuthenticatedRequest, res) => {
   }
 
   const sanitizedCustomModels = Array.isArray(custom_models)
-    ? custom_models
-        .filter((m) => m && typeof m.id === 'string' && m.id.trim())
-        .map((m) => ({
-          id: String(m.id).trim().slice(0, 120),
-          label: String(m.label || m.id).trim().slice(0, 80),
-          provider: typeof m.provider === 'string' ? m.provider.trim().slice(0, 50) : undefined,
-          notes: typeof m.notes === 'string' ? m.notes.trim().slice(0, 160) : undefined,
-        }))
-        .slice(0, 50)
+    ? sanitizeCustomModelsList(custom_models)
     : current.custom_models;
 
   const nextLimits = {
@@ -2191,7 +2883,7 @@ router.put('/settings/ai', async (req: AuthenticatedRequest, res) => {
         : current.token_limits.chat_short,
     chat_detailed:
       typeof token_limits?.chat_detailed === 'number' && token_limits.chat_detailed >= 200
-        ? Math.min(16000, Math.round(token_limits.chat_detailed))
+        ? Math.min(32768, Math.round(token_limits.chat_detailed))
         : current.token_limits.chat_detailed,
     companion_detailed:
       typeof token_limits?.companion_detailed === 'number' && token_limits.companion_detailed >= 400
@@ -2331,6 +3023,124 @@ router.post('/settings/ai/test', async (req: AuthenticatedRequest, res) => {
     overrideApiKey: typeof openrouter_api_key === 'string' ? openrouter_api_key : null,
     model: typeof model === 'string' ? model : null,
   });
+  res.json(result);
+});
+
+router.post('/settings/ai/custom-models', async (req: AuthenticatedRequest, res) => {
+  if (!req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const raw = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+  const id = typeof raw.id === 'string' ? raw.id.trim().slice(0, 120) : '';
+  if (!id) {
+    res.status(400).json({ error: 'OpenRouter Model ID is required.' });
+    return;
+  }
+  const current = await getAiSettings();
+  const existingList = Array.isArray(current.custom_models) ? current.custom_models : [];
+  if (existingList.some((m) => m.id.toLowerCase() === id.toLowerCase())) {
+    res.status(409).json({ error: `Model "${id}" is already registered.` });
+    return;
+  }
+  const nextCustomModels = sanitizeCustomModelsList([
+    ...existingList,
+    {
+      id,
+      label: typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim() : id,
+      provider: typeof raw.provider === 'string' ? raw.provider.trim() : undefined,
+      notes: typeof raw.notes === 'string' ? raw.notes.trim() : undefined,
+    },
+  ]);
+
+  // Registration ≠ Assignment: preserve active consultation/utility/stage models untouched
+  const saved = await savePlatformSetting(
+    'ai_config',
+    {
+      ...current,
+      custom_models: nextCustomModels,
+    },
+    req.appUser.id
+  );
+  if (!saved.ok) {
+    res.status(400).json({ error: saved.error || 'Failed to register custom model.' });
+    return;
+  }
+  const runtime = await getResolvedOpenRouterRuntime();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    saved: true,
+    addedModelId: id,
+    ...buildAiSettingsPayload(runtime),
+  });
+});
+
+router.delete('/settings/ai/custom-models', async (req: AuthenticatedRequest, res) => {
+  if (!req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const rawBody = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+  const idRaw =
+    typeof rawBody.id === 'string'
+      ? rawBody.id
+      : typeof req.query.id === 'string'
+        ? req.query.id
+        : '';
+  const id = idRaw.trim();
+  if (!id) {
+    res.status(400).json({ error: 'Model ID is required to remove a custom model.' });
+    return;
+  }
+
+  const current = await getAiSettings();
+  const nextCustomModels = sanitizeCustomModelsList(
+    (Array.isArray(current.custom_models) ? current.custom_models : []).filter(
+      (m) => m.id.toLowerCase() !== id.toLowerCase()
+    )
+  );
+
+  // Removal only unregisters from custom registry; never mutates active assignments
+  const saved = await savePlatformSetting(
+    'ai_config',
+    {
+      ...current,
+      custom_models: nextCustomModels,
+    },
+    req.appUser.id
+  );
+  if (!saved.ok) {
+    res.status(400).json({ error: saved.error || 'Failed to remove custom model.' });
+    return;
+  }
+  const runtime = await getResolvedOpenRouterRuntime();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    removed: true,
+    removedModelId: id,
+    ...buildAiSettingsPayload(runtime),
+  });
+});
+
+router.post('/settings/ai/test-model', async (req: AuthenticatedRequest, res) => {
+  const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+  const model = typeof body.model === 'string' ? body.model.trim().slice(0, 120) : '';
+  if (!model) {
+    res.status(400).json({ error: 'Model slug is required.' });
+    return;
+  }
+  const rawEffort = body.reasoningEffort;
+  const reasoningEffort =
+    rawEffort === 'auto' || rawEffort === 'low' || rawEffort === 'medium' || rawEffort === 'high' || rawEffort === 'none'
+      ? rawEffort
+      : 'low';
+  const result = await testOpenRouterModel({
+    model,
+    overrideApiKey: typeof body.openrouter_api_key === 'string' ? body.openrouter_api_key : null,
+    reasoningEffort,
+    probeReasoning: body.probeReasoning !== false,
+  });
+  res.setHeader('Cache-Control', 'no-store');
   res.json(result);
 });
 
@@ -2927,13 +3737,50 @@ router.get('/settings/chatbot', async (_req: AuthenticatedRequest, res) => {
       char_count: typeof row.prompt_body === 'string' ? row.prompt_body.length : 0,
     }));
 
+  const toolSlugs = ['question_generator', 'prompt_expander', 'prompt_optimizer'] as const;
+  const toolPrompts = toolSlugs.map((slug) => {
+    const dbRow = promptRows.find((r) => r.slug === slug);
+    const seed = ALL_DEFAULT_PROMPTS.find((p) => p.slug === slug);
+    return {
+      id: dbRow?.id || null,
+      slug,
+      display_name:
+        slug === 'question_generator'
+          ? 'Discover'
+          : slug === 'prompt_expander'
+            ? 'Expand'
+            : 'Refine',
+      legacy_name: dbRow?.display_name || seed?.display_name || slug,
+      subtitle: dbRow?.subtitle ?? seed?.subtitle ?? null,
+      prompt_body: dbRow?.prompt_body || seed?.prompt_body || '',
+      default_prompt_body: seed?.prompt_body || '',
+      model_id: dbRow?.model_id || null,
+      is_active: dbRow ? dbRow.is_active !== false : true,
+      version: dbRow?.version ?? 1,
+      updated_at: dbRow?.updated_at || null,
+    };
+  });
+
+  const resolvedAiRuntime = await getResolvedOpenRouterRuntime();
+
   res.json({
     config,
     suggestionsConfig,
     pipelineLoggingEnabled: Boolean(aiSettings.chatbot_pipeline_logging_enabled),
+    aiRuntime: {
+      consultationModel: resolvedAiRuntime.consultationModel,
+      utilityModel: resolvedAiRuntime.utilityModel,
+      jevClassifierEnabled: resolvedAiRuntime.jevClassifierEnabled,
+      jevModel: resolvedAiRuntime.jevModel,
+      tokenLimits: resolvedAiRuntime.tokenLimits,
+      stageModelOverrides: resolvedAiRuntime.stageModelOverrides,
+      keySource: resolvedAiRuntime.keySource,
+      maskedKey: resolvedAiRuntime.maskedKey,
+    },
     defaultConversationalRules: DEFAULT_CONVERSATIONAL_RULES,
     defaultSuggestionsConfig: DEFAULT_SUGGESTIONS_CONFIG,
     prompts: cleanedPrompts,
+    toolPrompts,
     recipes,
     guidesMeta: ALL_GUIDE_CATALOG_META,
     perGuideConfigs,
@@ -3242,6 +4089,29 @@ router.put('/settings/chatbot/guide/:guideSlug', async (req: AuthenticatedReques
   if (typeof body.chat_style === 'string') {
     nextEntry.chat_style = normalizeChatStyle(body.chat_style, meta.defaultChatStyle);
   }
+  if (body.avatar_url !== undefined) {
+    if (body.avatar_url === null || (typeof body.avatar_url === 'string' && !body.avatar_url.trim())) {
+      nextEntry.avatar_url = null;
+    } else if (typeof body.avatar_url === 'string') {
+      const rawUrl = body.avatar_url.trim();
+      if (rawUrl.startsWith('data:')) {
+        const validated = validateAndNormalizeImageDataUrl(rawUrl, 'Display picture');
+        if (validated.ok === false) {
+          res.status(400).json({ error: validated.error || 'Invalid display picture image.' });
+          return;
+        }
+        nextEntry.avatar_url = validated.dataUrl;
+      } else if (/^(https?:\/\/|\/)/.test(rawUrl) && rawUrl.length <= 1000) {
+        nextEntry.avatar_url = rawUrl;
+      } else {
+        res.status(400).json({ error: 'Invalid display picture URL.' });
+        return;
+      }
+    } else {
+      res.status(400).json({ error: 'Invalid display picture value.' });
+      return;
+    }
+  }
   if (body.features && typeof body.features === 'object') {
     const f = body.features as Record<string, unknown>;
     nextEntry.features = {
@@ -3322,6 +4192,12 @@ router.put('/settings/chatbot/guide/:guideSlug', async (req: AuthenticatedReques
     nextEntry.output_format_slug =
       typeof body.output_format_slug === 'string' && body.output_format_slug.trim()
         ? body.output_format_slug.trim().slice(0, 140)
+        : null;
+  }
+  if (body.discover_prompt_override !== undefined) {
+    nextEntry.discover_prompt_override =
+      typeof body.discover_prompt_override === 'string' && body.discover_prompt_override.trim()
+        ? body.discover_prompt_override.trim().slice(0, 12000)
         : null;
   }
 
@@ -3501,6 +4377,10 @@ router.post('/settings/chatbot/guide/:guideSlug/reset', async (req: Authenticate
       delete entry.model_id;
     } else if (scope === 'output_format') {
       delete entry.output_format_slug;
+    } else if (scope === 'avatar') {
+      delete entry.avatar_url;
+    } else if (scope === 'discover') {
+      delete entry.discover_prompt_override;
     }
     if (Object.keys(entry).length === 0) {
       delete nextMap[guideSlug];
@@ -3802,7 +4682,7 @@ router.put('/settings/chatbot/engine-prompts', async (req: AuthenticatedRequest,
         existingGrp.default_chat_style = gObj.default_chat_style;
       }
       if (typeof gObj.default_max_output_tokens === 'number' && Number.isFinite(gObj.default_max_output_tokens)) {
-        existingGrp.default_max_output_tokens = Math.max(300, Math.min(8000, Math.round(gObj.default_max_output_tokens)));
+        existingGrp.default_max_output_tokens = Math.max(300, Math.min(16000, Math.round(gObj.default_max_output_tokens)));
       }
       if (gObj.default_chart_access && typeof gObj.default_chart_access === 'object' && !Array.isArray(gObj.default_chart_access)) {
         const ca = gObj.default_chart_access as Record<string, unknown>;
@@ -7827,91 +8707,114 @@ const ENGINE_BUNDLE_RECORD_KEYS = [
 ] as const;
 
 router.get('/settings/chatbot/export', async (req: AuthenticatedRequest, res) => {
-  if (!getSupabaseAdmin()) {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
     res.status(503).json({ error: 'Backend unavailable' });
     return;
   }
 
   const rawScope = String(req.query.scope || 'all').trim().toLowerCase();
-  const scope = (['all', 'engine', 'playbooks', 'rules', 'birth_chart'] as const).includes(
-    rawScope as 'all' | 'engine' | 'playbooks' | 'rules' | 'birth_chart'
-  )
-    ? (rawScope as 'all' | 'engine' | 'playbooks' | 'rules' | 'birth_chart')
+  const scope: ChatbotStudioIoScope = (
+    CHATBOT_STUDIO_EXPORT_SCOPES as readonly string[]
+  ).includes(rawScope)
+    ? (rawScope as ChatbotStudioIoScope)
     : 'all';
   const includeDefaults =
     req.query.includeDefaults === '1' || req.query.includeDefaults === 'true';
-  const rawGuide = typeof req.query.guide === 'string' ? normalizeCouncilSlug(req.query.guide.trim()) : '';
-  const targetGuide = rawGuide && isValidGuideSlug(rawGuide) ? rawGuide : null;
+  const includeAvatars =
+    req.query.includeAvatars === '1' || req.query.includeAvatars === 'true';
+  const rawGuide =
+    typeof req.query.guide === 'string'
+      ? normalizeCouncilSlug(req.query.guide.trim())
+      : '';
+  const targetGuide: GuideSlug | null =
+    rawGuide && isValidGuideSlug(rawGuide) ? rawGuide : null;
 
-  const [engineOverrides, playbookOverrides, perGuideResolvedList, chatbotCfg, birthChartCfg] =
-    await Promise.all([
-      getEnginePromptOverrides(),
-      getPlaybookOverrides(),
-      Promise.all(GUIDE_SLUGS.map((slug) => getResolvedGuideConfig(slug))),
-      getChatbotConfig(),
-      getBirthChartConversionConfig(),
-    ]);
+  const [
+    engineOverrides,
+    playbookOverrides,
+    perGuideResolvedList,
+    perGuideOverrides,
+    chatbotCfg,
+    birthChartCfg,
+    aiSettings,
+  ] = await Promise.all([
+    getEnginePromptOverrides(),
+    getPlaybookOverrides(),
+    Promise.all(GUIDE_SLUGS.map((slug) => getResolvedGuideConfig(slug))),
+    getPerGuideChatbotConfig(),
+    getChatbotConfig(),
+    getBirthChartConversionConfig(),
+    getAiSettings(),
+  ]);
 
-  const bundle: Record<string, unknown> = {
-    schema: 'cosmic_council.chatbot_engine_bundle.v1',
-    exportedAt: new Date().toISOString(),
+  const guideSystemPrompts: Record<string, GuideSystemPromptSnapshot | undefined> = {};
+  if (scope === 'all' || scope === 'guide') {
+    const sysPromptSlugs = (targetGuide ? [targetGuide] : GUIDE_SLUGS).filter(
+      (slug) => getGuideCatalogMeta(slug).hasSystemPromptRow
+    );
+    if (sysPromptSlugs.length > 0) {
+      const { data: spRows } = await supabaseAdmin
+        .from('system_prompts')
+        .select('slug, display_name, subtitle, prompt_body, model_id, is_active')
+        .in('slug', sysPromptSlugs);
+      if (Array.isArray(spRows)) {
+        for (const row of spRows as Array<{
+          slug?: string;
+          display_name?: string | null;
+          subtitle?: string | null;
+          prompt_body?: string | null;
+          model_id?: string | null;
+          is_active?: boolean | null;
+        }>) {
+          if (!row.slug) continue;
+          guideSystemPrompts[row.slug] = {
+            slug: row.slug,
+            display_name: row.display_name || row.slug,
+            subtitle: row.subtitle ?? null,
+            prompt_body: typeof row.prompt_body === 'string' ? row.prompt_body : '',
+            model_id: row.model_id ?? null,
+            is_active: row.is_active !== false,
+          };
+        }
+      }
+    }
+  }
+
+  const bundle = buildChatbotStudioExportBundle({
     scope,
-  };
-
-  if (scope === 'all' || scope === 'engine') {
-    bundle.enginePrompts = {
-      overrides: engineOverrides,
-      ...(includeDefaults ? { defaults: getEnginePromptDefaultsBundle() } : {}),
-    };
-  }
-
-  if (scope === 'all' || scope === 'playbooks') {
-    bundle.playbookOverrides = playbookOverrides;
-    if (includeDefaults) {
-      bundle.canonicalPlaybooksReference = getPlaybooksCatalogSummary();
-    }
-  }
-
-  if (scope === 'all' || scope === 'rules') {
-    const perGuideRules: Record<string, { displayName: string; modular_rules: ModularRuleBlock[] }> = {};
-    for (const resolved of perGuideResolvedList) {
-      if (targetGuide && resolved.slug !== targetGuide) continue;
-      perGuideRules[resolved.slug] = {
-        displayName: resolved.meta.displayName,
-        modular_rules: resolved.modular_rules,
-      };
-    }
-    bundle.rules = {
-      ...(targetGuide ? { guideSlug: targetGuide } : { global_conversational_rules: chatbotCfg.conversational_rules }),
-      per_guide: perGuideRules,
-    };
-  }
-
-  if (scope === 'all' || scope === 'birth_chart') {
-    bundle.birthChartConversion = birthChartCfg;
-  }
+    includeDefaults,
+    includeAvatars,
+    targetGuide,
+    engineOverrides,
+    playbookOverrides,
+    perGuideResolvedList,
+    perGuideOverrides,
+    guideSystemPrompts,
+    chatbotConfig: chatbotCfg,
+    birthChartConfig: birthChartCfg,
+    aiSettings,
+  });
 
   res.json(bundle);
 });
 
 router.post('/settings/chatbot/import', async (req: AuthenticatedRequest, res) => {
-  if (!req.appUser || !getSupabaseAdmin()) {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!req.appUser || !supabaseAdmin) {
     res.status(503).json({ error: 'Backend unavailable' });
     return;
   }
 
-  const reqBody = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
-  const rawBundle = stripUnsafeJsonKeys(reqBody.bundle);
-  if (!rawBundle || typeof rawBundle !== 'object') {
-    res.status(400).json({ error: 'Invalid JSON bundle: expected a JSON object or array.' });
-    return;
-  }
-
+  const reqBody = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+    string,
+    unknown
+  >;
   const rawScope = String(reqBody.scope || 'auto').trim().toLowerCase();
-  const requestedScope = (['auto', 'all', 'engine', 'playbooks', 'rules', 'birth_chart'] as const).includes(
-    rawScope as 'auto' | 'all' | 'engine' | 'playbooks' | 'rules' | 'birth_chart'
-  )
-    ? (rawScope as 'auto' | 'all' | 'engine' | 'playbooks' | 'rules' | 'birth_chart')
+  const requestedScope: ChatbotStudioImportScope = (
+    CHATBOT_STUDIO_IMPORT_SCOPES as readonly string[]
+  ).includes(rawScope)
+    ? (rawScope as ChatbotStudioImportScope)
     : 'auto';
   const replaceMode = reqBody.replaceMode === 'replace' ? 'replace' : 'merge';
   const dryRun = reqBody.dryRun !== false;
@@ -7922,411 +8825,235 @@ router.post('/settings/chatbot/import', async (req: AuthenticatedRequest, res) =
   const fallbackGuideSlug: GuideSlug | null =
     rawGuideParam && isValidGuideSlug(rawGuideParam) ? rawGuideParam : null;
 
-  const bundleObj = Array.isArray(rawBundle) ? null : (rawBundle as Record<string, unknown>);
-
   const [
     currentEngine,
     currentPlaybooks,
     currentPerGuideMap,
     currentChatbotCfg,
     currentBirthChart,
+    currentAiSettings,
   ] = await Promise.all([
     getEnginePromptOverrides(),
     getPlaybookOverrides(),
     getPerGuideChatbotConfig(),
     getChatbotConfig(),
     getBirthChartConversionConfig(),
+    getAiSettings(),
   ]);
 
-  const warnings: string[] = [];
-  const engineChanges: Array<{ key: string; subKey?: string; action: 'add' | 'update' | 'remove' }> = [];
-  const playbookChanges: Array<{ playbookId: string; action: 'add' | 'update' | 'remove' }> = [];
-  const ruleChanges: Array<{ target: string; action: 'update' | 'clear'; ruleCount: number }> = [];
-  const birthChartChanges: Array<{ field: string; action: 'update' }> = [];
-
-  // 1. Engine prompts
-  let engineTouched = false;
-  const nextEngine: EnginePromptOverrides =
-    replaceMode === 'replace'
-      ? {
-          ...(currentEngine.companion_group_configs
-            ? { companion_group_configs: currentEngine.companion_group_configs }
-            : {}),
-          ...(currentEngine.companion_archetypes
-            ? { companion_archetypes: currentEngine.companion_archetypes }
-            : {}),
-          ...(currentEngine.companion_specializations
-            ? { companion_specializations: currentEngine.companion_specializations }
-            : {}),
-        }
-      : { ...currentEngine };
-  const defaultsBundle = getEnginePromptDefaultsBundle();
-
-  const wantsEngine =
-    requestedScope === 'engine' ||
-    requestedScope === 'all' ||
-    (requestedScope === 'auto' &&
-      Boolean(
-        bundleObj &&
-          (bundleObj.enginePrompts ||
-            ENGINE_BUNDLE_SCALAR_KEYS.some((k) => bundleObj[k] !== undefined) ||
-            ENGINE_BUNDLE_RECORD_KEYS.some((k) => bundleObj[k] !== undefined))
-      ));
-
-  if (wantsEngine && bundleObj) {
-    const engineContainer =
-      bundleObj.enginePrompts && typeof bundleObj.enginePrompts === 'object' && !Array.isArray(bundleObj.enginePrompts)
-        ? (bundleObj.enginePrompts as Record<string, unknown>)
-        : bundleObj;
-    const incomingOverrides =
-      engineContainer.overrides && typeof engineContainer.overrides === 'object' && !Array.isArray(engineContainer.overrides)
-        ? (engineContainer.overrides as Record<string, unknown>)
-        : engineContainer;
-
-    engineTouched = true;
-    for (const sKey of ENGINE_BUNDLE_SCALAR_KEYS) {
-      if (incomingOverrides[sKey] === undefined) continue;
-      const val = typeof incomingOverrides[sKey] === 'string' ? (incomingOverrides[sKey] as string).trim() : '';
-      const defVal = typeof defaultsBundle[sKey] === 'string' ? (defaultsBundle[sKey] as string).trim() : '';
-      if (val && val !== defVal) {
-        const prevVal = currentEngine[sKey];
-        if (!prevVal) {
-          engineChanges.push({ key: sKey, action: 'add' });
-        } else if (prevVal.trim() !== val) {
-          engineChanges.push({ key: sKey, action: 'update' });
-        }
-        nextEngine[sKey] = val.slice(0, ENGINE_PROMPT_OVERRIDE_MAX_CHARS);
-      } else {
-        if (currentEngine[sKey]) {
-          engineChanges.push({ key: sKey, action: 'remove' });
-        }
-        delete nextEngine[sKey];
-      }
-    }
-
-    for (const rKey of ENGINE_BUNDLE_RECORD_KEYS) {
-      const incomingRec = incomingOverrides[rKey];
-      if (!incomingRec || typeof incomingRec !== 'object' || Array.isArray(incomingRec)) continue;
-      const baseRec =
-        replaceMode === 'replace'
-          ? {}
-          : { ...((currentEngine[rKey] as Record<string, string>) || {}) };
-      const defaultRec = (defaultsBundle[rKey] as Record<string, string>) || {};
-      const prevRec = (currentEngine[rKey] as Record<string, string>) || {};
-
-      for (const [subKey, rawSubVal] of Object.entries(incomingRec as Record<string, unknown>)) {
-        if (typeof defaultRec[subKey] !== 'string' && !prevRec[subKey]) {
-          warnings.push(`Ignored unknown sub-key "${rKey}.${subKey}".`);
-          continue;
-        }
-        const cleaned = typeof rawSubVal === 'string' ? rawSubVal.trim() : '';
-        const defSub = (defaultRec[subKey] || '').trim();
-        if (cleaned && cleaned !== defSub) {
-          if (!prevRec[subKey]) engineChanges.push({ key: rKey, subKey, action: 'add' });
-          else if (prevRec[subKey].trim() !== cleaned) engineChanges.push({ key: rKey, subKey, action: 'update' });
-          baseRec[subKey] = cleaned.slice(0, 8000);
-        } else {
-          if (prevRec[subKey]) engineChanges.push({ key: rKey, subKey, action: 'remove' });
-          delete baseRec[subKey];
-        }
-      }
-
-      if (Object.keys(baseRec).length > 0) {
-        (nextEngine as Record<string, unknown>)[rKey] = baseRec;
-      } else {
-        delete nextEngine[rKey];
-      }
-    }
-
-    if (replaceMode === 'replace') {
-      for (const sKey of ENGINE_BUNDLE_SCALAR_KEYS) {
-        if (currentEngine[sKey] && !nextEngine[sKey]) {
-          engineChanges.push({ key: sKey, action: 'remove' });
-        }
-      }
-    }
-  }
-
-  // 2. Canonical Playbook Overrides
-  let playbooksTouched = false;
-  const nextPlaybooks: PlaybookOverridesMap =
-    replaceMode === 'replace' ? {} : { ...currentPlaybooks };
-  const validPlaybookIds = new Set(CANONICAL_PLAYBOOKS.map((p) => p.id));
-
-  const wantsPlaybooks =
-    requestedScope === 'playbooks' ||
-    requestedScope === 'all' ||
-    (requestedScope === 'auto' && Boolean(bundleObj && bundleObj.playbookOverrides));
-
-  if (wantsPlaybooks && bundleObj) {
-    const incomingPb =
-      bundleObj.playbookOverrides && typeof bundleObj.playbookOverrides === 'object' && !Array.isArray(bundleObj.playbookOverrides)
-        ? (bundleObj.playbookOverrides as Record<string, unknown>)
-        : requestedScope === 'playbooks'
-        ? bundleObj
-        : null;
-
-    if (incomingPb) {
-      playbooksTouched = true;
-      for (const [rawPbId, rawEntry] of Object.entries(incomingPb)) {
-        const pbId = rawPbId.trim().toUpperCase();
-        if (!validPlaybookIds.has(pbId)) {
-          if (!['schema', 'exportedAt', 'scope', 'canonicalPlaybooksReference'].includes(rawPbId)) {
-            warnings.push(`Skipped unknown playbook ID "${pbId}".`);
-          }
-          continue;
-        }
-        if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) continue;
-        const eObj = rawEntry as Record<string, unknown>;
-        const entry: PlaybookOverrideEntry = {
-          ...(typeof eObj.requiresTimingStack === 'boolean'
-            ? { requiresTimingStack: eObj.requiresTimingStack }
-            : {}),
-          ...(Array.isArray(eObj.formulaSlugs)
-            ? { formulaSlugs: eObj.formulaSlugs.map((s) => String(s || '').trim()).filter(Boolean) }
-            : {}),
-          ...(typeof eObj.customInstructions === 'string' && eObj.customInstructions.trim()
-            ? { customInstructions: eObj.customInstructions.trim().slice(0, 3000) }
-            : {}),
-          updated_at: new Date().toISOString(),
+  const currentGuideSystemPrompts: Record<string, GuideSystemPromptSnapshot | undefined> = {};
+  const sysPromptSlugs = GUIDE_SLUGS.filter(
+    (slug) => getGuideCatalogMeta(slug).hasSystemPromptRow
+  );
+  if (sysPromptSlugs.length > 0) {
+    const { data: spRows } = await supabaseAdmin
+      .from('system_prompts')
+      .select('slug, display_name, subtitle, prompt_body, model_id, is_active')
+      .in('slug', sysPromptSlugs);
+    if (Array.isArray(spRows)) {
+      for (const row of spRows as Array<{
+        slug?: string;
+        display_name?: string | null;
+        subtitle?: string | null;
+        prompt_body?: string | null;
+        model_id?: string | null;
+        is_active?: boolean | null;
+      }>) {
+        if (!row.slug) continue;
+        currentGuideSystemPrompts[row.slug] = {
+          slug: row.slug,
+          display_name: row.display_name || row.slug,
+          subtitle: row.subtitle ?? null,
+          prompt_body: typeof row.prompt_body === 'string' ? row.prompt_body : '',
+          model_id: row.model_id ?? null,
+          is_active: row.is_active !== false,
         };
-        const hasMeaningfulField =
-          entry.requiresTimingStack !== undefined ||
-          entry.formulaSlugs !== undefined ||
-          Boolean(entry.customInstructions);
-        if (!hasMeaningfulField) {
-          if (currentPlaybooks[pbId]) playbookChanges.push({ playbookId: pbId, action: 'remove' });
-          delete nextPlaybooks[pbId];
-          continue;
-        }
-        const prevPb = currentPlaybooks[pbId];
-        if (!prevPb) {
-          playbookChanges.push({ playbookId: pbId, action: 'add' });
-        } else if (
-          prevPb.requiresTimingStack !== entry.requiresTimingStack ||
-          JSON.stringify(prevPb.formulaSlugs || []) !== JSON.stringify(entry.formulaSlugs || []) ||
-          (prevPb.customInstructions || '') !== (entry.customInstructions || '')
-        ) {
-          playbookChanges.push({ playbookId: pbId, action: 'update' });
-        }
-        nextPlaybooks[pbId] = entry;
-      }
-
-      if (replaceMode === 'replace') {
-        for (const existingId of Object.keys(currentPlaybooks)) {
-          if (!nextPlaybooks[existingId]) {
-            playbookChanges.push({ playbookId: existingId, action: 'remove' });
-          }
-        }
       }
     }
   }
 
-  // 3. Modular Rules & Global Conversational Rules
-  let rulesTouched = false;
-  let globalRulesTouched = false;
-  let nextGlobalConvRules = currentChatbotCfg.conversational_rules;
-  const nextPerGuideMap: PerGuideChatbotConfigMap = { ...currentPerGuideMap };
-
-  const cleanModularRulesList = (arr: unknown[]): ModularRuleBlock[] => {
-    const cleaned: ModularRuleBlock[] = [];
-    for (let i = 0; i < Math.min(30, arr.length); i++) {
-      const item = arr[i];
-      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
-      const obj = item as Record<string, unknown>;
-      const title =
-        typeof obj.title === 'string' && obj.title.trim()
-          ? obj.title.trim().slice(0, 140)
-          : `Rule ${i + 1}`;
-      const bodyStr = typeof obj.body === 'string' ? obj.body.trim().slice(0, 8000) : '';
-      const id =
-        typeof obj.id === 'string' && obj.id.trim()
-          ? obj.id.trim().slice(0, 80)
-          : `rule_${i + 1}_${crypto.randomBytes(3).toString('hex')}`;
-      cleaned.push({
-        id,
-        title,
-        body: bodyStr,
-        enabled: obj.enabled !== false,
-        source_slug:
-          typeof obj.source_slug === 'string' && obj.source_slug.trim()
-            ? obj.source_slug.trim()
-            : null,
-        updated_at: new Date().toISOString(),
-      });
-    }
-    return cleaned;
-  };
-
-  const wantsRules =
-    requestedScope === 'rules' ||
-    requestedScope === 'all' ||
-    (requestedScope === 'auto' &&
-      (Array.isArray(rawBundle) ||
-        Boolean(bundleObj && (bundleObj.rules || bundleObj.modular_rules || bundleObj.per_guide))));
-
-  if (wantsRules) {
-    if (Array.isArray(rawBundle)) {
-      if (!fallbackGuideSlug) {
-        res.status(400).json({ error: 'Select a target guide when importing a raw modular_rules array.' });
-        return;
-      }
-      const cleaned = cleanModularRulesList(rawBundle);
-      nextPerGuideMap[fallbackGuideSlug] = {
-        ...(nextPerGuideMap[fallbackGuideSlug] || {}),
-        modular_rules: cleaned,
-      };
-      rulesTouched = true;
-      ruleChanges.push({ target: `guide:${fallbackGuideSlug}`, action: 'update', ruleCount: cleaned.length });
-    } else if (bundleObj) {
-      const rulesContainer =
-        bundleObj.rules && typeof bundleObj.rules === 'object' && !Array.isArray(bundleObj.rules)
-          ? (bundleObj.rules as Record<string, unknown>)
-          : bundleObj;
-
-      if (typeof rulesContainer.global_conversational_rules === 'string' && rulesContainer.global_conversational_rules.trim()) {
-        const cleanedGlobal = rulesContainer.global_conversational_rules.trim().slice(0, 4000);
-        if (cleanedGlobal !== currentChatbotCfg.conversational_rules.trim()) {
-          globalRulesTouched = true;
-          nextGlobalConvRules = cleanedGlobal;
-          ruleChanges.push({ target: 'global_conversational_rules', action: 'update', ruleCount: 1 });
-        }
-      }
-
-      if (Array.isArray(rulesContainer.modular_rules) && fallbackGuideSlug) {
-        const cleaned = cleanModularRulesList(rulesContainer.modular_rules);
-        nextPerGuideMap[fallbackGuideSlug] = {
-          ...(nextPerGuideMap[fallbackGuideSlug] || {}),
-          modular_rules: cleaned,
+  const plan = await planChatbotStudioImport({
+    rawBundle: reqBody.bundle,
+    requestedScope,
+    replaceMode,
+    fallbackGuideSlug,
+    currentEngine,
+    currentPlaybooks,
+    currentPerGuideMap,
+    currentGuideSystemPrompts,
+    currentChatbotCfg,
+    currentBirthChart,
+    currentAiSettings,
+    validateAvatarUrl: (rawDataUrl) =>
+      validateAndNormalizeImageDataUrl(rawDataUrl, 'Display picture'),
+    lookupSystemPrompts: async (slugs) => {
+      const unique = Array.from(new Set(slugs.map((s) => s.trim()).filter(Boolean)));
+      const map = new Map<string, Awaited<ReturnType<typeof fetchSystemPromptMetaMapForSlugs>> extends Map<string, infer V> ? V : never>();
+      if (unique.length === 0) return { map };
+      const { data, error } = await supabaseAdmin
+        .from('system_prompts')
+        .select('slug, category, display_name, version, is_active, prompt_body')
+        .in('slug', unique);
+      if (error || !Array.isArray(data)) {
+        return {
+          map,
+          lookupWarning:
+            'Unable to verify referenced prompt slugs against system_prompts right now.',
         };
-        rulesTouched = true;
-        ruleChanges.push({ target: `guide:${fallbackGuideSlug}`, action: 'update', ruleCount: cleaned.length });
       }
-
-      const perGuideObj =
-        rulesContainer.per_guide && typeof rulesContainer.per_guide === 'object' && !Array.isArray(rulesContainer.per_guide)
-          ? (rulesContainer.per_guide as Record<string, unknown>)
-          : null;
-      if (perGuideObj) {
-        for (const [rawSlug, entryVal] of Object.entries(perGuideObj)) {
-          const slug = normalizeCouncilSlug(rawSlug.trim());
-          if (!isValidGuideSlug(slug)) {
-            warnings.push(`Skipped unknown guide slug "${rawSlug}" in rules bundle.`);
-            continue;
-          }
-          const rulesArr = Array.isArray(entryVal)
-            ? entryVal
-            : entryVal && typeof entryVal === 'object' && Array.isArray((entryVal as Record<string, unknown>).modular_rules)
-            ? ((entryVal as Record<string, unknown>).modular_rules as unknown[])
-            : null;
-          if (!rulesArr) continue;
-          const cleaned = cleanModularRulesList(rulesArr);
-          nextPerGuideMap[slug] = {
-            ...(nextPerGuideMap[slug] || {}),
-            modular_rules: cleaned,
-          };
-          rulesTouched = true;
-          ruleChanges.push({ target: `guide:${slug}`, action: 'update', ruleCount: cleaned.length });
-        }
+      for (const row of data as Array<{
+        slug?: string;
+        category?: string | null;
+        display_name?: string | null;
+        version?: number | null;
+        is_active?: boolean | null;
+        prompt_body?: string | null;
+      }>) {
+        if (!row.slug) continue;
+        const body = typeof row.prompt_body === 'string' ? row.prompt_body.trim() : '';
+        map.set(row.slug, {
+          slug: row.slug,
+          category: row.category ?? null,
+          display_name: row.display_name ?? null,
+          version: typeof row.version === 'number' ? row.version : null,
+          is_active: row.is_active ?? null,
+          char_count: body.length,
+        });
       }
-    }
-  }
+      return { map };
+    },
+  });
 
-  // 4. Birth Chart Conversion Settings
-  let birthChartTouched = false;
-  let nextBirthChart: BirthChartConversionConfig = currentBirthChart;
-
-  const wantsBirthChart =
-    requestedScope === 'birth_chart' ||
-    requestedScope === 'all' ||
-    (requestedScope === 'auto' && Boolean(bundleObj && bundleObj.birthChartConversion));
-
-  if (wantsBirthChart && bundleObj) {
-    const incomingBc =
-      bundleObj.birthChartConversion && typeof bundleObj.birthChartConversion === 'object' && !Array.isArray(bundleObj.birthChartConversion)
-        ? bundleObj.birthChartConversion
-        : requestedScope === 'birth_chart'
-        ? bundleObj
-        : null;
-    if (incomingBc) {
-      birthChartTouched = true;
-      nextBirthChart = sanitizeBirthChartConversionConfig(
-        incomingBc,
-        replaceMode === 'replace' ? DEFAULT_BIRTH_CHART_CONVERSION_CONFIG : currentBirthChart
-      );
-      for (const field of Object.keys(DEFAULT_BIRTH_CHART_CONVERSION_CONFIG) as Array<keyof BirthChartConversionConfig>) {
-        if (nextBirthChart[field] !== currentBirthChart[field]) {
-          birthChartChanges.push({ field, action: 'update' });
-        }
-      }
-    }
-  }
-
-  if (!engineTouched && !playbooksTouched && !rulesTouched && !globalRulesTouched && !birthChartTouched) {
-    res.status(400).json({
-      error: 'No recognizable enginePrompts, playbookOverrides, rules, or birthChartConversion sections were found in this JSON.',
-    });
+  if (plan.ok === false) {
+    res.status(plan.status).json({ error: plan.error });
     return;
   }
 
-  const preview = {
-    engineChanges,
-    playbookChanges,
-    ruleChanges,
-    birthChartChanges,
-    warnings,
-    totalChanges:
-      engineChanges.length +
-      playbookChanges.length +
-      ruleChanges.length +
-      birthChartChanges.length,
-  };
+  const { preview, writes } = plan;
 
   if (dryRun) {
     res.json({ ok: true, dryRun: true, preview });
     return;
   }
 
-  if (engineTouched) {
-    const r = await savePlatformSetting('engine_prompt_overrides', nextEngine, req.appUser.id);
+  if (preview.dependencyChecks.errors.length > 0) {
+    res.status(400).json({
+      error: preview.dependencyChecks.errors[0],
+      preview,
+    });
+    return;
+  }
+
+  if (writes.engineTouched) {
+    const r = await savePlatformSetting(
+      'engine_prompt_overrides',
+      writes.nextEngine,
+      req.appUser.id
+    );
     if (!r.ok) {
       res.status(400).json({ error: r.error || 'Failed to save imported engine prompts.' });
       return;
     }
   }
-  if (playbooksTouched) {
-    const r = await savePlatformSetting('playbook_overrides', nextPlaybooks, req.appUser.id);
+  if (writes.playbooksTouched) {
+    const r = await savePlatformSetting(
+      'playbook_overrides',
+      writes.nextPlaybooks,
+      req.appUser.id
+    );
     if (!r.ok) {
       res.status(400).json({ error: r.error || 'Failed to save imported playbook overrides.' });
       return;
     }
   }
-  if (rulesTouched) {
-    const r = await savePlatformSetting('per_guide_chatbot_config', nextPerGuideMap, req.appUser.id);
+  if (writes.perGuideTouched) {
+    const r = await savePlatformSetting(
+      'per_guide_chatbot_config',
+      writes.nextPerGuideMap,
+      req.appUser.id
+    );
     if (!r.ok) {
-      res.status(400).json({ error: r.error || 'Failed to save imported guide rules.' });
+      res.status(400).json({ error: r.error || 'Failed to save imported guide configuration.' });
       return;
     }
   }
-  if (globalRulesTouched) {
+  if (writes.chatbotCfgTouched) {
     const r = await savePlatformSetting(
       'chatbot_config',
-      { ...currentChatbotCfg, conversational_rules: nextGlobalConvRules },
+      writes.nextChatbotCfg,
       req.appUser.id
     );
     if (!r.ok) {
-      res.status(400).json({ error: r.error || 'Failed to save imported global conversational rules.' });
+      res.status(400).json({ error: r.error || 'Failed to save imported chatbot configuration.' });
       return;
     }
   }
-  if (birthChartTouched) {
+  if (writes.birthChartTouched) {
     const r = await savePlatformSetting(
       'birth_chart_conversion_config',
-      nextBirthChart,
+      writes.nextBirthChart,
       req.appUser.id
     );
     if (!r.ok) {
-      res.status(400).json({ error: r.error || 'Failed to save imported birth chart conversion settings.' });
+      res.status(400).json({
+        error: r.error || 'Failed to save imported birth chart conversion settings.',
+      });
+      return;
+    }
+  }
+  if (writes.aiSettingsTouched) {
+    const r = await savePlatformSetting('ai_config', writes.nextAiSettings, req.appUser.id);
+    if (!r.ok) {
+      res.status(400).json({
+        error: r.error || 'Failed to save imported non-secret inference defaults.',
+      });
+      return;
+    }
+  }
+
+  for (const [slug, patch] of Object.entries(writes.guideSystemPromptsTouched)) {
+    const { data: existingRow } = await supabaseAdmin
+      .from('system_prompts')
+      .select('id, prompt_body, version, previous_versions')
+      .eq('slug', slug)
+      .maybeSingle();
+    if (!existingRow) {
+      preview.warnings.push(`Skipped updating missing system_prompts row for "${slug}".`);
+      continue;
+    }
+    const prevHistory = Array.isArray(existingRow.previous_versions)
+      ? existingRow.previous_versions
+      : [];
+    const nextBody =
+      patch.prompt_body !== undefined ? patch.prompt_body : existingRow.prompt_body;
+    const bodyChanged =
+      patch.prompt_body !== undefined && nextBody !== existingRow.prompt_body;
+    const nextHistory = bodyChanged
+      ? [
+          {
+            version: existingRow.version || 1,
+            prompt_body: existingRow.prompt_body,
+            archived_at: new Date().toISOString(),
+          },
+          ...prevHistory,
+        ].slice(0, 20)
+      : prevHistory;
+    const updatePayload: Record<string, unknown> = {
+      ...(patch.display_name !== undefined ? { display_name: patch.display_name } : {}),
+      ...(patch.subtitle !== undefined ? { subtitle: patch.subtitle } : {}),
+      ...(patch.prompt_body !== undefined ? { prompt_body: nextBody } : {}),
+      ...(patch.model_id !== undefined ? { model_id: patch.model_id } : {}),
+      ...(patch.is_active !== undefined ? { is_active: patch.is_active } : {}),
+      version: bodyChanged ? (existingRow.version || 1) + 1 : existingRow.version || 1,
+      previous_versions: nextHistory,
+      updated_at: new Date().toISOString(),
+    };
+    const { error: upErr } = await supabaseAdmin
+      .from('system_prompts')
+      .update(updatePayload)
+      .eq('id', existingRow.id);
+    if (upErr) {
+      res.status(400).json({ error: `Failed to update system_prompts row for "${slug}".` });
       return;
     }
   }
@@ -10593,9 +11320,11 @@ router.get('/consultation-inspector', async (req: AuthenticatedRequest, res) => 
     typeof req.query.conversationId === 'string' ? req.query.conversationId.trim() : '';
   const messageId =
     typeof req.query.messageId === 'string' ? req.query.messageId.trim() : '';
+  const pipelineLogId =
+    typeof req.query.pipelineLogId === 'string' ? req.query.pipelineLogId.trim() : '';
 
-  if (!conversationId || !messageId) {
-    res.status(400).json({ error: 'conversationId and messageId are required.' });
+  if (!conversationId || (!messageId && !pipelineLogId)) {
+    res.status(400).json({ error: 'conversationId and either messageId or pipelineLogId are required.' });
     return;
   }
 
@@ -10619,6 +11348,88 @@ router.get('/consultation-inspector', async (req: AuthenticatedRequest, res) => 
     return;
   }
 
+  const hydrateAndRespondTrace = async (opts: {
+    lookup: Awaited<ReturnType<typeof getConsultationInspectorLog>>;
+    adminInspectorCaptureEnabled: boolean;
+    profileRow: Record<string, unknown> | null;
+    effectiveMessageId: string | null;
+  }) => {
+    const cleaned = scrubOperationalSecretsForAdminResponse(
+      opts.lookup.trace
+    ) as ConsultationInspectorTrace;
+    cleaned.storageSource = opts.lookup.storage === 'memory' ? 'memory' : 'supabase';
+    if (opts.profileRow) {
+      const existingPii = cleaned.privacyMetadata?.profilePiiContext;
+      const hydratedPii = buildProfilePiiContextFromRecord({
+        profile: opts.profileRow as Parameters<typeof buildProfilePiiContextFromRecord>[0]['profile'],
+        userId: req.appUser!.id,
+        email: req.appUser!.email || null,
+        conversationId,
+        messageId: opts.effectiveMessageId || undefined,
+      });
+      if (!existingPii || existingPii.latitude === undefined || existingPii.longitude === undefined) {
+        cleaned.privacyMetadata = {
+          ...cleaned.privacyMetadata,
+          profilePiiContext: {
+            ...hydratedPii,
+            ...(existingPii || {}),
+            ...(existingPii?.latitude === undefined && hydratedPii?.latitude !== undefined
+              ? { latitude: hydratedPii.latitude }
+              : {}),
+            ...(existingPii?.longitude === undefined && hydratedPii?.longitude !== undefined
+              ? { longitude: hydratedPii.longitude }
+              : {}),
+          },
+        };
+      }
+    }
+    res.json({
+      found: true,
+      storage: opts.lookup.storage,
+      adminInspectorCaptureEnabled: opts.adminInspectorCaptureEnabled,
+      trace: cleaned,
+    });
+  };
+
+  if (pipelineLogId) {
+    const [aiSettings, profileRow, lookup] = await Promise.all([
+      getAiSettings(),
+      conv.profile_id
+        ? supabaseAdmin
+            .from('profiles')
+            .select(
+              'id, name, short_name, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, current_city, current_state, current_country'
+            )
+            .eq('id', conv.profile_id)
+            .eq('user_id', req.appUser.id)
+            .maybeSingle()
+            .then((r) => (r.data as Record<string, unknown>) || null, () => null)
+        : Promise.resolve(null),
+      getConsultationInspectorLogById({
+        pipelineLogId,
+        conversationId,
+        adminUserId: req.appUser.id,
+      }),
+    ]);
+    const adminInspectorCaptureEnabled = Boolean(aiSettings.admin_inspector_capture_enabled ?? true);
+    if (lookup.trace) {
+      await hydrateAndRespondTrace({
+        lookup,
+        adminInspectorCaptureEnabled,
+        profileRow,
+        effectiveMessageId: messageId || null,
+      });
+      return;
+    }
+    if (!messageId) {
+      res.status(404).json({
+        found: false,
+        error: 'Diagnostic trace for this failed turn was not found.',
+      });
+      return;
+    }
+  }
+
   const { data: msg } = await supabaseAdmin
     .from('messages')
     .select(
@@ -10629,6 +11440,36 @@ router.get('/consultation-inspector', async (req: AuthenticatedRequest, res) => 
     .maybeSingle();
 
   if (!msg) {
+    // Allow failed-turn lookup by user_message_id even when no assistant/persisted row exists
+    const [aiSettings, profileRow, failedLookup] = await Promise.all([
+      getAiSettings(),
+      conv.profile_id
+        ? supabaseAdmin
+            .from('profiles')
+            .select(
+              'id, name, short_name, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, current_city, current_state, current_country'
+            )
+            .eq('id', conv.profile_id)
+            .eq('user_id', req.appUser.id)
+            .maybeSingle()
+            .then((r) => (r.data as Record<string, unknown>) || null, () => null)
+        : Promise.resolve(null),
+      getConsultationInspectorLog({
+        conversationId,
+        messageId,
+        adminUserId: req.appUser.id,
+      }),
+    ]);
+    const adminInspectorCaptureEnabled = Boolean(aiSettings.admin_inspector_capture_enabled ?? true);
+    if (failedLookup.trace) {
+      await hydrateAndRespondTrace({
+        lookup: failedLookup,
+        adminInspectorCaptureEnabled,
+        profileRow,
+        effectiveMessageId: messageId,
+      });
+      return;
+    }
     res.status(404).json({ error: 'Message not found in this conversation.' });
     return;
   }
@@ -10665,40 +11506,11 @@ router.get('/consultation-inspector', async (req: AuthenticatedRequest, res) => 
   const adminInspectorCaptureEnabled = Boolean(aiSettings.admin_inspector_capture_enabled ?? true);
 
   if (lookup.trace) {
-    const cleaned = scrubOperationalSecretsForAdminResponse(
-      lookup.trace
-    ) as ConsultationInspectorTrace;
-    cleaned.storageSource = lookup.storage === 'memory' ? 'memory' : 'supabase';
-    if (profileRow) {
-      const existingPii = cleaned.privacyMetadata?.profilePiiContext;
-      const hydratedPii = buildProfilePiiContextFromRecord({
-        profile: profileRow,
-        userId: req.appUser.id,
-        email: req.appUser.email || null,
-        conversationId,
-        messageId,
-      });
-      if (!existingPii || existingPii.latitude === undefined || existingPii.longitude === undefined) {
-        cleaned.privacyMetadata = {
-          ...cleaned.privacyMetadata,
-          profilePiiContext: {
-            ...hydratedPii,
-            ...(existingPii || {}),
-            ...(existingPii?.latitude === undefined && hydratedPii?.latitude !== undefined
-              ? { latitude: hydratedPii.latitude }
-              : {}),
-            ...(existingPii?.longitude === undefined && hydratedPii?.longitude !== undefined
-              ? { longitude: hydratedPii.longitude }
-              : {}),
-          },
-        };
-      }
-    }
-    res.json({
-      found: true,
-      storage: lookup.storage,
+    await hydrateAndRespondTrace({
+      lookup,
       adminInspectorCaptureEnabled,
-      trace: cleaned,
+      profileRow: (profileRow as Record<string, unknown> | null) ?? null,
+      effectiveMessageId: messageId,
     });
     return;
   }

@@ -1,9 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowUpRight,
   Check,
   Download,
   FileJson,
+  ShieldAlert,
   Upload,
   X,
 } from 'lucide-react';
@@ -11,17 +14,65 @@ import CustomSelect from '../app/CustomSelect';
 
 export type ChatbotEngineIoScope =
   | 'all'
+  | 'adaptive_ci'
+  | 'specialists'
+  | 'guide'
+  | 'global_defaults'
+  | 'inference_defaults'
   | 'engine'
   | 'playbooks'
   | 'rules'
   | 'birth_chart';
+
+interface GenericChangeItem {
+  key: string;
+  subKey?: string;
+  action: 'add' | 'update' | 'remove' | 'clear';
+  detail?: string;
+}
+
+interface MissingPromptSlugCheck {
+  slug: string;
+  location: string;
+  active: boolean;
+  severity: 'warning' | 'info';
+  detail: string;
+}
+
+interface ModelIssueCheck {
+  modelId: string;
+  location: string;
+  status: 'retired' | 'unknown';
+  detail: string;
+}
+
+interface SkippedGuideSlugCheck {
+  slug: string;
+  location: string;
+  reason: string;
+}
+
+interface DependencyChecks {
+  missingPromptSlugs: MissingPromptSlugCheck[];
+  modelIssues: ModelIssueCheck[];
+  skippedGuideSlugs: SkippedGuideSlugCheck[];
+  strippedUnsafeKeys: string[];
+  errors: string[];
+}
 
 interface ImportPreviewResult {
   engineChanges: Array<{ key: string; subKey?: string; action: 'add' | 'update' | 'remove' }>;
   playbookChanges: Array<{ playbookId: string; action: 'add' | 'update' | 'remove' }>;
   ruleChanges: Array<{ target: string; action: 'update' | 'clear'; ruleCount: number }>;
   birthChartChanges: Array<{ field: string; action: 'update' }>;
+  adaptiveCiChanges?: GenericChangeItem[];
+  specialistChanges?: GenericChangeItem[];
+  guideChanges?: GenericChangeItem[];
+  globalDefaultsChanges?: GenericChangeItem[];
+  inferenceChanges?: GenericChangeItem[];
   warnings: string[];
+  destructiveWarnings?: string[];
+  dependencyChecks?: DependencyChecks;
   totalChanges: number;
 }
 
@@ -34,6 +85,7 @@ interface ChatbotEngineImportExportModalProps {
   initialFocus?: 'export' | 'import' | null;
   getAccessToken: () => Promise<string | null>;
   onImportSuccess: (message: string) => Promise<void>;
+  onNavigateAdminSection?: (path: string) => void;
 }
 
 function downloadJsonFile(data: unknown, filename: string) {
@@ -55,13 +107,45 @@ const SCOPE_OPTIONS: Array<{
 }> = [
   {
     value: 'all',
-    label: 'Full Engine & Rules Bundle',
-    description: 'Engine prompts, canonical playbooks, modular rules, and birth chart compiler config.',
+    label: 'Full Studio Bundle',
+    description:
+      'All scopes: Adaptive CI, Guide configs, Defaults & Ordering, Non-secret Inference, Engine prompts, Playbooks, Rules & Birth Chart settings.',
+  },
+  {
+    value: 'adaptive_ci',
+    label: 'Adaptive CI — Execution & Routing',
+    description:
+      'Execution mode, Direct CI fields, and full adaptive_ci_config (master/general/temporal/output slugs, Jev settings, toggles & cartridges).',
+  },
+  {
+    value: 'specialists',
+    label: 'Specialist Catalogue — Cartridges Only',
+    description:
+      'Only adaptive_ci_config.cartridges[] routing catalogue (order, labels, slugs, routing descriptions, enabled/published & mandatory flags).',
+  },
+  {
+    value: 'guide',
+    label: 'Guide Config — Overrides & Prompt Row',
+    description:
+      'Per-guide welcome text, style, features, modular rules, suggestions, model override, output format, discover override & system_prompts row.',
+  },
+  {
+    value: 'global_defaults',
+    label: 'Defaults & Ordering',
+    description:
+      'Default expert/mode/output/language/tone/length, numeric font, expert/mode/language ordering, global features & conversational rules.',
+  },
+  {
+    value: 'inference_defaults',
+    label: 'Non-Secret Inference Defaults',
+    description:
+      'Allow-listed AI defaults ONLY (models, Jev toggle/model & token_limits). Never exports or accepts API keys or custom models.',
   },
   {
     value: 'engine',
     label: 'Engine Prompts, Laws & Contracts',
-    description: 'Vedic & Western Stages 1–4, Deep Audit, Companion, Memory & Natal Kernel prompts.',
+    description:
+      'Vedic & Western Stages 1–4, Deep Audit, Companion, Memory & Natal Kernel prompt overrides.',
   },
   {
     value: 'playbooks',
@@ -80,6 +164,13 @@ const SCOPE_OPTIONS: Array<{
   },
 ];
 
+const ACTION_BADGE_CLASSES: Record<string, string> = {
+  add: 'text-[#2D6A4F]',
+  update: 'text-[#8B7355]',
+  remove: 'text-[#7A3E36]',
+  clear: 'text-[#7A3E36]',
+};
+
 const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalProps> = ({
   isOpen,
   onClose,
@@ -89,11 +180,14 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
   initialFocus = null,
   getAccessToken,
   onImportSuccess,
+  onNavigateAdminSection,
 }) => {
   const [scope, setScope] = useState<ChatbotEngineIoScope>(initialScope);
-  const [rulesGuideFilter, setRulesGuideFilter] = useState<'all' | 'active'>('active');
+  const [guideFilter, setGuideFilter] = useState<'all' | 'active'>('active');
   const [includeDefaults, setIncludeDefaults] = useState(true);
+  const [includeAvatars, setIncludeAvatars] = useState(false);
   const [replaceMode, setReplaceMode] = useState<'merge' | 'replace'>('merge');
+  const [confirmOverwrite, setConfirmOverwrite] = useState(false);
   const [rawJson, setRawJson] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -107,6 +201,7 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
   useEffect(() => {
     if (!isOpen) return;
     setScope(initialScope);
+    setConfirmOverwrite(false);
     setError(null);
     setStatusMessage(null);
     setPreview(null);
@@ -123,6 +218,11 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
 
   if (!isOpen) return null;
 
+  const resetPreview = () => {
+    setPreview(null);
+    setConfirmOverwrite(false);
+  };
+
   const handleExport = async () => {
     setBusy(true);
     setError(null);
@@ -133,8 +233,11 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
         scope,
         includeDefaults: includeDefaults ? '1' : '0',
       });
-      if (scope === 'rules' && rulesGuideFilter === 'active' && selectedGuide) {
+      if ((scope === 'rules' || scope === 'guide') && guideFilter === 'active' && selectedGuide) {
         params.set('guide', selectedGuide);
+      }
+      if ((scope === 'guide' || scope === 'all') && includeAvatars) {
+        params.set('includeAvatars', '1');
       }
 
       const res = await fetch(`/api/admin/settings/chatbot/export?${params.toString()}`, {
@@ -144,8 +247,8 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
       if (!res.ok) throw new Error(data.error || 'Failed to export JSON bundle');
 
       const suffix =
-        scope === 'rules' && rulesGuideFilter === 'active'
-          ? `rules-${selectedGuide}`
+        (scope === 'rules' || scope === 'guide') && guideFilter === 'active'
+          ? `${scope}-${selectedGuide}`
           : scope;
       const filename = `cosmic-council-chatbot-${suffix}.json`;
       downloadJsonFile(data, filename);
@@ -172,7 +275,7 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
     setBusy(true);
     setError(null);
     setStatusMessage(null);
-    setPreview(null);
+    resetPreview();
     try {
       const parsed = parseUploadedJson();
       const token = await getAccessToken();
@@ -193,7 +296,13 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Dry-run validation failed');
       setPreview(data.preview || null);
-      setStatusMessage('Validation passed. Review the diff below before applying.');
+      const blockingCount = data.preview?.dependencyChecks?.errors?.length ?? 0;
+      if (blockingCount > 0) {
+        setStatusMessage(null);
+        setError(`Validation found ${blockingCount} blocking error(s). Fix them before applying.`);
+      } else {
+        setStatusMessage('Validation passed. Review the diff and dependency checks before applying.');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Validation failed');
     } finally {
@@ -227,7 +336,7 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
 
       const total = data.preview?.totalChanges ?? 0;
       await onImportSuccess(
-        `Imported ${total} change${total === 1 ? '' : 's'} into Chatbot Engine & Rules.`
+        `Imported ${total} change${total === 1 ? '' : 's'} into Chatbot Studio configuration.`
       );
       onClose();
     } catch (err) {
@@ -243,12 +352,66 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
     const reader = new FileReader();
     reader.onload = () => {
       setRawJson(typeof reader.result === 'string' ? reader.result : '');
-      setPreview(null);
+      resetPreview();
       setError(null);
-      setStatusMessage(`Loaded ${file.name} (${Math.round(file.size / 1024)} KB). Click Validate & Preview Diff.`);
+      setStatusMessage(
+        `Loaded ${file.name} (${Math.round(file.size / 1024)} KB). Click Validate & Preview Diff.`
+      );
     };
     reader.readAsText(file);
     e.target.value = '';
+  };
+
+  const deps = preview?.dependencyChecks;
+  const blockingErrors = deps?.errors || [];
+  const destructiveWarnings = preview?.destructiveWarnings || [];
+  const adaptiveCiChanges = preview?.adaptiveCiChanges || [];
+  const specialistChanges = preview?.specialistChanges || [];
+  const guideChanges = preview?.guideChanges || [];
+  const globalDefaultsChanges = preview?.globalDefaultsChanges || [];
+  const inferenceChanges = preview?.inferenceChanges || [];
+
+  const hasDependencyIssues = Boolean(
+    deps &&
+      (deps.missingPromptSlugs.length > 0 ||
+        deps.modelIssues.length > 0 ||
+        deps.skippedGuideSlugs.length > 0 ||
+        deps.strippedUnsafeKeys.length > 0 ||
+        deps.errors.length > 0)
+  );
+
+  const needsOverwriteConfirm = replaceMode === 'replace';
+  const applyDisabled =
+    busy ||
+    !rawJson.trim() ||
+    !preview ||
+    blockingErrors.length > 0 ||
+    (needsOverwriteConfirm && !confirmOverwrite);
+
+  const renderShortcut = (label: string, path: string) => {
+    const cls =
+      'inline-flex items-center gap-1 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] underline decoration-[#3D3830]/25 underline-offset-2 cursor-pointer';
+    if (onNavigateAdminSection) {
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onNavigateAdminSection(path);
+          }}
+          className={cls}
+        >
+          <span>{label}</span>
+          <ArrowUpRight className="h-3 w-3" />
+        </button>
+      );
+    }
+    return (
+      <Link to={path} onClick={onClose} className={cls}>
+        <span>{label}</span>
+        <ArrowUpRight className="h-3 w-3" />
+      </Link>
+    );
   };
 
   return (
@@ -260,10 +423,10 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
             <FileJson className="h-5 w-5 text-[#8B7355] shrink-0" />
             <div className="min-w-0">
               <h3 className="font-cc-display text-2xl font-medium text-[#3D3830] truncate">
-                Chatbot Engine &amp; Rules — Export / Import JSON
+                Chatbot Studio — Scoped Export / Import
               </h3>
               <p className="text-xs text-[#8B8275] truncate">
-                Versioned backup, offline editing, and dry-run validated import for Engine Prompts, Playbooks &amp; Rules.
+                Schema <span className="font-mono">v1</span> · Backward-compatible, dependency-validated, zero secrets or user data.
               </p>
             </div>
           </div>
@@ -301,7 +464,7 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
               value={scope}
               onChange={(val) => {
                 setScope(val as ChatbotEngineIoScope);
-                setPreview(null);
+                resetPreview();
               }}
               ariaLabel="Export or import scope"
               surface="canvas"
@@ -309,14 +472,19 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
               options={SCOPE_OPTIONS}
             />
 
-            {scope === 'rules' && (
+            {(scope === 'rules' || scope === 'guide') && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="text-xs text-[#5C5449]">Rules Export Filter:</span>
+                <span className="text-xs text-[#5C5449]">
+                  {scope === 'guide' ? 'Guide Export Filter:' : 'Rules Export Filter:'}
+                </span>
                 <button
                   type="button"
-                  onClick={() => setRulesGuideFilter('active')}
+                  onClick={() => {
+                    setGuideFilter('active');
+                    resetPreview();
+                  }}
                   className={`rounded-full px-3 py-1 text-xs font-medium cursor-pointer ${
-                    rulesGuideFilter === 'active'
+                    guideFilter === 'active'
                       ? 'bg-[#4A453D] text-[#FAF7F2]'
                       : 'bg-[#F1ECE3] text-[#5C5449]'
                   }`}
@@ -325,14 +493,17 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
                 </button>
                 <button
                   type="button"
-                  onClick={() => setRulesGuideFilter('all')}
+                  onClick={() => {
+                    setGuideFilter('all');
+                    resetPreview();
+                  }}
                   className={`rounded-full px-3 py-1 text-xs font-medium cursor-pointer ${
-                    rulesGuideFilter === 'all'
+                    guideFilter === 'all'
                       ? 'bg-[#4A453D] text-[#FAF7F2]'
                       : 'bg-[#F1ECE3] text-[#5C5449]'
                   }`}
                 >
-                  All Guides + Global Rules
+                  {scope === 'guide' ? 'All Guides' : 'All Guides + Global Rules'}
                 </button>
               </div>
             )}
@@ -347,7 +518,7 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
               <div>
                 <h4 className="text-sm font-semibold text-[#3D3830]">1. Export JSON Snapshot</h4>
                 <p className="text-xs text-[#8B8275] mt-0.5">
-                  Download live database overrides (and optionally code defaults / playbook catalog reference).
+                  Download sanitized configuration state for the selected scope. API keys and user data are always excluded.
                 </p>
               </div>
               <button
@@ -361,17 +532,34 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
               </button>
             </div>
 
-            {(scope === 'all' || scope === 'engine' || scope === 'playbooks') && (
-              <label className="inline-flex items-center gap-2 text-xs text-[#5C5449] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={includeDefaults}
-                  onChange={(e) => setIncludeDefaults(e.target.checked)}
-                  className="rounded border-[#3D3830]/25 accent-[#4A453D]"
-                />
-                <span>Include read-only Code Defaults &amp; Canonical Playbook reference in export</span>
-              </label>
-            )}
+            <div className="flex flex-col gap-2">
+              {(scope === 'all' || scope === 'engine' || scope === 'playbooks') && (
+                <label className="inline-flex items-center gap-2 text-xs text-[#5C5449] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeDefaults}
+                    onChange={(e) => setIncludeDefaults(e.target.checked)}
+                    className="rounded border-[#3D3830]/25 accent-[#4A453D]"
+                  />
+                  <span>Include Code Defaults &amp; Canonical Playbook reference in export</span>
+                </label>
+              )}
+
+              {(scope === 'all' || scope === 'guide') && (
+                <label className="inline-flex items-center gap-2 text-xs text-[#5C5449] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeAvatars}
+                    onChange={(e) => {
+                      setIncludeAvatars(e.target.checked);
+                      resetPreview();
+                    }}
+                    className="rounded border-[#3D3830]/25 accent-[#4A453D]"
+                  />
+                  <span>Include Guide Avatars / DP (may increase JSON file size)</span>
+                </label>
+              )}
+            </div>
           </div>
 
           {/* Import Section */}
@@ -383,7 +571,7 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
               <div>
                 <h4 className="text-sm font-semibold text-[#3D3830]">2. Import JSON Bundle</h4>
                 <p className="text-xs text-[#8B8275] mt-0.5">
-                  Upload a <span className="font-mono">.json</span> file or paste JSON below. Every key is validated before applying.
+                  Upload a <span className="font-mono">.json</span> file or paste JSON below. Run validation to inspect diffs and dependencies before applying.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -411,7 +599,7 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
                 type="button"
                 onClick={() => {
                   setReplaceMode('merge');
-                  setPreview(null);
+                  resetPreview();
                 }}
                 className={`rounded-full px-3 py-1 text-xs font-medium cursor-pointer ${
                   replaceMode === 'merge'
@@ -425,7 +613,7 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
                 type="button"
                 onClick={() => {
                   setReplaceMode('replace');
-                  setPreview(null);
+                  resetPreview();
                 }}
                 className={`rounded-full px-3 py-1 text-xs font-medium cursor-pointer ${
                   replaceMode === 'replace'
@@ -442,11 +630,43 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
               value={rawJson}
               onChange={(e) => {
                 setRawJson(e.target.value);
-                setPreview(null);
+                resetPreview();
               }}
               placeholder='Paste exported "cosmic_council.chatbot_engine_bundle.v1" JSON here...'
               className="w-full rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-3.5 font-mono text-xs leading-relaxed text-[#3D3830] focus:border-[#3D3830]/40 focus:outline-none resize-y"
             />
+
+            {/* Overwrite Warning & Confirmation (Replace Mode) */}
+            {preview && needsOverwriteConfirm && (
+              <div className="rounded-2xl border border-[#7A3E36]/35 bg-[#7A3E36]/8 p-3.5 space-y-2.5 text-xs text-[#3D3830]">
+                <div className="flex items-start gap-2 text-[#7A3E36] font-semibold">
+                  <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>Replace Mode Overwrite Warning</span>
+                </div>
+                {destructiveWarnings.length > 0 ? (
+                  <ul className="space-y-1 text-[11px] text-[#5C5449] pl-6 list-disc">
+                    {destructiveWarnings.map((w, idx) => (
+                      <li key={idx}>{w}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-[11px] text-[#5C5449] pl-6">
+                    Existing entries in the selected scope that are omitted from this bundle will be cleared or reset to defaults.
+                  </p>
+                )}
+                <label className="flex items-start gap-2 pt-1 pl-6 text-[11px] font-medium text-[#7A3E36] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={confirmOverwrite}
+                    onChange={(e) => setConfirmOverwrite(e.target.checked)}
+                    className="mt-0.5 rounded border-[#7A3E36]/40 accent-[#7A3E36]"
+                  />
+                  <span>
+                    I understand Replace Mode may clear or overwrite existing settings in the imported scope(s).
+                  </span>
+                </label>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-end gap-2">
               <button
@@ -459,26 +679,139 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
               </button>
               <button
                 type="button"
-                disabled={busy || !rawJson.trim()}
+                disabled={applyDisabled}
+                title={
+                  !preview
+                    ? 'Run Validate & Preview Diff first'
+                    : blockingErrors.length > 0
+                      ? 'Resolve blocking errors before importing'
+                      : needsOverwriteConfirm && !confirmOverwrite
+                        ? 'Confirm Replace Mode overwrite warning first'
+                        : undefined
+                }
                 onClick={() => void handleApplyImport()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-5 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-45 cursor-pointer"
+                className={`inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-medium text-[#FAF7F2] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                  replaceMode === 'replace'
+                    ? 'bg-[#7A3E36] hover:bg-[#612F29]'
+                    : 'bg-[#4A453D] hover:bg-[#38342E]'
+                }`}
               >
                 <Check className="h-3.5 w-3.5" />
                 <span>{busy ? 'Importing...' : 'Apply Import'}</span>
               </button>
             </div>
 
-            {/* Dry Run Diff Preview */}
+            {/* Dry Run Diff & Dependency Validation Summary */}
             {preview && (
               <div className="rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-4 space-y-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-[#3D3830]">
                     Dry-Run Diff Summary ({preview.totalChanges} change{preview.totalChanges === 1 ? '' : 's'})
                   </span>
-                  <span className="font-mono text-[11px] text-[#8B8275]">
-                    Engine: {preview.engineChanges.length} · Playbooks: {preview.playbookChanges.length} · Rules: {preview.ruleChanges.length} · Birth Chart: {preview.birthChartChanges.length}
+                  <span className="font-mono text-[10.5px] text-[#8B8275] tabular-nums">
+                    Adaptive CI: {adaptiveCiChanges.length} · Specialists: {specialistChanges.length} · Guides: {guideChanges.length} · Defaults: {globalDefaultsChanges.length} · Inference: {inferenceChanges.length} · Engine: {preview.engineChanges.length} · Playbooks: {preview.playbookChanges.length} · Rules: {preview.ruleChanges.length} · Birth Chart: {preview.birthChartChanges.length}
                   </span>
                 </div>
+
+                {/* Structured Dependency Validation Box */}
+                {deps && hasDependencyIssues && (
+                  <div className="rounded-xl border border-[#3D3830]/14 bg-[#FDFBF7] p-3 space-y-2.5 text-[11px]">
+                    <div className="font-semibold text-[#3D3830]">Dependency Validation</div>
+
+                    {deps.errors.length > 0 && (
+                      <div className="rounded-lg border border-[#7A3E36]/30 bg-[#7A3E36]/10 p-2 space-y-1 text-[#7A3E36]">
+                        <div className="font-semibold">Blocking Errors ({deps.errors.length})</div>
+                        {deps.errors.map((msg, i) => (
+                          <p key={i}>• {msg}</p>
+                        ))}
+                      </div>
+                    )}
+
+                    {deps.strippedUnsafeKeys.length > 0 && (
+                      <div className="rounded-lg border border-[#7A3E36]/30 bg-[#7A3E36]/8 p-2 space-y-1 text-[#7A3E36]">
+                        <div className="font-semibold">
+                          Stripped Sensitive / Credential Keys ({deps.strippedUnsafeKeys.length})
+                        </div>
+                        <p className="font-mono text-[10.5px] break-all">
+                          {deps.strippedUnsafeKeys.join(', ')}
+                        </p>
+                      </div>
+                    )}
+
+                    {deps.missingPromptSlugs.length > 0 && (
+                      <div className="space-y-1">
+                        <div className="font-semibold text-[#5C5449]">
+                          Missing Prompt Slugs ({deps.missingPromptSlugs.length})
+                        </div>
+                        <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
+                          {deps.missingPromptSlugs.map((m, i) => (
+                            <div
+                              key={`${m.location}-${i}`}
+                              className="flex items-start justify-between gap-2 rounded-md border border-[#3D3830]/10 bg-[#FAF7F2] px-2 py-1"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-mono text-[#3D3830]">{m.slug}</span>
+                                <span className="text-[#8B8275] ml-1.5">({m.location})</span>
+                              </div>
+                              <span
+                                className={`shrink-0 rounded border px-1.5 py-0.5 text-[9.5px] font-bold uppercase ${
+                                  m.active
+                                    ? 'border-[#B8965A]/45 bg-[#B8965A]/15 text-[#7A3E36]'
+                                    : 'border-[#3D3830]/15 bg-[#EAE3D7] text-[#5C5449]'
+                                }`}
+                              >
+                                {m.active ? 'Active' : 'Disabled / Draft'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {deps.modelIssues.length > 0 && (
+                      <div className="space-y-1">
+                        <div className="font-semibold text-[#5C5449]">
+                          Unknown / Retired Model IDs ({deps.modelIssues.length})
+                        </div>
+                        <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
+                          {deps.modelIssues.map((m, i) => (
+                            <div
+                              key={`${m.location}-${i}`}
+                              className="flex items-start justify-between gap-2 rounded-md border border-[#3D3830]/10 bg-[#FAF7F2] px-2 py-1"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-mono text-[#3D3830]">{m.modelId}</span>
+                                <p className="text-[10px] text-[#8B8275] truncate">
+                                  {m.location} — {m.detail}
+                                </p>
+                              </div>
+                              <span
+                                className={`shrink-0 rounded border px-1.5 py-0.5 text-[9.5px] font-bold uppercase ${
+                                  m.status === 'retired'
+                                    ? 'border-[#7A3E36]/35 bg-[#7A3E36]/10 text-[#7A3E36]'
+                                    : 'border-[#B8965A]/45 bg-[#B8965A]/15 text-[#5C5449]'
+                                }`}
+                              >
+                                {m.status === 'retired' ? 'Retired' : 'Unknown'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {deps.skippedGuideSlugs.length > 0 && (
+                      <div className="space-y-1">
+                        <div className="font-semibold text-[#5C5449]">
+                          Skipped Unknown Guide Slugs ({deps.skippedGuideSlugs.length})
+                        </div>
+                        <p className="font-mono text-[10.5px] text-[#7A3E36]">
+                          {deps.skippedGuideSlugs.map((g) => `${g.slug} (${g.location})`).join(', ')}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {preview.warnings.length > 0 && (
                   <div className="rounded-xl border border-[#B8965A]/30 bg-[#B8965A]/10 p-2.5 space-y-1 text-[11px] text-[#3D3830]">
@@ -493,20 +826,78 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
                     No differences detected — imported values already match active database settings.
                   </p>
                 ) : (
-                  <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1 font-mono text-[11px]">
+                  <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1 font-mono text-[11px]">
+                    {adaptiveCiChanges.map((c, idx) => (
+                      <div key={`aci-${idx}`} className="flex items-center justify-between gap-2 text-[#3D3830]">
+                        <span>
+                          adaptiveCi.{c.key}
+                          {c.subKey ? `.${c.subKey}` : ''}
+                        </span>
+                        <span className={`uppercase ${ACTION_BADGE_CLASSES[c.action] || 'text-[#8B7355]'}`}>
+                          {c.action}
+                        </span>
+                      </div>
+                    ))}
+                    {specialistChanges.map((c, idx) => (
+                      <div key={`spec-${idx}`} className="flex items-center justify-between gap-2 text-[#3D3830]">
+                        <span>
+                          specialists.{c.subKey || c.key}
+                        </span>
+                        <span className={`uppercase ${ACTION_BADGE_CLASSES[c.action] || 'text-[#8B7355]'}`}>
+                          {c.action}
+                        </span>
+                      </div>
+                    ))}
+                    {guideChanges.map((c, idx) => (
+                      <div key={`guide-${idx}`} className="flex items-center justify-between gap-2 text-[#3D3830]">
+                        <span>
+                          guide.{c.key}
+                          {c.subKey ? `.${c.subKey}` : ''}
+                        </span>
+                        <span className={`uppercase ${ACTION_BADGE_CLASSES[c.action] || 'text-[#8B7355]'}`}>
+                          {c.action}
+                        </span>
+                      </div>
+                    ))}
+                    {globalDefaultsChanges.map((c, idx) => (
+                      <div key={`gd-${idx}`} className="flex items-center justify-between gap-2 text-[#3D3830]">
+                        <span>
+                          globalDefaults.{c.key}
+                          {c.subKey ? `.${c.subKey}` : ''}
+                        </span>
+                        <span className={`uppercase ${ACTION_BADGE_CLASSES[c.action] || 'text-[#8B7355]'}`}>
+                          {c.action}
+                        </span>
+                      </div>
+                    ))}
+                    {inferenceChanges.map((c, idx) => (
+                      <div key={`inf-${idx}`} className="flex items-center justify-between gap-2 text-[#3D3830]">
+                        <span>
+                          inferenceDefaults.{c.key}
+                          {c.subKey ? `.${c.subKey}` : ''}
+                        </span>
+                        <span className={`uppercase ${ACTION_BADGE_CLASSES[c.action] || 'text-[#8B7355]'}`}>
+                          {c.action}
+                        </span>
+                      </div>
+                    ))}
                     {preview.engineChanges.map((c, idx) => (
                       <div key={`eng-${idx}`} className="flex items-center justify-between gap-2 text-[#3D3830]">
                         <span>
                           engine.{c.key}
                           {c.subKey ? `.${c.subKey}` : ''}
                         </span>
-                        <span className="uppercase text-[#8B7355]">{c.action}</span>
+                        <span className={`uppercase ${ACTION_BADGE_CLASSES[c.action] || 'text-[#8B7355]'}`}>
+                          {c.action}
+                        </span>
                       </div>
                     ))}
                     {preview.playbookChanges.map((c, idx) => (
                       <div key={`pb-${idx}`} className="flex items-center justify-between gap-2 text-[#3D3830]">
                         <span>playbook.{c.playbookId}</span>
-                        <span className="uppercase text-[#8B7355]">{c.action}</span>
+                        <span className={`uppercase ${ACTION_BADGE_CLASSES[c.action] || 'text-[#8B7355]'}`}>
+                          {c.action}
+                        </span>
                       </div>
                     ))}
                     {preview.ruleChanges.map((c, idx) => (
@@ -514,7 +905,9 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
                         <span>
                           rules.{c.target} ({c.ruleCount} block{c.ruleCount === 1 ? '' : 's'})
                         </span>
-                        <span className="uppercase text-[#8B7355]">{c.action}</span>
+                        <span className={`uppercase ${ACTION_BADGE_CLASSES[c.action] || 'text-[#8B7355]'}`}>
+                          {c.action}
+                        </span>
                       </div>
                     ))}
                     {preview.birthChartChanges.map((c, idx) => (
@@ -527,6 +920,17 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
                 )}
               </div>
             )}
+          </div>
+        </div>
+
+        {/* Footer — Standalone Exports Shortcuts */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-3 border-t border-[#3D3830]/12 bg-[#F1ECE3]/75 shrink-0">
+          <span className="text-[11px] text-[#8B8275]">
+            Looking for standalone libraries?
+          </span>
+          <div className="flex flex-wrap items-center gap-4">
+            {renderShortcut('Prompt Library Export/Import', '/app/admin/prompts')}
+            {renderShortcut('Companions V2 Export/Import', '/app/admin/companions')}
           </div>
         </div>
       </div>

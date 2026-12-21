@@ -799,6 +799,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
                 ...c,
                 is_active: updated.is_active,
                 skill_level: updated.skill_level,
+                chat_style: updated.chat_style,
                 override_global_rules: updated.override_global_rules,
                 companion_group: updated.companion_group || c.companion_group,
                 temperature: updated.temperature ?? c.temperature ?? null,
@@ -1833,6 +1834,13 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
                         draft={draft}
                         setDraft={setDraft}
                         modelOptions={modelOptions}
+                        publishedChatStyle={
+                          isCreating ? null : editorState?.companion.chat_style ?? null
+                        }
+                        publishing={publishing}
+                        onPublishStyleLive={
+                          isCreating ? undefined : () => void handlePublish(false)
+                        }
                       />
                     )}
 

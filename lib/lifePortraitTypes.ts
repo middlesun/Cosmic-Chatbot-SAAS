@@ -262,6 +262,8 @@ export interface LifePortraitProfileResponse {
   userCreditsBalance: number;
   complimentaryLifeUsedProfileId: string | null;
   defaultReadingMode?: LifePortraitReadingMode;
+  preparing?: boolean;
+  errorCode?: string | null;
   errorSummary?: string | null;
 }
 

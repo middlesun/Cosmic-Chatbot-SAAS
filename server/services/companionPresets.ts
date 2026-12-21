@@ -17,6 +17,7 @@ import {
   EMPTY_COMPANION_CHART_ACCESS,
   normalizeCompanionGroup,
 } from '../../components/app/chatTypes';
+import { logger } from '../lib/logger';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import {
   BUILTIN_COMPANION_SPECIALIZATIONS,
@@ -33,7 +34,7 @@ import {
   type CoreIdentityProtectedDiff,
 } from '../../lib/companionV2Schema';
 import { ensureCompanionV2Initialized } from './companionV2Mapper';
-import { normalizeChatStyle } from './enginePromptDefaults';
+import { ALLOWED_CHAT_STYLES, normalizeChatStyle } from './enginePromptDefaults';
 import {
   savePlatformSetting,
   resolveCompanionGroupConfigFromOverrides,
@@ -3440,6 +3441,7 @@ export interface CompanionV2OverlayEntry {
   specialization_slugs?: string[];
   last_published_at?: string | null;
   temperature?: number | null;
+  chat_style?: ChatStyle;
 }
 
 export type CompanionV2OverlayMap = Record<string, CompanionV2OverlayEntry>;
@@ -3491,6 +3493,10 @@ export async function readCompanionV2Overlay(): Promise<CompanionV2OverlayMap> {
         ...(entry.temperature !== undefined
           ? { temperature: sanitizeCompanionTemperature(entry.temperature) }
           : {}),
+        ...(typeof entry.chat_style === 'string' &&
+        (ALLOWED_CHAT_STYLES as readonly string[]).includes(entry.chat_style)
+          ? { chat_style: entry.chat_style as ChatStyle }
+          : {}),
       };
     }
     return out;
@@ -3502,7 +3508,7 @@ export async function readCompanionV2Overlay(): Promise<CompanionV2OverlayMap> {
 export async function saveCompanionV2OverlayEntry(
   slug: string,
   patch: Partial<CompanionV2OverlayEntry>
-): Promise<void> {
+): Promise<{ ok: boolean; error?: string }> {
   try {
     const current = await readCompanionV2Overlay();
     const key = slug.trim().toLowerCase();
@@ -3511,9 +3517,22 @@ export async function saveCompanionV2OverlayEntry(
       ...existing,
       ...patch,
     };
-    await savePlatformSetting('companion_v2_overlay', current);
-  } catch {
-    // Non-fatal fallback persistence
+    const saveRes = await savePlatformSetting('companion_v2_overlay', current);
+    if (!saveRes.ok) {
+      logger.warn('[companions] Failed to persist companion_v2_overlay entry', {
+        slug,
+        error: saveRes.error,
+      });
+      return { ok: false, error: saveRes.error || 'Failed to persist companion overlay.' };
+    }
+    return { ok: true };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    logger.warn('[companions] Failed to persist companion_v2_overlay entry', {
+      slug,
+      error: message,
+    });
+    return { ok: false, error: message };
   }
 }
 
@@ -3939,7 +3958,13 @@ function mapDbRowToCompanionPreset(
     autonomy_level: (row.autonomy_level as CompanionAutonomyLevel) || 'intuitive',
     override_global_rules: row.override_global_rules !== false,
     skill_level: syncedSkillLevel,
-    chat_style: normalizeChatStyle(row.chat_style, 'chat_bubbles'),
+    chat_style: normalizeChatStyle(
+      typeof row.chat_style === 'string' &&
+        (ALLOWED_CHAT_STYLES as readonly string[]).includes(row.chat_style)
+        ? row.chat_style
+        : v2Entry?.chat_style || builtinDefault?.chat_style,
+      'chat_bubbles'
+    ),
     model_id: typeof row.model_id === 'string' && row.model_id.trim() ? row.model_id.trim() : null,
     temperature:
       row.temperature !== undefined
@@ -4927,7 +4952,11 @@ export async function upsertAdminCompanion(
     ? (input.autonomy_level as CompanionAutonomyLevel)
     : 'intuitive';
 
-  const chat_style = normalizeChatStyle(input.chat_style, 'chat_bubbles');
+  const existingChatStyleFallback: ChatStyle = normalizeChatStyle(
+    existingRow?.chat_style,
+    'chat_bubbles'
+  );
+  const chat_style = normalizeChatStyle(input.chat_style, existingChatStyleFallback);
 
   const paletteIn =
     input.monogram_palette && typeof input.monogram_palette === 'object'
@@ -5366,6 +5395,24 @@ export async function upsertAdminCompanion(
     };
   }
 
+  const savedRowRecord = res.data as unknown as Record<string, unknown>;
+  if (
+    typeof savedRowRecord.chat_style === 'string' &&
+    (ALLOWED_CHAT_STYLES as readonly string[]).includes(savedRowRecord.chat_style) &&
+    savedRowRecord.chat_style !== chat_style
+  ) {
+    logger.warn('[companions] Database returned mismatched chat_style after save', {
+      slug,
+      requested: chat_style,
+      returned: savedRowRecord.chat_style,
+    });
+    return {
+      ok: false,
+      status: 500,
+      error: `Database did not persist Chat Render Style "${chat_style}" (returned "${savedRowRecord.chat_style}").`,
+    };
+  }
+
   if (usedOverlayFallback) {
     await saveCompanionSoulOverlayEntry(slug, backstory, soul_consciousness);
   }
@@ -5374,12 +5421,13 @@ export async function upsertAdminCompanion(
     used023OverlayFallback ||
     used022OverlayFallback ||
     input.temperature !== undefined ||
+    input.chat_style !== undefined ||
     input.personality_v2_json !== undefined ||
     input.specialization_slugs !== undefined ||
     input.core_identity_locked !== undefined ||
     input.clear_draft === true
   ) {
-    await saveCompanionV2OverlayEntry(slug, {
+    const overlayRes = await saveCompanionV2OverlayEntry(slug, {
       personality_v2_json,
       draft_payload_json: nextDraftPayload,
       published_version: nextPublishedVersion,
@@ -5388,7 +5436,15 @@ export async function upsertAdminCompanion(
       specialization_slugs,
       last_published_at: nextLastPublishedAt,
       temperature,
+      chat_style,
     });
+    if ((used023OverlayFallback || used022OverlayFallback) && !overlayRes.ok) {
+      return {
+        ok: false,
+        status: 500,
+        error: overlayRes.error || 'Failed to persist companion settings to fallback storage.',
+      };
+    }
   }
 
   if (
@@ -5441,6 +5497,7 @@ export async function upsertAdminCompanion(
           specialization_slugs,
           last_published_at: nextLastPublishedAt,
           temperature,
+          chat_style,
         },
       }
     ),

@@ -102,6 +102,7 @@ export interface SegmentedPlatformShowcaseProps {
   comparisonRows: ReadonlyArray<ComparisonRowItem>;
   objectionTabs: ReadonlyArray<ObjectionComparisonTabData>;
   onJumpToCombinedShowcase: (itemId: string) => void;
+  hideTopBorder?: boolean;
 }
 
 const TOP_TABS: ReadonlyArray<{
@@ -125,6 +126,7 @@ export const SegmentedPlatformShowcase: React.FC<
   comparisonRows,
   objectionTabs,
   onJumpToCombinedShowcase,
+  hideTopBorder = false,
 }) => {
   const [comparisonSheetOpen, setComparisonSheetOpen] = useState(false);
   const comparisonTopRef = useRef<HTMLDivElement | null>(null);
@@ -139,7 +141,7 @@ export const SegmentedPlatformShowcase: React.FC<
       },
       {
         id: 'time_tracker',
-        menuLabel: 'Monitor Your Time',
+        menuLabel: 'Time tracker',
         menuIcon: 'clock',
         render: () => (
           <EditorialShowcasePanel sectionId="editorial-time-tracker" />
@@ -147,7 +149,7 @@ export const SegmentedPlatformShowcase: React.FC<
       },
       {
         id: 'strengths',
-        menuLabel: 'Strengths',
+        menuLabel: 'Chart Breakdown',
         menuIcon: 'bar_chart',
         render: () => (
           <EditorialShowcasePanel sectionId="editorial-ancient-wisdom" />
@@ -253,7 +255,11 @@ export const SegmentedPlatformShowcase: React.FC<
     <section
       id="segmented-showcase"
       aria-label="Explore CosmicCouncil by use case"
-      className="scroll-mt-24 border-t border-[#3D3830]/10 bg-[#FAF7F2] py-12 sm:py-16 lg:py-20"
+      className={
+        hideTopBorder
+          ? 'scroll-mt-24 bg-[#FAF7F2] pt-4 sm:pt-6 pb-12 sm:pb-16 lg:pb-20'
+          : 'scroll-mt-24 border-t border-[#3D3830]/10 bg-[#FAF7F2] py-12 sm:py-16 lg:py-20'
+      }
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-6 sm:space-y-8">
         {/* Three-Button Segmented Control Directly Below Hero */}
@@ -272,7 +278,7 @@ export const SegmentedPlatformShowcase: React.FC<
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => onTabChange(id)}
-                  className={`min-h-[42px] sm:min-h-[44px] min-w-0 inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 rounded-xl px-1.5 sm:px-6 py-2 sm:py-2.5 text-[10.5px] sm:text-sm font-semibold leading-tight transition-all duration-200 cursor-pointer text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                  className={`min-h-[48px] sm:min-h-[54px] min-w-0 inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2.5 rounded-xl px-2 sm:px-7 py-2.5 sm:py-3 text-[12px] sm:text-[15.5px] md:text-base font-bold leading-tight transition-all duration-200 cursor-pointer text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                     isActive
                       ? 'bg-[#4A433A] text-[#FAF7F2] shadow-[0_8px_20px_-10px_rgba(61,56,48,0.45)]'
                       : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]/80'
@@ -280,7 +286,7 @@ export const SegmentedPlatformShowcase: React.FC<
                 >
                   <Icon
                     aria-hidden={true}
-                    className={`h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 ${
+                    className={`h-4 w-4 sm:h-[18px] sm:w-[18px] shrink-0 ${
                       isActive ? 'text-[#E0C082]' : 'text-[#8B7355]'
                     }`}
                   />
@@ -301,7 +307,7 @@ export const SegmentedPlatformShowcase: React.FC<
               hideSectionHeader
               excludeComparisonItems
               sectionId={null}
-              leadingGroupLabel="EXPERIENCE"
+              leadingGroupLabel="DISCOVER YOURSELF"
               leadingPanelItems={personalLeadingItems}
               onCrossModeJump={handleCrossModeJump}
             />
@@ -328,7 +334,7 @@ export const SegmentedPlatformShowcase: React.FC<
           <div role="tabpanel" aria-label="Comparison showcase">
             <div
               ref={comparisonTopRef}
-              className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-[minmax(228px,21%)_minmax(0,1fr)] gap-5 lg:gap-7 items-start"
+              className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-[minmax(256px,23%)_minmax(0,1fr)] gap-5 lg:gap-7 items-start"
             >
               {/* Mobile Section Picker Trigger (< lg) */}
               <div className="lg:hidden min-w-0">
@@ -363,9 +369,9 @@ export const SegmentedPlatformShowcase: React.FC<
               <aside className="hidden lg:block lg:sticky lg:top-24 min-w-0">
                 <nav
                   aria-label="Comparison navigation"
-                  className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-2 space-y-0.5 shadow-[0_12px_32px_-24px_rgba(61,56,48,0.22)]"
+                  className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-2 space-y-1 shadow-[0_12px_32px_-24px_rgba(61,56,48,0.22)]"
                 >
-                  <p className="px-2.5 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
+                  <p className="px-3.5 pt-1 pb-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8B8275]">
                     COMPARISON
                   </p>
                   {COMPARISON_SIDEBAR_ITEMS.map((item) => {
@@ -376,16 +382,16 @@ export const SegmentedPlatformShowcase: React.FC<
                         type="button"
                         aria-current={isSelected ? 'page' : undefined}
                         onClick={() => handleSelectComparisonItem(item.id)}
-                        className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] font-semibold leading-snug transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                        className={`w-full min-h-[44px] flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-[14px] font-bold leading-snug transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                           isSelected
                             ? 'bg-[#4A433A] text-[#FAF7F2]'
                             : 'text-[#3D3830] hover:bg-[#EAE3D7]/80 hover:text-[#3D3830]'
                         }`}
                       >
-                        <span className="flex items-center gap-2 min-w-0">
+                        <span className="flex items-center gap-2.5 min-w-0">
                           {renderShowcaseIcon(
                             item.menuIcon,
-                            `h-3.5 w-3.5 shrink-0 ${
+                            `h-4 w-4 shrink-0 ${
                               isSelected ? 'text-[#E0C082]' : 'text-[#8B7355]'
                             }`
                           )}
@@ -394,7 +400,7 @@ export const SegmentedPlatformShowcase: React.FC<
                         {isSelected && (
                           <ChevronRight
                             aria-hidden="true"
-                            className="h-3.5 w-3.5 text-[#E0C082] shrink-0"
+                            className="h-4 w-4 text-[#E0C082] shrink-0"
                           />
                         )}
                       </button>

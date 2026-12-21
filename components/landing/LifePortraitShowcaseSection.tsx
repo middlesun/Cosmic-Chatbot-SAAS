@@ -6,6 +6,7 @@ import {
   LIFE_PORTRAIT_CATEGORY_ART,
 } from '../app/lifePortrait/LifePortraitIllustration';
 import { ExplorationPainterlyCard } from '../app/lifePortrait/ExplorationPainterlyCard';
+import ClassicShowcaseHeader from './ClassicShowcaseHeader';
 import type {
   LifePortraitDomainKey,
   LifePortraitExplorationKey,
@@ -181,31 +182,8 @@ export interface LifePortraitShowcaseSectionProps {
 export const LifePortraitShowcaseSection: React.FC<LifePortraitShowcaseSectionProps> = ({
   embedded = false,
 }) => {
-  const innerContent = (
-    <div className={embedded ? 'p-5 sm:p-7 lg:p-8 space-y-10 sm:space-y-12' : 'mx-auto max-w-7xl px-5 sm:px-6 space-y-12 sm:space-y-16'}>
-      {/* Centered Editorial Header */}
-      <div className="mx-auto max-w-2xl text-center space-y-3">
-        <h2
-          className={
-            embedded
-              ? "font-cc-recoleta text-[clamp(1.85rem,3vw,2.75rem)] font-semibold tracking-[-0.018em] leading-[1.08] text-[#3D3830]"
-              : "font-cc-recoleta text-[clamp(2.25rem,4.4vw,3.6rem)] font-semibold tracking-[-0.018em] leading-[1.08] text-[#3D3830]"
-          }
-          style={{ textWrap: 'balance' }}
-        >
-          Your Life Portrait
-        </h2>
-        <p
-          className={
-            embedded
-              ? 'text-sm sm:text-base leading-[1.6] text-[#5C5449]'
-              : 'text-base sm:text-lg leading-[1.6] text-[#5C5449]'
-          }
-          style={{ textWrap: 'balance' }}
-        >
-          Re-discover your life, purpose, meaning, gifts and challenges you are born with
-        </p>
-      </div>
+  const innerBody = (
+    <div className={embedded ? 'p-5 sm:p-8 lg:p-9 space-y-10 sm:space-y-12' : 'space-y-12 sm:space-y-16'}>
 
       {/* Group 1: Birth Chart Exploration (All 8 cards visible) */}
       <div className="space-y-4 sm:space-y-5">
@@ -260,7 +238,16 @@ export const LifePortraitShowcaseSection: React.FC<LifePortraitShowcaseSectionPr
   );
 
   if (embedded) {
-    return innerContent;
+    return (
+      <div>
+        <ClassicShowcaseHeader
+          eyebrow="PERSONAL GUIDANCE"
+          headline="Your Life Portrait"
+          subtitle="Re-discover your life, purpose, meaning, gifts and challenges you are born with"
+        />
+        {innerBody}
+      </div>
+    );
   }
 
   return (
@@ -268,7 +255,23 @@ export const LifePortraitShowcaseSection: React.FC<LifePortraitShowcaseSectionPr
       id="life-portrait-showcase"
       className="scroll-mt-24 border-t border-[#3D3830]/10 bg-[#FDFBF7] py-16 sm:py-20 lg:py-24"
     >
-      {innerContent}
+      <div className="mx-auto max-w-7xl px-5 sm:px-6 space-y-12 sm:space-y-16">
+        <div className="mx-auto max-w-2xl text-center space-y-3">
+          <h2
+            className="font-cc-recoleta text-[clamp(2.25rem,4.4vw,3.6rem)] font-semibold tracking-[-0.018em] leading-[1.08] text-[#3D3830]"
+            style={{ textWrap: 'balance' }}
+          >
+            Your Life Portrait
+          </h2>
+          <p
+            className="text-base sm:text-lg leading-[1.6] text-[#5C5449]"
+            style={{ textWrap: 'balance' }}
+          >
+            Re-discover your life, purpose, meaning, gifts and challenges you are born with
+          </p>
+        </div>
+        {innerBody}
+      </div>
     </section>
   );
 };

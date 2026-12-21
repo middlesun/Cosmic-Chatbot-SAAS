@@ -73,6 +73,7 @@ import {
   DEFAULT_COMPANION_LISTEN_ONLY_GUARDRAIL,
   DEFAULT_COMPANION_MATCHER_INSTRUCTIONS,
   DEFAULT_COMPANION_NEUTRAL_VERIFICATION_PROMPT,
+  normalizeChatStyle,
   DEFAULT_COMPANION_REALISM_BASELINE,
   DEFAULT_COMPANION_RETURN_GREETING_PROMPT,
   DEFAULT_COMPANION_SKILL_RULES,
@@ -432,7 +433,12 @@ function sanitizeDraftPayload(
   if (typeof input.advisory_mode === 'string') next.advisory_mode = input.advisory_mode;
   if (typeof input.autonomy_level === 'string') next.autonomy_level = input.autonomy_level;
   if (typeof input.skill_level === 'string') next.skill_level = input.skill_level;
-  if (typeof input.chat_style === 'string') next.chat_style = input.chat_style;
+  if (typeof input.chat_style === 'string') {
+    next.chat_style = normalizeChatStyle(
+      input.chat_style,
+      normalizeChatStyle(base.chat_style, 'chat_bubbles')
+    );
+  }
   if (input.model_id === null || typeof input.model_id === 'string') {
     next.model_id =
       typeof input.model_id === 'string' && input.model_id.trim()
@@ -664,6 +670,7 @@ export async function saveCompanionDraft(
   const nowIso = new Date().toISOString();
   const slugLower = existing.slug.toLowerCase();
 
+  let dbDraftSaved = false;
   const tableReady = await isCompanionsTableReady();
   if (tableReady) {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(existing.id);
@@ -681,23 +688,41 @@ export async function saveCompanionDraft(
     if (res.error && !isMissing022ColumnError(res.error)) {
       return { ok: false, status: 500, error: res.error.message || 'Failed to save draft.' };
     }
+    dbDraftSaved = Boolean(!res.error && res.data);
   }
 
-  await saveCompanionV2OverlayEntry(slugLower, {
+  const overlayRes = await saveCompanionV2OverlayEntry(slugLower, {
     draft_payload_json: draftSnapshot,
     has_unpublished_draft: true,
   });
+
+  if (!dbDraftSaved && !overlayRes.ok) {
+    return {
+      ok: false,
+      status: 500,
+      error: overlayRes.error || 'Failed to persist companion draft to database or fallback storage.',
+    };
+  }
 
   if (adminUserId) {
     // Reserved for explicit audit log hook
   }
 
   invalidateCompanionsCache();
-  const refreshed = (await findAdminCompanionByIdOrSlug(existing.slug)) || {
-    ...existing,
-    draft_payload_json: draftSnapshot,
-    has_unpublished_draft: true,
-  };
+  const refreshedRaw = await findAdminCompanionByIdOrSlug(existing.slug);
+  const refreshed = refreshedRaw
+    ? refreshedRaw.draft_payload_json
+      ? refreshedRaw
+      : {
+          ...refreshedRaw,
+          draft_payload_json: draftSnapshot,
+          has_unpublished_draft: true,
+        }
+    : {
+        ...existing,
+        draft_payload_json: draftSnapshot,
+        has_unpublished_draft: true,
+      };
   const editorStateRes = await getCompanionV2EditorState(refreshed.slug);
   return {
     ok: true,
@@ -815,6 +840,18 @@ export async function publishCompanionDraft(
 
   if (!upsertRes.ok || !upsertRes.companion) {
     return upsertRes;
+  }
+
+  const expectedChatStyle =
+    typeof sourcePayload.chat_style === 'string' && sourcePayload.chat_style.trim()
+      ? sourcePayload.chat_style.trim()
+      : null;
+  if (expectedChatStyle && upsertRes.companion.chat_style !== expectedChatStyle) {
+    return {
+      ok: false,
+      status: 500,
+      error: `Failed to publish Chat Render Style "${expectedChatStyle}" (reverted to "${upsertRes.companion.chat_style}").`,
+    };
   }
 
   await appendVersionSnapshot({

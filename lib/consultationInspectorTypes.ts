@@ -136,6 +136,34 @@ export interface AdaptiveCiPromptComponent {
   truncated: false;
 }
 
+export interface AdaptiveCiInjectedEvidenceBlock {
+  text: string | null;
+  sha256: string | null;
+  originalChars: number;
+  storedChars: number;
+  isTruncated: boolean;
+}
+
+export interface AdaptiveCiInjectedEvidence {
+  capturedAtUtcIso: string;
+  captureKind: 'verbatim_consultation_time';
+  mode: 'micro';
+  source:
+    | 'hit_memory'
+    | 'hit_supabase'
+    | 'rendered_on_demand'
+    | 'override_fixture'
+    | 'missing_or_null'
+    | 'error';
+  targetDateIso: string;
+  natalCacheIdentityHash: string | null;
+  engineBundleVersion: string | null;
+  natalMd: AdaptiveCiInjectedEvidenceBlock;
+  temporalMd: AdaptiveCiInjectedEvidenceBlock;
+  gocharFeed: AdaptiveCiInjectedEvidenceBlock | null;
+  partnerSupplement: AdaptiveCiInjectedEvidenceBlock | null;
+}
+
 export interface AdaptiveCiInspectorDiagnostics {
   executionPath: 'adaptive_ci';
   jevRouting: {
@@ -222,23 +250,40 @@ export interface AdaptiveCiInspectorDiagnostics {
   };
   execution: {
     modelUsed: string | null;
+    requestedModel?: string | null;
     reasoningCallsCount: number;
     continuationCallsCount: number;
     routingLatencyMs: number;
+    prepLatencyMs?: number | null;
     reasoningLatencyMs: number;
     totalLatencyMs: number;
     tokensIn: number;
     tokensOut: number;
     cachedTokens: number | null;
     reasoningTokens: number | null;
+    reasoningEffortRequested?: 'none' | 'auto' | 'low' | 'medium' | 'high';
+    reasoningPayloadSent?: Record<string, unknown> | null;
+    reasoningFallbackApplied?: boolean;
+    reasoningFallbackReason?: string | null;
+    reasoningChars?: number | null;
+    maxOutputTokens?: number | null;
     costUsd: number | null;
     costBasis: 'reported' | 'estimated' | 'unavailable';
     finishReason: string | null;
+    nativeFinishReason?: string | null;
+    httpStatus?: number | null;
+    providerErrorBody?: string | null;
+    failureStage?: 'routing' | 'prep' | 'pre_stream' | 'streaming' | 'persistence' | null;
     blocked: boolean;
     aborted: boolean;
     leakIntercepted: boolean;
     creditsCharged: number;
+    creditsRefunded?: number;
+    billingStatus?: 'not_charged' | 'refunded' | 'charged';
+    pipelineLogId?: string | null;
   };
+  /** Admin-only verbatim chart evidence actually injected into this specific consultation (never regenerated). */
+  injectedEvidence?: AdaptiveCiInjectedEvidence | null;
 }
 
 export interface ConsultationInspectorTrace {
@@ -1061,6 +1106,27 @@ export function prepareInspectorTraceForExport(
     }
   }
 
+  if (scrubbed.adaptiveCiDiagnostics?.injectedEvidence) {
+    const ie = scrubbed.adaptiveCiDiagnostics.injectedEvidence;
+    const redactBlock = (b: AdaptiveCiInjectedEvidenceBlock | null) =>
+      b
+        ? {
+            ...b,
+            text: b.text
+              ? '[REDACTED_EXACT_INJECTED_EVIDENCE_ADMIN_ONLY — sha256/char counts preserved]'
+              : null,
+          }
+        : null;
+    redactedSet.add('injected_evidence_admin_only');
+    scrubbed.adaptiveCiDiagnostics.injectedEvidence = {
+      ...ie,
+      natalMd: redactBlock(ie.natalMd)!,
+      temporalMd: redactBlock(ie.temporalMd)!,
+      gocharFeed: redactBlock(ie.gocharFeed),
+      partnerSupplement: redactBlock(ie.partnerSupplement),
+    };
+  }
+
   scrubbed.privacyMetadata = {
     exportMode: 'privacy_safe',
     redactedCategories: Array.from(redactedSet.size > 0 ? redactedSet : ['operational_secrets', 'profile_identifiers', 'system_prompts']),
@@ -1262,7 +1328,22 @@ export function formatInspectorTraceAsMarkdown(
     }
   }
 
-  lines.push(`\n## 8. Privacy & Limitations Notice`);
+  if (mode === 'full_admin' && t.adaptiveCiDiagnostics?.injectedEvidence) {
+    const ie = t.adaptiveCiDiagnostics.injectedEvidence;
+    lines.push(`\n## 8. Admin-Only Verbatim Injected Chart Evidence`);
+    lines.push(`- **Captured At**: \`${ie.capturedAtUtcIso}\` (\`${ie.captureKind}\`, mode=\`${ie.mode}\`, source=\`${ie.source}\`, date=\`${ie.targetDateIso}\`)`);
+    const emitBlock = (title: string, blk: AdaptiveCiInjectedEvidenceBlock | null) => {
+      if (!blk) return;
+      lines.push(`\n### ${title} (${blk.storedChars}/${blk.originalChars} chars, sha256=\`${blk.sha256 ? `${blk.sha256.slice(0, 16)}…` : 'n/a'}\`, truncated=${blk.isTruncated})`);
+      if (blk.text) lines.push(`\`\`\`markdown\n${blk.text}\n\`\`\``);
+    };
+    emitBlock('Natal CI Markdown', ie.natalMd);
+    emitBlock('Temporal CI Markdown', ie.temporalMd);
+    emitBlock('Gochar Transit Feed', ie.gocharFeed);
+    emitBlock('Partner Supplement', ie.partnerSupplement);
+  }
+
+  lines.push(`\n## ${mode === 'full_admin' && t.adaptiveCiDiagnostics?.injectedEvidence ? '9' : '8'}. Privacy & Limitations Notice`);
   for (const lim of t.privacyMetadata.remainingLimitations) {
     lines.push(`- ${lim}`);
   }
