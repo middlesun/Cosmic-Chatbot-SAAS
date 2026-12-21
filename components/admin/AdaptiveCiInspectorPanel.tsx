@@ -7,6 +7,7 @@ import {
   Copy,
   Check,
   Database,
+  Download,
   FileText,
   Layers,
   Lock,
@@ -846,29 +847,65 @@ export const AdaptiveCiInspectorPanel: React.FC<AdaptiveCiInspectorPanelProps> =
                                 </span>
                               )}
                               {textSafe && (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    try {
-                                      await navigator.clipboard.writeText(textSafe);
-                                      setCopiedEvidence(true);
-                                      window.setTimeout(() => setCopiedEvidence(false), 1800);
-                                    } catch {
-                                      // restricted iframe clipboard
-                                    }
-                                  }}
-                                  className="inline-flex items-center gap-1 rounded border border-[#3D3830]/20 bg-[#FDFBF7] px-2 py-0.5 text-[10px] font-medium text-[#3D3830] hover:bg-white"
-                                >
-                                  {copiedEvidence ? (
-                                    <>
-                                      <Check className="h-3 w-3 text-[#2D6A4F]" /> Copied
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Copy className="h-3 w-3" /> Copy
-                                    </>
-                                  )}
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        await navigator.clipboard.writeText(textSafe);
+                                        setCopiedEvidence(true);
+                                        window.setTimeout(() => setCopiedEvidence(false), 1800);
+                                      } catch {
+                                        // restricted iframe clipboard
+                                      }
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded border border-[#3D3830]/20 bg-[#FDFBF7] px-2 py-0.5 text-[10px] font-medium text-[#3D3830] hover:bg-white cursor-pointer"
+                                  >
+                                    {copiedEvidence ? (
+                                      <>
+                                        <Check className="h-3 w-3 text-[#2D6A4F]" /> Copied
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="h-3 w-3" /> Copy
+                                      </>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      try {
+                                        const safeTab = String(activeTab?.id || 'evidence')
+                                          .toLowerCase()
+                                          .replace(/[^a-z0-9_-]+/g, '-');
+                                        const safeDate = String(ie.targetDateIso || 'snapshot').replace(
+                                          /[^0-9-]+/g,
+                                          ''
+                                        );
+                                        const hashSuffix = blk?.sha256
+                                          ? `-${blk.sha256.slice(0, 8)}`
+                                          : '';
+                                        const filename = `adaptive-ci-${safeTab}-${safeDate}${hashSuffix}.md`;
+                                        const blob = new Blob([textSafe], {
+                                          type: 'text/markdown;charset=utf-8',
+                                        });
+                                        const url = URL.createObjectURL(blob);
+                                        const link = document.createElement('a');
+                                        link.href = url;
+                                        link.download = filename;
+                                        document.body.appendChild(link);
+                                        link.click();
+                                        document.body.removeChild(link);
+                                        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                                      } catch {
+                                        // restricted download sandbox fallback
+                                      }
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded border border-[#3D3830]/20 bg-[#FDFBF7] px-2 py-0.5 text-[10px] font-medium text-[#3D3830] hover:bg-white cursor-pointer"
+                                  >
+                                    <Download className="h-3 w-3" /> Download
+                                  </button>
+                                </>
                               )}
                             </div>
                           </div>

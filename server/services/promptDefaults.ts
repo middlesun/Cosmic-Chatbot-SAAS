@@ -11,7 +11,11 @@ import {
   WESTERN_FORMULA_CARTRIDGES_SEED,
   WESTERN_PRIORITY_RULES_SEED,
 } from './westernFormulaSeed';
-import { getChatbotConfig, getEnginePromptOverrides } from './platformSettings';
+import {
+  getChatbotConfig,
+  getEnginePromptOverrides,
+  getPerGuideChatbotConfig,
+} from './platformSettings';
 import {
   LANGUAGE_CATALOG,
   buildNativeLanguageEditorialDoctrine,
@@ -44,6 +48,7 @@ export interface PromptCatalogOption {
   category: PromptCategory;
   displayName: string;
   subtitle: string;
+  avatar_url?: string | null;
 }
 
 export interface DefaultPromptSeed {
@@ -495,11 +500,29 @@ export async function getPublicChatCatalogCached() {
       }
     }
 
-    const chatbotCfg = await getChatbotConfig();
+    const [chatbotCfg, perGuideMap] = await Promise.all([
+      getChatbotConfig(),
+      getPerGuideChatbotConfig(),
+    ]);
+
+    const attachGuideAvatars = (experts: PromptCatalogOption[]): PromptCatalogOption[] =>
+      experts.map((exp) => {
+        const key = (
+          exp.slug === 'council_synthesis' ? 'vedic_astrologer' : exp.slug
+        ) as keyof typeof perGuideMap;
+        return {
+          ...exp,
+          avatar_url: perGuideMap[key]?.avatar_url ?? null,
+        };
+      });
 
     if (!rows || rows.length === 0) {
-      publicCatalogCache = { data: base, expiresAt: now + PROMPT_CACHE_TTL_MS };
-      return base;
+      const baseWithAvatars = {
+        ...base,
+        experts: attachGuideAvatars(base.experts),
+      };
+      publicCatalogCache = { data: baseWithAvatars, expiresAt: now + PROMPT_CACHE_TTL_MS };
+      return baseWithAvatars;
     }
 
     const defaultMetaBySlug = new Map(ALL_DEFAULT_PROMPTS.map((d) => [d.slug, d]));
@@ -606,10 +629,11 @@ export async function getPublicChatCatalogCached() {
     ];
 
     const merged = {
-      experts:
+      experts: attachGuideAvatars(
         activeByCategory.experts.length > 0
           ? sortWithPriority(activeByCategory.experts, expertOrder)
-          : base.experts,
+          : base.experts
+      ),
       modes:
         activeByCategory.modes.length > 0
           ? sortWithPriority(activeByCategory.modes, modeOrder)

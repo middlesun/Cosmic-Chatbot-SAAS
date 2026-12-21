@@ -66,6 +66,7 @@ export interface ChatCatalogOption {
   category: string;
   displayName: string;
   subtitle: string;
+  avatar_url?: string | null;
 }
 
 export interface ChatCatalog {
@@ -888,6 +889,7 @@ export interface ConversationRecord {
   linked_report_id: string | null;
   title: string;
   mode_type: 'reading' | 'learn_astrology' | 'report_followup';
+  expert_slug?: string | null;
   pillar?: ChatPillar;
   is_active_tab?: boolean;
   active_tab_order?: number;

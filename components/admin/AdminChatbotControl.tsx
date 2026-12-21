@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import CustomSelect from '../app/CustomSelect';
 import ChatWorkspace from '../app/ChatWorkspace';
+import AstrologerAvatar from '../app/AstrologerAvatar';
 import type { ModelChoiceOption, PromptRecipeRecord } from './PromptLibraryManager';
 import ChatbotEngineImportExportModal, {
   type ChatbotEngineIoScope,
@@ -148,6 +149,7 @@ interface ResolvedGuideConfigState {
   suggestions: GuideSuggestionsState;
   model_id: string | null;
   output_format_slug?: string | null;
+  avatar_url?: string | null;
 }
 
 interface GuideSystemPromptState {
@@ -630,6 +632,9 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
   const [togglingPromptId, setTogglingPromptId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [uploadingGuideDp, setUploadingGuideDp] = useState(false);
+  const [guideDpError, setGuideDpError] = useState<string | null>(null);
+  const guideDpInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Global chatbot & catalog state
   const [config, setConfig] = useState<ChatbotConfigState | null>(null);
@@ -978,6 +983,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
           suggestions: activeGuide.suggestions,
           model_id: activeGuide.model_id || null,
           output_format_slug: activeGuide.output_format_slug || null,
+          avatar_url: activeGuide.avatar_url ?? null,
         };
         if (activeGuideMeta?.hasSystemPromptRow && sp) {
           guidePayload.display_name = sp.display_name;
@@ -2695,6 +2701,146 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                     <RotateCcw className="h-3.5 w-3.5" />
                     <span>Reset Welcome Copy</span>
                   </button>
+                </div>
+
+                <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <AstrologerAvatar
+                      name={activeGuideMeta?.displayName || selectedGuide}
+                      slug={selectedGuide}
+                      avatarUrl={activeGuide.avatar_url ?? null}
+                      size="lg"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-[#3D3830]">
+                        Display Picture (DP)
+                      </p>
+                      <p className="text-[11px] text-[#8B8275] mt-0.5 leading-relaxed">
+                        Square 320×320 portrait shown across chat tabs, sidebar, headers, and the astrologer switcher. Falls back to initials if empty.
+                      </p>
+                      {guideDpError && (
+                        <p className="text-[11px] text-[#7A3E36] mt-1">{guideDpError}</p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    <input
+                      ref={guideDpInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        setGuideDpError(null);
+                        setUploadingGuideDp(true);
+                        try {
+                          if (!/^image\/(png|jpeg|webp)$/i.test(file.type)) {
+                            throw new Error('Please choose a PNG, JPEG, or WebP image.');
+                          }
+                          if (file.size > 5 * 1024 * 1024) {
+                            throw new Error('Image must be smaller than 5 MB.');
+                          }
+                          const dataUrl = await new Promise<string>((resolve, reject) => {
+                            const objectUrl = URL.createObjectURL(file);
+                            const img = new Image();
+                            img.onload = () => {
+                              try {
+                                const size = 320;
+                                const canvas = document.createElement('canvas');
+                                canvas.width = size;
+                                canvas.height = size;
+                                const ctx = canvas.getContext('2d');
+                                if (!ctx) {
+                                  reject(new Error('Could not initialize image cropper.'));
+                                  return;
+                                }
+                                const minSide = Math.min(img.width, img.height);
+                                const sx = Math.max(0, (img.width - minSide) / 2);
+                                const sy = Math.max(0, (img.height - minSide) / 2);
+                                ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+                                let encoded = canvas.toDataURL('image/webp', 0.86);
+                                if (!encoded.startsWith('data:image/webp')) {
+                                  encoded = canvas.toDataURL('image/jpeg', 0.88);
+                                }
+                                resolve(encoded);
+                              } catch (err) {
+                                reject(err);
+                              } finally {
+                                URL.revokeObjectURL(objectUrl);
+                              }
+                            };
+                            img.onerror = () => {
+                              URL.revokeObjectURL(objectUrl);
+                              reject(new Error('Could not decode selected image.'));
+                            };
+                            img.src = objectUrl;
+                          });
+
+                          const token = await getAccessToken();
+                          if (!token) throw new Error('Admin session required.');
+
+                          const res = await fetch('/api/admin/companions/upload-dp', {
+                            method: 'POST',
+                            headers: {
+                              'Content-Type': 'application/json',
+                              Authorization: `Bearer ${token}`,
+                            },
+                            body: JSON.stringify({ dataUrl }),
+                          });
+                          const data = await res.json().catch(() => ({}));
+                          if (!res.ok || !data.avatar_url) {
+                            throw new Error(data.error || 'Failed to upload display picture.');
+                          }
+                          updateActiveGuide((g) => ({
+                            ...g,
+                            isCustomized: true,
+                            avatar_url: data.avatar_url,
+                          }));
+                          setFeedback('Display picture cropped (320×320) and attached — click Save to apply.');
+                        } catch (err) {
+                          setGuideDpError(err instanceof Error ? err.message : 'Display picture upload failed.');
+                        } finally {
+                          setUploadingGuideDp(false);
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingGuideDp}
+                      onClick={() => guideDpInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/20 bg-[#FDFBF7] px-3 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>
+                        {uploadingGuideDp
+                          ? 'Uploading…'
+                          : activeGuide.avatar_url
+                          ? 'Replace DP'
+                          : 'Upload DP'}
+                      </span>
+                    </button>
+                    {activeGuide.avatar_url && (
+                      <button
+                        type="button"
+                        disabled={uploadingGuideDp}
+                        onClick={() => {
+                          setGuideDpError(null);
+                          updateActiveGuide((g) => ({
+                            ...g,
+                            isCustomized: true,
+                            avatar_url: null,
+                          }));
+                          setFeedback('Display picture cleared — click Save to apply.');
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#7A3E36]/25 bg-[#FDFBF7] px-3 py-1.5 text-xs font-medium text-[#7A3E36] hover:bg-[#7A3E36]/8 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Remove</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

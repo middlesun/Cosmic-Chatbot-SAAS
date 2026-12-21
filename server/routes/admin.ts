@@ -274,6 +274,7 @@ import {
   clearChatbotPipelineLogs,
   getChatbotPipelineLogs,
   getConsultationInspectorLog,
+  getConsultationInspectorLogById,
   isPipelineLogsTableReady,
   pruneChatbotPipelineLogs,
 } from '../services/pipelineLogger';
@@ -3242,6 +3243,29 @@ router.put('/settings/chatbot/guide/:guideSlug', async (req: AuthenticatedReques
   if (typeof body.chat_style === 'string') {
     nextEntry.chat_style = normalizeChatStyle(body.chat_style, meta.defaultChatStyle);
   }
+  if (body.avatar_url !== undefined) {
+    if (body.avatar_url === null || (typeof body.avatar_url === 'string' && !body.avatar_url.trim())) {
+      nextEntry.avatar_url = null;
+    } else if (typeof body.avatar_url === 'string') {
+      const rawUrl = body.avatar_url.trim();
+      if (rawUrl.startsWith('data:')) {
+        const validated = validateAndNormalizeImageDataUrl(rawUrl, 'Display picture');
+        if (validated.ok === false) {
+          res.status(400).json({ error: validated.error || 'Invalid display picture image.' });
+          return;
+        }
+        nextEntry.avatar_url = validated.dataUrl;
+      } else if (/^(https?:\/\/|\/)/.test(rawUrl) && rawUrl.length <= 1000) {
+        nextEntry.avatar_url = rawUrl;
+      } else {
+        res.status(400).json({ error: 'Invalid display picture URL.' });
+        return;
+      }
+    } else {
+      res.status(400).json({ error: 'Invalid display picture value.' });
+      return;
+    }
+  }
   if (body.features && typeof body.features === 'object') {
     const f = body.features as Record<string, unknown>;
     nextEntry.features = {
@@ -3501,6 +3525,8 @@ router.post('/settings/chatbot/guide/:guideSlug/reset', async (req: Authenticate
       delete entry.model_id;
     } else if (scope === 'output_format') {
       delete entry.output_format_slug;
+    } else if (scope === 'avatar') {
+      delete entry.avatar_url;
     }
     if (Object.keys(entry).length === 0) {
       delete nextMap[guideSlug];
@@ -10593,9 +10619,11 @@ router.get('/consultation-inspector', async (req: AuthenticatedRequest, res) => 
     typeof req.query.conversationId === 'string' ? req.query.conversationId.trim() : '';
   const messageId =
     typeof req.query.messageId === 'string' ? req.query.messageId.trim() : '';
+  const pipelineLogId =
+    typeof req.query.pipelineLogId === 'string' ? req.query.pipelineLogId.trim() : '';
 
-  if (!conversationId || !messageId) {
-    res.status(400).json({ error: 'conversationId and messageId are required.' });
+  if (!conversationId || (!messageId && !pipelineLogId)) {
+    res.status(400).json({ error: 'conversationId and either messageId or pipelineLogId are required.' });
     return;
   }
 
@@ -10619,6 +10647,88 @@ router.get('/consultation-inspector', async (req: AuthenticatedRequest, res) => 
     return;
   }
 
+  const hydrateAndRespondTrace = async (opts: {
+    lookup: Awaited<ReturnType<typeof getConsultationInspectorLog>>;
+    adminInspectorCaptureEnabled: boolean;
+    profileRow: Record<string, unknown> | null;
+    effectiveMessageId: string | null;
+  }) => {
+    const cleaned = scrubOperationalSecretsForAdminResponse(
+      opts.lookup.trace
+    ) as ConsultationInspectorTrace;
+    cleaned.storageSource = opts.lookup.storage === 'memory' ? 'memory' : 'supabase';
+    if (opts.profileRow) {
+      const existingPii = cleaned.privacyMetadata?.profilePiiContext;
+      const hydratedPii = buildProfilePiiContextFromRecord({
+        profile: opts.profileRow as Parameters<typeof buildProfilePiiContextFromRecord>[0]['profile'],
+        userId: req.appUser!.id,
+        email: req.appUser!.email || null,
+        conversationId,
+        messageId: opts.effectiveMessageId || undefined,
+      });
+      if (!existingPii || existingPii.latitude === undefined || existingPii.longitude === undefined) {
+        cleaned.privacyMetadata = {
+          ...cleaned.privacyMetadata,
+          profilePiiContext: {
+            ...hydratedPii,
+            ...(existingPii || {}),
+            ...(existingPii?.latitude === undefined && hydratedPii?.latitude !== undefined
+              ? { latitude: hydratedPii.latitude }
+              : {}),
+            ...(existingPii?.longitude === undefined && hydratedPii?.longitude !== undefined
+              ? { longitude: hydratedPii.longitude }
+              : {}),
+          },
+        };
+      }
+    }
+    res.json({
+      found: true,
+      storage: opts.lookup.storage,
+      adminInspectorCaptureEnabled: opts.adminInspectorCaptureEnabled,
+      trace: cleaned,
+    });
+  };
+
+  if (pipelineLogId) {
+    const [aiSettings, profileRow, lookup] = await Promise.all([
+      getAiSettings(),
+      conv.profile_id
+        ? supabaseAdmin
+            .from('profiles')
+            .select(
+              'id, name, short_name, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, current_city, current_state, current_country'
+            )
+            .eq('id', conv.profile_id)
+            .eq('user_id', req.appUser.id)
+            .maybeSingle()
+            .then((r) => (r.data as Record<string, unknown>) || null, () => null)
+        : Promise.resolve(null),
+      getConsultationInspectorLogById({
+        pipelineLogId,
+        conversationId,
+        adminUserId: req.appUser.id,
+      }),
+    ]);
+    const adminInspectorCaptureEnabled = Boolean(aiSettings.admin_inspector_capture_enabled ?? true);
+    if (lookup.trace) {
+      await hydrateAndRespondTrace({
+        lookup,
+        adminInspectorCaptureEnabled,
+        profileRow,
+        effectiveMessageId: messageId || null,
+      });
+      return;
+    }
+    if (!messageId) {
+      res.status(404).json({
+        found: false,
+        error: 'Diagnostic trace for this failed turn was not found.',
+      });
+      return;
+    }
+  }
+
   const { data: msg } = await supabaseAdmin
     .from('messages')
     .select(
@@ -10629,6 +10739,36 @@ router.get('/consultation-inspector', async (req: AuthenticatedRequest, res) => 
     .maybeSingle();
 
   if (!msg) {
+    // Allow failed-turn lookup by user_message_id even when no assistant/persisted row exists
+    const [aiSettings, profileRow, failedLookup] = await Promise.all([
+      getAiSettings(),
+      conv.profile_id
+        ? supabaseAdmin
+            .from('profiles')
+            .select(
+              'id, name, short_name, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, current_city, current_state, current_country'
+            )
+            .eq('id', conv.profile_id)
+            .eq('user_id', req.appUser.id)
+            .maybeSingle()
+            .then((r) => (r.data as Record<string, unknown>) || null, () => null)
+        : Promise.resolve(null),
+      getConsultationInspectorLog({
+        conversationId,
+        messageId,
+        adminUserId: req.appUser.id,
+      }),
+    ]);
+    const adminInspectorCaptureEnabled = Boolean(aiSettings.admin_inspector_capture_enabled ?? true);
+    if (failedLookup.trace) {
+      await hydrateAndRespondTrace({
+        lookup: failedLookup,
+        adminInspectorCaptureEnabled,
+        profileRow,
+        effectiveMessageId: messageId,
+      });
+      return;
+    }
     res.status(404).json({ error: 'Message not found in this conversation.' });
     return;
   }
@@ -10665,40 +10805,11 @@ router.get('/consultation-inspector', async (req: AuthenticatedRequest, res) => 
   const adminInspectorCaptureEnabled = Boolean(aiSettings.admin_inspector_capture_enabled ?? true);
 
   if (lookup.trace) {
-    const cleaned = scrubOperationalSecretsForAdminResponse(
-      lookup.trace
-    ) as ConsultationInspectorTrace;
-    cleaned.storageSource = lookup.storage === 'memory' ? 'memory' : 'supabase';
-    if (profileRow) {
-      const existingPii = cleaned.privacyMetadata?.profilePiiContext;
-      const hydratedPii = buildProfilePiiContextFromRecord({
-        profile: profileRow,
-        userId: req.appUser.id,
-        email: req.appUser.email || null,
-        conversationId,
-        messageId,
-      });
-      if (!existingPii || existingPii.latitude === undefined || existingPii.longitude === undefined) {
-        cleaned.privacyMetadata = {
-          ...cleaned.privacyMetadata,
-          profilePiiContext: {
-            ...hydratedPii,
-            ...(existingPii || {}),
-            ...(existingPii?.latitude === undefined && hydratedPii?.latitude !== undefined
-              ? { latitude: hydratedPii.latitude }
-              : {}),
-            ...(existingPii?.longitude === undefined && hydratedPii?.longitude !== undefined
-              ? { longitude: hydratedPii.longitude }
-              : {}),
-          },
-        };
-      }
-    }
-    res.json({
-      found: true,
-      storage: lookup.storage,
+    await hydrateAndRespondTrace({
+      lookup,
       adminInspectorCaptureEnabled,
-      trace: cleaned,
+      profileRow: (profileRow as Record<string, unknown> | null) ?? null,
+      effectiveMessageId: messageId,
     });
     return;
   }

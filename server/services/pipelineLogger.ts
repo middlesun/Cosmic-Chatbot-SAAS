@@ -288,7 +288,7 @@ function isMissingColumnError(error: { code?: string; message?: string } | null 
  */
 export async function recordChatbotPipelineLog(
   input: RecordChatbotPipelineLogInput
-): Promise<void> {
+): Promise<string | null> {
   try {
     const globalEnabled = await isPipelineLoggingEnabled();
     const isAdminActor = input.isAdminActor === true;
@@ -297,7 +297,7 @@ export async function recordChatbotPipelineLog(
         ? await isAdminInspectorCaptureEnabled()
         : false;
 
-    if (!globalEnabled && !inspectorEnabled) return;
+    if (!globalEnabled && !inspectorEnabled) return null;
 
     const derivedPillar = deriveLogPillar(input);
     const nonAdminOpts = {
@@ -373,7 +373,7 @@ export async function recordChatbotPipelineLog(
     pushToMemoryBuffer(entry);
 
     const supabaseAdmin = getSupabaseAdmin();
-    if (!supabaseAdmin) return;
+    if (!supabaseAdmin) return entry.id;
 
     const basePayload = {
       id: entry.id,
@@ -425,9 +425,11 @@ export async function recordChatbotPipelineLog(
           message_id: input.message_id || null,
         });
       }
+      return entry.id;
     } else {
       lastWriteError = null;
       void runOpportunisticRetentionPrune();
+      return entry.id;
     }
   } catch (err) {
     lastWriteError = err instanceof Error ? err.message : 'Unexpected telemetry write failure';
@@ -438,6 +440,7 @@ export async function recordChatbotPipelineLog(
       conversation_id: input.conversation_id ?? null,
       message_id: input.message_id ?? null,
     });
+    return null;
   }
 }
 
@@ -688,9 +691,10 @@ export async function getConsultationInspectorLog(params: {
         .limit(80);
 
       if (!error && Array.isArray(data)) {
-        const matched = (data as ChatbotPipelineLogEntry[]).find(
-          (row) => row.stage4_json && row.stage4_json.message_id === messageId
-        );
+        const rows = data as ChatbotPipelineLogEntry[];
+        const matched =
+          rows.find((row) => row.stage4_json && row.stage4_json.message_id === messageId) ||
+          rows.find((row) => row.stage4_json && row.stage4_json.user_message_id === messageId);
         if (matched) {
           const trace = matched.stage4_json?.inspector_trace as ConsultationInspectorTrace | undefined;
           return {
@@ -703,7 +707,7 @@ export async function getConsultationInspectorLog(params: {
 
       // Direct JSONB containment fallback when a conversation has more than 80 logged turns
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data: containedRows, error: containsError } = await (supabaseAdmin as any)
+      let { data: containedRows, error: containsError } = await (supabaseAdmin as any)
         .from('chatbot_pipeline_logs')
         .select(
           'id, created_at, user_id, conversation_id, profile_id, expert_slug, mode_slug, response_length, user_prompt_preview, action_taken, stage1_json, stage2_json, stage3_json, stage4_json, total_latency_ms, error_message'
@@ -713,6 +717,23 @@ export async function getConsultationInspectorLog(params: {
         .contains('stage4_json', { message_id: messageId })
         .order('created_at', { ascending: false })
         .limit(1);
+
+      if (containsError || !Array.isArray(containedRows) || containedRows.length === 0) {
+        // Fallback for failed turns stored with user_message_id (no assistant row exists)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const userMsgLookup = await (supabaseAdmin as any)
+          .from('chatbot_pipeline_logs')
+          .select(
+            'id, created_at, user_id, conversation_id, profile_id, expert_slug, mode_slug, response_length, user_prompt_preview, action_taken, stage1_json, stage2_json, stage3_json, stage4_json, total_latency_ms, error_message'
+          )
+          .eq('conversation_id', conversationId)
+          .eq('user_id', adminUserId)
+          .contains('stage4_json', { user_message_id: messageId })
+          .order('created_at', { ascending: false })
+          .limit(1);
+        containedRows = userMsgLookup.data;
+        containsError = userMsgLookup.error;
+      }
 
       if (!containsError && Array.isArray(containedRows) && containedRows.length > 0) {
         const matched = containedRows[0] as ChatbotPipelineLogEntry;
@@ -728,12 +749,80 @@ export async function getConsultationInspectorLog(params: {
     }
   }
 
+  const memMatch =
+    memoryLogBuffer.find(
+      (row) =>
+        row.conversation_id === conversationId &&
+        row.user_id === adminUserId &&
+        row.stage4_json &&
+        row.stage4_json.message_id === messageId
+    ) ||
+    memoryLogBuffer.find(
+      (row) =>
+        row.conversation_id === conversationId &&
+        row.user_id === adminUserId &&
+        row.stage4_json &&
+        row.stage4_json.user_message_id === messageId
+    );
+  if (memMatch) {
+    const trace = memMatch.stage4_json?.inspector_trace as ConsultationInspectorTrace | undefined;
+    return {
+      trace: trace && trace.schemaVersion === 'cc_inspector.1.0' ? trace : null,
+      logEntry: memMatch,
+      storage: 'memory',
+    };
+  }
+
+  return { trace: null, logEntry: null, storage: 'none' };
+}
+
+export async function getConsultationInspectorLogById(params: {
+  pipelineLogId: string;
+  conversationId: string;
+  adminUserId: string;
+}): Promise<{
+  trace: ConsultationInspectorTrace | null;
+  logEntry: ChatbotPipelineLogEntry | null;
+  storage: 'supabase' | 'memory' | 'none';
+}> {
+  const { pipelineLogId, conversationId, adminUserId } = params;
+  if (!pipelineLogId || !conversationId || !adminUserId) {
+    return { trace: null, logEntry: null, storage: 'none' };
+  }
+
+  const supabaseAdmin = getSupabaseAdmin();
+  if (supabaseAdmin) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabaseAdmin as any)
+        .from('chatbot_pipeline_logs')
+        .select(
+          'id, created_at, user_id, conversation_id, profile_id, expert_slug, mode_slug, response_length, user_prompt_preview, action_taken, stage1_json, stage2_json, stage3_json, stage4_json, total_latency_ms, error_message'
+        )
+        .eq('id', pipelineLogId)
+        .eq('conversation_id', conversationId)
+        .eq('user_id', adminUserId)
+        .maybeSingle();
+
+      if (!error && data) {
+        const matched = data as ChatbotPipelineLogEntry;
+        const trace = matched.stage4_json?.inspector_trace as ConsultationInspectorTrace | undefined;
+        return {
+          trace: trace && trace.schemaVersion === 'cc_inspector.1.0' ? trace : null,
+          logEntry: matched,
+          storage: 'supabase',
+        };
+      }
+    } catch {
+      // Fall through cleanly to in-memory ring buffer
+    }
+  }
+
   const memMatch = memoryLogBuffer.find(
     (row) =>
+      row.id === pipelineLogId &&
       row.conversation_id === conversationId &&
-      row.user_id === adminUserId &&
-      row.stage4_json &&
-      row.stage4_json.message_id === messageId
+      row.user_id === adminUserId
   );
   if (memMatch) {
     const trace = memMatch.stage4_json?.inspector_trace as ConsultationInspectorTrace | undefined;

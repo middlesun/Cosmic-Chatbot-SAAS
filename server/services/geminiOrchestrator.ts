@@ -1471,6 +1471,7 @@ User's specific question: ${finalUserText}`;
         chatStyle: guideCfg.chat_style,
         gocharFeedText: gocharWithLocation || null,
         dailyTransitsPlanets: dailyTransitData.slice?.planets ?? null,
+        dailyTransitsSlowPairs: dailyTransitData.slice?.slowTransitPairs ?? null,
         dailyTransitsDateIso: dailyTransitData.slice?.transitDate ?? null,
         dailyTransitsSource: dailyTransitData.slice?.source ?? null,
         dailyTransitsProviderId: dailyTransitData.slice?.providerId ?? null,

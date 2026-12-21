@@ -4,6 +4,7 @@ import {
   Bookmark,
   ChevronDown,
   ChevronRight,
+  FileText,
   FolderOpen,
   HeartHandshake,
   Layers,
@@ -24,18 +25,21 @@ import {
 import {
   COMPANION_LABEL_PLURAL,
   COMPANION_LABEL_SINGULAR,
+  type ChatCatalog,
   type ChatProfile,
   type ConversationRecord,
   type FavoriteMessageRecord,
   type PublicCompanionCard,
 } from './chatTypes';
 import CompanionAvatar from './CompanionAvatar';
+import AstrologerAvatar, { resolveCouncilExpertAvatarUrl } from './AstrologerAvatar';
 import CustomSelect from './CustomSelect';
 import Tooltip from './Tooltip';
 
 interface ChatSidebarProps {
   profiles: ChatProfile[];
   conversations: ConversationRecord[];
+  catalog?: ChatCatalog | null;
   companionCatalog?: PublicCompanionCard[];
   activeConversationId: string | null;
   activeTabConversationIds: string[];
@@ -58,6 +62,7 @@ interface ChatSidebarProps {
   onOpenClarity: () => void;
   onToggleBookmark: (conversation: ConversationRecord) => void;
   onRenameConversation?: (conversationId: string, nextTitle: string) => void;
+  onSaveConversationToNotes?: (conversation: ConversationRecord) => void;
   onDeleteConversation: (conversationId: string) => void;
   onLoadFavorites: (profileId?: string) => void;
   onOpenAddChartModal?: () => void;
@@ -74,6 +79,7 @@ const getProfileDisplayLabel = (p: ChatProfile): string => {
 const ChatSidebar: React.FC<ChatSidebarProps> = ({
   profiles,
   conversations,
+  catalog = null,
   companionCatalog = [],
   activeConversationId,
   activeTabConversationIds,
@@ -96,6 +102,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
   onOpenClarity,
   onToggleBookmark,
   onRenameConversation,
+  onSaveConversationToNotes,
   onDeleteConversation,
   onLoadFavorites,
   onOpenAddChartModal,
@@ -164,6 +171,13 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
 
   const isFolderOpen = (key: string) => expandedFolders[key] !== false;
 
+  const sortByBookmarkThenUpdated = (list: ConversationRecord[]) =>
+    list.slice().sort((a, b) => {
+      const bmDiff = Number(Boolean(b.is_bookmarked)) - Number(Boolean(a.is_bookmarked));
+      if (bmDiff !== 0) return bmDiff;
+      return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+    });
+
   const groupedConversations = useMemo(() => {
     const general: ConversationRecord[] = [];
     const companions: ConversationRecord[] = [];
@@ -188,21 +202,27 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
       }
     }
 
-    return { general, companions, byProfile };
+    for (const key of Object.keys(byProfile)) {
+      byProfile[key] = sortByBookmarkThenUpdated(byProfile[key]);
+    }
+
+    return {
+      general: sortByBookmarkThenUpdated(general),
+      companions: sortByBookmarkThenUpdated(companions),
+      byProfile,
+    };
   }, [conversations, profiles]);
 
   const recentConversations = useMemo(() => {
-    return conversations
-      .filter((conv) => {
+    return sortByBookmarkThenUpdated(
+      conversations.filter((conv) => {
         if (conv.pillar === 'clarity') return false;
         const isComp = conv.pillar === 'companion' || Boolean(conv.companion_persona_json);
         if (pillarFilter === 'companion' && !isComp) return false;
         if (pillarFilter === 'council' && isComp) return false;
         return true;
       })
-      .slice()
-      .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
-      .slice(0, 5);
+    ).slice(0, 5);
   }, [conversations, pillarFilter]);
 
   const handleOpenFavoritesTab = () => {
@@ -238,6 +258,12 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
       companionName && rawTitle.startsWith(`${companionName} ·`)
         ? rawTitle.slice(`${companionName} ·`.length).trim()
         : rawTitle;
+    const isGenericCouncilTitle =
+      !rawTitle ||
+      rawTitle.toLowerCase() === 'new chat' ||
+      rawTitle.toLowerCase() === 'new consultation' ||
+      rawTitle.toLowerCase() === 'untitled' ||
+      rawTitle.toLowerCase() === 'untitled chat';
     const displayTitle = isCompanion
       ? options?.inPersonGroup
         ? isGenericCompanionTitle
@@ -251,7 +277,13 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
             rawTitle.startsWith(`${companionName} ·`))
         ? companionName
         : conv.title
+      : isGenericCouncilTitle && previewSnippet
+      ? previewSnippet.slice(0, 48) + (previewSnippet.length > 48 ? '…' : '')
       : conv.title;
+    const councilExpertSlug = conv.expert_slug || 'vedic_astrologer';
+    const councilExpertMeta = catalog?.experts?.find((e) => e.slug === councilExpertSlug);
+    const councilExpertName = councilExpertMeta?.displayName || 'Astrologer';
+    const councilAvatarUrl = resolveCouncilExpertAvatarUrl(councilExpertSlug, catalog);
 
     return (
       <div
@@ -326,18 +358,12 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 <Lightbulb className="h-3.5 w-3.5" />
               </span>
             ) : (
-              <span
-                className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center bg-[#EAE3D7] text-[#3D3830]"
-                style={{
-                  backgroundImage:
-                    'linear-gradient(145deg, rgba(255,252,245,0.6) 0%, rgba(61,56,48,0.08) 100%)',
-                  boxShadow:
-                    '0 2px 5px rgba(61,56,48,0.12), inset 0 1px 0 rgba(255,252,245,0.7), inset 0 0 0 1px rgba(184,150,90,0.32)',
-                }}
-                aria-hidden="true"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-[#8B7355]" />
-              </span>
+              <AstrologerAvatar
+                name={councilExpertName}
+                slug={councilExpertSlug}
+                avatarUrl={councilAvatarUrl}
+                size="xs"
+              />
             )}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
@@ -417,6 +443,21 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       className="p-1 rounded hover:bg-[#3D3830]/10 text-[#8B8275] hover:text-[#3D3830] transition-colors cursor-pointer"
                     >
                       <Pencil className="h-3 w-3" />
+                    </button>
+                  </Tooltip>
+                )}
+                {onSaveConversationToNotes && (
+                  <Tooltip content="Save chat to Notes" placement="top">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSaveConversationToNotes(conv);
+                      }}
+                      aria-label={`Save ${displayTitle} to Notes`}
+                      className="p-1 rounded hover:bg-[#3D3830]/10 text-[#8B8275] hover:text-[#3D3830] transition-colors cursor-pointer"
+                    >
+                      <FileText className="h-3 w-3" />
                     </button>
                   </Tooltip>
                 )}

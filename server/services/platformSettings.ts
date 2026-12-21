@@ -274,6 +274,7 @@ export interface GuideChatbotOverride {
   suggestions?: Partial<GuideSuggestionsConfig>;
   model_id?: string | null;
   output_format_slug?: string | null;
+  avatar_url?: string | null;
 }
 
 export type PerGuideChatbotConfigMap = Partial<Record<GuideSlug, GuideChatbotOverride>>;
@@ -413,6 +414,7 @@ export interface ResolvedGuideConfig {
   suggestions: GuideSuggestionsConfig;
   model_id: string | null;
   output_format_slug: string | null;
+  avatar_url: string | null;
 }
 
 export interface MiniAppOverrideConfig {
@@ -1998,6 +2000,25 @@ export async function getPerGuideChatbotConfig(): Promise<PerGuideChatbotConfigM
                   : null,
             }
           : {}),
+        ...(entry.avatar_url !== undefined
+          ? {
+              avatar_url: (() => {
+                if (typeof entry.avatar_url !== 'string') return null;
+                const trimmed = entry.avatar_url.trim();
+                if (!trimmed) return null;
+                if (
+                  /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed) &&
+                  trimmed.length <= 360_000
+                ) {
+                  return trimmed;
+                }
+                if (/^(https?:\/\/|\/)/.test(trimmed) && trimmed.length <= 1000) {
+                  return trimmed;
+                }
+                return null;
+              })(),
+            }
+          : {}),
       };
     }
   }
@@ -2285,7 +2306,8 @@ export async function getResolvedGuideConfig(rawSlug: string): Promise<ResolvedG
         hasCustomRules ||
         (override.suggestions && Object.keys(override.suggestions).length > 0) ||
         override.model_id ||
-        override.output_format_slug)
+        override.output_format_slug ||
+        override.avatar_url !== undefined)
   );
 
   return {
@@ -2307,6 +2329,7 @@ export async function getResolvedGuideConfig(rawSlug: string): Promise<ResolvedG
     suggestions: resolvedSuggestions,
     model_id: override?.model_id || null,
     output_format_slug: override?.output_format_slug || null,
+    avatar_url: override?.avatar_url ?? null,
   };
 }
 

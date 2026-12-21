@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import Tooltip from './Tooltip';
 import CompanionAvatar from './CompanionAvatar';
+import AstrologerAvatar, { resolveCouncilExpertAvatarUrl } from './AstrologerAvatar';
 import {
   COMPANION_LABEL_PLURAL,
   COMPANION_LABEL_SINGULAR,
@@ -528,6 +529,21 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
         );
       }
       return <HeartHandshake className={`h-3 w-3 shrink-0 ${active ? 'text-[#B8965A]' : 'text-[#8B8275]'}`} />;
+    }
+    if (tab.pillar === 'council') {
+      const conv = tab.conversationId ? conversationById.get(tab.conversationId) : undefined;
+      const slug = tab.expertSlug || conv?.expert_slug || 'vedic_astrologer';
+      const avatarUrl = resolveCouncilExpertAvatarUrl(slug, catalog);
+      const expertName =
+        catalog?.experts?.find((e) => e.slug === slug)?.displayName || tab.label || 'Astrologer';
+      return (
+        <AstrologerAvatar
+          name={expertName}
+          slug={slug}
+          avatarUrl={avatarUrl}
+          size="2xs"
+        />
+      );
     }
     return renderPillarIcon(tab.pillar, active);
   };

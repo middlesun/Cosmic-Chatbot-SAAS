@@ -250,9 +250,11 @@ export interface AdaptiveCiInspectorDiagnostics {
   };
   execution: {
     modelUsed: string | null;
+    requestedModel?: string | null;
     reasoningCallsCount: number;
     continuationCallsCount: number;
     routingLatencyMs: number;
+    prepLatencyMs?: number | null;
     reasoningLatencyMs: number;
     totalLatencyMs: number;
     tokensIn: number;
@@ -269,10 +271,16 @@ export interface AdaptiveCiInspectorDiagnostics {
     costBasis: 'reported' | 'estimated' | 'unavailable';
     finishReason: string | null;
     nativeFinishReason?: string | null;
+    httpStatus?: number | null;
+    providerErrorBody?: string | null;
+    failureStage?: 'routing' | 'prep' | 'pre_stream' | 'streaming' | 'persistence' | null;
     blocked: boolean;
     aborted: boolean;
     leakIntercepted: boolean;
     creditsCharged: number;
+    creditsRefunded?: number;
+    billingStatus?: 'not_charged' | 'refunded' | 'charged';
+    pipelineLogId?: string | null;
   };
   /** Admin-only verbatim chart evidence actually injected into this specific consultation (never regenerated). */
   injectedEvidence?: AdaptiveCiInjectedEvidence | null;

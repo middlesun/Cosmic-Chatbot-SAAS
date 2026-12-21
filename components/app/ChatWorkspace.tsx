@@ -6,8 +6,10 @@ import {
   ChevronDown,
   ChevronUp,
   Compass,
+  FileText,
   HeartHandshake,
   Lightbulb,
+  ListOrdered,
   Menu,
   MessageSquarePlus,
   PanelLeftOpen,
@@ -32,6 +34,8 @@ import MessageThread, {
 import ChatComposer from './ChatComposer';
 import CompanionSetupView from './CompanionSetupView';
 import CompanionAvatar from './CompanionAvatar';
+import AstrologerAvatar, { resolveCouncilExpertAvatarUrl } from './AstrologerAvatar';
+import AskAnotherAstrologerModal, { type AskAnotherTarget } from './AskAnotherAstrologerModal';
 import CompanionProfileSheet from './CompanionProfileSheet';
 import Tooltip from './Tooltip';
 import UserAvatar from './UserAvatar';
@@ -110,7 +114,53 @@ const SIDEBAR_LOCK_STORAGE_KEY = 'cc_chat_sidebar_locked';
 const ACTIVE_TABS_STORAGE_KEY = 'cc_active_tabs_v1';
 const ACTIVE_TAB_ID_STORAGE_KEY = 'cc_active_tab_id_v1';
 const LOCAL_CONV_META_STORAGE_KEY = 'cc_conv_pillar_meta_v1';
+const CHAT_DRAFTS_STORAGE_KEY = 'cc_chat_drafts_v1';
+const SUGGESTIONS_EXPANDED_STORAGE_KEY = 'cc_suggestions_expanded_v1';
 const MAX_ACTIVE_TABS = 10;
+const MAX_PERSISTED_DRAFTS = 50;
+
+function getDraftStorageKey(tabId: string, conversationId?: string | null): string {
+  return conversationId ? `conv:${conversationId}` : `tab:${tabId}`;
+}
+
+function loadPersistedDrafts(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(CHAT_DRAFTS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return parsed as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+function savePersistedDraft(key: string, value: string): void {
+  if (typeof window === 'undefined' || !key) return;
+  try {
+    const current = loadPersistedDrafts();
+    if (!value) {
+      if (!(key in current)) return;
+      delete current[key];
+    } else {
+      current[key] = value;
+      const keys = Object.keys(current);
+      if (keys.length > MAX_PERSISTED_DRAFTS) {
+        for (const stale of keys.slice(0, keys.length - MAX_PERSISTED_DRAFTS)) {
+          delete current[stale];
+        }
+      }
+    }
+    localStorage.setItem(CHAT_DRAFTS_STORAGE_KEY, JSON.stringify(current));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function removePersistedDraft(key: string): void {
+  savePersistedDraft(key, '');
+}
 
 interface LocalConvPillarMeta {
   pillar: ChatPillar;
@@ -431,9 +481,18 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       typeof window !== 'undefined' ? localStorage.getItem(CHAT_NUMERIC_FONT_STORAGE_KEY) : null;
     return stored && valid.has(stored) ? (stored as ChatNumericFont) : 'default';
   });
-  const [suggestionsAutoExpand, setSuggestionsAutoExpand] = useState<boolean>(
-    appUser?.suggestions_auto_expand ?? true
-  );
+  const [suggestionsAutoExpand, setSuggestionsAutoExpand] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && !isPreviewMode && !embeddedPreview) {
+      try {
+        const stored = localStorage.getItem(SUGGESTIONS_EXPANDED_STORAGE_KEY);
+        if (stored === 'true') return true;
+        if (stored === 'false') return false;
+      } catch {
+        // Ignore storage access errors
+      }
+    }
+    return appUser?.suggestions_auto_expand ?? true;
+  });
 
   useEffect(() => {
     if (appUser?.chat_numeric_font) {
@@ -441,7 +500,14 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     }
   }, [appUser?.chat_numeric_font]);
 
-  const [draftText, setDraftText] = useState('');
+  const [draftText, setDraftText] = useState<string>(() => {
+    if (isPreviewMode || embeddedPreview || typeof window === 'undefined') return '';
+    const initialTabs = loadInitialTabs(false);
+    const savedTabId = loadInitialActiveTabId(initialTabs, false);
+    const matchedTab = initialTabs.find((t) => t.tabId === savedTabId);
+    const key = getDraftStorageKey(savedTabId, matchedTab?.conversationId);
+    return loadPersistedDrafts()[key] || '';
+  });
   const [pendingTechnicalDirective, setPendingTechnicalDirective] = useState<{
     label: string;
     directive: string;
@@ -450,7 +516,6 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   const [showAskLaterDrawer, setShowAskLaterDrawer] = useState(false);
   const [extraProfileIds, setExtraProfileIds] = useState<string[]>([]);
   const [attachments, setAttachments] = useState<ChatAttachmentInput[]>([]);
-  const [deepAudit, setDeepAudit] = useState<boolean>(false);
   const [replyTarget, setReplyTarget] = useState<ChatMessageRecord | null>(null);
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
   const [loadingEarlierMessages, setLoadingEarlierMessages] = useState(false);
@@ -507,6 +572,15 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
 
   const [savedNoteMsgIds, setSavedNoteMsgIds] = useState<Set<string>>(() => new Set());
   const [savingNoteMsgId, setSavingNoteMsgId] = useState<string | null>(null);
+  const [showQuestionIndex, setShowQuestionIndex] = useState(false);
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+  const questionIndexRef = useRef<HTMLDivElement | null>(null);
+  const [askAnotherInitialQuestion, setAskAnotherInitialQuestion] = useState<string | null>(null);
+  const [askAnotherSubmitting, setAskAnotherSubmitting] = useState(false);
+  const [savingTranscriptConvId, setSavingTranscriptConvId] = useState<string | null>(null);
+  const [savedTranscriptToast, setSavedTranscriptToast] = useState<string | null>(null);
+  const savedTranscriptToastTimerRef = useRef<number | null>(null);
   const [handoffSource, setHandoffSource] = useState<CouncilHandoffSource | null>(null);
   const [handoffSubmittingSlug, setHandoffSubmittingSlug] = useState<string | null>(null);
   const [sharedReadingNotes, setSharedReadingNotes] = useState<SharedReadingNoteRecord[]>([]);
@@ -537,6 +611,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   // Phase 02B Admin-Only Consultation Intelligence Inspector Drawer state (lazy on-click lookup, 0 LLM calls)
   const canUseAdminInspector = Boolean(appUser?.is_admin && !isPreviewMode && !embeddedPreview);
   const [inspectingMessage, setInspectingMessage] = useState<ChatMessageRecord | null>(null);
+  const [inspectingFailedTurn, setInspectingFailedTurn] = useState<FailedTurnState | null>(null);
   const [inspectorLoading, setInspectorLoading] = useState(false);
   const [inspectorError, setInspectorError] = useState<string | null>(null);
   const [inspectorTrace, setInspectorTrace] = useState<ConsultationInspectorTrace | null>(null);
@@ -555,6 +630,19 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   const previewConvStoreRef = useRef<Record<string, ConversationRecord>>({});
   const previewMsgStoreRef = useRef<Record<string, ChatMessageRecord[]>>({});
   const didHydrateDbTabsRef = useRef(false);
+  const pendingSavedTabIdRef = useRef<string | null>(
+    !isPreviewMode && !embeddedPreview && typeof window !== 'undefined'
+      ? (() => {
+          try {
+            const saved = localStorage.getItem(ACTIVE_TAB_ID_STORAGE_KEY)?.trim() || null;
+            if (saved && initialTabsOnce.some((t) => t.tabId === saved)) return null;
+            return saved;
+          } catch {
+            return null;
+          }
+        })()
+      : null
+  );
   const prevSharedProfileIdRef = useRef<string>(sharedActiveProfileId);
   const hasExplicitSeedProfileRef = useRef<boolean>(Boolean(searchParams.get('profileId')));
 
@@ -629,9 +717,12 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     }
   }, [tabs, isPreviewMode, embeddedPreview]);
 
-  // Persist activeTabId locally and fall back cleanly if the active tab is closed/removed
+  // Persist activeTabId locally (waiting for DB-pinned tab hydration before overwriting an unresolved saved tabId)
   useEffect(() => {
     if (isPreviewMode || embeddedPreview) return;
+    if (pendingSavedTabIdRef.current && !didHydrateDbTabsRef.current) {
+      return;
+    }
     if (tabs.length > 0 && !tabs.some((t) => t.tabId === activeTabId)) {
       setActiveTabId(tabs[0].tabId);
       return;
@@ -643,6 +734,25 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     }
   }, [activeTabId, tabs, isPreviewMode, embeddedPreview]);
 
+  // Persist composer draft per conversation/tab across switches and page refreshes
+  const draftPersistKey = getDraftStorageKey(
+    activeTabId,
+    activeConversation?.id || activeTab.conversationId
+  );
+  const prevDraftPersistKeyRef = useRef<string>(draftPersistKey);
+  useEffect(() => {
+    if (isPreviewMode || embeddedPreview) return;
+    if (prevDraftPersistKeyRef.current !== draftPersistKey) {
+      prevDraftPersistKeyRef.current = draftPersistKey;
+      const stored = loadPersistedDrafts()[draftPersistKey];
+      if (!draftText && stored) {
+        setDraftText(stored);
+      }
+      return;
+    }
+    savePersistedDraft(draftPersistKey, draftText);
+  }, [draftPersistKey, draftText, isPreviewMode, embeddedPreview]);
+
   // Sync defaults once appUser loads
   useEffect(() => {
     if (appUser) {
@@ -650,10 +760,24 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       setLanguageSlug((prev) => prev || appUser.default_language || 'English');
       setChatFontSize(appUser.chat_font_size || 'base');
       if (typeof appUser.suggestions_auto_expand === 'boolean') {
-        setSuggestionsAutoExpand(appUser.suggestions_auto_expand);
+        const hasLocalPref =
+          !isPreviewMode &&
+          !embeddedPreview &&
+          typeof window !== 'undefined' &&
+          (() => {
+            try {
+              const v = localStorage.getItem(SUGGESTIONS_EXPANDED_STORAGE_KEY);
+              return v === 'true' || v === 'false';
+            } catch {
+              return false;
+            }
+          })();
+        if (!hasLocalPref) {
+          setSuggestionsAutoExpand(appUser.suggestions_auto_expand);
+        }
       }
     }
-  }, [appUser]);
+  }, [appUser, isPreviewMode, embeddedPreview]);
 
   // Close header thread switcher on outside click or Escape
   useEffect(() => {
@@ -681,6 +805,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   useEffect(() => {
     setShowCompanionChartMenu(false);
     setInspectingMessage(null);
+    setInspectingFailedTurn(null);
     setInspectorTrace(null);
     setInspectorError(null);
   }, [activeTabId, activeConversation?.id]);
@@ -690,6 +815,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       if (!canUseAdminInspector) return;
       const convId = msg.conversation_id || activeConversation?.id;
       if (!convId || !msg.id) return;
+      setInspectingFailedTurn(null);
       setInspectingMessage(msg);
       setInspectorLoading(true);
       setInspectorError(null);
@@ -722,16 +848,61 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     [activeConversation?.id, canUseAdminInspector, getAccessToken]
   );
 
+  const handleInspectFailedTurn = useCallback(
+    async (ft: FailedTurnState) => {
+      if (!canUseAdminInspector) return;
+      const convId = ft.conversationId || activeConversation?.id;
+      if (!convId) return;
+      setInspectingMessage(null);
+      setInspectingFailedTurn(ft);
+      setInspectorLoading(true);
+      setInspectorError(null);
+      setInspectorTrace(null);
+      try {
+        const token = await getAccessToken();
+        if (!token) {
+          throw new Error('Authentication session unavailable.');
+        }
+        const params = new URLSearchParams({ conversationId: convId });
+        if (ft.pipelineLogId) {
+          params.set('pipelineLogId', ft.pipelineLogId);
+        }
+        if (ft.userMessageId && !ft.userMessageId.startsWith('failed-local-')) {
+          params.set('messageId', ft.userMessageId);
+        }
+        if (!params.get('pipelineLogId') && !params.get('messageId')) {
+          throw new Error('No diagnostic trace identifier was captured for this failure.');
+        }
+        const res = await fetch(`/api/admin/consultation-inspector?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to load failed-turn diagnostic trace.');
+        }
+        setInspectorTrace((data.trace || null) as ConsultationInspectorTrace | null);
+      } catch (err) {
+        setInspectorError(
+          err instanceof Error ? err.message : 'Unable to load failed-turn diagnostic trace.'
+        );
+      } finally {
+        setInspectorLoading(false);
+      }
+    },
+    [activeConversation?.id, canUseAdminInspector, getAccessToken]
+  );
+
   useEffect(() => {
-    if (!inspectingMessage) return;
+    if (!inspectingMessage && !inspectingFailedTurn) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setInspectingMessage(null);
+        setInspectingFailedTurn(null);
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [inspectingMessage]);
+  }, [inspectingMessage, inspectingFailedTurn]);
 
   useEffect(() => {
     if (!showCompanionChartMenu) return;
@@ -948,6 +1119,14 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
 
           if (nextTabs.length === 0) {
             nextTabs = [DEFAULT_CORE_TABS[0]];
+          }
+
+          if (pendingSavedTabIdRef.current) {
+            const targetId = pendingSavedTabIdRef.current;
+            pendingSavedTabIdRef.current = null;
+            if (nextTabs.some((t) => t.tabId === targetId)) {
+              setActiveTabId(targetId);
+            }
           }
           return nextTabs;
         });
@@ -1189,7 +1368,11 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       setAttachments([]);
 
       const cached = tabCacheRef.current[nextTab.tabId];
-      setDraftText(cached?.draftText || '');
+      const persistedDraft =
+        !isPreviewMode && !embeddedPreview
+          ? loadPersistedDrafts()[getDraftStorageKey(nextTab.tabId, nextTab.conversationId)] || ''
+          : '';
+      setDraftText(cached?.draftText ?? persistedDraft);
       setExtraProfileIds(nextTab.pillar === 'council' ? cached?.extraProfileIds || [] : []);
 
       if (nextTab.pillar === 'clarity') {
@@ -1395,7 +1578,17 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         : 'Vedic Astrologer';
       const emptyCouncilTab = tabs.find((t) => t.pillar === 'council' && !t.conversationId);
       const anyCouncilTab = tabs.find((t) => t.pillar === 'council');
-      const wantsFreshThread = Boolean(seedExpert || seedSystem || seedPrompt || seedNew);
+      const anyCouncilConv = anyCouncilTab?.conversationId
+        ? conversations.find((c) => c.id === anyCouncilTab.conversationId) || null
+        : null;
+      const seedProfileConflictsWithTab = Boolean(
+        seedProfileId &&
+          anyCouncilTab?.conversationId &&
+          (!anyCouncilConv || anyCouncilConv.profile_id !== seedProfileId)
+      );
+      const wantsFreshThread = Boolean(
+        seedExpert || seedSystem || seedPrompt || seedNew || seedProfileConflictsWithTab
+      );
 
       if (emptyCouncilTab && (wantsFreshThread || !anyCouncilTab)) {
         setActiveTabId(emptyCouncilTab.tabId);
@@ -1507,6 +1700,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     searchParams,
     setSearchParams,
     tabs,
+    conversations,
     activateTab,
     setAstrologyMode,
   ]);
@@ -1628,10 +1822,36 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       : expertSlug;
   const activeGuideUi = chatbotConfig?.guide_overrides?.[activeGuideSlug] || null;
 
-  const suggestionsDefaultExpanded =
-    activeGuideUi?.suggestions?.default_expanded !== undefined
-      ? suggestionsAutoExpand && activeGuideUi.suggestions.default_expanded
-      : suggestionsAutoExpand && (suggestionsConfig?.default_expanded ?? true);
+  const handleToggleSuggestionsExpanded = useCallback(
+    (nextExpanded: boolean) => {
+      setSuggestionsAutoExpand(nextExpanded);
+      if (isPreviewMode || embeddedPreview) return;
+      try {
+        localStorage.setItem(SUGGESTIONS_EXPANDED_STORAGE_KEY, String(nextExpanded));
+      } catch {
+        // Ignore storage quota errors
+      }
+      void (async () => {
+        try {
+          const token = await getAccessToken();
+          if (!token) return;
+          await fetch('/api/app/me/preferences', {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ suggestions_auto_expand: nextExpanded }),
+          });
+        } catch {
+          // Local preference remains intact
+        }
+      })();
+    },
+    [embeddedPreview, getAccessToken, isPreviewMode]
+  );
+
+  const suggestionsDefaultExpanded = suggestionsAutoExpand;
 
   const isThreadLocked = messages.length > 0 || isStreaming;
 
@@ -1779,7 +1999,8 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     profileId: string | null,
     modeType: 'reading' | 'learn_astrology' = 'reading',
     pillarOverride?: ChatPillar,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options?: { preserveMessages?: boolean }
   ): Promise<ConversationRecord | null> => {
     setErrorBanner(null);
     const token = await getAccessToken();
@@ -1832,7 +2053,9 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     }
     setActiveConversation(created);
     setPendingProfileId(null);
-    setMessages([]);
+    if (!options?.preserveMessages) {
+      setMessages([]);
+    }
     if (targetPillar === 'council') {
       if (modeType === 'learn_astrology') {
         seededExpertRef.current = true;
@@ -3634,6 +3857,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     setGeneralReadyMode(false);
     if (!overrideText) {
       setDraftText('');
+      removePersistedDraft(getDraftStorageKey(sendTabId, priorTabSnapshot?.conversationId));
       setAttachments([]);
     }
     setPendingTechnicalDirective(null);
@@ -3649,7 +3873,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     setIsStreaming(true);
     setStreamingTabId(sendTabId);
     setStreamingText('');
-    setStreamingStatus(sendPillar === 'council' ? 'Analysing your chart…' : null);
+    setStreamingStatus(sendPillar === 'council' ? 'Consulting your chart…' : null);
     setStreamingTimingWidgets([]);
     setStreamingTarotSpread(null);
 
@@ -3683,6 +3907,10 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       code?: string;
       retryable: boolean;
       failedUserMessageId?: string | null;
+      creditsCharged?: number;
+      creditsRefunded?: number;
+      billingStatus?: 'not_charged' | 'refunded' | 'charged';
+      pipelineLogId?: string | null;
     } | null = null;
 
     const rollbackAbortedPreReplyTurn = () => {
@@ -3765,7 +3993,8 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           sendPillar === 'council' ? priorPendingProfileId : null,
           inferredMode,
           sendPillar,
-          controller.signal
+          controller.signal,
+          { preserveMessages: true }
         );
         if (controller.signal.aborted) {
           if (created) createdConvForTurn = created;
@@ -3774,6 +4003,10 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         if (!created) {
           rollbackAbortedPreReplyTurn();
           return;
+        }
+        if (!overrideText) {
+          removePersistedDraft(getDraftStorageKey(sendTabId, null));
+          removePersistedDraft(getDraftStorageKey(sendTabId, created.id));
         }
         createdConvForTurn = created;
         activeTargetConv = created;
@@ -3814,7 +4047,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             targetConversation.mode_type !== 'learn_astrology' &&
             targetConversation.mode_type !== 'report_followup' &&
             pendingAttachments.length === 0 &&
-            (vedicOptions?.overrideDeepAudit || deepAudit)
+            Boolean(vedicOptions?.overrideDeepAudit)
               ? true
               : undefined,
           bypassClarification: vedicOptions?.bypassClarification || undefined,
@@ -3879,6 +4112,10 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           code?: string;
           retryable?: boolean;
           failedUserMessageId?: string | null;
+          creditsCharged?: number;
+          creditsRefunded?: number;
+          billingStatus?: 'not_charged' | 'refunded' | 'charged';
+          pipelineLogId?: string | null;
         };
 
         const isCurrentStreamOwner = abortControllerRef.current === controller;
@@ -4197,9 +4434,13 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             code: evt.code,
             retryable: evt.retryable !== false,
             failedUserMessageId: evt.failedUserMessageId ?? serverUserMsgId,
+            creditsCharged: evt.creditsCharged,
+            creditsRefunded: evt.creditsRefunded,
+            billingStatus: evt.billingStatus,
+            pipelineLogId: canUseAdminInspector ? (evt.pipelineLogId ?? null) : null,
           };
           throw new Error(
-            evt.error || 'Something interrupted this reply before it could finish. No credits were charged.'
+            evt.error || 'Something interrupted this reply before it could finish.'
           );
         }
       };
@@ -4280,6 +4521,10 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           code: streamErrorMeta?.code,
           retryable: streamErrorMeta?.retryable ?? true,
           wasCreatedConv: Boolean(createdConvForTurn),
+          creditsCharged: streamErrorMeta?.creditsCharged,
+          creditsRefunded: streamErrorMeta?.creditsRefunded,
+          billingStatus: streamErrorMeta?.billingStatus,
+          pipelineLogId: canUseAdminInspector ? (streamErrorMeta?.pipelineLogId ?? null) : null,
         });
       } else {
         setErrorBanner(
@@ -4818,6 +5063,426 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       setErrorBanner('Network error while saving to Notes.');
     } finally {
       setSavingNoteMsgId(null);
+    }
+  };
+
+  const userQuestions = useMemo(
+    () =>
+      messages.filter(
+        (m) => m.role === 'user' && typeof m.content === 'string' && m.content.trim().length > 0
+      ),
+    [messages]
+  );
+
+  useEffect(() => {
+    if (!showQuestionIndex) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        questionIndexRef.current &&
+        !questionIndexRef.current.contains(e.target as Node)
+      ) {
+        setShowQuestionIndex(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowQuestionIndex(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [showQuestionIndex]);
+
+  const handleJumpToQuestion = useCallback((msgId: string) => {
+    setShowQuestionIndex(false);
+    const safeId =
+      typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(msgId)
+        : msgId.replace(/"/g, '\\"');
+    const target = document.querySelector(`[data-msg-id="${safeId}"]`) as HTMLElement | null;
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    setHighlightedMsgId(msgId);
+    if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedMsgId((prev) => (prev === msgId ? null : prev));
+    }, 2200);
+  }, []);
+
+  const showTranscriptNotice = useCallback((text: string) => {
+    setSavedTranscriptToast(text);
+    if (savedTranscriptToastTimerRef.current) {
+      window.clearTimeout(savedTranscriptToastTimerRef.current);
+    }
+    savedTranscriptToastTimerRef.current = window.setTimeout(() => {
+      setSavedTranscriptToast(null);
+    }, 2800);
+  }, []);
+
+  const handleSaveConversationToNotes = async (convOverride?: ConversationRecord) => {
+    const targetConv = convOverride || activeConversation;
+    if (!targetConv || savingTranscriptConvId === targetConv.id) return;
+
+    if (isPreviewMode) {
+      showTranscriptNotice('Login to save full conversations to Notes.');
+      return;
+    }
+
+    const token = await getAccessToken();
+    if (!token) return;
+
+    setSavingTranscriptConvId(targetConv.id);
+    setShowHeaderThreadMenu(false);
+    try {
+      let threadMessages: ChatMessageRecord[] =
+        activeConversation && activeConversation.id === targetConv.id ? messages : [];
+
+      if (threadMessages.length === 0) {
+        const msgRes = await fetch(
+          `/api/chat/conversations/${encodeURIComponent(targetConv.id)}/messages?limit=200`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (msgRes.ok) {
+          const msgData = await msgRes.json().catch(() => ({}));
+          if (Array.isArray(msgData.messages)) {
+            threadMessages = msgData.messages as ChatMessageRecord[];
+          }
+        }
+      }
+
+      if (threadMessages.length === 0) {
+        setErrorBanner('There are no messages to save in this conversation yet.');
+        return;
+      }
+
+      const isComp = targetConv.pillar === 'companion' || Boolean(targetConv.companion_persona_json);
+      const isClar = targetConv.pillar === 'clarity';
+      const sourceType = isComp ? 'companion' : isClar ? 'personal' : 'council';
+      const convExpertSlug = isComp
+        ? targetConv.companion_slug || targetConv.companion_persona_json?.slug || 'companion'
+        : isClar
+        ? 'clarity'
+        : targetConv.expert_slug || expertSlug;
+      const expertName = isComp
+        ? targetConv.companion_persona_json?.name ||
+          companionCatalog.find((c) => c.slug === convExpertSlug)?.name ||
+          COMPANION_LABEL_SINGULAR
+        : isClar
+        ? 'Clarity'
+        : resolveCouncilDisplayName(convExpertSlug, catalog);
+      const avatarUrl = isComp
+        ? companionCatalog.find((c) => c.slug === convExpertSlug)?.avatar_url ??
+          targetConv.companion_persona_json?.avatar_url ??
+          null
+        : isClar
+        ? null
+        : resolveCouncilExpertAvatarUrl(convExpertSlug, catalog);
+
+      const firstUserMsg = threadMessages.find((m) => m.role === 'user' && m.content.trim());
+      const rawTitle = (targetConv.title || '').trim();
+      const lowerTitle = rawTitle.toLowerCase();
+      const isGeneric =
+        !rawTitle ||
+        lowerTitle === 'new chat' ||
+        lowerTitle === 'new consultation' ||
+        lowerTitle === 'companion chat' ||
+        lowerTitle === 'untitled' ||
+        lowerTitle === 'untitled chat';
+      const derivedFromFirstQ = firstUserMsg
+        ? firstUserMsg.content.replace(/\s+/g, ' ').trim().slice(0, 58)
+        : '';
+      const cleanTitle = (
+        !isGeneric
+          ? rawTitle
+          : derivedFromFirstQ
+          ? `${derivedFromFirstQ}${firstUserMsg && firstUserMsg.content.trim().length > 58 ? '…' : ''}`
+          : `${expertName} Conversation`
+      ).slice(0, 120);
+
+      const profObj = targetConv.profile_id
+        ? profiles.find((p) => p.id === targetConv.profile_id) || null
+        : null;
+      const profileLabel = profObj
+        ? profObj.short_name?.trim() || profObj.name
+        : targetConv.profile_id
+        ? null
+        : 'General';
+
+      const inferredMode: AstrologyMode | null =
+        sourceType === 'council'
+          ? convExpertSlug === 'western_astrologer' ||
+            convExpertSlug === 'modern_astrologer' ||
+            convExpertSlug === 'hellenistic_astrologer'
+            ? 'western'
+            : normalizeCouncilSlug(convExpertSlug) === DEFAULT_COUNCIL_EXPERT_SLUG
+            ? 'vedic'
+            : astrologyMode
+          : null;
+
+      const savedAt = new Date().toISOString();
+      const markdownLines: string[] = [
+        `# ${cleanTitle}`,
+        `_${expertName}${profileLabel ? ` · ${profileLabel}` : ''} · ${threadMessages.length} messages · Saved ${new Date(savedAt).toLocaleDateString()}_`,
+        '',
+      ];
+      for (const m of threadMessages) {
+        const speaker = m.role === 'user' ? 'You' : expertName;
+        markdownLines.push(`### ${speaker}`);
+        markdownLines.push(m.content.trim());
+        markdownLines.push('');
+      }
+
+      const transcriptSnapshot = {
+        conversationTitle: cleanTitle,
+        expertSlug: convExpertSlug,
+        expertName,
+        avatarUrl,
+        astrologyMode: inferredMode,
+        profileId: targetConv.profile_id || null,
+        profileLabel,
+        savedAt,
+        messageCount: threadMessages.length,
+        messages: threadMessages.map((m) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          expert_used: m.expert_used || null,
+          created_at: m.created_at || null,
+          timingWidgets: m.suggestions_json?.timing_widgets || null,
+          tarotSpread: m.suggestions_json?.tarot_spread || null,
+          entityCitations: m.suggestions_json?.entity_citations || null,
+        })),
+      };
+
+      const res = await fetch('/api/notes', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          title: cleanTitle,
+          content: markdownLines.join('\n').trim(),
+          source_type: sourceType,
+          source_ref_id: `conv:${targetConv.id}`,
+          profile_id: targetConv.profile_id || null,
+          astrology_mode: inferredMode,
+          note_type: 'conversation',
+          transcript_json: transcriptSnapshot,
+        }),
+      });
+
+      if (res.ok) {
+        showTranscriptNotice('Conversation saved to Notes');
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setErrorBanner(errData.error || 'Could not save conversation to Notes.');
+      }
+    } catch {
+      setErrorBanner('Network error while saving conversation to Notes.');
+    } finally {
+      setSavingTranscriptConvId(null);
+    }
+  };
+
+  const handleAskAnotherAstrologer = async ({
+    target,
+    questionText,
+  }: {
+    target: AskAnotherTarget;
+    questionText: string;
+  }) => {
+    const cleanQ = questionText.trim();
+    if (!cleanQ || askAnotherSubmitting) return;
+    if (isPreviewMode) {
+      setAskAnotherInitialQuestion(null);
+      setErrorBanner('This is a preview, login to start chatting');
+      return;
+    }
+
+    const token = await getAccessToken();
+    if (!token) {
+      setErrorBanner('Please sign in to ask another astrologer.');
+      return;
+    }
+
+    const inheritedProfileId =
+      effectiveProfileId || activeConversation?.profile_id || null;
+
+    setAskAnotherSubmitting(true);
+    setErrorBanner(null);
+    try {
+      const nextTabId =
+        tabs.length < MAX_ACTIVE_TABS
+          ? `tab_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+          : activeTabId;
+
+      if (target.kind === 'council') {
+        const res = await fetch('/api/chat/conversations', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            profile_id: inheritedProfileId,
+            mode_type: 'reading',
+            expert_slug: target.slug,
+            pillar: 'council',
+            is_active_tab: true,
+            use_full_profile_memory: pendingMemory,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.conversation) {
+          setErrorBanner(data.error || `Could not start chat with ${target.displayName}.`);
+          return;
+        }
+        const rawCreated = data.conversation as ConversationRecord;
+        saveLocalConvMeta(rawCreated.id, { pillar: 'council' });
+        const createdConv: ConversationRecord = {
+          ...rawCreated,
+          pillar: 'council',
+          expert_slug: target.slug,
+          is_active_tab: true,
+        };
+        const targetMode: AstrologyMode = target.astrologyMode || 'vedic';
+        const tabLabel = buildClientCouncilTitle(
+          inheritedProfileId ? profiles.find((p) => p.id === inheritedProfileId) || null : null,
+          target.slug,
+          catalog
+        );
+
+        setConversations((prev) => [createdConv, ...prev.filter((c) => c.id !== createdConv.id)]);
+        seededExpertRef.current = true;
+        setExpertSlug(target.slug);
+        setAstrologyMode(targetMode);
+        setActiveConversation(createdConv);
+        setPendingProfileId(null);
+        setMessages([]);
+        setHasMoreMessages(false);
+        setAskLaterItems([]);
+        setReplyTarget(null);
+        setPendingTechnicalDirective(null);
+        setSeededEntityContext(null);
+        setPendingProfileConfirm(null);
+
+        const newTab: ActiveChatTab = {
+          tabId: nextTabId,
+          pillar: 'council',
+          conversationId: createdConv.id,
+          label: tabLabel,
+          expertSlug: target.slug,
+        };
+        setTabs((prev) => {
+          if (tabs.length < MAX_ACTIVE_TABS) {
+            return [...prev, newTab];
+          }
+          return prev.map((t) => (t.tabId === activeTabId ? newTab : t));
+        });
+        setActiveTabId(nextTabId);
+        setAskAnotherInitialQuestion(null);
+        void handleSendMessage(cleanQ, createdConv);
+      } else {
+        const res = await fetch('/api/chat/companions/start', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            companionSlug: target.slug,
+            forceNew: true,
+            profileId: inheritedProfileId ?? undefined,
+            clientLocalHour: new Date().getHours(),
+            pinAsTab: true,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.conversation) {
+          setErrorBanner(data.error || `Could not open ${target.displayName} right now.`);
+          return;
+        }
+        const rawConv = data.conversation as ConversationRecord;
+        const card = target.companionCard;
+        const personaForMeta: CompanionPersona | null =
+          rawConv.companion_persona_json ||
+          (card
+            ? {
+                id: card.id,
+                slug: card.slug,
+                name: card.name,
+                age: card.age,
+                gender: card.sex,
+                companion_type: 'friend',
+                role_label: card.primary_expertise,
+                background: card.full_bio,
+                tagline: card.tagline,
+                bio: card.short_bio,
+                conversation_style: '',
+                opening_message: '',
+                system_prompt: '',
+                avatar_url: card.avatar_url,
+                monogram_palette: card.monogram_palette,
+                chat_style: card.chat_style,
+                skill_level: card.skill_level,
+                tts_voice_profile: card.tts_voice_profile,
+                supports_listening_cue: card.supports_listening_cue,
+              }
+            : null);
+
+        saveLocalConvMeta(rawConv.id, {
+          pillar: 'companion',
+          companion_type: rawConv.companion_type || 'friend',
+          companion_slug: target.slug,
+          companion_chat_mode: rawConv.companion_chat_mode || 'natural',
+          companion_persona_json: personaForMeta,
+        });
+
+        const startedConv: ConversationRecord = {
+          ...rawConv,
+          pillar: 'companion',
+          is_active_tab: true,
+          companion_slug: rawConv.companion_slug || target.slug,
+          companion_chat_mode: rawConv.companion_chat_mode || 'natural',
+          companion_persona_json: personaForMeta,
+        };
+
+        const newTab: ActiveChatTab = {
+          tabId: nextTabId,
+          pillar: 'companion',
+          conversationId: startedConv.id,
+          label: target.displayName,
+          companionSlug: target.slug,
+          companionPersona: personaForMeta,
+        };
+        setTabs((prev) => {
+          if (tabs.length < MAX_ACTIVE_TABS) {
+            return [...prev, newTab];
+          }
+          return prev.map((t) => (t.tabId === activeTabId ? newTab : t));
+        });
+        setActiveTabId(nextTabId);
+        setSeededEntityContext(null);
+        setPendingProfileConfirm(null);
+        await activateStartedCompanionThread(
+          startedConv,
+          target.displayName,
+          target.slug,
+          null,
+          false,
+          nextTabId
+        );
+        setAskAnotherInitialQuestion(null);
+        void handleSendMessage(cleanQ, startedConv);
+      }
+    } catch {
+      setErrorBanner('Network error while starting a new consultation.');
+    } finally {
+      setAskAnotherSubmitting(false);
     }
   };
 
@@ -5370,6 +6035,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       <ChatSidebar
         profiles={profiles}
         conversations={conversations}
+        catalog={catalog}
         companionCatalog={companionCatalog}
         activeConversationId={activeConversation?.id || null}
         activeTabConversationIds={activeTabConversationIds}
@@ -5402,6 +6068,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         onOpenAddChartModal={() => handleOpenAddChartModal()}
         onToggleBookmark={handleToggleBookmark}
         onRenameConversation={handleRenameConversation}
+        onSaveConversationToNotes={(conv) => void handleSaveConversationToNotes(conv)}
         onDeleteConversation={handleDeleteConversation}
         onLoadFavorites={loadFavorites}
       />
@@ -5516,18 +6183,12 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                   aria-label="Switch conversations for this profile"
                   className="group inline-flex items-center gap-1 sm:gap-1.5 min-w-0 max-w-full rounded-xl px-1.5 sm:px-2 py-1 -ml-1.5 sm:-ml-2 hover:bg-[#F1ECE3]/80 transition-colors cursor-pointer text-left"
                 >
-                  <span
-                    className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center bg-[#EAE3D7] text-[#8B7355]"
-                    style={{
-                      backgroundImage:
-                        'linear-gradient(145deg, rgba(255,252,245,0.65) 0%, rgba(61,56,48,0.08) 100%)',
-                      boxShadow:
-                        '0 2px 5px rgba(61,56,48,0.13), inset 0 1px 0 rgba(255,252,245,0.7), inset 0 0 0 1px rgba(184,150,90,0.34)',
-                    }}
-                    aria-hidden="true"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                  </span>
+                  <AstrologerAvatar
+                    name={resolveCouncilDisplayName(expertSlug, catalog)}
+                    slug={expertSlug}
+                    avatarUrl={resolveCouncilExpertAvatarUrl(expertSlug, catalog)}
+                    size="xs"
+                  />
                   <h1 className="font-cc-display text-[15px] sm:text-base font-medium text-[#3D3830] truncate min-w-0">
                     {(() => {
                       const councilName = resolveCouncilDisplayName(expertSlug, catalog);
@@ -5609,7 +6270,22 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                       )}
                     </div>
 
-                    <div className="border-t border-[#3D3830]/10 p-1.5 bg-[#FAF7F2]">
+                    <div className="border-t border-[#3D3830]/10 p-1.5 bg-[#FAF7F2] space-y-0.5">
+                      {activeConversation && messages.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={savingTranscriptConvId === activeConversation.id}
+                          onClick={() => void handleSaveConversationToNotes(activeConversation)}
+                          className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7]/70 disabled:opacity-50 transition-colors cursor-pointer"
+                        >
+                          <FileText className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
+                          <span className="truncate">
+                            {savingTranscriptConvId === activeConversation.id
+                              ? 'Saving chat…'
+                              : 'Save chat to Notes'}
+                          </span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -5902,6 +6578,117 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
               onChange={setLanguageSlug}
             />
 
+            {activePillar === 'companion' && activeConversation && messages.length > 0 && (
+              <Tooltip content="Save chat to Notes" placement="bottom">
+                <button
+                  type="button"
+                  disabled={savingTranscriptConvId === activeConversation.id}
+                  onClick={() => void handleSaveConversationToNotes(activeConversation)}
+                  aria-label="Save chat to Notes"
+                  className="p-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] disabled:opacity-50 active:scale-[0.96] transition-all cursor-pointer"
+                >
+                  <FileText className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                </button>
+              </Tooltip>
+            )}
+
+            {!isCompanionSetupMode && userQuestions.length >= 2 && (
+              <div ref={questionIndexRef} className="relative shrink-0">
+                <Tooltip content="Jump to any question" placement="bottom">
+                  <button
+                    type="button"
+                    onClick={() => setShowQuestionIndex((v) => !v)}
+                    aria-expanded={showQuestionIndex}
+                    aria-label={`Question index (${userQuestions.length} questions)`}
+                    className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1.5 rounded-xl border transition-all active:scale-[0.96] cursor-pointer ${
+                      showQuestionIndex
+                        ? 'border-[#B8965A] bg-[#F1ECE3] text-[#3D3830]'
+                        : 'border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830]'
+                    }`}
+                  >
+                    <ListOrdered className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#8B7355]" />
+                    <span className="font-mono text-[11px] tabular-nums font-medium text-[#3D3830]">
+                      {userQuestions.length}
+                    </span>
+                  </button>
+                </Tooltip>
+
+                {showQuestionIndex && (
+                  <>
+                    {/* Mobile bottom sheet */}
+                    <div
+                      className="md:hidden fixed inset-0 z-50 flex items-end bg-[#3D3830]/40 backdrop-blur-[1px]"
+                      onClick={(e) => {
+                        if (e.target === e.currentTarget) setShowQuestionIndex(false);
+                      }}
+                    >
+                      <div className="w-full max-h-[70dvh] flex flex-col rounded-t-3xl border-t border-[#3D3830]/15 bg-[#FAF7F2] shadow-2xl overflow-hidden">
+                        <div className="flex items-center justify-between px-4 py-3 border-b border-[#3D3830]/10 bg-[#FDFBF7]">
+                          <span className="text-xs font-medium text-[#3D3830]">
+                            Questions ({userQuestions.length})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShowQuestionIndex(false)}
+                            aria-label="Close question index"
+                            className="p-1 rounded-lg text-[#8B8275] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                        <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
+                          {userQuestions.map((q, i) => (
+                            <button
+                              key={q.id}
+                              type="button"
+                              onClick={() => handleJumpToQuestion(q.id)}
+                              className="w-full flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-left hover:bg-[#F1ECE3] active:bg-[#EAE3D7] transition-colors cursor-pointer"
+                            >
+                              <span className="font-mono tabular-nums text-[11px] font-medium text-[#B8965A] shrink-0 mt-0.5">
+                                {String(i + 1).padStart(2, '0')}
+                              </span>
+                              <span className="text-xs text-[#3D3830] line-clamp-2 leading-relaxed">
+                                {q.content.replace(/\s+/g, ' ').trim()}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Desktop floating popover */}
+                    <div className="hidden md:flex flex-col animate-cc-dropdown-down absolute right-0 top-full mt-1.5 z-40 w-80 max-h-80 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-xl overflow-hidden">
+                      <div className="flex items-center justify-between px-3.5 py-2 bg-[#F1ECE3]/80 border-b border-[#3D3830]/10">
+                        <span className="text-[11px] font-medium text-[#5C5449]">
+                          Conversation questions
+                        </span>
+                        <span className="font-mono tabular-nums text-[10px] text-[#8B8275]">
+                          {userQuestions.length}
+                        </span>
+                      </div>
+                      <div className="flex-1 min-h-0 overflow-y-auto p-1.5 space-y-0.5">
+                        {userQuestions.map((q, i) => (
+                          <button
+                            key={q.id}
+                            type="button"
+                            onClick={() => handleJumpToQuestion(q.id)}
+                            className="w-full flex items-start gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                          >
+                            <span className="font-mono tabular-nums text-[11px] font-medium text-[#B8965A] shrink-0 mt-0.5">
+                              {String(i + 1).padStart(2, '0')}
+                            </span>
+                            <span className="text-xs text-[#3D3830] line-clamp-2 leading-snug">
+                              {q.content.replace(/\s+/g, ' ').trim()}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
             {!isCompanionSetupMode && (
               <Tooltip content="Search within conversation" placement="bottom">
                 <button
@@ -6130,6 +6917,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             onLoadMoreSuggestions={handleLoadMoreSuggestions}
             askLaterItems={askLaterItems}
             suggestionsDefaultExpanded={suggestionsDefaultExpanded}
+            onToggleSuggestionsExpanded={handleToggleSuggestionsExpanded}
             onSelectProfile={handleSelectProfileFromEmpty}
             onOpenAddChartModal={() => handleOpenAddChartModal()}
             onSelectGeneralChart={handleSelectGeneralChartFromEmpty}
@@ -6232,6 +7020,11 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             onRetryFailedTurn={() => void handleRetryFailedTurn()}
             onEditFailedTurn={() => void handleEditFailedTurn()}
             onDismissFailedTurn={() => void handleDismissFailedTurn()}
+            onInspectFailedTurn={
+              canUseAdminInspector ? (ft) => void handleInspectFailedTurn(ft) : undefined
+            }
+            onAskAnotherAstrologer={(msg) => setAskAnotherInitialQuestion(msg.content)}
+            highlightedMsgId={highlightedMsgId}
           />
         )}
 
@@ -6380,18 +7173,6 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           enableQuickTools={
             activeGuideUi?.features?.quick_tools ?? chatbotConfig?.features?.quick_tools ?? true
           }
-          deepAudit={deepAudit}
-          canUseDeepAudit={
-            activePillar === 'council' &&
-            Boolean(effectiveProfileId) &&
-            expertSlug !== 'tarot_reader' &&
-            expertSlug !== 'numerologist' &&
-            expertSlug !== 'learn_astrology' &&
-            activeConversation?.mode_type !== 'learn_astrology' &&
-            activeConversation?.mode_type !== 'report_followup' &&
-            attachments.length === 0
-          }
-          onToggleDeepAudit={() => setDeepAudit((prev) => !prev)}
         />
       </div>
 
@@ -6461,6 +7242,16 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           setChatFontSize(updated.chatFontSize);
           setUserNumericFont(updated.chatNumericFont);
           setSuggestionsAutoExpand(updated.suggestionsAutoExpand);
+          if (!isPreviewMode && !embeddedPreview) {
+            try {
+              localStorage.setItem(
+                SUGGESTIONS_EXPANDED_STORAGE_KEY,
+                String(updated.suggestionsAutoExpand)
+              );
+            } catch {
+              // Ignore storage quota errors
+            }
+          }
           if (!isThreadLocked) {
             seededExpertRef.current = true;
             setExpertSlug(updated.defaultExpert);
@@ -6600,7 +7391,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       />
 
       {/* Phase 02B Admin-Only Consultation Intelligence Inspector Drawer */}
-      {canUseAdminInspector && inspectingMessage && (
+      {canUseAdminInspector && (inspectingMessage || inspectingFailedTurn) && (
         <div
           className="fixed inset-0 z-50 flex justify-end items-stretch"
           role="dialog"
@@ -6609,7 +7400,10 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         >
           <div
             aria-hidden="true"
-            onClick={() => setInspectingMessage(null)}
+            onClick={() => {
+              setInspectingMessage(null);
+              setInspectingFailedTurn(null);
+            }}
             className="fixed inset-0 bg-[#3D3830]/40 backdrop-blur-[1px] transition-opacity"
           />
           <aside className="relative z-10 flex h-[100dvh] w-full max-w-full min-w-0 flex-col bg-[#FAF7F2] shadow-2xl md:h-full md:w-[680px] lg:w-[780px] md:rounded-l-3xl md:border-l md:border-[#3D3830]/15 overflow-hidden">
@@ -6619,12 +7413,17 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                   Consultation Intelligence Inspector
                 </h2>
                 <p className="text-[11px] font-mono text-[#5C5449] truncate">
-                  Admin-only trace lookup · 0 extra LLM calls
+                  {inspectingFailedTurn
+                    ? 'Failed-turn trace lookup · Admin only · 0 extra LLM calls'
+                    : 'Admin-only trace lookup · 0 extra LLM calls'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setInspectingMessage(null)}
+                onClick={() => {
+                  setInspectingMessage(null);
+                  setInspectingFailedTurn(null);
+                }}
                 aria-label="Close Consultation Inspector"
                 className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer shrink-0"
               >
@@ -6637,10 +7436,47 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                 trace={inspectorTrace}
                 loading={inspectorLoading}
                 error={inspectorError}
-                onRetry={() => void handleInspectMessage(inspectingMessage)}
+                onRetry={() => {
+                  if (inspectingMessage) {
+                    void handleInspectMessage(inspectingMessage);
+                  } else if (inspectingFailedTurn) {
+                    void handleInspectFailedTurn(inspectingFailedTurn);
+                  }
+                }}
               />
             </div>
           </aside>
+        </div>
+      )}
+
+      <AskAnotherAstrologerModal
+        isOpen={askAnotherInitialQuestion !== null}
+        initialQuestion={askAnotherInitialQuestion || ''}
+        currentPillar={activePillar}
+        currentExpertSlug={activeConversation?.expert_slug || expertSlug}
+        currentCompanionSlug={
+          activeConversation?.companion_slug ||
+          activeConversation?.companion_persona_json?.slug ||
+          null
+        }
+        activeTabs={tabs}
+        catalog={catalog}
+        companionCatalog={companionCatalog}
+        profileLabel={headerProfileName}
+        isSubmitting={askAnotherSubmitting}
+        onClose={() => {
+          if (!askAnotherSubmitting) setAskAnotherInitialQuestion(null);
+        }}
+        onConfirm={(payload) => void handleAskAnotherAstrologer(payload)}
+      />
+
+      {savedTranscriptToast && (
+        <div
+          role="status"
+          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-full border border-[#2D6A4F]/30 bg-[#FDFBF7] px-4 py-2 text-xs font-medium text-[#2D6A4F] shadow-lg"
+        >
+          <Check className="h-3.5 w-3.5 shrink-0" />
+          <span>{savedTranscriptToast}</span>
         </div>
       )}
     </div>
