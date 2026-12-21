@@ -275,6 +275,7 @@ export interface GuideChatbotOverride {
   model_id?: string | null;
   output_format_slug?: string | null;
   avatar_url?: string | null;
+  discover_prompt_override?: string | null;
 }
 
 export type PerGuideChatbotConfigMap = Partial<Record<GuideSlug, GuideChatbotOverride>>;
@@ -415,6 +416,7 @@ export interface ResolvedGuideConfig {
   model_id: string | null;
   output_format_slug: string | null;
   avatar_url: string | null;
+  discover_prompt_override: string | null;
 }
 
 export interface MiniAppOverrideConfig {
@@ -2307,7 +2309,9 @@ export async function getResolvedGuideConfig(rawSlug: string): Promise<ResolvedG
         (override.suggestions && Object.keys(override.suggestions).length > 0) ||
         override.model_id ||
         override.output_format_slug ||
-        override.avatar_url !== undefined)
+        override.avatar_url !== undefined ||
+        (typeof override.discover_prompt_override === 'string' &&
+          override.discover_prompt_override.trim().length > 0))
   );
 
   return {
@@ -2330,6 +2334,11 @@ export async function getResolvedGuideConfig(rawSlug: string): Promise<ResolvedG
     model_id: override?.model_id || null,
     output_format_slug: override?.output_format_slug || null,
     avatar_url: override?.avatar_url ?? null,
+    discover_prompt_override:
+      typeof override?.discover_prompt_override === 'string' &&
+      override.discover_prompt_override.trim().length > 0
+        ? override.discover_prompt_override.trim()
+        : null,
   };
 }
 

@@ -144,6 +144,27 @@ export class LifePortraitRepoConflictError extends Error {
   }
 }
 
+export class LifePortraitRepoError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly pgCode: string | null;
+  readonly stage: string;
+  constructor(
+    status: number,
+    message: string,
+    code: string,
+    stage: string,
+    pgCode: string | null = null
+  ) {
+    super(message);
+    this.name = 'LifePortraitRepoError';
+    this.status = status;
+    this.code = code;
+    this.stage = stage;
+    this.pgCode = pgCode;
+  }
+}
+
 export interface LifePortraitRepositoryAdapter {
   loadProfileHeader(profileId: string): Promise<LifePortraitProfileHeader | null>;
   loadProfileChartPayload(profileId: string): Promise<LifePortraitProfileChartPayload | null>;
@@ -268,9 +289,45 @@ function isMissingColumnError(err: { code?: string; message?: string } | null | 
   );
 }
 
+function isMissingTableError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || '');
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    (/relation|table/i.test(msg) && /(does not exist|schema cache|could not find)/i.test(msg))
+  );
+}
+
+function isInvalidUuidError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || '');
+  return code === '22P02' || /invalid input syntax for type uuid/i.test(msg);
+}
+
 function isUniqueConstraintError(err: { code?: string; message?: string } | null | undefined): boolean {
   if (!err) return false;
   return String(err.code || '') === '23505' || /duplicate key/i.test(String(err.message || ''));
+}
+
+function sanitizeJsonbPayload<T>(value: T): T {
+  try {
+    const serialized = JSON.stringify(value, (_k, v) => {
+      if (typeof v === 'number' && !Number.isFinite(v)) return null;
+      if (typeof v === 'string' && v.includes('\u0000')) return v.replace(/\u0000/g, '');
+      return v;
+    });
+    return JSON.parse(serialized) as T;
+  } catch (err) {
+    throw new LifePortraitRepoError(
+      500,
+      `Blueprint JSON serialization failed: ${err instanceof Error ? err.message : 'invalid payload'}`,
+      'EDITION_BUILD_FAILED',
+      'serialize_blueprint'
+    );
+  }
 }
 
 function normalizeHeader(data: Record<string, unknown>): LifePortraitProfileHeader {
@@ -330,7 +387,25 @@ export function createSupabaseLifePortraitRepository(): LifePortraitRepositoryAd
       }
 
       if (error) {
-        throw new Error(`Failed to load profile header: ${error.message}`);
+        if (isInvalidUuidError(error)) {
+          return null;
+        }
+        if (isMissingTableError(error) || isMissingColumnError(error)) {
+          throw new LifePortraitRepoError(
+            503,
+            'Life Portrait database schema is out of date. Please run pending migrations.',
+            'MIGRATION_REQUIRED',
+            'loadProfileHeader',
+            error.code || null
+          );
+        }
+        throw new LifePortraitRepoError(
+          500,
+          `Failed to load profile header: ${error.message}`,
+          'PROFILE_LOAD_FAILED',
+          'loadProfileHeader',
+          error.code || null
+        );
       }
       if (!data) return null;
       return normalizeHeader(data as unknown as Record<string, unknown>);
@@ -365,7 +440,25 @@ export function createSupabaseLifePortraitRepository(): LifePortraitRepositoryAd
       }
 
       if (error) {
-        throw new Error(`Failed to load profile chart payload: ${error.message}`);
+        if (isInvalidUuidError(error)) {
+          return null;
+        }
+        if (isMissingTableError(error) || isMissingColumnError(error)) {
+          throw new LifePortraitRepoError(
+            503,
+            'Life Portrait database schema is out of date. Please run pending migrations.',
+            'MIGRATION_REQUIRED',
+            'loadProfileChartPayload',
+            error.code || null
+          );
+        }
+        throw new LifePortraitRepoError(
+          500,
+          `Failed to load profile chart payload: ${error.message}`,
+          'PROFILE_CHART_LOAD_FAILED',
+          'loadProfileChartPayload',
+          error.code || null
+        );
       }
       if (!data) return null;
       const rec = data as unknown as Record<string, unknown>;
@@ -455,7 +548,20 @@ export function createSupabaseLifePortraitRepository(): LifePortraitRepositoryAd
         .eq('profile_id', profileId)
         .eq('methodology', methodology)
         .maybeSingle();
-      if (error || !data) return null;
+      if (error) {
+        if (isInvalidUuidError(error)) return null;
+        if (isMissingTableError(error) || isMissingColumnError(error)) {
+          throw new LifePortraitRepoError(
+            503,
+            'Life Portrait tables are missing or outdated. Please apply database migration 041.',
+            'MIGRATION_REQUIRED',
+            'getEditionByProfile',
+            error.code || null
+          );
+        }
+        return null;
+      }
+      if (!data) return null;
       return data as unknown as LifePortraitEditionRow;
     },
 
@@ -472,16 +578,18 @@ export function createSupabaseLifePortraitRepository(): LifePortraitRepositoryAd
 
     async upsertEdition(input) {
       const db = requireAdminDb();
+      const methodology = input.methodology || 'vedic_sidereal';
+      const safeBlueprint = sanitizeJsonbPayload(input.blueprint_json);
       const { data, error } = await db
         .from('life_portrait_editions')
         .upsert(
           {
             user_id: input.user_id,
             profile_id: input.profile_id,
-            methodology: input.methodology || 'vedic_sidereal',
+            methodology,
             birth_input_revision: input.birth_input_revision,
             dossier_version: input.dossier_version,
-            blueprint_json: input.blueprint_json,
+            blueprint_json: safeBlueprint,
             generation_status: input.generation_status,
             error_summary: input.error_summary ?? null,
             updated_at: new Date().toISOString(),
@@ -491,7 +599,34 @@ export function createSupabaseLifePortraitRepository(): LifePortraitRepositoryAd
         .select(EDITION_COLS)
         .single();
       if (error || !data) {
-        throw new Error(`Failed to persist life_portrait_edition: ${error?.message || 'unknown'}`);
+        if (isMissingTableError(error) || isMissingColumnError(error)) {
+          throw new LifePortraitRepoError(
+            503,
+            'Life Portrait tables are missing or outdated. Please apply database migration 041.',
+            'MIGRATION_REQUIRED',
+            'upsertEdition',
+            error?.code || null
+          );
+        }
+        if (isUniqueConstraintError(error)) {
+          // Concurrent edition creation race — re-fetch the winning row cleanly.
+          const { data: existing, error: refetchErr } = await db
+            .from('life_portrait_editions')
+            .select(EDITION_COLS)
+            .eq('profile_id', input.profile_id)
+            .eq('methodology', methodology)
+            .maybeSingle();
+          if (!refetchErr && existing) {
+            return existing as unknown as LifePortraitEditionRow;
+          }
+        }
+        throw new LifePortraitRepoError(
+          500,
+          `Failed to persist life_portrait_edition: ${error?.message || 'unknown'}`,
+          'EDITION_BUILD_FAILED',
+          'upsertEdition',
+          error?.code || null
+        );
       }
       return data as unknown as LifePortraitEditionRow;
     },

@@ -23,7 +23,7 @@ import type {
 } from '../../../lib/lifePortraitTypes';
 import type { CompiledChartData } from '../chartCompiler';
 import { FORMULA_CARTRIDGES_SEED } from '../formulaCartridgesSeed';
-import { getDignity } from '../jyotishMath';
+import { formatDMS, getDignity, getNakshatraAndSubs } from '../jyotishMath';
 import {
   evaluateClauseAgainstChart,
   extractVedicChartFacts,
@@ -439,12 +439,163 @@ function buildD1D9ContrastDiscoveries(
   return results;
 }
 
+const SIGN_NAME_LIST = [
+  'Aries',
+  'Taurus',
+  'Gemini',
+  'Cancer',
+  'Leo',
+  'Virgo',
+  'Libra',
+  'Scorpio',
+  'Sagittarius',
+  'Capricorn',
+  'Aquarius',
+  'Pisces',
+] as const;
+
+function resolveNormalizedSignIndex(raw: Record<string, unknown>): number | null {
+  const rawIdx = Number(raw.signIndex ?? raw.sign_index);
+  if (Number.isFinite(rawIdx) && rawIdx >= 0 && rawIdx < 12) {
+    return Math.floor(rawIdx);
+  }
+  const signStr = String(raw.sign || '').trim().toLowerCase();
+  if (signStr) {
+    const found = SIGN_NAME_LIST.findIndex(
+      (s) => s.toLowerCase() === signStr || s.slice(0, 3).toLowerCase() === signStr.slice(0, 3)
+    );
+    if (found >= 0) return found;
+  }
+  const lon = Number(raw.longitude ?? raw.fullDegree ?? raw.absolute_degree);
+  if (Number.isFinite(lon)) {
+    return Math.floor((((lon % 360) + 360) % 360) / 30);
+  }
+  return null;
+}
+
+/**
+ * Safely normalizes legacy, double-encoded, or partially populated `chart_json`
+ * payloads before handing them to `buildNatalTruthDossierLayerA` so missing
+ * `longitude`/`degreeInSign` or `null` entries never crash enrichment helpers
+ * (e.g. `getEgyptianBoundLord(NaN, NaN)` throwing `table is not iterable`).
+ */
+export function normalizeChartForBlueprint(rawChart: unknown): CompiledChartData | null {
+  let obj: unknown = rawChart;
+  if (typeof obj === 'string') {
+    try {
+      obj = JSON.parse(obj);
+    } catch {
+      return null;
+    }
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+  const rec = obj as Record<string, unknown>;
+  const rawPlanets = Array.isArray(rec.planets) ? rec.planets : [];
+  const cleanPlanets = rawPlanets
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object' && !Array.isArray(entry)))
+    .map((p) => {
+      const signIndex = resolveNormalizedSignIndex(p);
+      if (signIndex === null) return null;
+      const name = (typeof p.name === 'string' ? p.name : String(p.planet || '')).trim();
+      if (!name) return null;
+      const rawDegInSign = Number(p.degreeInSign ?? p.degree_in_sign ?? p.normDegree);
+      const rawLon = Number(p.longitude ?? p.fullDegree ?? p.absolute_degree);
+      const degreeInSign = Number.isFinite(rawDegInSign)
+        ? ((rawDegInSign % 30) + 30) % 30
+        : Number.isFinite(rawLon)
+        ? (((rawLon % 360) + 360) % 360) % 30
+        : 0;
+      const longitude = Number.isFinite(rawLon)
+        ? ((rawLon % 360) + 360) % 360
+        : signIndex * 30 + degreeInSign;
+      const rawHouse = Number(p.house);
+      const house =
+        Number.isFinite(rawHouse) && rawHouse >= 1 && rawHouse <= 12
+          ? Math.floor(rawHouse)
+          : 1;
+      const sign =
+        typeof p.sign === 'string' && p.sign.trim()
+          ? p.sign.trim()
+          : SIGN_NAME_LIST[signIndex];
+      const nakInfo = getNakshatraAndSubs(longitude);
+      const dms = typeof p.dms === 'string' && p.dms.trim() ? p.dms : formatDMS(degreeInSign);
+      const nakshatra =
+        typeof p.nakshatra === 'string' && p.nakshatra.trim() ? p.nakshatra : nakInfo.nakshatra;
+      const nakshatraLord =
+        typeof p.nakshatraLord === 'string' && p.nakshatraLord.trim()
+          ? p.nakshatraLord
+          : nakInfo.nakshatraLord;
+      const pada =
+        typeof p.pada === 'number' && Number.isFinite(p.pada) && p.pada >= 1 && p.pada <= 4
+          ? Math.floor(p.pada)
+          : nakInfo.pada;
+      const subLord =
+        typeof p.subLord === 'string' && p.subLord.trim() ? p.subLord : nakInfo.subLord;
+      const subSubLord =
+        typeof p.subSubLord === 'string' && p.subSubLord.trim() ? p.subSubLord : nakInfo.subSubLord;
+      const dignity =
+        typeof p.dignity === 'string' && p.dignity.trim() ? p.dignity : getDignity(name, signIndex);
+      return {
+        ...p,
+        name,
+        sign,
+        signIndex,
+        degreeInSign,
+        longitude,
+        house,
+        dms,
+        nakshatra,
+        nakshatraIndex:
+          typeof p.nakshatraIndex === 'number' && Number.isFinite(p.nakshatraIndex)
+            ? p.nakshatraIndex
+            : nakInfo.nakshatraIndex,
+        nakshatraLord,
+        pada,
+        subLord,
+        subSubLord,
+        dignity,
+        isRetrograde: Boolean(p.isRetrograde),
+      };
+    })
+    .filter((p): p is NonNullable<typeof p> => p !== null);
+
+  if (cleanPlanets.length === 0) return null;
+
+  const rawVargas =
+    rec.vargas && typeof rec.vargas === 'object' && !Array.isArray(rec.vargas)
+      ? (rec.vargas as Record<string, unknown>)
+      : null;
+  const cleanVargas = rawVargas ? { ...rawVargas } : undefined;
+  if (cleanVargas) {
+    for (const [vk, vv] of Object.entries(cleanVargas)) {
+      if (vv && typeof vv === 'object' && !Array.isArray(vv)) {
+        const vRec = vv as Record<string, unknown>;
+        if (Array.isArray(vRec.placements)) {
+          cleanVargas[vk] = {
+            ...vRec,
+            placements: vRec.placements.filter((pl) => Boolean(pl && typeof pl === 'object')),
+          };
+        }
+      } else {
+        delete cleanVargas[vk];
+      }
+    }
+  }
+
+  return {
+    ...(rec as unknown as CompiledChartData),
+    planets: cleanPlanets as unknown as CompiledChartData['planets'],
+    ...(cleanVargas ? { vargas: cleanVargas as unknown as CompiledChartData['vargas'] } : {}),
+  };
+}
+
 export function buildDiscoveryBlueprint(
   chart: CompiledChartData,
   options?: BuildDiscoveryBlueprintOptions
 ): LifePortraitDiscoveryBlueprint {
-  const layerA = buildNatalTruthDossierLayerA(chart);
-  const facts = extractVedicChartFacts(chart, layerA);
+  const safeChart = normalizeChartForBlueprint(chart) ?? chart;
+  const layerA = buildNatalTruthDossierLayerA(safeChart);
+  const facts = extractVedicChartFacts(safeChart, layerA);
   const label = options?.label || 'Chart Profile';
 
   const unlockedSet = new Set<LifePortraitDomainKey>(

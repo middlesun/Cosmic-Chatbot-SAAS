@@ -151,7 +151,299 @@ export async function testOpenRouterConnection(params?: {
       modelUsed: model,
       keySource,
       latencyMs: Date.now() - startedAt,
-      error: err instanceof Error ? err.message : 'OpenRouter connectivity check failed',
+      error: redactOpenRouterError(
+        err instanceof Error ? err.message : 'OpenRouter connectivity check failed'
+      ),
+    };
+  }
+}
+
+export function redactOpenRouterError(raw: string): string {
+  return String(raw || '')
+    .replace(/sk-or-[A-Za-z0-9_-]{6,}/gi, '[REDACTED_KEY]')
+    .replace(/Bearer\s+[A-Za-z0-9._-]{8,}/gi, 'Bearer [REDACTED]')
+    .replace(/((?:api[_-]?key|authorization)\s*[:=]\s*)["']?[^"'\s,;]+["']?/gi, '$1[REDACTED]')
+    .slice(0, 320);
+}
+
+export type ReasoningCompatibilityStatus =
+  | 'not_tested'
+  | 'accepted'
+  | 'rejected'
+  | 'fallback_applied';
+
+export interface OpenRouterModelTestResult {
+  ok: boolean;
+  modelUsed: string;
+  testedAt: string;
+  connectivity: {
+    ok: boolean;
+    status: number | null;
+    latencyMs: number;
+    keySource: 'override' | 'database' | 'env' | 'none';
+    replyPreview?: string;
+    error?: string;
+  };
+  reasoningCompatibility: {
+    status: ReasoningCompatibilityStatus;
+    requestedEffort: string | null;
+    requestedPayload: Record<string, unknown> | null;
+    sentPayload: Record<string, unknown> | null;
+    detail: string;
+  };
+}
+
+export async function testOpenRouterModel(params: {
+  model: string;
+  overrideApiKey?: string | null;
+  reasoningEffort?: OpenRouterReasoningEffort | 'none' | null;
+  probeReasoning?: boolean;
+}): Promise<OpenRouterModelTestResult> {
+  const runtime = await getResolvedOpenRouterRuntime();
+  const key = (params.overrideApiKey || '').trim() || runtime.apiKey;
+  const keySource: 'override' | 'database' | 'env' | 'none' = (params.overrideApiKey || '').trim()
+    ? 'override'
+    : runtime.keySource;
+  const model = String(params.model || '').trim();
+  const testedAt = new Date().toISOString();
+
+  if (!model) {
+    return {
+      ok: false,
+      modelUsed: '',
+      testedAt,
+      connectivity: {
+        ok: false,
+        status: null,
+        latencyMs: 0,
+        keySource,
+        error: 'Model slug is required.',
+      },
+      reasoningCompatibility: {
+        status: 'not_tested',
+        requestedEffort: null,
+        requestedPayload: null,
+        sentPayload: null,
+        detail: 'Skipped because no model slug was provided.',
+      },
+    };
+  }
+
+  if (!key) {
+    return {
+      ok: false,
+      modelUsed: model,
+      testedAt,
+      connectivity: {
+        ok: false,
+        status: null,
+        latencyMs: 0,
+        keySource: 'none',
+        error: 'No OpenRouter API key configured (neither database override nor environment variable).',
+      },
+      reasoningCompatibility: {
+        status: 'not_tested',
+        requestedEffort: null,
+        requestedPayload: null,
+        sentPayload: null,
+        detail: 'Skipped because no OpenRouter API key is configured.',
+      },
+    };
+  }
+
+  const probeReasoning = Boolean(params.probeReasoning);
+  const requestedEffort: OpenRouterReasoningEffort | 'none' | null = probeReasoning
+    ? params.reasoningEffort && params.reasoningEffort !== 'none'
+      ? params.reasoningEffort
+      : 'low'
+    : params.reasoningEffort || null;
+
+  const reasoningResolution = probeReasoning
+    ? resolveReasoningConfigInternal(
+        model,
+        false,
+        requestedEffort === 'none' ? undefined : (requestedEffort ?? 'low')
+      )
+    : { payload: undefined, proactiveOmittedReason: null };
+
+  const sendMinimalProbe = async (reasoningPayload?: Record<string, unknown>) => {
+    const startedAt = Date.now();
+    const body: Record<string, unknown> = {
+      model,
+      messages: [
+        {
+          role: 'user',
+          content: 'Reply with exactly: OK',
+        },
+      ],
+      max_tokens: 24,
+      temperature: 0,
+      stream: false,
+    };
+    if (reasoningPayload) {
+      body.reasoning = reasoningPayload;
+    }
+    const response = await fetch(OPENROUTER_API_URL, {
+      method: 'POST',
+      headers: buildOpenRouterHeaders(key),
+      body: JSON.stringify(body),
+    });
+    const latencyMs = Math.max(0, Date.now() - startedAt);
+    const rawText = await response.text().catch(() => '');
+    return { response, latencyMs, rawText };
+  };
+
+  try {
+    // Run the probe (including reasoning payload if explicitly requested and supported)
+    const first = await sendMinimalProbe(reasoningResolution.payload);
+
+    let connectivityOk = false;
+    let connectivityStatus: number | null = first.response.status;
+    let connectivityLatency = first.latencyMs;
+    let replyPreview: string | undefined;
+    let connectivityError: string | undefined;
+    let reasoningStatus: ReasoningCompatibilityStatus = 'not_tested';
+    let reasoningDetail = 'Reasoning parameter compatibility was not probed.';
+    let sentPayload: Record<string, unknown> | null = reasoningResolution.payload
+      ? { ...reasoningResolution.payload }
+      : null;
+
+    if (first.response.ok) {
+      let json: {
+        choices?: Array<{ message?: { content?: unknown } }>;
+        error?: { message?: string };
+      } = {};
+      try {
+        json = JSON.parse(first.rawText) as typeof json;
+      } catch {
+        json = {};
+      }
+      if (json.error?.message) {
+        connectivityError = redactOpenRouterError(json.error.message);
+        if (probeReasoning && reasoningResolution.payload) {
+          reasoningStatus = 'rejected';
+          reasoningDetail = `Provider returned an error with reasoning payload: ${connectivityError}`;
+        }
+      } else {
+        connectivityOk = true;
+        replyPreview =
+          extractMessageText(json.choices?.[0]?.message?.content).trim().slice(0, 80) || 'OK';
+        if (probeReasoning) {
+          if (reasoningResolution.proactiveOmittedReason) {
+            reasoningStatus = 'fallback_applied';
+            reasoningDetail = reasoningResolution.proactiveOmittedReason;
+            sentPayload = null;
+          } else {
+            reasoningStatus = 'accepted';
+            reasoningDetail = `Provider accepted reasoning payload ${JSON.stringify(
+              reasoningResolution.payload || {}
+            )} without HTTP error.`;
+          }
+        }
+      }
+    } else {
+      const redactedErr = redactOpenRouterError(
+        `HTTP ${first.response.status}: ${first.rawText || first.response.statusText}`
+      );
+      const isReasoningParamError =
+        probeReasoning &&
+        Boolean(reasoningResolution.payload) &&
+        first.response.status === 400 &&
+        /reasoning|effort|exclude|enabled|unsupported parameter|unknown parameter/i.test(
+          first.rawText
+        );
+
+      if (isReasoningParamError) {
+        // Retry once WITHOUT reasoning to separate basic connectivity from reasoning compatibility
+        const retry = await sendMinimalProbe(undefined);
+        connectivityStatus = retry.response.status;
+        connectivityLatency = retry.latencyMs;
+        sentPayload = null;
+        if (retry.response.ok) {
+          let retryJson: {
+            choices?: Array<{ message?: { content?: unknown } }>;
+            error?: { message?: string };
+          } = {};
+          try {
+            retryJson = JSON.parse(retry.rawText) as typeof retryJson;
+          } catch {
+            retryJson = {};
+          }
+          if (!retryJson.error?.message) {
+            connectivityOk = true;
+            replyPreview =
+              extractMessageText(retryJson.choices?.[0]?.message?.content).trim().slice(0, 80) ||
+              'OK';
+          } else {
+            connectivityError = redactOpenRouterError(retryJson.error.message);
+          }
+        } else {
+          connectivityError = redactOpenRouterError(
+            `HTTP ${retry.response.status}: ${retry.rawText || retry.response.statusText}`
+          );
+        }
+        reasoningStatus = 'rejected';
+        reasoningDetail = `Provider rejected reasoning parameter (${redactedErr}). Connectivity was verified separately without the reasoning payload.`;
+      } else {
+        connectivityError = redactedErr;
+        if (probeReasoning) {
+          reasoningStatus = reasoningResolution.proactiveOmittedReason
+            ? 'fallback_applied'
+            : 'not_tested';
+          reasoningDetail = reasoningResolution.proactiveOmittedReason
+            ? reasoningResolution.proactiveOmittedReason
+            : 'Could not evaluate reasoning compatibility because the base request failed.';
+        }
+      }
+    }
+
+    return {
+      ok: connectivityOk,
+      modelUsed: model,
+      testedAt,
+      connectivity: {
+        ok: connectivityOk,
+        status: connectivityStatus,
+        latencyMs: connectivityLatency,
+        keySource,
+        replyPreview,
+        error: connectivityError,
+      },
+      reasoningCompatibility: {
+        status: reasoningStatus,
+        requestedEffort: probeReasoning ? requestedEffort : null,
+        requestedPayload: probeReasoning && requestedEffort
+          ? requestedEffort === 'auto'
+            ? { enabled: true }
+            : requestedEffort === 'none'
+              ? null
+              : { effort: requestedEffort }
+          : null,
+        sentPayload,
+        detail: reasoningDetail,
+      },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      modelUsed: model,
+      testedAt,
+      connectivity: {
+        ok: false,
+        status: null,
+        latencyMs: 0,
+        keySource,
+        error: redactOpenRouterError(
+          err instanceof Error ? err.message : 'OpenRouter model test failed'
+        ),
+      },
+      reasoningCompatibility: {
+        status: 'not_tested',
+        requestedEffort: probeReasoning ? requestedEffort : null,
+        requestedPayload: null,
+        sentPayload: null,
+        detail: 'Could not reach OpenRouter to evaluate reasoning compatibility.',
+      },
     };
   }
 }

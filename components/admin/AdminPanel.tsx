@@ -45,7 +45,7 @@ import KnowledgeLibraryManager from './KnowledgeLibraryManager';
 import AdminLifePortraitManager from './AdminLifePortraitManager';
 import AdminWorkingNotesManager from './AdminWorkingNotesManager';
 import AdminStoreManager from './AdminStoreManager';
-import { DEFAULT_OPENROUTER_MODEL } from '../../lib/modelDefaults';
+import { DEFAULT_OPENROUTER_MODEL, isRetiredOpenRouterModel } from '../../lib/modelDefaults';
 
 type AdminSectionKey =
   | 'dash'
@@ -297,9 +297,12 @@ function buildModelOptionsFromAiSettings(settings: AiSettingsResponse | null): M
   for (const entry of allEntries) {
     if (!entry.id || seen.has(entry.id)) continue;
     seen.add(entry.id);
+    const retiredTag = isRetiredOpenRouterModel(entry.id) ? ' (Retired)' : '';
     options.push({
       value: entry.id,
-      label: entry.provider ? `${entry.label} (${entry.provider})` : entry.label,
+      label: entry.provider
+        ? `${entry.label} (${entry.provider})${retiredTag}`
+        : `${entry.label}${retiredTag}`,
       description: entry.id,
     });
   }
@@ -461,8 +464,8 @@ const AdminPanel: React.FC = () => {
               onClick={() => handleSelectSection(item)}
               className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-sm transition-colors text-left cursor-pointer ${
                 isActive
-                  ? 'bg-[#4A453D] text-[#FAF7F2] font-medium'
-                  : 'text-[#5C5449] hover:bg-[#EAE3D7]/80 hover:text-[#3D3830]'
+                  ? 'bg-[#4A453D] text-[#FAF7F2] font-bold'
+                  : 'text-[#3D3830] font-semibold hover:bg-[#EAE3D7]/80 hover:text-[#3D3830]'
               }`}
             >
               <span className="inline-flex items-center gap-2.5 min-w-0">
@@ -495,8 +498,8 @@ const AdminPanel: React.FC = () => {
               onClick={() => handleSelectSection(item)}
               className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm transition-colors text-left cursor-pointer ${
                 isActive
-                  ? 'bg-[#4A453D] text-[#FAF7F2] font-medium'
-                  : 'text-[#5C5449] hover:bg-[#EAE3D7]/80 hover:text-[#3D3830]'
+                  ? 'bg-[#4A453D] text-[#FAF7F2] font-bold'
+                  : 'text-[#3D3830] font-semibold hover:bg-[#EAE3D7]/80 hover:text-[#3D3830]'
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -919,7 +922,9 @@ const AdminPanel: React.FC = () => {
             <AdminChatbotControl
               getAccessToken={getAccessToken}
               modelOptions={modelOptions}
+              aiSettings={aiSettings}
               onPromptsChanged={() => void loadCoreAdminData(true)}
+              onNavigateAdminSection={(path) => navigate(path)}
             />
           )}
 

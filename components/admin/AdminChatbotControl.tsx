@@ -40,6 +40,16 @@ import ChatbotEngineImportExportModal, {
 } from './ChatbotEngineImportExportModal';
 import AdminBirthChartCompiler from './AdminBirthChartCompiler';
 import AdaptiveCiControlsSection from './AdaptiveCiControlsSection';
+import EffectiveGuideConfigCard, {
+  type EffectiveAiRuntimeSnapshot,
+} from './EffectiveGuideConfigCard';
+import type { AiSettingsResponse } from './AdminAiSettings';
+import {
+  LayoutDashboard,
+  ArrowUpRight,
+  BookOpen,
+  Activity,
+} from 'lucide-react';
 
 interface ChatbotFeaturesConfig {
   voice_input: boolean;
@@ -149,7 +159,22 @@ interface ResolvedGuideConfigState {
   suggestions: GuideSuggestionsState;
   model_id: string | null;
   output_format_slug?: string | null;
+  discover_prompt_override?: string | null;
   avatar_url?: string | null;
+}
+
+interface ToolPromptState {
+  id: string | null;
+  slug: 'question_generator' | 'prompt_expander' | 'prompt_optimizer';
+  label: string;
+  display_name: string;
+  subtitle: string | null;
+  prompt_body: string;
+  default_prompt_body: string;
+  model_id: string | null;
+  is_active: boolean;
+  version: number;
+  updated_at: string | null;
 }
 
 interface GuideSystemPromptState {
@@ -339,13 +364,16 @@ interface RuntimeManifestResponse {
 }
 
 type GuideSubTab =
-  | 'system_prompt'
-  | 'features'
-  | 'welcome'
-  | 'rules'
-  | 'suggestions'
-  | 'engine'
-  | 'stack';
+  | 'overview'
+  | 'astrologers'
+  | 'adaptive_ci'
+  | 'models'
+  | 'prompt_library'
+  | 'chat_utilities'
+  | 'global_defaults'
+  | 'diagnostics';
+
+type AstrologerSectionTab = 'prompt' | 'features' | 'welcome' | 'rules';
 
 const SUGGESTION_COUNT_OPTIONS = ['1', '2', '3', '4', '5', '6'].map((v) => ({
   value: v,
@@ -355,7 +383,9 @@ const SUGGESTION_COUNT_OPTIONS = ['1', '2', '3', '4', '5', '6'].map((v) => ({
 interface AdminChatbotControlProps {
   getAccessToken: () => Promise<string | null>;
   modelOptions?: ModelChoiceOption[];
+  aiSettings?: AiSettingsResponse | null;
   onPromptsChanged?: () => void;
+  onNavigateAdminSection?: (path: string) => void;
 }
 
 const GUIDE_FEATURE_TOGGLES: Array<{
@@ -385,8 +415,8 @@ const GUIDE_FEATURE_TOGGLES: Array<{
   },
   {
     key: 'quick_tools',
-    label: 'Prompt helper tools',
-    description: 'Shows Question Generator, Expander, and Optimizer in the composer drawer.',
+    label: 'Prompt helper tools (Discover, Expand, Refine)',
+    description: 'Shows Discover, Expand, and Refine inside the composer drawer.',
   },
   {
     key: 'auto_intake',
@@ -421,13 +451,14 @@ const SUB_TABS: Array<{
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { key: 'system_prompt', label: 'System Prompt', icon: Terminal },
-  { key: 'features', label: 'Features', icon: Sliders },
-  { key: 'welcome', label: 'Welcome', icon: Sparkles },
-  { key: 'rules', label: 'Rules', icon: Layers },
-  { key: 'suggestions', label: 'Suggestions', icon: Star },
-  { key: 'engine', label: 'Engine & Formulas', icon: Wrench },
-  { key: 'stack', label: 'Active Files & Stack', icon: Cpu },
+  { key: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { key: 'astrologers', label: 'Astrologers', icon: MessageSquare },
+  { key: 'adaptive_ci', label: 'Adaptive CI', icon: Layers },
+  { key: 'models', label: 'Models & Inference', icon: Cpu },
+  { key: 'prompt_library', label: 'Prompt Library', icon: BookOpen },
+  { key: 'chat_utilities', label: 'Chat Utilities', icon: Sparkles },
+  { key: 'global_defaults', label: 'Global Defaults & Ordering', icon: Sliders },
+  { key: 'diagnostics', label: 'Diagnostics', icon: Activity },
 ];
 
 const ENGINE_SCALAR_FIELDS: Array<{
@@ -440,8 +471,6 @@ const ENGINE_SCALAR_FIELDS: Array<{
     | 'vedic_turn_modifier_prompt'
     | 'short_reply_breakdown_wrapper'
     | 'timing_widget_placement_wrapper'
-    | 'stage4_aligned_suggestions_prompt'
-    | 'stage4_fast_more_suggestions_prompt'
     | 'profile_memory_extractor_prompt'
     | 'companion_constitution'
     | 'companion_realism_baseline'
@@ -503,18 +532,6 @@ const ENGINE_SCALAR_FIELDS: Array<{
     rows: 6,
   },
   {
-    key: 'stage4_aligned_suggestions_prompt',
-    title: 'Stage 4 Aligned Suggestions Prompt',
-    subtitle: 'Generates chart-aligned Follow-Ups and Deeper Analysis cards seeded from playbook next-hops & chart contradictions.',
-    rows: 7,
-  },
-  {
-    key: 'stage4_fast_more_suggestions_prompt',
-    title: 'Stage 4 "Load More" Fast Suggestions Prompt',
-    subtitle: 'Prompt template used when users click "Load more" under Suggestions.',
-    rows: 5,
-  },
-  {
     key: 'profile_memory_extractor_prompt',
     title: 'Living Profile & Psychological Memory Extractor',
     subtitle: 'Extracts workplace, children, desires, dreams, problems & milestones from every conversation with source citations.',
@@ -570,9 +587,7 @@ const WESTERN_ENGINE_SCALAR_FIELDS: Array<{
     | 'western_tier1_reasoning_laws'
     | 'western_anti_cliche_rules'
     | 'western_deep_audit_adjudicator_mandate'
-    | 'western_turn_modifier_prompt'
-    | 'western_stage4_aligned_suggestions_prompt'
-    | 'western_stage4_fast_more_suggestions_prompt';
+    | 'western_turn_modifier_prompt';
   title: string;
   subtitle: string;
   rows: number;
@@ -607,24 +622,14 @@ const WESTERN_ENGINE_SCALAR_FIELDS: Array<{
     subtitle: 'Transient 5-point Tropical verification check injected per outbound turn without persisting in conversation history.',
     rows: 7,
   },
-  {
-    key: 'western_stage4_aligned_suggestions_prompt',
-    title: 'Western Stage 4 Aligned Suggestions Prompt',
-    subtitle: 'Generates Tropical chart-aligned Follow-Ups and Deeper Analysis cards seeded from localized playbooks.',
-    rows: 7,
-  },
-  {
-    key: 'western_stage4_fast_more_suggestions_prompt',
-    title: 'Western Stage 4 "Load More" Fast Suggestions Prompt',
-    subtitle: 'Prompt template used when Western consultation users click "Load more" under Suggestions.',
-    rows: 5,
-  },
 ];
 
 const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
   getAccessToken,
   modelOptions = [],
+  aiSettings = null,
   onPromptsChanged,
+  onNavigateAdminSection,
 }) => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -648,12 +653,17 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
   const [togglingPipelineLogging, setTogglingPipelineLogging] = useState(false);
   const [showGlobalCatalogDrawer, setShowGlobalCatalogDrawer] = useState(false);
 
-  // Per-guide state
+  // Per-guide & runtime state
   const [guidesMeta, setGuidesMeta] = useState<GuideCatalogMetaItem[]>([]);
   const [perGuideConfigs, setPerGuideConfigs] = useState<Record<string, ResolvedGuideConfigState>>({});
   const [guideSystemPrompts, setGuideSystemPrompts] = useState<Record<string, GuideSystemPromptState>>({});
+  const [toolPrompts, setToolPrompts] = useState<Record<string, ToolPromptState>>({});
+  const [aiRuntime, setAiRuntime] = useState<EffectiveAiRuntimeSnapshot | null>(null);
+  const [savingToolSlug, setSavingToolSlug] = useState<string | null>(null);
   const [selectedGuide, setSelectedGuide] = useState<string>('vedic_astrologer');
-  const [sectionTab, setSectionTab] = useState<GuideSubTab>('system_prompt');
+  const [sectionTab, setSectionTab] = useState<GuideSubTab>('overview');
+  const [astrologerSubTab, setAstrologerSubTab] = useState<AstrologerSectionTab>('prompt');
+  const [utilitySection, setUtilitySection] = useState<'discover' | 'expand' | 'refine' | 'suggestions'>('discover');
 
   // Rules stack UI state
   const [expandedRuleIds, setExpandedRuleIds] = useState<Record<string, boolean>>({});
@@ -724,6 +734,12 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
       setGuidesMeta(data.guidesMeta || []);
       setPerGuideConfigs(data.perGuideConfigs || {});
       setGuideSystemPrompts(data.guideSystemPrompts || {});
+      if (data.toolPrompts && typeof data.toolPrompts === 'object') {
+        setToolPrompts(data.toolPrompts as Record<string, ToolPromptState>);
+      }
+      if (data.aiRuntime && typeof data.aiRuntime === 'object') {
+        setAiRuntime(data.aiRuntime as EffectiveAiRuntimeSnapshot);
+      }
       if (data.enginePrompts) {
         setEngineDefaults(data.enginePrompts.defaults || null);
         setEngineOverrides(data.enginePrompts.overrides || {});
@@ -763,7 +779,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
   );
 
   useEffect(() => {
-    if (sectionTab === 'stack' && !loading) {
+    if (sectionTab === 'diagnostics' && !loading) {
       void loadRuntimeManifest(selectedGuide);
     }
   }, [sectionTab, selectedGuide, loading, loadRuntimeManifest]);
@@ -983,6 +999,11 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
           suggestions: activeGuide.suggestions,
           model_id: activeGuide.model_id || null,
           output_format_slug: activeGuide.output_format_slug || null,
+          discover_prompt_override:
+            typeof activeGuide.discover_prompt_override === 'string' &&
+            activeGuide.discover_prompt_override.trim()
+              ? activeGuide.discover_prompt_override
+              : null,
           avatar_url: activeGuide.avatar_url ?? null,
         };
         if (activeGuideMeta?.hasSystemPromptRow && sp) {
@@ -1045,7 +1066,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
       }
 
       await loadChatbotSettings();
-      if (sectionTab === 'stack') {
+      if (sectionTab === 'diagnostics') {
         void loadRuntimeManifest(selectedGuide);
       }
       setFeedback(
@@ -1061,7 +1082,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
   };
 
   const handleResetGuideScope = async (
-    scope: 'welcome' | 'features' | 'rules' | 'suggestions' | 'system_prompt' | 'all'
+    scope: 'welcome' | 'features' | 'rules' | 'suggestions' | 'system_prompt' | 'discover' | 'all'
   ) => {
     setResetting(true);
     setError(null);
@@ -1083,7 +1104,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
       if (!res.ok) throw new Error(data.error || 'Failed to reset guide scope');
 
       await loadChatbotSettings();
-      if (sectionTab === 'stack') {
+      if (sectionTab === 'diagnostics') {
         void loadRuntimeManifest(selectedGuide);
       }
       setFeedback(
@@ -1171,13 +1192,67 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
       if (!res.ok) throw new Error(data.error || 'Failed to save engine prompts');
       setEngineOverrides(data.overrides || {});
       setFeedback('Engine prompt overrides saved.');
-      if (sectionTab === 'stack') {
+      if (sectionTab === 'diagnostics') {
         void loadRuntimeManifest(selectedGuide);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save engine prompts');
     } finally {
       setSavingEngine(false);
+    }
+  };
+
+  const handleSaveToolPrompt = async (
+    slug: 'question_generator' | 'prompt_expander' | 'prompt_optimizer'
+  ) => {
+    const entry = toolPrompts[slug];
+    if (!entry) return;
+    setSavingToolSlug(slug);
+    setError(null);
+    setFeedback(null);
+    try {
+      const token = await getAccessToken();
+      const headers = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      };
+      let res: Response;
+      if (entry.id) {
+        res = await fetch(`/api/admin/prompts/${encodeURIComponent(entry.id)}`, {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({
+            display_name: entry.display_name,
+            subtitle: entry.subtitle,
+            prompt_body: entry.prompt_body,
+            model_id: entry.model_id || null,
+            is_active: entry.is_active,
+          }),
+        });
+      } else {
+        res = await fetch('/api/admin/prompts', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            slug: entry.slug,
+            category: 'tool',
+            display_name: entry.display_name || entry.label,
+            subtitle: entry.subtitle || '',
+            prompt_body: entry.prompt_body,
+            model_id: entry.model_id || null,
+            is_active: entry.is_active,
+          }),
+        });
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Failed to save ${entry.label} prompt`);
+      await loadChatbotSettings();
+      onPromptsChanged?.();
+      setFeedback(`Saved shared ${entry.label} prompt (synced with Prompt Library).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save utility prompt');
+    } finally {
+      setSavingToolSlug(null);
     }
   };
 
@@ -1199,7 +1274,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
       if (!res.ok) throw new Error(data.error || 'Failed to reset engine prompt');
       setEngineOverrides(data.overrides || {});
       setFeedback(`Reset ${subKey ? `${key}.${subKey}` : key} back to Code Default.`);
-      if (sectionTab === 'stack') {
+      if (sectionTab === 'diagnostics') {
         void loadRuntimeManifest(selectedGuide);
       }
     } catch (err) {
@@ -1409,7 +1484,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
         {/* Guide Selector Strip */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-[#3D3830]/10">
           <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
-            <span className="text-xs font-medium text-[#5C5449] shrink-0">
+            <span className="text-xs font-bold text-[#3D3830] shrink-0">
               Active Guide / Personality:
             </span>
             <div className="w-full sm:w-80">
@@ -1471,8 +1546,8 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
       >
         {(!showLivePreview || !previewExpanded) && (
           <div className={showLivePreview ? 'xl:col-span-6 space-y-5' : 'space-y-5'}>
-            {/* 7 Clean Segmented Sub-Tabs */}
-            <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-[#F1ECE3] p-1.5 w-fit">
+            {/* 8 Clean Purpose-Driven Tabs */}
+            <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-[#F1ECE3] p-1.5 w-full">
               {SUB_TABS.map((t) => {
                 const Icon = t.icon;
                 const active = sectionTab === t.key;
@@ -1481,10 +1556,10 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                     key={t.key}
                     type="button"
                     onClick={() => setSectionTab(t.key)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       active
-                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                        : 'text-[#5C5449] hover:text-[#3D3830]'
+                        ? 'bg-[#FDFBF7] text-[#3D3830] font-bold shadow-xs'
+                        : 'text-[#5C5449] font-semibold hover:text-[#3D3830]'
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" />
@@ -1494,8 +1569,294 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
               })}
             </div>
 
-            {/* SUB-TAB 1: SYSTEM PROMPT (+ Model Override + Global Catalog Ordering) */}
-            {sectionTab === 'system_prompt' && (
+            {/* TAB 1: OVERVIEW */}
+            {sectionTab === 'overview' && (
+              <div className="space-y-5">
+                <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-cc-display text-2xl font-medium text-[#3D3830]">
+                        Chatbot Command Center
+                      </h3>
+                      <p className="text-xs text-[#8B8275] mt-0.5">
+                        One clear workspace for astrologer overrides, Adaptive CI, Chat Utilities, global defaults, and diagnostics.
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
+                        config.vedic_execution_mode === 'adaptive_ci'
+                          ? 'border-[#2D6A4F]/30 bg-[#2D6A4F]/10 text-[#2D6A4F]'
+                          : 'border-[#B8965A]/40 bg-[#B8965A]/12 text-[#3D3830]'
+                      }`}
+                    >
+                      Vedic Mode:{' '}
+                      {config.vedic_execution_mode === 'adaptive_ci'
+                        ? 'Adaptive CI'
+                        : config.vedic_execution_mode === 'direct_ci'
+                        ? 'Direct CI'
+                        : 'Legacy O01–O12'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-1">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#8B8275]">
+                        Selected Guide
+                      </p>
+                      <p className="text-sm font-bold text-[#3D3830] truncate">
+                        {activeGuideMeta?.displayName || selectedGuide}
+                      </p>
+                      <p className="text-[11px] text-[#5C5449]">
+                        {isCurrentGuideCustomized ? 'Custom overrides active' : 'Using global defaults'}
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-1">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#8B8275]">
+                        Primary Model
+                      </p>
+                      <p className="font-mono text-xs font-bold text-[#3D3830] truncate">
+                        {activeGuide?.model_id || aiRuntime?.consultationModel || aiSettings?.consultation_model || '—'}
+                      </p>
+                      <p className="text-[11px] text-[#5C5449]">
+                        {activeGuide?.model_id ? 'Guide override' : 'Global default'}
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-1">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#8B8275]">
+                        Utility Model
+                      </p>
+                      <p className="font-mono text-xs font-bold text-[#3D3830] truncate">
+                        {aiRuntime?.utilityModel || aiSettings?.utility_model || '—'}
+                      </p>
+                      <p className="text-[11px] text-[#5C5449]">
+                        Discover · Expand · Refine · Suggestions
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-1">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#8B8275]">
+                        Pipeline Logging
+                      </p>
+                      <p className={`text-sm font-bold ${pipelineLoggingEnabled ? 'text-[#2D6A4F]' : 'text-[#5C5449]'}`}>
+                        {pipelineLoggingEnabled ? 'Recording Enabled' : 'Disabled'}
+                      </p>
+                      <p className="text-[11px] text-[#5C5449]">
+                        Toggle in Diagnostics tab
+                      </p>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
+                  <h4 className="font-cc-display text-xl font-medium text-[#3D3830]">
+                    Jump to Section
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {[
+                      {
+                        tab: 'astrologers' as GuideSubTab,
+                        title: 'Astrologers',
+                        desc: 'Effective config card, system prompt, model/format overrides, features, welcome copy & rules stack.',
+                      },
+                      {
+                        tab: 'adaptive_ci' as GuideSubTab,
+                        title: 'Adaptive CI',
+                        desc: 'Execution mode switch + Core, Methodological, Jev Routing, Inference & Presentation groups.',
+                      },
+                      {
+                        tab: 'models' as GuideSubTab,
+                        title: 'Models & Inference',
+                        desc: 'Live global AI defaults snapshot + link to OpenRouter Custom Model Registry & Test Model.',
+                      },
+                      {
+                        tab: 'prompt_library' as GuideSubTab,
+                        title: 'Prompt Library',
+                        desc: 'Engine & Formulas, Canonical Playbooks, and link to Master Prompts & Cartridges CRUD.',
+                      },
+                      {
+                        tab: 'chat_utilities' as GuideSubTab,
+                        title: 'Chat Utilities',
+                        desc: 'Manage Discover (shared + per-guide override), Expand, Refine & Stage 4 Suggestions.',
+                      },
+                      {
+                        tab: 'global_defaults' as GuideSubTab,
+                        title: 'Global Defaults & Ordering',
+                        desc: 'Platform defaults for expert, mode, output, language, tone, font & dropdown ordering.',
+                      },
+                      {
+                        tab: 'diagnostics' as GuideSubTab,
+                        title: 'Diagnostics',
+                        desc: 'Pipeline logging switch, live prompt stack manifest & link to Consultation Inspector.',
+                      },
+                    ].map((card) => (
+                      <button
+                        key={card.tab}
+                        type="button"
+                        onClick={() => setSectionTab(card.tab)}
+                        className="group rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 text-left hover:border-[#3D3830]/28 hover:bg-[#F1ECE3]/65 transition-colors cursor-pointer space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-bold text-[#3D3830]">{card.title}</span>
+                          <ArrowUpRight className="h-3.5 w-3.5 text-[#8B8275] group-hover:text-[#3D3830]" />
+                        </div>
+                        <p className="text-xs text-[#8B8275] leading-relaxed">{card.desc}</p>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {/* TAB 4: MODELS & INFERENCE (Read-only global snapshot + single link to AI Settings) */}
+            {sectionTab === 'models' && (
+              <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#3D3830]/10 pb-4">
+                  <div>
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
+                      Models &amp; Inference (Global Source of Truth)
+                    </h3>
+                    <p className="text-xs text-[#8B8275] mt-0.5 max-w-2xl">
+                      Read-only snapshot of active global OpenRouter assignments. Manage the OpenRouter Custom Model Registry, run explicit Test Model checks, and update global defaults inside <strong>AI Settings</strong> so there are never duplicate editors.
+                    </p>
+                  </div>
+                  {onNavigateAdminSection && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigateAdminSection('/app/admin/ai-settings')}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-4 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                    >
+                      <span>Open AI Settings &amp; Registry</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-1">
+                    <p className="text-xs font-bold text-[#3D3830]">Global Consultation Model</p>
+                    <p className="font-mono text-xs text-[#5C5449] break-all">
+                      {aiSettings?.consultation_model || aiRuntime?.consultationModel || 'Not loaded'}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-1">
+                    <p className="text-xs font-bold text-[#3D3830]">Global Utility / Tool Model</p>
+                    <p className="font-mono text-xs text-[#5C5449] break-all">
+                      {aiSettings?.utility_model || aiRuntime?.utilityModel || 'Not loaded'}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-1">
+                    <p className="text-xs font-bold text-[#3D3830]">Platform Jev Model</p>
+                    <p className="font-mono text-xs text-[#5C5449] break-all">
+                      {aiRuntime?.jevModel || 'Not configured'}
+                    </p>
+                    <p className="text-[11px] text-[#8B8275]">
+                      Stage 1 Decisions: {aiRuntime?.jevClassifierEnabled ? 'Enabled' : 'Disabled'}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-1">
+                    <p className="text-xs font-bold text-[#3D3830]">OpenRouter API Key</p>
+                    <p className="font-mono text-xs text-[#5C5449]">
+                      {aiSettings?.maskedKey || aiRuntime?.maskedKey || 'No key loaded'}
+                    </p>
+                    <p className="text-[11px] text-[#8B8275]">
+                      Source: {aiSettings?.keySource || aiRuntime?.keySource || 'none'}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-1">
+                    <p className="text-xs font-bold text-[#3D3830]">Registered Custom Models</p>
+                    <p className="font-mono text-sm font-bold text-[#3D3830]">
+                      {aiSettings?.custom_models?.length ?? 0}
+                    </p>
+                    <p className="text-[11px] text-[#8B8275]">
+                      Persist immediately when added/removed in AI Settings
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-1">
+                    <p className="text-xs font-bold text-[#3D3830]">Token Limits (Global)</p>
+                    <p className="font-mono text-[11px] text-[#5C5449]">
+                      Short: {aiRuntime?.tokenLimits?.chat_short ?? '—'} · Detailed: {aiRuntime?.tokenLimits?.chat_detailed ?? '—'} · Utility: {aiRuntime?.tokenLimits?.utility ?? '—'}
+                    </p>
+                    <p className="text-[11px] text-[#8B8275]">
+                      History turns: {aiRuntime?.tokenLimits?.max_history_turns ?? '—'}
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* TAB 2: ASTROLOGERS (Effective Config Card + sub-tabs) */}
+            {sectionTab === 'astrologers' && activeGuide && (
+              <div className="space-y-5">
+                <EffectiveGuideConfigCard
+                  guideSlug={selectedGuide}
+                  guideName={activeGuideMeta?.displayName || selectedGuide}
+                  pillar={activeGuideMeta?.pillar || 'council'}
+                  vedicExecutionMode={config.vedic_execution_mode || 'legacy_o01_o12'}
+                  directCiMasterPromptSlug={config.direct_ci_master_prompt_slug}
+                  directCiDefaultRepresentation={config.direct_ci_default_representation}
+                  adaptiveCiConfig={config.adaptive_ci_config}
+                  globalDefaultOutput={config.default_output}
+                  guideModelId={activeSystemPrompt?.model_id ?? activeGuide.model_id ?? null}
+                  guideOutputFormatSlug={activeGuide.output_format_slug ?? null}
+                  guideSystemPromptCustomized={Boolean(
+                    activeSystemPrompt &&
+                      activeSystemPrompt.prompt_body.trim() !==
+                        activeSystemPrompt.default_prompt_body.trim()
+                  )}
+                  guideSystemPromptChars={activeSystemPrompt?.prompt_body.length ?? 0}
+                  guideSystemPromptVersion={activeSystemPrompt?.version ?? null}
+                  aiRuntime={
+                    aiRuntime ||
+                    (aiSettings
+                      ? {
+                          consultationModel: aiSettings.consultation_model,
+                          utilityModel: aiSettings.utility_model,
+                          jevClassifierEnabled: false,
+                          jevModel: '',
+                          tokenLimits: aiSettings.token_limits || {},
+                          keySource: aiSettings.keySource,
+                          maskedKey: aiSettings.maskedKey,
+                        }
+                      : null)
+                  }
+                  onJumpTab={(t) => setSectionTab(t)}
+                />
+
+                <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-[#F1ECE3] p-1 w-fit">
+                  {(
+                    [
+                      { key: 'prompt' as const, label: 'System Prompt & Model', icon: Terminal },
+                      { key: 'features' as const, label: 'Features', icon: Sliders },
+                      { key: 'welcome' as const, label: 'Welcome & Avatar', icon: Sparkles },
+                      { key: 'rules' as const, label: 'Rules Stack', icon: Layers },
+                    ] as const
+                  ).map((sub) => {
+                    const SubIcon = sub.icon;
+                    const isActiveSub = astrologerSubTab === sub.key;
+                    return (
+                      <button
+                        key={sub.key}
+                        type="button"
+                        onClick={() => setAstrologerSubTab(sub.key)}
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs transition-colors whitespace-nowrap cursor-pointer ${
+                          isActiveSub
+                            ? 'bg-[#FDFBF7] text-[#3D3830] font-bold shadow-xs'
+                            : 'text-[#5C5449] font-semibold hover:text-[#3D3830]'
+                        }`}
+                      >
+                        <SubIcon className="h-3.5 w-3.5" />
+                        <span>{sub.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* ASTROLOGER SUB-TAB: SYSTEM PROMPT & MODEL OVERRIDE */}
+            {sectionTab === 'astrologers' && astrologerSubTab === 'prompt' && (
               <div className="space-y-5">
                 {activeGuideMeta?.hasSystemPromptRow && activeSystemPrompt ? (
                   <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
@@ -1565,7 +1926,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <label className="block space-y-1.5">
-                        <span className="text-xs font-medium text-[#5C5449]">Display Name</span>
+                        <span className="text-xs font-bold text-[#3D3830]">Display Name</span>
                         <input
                           type="text"
                           value={activeSystemPrompt.display_name}
@@ -1583,7 +1944,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                       </label>
 
                       <label className="block space-y-1.5">
-                        <span className="text-xs font-medium text-[#5C5449]">Subtitle</span>
+                        <span className="text-xs font-bold text-[#3D3830]">Subtitle</span>
                         <input
                           type="text"
                           value={activeSystemPrompt.subtitle || ''}
@@ -1601,7 +1962,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                       </label>
 
                       <div className="space-y-1.5">
-                        <span className="text-xs font-medium text-[#5C5449]">
+                        <span className="text-xs font-bold text-[#3D3830]">
                           OpenRouter Model Override
                         </span>
                         <CustomSelect
@@ -1626,7 +1987,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
 
                       {activeGuideMeta?.pillar === 'council' && activeGuide && (
                         <div className="space-y-1.5 sm:col-span-2">
-                          <span className="text-xs font-medium text-[#5C5449]">
+                          <span className="text-xs font-bold text-[#3D3830]">
                             Council Output Format (<span className="font-mono">Adaptive CI · aci_format_*</span>)
                           </span>
                           <CustomSelect
@@ -1660,7 +2021,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
 
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium text-[#5C5449]">
+                        <span className="text-xs font-bold text-[#3D3830]">
                           Core System Instructions
                         </span>
                         <span className="font-mono text-[11px] tabular-nums text-[#8B8275]">
@@ -1722,7 +2083,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
 
                     {activeGuide && (
                       <div className="max-w-sm space-y-1.5">
-                        <span className="text-xs font-medium text-[#5C5449]">
+                        <span className="text-xs font-bold text-[#3D3830]">
                           OpenRouter Model Override
                         </span>
                         <CustomSelect
@@ -1748,7 +2109,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                       return (
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between">
-                            <span className="text-xs font-medium text-[#5C5449]">
+                            <span className="text-xs font-bold text-[#3D3830]">
                               CLARITY_HELPER_SYSTEM_PROMPT
                             </span>
                             <span className="font-mono text-[11px] tabular-nums text-[#8B8275]">
@@ -1815,7 +2176,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                     {activeGuide && (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-1.5">
-                          <span className="text-xs font-medium text-[#5C5449]">
+                          <span className="text-xs font-bold text-[#3D3830]">
                             OpenRouter Model Override
                           </span>
                           <CustomSelect
@@ -1871,7 +2232,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                         <>
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
-                              <span className="text-xs font-medium text-[#5C5449]">
+                              <span className="text-xs font-bold text-[#3D3830]">
                                 COMPANION_CONSTITUTION
                               </span>
                               <span className="font-mono text-[11px] tabular-nums text-[#8B8275]">
@@ -1893,7 +2254,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
 
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
-                              <span className="text-xs font-medium text-[#5C5449]">
+                              <span className="text-xs font-bold text-[#3D3830]">
                                 COMPANION_REALISM_BASELINE
                               </span>
                               <span className="font-mono text-[11px] tabular-nums text-[#8B8275]">
@@ -1915,7 +2276,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
 
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
-                              <span className="text-xs font-medium text-[#5C5449]">
+                              <span className="text-xs font-bold text-[#3D3830]">
                                 COMPANION_CHART_PRESENCE_PROMPT
                               </span>
                               <span className="font-mono text-[11px] tabular-nums text-[#8B8275]">
@@ -1937,7 +2298,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
 
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
-                              <span className="text-xs font-medium text-[#5C5449]">
+                              <span className="text-xs font-bold text-[#3D3830]">
                                 COMPANION_RETURN_GREETING_PROMPT
                               </span>
                               <span className="font-mono text-[11px] tabular-nums text-[#8B8275]">
@@ -1959,7 +2320,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
 
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
-                              <span className="text-xs font-medium text-[#5C5449]">
+                              <span className="text-xs font-bold text-[#3D3830]">
                                 COMPANION_BOND_EXTRACTOR_PROMPT
                               </span>
                               <span className="font-mono text-[11px] tabular-nums text-[#8B8275]">
@@ -1981,7 +2342,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
 
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
-                              <span className="text-xs font-medium text-[#5C5449]">
+                              <span className="text-xs font-bold text-[#3D3830]">
                                 PROFILE_MEMORY_EXTRACTOR_PROMPT (Shared Council + Companion Psychological Archivist)
                               </span>
                               <span className="font-mono text-[11px] tabular-nums text-[#8B8275]">
@@ -2003,7 +2364,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
 
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
-                              <span className="text-xs font-medium text-[#5C5449]">
+                              <span className="text-xs font-bold text-[#3D3830]">
                                 COMPANION_MATCHER_INSTRUCTIONS
                               </span>
                               <span className="font-mono text-[11px] tabular-nums text-[#8B8275]">
@@ -2111,34 +2472,26 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                     })()}
                   </section>
                 ) : null}
+              </div>
+            )}
 
-                {/* Global Defaults & Dropdown Ordering (Collapsible to keep focus clean) */}
+            {/* TAB 7: GLOBAL DEFAULTS & DROPDOWN ORDERING (Always Expanded) */}
+            {sectionTab === 'global_defaults' && (
+              <div className="space-y-5">
                 <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setShowGlobalCatalogDrawer((v) => !v)}
-                    className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#FAF7F2] transition-colors cursor-pointer"
-                  >
-                    <div>
-                      <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
-                        Global Consultation Defaults &amp; Dropdown Ordering
-                      </h3>
-                      <p className="text-xs text-[#8B8275] mt-0.5">
-                        Configure platform-wide default expert, focus mode, output style, language, tone, and visible dropdown order.
-                      </p>
-                    </div>
-                    <ChevronDown
-                      className={`h-4 w-4 text-[#8B8275] shrink-0 transition-transform ${
-                        showGlobalCatalogDrawer ? 'rotate-180' : ''
-                      }`}
-                    />
-                  </button>
+                  <div className="px-5 py-4 sm:px-6 border-b border-[#3D3830]/10">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
+                      Global Consultation Defaults &amp; Dropdown Ordering
+                    </h3>
+                    <p className="text-xs text-[#8B8275] mt-0.5">
+                      Platform-wide defaults for expert, focus mode, output style, language, tone, numeric font, and visible dropdown order.
+                    </p>
+                  </div>
 
-                  {showGlobalCatalogDrawer && (
-                    <div className="px-5 pb-5 sm:px-6 sm:pb-6 pt-2 border-t border-[#3D3830]/10 space-y-6">
+                  <div className="px-5 pb-5 sm:px-6 sm:pb-6 pt-5 space-y-6">
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                         <div className="space-y-1.5">
-                          <span className="text-xs font-medium text-[#5C5449]">
+                          <span className="text-xs font-bold text-[#3D3830]">
                             Default Council Guide
                           </span>
                           <CustomSelect
@@ -2155,7 +2508,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                         </div>
 
                         <div className="space-y-1.5">
-                          <span className="text-xs font-medium text-[#5C5449]">
+                          <span className="text-xs font-bold text-[#3D3830]">
                             Default Mode / Focus
                           </span>
                           <CustomSelect
@@ -2172,7 +2525,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                         </div>
 
                         <div className="space-y-1.5">
-                          <span className="text-xs font-medium text-[#5C5449]">
+                          <span className="text-xs font-bold text-[#3D3830]">
                             Default Output Style
                           </span>
                           <CustomSelect
@@ -2189,7 +2542,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                         </div>
 
                         <div className="space-y-1.5">
-                          <span className="text-xs font-medium text-[#5C5449]">
+                          <span className="text-xs font-bold text-[#3D3830]">
                             Default Language
                           </span>
                           <CustomSelect
@@ -2206,7 +2559,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                         </div>
 
                         <div className="space-y-1.5">
-                          <span className="text-xs font-medium text-[#5C5449]">Default Tone</span>
+                          <span className="text-xs font-bold text-[#3D3830]">Default Tone</span>
                           <CustomSelect
                             value={config.default_tone}
                             onChange={(val) =>
@@ -2226,7 +2579,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                         </div>
 
                         <div className="space-y-1.5">
-                          <span className="text-xs font-medium text-[#5C5449]">Default Length</span>
+                          <span className="text-xs font-bold text-[#3D3830]">Default Length</span>
                           <CustomSelect
                             value={config.default_response_length}
                             onChange={(val) =>
@@ -2246,7 +2599,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                         </div>
 
                         <div className="space-y-1.5 sm:col-span-2">
-                          <span className="text-xs font-medium text-[#5C5449]">
+                          <span className="text-xs font-bold text-[#3D3830]">
                             Chat Numeric &amp; Telemetry Font
                           </span>
                           <CustomSelect
@@ -2282,158 +2635,6 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                           })()}
                         </div>
 
-                        {/* Vedic Consultation Execution Mode (Direct CI vs Legacy O01–O12) */}
-                        <div className="space-y-3 rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 sm:col-span-2">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                              <p className="text-xs font-semibold text-[#3D3830]">
-                                Vedic Consultation Execution Mode
-                              </p>
-                              <p className="text-[11px] text-[#8B8275]">
-                                Switch safely between the legacy O01–O12 multi-stage pipeline and single-pass Direct CI using your saved Master Prompt.
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="grid gap-3 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                              <span className="text-xs font-medium text-[#5C5449]">
-                                Execution Path
-                              </span>
-                              <CustomSelect
-                                value={config.vedic_execution_mode || 'legacy_o01_o12'}
-                                onChange={(val) =>
-                                  setConfig({
-                                    ...config,
-                                    vedic_execution_mode:
-                                      val === 'direct_ci' || val === 'adaptive_ci'
-                                        ? val
-                                        : 'legacy_o01_o12',
-                                  })
-                                }
-                                ariaLabel="Vedic consultation execution path"
-                                surface="canvas"
-                                className="w-full"
-                                options={[
-                                  {
-                                    value: 'direct_ci',
-                                    label: 'Direct CI (baseline control)',
-                                  },
-                                  {
-                                    value: 'adaptive_ci',
-                                    label: 'Adaptive CI (specialist cartridges + Jev)',
-                                  },
-                                  {
-                                    value: 'legacy_o01_o12',
-                                    label: 'Orchestrated Legacy (O01–O12)',
-                                  },
-                                ]}
-                              />
-                            </div>
-
-                            <div className="space-y-1.5">
-                              <span className="text-xs font-medium text-[#5C5449]">
-                                Default CI Representation
-                              </span>
-                              <CustomSelect
-                                value={config.direct_ci_default_representation || 'micro'}
-                                onChange={(val) =>
-                                  setConfig({
-                                    ...config,
-                                    direct_ci_default_representation:
-                                      val === 'domain' || val === 'full' ? val : 'micro',
-                                  })
-                                }
-                                ariaLabel="Default CI representation"
-                                surface="canvas"
-                                className="w-full"
-                                options={[
-                                  { value: 'micro', label: 'Micro CI (Default fast baseline)' },
-                                  { value: 'domain', label: 'Domain CI (On-demand from Dedup)' },
-                                  { value: 'full', label: 'Full CI (Comprehensive sheet)' },
-                                ]}
-                              />
-                            </div>
-
-                            <div className="space-y-1.5 sm:col-span-2">
-                              <span className="text-xs font-medium text-[#5C5449]">
-                                Master Consultation Prompt (master_prompts · vedic_astrologer)
-                              </span>
-                              <CustomSelect
-                                value={config.direct_ci_master_prompt_slug || ''}
-                                onChange={(val) =>
-                                  setConfig({
-                                    ...config,
-                                    direct_ci_master_prompt_slug: val,
-                                  })
-                                }
-                                ariaLabel="Direct CI Master Prompt"
-                                surface="canvas"
-                                className="w-full"
-                                options={[
-                                  { value: '', label: '— Select saved Master Prompt —' },
-                                  ...masterPrompts.map((mp) => ({
-                                    value: mp.slug,
-                                    label: `${mp.display_name} (${mp.slug}${mp.category ? ` · ${mp.category}` : ''} · v${mp.version} · ${mp.char_count} chars${mp.is_active ? '' : ' · inactive'})`,
-                                  })),
-                                ]}
-                              />
-                            </div>
-
-                            <label className="flex items-start gap-2.5 text-xs text-[#5C5449] cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={config.direct_ci_strict_no_legacy_fallback !== false}
-                                onChange={(e) =>
-                                  setConfig({
-                                    ...config,
-                                    direct_ci_strict_no_legacy_fallback: e.target.checked,
-                                  })
-                                }
-                                className="mt-0.5 rounded border-[#3D3830]/25"
-                              />
-                              <span>
-                                <strong className="text-[#3D3830]">Strict no legacy fallback</strong>{' '}
-                                — Block (0 credits) if Master Prompt or Migration 044 CI is unavailable rather than substituting legacy slices.
-                              </span>
-                            </label>
-
-                            <label className="flex items-start gap-2.5 text-xs text-[#5C5449] cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={config.direct_ci_allow_domain_escalation !== false}
-                                onChange={(e) =>
-                                  setConfig({
-                                    ...config,
-                                    direct_ci_allow_domain_escalation: e.target.checked,
-                                  })
-                                }
-                                className="mt-0.5 rounded border-[#3D3830]/25"
-                              />
-                              <span>
-                                <strong className="text-[#3D3830]">Allow Domain / Full escalation</strong>{' '}
-                                — Render Domain CI or Full CI on demand for deep audits or targeted probes.
-                              </span>
-                            </label>
-                          </div>
-
-                          <div className="pt-2">
-                            <AdaptiveCiControlsSection
-                              value={config.adaptive_ci_config}
-                              onChange={(nextAdaptive) =>
-                                setConfig({
-                                  ...config,
-                                  adaptive_ci_config: nextAdaptive as unknown as Record<string, unknown>,
-                                })
-                              }
-                              masterPrompts={masterPrompts}
-                              outputFormatPrompts={outputFormatPrompts}
-                              getAccessToken={getAccessToken}
-                              activeMode={config.vedic_execution_mode || 'legacy_o01_o12'}
-                              selectedGuideSlug={selectedGuide}
-                            />
-                          </div>
-                        </div>
                       </div>
 
                       {/* Ordering Lists */}
@@ -2535,14 +2736,163 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                           </div>
                         </div>
                       ))}
-                    </div>
-                  )}
+                  </div>
                 </section>
               </div>
             )}
 
-            {/* SUB-TAB 2: PER-GUIDE FEATURE CONTROLS + DIAGNOSTICS LOGGING */}
-            {sectionTab === 'features' && activeGuide && (
+            {/* TAB 3: ADAPTIVE CI & EXECUTION MODE */}
+            {sectionTab === 'adaptive_ci' && (
+              <div className="space-y-5">
+                <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
+                  <div className="border-b border-[#3D3830]/10 pb-3">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
+                      Vedic Consultation Execution Mode
+                    </h3>
+                    <p className="text-xs text-[#8B8275] mt-0.5">
+                      Switch safely between Orchestrated Legacy (O01–O12), single-pass Direct CI, and Adaptive CI (specialist cartridges + Jev).
+                    </p>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-bold text-[#3D3830]">
+                        Execution Path
+                      </label>
+                      <CustomSelect
+                        value={config.vedic_execution_mode || 'legacy_o01_o12'}
+                        onChange={(val) =>
+                          setConfig({
+                            ...config,
+                            vedic_execution_mode:
+                              val === 'direct_ci' || val === 'adaptive_ci'
+                                ? val
+                                : 'legacy_o01_o12',
+                          })
+                        }
+                        ariaLabel="Vedic consultation execution path"
+                        surface="canvas"
+                        className="w-full"
+                        options={[
+                          { value: 'direct_ci', label: 'Direct CI (baseline control)' },
+                          {
+                            value: 'adaptive_ci',
+                            label: 'Adaptive CI (specialist cartridges + Jev)',
+                          },
+                          {
+                            value: 'legacy_o01_o12',
+                            label: 'Orchestrated Legacy (O01–O12)',
+                          },
+                        ]}
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-bold text-[#3D3830]">
+                        Direct CI Representation
+                      </label>
+                      <CustomSelect
+                        value={config.direct_ci_default_representation || 'micro'}
+                        onChange={(val) =>
+                          setConfig({
+                            ...config,
+                            direct_ci_default_representation:
+                              val === 'domain' || val === 'full' ? val : 'micro',
+                          })
+                        }
+                        ariaLabel="Default CI representation"
+                        surface="canvas"
+                        className="w-full"
+                        options={[
+                          { value: 'micro', label: 'Micro CI (Default fast baseline)' },
+                          { value: 'domain', label: 'Domain CI (On-demand from Dedup)' },
+                          { value: 'full', label: 'Full CI (Comprehensive sheet)' },
+                        ]}
+                      />
+                    </div>
+
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <label className="block text-xs font-bold text-[#3D3830]">
+                        Direct CI Master Prompt <span className="font-mono font-normal text-[#8B8275]">(master_prompts · vedic_astrologer)</span>
+                      </label>
+                      <CustomSelect
+                        value={config.direct_ci_master_prompt_slug || ''}
+                        onChange={(val) =>
+                          setConfig({
+                            ...config,
+                            direct_ci_master_prompt_slug: val,
+                          })
+                        }
+                        ariaLabel="Direct CI Master Prompt"
+                        surface="canvas"
+                        className="w-full"
+                        options={[
+                          { value: '', label: '— Select saved Master Prompt —' },
+                          ...masterPrompts.map((mp) => ({
+                            value: mp.slug,
+                            label: `${mp.display_name} (${mp.slug}${mp.category ? ` · ${mp.category}` : ''} · v${mp.version} · ${mp.char_count} chars${mp.is_active ? '' : ' · inactive'})`,
+                          })),
+                        ]}
+                      />
+                    </div>
+
+                    <label className="flex items-start gap-2.5 text-xs text-[#5C5449] cursor-pointer rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3">
+                      <input
+                        type="checkbox"
+                        checked={config.direct_ci_strict_no_legacy_fallback !== false}
+                        onChange={(e) =>
+                          setConfig({
+                            ...config,
+                            direct_ci_strict_no_legacy_fallback: e.target.checked,
+                          })
+                        }
+                        className="mt-0.5 accent-[#4A453D]"
+                      />
+                      <span>
+                        <strong className="font-bold text-[#3D3830]">Strict no legacy fallback</strong>{' '}
+                        — Block (0 credits) if Master Prompt or Migration 044 CI is unavailable rather than substituting legacy slices.
+                      </span>
+                    </label>
+
+                    <label className="flex items-start gap-2.5 text-xs text-[#5C5449] cursor-pointer rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3">
+                      <input
+                        type="checkbox"
+                        checked={config.direct_ci_allow_domain_escalation !== false}
+                        onChange={(e) =>
+                          setConfig({
+                            ...config,
+                            direct_ci_allow_domain_escalation: e.target.checked,
+                          })
+                        }
+                        className="mt-0.5 accent-[#4A453D]"
+                      />
+                      <span>
+                        <strong className="font-bold text-[#3D3830]">Allow Domain / Full escalation</strong>{' '}
+                        — Render Domain CI or Full CI on demand for deep audits or targeted probes.
+                      </span>
+                    </label>
+                  </div>
+                </section>
+
+                <AdaptiveCiControlsSection
+                  value={config.adaptive_ci_config}
+                  onChange={(nextAdaptive) =>
+                    setConfig({
+                      ...config,
+                      adaptive_ci_config: nextAdaptive as unknown as Record<string, unknown>,
+                    })
+                  }
+                  masterPrompts={masterPrompts}
+                  outputFormatPrompts={outputFormatPrompts}
+                  getAccessToken={getAccessToken}
+                  activeMode={config.vedic_execution_mode || 'legacy_o01_o12'}
+                  selectedGuideSlug={selectedGuide}
+                />
+              </div>
+            )}
+
+            {/* ASTROLOGER SUB-TAB: FEATURES */}
+            {sectionTab === 'astrologers' && astrologerSubTab === 'features' && activeGuide && (
               <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -2647,40 +2997,12 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                     </button>
                   </div>
 
-                  {/* Global Pipeline Diagnostics Logging Switch */}
-                  <div className="flex items-center justify-between gap-4 py-3 last:pb-0">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-[#3D3830]">
-                        Chatbot pipeline diagnostics logging (Global)
-                      </p>
-                      <p className="text-xs text-[#8B8275] mt-0.5">
-                        Records Stage 1–4 decisions, latency, and token telemetry in Chatbot Logs (updates immediately).
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      disabled={togglingPipelineLogging}
-                      aria-checked={pipelineLoggingEnabled}
-                      aria-label="Chatbot pipeline diagnostics logging"
-                      onClick={() => void handleTogglePipelineLogging()}
-                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors cursor-pointer disabled:opacity-50 ${
-                        pipelineLoggingEnabled ? 'bg-[#4A453D]' : 'bg-[#D6CEC0]'
-                      }`}
-                    >
-                      <span
-                        className={`h-5 w-5 rounded-full bg-[#FDFBF7] shadow-xs transition-transform ${
-                          pipelineLoggingEnabled ? 'translate-x-5' : 'translate-x-0'
-                        }`}
-                      />
-                    </button>
-                  </div>
                 </div>
               </section>
             )}
 
-            {/* SUB-TAB 3: PER-GUIDE WELCOME & PLACEHOLDER COPY */}
-            {sectionTab === 'welcome' && activeGuide && (
+            {/* ASTROLOGER SUB-TAB: WELCOME & AVATAR */}
+            {sectionTab === 'astrologers' && astrologerSubTab === 'welcome' && activeGuide && (
               <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -2845,7 +3167,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <label className="block space-y-1.5">
-                    <span className="text-xs font-medium text-[#5C5449]">New Chat Headline</span>
+                    <span className="text-xs font-bold text-[#3D3830]">New Chat Headline</span>
                     <input
                       type="text"
                       value={activeGuide.welcome_title}
@@ -2862,7 +3184,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                   </label>
 
                   <label className="block space-y-1.5">
-                    <span className="text-xs font-medium text-[#5C5449]">
+                    <span className="text-xs font-bold text-[#3D3830]">
                       Optional Subtitle
                     </span>
                     <input
@@ -2884,7 +3206,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                 </div>
 
                 <label className="block space-y-1.5">
-                  <span className="text-xs font-medium text-[#5C5449]">
+                  <span className="text-xs font-bold text-[#3D3830]">
                     General Chart Ready Message
                   </span>
                   <textarea
@@ -2903,7 +3225,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <label className="block space-y-1.5">
-                    <span className="text-xs font-medium text-[#5C5449]">
+                    <span className="text-xs font-bold text-[#3D3830]">
                       Composer Placeholder Text
                     </span>
                     <input
@@ -2921,7 +3243,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                   </label>
 
                   <div className="space-y-1.5">
-                    <span className="text-xs font-medium text-[#5C5449]">
+                    <span className="text-xs font-bold text-[#3D3830]">
                       Default Chat Render Style
                     </span>
                     <CustomSelect
@@ -2951,8 +3273,8 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
               </section>
             )}
 
-            {/* SUB-TAB 4: MODULAR DRAG-AND-DROP RULES STACK */}
-            {sectionTab === 'rules' && activeGuide && (
+            {/* ASTROLOGER SUB-TAB: MODULAR DRAG-AND-DROP RULES STACK */}
+            {sectionTab === 'astrologers' && astrologerSubTab === 'rules' && activeGuide && (
               <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -3225,9 +3547,310 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
               </section>
             )}
 
-            {/* SUB-TAB 5: PER-GUIDE SUGGESTIONS CONTROLS */}
-            {sectionTab === 'suggestions' && activeGuide && (
+            {/* TAB 6: CHAT UTILITIES (Discover, Expand, Refine, Suggestions) */}
+            {sectionTab === 'chat_utilities' && activeGuide && (
               <div className="space-y-5">
+                <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
+                        Chat Utilities — Discover, Expand, Refine &amp; Suggestions
+                      </h3>
+                      <p className="text-xs text-[#8B8275] mt-0.5 max-w-2xl">
+                        Single editing home for composer prompt helpers and post-answer Stage 4 suggestions. Shared helper prompts sync live with <strong>Prompt Library</strong>.
+                        <strong> Discover</strong> and <strong>Suggestions</strong> remain cleanly separated pipelines.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-[#F1ECE3] p-1 w-fit">
+                    {(
+                      [
+                        { key: 'discover' as const, label: 'Discover' },
+                        { key: 'expand' as const, label: 'Expand' },
+                        { key: 'refine' as const, label: 'Refine' },
+                        { key: 'suggestions' as const, label: 'Suggestions (Stage 4)' },
+                      ] as const
+                    ).map((u) => (
+                      <button
+                        key={u.key}
+                        type="button"
+                        onClick={() => setUtilitySection(u.key)}
+                        className={`rounded-xl px-3.5 py-1.5 text-xs transition-colors whitespace-nowrap cursor-pointer ${
+                          utilitySection === u.key
+                            ? 'bg-[#FDFBF7] text-[#3D3830] font-bold shadow-xs'
+                            : 'text-[#5C5449] font-semibold hover:text-[#3D3830]'
+                        }`}
+                      >
+                        {u.label}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
+                {/* Shared Helper Prompt Editors: Discover / Expand / Refine */}
+                {(utilitySection === 'discover' ||
+                  utilitySection === 'expand' ||
+                  utilitySection === 'refine') &&
+                  (() => {
+                    const slug: 'question_generator' | 'prompt_expander' | 'prompt_optimizer' =
+                      utilitySection === 'discover'
+                        ? 'question_generator'
+                        : utilitySection === 'expand'
+                        ? 'prompt_expander'
+                        : 'prompt_optimizer';
+                    const entry = toolPrompts[slug];
+                    if (!entry) {
+                      return (
+                        <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-6 text-xs text-[#8B8275]">
+                          Loading {utilitySection} prompt template...
+                        </div>
+                      );
+                    }
+                    const isCustomized =
+                      entry.prompt_body.trim() !== entry.default_prompt_body.trim();
+                    return (
+                      <div className="space-y-5">
+                        <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h4 className="font-cc-display text-xl font-medium text-[#3D3830]">
+                                  {entry.label} — Shared Default Prompt
+                                </h4>
+                                <span
+                                  className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                    isCustomized
+                                      ? 'bg-[#B8965A]/15 text-[#3D3830]'
+                                      : 'bg-[#F1ECE3] text-[#5C5449]'
+                                  }`}
+                                >
+                                  {isCustomized ? 'Customized' : 'Code Default'}
+                                </span>
+                              </div>
+                              <p className="text-xs text-[#8B8275] mt-0.5">
+                                Backward-compatible slug:{' '}
+                                <span className="font-mono text-[#3D3830]">{entry.slug}</span> · v
+                                {entry.version} · Synced with Prompt Library
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setToolPrompts((prev) => ({
+                                    ...prev,
+                                    [slug]: {
+                                      ...entry,
+                                      prompt_body: entry.default_prompt_body,
+                                    },
+                                  }))
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] cursor-pointer"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                <span>Restore Seed</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingToolSlug === slug}
+                                onClick={() => void handleSaveToolPrompt(slug)}
+                                className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
+                              >
+                                <Save className="h-3.5 w-3.5" />
+                                <span>
+                                  {savingToolSlug === slug
+                                    ? 'Saving...'
+                                    : `Save Shared ${entry.label}`}
+                                </span>
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="block text-xs font-bold text-[#3D3830]">
+                              Shared Prompt Instructions
+                            </label>
+                            <textarea
+                              rows={10}
+                              value={entry.prompt_body}
+                              onChange={(e) =>
+                                setToolPrompts((prev) => ({
+                                  ...prev,
+                                  [slug]: {
+                                    ...entry,
+                                    prompt_body: e.target.value,
+                                  },
+                                }))
+                              }
+                              className="w-full rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-4 font-mono text-xs leading-relaxed text-[#3D3830] focus:border-[#3D3830]/40 focus:outline-none resize-y"
+                            />
+                            <p className="text-[11px] text-[#8B8275]">
+                              Runs in <span className="font-mono">server/services/geminiOrchestrator.ts</span> (<span className="font-mono">runQuickTool</span>) using the global Utility Model.
+                            </p>
+                          </div>
+                        </section>
+
+                        {utilitySection === 'discover' && (
+                          <section className="rounded-3xl border border-[#B8965A]/35 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h4 className="font-cc-display text-xl font-medium text-[#3D3830]">
+                                    Discover Override — {activeGuideMeta?.displayName || selectedGuide}
+                                  </h4>
+                                  <span
+                                    className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                      activeGuide.discover_prompt_override?.trim()
+                                        ? 'border-[#B8965A]/45 bg-[#B8965A]/15 text-[#3D3830]'
+                                        : 'border-[#3D3830]/12 bg-[#F1ECE3] text-[#5C5449]'
+                                    }`}
+                                  >
+                                    {activeGuide.discover_prompt_override?.trim()
+                                      ? 'Override Active'
+                                      : 'Inherited from Shared'}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-[#8B8275] mt-0.5">
+                                  Optional per-astrologer or Companion override stored in <span className="font-mono">per_guide_chatbot_config</span>. Leave blank to inherit the Shared Discover Prompt above.
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={resetting || !activeGuide.discover_prompt_override?.trim()}
+                                onClick={() => void handleResetGuideScope('discover')}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] disabled:opacity-40 cursor-pointer"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                <span>Clear Override</span>
+                              </button>
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <label className="block text-xs font-bold text-[#3D3830]">
+                                Custom Discover Prompt for {activeGuideMeta?.displayName || selectedGuide}
+                              </label>
+                              <textarea
+                                rows={7}
+                                value={activeGuide.discover_prompt_override || ''}
+                                onChange={(e) =>
+                                  updateActiveGuide((g) => ({
+                                    ...g,
+                                    isCustomized: true,
+                                    discover_prompt_override: e.target.value,
+                                  }))
+                                }
+                                placeholder="Leave blank to inherit Shared Discover Prompt..."
+                                className="w-full rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-4 font-mono text-xs leading-relaxed text-[#3D3830] focus:border-[#3D3830]/40 focus:outline-none resize-y"
+                              />
+                              <p className="text-[11px] text-[#8B8275]">
+                                Click top-right <strong>Save Changes</strong> to persist per-guide Discover overrides. Future astrologers and Companions can opt in here without code changes.
+                              </p>
+                            </div>
+                          </section>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                {/* Post-Answer Suggestions (Stage 4) */}
+                {utilitySection === 'suggestions' && (
+              <div className="space-y-5">
+                {engineDefaults && (
+                  <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h4 className="font-cc-display text-xl font-medium text-[#3D3830]">
+                          Shared Stage 4 Suggestions Templates
+                        </h4>
+                        <p className="text-xs text-[#8B8275] mt-0.5">
+                          Independently executed after replies in <span className="font-mono">server/services/suggestionEngine.ts</span>. Separate from Discover.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={savingEngine}
+                        onClick={() => void handleSaveEnginePromptsOnly()}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
+                      >
+                        <Save className="h-3.5 w-3.5" />
+                        <span>{savingEngine ? 'Saving...' : 'Save Templates'}</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4">
+                      {(
+                        [
+                          {
+                            key: 'stage4_aligned_suggestions_prompt' as const,
+                            label: 'Vedic Stage 4 Aligned Suggestions Prompt',
+                            rows: 6,
+                          },
+                          {
+                            key: 'stage4_fast_more_suggestions_prompt' as const,
+                            label: 'Vedic Stage 4 "Load More" Suggestions Prompt',
+                            rows: 4,
+                          },
+                          {
+                            key: 'western_stage4_aligned_suggestions_prompt' as const,
+                            label: 'Western Stage 4 Aligned Suggestions Prompt',
+                            rows: 6,
+                          },
+                          {
+                            key: 'western_stage4_fast_more_suggestions_prompt' as const,
+                            label: 'Western Stage 4 "Load More" Suggestions Prompt',
+                            rows: 4,
+                          },
+                        ] as const
+                      ).map((tpl) => {
+                        const val = engineOverrides[tpl.key] ?? engineDefaults[tpl.key];
+                        const isCustom =
+                          typeof engineOverrides[tpl.key] === 'string' &&
+                          engineOverrides[tpl.key]!.trim() !== engineDefaults[tpl.key].trim();
+                        return (
+                          <div key={tpl.key} className="space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <label className="text-xs font-bold text-[#3D3830] flex items-center gap-2">
+                                <span>{tpl.label}</span>
+                                <span
+                                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                    isCustom
+                                      ? 'bg-[#B8965A]/15 text-[#3D3830]'
+                                      : 'bg-[#F1ECE3] text-[#5C5449]'
+                                  }`}
+                                >
+                                  {isCustom ? 'Customized' : 'Default'}
+                                </span>
+                              </label>
+                              {isCustom && (
+                                <button
+                                  type="button"
+                                  disabled={savingEngine}
+                                  onClick={() => void handleResetEngineKey(tpl.key)}
+                                  className="text-[11px] font-semibold text-[#7A3E36] hover:underline cursor-pointer"
+                                >
+                                  Reset to Default
+                                </button>
+                              )}
+                            </div>
+                            <textarea
+                              rows={tpl.rows}
+                              value={val}
+                              onChange={(e) =>
+                                setEngineOverrides((prev) => ({
+                                  ...prev,
+                                  [tpl.key]: e.target.value,
+                                }))
+                              }
+                              className="w-full rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-3.5 font-mono text-xs leading-relaxed text-[#3D3830] focus:border-[#3D3830]/40 focus:outline-none resize-y"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
                 <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
@@ -3364,7 +3987,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#3D3830]/10">
                     <div className="space-y-1.5">
-                      <span className="text-xs font-medium text-[#5C5449]">
+                      <span className="text-xs font-bold text-[#3D3830]">
                         Max Followups per reply
                       </span>
                       <CustomSelect
@@ -3387,7 +4010,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                     </div>
 
                     <div className="space-y-1.5">
-                      <span className="text-xs font-medium text-[#5C5449]">
+                      <span className="text-xs font-bold text-[#3D3830]">
                         Max Deeper analysis items per reply
                       </span>
                       <CustomSelect
@@ -3459,10 +4082,43 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                   </div>
                 </section>
               </div>
+                )}
+              </div>
             )}
 
-            {/* SUB-TAB 6: ENGINE PROMPTS & CANONICAL PLAYBOOKS */}
-            {sectionTab === 'engine' && engineDefaults && (
+            {/* TAB 5: PROMPT LIBRARY + ENGINE PROMPTS & CANONICAL PLAYBOOKS */}
+            {sectionTab === 'prompt_library' && (
+              <div className="rounded-3xl border border-[#B8965A]/35 bg-[#FDFBF7] p-5 flex flex-wrap items-center justify-between gap-3 mb-5">
+                <div>
+                  <p className="text-sm font-bold text-[#3D3830]">
+                    Master Prompts, Cartridges, Output Formats &amp; Tool Prompts
+                  </p>
+                  <p className="text-xs text-[#8B8275] mt-0.5">
+                    Edit standalone prompt records in the full <strong>Prompt Library</strong>. Stage 4 Suggestions prompts live under <strong>Chat Utilities</strong> to avoid duplicate editors.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSectionTab('chat_utilities')}
+                    className="rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7]/60 cursor-pointer"
+                  >
+                    Chat Utilities
+                  </button>
+                  {onNavigateAdminSection && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigateAdminSection('/app/admin/prompts')}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                    >
+                      <span>Open Prompt Library</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            {sectionTab === 'prompt_library' && engineDefaults && (
               <div className="space-y-6">
                 <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -3989,7 +4645,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                               </div>
 
                               <label className="block space-y-1">
-                                <span className="text-xs font-medium text-[#5C5449]">
+                                <span className="text-xs font-bold text-[#3D3830]">
                                   Formula Cartridge Slugs (comma-separated)
                                 </span>
                                 <input
@@ -4012,7 +4668,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                               </label>
 
                               <label className="block space-y-1">
-                                <span className="text-xs font-medium text-[#5C5449]">
+                                <span className="text-xs font-bold text-[#3D3830]">
                                   Playbook-Specific Override Guidance (injected when routed to {pb.id})
                                 </span>
                                 <textarea
@@ -4066,9 +4722,50 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
               </div>
             )}
 
-            {/* SUB-TAB 7: ACTIVE FILES, PROMPT STACK & OVERRIDE MANIFEST */}
-            {sectionTab === 'stack' && (
+            {/* TAB 8: DIAGNOSTICS (Logging Toggle, Inspector Link & Runtime Manifest) */}
+            {sectionTab === 'diagnostics' && (
               <div className="space-y-5">
+                <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#3D3830]">
+                        Chatbot Pipeline Diagnostics Logging (Global)
+                      </p>
+                      <p className="text-xs text-[#8B8275] mt-0.5">
+                        Records Stage 1–4 decisions, latency, and token telemetry in Chatbot Logs (updates immediately).
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        role="switch"
+                        disabled={togglingPipelineLogging}
+                        aria-checked={pipelineLoggingEnabled}
+                        aria-label="Chatbot pipeline diagnostics logging"
+                        onClick={() => void handleTogglePipelineLogging()}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors cursor-pointer disabled:opacity-50 ${
+                          pipelineLoggingEnabled ? 'bg-[#4A453D]' : 'bg-[#D6CEC0]'
+                        }`}
+                      >
+                        <span
+                          className={`h-5 w-5 rounded-full bg-[#FDFBF7] shadow-xs transition-transform ${
+                            pipelineLoggingEnabled ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                      {onNavigateAdminSection && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigateAdminSection('/app/admin/chatbot-logs')}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7]/60 cursor-pointer"
+                        >
+                          <span>Open Inspector Logs</span>
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </section>
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] px-5 py-4">
                   <div>
                     <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
@@ -4408,7 +5105,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
         getAccessToken={getAccessToken}
         onImportSuccess={async (msg) => {
           await loadChatbotSettings();
-          if (sectionTab === 'stack') {
+          if (sectionTab === 'diagnostics') {
             void loadRuntimeManifest(selectedGuide);
           }
           setFeedback(msg);

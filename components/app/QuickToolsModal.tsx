@@ -40,15 +40,25 @@ const QuickToolsModal: React.FC<QuickToolsModalProps> = ({
 
   const getToolMeta = (slug: ToolSlug, fallbackName: string) => {
     const match = toolsCatalog?.find((t) => t.slug === slug);
+    const rawName = (match?.displayName || '').trim();
+    const normalized = rawName.toLowerCase();
+    const legacyRedirect =
+      normalized === 'question generator'
+        ? 'Discover'
+        : normalized === 'prompt expander'
+        ? 'Expand'
+        : normalized === 'prompt optimizer'
+        ? 'Refine'
+        : '';
     return {
-      name: match?.displayName || fallbackName,
+      name: legacyRedirect || rawName || fallbackName,
       subtitle: match?.subtitle || '',
     };
   };
 
-  const qGenMeta = getToolMeta('question_generator', 'Question Generator');
-  const expanderMeta = getToolMeta('prompt_expander', 'Prompt Expander');
-  const optimizerMeta = getToolMeta('prompt_optimizer', 'Prompt Optimizer');
+  const qGenMeta = getToolMeta('question_generator', 'Discover');
+  const expanderMeta = getToolMeta('prompt_expander', 'Expand');
+  const optimizerMeta = getToolMeta('prompt_optimizer', 'Refine');
   const activeSubtitle =
     activeTool === 'question_generator'
       ? qGenMeta.subtitle
@@ -181,7 +191,7 @@ const QuickToolsModal: React.FC<QuickToolsModalProps> = ({
 
           {/* Input */}
           <div>
-            <label className="block text-xs font-medium text-[#5C5449] mb-1.5">
+            <label className="block text-xs font-bold text-[#3D3830] mb-1.5">
               {activeTool === 'question_generator'
                 ? 'Life area, milestone, or dilemma (optional)'
                 : 'Your draft question'}
@@ -193,7 +203,7 @@ const QuickToolsModal: React.FC<QuickToolsModalProps> = ({
               placeholder={
                 activeTool === 'question_generator'
                   ? 'e.g., Switching from corporate leadership to an independent venture in 2026...'
-                  : 'Paste or type your question to expand or sharpen...'
+                  : 'Paste or type your question to expand or refine...'
               }
               className="w-full rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] p-3.5 text-sm text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#3D3830]/40"
             />
@@ -211,10 +221,10 @@ const QuickToolsModal: React.FC<QuickToolsModalProps> = ({
                 {isLoading
                   ? 'Synthesizing...'
                   : activeTool === 'question_generator'
-                  ? 'Generate 5 Tailored Questions'
+                  ? 'Discover 5 Tailored Questions'
                   : activeTool === 'prompt_expander'
                   ? 'Expand Inquiry'
-                  : 'Optimize Prompt'}
+                  : 'Refine Prompt'}
               </span>
             </button>
           </div>

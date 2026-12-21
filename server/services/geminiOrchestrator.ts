@@ -3081,14 +3081,24 @@ export async function runQuickTool(params: {
     params.expertSlug === 'western_astrologer' ||
     params.expertSlug === 'modern_astrologer' ||
     params.expertSlug === 'hellenistic_astrologer';
-  const [{ bodies: promptBodies, models: promptModels }, runtime] = await Promise.all([
-    resolvePromptModules([params.toolSlug]),
-    getResolvedOpenRouterRuntime(),
-  ]);
-  const baseToolInstruction = promptBodies[params.toolSlug] || '';
-  const toolInstruction = isWestern
-    ? `${baseToolInstruction}\n\nTRADITION OVERRIDE — WESTERN TROPICAL ASTROLOGY: Frame every question or refined prompt strictly using Western Tropical astrology concepts (Tropical zodiac, Placidus houses, tight aspects, Day/Night Sect, Annual Profections, Secondary Progressions, Solar Return, Outer Transits). NEVER include Vedic or Sanskrit terminology (no Lagna, D9/D10, Nakshatra, Dasha, Gochar, KP Sub-Lord, or Ashtakavarga).`
-    : baseToolInstruction;
+  const [{ bodies: promptBodies, models: promptModels }, runtime, resolvedGuideCfg] =
+    await Promise.all([
+      resolvePromptModules([params.toolSlug]),
+      getResolvedOpenRouterRuntime(),
+      params.toolSlug === 'question_generator' && params.expertSlug
+        ? getResolvedGuideConfig(params.expertSlug).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+  const perGuideDiscoverOverride =
+    params.toolSlug === 'question_generator' &&
+    resolvedGuideCfg?.discover_prompt_override?.trim()
+      ? resolvedGuideCfg.discover_prompt_override.trim()
+      : '';
+  const baseToolInstruction = perGuideDiscoverOverride || promptBodies[params.toolSlug] || '';
+  const toolInstruction =
+    isWestern && !perGuideDiscoverOverride
+      ? `${baseToolInstruction}\n\nTRADITION OVERRIDE — WESTERN TROPICAL ASTROLOGY: Frame every question or refined prompt strictly using Western Tropical astrology concepts (Tropical zodiac, Placidus houses, tight aspects, Day/Night Sect, Annual Profections, Secondary Progressions, Solar Return, Outer Transits). NEVER include Vedic or Sanskrit terminology (no Lagna, D9/D10, Nakshatra, Dasha, Gochar, KP Sub-Lord, or Ashtakavarga).`
+      : baseToolInstruction;
   const toolModel = promptModels[params.toolSlug] || runtime.utilityModel || getUtilityModel();
 
   let profileContext = '';

@@ -1037,15 +1037,15 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
               <div className="min-h-0 overflow-hidden">
                 {activePillar === 'council' ? (
                   <div className="border-b border-[#3D3830]/10 pb-2.5 pt-0.5">
-                    {/* Single Clean Row: Left = [ Question | Expander | Optimizer ], Right = [ Technical | Detailed | Memory | Settings ] */}
+                    {/* Single Clean Row: Left = [ Discover | Expand | Refine ], Right = [ Settings ] */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       {enableQuickTools && (
                         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                           <Tooltip
                             content={
                               areToolsActive
-                                ? 'Generate deeper follow-up questions from your draft'
-                                : 'Type at least 5 words to activate Question Generator'
+                                ? 'Discover deeper tailored questions from your draft'
+                                : 'Type at least 5 words to activate Discover'
                             }
                             placement="top"
                           >
@@ -1064,7 +1064,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                               ) : (
                                 <HelpCircle className="h-3 w-3" />
                               )}
-                              <span>Question Generator</span>
+                              <span>Discover</span>
                             </button>
                           </Tooltip>
 
@@ -1072,7 +1072,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                             content={
                               areToolsActive
                                 ? 'Expand your draft inline'
-                                : 'Type at least 5 words to activate Expander'
+                                : 'Type at least 5 words to activate Expand'
                             }
                             placement="top"
                           >
@@ -1091,15 +1091,15 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                               ) : (
                                 <Sparkles className="h-3 w-3" />
                               )}
-                              <span>Expander</span>
+                              <span>Expand</span>
                             </button>
                           </Tooltip>
 
                           <Tooltip
                             content={
                               areToolsActive
-                                ? 'Optimize your draft inline'
-                                : 'Type at least 5 words to activate Optimizer'
+                                ? 'Refine your draft inline'
+                                : 'Type at least 5 words to activate Refine'
                             }
                             placement="top"
                           >
@@ -1118,7 +1118,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                               ) : (
                                 <Wand2 className="h-3 w-3" />
                               )}
-                              <span>Optimizer</span>
+                              <span>Refine</span>
                             </button>
                           </Tooltip>
                         </div>
