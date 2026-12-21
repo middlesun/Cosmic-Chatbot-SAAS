@@ -21,11 +21,6 @@ import {
 } from '../analyticalKernel';
 import { wrapWithEpistemicEnvelope } from './accessPolicy';
 import { computeLiveOarDiagnostics } from './labComparator';
-import {
-  formatStructuralStatusAnnotation,
-  neutralizeCiProse,
-  neutralizeCiToken,
-} from './neutralTerminology';
 import type { ChartIntelligenceEngineResult } from './pipelineRunner';
 import type { LineageInspectionPayload } from './types';
 
@@ -751,32 +746,24 @@ export function buildLineageIndex(
     };
   }
 
-  // Bottlenecks (`bottleneck:<id>` — internal entityRef ID kept frozen for contract compatibility)
+  // Bottlenecks (`bottleneck:<id>`)
   for (const bn of k01ToK07.k06Structural.natalStructuralSignature.vulnerabilityProfile.bottlenecks ?? []) {
     const bId = (bn as any).bottleneckId || String(bn);
-    const bType = (bn as any).bottleneckType;
-    const bTypeLabel = bType ? neutralizeCiToken(bType) : 'structural dependency';
-    const bStatusNote = formatStructuralStatusAnnotation({
-      nameOrId: (bn as any).targetEntityId || (bn as any).label,
-      executionStatus: (bn as any).executionStatus,
-    });
-    const bLabel = (bn as any).label
-      ? neutralizeCiProse((bn as any).label)
-      : `Structural Dependency (${bTypeLabel}) ${bId}`;
+    const bLabel = (bn as any).label || `Bottleneck ${bId}`;
     const bSev = (bn as any).severity || 'Moderate';
-    const bSum = neutralizeCiProse((bn as any).limitingFactor || (bn as any).summary || 'Structural dependency point');
+    const bSum = (bn as any).summary || 'Structural constraint point';
     const bnRef = `bottleneck:${bId}`;
     index[bnRef] = {
       entityRef: bnRef,
       target: {
         id: bId,
         label: bLabel,
-        entityType: '6-Class Structural Dependency',
-        subtitle: `${bSev} structural dependency (${bStatusNote})`,
+        entityType: '6-Class Structural Bottleneck',
+        subtitle: `${bSev} severity structural vulnerability`,
       },
       epistemic: wrapWithEpistemicEnvelope({ isMultidimensionalVector: true, trustCeiling: 'usable' }, { conventionTags: ['k06_bottleneck'] }),
       metricDefinition: {
-        summary: 'Identifies concentrated structural dependencies and verified constraints across chart architecture (preserving unresolved/cancelled status separately from active constraints).',
+        summary: 'Identifies single-point vulnerabilities and bottleneck constraints across chart architecture.',
         measurementState: 'measured',
         trustCeiling: 'usable',
         conventionBindings: ['K06 Counterfactual Criticality'],
@@ -784,12 +771,7 @@ export function buildLineageIndex(
       evidenceObservations: [],
       supportingVsConstraining: {
         supporting: [],
-        constraining:
-          bStatusNote.startsWith('cancelled') ||
-          bStatusNote.startsWith('unresolved') ||
-          bStatusNote.startsWith('deferred')
-            ? []
-            : [{ label: 'Dependency Exposure', detail: bSum }],
+        constraining: [{ label: 'Bottleneck Exposure', detail: bSum }],
       },
       modificationTrail: [],
       mathematicalScaleRules: {
@@ -798,16 +780,7 @@ export function buildLineageIndex(
         compositeNote: 'Counterfactual criticality measures structural dependence without normative value judgment.',
         guardRules: ['Edmonds-Karp Disjoint Backup isolation'],
       },
-      dependabilityAndCaveats: {
-        issuesTriggered:
-          bStatusNote.startsWith('cancelled') ||
-          bStatusNote.startsWith('unresolved') ||
-          bStatusNote.startsWith('deferred')
-            ? [`Status: ${bStatusNote}`]
-            : [],
-        sensitivityNotes: [],
-        oarRefs: ['OAR-08'],
-      },
+      dependabilityAndCaveats: { issuesTriggered: [], sensitivityNotes: [], oarRefs: ['OAR-08'] },
       crossLinks: [{ label: 'Criticality & Backups', pillar: 'structural', view: 'criticality-bottlenecks', entityRef: bnRef }],
     };
   }

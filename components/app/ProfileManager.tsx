@@ -20,7 +20,6 @@ import {
   FileDown,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
-import { useActiveProfile } from './ActiveProfileContext';
 import ChartViewer, {
   type CompiledChartJson,
   type DailyTransitsPayload,
@@ -88,7 +87,6 @@ const ProfileManager: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { getAccessToken, refreshUser, isPreviewMode } = useAuth();
-  const { refreshProfiles } = useActiveProfile();
   const [profiles, setProfiles] = useState<ProfileSummary[]>([]);
   const [tierLimit, setTierLimit] = useState(10);
   const [astrologyApiConfigured, setAstrologyApiConfigured] = useState(true);
@@ -132,8 +130,6 @@ const ProfileManager: React.FC = () => {
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [starringId, setStarringId] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [lifeContextTarget, setLifeContextTarget] = useState<ProfileSummary | null>(null);
   const [portableExportTarget, setPortableExportTarget] = useState<ProfileSummary | null>(null);
 
@@ -442,68 +438,36 @@ const ProfileManager: React.FC = () => {
     }
   };
 
-  const handleDeleteProfile = async (
-    profileId: string,
-    source: 'card' | 'viewer' | 'modal' = 'card'
-  ) => {
-    const clearError = () => {
-      if (source === 'modal') setEditError(null);
-      else setError(null);
-    };
-    const reportError = (msg: string) => {
-      if (source === 'modal') setEditError(msg);
-      else setError(msg);
-    };
-
-    clearError();
+  const handleDeleteFromModal = async (profileId: string) => {
     if (isPreviewMode) {
-      setProfiles((prev) => prev.filter((p) => p.id !== profileId));
-      setConfirmDeleteId(null);
-      setConfirmDeleteInModal(false);
-      if (editingProfile?.id === profileId) closeEditModal();
-      if (selectedProfile?.id === profileId) {
-        setSelectedProfile(null);
-        setSelectedDailyTransits(null);
-      }
+      closeEditModal();
       return;
     }
-
     const token = await getAccessToken();
-    if (!token) {
-      reportError('Please sign in again to delete this birth chart.');
-      return;
-    }
-
-    setDeletingId(profileId);
-    if (source === 'modal') setSavingEdit(true);
+    if (!token) return;
+    setSavingEdit(true);
     try {
-      const res = await fetch(`/api/profiles/${encodeURIComponent(profileId)}`, {
+      const res = await fetch(`/api/profiles/${profileId}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
-        setConfirmDeleteId(null);
-        setConfirmDeleteInModal(false);
-        if (editingProfile?.id === profileId) closeEditModal();
+        closeEditModal();
         if (selectedProfile?.id === profileId) {
           setSelectedProfile(null);
           setSelectedDailyTransits(null);
         }
-        await Promise.all([loadProfiles(), refreshProfiles(), refreshUser()]);
+        await loadProfiles();
+        await refreshUser();
       } else {
         const data = await res.json().catch(() => ({}));
-        reportError(data.error || 'Failed to delete birth chart.');
+        setEditError(data.error || 'Failed to delete profile.');
       }
     } catch {
-      reportError('Failed to delete birth chart. Please try again.');
+      setEditError('Failed to delete profile.');
     } finally {
-      setDeletingId(null);
-      if (source === 'modal') setSavingEdit(false);
+      setSavingEdit(false);
     }
-  };
-
-  const handleDeleteFromModal = async (profileId: string) => {
-    await handleDeleteProfile(profileId, 'modal');
   };
 
   const handleInspectChart = async (profileId: string, initialTab: VedicTabId = 'chart') => {
@@ -635,50 +599,11 @@ const ProfileManager: React.FC = () => {
                 {selectedProfile.life_context_completeness ?? 0}%
               </span>
             </button>
-            {confirmDeleteId === selectedProfile.id ? (
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#A94438]/30 bg-[#A94438]/8 px-2.5 py-1">
-                <button
-                  type="button"
-                  disabled={deletingId === selectedProfile.id}
-                  onClick={() => void handleDeleteProfile(selectedProfile.id, 'viewer')}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#A94438] px-2.5 py-1 text-[11px] font-medium text-[#FAF7F2] hover:opacity-90 disabled:opacity-50 cursor-pointer"
-                >
-                  {deletingId === selectedProfile.id ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Trash2 className="h-3 w-3" />
-                  )}
-                  <span>Confirm Delete</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeleteId(null)}
-                  className="px-1.5 py-1 text-[11px] text-[#5C5449] hover:text-[#3D3830] cursor-pointer"
-                >
-                  Cancel
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteId(selectedProfile.id)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#A94438]/25 bg-[#FDFBF7] px-3.5 py-1.5 text-xs font-medium text-[#A94438] hover:bg-[#A94438]/8 transition-colors cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Delete</span>
-              </button>
-            )}
             <span className="text-xs text-[#8B8275] font-mono tabular-nums">
               {selectedProfile.birth_date} · {selectedProfile.birth_time} · {selectedProfile.birth_city}
             </span>
           </div>
         </div>
-
-        {error && (
-          <div className="rounded-2xl bg-[#A94438]/10 px-4 py-3 text-xs font-medium text-[#A94438]">
-            {error}
-          </div>
-        )}
 
         <ChartViewer
           chart={selectedProfile.chart_json}
@@ -958,85 +883,33 @@ const ProfileManager: React.FC = () => {
                       </h3>
                     </div>
 
-                    <div
-                      className="flex items-center gap-1 shrink-0"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {confirmDeleteId === profile.id ? (
-                        <div className="flex items-center gap-1 rounded-full border border-[#A94438]/30 bg-[#A94438]/8 px-1.5 py-1">
-                          <button
-                            type="button"
-                            disabled={deletingId === profile.id}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleDeleteProfile(profile.id, 'card');
-                            }}
-                            aria-label={`Confirm delete ${profile.name}`}
-                            className="inline-flex items-center gap-1 rounded-full bg-[#A94438] px-2.5 py-1 text-[11px] font-medium text-[#FAF7F2] hover:opacity-90 disabled:opacity-50 cursor-pointer whitespace-nowrap"
-                          >
-                            {deletingId === profile.id ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : (
-                              'Delete'
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setConfirmDeleteId(null);
-                            }}
-                            className="px-1.5 py-1 text-[11px] text-[#5C5449] hover:text-[#3D3830] cursor-pointer whitespace-nowrap"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <>
-                          <Tooltip content={profile.is_starred ? 'Unstar profile' : 'Star profile'}>
-                            <button
-                              type="button"
-                              disabled={starringId === profile.id}
-                              onClick={(e) => void handleToggleStar(e, profile)}
-                              aria-label={profile.is_starred ? 'Unstar profile' : 'Star profile'}
-                              className={`p-2 rounded-full transition-colors cursor-pointer ${
-                                profile.is_starred
-                                  ? 'text-[#B8965A] bg-[#B8965A]/12'
-                                  : 'text-[#8B8275] hover:text-[#3D3830] hover:bg-[#EAE3D7]/70'
-                              }`}
-                            >
-                              <Star className={`h-4 w-4 ${profile.is_starred ? 'fill-current' : ''}`} />
-                            </button>
-                          </Tooltip>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Tooltip content={profile.is_starred ? 'Unstar profile' : 'Star profile'}>
+                        <button
+                          type="button"
+                          disabled={starringId === profile.id}
+                          onClick={(e) => void handleToggleStar(e, profile)}
+                          aria-label={profile.is_starred ? 'Unstar profile' : 'Star profile'}
+                          className={`p-2 rounded-full transition-colors cursor-pointer ${
+                            profile.is_starred
+                              ? 'text-[#B8965A] bg-[#B8965A]/12'
+                              : 'text-[#8B8275] hover:text-[#3D3830] hover:bg-[#EAE3D7]/70'
+                          }`}
+                        >
+                          <Star className={`h-4 w-4 ${profile.is_starred ? 'fill-current' : ''}`} />
+                        </button>
+                      </Tooltip>
 
-                          <Tooltip content="Edit label, location & tags">
-                            <button
-                              type="button"
-                              onClick={(e) => openEditModal(e, profile)}
-                              aria-label={`Edit ${profile.name}`}
-                              className="p-2 rounded-full text-[#8B8275] hover:text-[#3D3830] hover:bg-[#EAE3D7]/70 transition-colors cursor-pointer"
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </button>
-                          </Tooltip>
-
-                          <Tooltip content="Delete birth chart">
-                            <button
-                              type="button"
-                              disabled={deletingId === profile.id}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setError(null);
-                                setConfirmDeleteId(profile.id);
-                              }}
-                              aria-label={`Delete ${profile.name}`}
-                              className="p-2 rounded-full text-[#8B8275] hover:text-[#A94438] hover:bg-[#A94438]/10 transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </Tooltip>
-                        </>
-                      )}
+                      <Tooltip content="Edit label, location, tags & actions">
+                        <button
+                          type="button"
+                          onClick={(e) => openEditModal(e, profile)}
+                          aria-label={`Edit ${profile.name}`}
+                          className="p-2 rounded-full text-[#8B8275] hover:text-[#3D3830] hover:bg-[#EAE3D7]/70 transition-colors cursor-pointer"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                      </Tooltip>
                     </div>
                   </div>
 
@@ -1413,7 +1286,7 @@ const ProfileManager: React.FC = () => {
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-[#A94438] hover:underline cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    <span>Delete Birth Chart</span>
+                    <span>Delete Profile</span>
                   </button>
                 )}
               </div>

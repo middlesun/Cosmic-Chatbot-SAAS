@@ -618,9 +618,7 @@ export function detectK07ConflictCandidates(
           claimSignature: `d1_dignity=${d1Dignity}`,
         },
         sideB: {
-          label: proj.shadbalaRupaRatio.passLowFlip
-            ? `${planet} Shadbala DISPUTED PASS/LOW (${proj.shadbalaRupaRatio.basisNote ?? `provider=${sbRupas ?? 'N/A'}R vs sum6=${proj.shadbalaRupaRatio.componentSumRupas ?? 'N/A'}R`})`
-            : `${planet} Shadbala (${sbRupas ?? 'N/A'}R / req ${bphsMin}R, ${(Number(sbRatio) * 100).toFixed(1)}%)`,
+          label: `${planet} Shadbala (${sbRupas ?? 'N/A'}R / req ${bphsMin}R, ${(Number(sbRatio) * 100).toFixed(1)}%)`,
           subject: `planet:${planet}`,
           targetProperty: 'planetary_capacity',
           proposition: `${planet}_dignity_vs_quantitative_capacity`,
@@ -632,36 +630,21 @@ export function detectK07ConflictCandidates(
           requiredConditions: 'bphs_minimum_threshold',
           analyticalObjective: 'planetary_quantitative_capacity',
           polarity: isWeakDigHighSb ? 'supporting' : 'constraining',
-          claimSignature: `sb_ratio=${sbRatio}${proj.shadbalaRupaRatio.passLowFlip ? ':disputed_pass_low_flip' : ''}`,
+          claimSignature: `sb_ratio=${sbRatio}`,
         },
-        detectionStatus:
-          proj.shadbalaRupaRatio.passLowFlip ||
-          subjState.overlays.reliability.overallTrust === 'provisional'
-            ? 'provisional'
-            : 'established',
-        robustnessStatus: proj.shadbalaRupaRatio.passLowFlip ? 'sensitive' : 'stable',
-        sensitivityClasses: proj.shadbalaRupaRatio.passLowFlip
-          ? ['convention_sensitive']
-          : ['robust'],
+        detectionStatus: subjState.overlays.reliability.overallTrust === 'provisional' ? 'provisional' : 'established',
+        robustnessStatus: 'stable',
+        sensitivityClasses: ['robust'],
         birthTimeSensitive: subjState.overlays.reliability.birthTimeSensitive,
         sandhiOrBoundaryRisk: false,
         conventionSensitive: true,
-        sensitivityReasons: [
-          'Dignity contributes partly to Uchcha/Sthana Bala; shared lineage must be tracked without double counting.',
-          ...(proj.shadbalaRupaRatio.passLowFlip && proj.shadbalaRupaRatio.basisNote
-            ? [proj.shadbalaRupaRatio.basisNote]
-            : []),
-        ],
+        sensitivityReasons: ['Dignity contributes partly to Uchcha/Sthana Bala; shared lineage must be tracked without double counting.'],
         issueRegisterRefs: planet === 'Sun' || planet === 'Moon' ? ['ISSUE_#3', 'ISSUE_#5'] : [],
-        unresolvedConditions: proj.shadbalaRupaRatio.passLowFlip
-          ? [`disputed_shadbala_pass_low_flip:${planet}`]
-          : [],
+        unresolvedConditions: [],
         residualFindings: [
           {
             findingKey: `${planet}_dignity_vs_shadbala`,
-            summary: proj.shadbalaRupaRatio.passLowFlip
-              ? `Positional dignity (${d1Dignity}) vs disputed Shadbala bases (${proj.shadbalaRupaRatio.basisNote ?? 'PASS/LOW flip'}).`
-              : `Positional dignity (${d1Dignity}) and quantitative Shadbala (${sbRupas ?? 'N/A'}R) kept independent.`,
+            summary: `Positional dignity (${d1Dignity}) and quantitative Shadbala (${sbRupas ?? 'N/A'}R) kept independent.`,
             remainsActive: true,
           },
         ],

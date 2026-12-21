@@ -135,11 +135,11 @@ function deriveDivisionalStatusSnapshot(
   k06DivisionalMatrix: Record<string, Record<string, { qualitativeClassification?: string }>>
 ): PlanetaryResponsibilityDeliverabilityProfile['divisionalCorroboration'] {
   const row = k06DivisionalMatrix[subject] ?? {};
-  const d1Status = row['D1']?.qualitativeClassification ?? null;
-  const d9Status = row['D9']?.qualitativeClassification ?? null;
-  const d10Status = row['D10']?.qualitativeClassification ?? null;
-  const d2Status = row['D2']?.qualitativeClassification ?? null;
-  const d7Status = row['D7']?.qualitativeClassification ?? null;
+  const d1Status = row['vedic_lahiri']?.qualitativeClassification ?? null;
+  const d9Status = row['vedic_lahiri:D9']?.qualitativeClassification ?? null;
+  const d10Status = row['vedic_lahiri:D10']?.qualitativeClassification ?? null;
+  const d2Status = row['vedic_lahiri:D2']?.qualitativeClassification ?? null;
+  const d7Status = row['vedic_lahiri:D7']?.qualitativeClassification ?? null;
 
   let corroborationKind: PlanetaryResponsibilityDeliverabilityProfile['divisionalCorroboration']['corroborationKind'] =
     'partial_or_unavailable';
@@ -646,10 +646,10 @@ export function evaluateK08CoreDeliverability(
         const preStatus: PrerequisiteQualificationStatus =
           formationValidity === 'failed'
             ? 'failed'
-            : formationValidity === 'indeterminate'
-              ? 'indeterminate'
-              : isCompromised && mappedRole === 'mandatory'
-                ? 'conditional'
+            : isCompromised && mappedRole === 'mandatory'
+              ? 'conditional'
+              : formationValidity === 'indeterminate'
+                ? 'indeterminate'
                 : 'satisfied';
         const limType: PrerequisiteLimitationType =
           formationValidity === 'failed'

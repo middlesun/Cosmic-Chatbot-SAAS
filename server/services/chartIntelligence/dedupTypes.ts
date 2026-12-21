@@ -99,7 +99,6 @@ export interface NatalDedupDocument {
     lagnaProfileQ03: DedupRecord | null;
     planets: Record<string, DedupRecord>;
     houses: DedupRecord[];
-    derivedHouseReference?: DedupRecord[];
     ashtakavarga: DedupRecord;
     vargas: {
       divisionsCount: number;

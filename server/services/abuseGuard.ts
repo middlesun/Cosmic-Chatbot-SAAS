@@ -624,16 +624,8 @@ export function sanitizeVedicProse(
     .replace(/\((?:F|PRIO|W|W_PRIO)_[A-Z0-9_]+\)\s*/g, '')
     // Strip legacy prompt-structure markers (:::prediction, :::analysis, :::, [CONFIDENCE: ...], [FOLLOWUP])
     .replace(/^[ \t]*:::[a-zA-Z0-9_-]*[ \t]*(?:\r?\n|$)/gm, '')
-    .replace(/:::(?:prediction|analysis)\b[ \t]*/gi, '');
-
-  if (!preserveTrailingWhitespace) {
-    working = working.replace(
-      /^(?:\s*:::[a-zA-Z0-9_-]*[ \t]*|\s*(?:prediction|ediction)\b[ \t]*[:\-]?[ \t]*)+/i,
-      ''
-    );
-  }
-
-  working = working
+    .replace(/:::(?:prediction|analysis)\b[ \t]*/gi, '')
+    .replace(/^(?:\s*:::[a-zA-Z0-9_-]*[ \t]*|\s*(?:prediction|ediction)\b[ \t]*[:\-]?[ \t]*)+/i, '')
     .replace(/[ \t]*:::[ \t]*$/gm, '')
     .replace(/\[CONFIDENCE\s*:[^\]]*\][ \t]*/gi, '')
     .replace(/^[ \t]*\[FOLLOWUP\][^\n]*(?:\r?\n|$)/gim, '')

@@ -14,5 +14,4 @@ export * from './natalDigestExtractor';
 export * from './timingDigestExtractor';
 export * from './dedupTypes';
 export * from './dedupBuilder';
-export * from './neutralTerminology';
 export * from './markdownRenderer';

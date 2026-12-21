@@ -17,6 +17,7 @@ import {
   LIFE_PORTRAIT_CATEGORY_ART,
   LIFE_PORTRAIT_PLANET_ART,
 } from './LifePortraitIllustration';
+import { ExplorationPainterlyCard } from './ExplorationPainterlyCard';
 import { getDiscoveryDualTitle } from './lifePortraitFormatters';
 
 interface LifePortraitGalleryHomeProps {
@@ -186,12 +187,7 @@ export const LifePortraitGalleryHome: React.FC<LifePortraitGalleryHomeProps> = (
               className="group flex flex-col text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-offset-4 focus-visible:ring-offset-[#FAF7F2] rounded-[20px] min-w-0"
             >
               <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[20px] bg-[#221F1A] ring-1 ring-[#3D3830]/10 shadow-[0_2px_8px_-2px_rgba(61,56,48,0.08)] transition-all duration-200 ease-out group-hover:-translate-y-0.5 group-hover:ring-[#B8965A]/55 group-hover:shadow-[0_8px_20px_-8px_rgba(61,56,48,0.18)]">
-                <img
-                  src={item.artSrc}
-                  alt={item.title}
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover object-center transition-transform duration-300 ease-out group-hover:scale-[1.04]"
-                />
+                <ExplorationPainterlyCard explorationKey={item.key} />
               </div>
               <div className="pt-2.5 px-2 sm:px-2.5 min-w-0">
                 <h3

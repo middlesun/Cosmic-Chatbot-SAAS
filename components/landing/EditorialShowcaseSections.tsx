@@ -27,7 +27,7 @@ export interface EditorialShowcaseSectionSpec {
   gridCards?: EditorialShowcaseGridCard[];
 }
 
-const EDITORIAL_SHOWCASE_SECTIONS: EditorialShowcaseSectionSpec[] = [
+export const EDITORIAL_SHOWCASE_SECTIONS: EditorialShowcaseSectionSpec[] = [
   {
     id: 'editorial-time-tracker',
     headline: 'Monitor Your Time',
@@ -494,6 +494,60 @@ export const EditorialShowcaseSections: React.FC<EditorialShowcaseSectionsProps>
           </section>
         );
       })}
+    </div>
+  );
+};
+
+export const EditorialShowcasePanel: React.FC<{ sectionId: string }> = ({
+  sectionId,
+}) => {
+  const section = EDITORIAL_SHOWCASE_SECTIONS.find((s) => s.id === sectionId);
+  if (!section) return null;
+
+  const isSingleImage = section.layout !== 'grid2x2' && section.slides.length === 1;
+
+  return (
+    <div className="p-5 sm:p-7 lg:p-8 space-y-7 sm:space-y-8">
+      <div className="mx-auto max-w-2xl text-center space-y-2.5">
+        <h2
+          className="font-cc-recoleta text-[clamp(1.85rem,3vw,2.65rem)] font-semibold tracking-[-0.018em] leading-[1.08] text-[#3D3830]"
+          style={{ textWrap: 'balance' }}
+        >
+          {section.headline}
+        </h2>
+        <p
+          className="text-sm sm:text-base leading-[1.6] text-[#5C5449]"
+          style={{ textWrap: 'balance' }}
+        >
+          {section.copy}
+        </p>
+      </div>
+
+      {section.layout === 'grid2x2' && section.gridCards ? (
+        <div className="mx-auto max-w-4xl">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6">
+            {section.gridCards.map((card) => (
+              <TraditionGridCard key={card.id} card={card} />
+            ))}
+          </div>
+        </div>
+      ) : isSingleImage ? (
+        <div className="mx-auto w-full">
+          <div className="overflow-hidden rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[0_18px_40px_-26px_rgba(61,56,48,0.18)]">
+            <img
+              src={section.slides[0].src}
+              alt={section.slides[0].alt}
+              loading="eager"
+              referrerPolicy="no-referrer"
+              className="block h-auto w-full"
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="mx-auto w-full">
+          <EditorialMediaSlider sectionTitle={section.headline} slides={section.slides} />
+        </div>
+      )}
     </div>
   );
 };

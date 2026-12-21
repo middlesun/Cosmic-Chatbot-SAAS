@@ -11,7 +11,6 @@ import {
   HeartHandshake,
   LayoutGrid,
   Loader2,
-  MessageSquareText,
   NotebookPen,
   Plus,
   Search,
@@ -29,39 +28,10 @@ import {
   COMPANION_LABEL_SINGULAR,
   isConsultantCatalogEntryAllowed,
   type PublicCompanionCard,
-  type TimingProgressWidget,
 } from './chatTypes';
-import AstrologerAvatar from './AstrologerAvatar';
-import {
-  splitMarkdownWithTimingWidgets,
-  TimingProgressBar,
-} from './TimingProgressCard';
 import { PREVIEW_PUBLIC_COMPANIONS } from './previewFixtures';
 
 export type NoteSourceType = 'personal' | 'council' | 'companion' | 'apps' | 'reports';
-export type NoteTypeFilter = 'all' | 'insight' | 'conversation';
-
-export interface NoteTranscriptMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  expert_used?: string | null;
-  created_at?: string | null;
-  timingWidgets?: TimingProgressWidget[] | null;
-}
-
-export interface NoteTranscriptSnapshot {
-  conversationTitle: string;
-  expertSlug?: string | null;
-  expertName?: string | null;
-  avatarUrl?: string | null;
-  astrologyMode?: 'vedic' | 'western' | null;
-  profileId?: string | null;
-  profileLabel?: string | null;
-  savedAt?: string | null;
-  messageCount?: number;
-  messages: NoteTranscriptMessage[];
-}
 
 export interface NoteRecord {
   id: string;
@@ -70,8 +40,6 @@ export interface NoteRecord {
   source_type: NoteSourceType;
   source_ref_id: string | null;
   astrology_mode: 'vedic' | 'western' | null;
-  note_type?: 'insight' | 'conversation';
-  transcript_json?: NoteTranscriptSnapshot | null;
   title: string;
   content: string;
   created_at: string;
@@ -254,7 +222,6 @@ const NotesPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Filters
-  const [noteTypeFilter, setNoteTypeFilter] = useState<NoteTypeFilter>('all');
   const [sourceFilter, setSourceFilter] = useState<'all' | NoteSourceType>('all');
   const [profileFilter, setProfileFilter] = useState<string>('all');
   const [systemFilter, setSystemFilter] = useState<string>('all');
@@ -428,20 +395,16 @@ const NotesPage: React.FC = () => {
   const filteredNotes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return notes.filter((note) => {
-      const effectiveType: 'insight' | 'conversation' =
-        note.note_type === 'conversation' ? 'conversation' : 'insight';
-      if (noteTypeFilter !== 'all' && effectiveType !== noteTypeFilter) return false;
       if (sourceFilter !== 'all' && note.source_type !== sourceFilter) return false;
       if (profileFilter !== 'all' && note.profile_id !== profileFilter) return false;
       if (systemFilter !== 'all' && note.astrology_mode !== systemFilter) return false;
       if (q) {
-        const transcriptExpert = note.transcript_json?.expertName || '';
-        const hay = `${note.title} ${note.content} ${note.profile_label || ''} ${transcriptExpert}`.toLowerCase();
+        const hay = `${note.title} ${note.content} ${note.profile_label || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [notes, noteTypeFilter, sourceFilter, profileFilter, systemFilter, searchQuery]);
+  }, [notes, sourceFilter, profileFilter, systemFilter, searchQuery]);
 
   const selectedNote = useMemo(
     () => notes.find((n) => n.id === selectedNoteId) || null,
@@ -451,7 +414,7 @@ const NotesPage: React.FC = () => {
   // Sync editor fields when selecting a personal note
   useEffect(() => {
     if (isComposingNew) return;
-    if (selectedNote && selectedNote.source_type === 'personal' && selectedNote.note_type !== 'conversation') {
+    if (selectedNote && selectedNote.source_type === 'personal') {
       setDraftTitle(selectedNote.title);
       setDraftContent(selectedNote.content);
       setDraftProfileId(selectedNote.profile_id || '');
@@ -708,45 +671,6 @@ const NotesPage: React.FC = () => {
 
         {/* Filters Strip */}
         <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-3.5 sm:p-4 space-y-3">
-          {/* Primary Type Tabs: All notes · Insights · Conversations */}
-          <div className="flex flex-wrap items-center gap-1.5 pb-2.5 border-b border-[#3D3830]/10">
-            {(
-              [
-                { id: 'all', label: 'All notes' },
-                { id: 'insight', label: 'Insights' },
-                { id: 'conversation', label: 'Conversations' },
-              ] as Array<{ id: NoteTypeFilter; label: string }>
-            ).map((tab) => {
-              const active = noteTypeFilter === tab.id;
-              const count =
-                tab.id === 'all'
-                  ? notes.length
-                  : tab.id === 'conversation'
-                  ? notes.filter((n) => n.note_type === 'conversation').length
-                  : notes.filter((n) => n.note_type !== 'conversation').length;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setNoteTypeFilter(tab.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#B8965A]/20 text-[#3D3830] border border-[#B8965A]/45'
-                      : 'bg-transparent text-[#5C5449] border border-transparent hover:bg-[#F1ECE3] hover:text-[#3D3830]'
-                  }`}
-                >
-                  {tab.id === 'conversation' && (
-                    <MessageSquareText className="h-3.5 w-3.5 text-[#8B7355]" />
-                  )}
-                  <span>{tab.label}</span>
-                  <span className="font-mono text-[11px] tabular-nums text-[#8B8275]">
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
           <div className="flex flex-wrap items-center gap-1.5">
             {SOURCE_TABS.map((tab) => {
               const active = sourceFilter === tab.id;
@@ -846,9 +770,6 @@ const NotesPage: React.FC = () => {
                 <div className="divide-y divide-[#3D3830]/10 max-h-[68vh] overflow-y-auto">
                   {filteredNotes.map((note) => {
                     const isActive = !isComposingNew && note.id === selectedNoteId;
-                    const isConversation = note.note_type === 'conversation';
-                    const transcript = isConversation ? note.transcript_json : null;
-                    const msgCount = transcript?.messageCount ?? transcript?.messages?.length ?? 0;
                     const plainSnippet = note.content
                       .replace(/^#+\s*/gm, '')
                       .replace(/\*\*([^*]+)\*\*/g, '$1')
@@ -866,29 +787,15 @@ const NotesPage: React.FC = () => {
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 text-[11px] text-[#8B8275]">
-                          {isConversation ? (
-                            <span className="inline-flex items-center gap-1.5 font-medium text-[#5C5449] min-w-0">
-                              <AstrologerAvatar
-                                name={transcript?.expertName || 'Astrologer'}
-                                slug={transcript?.expertSlug || undefined}
-                                avatarUrl={transcript?.avatarUrl || null}
-                                size="2xs"
-                              />
-                              <span className="truncate">
-                                {transcript?.expertName || SOURCE_LABELS[note.source_type]}
+                          <span className="inline-flex items-center gap-1.5 font-medium text-[#5C5449]">
+                            <SourceIcon source={note.source_type} className="h-3.5 w-3.5 text-[#8B7355]" />
+                            <span>{SOURCE_LABELS[note.source_type]}</span>
+                            {note.astrology_mode && (
+                              <span>
+                                · {note.astrology_mode === 'western' ? 'Western' : 'Vedic'}
                               </span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 font-medium text-[#5C5449]">
-                              <SourceIcon source={note.source_type} className="h-3.5 w-3.5 text-[#8B7355]" />
-                              <span>{SOURCE_LABELS[note.source_type]}</span>
-                              {note.astrology_mode && (
-                                <span>
-                                  · {note.astrology_mode === 'western' ? 'Western' : 'Vedic'}
-                                </span>
-                              )}
-                            </span>
-                          )}
+                            )}
+                          </span>
                           <span className="font-mono text-[10px] tabular-nums shrink-0">
                             {formatNoteDate(note.created_at)}
                           </span>
@@ -898,26 +805,14 @@ const NotesPage: React.FC = () => {
                           {note.title}
                         </p>
 
-                        {isConversation ? (
-                          <p className="mt-1 text-[11px] text-[#8B7355] font-medium">
-                            <span className="font-mono tabular-nums">{msgCount}</span>{' '}
-                            {msgCount === 1 ? 'message' : 'messages'} · Conversation transcript
-                            {note.profile_label || transcript?.profileLabel
-                              ? ` · ${note.profile_label || transcript?.profileLabel}`
-                              : ''}
-                          </p>
-                        ) : (
-                          <>
-                            <p className="mt-1 text-xs text-[#5C5449]/85 line-clamp-2 leading-relaxed">
-                              {plainSnippet}
-                            </p>
+                        <p className="mt-1 text-xs text-[#5C5449]/85 line-clamp-2 leading-relaxed">
+                          {plainSnippet}
+                        </p>
 
-                            {note.profile_label && (
-                              <p className="mt-1.5 text-[11px] text-[#8B8275] font-medium">
-                                Chart: {note.profile_label}
-                              </p>
-                            )}
-                          </>
+                        {note.profile_label && (
+                          <p className="mt-1.5 text-[11px] text-[#8B8275] font-medium">
+                            Chart: {note.profile_label}
+                          </p>
                         )}
                       </button>
                     );
@@ -943,7 +838,7 @@ const NotesPage: React.FC = () => {
                 </button>
               )}
 
-              {isComposingNew || (selectedNote && selectedNote.source_type === 'personal' && selectedNote.note_type !== 'conversation') ? (
+              {isComposingNew || (selectedNote && selectedNote.source_type === 'personal') ? (
                 <form onSubmit={(e) => void handleSavePersonalNote(e)} className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#3D3830]/10">
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8B7355]">
@@ -1056,189 +951,6 @@ const NotesPage: React.FC = () => {
                     </div>
                   </div>
                 </form>
-              ) : selectedNote && selectedNote.note_type === 'conversation' ? (
-                /* Saved Immutable Conversation Transcript Snapshot */
-                (() => {
-                  const snapshot = selectedNote.transcript_json;
-                  const msgs = Array.isArray(snapshot?.messages) ? snapshot!.messages : [];
-                  const expertName = snapshot?.expertName || SOURCE_LABELS[selectedNote.source_type];
-                  const expertSlug = snapshot?.expertSlug || undefined;
-                  const avatarUrl = snapshot?.avatarUrl || null;
-                  const msgCount = snapshot?.messageCount ?? msgs.length;
-                  return (
-                    <div className="space-y-4">
-                      <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#3D3830]/10">
-                        <div className="space-y-1.5 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-[#8B8275]">
-                            <span className="inline-flex items-center gap-1.5 font-medium text-[#5C5449]">
-                              <AstrologerAvatar
-                                name={expertName}
-                                slug={expertSlug}
-                                avatarUrl={avatarUrl}
-                                size="2xs"
-                              />
-                              <span>{expertName}</span>
-                            </span>
-                            {(selectedNote.profile_label || snapshot?.profileLabel) && (
-                              <span>· {selectedNote.profile_label || snapshot?.profileLabel}</span>
-                            )}
-                            <span className="font-mono text-[11px] tabular-nums">
-                              · {msgCount} {msgCount === 1 ? 'message' : 'messages'}
-                            </span>
-                            <span className="font-mono text-[11px] tabular-nums">
-                              · {formatNoteDate(snapshot?.savedAt || selectedNote.created_at)}
-                            </span>
-                          </div>
-
-                          <h2 className="font-cc-display text-2xl font-medium text-[#3D3830] leading-snug">
-                            {selectedNote.title}
-                          </h2>
-                          <p className="text-[11px] text-[#8B7355]">
-                            Saved conversation snapshot — independent from the original thread
-                          </p>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => void handleCopyContent(selectedNote)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] cursor-pointer"
-                          >
-                            {copiedId === selectedNote.id ? (
-                              <>
-                                <Check className="h-3.5 w-3.5 text-[#2D6A4F]" />
-                                <span>Copied</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3.5 w-3.5" />
-                                <span>Copy</span>
-                              </>
-                            )}
-                          </button>
-                          {confirmDeleteId === selectedNote.id ? (
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => void handleDeleteNote(selectedNote.id)}
-                                disabled={deletingId === selectedNote.id}
-                                className="rounded-lg bg-[#7A3E36] text-[#FAF7F2] px-2.5 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-60"
-                              >
-                                {deletingId === selectedNote.id ? 'Deleting...' : 'Confirm'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(null)}
-                                className="rounded-lg border border-[#3D3830]/15 px-2.5 py-1.5 text-xs text-[#5C5449] cursor-pointer"
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(selectedNote.id)}
-                              className="inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/12 px-2.5 py-1.5 text-xs text-[#7A3E36] hover:bg-[#7A3E36]/10 transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              <span>Delete</span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {msgs.length > 0 ? (
-                        <div className="space-y-4 pt-1">
-                          {msgs.map((msg) => {
-                            if (msg.role === 'user') {
-                              return (
-                                <div key={msg.id} className="flex flex-col items-end">
-                                  <div className="max-w-[85%] rounded-3xl rounded-tr-md bg-[#F1ECE3] border border-[#3D3830]/10 px-4 py-3 text-[13.5px] leading-relaxed text-[#3D3830] whitespace-pre-wrap">
-                                    {msg.content}
-                                  </div>
-                                </div>
-                              );
-                            }
-
-                            const widgets = Array.isArray(msg.timingWidgets)
-                              ? msg.timingWidgets
-                              : [];
-                            const widgetMap = new Map<string, TimingProgressWidget>();
-                            for (const w of widgets) {
-                              if (w && w.id) widgetMap.set(w.id.toLowerCase(), w);
-                            }
-                            const segments = splitMarkdownWithTimingWidgets(
-                              msg.content,
-                              widgetMap
-                            );
-                            const renderedWidgetIds = new Set(
-                              segments
-                                .filter((s) => s.kind === 'widget')
-                                .map((s) => s.widget.id.toLowerCase())
-                            );
-                            const unplacedWidgets = widgets.filter(
-                              (w) => w && w.id && !renderedWidgetIds.has(w.id.toLowerCase())
-                            );
-
-                            return (
-                              <article
-                                key={msg.id}
-                                className="space-y-2 border-b border-[#3D3830]/10 pb-4 last:border-b-0 last:pb-0"
-                              >
-                                <div className="inline-flex items-center gap-1.5">
-                                  <AstrologerAvatar
-                                    name={expertName}
-                                    slug={msg.expert_used || expertSlug}
-                                    avatarUrl={avatarUrl}
-                                    size="2xs"
-                                  />
-                                  <span className="text-[11px] font-medium text-[#8B8275]">
-                                    {expertName}
-                                  </span>
-                                </div>
-                                <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-4 py-3.5 min-w-0">
-                                  {segments.map((seg, i) =>
-                                    seg.kind === 'widget' ? (
-                                      <TimingProgressBar
-                                        key={`${msg.id}-tw-${i}`}
-                                        widget={seg.widget}
-                                        inCard={true}
-                                      />
-                                    ) : (
-                                      <ReactMarkdown
-                                        key={`${msg.id}-md-${i}`}
-                                        remarkPlugins={[remarkGfm]}
-                                        components={MARKDOWN_COMPONENTS}
-                                      >
-                                        {seg.text}
-                                      </ReactMarkdown>
-                                    )
-                                  )}
-                                  {unplacedWidgets.map((w) => (
-                                    <TimingProgressBar
-                                      key={`${msg.id}-tw-extra-${w.id}`}
-                                      widget={w}
-                                      inCard={true}
-                                    />
-                                  ))}
-                                </div>
-                              </article>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <div className="pt-1">
-                          <ReactMarkdown
-                            remarkPlugins={[remarkGfm]}
-                            components={MARKDOWN_COMPONENTS}
-                          >
-                            {selectedNote.content}
-                          </ReactMarkdown>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()
               ) : selectedNote ? (
                 /* Saved Insight from Chat / Companion / Apps / Reports — strictly non-editable */
                 <div className="space-y-4">

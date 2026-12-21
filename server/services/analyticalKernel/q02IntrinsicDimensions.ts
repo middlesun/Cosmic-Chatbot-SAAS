@@ -804,24 +804,6 @@ export function evaluateQ02IntrinsicDimensions(
     const vimSchemeName = getStr(nonExcludedVimEv, 'scheme');
     const vimTier = getStr(nonExcludedVimEv, 'strength_tier');
 
-    // Deterministic numeric argmax across all Vimshopaka schemes with finite scores (AUD-04)
-    let highestVimScore: number | null = null;
-    const highestVimTies: string[] = [];
-    for (const ev of vimEvs) {
-      const sc = getNum(ev, 'score_out_of_20');
-      const scheme = getStr(ev, 'scheme');
-      if (sc === null || !scheme) continue;
-      if (highestVimScore === null || sc > highestVimScore + 1e-9) {
-        highestVimScore = sc;
-        highestVimTies.length = 0;
-        highestVimTies.push(scheme);
-      } else if (Math.abs(sc - highestVimScore) <= 1e-9 && !highestVimTies.includes(scheme)) {
-        highestVimTies.push(scheme);
-      }
-    }
-    highestVimTies.sort((a, b) => a.localeCompare(b));
-    const highestVimSchemeName = highestVimTies.length > 0 ? highestVimTies[0] : null;
-
     const vimGate = evaluateQ01EligibilityGates({
       k01Repo,
       k03Authority: bundle.k03Authority,
@@ -962,9 +944,6 @@ export function evaluateQ02IntrinsicDimensions(
       },
       vimshopaka: {
         selectedScheme: vimSchemeName,
-        highestScheme: highestVimSchemeName,
-        highestScoreOutOf20: highestVimScore,
-        highestSchemeTiedSchemes: highestVimTies,
         scoreOutOf20: vimScore20,
         normalizedRatio: vimQir.normalizedValue,
         strengthTier: vimTier,

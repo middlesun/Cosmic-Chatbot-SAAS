@@ -6,11 +6,14 @@ interface FloatingScrollControlsProps {
   className?: string;
   /** Optional internal scroll container (falls back to window when container isn't overflowing) */
   scrollContainerRef?: React.RefObject<HTMLElement | null>;
+  /** When true, remain hidden while viewing the initial full-viewport intro hero */
+  hideUntilAfterHero?: boolean;
 }
 
 const FloatingScrollControls: React.FC<FloatingScrollControlsProps> = ({
   className = 'bottom-5 right-5 md:bottom-7 md:right-7',
   scrollContainerRef,
+  hideUntilAfterHero = false,
 }) => {
   const [isScrollable, setIsScrollable] = useState(false);
   const [canScrollUp, setCanScrollUp] = useState(false);
@@ -47,10 +50,11 @@ const FloatingScrollControls: React.FC<FloatingScrollControlsProps> = ({
     const scrollY = window.scrollY || docEl.scrollTop || 0;
 
     const overflow = scrollHeight > viewportHeight + 120;
-    setIsScrollable(overflow);
+    const pastIntro = !hideUntilAfterHero || scrollY > viewportHeight * 0.6;
+    setIsScrollable(overflow && pastIntro);
     setCanScrollUp(scrollY > 40);
     setCanScrollDown(scrollY + viewportHeight < scrollHeight - 40);
-  }, [getActiveContainer]);
+  }, [getActiveContainer, hideUntilAfterHero]);
 
   useEffect(() => {
     updateScrollState();

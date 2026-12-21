@@ -57,7 +57,6 @@ import {
 import { evaluateK10Adjudication } from '../../server/services/analyticalKernel/k10RefineEngine';
 import {
   buildAllNatalSlicesMap,
-  CHART_INTELLIGENCE_BUNDLE_VERSION,
   projectChartIntelligenceSlice,
   runChartIntelligenceNatalPipeline,
   runChartIntelligenceTemporalStage,
@@ -608,7 +607,7 @@ function resolveFixtureEngine(fixtureKey: 'freeastroapi_chris4_v2' | 'astroway_c
     });
 
     natalBundle = {
-      engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      engineBundleVersion: 'chart_intelligence.dev08b.1.1',
       profileId: fixtureKey,
       profileUpdatedAt: entry.capturedAtUtc,
       natalCacheIdentityHash: `bench_${fixtureKey}`,

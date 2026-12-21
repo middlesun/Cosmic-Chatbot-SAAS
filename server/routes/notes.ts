@@ -8,31 +8,6 @@ import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 const router = Router();
 
 const VALID_SOURCES = new Set(['personal', 'council', 'companion', 'apps', 'reports']);
-const VALID_NOTE_TYPES = new Set(['insight', 'conversation']);
-
-export interface NoteTranscriptMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  expert_used?: string | null;
-  created_at?: string | null;
-  timingWidgets?: unknown[] | null;
-  tarotSpread?: unknown | null;
-  entityCitations?: unknown[] | null;
-}
-
-export interface NoteTranscriptSnapshot {
-  conversationTitle: string;
-  expertSlug?: string | null;
-  expertName?: string | null;
-  avatarUrl?: string | null;
-  astrologyMode?: 'vedic' | 'western' | null;
-  profileId?: string | null;
-  profileLabel?: string | null;
-  savedAt: string;
-  messageCount: number;
-  messages: NoteTranscriptMessage[];
-}
 
 interface FallbackNoteRow {
   id: string;
@@ -40,8 +15,6 @@ interface FallbackNoteRow {
   source_type: string;
   source_ref_id: string | null;
   astrology_mode: 'vedic' | 'western' | null;
-  note_type: 'insight' | 'conversation';
-  transcript_json: NoteTranscriptSnapshot | null;
   title: string;
   content: string;
   created_at: string;
@@ -50,140 +23,15 @@ interface FallbackNoteRow {
 
 const memoryUserNotes = new Map<string, FallbackNoteRow[]>();
 
-const NOTES_BASE_COLS =
-  'id, profile_id, source_type, source_ref_id, astrology_mode, title, content, created_at, updated_at';
-const NOTES_V46_COLS =
-  'id, profile_id, source_type, source_ref_id, astrology_mode, note_type, transcript_json, title, content, created_at, updated_at';
-
 function isMissingNotesTableError(err: { code?: string; message?: string } | null | undefined): boolean {
   if (!err) return false;
   if (err.code === '42P01' || err.code === 'PGRST205') return true;
   const msg = String(err.message || '').toLowerCase();
   return (
-    msg.includes('could not find the table') ||
-    (msg.includes('relation') && msg.includes('notes') && msg.includes('does not exist'))
+    msg.includes('does not exist') ||
+    msg.includes('schema cache') ||
+    msg.includes('could not find the table')
   );
-}
-
-function isMissingNotesV46ColumnsError(err: { code?: string; message?: string } | null | undefined): boolean {
-  if (!err) return false;
-  if (err.code === '42703' || err.code === 'PGRST204') return true;
-  const msg = String(err.message || '').toLowerCase();
-  return msg.includes('note_type') || msg.includes('transcript_json');
-}
-
-function sanitizeAvatarUrlForSnapshot(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  if (
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('/') ||
-    /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)
-  ) {
-    return trimmed.slice(0, 360_000);
-  }
-  return null;
-}
-
-function sanitizeTranscriptSnapshot(raw: unknown): NoteTranscriptSnapshot | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const obj = raw as Record<string, unknown>;
-  const rawMessages = Array.isArray(obj.messages) ? obj.messages : null;
-  if (!rawMessages || rawMessages.length === 0) return null;
-
-  const messages: NoteTranscriptMessage[] = [];
-  for (let i = 0; i < Math.min(300, rawMessages.length); i++) {
-    const item = rawMessages[i];
-    if (!item || typeof item !== 'object') continue;
-    const m = item as Record<string, unknown>;
-    const role = m.role === 'user' ? 'user' : m.role === 'assistant' ? 'assistant' : null;
-    const content = typeof m.content === 'string' ? m.content.slice(0, 24000) : '';
-    if (!role || !content.trim()) continue;
-    messages.push({
-      id: typeof m.id === 'string' && m.id.trim() ? m.id.trim().slice(0, 120) : `snap-msg-${i}`,
-      role,
-      content,
-      expert_used:
-        typeof m.expert_used === 'string' && m.expert_used.trim()
-          ? m.expert_used.trim().slice(0, 80)
-          : null,
-      created_at:
-        typeof m.created_at === 'string' && m.created_at.trim()
-          ? m.created_at.trim().slice(0, 48)
-          : null,
-      ...(Array.isArray(m.timingWidgets) && m.timingWidgets.length > 0
-        ? { timingWidgets: m.timingWidgets.slice(0, 12) }
-        : {}),
-      ...(m.tarotSpread && typeof m.tarotSpread === 'object' ? { tarotSpread: m.tarotSpread } : {}),
-      ...(Array.isArray(m.entityCitations) && m.entityCitations.length > 0
-        ? { entityCitations: m.entityCitations.slice(0, 40) }
-        : {}),
-    });
-  }
-
-  if (messages.length === 0) return null;
-
-  const conversationTitle =
-    typeof obj.conversationTitle === 'string' && obj.conversationTitle.trim()
-      ? obj.conversationTitle.trim().slice(0, 180)
-      : 'Saved Conversation';
-
-  return {
-    conversationTitle,
-    expertSlug:
-      typeof obj.expertSlug === 'string' && obj.expertSlug.trim()
-        ? obj.expertSlug.trim().slice(0, 80)
-        : null,
-    expertName:
-      typeof obj.expertName === 'string' && obj.expertName.trim()
-        ? obj.expertName.trim().slice(0, 120)
-        : null,
-    avatarUrl: sanitizeAvatarUrlForSnapshot(obj.avatarUrl),
-    astrologyMode:
-      obj.astrologyMode === 'vedic' || obj.astrologyMode === 'western'
-        ? obj.astrologyMode
-        : null,
-    profileId:
-      typeof obj.profileId === 'string' && obj.profileId.trim()
-        ? obj.profileId.trim().slice(0, 120)
-        : null,
-    profileLabel:
-      typeof obj.profileLabel === 'string' && obj.profileLabel.trim()
-        ? obj.profileLabel.trim().slice(0, 120)
-        : null,
-    savedAt:
-      typeof obj.savedAt === 'string' && obj.savedAt.trim()
-        ? obj.savedAt.trim().slice(0, 48)
-        : new Date().toISOString(),
-    messageCount: messages.length,
-    messages,
-  };
-}
-
-function normalizeNoteRow(row: Record<string, unknown>): FallbackNoteRow {
-  const noteType =
-    row.note_type === 'conversation' ? 'conversation' : 'insight';
-  const transcriptJson =
-    row.transcript_json && typeof row.transcript_json === 'object'
-      ? (row.transcript_json as NoteTranscriptSnapshot)
-      : null;
-  return {
-    id: String(row.id),
-    profile_id: typeof row.profile_id === 'string' ? row.profile_id : null,
-    source_type: typeof row.source_type === 'string' ? row.source_type : 'personal',
-    source_ref_id: typeof row.source_ref_id === 'string' ? row.source_ref_id : null,
-    astrology_mode:
-      row.astrology_mode === 'vedic' || row.astrology_mode === 'western'
-        ? row.astrology_mode
-        : null,
-    note_type: noteType,
-    transcript_json: transcriptJson,
-    title: typeof row.title === 'string' ? row.title : 'Saved Note',
-    content: typeof row.content === 'string' ? row.content : '',
-    created_at: typeof row.created_at === 'string' ? row.created_at : new Date().toISOString(),
-    updated_at: typeof row.updated_at === 'string' ? row.updated_at : new Date().toISOString(),
-  };
 }
 
 async function readFallbackNotes(supabaseAdmin: SupabaseClient, userId: string): Promise<FallbackNoteRow[]> {
@@ -197,7 +45,7 @@ async function readFallbackNotes(supabaseAdmin: SupabaseClient, userId: string):
     if (!error && data?.value_json && typeof data.value_json === 'object') {
       const rawItems = (data.value_json as { items?: unknown }).items;
       if (Array.isArray(rawItems)) {
-        const items = rawItems.map((item) => normalizeNoteRow(item as Record<string, unknown>));
+        const items = rawItems as FallbackNoteRow[];
         memoryUserNotes.set(userId, items);
         return items;
       }
@@ -260,23 +108,19 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
   }
 
   const source = typeof req.query.source === 'string' ? req.query.source.trim() : '';
-  const noteType = typeof req.query.noteType === 'string' ? req.query.noteType.trim() : '';
   const profileId = typeof req.query.profileId === 'string' ? req.query.profileId.trim() : '';
   const astrologyMode = typeof req.query.astrologyMode === 'string' ? req.query.astrologyMode.trim() : '';
 
-  const runListQuery = async (includeV46: boolean) => {
+  try {
     let query = supabaseAdmin
       .from('notes')
-      .select(includeV46 ? NOTES_V46_COLS : NOTES_BASE_COLS)
-      .eq('user_id', req.appUser!.id)
+      .select('id, profile_id, source_type, source_ref_id, astrology_mode, title, content, created_at, updated_at')
+      .eq('user_id', req.appUser.id)
       .order('created_at', { ascending: false })
       .limit(200);
 
     if (source && VALID_SOURCES.has(source)) {
       query = query.eq('source_type', source);
-    }
-    if (includeV46 && noteType && VALID_NOTE_TYPES.has(noteType)) {
-      query = query.eq('note_type', noteType);
     }
     if (profileId) {
       query = query.eq('profile_id', profileId);
@@ -284,26 +128,13 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     if (astrologyMode === 'vedic' || astrologyMode === 'western') {
       query = query.eq('astrology_mode', astrologyMode);
     }
-    return query;
-  };
 
-  try {
-    let migration046Pending = false;
-    let { data, error } = await runListQuery(true);
-
-    if (error && isMissingNotesV46ColumnsError(error)) {
-      migration046Pending = true;
-      const baseRes = await runListQuery(false);
-      data = baseRes.data;
-      error = baseRes.error;
-    }
-
+    const { data, error } = await query;
     if (error) {
       if (isMissingNotesTableError(error)) {
         const fallbackAll = await readFallbackNotes(supabaseAdmin, req.appUser.id);
         const filtered = fallbackAll.filter((n) => {
           if (source && VALID_SOURCES.has(source) && n.source_type !== source) return false;
-          if (noteType && VALID_NOTE_TYPES.has(noteType) && n.note_type !== noteType) return false;
           if (profileId && n.profile_id !== profileId) return false;
           if ((astrologyMode === 'vedic' || astrologyMode === 'western') && n.astrology_mode !== astrologyMode) {
             return false;
@@ -317,9 +148,7 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
         res.json({
           notes: filtered.map((n) => ({
             ...n,
-            profile_label:
-              n.transcript_json?.profileLabel ||
-              (n.profile_id ? profileMap.get(String(n.profile_id)) || null : null),
+            profile_label: n.profile_id ? profileMap.get(String(n.profile_id)) || null : null,
           })),
           migrationPending: false,
         });
@@ -329,44 +158,24 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
       return;
     }
 
-    let normalized = ((data || []) as unknown as Array<Record<string, unknown>>).map(normalizeNoteRow);
-    // If migration 046 is pending, merge any conversation snapshots saved in fallback storage
-    if (migration046Pending) {
-      const fallbackAll = await readFallbackNotes(supabaseAdmin, req.appUser.id);
-      const fallbackConvos = fallbackAll.filter((n) => n.note_type === 'conversation');
-      if (fallbackConvos.length > 0) {
-        const seenIds = new Set(normalized.map((n) => n.id));
-        const extra = fallbackConvos.filter((n) => !seenIds.has(n.id));
-        normalized = [...normalized, ...extra].sort((a, b) =>
-          String(b.created_at).localeCompare(String(a.created_at))
-        );
-      }
-    }
-
-    if (noteType && VALID_NOTE_TYPES.has(noteType)) {
-      normalized = normalized.filter((n) => n.note_type === noteType);
-    }
-
     const profileIds = Array.from(
-      new Set(normalized.map((n) => n.profile_id).filter((id): id is string => Boolean(id)))
+      new Set((data || []).map((n) => n.profile_id).filter((id): id is string => Boolean(id)))
     );
     const profileMap = await resolveProfileLabels(supabaseAdmin, profileIds);
 
-    const notes = normalized.map((n) => ({
+    const notes = (data || []).map((n) => ({
       ...n,
-      profile_label:
-        n.transcript_json?.profileLabel ||
-        (n.profile_id ? profileMap.get(String(n.profile_id)) || null : null),
+      profile_label: n.profile_id ? profileMap.get(String(n.profile_id)) || null : null,
     }));
 
-    res.json({ notes, migrationPending: migration046Pending });
+    res.json({ notes, migrationPending: false });
   } catch {
     const fallbackAll = await readFallbackNotes(supabaseAdmin, req.appUser.id);
     res.json({ notes: fallbackAll, migrationPending: false });
   }
 });
 
-// POST /api/notes — Create / 1-click save an insight or immutable conversation transcript snapshot
+// POST /api/notes — Create / 1-click save a note
 router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin || !req.appUser) {
@@ -381,27 +190,17 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     source_ref_id?: unknown;
     profile_id?: unknown;
     astrology_mode?: unknown;
-    note_type?: unknown;
-    transcript_json?: unknown;
   };
 
-  const noteType: 'insight' | 'conversation' =
-    body.note_type === 'conversation' ? 'conversation' : 'insight';
-  const transcriptSnapshot =
-    noteType === 'conversation' ? sanitizeTranscriptSnapshot(body.transcript_json) : null;
-
   const title = typeof body.title === 'string' ? body.title.trim().slice(0, 180) : '';
-  const maxContentLen = noteType === 'conversation' ? 120000 : 40000;
-  const content = typeof body.content === 'string' ? body.content.trim().slice(0, maxContentLen) : '';
+  const content = typeof body.content === 'string' ? body.content.trim().slice(0, 40000) : '';
   const sourceType =
     typeof body.source_type === 'string' && VALID_SOURCES.has(body.source_type.trim())
       ? body.source_type.trim()
-      : noteType === 'conversation'
-        ? 'council'
-        : 'personal';
+      : 'personal';
   const sourceRefId =
     typeof body.source_ref_id === 'string' && body.source_ref_id.trim()
-      ? body.source_ref_id.trim().slice(0, 140)
+      ? body.source_ref_id.trim().slice(0, 120)
       : null;
   const astrologyMode =
     body.astrology_mode === 'vedic' || body.astrology_mode === 'western'
@@ -413,10 +212,6 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
 
   if (!content) {
     res.status(400).json({ error: 'Note content is required.' });
-    return;
-  }
-  if (noteType === 'conversation' && !transcriptSnapshot) {
-    res.status(400).json({ error: 'Conversation transcript messages are required.' });
     return;
   }
 
@@ -434,7 +229,6 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
 
   const resolvedTitle =
     title ||
-    transcriptSnapshot?.conversationTitle ||
     content
       .replace(/^#+\s*/gm, '')
       .split('\n')
@@ -444,86 +238,39 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     'Saved Note';
 
   try {
-    // Prevent accidental duplicate saves of the exact same source_ref_id + source_type + note_type
-    if (sourceRefId && sourceType !== 'personal' && noteType === 'insight') {
+    // Prevent accidental duplicate saves of the exact same source_ref_id + source_type
+    if (sourceRefId && sourceType !== 'personal') {
       const { data: existing, error: existingErr } = await supabaseAdmin
         .from('notes')
-        .select(NOTES_BASE_COLS)
+        .select('id, profile_id, source_type, source_ref_id, astrology_mode, title, content, created_at, updated_at')
         .eq('user_id', req.appUser.id)
         .eq('source_type', sourceType)
         .eq('source_ref_id', sourceRefId)
         .maybeSingle();
       if (!existingErr && existing) {
-        res.json({ note: normalizeNoteRow(existing as unknown as Record<string, unknown>), alreadySaved: true });
+        res.json({ note: existing, alreadySaved: true });
         return;
       }
     }
 
-    const baseInsert = {
-      user_id: req.appUser.id,
-      profile_id: profileId,
-      source_type: sourceType,
-      source_ref_id: sourceRefId,
-      astrology_mode: astrologyMode,
-      title: resolvedTitle,
-      content,
-    };
-
     const { data: inserted, error } = await supabaseAdmin
       .from('notes')
       .insert({
-        ...baseInsert,
-        note_type: noteType,
-        transcript_json: transcriptSnapshot,
+        user_id: req.appUser.id,
+        profile_id: profileId,
+        source_type: sourceType,
+        source_ref_id: sourceRefId,
+        astrology_mode: astrologyMode,
+        title: resolvedTitle,
+        content,
       })
-      .select(NOTES_V46_COLS)
+      .select('id, profile_id, source_type, source_ref_id, astrology_mode, title, content, created_at, updated_at')
       .single();
 
     if (error || !inserted) {
-      // Pre-migration 046 fallback: keep rich transcript intact inside fallback store AND/OR base table
-      if (isMissingNotesV46ColumnsError(error)) {
-        if (noteType === 'conversation' && transcriptSnapshot) {
-          const existingList = await readFallbackNotes(supabaseAdmin, req.appUser.id);
-          const now = new Date().toISOString();
-          const created: FallbackNoteRow = {
-            id: crypto.randomUUID(),
-            profile_id: profileId,
-            source_type: sourceType,
-            source_ref_id: sourceRefId,
-            astrology_mode: astrologyMode,
-            note_type: 'conversation',
-            transcript_json: transcriptSnapshot,
-            title: resolvedTitle,
-            content,
-            created_at: now,
-            updated_at: now,
-          };
-          await writeFallbackNotes(
-            supabaseAdmin,
-            req.appUser.id,
-            [created, ...existingList].slice(0, 200)
-          );
-          res.status(201).json({ note: created, alreadySaved: false, migrationPending: true });
-          return;
-        }
-        const baseRes = await supabaseAdmin
-          .from('notes')
-          .insert(baseInsert)
-          .select(NOTES_BASE_COLS)
-          .single();
-        if (!baseRes.error && baseRes.data) {
-          res.status(201).json({
-            note: normalizeNoteRow(baseRes.data as unknown as Record<string, unknown>),
-            alreadySaved: false,
-            migrationPending: true,
-          });
-          return;
-        }
-      }
-
       if (isMissingNotesTableError(error)) {
         const existingList = await readFallbackNotes(supabaseAdmin, req.appUser.id);
-        if (sourceRefId && sourceType !== 'personal' && noteType === 'insight') {
+        if (sourceRefId && sourceType !== 'personal') {
           const dup = existingList.find(
             (n) => n.source_type === sourceType && n.source_ref_id === sourceRefId
           );
@@ -539,8 +286,6 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
           source_type: sourceType,
           source_ref_id: sourceRefId,
           astrology_mode: astrologyMode,
-          note_type: noteType,
-          transcript_json: transcriptSnapshot,
           title: resolvedTitle,
           content,
           created_at: now,
@@ -558,10 +303,7 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
       return;
     }
 
-    res.status(201).json({
-      note: normalizeNoteRow(inserted as unknown as Record<string, unknown>),
-      alreadySaved: false,
-    });
+    res.status(201).json({ note: inserted, alreadySaved: false });
   } catch (err) {
     logger.error('[notes] Unexpected error saving note', { error: err });
     res.status(500).json({
@@ -594,27 +336,13 @@ router.patch('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  let { data, error } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from('notes')
     .update(updates)
     .eq('id', noteId)
     .eq('user_id', req.appUser.id)
-    .select(NOTES_V46_COLS)
+    .select('id, profile_id, source_type, source_ref_id, astrology_mode, title, content, created_at, updated_at')
     .maybeSingle();
-
-  if (error && isMissingNotesV46ColumnsError(error)) {
-    const baseRes = await supabaseAdmin
-      .from('notes')
-      .update(updates)
-      .eq('id', noteId)
-      .eq('user_id', req.appUser.id)
-      .select(NOTES_BASE_COLS)
-      .maybeSingle();
-    data = baseRes.data
-      ? { ...baseRes.data, note_type: 'insight', transcript_json: null }
-      : null;
-    error = baseRes.error;
-  }
 
   if (error && isMissingNotesTableError(error)) {
     const existingList = await readFallbackNotes(supabaseAdmin, req.appUser.id);
@@ -641,7 +369,7 @@ router.patch('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  res.json({ note: normalizeNoteRow(data as unknown as Record<string, unknown>) });
+  res.json({ note: data });
 });
 
 // DELETE /api/notes/:id — Delete a note
@@ -659,17 +387,14 @@ router.delete('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
     .eq('id', noteId)
     .eq('user_id', req.appUser.id);
 
-  // Always clean fallback list as well in case this was a pre-migration 046 conversation snapshot
-  const existingFallback = await readFallbackNotes(supabaseAdmin, req.appUser.id);
-  if (existingFallback.some((n) => n.id === noteId)) {
-    await writeFallbackNotes(
-      supabaseAdmin,
-      req.appUser.id,
-      existingFallback.filter((n) => n.id !== noteId)
-    );
-  }
-
-  if (error && !isMissingNotesTableError(error)) {
+  if (error) {
+    if (isMissingNotesTableError(error)) {
+      const existingList = await readFallbackNotes(supabaseAdmin, req.appUser.id);
+      const nextList = existingList.filter((n) => n.id !== noteId);
+      await writeFallbackNotes(supabaseAdmin, req.appUser.id, nextList);
+      res.json({ deleted: true, id: noteId });
+      return;
+    }
     res.status(500).json({ error: 'Could not delete note.' });
     return;
   }

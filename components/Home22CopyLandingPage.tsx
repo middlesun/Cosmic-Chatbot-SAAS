@@ -33,9 +33,11 @@ import FloatingScrollControls from './FloatingScrollControls';
 import LandingBirthChartCard from './LandingBirthChartCard';
 import ChartViewer from './app/ChartViewer';
 import PricingSection from './landing/PricingSection';
-import LifePortraitShowcaseSection from './landing/LifePortraitShowcaseSection';
-import EditorialShowcaseSections from './landing/EditorialShowcaseSections';
 import PlatformShowcaseSection, { renderShowcaseIcon } from './landing/PlatformShowcaseSection';
+import SegmentedPlatformShowcase, {
+  type ComparisonSidebarId,
+  type SegmentedShowcaseTab,
+} from './landing/SegmentedPlatformShowcase';
 import {
   PLATFORM_SHOWCASE_ITEMS,
   type ShowcaseIconKey,
@@ -65,6 +67,7 @@ interface Home22CopyLandingPageProps {
   onWhyUs?: () => void;
   onContact?: () => void;
   onPay?: () => void;
+  hideScrollControlsInHero?: boolean;
 }
 
 type RevealDirection = 'up' | 'down' | 'left' | 'right' | 'fade';
@@ -844,13 +847,19 @@ type NavDropdownId =
   | 'how_to_use'
   | 'compare';
 
-const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
+const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
+  hideScrollControlsInHero = false,
+}) => {
   useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openNavDropdown, setOpenNavDropdown] = useState<NavDropdownId | null>(null);
   const [mobileOpenAccordion, setMobileOpenAccordion] = useState<NavDropdownId | null>(null);
+  const [activeSegmentedTab, setActiveSegmentedTab] =
+    useState<SegmentedShowcaseTab>('personal');
   const [activeComparisonTab, setActiveComparisonTab] =
     useState<ObjectionComparisonTabId>('human');
+  const [activeComparisonSidebarId, setActiveComparisonSidebarId] =
+    useState<ComparisonSidebarId>('conventional');
   const [showcaseJump, setShowcaseJump] = useState<{ itemId: string; nonce: number } | null>(
     null
   );
@@ -924,10 +933,12 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
 
   const handleSelectComparisonOption = (tabId: ObjectionComparisonTabId) => {
     setActiveComparisonTab(tabId);
+    setActiveComparisonSidebarId(tabId);
+    setActiveSegmentedTab('comparison');
     setOpenNavDropdown(null);
     setMobileOpenAccordion(null);
     setMobileMenuOpen(false);
-    document.getElementById('why-cosmiccouncil-section')?.scrollIntoView({ behavior: 'smooth' });
+    document.getElementById('segmented-showcase')?.scrollIntoView({ behavior: 'smooth' });
   };
 
   return (
@@ -1303,12 +1314,6 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
             >
               Support
             </button>
-            <Link
-              to="/home33"
-              className="text-[13px] xl:text-[14.5px] font-bold text-[#8B7355] hover:text-[#1F2229] transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-[#8B7355]/60"
-            >
-              Home33
-            </Link>
           </nav>
 
           {/* Zone 3: Single Primary Action + Mobile Drawer Toggle */}
@@ -1577,13 +1582,6 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
               >
                 Support
               </button>
-              <Link
-                to="/home33"
-                onClick={() => setMobileMenuOpen(false)}
-                className="text-left font-bold text-[#8B7355] py-1.5"
-              >
-                Home33
-              </Link>
               <Link
                 to="/app/home?preview=1"
                 onClick={() => setMobileMenuOpen(false)}
@@ -1968,13 +1966,22 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
           </div>
         </section>
 
-        {/* 1.1 YOUR LIFE PORTRAIT (ALL 14 LIVE GALLERY CARDS) */}
-        <LifePortraitShowcaseSection />
+        {/* 1.1 SEGMENTED SHOWCASE: PERSONAL USE | PROFESSIONAL USE | COMPARISON */}
+        <SegmentedPlatformShowcase
+          activeTab={activeSegmentedTab}
+          onTabChange={setActiveSegmentedTab}
+          activeComparisonId={activeComparisonSidebarId}
+          onComparisonIdChange={(id) => {
+            setActiveComparisonSidebarId(id);
+            if (id !== 'conventional') setActiveComparisonTab(id);
+          }}
+          comparisonMetrics={COMPARISON_METRICS}
+          comparisonRows={COMPARISON_ROWS}
+          objectionTabs={OBJECTION_COMPARISON_TABS}
+          onJumpToCombinedShowcase={jumpToShowcaseItem}
+        />
 
-        {/* 1.2 EDITORIAL EXPERIENCE SHOWCASE (Monitor Your Time -> Strengths -> Videos -> Traditions 2x2) */}
-        <EditorialShowcaseSections />
-
-        {/* 1.25 NESTED INTERACTIVE PLATFORM SHOWCASE */}
+        {/* 1.25 PRESERVED COMBINED INTERACTIVE PLATFORM SHOWCASE */}
         <PlatformShowcaseSection jumpRequest={showcaseJump} />
 
         {/* 1A. 6 WAYS AI ASTROLOGY IS BETTER THAN HUMAN ASTROLOGY */}
@@ -2073,445 +2080,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
         </section>
         )}
 
-        {/* 4B. COMPARISON: CONVENTIONAL ASTROLOGY VS COSMICCOUNCIL */}
-        <section
-          id="comparison-section"
-          className="scroll-mt-24 bg-gradient-to-br from-[#1F2229] via-[#242832] to-[#292D36] text-[#F4EFE6] py-16 sm:py-20 lg:py-24 border-t border-[#3D3830]/15"
-        >
-          <div className="mx-auto max-w-7xl px-5 sm:px-6 space-y-10 sm:space-y-12">
-            <Reveal direction="up">
-              <div className="max-w-4xl space-y-5">
-                <div className="h-px w-12 bg-[#B8965A]" aria-hidden="true" />
-                <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#B8965A]">
-                  THE COSMICCOUNCIL ADVANTAGE
-                </p>
-                <h2
-                  className="font-cc-recoleta text-[clamp(2rem,3.6vw,3rem)] font-semibold tracking-[-0.015em] leading-[1.1] text-[#F4EFE6]"
-                  style={{ textWrap: 'balance' }}
-                >
-                  What happens when astrology is no longer limited by human capacity?
-                </h2>
-                <div className="space-y-4 text-sm sm:text-base leading-[1.72] text-[#D2CBC0]">
-                  <p>
-                    A birth chart contains hundreds of interconnected indicators. Examining every planetary placement, combination, cancellation, divisional chart and timing sequence within a conventional consultation is an enormous undertaking.
-                  </p>
-                  <p>
-                    CosmicCouncil brings together dedicated astrological calculations, multiple analytical techniques and AI reasoning to explore your chart with a breadth and depth that would otherwise require considerable time and effort.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5 pt-3">
-                  {COMPARISON_METRICS.map((metric) => (
-                    <div
-                      key={metric.label}
-                      className="rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-4 space-y-1"
-                    >
-                      <p className="font-mono text-2xl sm:text-3xl font-medium text-[#C9A769] tabular-nums">
-                        {metric.value}
-                      </p>
-                      <p className="text-xs sm:text-sm text-[#D2CBC0]">{metric.label}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </Reveal>
-
-            <Reveal direction="up" delay={60}>
-              <div className="rounded-3xl border border-white/10 bg-[#1B1E25]/75 p-4 sm:p-6 lg:p-7 shadow-[0_24px_60px_-30px_rgba(0,0,0,0.6)]">
-                {/* Desktop Comparison Table */}
-                <div className="hidden md:block space-y-1.5">
-                  <div className="grid grid-cols-12 gap-5 px-4 py-3.5 rounded-2xl bg-white/[0.05] items-center">
-                    <div className="col-span-3 text-[11px] font-medium uppercase tracking-[0.12em] text-[#9D9589]">
-                      CAPABILITY
-                    </div>
-                    <div className="col-span-4 text-sm font-semibold text-[#F4EFE6]">
-                      Conventional astrology
-                    </div>
-                    <div className="col-span-5 text-sm font-semibold text-[#C9A769]">
-                      CosmicCouncil
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    {COMPARISON_ROWS.map((row, idx) => {
-                      const TopicIcon = row.icon;
-                      return (
-                        <div
-                          key={row.capability}
-                          className={`grid grid-cols-12 gap-5 px-4 py-4 rounded-2xl items-start transition-colors duration-200 hover:bg-white/[0.045] ${
-                            idx % 2 === 1 ? 'bg-white/[0.02]' : ''
-                          }`}
-                        >
-                          <div className="col-span-3 flex items-center gap-3 text-sm font-medium text-[#F4EFE6] leading-snug">
-                            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#B8965A]/15 border border-[#B8965A]/25 text-[#D6B77D]">
-                              <TopicIcon className="h-4 w-4" aria-hidden="true" />
-                            </span>
-                            <span>{row.capability}</span>
-                          </div>
-                          <div className="col-span-4 flex items-start gap-2.5 text-sm text-[#B8B0A4] leading-relaxed pt-0.5">
-                            <AlertCircle
-                              className="h-4 w-4 shrink-0 text-[#D48C70] mt-0.5"
-                              aria-hidden="true"
-                            />
-                            <span>{row.conventional}</span>
-                          </div>
-                          <div className="col-span-5 flex items-start gap-2.5 text-sm text-[#F4EFE6] leading-relaxed pt-0.5">
-                            <Check
-                              className="h-4 w-4 shrink-0 text-[#C9A769] mt-0.5"
-                              aria-hidden="true"
-                            />
-                            <span>{row.cosmicCouncil}</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Mobile Stacked Comparison Cards */}
-                <div className="md:hidden space-y-3">
-                  {COMPARISON_ROWS.map((row) => {
-                    const TopicIcon = row.icon;
-                    return (
-                      <div
-                        key={row.capability}
-                        className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-3"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#B8965A]/15 border border-[#B8965A]/25 text-[#D6B77D]">
-                            <TopicIcon className="h-4 w-4" aria-hidden="true" />
-                          </span>
-                          <p className="text-sm font-semibold text-[#F4EFE6]">{row.capability}</p>
-                        </div>
-                        <div className="space-y-2">
-                          <div className="flex items-start gap-2 text-xs text-[#B8B0A4] leading-relaxed">
-                            <AlertCircle
-                              className="h-3.5 w-3.5 shrink-0 text-[#D48C70] mt-0.5"
-                              aria-hidden="true"
-                            />
-                            <span>
-                              <span className="font-medium text-[#D2CBC0]">Conventional astrology: </span>
-                              {row.conventional}
-                            </span>
-                          </div>
-                          <div className="flex items-start gap-2 rounded-xl bg-[#B8965A]/[0.08] p-2.5 text-xs text-[#F4EFE6] leading-relaxed">
-                            <Check
-                              className="h-3.5 w-3.5 shrink-0 text-[#C9A769] mt-0.5"
-                              aria-hidden="true"
-                            />
-                            <span>
-                              <span className="font-medium text-[#C9A769]">CosmicCouncil: </span>
-                              {row.cosmicCouncil}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </Reveal>
-
-            <Reveal direction="up" delay={100}>
-              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-6 sm:p-8 space-y-2.5">
-                <h3
-                  className="font-cc-recoleta text-2xl sm:text-[28px] font-semibold tracking-[-0.015em] text-[#F4EFE6] leading-snug"
-                  style={{ textWrap: 'balance' }}
-                >
-                  More indicators considered. More perspectives explored. More room for questions.
-                </h3>
-                <p className="max-w-4xl text-xs sm:text-sm leading-relaxed text-[#9D9589]">
-                  Greater analytical coverage does not guarantee predictive accuracy. Astrology remains an interpretive practice, and no system can predict life&apos;s outcomes with certainty.
-                </p>
-              </div>
-            </Reveal>
-          </div>
-        </section>
-
-        {/* 4C. TABBED COMPARISON: WHY CHOOSE COSMICCOUNCIL */}
-        <section
-          id="why-cosmiccouncil-section"
-          className="scroll-mt-24 bg-gradient-to-b from-[#1A1D24] via-[#1F2229] to-[#242832] text-[#F4EFE6] py-16 sm:py-20 lg:py-24 border-t border-white/10"
-        >
-          <div className="mx-auto max-w-7xl px-5 sm:px-6 space-y-8 sm:space-y-10">
-            <Reveal direction="up">
-              <div className="space-y-5">
-                <div className="space-y-2.5 max-w-3xl">
-                  <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#B8965A]">
-                    THE COSMICCOUNCIL ADVANTAGE
-                  </p>
-                  <h2
-                    className="font-cc-recoleta text-[clamp(2rem,3.6vw,3rem)] font-semibold tracking-[-0.015em] leading-[1.1] text-[#F4EFE6]"
-                    style={{ textWrap: 'balance' }}
-                  >
-                    Why choose CosmicCouncil?
-                  </h2>
-                  <p className="text-sm sm:text-base leading-[1.7] text-[#D2CBC0]">
-                    Explore how a dedicated AI-powered astrology platform compares with the alternatives.
-                  </p>
-                </div>
-
-                {/* 4 Comparison Tabs */}
-                <div
-                  role="tablist"
-                  aria-label="Compare CosmicCouncil with alternatives"
-                  className="flex flex-wrap items-center gap-2.5 pt-1"
-                >
-                  {OBJECTION_COMPARISON_TABS.map((tab) => {
-                    const isActive = activeComparisonTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        onClick={() => setActiveComparisonTab(tab.id)}
-                        className={`min-h-[42px] rounded-xl px-4 sm:px-5 py-2.5 text-xs sm:text-sm font-medium transition-all duration-200 cursor-pointer whitespace-nowrap ${
-                          isActive
-                            ? 'bg-[#C9A769] text-[#1F2229] font-semibold shadow-[0_8px_20px_-8px_rgba(201,167,105,0.45)]'
-                            : 'border border-white/10 bg-white/[0.05] text-[#D2CBC0] hover:bg-white/[0.09] hover:text-[#F4EFE6]'
-                        }`}
-                      >
-                        {tab.tabLabel}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </Reveal>
-
-            <Reveal direction="up" delay={50}>
-              <div
-                key={activeObjectionComparison.id}
-                role="tabpanel"
-                className="rounded-3xl border border-white/10 bg-[#1B1E25]/80 p-5 sm:p-7 lg:p-8 shadow-[0_24px_60px_-30px_rgba(0,0,0,0.6)] space-y-6 animate-cc-tab-panel"
-              >
-                <div className="max-w-3xl space-y-2">
-                  <h3
-                    className="font-cc-recoleta text-2xl sm:text-3xl font-semibold tracking-[-0.015em] text-[#F4EFE6] leading-snug"
-                    style={{ textWrap: 'balance' }}
-                  >
-                    {activeObjectionComparison.heading}
-                  </h3>
-                  <p className="text-sm sm:text-base leading-[1.68] text-[#D2CBC0]">
-                    {activeObjectionComparison.intro}
-                  </p>
-                </div>
-
-                {/* Desktop Table */}
-                <div className="hidden md:block space-y-1.5">
-                  <div className="grid grid-cols-12 gap-5 px-4 py-3.5 rounded-2xl bg-white/[0.05] items-center">
-                    <div className="col-span-4 text-[11px] font-medium uppercase tracking-[0.12em] text-[#9D9589]">
-                      CAPABILITY
-                    </div>
-                    <div className="col-span-4 text-sm font-semibold text-[#F4EFE6]">
-                      {activeObjectionComparison.competitorColumnLabel}
-                    </div>
-                    <div className="col-span-4 text-sm font-semibold text-[#C9A769]">
-                      CosmicCouncil
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    {activeObjectionComparison.rows.map((row, idx) => (
-                      <div
-                        key={row.capability}
-                        className={`grid grid-cols-12 gap-5 px-4 py-3.5 rounded-2xl items-center transition-colors duration-200 hover:bg-white/[0.045] ${
-                          idx % 2 === 1 ? 'bg-white/[0.02]' : ''
-                        }`}
-                      >
-                        <div className="col-span-4 text-sm font-medium text-[#F4EFE6]">
-                          {row.capability}
-                        </div>
-                        <div className="col-span-4 flex items-start gap-2.5 text-sm text-[#B8B0A4] leading-relaxed">
-                          <AlertCircle
-                            className="h-4 w-4 shrink-0 text-[#D48C70] mt-0.5"
-                            aria-hidden="true"
-                          />
-                          <span>{row.competitor}</span>
-                        </div>
-                        <div className="col-span-4 flex items-start gap-2.5 text-sm text-[#F4EFE6] leading-relaxed">
-                          <Check
-                            className="h-4 w-4 shrink-0 text-[#C9A769] mt-0.5"
-                            aria-hidden="true"
-                          />
-                          <span>{row.cosmicCouncil}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Mobile Stacked Cards */}
-                <div className="md:hidden space-y-3">
-                  {activeObjectionComparison.rows.map((row) => (
-                    <div
-                      key={row.capability}
-                      className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-2.5"
-                    >
-                      <p className="text-sm font-semibold text-[#F4EFE6]">{row.capability}</p>
-                      <div className="space-y-2">
-                        <div className="flex items-start gap-2 text-xs text-[#B8B0A4] leading-relaxed">
-                          <AlertCircle
-                            className="h-3.5 w-3.5 shrink-0 text-[#D48C70] mt-0.5"
-                            aria-hidden="true"
-                          />
-                          <span>
-                            <span className="font-medium text-[#D2CBC0]">
-                              {activeObjectionComparison.competitorColumnLabel}:{' '}
-                            </span>
-                            {row.competitor}
-                          </span>
-                        </div>
-                        <div className="flex items-start gap-2 rounded-xl bg-[#B8965A]/[0.08] p-2.5 text-xs text-[#F4EFE6] leading-relaxed">
-                          <Check
-                            className="h-3.5 w-3.5 shrink-0 text-[#C9A769] mt-0.5"
-                            aria-hidden="true"
-                          />
-                          <span>
-                            <span className="font-medium text-[#C9A769]">CosmicCouncil: </span>
-                            {row.cosmicCouncil}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {activeObjectionComparison.id === 'ai' && (
-                  <div className="pt-4 border-t border-white/10 space-y-5">
-                    <p className="text-sm sm:text-base text-[#D2CBC0]">
-                      What makes the difference is the astrological architecture behind it.
-                    </p>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 items-stretch">
-                      {/* General-purpose AI column */}
-                      <div className="rounded-2xl border border-white/10 bg-[#23262E] p-5 sm:p-6 flex flex-col">
-                        <h4 className="text-base sm:text-lg font-semibold text-[#F4EFE6] mb-4">
-                          General-purpose AI
-                        </h4>
-
-                        <div className="rounded-xl border border-white/10 bg-[#31353F] px-4 py-3.5 text-center text-sm font-medium text-[#E8E2D9]">
-                          User&apos;s question
-                        </div>
-
-                        <div className="py-2.5 pl-1">
-                          <ArrowDown
-                            className="h-3.5 w-3.5 text-[#9D9589]"
-                            aria-hidden="true"
-                          />
-                        </div>
-
-                        <div className="rounded-xl border border-white/10 bg-[#31353F] px-4 py-7 flex flex-col items-center justify-center text-center gap-1.5">
-                          <Brain
-                            className="h-6 w-6 text-[#D2CBC0] mb-1"
-                            aria-hidden="true"
-                          />
-                          <p className="text-sm sm:text-base font-medium text-[#F4EFE6]">
-                            Language model
-                          </p>
-                          <p className="text-xs sm:text-sm text-[#A7A095]">
-                            Available data &amp; tools
-                          </p>
-                        </div>
-
-                        <div className="py-2.5 pl-1">
-                          <ArrowDown
-                            className="h-3.5 w-3.5 text-[#9D9589]"
-                            aria-hidden="true"
-                          />
-                        </div>
-
-                        <div className="rounded-xl border border-white/10 bg-[#31353F] px-4 py-3.5 text-center text-sm font-medium text-[#E8E2D9]">
-                          Generated interpretation
-                        </div>
-                      </div>
-
-                      {/* CosmicCouncil column */}
-                      <div className="rounded-2xl border border-white/10 bg-[#23262E] p-5 sm:p-6 flex flex-col">
-                        <h4 className="text-base sm:text-lg font-semibold text-[#C9A769] mb-4">
-                          CosmicCouncil
-                        </h4>
-
-                        <div className="rounded-xl border border-white/10 bg-[#31353F] px-4 py-3 text-center text-sm font-medium text-[#F4EFE6]">
-                          User&apos;s question
-                        </div>
-
-                        <div className="py-2 pl-1">
-                          <ArrowDown
-                            className="h-3.5 w-3.5 text-[#9D9589]"
-                            aria-hidden="true"
-                          />
-                        </div>
-
-                        <div className="space-y-2.5">
-                          {[
-                            'Astrological calculation engine',
-                            'Structured birth chart data',
-                            'Methodology-specific techniques',
-                            'Strengths, combinations & timing',
-                            'Personal context & history',
-                            'AI reasoning & synthesis',
-                          ].map((layer) => (
-                            <div
-                              key={layer}
-                              className="rounded-xl border border-[#B8965A]/35 bg-[#2B2926]/90 px-4 py-2.5 text-center text-xs sm:text-sm font-medium text-[#F4EFE6]"
-                            >
-                              {layer}
-                            </div>
-                          ))}
-                        </div>
-
-                        <div className="py-2 pl-1">
-                          <ArrowDown
-                            className="h-3.5 w-3.5 text-[#9D9589]"
-                            aria-hidden="true"
-                          />
-                        </div>
-
-                        <div className="rounded-xl bg-[#D6BF91] px-4 py-3.5 text-center text-sm sm:text-base font-semibold text-[#1F2229]">
-                          Contextual chart interpretation
-                        </div>
-                      </div>
-                    </div>
-
-                    <p className="text-xs sm:text-sm leading-relaxed text-[#9D9589]">
-                      Conceptual architecture comparison. General-purpose AI can also use external astrological tools when configured to do so.
-                    </p>
-                  </div>
-                )}
-
-                {activeObjectionComparison.deepComparisonJump && (
-                  <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-end gap-3">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        jumpToShowcaseItem(activeObjectionComparison.deepComparisonJump!.itemId)
-                      }
-                      className="group inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#C9A769] hover:text-[#E2C890] transition-colors cursor-pointer"
-                    >
-                      <span className="underline decoration-[#C9A769]/45 underline-offset-4 group-hover:decoration-[#E2C890]">
-                        {activeObjectionComparison.deepComparisonJump.label}
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className="transition-transform duration-200 group-hover:translate-x-0.5"
-                      >
-                        &rarr;
-                      </span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </Reveal>
-
-            <Reveal direction="up" delay={90}>
-              <p className="max-w-4xl text-xs sm:text-sm leading-relaxed text-[#9D9589]">
-                Capabilities vary between practitioners, applications and AI configurations. Greater analytical coverage does not establish greater predictive accuracy.
-              </p>
-            </Reveal>
-          </div>
-        </section>
+        {/* Comparison sections consolidated into the Comparison tab inside SegmentedPlatformShowcase above */}
 
         {/* 5. BENEFITS: 12 CONSULTATION-SPECIFIC BENEFITS */}
         <section
@@ -2605,7 +2174,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
         </div>
       </footer>
 
-      <FloatingScrollControls />
+      <FloatingScrollControls hideUntilAfterHero={hideScrollControlsInHero} />
     </div>
   );
 };

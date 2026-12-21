@@ -1620,15 +1620,6 @@ export function evaluateDatasetCompleteness(
   const tier2Missing = tier2
     .filter((e) => !isDatasetStateSatisfied(e.canonicalStatus))
     .map((e) => e.key);
-  const tier2Unavailable = tier2
-    .filter((e) => e.canonicalStatus === 'unavailable')
-    .map((e) => e.key);
-  const tier2Provisional = tier2
-    .filter((e) => e.canonicalStatus === 'provisional')
-    .map((e) => e.key);
-  const tier2Incompatible = tier2
-    .filter((e) => e.canonicalStatus === 'incompatible')
-    .map((e) => e.key);
 
   const tier3 = entries.filter((e) => e.tier === 'specialized_on_demand');
   const tier3Available = tier3.filter((e) => isDatasetStateSatisfied(e.canonicalStatus)).length;
@@ -1661,9 +1652,6 @@ export function evaluateDatasetCompleteness(
       completenessRatio:
         tier2.length > 0 ? Number((tier2Satisfied / tier2.length).toFixed(4)) : 0,
       missingOrUnresolvedKeys: tier2Missing,
-      unavailableKeys: tier2Unavailable,
-      provisionalKeys: tier2Provisional,
-      incompatibleKeys: tier2Incompatible,
     },
     specializedOnDemand: {
       availableCount: tier3Available,

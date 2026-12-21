@@ -1,9 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   Check,
   ChevronDown,
@@ -180,16 +178,6 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
   onPromptSaved,
   onPromptDeleted,
 }) => {
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const deepLinkSlug = (searchParams.get('slug') || '').trim();
-  const fromChatbot = searchParams.get('from') === 'chatbot';
-  const rawReturnUrl = (searchParams.get('return') || '').trim();
-  const safeChatbotReturnUrl = rawReturnUrl.startsWith('/app/admin/chatbot')
-    ? rawReturnUrl
-    : '/app/admin/chatbot';
-  const appliedDeepLinkSlugRef = useRef<string | null>(null);
-
   const [subView, setSubView] = useState<'prompts' | 'recipes' | 'sandbox'>('prompts');
 
   // Prompt Library state
@@ -313,35 +301,6 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
     for (const p of prompts) map.set(p.slug, p);
     return map;
   }, [prompts]);
-
-  // Honor contextual deep-link (?slug=...&from=chatbot&return=...) once prompts are loaded
-  useEffect(() => {
-    if (!deepLinkSlug) {
-      appliedDeepLinkSlugRef.current = null;
-      return;
-    }
-    if (prompts.length === 0 || appliedDeepLinkSlugRef.current === deepLinkSlug) return;
-    const match = promptBySlug.get(deepLinkSlug);
-    if (!match) return;
-
-    appliedDeepLinkSlugRef.current = deepLinkSlug;
-    setSubView('prompts');
-    setIsCreatingPrompt(false);
-    setCategoryFilter('all');
-    setTagFilter(null);
-    setActiveOnly(false);
-    setSearchQuery('');
-    setSelectedPromptId(match.id);
-    setFeedback(null);
-    setError(null);
-
-    window.setTimeout(() => {
-      const el = document.querySelector(`[data-prompt-slug="${CSS.escape(match.slug)}"]`);
-      if (el instanceof HTMLElement) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    }, 80);
-  }, [deepLinkSlug, prompts.length, promptBySlug]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {
@@ -1172,27 +1131,6 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
 
   return (
     <div className="space-y-5">
-      {fromChatbot && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#B8965A]/40 bg-[#E8E0D2]/75 px-4 py-2.5 text-xs text-[#3D3830]">
-          <div className="flex items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={() => navigate(safeChatbotReturnUrl)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/20 bg-[#FDFBF7] px-3 py-1.5 text-xs font-bold text-[#3D3830] hover:bg-[#FAF7F2] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <ArrowLeft className="h-3.5 w-3.5 text-[#8B7355]" />
-              <span>Back to Chatbot Studio</span>
-            </button>
-            {deepLinkSlug && (
-              <span className="truncate text-[#5C5449]">
-                Viewing prompt asset:{' '}
-                <span className="font-mono font-semibold text-[#3D3830]">{deepLinkSlug}</span>
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* Header + Sub-tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -1502,7 +1440,6 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
                     return (
                       <div
                         key={p.id}
-                        data-prompt-slug={p.slug}
                         onContextMenu={(e) => {
                           e.preventDefault();
                           const menuWidth = 216;

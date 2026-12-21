@@ -40,7 +40,6 @@ import { isOpenRouterConfiguredAsync } from '../openrouter';
 import {
   buildDiscoveryBlueprint,
   LIFE_PORTRAIT_DOMAINS,
-  normalizeChartForBlueprint,
 } from './discoveryBlueprint';
 import {
   buildCardRowsForDomain,
@@ -54,7 +53,6 @@ import {
 } from './evidenceAssembler';
 import {
   LifePortraitRepoConflictError,
-  LifePortraitRepoError,
   type LifePortraitEditionRow,
   type LifePortraitProfileHeader,
   type LifePortraitRepositoryAdapter,
@@ -98,56 +96,17 @@ function resolveProfileLabel(header: Pick<LifePortraitProfileHeader, 'name' | 's
 
 function detectUnsupportedMethodology(chart: CompiledChartData | null): string | null {
   if (!chart) return null;
-  let obj: unknown = chart;
-  if (typeof obj === 'string') {
-    try {
-      obj = JSON.parse(obj);
-    } catch {
-      return null;
-    }
-  }
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
-  const rec = obj as Record<string, unknown>;
-  const meta =
-    rec.meta && typeof rec.meta === 'object' && !Array.isArray(rec.meta)
-      ? (rec.meta as Record<string, unknown>)
-      : undefined;
+  const meta = chart.meta as unknown as Record<string, unknown> | undefined;
   const sys = String(
-    meta?.astrologySystem ??
-      meta?.system ??
-      meta?.tradition ??
-      rec.tradition ??
-      rec.astrologySystem ??
-      ''
+    meta?.astrologySystem ?? meta?.system ?? meta?.tradition ?? ''
   )
     .trim()
     .toLowerCase();
-  const ayanamsha = String(meta?.ayanamsha ?? '').trim().toLowerCase();
-  if (
-    sys.includes('western') ||
-    sys.includes('tropical') ||
-    sys.includes('hellenistic') ||
-    ayanamsha.includes('tropical') ||
-    ayanamsha.includes('western')
-  ) {
-    return 'Life Portrait is currently available for Vedic Sidereal charts.';
-  }
-  const hasSiderealPlanets =
-    Array.isArray(rec.planets) &&
-    rec.planets.some((p) => p && typeof p === 'object');
-  if (!hasSiderealPlanets && rec.western && typeof rec.western === 'object') {
+  if (!sys) return null;
+  if (sys.includes('western') || sys.includes('tropical') || sys.includes('hellenistic')) {
     return 'Life Portrait is currently available for Vedic Sidereal charts.';
   }
   return null;
-}
-
-function toHttpError(err: unknown, fallbackMessage: string, fallbackCode: string): LifePortraitHttpError {
-  if (err instanceof LifePortraitHttpError) return err;
-  if (err instanceof LifePortraitRepoError) {
-    return new LifePortraitHttpError(err.status, err.message, err.code);
-  }
-  const msg = err instanceof Error ? err.message : fallbackMessage;
-  return new LifePortraitHttpError(500, fallbackMessage || msg, fallbackCode);
 }
 
 function assertAuthorizedProfile(
@@ -396,42 +355,27 @@ export async function getLifePortraitProfileView(params: {
   actorIsAdmin: boolean;
 }): Promise<LifePortraitProfileResponse> {
   const { repo, profileId, actorUserId, actorIsAdmin } = params;
-  let header: LifePortraitProfileHeader;
-  try {
-    header = assertAuthorizedProfile(
-      await repo.loadProfileHeader(profileId),
-      actorUserId,
-      actorIsAdmin
-    );
-  } catch (err) {
-    throw toHttpError(err, 'Unable to load this birth profile.', 'PROFILE_LOAD_FAILED');
-  }
+  const header = assertAuthorizedProfile(
+    await repo.loadProfileHeader(profileId),
+    actorUserId,
+    actorIsAdmin
+  );
 
-  let pricing: LifePortraitPricingConfig;
-  let adminConfig: LifePortraitAdminConfig | null;
-  let userCreditsBalance: number;
-  let complimentaryUsedUnlock: LifePortraitUnlockRow | null;
-  let existingEdition: LifePortraitEditionRow | null;
-  let unlocks: LifePortraitUnlockRow[];
-  try {
-    [
-      pricing,
-      adminConfig,
-      userCreditsBalance,
-      complimentaryUsedUnlock,
-      existingEdition,
-      unlocks,
-    ] = await Promise.all([
-      repo.getPricingConfig(),
-      repo.getAdminConfig ? repo.getAdminConfig().catch(() => null) : Promise.resolve(null),
-      repo.getUserCreditsBalance(actorUserId),
-      repo.getComplimentaryLifeUnlockForUser(actorUserId),
-      repo.getEditionByProfile(profileId, 'vedic_sidereal'),
-      repo.listUnlocksByProfile(profileId),
-    ]);
-  } catch (err) {
-    throw toHttpError(err, 'Unable to load Life Portrait configuration.', 'EDITION_BUILD_FAILED');
-  }
+  const [
+    pricing,
+    adminConfig,
+    userCreditsBalance,
+    complimentaryUsedUnlock,
+    existingEdition,
+    unlocks,
+  ] = await Promise.all([
+    repo.getPricingConfig(),
+    repo.getAdminConfig ? repo.getAdminConfig().catch(() => null) : Promise.resolve(null),
+    repo.getUserCreditsBalance(actorUserId),
+    repo.getComplimentaryLifeUnlockForUser(actorUserId),
+    repo.getEditionByProfile(profileId, 'vedic_sidereal'),
+    repo.listUnlocksByProfile(profileId),
+  ]);
 
   const profileLabel = resolveProfileLabel(header);
   const defaultReadingMode = adminConfig?.defaultViewMode ?? 'explore';
@@ -463,7 +407,6 @@ export async function getLifePortraitProfileView(params: {
       userCreditsBalance,
       complimentaryLifeUsedProfileId: complimentaryUsedUnlock?.profile_id ?? null,
       defaultReadingMode,
-      errorCode: 'PROFILE_NOT_ACTIVATED',
     };
   }
 
@@ -475,13 +418,7 @@ export async function getLifePortraitProfileView(params: {
   }
 
   if (!edition) {
-    let fullProfile;
-    try {
-      fullProfile = await repo.loadProfileChartPayload(profileId);
-    } catch (err) {
-      throw toHttpError(err, 'Unable to load birth chart data.', 'PROFILE_CHART_LOAD_FAILED');
-    }
-
+    const fullProfile = await repo.loadProfileChartPayload(profileId);
     if (!fullProfile?.chart_json) {
       const emptyStates = buildDomainStates({
         blueprint: null,
@@ -498,8 +435,7 @@ export async function getLifePortraitProfileView(params: {
         profileLabel,
         methodology: 'vedic_sidereal',
         isActivated: true,
-        notActivated: false,
-        preparing: true,
+        notActivated: true,
         unsupportedMethodology: null,
         isStale: false,
         generationStatus: 'blueprint_ready',
@@ -510,8 +446,7 @@ export async function getLifePortraitProfileView(params: {
         userCreditsBalance,
         complimentaryLifeUsedProfileId: complimentaryUsedUnlock?.profile_id ?? null,
         defaultReadingMode,
-        errorCode: 'SNAPSHOT_PENDING',
-        errorSummary: 'Still preparing this chart’s Life Portrait. Please check back in a moment or switch profiles.',
+        errorSummary: 'Birth chart data is missing; reactivate profile to prepare blueprint.',
       };
     }
 
@@ -543,81 +478,28 @@ export async function getLifePortraitProfileView(params: {
         userCreditsBalance,
         complimentaryLifeUsedProfileId: complimentaryUsedUnlock?.profile_id ?? null,
         defaultReadingMode,
-        errorCode: 'UNSUPPORTED_METHODOLOGY',
-      };
-    }
-
-    const normalizedChart = normalizeChartForBlueprint(fullProfile.chart_json);
-    if (!normalizedChart) {
-      const emptyStates = buildDomainStates({
-        blueprint: null,
-        sections: [],
-        unlocks,
-        pricing,
-        complimentaryUsedUnlock,
-        profileId,
-      });
-      return {
-        editionId: null,
-        isPrototype: false,
-        profileId,
-        profileLabel,
-        methodology: 'vedic_sidereal',
-        isActivated: true,
-        notActivated: false,
-        preparing: true,
-        unsupportedMethodology: null,
-        isStale: false,
-        generationStatus: 'blueprint_ready',
-        blueprint: null,
-        articlesById: {},
-        bookOrder: [],
-        domainStates: emptyStates,
-        userCreditsBalance,
-        complimentaryLifeUsedProfileId: complimentaryUsedUnlock?.profile_id ?? null,
-        defaultReadingMode,
-        errorCode: 'SNAPSHOT_PENDING',
-        errorSummary: 'This chart snapshot is still incomplete. Refresh shortly or switch to another profile.',
       };
     }
 
     const activeTopics = await repo.listActiveTopics().catch(() => [] as LifePortraitTopicRow[]);
-    let freshBlueprint: LifePortraitDiscoveryBlueprint;
-    try {
-      freshBlueprint = buildDiscoveryBlueprint(normalizedChart, {
-        label: profileLabel,
-        unlockedDomains: unlocks.filter((u) => !u.refunded_at).map((u) => u.domain_key),
-        complimentaryDomains: ['life'],
-        availableArticleIds: new Set<string>(),
-        topics: activeTopics,
-        adminConfig,
-      });
-    } catch (err) {
-      logger.error('[life-portrait/entitlements] Blueprint build failed', {
-        stage: 'buildDiscoveryBlueprint',
-        profileId,
-        message: err instanceof Error ? err.message : String(err),
-      });
-      throw new LifePortraitHttpError(
-        500,
-        'Unable to assemble the Life Portrait blueprint for this chart.',
-        'EDITION_BUILD_FAILED'
-      );
-    }
+    const freshBlueprint = buildDiscoveryBlueprint(fullProfile.chart_json, {
+      label: profileLabel,
+      unlockedDomains: unlocks.filter((u) => !u.refunded_at).map((u) => u.domain_key),
+      complimentaryDomains: ['life'],
+      availableArticleIds: new Set<string>(),
+      topics: activeTopics,
+      adminConfig,
+    });
 
-    try {
-      edition = await repo.upsertEdition({
-        user_id: header.user_id,
-        profile_id: profileId,
-        methodology: 'vedic_sidereal',
-        birth_input_revision: header.birthInputRevision,
-        dossier_version: CURRENT_NATAL_DOSSIER_VERSION,
-        blueprint_json: freshBlueprint,
-        generation_status: 'blueprint_ready',
-      });
-    } catch (err) {
-      throw toHttpError(err, 'Unable to save the Life Portrait edition.', 'EDITION_BUILD_FAILED');
-    }
+    edition = await repo.upsertEdition({
+      user_id: header.user_id,
+      profile_id: profileId,
+      methodology: 'vedic_sidereal',
+      birth_input_revision: header.birthInputRevision,
+      dossier_version: CURRENT_NATAL_DOSSIER_VERSION,
+      blueprint_json: freshBlueprint,
+      generation_status: 'blueprint_ready',
+    });
   }
 
   const sections = await repo.listSectionsByEdition(edition.id);

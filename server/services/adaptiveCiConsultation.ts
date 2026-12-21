@@ -23,8 +23,6 @@
  */
 
 import type {
-  AdaptiveCiInjectedEvidence,
-  AdaptiveCiInjectedEvidenceBlock,
   AdaptiveCiInspectorDiagnostics,
   AdaptiveCiPromptComponent,
   ConsultationInspectorTrace,
@@ -45,13 +43,10 @@ import {
 } from './abuseGuard';
 import {
   loadConsultationMarkdownBundle,
-  loadNatalTemporalCoreSelectively,
   type ConsultationMarkdownBundleResult,
 } from './chartIntelligenceSnapshotStore';
-import { computeVimshottari5LevelStackAtInstant } from './analyticalKernel/k09ChronologyAndActivation';
 import {
   buildProfilePiiContextFromRecord,
-  INSPECTOR_MAX_EVIDENCE_CHARS,
   INSPECTOR_MAX_RESPONSE_CHARS,
   INSPECTOR_MAX_SYSTEM_PROMPT_CHARS,
 } from './consultationInspector';
@@ -72,19 +67,12 @@ import {
   type AdaptiveCiRoutingResult,
 } from './intentRouter';
 import {
-  OpenRouterHttpError,
   streamOpenRouterCompletion,
   type OpenRouterContentPart,
   type OpenRouterMessage,
 } from './openrouter';
 import type { OrchestrationLlmAdapter } from './orchestration/types';
-import {
-  buildDeterministicTimingWidgets,
-  type DashaNode,
-  type PlanetPosition,
-  type SlowPlanetTransitPair,
-  type TimingWidgetChartInput,
-} from './jyotishMath';
+import type { PlanetPosition } from './jyotishMath';
 import { redactTelemetrySecrets } from './pipelineLogger';
 import {
   DEFAULT_ADAPTIVE_CI_CONFIG,
@@ -94,7 +82,6 @@ import {
   type AdaptiveCiCartridgeEntry,
   type AdaptiveCiConfig,
   type AdaptiveCiPromptLookupItem,
-  type AdaptiveCiReasoningEffort,
   type ChatbotConfig,
   type EnginePromptOverrides,
 } from './platformSettings';
@@ -172,7 +159,7 @@ function capDiagnosticString(
   if (originalChars <= maxChars) {
     return { value: clean, originalChars, storedChars: originalChars, isTruncated: false };
   }
-  const sliced = `${clean.slice(0, maxChars)}\n... [TRUNCATED FOR BOUNDED DIAGNOSTIC STORAGE AT ${maxChars} OF ${originalChars} CHARS]`;
+  const sliced = `${clean.slice(0, maxChars)}\n... [TRUNCATED AT ${maxChars} OF ${originalChars} CHARS]`;
   truncatedFields.push({ field: fieldPath, originalChars, storedChars: sliced.length, reason });
   return { value: sliced, originalChars, storedChars: sliced.length, isTruncated: true };
 }
@@ -281,7 +268,6 @@ export interface BuildAdaptiveCiSystemPromptParams {
   adaptiveConfig: AdaptiveCiConfig;
   masterPrompt: ResolvedMasterPromptRecord;
   generalCartridge: ResolvedMasterPromptRecord;
-  temporalModifier?: ResolvedMasterPromptRecord | null;
   specialistCartridges: ResolvedMasterPromptRecord[];
   outputFormatPrompt: ResolvedMasterPromptRecord;
   outputFormatSource: 'guide_override' | 'global_default' | 'missing';
@@ -289,7 +275,6 @@ export interface BuildAdaptiveCiSystemPromptParams {
   natalBundleHash?: string | null;
   natalBundleVersion?: string | null;
   temporalMarkdown?: string | null;
-  consultationInstantDashaNote?: string | null;
   gocharFeedText?: string | null;
   partnerSupplementText?: string | null;
   profile: ConsultationProfileRecord;
@@ -507,23 +492,6 @@ export function buildAdaptiveCiSystemPrompt(
     trackSlug: true,
   });
 
-  // 4b. Conditional Temporal Analysis Master Modifier (TEMPORAL_PREDICTIVE only, immediately after General Universal, deduplicated)
-  if (params.temporalModifier && params.temporalModifier.promptBody?.trim()) {
-    pushComponent({
-      source: mapPromptSourceToComponentSource(params.temporalModifier),
-      inspectorSource:
-        params.temporalModifier.source === 'override' ? 'preset_override' : 'db_override',
-      key: `aci_temporal_modifier_${params.temporalModifier.slug || 'aci_temporal'}`,
-      label: `Temporal Analysis Modifier (${params.temporalModifier.slug || 'aci_temporal'})`,
-      slug: params.temporalModifier.slug,
-      versionOrHash: formatVersionOrHash(params.temporalModifier),
-      role: 'temporal_modifier',
-      heading: 'TEMPORAL ANALYSIS MASTER MODIFIER (ACTIVE FOR TEMPORAL_PREDICTIVE)',
-      body: params.temporalModifier.promptBody,
-      trackSlug: true,
-    });
-  }
-
   // 5. Complete Micro CI — Natal Markdown (unrestricted, ZERO truncation, ZERO domain slicing)
   const natalVersionLabel = [
     params.natalBundleVersion || null,
@@ -546,9 +514,6 @@ export function buildAdaptiveCiSystemPrompt(
   // 6. Temporal CI Markdown & Daily Gochar (+ optional supplemental partner chart)
   const temporalParts: string[] = [];
   if (params.temporalMarkdown && params.temporalMarkdown.trim()) {
-    if (params.consultationInstantDashaNote && params.consultationInstantDashaNote.trim()) {
-      temporalParts.push(params.consultationInstantDashaNote.trim());
-    }
     temporalParts.push(
       `### Temporal Chart Intelligence Sheet (Target Date: ${params.targetDateIso})\n\n${params.temporalMarkdown.trim()}`
     );
@@ -823,7 +788,6 @@ export interface AdaptiveCiTestOverrides {
   adaptiveConfig?: AdaptiveCiConfig;
   masterPromptText?: string | null;
   generalCartridgeText?: string | null;
-  temporalModifierPromptText?: string | null;
   outputFormatPromptText?: string | null;
   specialistPromptsBySlug?: Record<string, string>;
   jevFetchImpl?: typeof fetch;
@@ -861,11 +825,7 @@ export interface RunAdaptiveCiConsultationParams {
   chatStyle: ChatStyle;
   gocharFeedText?: string | null;
   dailyTransitsPlanets?: readonly PlanetPosition[] | null;
-  dailyTransitsSlowPairs?: readonly SlowPlanetTransitPair[] | null;
   dailyTransitsDateIso?: string | null;
-  dailyTransitsSource?: 'provider_api' | 'deterministic_fallback' | null;
-  dailyTransitsProviderId?: string | null;
-  dailyTransitsReferenceUtcIso?: string | null;
   profileMemoryText?: string | null;
   memorySources?: string[];
   useFullProfileMemory?: boolean;
@@ -885,7 +845,6 @@ export interface RunAdaptiveCiConsultationParams {
   } | null;
   llmAdapterOverride?: OrchestrationLlmAdapter;
   adaptiveCiOverrides?: AdaptiveCiTestOverrides;
-  reasoningEffortOverride?: AdaptiveCiReasoningEffort;
   abortSignal: AbortSignal;
   onStatus?: (statusText: string) => void;
   onTimingWidgets?: (widgets: TimingProgressWidget[]) => void;
@@ -1000,8 +959,6 @@ export async function runAdaptiveCiVedicConsultation(
 
   const masterSlug = adaptiveConfig.master_prompt_slug.trim() || null;
   const generalSlug = adaptiveConfig.general_cartridge_slug.trim() || null;
-  const temporalModifierSlug = (adaptiveConfig.temporal_modifier_slug ?? 'aci_temporal').trim() || null;
-  const temporalModifierSlugLower = temporalModifierSlug ? temporalModifierSlug.toLowerCase() : null;
   const guideOutSlug =
     typeof params.guideOutputFormatSlug === 'string' && params.guideOutputFormatSlug.trim()
       ? params.guideOutputFormatSlug.trim()
@@ -1045,7 +1002,7 @@ export async function runAdaptiveCiVedicConsultation(
       opts.finalResponse,
       INSPECTOR_MAX_RESPONSE_CHARS,
       'expressionAndConfig.finalResponse',
-      'Adaptive CI stored inspector response cap (storage only — user stream received full response)',
+      'Adaptive CI stored inspector response cap',
       truncatedFields
     );
     const totalLatencyMs = Math.max(0, Date.now() - startedAtMs);
@@ -1494,13 +1451,9 @@ export async function runAdaptiveCiVedicConsultation(
   // ========================================================================
   // STEP 2: Jev Specialist Cartridge Routing (compact descriptions only — NO CI Markdown)
   // ========================================================================
-  params.onStatus?.('Consulting your chart…');
+  params.onStatus?.('Analysing your chart…');
   const specialistEntries: AdaptiveCiCartridgeEntry[] = [...adaptiveConfig.cartridges]
-    .filter(
-      (c) =>
-        !c.mandatory &&
-        (!temporalModifierSlugLower || c.slug.trim().toLowerCase() !== temporalModifierSlugLower)
-    )
+    .filter((c) => !c.mandatory)
     .sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug));
 
   const overridePrompts = overrides?.specialistPromptsBySlug;
@@ -1554,7 +1507,7 @@ export async function runAdaptiveCiVedicConsultation(
   // ========================================================================
   // STEP 3: Load Complete Migration 044 Micro CI + Temporal CI (ZERO legacy chart_json)
   // ========================================================================
-  params.onStatus?.('Consulting your chart…');
+  params.onStatus?.('Analysing your chart…');
   let natalMarkdown: string | null = null;
   let temporalMarkdown: string | null = null;
   let ciLoadStatus: AdaptiveCiInspectorDiagnostics['ciEvidence']['loadStatus'] = 'missing_or_null';
@@ -1563,7 +1516,6 @@ export async function runAdaptiveCiVedicConsultation(
   let snapshotBridgeStatus: string | null = null;
   let freshnessStatus: 'fresh' | 'override' | 'unavailable' = 'unavailable';
   let temporalSource: ConsultationMarkdownBundleResult['temporalSource'] = null;
-  let loadedTemporalDedup: ConsultationMarkdownBundleResult['temporalDedup'] = null;
 
   const mdOverride = params.consultationMarkdownOverride;
   if (mdOverride && typeof mdOverride.microMd === 'string' && mdOverride.microMd.trim()) {
@@ -1591,9 +1543,6 @@ export async function runAdaptiveCiVedicConsultation(
         regenerateTemporalIfMissing: true,
         suppliedDailyPlanets: params.dailyTransitsPlanets ?? null,
         suppliedTransitDateIso: params.dailyTransitsDateIso ?? null,
-        suppliedProviderSource: params.dailyTransitsProviderId ?? null,
-        suppliedTransitSource: params.dailyTransitsSource ?? null,
-        suppliedReferenceUtcIso: params.dailyTransitsReferenceUtcIso ?? null,
         houseFrame: 'whole_sign',
         targetDateIso,
         profileLabel: params.profile.short_name || params.profile.name,
@@ -1602,7 +1551,6 @@ export async function runAdaptiveCiVedicConsultation(
         natalMarkdown = bundle.natalMarkdown.trim();
         temporalMarkdown = bundle.temporalMarkdown?.trim() || null;
         temporalSource = bundle.temporalSource ?? null;
-        loadedTemporalDedup = bundle.temporalDedup ?? null;
         ciLoadStatus =
           temporalSource === 'regenerated_from_core'
             ? 'rendered_on_demand'
@@ -1897,13 +1845,10 @@ export async function runAdaptiveCiVedicConsultation(
     };
   }
 
-  // Load selected specialist cartridge bodies + conditional Temporal Modifier (in parallel, ZERO extra LLM calls)
+  // Load selected specialist cartridge bodies verbatim (deterministic order by config `order`)
   const entryOrderBySlug = new Map(specialistEntries.map((e) => [e.slug, e.order]));
-  const orderedSelectedSlugs = [...jevResult.selectedSpecialistSlugs]
-    .filter((slug) => !temporalModifierSlugLower || slug.trim().toLowerCase() !== temporalModifierSlugLower)
-    .sort((a, b) => (entryOrderBySlug.get(a) ?? 999) - (entryOrderBySlug.get(b) ?? 999) || a.localeCompare(b));
-  const shouldLoadTemporalModifier = Boolean(
-    jevResult.intent === 'TEMPORAL_PREDICTIVE' && temporalModifierSlug
+  const orderedSelectedSlugs = [...jevResult.selectedSpecialistSlugs].sort(
+    (a, b) => (entryOrderBySlug.get(a) ?? 999) - (entryOrderBySlug.get(b) ?? 999) || a.localeCompare(b)
   );
   const specialistWarnings: string[] = [];
   if (!temporalMarkdown) {
@@ -1911,162 +1856,41 @@ export async function runAdaptiveCiVedicConsultation(
       `Temporal CI (T01–T08) was unavailable for ${targetDateIso}; an explicit boundary notice was injected to prevent guessing active periods from static natal tables.`
     );
   }
-  const loadSinglePromptSlug = async (
-    slug: string,
-    overrideBody?: string | null,
-    displayLabel?: string
-  ): Promise<ResolvedMasterPromptRecord> => {
-    if (typeof overrideBody === 'string') {
-      const body = overrideBody.trim();
-      if (!body) {
-        return emptyMissingPromptRecord(slug, `Override body for "${slug}" is empty.`);
-      }
-      const hash = await sha256HexWeb(body);
-      return {
-        status: 'found' as const,
-        slug,
-        category: 'master_prompts',
-        displayName: displayLabel || slug,
-        version: 'override',
-        updatedAt: null,
-        modelId: null,
-        promptBody: body,
-        charCount: body.length,
-        contentHash: hash,
-        source: 'override' as const,
-      };
-    }
-    return resolveMasterPromptFromDb(slug, { skipCache });
-  };
-
-  // Lightweight consultation-instant Dasha check (no full-bundle regen; MD-AD-PD principal, SD/Prana supplementary)
-  const resolveConsultationInstantDashaNote = async (): Promise<string | null> => {
-    if (!loadedTemporalDedup) return null;
-    const chrono = loadedTemporalDedup.chronologyAndPeriodsT01T02K09;
-    const activeIntervals = Array.isArray(chrono?.activeIntervals) ? chrono.activeIntervals : [];
-    if (activeIntervals.length === 0) return null;
-
-    const nowMs = Date.now();
-    const nowIso = new Date(nowMs).toISOString();
-    const refUtcIso =
-      loadedTemporalDedup.epistemicAndNatalReference?.targetUtcIso || `${targetDateIso}T12:00:00.000Z`;
-    const allStillActive = activeIntervals.every((iv) => {
-      const s = Date.parse(String(iv.start || ''));
-      const e = Date.parse(String(iv.endExcl || ''));
-      return Number.isFinite(s) && Number.isFinite(e) && nowMs >= s && nowMs < e;
-    });
-    const pick = (lvl: string) => activeIntervals.find((iv) => iv.level === lvl);
-    if (allStillActive) {
-      const md = pick('mahadasha');
-      const ad = pick('antardasha');
-      const pd = pick('pratyantardasha');
-      const sd = pick('sookshma');
-      const pr = pick('prana');
-      const fmtPair = (iv: typeof md) =>
-        iv ? `${iv.lord} (${String(iv.start).slice(0, 10)} → ${String(iv.endExcl).slice(0, 10)})` : 'unavailable';
-      const fmtSub = (iv: typeof md) =>
-        iv ? `${iv.lord} (ends ${String(iv.endExcl).slice(0, 16).replace('T', ' ')} UTC)` : 'unavailable';
-      return [
-        `### Active Dasha Hierarchy at Consultation Instant (${nowIso})`,
-        `- **Principal framework (MD–AD–PD):** ${fmtPair(md)} › ${fmtPair(ad)} › ${fmtPair(pd)}`,
-        `- **Supplementary intraday levels:** Sookshma: ${fmtSub(sd)} | Prana: ${fmtSub(pr)}`,
-        `- Matches the cached Temporal CI sheet below (reference instant: ${refUtcIso}).`,
-      ].join('\n');
-    }
-
-    try {
-      const coreRes = await loadNatalTemporalCoreSelectively(
-        params.profile.id,
-        params.userId,
-        {
-          profileUpdatedAt: params.profile.updated_at ?? null,
-          analyticalUpdatedAt: params.profile.analytical_updated_at ?? null,
-        }
-      );
-      const core = coreRes?.core;
-      const birthMs = (core?.k01?.canonicalBirthInstant as { utc?: { timestampMs?: number } } | undefined)?.utc?.timestampMs;
-      const moonEv = (core?.k01?.natalEvidenceCore as Array<{ frame?: string; subject?: { id?: string }; observation?: { code?: string }; measurements?: Array<{ metric?: string; value?: number }> }> | undefined)?.find(
-        (e) =>
-          e.frame === 'vedic_lahiri' &&
-          e.subject?.id === 'Moon' &&
-          e.observation?.code === 'VEDIC_D1_PLANET_LONGITUDE'
-      );
-      const moonLon = moonEv?.measurements?.find((m) => m.metric === 'longitude_deg')?.value;
-      const rawYearDays = Number(
-        (chrono?.timebase as Record<string, unknown> | undefined)?.dashaYearConventionDays
-      );
-      const dashaYearConventionDays =
-        Number.isFinite(rawYearDays) && rawYearDays > 300 ? rawYearDays : 365.24219;
-      if (typeof birthMs !== 'number' || !Number.isFinite(birthMs) || typeof moonLon !== 'number' || !Number.isFinite(moonLon)) {
-        return null;
-      }
-      const liveStack = computeVimshottari5LevelStackAtInstant({
-        moonSiderealLonDeg: moonLon,
-        birthTimestampMs: birthMs,
-        targetMs: nowMs,
-        dashaYearConventionDays,
-      });
-      const findIv = (lvl: string) => liveStack.intervals.find((iv) => iv.hierarchyLevel === lvl);
-      const fmtIv = (iv: ReturnType<typeof findIv>) =>
-        iv ? `${iv.lord} (${iv.startUtc.slice(0, 10)} → ${iv.endUtcExclusive.slice(0, 10)})` : 'unavailable';
-      const fmtIntraday = (iv: ReturnType<typeof findIv>) =>
-        iv ? `${iv.lord} (${iv.startUtc.slice(0, 16).replace('T', ' ')} → ${iv.endUtcExclusive.slice(0, 16).replace('T', ' ')} UTC)` : 'unavailable';
-      return [
-        `### Active Dasha Hierarchy at Consultation Instant (${nowIso}) — Authoritative for Current Moment`,
-        `- **Principal framework (MD–AD–PD):** ${fmtIv(findIv('mahadasha'))} › ${fmtIv(findIv('antardasha'))} › ${fmtIv(findIv('pratyantardasha'))}`,
-        `- **Supplementary intraday levels:** Sookshma: ${fmtIntraday(findIv('sookshma'))} | Prana: ${fmtIntraday(findIv('prana'))}`,
-        `- *Reference-time reconciliation:* The cached Temporal CI sheet below is anchored at ${refUtcIso}; an intraday boundary has since rolled over. Use the consultation-instant hierarchy above for what is active right now, while keeping MD–AD–PD as the principal interpretative frame.`,
-      ].join('\n');
-    } catch {
-      return null;
-    }
-  };
-
   const loadedSpecialists: ResolvedMasterPromptRecord[] = [];
-  let loadedTemporalModifier: ResolvedMasterPromptRecord | null = null;
-
-  const [specialistLoads, temporalModLoad, consultationInstantDashaNote] = await Promise.all([
-    orderedSelectedSlugs.length > 0
-      ? Promise.all(
-          orderedSelectedSlugs.map((slug) =>
-            loadSinglePromptSlug(
-              slug,
-              overridePrompts && typeof overridePrompts[slug] === 'string'
-                ? overridePrompts[slug]
-                : undefined,
-              specialistEntries.find((e) => e.slug === slug)?.label || slug
-            )
-          )
-        )
-      : Promise.resolve([] as ResolvedMasterPromptRecord[]),
-    shouldLoadTemporalModifier && temporalModifierSlug
-      ? loadSinglePromptSlug(
-          temporalModifierSlug,
-          typeof overrides?.temporalModifierPromptText === 'string'
-            ? overrides.temporalModifierPromptText
-            : undefined,
-          'Temporal Analysis Modifier'
-        )
-      : Promise.resolve(null),
-    resolveConsultationInstantDashaNote(),
-  ]);
-
-  for (const rec of specialistLoads) {
-    if (rec.status === 'found' && rec.promptBody?.trim()) {
-      loadedSpecialists.push(rec);
-    } else {
-      specialistWarnings.push(
-        `Selected specialist "${rec.slug || 'unknown'}" could not be loaded (status=${rec.status}); continuing with remaining cartridges.`
-      );
-    }
-  }
-  if (shouldLoadTemporalModifier && temporalModLoad) {
-    if (temporalModLoad.status === 'found' && temporalModLoad.promptBody?.trim()) {
-      loadedTemporalModifier = temporalModLoad;
-    } else {
-      specialistWarnings.push(
-        `Temporal modifier "${temporalModifierSlug}" could not be loaded (status=${temporalModLoad.status}); continuing without it.`
-      );
+  if (orderedSelectedSlugs.length > 0) {
+    const specialistLoads = await Promise.all(
+      orderedSelectedSlugs.map(async (slug) => {
+        if (overridePrompts && typeof overridePrompts[slug] === 'string') {
+          const body = overridePrompts[slug].trim();
+          if (!body) {
+            return emptyMissingPromptRecord(slug, `Override body for "${slug}" is empty.`);
+          }
+          const hash = await sha256HexWeb(body);
+          return {
+            status: 'found' as const,
+            slug,
+            category: 'master_prompts',
+            displayName: specialistEntries.find((e) => e.slug === slug)?.label || slug,
+            version: 'override',
+            updatedAt: null,
+            modelId: null,
+            promptBody: body,
+            charCount: body.length,
+            contentHash: hash,
+            source: 'override' as const,
+          };
+        }
+        return resolveMasterPromptFromDb(slug, { skipCache });
+      })
+    );
+    for (const rec of specialistLoads) {
+      if (rec.status === 'found' && rec.promptBody?.trim()) {
+        loadedSpecialists.push(rec);
+      } else {
+        specialistWarnings.push(
+          `Selected specialist "${rec.slug || 'unknown'}" could not be loaded (status=${rec.status}); continuing with remaining cartridges.`
+        );
+      }
     }
   }
 
@@ -2078,137 +1902,10 @@ export async function runAdaptiveCiVedicConsultation(
       ? 'practitioner'
       : jevResult.fluency || params.effectiveFluencyFallback || 'beginner';
 
-  const normalizeIsoDate = (raw: unknown): string | null => {
-    if (typeof raw !== 'string') return null;
-    const trimmed = raw.trim().slice(0, 10);
-    return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : null;
-  };
-
-  const buildAdaptiveCiTimingWidgets = (): TimingProgressWidget[] => {
-    const rawIntervals = loadedTemporalDedup?.chronologyAndPeriodsT01T02K09?.activeIntervals;
-    const intervals = Array.isArray(rawIntervals) ? rawIntervals : [];
-    const pickInterval = (levelName: string) => {
-      const hit = intervals.find(
-        (iv) =>
-          iv &&
-          typeof iv === 'object' &&
-          typeof (iv as { level?: unknown }).level === 'string' &&
-          (iv as { level: string }).level.trim().toLowerCase() === levelName
-      ) as { lord?: unknown; start?: unknown; endExcl?: unknown } | undefined;
-      if (!hit || typeof hit.lord !== 'string' || !hit.lord.trim()) return null;
-      const startDate = normalizeIsoDate(hit.start);
-      const endDate = normalizeIsoDate(hit.endExcl);
-      if (!startDate || !endDate || endDate <= startDate) return null;
-      return { lord: hit.lord.trim(), startDate, endDate };
-    };
-
-    const mdIv = pickInterval('mahadasha');
-    const adIv = pickInterval('antardasha');
-    const pdIv = pickInterval('pratyantardasha');
-    const hasDasha = Boolean(mdIv || adIv || pdIv);
-
-    const sameDatePairs =
-      params.dailyTransitsDateIso === targetDateIso &&
-      Array.isArray(params.dailyTransitsSlowPairs) &&
-      params.dailyTransitsSlowPairs.length > 0
-        ? [...params.dailyTransitsSlowPairs]
-        : [];
-    const hasTransits = sameDatePairs.length > 0;
-
-    if (!hasDasha && !hasTransits) {
-      return [];
-    }
-
-    let chartInput: TimingWidgetChartInput | null = null;
-    if (mdIv || adIv || pdIv) {
-      const pdNode: DashaNode | null = pdIv
-        ? {
-            lord: pdIv.lord,
-            level: 'pratyantardasha',
-            startDate: pdIv.startDate,
-            endDate: pdIv.endDate,
-          }
-        : null;
-      const adNode: DashaNode | null = adIv
-        ? {
-            lord: adIv.lord,
-            level: 'antardasha',
-            startDate: adIv.startDate,
-            endDate: adIv.endDate,
-            ...(pdNode ? { children: [pdNode] } : {}),
-          }
-        : null;
-      const mdNode: DashaNode | null = mdIv
-        ? {
-            lord: mdIv.lord,
-            level: 'mahadasha',
-            startDate: mdIv.startDate,
-            endDate: mdIv.endDate,
-            ...(adNode ? { children: [adNode] } : {}),
-          }
-        : null;
-
-      if (mdNode) {
-        chartInput = { vimshottari: { timeline: [mdNode] } };
-      } else if (adIv) {
-        chartInput = {
-          vimshottari: {
-            currentStack: {
-              mahadasha: adIv.lord,
-              antardasha: adIv.lord,
-              pratyantardasha: pdIv?.lord || '',
-              mdEnd: '',
-              adStart: adIv.startDate,
-              adEnd: adIv.endDate,
-              ...(pdIv ? { pdStart: pdIv.startDate } : {}),
-              pdEnd: pdIv?.endDate || '',
-            },
-          },
-        };
-      }
-    }
-
-    const rawWidgets = buildDeterministicTimingWidgets(
-      chartInput,
-      hasTransits
-        ? { transitDate: targetDateIso, slowTransitPairs: sameDatePairs }
-        : null,
-      targetDateIso
-    );
-
-    const syntheticPrevNextLabel = (
-      id: string,
-      side: 'previous' | 'next',
-      label: string
-    ): string => {
-      if (side === 'previous') {
-        if (id === 'md' && label === 'Birth MD') return 'Previous MD';
-        if (id === 'ad' && label === 'Birth Start') return 'Previous AD';
-        if (id === 'pd' && label === 'Prior AD') return 'Previous PD';
-      } else {
-        if (id === 'md' && label === 'Next Cycle') return 'Next MD';
-        if (id === 'ad' && label === 'Cycle End') return 'Next AD';
-        if (id === 'pd' && label === 'Next AD') return 'Next PD';
-      }
-      return label;
-    };
-
-    return rawWidgets
-      .filter((w) => (w.kind === 'dasha' ? hasDasha : hasTransits))
-      .map((w) => ({
-        ...w,
-        previous: { ...w.previous, label: syntheticPrevNextLabel(w.id, 'previous', w.previous.label) },
-        next: { ...w.next, label: syntheticPrevNextLabel(w.id, 'next', w.next.label) },
-      }));
-  };
-
-  const timingWidgets = buildAdaptiveCiTimingWidgets();
-
   const built = buildAdaptiveCiSystemPrompt({
     adaptiveConfig,
     masterPrompt,
     generalCartridge,
-    temporalModifier: loadedTemporalModifier,
     specialistCartridges: loadedSpecialists,
     outputFormatPrompt,
     outputFormatSource,
@@ -2216,7 +1913,6 @@ export async function runAdaptiveCiVedicConsultation(
     natalBundleHash: snapshotHash,
     natalBundleVersion: snapshotBundleVersion,
     temporalMarkdown,
-    consultationInstantDashaNote,
     gocharFeedText: params.gocharFeedText,
     partnerSupplementText: params.partnerSupplementText,
     profile: params.profile,
@@ -2232,7 +1928,7 @@ export async function runAdaptiveCiVedicConsultation(
     voicePreset: params.voicePreset,
     engineOverrides: params.engineOverrides,
     conversationalRulesText: params.conversationalRulesText,
-    timingWidgets,
+    timingWidgets: [],
     targetDateIso,
     turnCount: params.historyMessages.length,
   });
@@ -2259,28 +1955,7 @@ export async function runAdaptiveCiVedicConsultation(
   // STEP 5: Single Primary Reasoning Inference (Streaming + Leak Shield)
   // ========================================================================
   const HOLD_BACK_CHARS = 32;
-  const allowedTimingWidgetIds = new Set<string>(timingWidgets.map((w) => w.id.toLowerCase()));
-  if (timingWidgets.length > 0) {
-    params.onTimingWidgets?.(timingWidgets);
-  }
-  const buildInjectedBlock = async (
-    raw: string | null | undefined
-  ): Promise<AdaptiveCiInjectedEvidenceBlock> => {
-    const text = typeof raw === 'string' && raw.length > 0 ? raw : null;
-    if (!text) {
-      return { text: null, sha256: null, originalChars: 0, storedChars: 0, isTruncated: false };
-    }
-    const sha256 = await sha256HexWeb(text);
-    const isTruncated = text.length > INSPECTOR_MAX_EVIDENCE_CHARS;
-    const stored = isTruncated ? text.slice(0, INSPECTOR_MAX_EVIDENCE_CHARS) : text;
-    return {
-      text: stored,
-      sha256,
-      originalChars: text.length,
-      storedChars: stored.length,
-      isTruncated,
-    };
-  };
+  const allowedTimingWidgetIds = new Set<string>();
   let rawAccumulated = '';
   let flushedLength = 0;
   let hiddenBlockHoldStarted = false;
@@ -2333,32 +2008,16 @@ export async function runAdaptiveCiVedicConsultation(
     }
   };
 
-  params.onStatus?.('Preparing your answer…');
-
-  const effectiveReasoningEffort: AdaptiveCiReasoningEffort =
-    params.reasoningEffortOverride ?? adaptiveConfig.reasoning_effort ?? 'none';
-  const disableReasoningForCall = effectiveReasoningEffort === 'none';
-  const reasoningEffortForCall =
-    effectiveReasoningEffort === 'none' ? undefined : effectiveReasoningEffort;
+  params.onStatus?.('Analysing your chart…');
 
   const reasoningStartedAt = Date.now();
-  const prepLatencyMs = Math.max(0, reasoningStartedAt - startedAtMs - jevResult.latencyMs);
   let totalTokensIn = 0;
   let totalTokensOut = 0;
   let reportedCostUsd: number | null = null;
   let anyReportedCost = false;
   let reportedReasoningTokens: number | null = null;
   let reportedCachedTokens: number | null = null;
-  let reportedReasoningPayload: Record<string, unknown> | null = disableReasoningForCall
-    ? { effort: 'none' }
-    : effectiveReasoningEffort === 'auto'
-      ? { enabled: true }
-      : { effort: effectiveReasoningEffort };
-  let reportedReasoningFallbackApplied = false;
-  let reportedReasoningFallbackReason: string | null = null;
-  let reportedReasoningChars: number | null = null;
   let finishReason: string | null = null;
-  let nativeFinishReason: string | null = null;
   let reasoningCallsCount = 0;
   let continuationCallsCount = 0;
   let aborted = false;
@@ -2373,8 +2032,7 @@ export async function runAdaptiveCiVedicConsultation(
           messages: msgs,
           maxTokens: maxTok,
           temperature: params.temperature ?? 0.45,
-          disableReasoning: disableReasoningForCall,
-          reasoningEffort: reasoningEffortForCall,
+          disableReasoning: true,
           abortSignal: internalAbort.signal,
           onChunk: handleChunk,
         });
@@ -2385,8 +2043,7 @@ export async function runAdaptiveCiVedicConsultation(
         messages: msgs,
         maxTokens: maxTok,
         temperature: params.temperature ?? 0.45,
-        disableReasoning: disableReasoningForCall,
-        reasoningEffort: reasoningEffortForCall,
+        disableReasoning: true,
         abortSignal: internalAbort.signal,
         onChunk: handleChunk,
       });
@@ -2398,10 +2055,6 @@ export async function runAdaptiveCiVedicConsultation(
     totalTokensOut += streamRes.tokensOut;
     aborted = Boolean(streamRes.aborted);
     finishReason = streamRes.finishReason ?? null;
-    nativeFinishReason =
-      typeof (streamRes as { nativeFinishReason?: string | null }).nativeFinishReason === 'string'
-        ? (streamRes as { nativeFinishReason: string }).nativeFinishReason
-        : null;
     if (
       typeof (streamRes as { actualCostUsd?: number | null }).actualCostUsd === 'number' &&
       Number.isFinite((streamRes as { actualCostUsd?: number | null }).actualCostUsd)
@@ -2420,24 +2073,6 @@ export async function runAdaptiveCiVedicConsultation(
       Number.isFinite((streamRes as { cachedTokens?: number | null }).cachedTokens)
     ) {
       reportedCachedTokens = (streamRes as { cachedTokens: number }).cachedTokens;
-    }
-    const streamReasoningMeta = streamRes as {
-      reasoningRequested?: Record<string, unknown> | null;
-      reasoningFallbackApplied?: boolean;
-      reasoningFallbackReason?: string | null;
-      reasoningChars?: number;
-    };
-    if (streamReasoningMeta.reasoningRequested !== undefined) {
-      reportedReasoningPayload = streamReasoningMeta.reasoningRequested;
-    }
-    if (typeof streamReasoningMeta.reasoningFallbackApplied === 'boolean') {
-      reportedReasoningFallbackApplied = streamReasoningMeta.reasoningFallbackApplied;
-    }
-    if (typeof streamReasoningMeta.reasoningFallbackReason === 'string') {
-      reportedReasoningFallbackReason = streamReasoningMeta.reasoningFallbackReason;
-    }
-    if (typeof streamReasoningMeta.reasoningChars === 'number' && Number.isFinite(streamReasoningMeta.reasoningChars)) {
-      reportedReasoningChars = streamReasoningMeta.reasoningChars;
     }
 
     if (
@@ -2472,9 +2107,6 @@ export async function runAdaptiveCiVedicConsultation(
         reportedCostUsd = (reportedCostUsd ?? 0) + (contRes as { actualCostUsd: number }).actualCostUsd;
         anyReportedCost = true;
       }
-      if (typeof (contRes as { nativeFinishReason?: string | null }).nativeFinishReason === 'string') {
-        nativeFinishReason = (contRes as { nativeFinishReason: string }).nativeFinishReason;
-      }
       if (
         typeof (contRes as { cachedTokens?: number | null }).cachedTokens === 'number' &&
         Number.isFinite((contRes as { cachedTokens?: number | null }).cachedTokens)
@@ -2483,154 +2115,6 @@ export async function runAdaptiveCiVedicConsultation(
           (reportedCachedTokens ?? 0) + (contRes as { cachedTokens: number }).cachedTokens;
       }
     }
-  } catch (streamErr) {
-    if (params.captureInspector && streamErr && typeof streamErr === 'object') {
-      const errMsg = streamErr instanceof Error ? streamErr.message : String(streamErr);
-      const isHttpErr = streamErr instanceof OpenRouterHttpError;
-      const errHttpStatus = isHttpErr ? streamErr.status : null;
-      const errProviderBody =
-        isHttpErr && streamErr.rawDetail
-          ? redactTelemetrySecrets(streamErr.rawDetail).slice(0, 800)
-          : null;
-      const errModelUsed = isHttpErr && streamErr.model ? streamErr.model : resolvedModel;
-      const errInjectedEvidence: AdaptiveCiInjectedEvidence = {
-        capturedAtUtcIso: new Date().toISOString(),
-        captureKind: 'verbatim_consultation_time',
-        mode: 'micro',
-        source: ciLoadStatus,
-        targetDateIso,
-        natalCacheIdentityHash: snapshotHash,
-        engineBundleVersion: snapshotBundleVersion,
-        natalMd: await buildInjectedBlock(natalMarkdown),
-        temporalMd: await buildInjectedBlock(temporalMarkdown),
-        gocharFeed: gocharIncluded
-          ? await buildInjectedBlock(params.gocharFeedText?.trim() || null)
-          : null,
-        partnerSupplement: partnerSupplementIncluded
-          ? await buildInjectedBlock(params.partnerSupplementText?.trim() || null)
-          : null,
-      };
-      const errDiagnostics: AdaptiveCiInspectorDiagnostics = {
-        executionPath: 'adaptive_ci',
-        jevRouting: {
-          source: jevResult.source,
-          jevAttempted: jevResult.jevAttempted,
-          model: jevResult.model,
-          endpoint: jevResult.endpoint,
-          catalogueVersion: jevResult.catalogueVersion,
-          eligibleSlugs: jevResult.eligibleSlugs,
-          rawClassifiedSlugs: jevResult.rawClassifiedSlugs,
-          selectedSpecialistSlugs: jevResult.selectedSpecialistSlugs,
-          excludedByLimitSlugs: jevResult.excludedByLimitSlugs,
-          maxSpecialistsApplied: jevResult.maxSpecialistsApplied,
-          intent: jevResult.intent,
-          legacyIntent: jevResult.legacyIntent,
-          fluency: effectiveFluency,
-          nativeConfidence: jevResult.nativeConfidence,
-          latencyMs: jevResult.latencyMs,
-          routingCallsCount: jevResult.routingCallsCount,
-          estimatedCostUsd: jevResult.estimatedCostUsd,
-          costBasis: jevResult.costBasis,
-          fallbackUsed: jevResult.fallbackUsed,
-          fallbackReason: jevResult.fallbackReason,
-          error: jevResult.error,
-          historyTurnsCount: jevResult.historyTurnsCount,
-          questionLength: jevResult.questionLength,
-          rawResponse: boundJevRawResponse(jevResult.rawResponse),
-        },
-        readiness: {
-          ready: true,
-          blockedReason: null,
-          masterPromptSlug: masterPrompt.slug,
-          generalCartridgeSlug: generalCartridge.slug,
-          outputFormatSlug: outputFormatPrompt.slug,
-          outputFormatSource,
-          specialistWarnings,
-        },
-        promptAssembly: {
-          totalChars: built.totalChars,
-          totalApproxTokens: built.totalApproxTokens,
-          promptBudgetWarnChars: adaptiveConfig.prompt_budget_warn_chars,
-          promptBudgetWarning: built.promptBudgetWarning,
-          anySilentTruncation: false,
-          components: built.components,
-          duplicateWarnings: built.duplicateWarnings,
-          disabledOrBypassedModules: built.disabledOrBypassedModules,
-          compatibilityWarnings: built.compatibilityWarnings,
-        },
-        ciEvidence: {
-          representation: 'micro',
-          loadStatus: ciLoadStatus,
-          natalChars: natalMarkdown.length,
-          temporalChars: temporalMarkdown?.length || 0,
-          includesTemporal: Boolean(temporalMarkdown && temporalMarkdown.length > 0),
-          temporalDateIso: targetDateIso,
-          gocharIncluded,
-          partnerSupplementIncluded,
-          natalCacheIdentityHash: snapshotHash,
-          engineBundleVersion: snapshotBundleVersion,
-          bridgeStatus: snapshotBridgeStatus || 'ready',
-          freshnessStatus,
-          profileUpdatedAt: params.profile.updated_at ?? null,
-          analyticalUpdatedAt: params.profile.analytical_updated_at ?? null,
-          legacyChartEvidenceInjected: false,
-        },
-        execution: {
-          modelUsed: errModelUsed,
-          requestedModel: params.model,
-          reasoningCallsCount,
-          continuationCallsCount,
-          routingLatencyMs: jevResult.latencyMs,
-          prepLatencyMs,
-          reasoningLatencyMs: Math.max(0, Date.now() - reasoningStartedAt),
-          totalLatencyMs: Math.max(0, Date.now() - startedAtMs),
-          tokensIn: totalTokensIn,
-          tokensOut: totalTokensOut,
-          cachedTokens: reportedCachedTokens,
-          reasoningTokens: reportedReasoningTokens,
-          reasoningEffortRequested: effectiveReasoningEffort,
-          reasoningPayloadSent: reportedReasoningPayload,
-          reasoningFallbackApplied: reportedReasoningFallbackApplied,
-          reasoningFallbackReason: reportedReasoningFallbackReason || redactTelemetrySecrets(errMsg).slice(0, 400),
-          reasoningChars: reportedReasoningChars,
-          maxOutputTokens: params.maxOutputTokens,
-          costUsd: reportedCostUsd,
-          costBasis: anyReportedCost ? 'reported' : 'unavailable',
-          finishReason,
-          nativeFinishReason,
-          httpStatus: errHttpStatus,
-          providerErrorBody: errProviderBody,
-          failureStage: 'streaming',
-          blocked: false,
-          aborted: params.abortSignal.aborted,
-          leakIntercepted: false,
-          creditsCharged: 0,
-          creditsRefunded: 0,
-          billingStatus: 'not_charged',
-        },
-        injectedEvidence: errInjectedEvidence,
-      };
-      const attachedTrace = buildTraceObject({
-        systemPrompt: built.systemPrompt,
-        finalResponse: null,
-        tokensIn: totalTokensIn,
-        tokensOut: totalTokensOut,
-        creditsCharged: 0,
-        aborted: params.abortSignal.aborted,
-        leakIntercepted: false,
-        actionTaken: 'error',
-        promptSections: built.inspectorSections,
-        diagnostics: errDiagnostics,
-      });
-      attachedTrace.performance.errorsAndDegradedNotes = [
-        ...attachedTrace.performance.errorsAndDegradedNotes,
-        redactTelemetrySecrets(
-          errHttpStatus !== null ? `[HTTP ${errHttpStatus}] ${errMsg}` : errMsg
-        ).slice(0, 500),
-      ];
-      (streamErr as { inspectorTrace?: ConsultationInspectorTrace }).inspectorTrace = attachedTrace;
-    }
-    throw streamErr;
   } finally {
     params.abortSignal.removeEventListener('abort', onOuterAbort);
   }
@@ -2678,25 +2162,6 @@ export async function runAdaptiveCiVedicConsultation(
   // ========================================================================
   // STEP 6: Full Honest Diagnostics Payload
   // ========================================================================
-  let injectedEvidence: AdaptiveCiInjectedEvidence | null = null;
-  if (params.captureInspector) {
-    injectedEvidence = {
-      capturedAtUtcIso: new Date().toISOString(),
-      captureKind: 'verbatim_consultation_time',
-      mode: 'micro',
-      source: ciLoadStatus,
-      targetDateIso,
-      natalCacheIdentityHash: snapshotHash,
-      engineBundleVersion: snapshotBundleVersion,
-      natalMd: await buildInjectedBlock(natalMarkdown),
-      temporalMd: await buildInjectedBlock(temporalMarkdown),
-      gocharFeed: gocharIncluded ? await buildInjectedBlock(params.gocharFeedText?.trim() || null) : null,
-      partnerSupplement: partnerSupplementIncluded
-        ? await buildInjectedBlock(params.partnerSupplementText?.trim() || null)
-        : null,
-    };
-  }
-
   const diagnostics: AdaptiveCiInspectorDiagnostics = {
     executionPath: 'adaptive_ci',
     jevRouting: {
@@ -2764,33 +2229,23 @@ export async function runAdaptiveCiVedicConsultation(
     },
     execution: {
       modelUsed: resolvedModel,
-      requestedModel: params.model,
       reasoningCallsCount,
       continuationCallsCount,
       routingLatencyMs: jevResult.latencyMs,
-      prepLatencyMs,
       reasoningLatencyMs,
       totalLatencyMs,
       tokensIn: totalTokensIn,
       tokensOut: totalTokensOut,
       cachedTokens: reportedCachedTokens,
       reasoningTokens: reportedReasoningTokens,
-      reasoningEffortRequested: effectiveReasoningEffort,
-      reasoningPayloadSent: reportedReasoningPayload,
-      reasoningFallbackApplied: reportedReasoningFallbackApplied,
-      reasoningFallbackReason: reportedReasoningFallbackReason,
-      reasoningChars: reportedReasoningChars,
-      maxOutputTokens: params.maxOutputTokens,
       costUsd,
       costBasis,
       finishReason,
-      nativeFinishReason,
       blocked: false,
       aborted,
       leakIntercepted,
       creditsCharged,
     },
-    injectedEvidence,
   };
 
   // Keep convergenceBandLabel empty so UI never shows legacy "X/5 Pillars Aligned" badge.
@@ -2822,12 +2277,10 @@ export async function runAdaptiveCiVedicConsultation(
       })
     : null;
 
-  const effectiveTimingWidgets = aborted || leakIntercepted ? [] : timingWidgets;
-
   return {
     fullText: finalText,
     techBreakdown,
-    timingWidgets: effectiveTimingWidgets,
+    timingWidgets: [],
     tokensIn: totalTokensIn,
     tokensOut: totalTokensOut,
     creditsCharged,

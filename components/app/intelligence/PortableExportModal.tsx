@@ -108,7 +108,7 @@ const PortableExportModal: React.FC<PortableExportModalProps> = ({
       setStatus({
         profileId,
         profileLabel,
-        packVersion: 'portable_md.v2',
+        packVersion: 'portable_md.v1',
         pricing: { packCredits: 2500, packUsdSuggested: 24, temporalRefreshCredits: 250 },
         isNatalUnlocked: false,
         unlockedTemporalDates: [],

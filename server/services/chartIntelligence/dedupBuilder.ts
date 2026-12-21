@@ -37,13 +37,6 @@ import {
 } from '../analyticalKernel';
 import { evaluateK10Adjudication } from '../analyticalKernel/k10RefineEngine';
 import { Q05_DIMENSION_KEYS, Q06_DIMENSION_KEYS } from '../analyticalKernel/q05q06Types';
-import { extractForwardTransitMilestones } from '../analyticalKernel/transitEphemerisSeries';
-import { circularContainsLon } from '../v2Engine/verifier';
-import {
-  bhavatBhavamHouse,
-  getBadhakaHouseFromSign,
-  inclusiveHouseOffset,
-} from './neutralTerminology';
 import type {
   NatalDedupBirthInstant,
   NatalDedupDocument,
@@ -649,44 +642,6 @@ function buildCompletePlanetStrength(
       ? `Provider-reported total (${roundNum(effectiveProviderVirupas, 2)}V / ${totalRupasVal}R, BPHS ${providerPassBphs ? 'PASS' : 'LOW'}) differs from 6-component sum (${componentSumVirupas}V / ${componentSumRupas}R, BPHS ${componentSumPassBphs ? 'PASS' : 'LOW'}) by ${providerVsComponentDiffVirupas! >= 0 ? '+' : ''}${providerVsComponentDiffVirupas}V${passLowFlip ? ' — PASS/LOW FLIP' : ''}. Both values retained with provenance.`
       : null;
 
-  const measurementStatus =
-    effectiveProviderVirupas === null && componentSumVirupas === null
-      ? 'unavailable'
-      : passLowFlip
-        ? 'disputed_pass_low_flip'
-        : discrepancyDetected
-          ? 'discrepancy_detected'
-          : effectiveProviderVirupas !== null && componentSumVirupas !== null
-            ? 'consistent'
-            : 'single_basis_only';
-  const basisNote =
-    passLowFlip && effectiveProviderVirupas !== null && componentSumVirupas !== null
-      ? `DISPUTED/INDETERMINATE: provider_total (${roundNum(effectiveProviderVirupas, 2)}V / ${totalRupasVal}R, BPHS ${providerPassBphs ? 'PASS' : 'LOW'}) vs sum6_components (${componentSumVirupas}V / ${componentSumRupas}R, BPHS ${componentSumPassBphs ? 'PASS' : 'LOW'}) — PASS/LOW flip.`
-      : discrepancyDetected && effectiveProviderVirupas !== null && componentSumVirupas !== null
-        ? `Provider total (${roundNum(effectiveProviderVirupas, 2)}V) differs from sum6_components (${componentSumVirupas}V) by ${providerVsComponentDiffVirupas! >= 0 ? '+' : ''}${providerVsComponentDiffVirupas}V (no PASS/LOW flip).`
-        : null;
-
-  // Deterministic numeric argmax across the 4 Vimshopaka schemes (never confuse selection policy with argmax)
-  let computedHighestScheme: string | null = null;
-  let computedHighestScore: number | null = null;
-  let computedHighestTies: string[] = [];
-  for (const schKey of ['shadvarga', 'saptavarga', 'dashavarga', 'shodashavarga']) {
-    const sObj = asRec(schemes[schKey]);
-    const val = typeof sObj?.scoreOutOf20 === 'number' ? sObj.scoreOutOf20 : null;
-    if (val === null) continue;
-    if (computedHighestScore === null || val > computedHighestScore + 1e-6) {
-      computedHighestScore = val;
-      computedHighestScheme = schKey;
-      computedHighestTies = [schKey];
-    } else if (Math.abs(val - computedHighestScore) <= 1e-6) {
-      computedHighestTies.push(schKey);
-    }
-  }
-  const selectedVimScheme =
-    (bavVim?.selectedVimshopakaScheme as string | null | undefined) ?? null;
-  const highestVimScheme =
-    computedHighestScheme ?? (bavVim?.highestVimshopakaScheme as string | null | undefined) ?? null;
-
   return {
     shadbala: {
       source: sbRecon?.provider ? 'provider' : 'canonical_local',
@@ -705,8 +660,6 @@ function buildCompletePlanetStrength(
       providerVsComponentDiffVirupas,
       discrepancyDetected,
       passLowFlip,
-      measurementStatus,
-      basisNote,
       provenanceNote,
       canonicalSubcomponentsVirupas:
         Object.keys(subcomponents).length > 0 ? subcomponents : null,
@@ -737,16 +690,7 @@ function buildCompletePlanetStrength(
         3
       ),
       primaryRatio: roundNum(vimRatio, 4),
-      selectedScheme: selectedVimScheme,
-      highestScheme: highestVimScheme,
-      highestScoreOutOf20:
-        computedHighestScore ??
-        roundNum(bavVim?.highestVimshopakaScoreOutOf20, 3) ??
-        null,
-      highestSchemeTiedSchemes:
-        computedHighestTies.length > 0
-          ? computedHighestTies
-          : asArr<string>(bavVim?.highestVimshopakaTiedSchemes),
+      highestScheme: bavVim?.highestVimshopakaScheme ?? null,
       fourSchemes: Object.keys(schemes).length > 0 ? schemes : vimMod,
     },
   };
@@ -903,21 +847,6 @@ export function buildNatalDedupDocument(
       ),
       missingOrUnresolvedKeys:
         compiled.manifest?.comprehensiveFoundationalCompleteness?.missingOrUnresolvedKeys ?? [],
-      unavailableKeys:
-        compiled.manifest?.comprehensiveFoundationalCompleteness?.unavailableKeys ??
-        (compiled.manifest?.entries ?? [])
-          .filter((e) => e.tier === 'comprehensive_foundational_completeness' && e.canonicalStatus === 'unavailable')
-          .map((e) => e.key),
-      provisionalKeys:
-        compiled.manifest?.comprehensiveFoundationalCompleteness?.provisionalKeys ??
-        (compiled.manifest?.entries ?? [])
-          .filter((e) => e.tier === 'comprehensive_foundational_completeness' && e.canonicalStatus === 'provisional')
-          .map((e) => e.key),
-      incompatibleKeys:
-        compiled.manifest?.comprehensiveFoundationalCompleteness?.incompatibleKeys ??
-        (compiled.manifest?.entries ?? [])
-          .filter((e) => e.tier === 'comprehensive_foundational_completeness' && e.canonicalStatus === 'incompatible')
-          .map((e) => e.key),
       countsByStatus: compiled.manifest?.countsByStatus ?? null,
       providerRemainingClassicalGaps: lb.remainingClassicalGaps ?? [],
     },
@@ -1009,38 +938,6 @@ export function buildNatalDedupDocument(
   const ascWest = asRec(
     asRec(westernData?.anglesDetails)?.Ascendant ?? asRec(westernData?.angles)?.Ascendant
   );
-
-  // Build validated 12-cusp Placidus array once for KP house fallback (AUD-15)
-  const kpCusps12: number[] = [];
-  const rawKpCusps = asArr<Rec>(kpData?.cusps);
-  for (let h = 1; h <= 12; h++) {
-    const kh = rawKpCusps.find((x) => Number(x.house ?? x.houseNumber) === h);
-    const cDeg = kh?.longitude ?? kh?.cusp_degree ?? kh?.absolute_degree;
-    if (typeof cDeg === 'number' && Number.isFinite(cDeg)) {
-      kpCusps12.push(cDeg);
-    }
-  }
-  const vedicAyaDeg = (lb.calculationConventions as unknown as Rec)?.ayanamsa
-    ? Number(asRec((lb.calculationConventions as unknown as Rec).ayanamsa)?.vedicValueDegrees)
-    : Number.NaN;
-  const kpAyaDeg = (lb.calculationConventions as unknown as Rec)?.ayanamsa
-    ? Number(asRec((lb.calculationConventions as unknown as Rec).ayanamsa)?.kpValueDegrees)
-    : Number.NaN;
-  const kpAyaOffset =
-    Number.isFinite(vedicAyaDeg) && Number.isFinite(kpAyaDeg) ? vedicAyaDeg - kpAyaDeg : 0;
-  const findKpHouseFromCusps = (lonDeg: unknown): number | null => {
-    if (kpCusps12.length !== 12 || typeof lonDeg !== 'number' || !Number.isFinite(lonDeg)) {
-      return null;
-    }
-    const targetLon = lonDeg + kpAyaOffset;
-    for (let i = 0; i < 12; i++) {
-      if (circularContainsLon(kpCusps12[i], kpCusps12[(i + 1) % 12], targetLon)) {
-        return i + 1;
-      }
-    }
-    return null;
-  };
-  const kpShiftedByHouse = new Map<number, string[]>();
 
   const planets: Record<string, Rec> = {};
   for (const graha of ALL_9_GRAHAS) {
@@ -1135,36 +1032,12 @@ export function buildNatalDedupDocument(
           bp?.chalitHouse ??
           q02c?.positionalAndDivisionalCompact?.bhavaChalitHouse ??
           null,
-        kpHouse: (() => {
-          const provOrQ02 =
-            kp?.house ??
-            kp?.kp_house ??
-            kp?.kpHouse ??
-            q02c?.positionalAndDivisionalCompact?.kpHouse ??
-            null;
-          const resolvedKpH =
-            typeof provOrQ02 === 'number' && Number.isInteger(provOrQ02)
-              ? provOrQ02
-              : findKpHouseFromCusps(vpLonRaw);
-          const wsH = vp?.house ?? q02c?.positionalAndDivisionalCompact?.d1House ?? null;
-          if (typeof resolvedKpH === 'number' && typeof wsH === 'number' && resolvedKpH !== wsH) {
-            const list = kpShiftedByHouse.get(resolvedKpH) ?? [];
-            if (!list.includes(graha)) list.push(graha);
-            kpShiftedByHouse.set(resolvedKpH, list);
-          }
-          return resolvedKpH;
-        })(),
-        kpHouseSource:
-          typeof (
-            kp?.house ??
-            kp?.kp_house ??
-            kp?.kpHouse ??
-            q02c?.positionalAndDivisionalCompact?.kpHouse
-          ) === 'number'
-            ? 'provider'
-            : findKpHouseFromCusps(vpLonRaw) !== null
-              ? 'cusp_derived'
-              : 'unavailable',
+        kpHouse:
+          kp?.house ??
+          kp?.kp_house ??
+          kp?.kpHouse ??
+          q02c?.positionalAndDivisionalCompact?.kpHouse ??
+          null,
         nakshatra: vp?.nakshatra ?? null,
         pada: vp?.pada ?? null,
         nakshatraLord: normalizeLordName(
@@ -1241,20 +1114,7 @@ export function buildNatalDedupDocument(
         governedHouses: k03Ori?.directHouseLordships?.ruledHouses ?? [],
         isYogakaraka: Boolean(k03Ori?.yogakaraka),
         isConditionalMaraka: Boolean(k03Ori?.conditionalMaraka),
-        isBadhaka: Boolean(
-          k03Ori?.directHouseLordships?.badhakaNote ??
-            (k03Ori as unknown as Rec | null)?.badhaka
-        ),
-        badhakaNote: k03Ori?.directHouseLordships?.badhakaNote ?? null,
-        badhakaHouse: k03Ori?.directHouseLordships?.badhakaNote
-          ? getBadhakaHouseFromSign(
-              typeof k03Ori?.lagnaSign === 'string'
-                ? k03Ori.lagnaSign
-                : typeof ascVedic?.sign === 'string'
-                  ? ascVedic.sign
-                  : null
-            )
-          : null,
+        isBadhaka: Boolean((k03Ori as unknown as Rec | null)?.badhaka),
         paiVector,
         structuralCentrality: q04f?.structuralCentrality?.degreeMeasurements ?? null,
         k03CearCount: k01ToK07.k03Authority.cearRecords.filter(
@@ -1293,11 +1153,6 @@ export function buildNatalDedupDocument(
         d1SccMembers: d1Disp?.sccMembers?.map(stripPrefix) ?? [],
         d1TerminalBasinKind: d1Disp?.properties?.concentration?.terminalBasinKind ?? null,
         d9Direct: d9Disp?.directDispositorSubject ?? null,
-        d9Chain: d9Disp?.properties?.depth?.chainPathEntityIds?.map(stripPrefix) ?? [],
-        d9HopsToBasin: d9Disp?.properties?.depth?.hopsToTerminalBasin ?? null,
-        d9SccId: d9Disp?.sccId ?? null,
-        d9SccMembers: d9Disp?.sccMembers?.map(stripPrefix) ?? [],
-        d9TerminalBasinKind: d9Disp?.properties?.concentration?.terminalBasinKind ?? null,
       },
       influenceFootprintP08: p08Fp
         ? {
@@ -1389,10 +1244,7 @@ export function buildNatalDedupDocument(
           normalizeLordName(kh?.sub_lord, kh?.subName, kh?.subLord) ??
           normalizeLordName(k08h?.framesPreserved?.kpCuspalSubLord),
         subSubLord: normalizeLordName(kh?.sub_sub_lord, kh?.subSubName, kh?.subSubLord),
-        shiftedOccupants:
-          (k08h?.framesPreserved?.kpShiftedOccupants?.length ?? 0) > 0
-            ? k08h!.framesPreserved.kpShiftedOccupants
-            : kpShiftedByHouse.get(h) ?? [],
+        shiftedOccupants: k08h?.framesPreserved?.kpShiftedOccupants ?? [],
       },
       savBindus: sav,
       bhavabala: {
@@ -1570,40 +1422,6 @@ export function buildNatalDedupDocument(
     ),
     planets,
     houses,
-    derivedHouseReference: (() => {
-      const moonCoords = asRec(planets.Moon?.coords);
-      const moonSignIdx =
-        typeof moonCoords?.d1SignIdx === 'number' ? moonCoords.d1SignIdx : null;
-      return ALL_9_GRAHAS.map((graha) => {
-        const pCoords = asRec(planets[graha]?.coords);
-        const fQ04 = asRec(planets[graha]?.functionalAuthorityK03AndQ04);
-        const sIdx = typeof pCoords?.d1SignIdx === 'number' ? pCoords.d1SignIdx : null;
-        const hLagna =
-          typeof pCoords?.d1HouseWS === 'number'
-            ? pCoords.d1HouseWS
-            : inclusiveHouseOffset(ascSignIdx, sIdx);
-        const hMoon = inclusiveHouseOffset(moonSignIdx, sIdx);
-        const ruled = asArr<number>(fQ04?.governedHouses);
-        return {
-          body: graha,
-          sign: pCoords?.sign ?? null,
-          hLagna,
-          hMoon,
-          ruled,
-          placementFromOwnHouses:
-            hLagna !== null
-              ? ruled.map((rh) => ({
-                  fromH: rh,
-                  offset: ((hLagna - rh + 12) % 12) + 1,
-                }))
-              : [],
-          bhavatBhavam: ruled.map((rh) => ({
-            fromH: rh,
-            toH: bhavatBhavamHouse(rh),
-          })),
-        };
-      });
-    })(),
     ashtakavarga: ashtakavargaComplete,
     vargas: {
       divisionsCount: Object.keys(vargasGrid).length,
@@ -1779,11 +1597,8 @@ export function buildNatalDedupDocument(
             dci: roundNum(d9Disp.dci, 4),
             hasSingleFinalDispositor: d9Disp.hasSingleFinalDispositor,
             singleFinalDispositor: stripPrefix(d9Disp.singleFinalDispositorEntityId),
-            multipleTerminalBasins: d9Disp.multipleTerminalBasinsDetected,
-            selfDisposited: d9Disp.selfDispositedEntities.map(stripPrefix),
             mutualPairs: d9Disp.mutualDispositorPairs,
             closedCycles: d9Disp.closedMultiPlanetCycles,
-            terminalBasins: d9Disp.terminalBasins,
           }
         : null,
       cyclicSafeguardsApplied: stripBookkeepingObject(
@@ -2619,7 +2434,6 @@ export function buildTemporalDedupDocument(
         profileId: natalSource.profileId,
         natalCacheIdentityHash: natalSource.natalCacheIdentityHash,
         bridgeStatus: natalSource.bridge.bridgeReport.bridgeStatus,
-        ascendantSign: natalSource.k01ToK07.k02State.ascendantConditionProfile.vedicD1.sign ?? null,
         note: 'Zero natal placement, Shadbala, Yoga, K08 responsibility, or K10 payload duplication; resolve entity/responsibility/pathway IDs against Full Natal.',
       },
       temporalCacheIdentityHash: tempEngine.temporalCacheIdentityHash,
@@ -2714,7 +2528,6 @@ export function buildTemporalDedupDocument(
       retrogradeEpisodes: stripBookkeepingObject(t03.retrogradeEpisodes, tLimCat),
       contacts: t03.contacts.map((c) => {
         const cr = c as unknown as Rec;
-        const pers = cr.persistence as Rec | undefined;
         return {
           trPlanet: cr.transitingPlanet,
           natalTarget: stripPrefix(cr.natalTargetRef),
@@ -2728,38 +2541,14 @@ export function buildTemporalDedupDocument(
           phase: cr.phaseAtTarget,
           speedDegDay: roundNum(cr.relativeSpeedDegPerDay, 4),
           velStatus: cr.velocityStatus,
-          tradition: cr.tradition ?? 'vedic_parashari',
-          aspectDoctrine: cr.aspectDoctrine ?? null,
-          wholeSignDrishtiActive: cr.wholeSignDrishtiActive === true,
-          wholeSignHouseOffset: typeof cr.wholeSignHouseOffset === 'number' ? cr.wholeSignHouseOffset : null,
-          directedForwardAngleDeg: typeof cr.directedForwardAngleDeg === 'number' ? cr.directedForwardAngleDeg : null,
-          degreeOrbActive: cr.degreeOrbActive === true,
-          aspectLabel: typeof cr.aspectLabel === 'string' ? cr.aspectLabel : null,
-          multiPassCount: typeof cr.multiPassRecurrenceCount === 'number' ? cr.multiPassRecurrenceCount : 0,
-          persistence: pers
-            ? {
-                durationHoursInOrb: roundNum(pers.durationHoursInOrb, 1),
-                uninterruptedSpanHours: roundNum(pers.uninterruptedSpanHours, 1),
-                gapCount: typeof pers.gapCount === 'number' ? pers.gapCount : 0,
-              }
-            : null,
           passes: asArr<Rec>(cr.passes).map((p) => ({
             start: p.startUtcIso ?? p.windowStartUtcIso ?? null,
-            exact: p.peakUtcIso ?? p.exactUtcIso ?? null,
+            exact: p.exactUtcIso ?? null,
             end: p.endUtcExclusiveIso ?? p.windowEndUtcExclusiveIso ?? null,
-            contactKind: p.contactKind ?? null,
-            peakOrbDeg: roundNum(p.peakOrbOffsetDeg, 2),
-            passNumber: typeof p.passNumber === 'number' ? p.passNumber : null,
-            totalPasses: typeof p.totalPassesInEpisode === 'number' ? p.totalPassesInEpisode : null,
-            retro: p.retrogradeDuringPass === true,
-            dir: p.direction ?? p.stationDirection ?? (p.retrogradeDuringPass ? 'Rx' : 'D'),
+            dir: p.direction ?? p.stationDirection ?? null,
           })),
         };
       }),
-      forwardMilestones: extractForwardTransitMilestones(
-        tempEngine.targetDateIso,
-        t03.ephemerisSeries.nodeConvention === 'true' ? 'true' : 'mean'
-      ),
       ashtakavargaBindings: t03.ashtakavargaBindings.map((b) => {
         const br = b as unknown as Rec;
         return {

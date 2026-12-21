@@ -705,7 +705,7 @@ const AppDashboardHome: React.FC = () => {
               : '';
             const href = `/app/chat?pillar=council&expert=${encodeURIComponent(
               guide.expertSlug
-            )}${profileSuffix}&new=1`;
+            )}${profileSuffix}`;
             return (
               <Link
                 key={guide.id}

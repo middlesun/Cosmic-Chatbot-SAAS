@@ -123,33 +123,6 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
     error?: string;
   } | null>(null);
 
-  interface ModelProbeResult {
-    ok: boolean;
-    modelUsed: string;
-    testedAt: string;
-    connectivity: {
-      ok: boolean;
-      status: number | null;
-      latencyMs: number;
-      keySource: string;
-      replyPreview?: string;
-      error?: string;
-    };
-    reasoningCompatibility: {
-      status: 'not_tested' | 'accepted' | 'rejected' | 'fallback_applied';
-      requestedEffort: string | null;
-      requestedPayload: Record<string, unknown> | null;
-      sentPayload: Record<string, unknown> | null;
-      detail: string;
-    };
-  }
-
-  const [addingModel, setAddingModel] = useState(false);
-  const [removingModelId, setRemovingModelId] = useState<string | null>(null);
-  const [testingModelId, setTestingModelId] = useState<string | null>(null);
-  const [probeReasoningEffort, setProbeReasoningEffort] = useState<'none' | 'auto' | 'low' | 'medium' | 'high'>('low');
-  const [modelProbeResults, setModelProbeResults] = useState<Record<string, ModelProbeResult>>({});
-
   interface ModelOverrideAuditItem {
     scope:
       | 'stage'
@@ -281,190 +254,32 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
     return Array.from(map.values());
   }, [builtinModels, customModels, consultationModel, utilityModel]);
 
-  const handleAddCustomModel = async () => {
+  const handleAddCustomModel = () => {
     const id = newModelId.trim();
     if (!id) return;
-    if (customModels.some((m) => m.id.toLowerCase() === id.toLowerCase())) {
+    if (customModels.some((m) => m.id === id)) {
       setError(`Model "${id}" is already in your custom registry.`);
       return;
     }
-    setAddingModel(true);
     setError(null);
-    setFeedback(null);
-    try {
-      const token = await getAccessToken();
-      const res = await fetch('/api/admin/settings/ai/custom-models', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          id,
-          label: newModelLabel.trim() || id,
-          provider: newModelProvider.trim() || undefined,
-          notes: newModelNotes.trim() || undefined,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to add custom model');
-      if (Array.isArray(data.custom_models)) {
-        setCustomModels(data.custom_models);
-      }
-      setNewModelId('');
-      setNewModelLabel('');
-      setNewModelProvider('');
-      setNewModelNotes('');
-      setFeedback(
-        `Registered "${id}" and saved immediately across all Admin dropdowns. Active astrologer and global model assignments were not changed.`
-      );
-      onSettingsUpdated?.(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to add custom model');
-    } finally {
-      setAddingModel(false);
-    }
+    setCustomModels((prev) => [
+      ...prev,
+      {
+        id,
+        label: newModelLabel.trim() || id,
+        provider: newModelProvider.trim() || undefined,
+        notes: newModelNotes.trim() || undefined,
+      },
+    ]);
+    setNewModelId('');
+    setNewModelLabel('');
+    setNewModelProvider('');
+    setNewModelNotes('');
+    setFeedback('Model added to draft list — click Save AI Settings to publish.');
   };
 
-  const handleRemoveCustomModel = async (id: string) => {
-    setRemovingModelId(id);
-    setError(null);
-    setFeedback(null);
-    try {
-      const token = await getAccessToken();
-      const res = await fetch(
-        `/api/admin/settings/ai/custom-models?id=${encodeURIComponent(id)}`,
-        {
-          method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to remove custom model');
-      if (Array.isArray(data.custom_models)) {
-        setCustomModels(data.custom_models);
-      }
-      setFeedback(
-        `Removed "${id}" from the custom registry and saved immediately. Active assignments were left unchanged.`
-      );
-      onSettingsUpdated?.(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to remove custom model');
-    } finally {
-      setRemovingModelId(null);
-    }
-  };
-
-  const handleTestModel = async (targetModelId: string) => {
-    const cleanId = targetModelId.trim();
-    if (!cleanId) return;
-    setTestingModelId(cleanId);
-    setError(null);
-    try {
-      const token = await getAccessToken();
-      const probeReasoning = probeReasoningEffort !== 'none';
-      const res = await fetch('/api/admin/settings/ai/test-model', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          model: cleanId,
-          openrouter_api_key: newApiKey.trim() || undefined,
-          reasoningEffort: probeReasoningEffort,
-          probeReasoning,
-        }),
-      });
-      const data = (await res.json()) as ModelProbeResult & { error?: string };
-      if (!res.ok && !data.connectivity) {
-        throw new Error(data.error || `HTTP ${res.status}`);
-      }
-      setModelProbeResults((prev) => ({ ...prev, [cleanId]: data }));
-    } catch (err) {
-      setModelProbeResults((prev) => ({
-        ...prev,
-        [cleanId]: {
-          ok: false,
-          modelUsed: cleanId,
-          testedAt: new Date().toISOString(),
-          connectivity: {
-            ok: false,
-            status: null,
-            latencyMs: 0,
-            keySource,
-            error: err instanceof Error ? err.message : 'Model test failed',
-          },
-          reasoningCompatibility: {
-            status: 'not_tested',
-            requestedEffort: null,
-            requestedPayload: null,
-            sentPayload: null,
-            detail: 'Could not evaluate reasoning compatibility.',
-          },
-        },
-      }));
-    } finally {
-      setTestingModelId(null);
-    }
-  };
-
-  const renderModelProbeResult = (modelId: string) => {
-    const res = modelProbeResults[modelId.trim()];
-    if (!res) return null;
-    const rc = res.reasoningCompatibility;
-    const rcBadge =
-      rc.status === 'accepted'
-        ? 'bg-[#2D6A4F]/12 text-[#2D6A4F] border-[#2D6A4F]/25'
-        : rc.status === 'rejected'
-          ? 'bg-[#7A3E36]/12 text-[#7A3E36] border-[#7A3E36]/25'
-          : rc.status === 'fallback_applied'
-            ? 'bg-[#B8965A]/18 text-[#3D3830] border-[#B8965A]/35'
-            : 'bg-[#EAE3D7] text-[#5C5449] border-[#3D3830]/12';
-    const rcLabel =
-      rc.status === 'accepted'
-        ? 'Reasoning: accepted'
-        : rc.status === 'rejected'
-          ? 'Reasoning: rejected / unsupported'
-          : rc.status === 'fallback_applied'
-            ? 'Reasoning: fallback applied'
-            : 'Reasoning: not tested';
-
-    return (
-      <div className="mt-2 rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] px-3.5 py-2.5 text-[11px] space-y-1.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex items-center rounded-md border px-2 py-0.5 font-semibold ${
-                res.connectivity.ok
-                  ? 'bg-[#2D6A4F]/12 text-[#2D6A4F] border-[#2D6A4F]/25'
-                  : 'bg-[#7A3E36]/12 text-[#7A3E36] border-[#7A3E36]/25'
-              }`}
-            >
-              Connectivity: {res.connectivity.ok ? 'OK' : 'Failed'}
-              {res.connectivity.status ? ` (HTTP ${res.connectivity.status})` : ''}
-            </span>
-            <span className={`inline-flex items-center rounded-md border px-2 py-0.5 font-semibold ${rcBadge}`}>
-              {rcLabel}
-            </span>
-          </div>
-          <span className="font-mono tabular-nums text-[#8B8275]">
-            {res.connectivity.latencyMs}ms
-          </span>
-        </div>
-        {res.connectivity.ok && res.connectivity.replyPreview && (
-          <p className="text-[#5C5449]">
-            Reply preview: <span className="font-mono text-[#3D3830]">&ldquo;{res.connectivity.replyPreview}&rdquo;</span>
-          </p>
-        )}
-        {res.connectivity.error && (
-          <p className="text-[#7A3E36] break-words">
-            <strong>Error:</strong> {res.connectivity.error}
-          </p>
-        )}
-        <p className="text-[#8B8275] leading-relaxed">{rc.detail}</p>
-      </div>
-    );
+  const handleRemoveCustomModel = (id: string) => {
+    setCustomModels((prev) => prev.filter((m) => m.id !== id));
   };
 
   const handleSave = async () => {
@@ -695,7 +510,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3 items-end">
           <div>
-            <label className="block text-xs font-bold text-[#3D3830] mb-1.5">
+            <label className="block text-[11px] font-medium text-[#5C5449] mb-1.5">
               Set or Rotate OpenRouter API Key (leave blank to keep current active key)
             </label>
             <div className="relative">
@@ -783,49 +598,10 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
           </div>
 
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-3.5 py-2.5">
-              <span className="text-[11px] font-bold text-[#3D3830]">
-                Explicit Test Model Reasoning Probe
-              </span>
-              <div className="w-48">
-                <CustomSelect
-                  size="sm"
-                  value={probeReasoningEffort}
-                  onChange={(val) =>
-                    setProbeReasoningEffort(
-                      val === 'none' || val === 'auto' || val === 'low' || val === 'medium' || val === 'high'
-                        ? val
-                        : 'low'
-                    )
-                  }
-                  ariaLabel="Reasoning compatibility probe effort"
-                  surface="canvas"
-                  options={[
-                    { value: 'low', label: 'Probe effort: low' },
-                    { value: 'medium', label: 'Probe effort: medium' },
-                    { value: 'high', label: 'Probe effort: high' },
-                    { value: 'auto', label: 'Probe: enabled (auto)' },
-                    { value: 'none', label: 'Connectivity only (skip)' },
-                  ]}
-                />
-              </div>
-            </div>
-
             <div>
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                <label className="block text-xs font-bold text-[#3D3830]">
-                  Primary Consultation &amp; Report Model
-                </label>
-                <button
-                  type="button"
-                  disabled={testingModelId !== null || !consultationModel.trim()}
-                  onClick={() => void handleTestModel(consultationModel)}
-                  className="inline-flex items-center gap-1 rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-3 py-1 text-[11px] font-semibold text-[#3D3830] hover:bg-[#EAE3D7]/80 disabled:opacity-50 cursor-pointer"
-                >
-                  <Zap className="h-3 w-3 text-[#8B7355]" />
-                  {testingModelId === consultationModel.trim() ? 'Testing...' : 'Test Model'}
-                </button>
-              </div>
+              <label className="block text-[11px] font-medium text-[#5C5449] mb-1.5">
+                Primary Consultation & Report Model
+              </label>
               <CustomSelect
                 value={consultationModel}
                 onChange={setConsultationModel}
@@ -836,26 +612,14 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
                 value={consultationModel}
                 onChange={(e) => setConsultationModel(e.target.value)}
                 placeholder="Or type any OpenRouter model slug..."
-                className="mt-2 w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 font-mono text-[11px] text-[#3D3830] focus:outline-none focus:border-[#3D3830]/40"
+                className="mt-2 w-full rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] px-3 py-2 font-mono text-[11px] text-[#5C5449] focus:outline-none focus:border-[#3D3830]/35"
               />
-              {renderModelProbeResult(consultationModel)}
             </div>
 
             <div>
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                <label className="block text-xs font-bold text-[#3D3830]">
-                  Utility Model (Titles, Follow-ups, Quick Tools, Memory)
-                </label>
-                <button
-                  type="button"
-                  disabled={testingModelId !== null || !utilityModel.trim()}
-                  onClick={() => void handleTestModel(utilityModel)}
-                  className="inline-flex items-center gap-1 rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-3 py-1 text-[11px] font-semibold text-[#3D3830] hover:bg-[#EAE3D7]/80 disabled:opacity-50 cursor-pointer"
-                >
-                  <Zap className="h-3 w-3 text-[#8B7355]" />
-                  {testingModelId === utilityModel.trim() ? 'Testing...' : 'Test Model'}
-                </button>
-              </div>
+              <label className="block text-[11px] font-medium text-[#5C5449] mb-1.5">
+                Utility Model (Titles, Follow-ups, Quick Tools, Memory)
+              </label>
               <CustomSelect
                 value={utilityModel}
                 onChange={setUtilityModel}
@@ -866,9 +630,8 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
                 value={utilityModel}
                 onChange={(e) => setUtilityModel(e.target.value)}
                 placeholder="Or type any OpenRouter model slug..."
-                className="mt-2 w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 font-mono text-[11px] text-[#3D3830] focus:outline-none focus:border-[#3D3830]/40"
+                className="mt-2 w-full rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] px-3 py-2 font-mono text-[11px] text-[#5C5449] focus:outline-none focus:border-[#3D3830]/35"
               />
-              {renderModelProbeResult(utilityModel)}
             </div>
           </div>
         </section>
@@ -888,7 +651,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-xs font-bold text-[#3D3830] mb-1">
+              <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
                 Short Reply Max Tokens
               </label>
               <input
@@ -903,13 +666,13 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#3D3830] mb-1">
+              <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
                 Detailed Reply Max Tokens
               </label>
               <input
                 type="number"
                 min={200}
-                max={32768}
+                max={16000}
                 value={tokenLimits.chat_detailed}
                 onChange={(e) =>
                   setTokenLimits((prev) => ({
@@ -921,7 +684,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#3D3830] mb-1">
+              <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
                 Report Pass Max Tokens
               </label>
               <input
@@ -939,7 +702,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#3D3830] mb-1">
+              <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
                 Utility / Tool Max Tokens
               </label>
               <input
@@ -954,7 +717,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-[#3D3830] mb-1">
+              <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
                 Conversation History Window (recent messages included per turn)
               </label>
               <input
@@ -1012,7 +775,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
           </div>
 
           <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-2">
-            <label className="block text-xs font-bold text-[#3D3830]">
+            <label className="block text-xs font-semibold text-[#3D3830]">
               Stage 1 Decisions Model
             </label>
             <CustomSelect
@@ -1110,7 +873,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
             const val = stageModels[item.key] || '';
             return (
               <div key={item.key} className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3.5 space-y-2">
-                <label className="block text-xs font-bold text-[#3D3830]">{item.label}</label>
+                <label className="block text-xs font-semibold text-[#3D3830]">{item.label}</label>
                 <CustomSelect
                   value={val}
                   onChange={(nextVal) =>
@@ -1312,7 +1075,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.5fr_1.1fr_0.9fr_1.2fr_auto] gap-2.5 items-end">
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-[#3D3830] mb-1">
+            <label className="block text-[10px] font-medium uppercase tracking-wider text-[#8B8275] mb-1">
               OpenRouter Model ID
             </label>
             <input
@@ -1324,7 +1087,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
             />
           </div>
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-[#3D3830] mb-1">
+            <label className="block text-[10px] font-medium uppercase tracking-wider text-[#8B8275] mb-1">
               Display Label
             </label>
             <input
@@ -1336,7 +1099,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
             />
           </div>
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-[#3D3830] mb-1">
+            <label className="block text-[10px] font-medium uppercase tracking-wider text-[#8B8275] mb-1">
               Provider
             </label>
             <input
@@ -1348,7 +1111,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
             />
           </div>
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-[#3D3830] mb-1">
+            <label className="block text-[10px] font-medium uppercase tracking-wider text-[#8B8275] mb-1">
               Notes (optional)
             </label>
             <input
@@ -1361,18 +1124,13 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
           </div>
           <button
             type="button"
-            disabled={addingModel || !newModelId.trim()}
-            onClick={() => void handleAddCustomModel()}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] px-4 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 transition-colors cursor-pointer"
+            onClick={handleAddCustomModel}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
-            {addingModel ? 'Saving...' : 'Add Model'}
+            Add Model
           </button>
         </div>
-
-        <p className="text-[11px] text-[#8B8275]">
-          Adding or removing a model saves immediately and updates all Admin dropdowns without changing any active astrologer, global default, or stage model assignment. Model tests only run when you click <strong>Test Model</strong>.
-        </p>
 
         {customModels.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[#3D3830]/15 bg-[#FAF7F2]/60 px-4 py-5 text-center text-xs text-[#8B8275]">
@@ -1382,60 +1140,32 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
           <div className="overflow-x-auto rounded-2xl border border-[#3D3830]/10">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-[#F1ECE3]/80 border-b border-[#3D3830]/10 text-[10px] uppercase tracking-wider text-[#3D3830]">
-                  <th className="py-2.5 px-4 font-bold">Label</th>
-                  <th className="py-2.5 px-4 font-bold">OpenRouter Model ID</th>
-                  <th className="py-2.5 px-4 font-bold">Provider</th>
-                  <th className="py-2.5 px-4 font-bold">Notes</th>
-                  <th className="py-2.5 px-4 font-bold text-right">Actions</th>
+                <tr className="bg-[#F1ECE3]/80 border-b border-[#3D3830]/10 text-[10px] uppercase tracking-wider text-[#8B8275]">
+                  <th className="py-2.5 px-4 font-semibold">Label</th>
+                  <th className="py-2.5 px-4 font-semibold">OpenRouter Model ID</th>
+                  <th className="py-2.5 px-4 font-semibold">Provider</th>
+                  <th className="py-2.5 px-4 font-semibold">Notes</th>
+                  <th className="py-2.5 px-4 font-semibold text-right">Remove</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#3D3830]/8 text-xs">
                 {customModels.map((m) => (
-                  <React.Fragment key={m.id}>
-                    <tr className="hover:bg-[#FAF7F2]/80">
-                      <td className="py-2.5 px-4 font-semibold text-[#3D3830]">
-                        {m.label}
-                        {isRetiredOpenRouterModel(m.id) && (
-                          <span className="ml-2 text-[10px] font-semibold text-[#7A3E36]">
-                            (Retired)
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-4 font-mono text-[11px] text-[#5C5449]">{m.id}</td>
-                      <td className="py-2.5 px-4 text-[#5C5449]">{m.provider || '—'}</td>
-                      <td className="py-2.5 px-4 text-[#8B8275]">{m.notes || '—'}</td>
-                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={testingModelId !== null}
-                            onClick={() => void handleTestModel(m.id)}
-                            className="inline-flex items-center gap-1 rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-semibold text-[#3D3830] hover:bg-[#EAE3D7]/80 disabled:opacity-50 cursor-pointer"
-                          >
-                            <Zap className="h-3 w-3 text-[#8B7355]" />
-                            {testingModelId === m.id ? 'Testing...' : 'Test Model'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={removingModelId === m.id}
-                            onClick={() => void handleRemoveCustomModel(m.id)}
-                            className="inline-flex items-center justify-center rounded-lg p-1.5 text-[#7A3E36] hover:bg-[#7A3E36]/10 disabled:opacity-40 cursor-pointer"
-                            aria-label={`Remove ${m.label}`}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                    {modelProbeResults[m.id] && (
-                      <tr className="bg-[#FAF7F2]/60">
-                        <td colSpan={5} className="px-4 pb-3 pt-0">
-                          {renderModelProbeResult(m.id)}
-                        </td>
-                      </tr>
-                    )}
-                  </React.Fragment>
+                  <tr key={m.id} className="hover:bg-[#FAF7F2]/80">
+                    <td className="py-2.5 px-4 font-medium text-[#3D3830]">{m.label}</td>
+                    <td className="py-2.5 px-4 font-mono text-[11px] text-[#5C5449]">{m.id}</td>
+                    <td className="py-2.5 px-4 text-[#5C5449]">{m.provider || '—'}</td>
+                    <td className="py-2.5 px-4 text-[#8B8275]">{m.notes || '—'}</td>
+                    <td className="py-2.5 px-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCustomModel(m.id)}
+                        className="inline-flex items-center justify-center rounded-lg p-1.5 text-[#7A3E36] hover:bg-[#7A3E36]/10 cursor-pointer"
+                        aria-label={`Remove ${m.label}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </td>
+                  </tr>
                 ))}
               </tbody>
             </table>

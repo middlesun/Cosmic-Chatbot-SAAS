@@ -14,6 +14,7 @@ import AppRoutes from './components/app/AppRoutes';
 import FlagshipHomePage from './components/landing/FlagshipHomePage';
 import HomeLandingPage from './components/landing/HomeLandingPage';
 import Home22CopyLandingPage from './components/Home22CopyLandingPage';
+import ImmersiveCelestialHero from './components/landing/ImmersiveCelestialHero';
 import TypographyWorkspacePage from './components/TypographyWorkspacePage';
 import BannerStyleTestPage from './components/landing/BannerStyleTestPage';
 import CardDesignWorkshopPage from './components/app/lifePortrait/CardDesignWorkshopPage';
@@ -210,6 +211,8 @@ const App: React.FC = () => {
     />
   );
 
+  const showImmersiveCelestialHero = false;
+
   return (
     <Routes>
       <Route
@@ -217,7 +220,11 @@ const App: React.FC = () => {
         element={
           <>
             {homeMetaTags}
+            {showImmersiveCelestialHero && (
+              <ImmersiveCelestialHero transitionTargetColor="#EFE9DF" />
+            )}
             <Home22CopyLandingPage
+              hideScrollControlsInHero={showImmersiveCelestialHero}
               currency={currency}
               setCurrency={setCurrency}
               favorites={favorites}

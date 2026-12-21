@@ -18,10 +18,7 @@ import {
   loadChris4ChartServerOnly,
 } from '../services/lifePortrait/prototypeFixtures';
 import { getLifePortraitConfig } from '../services/platformSettings';
-import {
-  createSupabaseLifePortraitRepository,
-  LifePortraitRepoError,
-} from '../services/lifePortrait/repository';
+import { createSupabaseLifePortraitRepository } from '../services/lifePortrait/repository';
 import {
   getLifePortraitProfileView,
   LifePortraitHttpError,
@@ -43,49 +40,13 @@ const VALID_DOMAINS = new Set<LifePortraitDomainKey>([
   'evolution',
 ]);
 
-function handleRouteError(
-  res: any,
-  err: unknown,
-  fallbackMessage: string,
-  meta?: { stage: string; profileId?: string; domainKey?: string }
-) {
+function handleRouteError(res: any, err: unknown, fallbackMessage: string) {
   if (err instanceof LifePortraitHttpError) {
-    if (err.status >= 500) {
-      logger.error('[life-portrait] Route error', {
-        stage: meta?.stage || 'unknown',
-        profileId: meta?.profileId,
-        domainKey: meta?.domainKey,
-        status: err.status,
-        code: err.code,
-        message: err.message,
-      });
-    }
     res.status(err.status).json({ error: err.message, code: err.code });
     return;
   }
-  if (err instanceof LifePortraitRepoError) {
-    logger.error('[life-portrait] Repository error', {
-      stage: err.stage || meta?.stage || 'repository',
-      profileId: meta?.profileId,
-      domainKey: meta?.domainKey,
-      status: err.status,
-      code: err.code,
-      pgCode: err.pgCode,
-      message: err.message,
-    });
-    res.status(err.status).json({ error: err.message, code: err.code });
-    return;
-  }
-  const pgCode =
-    err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code || '') : null;
-  logger.error('[life-portrait] Unhandled route failure', {
-    stage: meta?.stage || 'unknown',
-    profileId: meta?.profileId,
-    domainKey: meta?.domainKey,
-    pgCode,
-    message: err instanceof Error ? err.message : String(err),
-  });
-  res.status(500).json({ error: fallbackMessage, code: 'EDITION_BUILD_FAILED' });
+  logger.error('[life-portrait] Route failure', { error: err });
+  res.status(500).json({ error: fallbackMessage });
 }
 
 /**
@@ -323,10 +284,7 @@ router.get('/profiles/:profileId', requireAuth, async (req: AuthenticatedRequest
     });
     res.json(payload);
   } catch (err) {
-    handleRouteError(res, err, 'Unable to load Life Portrait for this profile.', {
-      stage: 'getProfileView',
-      profileId: String(req.params.profileId || '').trim(),
-    });
+    handleRouteError(res, err, 'Unable to load Life Portrait for this profile.');
   }
 });
 
@@ -358,11 +316,7 @@ router.post(
       });
       res.json(result);
     } catch (err) {
-      handleRouteError(res, err, 'Unable to unlock this Life Portrait chapter.', {
-        stage: 'unlockDomain',
-        profileId: String(req.params.profileId || '').trim(),
-        domainKey: String(req.params.domainKey || '').trim(),
-      });
+      handleRouteError(res, err, 'Unable to unlock this Life Portrait chapter.');
     }
   }
 );
@@ -394,11 +348,7 @@ router.post(
       });
       res.json(result);
     } catch (err) {
-      handleRouteError(res, err, 'Unable to retry chapter generation.', {
-        stage: 'retryDomain',
-        profileId: String(req.params.profileId || '').trim(),
-        domainKey: String(req.params.domainKey || '').trim(),
-      });
+      handleRouteError(res, err, 'Unable to retry chapter generation.');
     }
   }
 );
@@ -429,10 +379,7 @@ router.post(
       });
       res.json(result);
     } catch (err) {
-      handleRouteError(res, err, 'Unable to refresh Life Portrait edition.', {
-        stage: 'refreshBlueprint',
-        profileId: String(req.params.profileId || '').trim(),
-      });
+      handleRouteError(res, err, 'Unable to refresh Life Portrait edition.');
     }
   }
 );

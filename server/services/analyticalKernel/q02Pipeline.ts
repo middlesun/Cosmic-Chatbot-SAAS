@@ -453,10 +453,7 @@ export interface Q02NormalizedCanonicalPlanetCompact {
   };
   bavAndVimshopaka: {
     bavNatalSignBindus: number | null;
-    selectedVimshopakaScheme?: string | null;
     highestVimshopakaScheme: string | null;
-    highestVimshopakaScoreOutOf20?: number | null;
-    highestVimshopakaTiedSchemes?: string[];
     vimshopakaRatio: number | null;
     ishtaPhala: number | null;
     kashtaPhala: number | null;
@@ -1367,15 +1364,7 @@ function buildNormalizedCanonicalBundle(params: {
       },
       bavAndVimshopaka: {
         bavNatalSignBindus: p.phD01IntrinsicCapacity.ashtakavargaBav.natalSignBindus,
-        selectedVimshopakaScheme: p.phD01IntrinsicCapacity.vimshopaka.selectedScheme,
-        highestVimshopakaScheme:
-          p.phD01IntrinsicCapacity.vimshopaka.highestScheme ??
-          p.phD01IntrinsicCapacity.vimshopaka.selectedScheme,
-        highestVimshopakaScoreOutOf20:
-          p.phD01IntrinsicCapacity.vimshopaka.highestScoreOutOf20 ??
-          p.phD01IntrinsicCapacity.vimshopaka.scoreOutOf20,
-        highestVimshopakaTiedSchemes:
-          p.phD01IntrinsicCapacity.vimshopaka.highestSchemeTiedSchemes ?? [],
+        highestVimshopakaScheme: p.phD01IntrinsicCapacity.vimshopaka.selectedScheme,
         vimshopakaRatio: p.phD01IntrinsicCapacity.vimshopaka.normalizedRatio,
         ishtaPhala: p.phD01IntrinsicCapacity.ishtaKashta.ishtaPhala,
         kashtaPhala: p.phD01IntrinsicCapacity.ishtaKashta.kashtaPhala,

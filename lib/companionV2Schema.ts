@@ -1514,7 +1514,7 @@ export function createBlankGlobalConfigV2Template(): GlobalCompanionIntelligence
           council_notes: true,
         },
         default_chat_style: 'editorial',
-        default_max_output_tokens: 3400,
+        default_max_output_tokens: 1800,
       },
       everyday_companions: {
         group_system_prompt: '',
@@ -1528,7 +1528,7 @@ export function createBlankGlobalConfigV2Template(): GlobalCompanionIntelligence
           council_notes: false,
         },
         default_chat_style: 'chat_bubbles',
-        default_max_output_tokens: 2800,
+        default_max_output_tokens: 1100,
       },
       life_companions: {
         group_system_prompt: '',
@@ -1542,7 +1542,7 @@ export function createBlankGlobalConfigV2Template(): GlobalCompanionIntelligence
           council_notes: true,
         },
         default_chat_style: 'chat_bubbles',
-        default_max_output_tokens: 3200,
+        default_max_output_tokens: 1350,
       },
     },
     companion_archetypes: [],

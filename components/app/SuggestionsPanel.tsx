@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUpRight,
   Bookmark,
   Check,
   ChevronDown,
   Copy,
   Loader2,
-  MoreVertical,
   Plus,
   Star,
 } from 'lucide-react';
@@ -18,7 +18,6 @@ interface SuggestionsPanelProps {
   legacyFollowups?: string[];
   askLaterItems: AskLaterItem[];
   defaultExpanded: boolean;
-  onToggleExpanded?: (nextExpanded: boolean) => void;
   disabled?: boolean;
   onSubmitSuggestion: (item: SuggestionItem) => void;
   onInsertSuggestion: (item: SuggestionItem) => void;
@@ -54,8 +53,7 @@ const SuggestionsPanel: React.FC<SuggestionsPanelProps> = ({
   suggestions,
   legacyFollowups,
   askLaterItems,
-  defaultExpanded,
-  onToggleExpanded,
+  defaultExpanded: _defaultExpanded,
   disabled = false,
   onSubmitSuggestion,
   onInsertSuggestion,
@@ -66,19 +64,17 @@ const SuggestionsPanel: React.FC<SuggestionsPanelProps> = ({
   utilityBar,
   triggerLabel = 'Suggestions',
   followupHeading = 'Followup',
-  actionVerb: _actionVerb = 'Ask',
+  actionVerb = 'Ask',
 }) => {
-  const [isExpanded, setIsExpanded] = useState<boolean>(Boolean(defaultExpanded));
+  const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [isSelecting, setIsSelecting] = useState<boolean>(false);
   const [selectedEntries, setSelectedEntries] = useState<SelectedEntry[]>([]);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
-  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
 
   const copyTimerRef = useRef<number | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
-  const panelRef = useRef<HTMLElement | null>(null);
 
   const showNotice = (message: string) => {
     setStatusNotice(message);
@@ -86,47 +82,14 @@ const SuggestionsPanel: React.FC<SuggestionsPanelProps> = ({
     noticeTimerRef.current = window.setTimeout(() => setStatusNotice(null), 2200);
   };
 
-  // Sync expansion with global user preference across chats, astrologers, and refreshes
+  // Always start collapsed on mount and on every new response (messageId change)
   useEffect(() => {
-    const next = Boolean(defaultExpanded);
-    setIsExpanded(next);
-    if (!next) {
-      setIsSelecting(false);
-      setSelectedEntries([]);
-      setOpenMenuKey(null);
-    }
-  }, [defaultExpanded]);
-
-  // Reset transient selection/menu state when message changes without overriding global expand preference
-  useEffect(() => {
+    setIsExpanded(false);
     setIsSelecting(false);
     setSelectedEntries([]);
     setIsLoadingMore(false);
     setStatusNotice(null);
-    setOpenMenuKey(null);
   }, [messageId]);
-
-  useEffect(() => {
-    if (!openMenuKey) return;
-    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
-      if (panelRef.current && !panelRef.current.contains(event.target as Node)) {
-        setOpenMenuKey(null);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setOpenMenuKey(null);
-      }
-    };
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('touchstart', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('touchstart', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [openMenuKey]);
 
   useEffect(() => {
     return () => {
@@ -197,14 +160,14 @@ const SuggestionsPanel: React.FC<SuggestionsPanelProps> = ({
   const isTwoColumn = hasFollowups && hasDeeper;
 
   const toggleExpand = () => {
-    const next = !isExpanded;
-    setIsExpanded(next);
-    if (!next) {
-      setIsSelecting(false);
-      setSelectedEntries([]);
-      setOpenMenuKey(null);
-    }
-    onToggleExpanded?.(next);
+    setIsExpanded((prev) => {
+      const next = !prev;
+      if (!next) {
+        setIsSelecting(false);
+        setSelectedEntries([]);
+      }
+      return next;
+    });
   };
 
   const toggleSelectingMode = () => {
@@ -341,10 +304,10 @@ const SuggestionsPanel: React.FC<SuggestionsPanelProps> = ({
           aria-checked={isSelected}
           tabIndex={isExpanded ? 0 : -1}
           onClick={() => toggleItemSelection(item, tier, rowKey)}
-          className={`w-full flex items-start gap-2.5 rounded-2xl rounded-bl-sm border px-3.5 py-2.5 text-left transition-all duration-150 cursor-pointer ${
+          className={`w-full flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-left transition-all duration-150 cursor-pointer ${
             isSelected
-              ? 'border-[#4A453D]/45 bg-[#F1ECE3] shadow-[0_2px_10px_-6px_rgba(61,56,48,0.2)]'
-              : 'border-[#3D3830]/12 bg-[#FDFBF7] hover:border-[#3D3830]/24 hover:bg-[#F1ECE3]/75'
+              ? 'border-[#4A453D]/45 bg-[#FAF7F2] shadow-[0_2px_10px_-6px_rgba(61,56,48,0.2)]'
+              : 'border-[#3D3830]/10 bg-[#FDFBF7] hover:border-[#3D3830]/22 hover:bg-[#FAF7F2]/60'
           }`}
         >
           <span
@@ -357,160 +320,95 @@ const SuggestionsPanel: React.FC<SuggestionsPanelProps> = ({
           >
             <Check className="h-2.5 w-2.5 stroke-[2.75]" />
           </span>
-          <span className="text-[13px] font-semibold leading-snug text-[#3D3830]">{item.text}</span>
+          <span className="text-[12.5px] leading-snug text-[#3D3830]">{item.text}</span>
         </button>
       );
     }
 
-    const isMenuOpen = openMenuKey === rowKey;
-
     return (
-      <div key={rowKey} className={`group relative ${isMenuOpen ? 'z-20' : ''}`}>
+      <div
+        key={rowKey}
+        className="group flex flex-col rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] overflow-hidden transition-all duration-150 hover:border-[#3D3830]/22 hover:shadow-[0_4px_14px_-8px_rgba(61,56,48,0.18)]"
+      >
         <button
           type="button"
           disabled={disabled}
           tabIndex={isExpanded ? 0 : -1}
-          onClick={() => {
-            setOpenMenuKey(null);
-            onSubmitSuggestion(item);
-          }}
-          className="w-full rounded-2xl rounded-bl-sm border border-[#3D3830]/12 bg-[#FDFBF7] px-3.5 py-2.5 pr-10 sm:pr-4 text-left text-[13px] font-semibold leading-snug text-[#3D3830] shadow-[0_1px_2px_rgba(61,56,48,0.04)] transition-all duration-150 hover:border-[#3D3830]/24 hover:bg-[#F1ECE3] hover:shadow-[0_4px_12px_-6px_rgba(61,56,48,0.18)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]/60 disabled:opacity-50 cursor-pointer"
+          onClick={() => onSubmitSuggestion(item)}
+          className="w-full px-3.5 pt-2.5 pb-2 text-left text-[12.5px] leading-snug text-[#3D3830] hover:bg-[#FAF7F2]/60 transition-colors focus-visible:outline-none focus-visible:underline disabled:opacity-50 cursor-pointer"
         >
           {item.text}
         </button>
 
-        {/* Desktop hover/focus floating action pill — zero height shift */}
-        <div
-          className="hidden sm:flex absolute right-1.5 top-1/2 -translate-y-1/2 z-10 items-center gap-0.5 rounded-xl border border-[#3D3830]/14 bg-[#FDFBF7]/95 backdrop-blur-sm p-0.5 shadow-[0_4px_14px_-4px_rgba(61,56,48,0.22)] opacity-0 pointer-events-none transition-opacity duration-150 group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto"
-          aria-label="Question actions"
-        >
-          <Tooltip content="Insert into input to edit" placement="top">
-            <button
-              type="button"
-              disabled={disabled}
-              tabIndex={isExpanded ? 0 : -1}
-              onClick={(e) => {
-                e.stopPropagation();
-                onInsertSuggestion(item);
-              }}
-              aria-label={`Insert "${item.text}" into input`}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#5C5449] hover:bg-[#EAE3D7] hover:text-[#3D3830] active:scale-95 transition-all disabled:opacity-40 cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-          </Tooltip>
-
-          <Tooltip content={isCopied ? 'Copied' : 'Copy question'} placement="top">
-            <button
-              type="button"
-              tabIndex={isExpanded ? 0 : -1}
-              onClick={(e) => void handleCopy(e, item)}
-              aria-label={isCopied ? 'Copied' : `Copy "${item.text}"`}
-              className={`inline-flex h-7 w-7 items-center justify-center rounded-lg hover:bg-[#EAE3D7] active:scale-95 transition-all cursor-pointer ${
-                isCopied ? 'text-[#2D6A4F]' : 'text-[#5C5449] hover:text-[#3D3830]'
-              }`}
-            >
-              {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-            </button>
-          </Tooltip>
-
-          <Tooltip
-            content={isSaved ? "Saved in 'Ask later'" : "Save to 'Ask later'"}
-            placement="top"
-          >
-            <button
-              type="button"
-              tabIndex={isExpanded ? 0 : -1}
-              onClick={(e) => handleToggleStar(e, item, tier)}
-              aria-label={
-                isSaved
-                  ? `Remove "${item.text}" from Ask later`
-                  : `Save "${item.text}" to Ask later`
-              }
-              aria-pressed={isSaved}
-              className={`inline-flex h-7 w-7 items-center justify-center rounded-lg hover:bg-[#EAE3D7] active:scale-95 transition-all cursor-pointer ${
-                isSaved ? 'text-[#B8965A]' : 'text-[#5C5449] hover:text-[#3D3830]'
-              }`}
-            >
-              <Star className={`h-3.5 w-3.5 ${isSaved ? 'fill-[#B8965A]' : ''}`} />
-            </button>
-          </Tooltip>
-        </div>
-
-        {/* Mobile subtle 3-dot overflow trigger & popover — zero height shift */}
-        <div className="sm:hidden absolute right-1.5 top-1/2 -translate-y-1/2 z-10">
+        <div className="flex items-center justify-between gap-2 border-t border-[#3D3830]/[0.06] bg-[#FAF7F2]/70 px-3 py-1">
           <button
             type="button"
+            disabled={disabled}
             tabIndex={isExpanded ? 0 : -1}
-            aria-haspopup="menu"
-            aria-expanded={isMenuOpen}
-            aria-label={`More actions for "${item.text}"`}
-            onClick={(e) => {
-              e.stopPropagation();
-              setOpenMenuKey((prev) => (prev === rowKey ? null : rowKey));
-            }}
-            className={`inline-flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-              isMenuOpen
-                ? 'bg-[#EAE3D7] text-[#3D3830]'
-                : 'text-[#8B8275] hover:bg-[#EAE3D7]/80 hover:text-[#3D3830]'
-            }`}
+            onClick={() => onSubmitSuggestion(item)}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8B8275] group-hover:text-[#3D3830] transition-colors disabled:opacity-40 cursor-pointer"
           >
-            <MoreVertical className="h-3.5 w-3.5" />
+            <span>{actionVerb}</span>
+            <ArrowUpRight className="h-3 w-3 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </button>
 
-          {isMenuOpen && (
-            <div
-              role="menu"
-              onClick={(e) => e.stopPropagation()}
-              className="absolute right-0 bottom-full mb-1.5 z-30 w-44 rounded-xl border border-[#3D3830]/14 bg-[#FDFBF7] py-1 shadow-[0_12px_28px_-8px_rgba(61,56,48,0.28)]"
+          <div className="flex items-center gap-0.5 shrink-0">
+            <Tooltip content="Insert into input to edit" placement="top">
+              <button
+                type="button"
+                disabled={disabled}
+                tabIndex={isExpanded ? 0 : -1}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onInsertSuggestion(item);
+                }}
+                aria-label={`Insert "${item.text}" into input`}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-lg text-[#8B8275] hover:bg-[#EAE3D7] hover:text-[#3D3830] active:scale-95 transition-all disabled:opacity-40 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </Tooltip>
+
+            <Tooltip content={isCopied ? 'Copied' : 'Copy question'} placement="top">
+              <button
+                type="button"
+                tabIndex={isExpanded ? 0 : -1}
+                onClick={(e) => void handleCopy(e, item)}
+                aria-label={isCopied ? 'Copied' : `Copy "${item.text}"`}
+                className={`inline-flex h-6 w-6 items-center justify-center rounded-lg hover:bg-[#EAE3D7] active:scale-95 transition-all cursor-pointer ${
+                  isCopied ? 'text-[#2D6A4F]' : 'text-[#8B8275] hover:text-[#3D3830]'
+                }`}
+              >
+                {isCopied ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </Tooltip>
+
+            <Tooltip
+              content={isSaved ? "Saved in 'Ask later'" : "Save to 'Ask later'"}
+              placement="top"
             >
               <button
                 type="button"
-                role="menuitem"
-                disabled={disabled}
-                onClick={() => {
-                  setOpenMenuKey(null);
-                  onInsertSuggestion(item);
-                }}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12.5px] font-medium text-[#3D3830] hover:bg-[#F1ECE3] disabled:opacity-40 cursor-pointer"
+                tabIndex={isExpanded ? 0 : -1}
+                onClick={(e) => handleToggleStar(e, item, tier)}
+                aria-label={
+                  isSaved
+                    ? `Remove "${item.text}" from Ask later`
+                    : `Save "${item.text}" to Ask later`
+                }
+                aria-pressed={isSaved}
+                className={`inline-flex h-6 w-6 items-center justify-center rounded-lg hover:bg-[#EAE3D7] active:scale-95 transition-all cursor-pointer ${
+                  isSaved ? 'text-[#D4A017]' : 'text-[#8B8275] hover:text-[#3D3830]'
+                }`}
               >
-                <Plus className="h-3.5 w-3.5 text-[#5C5449]" />
-                <span>Insert into input</span>
+                <Star className={`h-3.5 w-3.5 ${isSaved ? 'fill-[#D4A017]' : ''}`} />
               </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={(e) => {
-                  void handleCopy(e, item);
-                  setOpenMenuKey(null);
-                }}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12.5px] font-medium text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
-              >
-                {isCopied ? (
-                  <Check className="h-3.5 w-3.5 text-[#2D6A4F]" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5 text-[#5C5449]" />
-                )}
-                <span>{isCopied ? 'Copied' : 'Copy question'}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={(e) => {
-                  handleToggleStar(e, item, tier);
-                  setOpenMenuKey(null);
-                }}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12.5px] font-medium text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
-              >
-                <Star
-                  className={`h-3.5 w-3.5 ${
-                    isSaved ? 'text-[#B8965A] fill-[#B8965A]' : 'text-[#5C5449]'
-                  }`}
-                />
-                <span>{isSaved ? "Saved in 'Ask later'" : "Save to 'Ask later'"}</span>
-              </button>
-            </div>
-          )}
+            </Tooltip>
+          </div>
         </div>
       </div>
     );
@@ -518,7 +416,6 @@ const SuggestionsPanel: React.FC<SuggestionsPanelProps> = ({
 
   return (
     <section
-      ref={panelRef}
       className="mt-2 border-t border-[#3D3830]/[0.08] pt-2.5"
       aria-label="Suggestions and message actions"
     >
@@ -558,7 +455,7 @@ const SuggestionsPanel: React.FC<SuggestionsPanelProps> = ({
             : 'grid-rows-[0fr] opacity-0 -translate-y-1 pointer-events-none mt-0'
         }`}
       >
-        <div className={`min-h-0 ${isExpanded && openMenuKey ? 'overflow-visible' : 'overflow-hidden'}`}>
+        <div className="min-h-0 overflow-hidden">
           {/* Quiet Drawer Control Strip: Status Notice + Multiple Select */}
           <div className="mb-2.5 flex items-center justify-between gap-2 px-0.5">
             <span className="text-[11px] font-medium text-[#8B7355] min-h-[16px]">

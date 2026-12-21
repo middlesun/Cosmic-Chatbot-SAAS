@@ -764,22 +764,6 @@ export interface PhiReadyPlanetProjection {
     ratio: number | null;
     trust: PropagatedTrustLevel | null;
     sourceEvidenceId: string | null;
-    providerTotalVirupas?: number | null;
-    componentSumVirupas?: number | null;
-    componentSumRupas?: number | null;
-    componentSumBphsRatio?: number | null;
-    providerVsComponentDiffVirupas?: number | null;
-    providerPassBphs?: boolean | null;
-    componentSumPassBphs?: boolean | null;
-    discrepancyDetected?: boolean;
-    passLowFlip?: boolean;
-    measurementStatus?:
-      | 'consistent'
-      | 'discrepancy_detected'
-      | 'disputed_pass_low_flip'
-      | 'single_basis_only'
-      | 'unavailable';
-    basisNote?: string | null;
   };
   ashtakavargaBav: {
     available: boolean;
@@ -815,7 +799,6 @@ export interface PhiReadyPlanetProjection {
   d9Reinforcement: {
     d9Sign: string | null;
     d9Dignity: string | null;
-    d9DignitySource?: 'provider_evidence' | 'derived_rashi_classical' | 'unknown';
     isVargottama: boolean | null;
     divergenceFlag: boolean;
     sourceEvidenceIds: string[];

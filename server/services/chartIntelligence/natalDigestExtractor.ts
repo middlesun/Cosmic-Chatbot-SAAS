@@ -32,7 +32,6 @@ import {
 } from '../analyticalKernel';
 import type { PlanetaryStateSubjectName } from '../analyticalKernel/types';
 import { formatDMS, normalizeDeg } from '../jyotishMath';
-import { neutralizeCiToken } from './neutralTerminology';
 import {
   ANALYTICAL_DIGEST_SCHEMA_VERSION,
   type ClassicalDossierParityBlock,
@@ -2384,7 +2383,7 @@ export function extractNatalAnalyticalDigest(
     );
     if (unresolvedBtns.length > 0) {
       dispositorDeductions.push(
-        `${cyclicCriticalTargets.join(', ')} act as concentrated structural dependencies within the network; ${unresolvedBtns.join(', ')} remain unresolved rather than established functional constraints under the cycle safeguard.`
+        `${cyclicCriticalTargets.join(', ')} act as critical structural dependencies within the network; ${unresolvedBtns.join(', ')} remain unresolved rather than established functional bottlenecks under the cycle safeguard.`
       );
     }
   }
@@ -2529,7 +2528,6 @@ export function extractNatalAnalyticalDigest(
       limitingNode: stripEntityPrefix(asStr(bt.limitingNodeEntityId)),
       targetEntity: stripEntityPrefix(asStr(bt.targetEntityId)),
       bottleneckType: bt.bottleneckType,
-      structuralDependencyLabel: neutralizeCiToken(bt.bottleneckType),
       executionStatus: bt.executionStatus,
       limitingFactor: bt.limitingFactor,
       downstreamExposure: asArr<string>(bt.downstreamExposure).map(stripEntityPrefix),

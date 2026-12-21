@@ -819,9 +819,6 @@ export interface Q02IntrinsicCapacityDimensionProfile {
   };
   vimshopaka: {
     selectedScheme: string | null;
-    highestScheme?: string | null;
-    highestScoreOutOf20?: number | null;
-    highestSchemeTiedSchemes?: string[];
     scoreOutOf20: number | null;
     normalizedRatio: number | null;
     strengthTier: string | null;

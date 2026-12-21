@@ -71,10 +71,9 @@ import { fastIdHex, isKernelInvariantChecksEnabled, sha256Hex } from './lineage'
 import type { Q07Q08CombinedPackageResult } from './q07q08Pipeline';
 import {
   assertRegisteredR06Rule,
-  computeDirectedForwardAspectProximity,
+  computeAngularSeparationAndProximity,
   computeRobustCoreAndEnvelopeIntervals,
   computeTemporalIntervalOverlap,
-  getParashariWholeSignAspect,
 } from './r06TemporalRegistry';
 import { PLANETARY_STATE_SUBJECTS, type PlanetaryStateSubjectName } from './types';
 
@@ -373,35 +372,25 @@ export function evaluateK09Complete(
   const activeLordSet = new Set(chronology.activeIntervals.map((i) => i.lord));
   const transitInteractions: TransitInteractionRecord[] = [];
 
-  // Strictly Vedic Parashari directed whole-sign Graha Drishti + conjunction, with degree-based
-  // proximity kernels attached as timing/intensification metadata.
-  // Western geometric aspects (TNI04_major_western_aspect) are intentionally excluded from Vedic K09
-  // to maintain strict tradition isolation (AGENTS.md §2.3).
   const aspectDefs: Array<{
     code: TransitNatalInteractionCode;
     angle: number;
-    houseOffset: number;
     orb: number;
-    doctrine: 'parashari_conjunction' | 'parashari_whole_sign_drishti';
     specialFor?: PlanetaryStateSubjectName[];
   }> = [
-    { code: 'TNI01_conjunction', angle: 0, houseOffset: 1, orb: 8, doctrine: 'parashari_conjunction' },
-    { code: 'TNI02_opposition', angle: 180, houseOffset: 7, orb: 8, doctrine: 'parashari_whole_sign_drishti' },
-    { code: 'TNI03_parashari_special_aspect', angle: 60, houseOffset: 3, orb: 5, doctrine: 'parashari_whole_sign_drishti', specialFor: ['Saturn'] },
-    { code: 'TNI03_parashari_special_aspect', angle: 270, houseOffset: 10, orb: 5, doctrine: 'parashari_whole_sign_drishti', specialFor: ['Saturn'] },
-    { code: 'TNI03_parashari_special_aspect', angle: 90, houseOffset: 4, orb: 5, doctrine: 'parashari_whole_sign_drishti', specialFor: ['Mars'] },
-    { code: 'TNI03_parashari_special_aspect', angle: 210, houseOffset: 8, orb: 5, doctrine: 'parashari_whole_sign_drishti', specialFor: ['Mars'] },
-    { code: 'TNI03_parashari_special_aspect', angle: 120, houseOffset: 5, orb: 5, doctrine: 'parashari_whole_sign_drishti', specialFor: ['Jupiter'] },
-    { code: 'TNI03_parashari_special_aspect', angle: 240, houseOffset: 9, orb: 5, doctrine: 'parashari_whole_sign_drishti', specialFor: ['Jupiter'] },
+    { code: 'TNI01_conjunction', angle: 0, orb: 8 },
+    { code: 'TNI02_opposition', angle: 180, orb: 8 },
+    { code: 'TNI04_major_western_aspect', angle: 120, orb: 6 },
+    { code: 'TNI04_major_western_aspect', angle: 90, orb: 6 },
+    { code: 'TNI03_parashari_special_aspect', angle: 60, orb: 5, specialFor: ['Saturn'] },
+    { code: 'TNI03_parashari_special_aspect', angle: 90, orb: 5, specialFor: ['Mars'] },
+    { code: 'TNI03_parashari_special_aspect', angle: 120, orb: 5, specialFor: ['Jupiter'] },
   ];
-
-  const signIndexOfLon = (deg: number) => Math.floor((((deg % 360) + 360) % 360) / 30) % 12;
 
   for (const tState of transitStates) {
     if (tState.longitudeDeg === null) continue;
     const tLon0 = tState.longitudeDeg;
     const tLon1 = t1LonByPlanet[tState.planet] ?? tLon0;
-    const tSignIdx = signIndexOfLon(tLon0);
 
     // House occupation interaction (TNI05)
     if (tState.natalWholeSignHouse !== null) {
@@ -418,12 +407,6 @@ export function evaluateK09Complete(
         withinOrb: true,
         proximityKernels: { binaryGate: true, linearProximity: 1, quadraticProximity: 1 },
         phaseDirection: tState.isStationaryCandidate ? 'stationary' : 'applying',
-        tradition: 'vedic_parashari',
-        aspectDoctrine: 'natal_house_occupation',
-        wholeSignDrishtiActive: false,
-        wholeSignHouseOffset: null,
-        directedForwardAngleDeg: null,
-        degreeOrbActive: false,
         orientation: NATURAL_BENEFICS.has(tState.planet) ? 'supporting' : 'mixed',
         episodes: [],
         ruleRefs: ['R06_TEMP_CONTINUOUS_TRANSIT_PROXIMITY'],
@@ -433,21 +416,14 @@ export function evaluateK09Complete(
     for (const natalSubj of PLANETARY_STATE_SUBJECTS) {
       const natalLon = natalLongitudes[natalSubj];
       if (natalLon === undefined) continue;
-      const natalSignIdx = signIndexOfLon(natalLon);
-      const wholeSignSpec = getParashariWholeSignAspect(tState.planet, tSignIdx, natalSignIdx);
 
       for (const asp of aspectDefs) {
         if (asp.specialFor && !asp.specialFor.includes(tState.planet)) continue;
         const orbLimit = tState.planet === 'Moon' ? Math.min(asp.orb, 6) : asp.orb;
-        const isWholeSignMatch =
-          asp.doctrine === 'parashari_whole_sign_drishti' &&
-          wholeSignSpec.isParashariAspect &&
-          wholeSignSpec.wholeSignHouseOffset === asp.houseOffset;
+        const prox0 = computeAngularSeparationAndProximity(tLon0, natalLon, asp.angle, orbLimit);
+        if (!prox0.withinOrb) continue;
 
-        const prox0 = computeDirectedForwardAspectProximity(tLon0, natalLon, asp.angle, orbLimit);
-        if (!isWholeSignMatch && !prox0.withinOrb) continue;
-
-        const prox1 = computeDirectedForwardAspectProximity(tLon1, natalLon, asp.angle, orbLimit);
+        const prox1 = computeAngularSeparationAndProximity(tLon1, natalLon, asp.angle, orbLimit);
         const deltaRate = (prox1.orbOffsetDeg ?? prox0.orbOffsetDeg) - prox0.orbOffsetDeg;
         const phaseDirection: TransitInteractionRecord['phaseDirection'] =
           tState.isStationaryCandidate
@@ -467,10 +443,14 @@ export function evaluateK09Complete(
           code = 'TNI08_nodal_axis_trigger';
         }
 
-        // Parashari orientation depends on the aspecting graha's natural quality (NOT Western 60°=soft / 90°=hard)
-        const orientation: TransitInteractionRecord['orientation'] = NATURAL_BENEFICS.has(tState.planet)
-          ? 'supporting'
-          : 'constraining';
+        const isSupportingAngle = asp.angle === 120 || asp.angle === 60 || (asp.angle === 0 && NATURAL_BENEFICS.has(tState.planet));
+        const isChallengingAngle = asp.angle === 90 || asp.angle === 180 || (asp.angle === 0 && !NATURAL_BENEFICS.has(tState.planet));
+        const orientation =
+          isSupportingAngle && !isChallengingAngle
+            ? 'supporting'
+            : isChallengingAngle && !isSupportingAngle
+              ? 'constraining'
+              : 'mixed';
 
         const iid = stableId('tni', tState.planet, natalSubj, asp.angle, targetUtcIso);
         transitInteractions.push({
@@ -480,22 +460,16 @@ export function evaluateK09Complete(
           natalTargetLongitudeDeg: Number(natalLon.toFixed(4)),
           interactionCode: code,
           exactTargetAngleDeg: asp.angle,
-          angularSeparationDeg: prox0.directedForwardArcDeg,
+          angularSeparationDeg: prox0.angularSeparationDeg,
           orbOffsetDeg: prox0.orbOffsetDeg,
           orbLimitDeg: orbLimit,
-          withinOrb: prox0.withinOrb,
+          withinOrb: true,
           proximityKernels: {
             binaryGate: prox0.binaryGate,
             linearProximity: prox0.linearProximity,
             quadraticProximity: prox0.quadraticProximity,
           },
           phaseDirection,
-          tradition: 'vedic_parashari',
-          aspectDoctrine: asp.doctrine,
-          wholeSignDrishtiActive: isWholeSignMatch,
-          wholeSignHouseOffset: wholeSignSpec.wholeSignHouseOffset,
-          directedForwardAngleDeg: asp.angle,
-          degreeOrbActive: prox0.withinOrb,
           orientation,
           episodes: [
             {
@@ -504,7 +478,7 @@ export function evaluateK09Complete(
               phase:
                 tState.isStationaryCandidate
                   ? 'stationary_repeat_pass'
-                  : prox0.withinOrb && prox0.orbOffsetDeg <= 0.5
+                  : prox0.orbOffsetDeg <= 0.5
                     ? 'exact_peak'
                     : phaseDirection === 'applying'
                       ? 'applying'

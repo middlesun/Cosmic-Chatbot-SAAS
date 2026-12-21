@@ -213,115 +213,6 @@ export function getDignity(planet: string, signIndex: number): string {
   return 'Neutral';
 }
 
-export type NaturalMaitriLabel = 'Friend' | 'Neutral' | 'Enemy';
-
-export interface SignDignityClassification {
-  signDignity: 'Lagna' | 'Exalted' | 'Debilitated' | 'Moolatrikona' | 'Own Sign' | 'None';
-  /** Naisargika Maitri (Natural Friendship) ONLY — never Panchadha Maitri compound terms such as Adhi Mitra. */
-  naturalMaitri: NaturalMaitriLabel | null;
-  signLord: string | null;
-  framework: 'lagna' | 'sign_dignity' | 'naisargika_maitri' | 'node_excluded';
-  displayLabel: string;
-}
-
-/**
- * Classifies a planet's sign dignity or Naisargika Maitri (natural friendship with the sign lord)
- * by reusing the existing EXALT_SIGNS / DEBIL_SIGNS / OWN_SIGNS / MOOLATRIKONA_SIGNS / NATURAL_FRIENDS tables.
- * Strictly separates sign dignity from natural friendship and excludes Rahu/Ketu (null isolation).
- */
-export function getNaturalSignRelationship(
-  planet: string,
-  signIndex: number
-): SignDignityClassification {
-  const normIdx = ((Math.floor(signIndex) % 12) + 12) % 12;
-  const signLord = SIGN_LORDS[normIdx] ?? null;
-
-  if (planet === 'Ascendant') {
-    return {
-      signDignity: 'Lagna',
-      naturalMaitri: null,
-      signLord,
-      framework: 'lagna',
-      displayLabel: 'Lagna',
-    };
-  }
-  if (planet === 'Rahu' || planet === 'Ketu') {
-    return {
-      signDignity: 'None',
-      naturalMaitri: null,
-      signLord,
-      framework: 'node_excluded',
-      displayLabel: 'Node (classical dignity N/A)',
-    };
-  }
-  if (EXALT_SIGNS[planet] === normIdx) {
-    return {
-      signDignity: 'Exalted',
-      naturalMaitri: null,
-      signLord,
-      framework: 'sign_dignity',
-      displayLabel: 'Exalted (Sign Dignity)',
-    };
-  }
-  if (DEBIL_SIGNS[planet] === normIdx) {
-    return {
-      signDignity: 'Debilitated',
-      naturalMaitri: null,
-      signLord,
-      framework: 'sign_dignity',
-      displayLabel: 'Debilitated (Sign Dignity)',
-    };
-  }
-  if (OWN_SIGNS[planet]?.includes(normIdx)) {
-    return {
-      signDignity: 'Own Sign',
-      naturalMaitri: null,
-      signLord,
-      framework: 'sign_dignity',
-      displayLabel: 'Own Sign (Sign Dignity)',
-    };
-  }
-
-  const rel = NATURAL_FRIENDS[planet];
-  if (rel && signLord) {
-    if (rel.friends.includes(signLord)) {
-      return {
-        signDignity: 'None',
-        naturalMaitri: 'Friend',
-        signLord,
-        framework: 'naisargika_maitri',
-        displayLabel: 'Natural Friend (Naisargika)',
-      };
-    }
-    if (rel.enemies.includes(signLord)) {
-      return {
-        signDignity: 'None',
-        naturalMaitri: 'Enemy',
-        signLord,
-        framework: 'naisargika_maitri',
-        displayLabel: 'Natural Enemy (Naisargika)',
-      };
-    }
-    if (rel.neutral.includes(signLord)) {
-      return {
-        signDignity: 'None',
-        naturalMaitri: 'Neutral',
-        signLord,
-        framework: 'naisargika_maitri',
-        displayLabel: 'Natural Neutral (Naisargika)',
-      };
-    }
-  }
-
-  return {
-    signDignity: 'None',
-    naturalMaitri: null,
-    signLord,
-    framework: 'naisargika_maitri',
-    displayLabel: 'Neutral',
-  };
-}
-
 // Exact BPHS Divisional Chart (Varga) mapping from sidereal longitude
 export function getVargaSignIndex(siderealLon: number, division: number): number {
   const lon = normalizeDeg(siderealLon);
@@ -3177,13 +3068,12 @@ function computeOuterAndMinorTropicalBodies(jd: number): Array<{
     // Mean Black Moon Lilith (Lunar Apogee: 83.353243 + 4069.0137287 * T)
     const lilithLon = normalizeDeg(83.35324312 + 4069.0137111 * T - 0.0103238 * T * T);
 
-    // Precess J2000 -> date (+50.29"/yr) strictly for Chiron (mean J2000 elements).
-    // Uranus and Neptune use Schlyter of-date elements and must NOT add precession again.
+    // Precess 2000 -> date of birth (+50.29"/yr)
     const precession = 1.39697 * T;
 
     return {
-      Uranus: normalizeDeg(geoLon(ur.xh, ur.yh)),
-      Neptune: normalizeDeg(geoLon(ne.xh, ne.yh)),
+      Uranus: normalizeDeg(geoLon(ur.xh, ur.yh) + precession),
+      Neptune: normalizeDeg(geoLon(ne.xh, ne.yh) + precession),
       Pluto: normalizeDeg(geoLon(xPl, yPl)),
       Chiron: normalizeDeg(geoLon(ch.xh, ch.yh) + precession),
       Lilith: lilithLon,
@@ -5489,6 +5379,7 @@ function computeSiderealSlowLongitudesAtJD(jd: number): {
   const toRad = Math.PI / 180;
   const toDeg = 180 / Math.PI;
   const lahiri = getLahiriAyanamsaApprox(jd);
+  const precession = 1.39697 * ((jd - 2451545.0) / 36525.0);
 
   const solveKepler = (Mdeg: number, e: number): number => {
     const M = normalizeDeg(Mdeg) * toRad;
@@ -5525,9 +5416,8 @@ function computeSiderealSlowLongitudesAtJD(jd: number): {
   const xe = -rSun * Math.cos(lSun);
   const ye = -rSun * Math.sin(lSun);
 
-  // Schlyter elements are already in the mean ecliptic/equinox of date; subtract Lahiri directly (no extra precession).
   const siderealGeo = (xh: number, yh: number) =>
-    normalizeDeg(Math.atan2(yh - ye, xh - xe) * toDeg - lahiri);
+    normalizeDeg(Math.atan2(yh - ye, xh - xe) * toDeg + precession - lahiri);
 
   // Jupiter & Saturn (Schlyter/Meeus elements)
   const ju = helioXY(100.4542 + 2.76854e-5 * d, 1.303 - 1.557e-7 * d, 273.8777 + 1.64505e-5 * d, 5.20256, 0.048498 + 4.469e-9 * d, 19.895 + 0.0830853001 * d);
@@ -5662,6 +5552,7 @@ function computeDeterministicSidereal9PlanetsAtJD(jd: number): PlanetPosition[] 
     const toRad = Math.PI / 180;
     const toDeg = 180 / Math.PI;
     const lahiri = getLahiriAyanamsaApprox(j);
+    const precession = 1.39697 * ((j - 2451545.0) / 36525.0);
 
     const solveKepler = (Mdeg: number, e: number): number => {
       const M = normalizeDeg(Mdeg) * toRad;
@@ -5698,9 +5589,8 @@ function computeDeterministicSidereal9PlanetsAtJD(jd: number): PlanetPosition[] 
     const xe = -rSun * Math.cos(lSun);
     const ye = -rSun * Math.sin(lSun);
 
-    // Schlyter elements are already in the mean ecliptic/equinox of date; subtract Lahiri directly (no extra precession).
     const siderealGeo = (xh: number, yh: number) =>
-      normalizeDeg(Math.atan2(yh - ye, xh - xe) * toDeg - lahiri);
+      normalizeDeg(Math.atan2(yh - ye, xh - xe) * toDeg + precession - lahiri);
 
     const sunSid = siderealGeo(0, 0);
 
@@ -5727,7 +5617,7 @@ function computeDeterministicSidereal9PlanetsAtJD(jd: number): PlanetPosition[] 
       0.015 * Math.sin((2 * Fm - 2 * Dm) * toRad) +
       0.011 * Math.sin((Mm - 4 * Dm) * toRad);
     const moonSid = normalizeDeg(
-      Math.atan2(moonXY.yh, moonXY.xh) * toDeg + deltaMoon - lahiri
+      Math.atan2(moonXY.yh, moonXY.xh) * toDeg + deltaMoon + precession - lahiri
     );
 
     const me = helioXY(
@@ -6314,6 +6204,7 @@ function computeTropicalCoreAtJD(jd: number): Record<string, number> {
   const d = jd - 2451543.5;
   const toRad = Math.PI / 180;
   const toDeg = 180 / Math.PI;
+  const precession = 1.39697 * ((jd - 2451545.0) / 36525.0);
 
   const solveKepler = (Mdeg: number, e: number): number => {
     const M = normalizeDeg(Mdeg) * toRad;
@@ -6348,9 +6239,8 @@ function computeTropicalCoreAtJD(jd: number): Record<string, number> {
   const rSun = Math.hypot(xvS, yvS);
   const xe = -rSun * Math.cos(lSun);
   const ye = -rSun * Math.sin(lSun);
-  // Schlyter elements are already in the mean ecliptic/equinox of date (no extra precession).
   const tropGeo = (xh: number, yh: number) =>
-    normalizeDeg(Math.atan2(yh - ye, xh - xe) * toDeg);
+    normalizeDeg(Math.atan2(yh - ye, xh - xe) * toDeg + precession);
 
   const Nm = 125.1228 - 0.0529538083 * d;
   const wm = 318.0634 + 0.1643573223 * d;
@@ -6383,7 +6273,7 @@ function computeTropicalCoreAtJD(jd: number): Record<string, number> {
 
   return {
     Sun: tropGeo(0, 0),
-    Moon: normalizeDeg(Math.atan2(moonXY.yh, moonXY.xh) * toDeg + deltaMoon),
+    Moon: normalizeDeg(Math.atan2(moonXY.yh, moonXY.xh) * toDeg + deltaMoon + precession),
     Mercury: tropGeo(me.xh, me.yh),
     Venus: tropGeo(ve.xh, ve.yh),
     Mars: tropGeo(ma.xh, ma.yh),

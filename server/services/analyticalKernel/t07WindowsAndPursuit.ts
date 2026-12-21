@@ -439,13 +439,17 @@ export function evaluateT07WindowsAndPursuit(
       dynDomain.temporalConstraintArchitecture.hardBlockedPrerequisiteRefs.length > 0 &&
       dynDomain.temporalSupportArchitecture.activelySupportedSubfunctionsCount === 0;
 
-    const domainSpecificPhases = t05Dynamic.emergentPhasesELPR.filter((ph) =>
-      ph.dominantDomains.includes(domainId)
+    const strategicPhases = t05Dynamic.emergentPhasesELPR.filter(
+      (ph) =>
+        ph.dominantDomains.includes(domainId) ||
+        ph.archetype === 'PH01_expansion_consolidation' ||
+        ph.archetype === 'PH04_peak_manifestation_corridor' ||
+        ph.archetype === 'PH05_competing_cross_current' ||
+        ph.archetype === 'PH07_alternative_route_pivot' ||
+        ph.archetype === 'PH09_vocational_authority_elevation'
     );
-    const usingSharedBackground = domainSpecificPhases.length === 0;
-    const phasesToScan = usingSharedBackground
-      ? t05Dynamic.emergentPhasesELPR.slice(0, 2)
-      : domainSpecificPhases;
+
+    const phasesToScan = strategicPhases.length > 0 ? strategicPhases : t05Dynamic.emergentPhasesELPR.slice(0, 2);
 
     for (const ph of phasesToScan) {
       const mandPrereqs: T07PathwayPrerequisiteInput['mandatoryPrerequisites'] = [
@@ -472,12 +476,8 @@ export function evaluateT07WindowsAndPursuit(
       ];
 
       pathwaySpecs.push({
-        pathwayId: usingSharedBackground
-          ? `shared_bg_${domainId}_${ph.phaseId}`
-          : `strategic_${domainId}_${ph.phaseId}`,
-        label: usingSharedBackground
-          ? `Shared background (${domainId}) — ${ph.label} [chart-wide phase; not independently domain-specific]`
-          : `Strategic ${domainId} (${ph.label})`,
+        pathwayId: `strategic_${ph.phaseId}`,
+        label: `Strategic ${domainId} (${ph.label})`,
         isAlternativePathway: dynDomain.resilienceProfile.disjointAlternativeRoutesCount > 0,
         startUtcIso: ph.startUtcIso,
         endUtcExclusiveIso: ph.endUtcExclusiveIso,
@@ -490,7 +490,7 @@ export function evaluateT07WindowsAndPursuit(
     const pdIv = t02Period.activeIntervals.find((iv) => iv.hierarchyLevel === 'pratyantardasha');
     if (pdIv) {
       pathwaySpecs.push({
-        pathwayId: `tactical_${domainId}_${pdIv.intervalId}`,
+        pathwayId: `tactical_${pdIv.intervalId}`,
         label: `Tactical ${domainId} (${pdIv.lord} Pratyantardasha)`,
         isAlternativePathway: true,
         startUtcIso: pdIv.startUtc,
@@ -592,7 +592,7 @@ export function evaluateT07WindowsAndPursuit(
           : 'conditional';
 
       candidateWindows.push({
-        windowId: stableId('t07_win', domainId, spec.pathwayId, fIdx, frag.startMs, frag.endMs),
+        windowId: stableId('t07_win', spec.pathwayId, fIdx, frag.startMs, frag.endMs),
         propositionRef: propRef,
         domain: domainId,
         windowKind: 'EPR_event_window',
@@ -617,9 +617,7 @@ export function evaluateT07WindowsAndPursuit(
           constraintBurden: dynDomain.temporalConstraintArchitecture.deduplicatedConstraintMechanismsCount,
           independentLineageCount: indCount,
           mandatoryGatesCleared: true,
-          transitContactCount: t03Transit.contacts.filter(
-            (c) => c.tradition !== 'western_geometric' && (c.withinOrbAtTarget || c.wholeSignDrishtiActive === true)
-          ).length,
+          transitContactCount: t03Transit.contacts.filter((c) => c.withinOrbAtTarget).length,
           phaseContinuityPreserved: t05Dynamic.spansAcrossDashaBoundariesCount > 0,
           durabilityDays: durDays,
           boundaryFragilityLevel: horizonScale === 'tactical' ? 'moderate' : 'low',

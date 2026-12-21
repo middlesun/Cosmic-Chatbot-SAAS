@@ -7,6 +7,14 @@ import type {
   LifePortraitPlanetAnchor,
 } from '../../../lib/lifePortraitTypes';
 import { getSupabaseAssetUrl, getSupabaseImageUrl } from '../../../lib/supabaseAssets';
+import washIndigoImg from '../../../src/assets/images/lp_wash_indigo_romantic_1797859227267.jpg';
+import washPlumImg from '../../../src/assets/images/lp_wash_plum_romantic_1797859228906.jpg';
+import washTealImg from '../../../src/assets/images/lp_wash_teal_romantic_1797859227770.jpg';
+import washDuskImg from '../../../src/assets/images/lp_wash_dusk_romantic_1797859230252.jpg';
+import domainRelationshipsGoldImg from '../../../src/assets/images/domain_relationships_gold_1797791573569.jpg';
+import domainCareerGoldImg from '../../../src/assets/images/domain_career_celestial_gold_1797852453629.jpg';
+import domainWellbeingGoldImg from '../../../src/assets/images/domain_wellbeing_gold_1797791574672.jpg';
+import domainEvolutionGoldImg from '../../../src/assets/images/domain_evolution_celestial_gold_1797852454074.jpg';
 
 const mercuryPlateImg = getSupabaseImageUrl('lp_mercury_plate_1797402053524.jpg');
 const rahuPlateImg = getSupabaseImageUrl('lp_rahu_plate_1797402051605.jpg');
@@ -14,11 +22,7 @@ const ketuPlateImg = getSupabaseImageUrl('lp_ketu_plate_1797402052570.jpg');
 const discoveryHousePillarsImg = getSupabaseImageUrl('discovery_house_pillars_1797483814342.jpg');
 
 const domainLifeCompassImg = getSupabaseImageUrl('domain_life_compass_1797482340337.jpg');
-const domainRelationshipsMoonImg = getSupabaseImageUrl('domain_relationships_moon_1797482340578.jpg');
-const domainCareerAscentImg = getSupabaseImageUrl('domain_career_ascent_1797482340521.jpg');
 const domainWealthTreeImg = getSupabaseImageUrl('domain_wealth_tree_1797482340184.jpg');
-const domainWellbeingLunaImg = getSupabaseImageUrl('domain_wellbeing_luna_1797482344482.jpg');
-const domainEvolutionEclipseImg = getSupabaseImageUrl('domain_evolution_eclipse_1797482342428.jpg');
 const discoveryCoreAxisImg = getSupabaseImageUrl('discovery_core_axis_1797483812969.jpg');
 const discoveryYogaGraceImg = getSupabaseImageUrl('discovery_yoga_grace_1797483811923.jpg');
 const discoveryVargaMirrorImg = getSupabaseImageUrl('discovery_varga_mirror_1797483812265.jpg');
@@ -27,11 +31,11 @@ const discoveryPlanetaryDignityImg = getSupabaseImageUrl('discovery_planetary_di
 
 export const LIFE_PORTRAIT_CATEGORY_ART: Record<LifePortraitDomainKey, string> = {
   life: domainLifeCompassImg,
-  relationships: domainRelationshipsMoonImg,
-  career: domainCareerAscentImg,
+  relationships: domainRelationshipsGoldImg,
+  career: domainCareerGoldImg,
   wealth: domainWealthTreeImg,
-  wellbeing: domainWellbeingLunaImg,
-  evolution: domainEvolutionEclipseImg,
+  wellbeing: domainWellbeingGoldImg,
+  evolution: domainEvolutionGoldImg,
 };
 
 export const DISCOVERY_CATEGORY_ART: Record<LifePortraitDiscoveryCategory, string> = {
@@ -53,14 +57,14 @@ const DISCOVERY_KEY_ART: Record<string, string> = {
 };
 
 export const BIRTH_CHART_EXPLORATION_ART: Record<LifePortraitExplorationKey, string> = {
-  ascendant: '/assets/life-portrait/explore-ascendant.jpg?v=2',
-  'd1-analysis': '/assets/life-portrait/explore-d1.jpg?v=2',
-  'd9-analysis': '/assets/life-portrait/explore-d9.jpg?v=2',
-  planets: '/assets/life-portrait/explore-planets.jpg',
-  houses: '/assets/life-portrait/explore-houses.jpg',
-  'yogas-strengths': '/assets/life-portrait/explore-yogas-strengths.jpg',
-  'doshas-weaknesses': '/assets/life-portrait/explore-doshas-weaknesses.jpg',
-  'unique-patterns': '/assets/life-portrait/explore-unique-patterns.jpg',
+  ascendant: washIndigoImg,
+  'd1-analysis': washTealImg,
+  'd9-analysis': washPlumImg,
+  planets: washDuskImg,
+  houses: washDuskImg,
+  'yogas-strengths': washIndigoImg,
+  'doshas-weaknesses': washPlumImg,
+  'unique-patterns': washTealImg,
 };
 
 export const LIFE_PORTRAIT_PLANET_ART: Record<LifePortraitNinePlanet, string> = {
@@ -100,11 +104,11 @@ const PLANET_BANNER_SRC: Partial<Record<LifePortraitPlanetAnchor, string>> = {
 
 const DOMAIN_BANNER_SRC: Partial<Record<LifePortraitDomainKey, string>> = {
   life: domainLifeCompassImg,
-  relationships: domainRelationshipsMoonImg,
-  career: domainCareerAscentImg,
+  relationships: domainRelationshipsGoldImg,
+  career: domainCareerGoldImg,
   wealth: domainWealthTreeImg,
-  wellbeing: domainWellbeingLunaImg,
-  evolution: domainEvolutionEclipseImg,
+  wellbeing: domainWellbeingGoldImg,
+  evolution: domainEvolutionGoldImg,
 };
 
 const DOMAIN_FALLBACK_PLANET: Record<LifePortraitDomainKey, LifePortraitPlanetAnchor> = {

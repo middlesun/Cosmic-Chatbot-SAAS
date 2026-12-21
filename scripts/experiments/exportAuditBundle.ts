@@ -890,7 +890,7 @@ for (const p of toolAndExpertPrompts) {
       : 'astrological_methodology';
   addAsset({
     id: `system_prompt_${p.category}_${p.slug}`,
-    displayName: `System Prompt [${p.category}] — ${p.display_name || p.name || p.slug}`,
+    displayName: `System Prompt [${p.category}] — ${p.display_name || p.slug}`,
     category: cat,
     sourceFile: 'server/services/promptDefaults.ts',
     sourceSymbol: `ALL_DEFAULT_PROMPTS[slug="${p.slug}"]`,
@@ -898,8 +898,8 @@ for (const p of toolAndExpertPrompts) {
     runtimeStatus: isLegacy ? 'LEGACY_OR_BYPASSED' : 'ACTIVE_CODE_DEFAULT',
     scope: /western|hellenistic|w_/i.test(p.slug) ? 'western' : p.category === 'tool' ? 'utility' : p.category === 'output' || p.category === 'language' ? 'shared' : 'vedic',
     injectionStage: p.category === 'tool' ? 'Quick Tools modal endpoint' : isLegacy ? 'Bypassed on Vedic Council Stage 2 (still active on Western / legacy / Life Portrait)' : 'Stage 3 / O12 EXPRESS — sanitizedExpertBody / mode recipe',
-    precedenceNote: isLegacy ? 'Excluded from new Vedic Council path per geminiOrchestrator.ts:1285–1288; retained for Western & reference.' : `Default seed in system_prompts (is_active=${p.is_active !== false}).`,
-    content: String(p.prompt_body ?? p.content ?? p.prompt ?? p.system_prompt ?? ''),
+    precedenceNote: isLegacy ? 'Excluded from new Vedic Council path per geminiOrchestrator.ts:1285–1288; retained for Western & reference.' : 'Default seed in system_prompts (is_active=true).',
+    content: String(p.prompt_body ?? ''),
   });
 }
 

@@ -317,19 +317,91 @@ const CapabilityCardsGrid: React.FC<CapabilityCardsGridProps> = ({
   );
 };
 
+export interface ShowcaseLeadingPanelItem {
+  id: string;
+  menuLabel: string;
+  menuIcon: ShowcaseIconKey;
+  render: () => React.ReactNode;
+}
+
+const COMPARISON_ITEM_IDS = new Set([
+  'vs_chatgpt_claude',
+  'vs_professional_software',
+]);
+
+export type PlatformShowcaseMode = 'combined' | 'personal' | 'professional';
+
 interface PlatformShowcaseSectionProps {
   jumpRequest?: {
     itemId: string;
     nonce: number;
   } | null;
+  mode?: PlatformShowcaseMode;
+  leadingPanelItems?: ShowcaseLeadingPanelItem[];
+  leadingGroupLabel?: string;
+  embeddedInContainer?: boolean;
+  hideSectionHeader?: boolean;
+  sectionId?: string | null;
+  excludeComparisonItems?: boolean;
+  onCrossModeJump?: (itemId: string) => void;
 }
 
 const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
   jumpRequest,
+  mode = 'combined',
+  leadingPanelItems = [],
+  leadingGroupLabel = 'EXPERIENCE',
+  embeddedInContainer = false,
+  hideSectionHeader = false,
+  sectionId = 'platform-showcase',
+  excludeComparisonItems = false,
+  onCrossModeJump,
 }) => {
-  const [activeItemId, setActiveItemId] = useState<string>(
-    PLATFORM_SHOWCASE_ITEMS[0].id
+  const isCombined = mode === 'combined';
+  const isPersonalOnly = mode === 'personal';
+  const isProfessionalOnly = mode === 'professional';
+
+  const scopedBaseItems = useMemo(() => {
+    const filtered = excludeComparisonItems
+      ? PLATFORM_SHOWCASE_ITEMS.filter((i) => !COMPARISON_ITEM_IDS.has(i.id))
+      : PLATFORM_SHOWCASE_ITEMS;
+    if (isPersonalOnly) {
+      return filtered.filter((i) => i.menuGroup === 'PERSONAL GUIDANCE');
+    }
+    if (isProfessionalOnly) {
+      return filtered.filter(
+        (i) => i.id === 'overview' || i.menuGroup === 'CHART INTELLIGENCE'
+      );
+    }
+    return filtered;
+  }, [excludeComparisonItems, isPersonalOnly, isProfessionalOnly]);
+
+  const leadingIds = useMemo(
+    () => new Set(leadingPanelItems.map((l) => l.id)),
+    [leadingPanelItems]
   );
+
+  const navOrderItems = useMemo(() => {
+    const leadingNav = leadingPanelItems.map((l) => ({
+      id: l.id,
+      menuLabel: l.menuLabel,
+      menuIcon: l.menuIcon,
+      isLeading: true as const,
+      group: 'LEADING' as const,
+    }));
+    const baseNav = scopedBaseItems.map((i) => ({
+      id: i.id,
+      menuLabel: i.menuLabel,
+      menuIcon: i.menuIcon,
+      isLeading: false as const,
+      group: getItemTierGroup(i),
+    }));
+    return [...leadingNav, ...baseNav];
+  }, [leadingPanelItems, scopedBaseItems]);
+
+  const defaultActiveId = navOrderItems[0]?.id || PLATFORM_SHOWCASE_ITEMS[0].id;
+
+  const [activeItemId, setActiveItemId] = useState<string>(defaultActiveId);
   const [hoveredLane, setHoveredLane] = useState<string | null>(null);
   const [temporalViewMode, setTemporalViewMode] = useState<'envelope' | 'core'>(
     'envelope'
@@ -341,17 +413,22 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
   const sidebarNavRef = useRef<HTMLElement | null>(null);
   const sidebarItemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
+  useEffect(() => {
+    if (!navOrderItems.some((n) => n.id === activeItemId) && navOrderItems[0]) {
+      setActiveItemId(navOrderItems[0].id);
+    }
+  }, [navOrderItems, activeItemId]);
+
   const groupedCollections = useMemo(() => {
     const overviewItem =
-      PLATFORM_SHOWCASE_ITEMS.find((i) => i.id === 'overview') ||
-      PLATFORM_SHOWCASE_ITEMS[0];
-    const chartIntelligence = PLATFORM_SHOWCASE_ITEMS.filter(
+      scopedBaseItems.find((i) => i.id === 'overview') || null;
+    const chartIntelligence = scopedBaseItems.filter(
       (i) => i.menuGroup === 'CHART INTELLIGENCE'
     );
-    const personalGuidance = PLATFORM_SHOWCASE_ITEMS.filter(
+    const personalGuidance = scopedBaseItems.filter(
       (i) => i.menuGroup === 'PERSONAL GUIDANCE'
     );
-    const practitioners = PLATFORM_SHOWCASE_ITEMS.filter(
+    const practitioners = scopedBaseItems.filter(
       (i) => i.menuGroup === 'PRACTITIONERS'
     );
 
@@ -367,7 +444,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
       practitioners,
       groupById,
     };
-  }, []);
+  }, [scopedBaseItems]);
 
   const scrollSidebarItemIntoView = (itemId: string) => {
     const navEl = sidebarNavRef.current;
@@ -391,23 +468,27 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
 
   useEffect(() => {
     if (!jumpRequest?.itemId) return;
-    const resolvedId = resolveShowcaseItemId(
-      jumpRequest.itemId,
-      PLATFORM_SHOWCASE_ITEMS
-    );
+    const isLeadingTarget = leadingIds.has(jumpRequest.itemId);
+    const resolvedId = isLeadingTarget
+      ? jumpRequest.itemId
+      : resolveShowcaseItemId(
+          jumpRequest.itemId,
+          scopedBaseItems.length > 0 ? scopedBaseItems : PLATFORM_SHOWCASE_ITEMS
+        );
     setActiveItemId(resolvedId);
     setHoveredLane(null);
     setBannerLoadError(false);
     setMobileSheetOpen(false);
     if (typeof window !== 'undefined') {
       window.requestAnimationFrame(() => {
-        document
-          .getElementById('platform-showcase')
-          ?.scrollIntoView({ behavior: 'smooth' });
+        const anchorEl = sectionId
+          ? document.getElementById(sectionId)
+          : showcaseTopRef.current;
+        anchorEl?.scrollIntoView({ behavior: 'smooth' });
         scrollSidebarItemIntoView(resolvedId);
       });
     }
-  }, [jumpRequest]);
+  }, [jumpRequest, leadingIds, scopedBaseItems, sectionId]);
 
   useEffect(() => {
     if (!mobileSheetOpen || typeof window === 'undefined') return;
@@ -423,30 +504,63 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
     };
   }, [mobileSheetOpen]);
 
-  const activeIndex = useMemo(() => {
-    const idx = PLATFORM_SHOWCASE_ITEMS.findIndex((i) => i.id === activeItemId);
+  const activeLeadingPanel = useMemo(
+    () => leadingPanelItems.find((l) => l.id === activeItemId) || null,
+    [leadingPanelItems, activeItemId]
+  );
+
+  const activeNavIndex = useMemo(() => {
+    const idx = navOrderItems.findIndex((i) => i.id === activeItemId);
     return idx >= 0 ? idx : 0;
-  }, [activeItemId]);
+  }, [navOrderItems, activeItemId]);
+
+  const prevNavItem =
+    navOrderItems[
+      (activeNavIndex - 1 + navOrderItems.length) % Math.max(1, navOrderItems.length)
+    ] || navOrderItems[0];
+  const nextNavItem =
+    navOrderItems[(activeNavIndex + 1) % Math.max(1, navOrderItems.length)] ||
+    navOrderItems[0];
+
+  const activeBaseIndex = useMemo(() => {
+    const idx = scopedBaseItems.findIndex((i) => i.id === activeItemId);
+    return idx >= 0 ? idx : 0;
+  }, [scopedBaseItems, activeItemId]);
 
   const activeItem =
-    PLATFORM_SHOWCASE_ITEMS[activeIndex] || PLATFORM_SHOWCASE_ITEMS[0];
-  const prevItem =
-    PLATFORM_SHOWCASE_ITEMS[
-      (activeIndex - 1 + PLATFORM_SHOWCASE_ITEMS.length) %
-        PLATFORM_SHOWCASE_ITEMS.length
-    ];
-  const nextItem =
-    PLATFORM_SHOWCASE_ITEMS[(activeIndex + 1) % PLATFORM_SHOWCASE_ITEMS.length];
+    scopedBaseItems[activeBaseIndex] ||
+    scopedBaseItems[0] ||
+    PLATFORM_SHOWCASE_ITEMS[0];
 
-  const activeTierGroup = getItemTierGroup(activeItem);
-  const activeGroupItems =
-    activeTierGroup === 'CHART INTELLIGENCE'
-      ? groupedCollections.chartIntelligence
-      : activeTierGroup === 'PERSONAL GUIDANCE'
-        ? groupedCollections.personalGuidance
-        : activeTierGroup === 'PRACTITIONERS'
-          ? groupedCollections.practitioners
-          : [groupedCollections.overviewItem];
+  const activeTierGroup: MobileTierGroupKey | 'LEADING' = activeLeadingPanel
+    ? 'LEADING'
+    : getItemTierGroup(activeItem);
+
+  const activeGroupItemsForSheet: Array<{
+    id: string;
+    menuLabel: string;
+    menuIcon: ShowcaseIconKey;
+  }> = useMemo(() => {
+    if (isCombined) {
+      if (activeTierGroup === 'CHART INTELLIGENCE') return groupedCollections.chartIntelligence;
+      if (activeTierGroup === 'PERSONAL GUIDANCE') return groupedCollections.personalGuidance;
+      if (activeTierGroup === 'PRACTITIONERS') return groupedCollections.practitioners;
+      return groupedCollections.overviewItem ? [groupedCollections.overviewItem] : [];
+    }
+    if (isPersonalOnly) {
+      return [...leadingPanelItems, ...groupedCollections.personalGuidance];
+    }
+    return [
+      ...(groupedCollections.overviewItem ? [groupedCollections.overviewItem] : []),
+      ...groupedCollections.chartIntelligence,
+    ];
+  }, [
+    isCombined,
+    isPersonalOnly,
+    activeTierGroup,
+    leadingPanelItems,
+    groupedCollections,
+  ]);
 
   const customBannerSrc = SHOWCASE_BANNER_OVERRIDES[activeItem.id];
   const hasVisibleBannerPhoto = Boolean(customBannerSrc && !bannerLoadError);
@@ -463,13 +577,24 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
     const guidance: ShowcaseOverviewCard[] = [];
     const practitioners: ShowcaseOverviewCard[] = [];
     for (const card of activeItem.overviewCards) {
+      if (excludeComparisonItems && COMPARISON_ITEM_IDS.has(card.targetItemId)) {
+        continue;
+      }
       const targetGroup = groupedCollections.groupById.get(card.targetItemId);
       if (targetGroup === 'CHART INTELLIGENCE') chart.push(card);
-      else if (targetGroup === 'PERSONAL GUIDANCE') guidance.push(card);
-      else practitioners.push(card);
+      else if (targetGroup === 'PERSONAL GUIDANCE') {
+        if (!isProfessionalOnly) guidance.push(card);
+      } else if (!isProfessionalOnly) {
+        practitioners.push(card);
+      }
     }
     return { chart, guidance, practitioners };
-  }, [activeItem.overviewCards, groupedCollections.groupById]);
+  }, [
+    activeItem.overviewCards,
+    groupedCollections.groupById,
+    excludeComparisonItems,
+    isProfessionalOnly,
+  ]);
 
   const resetShowcasePosition = () => {
     if (typeof window === 'undefined') return;
@@ -484,7 +609,32 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
   };
 
   const handleSelectItem = (rawId: string, opts?: { skipScrollTop?: boolean }) => {
-    const resolvedId = resolveShowcaseItemId(rawId, PLATFORM_SHOWCASE_ITEMS);
+    if (leadingIds.has(rawId)) {
+      setActiveItemId(rawId);
+      setHoveredLane(null);
+      setBannerLoadError(false);
+      setMobileSheetOpen(false);
+      if (typeof window !== 'undefined') {
+        window.requestAnimationFrame(() => {
+          if (!opts?.skipScrollTop) {
+            resetShowcasePosition();
+          }
+          scrollSidebarItemIntoView(rawId);
+        });
+      }
+      return;
+    }
+
+    const inScoped = scopedBaseItems.some((i) => i.id === rawId);
+    if (!inScoped && onCrossModeJump) {
+      onCrossModeJump(rawId);
+      return;
+    }
+
+    const resolvedId = resolveShowcaseItemId(
+      rawId,
+      scopedBaseItems.length > 0 ? scopedBaseItems : PLATFORM_SHOWCASE_ITEMS
+    );
     setActiveItemId(resolvedId);
     setHoveredLane(null);
     setBannerLoadError(false);
@@ -507,7 +657,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
       return;
     }
     if (tier === 'OVERVIEW') {
-      handleSelectItem(groupedCollections.overviewItem.id);
+      handleSelectItem(groupedCollections.overviewItem?.id || 'overview');
     } else if (tier === 'CHART INTELLIGENCE') {
       handleSelectItem(groupedCollections.chartIntelligence[0]?.id || 'overview');
     } else if (tier === 'PERSONAL GUIDANCE') {
@@ -518,14 +668,18 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
   };
 
   const handleStepItem = (direction: -1 | 1) => {
+    if (navOrderItems.length === 0) return;
     const nextIndex =
-      (activeIndex + direction + PLATFORM_SHOWCASE_ITEMS.length) %
-      PLATFORM_SHOWCASE_ITEMS.length;
-    handleSelectItem(PLATFORM_SHOWCASE_ITEMS[nextIndex].id);
+      (activeNavIndex + direction + navOrderItems.length) % navOrderItems.length;
+    handleSelectItem(navOrderItems[nextIndex].id);
   };
 
-  const renderSidebarButton = (item: ShowcaseMenuItem) => {
-    const isSelected = item.id === activeItem.id;
+  const renderNavItemButton = (item: {
+    id: string;
+    menuLabel: string;
+    menuIcon: ShowcaseIconKey;
+  }) => {
+    const isSelected = item.id === activeItemId;
     return (
       <button
         key={item.id}
@@ -560,6 +714,9 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
     );
   };
 
+  const renderSidebarButton = (item: ShowcaseMenuItem) =>
+    renderNavItemButton(item);
+
   const renderInteractiveDemoSlot = () => {
     if (
       !activeItem.interactiveDemoKey ||
@@ -580,68 +737,95 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
     { key: 'PRACTITIONERS', label: 'Pro' },
   ];
 
-  const activeGroupHeadingLabel =
-    activeTierGroup === 'CHART INTELLIGENCE'
-      ? 'Chart Intelligence'
-      : activeTierGroup === 'PERSONAL GUIDANCE'
-        ? 'Personal Guidance'
-        : activeTierGroup === 'PRACTITIONERS'
-          ? 'Practitioners'
-          : 'Overview';
+  const activeGroupHeadingLabel = isPersonalOnly
+    ? 'Personal use'
+    : isProfessionalOnly
+      ? 'Professional use'
+      : activeTierGroup === 'CHART INTELLIGENCE'
+        ? 'Chart Intelligence'
+        : activeTierGroup === 'PERSONAL GUIDANCE'
+          ? 'Personal Guidance'
+          : activeTierGroup === 'PRACTITIONERS'
+            ? 'Practitioners'
+            : 'Overview';
+
+  const activeDisplayLabel = activeLeadingPanel
+    ? activeLeadingPanel.menuLabel
+    : activeItem.menuLabel;
+  const activeDisplayIcon = activeLeadingPanel
+    ? activeLeadingPanel.menuIcon
+    : activeItem.menuIcon;
+
+  const WrapperTag: 'section' | 'div' = embeddedInContainer ? 'div' : 'section';
 
   return (
-    <section
-      id="platform-showcase"
-      aria-label="Explore the CosmicCouncil Platform"
-      className="scroll-mt-24 border-t border-[#3D3830]/10 bg-[#FAF7F2] py-14 sm:py-20"
+    <WrapperTag
+      id={sectionId || undefined}
+      aria-label={embeddedInContainer ? undefined : 'Explore the CosmicCouncil Platform'}
+      className={
+        embeddedInContainer
+          ? 'min-w-0'
+          : 'scroll-mt-24 border-t border-[#3D3830]/10 bg-[#FAF7F2] py-14 sm:py-20'
+      }
     >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-6 sm:space-y-8">
+      <div
+        className={
+          embeddedInContainer
+            ? 'space-y-5'
+            : 'mx-auto max-w-7xl px-4 sm:px-6 space-y-6 sm:space-y-8'
+        }
+      >
         {/* Section Heading */}
-        <div className="mx-auto max-w-5xl text-center space-y-3 sm:space-y-4 pb-2 sm:pb-4">
-          <p className="text-xs sm:text-[13px] font-semibold uppercase tracking-[0.18em] text-[#8B7355]">
-            Chart Intelligence (Beta)
-          </p>
-          <h2 className="font-['Plus_Jakarta_Sans',sans-serif] text-[clamp(2.25rem,5vw,4rem)] font-bold tracking-[-0.03em] leading-[1.06] text-[#3D3830] text-balance">
-            All Powered by the Most Advanced Birth Chart Analysis System
-          </h2>
-        </div>
+        {!hideSectionHeader && (
+          <div className="mx-auto max-w-5xl text-center space-y-3 sm:space-y-4 pb-2 sm:pb-4">
+            <p className="text-xs sm:text-[13px] font-semibold uppercase tracking-[0.18em] text-[#8B7355]">
+              Chart Intelligence (Beta)
+            </p>
+            <h2 className="font-['Plus_Jakarta_Sans',sans-serif] text-[clamp(2.25rem,5vw,4rem)] font-bold tracking-[-0.03em] leading-[1.06] text-[#3D3830] text-balance">
+              All Powered by the Most Advanced Birth Chart Analysis System
+            </h2>
+          </div>
+        )}
 
         {/* Two-Column Interactive Workspace */}
         <div
           ref={showcaseTopRef}
           className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-[minmax(228px,21%)_minmax(0,1fr)] gap-5 lg:gap-7 items-start"
         >
-          {/* Mobile 2-Tier Navigation (< lg) */}
+          {/* Mobile Navigation (< lg) */}
           <div className="lg:hidden space-y-2.5 min-w-0">
-            {/* Tier 1: Compact 4-Button Segmented Group Bar */}
-            <div
-              role="tablist"
-              aria-label="Platform capability pillars"
-              className="grid grid-cols-4 gap-1 rounded-2xl border border-[#3D3830]/12 bg-[#F1ECE3] p-1"
-            >
-              {mobileTierButtons.map((tier) => {
-                const isActive = tier.key === activeTierGroup;
-                return (
-                  <button
-                    key={tier.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => handleSelectMobileTier(tier.key)}
-                    className={`min-h-[40px] min-w-0 rounded-xl px-1.5 py-1.5 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                      isActive
-                        ? 'bg-[#3D3830] text-[#FAF7F2] shadow-sm'
-                        : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]/70'
-                    }`}
-                  >
-                    <span className="truncate">{tier.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+            {/* Tier 1: Compact 4-Button Segmented Group Bar (combined mode only) */}
+            {isCombined && (
+              <div
+                role="tablist"
+                aria-label="Platform capability pillars"
+                className="grid grid-cols-4 gap-1 rounded-2xl border border-[#3D3830]/12 bg-[#F1ECE3] p-1"
+              >
+                {mobileTierButtons.map((tier) => {
+                  const isActive = tier.key === activeTierGroup;
+                  return (
+                    <button
+                      key={tier.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => handleSelectMobileTier(tier.key)}
+                      className={`min-h-[40px] min-w-0 rounded-xl px-1.5 py-1.5 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                        isActive
+                          ? 'bg-[#3D3830] text-[#FAF7F2] shadow-sm'
+                          : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]/70'
+                      }`}
+                    >
+                      <span className="truncate">{tier.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
-            {/* Tier 2: Section Picker Trigger for Multi-Item Groups */}
-            {(activeTierGroup === 'CHART INTELLIGENCE' ||
+            {/* Tier 2: Section Picker Trigger */}
+            {(!isCombined ||
+              activeTierGroup === 'CHART INTELLIGENCE' ||
               activeTierGroup === 'PERSONAL GUIDANCE') && (
               <button
                 type="button"
@@ -652,10 +836,10 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
               >
                 <span className="flex items-center gap-2.5 min-w-0">
                   <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EAE3D7]/85 border border-[#3D3830]/10 text-[#7A6245]">
-                    {renderShowcaseIcon(activeItem.menuIcon, 'h-3.5 w-3.5')}
+                    {renderShowcaseIcon(activeDisplayIcon, 'h-3.5 w-3.5')}
                   </span>
                   <span className="text-[13px] font-semibold text-[#3D3830] truncate">
-                    {activeItem.menuLabel}
+                    {activeDisplayLabel}
                   </span>
                 </span>
                 <ChevronDown
@@ -675,27 +859,51 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
               aria-label="Platform capabilities navigation"
               className="lg:max-h-[calc(100vh-6.5rem)] lg:overflow-y-auto overscroll-contain no-scrollbar rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-2 space-y-2 shadow-[0_12px_32px_-24px_rgba(61,56,48,0.22)]"
             >
-              {/* Standalone Overview */}
-              <div>{renderSidebarButton(groupedCollections.overviewItem)}</div>
+              {/* Leading Custom Experience Items (Personal use mode) */}
+              {leadingPanelItems.length > 0 && (
+                <div className="space-y-0.5">
+                  <p className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
+                    {leadingGroupLabel}
+                  </p>
+                  {leadingPanelItems.map(renderNavItemButton)}
+                </div>
+              )}
 
-              {/* Group 1: CHART INTELLIGENCE — zero intermediate sub-headings */}
-              <div className="pt-2 border-t border-[#3D3830]/10 space-y-0.5">
-                <p className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
-                  CHART INTELLIGENCE
-                </p>
-                {groupedCollections.chartIntelligence.map(renderSidebarButton)}
-              </div>
+              {/* Standalone Overview (combined & professional modes) */}
+              {groupedCollections.overviewItem && !isPersonalOnly && (
+                <div>{renderSidebarButton(groupedCollections.overviewItem)}</div>
+              )}
+
+              {/* Group 1: CHART INTELLIGENCE */}
+              {groupedCollections.chartIntelligence.length > 0 && (
+                <div className="pt-2 border-t border-[#3D3830]/10 space-y-0.5">
+                  <p className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
+                    CHART INTELLIGENCE
+                  </p>
+                  {groupedCollections.chartIntelligence.map(renderSidebarButton)}
+                </div>
+              )}
 
               {/* Group 2: PERSONAL GUIDANCE */}
-              <div className="pt-2 border-t border-[#3D3830]/10 space-y-0.5">
-                <p className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
-                  PERSONAL GUIDANCE
-                </p>
-                {groupedCollections.personalGuidance.map(renderSidebarButton)}
-              </div>
+              {groupedCollections.personalGuidance.length > 0 && (
+                <div
+                  className={
+                    leadingPanelItems.length > 0 ||
+                    groupedCollections.chartIntelligence.length > 0 ||
+                    groupedCollections.overviewItem
+                      ? 'pt-2 border-t border-[#3D3830]/10 space-y-0.5'
+                      : 'space-y-0.5'
+                  }
+                >
+                  <p className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
+                    PERSONAL GUIDANCE
+                  </p>
+                  {groupedCollections.personalGuidance.map(renderSidebarButton)}
+                </div>
+              )}
 
-              {/* Bottom Divider: PRACTITIONERS (Professional Use) */}
-              {groupedCollections.practitioners.length > 0 && (
+              {/* Bottom Divider: PRACTITIONERS (Professional Use — combined mode) */}
+              {isCombined && groupedCollections.practitioners.length > 0 && (
                 <div className="pt-2 border-t border-[#3D3830]/10 space-y-0.5">
                   <p className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
                     PRACTITIONERS
@@ -709,11 +917,15 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
           {/* Right Column: Active Showcase Viewport */}
           <div className="min-w-0 space-y-4">
             <div
-              key={activeItem.id}
+              key={activeDisplayLabel + '-' + activeItemId}
               role="region"
-              aria-label={activeItem.menuLabel}
+              aria-label={activeDisplayLabel}
               className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden shadow-[0_18px_48px_-32px_rgba(61,56,48,0.22)] animate-cc-tab-panel"
             >
+              {activeLeadingPanel ? (
+                activeLeadingPanel.render()
+              ) : (
+                <>
               {/* Slide Top Header Banner (Art Banner or Quiet Editorial Hairline Strip) */}
               <div
                 className={`relative overflow-hidden border-b border-[#3D3830]/10 ${
@@ -1986,50 +2198,54 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
                   </div>
                 )}
               </div>
+                </>
+              )}
             </div>
 
             {/* Sequential Previous / Next Section Controls with Adjacent Labels */}
-            <div className="flex items-center justify-between gap-2 sm:gap-4 px-0.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => handleStepItem(-1)}
-                aria-label={`Previous section: ${prevItem.menuLabel}`}
-                className="min-w-0 flex-1 sm:flex-initial sm:max-w-[38%] min-h-[44px] inline-flex items-center gap-2 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 sm:px-3.5 py-2 text-left text-[#3D3830] hover:bg-[#EAE3D7]/80 active:scale-[0.99] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
-              >
-                <ChevronLeft
-                  className="h-4 w-4 text-[#8B7355] shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="min-w-0">
-                  <span className="block text-[9.5px] font-semibold uppercase tracking-[0.11em] text-[#8B8275] leading-none">
-                    Previous
+            {prevNavItem && nextNavItem && (
+              <div className="flex items-center justify-between gap-2 sm:gap-4 px-0.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => handleStepItem(-1)}
+                  aria-label={`Previous section: ${prevNavItem.menuLabel}`}
+                  className="min-w-0 flex-1 sm:flex-initial sm:max-w-[38%] min-h-[44px] inline-flex items-center gap-2 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 sm:px-3.5 py-2 text-left text-[#3D3830] hover:bg-[#EAE3D7]/80 active:scale-[0.99] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                >
+                  <ChevronLeft
+                    className="h-4 w-4 text-[#8B7355] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-[9.5px] font-semibold uppercase tracking-[0.11em] text-[#8B8275] leading-none">
+                      Previous
+                    </span>
+                    <span className="block text-xs font-semibold text-[#3D3830] truncate mt-0.5">
+                      {prevNavItem.menuLabel}
+                    </span>
                   </span>
-                  <span className="block text-xs font-semibold text-[#3D3830] truncate mt-0.5">
-                    {prevItem.menuLabel}
-                  </span>
-                </span>
-              </button>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => handleStepItem(1)}
-                aria-label={`Next section: ${nextItem.menuLabel}`}
-                className="min-w-0 flex-1 sm:flex-initial sm:max-w-[38%] min-h-[44px] inline-flex items-center justify-end gap-2 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 sm:px-3.5 py-2 text-right text-[#3D3830] hover:bg-[#EAE3D7]/80 active:scale-[0.99] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
-              >
-                <span className="min-w-0">
-                  <span className="block text-[9.5px] font-semibold uppercase tracking-[0.11em] text-[#8B8275] leading-none">
-                    Next
+                <button
+                  type="button"
+                  onClick={() => handleStepItem(1)}
+                  aria-label={`Next section: ${nextNavItem.menuLabel}`}
+                  className="min-w-0 flex-1 sm:flex-initial sm:max-w-[38%] min-h-[44px] inline-flex items-center justify-end gap-2 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 sm:px-3.5 py-2 text-right text-[#3D3830] hover:bg-[#EAE3D7]/80 active:scale-[0.99] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-[9.5px] font-semibold uppercase tracking-[0.11em] text-[#8B8275] leading-none">
+                      Next
+                    </span>
+                    <span className="block text-xs font-semibold text-[#3D3830] truncate mt-0.5">
+                      {nextNavItem.menuLabel}
+                    </span>
                   </span>
-                  <span className="block text-xs font-semibold text-[#3D3830] truncate mt-0.5">
-                    {nextItem.menuLabel}
-                  </span>
-                </span>
-                <ChevronRight
-                  className="h-4 w-4 text-[#8B7355] shrink-0"
-                  aria-hidden="true"
-                />
-              </button>
-            </div>
+                  <ChevronRight
+                    className="h-4 w-4 text-[#8B7355] shrink-0"
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -2075,8 +2291,8 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
 
             {/* Scrollable Group Items */}
             <div className="overflow-y-auto overscroll-contain px-3 py-3 space-y-1 [scrollbar-width:thin] [scrollbar-color:#D6CEC2_transparent]">
-              {activeGroupItems.map((item) => {
-                const isSelected = item.id === activeItem.id;
+              {activeGroupItemsForSheet.map((item) => {
+                const isSelected = item.id === activeItemId;
                 return (
                   <button
                     key={item.id}
@@ -2116,7 +2332,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
           </div>
         </div>
       )}
-    </section>
+    </WrapperTag>
   );
 };
 
