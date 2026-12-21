@@ -5,8 +5,10 @@ import {
   Cpu,
   FileCode2,
   GitBranch,
+  GripVertical,
   Layers,
   LayoutDashboard,
+  Plus,
   Search,
   Sliders,
   Sparkles,
@@ -15,7 +17,6 @@ import {
 } from 'lucide-react';
 import AstrologerAvatar from '../../app/AstrologerAvatar';
 import {
-  GUIDE_GROUPS,
   STUDIO_NAV_GROUPS,
   STUDIO_NAV_ITEMS,
   type StudioSection,
@@ -29,6 +30,8 @@ export interface SidebarGuideItem {
   avatarUrl?: string | null;
   isActive: boolean;
   isCustomized: boolean;
+  isReorderable?: boolean;
+  isCustom?: boolean;
 }
 
 const SECTION_ICONS: Record<StudioSection, React.ComponentType<{ className?: string }>> = {
@@ -51,6 +54,8 @@ export interface ChatbotStudioSidebarProps {
   guides: SidebarGuideItem[];
   onSelectSection: (section: StudioSection) => void;
   onSelectGuide: (guideSlug: string) => void;
+  onAddAstrologer?: () => void;
+  onReorderGuides?: (fromSlug: string, toSlug: string) => void;
   dirtyScopes?: {
     guide: boolean;
     global: boolean;
@@ -66,10 +71,14 @@ export const ChatbotStudioSidebar: React.FC<ChatbotStudioSidebarProps> = ({
   guides,
   onSelectSection,
   onSelectGuide,
+  onAddAstrologer,
+  onReorderGuides,
   dirtyScopes,
   onCloseMobile,
 }) => {
   const [query, setQuery] = useState('');
+  const [draggedSlug, setDraggedSlug] = useState<string | null>(null);
+  const [dragOverSlug, setDragOverSlug] = useState<string | null>(null);
 
   const q = query.trim().toLowerCase();
 
@@ -92,50 +101,29 @@ export const ChatbotStudioSidebar: React.FC<ChatbotStudioSidebarProps> = ({
     return result;
   }, [q]);
 
-  const guidesBySlug = useMemo(() => {
-    const map = new Map<string, SidebarGuideItem>();
-    for (const g of guides) map.set(g.slug, g);
-    return map;
-  }, [guides]);
-
-  const groupedGuides = useMemo(() => {
-    const matchedGroups: Array<{ id: string; label: string; items: SidebarGuideItem[] }> = [];
-    const seen = new Set<string>();
-
-    for (const grp of GUIDE_GROUPS) {
-      const items = grp.slugs
-        .map((s) => guidesBySlug.get(s))
-        .filter((g): g is SidebarGuideItem => {
-          if (!g) return false;
-          seen.add(g.slug);
-          if (!q) return true;
-          return (
-            g.displayName.toLowerCase().includes(q) ||
-            g.slug.toLowerCase().includes(q) ||
-            g.subtitle.toLowerCase().includes(q) ||
-            grp.label.toLowerCase().includes(q)
-          );
-        });
-      if (items.length > 0) {
-        matchedGroups.push({ id: grp.id, label: grp.label, items });
-      }
-    }
-
-    const extras = guides.filter((g) => {
-      if (seen.has(g.slug)) return false;
+  const { councilGuides, engineGuides } = useMemo(() => {
+    const matchesQuery = (g: SidebarGuideItem) => {
       if (!q) return true;
       return (
         g.displayName.toLowerCase().includes(q) ||
         g.slug.toLowerCase().includes(q) ||
         g.subtitle.toLowerCase().includes(q)
       );
-    });
-    if (extras.length > 0) {
-      matchedGroups.push({ id: 'other', label: 'Other Guides', items: extras });
+    };
+    const council: SidebarGuideItem[] = [];
+    const engine: SidebarGuideItem[] = [];
+    for (const g of guides) {
+      if (!matchesQuery(g)) continue;
+      if (g.pillar === 'council') {
+        council.push(g);
+      } else {
+        engine.push(g);
+      }
     }
+    return { councilGuides: council, engineGuides: engine };
+  }, [guides, q]);
 
-    return matchedGroups;
-  }, [guides, guidesBySlug, q]);
+  const canDragGuides = Boolean(onReorderGuides && !q && councilGuides.length > 1);
 
   const sectionHasDirtyDot = (section: StudioSection): boolean => {
     if (!dirtyScopes) return false;
@@ -152,9 +140,133 @@ export const ChatbotStudioSidebar: React.FC<ChatbotStudioSidebarProps> = ({
     return false;
   };
 
+  const renderGuideRow = (guide: SidebarGuideItem, draggable: boolean) => {
+    const isActive = activeSection === 'guides' && selectedGuide === guide.slug;
+    const isDirtyGuide = Boolean(dirtyScopes?.guide && selectedGuide === guide.slug);
+    const isDropTarget = dragOverSlug === guide.slug && draggedSlug !== guide.slug;
+
+    return (
+      <div
+        key={guide.slug}
+        draggable={draggable}
+        onDragStart={(e) => {
+          if (!draggable) return;
+          setDraggedSlug(guide.slug);
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', guide.slug);
+        }}
+        onDragOver={(e) => {
+          if (!draggable || !draggedSlug || draggedSlug === guide.slug) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          if (dragOverSlug !== guide.slug) setDragOverSlug(guide.slug);
+        }}
+        onDragLeave={() => {
+          if (dragOverSlug === guide.slug) setDragOverSlug(null);
+        }}
+        onDrop={(e) => {
+          if (!draggable) return;
+          e.preventDefault();
+          const from = draggedSlug || e.dataTransfer.getData('text/plain');
+          if (from && from !== guide.slug && onReorderGuides) {
+            onReorderGuides(from, guide.slug);
+          }
+          setDraggedSlug(null);
+          setDragOverSlug(null);
+        }}
+        onDragEnd={() => {
+          setDraggedSlug(null);
+          setDragOverSlug(null);
+        }}
+        className={`rounded-xl transition-all ${
+          isDropTarget ? 'ring-2 ring-[#B8965A] bg-[#B8965A]/15' : ''
+        } ${draggedSlug === guide.slug ? 'opacity-50' : ''}`}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            onSelectGuide(guide.slug);
+            onCloseMobile?.();
+          }}
+          className={`w-full flex items-center justify-between gap-1.5 rounded-xl px-2 py-1.5 text-left transition-colors cursor-pointer ${
+            isActive
+              ? 'bg-[#4A453D] text-[#FAF7F2]'
+              : 'text-[#3D3830] hover:bg-[#EAE3D7]'
+          }`}
+        >
+          <span className="flex items-center gap-1.5 min-w-0">
+            {draggable && (
+              <span
+                title="Drag to reorder dropdown"
+                className={`shrink-0 cursor-grab active:cursor-grabbing ${
+                  isActive ? 'text-[#FAF7F2]/60' : 'text-[#8B8275]/75 hover:text-[#3D3830]'
+                }`}
+              >
+                <GripVertical className="h-3.5 w-3.5" />
+              </span>
+            )}
+            <AstrologerAvatar
+              name={guide.displayName}
+              slug={guide.slug}
+              avatarUrl={guide.avatarUrl}
+              size="2xs"
+            />
+            <span className="min-w-0">
+              <span
+                className={`block text-xs truncate leading-tight ${
+                  isActive ? 'font-bold text-[#FAF7F2]' : 'font-semibold text-[#3D3830]'
+                }`}
+              >
+                {guide.displayName}
+              </span>
+              {guide.isCustomized ? (
+                <span
+                  className={`block text-[10px] truncate leading-tight ${
+                    isActive ? 'text-[#EAE3D7]/85' : 'text-[#8B6A2F]'
+                  }`}
+                >
+                  Customized
+                </span>
+              ) : guide.isCustom ? (
+                <span
+                  className={`block text-[10px] truncate leading-tight ${
+                    isActive ? 'text-[#EAE3D7]/85' : 'text-[#8B8275]'
+                  }`}
+                >
+                  Custom
+                </span>
+              ) : null}
+            </span>
+          </span>
+
+          <span className="flex items-center gap-1.5 shrink-0">
+            {isDirtyGuide && (
+              <span
+                title="Unsaved guide changes"
+                className="h-2 w-2 rounded-full bg-[#B8965A]"
+              />
+            )}
+            <span
+              title={guide.isActive ? 'Active in Chat' : 'Hidden'}
+              className={`h-2 w-2 rounded-full ${
+                guide.isActive
+                  ? isActive
+                    ? 'bg-[#6ED4A0]'
+                    : 'bg-[#2D6A4F]'
+                  : isActive
+                    ? 'bg-[#FAF7F2]/40'
+                    : 'bg-[#3D3830]/25'
+              }`}
+            />
+          </span>
+        </button>
+      </div>
+    );
+  };
+
   return (
-    <div className="flex flex-col h-full bg-[#F1ECE3] text-[#3D3830]">
-      {/* Top Search */}
+    <div className="flex flex-col h-full min-h-0 bg-[#F1ECE3] text-[#3D3830]">
+      {/* Fixed Top Search */}
       <div className="p-3.5 border-b border-[#3D3830]/12 bg-[#EAE3D7]/60 shrink-0 space-y-2.5">
         <div className="flex items-center justify-between gap-2 md:hidden">
           <span className="text-xs font-bold uppercase tracking-wider text-[#3D3830]">
@@ -179,7 +291,7 @@ export const ChatbotStudioSidebar: React.FC<ChatbotStudioSidebarProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search guides or views..."
-            className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] pl-8.5 pr-7 py-2 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#3D3830]/40 focus:outline-none"
+            className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] pl-9 pr-8 py-2 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#3D3830]/40 focus:outline-none"
           />
           {query && (
             <button
@@ -195,7 +307,7 @@ export const ChatbotStudioSidebar: React.FC<ChatbotStudioSidebarProps> = ({
       </div>
 
       {/* Scrollable Navigation Groups */}
-      <div className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-3 space-y-4">
         {/* WORKSPACE: Overview + Grouped Guides Roster */}
         <div className="space-y-1.5">
           <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-[#8B8275]">
@@ -226,93 +338,50 @@ export const ChatbotStudioSidebar: React.FC<ChatbotStudioSidebarProps> = ({
             );
           })}
 
-          {groupedGuides.length > 0 && (
-            <div className="pt-1.5 space-y-2.5">
-              <div className="flex items-center justify-between px-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8B8275]">
-                  Guides / Practitioners
-                </span>
-                <span className="font-mono text-[10px] tabular-nums text-[#8B8275]">
-                  {guides.length}
-                </span>
-              </div>
-
-              {groupedGuides.map((group) => (
-                <div key={group.id} className="space-y-0.5">
-                  <p className="px-2 pb-0.5 text-[10px] font-semibold text-[#8B7355]">
-                    {group.label}
-                  </p>
-                  {group.items.map((guide) => {
-                    const isActive = activeSection === 'guides' && selectedGuide === guide.slug;
-                    const isDirtyGuide = Boolean(dirtyScopes?.guide && selectedGuide === guide.slug);
-                    return (
-                      <button
-                        key={guide.slug}
-                        type="button"
-                        onClick={() => {
-                          onSelectGuide(guide.slug);
-                          onCloseMobile?.();
-                        }}
-                        className={`w-full flex items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left transition-colors cursor-pointer ${
-                          isActive
-                            ? 'bg-[#4A453D] text-[#FAF7F2]'
-                            : 'text-[#3D3830] hover:bg-[#EAE3D7]'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <AstrologerAvatar
-                            name={guide.displayName}
-                            slug={guide.slug}
-                            avatarUrl={guide.avatarUrl}
-                            size="2xs"
-                          />
-                          <span className="min-w-0">
-                            <span
-                              className={`block text-xs truncate leading-tight ${
-                                isActive ? 'font-bold text-[#FAF7F2]' : 'font-semibold text-[#3D3830]'
-                              }`}
-                            >
-                              {guide.displayName}
-                            </span>
-                            {guide.isCustomized && (
-                              <span
-                                className={`block text-[10px] truncate leading-tight ${
-                                  isActive ? 'text-[#EAE3D7]/85' : 'text-[#8B6A2F]'
-                                }`}
-                              >
-                                Customized
-                              </span>
-                            )}
-                          </span>
-                        </span>
-
-                        <span className="flex items-center gap-1.5 shrink-0">
-                          {isDirtyGuide && (
-                            <span
-                              title="Unsaved guide changes"
-                              className="h-2 w-2 rounded-full bg-[#B8965A]"
-                            />
-                          )}
-                          <span
-                            title={guide.isActive ? 'Active in Chat' : 'Hidden'}
-                            className={`h-2 w-2 rounded-full ${
-                              guide.isActive
-                                ? isActive
-                                  ? 'bg-[#6ED4A0]'
-                                  : 'bg-[#2D6A4F]'
-                                : isActive
-                                  ? 'bg-[#FAF7F2]/40'
-                                  : 'bg-[#3D3830]/25'
-                            }`}
-                          />
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
+          <div className="pt-2 space-y-2">
+            <div className="flex items-center justify-between gap-2 px-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#8B8275]">
+                Astrologers
+              </span>
+              <span className="font-mono text-[10px] tabular-nums text-[#8B8275]">
+                {guides.filter((g) => g.pillar === 'council').length}
+              </span>
             </div>
-          )}
+
+            {onAddAstrologer && (
+              <button
+                type="button"
+                onClick={() => {
+                  onAddAstrologer();
+                  onCloseMobile?.();
+                }}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] px-3 py-2 text-xs font-bold text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add Astrologer</span>
+              </button>
+            )}
+
+            {councilGuides.length > 0 && (
+              <div className="space-y-0.5">
+                {canDragGuides && (
+                  <p className="px-2 pb-0.5 text-[10px] text-[#8B8275]">
+                    Drag to reorder chat dropdown
+                  </p>
+                )}
+                {councilGuides.map((guide) => renderGuideRow(guide, canDragGuides))}
+              </div>
+            )}
+
+            {engineGuides.length > 0 && (
+              <div className="pt-1.5 space-y-0.5">
+                <p className="px-2 pb-0.5 text-[10px] font-semibold text-[#8B7355]">
+                  Engine Guides
+                </p>
+                {engineGuides.map((guide) => renderGuideRow(guide, false))}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* INTELLIGENCE, EXPERIENCE, ASSETS & DIAGNOSTICS */}
@@ -360,7 +429,8 @@ export const ChatbotStudioSidebar: React.FC<ChatbotStudioSidebarProps> = ({
         })}
 
         {q &&
-          groupedGuides.length === 0 &&
+          councilGuides.length === 0 &&
+          engineGuides.length === 0 &&
           Array.from(filteredSectionsByGroup.values()).every((arr) => arr.length === 0) && (
             <p className="px-2 py-4 text-center text-xs text-[#8B8275]">
               No guides or sections match &ldquo;{query}&rdquo;.

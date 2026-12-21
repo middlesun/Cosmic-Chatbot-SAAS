@@ -61,11 +61,14 @@ import {
   WESTERN_STAGE4_FAST_MORE_SUGGESTIONS_PROMPT,
   WESTERN_TIER1_REASONING_LAWS,
   DEFAULT_WESTERN_TURN_MODIFIER_PROMPT,
+  buildCustomGuideCatalogMeta,
   getGuideCatalogMeta,
   GUIDE_SLUGS,
   isRetiredOpenRouterModel,
+  isValidCustomGuideSlug,
   isValidGuideSlug,
   normalizeChatStyle,
+  type AnyGuideCatalogMeta,
   type ChatStyle,
   type DefaultCompanionArchetype,
   type GuideSlug,
@@ -91,8 +94,8 @@ import type {
   LifePortraitDomainKey,
 } from '../../lib/lifePortraitTypes';
 
-export type { AstrologyProviderId, ChatStyle, DefaultCompanionArchetype, GuideSlug };
-export { ALLOWED_CHAT_STYLES, ALL_GUIDE_CATALOG_META, GUIDE_SLUGS, getGuideCatalogMeta, isValidGuideSlug, normalizeChatStyle } from './enginePromptDefaults';
+export type { AnyGuideCatalogMeta, AstrologyProviderId, ChatStyle, DefaultCompanionArchetype, GuideSlug };
+export { ALLOWED_CHAT_STYLES, ALL_GUIDE_CATALOG_META, GUIDE_SLUGS, buildCustomGuideCatalogMeta, getGuideCatalogMeta, isValidCustomGuideSlug, isValidGuideSlug, normalizeChatStyle } from './enginePromptDefaults';
 
 export type SupportedCurrency = 'INR' | 'USD' | 'AED' | 'EUR';
 
@@ -278,7 +281,7 @@ export interface GuideChatbotOverride {
   discover_prompt_override?: string | null;
 }
 
-export type PerGuideChatbotConfigMap = Partial<Record<GuideSlug, GuideChatbotOverride>>;
+export type PerGuideChatbotConfigMap = Partial<Record<string, GuideChatbotOverride>>;
 
 export const ENGINE_PROMPT_OVERRIDE_MAX_CHARS = 32000;
 
@@ -400,8 +403,8 @@ export interface PlaybookOverrideEntry {
 export type PlaybookOverridesMap = Record<string, PlaybookOverrideEntry>;
 
 export interface ResolvedGuideConfig {
-  slug: GuideSlug;
-  meta: ReturnType<typeof getGuideCatalogMeta>;
+  slug: string;
+  meta: AnyGuideCatalogMeta;
   isCustomized: boolean;
   welcome_title: string;
   welcome_subtitle: string;
@@ -1964,7 +1967,7 @@ export async function getPerGuideChatbotConfig(): Promise<PerGuideChatbotConfigM
   if (stored && typeof stored === 'object') {
     for (const [rawKey, entry] of Object.entries(stored)) {
       const normalized = normalizeCouncilSlug(rawKey);
-      if (!isValidGuideSlug(normalized)) continue;
+      if (!isValidGuideSlug(normalized) && !isValidCustomGuideSlug(normalized)) continue;
       // Preserve explicit canonical entry over legacy alias if both exist
       if (cleaned[normalized] && rawKey !== normalized) continue;
       if (!entry || typeof entry !== 'object') continue;
@@ -1981,7 +1984,14 @@ export async function getPerGuideChatbotConfig(): Promise<PerGuideChatbotConfigM
         ...(typeof entry.general_ready_message === 'string' ? { general_ready_message: entry.general_ready_message.trim().slice(0, 400) } : {}),
         ...(typeof entry.composer_placeholder === 'string' ? { composer_placeholder: entry.composer_placeholder.trim().slice(0, 200) } : {}),
         ...(typeof entry.chat_style === 'string'
-          ? { chat_style: normalizeChatStyle(entry.chat_style, getGuideCatalogMeta(normalized).defaultChatStyle) }
+          ? {
+              chat_style: normalizeChatStyle(
+                entry.chat_style,
+                isValidGuideSlug(normalized)
+                  ? getGuideCatalogMeta(normalized).defaultChatStyle
+                  : 'structured'
+              ),
+            }
           : {}),
         ...(entry.features && typeof entry.features === 'object' ? { features: entry.features } : {}),
         ...(sanitizedRules ? { modular_rules: sanitizedRules } : {}),
@@ -2039,10 +2049,12 @@ export async function getPerGuideChatbotConfig(): Promise<PerGuideChatbotConfigM
 }
 
 export function buildDefaultModularRulesForGuide(
-  slug: GuideSlug,
+  slug: string,
   globalRulesText: string
 ): ModularRuleBlock[] {
-  const meta = getGuideCatalogMeta(slug);
+  const meta = isValidGuideSlug(slug)
+    ? getGuideCatalogMeta(slug)
+    : buildCustomGuideCatalogMeta({ slug, displayName: slug });
   if (meta.pillar === 'companion') {
     return [
       {
@@ -2203,12 +2215,23 @@ export function sanitizeLegacyAnalyticalRules(raw: string): string {
   return finalLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-export async function getResolvedGuideConfig(rawSlug: string): Promise<ResolvedGuideConfig> {
+export async function getResolvedGuideConfig(
+  rawSlug: string,
+  customMetaOverride?: { displayName: string; subtitle?: string | null }
+): Promise<ResolvedGuideConfig> {
   const normalizedSlug = normalizeCouncilSlug(rawSlug);
-  const slug: GuideSlug = isValidGuideSlug(normalizedSlug)
-    ? normalizedSlug
-    : DEFAULT_COUNCIL_EXPERT_SLUG;
-  const meta = getGuideCatalogMeta(slug);
+  const isBuiltIn = isValidGuideSlug(normalizedSlug);
+  const isCustom = !isBuiltIn && isValidCustomGuideSlug(normalizedSlug);
+  const slug: string = isBuiltIn || isCustom ? normalizedSlug : DEFAULT_COUNCIL_EXPERT_SLUG;
+  const meta: AnyGuideCatalogMeta = isBuiltIn
+    ? getGuideCatalogMeta(slug)
+    : isCustom
+      ? buildCustomGuideCatalogMeta({
+          slug,
+          displayName: customMetaOverride?.displayName || slug.replace(/_/g, ' '),
+          subtitle: customMetaOverride?.subtitle ?? null,
+        })
+      : getGuideCatalogMeta(DEFAULT_COUNCIL_EXPERT_SLUG);
   const [chatbotCfg, globalSug, perGuideMap] = await Promise.all([
     getChatbotConfig(),
     getSuggestionsConfig(),

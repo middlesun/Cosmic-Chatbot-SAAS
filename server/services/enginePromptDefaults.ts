@@ -192,6 +192,50 @@ export function isValidGuideSlug(slug: string): slug is GuideSlug {
   return GUIDE_SLUGS.includes(slug as GuideSlug);
 }
 
+const RESERVED_CUSTOM_GUIDE_SLUGS = new Set([
+  'companion',
+  'clarity',
+  '__proto__',
+  'constructor',
+  'prototype',
+  'admin',
+  'system',
+  'default',
+]);
+
+export function isValidCustomGuideSlug(slug: string): boolean {
+  const clean = String(slug || '').trim().toLowerCase();
+  if (!clean || RESERVED_CUSTOM_GUIDE_SLUGS.has(clean)) return false;
+  return /^[a-z][a-z0-9_]{1,63}$/.test(clean);
+}
+
+export interface AnyGuideCatalogMeta extends Omit<GuideCatalogMeta, 'slug'> {
+  slug: string;
+  isCustom?: boolean;
+}
+
+export function buildCustomGuideCatalogMeta(input: {
+  slug: string;
+  displayName: string;
+  subtitle?: string | null;
+}): AnyGuideCatalogMeta {
+  const cleanName = input.displayName.trim() || input.slug;
+  return {
+    slug: input.slug,
+    displayName: cleanName,
+    subtitle: (input.subtitle || '').trim() || 'Custom astrology practitioner.',
+    pillar: 'council',
+    hasSystemPromptRow: true,
+    defaultSuggestionsEnabled: true,
+    defaultChatStyle: 'structured',
+    defaultWelcomeTitle: "I'm ready",
+    defaultWelcomeSubtitle: '',
+    defaultGeneralReadyMessage: `Great, I'm ready to answer your questions as ${cleanName}.`,
+    defaultComposerPlaceholder: `Ask ${cleanName} about your chart, timing, or guidance...`,
+    isCustom: true,
+  };
+}
+
 export function getGuideCatalogMeta(slug: string): GuideCatalogMeta {
   return (
     ALL_GUIDE_CATALOG_META.find((g) => g.slug === slug) ||

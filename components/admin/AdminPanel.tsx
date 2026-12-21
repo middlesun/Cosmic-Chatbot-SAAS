@@ -565,17 +565,25 @@ const AdminPanel: React.FC = () => {
       {/* Independently Scrollable Right Workbench Pane */}
       <div
         ref={workbenchScrollRef}
-        className="flex-1 min-w-0 h-full overflow-y-auto bg-[#FAF7F2]"
+        className={`flex-1 min-w-0 h-full bg-[#FAF7F2] ${
+          activeSection === 'chatbot'
+            ? 'overflow-y-auto md:overflow-hidden md:flex md:flex-col'
+            : 'overflow-y-auto'
+        }`}
       >
         <div
           className={`${
             activeSection === 'chatbot' || activeSection === 'companions'
               ? 'max-w-[1680px]'
               : 'max-w-7xl'
-          } mx-auto px-4 sm:px-6 lg:px-8 py-5 lg:py-6 space-y-5`}
+          } w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 lg:py-6 space-y-5 ${
+            activeSection === 'chatbot'
+              ? 'md:flex-1 md:min-h-0 md:flex md:flex-col md:space-y-4 md:pb-4'
+              : ''
+          }`}
         >
           {/* Contextual Workbench Top Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3D3830]/10 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3D3830]/10 pb-4 shrink-0">
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-xs text-[#8B8275]">
                 <span>Admin panel</span>

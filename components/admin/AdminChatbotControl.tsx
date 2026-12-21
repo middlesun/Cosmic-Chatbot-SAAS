@@ -7,6 +7,7 @@ import {
   Maximize2,
   Menu,
   MessageSquare,
+  Plus,
   RefreshCw,
   Save,
 } from 'lucide-react';
@@ -35,6 +36,8 @@ import CanonicalPlaybooksPanel from './chatbot/CanonicalPlaybooksPanel';
 import EngineLegacyPanel from './chatbot/EngineLegacyPanel';
 import DiagnosticsPanel from './chatbot/DiagnosticsPanel';
 import UnsavedChangesModal from './chatbot/UnsavedChangesModal';
+import AddAstrologerModal from './chatbot/AddAstrologerModal';
+import DeleteAstrologerModal from './chatbot/DeleteAstrologerModal';
 import { ScopeBadge } from './chatbot/ChatbotUiPrimitives';
 import { useChatbotNavState } from './chatbot/useChatbotNavState';
 import {
@@ -247,6 +250,16 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
   const [showLivePreview, setShowLivePreview] = useState(false);
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [previewKey, setPreviewKey] = useState(1);
+
+  // Add / Delete astrologer modal state
+  const [addAstrologerOpen, setAddAstrologerOpen] = useState(false);
+  const [deleteTargetGuide, setDeleteTargetGuide] = useState<{
+    slug: string;
+    displayName: string;
+    isBuiltIn: boolean;
+  } | null>(null);
+  const [deletingGuide, setDeletingGuide] = useState(false);
+  const [deleteGuideError, setDeleteGuideError] = useState<string | null>(null);
 
   const openIoModal = (
     scope: ChatbotEngineIoScope,
@@ -491,6 +504,123 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
     const [moved] = copy.splice(idx, 1);
     copy.splice(nextIdx, 0, moved);
     setConfig({ ...config, [listKey]: copy });
+  };
+
+  const reorderSlugInOrder = (
+    listKey: 'expert_order' | 'mode_order' | 'language_order',
+    orderedItems: ChatbotPromptSummary[],
+    fromIdx: number,
+    toIdx: number
+  ) => {
+    if (!config || fromIdx === toIdx) return;
+    if (
+      fromIdx < 0 ||
+      fromIdx >= orderedItems.length ||
+      toIdx < 0 ||
+      toIdx >= orderedItems.length
+    ) {
+      return;
+    }
+    const copy = orderedItems.map((i) => i.slug);
+    const [moved] = copy.splice(fromIdx, 1);
+    copy.splice(toIdx, 0, moved);
+    setConfig({ ...config, [listKey]: copy });
+    if (listKey === 'expert_order') {
+      setFeedback('Astrologer dropdown order updated — click Save Global to publish.');
+    }
+  };
+
+  const reorderSidebarGuides = (fromSlug: string, toSlug: string) => {
+    if (!config || fromSlug === toSlug) return;
+    const councilSlugs = sidebarGuides
+      .filter((g) => g.pillar === 'council')
+      .map((g) => g.slug);
+    const fromIdx = councilSlugs.indexOf(fromSlug);
+    const toIdx = councilSlugs.indexOf(toSlug);
+    if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+    const copy = [...councilSlugs];
+    const [moved] = copy.splice(fromIdx, 1);
+    copy.splice(toIdx, 0, moved);
+    setConfig({ ...config, expert_order: copy });
+    setFeedback('Astrologer dropdown order updated — click Save Global to publish.');
+  };
+
+  const handleCreateAstrologer = async (payload: {
+    display_name: string;
+    slug: string;
+    subtitle: string;
+    prompt_body: string;
+    model_id: string | null;
+    is_active: boolean;
+  }) => {
+    setError(null);
+    setFeedback(null);
+    const token = await getAccessToken();
+    const res = await fetch('/api/admin/settings/chatbot/guides', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error((data as { error?: string }).error || 'Failed to add astrologer.');
+    }
+    const createdSlug = (data as { guideSlug?: string }).guideSlug || payload.slug;
+    await loadChatbotSettings();
+    applyStudioNav({ section: 'guides', guide: createdSlug, tab: 'prompt' });
+    setFeedback(`Added "${payload.display_name}" and appended it to the Chat dropdown order.`);
+    setPreviewKey((k) => k + 1);
+    onPromptsChanged?.();
+  };
+
+  const handleRequestDeleteGuide = (slug: string, displayName: string, isBuiltIn: boolean) => {
+    setDeleteGuideError(null);
+    setDeleteTargetGuide({ slug, displayName, isBuiltIn });
+  };
+
+  const handleConfirmDeleteGuide = async () => {
+    if (!deleteTargetGuide) return;
+    setDeletingGuide(true);
+    setDeleteGuideError(null);
+    setError(null);
+    setFeedback(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch(
+        `/api/admin/settings/chatbot/guides/${encodeURIComponent(deleteTargetGuide.slug)}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error((data as { error?: string }).error || 'Failed to remove astrologer.');
+      }
+      const wasHidden = Boolean((data as { hidden?: boolean }).hidden);
+      const removedName = deleteTargetGuide.displayName;
+      const removedSlug = deleteTargetGuide.slug;
+      setDeleteTargetGuide(null);
+      await loadChatbotSettings();
+      if (!wasHidden && selectedGuide === removedSlug) {
+        const fallbackSlug = config?.default_expert || 'vedic_astrologer';
+        applyStudioNav({ section: 'guides', guide: fallbackSlug, tab: 'effective' });
+      }
+      setFeedback(
+        wasHidden
+          ? `"${removedName}" is now hidden from front-end users and can be re-enabled anytime.`
+          : `Deleted "${removedName}" from prompts and dropdown ordering.`
+      );
+      setPreviewKey((k) => k + 1);
+      onPromptsChanged?.();
+    } catch (err) {
+      setDeleteGuideError(err instanceof Error ? err.message : 'Unable to remove astrologer.');
+    } finally {
+      setDeletingGuide(false);
+    }
   };
 
   const handleTogglePipelineLogging = async () => {
@@ -1273,19 +1403,34 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
   const activeStudioMeta =
     STUDIO_NAV_ITEMS.find((i) => i.key === studioSection) || STUDIO_NAV_ITEMS[0];
 
-  const sidebarGuides: SidebarGuideItem[] = guidesMeta.map((g) => {
-    const resolved = perGuideConfigs[g.slug];
-    const sp = guideSystemPrompts[g.slug];
-    return {
-      slug: g.slug,
-      displayName: sp?.display_name?.trim() || g.displayName,
-      subtitle: g.subtitle,
-      pillar: g.pillar,
-      avatarUrl: resolved?.avatar_url ?? null,
-      isActive: g.hasSystemPromptRow ? sp?.is_active !== false : true,
-      isCustomized: isGuideCustomized(g.slug),
-    };
-  });
+  const orderIndex = new Map<string, number>();
+  (config.expert_order || []).forEach((slug, idx) => orderIndex.set(slug, idx));
+  const sidebarGuides: SidebarGuideItem[] = guidesMeta
+    .map((g) => {
+      const resolved = perGuideConfigs[g.slug];
+      const sp = guideSystemPrompts[g.slug];
+      return {
+        slug: g.slug,
+        displayName: sp?.display_name?.trim() || g.displayName,
+        subtitle: g.subtitle,
+        pillar: g.pillar,
+        avatarUrl: resolved?.avatar_url ?? null,
+        isActive: g.hasSystemPromptRow ? sp?.is_active !== false : true,
+        isCustomized: isGuideCustomized(g.slug),
+        isReorderable: g.pillar === 'council',
+        isCustom: Boolean(g.isCustom),
+      };
+    })
+    .sort((a, b) => {
+      if (a.pillar === 'council' && b.pillar !== 'council') return -1;
+      if (a.pillar !== 'council' && b.pillar === 'council') return 1;
+      if (a.pillar === 'council' && b.pillar === 'council') {
+        const ia = orderIndex.has(a.slug) ? orderIndex.get(a.slug)! : 1000;
+        const ib = orderIndex.has(b.slug) ? orderIndex.get(b.slug)! : 1000;
+        if (ia !== ib) return ia - ib;
+      }
+      return 0;
+    });
 
   const contextualIoScope: ChatbotEngineIoScope = 'all';
 
@@ -1305,9 +1450,9 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 md:flex md:flex-col md:flex-1 md:min-h-0 md:space-y-3 md:overflow-hidden">
       {/* Studio Header Bar */}
-      <div className="rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] overflow-hidden">
+      <div className="rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] overflow-hidden shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-3 bg-[#E8E0D2] border-b border-[#3D3830]/12 px-4 sm:px-5 py-3.5">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -1356,6 +1501,14 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setAddAstrologerOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3.5 py-2 text-xs font-bold text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Astrologer</span>
+            </button>
             <button
               type="button"
               onClick={() => openIoModal(contextualIoScope, null)}
@@ -1433,12 +1586,12 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
       </div>
 
       {error && (
-        <div className="rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-4 py-3 text-xs text-[#7A3E36]">
+        <div className="rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-4 py-3 text-xs text-[#7A3E36] shrink-0">
           {error}
         </div>
       )}
       {feedback && (
-        <div className="flex items-center gap-2 rounded-2xl border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-4 py-3 text-xs text-[#2D6A4F]">
+        <div className="flex items-center gap-2 rounded-2xl border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-4 py-3 text-xs text-[#2D6A4F] shrink-0">
           <Check className="h-3.5 w-3.5 shrink-0" />
           <span>{feedback}</span>
         </div>
@@ -1462,6 +1615,8 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
               onSelectGuide={(slug) =>
                 guardedNavigate({ section: 'guides', guide: slug, tab: guideSubTab })
               }
+              onAddAstrologer={() => setAddAstrologerOpen(true)}
+              onReorderGuides={reorderSidebarGuides}
               dirtyScopes={sidebarDirtyMap}
               onCloseMobile={() => setMobileStudioMenuOpen(false)}
             />
@@ -1469,9 +1624,9 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
         </div>
       )}
 
-      {/* Two-Pane Studio Layout */}
-      <div className="flex items-start gap-5 min-w-0">
-        <aside className="hidden md:block w-64 shrink-0 sticky top-4 rounded-3xl border border-[#3D3830]/14 overflow-hidden max-h-[calc(100dvh-2rem)]">
+      {/* Two-Pane Studio Layout (Fixed Left Sidebar + Independently Scrollable Right Panel) */}
+      <div className="flex items-start md:items-stretch gap-5 min-w-0 md:flex-1 md:min-h-0 md:overflow-hidden">
+        <aside className="hidden md:flex md:flex-col w-64 shrink-0 h-full min-h-0 rounded-3xl border border-[#3D3830]/14 overflow-hidden">
           <ChatbotStudioSidebar
             activeSection={studioSection}
             selectedGuide={selectedGuide}
@@ -1480,11 +1635,13 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
             onSelectGuide={(slug) =>
               guardedNavigate({ section: 'guides', guide: slug, tab: guideSubTab })
             }
+            onAddAstrologer={() => setAddAstrologerOpen(true)}
+            onReorderGuides={reorderSidebarGuides}
             dirtyScopes={sidebarDirtyMap}
           />
         </aside>
 
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0 md:h-full md:overflow-y-auto md:pr-1 pb-6">
           <div
             className={
               showLivePreview && !previewExpanded
@@ -1601,6 +1758,16 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                     onNavigateTarget={(target) => guardedNavigate(target)}
                     onOpenPromptLibrary={openPromptInLibrary}
                     onNavigateAdminSection={onNavigateAdminSection}
+                    isDefaultExpert={selectedGuide === config.default_expert}
+                    onDeleteGuide={() =>
+                      handleRequestDeleteGuide(
+                        selectedGuide,
+                        activeSystemPrompt?.display_name?.trim() ||
+                          activeGuideMeta.displayName ||
+                          selectedGuide,
+                        !activeGuideMeta.isCustom
+                      )
+                    }
                     nonPromptEditorSlot={
                       engineDefaults &&
                       (selectedGuide === 'clarity' || selectedGuide === 'companion') ? (
@@ -1713,6 +1880,16 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                     }
                     onChangeConfig={setConfig}
                     onMoveSlugInOrder={moveSlugInOrder}
+                    onReorderSlugInOrder={reorderSlugInOrder}
+                    onAddAstrologer={() => setAddAstrologerOpen(true)}
+                    onDeleteAstrologer={(item) => {
+                      const meta = guidesMeta.find((g) => g.slug === item.slug);
+                      handleRequestDeleteGuide(
+                        item.slug,
+                        item.display_name,
+                        meta ? !meta.isCustom : true
+                      );
+                    }}
                     onTogglePromptActive={(item) => void handleTogglePromptActive(item)}
                     onOpenIoModal={(focus) => openIoModal('global_defaults', focus)}
                   />
@@ -1865,6 +2042,27 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
           setPreviewKey((k) => k + 1);
           onPromptsChanged?.();
         }}
+      />
+      <AddAstrologerModal
+        isOpen={addAstrologerOpen}
+        modelOptions={guideModelDropdownOptions}
+        onClose={() => setAddAstrologerOpen(false)}
+        onCreate={handleCreateAstrologer}
+      />
+
+      <DeleteAstrologerModal
+        isOpen={Boolean(deleteTargetGuide)}
+        guideName={deleteTargetGuide?.displayName || ''}
+        guideSlug={deleteTargetGuide?.slug || ''}
+        isBuiltIn={Boolean(deleteTargetGuide?.isBuiltIn)}
+        deleting={deletingGuide}
+        error={deleteGuideError}
+        onClose={() => {
+          if (deletingGuide) return;
+          setDeleteTargetGuide(null);
+          setDeleteGuideError(null);
+        }}
+        onConfirm={() => void handleConfirmDeleteGuide()}
       />
     </div>
   );

@@ -82,6 +82,7 @@ export interface GuideCatalogMetaItem {
   defaultWelcomeSubtitle: string;
   defaultGeneralReadyMessage: string;
   defaultComposerPlaceholder: string;
+  isCustom?: boolean;
 }
 
 export interface ResolvedGuideConfigState {

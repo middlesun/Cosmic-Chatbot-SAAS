@@ -83,6 +83,7 @@ export interface GuideWorkspaceMeta {
   hasSystemPromptRow: boolean;
   defaultWelcomeTitle: string;
   defaultWelcomeSubtitle: string;
+  isCustom?: boolean;
 }
 
 export interface GuideWorkspaceState {
@@ -144,6 +145,8 @@ export interface GuideWorkspacePanelProps {
   onNavigateTarget: (target: EffectiveConfigNavTarget) => void;
   onOpenPromptLibrary: (slug: string) => void;
   onNavigateAdminSection?: (path: string) => void;
+  isDefaultExpert?: boolean;
+  onDeleteGuide?: () => void;
   nonPromptEditorSlot?: React.ReactNode;
 }
 
@@ -202,6 +205,8 @@ export const GuideWorkspacePanel: React.FC<GuideWorkspacePanelProps> = ({
   onNavigateTarget,
   onOpenPromptLibrary,
   onNavigateAdminSection,
+  isDefaultExpert = false,
+  onDeleteGuide,
   nonPromptEditorSlot,
 }) => {
   const headerDpInputRef = useRef<HTMLInputElement | null>(null);
@@ -421,6 +426,25 @@ export const GuideWorkspacePanel: React.FC<GuideWorkspacePanelProps> = ({
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   <span>Reset Guide Scope</span>
+                </button>
+              )}
+
+              {activeGuideMeta.hasSystemPromptRow && onDeleteGuide && (
+                <button
+                  type="button"
+                  disabled={isDefaultExpert}
+                  title={
+                    isDefaultExpert
+                      ? 'Change Default Council Guide in Defaults & Ordering before removing this astrologer.'
+                      : activeGuideMeta.isCustom
+                        ? `Permanently delete ${displayName}`
+                        : `Hide ${displayName} from front-end users`
+                  }
+                  onClick={onDeleteGuide}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#7A3E36]/35 bg-[#FDFBF7] px-3 py-1.5 text-xs font-semibold text-[#7A3E36] hover:bg-[#7A3E36]/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{activeGuideMeta.isCustom ? 'Delete' : 'Hide / Remove'}</span>
                 </button>
               )}
             </div>

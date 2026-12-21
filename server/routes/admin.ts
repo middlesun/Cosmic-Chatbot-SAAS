@@ -137,10 +137,13 @@ import {
   WESTERN_FORMAT_CONTRACTS,
   WESTERN_TIER1_REASONING_LAWS,
   GUIDE_SLUGS,
+  buildCustomGuideCatalogMeta,
   getGuideCatalogMeta,
   isRetiredOpenRouterModel,
+  isValidCustomGuideSlug,
   isValidGuideSlug,
   normalizeChatStyle,
+  type AnyGuideCatalogMeta,
   type GuideSlug,
 } from '../services/enginePromptDefaults';
 import {
@@ -3682,6 +3685,52 @@ router.get('/settings/chatbot', async (_req: AuthenticatedRequest, res) => {
     };
   }
 
+  const builtInSlugSet = new Set<string>(GUIDE_SLUGS);
+  const customGuideRows = promptRows.filter(
+    (row) =>
+      (row.category === 'expert' || row.category === 'learn') &&
+      !builtInSlugSet.has(row.slug) &&
+      !LEGACY_VEDIC_SUBSYSTEM_SLUGS.has(row.slug) &&
+      isValidCustomGuideSlug(row.slug)
+  );
+
+  const customGuidesMeta: AnyGuideCatalogMeta[] = customGuideRows.map((row) =>
+    buildCustomGuideCatalogMeta({
+      slug: row.slug,
+      displayName: row.display_name || row.slug,
+      subtitle: row.subtitle,
+    })
+  );
+
+  for (const row of customGuideRows) {
+    guideSystemPrompts[row.slug] = {
+      id: row.id || null,
+      slug: row.slug,
+      display_name: row.display_name || row.slug,
+      subtitle: row.subtitle ?? null,
+      prompt_body: row.prompt_body || '',
+      default_prompt_body: row.prompt_body || '',
+      model_id: row.model_id || null,
+      is_active: row.is_active !== false,
+      version: row.version || 1,
+      updated_at: row.updated_at || null,
+    };
+  }
+
+  const customGuideResolvedList = await Promise.all(
+    customGuideRows.map((row) =>
+      getResolvedGuideConfig(row.slug, {
+        displayName: row.display_name || row.slug,
+        subtitle: row.subtitle,
+      })
+    )
+  );
+
+  const allGuidesMeta: AnyGuideCatalogMeta[] = [
+    ...ALL_GUIDE_CATALOG_META,
+    ...customGuidesMeta,
+  ];
+
   const libraryPrompts = promptRows
     .filter(
       (row) =>
@@ -3699,7 +3748,7 @@ router.get('/settings/chatbot', async (_req: AuthenticatedRequest, res) => {
     }));
 
   const perGuideConfigs: Record<string, Awaited<ReturnType<typeof getResolvedGuideConfig>>> = {};
-  for (const resolved of perGuideResolvedList) {
+  for (const resolved of [...perGuideResolvedList, ...customGuideResolvedList]) {
     perGuideConfigs[resolved.slug] = resolved;
   }
 
@@ -3782,7 +3831,7 @@ router.get('/settings/chatbot', async (_req: AuthenticatedRequest, res) => {
     prompts: cleanedPrompts,
     toolPrompts,
     recipes,
-    guidesMeta: ALL_GUIDE_CATALOG_META,
+    guidesMeta: allGuidesMeta,
     perGuideConfigs,
     guideSystemPrompts,
     libraryPrompts,
@@ -4062,12 +4111,33 @@ router.put('/settings/chatbot/guide/:guideSlug', async (req: AuthenticatedReques
   }
 
   const rawSlug = normalizeCouncilSlug(String(req.params.guideSlug || '').trim());
-  if (!isValidGuideSlug(rawSlug)) {
-    res.status(400).json({ error: 'Unknown guide slug.' });
-    return;
+  const isBuiltIn = isValidGuideSlug(rawSlug);
+  let customRow: { id: string; slug: string; display_name: string; subtitle: string | null } | null = null;
+  if (!isBuiltIn) {
+    if (!isValidCustomGuideSlug(rawSlug)) {
+      res.status(400).json({ error: 'Unknown guide slug.' });
+      return;
+    }
+    const { data: found } = await supabaseAdmin
+      .from('system_prompts')
+      .select('id, slug, display_name, subtitle')
+      .eq('slug', rawSlug)
+      .in('category', ['expert', 'learn'])
+      .maybeSingle();
+    if (!found) {
+      res.status(404).json({ error: 'Astrologer guide not found.' });
+      return;
+    }
+    customRow = found;
   }
-  const guideSlug: GuideSlug = rawSlug;
-  const meta = getGuideCatalogMeta(guideSlug);
+  const guideSlug: string = rawSlug;
+  const meta: AnyGuideCatalogMeta = isBuiltIn
+    ? getGuideCatalogMeta(guideSlug)
+    : buildCustomGuideCatalogMeta({
+        slug: guideSlug,
+        displayName: customRow?.display_name || guideSlug,
+        subtitle: customRow?.subtitle ?? null,
+      });
   const body = req.body || {};
 
   const currentMap = await getPerGuideChatbotConfig();
@@ -4346,12 +4416,33 @@ router.post('/settings/chatbot/guide/:guideSlug/reset', async (req: Authenticate
   }
 
   const rawSlug = normalizeCouncilSlug(String(req.params.guideSlug || '').trim());
-  if (!isValidGuideSlug(rawSlug)) {
-    res.status(400).json({ error: 'Unknown guide slug.' });
-    return;
+  const isBuiltIn = isValidGuideSlug(rawSlug);
+  let customRow: { id: string; slug: string; display_name: string; subtitle: string | null } | null = null;
+  if (!isBuiltIn) {
+    if (!isValidCustomGuideSlug(rawSlug)) {
+      res.status(400).json({ error: 'Unknown guide slug.' });
+      return;
+    }
+    const { data: found } = await supabaseAdmin
+      .from('system_prompts')
+      .select('id, slug, display_name, subtitle')
+      .eq('slug', rawSlug)
+      .in('category', ['expert', 'learn'])
+      .maybeSingle();
+    if (!found) {
+      res.status(404).json({ error: 'Astrologer guide not found.' });
+      return;
+    }
+    customRow = found;
   }
-  const guideSlug: GuideSlug = rawSlug;
-  const meta = getGuideCatalogMeta(guideSlug);
+  const guideSlug: string = rawSlug;
+  const meta: AnyGuideCatalogMeta = isBuiltIn
+    ? getGuideCatalogMeta(guideSlug)
+    : buildCustomGuideCatalogMeta({
+        slug: guideSlug,
+        displayName: customRow?.display_name || guideSlug,
+        subtitle: customRow?.subtitle ?? null,
+      });
   const scope = typeof req.body?.scope === 'string' ? req.body.scope : 'all';
 
   const currentMap = await getPerGuideChatbotConfig();
@@ -4470,6 +4561,262 @@ router.post('/settings/chatbot/guide/:guideSlug/reset', async (req: Authenticate
     resolvedGuide: await getResolvedGuideConfig(guideSlug),
     systemPrompt: resetSystemPrompt,
     engineOverrides: await getEnginePromptOverrides(),
+  });
+});
+
+router.post('/settings/chatbot/guides', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!req.appUser || !supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const body = req.body || {};
+  const rawDisplayName = typeof body.display_name === 'string' ? body.display_name.trim() : '';
+  const rawSlugInput = typeof body.slug === 'string' ? body.slug.trim() : '';
+  const normalizedSlug = normalizeCouncilSlug(
+    (rawSlugInput || rawDisplayName)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+  );
+  const subtitle =
+    typeof body.subtitle === 'string' && body.subtitle.trim()
+      ? body.subtitle.trim().slice(0, 260)
+      : 'Custom astrology practitioner.';
+  const promptBody =
+    typeof body.prompt_body === 'string' && body.prompt_body.trim()
+      ? body.prompt_body.trim().slice(0, 40000)
+      : `You are ${rawDisplayName || normalizedSlug}, an astrology practitioner on CosmicCouncil.\nOffer calm, grounded, non-fatalistic guidance rooted strictly in the provided birth chart and timing context.`;
+  const modelId =
+    typeof body.model_id === 'string' && body.model_id.trim()
+      ? body.model_id.trim().slice(0, 160)
+      : null;
+  const isActive = body.is_active !== false;
+
+  if (!rawDisplayName || rawDisplayName.length > 80) {
+    res.status(400).json({ error: 'Please provide a display name (1–80 characters).' });
+    return;
+  }
+  if (!isValidCustomGuideSlug(normalizedSlug)) {
+    res.status(400).json({
+      error:
+        'Slug must start with a letter, use only lowercase letters, numbers, or underscores (2–64 chars), and cannot use a reserved name.',
+    });
+    return;
+  }
+  if (isValidGuideSlug(normalizedSlug)) {
+    res.status(409).json({
+      error: `A built-in guide with slug "${normalizedSlug}" already exists.`,
+    });
+    return;
+  }
+
+  const { data: existingRow } = await supabaseAdmin
+    .from('system_prompts')
+    .select('id, slug')
+    .eq('slug', normalizedSlug)
+    .maybeSingle();
+
+  if (existingRow) {
+    res.status(409).json({
+      error: `A prompt or astrologer with slug "${normalizedSlug}" already exists.`,
+    });
+    return;
+  }
+
+  const insertPayload = {
+    slug: normalizedSlug,
+    category: 'expert',
+    display_name: rawDisplayName,
+    subtitle,
+    prompt_body: promptBody,
+    model_id: modelId,
+    sort_order: 200,
+    version: 1,
+    previous_versions: [],
+    is_active: isActive,
+  };
+
+  let insertRes = await supabaseAdmin
+    .from('system_prompts')
+    .insert(insertPayload)
+    .select('*')
+    .single();
+
+  if (insertRes.error && isMissingColumnError(insertRes.error)) {
+    insertRes = await supabaseAdmin
+      .from('system_prompts')
+      .insert({
+        slug: normalizedSlug,
+        category: 'expert',
+        display_name: rawDisplayName,
+        subtitle,
+        prompt_body: promptBody,
+        model_id: modelId,
+        version: 1,
+        previous_versions: [],
+        is_active: isActive,
+      })
+      .select('*')
+      .single();
+  }
+
+  if (insertRes.error || !insertRes.data) {
+    res.status(400).json({
+      error: insertRes.error?.message || 'Failed to create astrologer guide.',
+    });
+    return;
+  }
+
+  // Append newly created astrologer to dropdown expert_order
+  const currentConfig = await getChatbotConfig();
+  const nextOrder = Array.from(new Set([...(currentConfig.expert_order || []), normalizedSlug]));
+  await savePlatformSetting(
+    'chatbot_config',
+    {
+      ...currentConfig,
+      expert_order: nextOrder,
+    },
+    req.appUser.id
+  );
+
+  invalidateAllPlatformCaches();
+  invalidatePromptCache();
+
+  const meta = buildCustomGuideCatalogMeta({
+    slug: normalizedSlug,
+    displayName: rawDisplayName,
+    subtitle,
+  });
+  const resolvedGuide = await getResolvedGuideConfig(normalizedSlug, {
+    displayName: rawDisplayName,
+    subtitle,
+  });
+
+  res.status(201).json({
+    created: true,
+    guideSlug: normalizedSlug,
+    prompt: insertRes.data,
+    meta,
+    resolvedGuide,
+    expertOrder: nextOrder,
+  });
+});
+
+router.delete('/settings/chatbot/guides/:guideSlug', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!req.appUser || !supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const rawSlug = normalizeCouncilSlug(String(req.params.guideSlug || '').trim());
+  if (rawSlug === 'companion' || rawSlug === 'clarity') {
+    res.status(400).json({
+      error: 'Companion and Clarity are engine-managed guides and cannot be deleted here.',
+    });
+    return;
+  }
+
+  const isBuiltIn = isValidGuideSlug(rawSlug);
+  if (!isBuiltIn && !isValidCustomGuideSlug(rawSlug)) {
+    res.status(400).json({ error: 'Invalid astrologer guide slug.' });
+    return;
+  }
+
+  const currentConfig = await getChatbotConfig();
+  if (normalizeCouncilSlug(currentConfig.default_expert) === rawSlug) {
+    res.status(409).json({
+      error:
+        'This astrologer is currently set as the Default Council Guide. Choose a different default in Defaults & Ordering first.',
+    });
+    return;
+  }
+
+  const { data: existingRow } = await supabaseAdmin
+    .from('system_prompts')
+    .select('id, slug, category, display_name')
+    .eq('slug', rawSlug)
+    .maybeSingle();
+
+  if (!existingRow) {
+    res.status(404).json({ error: 'Astrologer guide not found in system prompts.' });
+    return;
+  }
+
+  if (existingRow.category !== 'expert' && existingRow.category !== 'learn') {
+    res.status(400).json({ error: 'Only astrologer/guide prompts can be deleted from Chatbot Studio.' });
+    return;
+  }
+
+  // Built-in Council guides are backed by code defaults and would be re-seeded on restart if hard-deleted.
+  if (isBuiltIn) {
+    const { error: hideErr } = await supabaseAdmin
+      .from('system_prompts')
+      .update({
+        is_active: false,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', existingRow.id);
+
+    if (hideErr) {
+      res.status(500).json({ error: hideErr.message || 'Failed to hide built-in astrologer.' });
+      return;
+    }
+
+    invalidateAllPlatformCaches();
+    invalidatePromptCache();
+    res.json({
+      deleted: false,
+      hidden: true,
+      guideSlug: rawSlug,
+      displayName: existingRow.display_name,
+    });
+    return;
+  }
+
+  // Custom astrologers can be permanently deleted along with their overrides and order entry.
+  const { error: deleteErr } = await supabaseAdmin
+    .from('system_prompts')
+    .delete()
+    .eq('id', existingRow.id);
+
+  if (deleteErr) {
+    res.status(500).json({ error: deleteErr.message || 'Failed to delete astrologer.' });
+    return;
+  }
+
+  await writePromptCategoryOverride(supabaseAdmin, existingRow.id, null);
+
+  const nextExpertOrder = (currentConfig.expert_order || []).filter(
+    (s) => normalizeCouncilSlug(s) !== rawSlug
+  );
+  await savePlatformSetting(
+    'chatbot_config',
+    {
+      ...currentConfig,
+      expert_order: nextExpertOrder,
+    },
+    req.appUser.id
+  );
+
+  const currentGuideMap = await getPerGuideChatbotConfig();
+  if (Object.prototype.hasOwnProperty.call(currentGuideMap, rawSlug)) {
+    const nextGuideMap = { ...currentGuideMap };
+    delete nextGuideMap[rawSlug];
+    await savePlatformSetting('per_guide_chatbot_config', nextGuideMap, req.appUser.id);
+  }
+
+  invalidateAllPlatformCaches();
+  invalidatePromptCache();
+
+  res.json({
+    deleted: true,
+    hidden: false,
+    guideSlug: rawSlug,
+    displayName: existingRow.display_name,
+    expertOrder: nextExpertOrder,
   });
 });
 

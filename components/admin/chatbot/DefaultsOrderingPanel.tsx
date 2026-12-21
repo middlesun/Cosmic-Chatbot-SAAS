@@ -5,8 +5,11 @@ import {
   Download,
   Eye,
   EyeOff,
+  GripVertical,
   ListOrdered,
+  Plus,
   Sliders,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import CustomSelect from '../../app/CustomSelect';
@@ -44,6 +47,14 @@ export interface DefaultsOrderingPanelProps {
     idx: number,
     delta: -1 | 1
   ) => void;
+  onReorderSlugInOrder?: (
+    listKey: 'expert_order' | 'mode_order' | 'language_order',
+    orderedItems: ChatbotPromptSummary[],
+    fromIdx: number,
+    toIdx: number
+  ) => void;
+  onAddAstrologer?: () => void;
+  onDeleteAstrologer?: (item: ChatbotPromptSummary) => void;
   onTogglePromptActive: (item: ChatbotPromptSummary) => void;
   onOpenIoModal: (focus: 'export' | 'import') => void;
 }
@@ -62,10 +73,21 @@ export const DefaultsOrderingPanel: React.FC<DefaultsOrderingPanelProps> = ({
   onSelectSubTab,
   onChangeConfig,
   onMoveSlugInOrder,
+  onReorderSlugInOrder,
+  onAddAstrologer,
+  onDeleteAstrologer,
   onTogglePromptActive,
   onOpenIoModal,
 }) => {
   const [orderFilter, setOrderFilter] = useState<OrderFilterKey>('all');
+  const [dragState, setDragState] = useState<{
+    listKey: 'expert_order' | 'mode_order' | 'language_order';
+    idx: number;
+  } | null>(null);
+  const [dragOverState, setDragOverState] = useState<{
+    listKey: 'expert_order' | 'mode_order' | 'language_order';
+    idx: number;
+  } | null>(null);
 
   const selectedFont = config.chat_numeric_font || 'dm_sans';
   const numericPreviewCls =
@@ -101,7 +123,17 @@ export const DefaultsOrderingPanel: React.FC<DefaultsOrderingPanelProps> = ({
     orderFilter === 'all' ? groups : groups.filter((g) => g.key === orderFilter);
 
   const ioActions = (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
+      {onAddAstrologer && (
+        <button
+          type="button"
+          onClick={onAddAstrologer}
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3.5 py-1.5 text-xs font-bold text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>Add Astrologer</span>
+        </button>
+      )}
       <button
         type="button"
         onClick={() => onOpenIoModal('export')}
@@ -355,18 +387,95 @@ export const DefaultsOrderingPanel: React.FC<DefaultsOrderingPanelProps> = ({
                   {group.items.map((item, idx) => {
                     const boundRecipe =
                       group.key === 'mode_order' ? recipeByModeSlug.get(item.slug) : null;
+                    const isDefaultExpert =
+                      group.key === 'expert_order' && item.slug === config.default_expert;
+                    const isDragging =
+                      dragState?.listKey === group.key && dragState.idx === idx;
+                    const isDropTarget =
+                      dragOverState?.listKey === group.key &&
+                      dragOverState.idx === idx &&
+                      dragState?.listKey === group.key &&
+                      dragState.idx !== idx;
+
                     return (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between gap-2 py-2.5"
+                        draggable={Boolean(onReorderSlugInOrder)}
+                        onDragStart={(e) => {
+                          if (!onReorderSlugInOrder) return;
+                          setDragState({ listKey: group.key, idx });
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', `${group.key}:${idx}`);
+                        }}
+                        onDragOver={(e) => {
+                          if (
+                            !onReorderSlugInOrder ||
+                            !dragState ||
+                            dragState.listKey !== group.key ||
+                            dragState.idx === idx
+                          ) {
+                            return;
+                          }
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          if (
+                            dragOverState?.listKey !== group.key ||
+                            dragOverState.idx !== idx
+                          ) {
+                            setDragOverState({ listKey: group.key, idx });
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (
+                            dragOverState?.listKey === group.key &&
+                            dragOverState.idx === idx
+                          ) {
+                            setDragOverState(null);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          if (!onReorderSlugInOrder) return;
+                          e.preventDefault();
+                          if (
+                            dragState &&
+                            dragState.listKey === group.key &&
+                            dragState.idx !== idx
+                          ) {
+                            onReorderSlugInOrder(group.key, group.items, dragState.idx, idx);
+                          }
+                          setDragState(null);
+                          setDragOverState(null);
+                        }}
+                        onDragEnd={() => {
+                          setDragState(null);
+                          setDragOverState(null);
+                        }}
+                        className={`flex items-center justify-between gap-2 py-2.5 transition-colors rounded-lg ${
+                          isDropTarget
+                            ? 'bg-[#B8965A]/15 ring-2 ring-[#B8965A] px-1.5'
+                            : ''
+                        } ${isDragging ? 'opacity-45' : ''}`}
                       >
-                        <div className="min-w-0 flex items-center gap-2">
+                        <div className="min-w-0 flex items-center gap-1.5">
+                          {onReorderSlugInOrder && (
+                            <span
+                              title="Drag to reorder"
+                              className="cursor-grab active:cursor-grabbing text-[#8B8275] hover:text-[#3D3830] shrink-0"
+                            >
+                              <GripVertical className="h-3.5 w-3.5" />
+                            </span>
+                          )}
                           <span className="font-mono text-[11px] tabular-nums text-[#8B8275] w-5 shrink-0">
                             {idx + 1}.
                           </span>
                           <div className="min-w-0">
                             <p className="text-xs font-semibold text-[#3D3830] truncate">
                               {item.display_name}
+                              {isDefaultExpert && (
+                                <span className="ml-1.5 rounded bg-[#B8965A]/20 px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#3D3830]">
+                                  Default
+                                </span>
+                              )}
                             </p>
                             <p className="text-[10px] text-[#8B8275] truncate">
                               <span className="font-mono">{item.slug}</span>
@@ -412,6 +521,22 @@ export const DefaultsOrderingPanel: React.FC<DefaultsOrderingPanelProps> = ({
                             )}
                             <span>{item.is_active ? 'Visible' : 'Hidden'}</span>
                           </button>
+                          {group.key === 'expert_order' && onDeleteAstrologer && (
+                            <button
+                              type="button"
+                              disabled={isDefaultExpert}
+                              title={
+                                isDefaultExpert
+                                  ? 'Change Default Council Guide before removing this astrologer.'
+                                  : `Delete or hide ${item.display_name}`
+                              }
+                              aria-label={`Delete ${item.display_name}`}
+                              onClick={() => onDeleteAstrologer(item)}
+                              className="p-1.5 rounded-lg border border-[#3D3830]/14 bg-[#FDFBF7] text-[#8B8275] hover:text-[#7A3E36] hover:border-[#7A3E36]/30 hover:bg-[#7A3E36]/8 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
