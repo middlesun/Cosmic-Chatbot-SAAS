@@ -1666,11 +1666,13 @@ const MessageThread: React.FC<MessageThreadProps> = ({
               idx === messages.length - 1;
 
             const msgRenderStyle: ChatStyle =
-              msg.render_style ||
-              (activePillar === 'companion'
-                ? activeCompanionChatStyle
-                : activeGuideUi?.chat_style ||
-                  (responseMode === 'detailed' ? 'structured' : 'editorial'));
+              activePillar === 'companion'
+                ? activeCompanionCard?.chat_style ||
+                  msg.render_style ||
+                  activeCompanionChatStyle
+                : msg.render_style ||
+                  activeGuideUi?.chat_style ||
+                  (responseMode === 'detailed' ? 'structured' : 'editorial');
 
             const isBubbleMsg =
               activePillar !== 'clarity' && msgRenderStyle === 'chat_bubbles';
@@ -2227,15 +2229,15 @@ const MessageThread: React.FC<MessageThreadProps> = ({
 
                   const useDetailedCards =
                     !hasTechBreakdown &&
-                    msg.output_format_used !== 'short' &&
-                    msg.output_format_used !== 'concise' &&
-                    msg.output_format_used !== 'conversational' &&
                     (msgRenderStyle === 'structured' ||
-                      msg.output_format_used === 'detailed' ||
-                      msg.output_format_used === 'bullets' ||
-                      msg.output_format_used === 'marriage_master' ||
-                      msg.output_format_used === 'dual_view' ||
-                      responseMode === 'detailed');
+                      (msg.output_format_used !== 'short' &&
+                        msg.output_format_used !== 'concise' &&
+                        msg.output_format_used !== 'conversational' &&
+                        (msg.output_format_used === 'detailed' ||
+                          msg.output_format_used === 'bullets' ||
+                          msg.output_format_used === 'marriage_master' ||
+                          msg.output_format_used === 'dual_view' ||
+                          responseMode === 'detailed')));
                   return (
                     <div
                       dir={msgTypography.dir}

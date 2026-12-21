@@ -4673,7 +4673,7 @@ router.put('/settings/chatbot/engine-prompts', async (req: AuthenticatedRequest,
         existingGrp.default_chat_style = gObj.default_chat_style;
       }
       if (typeof gObj.default_max_output_tokens === 'number' && Number.isFinite(gObj.default_max_output_tokens)) {
-        existingGrp.default_max_output_tokens = Math.max(300, Math.min(8000, Math.round(gObj.default_max_output_tokens)));
+        existingGrp.default_max_output_tokens = Math.max(300, Math.min(16000, Math.round(gObj.default_max_output_tokens)));
       }
       if (gObj.default_chart_access && typeof gObj.default_chart_access === 'object' && !Array.isArray(gObj.default_chart_access)) {
         const ca = gObj.default_chart_access as Record<string, unknown>;

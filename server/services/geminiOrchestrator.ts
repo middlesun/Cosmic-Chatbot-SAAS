@@ -2014,13 +2014,25 @@ User's specific question: ${finalUserText}`;
               .default_max_output_tokens!
           )
         : null;
+    const isLongFormCompanionStyle =
+      builtComp.chatStyle === 'editorial' ||
+      builtComp.chatStyle === 'structured' ||
+      builtComp.chatStyle === 'dialogue';
     const companionMaxOutputTokens =
       companionPresetTokens ??
-      companionGroupTokens ??
-      Math.max(
-        runtime.tokenLimits.companion_detailed || builtComp.capabilities?.max_output_tokens || 3200,
-        2800
-      );
+      (isLongFormCompanionStyle
+        ? Math.max(
+            runtime.tokenLimits.chat_detailed || 4800,
+            runtime.tokenLimits.companion_detailed || 4800,
+            companionGroupTokens || 4800,
+            builtComp.capabilities?.max_output_tokens || 4800,
+            4800
+          )
+        : companionGroupTokens ??
+          Math.max(
+            runtime.tokenLimits.companion_detailed || builtComp.capabilities?.max_output_tokens || 3200,
+            2800
+          ));
 
     const hasChartData = Boolean(
       effectiveProfile?.chart_json || effectiveProfile?.chart_text_context?.trim()
