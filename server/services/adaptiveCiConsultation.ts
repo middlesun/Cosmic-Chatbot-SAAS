@@ -172,7 +172,7 @@ function capDiagnosticString(
   if (originalChars <= maxChars) {
     return { value: clean, originalChars, storedChars: originalChars, isTruncated: false };
   }
-  const sliced = `${clean.slice(0, maxChars)}\n... [TRUNCATED AT ${maxChars} OF ${originalChars} CHARS]`;
+  const sliced = `${clean.slice(0, maxChars)}\n... [TRUNCATED FOR BOUNDED DIAGNOSTIC STORAGE AT ${maxChars} OF ${originalChars} CHARS]`;
   truncatedFields.push({ field: fieldPath, originalChars, storedChars: sliced.length, reason });
   return { value: sliced, originalChars, storedChars: sliced.length, isTruncated: true };
 }
@@ -1045,7 +1045,7 @@ export async function runAdaptiveCiVedicConsultation(
       opts.finalResponse,
       INSPECTOR_MAX_RESPONSE_CHARS,
       'expressionAndConfig.finalResponse',
-      'Adaptive CI stored inspector response cap',
+      'Adaptive CI stored inspector response cap (storage only — user stream received full response)',
       truncatedFields
     );
     const totalLatencyMs = Math.max(0, Date.now() - startedAtMs);
