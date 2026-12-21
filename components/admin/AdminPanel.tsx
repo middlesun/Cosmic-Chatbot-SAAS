@@ -567,7 +567,13 @@ const AdminPanel: React.FC = () => {
         ref={workbenchScrollRef}
         className="flex-1 min-w-0 h-full overflow-y-auto bg-[#FAF7F2]"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 space-y-6">
+        <div
+          className={`${
+            activeSection === 'chatbot' || activeSection === 'companions'
+              ? 'max-w-[1680px]'
+              : 'max-w-7xl'
+          } mx-auto px-4 sm:px-6 lg:px-8 py-5 lg:py-6 space-y-5`}
+        >
           {/* Contextual Workbench Top Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3D3830]/10 pb-4">
             <div className="min-w-0">
@@ -923,6 +929,7 @@ const AdminPanel: React.FC = () => {
               getAccessToken={getAccessToken}
               modelOptions={modelOptions}
               aiSettings={aiSettings}
+              onAiSettingsUpdated={(updated) => setAiSettings(updated)}
               onPromptsChanged={() => void loadCoreAdminData(true)}
               onNavigateAdminSection={(path) => navigate(path)}
             />

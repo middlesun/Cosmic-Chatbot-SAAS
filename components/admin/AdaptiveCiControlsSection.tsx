@@ -1,14 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
-  CheckCircle2,
+  ArrowUpRight,
   ChevronDown,
   ChevronRight,
   Layers,
   Plus,
-  RefreshCw,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
@@ -66,39 +65,6 @@ export interface AdaptiveCiPromptOption {
   char_count: number;
 }
 
-interface ReadinessApiPayload {
-  vedicExecutionMode: string;
-  readiness: {
-    readyForGeneralConsultations: boolean;
-    masterPrompt: { slug: string | null; status: string; charCount: number; message: string };
-    generalCartridge: { slug: string | null; status: string; charCount: number; message: string };
-    outputFormat: {
-      slug: string | null;
-      status: string;
-      charCount: number;
-      source?: string;
-      message: string;
-    };
-    jevConfigured: boolean;
-    eligibleSpecialistCount: number;
-    specialists: Array<{
-      slug: string;
-      label: string;
-      status: 'eligible' | 'draft_empty' | 'disabled' | 'missing_db' | 'no_description';
-      charCount: number;
-      reason?: string;
-    }>;
-    counts: {
-      totalSpecialists: number;
-      eligibleForRouting: number;
-      draft: number;
-      disabled: number;
-      missing: number;
-    };
-    warnings: string[];
-  };
-}
-
 const EMPTY_TOGGLES: AdaptiveCiModuleTogglesState = {
   enable_core_constitution_addon: false,
   enable_tier1_laws: false,
@@ -113,7 +79,7 @@ const EMPTY_TOGGLES: AdaptiveCiModuleTogglesState = {
   enable_canonical_playbooks: false,
 };
 
-function normalizeAdaptiveConfig(raw?: Record<string, unknown> | null): AdaptiveCiConfigState {
+export function normalizeAdaptiveConfig(raw?: Record<string, unknown> | null): AdaptiveCiConfigState {
   const r = raw && typeof raw === 'object' ? raw : {};
   const rawToggles =
     r.toggles && typeof r.toggles === 'object' ? (r.toggles as Record<string, unknown>) : {};
@@ -197,6 +163,7 @@ interface AdaptiveCiControlsSectionProps {
   getAccessToken: () => Promise<string | null>;
   activeMode: 'legacy_o01_o12' | 'direct_ci' | 'adaptive_ci';
   selectedGuideSlug: string;
+  onOpenOverviewReadiness?: () => void;
 }
 
 const MAX_SPECIALIST_OPTIONS = ['0', '1', '2', '3', '4', '5', '6'].map((v) => ({
@@ -305,13 +272,11 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
   getAccessToken,
   activeMode,
   selectedGuideSlug,
+  onOpenOverviewReadiness,
 }) => {
   const cfg = useMemo(() => normalizeAdaptiveConfig(value), [value]);
   const [expanded, setExpanded] = useState(activeMode === 'adaptive_ci');
   const [catalogueExpanded, setCatalogueExpanded] = useState(false);
-  const [readiness, setReadiness] = useState<ReadinessApiPayload | null>(null);
-  const [readinessLoading, setReadinessLoading] = useState(false);
-  const [readinessError, setReadinessError] = useState<string | null>(null);
   const [newSlug, setNewSlug] = useState('aci_');
   const [newLabel, setNewLabel] = useState('');
   const [newDescription, setNewDescription] = useState('');
@@ -321,32 +286,6 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
       setExpanded(true);
     }
   }, [activeMode]);
-
-  const loadReadiness = useCallback(async () => {
-    setReadinessLoading(true);
-    setReadinessError(null);
-    try {
-      const token = await getAccessToken();
-      if (!token) throw new Error('Admin session token unavailable.');
-      const res = await fetch(
-        `/api/admin/adaptive-ci/readiness?guideSlug=${encodeURIComponent(selectedGuideSlug)}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      const data = (await res.json()) as ReadinessApiPayload & { error?: string };
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      setReadiness(data);
-    } catch (err) {
-      setReadinessError(err instanceof Error ? err.message : 'Unable to fetch readiness.');
-    } finally {
-      setReadinessLoading(false);
-    }
-  }, [getAccessToken, selectedGuideSlug]);
-
-  useEffect(() => {
-    if (expanded) {
-      void loadReadiness();
-    }
-  }, [expanded, loadReadiness]);
 
   const promptBySlug = useMemo(() => {
     const map = new Map<string, AdaptiveCiPromptOption>();
@@ -569,101 +508,29 @@ const AdaptiveCiControlsSection: React.FC<AdaptiveCiControlsSectionProps> = ({
 
       {expanded && (
         <div className="border-t border-[#3D3830]/10 p-4 sm:p-5 space-y-6 bg-[#FAF7F2]/60">
-          {/* Readiness Checklist (Saved Server State) */}
-          <div className="space-y-3 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-sm font-bold text-[#3D3830]">
-                  Configuration Readiness Checklist
-                </p>
-                <p className="text-[11px] text-[#8B8275]">
-                  Saved server checks. Save settings first to refresh server state. Local editor counts:{' '}
-                  <span className="font-mono text-[#3D3830]">{countsLocal.ready}</span> ready ·{' '}
-                  <span className="font-mono text-[#3D3830]">{countsLocal.draft}</span> draft ·{' '}
-                  <span className="font-mono text-[#3D3830]">{countsLocal.disabled}</span> disabled ·{' '}
-                  <span className="font-mono text-[#3D3830]">{countsLocal.missing}</span> missing.
-                </p>
-              </div>
+          {/* Readiness Checklist moved to Overview & Readiness */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#3D3830]">
+                Saved Readiness Checklist &amp; Drift Alerts
+              </p>
+              <p className="text-[11px] text-[#5C5449]">
+                Live server readiness checks now live under <strong>Overview &amp; Readiness</strong>. Local editor counts:{' '}
+                <span className="font-mono text-[#3D3830]">{countsLocal.ready}</span> ready ·{' '}
+                <span className="font-mono text-[#3D3830]">{countsLocal.draft}</span> draft ·{' '}
+                <span className="font-mono text-[#3D3830]">{countsLocal.disabled}</span> disabled ·{' '}
+                <span className="font-mono text-[#3D3830]">{countsLocal.missing}</span> missing.
+              </p>
+            </div>
+            {onOpenOverviewReadiness && (
               <button
                 type="button"
-                onClick={() => void loadReadiness()}
-                disabled={readinessLoading}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-semibold text-[#3D3830] hover:bg-[#EAE3D7]/60 disabled:opacity-50 cursor-pointer"
+                onClick={onOpenOverviewReadiness}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#3D3830]/18 bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-semibold text-[#3D3830] hover:bg-[#EAE3D7] shrink-0 cursor-pointer"
               >
-                <RefreshCw className={`h-3 w-3 ${readinessLoading ? 'animate-spin' : ''}`} />
-                <span>Refresh Readiness</span>
+                <span>Open Overview &amp; Readiness</span>
+                <ArrowUpRight className="h-3 w-3" />
               </button>
-            </div>
-
-            {readinessError && (
-              <div className="rounded-lg border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-3 py-2 text-[11px] text-[#7A3E36]">
-                {readinessError}
-              </div>
-            )}
-
-            {readiness && (
-              <div className="space-y-2.5 text-[11px]">
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                  {[
-                    {
-                      label: 'Master Prompt',
-                      ok: readiness.readiness.masterPrompt.status === 'ready',
-                      detail: readiness.readiness.masterPrompt.slug
-                        ? `${readiness.readiness.masterPrompt.slug} (${readiness.readiness.masterPrompt.charCount} chars)`
-                        : 'Unassigned',
-                    },
-                    {
-                      label: 'General Cartridge',
-                      ok: readiness.readiness.generalCartridge.status === 'ready',
-                      detail: readiness.readiness.generalCartridge.slug
-                        ? `${readiness.readiness.generalCartridge.slug} (${readiness.readiness.generalCartridge.charCount} chars)`
-                        : 'Unassigned',
-                    },
-                    {
-                      label: 'Output Format',
-                      ok: readiness.readiness.outputFormat.status === 'ready',
-                      detail: readiness.readiness.outputFormat.slug
-                        ? `${readiness.readiness.outputFormat.slug} (${readiness.readiness.outputFormat.source || 'global'})`
-                        : 'Unassigned',
-                    },
-                    {
-                      label: 'Jev Catalogue',
-                      ok:
-                        readiness.readiness.jevConfigured &&
-                        readiness.readiness.counts.eligibleForRouting > 0,
-                      detail: `${readiness.readiness.counts.eligibleForRouting} ready · ${readiness.readiness.counts.draft} draft · ${readiness.readiness.counts.disabled} disabled`,
-                    },
-                  ].map((item) => (
-                    <div
-                      key={item.label}
-                      className={`rounded-xl border px-3 py-2 flex items-start gap-2 ${
-                        item.ok
-                          ? 'border-[#2D6A4F]/25 bg-[#2D6A4F]/6'
-                          : 'border-[#7A3E36]/25 bg-[#7A3E36]/6'
-                      }`}
-                    >
-                      {item.ok ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-[#2D6A4F] shrink-0 mt-0.5" />
-                      ) : (
-                        <AlertTriangle className="h-3.5 w-3.5 text-[#7A3E36] shrink-0 mt-0.5" />
-                      )}
-                      <div className="min-w-0">
-                        <p className="font-bold text-[#3D3830]">{item.label}</p>
-                        <p className="font-mono text-[10px] text-[#5C5449] truncate">
-                          {item.detail}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                {readiness.readiness.warnings.length > 0 && (
-                  <ul className="space-y-1 rounded-xl border border-[#B8965A]/30 bg-[#B8965A]/8 px-3 py-2 text-[#5C5449]">
-                    {readiness.readiness.warnings.map((w, i) => (
-                      <li key={i}>• {w}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
             )}
           </div>
 

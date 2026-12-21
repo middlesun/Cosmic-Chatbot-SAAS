@@ -39,6 +39,11 @@ import { evaluateK10Adjudication } from '../analyticalKernel/k10RefineEngine';
 import { Q05_DIMENSION_KEYS, Q06_DIMENSION_KEYS } from '../analyticalKernel/q05q06Types';
 import { extractForwardTransitMilestones } from '../analyticalKernel/transitEphemerisSeries';
 import { circularContainsLon } from '../v2Engine/verifier';
+import {
+  bhavatBhavamHouse,
+  getBadhakaHouseFromSign,
+  inclusiveHouseOffset,
+} from './neutralTerminology';
 import type {
   NatalDedupBirthInstant,
   NatalDedupDocument,
@@ -1236,7 +1241,20 @@ export function buildNatalDedupDocument(
         governedHouses: k03Ori?.directHouseLordships?.ruledHouses ?? [],
         isYogakaraka: Boolean(k03Ori?.yogakaraka),
         isConditionalMaraka: Boolean(k03Ori?.conditionalMaraka),
-        isBadhaka: Boolean((k03Ori as unknown as Rec | null)?.badhaka),
+        isBadhaka: Boolean(
+          k03Ori?.directHouseLordships?.badhakaNote ??
+            (k03Ori as unknown as Rec | null)?.badhaka
+        ),
+        badhakaNote: k03Ori?.directHouseLordships?.badhakaNote ?? null,
+        badhakaHouse: k03Ori?.directHouseLordships?.badhakaNote
+          ? getBadhakaHouseFromSign(
+              typeof k03Ori?.lagnaSign === 'string'
+                ? k03Ori.lagnaSign
+                : typeof ascVedic?.sign === 'string'
+                  ? ascVedic.sign
+                  : null
+            )
+          : null,
         paiVector,
         structuralCentrality: q04f?.structuralCentrality?.degreeMeasurements ?? null,
         k03CearCount: k01ToK07.k03Authority.cearRecords.filter(
@@ -1275,6 +1293,11 @@ export function buildNatalDedupDocument(
         d1SccMembers: d1Disp?.sccMembers?.map(stripPrefix) ?? [],
         d1TerminalBasinKind: d1Disp?.properties?.concentration?.terminalBasinKind ?? null,
         d9Direct: d9Disp?.directDispositorSubject ?? null,
+        d9Chain: d9Disp?.properties?.depth?.chainPathEntityIds?.map(stripPrefix) ?? [],
+        d9HopsToBasin: d9Disp?.properties?.depth?.hopsToTerminalBasin ?? null,
+        d9SccId: d9Disp?.sccId ?? null,
+        d9SccMembers: d9Disp?.sccMembers?.map(stripPrefix) ?? [],
+        d9TerminalBasinKind: d9Disp?.properties?.concentration?.terminalBasinKind ?? null,
       },
       influenceFootprintP08: p08Fp
         ? {
@@ -1547,6 +1570,40 @@ export function buildNatalDedupDocument(
     ),
     planets,
     houses,
+    derivedHouseReference: (() => {
+      const moonCoords = asRec(planets.Moon?.coords);
+      const moonSignIdx =
+        typeof moonCoords?.d1SignIdx === 'number' ? moonCoords.d1SignIdx : null;
+      return ALL_9_GRAHAS.map((graha) => {
+        const pCoords = asRec(planets[graha]?.coords);
+        const fQ04 = asRec(planets[graha]?.functionalAuthorityK03AndQ04);
+        const sIdx = typeof pCoords?.d1SignIdx === 'number' ? pCoords.d1SignIdx : null;
+        const hLagna =
+          typeof pCoords?.d1HouseWS === 'number'
+            ? pCoords.d1HouseWS
+            : inclusiveHouseOffset(ascSignIdx, sIdx);
+        const hMoon = inclusiveHouseOffset(moonSignIdx, sIdx);
+        const ruled = asArr<number>(fQ04?.governedHouses);
+        return {
+          body: graha,
+          sign: pCoords?.sign ?? null,
+          hLagna,
+          hMoon,
+          ruled,
+          placementFromOwnHouses:
+            hLagna !== null
+              ? ruled.map((rh) => ({
+                  fromH: rh,
+                  offset: ((hLagna - rh + 12) % 12) + 1,
+                }))
+              : [],
+          bhavatBhavam: ruled.map((rh) => ({
+            fromH: rh,
+            toH: bhavatBhavamHouse(rh),
+          })),
+        };
+      });
+    })(),
     ashtakavarga: ashtakavargaComplete,
     vargas: {
       divisionsCount: Object.keys(vargasGrid).length,
@@ -1722,8 +1779,11 @@ export function buildNatalDedupDocument(
             dci: roundNum(d9Disp.dci, 4),
             hasSingleFinalDispositor: d9Disp.hasSingleFinalDispositor,
             singleFinalDispositor: stripPrefix(d9Disp.singleFinalDispositorEntityId),
+            multipleTerminalBasins: d9Disp.multipleTerminalBasinsDetected,
+            selfDisposited: d9Disp.selfDispositedEntities.map(stripPrefix),
             mutualPairs: d9Disp.mutualDispositorPairs,
             closedCycles: d9Disp.closedMultiPlanetCycles,
+            terminalBasins: d9Disp.terminalBasins,
           }
         : null,
       cyclicSafeguardsApplied: stripBookkeepingObject(

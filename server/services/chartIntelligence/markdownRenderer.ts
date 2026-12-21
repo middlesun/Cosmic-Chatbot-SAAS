@@ -39,6 +39,16 @@ import {
   type VimshopakaSchemeName,
 } from '../v2Engine/localVedicMath';
 import { circularContainsLon } from '../v2Engine/verifier';
+import {
+  bhavatBhavamHouse,
+  describeGandantaJunction,
+  formatStructuralStatusAnnotation,
+  getBadhakaHouseFromSign,
+  inclusiveHouseOffset,
+  isCancelledConfigurationLabel,
+  neutralizeCiProse,
+  neutralizeCiToken,
+} from './neutralTerminology';
 import type { Classical7Planet } from '../v2Engine/localAshtakavarga';
 import {
   HYBRID_MD_K08_DOMAINS,
@@ -1185,7 +1195,14 @@ function renderSection1Bedrock(
     if (op?.isRetrograde) flags.push('R');
     if (op?.isCombust) flags.push(`Comb(${fmtNum(op.sunSeparationDeg, 1)}°)`);
     if (op?.inPlanetaryWar) flags.push('War');
-    if (op?.isGandanta) flags.push('Gandanta');
+    if (op?.isGandanta) {
+      const gj = describeGandantaJunction(placed.lon);
+      flags.push(
+        gj
+          ? `Gandanta(${gj.boundaryLabel} ${gj.boundaryDeg}° ${gj.signedOffsetDeg >= 0 ? '+' : ''}${fmtNum(gj.signedOffsetDeg, 2)}°)`
+          : 'Gandanta'
+      );
+    }
     if (op?.isSandhi) flags.push('Sandhi');
     if (op?.isPushkaraNavamsha) flags.push(`PushkNav${op.pushkaraPada ? `(P${op.pushkaraPada})` : ''}`);
     if (op?.isPushkaraBhaga) flags.push('PushkBhaga');
@@ -1255,17 +1272,31 @@ function renderSection1Bedrock(
       configsByPlanet.set(pid, arr);
     }
   }
+  const lagnaSignForBadhaka = safeText(asRec(cf.ascendantsByFrame?.vedicD1)?.sign, '');
+  const badhakaHouseNum = getBadhakaHouseFromSign(lagnaSignForBadhaka);
+  const badhakaHouseRec = badhakaHouseNum !== null
+    ? asArr<DedupRecord>(cf.houses).find((h) => Number(h.house) === badhakaHouseNum)
+    : undefined;
+  const badhakaLordName = safeText(badhakaHouseRec?.lord, '');
   lines.push('', '### §1.2b Planet-Centric Quick Reference (Joined View) [S/D]');
+  if (badhakaHouseNum !== null) {
+    lines.push(
+      `- **Badhaka Reference (Fixed=H9, Movable=H11, Dual=H7):** ${lagnaSignForBadhaka} Lagna → **H${badhakaHouseNum}** (${signAbbr(badhakaHouseRec?.wholeSign)}), Lord = **${badhakaLordName || '—'}** *(distinct from 7th/maraka lord unless identical)*.`
+    );
+  }
   for (const graha of ALL_9_GRAHAS) {
     const pRec = asRec(cf.planets?.[graha]);
     const rp = resolvedPlacementsByGraha.get(graha)!;
     const fQ04 = asRec(pRec?.functionalAuthorityK03AndQ04);
     const ds = asRec(pRec?.dispositorSummary);
-    const gov = asArr<number>(fQ04?.governedHouses).join(',');
+    const govArr = asArr<number>(fQ04?.governedHouses);
+    const gov = govArr.join(',');
     const roleTags: string[] = [];
     if (fQ04?.isYogakaraka) roleTags.push('YK');
     if (fQ04?.isConditionalMaraka) roleTags.push('Maraka');
-    if (fQ04?.isBadhaka) roleTags.push('Badhaka');
+    if (fQ04?.isBadhaka || (badhakaHouseNum !== null && govArr.includes(badhakaHouseNum))) {
+      roleTags.push(badhakaHouseNum !== null ? `Badhaka(H${badhakaHouseNum})` : 'Badhaka');
+    }
 
     const dispName = safeText(ds?.d1Direct, '');
     let dispStr = dispName || '—';
@@ -1378,6 +1409,48 @@ function renderSection1Bedrock(
 
     lines.push(
       `| ${h} | ${signAbbr(hRec.wholeSign)} | ${hRec.lord ?? '—'} (H${hRec.lordPlacedD1House ?? '?'}) | ${wsOcc.length ? wsOcc.join(', ') : '—'} | ${escCell(srStr)} | ${escCell(kpStr)} | ${kpShifts.length ? kpShifts.join(', ') : '—'} | ${hRec.savBindus ?? '—'} | ${bbV}V (${bbR}R) ${bbBreak} | ${k08H ? `${k08H.status} (${k08H.orientation})` : '—'} |`
+    );
+  }
+
+  // 1.3b Compact Derived-House Reference (D1 Whole-Sign inclusive counting — stops house-counting errors, T12)
+  const dhrRows = asArr<DedupRecord>(cf.derivedHouseReference);
+  const lagnaAscIdx = signIndexFromName(asRec(cf.ascendantsByFrame?.vedicD1)?.sign);
+  const moonSignIdxRef = signIndexFromName(resolvedPlacementsByGraha.get('Moon')?.placed.sign);
+  lines.push('', '### §1.3b Compact Derived-House Reference (Inclusive Whole-Sign Counting) [S/D]');
+  lines.push('| Graha | Sign | H_Lagna | H_Moon | Offset from Owned H | Bhavat-Bhavam |');
+  lines.push('| :--- | :--- | ---: | ---: | :--- | :--- |');
+  for (const graha of ALL_9_GRAHAS) {
+    const pre = dhrRows.find((r) => String(r.body) === graha);
+    const rp = resolvedPlacementsByGraha.get(graha)!;
+    const pSignIdx = signIndexFromName(rp.placed.sign);
+    const fQ04 = asRec(asRec(cf.planets?.[graha])?.functionalAuthorityK03AndQ04);
+    const hLagna =
+      typeof pre?.hLagna === 'number'
+        ? pre.hLagna
+        : rp.placed.d1HouseWS ?? inclusiveHouseOffset(lagnaAscIdx, pSignIdx);
+    const hMoon =
+      typeof pre?.hMoon === 'number'
+        ? pre.hMoon
+        : inclusiveHouseOffset(moonSignIdxRef, pSignIdx);
+    const ruled = pre ? asArr<number>(pre.ruled) : asArr<number>(fQ04?.governedHouses);
+    const offsetStr =
+      pre && Array.isArray(pre.placementFromOwnHouses) && pre.placementFromOwnHouses.length > 0
+        ? asArr<DedupRecord>(pre.placementFromOwnHouses)
+            .map((o) => `H${o.fromH}->${o.offset}th`)
+            .join(', ')
+        : hLagna !== null && ruled.length > 0
+          ? ruled.map((rh) => `H${rh}->${((hLagna - rh + 12) % 12) + 1}th`).join(', ')
+          : '—';
+    const bbStr =
+      pre && Array.isArray(pre.bhavatBhavam) && pre.bhavatBhavam.length > 0
+        ? asArr<DedupRecord>(pre.bhavatBhavam)
+            .map((b) => `H${b.fromH}->H${b.toH}`)
+            .join(', ')
+        : ruled.length > 0
+          ? ruled.map((rh) => `H${rh}->H${bhavatBhavamHouse(rh)}`).join(', ')
+          : '—';
+    lines.push(
+      `| ${graha} | ${signAbbr(rp.placed.sign)} | ${hLagna ?? '—'} | ${hMoon ?? '—'} | ${offsetStr} | ${bbStr} |`
     );
   }
 
@@ -1653,6 +1726,7 @@ function renderSection1Bedrock(
   // 1.7 Compact 4x7 Vimshopaka Score Matrix (< 1 KB) — Selected Policy vs True Highest Argmax (AUD-04)
   const vimMatrix = computeVimshopaka4x7FromVargas(natal);
   lines.push('', '### §1.7 Vimshopaka Bala 4×7 Matrix (Out of 20.0) [S/D]');
+  lines.push('- *Metric Note:* Vimshopaka Bala is a **divisional dignity strength score (0–20)** across Shadvarga/Saptavarga/Dashavarga/Shodashavarga — strictly distinct from **Vimshottari Dasha** (§1.8).');
   lines.push('| Planet | Shad(6) | Sapta(7) | Dasha(10) | Shod(16) | Selected (Policy) | Highest (Argmax) | Src |');
   lines.push('| :--- | ---: | ---: | ---: | ---: | :--- | :--- | :---: |');
   for (const pl of CLASSICAL_7) {
@@ -1884,11 +1958,17 @@ function renderSection2And3Body(
       const vr = asRec(v);
       return `${vr?.sym ?? '?'}:${vr?.val ?? 'null'}(${String(vr?.state ?? '?').slice(0, 4)})`;
     });
-    const gov = asArr<number>(fQ04?.governedHouses).join(',');
+    const govArr = asArr<number>(fQ04?.governedHouses);
+    const gov = govArr.join(',');
     const tags: string[] = [];
     if (fQ04?.isYogakaraka) tags.push('YK');
     if (fQ04?.isConditionalMaraka) tags.push('Maraka');
-    if (fQ04?.isBadhaka) tags.push('Badhaka');
+    const bHouse22 = getBadhakaHouseFromSign(
+      safeText(asRec(natal.chartFoundation.ascendantsByFrame?.vedicD1)?.sign, '')
+    );
+    if (fQ04?.isBadhaka || (bHouse22 !== null && govArr.includes(bHouse22))) {
+      tags.push(bHouse22 !== null ? `Badhaka(H${bHouse22})` : 'Badhaka');
+    }
     s2.push(
       `| ${graha} | ${hQ02?.trustCeiling ?? '—'} | ${phiItems.join('; ')} | ${paiItems.join('; ')} | ${fQ04?.role ?? '—'} [H${gov || '—'}]${tags.length ? ` (${tags.join(',')})` : ''} |`
     );
@@ -1896,8 +1976,16 @@ function renderSection2And3Body(
 
   // §2.3 Panchadha Maitri (7x7), Conjunctions & Drishti
   if (!targetDomain) {
-    s2.push('', '### §2.3 Panchadha Maitri (7×7 Compound Friendship), Conjunctions & Drishti [S]');
+    s2.push('', '### §2.3 Panchadha Maitri (7×7 Compound / Natural / Temporary Friendship), Conjunctions & Drishti [S]');
+    s2.push('- *Legend:* `Comp(score/nat,tat)` where `nat`=Naisargika (natural), `tat`=Tatkalika (temporary D1): `F`=Friend, `N`=Neutral, `E`=Enemy. Relations are directional (`A→B ≠ B→A`). `Self` applies strictly when `from === to`.');
     const pmMat = asRec(asRec(rs.panchadhaMaitri)?.matrix);
+    const shortRel = (v: unknown): string => {
+      const s = String(v ?? '').trim().toLowerCase();
+      if (s.startsWith('f')) return 'F';
+      if (s.startsWith('e')) return 'E';
+      if (s.startsWith('n')) return 'N';
+      return s ? s.charAt(0).toUpperCase() : '?';
+    };
     if (pmMat) {
       s2.push(`| From \\ To | ${CLASSICAL_7.map((p) => PLANET_ABBR[p]).join(' | ')} |`);
       s2.push(`| :--- | ${CLASSICAL_7.map(() => ':---').join(' | ')} |`);
@@ -1906,7 +1994,11 @@ function renderSection2And3Body(
         const cells = CLASSICAL_7.map((tgt) => {
           const c = asArr(row?.[tgt]);
           const rel = String(c[0] ?? '—');
-          return rel === 'Self' ? 'Self' : `${rel.replace('Adhi ', 'A.')}(${c[1] ?? '?'})`;
+          if (src === tgt) return 'Self';
+          const safeRel = rel === 'Self' ? 'Own Sign' : rel.replace('Adhi ', 'A.');
+          const natCode = c[2] != null ? shortRel(c[2]) : '?';
+          const tatCode = c[3] != null ? shortRel(c[3]) : '?';
+          return `${safeRel}(${c[1] ?? '?'}/${natCode},${tatCode})`;
         });
         s2.push(`| **${src}** | ${cells.join(' | ')} |`);
       }
@@ -1924,10 +2016,21 @@ function renderSection2And3Body(
         })
         .join('; ') || 'none'}`
     );
-    if (!isMicro) {
-      s2.push(
-        `- **Parashari Drishti Edges (${drishti.length}):** ${drishti.map((d) => `${d[0]}->${String(d[1]).replace(/^planet:|^house:vedic_lahiri:/, '')}[${d[3]}]`).join('; ')}`
-      );
+    if (drishti.length > 0) {
+      if (isMicro) {
+        const abbrEdge = (d: unknown[]) => {
+          const src = PLANET_ABBR[String(d[0])] ?? String(d[0]);
+          const rawTgt = String(d[1]).replace(/^planet:|^house:vedic_lahiri:/, '');
+          const tgt = PLANET_ABBR[rawTgt] ?? rawTgt;
+          const kind = String(d[3] ?? '').split('_')[0];
+          return `${src}->${tgt}[${kind}]`;
+        };
+        s2.push(`- **Parashari Drishti Edges (${drishti.length}):** ${drishti.map(abbrEdge).join('; ')}`);
+      } else {
+        s2.push(
+          `- **Parashari Drishti Edges (${drishti.length}):** ${drishti.map((d) => `${d[0]}->${String(d[1]).replace(/^planet:|^house:vedic_lahiri:/, '')}[${d[3]}]`).join('; ')}`
+        );
+      }
     }
   }
 
@@ -1936,32 +2039,116 @@ function renderSection2And3Body(
   const d1Disp = asRec(disp?.d1Summary);
   const d9Disp = asRec(disp?.d9Summary);
   const k06 = asRec(rs.k06StructuralArchitecture);
+  const cleanEntity = (v: unknown) => String(v ?? '').replace(/^planet:/, '');
+  const formatCyclesInline = (cyclesRaw: unknown): string => {
+    const cycArr = asArr<DedupRecord>(cyclesRaw);
+    if (cycArr.length === 0) return 'none';
+    return cycArr
+      .map((c) => `${c.sccId ?? 'cycle'}=[${asArr(c.members).map(cleanEntity).join(',')}]`)
+      .join('; ');
+  };
+  const formatBasinsInline = (basinsRaw: unknown): string => {
+    const bArr = asArr<DedupRecord>(basinsRaw);
+    if (bArr.length === 0) return 'none';
+    return bArr
+      .map(
+        (b) =>
+          `${b.basinId ?? 'basin'}(${b.terminalKind ?? '?'}: sink=[${asArr(b.sinkMembers).map(cleanEntity).join(',')}]` +
+          `${b.assignedCount != null ? `, feeds=${b.assignedCount}` : ''})`
+      )
+      .join('; ');
+  };
+  // Derive D9 chains/cycles from d9Direct fallback for backward compatibility with older snapshots
+  const d9DirectMap = new Map<string, string>();
+  for (const graha of ALL_9_GRAHAS) {
+    const ds = asRec(asRec(natal.chartFoundation.planets?.[graha])?.dispositorSummary);
+    const d9d = safeText(ds?.d9Direct, '');
+    if (d9d) d9DirectMap.set(graha, d9d);
+  }
+  const traceD9Chain = (start: string): { chain: string[]; role: string; hopsToCycle: number | null } => {
+    const visited = new Map<string, number>();
+    const chain: string[] = [];
+    let cur: string | undefined = start;
+    while (cur && chain.length <= 12) {
+      if (visited.has(cur)) {
+        const cycleStartIdx = visited.get(cur)!;
+        const cycleLen = chain.length - cycleStartIdx;
+        chain.push(cur);
+        if (cycleLen === 1) {
+          return { chain, role: cycleStartIdx === 0 ? 'self' : `feeds->self`, hopsToCycle: cycleStartIdx };
+        }
+        return {
+          chain,
+          role: cycleStartIdx === 0 ? 'in_cycle' : `feeds->cycle`,
+          hopsToCycle: cycleStartIdx,
+        };
+      }
+      visited.set(cur, chain.length);
+      chain.push(cur);
+      const next = d9DirectMap.get(cur);
+      if (!next) break;
+      cur = next;
+    }
+    return { chain, role: '—', hopsToCycle: null };
+  };
+  const d9ClosedCyclesArr = asArr<DedupRecord>(d9Disp?.closedCycles);
+  const d9CycleMemberSet = new Set<string>(
+    d9ClosedCyclesArr.flatMap((c) => asArr(c.members).map(cleanEntity))
+  );
+
   s2.push('', '### §2.4 D1 & D9 Dispositor Chains, Mutual Exchanges & Tarjan SCC Cores (`K04`/`K06`) [S]');
   if (d1Disp) {
     s2.push(
-      `- **D1 Dispositors:** DCI=\`${fmtNum(d1Disp.dci, 4)}\` | SingleFinal=\`${d1Disp.hasSingleFinalDispositor}\` (${d1Disp.singleFinalDispositor || 'none'}) | MultiBasins=\`${d1Disp.multipleTerminalBasins}\` | SelfDisposited=${asArr(d1Disp.selfDisposited).join(', ') || 'none'} | MutualPairs=${JSON.stringify(d1Disp.mutualPairs ?? [])}`
+      `- **D1 Dispositors:** DCI=\`${fmtNum(d1Disp.dci, 4)}\` | SingleFinal=\`${d1Disp.hasSingleFinalDispositor}\` (${d1Disp.singleFinalDispositor || 'none'}) | MultiBasins=\`${d1Disp.multipleTerminalBasins}\` | SelfDisposited=${asArr(d1Disp.selfDisposited).map(cleanEntity).join(', ') || 'none'} | MutualPairs=${JSON.stringify(d1Disp.mutualPairs ?? [])} | ClosedCycles=${formatCyclesInline(d1Disp.closedCycles)} | TerminalBasins=${formatBasinsInline(d1Disp.terminalBasins)}`
     );
   }
   if (d9Disp) {
+    const d9Self = d9Disp.selfDisposited != null ? asArr(d9Disp.selfDisposited).map(cleanEntity).join(', ') || 'none' : '—';
+    const d9Multi = d9Disp.multipleTerminalBasins != null ? String(d9Disp.multipleTerminalBasins) : '—';
+    const d9Basins = d9Disp.terminalBasins != null ? formatBasinsInline(d9Disp.terminalBasins) : 'derived_from_chains';
     s2.push(
-      `- **D9 Dispositors:** DCI=\`${fmtNum(d9Disp.dci, 4)}\` | SingleFinal=\`${d9Disp.hasSingleFinalDispositor}\` (${d9Disp.singleFinalDispositor || 'none'}) | MutualPairs=${JSON.stringify(d9Disp.mutualPairs ?? [])}`
+      `- **D9 Dispositors:** DCI=\`${fmtNum(d9Disp.dci, 4)}\` | SingleFinal=\`${d9Disp.hasSingleFinalDispositor}\` (${d9Disp.singleFinalDispositor || 'none'}) | MultiBasins=\`${d9Multi}\` | SelfDisposited=${d9Self} | MutualPairs=${JSON.stringify(d9Disp.mutualPairs ?? [])} | ClosedCycles=${formatCyclesInline(d9Disp.closedCycles)} | TerminalBasins=${d9Basins}`
     );
   }
   const sccCores = asArr<DedupRecord>(k06?.collectivePlanetaryCores);
   if (sccCores.length > 0) {
-    s2.push('- *Note: Planets sharing a Tarjan SCC form a mutually coupled cycle — do NOT count SCC co-members as independent corroborating votes.*');
+    s2.push('- *Note: Dispositor-cycle co-membership is a graph topology property — do NOT treat cyclic membership as blocked manifestation, and do NOT count SCC co-members as independent corroborating votes. Distinguish planets IN a cycle (`in_cycle`, hops=0) from upstream planets whose chains merely terminate in it (`feeds->cycle`, hops>=1).*');
     for (const c of sccCores) {
       s2.push(
-        `- **Tarjan SCC \`${c.sccId}\`:** Members=[${asArr(c.members).join(', ')}] | Kind=\`${c.cycleKind ?? '—'}\` | TerminalBasin=\`${c.isTerminalBasin}\`${c.notes ? ` | Note: ${dict.ref(c.notes, 'C')}` : ''}`
+        `- **Tarjan SCC \`${c.sccId}\`:** Members=[${asArr(c.members).join(', ')}] | Kind=\`${c.cycleKind ?? '—'}\` | TerminalBasin=\`${c.isTerminalBasin}\`${c.notes ? ` | Note: ${dict.ref(neutralizeCiProse(c.notes), 'C')}` : ''}`
       );
     }
   }
-  s2.push('| Graha | D1 Direct | D1 Chain | Hops | SCC | D9 Direct |');
-  s2.push('| :--- | :--- | :--- | ---: | :--- | :--- |');
+  s2.push('| Graha | D1 Direct | D1 Chain | D1 Hops/Role | D1 SCC | D9 Direct | D9 Chain | D9 Hops/Role |');
+  s2.push('| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |');
   for (const graha of ALL_9_GRAHAS) {
     const ds = asRec(asRec(natal.chartFoundation.planets?.[graha])?.dispositorSummary);
+    const d1Hops = ds?.d1HopsToBasin;
+    const d1Members = asArr(ds?.d1SccMembers);
+    const d1Role =
+      d1Hops === 0 && d1Members.length > 1
+        ? `0 (in_cycle)`
+        : d1Hops === 0
+          ? `0 (self)`
+          : d1Hops != null
+            ? `${d1Hops} (feeds->${ds?.d1TerminalBasinKind ?? 'basin'})`
+            : '—';
+    const d9PreChain = asArr<string>(ds?.d9Chain);
+    const tracedD9 = d9PreChain.length > 0 ? null : traceD9Chain(graha);
+    const d9ChainStr = (d9PreChain.length > 0 ? d9PreChain : tracedD9?.chain ?? []).join('->') || '—';
+    const d9HopsRaw = ds?.d9HopsToBasin ?? tracedD9?.hopsToCycle ?? null;
+    const d9Members = asArr(ds?.d9SccMembers);
+    const inD9Cycle = d9Members.length > 1 || d9CycleMemberSet.has(graha);
+    const d9Role =
+      d9HopsRaw === 0 && inD9Cycle
+        ? `0 (in_cycle)`
+        : d9HopsRaw === 0
+          ? `0 (self)`
+          : d9HopsRaw != null
+            ? `${d9HopsRaw} (${tracedD9?.role ?? `feeds->${ds?.d9TerminalBasinKind ?? 'basin'}`})`
+            : '—';
     s2.push(
-      `| ${graha} | ${ds?.d1Direct ?? '—'} | ${asArr(ds?.d1Chain).join('->') || '—'} | ${ds?.d1HopsToBasin ?? '—'} | ${ds?.d1SccId ?? '—'} | ${ds?.d9Direct ?? '—'} |`
+      `| ${graha} | ${ds?.d1Direct ?? '—'} | ${asArr(ds?.d1Chain).join('->') || '—'} | ${d1Role} | ${ds?.d1SccId ?? '—'} | ${ds?.d9Direct ?? '—'} | ${d9ChainStr} | ${d9Role} |`
     );
   }
 
@@ -1983,9 +2170,12 @@ function renderSection2And3Body(
         .map((m) => `${m.metric}=${m.val}`)
         .join(', ');
       const limRefs = dict.refList(f.limitationRefs, 'L');
-      const obs = dict.ref(f.observation, 'C');
+      const obs = dict.ref(neutralizeCiProse(f.observation), 'C');
+      const neutralType = neutralizeCiToken(f.type);
+      const entArr = asArr(f.entities);
+      const cancelledTag = entArr.some((e) => isCancelledConfigurationLabel(e)) ? ' [cancelled — not an active constraint]' : '';
       s2.push(
-        `| ${escCell(f.id)} | ${escCell(f.dim)} | ${escCell(f.type)} | ${escCell(asArr(f.entities).join(','))} | ${escCell(mStr)} | ${escCell(obs)}${limRefs !== '—' ? ` ${limRefs}` : ''} |`
+        `| ${escCell(f.id)} | ${escCell(f.dim)} | ${escCell(neutralType)} | ${escCell(entArr.join(','))}${cancelledTag} | ${escCell(mStr)} | ${escCell(obs)}${limRefs !== '—' ? ` ${limRefs}` : ''} |`
       );
     }
   }
@@ -2129,7 +2319,18 @@ function renderSection2And3Body(
   if (cCirs.length > 0) {
     if (isMicro) {
       s2.push(
-        `- **Config CIRs (${cCirs.length}):** ${cCirs.map((c) => `${dict.resolveLabel(c.name, safeText(c.configurationEntityId, '—'))}(${asRec(c.integrity)?.status ?? c.executionStatus ?? '—'})`).join(', ')}`
+        `- **Config CIRs (${cCirs.length}):** ${cCirs
+          .map((c) => {
+            const label = dict.resolveLabel(c.name, safeText(c.configurationEntityId, '—'));
+            const st = formatStructuralStatusAnnotation({
+              nameOrId: `${c.configurationEntityId ?? ''} ${label}`,
+              executionStatus: c.executionStatus,
+              qualificationResult: asRec(c.qualification)?.result as boolean | null | undefined,
+              integrityStatus: asRec(c.integrity)?.status,
+            });
+            return `${label}(${st})`;
+          })
+          .join(', ')}`
       );
     } else {
       s2.push('', '| Config Entity | Frame | Qual | Potency | Purity | Integrity | Notes |');
@@ -2140,6 +2341,12 @@ function renderSection2And3Body(
         const pur = asRec(cir.purity);
         const integ = asRec(cir.integrity);
         const ss = asRec(cir.structuralSignificance);
+        const integLabel = formatStructuralStatusAnnotation({
+          nameOrId: `${cir.configurationEntityId ?? ''} ${dict.resolveLabel(cir.name, safeText(cir.id))}`,
+          executionStatus: cir.executionStatus,
+          qualificationResult: qual?.result as boolean | null | undefined,
+          integrityStatus: integ?.status,
+        });
         const notes = [
           pot?.calibrationNote ? dict.resolveLabel(pot.calibrationNote, '') : '',
           pur?.note ? dict.resolveLabel(pur.note, '') : '',
@@ -2147,9 +2354,10 @@ function renderSection2And3Body(
           ss?.rolesSummary ? dict.resolveLabel(ss.rolesSummary, '') : '',
         ]
           .filter(Boolean)
+          .map((n) => neutralizeCiProse(n))
           .join('; ');
         s2.push(
-          `| ${escCell(cir.configurationEntityId ?? dict.resolveLabel(cir.name, safeText(cir.id)))} | ${escCell(cir.chartFrame)} | ${qual?.result === true ? 'Y' : qual?.result === false ? 'N' : escCell(cir.executionStatus)} | ${escCell(pot?.status)} | ${escCell(pur?.status)} | ${escCell(integ?.status)} | ${escCell(notes || '—')} |`
+          `| ${escCell(cir.configurationEntityId ?? dict.resolveLabel(cir.name, safeText(cir.id)))} | ${escCell(cir.chartFrame)} | ${qual?.result === true ? 'Y' : qual?.result === false ? 'N' : escCell(cir.executionStatus)} | ${escCell(pot?.status)} | ${escCell(pur?.status)} | ${escCell(integLabel)} | ${escCell(notes || '—')} |`
         );
       }
     }
@@ -2451,8 +2659,12 @@ function renderSection4Temporal(
   if (cpis.length > 0) {
     body.push('', '**Co-Period Interactions:**');
     for (const c of cpis) {
+      const isSelf = Boolean(c.selfPeriod);
+      const renderedTypes = asArr<string>(c.types)
+        .filter((t) => !(isSelf && t === 'CPI10_bottleneck_amplification_pair'))
+        .map((t) => neutralizeCiToken(t));
       body.push(
-        `- **${c.high}->${c.low}** (${c.highLord}/${c.lowLord}${c.selfPeriod ? ' SELF' : ''}): types=[${asArr(c.types).join(',')}] | orient=\`${c.orientation}\` | houses=[${asArr(c.sharedHouses).join(',')}] | configs=[${asArr(c.sharedConfigs).join(',')}]`
+        `- **${c.high}->${c.low}** (${c.highLord}/${c.lowLord}${isSelf ? ' SELF' : ''}): types=[${renderedTypes.join(',')}] | orient=\`${c.orientation}\` | houses=[${asArr(c.sharedHouses).join(',')}] | configs=[${asArr(c.sharedConfigs).join(',')}]`
       );
     }
   }
@@ -2733,14 +2945,14 @@ function renderSection4Temporal(
       `| **${dom}** | ${escCell(d.natalBaseline)} | ${escCell(d.dynamicQualification)} | ${escCell(asArr(d.ddCodes).join(', '))} | ${escCell(tDict.ref(tsStr, 'TS'))} | ${escCell(tDict.ref(tcStr, 'TS'))} |`
     );
   }
-  if (!isMicro) {
+  {
     const cdi = asArr<DedupRecord>(dd.crossDomainInteractions).filter((x) =>
       targetDomain ? x.domainA === targetDomain || x.domainB === targetDomain : true
     );
     if (cdi.length > 0) {
       body.push(
         '',
-        `**T05 Cross-Domain Interactions (${cdi.length}, doubleCountingPrevented=true):** ${cdi.map((x) => `${x.domainA}<->${x.domainB}(J=${fmtNum(x.sharedEvidenceJaccard, 2)}, ${x.couplingType})`).join(' | ')}`
+        `**T05 Cross-Domain Interactions (${cdi.length}, doubleCountingPrevented=true):** ${cdi.map((x) => `${x.domainA}<->${x.domainB}(J=${fmtNum(x.sharedEvidenceJaccard, 2)}, ${neutralizeCiToken(x.couplingType)})`).join(' | ')}`
       );
     }
   }

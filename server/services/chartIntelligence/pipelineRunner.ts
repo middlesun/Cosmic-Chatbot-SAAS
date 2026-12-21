@@ -56,7 +56,7 @@ import {
 } from './temporalT01ToT08Resolver';
 import type { NatalTemporalCore } from './types';
 
-export const CHART_INTELLIGENCE_BUNDLE_VERSION = 'chart_intelligence.dev08b.1.2' as const;
+export const CHART_INTELLIGENCE_BUNDLE_VERSION = 'chart_intelligence.dev08b.1.3' as const;
 
 export interface ChartIntelligenceNatalBundle {
   engineBundleVersion: typeof CHART_INTELLIGENCE_BUNDLE_VERSION;

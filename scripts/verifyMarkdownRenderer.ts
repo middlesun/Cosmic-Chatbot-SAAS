@@ -22,6 +22,8 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import {
+  CHART_INTELLIGENCE_BUNDLE_VERSION,
+  ENTITY_REF_CONTRACT_VERSION,
   HYBRID_MD_K08_DOMAINS,
   renderHybridMarkdown,
   type HybridMdDomainId,
@@ -29,6 +31,7 @@ import {
   type NatalDedupDocument,
   type TemporalDedupDocument,
 } from '../server/services/chartIntelligence';
+import { PORTABLE_MD_EXPORT_VERSION } from '../server/services/chartIntelligence/portableExportBuilder';
 
 const BASELINE_INPUT_DIR = path.resolve(process.cwd(), 'scripts/experiments/output');
 const SAMPLE_OUT_DIR = path.resolve('/tmp/ci_phase3_md');
@@ -460,10 +463,12 @@ function main(): void {
     const fullBothB = renderHybridMarkdown(natal, temporal, { mode: 'full', profileLabel: fx.id });
     assert(fullBothA.markdown === fullBothB.markdown, `${fx.id}: non-deterministic output detected`);
     verifyFullModeInvariants(fullBothA, fx.id);
+    verifyPhase1CiReliability(fullBothA.markdown, fx.id, 'full');
 
     const fullNatalOnly = renderHybridMarkdown(natal, null, { mode: 'full', profileLabel: fx.id });
     const microBoth = renderHybridMarkdown(natal, temporal, { mode: 'micro', profileLabel: fx.id });
     verifySemanticCompressionContract(microBoth.markdown, fx.id, 'micro');
+    verifyPhase1CiReliability(microBoth.markdown, fx.id, 'micro');
 
     const microNatalOnly = renderHybridMarkdown(natal, null, { mode: 'micro', profileLabel: fx.id });
     const domainCareer = renderHybridMarkdown(natal, temporal, {
@@ -503,6 +508,144 @@ function main(): void {
   console.log('\n3. Rendered Byte / Char / Gzip / Token Budgets (soft Micro target ~110 KB):');
   console.table(budgetRows);
   console.log(`Sample .md files written to ${SAMPLE_OUT_DIR} (scripts/experiments/output/ untouched)`);
+}
+
+function verifyPhase1CiReliability(md: string, fixtureId: string, mode: 'full' | 'micro'): void {
+  const tag = `${fixtureId}/${mode}`;
+
+  // 1. D9 Dispositor completeness & cycle-membership distinction (T10)
+  const sec24 = extractSection(md, '### §2.4 D1 & D9 Dispositor Chains', mode === 'full' ? '### §2.5' : '### §2.6');
+  assert(
+    sec24.includes('**D9 Dispositors:**') &&
+      sec24.includes('MultiBasins=') &&
+      sec24.includes('SelfDisposited=') &&
+      sec24.includes('ClosedCycles=') &&
+      sec24.includes('TerminalBasins='),
+    `${tag}: D9 Dispositors line missing required completeness fields`
+  );
+  assert(
+    sec24.includes('Mars,Saturn,Venus') || sec24.includes('Mars, Saturn, Venus'),
+    `${tag}: D9 3-planet closed cycle [Mars,Saturn,Venus] must appear in §2.4`
+  );
+  assert(
+    sec24.includes('| Jupiter |') && sec24.includes('Jupiter->Moon->Venus') && sec24.includes('feeds->cycle'),
+    `${tag}: Jupiter D9 chain (Jupiter->Moon->Venus...) must distinguish feeds->cycle from in_cycle`
+  );
+  assert(
+    sec24.includes('0 (in_cycle)'),
+    `${tag}: Cycle members must be tagged 0 (in_cycle)`
+  );
+
+  // 2. Panchadha Maitri natural/temporary display & non-identical Self guard (T16)
+  const sec23 = extractSection(md, '### §2.3 Panchadha Maitri', '### §2.4');
+  assert(sec23.includes('`nat`=Naisargika') && sec23.includes('`tat`=Tatkalika'), `${tag}: missing Maitri nat/tat legend`);
+  const pmRows = sec23.split('\n').filter((l) => /^\|\s*\*\*[A-Za-z]+\*\*\s*\|/.test(l));
+  assert(pmRows.length === 7, `${tag}: expected 7 Panchadha Maitri rows, got ${pmRows.length}`);
+  const colOrder = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn'];
+  for (const row of pmRows) {
+    const parts = row.split('|').map((s) => s.trim()).slice(1, -1);
+    const src = parts[0].replace(/\*/g, '');
+    for (let i = 0; i < 7; i++) {
+      const tgt = colOrder[i];
+      const cell = parts[i + 1];
+      if (src === tgt) {
+        assert(cell === 'Self', `${tag}: diagonal ${src}->${tgt} should be Self, got "${cell}"`);
+      } else {
+        assert(cell !== 'Self', `${tag}: non-identical ${src}->${tgt} must NEVER be Self`);
+        assert(/\/[FNE?],[FNE?]\)$/.test(cell), `${tag}: Maitri cell ${src}->${tgt} missing compact (score/N,T): "${cell}"`);
+      }
+    }
+  }
+  const moonRow = pmRows.find((r) => r.startsWith('| **Moon** |'))!;
+  const moonToVenus = moonRow.split('|').map((s) => s.trim()).slice(1, -1)[6];
+  assert(!moonToVenus.includes('Self'), `${tag}: Moon->Venus (Taurus) must not be Self, got "${moonToVenus}"`);
+
+  // 3. Neutralized model-facing terminology (no raw loaded bottleneck tokens)
+  const forbiddenRawTokens = [
+    'CPI10_bottleneck_amplification_pair',
+    'shared_bottleneck_tension',
+    'CD04_shared_bottleneck_coupling',
+    'bottleneck_dispositional',
+    'bottleneck_functional',
+    'bottleneck_foundational',
+    'bottleneck_configurational',
+    'bottleneck_divisional',
+    'bottleneck_temporal',
+  ];
+  for (const tok of forbiddenRawTokens) {
+    assert(!md.includes(tok), `${tag}: raw loaded token "${tok}" leaked into rendered Markdown`);
+  }
+  // Self-period CPI line must not emit shared dispositor-cycle membership
+  for (const line of md.split('\n')) {
+    if (line.includes(' SELF): types=[')) {
+      assert(
+        !line.includes('shared dispositor-cycle membership'),
+        `${tag}: SELF co-period must not emit shared dispositor-cycle membership: "${line}"`
+      );
+    }
+  }
+
+  // 4. Micro + Full technical grounding: Badhaka, Gandanta, D2 Hora, Drishti, Vimshopaka note
+  assert(
+    md.includes('**Badhaka Reference') && md.includes('**H9**') && md.includes('Badhaka(H9)'),
+    `${tag}: Scorpio Lagna Badhaka H9 / Moon tag missing`
+  );
+  assert(
+    /Gandanta\(Sc–Sg 240° \+3\.[23]\d°\)/.test(md),
+    `${tag}: Venus early Sagittarius Gandanta Sc–Sg junction locator missing`
+  );
+  assert(
+    md.includes('Hora (D2) uses ordinary Parashari 2-sign mapping'),
+    `${tag}: D2 Hora convention note missing`
+  );
+  assert(
+    md.includes('**Parashari Drishti Edges ('),
+    `${tag}: Parashari Drishti Edges missing in ${mode} mode`
+  );
+  assert(
+    md.includes('strictly distinct from **Vimshottari Dasha**'),
+    `${tag}: Vimshopaka vs Vimshottari distinction note missing`
+  );
+  if (md.includes('T05 Cross-Domain Interactions')) {
+    assert(
+      !md.includes('shared_bottleneck_tension'),
+      `${tag}: T05 couplingType not neutralized`
+    );
+  }
+
+  // 5. Cancelled Kemadruma labeling
+  for (const line of md.split('\n')) {
+    if (/kemadruma bhanga \(cancelled\)/i.test(line)) {
+      assert(
+        !/kemadruma bhanga \(cancelled\)\s*\(intact\)/i.test(line),
+        `${tag}: Cancelled Kemadruma must not be labeled (intact): "${line}"`
+      );
+      if (line.includes('**Config CIRs')) {
+        assert(
+          /kemadruma bhanga \(cancelled\)\(cancelled\)/i.test(line),
+          `${tag}: Cancelled Kemadruma in Config CIRs must be explicitly labeled (cancelled): "${line}"`
+        );
+      }
+    }
+    if (line.includes('Yoga_kemadruma_bhanga_cancelled') && line.includes('| configuration-related dependency |')) {
+      assert(
+        line.includes('[cancelled — not an active constraint]'),
+        `${tag}: K06 S04 cancelled Kemadruma missing explicit cancelled tag: "${line}"`
+      );
+    }
+  }
+
+  // 6. Compact Derived-House Reference (§1.3b)
+  const sec13b = extractSection(md, '### §1.3b Compact Derived-House Reference', '### §1.4');
+  assert(sec13b.includes('| Moon | Tau | 7 | 1 |'), `${tag}: §1.3b Moon derived houses mismatch`);
+  assert(sec13b.includes('| Mars | Lib | 12 | 6 |'), `${tag}: §1.3b Mars derived houses mismatch`);
+  assert(sec13b.includes('| Venus | Sag | 2 | 8 |'), `${tag}: §1.3b Venus derived houses mismatch`);
+  assert(sec13b.includes('H9->H5'), `${tag}: §1.3b Bhavat-Bhavam H9->H5 missing`);
+
+  // 7. Version constants check
+  assert(CHART_INTELLIGENCE_BUNDLE_VERSION === 'chart_intelligence.dev08b.1.3', 'Bundle version mismatch');
+  assert(PORTABLE_MD_EXPORT_VERSION === 'portable_md.v2', 'Portable export version mismatch');
+  assert(ENTITY_REF_CONTRACT_VERSION === 'entity_ref.frozen.1.0', 'ENTITY_REF_CONTRACT_VERSION must remain frozen');
 }
 
 main();
