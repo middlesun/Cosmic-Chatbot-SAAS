@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -112,6 +112,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [lockAlert, setLockAlert] = useState<ProtectedLockAlert | null>(null);
+  const statusAlertRef = useRef<HTMLDivElement | null>(null);
 
   const [managerView, setManagerView] = useState<'roster' | 'global' | 'testing'>('roster');
   const [testingTargetSlug, setTestingTargetSlug] = useState<string | null>(null);
@@ -309,6 +310,12 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
   useEffect(() => {
     return () => stopSpeaking();
   }, []);
+
+  useEffect(() => {
+    if (error || lockAlert) {
+      statusAlertRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [error, lockAlert]);
 
   const filteredCompanions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1104,6 +1111,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
         </div>
       )}
 
+      <div ref={statusAlertRef} className="scroll-mt-4 space-y-3 empty:hidden">
       {error && (
         <div className="rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-4 py-3 text-xs text-[#7A3E36]">
           {error}
@@ -1160,6 +1168,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
           </div>
         </div>
       )}
+      </div>
 
       {feedback && (
         <div className="flex items-center gap-2 rounded-2xl border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-4 py-3 text-xs text-[#2D6A4F]">

@@ -5172,38 +5172,63 @@ export async function upsertAdminCompanion(
       ? existingV2Overlay.core_identity_locked
       : true;
 
-  const existingV2Norm =
+  const existingSlugLower = String(existingRow?.slug || slug).trim().toLowerCase();
+  const existingBuiltinDefault = existingRow
+    ? DEFAULT_COMPANION_PRESETS.find((p) => p.slug.toLowerCase() === existingSlugLower)
+    : undefined;
+  const existingRawV2Source =
     existingRow?.personality_v2_json &&
     typeof existingRow.personality_v2_json === 'object' &&
+    !Array.isArray(existingRow.personality_v2_json) &&
     Object.keys(existingRow.personality_v2_json as Record<string, unknown>).length > 0
       ? normalizePersonalityV2(existingRow.personality_v2_json)
       : existingV2Overlay?.personality_v2_json
       ? normalizePersonalityV2(existingV2Overlay.personality_v2_json)
-      : existingRow
-      ? ensureCompanionV2Initialized({
-          name: String(existingRow.name || name),
-          age: Number(existingRow.age || age),
-          sex: normalizeCompanionSex(existingRow.sex),
-          tagline: String(existingRow.tagline || ''),
-          short_bio: String(existingRow.short_bio || ''),
-          how_conversations_feel: String(existingRow.how_conversations_feel || ''),
-          primary_expertise: String(existingRow.primary_expertise || primaryExpertiseStr),
-          secondary_expertise: Array.isArray(existingRow.secondary_expertise)
-            ? existingRow.secondary_expertise.map(String)
-            : secondary_expertise,
-          cultural_fluency: String(existingRow.cultural_fluency || ''),
-          system_prompt: String(existingRow.system_prompt || ''),
-          backstory: String(existingRow.backstory || ''),
-          soul_consciousness: String(existingRow.soul_consciousness || ''),
-          hard_rules: String(existingRow.hard_rules || ''),
-          soft_rules: String(existingRow.soft_rules || ''),
-          autonomy_level: (existingRow.autonomy_level as CompanionAutonomyLevel) || autonomy_level,
-          skill_level: (existingRow.skill_level as CompanionSkillLevel) || skill_level,
-          advisory_mode,
-          chart_access,
-          core_identity_locked: existingCoreIdentityLocked,
-        })
-      : { ...DEFAULT_COMPANION_PERSONALITY_V2 };
+      : undefined;
+
+  const existingV2Norm = existingRow
+    ? ensureCompanionV2Initialized({
+        slug: existingSlugLower,
+        name: String(existingRow.name || name),
+        age: Number(existingRow.age || age),
+        sex:
+          normalizeCompanionSex(existingRow.sex) === 'NB'
+            ? 'NB'
+            : existingBuiltinDefault?.sex === 'NB' &&
+              normalizeCompanionSex(existingRow.sex) === 'F'
+            ? 'NB'
+            : normalizeCompanionSex(existingRow.sex),
+        tagline: String(existingRow.tagline || ''),
+        short_bio: String(existingRow.short_bio || ''),
+        how_conversations_feel:
+          typeof existingRow.how_conversations_feel === 'string' &&
+          existingRow.how_conversations_feel.trim()
+            ? existingRow.how_conversations_feel
+            : existingBuiltinDefault?.how_conversations_feel || '',
+        primary_expertise: String(existingRow.primary_expertise || primaryExpertiseStr),
+        secondary_expertise: Array.isArray(existingRow.secondary_expertise)
+          ? existingRow.secondary_expertise.map(String)
+          : secondary_expertise,
+        cultural_fluency: String(existingRow.cultural_fluency || ''),
+        system_prompt: String(existingRow.system_prompt || ''),
+        backstory:
+          typeof existingRow.backstory === 'string'
+            ? existingRow.backstory
+            : existingBuiltinDefault?.backstory || '',
+        soul_consciousness:
+          typeof existingRow.soul_consciousness === 'string'
+            ? existingRow.soul_consciousness
+            : existingBuiltinDefault?.soul_consciousness || '',
+        hard_rules: String(existingRow.hard_rules || ''),
+        soft_rules: String(existingRow.soft_rules || ''),
+        autonomy_level: (existingRow.autonomy_level as CompanionAutonomyLevel) || autonomy_level,
+        skill_level: (existingRow.skill_level as CompanionSkillLevel) || skill_level,
+        advisory_mode,
+        chart_access,
+        core_identity_locked: existingCoreIdentityLocked,
+        personality_v2_json: existingRawV2Source,
+      })
+    : { ...DEFAULT_COMPANION_PERSONALITY_V2 };
 
   const core_identity_locked =
     typeof input.core_identity_locked === 'boolean'
@@ -5244,7 +5269,13 @@ export async function upsertAdminCompanion(
         });
 
   if (!options.isNew && existingRow && !options.skipCoreIdentityCheck) {
-    const existingResolvedSex = normalizeCompanionSex(existingRow.sex);
+    const existingResolvedSex: CompanionSex =
+      normalizeCompanionSex(existingRow.sex) === 'NB'
+        ? 'NB'
+        : existingBuiltinDefault?.sex === 'NB' &&
+          normalizeCompanionSex(existingRow.sex) === 'F'
+        ? 'NB'
+        : normalizeCompanionSex(existingRow.sex);
     const protectedChanges = detectCoreIdentityChanges(
       {
         name: String(existingRow.name || ''),
@@ -5740,6 +5771,7 @@ export async function resetAdminCompanionToDefault(
     specialization_slugs: resetSpecializations,
     last_published_at: payload022.last_published_at,
     temperature: resetTemperature,
+    chat_style: preset.chat_style,
   });
 
   const resetMeta = resolveDefaultMetaForRecord(preset);

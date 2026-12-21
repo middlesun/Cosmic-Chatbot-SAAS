@@ -3055,9 +3055,19 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       companion_persona_json: personaForMeta,
     };
 
+    if (data.companionCard && typeof data.companionCard === 'object') {
+      const freshCard = data.companionCard as PublicCompanionCard;
+      setCompanionCatalog((prev) =>
+        prev.some((c) => c.slug === freshCard.slug)
+          ? prev.map((c) => (c.slug === freshCard.slug ? { ...c, ...freshCard } : c))
+          : [...prev, freshCard]
+      );
+    }
+
     const openingRaw = (data.openingMessage || null) as ChatMessageRecord | null;
+    const effectiveCardStyle = (data.companionCard as PublicCompanionCard | undefined)?.chat_style || card.chat_style;
     const openingMsg = openingRaw
-      ? { ...openingRaw, render_style: openingRaw.render_style || card.chat_style }
+      ? { ...openingRaw, render_style: openingRaw.render_style || effectiveCardStyle }
       : null;
 
     await activateStartedCompanionThread(
