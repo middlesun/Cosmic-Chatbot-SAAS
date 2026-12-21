@@ -35,6 +35,7 @@ import type {
 } from './k05Types';
 import { getR03InteractionRule } from './r03InteractionRegistry';
 import { evaluateSelectiveUncertainty } from './uncertaintyBridge';
+import { evaluateShadbalaDualBasis } from './shadbalaBasisHelper';
 import type { AnalyticalKernelK03AuthorityResult } from './k03Types';
 import type { K04RelationalIntelligenceResult } from './k03k04Pipeline';
 import {
@@ -319,13 +320,32 @@ export function evaluateK05ConfigurationsAndCycles(params: {
               s.signalKey === 'canonical_shadbala_bphs_rupa_ratio' ||
               s.signalKey === 'shadbala_bphs_rupa_ratio'
           );
+      const sbEv = isNonPlanetary
+        ? undefined
+        : k01Repo.natalEvidence.find(
+            (e) =>
+              e.subject.id === subjName &&
+              e.observation.code === 'SHADBALA_MAJOR_SIX_BALA'
+          );
+      const sbReqRupasRaw = sbEv?.measurements.find((m) => m.metric === 'required_rupas')?.value;
+      const sbReqRupas =
+        typeof sbReqRupasRaw === 'number' && Number.isFinite(sbReqRupasRaw)
+          ? sbReqRupasRaw
+          : null;
+      const sbDual = evaluateShadbalaDualBasis(sbEv, sbReqRupas);
       const shadbalaStatus = isNonPlanetary
         ? 'not_applicable_non_planetary'
+        : sbDual.passLowFlip
+        ? `disputed_pass_low_flip (${sbDual.basisNote})`
         : capSig
         ? `${capSig.qualitativeClass ?? 'observed'} (${capSig.normalizedValue ?? '?'} ratio)`
         : 'unavailable';
 
-      if (capSig && typeof capSig.normalizedValue === 'number' && capSig.normalizedValue >= 1.0) {
+      if (sbDual.passLowFlip) {
+        supportingStrengthNotes.push(
+          `${part.name}: Shadbala PASS/LOW disputed (${sbDual.basisNote})`
+        );
+      } else if (capSig && typeof capSig.normalizedValue === 'number' && capSig.normalizedValue >= 1.0) {
         supportingStrengthNotes.push(`${part.name}: Shadbala ratio ${capSig.normalizedValue} >= 1.0`);
       }
 
@@ -365,7 +385,7 @@ export function evaluateK05ConfigurationsAndCycles(params: {
       });
     }
 
-    const qResult = qEval?.combinedResult ?? (cfg.isPresent === true ? true : cfg.isPresent === false ? false : 'indeterminate');
+    const qResult = qEval?.combinedResult ?? (cfg.isPresent === true ? true : 'indeterminate');
     const purityStatus: K05ConfigurationIntegrityRecord['purity']['status'] =
       qResult !== true
         ? 'cancelled_or_indeterminate'

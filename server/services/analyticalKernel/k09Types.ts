@@ -347,6 +347,23 @@ export interface PeriodLordIntelligenceDossier {
   sourceEvidenceIds: string[];
 }
 
+export interface CoPeriodPlanetaryFriendshipProfile {
+  naturalAtoB: 'friend' | 'neutral' | 'enemy' | 'self';
+  naturalBtoA: 'friend' | 'neutral' | 'enemy' | 'self';
+  naturalRelation:
+    | 'mutual_friend'
+    | 'mutual_enemy'
+    | 'one_way_friend'
+    | 'one_way_enemy'
+    | 'mixed_friend_enemy'
+    | 'neutral'
+    | 'self';
+  tatkalikaAtoB: 'friend' | 'enemy' | 'self' | 'unavailable';
+  tatkalikaBtoA: 'friend' | 'enemy' | 'self' | 'unavailable';
+  panchadhaAtoB: 'adhi_mitra' | 'mitra' | 'sama' | 'shatru' | 'adhi_shatru' | 'self' | 'unavailable';
+  panchadhaBtoA: 'adhi_mitra' | 'mitra' | 'sama' | 'shatru' | 'adhi_shatru' | 'self' | 'unavailable';
+}
+
 export interface CoPeriodInteractionCell {
   cpiId: string;
   pairLabel: string;
@@ -359,6 +376,7 @@ export interface CoPeriodInteractionCell {
   sharedHouseNumbers: number[];
   sharedConfigurationIds: string[];
   sharedSccCycle: boolean;
+  planetaryFriendship?: CoPeriodPlanetaryFriendshipProfile;
   rationales: string[];
   ruleRefs: string[];
 }

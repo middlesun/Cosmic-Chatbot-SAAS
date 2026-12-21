@@ -74,6 +74,21 @@ export function compareAuthorityRank(a: AuthorityClassification, b: AuthorityCla
   return AUTHORITY_ORDER[a] - AUTHORITY_ORDER[b];
 }
 
+function getDignityOrdinalRank(dignity: string | null | undefined): number | null {
+  if (!dignity) return null;
+  const d = dignity.toLowerCase().trim().replace(/[\s_-]+/g, '_');
+  if (d === 'exalted' || d === 'uchcha' || d === 'deep_exaltation') return 3;
+  if (d === 'moolatrikona' || d === 'mooltrikona') return 2;
+  if (d === 'own' || d === 'own_sign' || d === 'swakshetra' || d === 'swagrihi') return 2;
+  if (d === 'great_friend' || d === 'adhi_mitra') return 1.5;
+  if (d === 'friend' || d === 'friendly' || d === 'friendly_sign' || d === 'mitra') return 1;
+  if (d === 'neutral' || d === 'neutral_sign' || d === 'sama') return 0;
+  if (d === 'enemy' || d === 'enemy_sign' || d === 'shatru') return -1;
+  if (d === 'great_enemy' || d === 'adhi_shatru') return -1.5;
+  if (d === 'debilitated' || d === 'neecha' || d === 'deep_debilitation') return -2;
+  return null;
+}
+
 export function pickHighestAuthority(
   list: readonly AuthorityClassification[]
 ): AuthorityClassification {
@@ -477,24 +492,52 @@ function buildChartGroundedFindingsForProposition(params: {
       });
 
       if (phi.d9Reinforcement.d9Sign) {
+        const d1Rank = getDignityOrdinalRank(phi.d1Integrity.dignityClass);
+        const d9Rank = getDignityOrdinalRank(phi.d9Reinforcement.d9Dignity);
+        const isD9ConstructiveShift =
+          d1Rank !== null && d9Rank !== null && d9Rank > d1Rank;
+        const isD9AttenuatingShift =
+          d1Rank !== null && d9Rank !== null && d9Rank < d1Rank;
+        const d9Direction: 'supporting' | 'constraining' | 'modifying' =
+          phi.d9Reinforcement.divergenceFlag
+            ? isD9ConstructiveShift
+              ? 'supporting'
+              : isD9AttenuatingShift
+                ? 'constraining'
+                : 'modifying'
+            : d9Rank !== null && d9Rank <= -2
+              ? 'constraining'
+              : d9Rank !== null && d9Rank >= 1
+                ? 'supporting'
+                : 'modifying';
+        const d9DignityLabel = phi.d9Reinforcement.d9Dignity ?? 'unknown';
         findings.push({
           id: `k10_d9_${subject}`,
           propositionRef: proposition.propositionId,
           methodologyRef: 'vedic_parashari',
           chartFrame: 'vedic_lahiri',
-          observation: `${subject} D9 Navamsa=${phi.d9Reinforcement.d9Sign} (dignity=${phi.d9Reinforcement.d9Dignity ?? 'neutral'}, vargottama=${String(phi.d9Reinforcement.isVargottama)}, divergence=${String(phi.d9Reinforcement.divergenceFlag)})`,
+          observation: `${subject} D9 Navamsa=${phi.d9Reinforcement.d9Sign} (dignity=${d9DignityLabel}, source=${phi.d9Reinforcement.d9DignitySource ?? 'unknown'}, vargottama=${String(phi.d9Reinforcement.isVargottama)}, divergence=${String(phi.d9Reinforcement.divergenceFlag)})`,
           analyticalClaim: phi.d9Reinforcement.divergenceFlag
-            ? `D9 Navamsa diverges from D1 for ${subject}, modifying long-term structural stability.`
-            : `D9 Navamsa reinforces D1 condition for ${subject}.`,
-          direction: phi.d9Reinforcement.divergenceFlag ? 'constraining' : 'supporting',
-          qualificationStatus: 'qualified',
+            ? isD9ConstructiveShift
+              ? `D9 Navamsa elevates ${subject} relative to D1 (${phi.d1Integrity.dignityClass ?? 'unknown'} -> ${d9DignityLabel}), indicating constructive maturation/recovery while preserving D1 nuance.`
+              : isD9AttenuatingShift
+                ? `D9 Navamsa attenuates ${subject} relative to D1 (${phi.d1Integrity.dignityClass ?? 'unknown'} -> ${d9DignityLabel}), moderating long-term structural stability.`
+                : `D9 Navamsa diverges from D1 for ${subject} (${phi.d1Integrity.dignityClass ?? 'unknown'} vs ${d9DignityLabel}), modifying long-term structural stability.`
+            : `D9 Navamsa (${d9DignityLabel}) corroborates D1 condition for ${subject}.`,
+          direction: d9Direction,
+          qualificationStatus: d9DignityLabel === 'unknown' ? 'conditional' : 'qualified',
           evidenceRefs: [...phi.d9Reinforcement.sourceEvidenceIds],
           k01RootOriginIds: [],
           analyticalMechanismTag: 'd9_navamsa_corroboration',
           ruleRefs: ['R04_PARASHARI_DIVISIONAL_VARGA_AUTHORITY'],
           prerequisiteRefs: [],
           contradictionRefs: [],
-          limitations: [],
+          limitations:
+            d9DignityLabel === 'unknown'
+              ? ['D9 dignity unavailable; not defaulted to neutral.']
+              : phi.d9Reinforcement.d9DignitySource === 'derived_rashi_classical'
+                ? ['D9 dignity derived from classical Parashari rashi sign placement (provider omitted D9 dignity field).']
+                : [],
           followUpQuestions: [],
           authorityClassificationHint: 'AC2',
           trustCeiling: 'usable',
@@ -504,9 +547,9 @@ function buildChartGroundedFindingsForProposition(params: {
       }
     }
 
-    // K08 responsibility profiles
+    // K08 responsibility profiles (preserve all deterministically — no arbitrary slice(0,2) truncation)
     const resps = k08Deliverability.responsibilityProfilesByPlanet[subject] ?? [];
-    for (const resp of resps.slice(0, 2)) {
+    for (const resp of resps) {
       findings.push({
         id: `k10_resp_${resp.responsibilityId}`,
         propositionRef: proposition.propositionId,
@@ -1063,26 +1106,53 @@ export function runCounterAnalysisEngine(params: {
     }
   }
 
-  // C4. D9 Divergence & Intrinsic Constraint Challenge on target subjects
+  // C4. D9 Divergence (contextual only) & Shadbala Dual-Basis / Provisional Challenge on target subjects
   for (const subject of proposition.targetSubjects) {
     const phi = k01ToK07.k02State.phiReadyProjections.find((p) => p.planet === subject);
     if (phi?.d9Reinforcement.divergenceFlag) {
+      const d1Rank = getDignityOrdinalRank(phi.d1Integrity.dignityClass);
+      const d9Rank = getDignityOrdinalRank(phi.d9Reinforcement.d9Dignity);
+      // Only emit a restrictive downgrade challenge when D9 actually attenuates D1.
+      // Constructive recovery (e.g. D1 Debilitated/Enemy -> D9 Exalted/Own) must NOT be forced constraining.
+      const isConstructiveD9 = d1Rank !== null && d9Rank !== null && d9Rank > d1Rank;
+      const isAttenuatingD9 = d1Rank !== null && d9Rank !== null && d9Rank < d1Rank;
+      if (!isConstructiveD9) {
+        challenges.push({
+          challengeId: stableId('chl_d9_div', proposition.propositionId, subject),
+          propositionId: proposition.propositionId,
+          category: 'alternative_hypothesis_challenge',
+          severity: isAttenuatingD9 ? 'moderate' : 'advisory',
+          targetClaimOrFindingId: subject,
+          disconfirmingHypothesis: isAttenuatingD9
+            ? `D9 Navamsa attenuation for ${subject} challenges unchecked D1 optimism.`
+            : `D9 Navamsa divergence for ${subject} warrants contextual comparison against D1.`,
+          triggerSource: 'K05_modification',
+          supportingEvidenceIds: phi.d9Reinforcement.sourceEvidenceIds,
+          ruleRefs: ['R04_PARASHARI_DIVISIONAL_VARGA_AUTHORITY'],
+          challengeOutcome: isAttenuatingD9 ? 'downgrades_or_constrains' : 'flags_sensitivity_boundary',
+          impactedVerdictFloor: 'conditional',
+          rationale: `${subject} D1=${phi.d1Integrity.dignityClass ?? 'unknown'} vs D9=${phi.d9Reinforcement.d9Dignity ?? 'unknown'} (${phi.d9Reinforcement.d9Sign ?? '?'}).`,
+        });
+      }
+    }
+    if (phi?.shadbalaRupaRatio.passLowFlip) {
       challenges.push({
-        challengeId: stableId('chl_d9_div', proposition.propositionId, subject),
+        challengeId: stableId('chl_shadbala_flip', proposition.propositionId, subject),
         propositionId: proposition.propositionId,
-        category: 'alternative_hypothesis_challenge',
-        severity: 'moderate',
+        category: 'precision_challenge',
+        severity: 'major',
         targetClaimOrFindingId: subject,
-        disconfirmingHypothesis: `D9 Navamsa divergence for ${subject} challenges unchecked D1 optimism.`,
-        triggerSource: 'K05_modification',
-        supportingEvidenceIds: phi.d9Reinforcement.sourceEvidenceIds,
-        ruleRefs: ['R04_PARASHARI_DIVISIONAL_VARGA_AUTHORITY'],
+        disconfirmingHypothesis: `Shadbala BPHS PASS/LOW status for ${subject} is disputed between provider_total and sum6_components pending external validation.`,
+        triggerSource: 'Q08_dependability',
+        supportingEvidenceIds: phi.shadbalaRupaRatio.sourceEvidenceId ? [phi.shadbalaRupaRatio.sourceEvidenceId] : [],
+        ruleRefs: ['R09_LIMIT_SENSITIVITY_AND_BOUNDED_GAPS_Q08'],
         challengeOutcome: 'downgrades_or_constrains',
         impactedVerdictFloor: 'conditional',
-        rationale: `${subject} D1=${phi.d1Integrity.dignityClass ?? '?'} vs D9=${phi.d9Reinforcement.d9Dignity ?? phi.d9Reinforcement.d9Sign ?? '?'}.`,
+        rationale:
+          phi.shadbalaRupaRatio.basisNote ??
+          `Conflicting Shadbala measurement bases flip BPHS PASS/LOW status for ${subject}.`,
       });
-    }
-    if (phi && (!phi.shadbalaRupaRatio.available || phi.shadbalaRupaRatio.trust === 'provisional')) {
+    } else if (phi && (!phi.shadbalaRupaRatio.available || phi.shadbalaRupaRatio.trust === 'provisional')) {
       challenges.push({
         challengeId: stableId('chl_shadbala_prov', proposition.propositionId, subject),
         propositionId: proposition.propositionId,

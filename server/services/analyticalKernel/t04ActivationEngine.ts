@@ -447,12 +447,17 @@ export function evaluateT04ActivationEngine(
       )
     );
 
-    const k08Ok: ThreeValuedQualificationValue =
-      cdr.deliverabilityStatus === 'constrained'
-        ? 'false'
-        : cdr.deliverabilityStatus === 'indeterminate'
-          ? 'unknown'
-          : 'true';
+    const natalFormationFailed =
+      cdr.formationValidity === 'failed' || cdr.deliverabilityStatus === 'not_applicable';
+    const natalFormationIndeterminate =
+      !natalFormationFailed &&
+      (cdr.formationValidity === 'indeterminate' || cdr.deliverabilityStatus === 'indeterminate');
+
+    const k08Ok: ThreeValuedQualificationValue = natalFormationFailed
+      ? 'false'
+      : natalFormationIndeterminate
+        ? 'unknown'
+        : 'true';
     const hasTemporalTrigger: ThreeValuedQualificationValue =
       activePeriodParticipants.length > 0 || activeTransitPlanets.length > 0 ? 'true' : 'false';
 
@@ -479,16 +484,18 @@ export function evaluateT04ActivationEngine(
             ? 'temporal_compensation'
             : 'none';
 
-    const status: T04ActivationQualificationStatus =
-      k08Ok === 'false'
-        ? 'blocked_by_natal_prerequisite'
-        : qVal === 'false'
-          ? 'not_qualified'
-          : qVal === 'unknown'
-            ? 'indeterminate'
-            : cdr.deliverabilityStatus === 'conditional' || activePeriodLords.length === 1
-              ? 'conditional'
-              : 'qualified';
+    const status: T04ActivationQualificationStatus = natalFormationFailed
+      ? 'blocked_by_natal_prerequisite'
+      : qVal === 'false'
+        ? 'not_qualified'
+        : qVal === 'unknown'
+          ? 'indeterminate'
+          : cdr.deliverabilityStatus === 'constrained' ||
+              cdr.deliverabilityStatus === 'conditional' ||
+              cdr.deliverabilityStatus === 'mixed' ||
+              activePeriodLords.length === 1
+            ? 'conditional'
+            : 'qualified';
 
     if (mitigationKind !== 'none') {
       orderedModifications.push({

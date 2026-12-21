@@ -729,6 +729,9 @@ export interface DatasetCompletenessManifest {
     totalCount: number;
     completenessRatio: number;
     missingOrUnresolvedKeys: string[];
+    unavailableKeys?: string[];
+    provisionalKeys?: string[];
+    incompatibleKeys?: string[];
   };
   specializedOnDemand: {
     availableCount: number;

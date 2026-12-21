@@ -37,6 +37,8 @@ import {
   listR01QualificationRules,
 } from './r01QualificationRegistry';
 import { evaluateSelectiveUncertainty } from './uncertaintyBridge';
+import { evaluateLocalConfigurationRule } from './q05q06Registry';
+import type { Q05Q06ConfigurationKind } from './q05q06Types';
 import type { AnalyticalKernelK03AuthorityResult } from './k03Types';
 import type { K04RelationalIntelligenceResult } from './k03k04Pipeline';
 import {
@@ -691,53 +693,92 @@ export function evaluateK05Qualification(params: {
       strictNonProvisional
     );
 
-    // Mandatory A: configuration presence flag & non-empty participants
-    const reqMembersPresent: ThreeValuedLogicValue =
-      cfg.isPresent === false
-        ? false
-        : cfg.isPresent === true &&
+    // Check local classical verifier first so K05 agrees with Q05/Q06 (AUD-12: e.g. Mangal Dosha H12).
+    // Never coerce unverified provider isPresent=false into a failed local qualification (AUD-09).
+    const q05Kind: Q05Q06ConfigurationKind =
+      cfg.configurationType === 'dosha'
+        ? 'dosha'
+        : cfg.configurationType === 'parivartana_exchange'
+        ? 'parivartana_exchange'
+        : cfg.configurationType === 'parashari_yoga'
+        ? 'parashari_yoga'
+        : cfg.configurationType === 'jaimini_yoga'
+        ? 'jaimini_yoga'
+        : 'other_configuration';
+
+    const localOutcome = evaluateLocalConfigurationRule({
+      name: cfg.name,
+      configurationKind: q05Kind,
+      chartFrame: String(cfg.chartFrame),
+      methodology: cfg.configurationType === 'jaimini_yoga' ? 'jaimini' : 'parashari',
+      participantIds: [
+        ...cfg.requiredParticipants,
+        ...cfg.alternativeParticipants,
+        ...cfg.supportingParticipants,
+      ].map((p) => p.entityId),
+      providerPresent: cfg.isPresent ?? null,
+      providerEvidenceIds: cfg.originalEvidenceIds,
+      k01Repo,
+      k04Relational,
+    });
+
+    // Mandatory A: configuration presence flag & non-empty participants.
+    // Verified local rule takes precedence; unverified provider isPresent=false stays 'indeterminate' (not_evaluated).
+    const reqMembersPresent: ThreeValuedLogicValue = localOutcome
+      ? localOutcome.threeValuedResult
+      : cfg.isPresent === true &&
           (cfg.requiredParticipants.length > 0 || cfg.alternativeParticipants.length > 0)
         ? true
         : 'indeterminate';
 
-    const evAvailable: ThreeValuedLogicValue =
-      cfg.originalEvidenceIds.length === 0
+    const evAvailable: ThreeValuedLogicValue = localOutcome
+      ? localOutcome.sourceEvidenceIds.length > 0
+        ? true
+        : 'indeterminate'
+      : cfg.originalEvidenceIds.length === 0
         ? 'indeterminate'
         : check.qualifyingIds.length > 0
         ? true
         : 'indeterminate';
 
     // Alternative (B OR C): either requiredParticipants satisfied OR alternativeParticipants satisfied
-    const reqAltB: ThreeValuedLogicValue =
-      cfg.isPresent === false
-        ? false
-        : cfg.requiredParticipants.length > 0
+    const reqAltB: ThreeValuedLogicValue = localOutcome
+      ? localOutcome.threeValuedResult
+      : cfg.isPresent === true && cfg.requiredParticipants.length > 0
         ? true
         : 'indeterminate';
-    const altC: ThreeValuedLogicValue =
-      cfg.isPresent === false
-        ? false
-        : cfg.alternativeParticipants.length > 0 || cfg.supportingParticipants.length > 0
+    const altC: ThreeValuedLogicValue = localOutcome
+      ? localOutcome.threeValuedResult === true
         ? true
-        : false;
+        : false
+      : cfg.isPresent === true &&
+          (cfg.alternativeParticipants.length > 0 || cfg.supportingParticipants.length > 0)
+        ? true
+        : 'indeterminate';
 
     const mandatoryResults: I01PrerequisiteEvaluation[] = [
       {
         prerequisiteId: `${cfg.configurationEntityId}::A_presence`,
-        ruleId: cfgRule.ruleId,
+        ruleId: localOutcome?.ruleId ?? cfgRule.ruleId,
         label: 'Configuration formation geometry/presence (A)',
         role: 'mandatory',
         result: kleeneAnd(reqMembersPresent, evAvailable),
-        evidenceIds: check.qualifyingIds,
+        evidenceIds: localOutcome
+          ? Array.from(new Set([...check.qualifyingIds, ...localOutcome.sourceEvidenceIds]))
+          : check.qualifyingIds,
         excludedByAc6Ids: check.excludedByAc6Ids,
         provisionalEvidenceIds: check.provisionalIds,
-        missingInputs: reqMembersPresent === 'indeterminate' ? ['configuration_presence'] : [],
-        reason:
-          reqMembersPresent === false
-            ? `Configuration "${cfg.name}" formation condition failed (isPresent=false).`
-            : reqMembersPresent === true
-            ? `Configuration "${cfg.name}" formation geometry verified.`
-            : `Configuration "${cfg.name}" formation geometry incomplete (indeterminate).`,
+        missingInputs:
+          reqMembersPresent === 'indeterminate'
+            ? [localOutcome ? 'local_rule_input' : 'local_classical_rule_verifier']
+            : [],
+        reason: localOutcome
+          ? `Local classical verifier (${localOutcome.ruleId}): ${localOutcome.definingConditions[0]?.reason ?? String(localOutcome.threeValuedResult)}`
+          : reqMembersPresent === true
+            ? `Configuration "${cfg.name}" formation geometry verified (provider-detected).`
+            : cfg.isPresent === false
+              ? `Provider reported is_present=false with no local classical rule verifier (not_evaluated; stays indeterminate, never failed).`
+              : `Configuration "${cfg.name}" formation geometry incomplete (indeterminate).`,
       },
     ];
 

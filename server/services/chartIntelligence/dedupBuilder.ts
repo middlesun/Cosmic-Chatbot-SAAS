@@ -38,6 +38,7 @@ import {
 import { evaluateK10Adjudication } from '../analyticalKernel/k10RefineEngine';
 import { Q05_DIMENSION_KEYS, Q06_DIMENSION_KEYS } from '../analyticalKernel/q05q06Types';
 import { extractForwardTransitMilestones } from '../analyticalKernel/transitEphemerisSeries';
+import { circularContainsLon } from '../v2Engine/verifier';
 import type {
   NatalDedupBirthInstant,
   NatalDedupDocument,
@@ -643,6 +644,44 @@ function buildCompletePlanetStrength(
       ? `Provider-reported total (${roundNum(effectiveProviderVirupas, 2)}V / ${totalRupasVal}R, BPHS ${providerPassBphs ? 'PASS' : 'LOW'}) differs from 6-component sum (${componentSumVirupas}V / ${componentSumRupas}R, BPHS ${componentSumPassBphs ? 'PASS' : 'LOW'}) by ${providerVsComponentDiffVirupas! >= 0 ? '+' : ''}${providerVsComponentDiffVirupas}V${passLowFlip ? ' — PASS/LOW FLIP' : ''}. Both values retained with provenance.`
       : null;
 
+  const measurementStatus =
+    effectiveProviderVirupas === null && componentSumVirupas === null
+      ? 'unavailable'
+      : passLowFlip
+        ? 'disputed_pass_low_flip'
+        : discrepancyDetected
+          ? 'discrepancy_detected'
+          : effectiveProviderVirupas !== null && componentSumVirupas !== null
+            ? 'consistent'
+            : 'single_basis_only';
+  const basisNote =
+    passLowFlip && effectiveProviderVirupas !== null && componentSumVirupas !== null
+      ? `DISPUTED/INDETERMINATE: provider_total (${roundNum(effectiveProviderVirupas, 2)}V / ${totalRupasVal}R, BPHS ${providerPassBphs ? 'PASS' : 'LOW'}) vs sum6_components (${componentSumVirupas}V / ${componentSumRupas}R, BPHS ${componentSumPassBphs ? 'PASS' : 'LOW'}) — PASS/LOW flip.`
+      : discrepancyDetected && effectiveProviderVirupas !== null && componentSumVirupas !== null
+        ? `Provider total (${roundNum(effectiveProviderVirupas, 2)}V) differs from sum6_components (${componentSumVirupas}V) by ${providerVsComponentDiffVirupas! >= 0 ? '+' : ''}${providerVsComponentDiffVirupas}V (no PASS/LOW flip).`
+        : null;
+
+  // Deterministic numeric argmax across the 4 Vimshopaka schemes (never confuse selection policy with argmax)
+  let computedHighestScheme: string | null = null;
+  let computedHighestScore: number | null = null;
+  let computedHighestTies: string[] = [];
+  for (const schKey of ['shadvarga', 'saptavarga', 'dashavarga', 'shodashavarga']) {
+    const sObj = asRec(schemes[schKey]);
+    const val = typeof sObj?.scoreOutOf20 === 'number' ? sObj.scoreOutOf20 : null;
+    if (val === null) continue;
+    if (computedHighestScore === null || val > computedHighestScore + 1e-6) {
+      computedHighestScore = val;
+      computedHighestScheme = schKey;
+      computedHighestTies = [schKey];
+    } else if (Math.abs(val - computedHighestScore) <= 1e-6) {
+      computedHighestTies.push(schKey);
+    }
+  }
+  const selectedVimScheme =
+    (bavVim?.selectedVimshopakaScheme as string | null | undefined) ?? null;
+  const highestVimScheme =
+    computedHighestScheme ?? (bavVim?.highestVimshopakaScheme as string | null | undefined) ?? null;
+
   return {
     shadbala: {
       source: sbRecon?.provider ? 'provider' : 'canonical_local',
@@ -661,6 +700,8 @@ function buildCompletePlanetStrength(
       providerVsComponentDiffVirupas,
       discrepancyDetected,
       passLowFlip,
+      measurementStatus,
+      basisNote,
       provenanceNote,
       canonicalSubcomponentsVirupas:
         Object.keys(subcomponents).length > 0 ? subcomponents : null,
@@ -691,7 +732,16 @@ function buildCompletePlanetStrength(
         3
       ),
       primaryRatio: roundNum(vimRatio, 4),
-      highestScheme: bavVim?.highestVimshopakaScheme ?? null,
+      selectedScheme: selectedVimScheme,
+      highestScheme: highestVimScheme,
+      highestScoreOutOf20:
+        computedHighestScore ??
+        roundNum(bavVim?.highestVimshopakaScoreOutOf20, 3) ??
+        null,
+      highestSchemeTiedSchemes:
+        computedHighestTies.length > 0
+          ? computedHighestTies
+          : asArr<string>(bavVim?.highestVimshopakaTiedSchemes),
       fourSchemes: Object.keys(schemes).length > 0 ? schemes : vimMod,
     },
   };
@@ -848,6 +898,21 @@ export function buildNatalDedupDocument(
       ),
       missingOrUnresolvedKeys:
         compiled.manifest?.comprehensiveFoundationalCompleteness?.missingOrUnresolvedKeys ?? [],
+      unavailableKeys:
+        compiled.manifest?.comprehensiveFoundationalCompleteness?.unavailableKeys ??
+        (compiled.manifest?.entries ?? [])
+          .filter((e) => e.tier === 'comprehensive_foundational_completeness' && e.canonicalStatus === 'unavailable')
+          .map((e) => e.key),
+      provisionalKeys:
+        compiled.manifest?.comprehensiveFoundationalCompleteness?.provisionalKeys ??
+        (compiled.manifest?.entries ?? [])
+          .filter((e) => e.tier === 'comprehensive_foundational_completeness' && e.canonicalStatus === 'provisional')
+          .map((e) => e.key),
+      incompatibleKeys:
+        compiled.manifest?.comprehensiveFoundationalCompleteness?.incompatibleKeys ??
+        (compiled.manifest?.entries ?? [])
+          .filter((e) => e.tier === 'comprehensive_foundational_completeness' && e.canonicalStatus === 'incompatible')
+          .map((e) => e.key),
       countsByStatus: compiled.manifest?.countsByStatus ?? null,
       providerRemainingClassicalGaps: lb.remainingClassicalGaps ?? [],
     },
@@ -939,6 +1004,38 @@ export function buildNatalDedupDocument(
   const ascWest = asRec(
     asRec(westernData?.anglesDetails)?.Ascendant ?? asRec(westernData?.angles)?.Ascendant
   );
+
+  // Build validated 12-cusp Placidus array once for KP house fallback (AUD-15)
+  const kpCusps12: number[] = [];
+  const rawKpCusps = asArr<Rec>(kpData?.cusps);
+  for (let h = 1; h <= 12; h++) {
+    const kh = rawKpCusps.find((x) => Number(x.house ?? x.houseNumber) === h);
+    const cDeg = kh?.longitude ?? kh?.cusp_degree ?? kh?.absolute_degree;
+    if (typeof cDeg === 'number' && Number.isFinite(cDeg)) {
+      kpCusps12.push(cDeg);
+    }
+  }
+  const vedicAyaDeg = (lb.calculationConventions as unknown as Rec)?.ayanamsa
+    ? Number(asRec((lb.calculationConventions as unknown as Rec).ayanamsa)?.vedicValueDegrees)
+    : Number.NaN;
+  const kpAyaDeg = (lb.calculationConventions as unknown as Rec)?.ayanamsa
+    ? Number(asRec((lb.calculationConventions as unknown as Rec).ayanamsa)?.kpValueDegrees)
+    : Number.NaN;
+  const kpAyaOffset =
+    Number.isFinite(vedicAyaDeg) && Number.isFinite(kpAyaDeg) ? vedicAyaDeg - kpAyaDeg : 0;
+  const findKpHouseFromCusps = (lonDeg: unknown): number | null => {
+    if (kpCusps12.length !== 12 || typeof lonDeg !== 'number' || !Number.isFinite(lonDeg)) {
+      return null;
+    }
+    const targetLon = lonDeg + kpAyaOffset;
+    for (let i = 0; i < 12; i++) {
+      if (circularContainsLon(kpCusps12[i], kpCusps12[(i + 1) % 12], targetLon)) {
+        return i + 1;
+      }
+    }
+    return null;
+  };
+  const kpShiftedByHouse = new Map<number, string[]>();
 
   const planets: Record<string, Rec> = {};
   for (const graha of ALL_9_GRAHAS) {
@@ -1033,12 +1130,36 @@ export function buildNatalDedupDocument(
           bp?.chalitHouse ??
           q02c?.positionalAndDivisionalCompact?.bhavaChalitHouse ??
           null,
-        kpHouse:
-          kp?.house ??
-          kp?.kp_house ??
-          kp?.kpHouse ??
-          q02c?.positionalAndDivisionalCompact?.kpHouse ??
-          null,
+        kpHouse: (() => {
+          const provOrQ02 =
+            kp?.house ??
+            kp?.kp_house ??
+            kp?.kpHouse ??
+            q02c?.positionalAndDivisionalCompact?.kpHouse ??
+            null;
+          const resolvedKpH =
+            typeof provOrQ02 === 'number' && Number.isInteger(provOrQ02)
+              ? provOrQ02
+              : findKpHouseFromCusps(vpLonRaw);
+          const wsH = vp?.house ?? q02c?.positionalAndDivisionalCompact?.d1House ?? null;
+          if (typeof resolvedKpH === 'number' && typeof wsH === 'number' && resolvedKpH !== wsH) {
+            const list = kpShiftedByHouse.get(resolvedKpH) ?? [];
+            if (!list.includes(graha)) list.push(graha);
+            kpShiftedByHouse.set(resolvedKpH, list);
+          }
+          return resolvedKpH;
+        })(),
+        kpHouseSource:
+          typeof (
+            kp?.house ??
+            kp?.kp_house ??
+            kp?.kpHouse ??
+            q02c?.positionalAndDivisionalCompact?.kpHouse
+          ) === 'number'
+            ? 'provider'
+            : findKpHouseFromCusps(vpLonRaw) !== null
+              ? 'cusp_derived'
+              : 'unavailable',
         nakshatra: vp?.nakshatra ?? null,
         pada: vp?.pada ?? null,
         nakshatraLord: normalizeLordName(
@@ -1245,7 +1366,10 @@ export function buildNatalDedupDocument(
           normalizeLordName(kh?.sub_lord, kh?.subName, kh?.subLord) ??
           normalizeLordName(k08h?.framesPreserved?.kpCuspalSubLord),
         subSubLord: normalizeLordName(kh?.sub_sub_lord, kh?.subSubName, kh?.subSubLord),
-        shiftedOccupants: k08h?.framesPreserved?.kpShiftedOccupants ?? [],
+        shiftedOccupants:
+          (k08h?.framesPreserved?.kpShiftedOccupants?.length ?? 0) > 0
+            ? k08h!.framesPreserved.kpShiftedOccupants
+            : kpShiftedByHouse.get(h) ?? [],
       },
       savBindus: sav,
       bhavabala: {
