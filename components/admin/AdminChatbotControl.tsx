@@ -3261,7 +3261,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                       options={CHAT_STYLE_OPTIONS.map((opt) => ({
                         value: opt.value,
                         label: opt.label,
-                        description: opt.description,
+                        hint: opt.description,
                       }))}
                     />
                     <p className="text-[11px] text-[#8B8275]">

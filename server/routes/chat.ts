@@ -53,6 +53,7 @@ import {
   getPublicChatbotUiConfig,
   getPublicSuggestionsConfig,
   getResolvedGuideConfig,
+  normalizeChatStyle,
 } from '../services/platformSettings';
 import { checkRateLimit } from '../services/abuseGuard';
 import {
@@ -2010,7 +2011,7 @@ router.post('/companions/start', requireAuth, async (req: AuthenticatedRequest, 
       typeof rawPersona.soul_consciousness === 'string' && rawPersona.soul_consciousness.trim()
         ? rawPersona.soul_consciousness.trim().slice(0, 1200)
         : undefined,
-    chat_style: 'chat_bubbles',
+    chat_style: normalizeChatStyle(rawPersona.chat_style, 'chat_bubbles'),
     skill_level: 'none_emotional',
     supports_listening_cue: true,
     topic_context: rawPersona.topic_context
@@ -2199,11 +2200,12 @@ router.post('/companions/start', requireAuth, async (req: AuthenticatedRequest, 
     credits_charged: 0,
   };
 
+  const openingRenderStyle: ChatStyle = cleanPersona.chat_style || 'chat_bubbles';
   const msgPrimary = await supabaseAdmin
     .from('messages')
     .insert({
       ...baseOpeningRow,
-      render_style: 'chat_bubbles' as ChatStyle,
+      render_style: openingRenderStyle,
     })
     .select(MESSAGE_SELECT_COLUMNS_V2)
     .single();
@@ -2221,7 +2223,7 @@ router.post('/companions/start', requireAuth, async (req: AuthenticatedRequest, 
     if (msgFallback.data) {
       openingMsgRecord = normalizeMessageDefaults({
         ...(msgFallback.data as unknown as Record<string, unknown>),
-        render_style: 'chat_bubbles',
+        render_style: openingRenderStyle,
       });
     }
   }

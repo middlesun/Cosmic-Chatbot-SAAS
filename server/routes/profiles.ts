@@ -1324,20 +1324,64 @@ router.delete('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  const { error } = await supabaseAdmin
-    .from('profiles')
-    .delete()
-    .eq('id', req.params.id)
-    .eq('user_id', req.appUser.id);
-
-  if (error) {
-    res.status(500).json({ error: 'Failed to delete profile' });
+  const profileId = String(req.params.id || '').trim();
+  if (!profileId) {
+    res.status(400).json({ error: 'Profile ID is required' });
     return;
   }
 
-  invalidateProfileChartIntelligenceCache(String(req.params.id));
+  const { data: deletedRow, error } = await supabaseAdmin
+    .from('profiles')
+    .delete()
+    .eq('id', profileId)
+    .eq('user_id', req.appUser.id)
+    .select('id, is_default')
+    .maybeSingle();
 
-  res.json({ deleted: true });
+  if (error) {
+    logger.error('[profiles] Failed to delete profile', {
+      profileId,
+      userId: req.appUser.id,
+      error: error.message,
+      code: error.code,
+    });
+    res.status(500).json({ error: 'Failed to delete birth chart. Please try again.' });
+    return;
+  }
+
+  if (!deletedRow) {
+    res.status(404).json({ error: 'Birth chart not found.' });
+    return;
+  }
+
+  if (deletedRow.is_default) {
+    const { data: nextPrimary } = await supabaseAdmin
+      .from('profiles')
+      .select('id')
+      .eq('user_id', req.appUser.id)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (nextPrimary?.id) {
+      const { error: promoteErr } = await supabaseAdmin
+        .from('profiles')
+        .update({ is_default: true })
+        .eq('id', nextPrimary.id)
+        .eq('user_id', req.appUser.id);
+      if (promoteErr) {
+        logger.warn('[profiles] Failed to promote next default profile after delete', {
+          userId: req.appUser.id,
+          nextPrimaryId: nextPrimary.id,
+          error: promoteErr.message,
+        });
+      }
+    }
+  }
+
+  invalidateProfileChartIntelligenceCache(profileId);
+
+  res.json({ deleted: true, id: profileId });
 });
 
 // Activate Profile: Atomically deducts credits, compiles full Vedic+KP+Jaimini chart, refunds on failure

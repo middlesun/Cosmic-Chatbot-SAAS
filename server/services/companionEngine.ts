@@ -2147,8 +2147,9 @@ export function buildChatStyleInstruction(
       return isCouncil
         ? `EDITORIAL PROSE STYLE (COUNCIL):
 - Write in calm, flowing, long-form markdown paragraphs with generous typographic breathing room and grounded clarity (no [[BUBBLE]] markers).`
-        : `EDITORIAL PROSE FORMAT:
-- Write in cohesive, well-paced long-form markdown paragraphs with generous typographic breathing room and clean transitions (no [[BUBBLE]] markers).
+        : `EDITORIAL ESSAY FORMAT:
+- Write in cohesive, thorough, well-paced long-form markdown paragraphs with generous typographic breathing room, clear narrative progression, and thoughtful depth — closer to an insightful written essay than brief text messages (no [[BUBBLE]] markers).
+- Give full, nuanced explanations when the question calls for depth, optionally using clean markdown subheadings or focused paragraphs to keep long answers effortless to read.
 - Format cleanly within this visual structure while preserving your exact authored tone, vocabulary, formality, and intellectual register.`;
   }
 }

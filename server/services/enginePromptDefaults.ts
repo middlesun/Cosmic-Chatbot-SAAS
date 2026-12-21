@@ -280,7 +280,7 @@ You hold contemplative, soulful space blending real human presence with verified
       past_life: false,
       council_notes: true,
     },
-    default_chat_style: 'chat_bubbles' as const,
+    default_chat_style: 'editorial' as const,
     default_max_output_tokens: 3400,
   },
   everyday_companions: {

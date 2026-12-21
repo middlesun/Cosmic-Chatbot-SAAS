@@ -73,6 +73,7 @@ import {
   DEFAULT_COMPANION_LISTEN_ONLY_GUARDRAIL,
   DEFAULT_COMPANION_MATCHER_INSTRUCTIONS,
   DEFAULT_COMPANION_NEUTRAL_VERIFICATION_PROMPT,
+  normalizeChatStyle,
   DEFAULT_COMPANION_REALISM_BASELINE,
   DEFAULT_COMPANION_RETURN_GREETING_PROMPT,
   DEFAULT_COMPANION_SKILL_RULES,
@@ -432,7 +433,12 @@ function sanitizeDraftPayload(
   if (typeof input.advisory_mode === 'string') next.advisory_mode = input.advisory_mode;
   if (typeof input.autonomy_level === 'string') next.autonomy_level = input.autonomy_level;
   if (typeof input.skill_level === 'string') next.skill_level = input.skill_level;
-  if (typeof input.chat_style === 'string') next.chat_style = input.chat_style;
+  if (typeof input.chat_style === 'string') {
+    next.chat_style = normalizeChatStyle(
+      input.chat_style,
+      normalizeChatStyle(base.chat_style, 'chat_bubbles')
+    );
+  }
   if (input.model_id === null || typeof input.model_id === 'string') {
     next.model_id =
       typeof input.model_id === 'string' && input.model_id.trim()
