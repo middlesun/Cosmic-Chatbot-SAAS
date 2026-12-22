@@ -4,6 +4,8 @@ import {
   ArrowUp,
   BookOpen,
   Check,
+  Copy,
+  Download,
   Layers,
   Lock,
   Plus,
@@ -11,6 +13,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
@@ -55,6 +58,11 @@ interface ProductEditorialEditorProps {
   getAccessToken: () => Promise<string | null>;
   onSaved: (product: AdminInstantClarityProduct, isNew: boolean) => void;
   onDeleted: (productId: string) => void;
+  onDuplicated?: (product: AdminInstantClarityProduct) => void;
+  onOpenImportExport?: (
+    focus: 'export' | 'import' | null,
+    targetProduct?: AdminInstantClarityProduct | null
+  ) => void;
 }
 
 const SHEET_MODE_OPTIONS = [
@@ -173,6 +181,8 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
   getAccessToken,
   onSaved,
   onDeleted,
+  onDuplicated,
+  onOpenImportExport,
 }) => {
   const [subTab, setSubTab] = useState<EditorSubTab>('identity');
 
@@ -235,6 +245,7 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
 
   // UI state
   const [saving, setSaving] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -677,6 +688,31 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
     }
   };
 
+  const handleDuplicate = async () => {
+    if (!product || !onDuplicated) return;
+    setDuplicating(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch(
+        `/api/admin/instant-clarity/products/${encodeURIComponent(product.id)}/duplicate`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not duplicate consultation');
+      const cloned = (data.product || data.report) as AdminInstantClarityProduct;
+      onDuplicated(cloned);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Duplicate failed');
+    } finally {
+      setDuplicating(false);
+    }
+  };
+
   const updateStep = (idx: number, patch: Partial<ReportStepDraft>) => {
     setSteps((prev) => prev.map((s, i) => (i === idx ? { ...s, ...patch } : s)));
   };
@@ -775,15 +811,51 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          disabled={saving || !name.trim() || !(shortDesc.trim() || customerQuestion.trim())}
-          onClick={() => void handleSave()}
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-5 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
-        >
-          <Save className="h-3.5 w-3.5" />
-          {saving ? 'Saving…' : isCreating ? 'Publish Consultation' : 'Save Changes'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {!isCreating && product && onDuplicated && (
+            <button
+              type="button"
+              disabled={duplicating || saving}
+              onClick={() => void handleDuplicate()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-3.5 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7] disabled:opacity-50 cursor-pointer"
+              title="Clone all fields into a new draft consultation"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              {duplicating ? 'Copying…' : 'Duplicate'}
+            </button>
+          )}
+          {!isCreating && product && onOpenImportExport && (
+            <button
+              type="button"
+              onClick={() => onOpenImportExport('export', product)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-3 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7] cursor-pointer"
+              title="Export this consultation as JSON"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export
+            </button>
+          )}
+          {onOpenImportExport && (
+            <button
+              type="button"
+              onClick={() => onOpenImportExport('import', product)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-3 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7] cursor-pointer"
+              title="Import single or bulk consultation JSON"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Import
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={saving || !name.trim() || !(shortDesc.trim() || customerQuestion.trim())}
+            onClick={() => void handleSave()}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-5 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {saving ? 'Saving…' : isCreating ? 'Publish Consultation' : 'Save Changes'}
+          </button>
+        </div>
       </div>
 
       {error && (

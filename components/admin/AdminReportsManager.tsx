@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
+  Copy,
+  Download,
+  FileJson,
   LayoutList,
   Plus,
   ScrollText,
@@ -18,6 +21,7 @@ import TopicsManagerTab from './instantClarity/TopicsManagerTab';
 import OrdersDiagnosticsTab from './instantClarity/OrdersDiagnosticsTab';
 import FunnelAnalyticsTab from './instantClarity/FunnelAnalyticsTab';
 import ProductEditorialEditor from './instantClarity/ProductEditorialEditor';
+import ProductImportExportModal from './instantClarity/ProductImportExportModal';
 import type {
   AdminInstantClarityProduct,
   AdminInstantClarityTopic,
@@ -76,6 +80,12 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
 
   const [selectedId, setSelectedId] = useState<string | null>(reports[0]?.id || null);
   const [isCreating, setIsCreating] = useState(false);
+  const [importExportOpen, setImportExportOpen] = useState(false);
+  const [importExportFocus, setImportExportFocus] = useState<'export' | 'import' | null>(null);
+  const [importExportProduct, setImportExportProduct] =
+    useState<AdminInstantClarityProduct | null>(null);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [studioError, setStudioError] = useState<string | null>(null);
 
   const loadStudioData = useCallback(async () => {
     setLoadingStudio(true);
@@ -167,6 +177,76 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
     setSelectedId(next);
   };
 
+  const handleDuplicated = (cloned: AdminInstantClarityProduct) => {
+    setStudioError(null);
+    setProducts((prev) => [...prev, cloned]);
+    onReportSaved(cloned, true);
+    setIsCreating(false);
+    setSelectedId(cloned.id);
+    setStudioNotice(
+      `Duplicated as draft "${cloned.name}" (${cloned.slug}). Review and toggle "Visible in Store" when ready to publish.`
+    );
+  };
+
+  const handleDuplicateById = async (item: AdminInstantClarityProduct) => {
+    setDuplicatingId(item.id);
+    setStudioError(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch(
+        `/api/admin/instant-clarity/products/${encodeURIComponent(item.id)}/duplicate`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to duplicate consultation');
+      const cloned = (data.product || data.report) as AdminInstantClarityProduct;
+      handleDuplicated(cloned);
+    } catch (err) {
+      setStudioError(err instanceof Error ? err.message : 'Failed to duplicate consultation');
+    } finally {
+      setDuplicatingId(null);
+    }
+  };
+
+  const handleExportSingleFromRow = async (item: AdminInstantClarityProduct) => {
+    setStudioError(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch(
+        `/api/admin/instant-clarity/products/${encodeURIComponent(item.id)}/export`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to export consultation');
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cosmic-council-report-${item.slug || item.id}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setStudioNotice(`Exported "${item.name}" as JSON.`);
+    } catch (err) {
+      setStudioError(err instanceof Error ? err.message : 'Failed to export consultation');
+    }
+  };
+
+  const openImportExport = (
+    focus: 'export' | 'import' | null,
+    targetProduct: AdminInstantClarityProduct | null = null
+  ) => {
+    setImportExportFocus(focus);
+    setImportExportProduct(targetProduct);
+    setImportExportOpen(true);
+  };
+
   const tabs: Array<{ id: StudioTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'products', label: 'Products & Reports', icon: LayoutList },
     { id: 'topics', label: 'Topics', icon: Tags },
@@ -186,17 +266,27 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
           </p>
         </div>
         {activeTab === 'products' && (
-          <button
-            type="button"
-            onClick={() => {
-              setIsCreating(true);
-              setSelectedId(null);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            New Consultation
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => openImportExport(null, selectedProduct)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/18 bg-[#FDFBF7] px-3.5 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7] cursor-pointer"
+            >
+              <FileJson className="h-3.5 w-3.5 text-[#9A7C44]" />
+              Import / Export
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsCreating(true);
+                setSelectedId(null);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New Consultation
+            </button>
+          </div>
         )}
       </div>
 
@@ -223,9 +313,22 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
         })}
       </div>
 
+      {studioError && (
+        <div className="rounded-2xl border border-[#7A3E36]/30 bg-[#7A3E36]/8 px-4 py-3 text-xs text-[#7A3E36]">
+          {studioError}
+        </div>
+      )}
+
       {studioNotice && (
-        <div className="rounded-2xl border border-[#B8965A]/30 bg-[#F5EFE3]/70 px-4 py-3 text-xs text-[#5E4A24]">
-          {studioNotice}
+        <div className="rounded-2xl border border-[#B8965A]/30 bg-[#F5EFE3]/70 px-4 py-3 text-xs text-[#5E4A24] flex items-center justify-between gap-2">
+          <span>{studioNotice}</span>
+          <button
+            type="button"
+            onClick={() => setStudioNotice(null)}
+            className="text-[11px] font-medium text-[#8B7355] hover:text-[#3D3830] cursor-pointer shrink-0"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -249,42 +352,67 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
                   topic || { color_token: 'aged_brass', accent_hex: null, tint_bg_hex: null }
                 );
                 return (
-                  <button
+                  <div
                     key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setIsCreating(false);
-                      setSelectedId(item.id);
-                    }}
-                    className={`w-full text-left p-4 transition-colors cursor-pointer ${
+                    className={`p-3.5 transition-colors ${
                       active ? 'bg-[#EAE3D7]/75' : 'hover:bg-[#FAF7F2]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className="h-2.5 w-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: palette.accentHex }}
-                          title={topic?.name || item.category}
-                        />
-                        <span className="text-xs font-semibold text-[#3D3830] truncate">
-                          {item.name}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCreating(false);
+                        setSelectedId(item.id);
+                      }}
+                      className="w-full text-left cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: palette.accentHex }}
+                            title={topic?.name || item.category}
+                          />
+                          <span className="text-xs font-semibold text-[#3D3830] truncate">
+                            {item.name}
+                          </span>
+                        </div>
+                        <span className="font-mono text-[11px] tabular-nums text-[#8B7355] shrink-0">
+                          {item.price_credits.toLocaleString()} cr
                         </span>
                       </div>
-                      <span className="font-mono text-[11px] tabular-nums text-[#8B7355] shrink-0">
-                        {item.price_credits.toLocaleString()} cr
-                      </span>
+                      <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-[#8B8275]">
+                        <span className="truncate">{topic?.name || item.category}</span>
+                        <span className="font-mono text-[10px] shrink-0 inline-flex items-center gap-1">
+                          {item.requires_synastry && <Users className="h-2.5 w-2.5 text-[#63353E]" />}
+                          {item.prompt_chain_json?.length || 0} passes
+                          {item.is_featured ? ' · ★' : ''}
+                          {!item.is_active ? ' · Draft' : ''}
+                        </span>
+                      </div>
+                    </button>
+                    <div className="mt-2 flex items-center gap-1.5 pl-4">
+                      <button
+                        type="button"
+                        disabled={duplicatingId === item.id}
+                        onClick={() => void handleDuplicateById(item)}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#3D3830]/12 bg-[#FAF7F2] px-2 py-0.5 text-[10px] font-medium text-[#5C5449] hover:bg-[#EAE3D7] hover:text-[#3D3830] disabled:opacity-50 cursor-pointer"
+                        title="Duplicate as draft copy"
+                      >
+                        <Copy className="h-2.5 w-2.5" />
+                        {duplicatingId === item.id ? 'Copying…' : 'Duplicate'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleExportSingleFromRow(item)}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#3D3830]/12 bg-[#FAF7F2] px-2 py-0.5 text-[10px] font-medium text-[#5C5449] hover:bg-[#EAE3D7] hover:text-[#3D3830] cursor-pointer"
+                        title="Export this product as JSON"
+                      >
+                        <Download className="h-2.5 w-2.5" />
+                        Export
+                      </button>
                     </div>
-                    <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-[#8B8275]">
-                      <span className="truncate">{topic?.name || item.category}</span>
-                      <span className="font-mono text-[10px] shrink-0 inline-flex items-center gap-1">
-                        {item.requires_synastry && <Users className="h-2.5 w-2.5 text-[#63353E]" />}
-                        {item.prompt_chain_json?.length || 0} passes
-                        {item.is_featured ? ' · ★' : ''}
-                        {!item.is_active ? ' · Hidden' : ''}
-                      </span>
-                    </div>
-                  </button>
+                  </div>
                 );
               })
             )}
@@ -303,6 +431,8 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
             getAccessToken={getAccessToken}
             onSaved={handleSaved}
             onDeleted={handleDeleted}
+            onDuplicated={handleDuplicated}
+            onOpenImportExport={(focus, target) => openImportExport(focus, target ?? null)}
           />
         </div>
       )}
@@ -322,6 +452,24 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
 
       {/* Tab 4: Funnel Analytics */}
       {activeTab === 'analytics' && <FunnelAnalyticsTab getAccessToken={getAccessToken} />}
+
+      {/* Portable Single & Bulk Import / Export Modal */}
+      <ProductImportExportModal
+        isOpen={importExportOpen}
+        onClose={() => setImportExportOpen(false)}
+        getAccessToken={getAccessToken}
+        products={effectiveProducts}
+        focusProduct={importExportProduct}
+        initialFocus={importExportFocus}
+        onImportComplete={async (summaryMessage, lastProductId) => {
+          await loadStudioData();
+          if (lastProductId) {
+            setIsCreating(false);
+            setSelectedId(lastProductId);
+          }
+          setStudioNotice(summaryMessage);
+        }}
+      />
     </div>
   );
 };

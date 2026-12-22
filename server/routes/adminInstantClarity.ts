@@ -558,6 +558,702 @@ router.get('/products', async (_req: AuthenticatedRequest, res) => {
   res.json({ products: rows || [], creditPacks });
 });
 
+// ─── b2) Portable Individual & Bulk JSON Export / Import + Duplicate ─────────
+
+const PRODUCT_EXPORT_SCHEMA = 'cosmic_council_instant_clarity_product_v1';
+const PRODUCTS_BULK_EXPORT_SCHEMA = 'cosmic_council_instant_clarity_products_v1';
+const MAX_IMPORT_PRODUCTS = 100;
+
+type ProductImportMode = 'upsert_by_slug' | 'create_new_copy' | 'skip_existing';
+
+function serializeProductForExport(
+  row: Record<string, unknown>,
+  topicSlugById: Map<string, string>
+): Record<string, unknown> {
+  const topicId = typeof row.topic_id === 'string' && row.topic_id ? row.topic_id : null;
+  return {
+    slug: row.slug ?? '',
+    name: row.name ?? '',
+    category: row.category ?? 'Instant Clarity',
+    topic_slug: topicId ? topicSlugById.get(topicId) ?? null : null,
+    short_description: row.short_description ?? '',
+    long_description: row.long_description ?? null,
+    price_credits: Number(row.price_credits ?? 0),
+    sort_order: Number(row.sort_order ?? 10),
+    is_active: row.is_active !== false,
+    is_featured: row.is_featured === true,
+    is_custom_order_template: row.is_custom_order_template === true,
+    requires_synastry: row.requires_synastry === true,
+    delivery_copy: row.delivery_copy ?? null,
+    estimated_duration_label: row.estimated_duration_label ?? null,
+    customer_question: row.customer_question ?? null,
+    alt_questions_json: Array.isArray(row.alt_questions_json) ? row.alt_questions_json : [],
+    about_markdown: typeof row.about_markdown === 'string' ? row.about_markdown : '',
+    deliverables_json: Array.isArray(row.deliverables_json) ? row.deliverables_json : [],
+    methodology_markdown:
+      typeof row.methodology_markdown === 'string' ? row.methodology_markdown : '',
+    artwork_url: row.artwork_url ?? null,
+    important_note_markdown: row.important_note_markdown ?? null,
+    intake_schema_json: Array.isArray(row.intake_schema_json) ? row.intake_schema_json : [],
+    complementary_slugs_json: Array.isArray(row.complementary_slugs_json)
+      ? row.complementary_slugs_json
+      : [],
+    internal_profile_tier: row.internal_profile_tier ?? 'standard',
+    ci_config_json:
+      row.ci_config_json && typeof row.ci_config_json === 'object' ? row.ci_config_json : null,
+    verification_config_json:
+      row.verification_config_json && typeof row.verification_config_json === 'object'
+        ? row.verification_config_json
+        : null,
+    source_playbook_ids_json: Array.isArray(row.source_playbook_ids_json)
+      ? row.source_playbook_ids_json
+      : [],
+    model_id: row.model_id ?? null,
+    prompt_chain_json: Array.isArray(row.prompt_chain_json) ? row.prompt_chain_json : [],
+  };
+}
+
+function generateUniqueCopySlug(baseSlug: string, existingSlugs: Set<string>): {
+  slug: string;
+  copyNumber: number;
+} {
+  const cleanBase = normalizeSlug(baseSlug) || 'consultation';
+  const candidate1 = `${cleanBase}-copy`.slice(0, 120);
+  if (!existingSlugs.has(candidate1)) {
+    return { slug: candidate1, copyNumber: 1 };
+  }
+  for (let n = 2; n < 500; n++) {
+    const suffix = `-copy-${n}`;
+    const candidate = `${cleanBase.slice(0, Math.max(1, 120 - suffix.length))}${suffix}`;
+    if (!existingSlugs.has(candidate)) {
+      return { slug: candidate, copyNumber: n };
+    }
+  }
+  const fallback = `${cleanBase.slice(0, 100)}-${Date.now().toString(36)}`;
+  return { slug: fallback, copyNumber: 0 };
+}
+
+function parseImportProductItems(body: unknown): Record<string, unknown>[] | null {
+  if (Array.isArray(body)) {
+    return body.filter((item): item is Record<string, unknown> =>
+      Boolean(item && typeof item === 'object' && !Array.isArray(item))
+    );
+  }
+  if (!body || typeof body !== 'object') return null;
+  const obj = body as Record<string, unknown>;
+  if (Array.isArray(obj.products)) {
+    return obj.products.filter((item): item is Record<string, unknown> =>
+      Boolean(item && typeof item === 'object' && !Array.isArray(item))
+    );
+  }
+  if (obj.product && typeof obj.product === 'object' && !Array.isArray(obj.product)) {
+    return [obj.product as Record<string, unknown>];
+  }
+  if (typeof obj.name === 'string' || typeof obj.slug === 'string') {
+    return [obj];
+  }
+  return null;
+}
+
+router.get('/products/export', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const idsParam = typeof req.query.ids === 'string' ? req.query.ids.trim() : '';
+  const filterIds = idsParam
+    ? idsParam
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+
+  let query = supabaseAdmin
+    .from('report_catalog')
+    .select(ADMIN_PRODUCT_COLUMNS)
+    .order('sort_order', { ascending: true });
+
+  if (filterIds.length > 0) {
+    query = query.in('id', filterIds);
+  }
+
+  const [prodRes, topicsRes] = await Promise.all([
+    query,
+    supabaseAdmin.from('instant_clarity_topics').select('id, slug'),
+  ]);
+
+  if (prodRes.error) {
+    res.status(isMissingColOrTableError(prodRes.error) ? 503 : 500).json({
+      error: prodRes.error.message || 'Failed to export products',
+    });
+    return;
+  }
+
+  const topicSlugById = new Map<string, string>();
+  if (!topicsRes.error && Array.isArray(topicsRes.data)) {
+    for (const t of topicsRes.data as Array<{ id: string; slug: string }>) {
+      if (t.id && t.slug) topicSlugById.set(String(t.id), String(t.slug));
+    }
+  }
+
+  const products = ((prodRes.data || []) as unknown as Record<string, unknown>[]).map((row) =>
+    serializeProductForExport(row, topicSlugById)
+  );
+
+  res.json({
+    schema: PRODUCTS_BULK_EXPORT_SCHEMA,
+    exportedAt: new Date().toISOString(),
+    count: products.length,
+    products,
+  });
+});
+
+router.get('/products/:id/export', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const [prodRes, topicsRes] = await Promise.all([
+    supabaseAdmin
+      .from('report_catalog')
+      .select(ADMIN_PRODUCT_COLUMNS)
+      .eq('id', req.params.id)
+      .maybeSingle(),
+    supabaseAdmin.from('instant_clarity_topics').select('id, slug'),
+  ]);
+
+  if (prodRes.error) {
+    res.status(isMissingColOrTableError(prodRes.error) ? 503 : 500).json({
+      error: prodRes.error.message || 'Failed to export product',
+    });
+    return;
+  }
+  if (!prodRes.data) {
+    res.status(404).json({ error: 'Consultation product not found.' });
+    return;
+  }
+
+  const topicSlugById = new Map<string, string>();
+  if (!topicsRes.error && Array.isArray(topicsRes.data)) {
+    for (const t of topicsRes.data as Array<{ id: string; slug: string }>) {
+      if (t.id && t.slug) topicSlugById.set(String(t.id), String(t.slug));
+    }
+  }
+
+  const product = serializeProductForExport(
+    prodRes.data as unknown as Record<string, unknown>,
+    topicSlugById
+  );
+
+  res.json({
+    schema: PRODUCT_EXPORT_SCHEMA,
+    exportedAt: new Date().toISOString(),
+    product,
+  });
+});
+
+router.post('/products/import', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const body = (req.body || {}) as Record<string, unknown>;
+  const modeRaw = typeof body.mode === 'string' ? body.mode.trim() : 'upsert_by_slug';
+  const mode: ProductImportMode =
+    modeRaw === 'create_new_copy' || modeRaw === 'skip_existing' || modeRaw === 'upsert_by_slug'
+      ? modeRaw
+      : 'upsert_by_slug';
+
+  const items = parseImportProductItems(body);
+  if (!items || items.length === 0) {
+    res.status(400).json({
+      error:
+        'No valid consultation products found in JSON. Provide a single product object, { product: {...} }, or { products: [...] }.',
+    });
+    return;
+  }
+  if (items.length > MAX_IMPORT_PRODUCTS) {
+    res.status(400).json({
+      error: `Import limited to ${MAX_IMPORT_PRODUCTS} products per batch (received ${items.length}).`,
+    });
+    return;
+  }
+
+  const [existingRes, topicsRes] = await Promise.all([
+    supabaseAdmin
+      .from('report_catalog')
+      .select('id, slug, is_active, price_credits, verification_config_json'),
+    supabaseAdmin.from('instant_clarity_topics').select('id, slug'),
+  ]);
+
+  if (existingRes.error) {
+    res.status(isMissingColOrTableError(existingRes.error) ? 503 : 500).json({
+      error: existingRes.error.message || 'Failed to read existing catalog',
+    });
+    return;
+  }
+
+  const existingBySlug = new Map<
+    string,
+    {
+      id: string;
+      slug: string;
+      is_active: boolean;
+      price_credits: number;
+      verification_config_json: Record<string, unknown> | null;
+    }
+  >();
+  const usedSlugs = new Set<string>();
+  for (const row of (existingRes.data || []) as Array<{
+    id: string;
+    slug: string;
+    is_active?: boolean;
+    price_credits?: number;
+    verification_config_json?: Record<string, unknown> | null;
+  }>) {
+    const s = normalizeSlug(String(row.slug || ''));
+    if (s) {
+      usedSlugs.add(s);
+      existingBySlug.set(s, {
+        id: String(row.id),
+        slug: s,
+        is_active: row.is_active !== false,
+        price_credits: Number(row.price_credits || 0),
+        verification_config_json:
+          row.verification_config_json && typeof row.verification_config_json === 'object'
+            ? row.verification_config_json
+            : null,
+      });
+    }
+  }
+
+  const topicIdBySlug = new Map<string, string>();
+  const validTopicIds = new Set<string>();
+  if (!topicsRes.error && Array.isArray(topicsRes.data)) {
+    for (const t of topicsRes.data as Array<{ id: string; slug: string }>) {
+      if (t.id) validTopicIds.add(String(t.id));
+      if (t.id && t.slug) topicIdBySlug.set(normalizeSlug(String(t.slug)), String(t.id));
+    }
+  }
+
+  const results: Array<{
+    index: number;
+    slug: string;
+    name: string;
+    status: 'created' | 'updated' | 'skipped' | 'failed';
+    id?: string;
+    error?: string;
+    warnings?: string[];
+  }> = [];
+
+  let created = 0;
+  let updated = 0;
+  let skipped = 0;
+  let failed = 0;
+  let warningCount = 0;
+  let lastCreatedOrUpdatedId: string | null = null;
+
+  for (let i = 0; i < items.length; i++) {
+    const raw = items[i];
+    const warnings: string[] = [];
+    const nameRaw = typeof raw.name === 'string' ? raw.name.trim() : '';
+    const slugBase = normalizeSlug(String(raw.slug || nameRaw));
+    const shortDesc = String(raw.short_description || raw.customer_question || '').trim();
+
+    if (!nameRaw || !slugBase) {
+      failed += 1;
+      results.push({
+        index: i,
+        slug: slugBase || '(missing)',
+        name: nameRaw || `Item ${i + 1}`,
+        status: 'failed',
+        error: 'Both product name and a valid slug are required.',
+      });
+      continue;
+    }
+
+    if (!shortDesc) {
+      failed += 1;
+      results.push({
+        index: i,
+        slug: slugBase,
+        name: nameRaw,
+        status: 'failed',
+        error: 'A short_description or customer_question is required.',
+      });
+      continue;
+    }
+
+    // Resolve topic_slug -> topic_id safely across environments
+    let resolvedTopicId: string | null | undefined = undefined;
+    if (typeof raw.topic_slug === 'string' && raw.topic_slug.trim()) {
+      const normalizedTopicSlug = normalizeSlug(raw.topic_slug);
+      const foundId = topicIdBySlug.get(normalizedTopicSlug);
+      if (foundId) {
+        resolvedTopicId = foundId;
+      } else {
+        resolvedTopicId = null;
+        warnings.push(`Topic slug "${raw.topic_slug.trim()}" not found; left unassigned.`);
+      }
+    } else if (raw.topic_slug === null) {
+      resolvedTopicId = null;
+    } else if (typeof raw.topic_id === 'string' && raw.topic_id.trim()) {
+      if (validTopicIds.has(raw.topic_id.trim())) {
+        resolvedTopicId = raw.topic_id.trim();
+      } else {
+        resolvedTopicId = null;
+        warnings.push(`Original topic_id not found in this database; left unassigned.`);
+      }
+    }
+
+    const existing = existingBySlug.get(slugBase);
+    let targetAction: 'create' | 'update' = 'create';
+    let finalSlug = slugBase;
+    let finalName = nameRaw;
+
+    if (existing) {
+      if (mode === 'skip_existing') {
+        skipped += 1;
+        results.push({
+          index: i,
+          slug: slugBase,
+          name: nameRaw,
+          status: 'skipped',
+          id: existing.id,
+          ...(warnings.length > 0 ? { warnings } : {}),
+        });
+        warningCount += warnings.length;
+        continue;
+      }
+      if (mode === 'create_new_copy') {
+        const copy = generateUniqueCopySlug(slugBase, usedSlugs);
+        finalSlug = copy.slug;
+        finalName = copy.copyNumber > 1 ? `${nameRaw} (Copy ${copy.copyNumber})` : `${nameRaw} (Copy)`;
+        warnings.push(`Slug "${slugBase}" already existed; imported as "${finalSlug}".`);
+        targetAction = 'create';
+      } else {
+        targetAction = 'update';
+      }
+    }
+
+    const priceCredits = Number.isFinite(Number(raw.price_credits))
+      ? Math.max(0, Math.round(Number(raw.price_credits)))
+      : targetAction === 'update' && existing
+      ? existing.price_credits
+      : 2500;
+    const isActive =
+      typeof raw.is_active === 'boolean'
+        ? raw.is_active
+        : targetAction === 'update' && existing
+        ? existing.is_active
+        : false;
+
+    const normalizedInput: Record<string, unknown> = {
+      ...raw,
+      ...(resolvedTopicId !== undefined ? { topic_id: resolvedTopicId } : {}),
+    };
+
+    const icRes = extractInstantClarityProductFields(normalizedInput, {
+      effectiveIsActive: isActive,
+      effectivePriceCredits: priceCredits,
+      existingVerificationConfig:
+        targetAction === 'update' && existing ? existing.verification_config_json : undefined,
+    });
+
+    if (icRes.ok === false) {
+      failed += 1;
+      results.push({
+        index: i,
+        slug: finalSlug,
+        name: finalName,
+        status: 'failed',
+        error: icRes.error,
+        ...(warnings.length > 0 ? { warnings } : {}),
+      });
+      warningCount += warnings.length;
+      continue;
+    }
+
+    const category =
+      typeof raw.category === 'string' && raw.category.trim()
+        ? raw.category.trim()
+        : 'Instant Clarity';
+    const sortOrder = Number.isFinite(Number(raw.sort_order))
+      ? Math.round(Number(raw.sort_order))
+      : 99;
+    const longDesc =
+      typeof raw.long_description === 'string' && raw.long_description.trim()
+        ? raw.long_description.trim()
+        : null;
+    const modelId =
+      typeof raw.model_id === 'string' && raw.model_id.trim() ? raw.model_id.trim() : null;
+    const promptChain = normalizePromptChain(raw.prompt_chain_json);
+
+    if (targetAction === 'update' && existing) {
+      const updatePayload: Record<string, unknown> = {
+        name: finalName,
+        category,
+        short_description: shortDesc,
+        long_description: longDesc,
+        price_credits: priceCredits,
+        sort_order: sortOrder,
+        is_active: isActive,
+        model_id: modelId,
+        prompt_chain_json: promptChain,
+        updated_at: new Date().toISOString(),
+        ...icRes.fields,
+      };
+      const { data: updatedRow, error: updErr } = await supabaseAdmin
+        .from('report_catalog')
+        .update(updatePayload)
+        .eq('id', existing.id)
+        .select('id, slug, name, is_active, price_credits, verification_config_json')
+        .single();
+
+      if (updErr || !updatedRow) {
+        failed += 1;
+        results.push({
+          index: i,
+          slug: finalSlug,
+          name: finalName,
+          status: 'failed',
+          error: updErr?.message || 'Database update failed.',
+          ...(warnings.length > 0 ? { warnings } : {}),
+        });
+        warningCount += warnings.length;
+        continue;
+      }
+
+      existingBySlug.set(finalSlug, {
+        id: String(updatedRow.id),
+        slug: finalSlug,
+        is_active: updatedRow.is_active !== false,
+        price_credits: Number(updatedRow.price_credits || 0),
+        verification_config_json:
+          (updatedRow.verification_config_json as Record<string, unknown> | null) ?? null,
+      });
+      updated += 1;
+      lastCreatedOrUpdatedId = String(updatedRow.id);
+      warningCount += warnings.length;
+      results.push({
+        index: i,
+        slug: finalSlug,
+        name: finalName,
+        status: 'updated',
+        id: String(updatedRow.id),
+        ...(warnings.length > 0 ? { warnings } : {}),
+      });
+    } else {
+      const insertPayload: Record<string, unknown> = {
+        slug: finalSlug,
+        name: finalName,
+        category,
+        short_description: shortDesc,
+        long_description: longDesc,
+        price_credits: priceCredits,
+        sort_order: sortOrder,
+        is_active: isActive,
+        model_id: modelId,
+        prompt_chain_json: promptChain,
+        ...icRes.fields,
+      };
+      const { data: insertedRow, error: insErr } = await supabaseAdmin
+        .from('report_catalog')
+        .insert(insertPayload)
+        .select('id, slug, name, is_active, price_credits, verification_config_json')
+        .single();
+
+      if (insErr || !insertedRow) {
+        failed += 1;
+        results.push({
+          index: i,
+          slug: finalSlug,
+          name: finalName,
+          status: 'failed',
+          error: insErr?.message || 'Database insert failed.',
+          ...(warnings.length > 0 ? { warnings } : {}),
+        });
+        warningCount += warnings.length;
+        continue;
+      }
+
+      usedSlugs.add(finalSlug);
+      existingBySlug.set(finalSlug, {
+        id: String(insertedRow.id),
+        slug: finalSlug,
+        is_active: insertedRow.is_active !== false,
+        price_credits: Number(insertedRow.price_credits || 0),
+        verification_config_json:
+          (insertedRow.verification_config_json as Record<string, unknown> | null) ?? null,
+      });
+      created += 1;
+      lastCreatedOrUpdatedId = String(insertedRow.id);
+      warningCount += warnings.length;
+      results.push({
+        index: i,
+        slug: finalSlug,
+        name: finalName,
+        status: 'created',
+        id: String(insertedRow.id),
+        ...(warnings.length > 0 ? { warnings } : {}),
+      });
+    }
+  }
+
+  if (created > 0 || updated > 0) {
+    invalidateInstantClarityCatalogCache();
+  }
+
+  res.json({
+    ok: failed < items.length,
+    mode,
+    summary: {
+      total: items.length,
+      created,
+      updated,
+      skipped,
+      failed,
+      warnings: warningCount,
+    },
+    lastProductId: lastCreatedOrUpdatedId,
+    results,
+  });
+});
+
+router.post('/products/:id/duplicate', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const [sourceRes, slugsRes] = await Promise.all([
+    supabaseAdmin
+      .from('report_catalog')
+      .select(ADMIN_PRODUCT_COLUMNS)
+      .eq('id', req.params.id)
+      .maybeSingle(),
+    supabaseAdmin.from('report_catalog').select('slug'),
+  ]);
+
+  if (sourceRes.error) {
+    res.status(isMissingColOrTableError(sourceRes.error) ? 503 : 500).json({
+      error: sourceRes.error.message || 'Failed to load source consultation',
+    });
+    return;
+  }
+  if (!sourceRes.data) {
+    res.status(404).json({ error: 'Source consultation product not found.' });
+    return;
+  }
+
+  const source = sourceRes.data as unknown as Record<string, unknown>;
+  const existingSlugs = new Set<string>(
+    ((slugsRes.data || []) as Array<{ slug?: string | null }>)
+      .map((r) => normalizeSlug(String(r.slug || '')))
+      .filter(Boolean)
+  );
+
+  const { slug: copySlug, copyNumber } = generateUniqueCopySlug(
+    String(source.slug || source.name || 'consultation'),
+    existingSlugs
+  );
+  const baseName = String(source.name || 'Consultation').trim();
+  const copyName = copyNumber > 1 ? `${baseName} (Copy ${copyNumber})` : `${baseName} (Copy)`;
+  const priceCredits = Math.max(0, Math.round(Number(source.price_credits ?? 0)));
+
+  const icRes = extractInstantClarityProductFields(
+    {
+      topic_id: source.topic_id ?? null,
+      customer_question: source.customer_question ?? undefined,
+      alt_questions_json: Array.isArray(source.alt_questions_json)
+        ? source.alt_questions_json
+        : undefined,
+      is_featured: false,
+      is_custom_order_template: source.is_custom_order_template === true,
+      requires_synastry: source.requires_synastry === true,
+      about_markdown: typeof source.about_markdown === 'string' ? source.about_markdown : undefined,
+      deliverables_json: Array.isArray(source.deliverables_json)
+        ? source.deliverables_json
+        : undefined,
+      methodology_markdown:
+        typeof source.methodology_markdown === 'string' ? source.methodology_markdown : undefined,
+      artwork_url: source.artwork_url ?? undefined,
+      intake_schema_json: Array.isArray(source.intake_schema_json)
+        ? source.intake_schema_json
+        : undefined,
+      important_note_markdown: source.important_note_markdown ?? undefined,
+      complementary_slugs_json: Array.isArray(source.complementary_slugs_json)
+        ? source.complementary_slugs_json
+        : undefined,
+      internal_profile_tier: source.internal_profile_tier ?? undefined,
+      ci_config_json:
+        source.ci_config_json && typeof source.ci_config_json === 'object'
+          ? source.ci_config_json
+          : undefined,
+      source_playbook_ids_json: Array.isArray(source.source_playbook_ids_json)
+        ? source.source_playbook_ids_json
+        : undefined,
+      delivery_copy: source.delivery_copy ?? undefined,
+      estimated_duration_label: source.estimated_duration_label ?? undefined,
+      verification_config_json:
+        source.verification_config_json && typeof source.verification_config_json === 'object'
+          ? source.verification_config_json
+          : undefined,
+    },
+    {
+      effectiveIsActive: false,
+      effectivePriceCredits: priceCredits,
+    }
+  );
+
+  if (icRes.ok === false) {
+    res.status(400).json({ error: icRes.error });
+    return;
+  }
+
+  const shortDesc = String(source.short_description || source.customer_question || copyName).trim();
+  const payload: Record<string, unknown> = {
+    slug: copySlug,
+    name: copyName,
+    category: String(source.category || 'Instant Clarity').trim(),
+    short_description: shortDesc,
+    long_description:
+      typeof source.long_description === 'string' && source.long_description.trim()
+        ? source.long_description.trim()
+        : null,
+    price_credits: priceCredits,
+    sort_order: Number.isFinite(Number(source.sort_order))
+      ? Math.round(Number(source.sort_order)) + 1
+      : 99,
+    is_active: false, // Safe draft copy so cloning never publishes an unedited SKU live
+    model_id:
+      typeof source.model_id === 'string' && source.model_id.trim() ? source.model_id.trim() : null,
+    prompt_chain_json: normalizePromptChain(source.prompt_chain_json),
+    ...icRes.fields,
+  };
+
+  const { data: createdCopy, error: insertErr } = await supabaseAdmin
+    .from('report_catalog')
+    .insert(payload)
+    .select(ADMIN_PRODUCT_COLUMNS)
+    .single();
+
+  if (insertErr || !createdCopy) {
+    res.status(400).json({ error: insertErr?.message || 'Failed to duplicate consultation' });
+    return;
+  }
+
+  invalidateInstantClarityCatalogCache();
+  res.status(201).json({ product: createdCopy, report: createdCopy });
+});
+
 router.post('/products', async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) {
