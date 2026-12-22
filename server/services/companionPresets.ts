@@ -4639,7 +4639,10 @@ export async function getAllCompanionsServerCached(): Promise<CompanionPresetRec
       expiresAt: now + COMPANIONS_CACHE_TTL_MS,
     };
     return mapped;
-  } catch {
+  } catch (err) {
+    logger.warn('[companions] Failed to load companions from database; falling back to defaults', {
+      error: err instanceof Error ? err.message : String(err),
+    });
     return getEnrichedDefaultCompanions();
   }
 }

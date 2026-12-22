@@ -172,12 +172,15 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
         const res = await fetch(
           `/api/admin/companions/${encodeURIComponent(slugOrId)}/v2`,
           {
+            cache: 'no-store',
             headers: { Authorization: `Bearer ${token}` },
           }
         );
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Failed to load companion details');
-        applyEditorState(data as CompanionV2EditorState);
+        const loadedState = data as CompanionV2EditorState;
+        applyEditorState(loadedState);
+        refreshSummaryEntryFromState(loadedState);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Unable to load companion details');
       } finally {
@@ -194,6 +197,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
       try {
         const token = await getAccessToken();
         const res = await fetch('/api/admin/companions', {
+          cache: 'no-store',
           headers: { Authorization: `Bearer ${token}` },
         });
         const data = await res.json();
@@ -1105,7 +1109,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
             <p className="text-[#5C5449]">
               {!tableReady
                 ? 'Viewing in-memory defaults. Run supabase/migrations/015_companions_v2_and_chat_styles.sql to enable database persistence.'
-                : 'Drafts, V2 personas, and version snapshots are persisted safely via platform_settings overlay until supabase/migrations/022_companion_intelligence_v2.sql is applied.'}
+                : 'Drafts, V2 personas, and version snapshots are persisted safely via platform_settings overlay until supabase/migrations/022_companion_v2_authoring_and_versioning.sql is applied.'}
             </p>
           </div>
         </div>
@@ -1847,6 +1851,9 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
                           isCreating ? null : editorState?.companion.chat_style ?? null
                         }
                         publishing={publishing}
+                        publishError={error}
+                        publishLockMessage={lockAlert?.message || null}
+                        publishFeedback={feedback}
                         onPublishStyleLive={
                           isCreating ? undefined : () => void handlePublish(false)
                         }

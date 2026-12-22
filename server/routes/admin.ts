@@ -12007,6 +12007,7 @@ router.post('/companions/upload-dp', async (req: AuthenticatedRequest, res) => {
 });
 
 router.get('/companions', async (_req: AuthenticatedRequest, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const [companions, tableReady, specializations, migration022Status] = await Promise.all([
       getAdminCompanionsList(),
@@ -12216,7 +12217,8 @@ router.patch('/companions/reorder', async (req: AuthenticatedRequest, res) => {
 });
 
 router.get('/companions/:slug/v2', async (req: AuthenticatedRequest, res) => {
-  const result = await getCompanionV2EditorState(String(req.params.slug || ''));
+  res.setHeader('Cache-Control', 'no-store');
+  const result = await getCompanionV2EditorState(String(req.params.slug || ''), { fresh: true });
   if (!result.ok) {
     res.status('status' in result ? result.status : 404).json({
       error: 'error' in result ? result.error : 'Companion not found',
@@ -12297,6 +12299,7 @@ router.post('/companions/:slug/discard-draft', async (req: AuthenticatedRequest,
 });
 
 router.get('/companions/:slug/versions', async (req: AuthenticatedRequest, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   const result = await listCompanionVersions(String(req.params.slug || ''));
   if (!result.ok) {
     res.status(404).json({ error: result.error || 'Companion not found' });

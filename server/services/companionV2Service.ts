@@ -271,8 +271,12 @@ export interface CompanionV2EditorState {
 }
 
 export async function getCompanionV2EditorState(
-  targetId: string
+  targetId: string,
+  options?: { fresh?: boolean }
 ): Promise<{ ok: true; state: CompanionV2EditorState } | { ok: false; status: number; error: string }> {
+  if (options?.fresh) {
+    invalidateCompanionsCache();
+  }
   const existing = await findAdminCompanionByIdOrSlug(targetId);
   if (!existing) {
     return { ok: false, status: 404, error: 'Companion not found.' };

@@ -11,6 +11,9 @@ interface CompanionChatAiSettingsTabProps {
   modelOptions: ModelChoiceOption[];
   publishedChatStyle?: ChatStyle | null;
   publishing?: boolean;
+  publishError?: string | null;
+  publishLockMessage?: string | null;
+  publishFeedback?: string | null;
   onPublishStyleLive?: () => void;
 }
 
@@ -20,6 +23,9 @@ const CompanionChatAiSettingsTab: React.FC<CompanionChatAiSettingsTabProps> = ({
   modelOptions,
   publishedChatStyle,
   publishing = false,
+  publishError,
+  publishLockMessage,
+  publishFeedback,
   onPublishStyleLive,
 }) => {
   const effectiveChatStyle: ChatStyle = draft.chat_style || 'chat_bubbles';
@@ -67,7 +73,7 @@ const CompanionChatAiSettingsTab: React.FC<CompanionChatAiSettingsTabProps> = ({
             {hasUnpublishedStyleChange && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#B8965A]/35 bg-[#FDFBF7] px-2.5 py-1.5 text-[11px] text-[#5C5449]">
                 <span>
-                  Live chat is still <strong className="text-[#3D3830]">{publishedStyleLabel}</strong> until published.
+                  Live chat is still <strong className="text-[#3D3830]">{publishedStyleLabel}</strong> until published. (Save Draft does not update live chat.)
                 </span>
                 {onPublishStyleLive && (
                   <button
@@ -79,6 +85,21 @@ const CompanionChatAiSettingsTab: React.FC<CompanionChatAiSettingsTabProps> = ({
                     {publishing ? 'Publishing...' : 'Publish Live'}
                   </button>
                 )}
+              </div>
+            )}
+            {publishLockMessage && (
+              <div className="rounded-xl border border-[#B8965A]/50 bg-[#B8965A]/12 px-2.5 py-1.5 text-[11px] text-[#3D3830]">
+                {publishLockMessage}
+              </div>
+            )}
+            {publishError && (
+              <div className="rounded-xl border border-[#7A3E36]/30 bg-[#7A3E36]/8 px-2.5 py-1.5 text-[11px] text-[#7A3E36]">
+                {publishError}
+              </div>
+            )}
+            {!hasUnpublishedStyleChange && publishFeedback && (
+              <div className="rounded-xl border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-2.5 py-1.5 text-[11px] text-[#2D6A4F]">
+                {publishFeedback}
               </div>
             )}
           </div>
