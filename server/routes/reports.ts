@@ -464,15 +464,18 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
   }
 
   const orderRecord = order as unknown as {
+    id: string;
     report_catalog_id: string;
     profile_id: string;
+    partner_profile_id?: string | null;
+    batch_id?: string | null;
     status: string;
     progress_step: string | null;
     astrology_mode?: string | null;
     step_outputs_json?: unknown[];
   };
 
-  const [{ data: catalogItem }, { data: profile }] = await Promise.all([
+  const [{ data: catalogItem }, { data: profile }, partnerProfileRes, siblingsRes] = await Promise.all([
     supabaseAdmin
       .from('report_catalog')
       .select('id, name, category, short_description, prompt_chain_json')
@@ -483,7 +486,53 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
       .select('id, name, birth_date, birth_time, birth_city, birth_country')
       .eq('id', orderRecord.profile_id)
       .maybeSingle(),
+    orderRecord.partner_profile_id
+      ? supabaseAdmin
+          .from('profiles')
+          .select('id, name, birth_date, birth_time, birth_city, birth_country')
+          .eq('id', orderRecord.partner_profile_id)
+          .eq('user_id', req.appUser.id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    orderRecord.batch_id
+      ? supabaseAdmin
+          .from('report_orders')
+          .select('id, report_catalog_id, profile_id, status, pdf_status, credits_charged')
+          .eq('user_id', req.appUser.id)
+          .eq('batch_id', orderRecord.batch_id)
+          .order('created_at', { ascending: true })
+          .limit(20)
+      : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
   ]);
+
+  let batchSiblings: Array<{
+    id: string;
+    product_name: string;
+    status: string;
+    pdf_status: string;
+    credits_charged: number;
+  }> = [];
+
+  const siblingRows = (siblingsRes.data || []) as Array<Record<string, unknown>>;
+  if (siblingRows.length > 1) {
+    const siblingCatIds = Array.from(
+      new Set(siblingRows.map((s) => String(s.report_catalog_id || '')).filter(Boolean))
+    );
+    const { data: siblingCats } = siblingCatIds.length > 0
+      ? await supabaseAdmin.from('report_catalog').select('id, name').in('id', siblingCatIds)
+      : { data: [] as Array<{ id: string; name: string }> };
+    const sibCatMap = new Map<string, string>();
+    for (const sc of siblingCats || []) {
+      sibCatMap.set(sc.id, sc.name);
+    }
+    batchSiblings = siblingRows.map((s) => ({
+      id: String(s.id),
+      product_name: sibCatMap.get(String(s.report_catalog_id || '')) || 'Consultation',
+      status: String(s.status || 'queued'),
+      pdf_status: String(s.pdf_status || 'pending'),
+      credits_charged: Number(s.credits_charged || 0),
+    }));
+  }
 
   const passTitles =
     catalogItem && Array.isArray(catalogItem.prompt_chain_json)
@@ -525,6 +574,8 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
         }
       : null,
     profile: profile || null,
+    partnerProfile: partnerProfileRes.data || null,
+    batchSiblings,
   });
 });
 
@@ -538,7 +589,7 @@ router.get('/orders/:id/pdf', requireAuth, async (req: AuthenticatedRequest, res
 
   const { data: order } = await supabaseAdmin
     .from('report_orders')
-    .select('id, profile_id, report_catalog_id, astrology_mode, status, final_markdown, created_at, completed_at')
+    .select('id, profile_id, partner_profile_id, report_catalog_id, astrology_mode, status, pdf_status, final_markdown, created_at, completed_at')
     .eq('id', req.params.id)
     .eq('user_id', req.appUser.id)
     .maybeSingle();
@@ -553,7 +604,12 @@ router.get('/orders/:id/pdf', requireAuth, async (req: AuthenticatedRequest, res
     return;
   }
 
-  const [{ data: catalogItem }, { data: profile }] = await Promise.all([
+  const partnerProfileId =
+    typeof (order as { partner_profile_id?: string | null }).partner_profile_id === 'string'
+      ? (order as { partner_profile_id: string }).partner_profile_id
+      : null;
+
+  const [{ data: catalogItem }, { data: profile }, partnerRes] = await Promise.all([
     supabaseAdmin
       .from('report_catalog')
       .select('name, category')
@@ -564,6 +620,14 @@ router.get('/orders/:id/pdf', requireAuth, async (req: AuthenticatedRequest, res
       .select('name, birth_date, birth_time, birth_city, birth_country')
       .eq('id', order.profile_id)
       .maybeSingle(),
+    partnerProfileId
+      ? supabaseAdmin
+          .from('profiles')
+          .select('name, birth_date, birth_time, birth_city, birth_country')
+          .eq('id', partnerProfileId)
+          .eq('user_id', req.appUser.id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
 
   const safeFileSlug = (catalogItem?.name || 'cosmic-council-report')
@@ -587,18 +651,48 @@ router.get('/orders/:id/pdf', requireAuth, async (req: AuthenticatedRequest, res
     const arr = await fileBlob.arrayBuffer();
     pdfBuffer = Buffer.from(arr);
   } else {
+    const partnerProfile = partnerRes.data;
+    const birthSummary = partnerProfile
+      ? `Chart A: ${profile?.name || 'Primary'} (${profile?.birth_date || ''} ${profile?.birth_time || ''} · ${profile?.birth_city || ''}, ${profile?.birth_country || ''}) | Chart B: ${partnerProfile.name} (${partnerProfile.birth_date} ${partnerProfile.birth_time} · ${partnerProfile.birth_city}, ${partnerProfile.birth_country})`
+      : profile
+      ? `${profile.birth_date} ${profile.birth_time} · ${profile.birth_city}, ${profile.birth_country}`
+      : '';
+
     const { generateReportPdfBuffer } = await import('../services/pdfGenerator');
     pdfBuffer = await generateReportPdfBuffer({
       orderId: order.id,
       reportTitle: catalogItem?.name || 'Cosmic Council Deep Research Dossier',
       category: `${catalogItem?.category || 'Dossier'} · ${modeLabel}`,
-      profileName: profile?.name || 'Seeker',
-      birthSummary: profile
-        ? `${profile.birth_date} ${profile.birth_time} · ${profile.birth_city}, ${profile.birth_country}`
-        : '',
+      profileName: partnerProfile
+        ? `${profile?.name || 'Seeker'} & ${partnerProfile.name}`
+        : profile?.name || 'Seeker',
+      birthSummary,
       generatedAt: order.completed_at || order.created_at,
       finalMarkdown: order.final_markdown,
     });
+
+    // Persist generated PDF back to Storage and flip pdf_status='ready' best-effort
+    void (async () => {
+      try {
+        const { error: uploadErr } = await supabaseAdmin.storage
+          .from('reports')
+          .upload(storagePath, pdfBuffer, {
+            contentType: 'application/pdf',
+            upsert: true,
+          });
+        if (!uploadErr) {
+          await supabaseAdmin
+            .from('report_orders')
+            .update({
+              pdf_status: 'ready',
+              pdf_url: `/api/reports/orders/${order.id}/pdf`,
+            })
+            .eq('id', order.id);
+        }
+      } catch {
+        // Non-blocking: user still receives the freshly generated PDF bytes below
+      }
+    })();
   }
 
   res.setHeader('Content-Type', 'application/pdf');

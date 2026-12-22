@@ -10,7 +10,7 @@ import ProfileManager from './ProfileManager';
 import ChatWorkspace from './ChatWorkspace';
 import BillingCredits from './BillingCredits';
 import SettingsPage from './SettingsPage';
-import ReportsStore from './ReportsStore';
+import InstantClarityPage from '../instantClarity/InstantClarityPage';
 import ReportOrderDetail from './ReportOrderDetail';
 import StorePage from './StorePage';
 import AppsHub from './AppsHub';
@@ -115,8 +115,10 @@ const AppRoutes: React.FC = () => {
           <Route path="chat/:conversationId" element={<ChatWorkspace />} />
           <Route path="companions" element={<CompanionsPage />} />
           <Route path="consultants" element={<CompanionsPage />} />
-          <Route path="reports" element={<ReportsStore />} />
+          <Route path="reports" element={<InstantClarityPage />} />
           <Route path="reports/:orderId" element={<ReportOrderDetail />} />
+          <Route path="instant-clarity" element={<Navigate to="/app/reports" replace />} />
+          <Route path="instant-clarity/:orderId" element={<ReportOrderDetail />} />
           <Route path="store" element={<StorePage />} />
           <Route path="billing" element={<BillingCredits />} />
           <Route path="settings" element={<SettingsPage />} />

@@ -19,7 +19,11 @@ import { logger } from '../lib/logger';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { checkRateLimit, getClientIpHash } from '../services/abuseGuard';
 import { getPricingConfig } from '../services/platformSettings';
-import { ensureInstantClaritySeeded } from '../services/instantClarityDefaults';
+import {
+  DEFAULT_INSTANT_CLARITY_TOPICS,
+  DEFAULT_PILOT_INSTANT_CLARITY_PRODUCTS,
+  ensureInstantClaritySeeded,
+} from '../services/instantClarityDefaults';
 import { recordInstantClarityFunnelEvent } from '../services/instantClarityCheckout';
 import {
   normalizeSlug,
@@ -29,6 +33,7 @@ import {
   DEFAULT_CUSTOM_POLICY_NOTE,
   extractSanitizedIntentTag,
   matchCommercialProducts,
+  matchComplementarySuggestion,
   toPublicInstantClarityProductDTO,
   toPublicInstantClarityTopicDTO,
   type PublicCatalogProduct,
@@ -271,6 +276,204 @@ export async function getPublicInstantClarityCatalog(): Promise<PublicInstantCla
   return payload;
 }
 
+const PREVIEW_EXTRA_PRODUCTS: Array<Record<string, unknown>> = [
+  {
+    id: 'preview-children-timing',
+    slug: 'children-timing-readiness',
+    name: 'Family & Children Timing',
+    category: 'Children',
+    topic_id: 'preview-topic-children',
+    topic_slug: 'children',
+    short_description: 'Sample preview consultation covering 5th-house promise, Jupiter support, and timing windows for starting or expanding a family.',
+    price_credits: 5000,
+    sort_order: 1,
+    is_active: true,
+    customer_question: 'When do supportive windows open for having children or expanding our family?',
+    alt_questions_json: [
+      'When will I have a baby?',
+      'What does my chart show about fertility timing and parenthood?',
+    ],
+    is_featured: true,
+    is_custom_order_template: false,
+    requires_synastry: false,
+    about_markdown:
+      'A calm, medically respectful reading of the natal promise and upcoming timing windows around parenthood.\n\nWe examine how your **5th house**, **Jupiter**, and divisional **Saptamsa (D7)** frame supportive periods versus seasons that reward patience and practical planning.',
+    deliverables_json: [
+      {
+        id: 'natal_promise',
+        title: 'Parenthood & 5th-house foundations',
+        description: 'Plain-English reading of supportive strengths and pressures across D1 and D7 without fatalism.',
+      },
+      {
+        id: 'timing_windows',
+        title: 'Multi-year timing windows',
+        description: 'Upcoming Dasha and Jupiter/Saturn transit periods where expansion themes are most active.',
+      },
+      {
+        id: 'practical_guidance',
+        title: 'Grounded readiness & emotional pacing',
+        description: 'Clear guidance on communication, energy reserves, and why medical guidance always comes first.',
+      },
+    ],
+    methodology_markdown:
+      'Rather than offering predictions or guarantees, we cross-check your **5th house and lord**, **Jupiter**, and **D7 Saptamsa** with active **Vimshottari Dasha** and **Jupiter-Saturn transits** so you can distinguish open seasons from quieter preparation phases.',
+    artwork_url: null,
+    intake_schema_json: [
+      {
+        id: 'planning_stage',
+        label: 'Where are you in your planning right now?',
+        type: 'select',
+        required: false,
+        options: ['Considering in the future', 'Actively trying', 'Already parenting / planning another child'],
+        help_text: 'Helps keep timing context grounded in your real-life plans.',
+      },
+    ],
+    important_note_markdown:
+      'Astrology cannot diagnose fertility or medical conditions. Always prioritize qualified healthcare advice for medical planning.',
+    complementary_slugs_json: ['marital-intimacy-connection', 'relationship-compatibility-synastry'],
+    delivery_copy: 'Sample preview consultation — no live chart is processed or charged in design preview mode.',
+    estimated_duration_label: 'Sample preview',
+  },
+  {
+    id: 'preview-life-phases-saturn',
+    slug: 'saturn-return-sade-sati',
+    name: 'Sade Sati & Major Life Transitions',
+    category: 'Life Phases',
+    topic_id: 'preview-topic-life-phases',
+    topic_slug: 'life-phases',
+    short_description: 'Sample preview consultation mapping your current Saturn transit, Sade Sati, or major turning-point phase into calm practical steps.',
+    price_credits: 4500,
+    sort_order: 1,
+    is_active: true,
+    customer_question: 'Am I in Sade Sati or a major life transition — and what is it actually asking of me?',
+    alt_questions_json: [
+      'When will my Sade Sati end?',
+      'Why does everything feel heavy right now?',
+      'Saturn return guidance',
+    ],
+    is_featured: true,
+    is_custom_order_template: false,
+    requires_synastry: false,
+    about_markdown:
+      'Heavy chapters rarely happen randomly. This consultation maps whether you are moving through **Sade Sati**, a **Saturn Return**, or a **major Dasha pivot** — translating intimidating labels into clear, steady priorities.\n\nYou will leave knowing **which area of life is being restructured**, what eases first, and where patience pays off most.',
+    deliverables_json: [
+      {
+        id: 'phase_map',
+        title: 'Clear map of your current phase',
+        description: 'Plain-English timeline of active Saturn transits, Moon/Ascendant pressure points, and end dates.',
+      },
+      {
+        id: 'life_areas',
+        title: 'Where the restructuring lands',
+        description: 'Specific houses and commitments under review across work, home, relationships, and health routines.',
+      },
+      {
+        id: 'next_steps',
+        title: 'Calm strategy for the next 18 months',
+        description: 'What to simplify, what to protect, and how to move with the season instead of fighting it.',
+      },
+    ],
+    methodology_markdown:
+      'We separate temporary transit weight from permanent natal structure by cross-referencing **Saturn transits over the natal Moon and Ascendant**, your **Ashtakavarga support**, and active **Dasha lords** — keeping fear-based phrasing completely out.',
+    artwork_url: null,
+    intake_schema_json: [
+      {
+        id: 'main_pressure',
+        label: 'Which area feels heaviest right now?',
+        type: 'select',
+        required: false,
+        options: ['Career / direction', 'Relationships / family', 'Finances / stability', 'Energy / emotional fatigue', 'Multiple areas at once'],
+      },
+    ],
+    important_note_markdown:
+      'Challenging transit cycles are periods of structural adjustment, never guaranteed misfortune or punishment.',
+    complementary_slugs_json: ['current-dasha-analysis', 'career-stagnation'],
+    delivery_copy: 'Sample preview consultation — no live chart is processed or charged in design preview mode.',
+    estimated_duration_label: 'Sample preview',
+  },
+];
+
+async function buildPreviewCatalog(): Promise<PublicInstantClarityCatalogPayload> {
+  const creditPacksSummary = await fetchPublicCreditPacksSummary();
+
+  const topics = DEFAULT_INSTANT_CLARITY_TOPICS.map((t, idx) =>
+    toPublicInstantClarityTopicDTO({
+      id: `preview-topic-${t.slug}`,
+      slug: t.slug,
+      name: t.name,
+      short_description: t.short_description,
+      color_token: t.color_token,
+      accent_hex: t.accent_hex,
+      tint_bg_hex: t.tint_bg_hex,
+      sort_order: t.sort_order ?? idx,
+      is_active: true,
+      is_default: t.is_default,
+      default_product_slug:
+        t.slug === 'children'
+          ? 'children-timing-readiness'
+          : t.slug === 'life-phases'
+          ? 'saturn-return-sade-sati'
+          : t.default_product_slug,
+      max_visible_questions: t.max_visible_questions,
+    })
+  );
+
+  const topicLookupById = new Map<string, PublicCatalogTopic>();
+  const topicIdBySlug = new Map<string, string>();
+  for (const t of topics) {
+    if (t.id) {
+      topicLookupById.set(t.id, t);
+      topicIdBySlug.set(t.slug, t.id);
+    }
+  }
+
+  const pilotProducts = DEFAULT_PILOT_INSTANT_CLARITY_PRODUCTS.map((p, idx) => {
+    const topicSlug = p.topic_slug || '';
+    return toPublicInstantClarityProductDTO(
+      {
+        id: `preview-prod-${p.slug}`,
+        slug: p.slug,
+        name: p.name,
+        category: topicSlug || 'Instant Clarity',
+        topic_id: topicIdBySlug.get(topicSlug) || null,
+        short_description: p.short_description,
+        price_credits: p.price_credits,
+        sort_order: p.sort_order ?? idx,
+        is_active: true,
+        customer_question: p.customer_question,
+        alt_questions_json: p.alt_questions_json,
+        is_featured: p.is_featured,
+        is_custom_order_template: p.is_custom_order_template,
+        requires_synastry: p.requires_synastry,
+        about_markdown: p.about_markdown,
+        deliverables_json: p.deliverables_json,
+        methodology_markdown: p.methodology_markdown,
+        artwork_url: p.artwork_url,
+        intake_schema_json: p.intake_schema_json,
+        important_note_markdown: p.important_note_markdown,
+        complementary_slugs_json: p.complementary_slugs_json,
+        delivery_copy: p.delivery_copy,
+        estimated_duration_label: p.estimated_duration_label,
+      },
+      topicLookupById
+    );
+  });
+
+  const extraProducts = PREVIEW_EXTRA_PRODUCTS.map((row) =>
+    toPublicInstantClarityProductDTO(row, topicLookupById)
+  );
+
+  const products = [...pilotProducts, ...extraProducts];
+
+  return {
+    topics,
+    defaultSelection: deriveDefaultSelection(topics, products),
+    products,
+    creditPacksSummary,
+    fetchedAt: new Date().toISOString(),
+  };
+}
+
 /**
  * Optional auth helper: returns verified Supabase auth user ID if a valid Bearer token
  * is present; never rejects or fails guest requests.
@@ -299,6 +502,18 @@ router.get('/catalog', async (_req, res) => {
   } catch (err) {
     logger.error('[instantClarity] Failed to serve public catalog', { error: err });
     res.status(500).json({ error: 'Unable to load consultations right now.' });
+  }
+});
+
+// ─── a2) GET /api/instant-clarity/preview-samples (PUBLIC design preview) ────
+router.get('/preview-samples', async (_req, res) => {
+  try {
+    const catalog = await buildPreviewCatalog();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(catalog);
+  } catch (err) {
+    logger.error('[instantClarity] Failed to build preview catalog', { error: err });
+    res.status(500).json({ error: 'Unable to load sample consultations.' });
   }
 });
 
@@ -392,36 +607,41 @@ router.post('/match-question', async (req, res) => {
   }
 
   try {
-    const catalog = await getPublicInstantClarityCatalog();
+    const isPreview = req.body?.preview === true;
+    const catalog = isPreview
+      ? await buildPreviewCatalog()
+      : await getPublicInstantClarityCatalog();
     const matchResult = matchCommercialProducts({
       query: rawQuery,
       products: catalog.products,
       maxResults: 3,
     });
 
-    // Privacy-safe analytics: coarse curated intent tag ONLY — never raw user text!
-    const intentTag = extractSanitizedIntentTag(rawQuery);
-    const sessionId = typeof req.body?.session_id === 'string'
-      ? req.body.session_id
-      : typeof req.body?.sessionId === 'string'
-      ? req.body.sessionId
-      : null;
+    if (!isPreview) {
+      // Privacy-safe analytics: coarse curated intent tag ONLY — never raw user text!
+      const intentTag = extractSanitizedIntentTag(rawQuery);
+      const sessionId = typeof req.body?.session_id === 'string'
+        ? req.body.session_id
+        : typeof req.body?.sessionId === 'string'
+        ? req.body.sessionId
+        : null;
 
-    void resolveOptionalUserId(req).then((userId) =>
-      recordInstantClarityFunnelEvent({
-        userId,
-        eventName: 'custom_search_intent',
-        sessionId,
-        topicSlug: matchResult.suggestions[0]?.topicSlug || null,
-        productSlug: matchResult.suggestions[0]?.slug || null,
-        stepName: 'match_question',
-        intentTag,
-        metadata: {
-          suggestion_count: matchResult.suggestions.length,
-          has_match: matchResult.suggestions.length > 0,
-        },
-      })
-    );
+      void resolveOptionalUserId(req).then((userId) =>
+        recordInstantClarityFunnelEvent({
+          userId,
+          eventName: 'custom_search_intent',
+          sessionId,
+          topicSlug: matchResult.suggestions[0]?.topicSlug || null,
+          productSlug: matchResult.suggestions[0]?.slug || null,
+          stepName: 'match_question',
+          intentTag,
+          metadata: {
+            suggestion_count: matchResult.suggestions.length,
+            has_match: matchResult.suggestions.length > 0,
+          },
+        })
+      );
+    }
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({
@@ -483,6 +703,59 @@ router.post('/events', async (req, res) => {
   res.status(202).json({ accepted: true });
 });
 
+// ─── d2) POST /api/instant-clarity/suggest-complementary (PUBLIC, rate-limited) ──
+router.post('/suggest-complementary', async (req, res) => {
+  const ipHash = getClientIpHash(req) || 'unknown';
+  const rate = checkRateLimit(`ic_comp:${ipHash}`, 40, 60_000);
+  if (!rate.allowed) {
+    res.status(429).json({ suggestion: null, matchedTheme: null });
+    return;
+  }
+
+  const contextText = typeof req.body?.contextText === 'string' ? req.body.contextText.trim().slice(0, 1200) : '';
+  const currentProductSlug =
+    typeof req.body?.currentProductSlug === 'string' ? req.body.currentProductSlug.trim() : '';
+  const excludeSlugs = Array.isArray(req.body?.excludeSlugs)
+    ? req.body.excludeSlugs.filter((s: unknown): s is string => typeof s === 'string').slice(0, 20)
+    : [];
+
+  if (!contextText || contextText.length < 10 || !currentProductSlug) {
+    res.json({ suggestion: null, matchedTheme: null });
+    return;
+  }
+
+  try {
+    const isPreview = req.body?.preview === true;
+    const catalog = isPreview
+      ? await buildPreviewCatalog()
+      : await getPublicInstantClarityCatalog();
+    const { suggestion, matchedTheme } = matchComplementarySuggestion({
+      contextText,
+      currentProductSlug,
+      products: catalog.products,
+      excludeSlugs,
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      suggestion: suggestion
+        ? {
+            slug: suggestion.slug,
+            name: suggestion.name,
+            topicSlug: suggestion.topicSlug,
+            customerQuestion: suggestion.customerQuestion,
+            priceCredits: suggestion.priceCredits,
+            requiresSynastry: suggestion.requiresSynastry,
+            relevanceReason: suggestion.relevanceReason,
+          }
+        : null,
+      matchedTheme,
+    });
+  } catch (err) {
+    logger.warn('[instantClarity] Complementary matcher error', { error: err });
+    res.json({ suggestion: null, matchedTheme: null });
+  }
+});
+
 // ─── e) GET /api/instant-clarity/my-orders (AUTH REQUIRED, lightweight list) ──
 router.get('/my-orders', requireAuth, async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
@@ -521,8 +794,55 @@ router.get('/my-orders', requireAuth, async (req: AuthenticatedRequest, res) => 
       return;
     }
 
+    const rawRows = (ordersRes.data || []) as unknown as Array<Record<string, unknown>>;
+    const catalogIds = Array.from(
+      new Set(rawRows.map((r) => String(r.report_catalog_id || '')).filter(Boolean))
+    );
+    const profileIds = Array.from(
+      new Set(
+        rawRows
+          .flatMap((r) => [r.profile_id, r.partner_profile_id])
+          .map((x) => (typeof x === 'string' ? x : ''))
+          .filter(Boolean)
+      )
+    );
+
+    const [catRes, profRes] = await Promise.all([
+      catalogIds.length > 0
+        ? supabaseAdmin.from('report_catalog').select('id, slug, name').in('id', catalogIds)
+        : Promise.resolve({ data: [] as Array<{ id: string; slug: string; name: string }> }),
+      profileIds.length > 0
+        ? supabaseAdmin
+            .from('profiles')
+            .select('id, name, short_name')
+            .eq('user_id', req.appUser.id)
+            .in('id', profileIds)
+        : Promise.resolve({ data: [] as Array<{ id: string; name: string; short_name?: string | null }> }),
+    ]);
+
+    const catMap = new Map<string, { slug: string; name: string }>();
+    for (const c of (catRes.data || []) as Array<{ id: string; slug: string; name: string }>) {
+      catMap.set(c.id, { slug: c.slug, name: c.name });
+    }
+    const profMap = new Map<string, string>();
+    for (const p of (profRes.data || []) as Array<{ id: string; name: string; short_name?: string | null }>) {
+      profMap.set(p.id, p.short_name?.trim() || p.name);
+    }
+
+    const enriched = rawRows.map((r) => {
+      const cat = catMap.get(String(r.report_catalog_id || ''));
+      const partnerId = typeof r.partner_profile_id === 'string' ? r.partner_profile_id : null;
+      return {
+        ...r,
+        product_slug: cat?.slug || null,
+        product_name: cat?.name || 'Consultation',
+        profile_name: profMap.get(String(r.profile_id || '')) || 'Profile',
+        partner_profile_name: partnerId ? profMap.get(partnerId) || null : null,
+      };
+    });
+
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ orders: ordersRes.data || [] });
+    res.json({ orders: enriched });
   } catch (err) {
     logger.error('[instantClarity] Unexpected error in /my-orders', { error: err });
     res.status(500).json({ error: 'Failed to load your consultations.' });

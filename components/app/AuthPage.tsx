@@ -10,9 +10,20 @@ import { useAuth, getPendingReferral, storePendingReferral } from './AuthContext
 
 type AuthView = 'signin' | 'signup' | 'forgot';
 
+function getSafeAppRedirect(): string {
+  if (typeof window === 'undefined') return '/app/home';
+  const params = new URLSearchParams(window.location.search);
+  const raw = params.get('redirect') || '';
+  if (raw.startsWith('/app/') && !raw.startsWith('//') && !raw.includes('\\')) {
+    return raw;
+  }
+  return '/app/home';
+}
+
 const AuthPage: React.FC = () => {
   const navigate = useNavigate();
   const { session, isLoading, enterPreviewMode } = useAuth();
+  const postLoginTarget = getSafeAppRedirect();
 
   const [view, setView] = useState<AuthView>('signin');
   const [showEmailForm, setShowEmailForm] = useState(false);
@@ -26,9 +37,9 @@ const AuthPage: React.FC = () => {
 
   useEffect(() => {
     if (!isLoading && session) {
-      navigate('/app/home', { replace: true });
+      navigate(postLoginTarget, { replace: true });
     }
-  }, [isLoading, session, navigate]);
+  }, [isLoading, session, navigate, postLoginTarget]);
 
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
@@ -63,7 +74,7 @@ const AuthPage: React.FC = () => {
       storePendingReferral(referralCode.trim());
     }
 
-    const redirectTo = `${window.location.origin}/app/home`;
+    const redirectTo = `${window.location.origin}${postLoginTarget}`;
     const isInIframe = (() => {
       try {
         return window.self !== window.top;
@@ -132,7 +143,7 @@ const AuthPage: React.FC = () => {
         if (signInErr) {
           setError(signInErr.message);
         } else {
-          navigate('/app/home');
+          navigate(postLoginTarget);
         }
       } else if (view === 'signup') {
         if (password.length < 8) {
@@ -147,7 +158,7 @@ const AuthPage: React.FC = () => {
           email: email.trim(),
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}/app/home`,
+            emailRedirectTo: `${window.location.origin}${postLoginTarget}`,
             data: {
               full_name: fullName.trim() || email.split('@')[0],
               referral_code: referralCode.trim().toUpperCase() || undefined,
@@ -157,7 +168,7 @@ const AuthPage: React.FC = () => {
         if (signUpErr) {
           setError(signUpErr.message);
         } else if (data.session) {
-          navigate('/app/home');
+          navigate(postLoginTarget);
         } else {
           setNotice('Check your email for the confirmation link to activate your account.');
         }

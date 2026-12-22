@@ -1000,7 +1000,7 @@ router.post('/orders/:id/refund', async (req: AuthenticatedRequest, res) => {
 
   const { data: order } = await supabaseAdmin
     .from('report_orders')
-    .select('id, user_id, credits_charged, refunded_at')
+    .select('id, user_id, credits_charged, status, progress_step, error_message, refunded_at')
     .eq('id', req.params.id)
     .maybeSingle();
 
@@ -1053,11 +1053,23 @@ router.post('/orders/:id/refund', async (req: AuthenticatedRequest, res) => {
       p_description: `Admin refund: ${reason}`,
     });
     if (rpcErr) {
-      logger.error('[adminInstantClarity] Refund RPC failed after marking refunded_at', {
+      // Roll back the refund claim so the administrator can safely retry
+      await supabaseAdmin
+        .from('report_orders')
+        .update({
+          status: order.status,
+          progress_step: order.progress_step,
+          error_message: order.error_message,
+          refunded_at: null,
+        })
+        .eq('id', order.id)
+        .eq('refunded_at', nowIso);
+
+      logger.error('[adminInstantClarity] Refund RPC failed; rolled back refunded_at', {
         orderId: order.id,
         error: rpcErr.message,
       });
-      res.status(500).json({ error: 'Refund credit grant failed — check logs.' });
+      res.status(500).json({ error: 'Refund credit grant failed — no refund was recorded. Please retry.' });
       return;
     }
   }

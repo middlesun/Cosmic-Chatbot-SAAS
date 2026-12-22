@@ -539,7 +539,7 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
           label: 'Reports',
           to: '/app/reports',
           icon: 'scroll-text',
-          activeMatchPaths: ['/app/reports'],
+          activeMatchPaths: ['/app/reports', '/app/instant-clarity'],
         },
         {
           kind: 'link',
