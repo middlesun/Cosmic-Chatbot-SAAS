@@ -23,6 +23,7 @@ export const MOUNTED_API_PREFIXES: readonly string[] = [
   '/api/payments',
   '/api/radar',
   '/api/reports',
+  '/api/instant-clarity',
   '/api/admin',
   '/api/apps',
   '/api/notes',
