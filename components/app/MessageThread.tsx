@@ -1435,9 +1435,12 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                       <h3 className="font-cc-display text-lg font-semibold text-[#3D3830] truncate">
                         {activeCompanionPersona.name}
                       </h3>
-                      <span className="text-xs font-mono tabular-nums text-[#8B8275]">
-                        {activeCompanionPersona.age}
-                      </span>
+                      {(activeCompanionCard?.display_age_publicly ??
+                        activeCompanionPersona.display_age_publicly) !== false && (
+                        <span className="text-xs font-mono tabular-nums text-[#8B8275]">
+                          {activeCompanionPersona.age}
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-[#5C5449] truncate">
                       {activeCompanionCard?.primary_expertise ||

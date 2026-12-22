@@ -3288,6 +3288,7 @@ export function toPublicCompanionCard(record: CompanionPresetRecord): PublicComp
     slug: record.slug,
     name: record.name,
     age: record.age,
+    display_age_publicly: record.personality_v2_json?.display_age_publicly !== false,
     sex: record.sex,
     tagline: record.tagline,
     card_subtitle: record.card_subtitle || undefined,

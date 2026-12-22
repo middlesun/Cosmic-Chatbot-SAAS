@@ -408,6 +408,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
               ...item,
               name: c.name,
               age: c.age,
+              display_age_publicly: c.personality_v2_json?.display_age_publicly !== false,
               sex: c.sex,
               tagline: c.tagline,
               card_subtitle: c.card_subtitle || '',
@@ -1470,7 +1471,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
                               {item.name}
                             </span>
                             <span className="font-mono text-[11px] tabular-nums text-[#8B8275] shrink-0">
-                              {item.age}
+                              {item.display_age_publicly !== false ? item.age : ''}
                               {item.sex}
                             </span>
                             {item.core_identity_locked && (
@@ -1839,6 +1840,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
                         draft={draft}
                         setDraft={setDraft}
                         formulaCartridges={formulaCartridges}
+                        getAccessToken={getAccessToken}
                       />
                     )}
 
@@ -1904,9 +1906,11 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
                             <h4 className="font-cc-display text-xl font-medium text-[#3D3830] truncate">
                               {draft.name || 'Unnamed'}
                             </h4>
-                            <span className="font-mono text-[11px] tabular-nums text-[#8B8275]">
-                              {draft.age}
-                            </span>
+                            {draft.personality_v2_json?.display_age_publicly !== false && (
+                              <span className="font-mono text-[11px] tabular-nums text-[#8B8275]">
+                                {draft.age}
+                              </span>
+                            )}
                           </div>
                           <p className="text-[11px] font-medium text-[#8B7355] truncate">
                             {draft.card_subtitle || draft.primary_expertise || 'Role / Expertise'}

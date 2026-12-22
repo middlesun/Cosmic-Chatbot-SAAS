@@ -242,6 +242,7 @@ function buildPublicCompanionPersonaSnapshot(preset: CompanionPresetRecord): Rec
     slug: preset.slug,
     name: preset.name,
     age: preset.age,
+    display_age_publicly: preset.personality_v2_json?.display_age_publicly !== false,
     gender: preset.sex,
     companion_type: 'friend' as CompanionArchetypeSlug,
     role_label: preset.primary_expertise,

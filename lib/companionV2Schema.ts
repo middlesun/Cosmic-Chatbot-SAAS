@@ -11,6 +11,31 @@ export type CompanionAnalyticalExecutionMode =
   | 'adaptive_multipass'
   | 'comprehensive';
 export type CompanionAnalyticalDepth = 'D0' | 'D1' | 'D2' | 'D3' | 'D4' | 'D5';
+export type CompanionVedicCiExecutionMode = 'legacy_o01_o12' | 'direct_ci' | 'adaptive_ci';
+export type CompanionVedicCiRepresentation = 'micro' | 'domain' | 'full';
+export type CompanionVedicCiJevFallbackPolicy = 'use_pinned_and_warn' | 'block_turn';
+
+export interface CompanionVedicCiConfig {
+  execution_mode: CompanionVedicCiExecutionMode;
+  representation: CompanionVedicCiRepresentation;
+  include_temporal_ci: boolean;
+  generate_temporal_if_missing: boolean;
+  strict_ci_only: boolean;
+  require_general_modifier: boolean;
+  general_modifier_slug: string;
+  pinned_modifier_slugs: string[];
+  include_temporal_modifier: boolean;
+  temporal_modifier_slug: string;
+  consultant_master_modifier_slug: string | null;
+  allow_legacy_fallback: boolean;
+  // Phase 2: Optional Adaptive CI (JEV Dynamic Routing) controls
+  jev_use_council_catalogue?: boolean;
+  jev_allowed_specialist_slugs?: string[];
+  jev_always_include_pinned?: boolean;
+  jev_max_specialists?: number | null;
+  jev_auto_temporal_modifier?: boolean;
+  jev_fallback_policy?: CompanionVedicCiJevFallbackPolicy;
+}
 
 export interface CompanionGreetingConfig {
   mode: CompanionGreetingMode;
@@ -72,9 +97,15 @@ export interface CompanionPersonalityV2 {
   soft_instincts: string;
   autonomy_guidance: string;
   specialist_expertise: string;
+  /** Contemporary real-world domain literacy (kept distinct from astrological doctrine and personality). */
+  domain_intelligence?: string;
   signature_methodology: string;
   investigation_strategy?: string;
   refinement_philosophy?: string;
+  /** Controls whether numeric age is rendered publicly across UI surfaces; internal age stays preserved for persona calibration. */
+  display_age_publicly?: boolean;
+  /** Opt-in Vedic Chart Intelligence & Modifier execution config (extensible across traditions; Vedic-only runtime activation in Phase 1). */
+  vedic_ci_config?: CompanionVedicCiConfig;
   astrology_entry_rule: AstrologyEntryRule;
   esoteric_guardrails: string;
   ai_identity_disclosure: AiIdentityDisclosureMode;
@@ -175,9 +206,31 @@ export const DEFAULT_COMPANION_PERSONALITY_V2: CompanionPersonalityV2 = {
   soft_instincts: '',
   autonomy_guidance: '',
   specialist_expertise: '',
+  domain_intelligence: '',
   signature_methodology: '',
   investigation_strategy: '',
   refinement_philosophy: '',
+  display_age_publicly: true,
+  vedic_ci_config: {
+    execution_mode: 'legacy_o01_o12',
+    representation: 'micro',
+    include_temporal_ci: true,
+    generate_temporal_if_missing: true,
+    strict_ci_only: true,
+    require_general_modifier: true,
+    general_modifier_slug: 'aci_general',
+    pinned_modifier_slugs: [],
+    include_temporal_modifier: false,
+    temporal_modifier_slug: 'aci_temporal',
+    consultant_master_modifier_slug: null,
+    allow_legacy_fallback: false,
+    jev_use_council_catalogue: true,
+    jev_allowed_specialist_slugs: [],
+    jev_always_include_pinned: true,
+    jev_max_specialists: null,
+    jev_auto_temporal_modifier: true,
+    jev_fallback_policy: 'use_pinned_and_warn',
+  },
   astrology_entry_rule: 'never',
   esoteric_guardrails: '',
   ai_identity_disclosure: 'natural_immersion_honest_when_asked',
@@ -740,6 +793,161 @@ const ALLOWED_ANALYTICAL_DEPTHS: readonly CompanionAnalyticalDepth[] = [
   'D5',
 ];
 
+export const DEFAULT_COMPANION_VEDIC_CI_CONFIG: CompanionVedicCiConfig = {
+  execution_mode: 'legacy_o01_o12',
+  representation: 'micro',
+  include_temporal_ci: true,
+  generate_temporal_if_missing: true,
+  strict_ci_only: true,
+  require_general_modifier: true,
+  general_modifier_slug: 'aci_general',
+  pinned_modifier_slugs: [],
+  include_temporal_modifier: false,
+  temporal_modifier_slug: 'aci_temporal',
+  consultant_master_modifier_slug: null,
+  allow_legacy_fallback: false,
+  jev_use_council_catalogue: true,
+  jev_allowed_specialist_slugs: [],
+  jev_always_include_pinned: true,
+  jev_max_specialists: null,
+  jev_auto_temporal_modifier: true,
+  jev_fallback_policy: 'use_pinned_and_warn',
+};
+
+function normalizePromptSlugToken(raw: unknown, maxLen = 140): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, maxLen);
+}
+
+/**
+ * Shared modifier filter: accepts only reusable shared `aci_*` Master Modifiers,
+ * excluding `aci_master`, `aci_format_*`, and isolated `consultant_*` prompts.
+ */
+export function isEligibleSharedModifierSlug(slug: string): boolean {
+  const s = (slug || '').trim().toLowerCase();
+  return (
+    s.startsWith('aci_') &&
+    s !== 'aci_master' &&
+    !s.startsWith('aci_format_') &&
+    !s.startsWith('consultant_')
+  );
+}
+
+export function normalizeCompanionVedicCiConfig(raw: unknown): CompanionVedicCiConfig {
+  const obj =
+    raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+
+  const rawExec = typeof obj.execution_mode === 'string' ? obj.execution_mode.trim().toLowerCase() : '';
+  const execution_mode: CompanionVedicCiExecutionMode =
+    rawExec === 'direct_ci'
+      ? 'direct_ci'
+      : rawExec === 'adaptive_ci'
+        ? 'adaptive_ci'
+        : 'legacy_o01_o12';
+
+  const rawRep = typeof obj.representation === 'string' ? obj.representation.trim().toLowerCase() : '';
+  const representation: CompanionVedicCiRepresentation =
+    rawRep === 'domain' ? 'domain' : rawRep === 'full' ? 'full' : 'micro';
+
+  const generalSlug = normalizePromptSlugToken(obj.general_modifier_slug) || 'aci_general';
+  const temporalSlug = normalizePromptSlugToken(obj.temporal_modifier_slug) || 'aci_temporal';
+  const rawConsultantMod = normalizePromptSlugToken(obj.consultant_master_modifier_slug);
+  const consultant_master_modifier_slug = rawConsultantMod || null;
+
+  const pinnedRaw = Array.isArray(obj.pinned_modifier_slugs) ? obj.pinned_modifier_slugs : [];
+  const seenPinned = new Set<string>();
+  const pinned_modifier_slugs: string[] = [];
+  for (const item of pinnedRaw) {
+    const slug = normalizePromptSlugToken(item);
+    if (!slug || seenPinned.has(slug)) continue;
+    if (!isEligibleSharedModifierSlug(slug)) continue;
+    if (slug === generalSlug || slug === temporalSlug) continue;
+    seenPinned.add(slug);
+    pinned_modifier_slugs.push(slug);
+    if (pinned_modifier_slugs.length >= 24) break;
+  }
+
+  const strict_ci_only =
+    typeof obj.strict_ci_only === 'boolean' ? obj.strict_ci_only : true;
+
+  // Enforce mandatory General Modifier whenever Direct CI or Adaptive CI is active.
+  const require_general_modifier =
+    execution_mode === 'direct_ci' || execution_mode === 'adaptive_ci'
+      ? true
+      : typeof obj.require_general_modifier === 'boolean'
+        ? obj.require_general_modifier
+        : true;
+
+  const allow_legacy_fallback = strict_ci_only
+    ? false
+    : typeof obj.allow_legacy_fallback === 'boolean'
+      ? obj.allow_legacy_fallback
+      : false;
+
+  const jevAllowedRaw = Array.isArray(obj.jev_allowed_specialist_slugs)
+    ? obj.jev_allowed_specialist_slugs
+    : [];
+  const seenJevAllowed = new Set<string>();
+  const jev_allowed_specialist_slugs: string[] = [];
+  for (const item of jevAllowedRaw) {
+    const slug = normalizePromptSlugToken(item);
+    if (!slug || seenJevAllowed.has(slug)) continue;
+    if (!isEligibleSharedModifierSlug(slug)) continue;
+    if (slug === generalSlug || slug === temporalSlug) continue;
+    seenJevAllowed.add(slug);
+    jev_allowed_specialist_slugs.push(slug);
+    if (jev_allowed_specialist_slugs.length >= 24) break;
+  }
+
+  let jev_max_specialists: number | null = null;
+  if (typeof obj.jev_max_specialists === 'number' && Number.isFinite(obj.jev_max_specialists)) {
+    jev_max_specialists = Math.max(0, Math.min(6, Math.round(obj.jev_max_specialists)));
+  }
+
+  const rawFallbackPolicy =
+    typeof obj.jev_fallback_policy === 'string'
+      ? obj.jev_fallback_policy.trim().toLowerCase()
+      : '';
+  const jev_fallback_policy: CompanionVedicCiJevFallbackPolicy =
+    rawFallbackPolicy === 'block_turn' ? 'block_turn' : 'use_pinned_and_warn';
+
+  return {
+    execution_mode,
+    representation,
+    include_temporal_ci:
+      typeof obj.include_temporal_ci === 'boolean' ? obj.include_temporal_ci : true,
+    generate_temporal_if_missing:
+      typeof obj.generate_temporal_if_missing === 'boolean'
+        ? obj.generate_temporal_if_missing
+        : true,
+    strict_ci_only,
+    require_general_modifier,
+    general_modifier_slug: generalSlug,
+    pinned_modifier_slugs,
+    include_temporal_modifier:
+      typeof obj.include_temporal_modifier === 'boolean' ? obj.include_temporal_modifier : false,
+    temporal_modifier_slug: temporalSlug,
+    consultant_master_modifier_slug,
+    allow_legacy_fallback,
+    jev_use_council_catalogue:
+      typeof obj.jev_use_council_catalogue === 'boolean' ? obj.jev_use_council_catalogue : true,
+    jev_allowed_specialist_slugs,
+    jev_always_include_pinned:
+      typeof obj.jev_always_include_pinned === 'boolean' ? obj.jev_always_include_pinned : true,
+    jev_max_specialists,
+    jev_auto_temporal_modifier:
+      typeof obj.jev_auto_temporal_modifier === 'boolean' ? obj.jev_auto_temporal_modifier : true,
+    jev_fallback_policy,
+  };
+}
+
 export function normalizeCompanionAnalyticalExecutionMode(
   raw: unknown
 ): CompanionAnalyticalExecutionMode {
@@ -920,9 +1128,13 @@ export function normalizePersonalityV2(raw: unknown): CompanionPersonalityV2 {
     soft_instincts: cleanText(obj.soft_instincts, 3000),
     autonomy_guidance: cleanText(obj.autonomy_guidance, 2000),
     specialist_expertise: cleanText(obj.specialist_expertise, 2400),
+    domain_intelligence: cleanText(obj.domain_intelligence, 12000),
     signature_methodology: cleanText(obj.signature_methodology, 3000),
     investigation_strategy: cleanText(obj.investigation_strategy, 3000),
     refinement_philosophy: cleanText(obj.refinement_philosophy, 3000),
+    display_age_publicly:
+      typeof obj.display_age_publicly === 'boolean' ? obj.display_age_publicly : true,
+    vedic_ci_config: normalizeCompanionVedicCiConfig(obj.vedic_ci_config),
     astrology_entry_rule,
     esoteric_guardrails: cleanText(obj.esoteric_guardrails, 4000),
     ai_identity_disclosure,
@@ -969,10 +1181,13 @@ export function hasAuthoredV2Depth(v2: Partial<CompanionPersonalityV2> | null | 
       v2.soft_instincts?.trim() ||
       v2.autonomy_guidance?.trim() ||
       v2.specialist_expertise?.trim() ||
+      v2.domain_intelligence?.trim() ||
       v2.signature_methodology?.trim() ||
       v2.investigation_strategy?.trim() ||
       v2.refinement_philosophy?.trim() ||
       v2.esoteric_guardrails?.trim() ||
+      v2.display_age_publicly === false ||
+      Boolean(v2.vedic_ci_config && v2.vedic_ci_config.execution_mode !== 'legacy_o01_o12') ||
       (v2.contextual_nuances?.length || 0) > 0 ||
       (v2.reference_dialogues?.length || 0) > 0
   );
@@ -1635,6 +1850,7 @@ export function computeCompanionFieldDiffs(
   compare('name', 'Display Name', 'core_identity', before.name, after.name);
   compare('slug', 'Slug', 'core_identity', before.slug, after.slug);
   compare('age', 'Age', 'profile', before.age, after.age);
+  compare('personality_v2_json.display_age_publicly', 'Display Age Publicly', 'profile', beforeV2.display_age_publicly !== false, afterV2.display_age_publicly !== false);
   compare('sex', 'Gender / Presentation', 'core_identity', before.sex, after.sex);
   compare('tagline', 'Tagline', 'profile', before.tagline, after.tagline);
   compare('card_subtitle', 'Card Subtitle', 'profile', before.card_subtitle, after.card_subtitle);
@@ -1692,9 +1908,11 @@ export function computeCompanionFieldDiffs(
   compare('companion_group', 'Pillar Group', 'specialist', before.companion_group, after.companion_group);
   compare('advisory_mode', 'Advisory Mode', 'specialist', before.advisory_mode, after.advisory_mode);
   compare('personality_v2_json.specialist_expertise', 'Specialist Expertise', 'specialist', beforeV2.specialist_expertise, afterV2.specialist_expertise);
+  compare('personality_v2_json.domain_intelligence', 'Domain Intelligence', 'specialist', beforeV2.domain_intelligence || '', afterV2.domain_intelligence || '');
   compare('personality_v2_json.signature_methodology', 'Signature Methodology', 'specialist', beforeV2.signature_methodology, afterV2.signature_methodology);
   compare('personality_v2_json.investigation_strategy', 'Investigation Strategy', 'specialist', beforeV2.investigation_strategy, afterV2.investigation_strategy);
   compare('personality_v2_json.refinement_philosophy', 'Epistemic Refinement Philosophy', 'specialist', beforeV2.refinement_philosophy, afterV2.refinement_philosophy);
+  compare('personality_v2_json.vedic_ci_config', 'Vedic CI & Modifiers Config', 'specialist', beforeV2.vedic_ci_config, afterV2.vedic_ci_config);
   compare('personality_v2_json.astrology_entry_rule', 'Astrology Entry Rule', 'specialist', beforeV2.astrology_entry_rule, afterV2.astrology_entry_rule);
   compare('personality_v2_json.verification_mode', 'Verification Mode', 'specialist', beforeV2.verification_mode, afterV2.verification_mode);
   compare('personality_v2_json.astrological_memory_mode', 'Astrological Memory Mode', 'specialist', beforeV2.astrological_memory_mode, afterV2.astrological_memory_mode);

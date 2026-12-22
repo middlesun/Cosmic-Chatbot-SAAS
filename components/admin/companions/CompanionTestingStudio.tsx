@@ -140,10 +140,57 @@ interface OrchestrationInspectionPayload {
   legacyFallbackUsed: boolean;
 }
 
+interface DirectCiModifierItem {
+  role: 'general' | 'temporal' | 'pinned' | 'consultant';
+  slug: string;
+  displayName: string | null;
+  status: 'loaded' | 'missing' | 'inactive' | 'empty' | 'error';
+  version: string | null;
+  charCount: number;
+  estimatedTokens: number;
+}
+
+interface JevRoutingDiagnosticsSummary {
+  source: string;
+  jevAttempted: boolean;
+  model: string | null;
+  intent: string;
+  fluency: string;
+  eligibleSlugs: string[];
+  selectedSpecialistSlugs: string[];
+  excludedByLimitSlugs: string[];
+  latencyMs: number;
+  fallbackUsed: boolean;
+  fallbackReason: string | null;
+  fallbackPolicy: 'use_pinned_and_warn' | 'block_turn';
+  error: string | null;
+  temporalTriggerReason?: 'manual' | 'jev_auto_temporal' | 'manual_and_jev_auto' | 'off';
+}
+
+interface DirectCiDiagnosticsSummary {
+  runner: string;
+  requestedRepresentation: string;
+  resolvedRepresentation: string;
+  resolvedDomain: string | null;
+  domainResolutionNote: string | null;
+  includeTemporalCi: boolean;
+  temporalCiLoaded: boolean;
+  temporalModifierInjected: boolean;
+  strictCiOnly: boolean;
+  legacyFallbackUsed: boolean;
+  blocked: boolean;
+  blockedReason: string | null;
+  modifiers: DirectCiModifierItem[];
+  totalSystemChars: number;
+  totalApproxTokens: number;
+  dryRun: boolean;
+  jevRouting?: JevRoutingDiagnosticsSummary | null;
+}
+
 interface SandboxResult {
   companionSlug: string;
   companionName: string;
-  executionRuntime?: 'orchestrated' | 'prompt_only';
+  executionRuntime?: 'orchestrated' | 'direct_ci' | 'adaptive_ci' | 'prompt_only';
   assembledSystemPrompt: string;
   chatStyle: ChatStyle;
   modelUsed: string;
@@ -152,6 +199,7 @@ interface SandboxResult {
   openrouterConfigured: boolean;
   assemblyManifest: CompanionAssemblyManifest;
   orchestrationInspection?: OrchestrationInspectionPayload | null;
+  directCiDiagnostics?: DirectCiDiagnosticsSummary | null;
   tarotSpread?: {
     spread_type?: string;
     cards?: Array<{
@@ -520,19 +568,126 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
     return inspectedTurn.primary;
   }, [inspectedSide, inspectedTurn]);
 
+  const renderDirectCiBanner = (diag: DirectCiDiagnosticsSummary) => (
+    <div
+      className={`rounded-2xl border px-3.5 py-2.5 text-[11px] space-y-2 ${
+        diag.blocked
+          ? 'border-[#7A3E36]/30 bg-[#7A3E36]/8 text-[#7A3E36]'
+          : 'border-[#B8965A]/35 bg-[#FAF7F2] text-[#5C5449]'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-semibold text-[#3D3830]">
+          {diag.jevRouting ? 'Adaptive CI (JEV)' : 'Direct CI'} · {diag.requestedRepresentation.toUpperCase()}
+          {diag.resolvedRepresentation !== diag.requestedRepresentation
+            ? ` → ${diag.resolvedRepresentation.toUpperCase()}`
+            : ''}
+          {diag.resolvedDomain ? ` (${diag.resolvedDomain})` : ''}
+        </span>
+        <span className="font-mono text-[10px] tabular-nums">
+          {diag.totalSystemChars.toLocaleString()} chars · ~{diag.totalApproxTokens.toLocaleString()} tok
+        </span>
+      </div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px]">
+        <span>Temporal CI: {diag.temporalCiLoaded ? 'Loaded' : diag.includeTemporalCi ? 'Unavailable' : 'Off'}</span>
+        <span>
+          Temporal Modifier: {diag.temporalModifierInjected ? 'On' : 'Off'}
+          {diag.jevRouting?.temporalTriggerReason ? ` (${diag.jevRouting.temporalTriggerReason})` : ''}
+        </span>
+        <span>Legacy Fallback: {diag.legacyFallbackUsed ? 'Yes' : 'No'}</span>
+        <span>Strict CI: {diag.strictCiOnly ? 'On' : 'Off'}</span>
+      </div>
+      {diag.jevRouting && (
+        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-2.5 py-2 space-y-1 text-[10px] text-[#5C5449]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-[#3D3830]">
+              JEV Router: <span className="font-mono">{diag.jevRouting.source}</span>
+              {diag.jevRouting.jevAttempted ? ' (attempted)' : ' (skipped)'}
+            </span>
+            <span className="font-mono tabular-nums text-[#8B8275]">
+              {diag.jevRouting.latencyMs}ms · {diag.jevRouting.intent} · {diag.jevRouting.fluency}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[10px]">
+            <span>
+              Selected:{' '}
+              {diag.jevRouting.selectedSpecialistSlugs.length > 0
+                ? diag.jevRouting.selectedSpecialistSlugs.join(', ')
+                : 'none'}
+            </span>
+            {diag.jevRouting.excludedByLimitSlugs.length > 0 && (
+              <span className="text-[#8B8275]">
+                Excluded by limit: {diag.jevRouting.excludedByLimitSlugs.join(', ')}
+              </span>
+            )}
+            <span className="text-[#8B8275]">
+              Eligible pool: {diag.jevRouting.eligibleSlugs.length}
+            </span>
+            <span className="text-[#8B8275]">
+              Policy: {diag.jevRouting.fallbackPolicy}
+            </span>
+          </div>
+          {(diag.jevRouting.fallbackUsed || diag.jevRouting.error) && (
+            <p className="text-[#7A3E36] font-medium">
+              {diag.jevRouting.fallbackReason || diag.jevRouting.error}
+            </p>
+          )}
+        </div>
+      )}
+      {diag.modifiers.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {diag.modifiers.map((m) => (
+            <span
+              key={`${m.role}_${m.slug}`}
+              className={`rounded-md border px-2 py-0.5 font-mono text-[10px] ${
+                m.status === 'loaded'
+                  ? 'border-[#2D6A4F]/25 bg-[#2D6A4F]/8 text-[#2D6A4F]'
+                  : 'border-[#7A3E36]/30 bg-[#7A3E36]/10 text-[#7A3E36]'
+              }`}
+            >
+              {m.role}:{m.slug} [{m.status}{m.status === 'loaded' ? ` · ~${m.estimatedTokens}t` : ''}]
+            </span>
+          ))}
+        </div>
+      )}
+      {diag.domainResolutionNote && (
+        <p className="text-[10px] text-[#8B8275]">{diag.domainResolutionNote}</p>
+      )}
+      {diag.blocked && diag.blockedReason && (
+        <p className="text-[11px] font-medium text-[#7A3E36]">{diag.blockedReason}</p>
+      )}
+    </div>
+  );
+
   const renderReplyContent = (result: SandboxResult, meta?: AdminCompanionRosterSummary | null) => {
+    const directBanner = result.directCiDiagnostics
+      ? renderDirectCiBanner(result.directCiDiagnostics)
+      : null;
+
     if (result.liveModelError) {
       return (
-        <div className="rounded-2xl border border-[#B8965A]/40 bg-[#B8965A]/10 px-3.5 py-2.5 text-xs text-[#5C5449]">
-          <p className="font-semibold text-[#3D3830]">Prompt Assembled · Live Model Unavailable</p>
-          <p className="mt-1 leading-relaxed">{result.liveModelError}</p>
+        <div className="space-y-2">
+          {directBanner}
+          <div className="rounded-2xl border border-[#B8965A]/40 bg-[#B8965A]/10 px-3.5 py-2.5 text-xs text-[#5C5449]">
+            <p className="font-semibold text-[#3D3830]">
+              {result.directCiDiagnostics?.blocked
+                ? `${result.directCiDiagnostics.jevRouting ? 'Adaptive CI (JEV)' : 'Direct CI'} Blocked (No Silent Degradation)`
+                : 'Prompt Assembled · Live Model Unavailable'}
+            </p>
+            <p className="mt-1 leading-relaxed">{result.liveModelError}</p>
+          </div>
         </div>
       );
     }
     if (!result.replyText) {
       return (
-        <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] px-3.5 py-2.5 text-xs text-[#5C5449]">
-          Prompt inspection complete — {result.assemblyManifest.totalEstimatedTokens} estimated tokens across {result.assemblyManifest.layersLoaded.length} layers. Click Send Live Turn to generate a model reply.
+        <div className="space-y-2">
+          {directBanner}
+          <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] px-3.5 py-2.5 text-xs text-[#5C5449]">
+            {result.directCiDiagnostics
+              ? `${result.directCiDiagnostics.jevRouting ? 'Adaptive CI (JEV)' : 'Direct CI'} dry-run inspection complete — ${result.directCiDiagnostics.totalSystemChars.toLocaleString()} chars (~${result.directCiDiagnostics.totalApproxTokens.toLocaleString()} tokens). Click Send Live Turn to generate a model reply.`
+              : `Prompt inspection complete — ${result.assemblyManifest.totalEstimatedTokens} estimated tokens across ${result.assemblyManifest.layersLoaded.length} layers. Click Send Live Turn to generate a model reply.`}
+          </div>
         </div>
       );
     }
@@ -545,6 +700,7 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
 
     return (
       <div className="space-y-2.5">
+        {directBanner}
         {result.chatStyle === 'chat_bubbles' ? (
           <div className="flex items-start gap-2.5">
             <CompanionAvatar

@@ -77,6 +77,10 @@ import type { ToolkitProfileRepository } from './analyticalToolkit/types';
 import { loadConsultationMarkdownBundle } from './chartIntelligenceSnapshotStore';
 import { runDirectCiVedicConsultation } from './directCiConsultation';
 import {
+  runCompanionDirectCiConsultation,
+  shouldRunCompanionVedicCi,
+} from './companionDirectCi';
+import {
   runAdaptiveCiVedicConsultation,
   type AdaptiveCiTestOverrides,
 } from './adaptiveCiConsultation';
@@ -2072,6 +2076,179 @@ User's specific question: ${finalUserText}`;
 
     const companionModel =
       builtComp.modelOverride || runtime.consultationModel || getConsultationModel();
+
+    // Phase 1 & Phase 2: Opt-in Companion-native Single-Pass Vedic CI (direct_ci or adaptive_ci).
+    // Uses published companionPreset.personality_v2_json.vedic_ci_config; leaves Council,
+    // legacy O01–O12, Western, Hellenistic, Tarot, Numerology, Clarity, and non-Vedic untouched.
+    const publishedVedicCiConfig =
+      params.companionPreset?.personality_v2_json?.vedic_ci_config || null;
+    const isAdaptiveCiTurn = publishedVedicCiConfig?.execution_mode === 'adaptive_ci';
+    if (
+      shouldRunCompanionVedicCi({
+        activePillar,
+        hasVedicChartAccess: Boolean(builtComp.capabilities.chart_access.vedic),
+        vedicCiConfig: publishedVedicCiConfig,
+        hasProfileChart: hasChartData,
+      })
+    ) {
+      const compMemSources: string[] = [];
+      if (params.conversation.use_full_profile_memory && params.scopeMemoryContext) {
+        compMemSources.push('companion_scope_memory');
+      }
+      if (params.companionBond?.memory_summary) compMemSources.push('companion_bond');
+      if (params.companionCrossThreadSummary) compMemSources.push('cross_thread_summary');
+      if (params.councilReadingNotesText) compMemSources.push('council_reading_notes');
+      if (livingContextText) compMemSources.push('living_context_json');
+
+      let companionGocharWithLocation: string | null = null;
+      if (publishedVedicCiConfig?.include_temporal_ci !== false) {
+        const currentLoc = [
+          effectiveProfile?.current_city,
+          effectiveProfile?.current_state,
+          effectiveProfile?.current_country,
+        ]
+          .filter((s) => typeof s === 'string' && s.trim().length > 0)
+          .join(', ');
+        const daily = await getOrFetchDailyTransits().catch(() => null);
+        companionGocharWithLocation =
+          [
+            daily?.transitsText || '',
+            currentLoc
+              ? `CURRENT RESIDENCE / LOCATION: ${currentLoc} (Note for relocation and local timing context).`
+              : '',
+          ]
+            .filter(Boolean)
+            .join('\n\n') || null;
+      }
+
+      const directCiRes = await runCompanionDirectCiConsultation({
+        actorUserId: params.userId,
+        actorEmail: params.userEmail,
+        actorIsAdmin: Boolean(params.adminPreview),
+        conversationId: params.conversation.id,
+        companionSlug:
+          params.companionPreset?.slug || activeCompanionPersona?.slug || 'companion',
+        companionName:
+          params.companionPreset?.name || activeCompanionPersona?.name || 'Consultant',
+        vedicCiConfig: publishedVedicCiConfig,
+        personalityV2: params.companionPreset?.personality_v2_json || null,
+        profile: effectiveProfile,
+        assemblyManifest: builtComp.assemblyManifest,
+        userPrompt: finalUserText,
+        historyMessages: historyOpenRouterMessages,
+        modelUsed: companionModel,
+        temperature: builtComp.temperature,
+        maxOutputTokens: companionMaxOutputTokens,
+        languageSlug: params.languageSlug,
+        chatStyle: builtComp.chatStyle,
+        sharedCouncilNotesText: params.councilReadingNotesText || null,
+        gocharContextText: companionGocharWithLocation,
+        verificationModifierText,
+        consultationMarkdownOverride: params.consultationMarkdownOverride
+          ? {
+              microMd: params.consultationMarkdownOverride.microMd ?? null,
+              temporalMd: params.consultationMarkdownOverride.temporalMd ?? null,
+              mode: params.consultationMarkdownOverride.mode ?? null,
+              source: params.consultationMarkdownOverride.source ?? 'snapshot_044',
+            }
+          : null,
+        memorySources: compMemSources,
+        useFullProfileMemory: params.conversation.use_full_profile_memory,
+        abortSignal: params.abortSignal,
+        onStatus: params.onStatus,
+        onChunk: params.onChunk,
+      });
+
+      const directCiCredits =
+        directCiRes.leakIntercepted ||
+        directCiRes.aborted ||
+        directCiRes.isSnapshotPendingAnalyticalWait ||
+        directCiRes.diagnostics.blocked
+          ? 0
+          : calculateCreditsFromUsage(
+              directCiRes.tokensIn,
+              directCiRes.tokensOut,
+              directCiRes.fullText,
+              pricingConfig.chat_billing
+            );
+
+      directCiRes.diagnostics.creditsCharged = directCiCredits;
+      if (directCiRes.inspectorTrace?.overview) {
+        directCiRes.inspectorTrace.overview.creditsCharged = directCiCredits;
+      }
+
+      const directExtracted = extractHiddenDirectives(
+        directCiRes.rawText || directCiRes.fullText,
+        undefined,
+        params.referrableCompanions
+      );
+
+      let directTelemetryPayload: CompanionPipelineTelemetryPayload | null = null;
+      if (await isPipelineLoggingEnabled()) {
+        directTelemetryPayload = {
+          ...builtComp.telemetry,
+          appliedVerificationMode: verifiedTurn.appliedMode,
+          executionMode: 'single_pass',
+          modelId: companionModel,
+          maxOutputTokens: companionMaxOutputTokens,
+          systemPromptPreview: capTelemetryPreview(directCiRes.assembledSystemPrompt),
+          analyticalStages: [
+            {
+              stage: 1,
+              key: isAdaptiveCiTurn ? 'companion_adaptive_ci' : 'companion_direct_ci',
+              label: isAdaptiveCiTurn
+                ? 'Companion Adaptive CI (JEV + Single Pass)'
+                : 'Companion Direct CI (Single Pass)',
+              status: directCiRes.diagnostics.blocked ? 'failed' : 'executed',
+              latencyMs: directCiRes.diagnostics.latencyMs,
+              tokensIn: directCiRes.tokensIn,
+              tokensOut: directCiRes.tokensOut,
+              modelUsed: companionModel,
+              notes:
+                directCiRes.diagnostics.blockedReason ||
+                (isAdaptiveCiTurn && directCiRes.diagnostics.jevRouting?.fallbackUsed
+                  ? `JEV fallback: ${directCiRes.diagnostics.jevRouting.fallbackReason || directCiRes.diagnostics.jevRouting.source}`
+                  : undefined),
+            },
+          ],
+        };
+      }
+
+      return {
+        fullText: directCiRes.fullText,
+        techBreakdown: null,
+        tarotSpread:
+          directCiRes.aborted || directCiRes.diagnostics.blocked
+            ? null
+            : builtComp.tarotSpread || null,
+        tokensIn: directCiRes.tokensIn,
+        tokensOut: directCiRes.tokensOut,
+        creditsCharged: directCiCredits,
+        aborted: directCiRes.aborted,
+        leakIntercepted: directCiRes.leakIntercepted,
+        pendingProfile: null,
+        suggestions: null,
+        referral:
+          directCiRes.aborted ||
+          directCiRes.leakIntercepted ||
+          directCiRes.diagnostics.blocked
+            ? null
+            : directExtracted.referral,
+        renderStyle: builtComp.chatStyle,
+        companionTelemetry: directTelemetryPayload,
+        bridgeStatus: directCiRes.diagnostics.blocked
+          ? 'unavailable'
+          : directCiRes.legacyFallbackUsed
+          ? 'fallback'
+          : isAdaptiveCiTurn
+          ? 'adaptive_ci'
+          : 'direct_ci',
+        isSnapshotPendingAnalyticalWait: directCiRes.isSnapshotPendingAnalyticalWait,
+        legacyFallbackUsed: directCiRes.legacyFallbackUsed,
+        inspectorTrace: shouldCaptureInspector ? directCiRes.inspectorTrace : null,
+      };
+    }
+
     const companionStageModels = {
       ...runtime.stageModels,
       ...(builtComp.modelOverride

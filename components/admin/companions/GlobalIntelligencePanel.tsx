@@ -1007,7 +1007,7 @@ const GlobalIntelligencePanel: React.FC<GlobalIntelligencePanelProps> = ({
                           <div className="font-medium text-[#3D3830] truncate">
                             {item.name}{' '}
                             <span className="font-mono text-[11px] text-[#8B8275]">
-                              {item.age}
+                              {item.display_age_publicly !== false ? item.age : ''}
                               {item.sex}
                             </span>
                           </div>

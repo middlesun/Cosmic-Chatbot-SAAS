@@ -144,6 +144,7 @@ export interface AdminCompanionRosterSummary {
   legacy_id: string | null;
   name: string;
   age: number;
+  display_age_publicly?: boolean;
   sex: CompanionPresetRecord['sex'];
   tagline: string;
   card_subtitle: string;
@@ -187,6 +188,7 @@ export function toAdminCompanionRosterSummary(
     legacy_id: c.legacy_id ?? null,
     name: c.name,
     age: c.age,
+    display_age_publicly: v2.display_age_publicly !== false,
     sex: c.sex,
     tagline: c.tagline,
     card_subtitle: c.card_subtitle || '',

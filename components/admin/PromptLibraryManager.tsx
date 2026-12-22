@@ -122,10 +122,26 @@ function getCategoryLabel(category: string): string {
 
 const LOGICAL_MASTER_PROMPTS = 'logical_master_prompts';
 const LOGICAL_MASTER_CARTRIDGES = 'logical_master_cartridges';
+const LOGICAL_CONSULTANT_PROMPTS = 'logical_consultant_prompts';
+const LOGICAL_REPORT_PROMPTS = 'logical_report_prompts';
 const LOGICAL_OUTPUT_FORMATS = 'logical_output_formats';
 
+function isConsultantPrompt(p: Pick<SystemPromptRecord, 'category' | 'slug'>): boolean {
+  return p.category === 'master_prompts' && p.slug.startsWith('consultant_');
+}
+
+function isReportPrompt(p: Pick<SystemPromptRecord, 'category' | 'slug'>): boolean {
+  return p.category === 'master_prompts' && p.slug.startsWith('report_');
+}
+
 function isMasterCartridgePrompt(p: Pick<SystemPromptRecord, 'category' | 'slug'>): boolean {
-  return p.category === 'master_prompts' && p.slug.startsWith('aci_') && p.slug !== 'aci_master';
+  return (
+    p.category === 'master_prompts' &&
+    p.slug.startsWith('aci_') &&
+    p.slug !== 'aci_master' &&
+    !p.slug.startsWith('consultant_') &&
+    !p.slug.startsWith('report_')
+  );
 }
 
 function isOutputFormatPrompt(p: Pick<SystemPromptRecord, 'category' | 'slug'>): boolean {
@@ -133,13 +149,39 @@ function isOutputFormatPrompt(p: Pick<SystemPromptRecord, 'category' | 'slug'>):
 }
 
 function isStandardMasterPrompt(p: Pick<SystemPromptRecord, 'category' | 'slug'>): boolean {
-  return p.category === 'master_prompts' && (!p.slug.startsWith('aci_') || p.slug === 'aci_master');
+  return (
+    p.category === 'master_prompts' &&
+    !p.slug.startsWith('consultant_') &&
+    !p.slug.startsWith('report_') &&
+    (!p.slug.startsWith('aci_') || p.slug === 'aci_master')
+  );
 }
 
 function getLogicalGroupLabel(p: Pick<SystemPromptRecord, 'category' | 'slug'>): string {
-  if (isMasterCartridgePrompt(p)) return 'Master Cartridge';
+  if (isConsultantPrompt(p)) return 'Consultant Prompt';
+  if (isReportPrompt(p)) return 'Report Prompt';
+  if (isMasterCartridgePrompt(p)) return 'Master Modifier';
   if (isOutputFormatPrompt(p)) return 'Output Format';
   return getCategoryLabel(p.category);
+}
+
+function extractConsultantPromptTradition(p: Pick<SystemPromptRecord, 'slug' | 'tags'>): string {
+  const tags = (p.tags || []).map((t) => normalizeTagToken(t)).filter(Boolean);
+  const slugLower = (p.slug || '').toLowerCase();
+  for (const trad of ['vedic', 'western', 'hellenistic', 'tarot', 'numerology', 'clarity', 'domain']) {
+    if (tags.includes(trad) || slugLower.startsWith(`consultant_${trad}_`)) return trad;
+  }
+  return 'general';
+}
+
+function extractConsultantPromptOwner(p: Pick<SystemPromptRecord, 'slug' | 'tags'>): string {
+  const tags = (p.tags || []).map((t) => normalizeTagToken(t)).filter(Boolean);
+  const explicitOwner = tags.find((t) => t.startsWith('consultant:'));
+  if (explicitOwner) return explicitOwner.slice('consultant:'.length);
+  const slugLower = (p.slug || '').toLowerCase();
+  const match = /^consultant_(?:vedic|western|hellenistic|tarot|numerology|clarity|domain)_([a-z0-9_-]+)$/.exec(slugLower);
+  if (match && match[1]) return match[1];
+  return '';
 }
 
 function formatCharsCompact(len: number): string {
@@ -195,6 +237,8 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
   // Prompt Library state
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [consultantTraditionFilter, setConsultantTraditionFilter] = useState<string>('all');
+  const [consultantOwnerFilter, setConsultantOwnerFilter] = useState<string>('all');
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [showTagFilterBar, setShowTagFilterBar] = useState(false);
   const [sortBy, setSortBy] = useState<PromptSortMode>('default');
@@ -348,6 +392,8 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
       all: prompts.length,
       [LOGICAL_MASTER_PROMPTS]: 0,
       [LOGICAL_MASTER_CARTRIDGES]: 0,
+      [LOGICAL_CONSULTANT_PROMPTS]: 0,
+      [LOGICAL_REPORT_PROMPTS]: 0,
       [LOGICAL_OUTPUT_FORMATS]: 0,
     };
     for (const p of prompts) {
@@ -356,12 +402,31 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
         counts[LOGICAL_MASTER_PROMPTS] += 1;
       } else if (isMasterCartridgePrompt(p)) {
         counts[LOGICAL_MASTER_CARTRIDGES] += 1;
+      } else if (isConsultantPrompt(p)) {
+        counts[LOGICAL_CONSULTANT_PROMPTS] += 1;
+      } else if (isReportPrompt(p)) {
+        counts[LOGICAL_REPORT_PROMPTS] += 1;
       }
       if (isOutputFormatPrompt(p)) {
         counts[LOGICAL_OUTPUT_FORMATS] += 1;
       }
     }
     return counts;
+  }, [prompts]);
+
+  const consultantFilterOptions = useMemo(() => {
+    const traditions = new Set<string>();
+    const owners = new Set<string>();
+    for (const p of prompts) {
+      if (!isConsultantPrompt(p)) continue;
+      traditions.add(extractConsultantPromptTradition(p));
+      const owner = extractConsultantPromptOwner(p);
+      if (owner) owners.add(owner);
+    }
+    return {
+      traditions: Array.from(traditions).sort(),
+      owners: Array.from(owners).sort(),
+    };
   }, [prompts]);
 
   const allLibraryTags = useMemo(() => {
@@ -387,6 +452,22 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
           if (!isStandardMasterPrompt(p)) return false;
         } else if (categoryFilter === LOGICAL_MASTER_CARTRIDGES) {
           if (!isMasterCartridgePrompt(p)) return false;
+        } else if (categoryFilter === LOGICAL_CONSULTANT_PROMPTS) {
+          if (!isConsultantPrompt(p)) return false;
+          if (
+            consultantTraditionFilter !== 'all' &&
+            extractConsultantPromptTradition(p) !== consultantTraditionFilter
+          ) {
+            return false;
+          }
+          if (
+            consultantOwnerFilter !== 'all' &&
+            extractConsultantPromptOwner(p) !== consultantOwnerFilter
+          ) {
+            return false;
+          }
+        } else if (categoryFilter === LOGICAL_REPORT_PROMPTS) {
+          if (!isReportPrompt(p)) return false;
         } else if (categoryFilter === LOGICAL_OUTPUT_FORMATS) {
           if (!isOutputFormatPrompt(p)) return false;
         } else if (categoryFilter !== 'all' && p.category !== categoryFilter) {
@@ -398,6 +479,7 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
         if (!q) return true;
         return (
           p.display_name.toLowerCase().includes(q) ||
+          p.slug.toLowerCase().includes(q) ||
           (tagQ.length > 0 && normalizedTags.some((t) => t.includes(tagQ)))
         );
       })
@@ -429,7 +511,16 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
           a.display_name.localeCompare(b.display_name)
         );
       });
-  }, [prompts, searchQuery, categoryFilter, activeOnly, tagFilter, sortBy]);
+  }, [
+    prompts,
+    searchQuery,
+    categoryFilter,
+    consultantTraditionFilter,
+    consultantOwnerFilter,
+    activeOnly,
+    tagFilter,
+    sortBy,
+  ]);
 
   const selectedPrompt = useMemo(
     () => prompts.find((p) => p.id === selectedPromptId) || null,
@@ -514,8 +605,36 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
     if (categoryFilter === LOGICAL_MASTER_CARTRIDGES) {
       setDraftSlug('aci_');
       setDraftCategory('master_prompts');
-      setDraftTagsList(Array.from(new Set([...(tagFilter ? [tagFilter] : []), 'adaptive_ci', 'cartridge'])));
-      setDraftDescription('Specialist Master Cartridge for Adaptive CI (stored under master_prompts category).');
+      setDraftTagsList(Array.from(new Set([...(tagFilter ? [tagFilter] : []), 'adaptive_ci', 'modifier'])));
+      setDraftDescription('Shared Master Modifier for Adaptive CI / Direct CI (stored under master_prompts category).');
+    } else if (categoryFilter === LOGICAL_CONSULTANT_PROMPTS) {
+      const tradPrefix =
+        consultantTraditionFilter !== 'all' && consultantTraditionFilter !== 'general'
+          ? `${consultantTraditionFilter}_`
+          : 'vedic_';
+      const ownerSuffix = consultantOwnerFilter !== 'all' ? `${consultantOwnerFilter}` : '';
+      setDraftSlug(`consultant_${tradPrefix}${ownerSuffix}`);
+      setDraftCategory('master_prompts');
+      setDraftTagsList(
+        Array.from(
+          new Set([
+            ...(tagFilter ? [tagFilter] : []),
+            'consultant',
+            ...(consultantTraditionFilter !== 'all' ? [consultantTraditionFilter] : ['vedic']),
+            ...(consultantOwnerFilter !== 'all' ? [`consultant:${consultantOwnerFilter}`] : []),
+          ])
+        )
+      );
+      setDraftDescription(
+        'Individual Consultant Master Modifier stored under master_prompts with consultant_ prefix (isolated from Council Master Modifiers & JEV).'
+      );
+    } else if (categoryFilter === LOGICAL_REPORT_PROMPTS) {
+      setDraftSlug('report_');
+      setDraftCategory('master_prompts');
+      setDraftTagsList(Array.from(new Set([...(tagFilter ? [tagFilter] : []), 'instant_clarity', 'report'])));
+      setDraftDescription(
+        'Instant Clarity / Report prompt module stored under master_prompts with report_ prefix (isolated from Council Master Modifiers & JEV).'
+      );
     } else if (categoryFilter === LOGICAL_OUTPUT_FORMATS) {
       setDraftSlug('aci_format_');
       setDraftCategory('output');
@@ -1306,7 +1425,33 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
                     : 'bg-[#FDFBF7] border border-[#B8965A]/40 text-[#3D3830] hover:bg-[#B8965A]/15'
                 }`}
               >
-                Master Cartridges ({categoryCounts[LOGICAL_MASTER_CARTRIDGES] || 0})
+                Master Modifiers ({categoryCounts[LOGICAL_MASTER_CARTRIDGES] || 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCategoryFilter(LOGICAL_CONSULTANT_PROMPTS);
+                  setConsultantTraditionFilter('all');
+                  setConsultantOwnerFilter('all');
+                }}
+                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  categoryFilter === LOGICAL_CONSULTANT_PROMPTS
+                    ? 'bg-[#3D3830] text-[#FAF7F2]'
+                    : 'bg-[#FDFBF7] border border-[#2D6A4F]/40 text-[#2D6A4F] hover:bg-[#2D6A4F]/10'
+                }`}
+              >
+                Consultant Prompts ({categoryCounts[LOGICAL_CONSULTANT_PROMPTS] || 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => setCategoryFilter(LOGICAL_REPORT_PROMPTS)}
+                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  categoryFilter === LOGICAL_REPORT_PROMPTS
+                    ? 'bg-[#3D3830] text-[#FAF7F2]'
+                    : 'bg-[#FDFBF7] border border-[#4E6B85]/40 text-[#4E6B85] hover:bg-[#4E6B85]/10'
+                }`}
+              >
+                Report Prompts ({categoryCounts[LOGICAL_REPORT_PROMPTS] || 0})
               </button>
               <button
                 type="button"
@@ -1365,9 +1510,61 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
               <div className="rounded-xl border border-[#B8965A]/30 bg-[#B8965A]/8 px-3.5 py-2 text-[11px] text-[#5C5449]">
                 Logical view over <span className="font-mono text-[#3D3830]">master_prompts</span> slugs starting with{' '}
                 <span className="font-mono text-[#3D3830]">aci_</span> (excluding{' '}
-                <span className="font-mono text-[#3D3830]">aci_master</span>). Zero database migration required — click{' '}
-                <strong className="text-[#3D3830]">New</strong> to create a cartridge pre-configured with{' '}
+                <span className="font-mono text-[#3D3830]">aci_master</span>,{' '}
+                <span className="font-mono text-[#3D3830]">consultant_</span>, and{' '}
+                <span className="font-mono text-[#3D3830]">report_</span>). Shared across Council & opted-in Consultants with zero duplication. Click{' '}
+                <strong className="text-[#3D3830]">New</strong> to create a Master Modifier pre-configured with{' '}
                 <span className="font-mono text-[#3D3830]">aci_</span>.
+              </div>
+            )}
+            {categoryFilter === LOGICAL_REPORT_PROMPTS && (
+              <div className="rounded-xl border border-[#4E6B85]/30 bg-[#4E6B85]/6 px-3.5 py-2 text-[11px] text-[#5C5449]">
+                Logical view over <span className="font-mono text-[#3D3830]">master_prompts</span> slugs starting with{' '}
+                <span className="font-mono text-[#3D3830]">report_</span> (for Instant Clarity & Reports). Strictly isolated from Council Master Modifiers & JEV routing. Click{' '}
+                <strong className="text-[#3D3830]">New</strong> to pre-fill{' '}
+                <span className="font-mono text-[#3D3830]">report_</span>.
+              </div>
+            )}
+            {categoryFilter === LOGICAL_CONSULTANT_PROMPTS && (
+              <div className="space-y-2 rounded-xl border border-[#2D6A4F]/25 bg-[#2D6A4F]/6 px-3.5 py-2.5 text-[11px] text-[#5C5449]">
+                <div>
+                  Logical view over <span className="font-mono text-[#3D3830]">master_prompts</span> slugs starting with{' '}
+                  <span className="font-mono text-[#3D3830]">consultant_</span> (e.g.{' '}
+                  <span className="font-mono text-[#3D3830]">consultant_vedic_*</span>,{' '}
+                  <span className="font-mono text-[#3D3830]">consultant_domain_*</span>). Strictly isolated from Council Master Modifiers & JEV routing. Click{' '}
+                  <strong className="text-[#3D3830]">New</strong> to pre-fill{' '}
+                  <span className="font-mono text-[#3D3830]">consultant_</span>.
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <div className="min-w-[160px]">
+                    <CustomSelect
+                      value={consultantTraditionFilter}
+                      onChange={setConsultantTraditionFilter}
+                      options={[
+                        { value: 'all', label: 'Tradition: All' },
+                        ...Array.from(
+                          new Set(['vedic', 'western', 'domain', ...consultantFilterOptions.traditions])
+                        ).map((t) => ({
+                          value: t,
+                          label: `Tradition: ${t.charAt(0).toUpperCase() + t.slice(1)}`,
+                        })),
+                      ]}
+                    />
+                  </div>
+                  <div className="min-w-[180px]">
+                    <CustomSelect
+                      value={consultantOwnerFilter}
+                      onChange={setConsultantOwnerFilter}
+                      options={[
+                        { value: 'all', label: 'Consultant: All' },
+                        ...consultantFilterOptions.owners.map((o) => ({
+                          value: o,
+                          label: `Consultant: ${o}`,
+                        })),
+                      ]}
+                    />
+                  </div>
+                </div>
               </div>
             )}
             {categoryFilter === LOGICAL_OUTPUT_FORMATS && (

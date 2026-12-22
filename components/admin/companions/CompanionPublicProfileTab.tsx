@@ -241,6 +241,32 @@ const CompanionPublicProfileTab: React.FC<CompanionPublicProfileTabProps> = ({
               options={SEX_OPTIONS}
             />
           </div>
+          <label className="col-span-2 flex items-center justify-between gap-3 rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] px-3.5 py-2.5 cursor-pointer">
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-[#3D3830]">Display Age Publicly</div>
+              <div className="text-[11px] text-[#8B8275]">
+                Turn off to hide numeric age on cards, headers, roster rows, and previews. Age stays saved internally for persona calibration.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={draft.personality_v2_json?.display_age_publicly !== false}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setDraft((prev) => {
+                  if (!prev) return prev;
+                  const baseV2 = prev.personality_v2_json;
+                  return {
+                    ...prev,
+                    personality_v2_json: baseV2
+                      ? { ...baseV2, display_age_publicly: checked }
+                      : undefined,
+                  };
+                });
+              }}
+              className="h-4 w-4 accent-[#3D3830] shrink-0"
+            />
+          </label>
         </div>
       </div>
 

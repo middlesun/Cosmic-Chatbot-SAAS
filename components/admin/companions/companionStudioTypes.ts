@@ -41,6 +41,7 @@ export interface AdminCompanionRosterSummary {
   legacy_id: string | null;
   name: string;
   age: number;
+  display_age_publicly?: boolean;
   sex: CompanionSex;
   tagline: string;
   card_subtitle: string;

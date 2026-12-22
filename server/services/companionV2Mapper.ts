@@ -388,6 +388,9 @@ export function synthesizePersonalityV2FromV1(
           },
     contextual_nuances: existing.contextual_nuances || [],
     reference_dialogues: existing.reference_dialogues || [],
+    domain_intelligence: existing.domain_intelligence || '',
+    display_age_publicly: existing.display_age_publicly !== false,
+    vedic_ci_config: existing.vedic_ci_config,
     core_identity_locked:
       typeof record.core_identity_locked === 'boolean'
         ? record.core_identity_locked

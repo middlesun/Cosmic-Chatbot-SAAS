@@ -882,9 +882,11 @@ const AppDashboardHome: React.FC = () => {
                               <h3 className="font-cc-display text-lg font-medium text-[#3D3830] truncate">
                                 {comp.name}
                               </h3>
-                              <span className="font-mono tabular-nums text-[11px] text-[#8B8275] shrink-0">
-                                {comp.age}
-                              </span>
+                              {comp.display_age_publicly !== false && (
+                                <span className="font-mono tabular-nums text-[11px] text-[#8B8275] shrink-0">
+                                  {comp.age}
+                                </span>
+                              )}
                             </div>
                             <p className="text-[11px] font-medium text-[#8B7355] truncate">
                               {comp.card_subtitle || comp.primary_expertise}

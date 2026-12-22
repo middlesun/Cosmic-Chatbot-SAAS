@@ -142,6 +142,7 @@ export interface HomeSummaryResponse {
     slug: string;
     name: string;
     age: number;
+    display_age_publicly?: boolean;
     sex?: CompanionSex;
     primary_expertise: string;
     card_subtitle?: string;

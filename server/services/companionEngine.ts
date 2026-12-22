@@ -47,6 +47,11 @@ import {
 } from '../../lib/companionV2Schema';
 import { createInMemoryToolkitRepository } from './analyticalToolkit/gateway';
 import {
+  runCompanionDirectCiConsultation,
+  shouldRunCompanionVedicCi,
+  type CompanionDirectCiDiagnostics,
+} from './companionDirectCi';
+import {
   createOpenRouterOrchestrationAdapter,
   executeO01O12Orchestration,
 } from './orchestration/orchestrator';
@@ -3958,7 +3963,7 @@ export function buildOrchestrationInspectionFromResult(params: {
 export interface CompanionSandboxResult {
   companionSlug: string;
   companionName: string;
-  executionRuntime?: 'orchestrated' | 'prompt_only';
+  executionRuntime?: 'orchestrated' | 'direct_ci' | 'adaptive_ci' | 'prompt_only';
   assembledSystemPrompt: string;
   chatStyle: ChatStyle;
   modelUsed: string;
@@ -3971,6 +3976,7 @@ export interface CompanionSandboxResult {
   assemblyManifest: CompanionAssemblyManifest;
   tarotSpread?: DrawnTarotSpread | null;
   orchestrationInspection?: CompanionOrchestrationInspection | null;
+  directCiDiagnostics?: CompanionDirectCiDiagnostics | null;
   tokenBreakdown: {
     totalEstimatedTokens: number;
     capsuleEstimatedTokens: number;
@@ -4249,6 +4255,89 @@ export async function runCompanionSandboxTest(params: {
       sectionsCount: built.assemblyManifest.layersLoaded.length,
     },
   };
+
+  // Phase 1 & Phase 2: Route opted-in Vedic Direct/Adaptive CI consultants through the exact same runner as live chat.
+  if (
+    executionRuntime !== 'prompt_only' &&
+    resolvedPrompt &&
+    shouldRunCompanionVedicCi({
+      activePillar: 'companion',
+      hasVedicChartAccess: Boolean(built.capabilities.chart_access.vedic),
+      vedicCiConfig: v2.vedic_ci_config,
+      hasProfileChart: hasChartData,
+    })
+  ) {
+    const canRunLive = Boolean(params.runLiveModel && openrouterConfigured);
+    const verificationModifierText =
+      verifiedTurn.userText.length > resolvedPrompt.length
+        ? verifiedTurn.userText.slice(resolvedPrompt.length).trim()
+        : null;
+
+    const directCiRes = await runCompanionDirectCiConsultation({
+      actorUserId: 'admin_sandbox_actor',
+      actorIsAdmin: true,
+      companionSlug: params.preset.slug,
+      companionName: params.preset.name,
+      vedicCiConfig: v2.vedic_ci_config,
+      personalityV2: v2,
+      profile: {
+        id: `sandbox_${sim?.sampleChartKey || 'aarav_vedic'}`,
+        name: userDefaultProfile.name || 'Sandbox User',
+        short_name: userDefaultProfile.short_name ?? null,
+        birth_date: userDefaultProfile.birth_date ?? null,
+        birth_city: userDefaultProfile.birth_city ?? null,
+        birth_country: userDefaultProfile.birth_country ?? null,
+        has_birth_chart: hasChartData,
+        chart_json: (userDefaultProfile.chart_json as unknown as Record<string, unknown>) || null,
+        chart_text_context: userDefaultProfile.chart_text_context ?? null,
+      },
+      assemblyManifest: built.assemblyManifest,
+      userPrompt: resolvedPrompt,
+      historyMessages: resolvedHistory.slice(-12),
+      modelUsed,
+      temperature: built.temperature,
+      maxOutputTokens: Math.min(4800, built.capabilities.max_output_tokens || 2800),
+      languageSlug: effectiveLanguage,
+      chatStyle: built.chatStyle,
+      verificationModifierText,
+      dryRun: !canRunLive,
+      openrouterConfigured,
+    });
+
+    result.executionRuntime =
+      v2.vedic_ci_config?.execution_mode === 'adaptive_ci' ? 'adaptive_ci' : 'direct_ci';
+    result.directCiDiagnostics = directCiRes.diagnostics;
+    if (directCiRes.assembledSystemPrompt) {
+      result.assembledSystemPrompt = directCiRes.assembledSystemPrompt;
+      result.assemblyManifest = {
+        ...result.assemblyManifest,
+        fullAssembledPrompt: directCiRes.assembledSystemPrompt,
+      };
+      result.tokenBreakdown = {
+        ...result.tokenBreakdown,
+        totalEstimatedTokens: directCiRes.diagnostics.totalApproxTokens,
+        characterChars: directCiRes.diagnostics.totalSystemChars,
+        sectionsCount: directCiRes.diagnostics.components.length,
+      };
+    }
+    result.latencyMs = directCiRes.diagnostics.latencyMs;
+    result.inspectorTrace = directCiRes.inspectorTrace;
+
+    if (directCiRes.diagnostics.blocked && directCiRes.diagnostics.blockedReason) {
+      result.liveModelError = directCiRes.diagnostics.blockedReason;
+    } else if (params.runLiveModel && !openrouterConfigured) {
+      result.liveModelError =
+        'OpenRouter API key is not configured in this environment. Direct CI dry-run prompt assembly succeeded ($0 spend).';
+    } else if (canRunLive && directCiRes.fullText) {
+      result.replyText = directCiRes.fullText;
+      result.parsedReply = parseCompanionReplyPreview(directCiRes.fullText);
+      result.usage = {
+        promptTokens: directCiRes.tokensIn,
+        completionTokens: directCiRes.tokensOut,
+      };
+    }
+    return result;
+  }
 
   // Production-equivalent O01–O12 orchestrated runtime (supports BOTH live OpenRouter AND $0 dry-run inspection!)
   if (executionRuntime === 'orchestrated' && resolvedPrompt) {

@@ -797,6 +797,7 @@ export interface PublicCompanionCard {
   slug: string;
   name: string;
   age: number;
+  display_age_publicly?: boolean;
   sex: CompanionSex;
   card_subtitle?: string;
   tagline: string;
@@ -837,6 +838,7 @@ export interface CompanionPersona {
   slug?: string;
   name: string;
   age: number;
+  display_age_publicly?: boolean;
   gender: CompanionSex;
   companion_type: CompanionArchetypeSlug;
   role_label: string;

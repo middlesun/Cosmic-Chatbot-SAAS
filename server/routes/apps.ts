@@ -722,6 +722,7 @@ router.get('/home-summary', requireAuth, async (req: AuthenticatedRequest, res) 
     slug: card.slug,
     name: card.name,
     age: card.age,
+    display_age_publicly: card.display_age_publicly !== false,
     sex: card.sex,
     primary_expertise: card.primary_expertise,
     card_subtitle: card.card_subtitle,
