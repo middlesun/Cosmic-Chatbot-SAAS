@@ -152,9 +152,9 @@ const PRIMARY_ADMIN_NAV: SidebarNavItem[] = [
   },
   {
     key: 'reports',
-    label: 'Reports manager',
+    label: 'Instant Clarity & Reports',
     path: '/app/admin/reports',
-    description: 'Report catalog, credit pricing, and multi-pass prompt/recipe chains.',
+    description: 'Topics, micro sales pages, pricing previews, prompt chains, orders diagnostics & funnel analytics.',
     icon: ScrollText,
   },
   {

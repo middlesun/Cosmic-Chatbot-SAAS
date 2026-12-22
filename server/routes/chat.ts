@@ -15,6 +15,7 @@ import {
   sanitizeAssistantOutput,
   streamConsultationResponse,
   type MessageSuggestions,
+  type PriorInstantClarityContext,
 } from '../services/geminiOrchestrator';
 import { OpenRouterHttpError } from '../services/openrouter';
 import { geocodeBirthLocation, isAstrologyApiConfigured } from '../services/astrologyApi';
@@ -223,6 +224,51 @@ async function getUserInferredFluency(
   } catch {
     return null;
   }
+}
+
+export interface LinkedReportLookupAdapter {
+  getOrderSummary(orderId: string, userId: string): Promise<{
+    id: string;
+    user_id: string;
+    report_catalog_id: string;
+    astrology_mode?: string | null;
+    partner_profile_id?: string | null;
+    report_summary_capsule?: string | null;
+    created_at?: string | null;
+    completed_at?: string | null;
+  } | null>;
+  getCatalogName(catalogId: string): Promise<string | null>;
+}
+
+/**
+ * Lightweight Turn 2+ loader for persistent Report-to-Chat context.
+ * Strictly selects explicit summary columns — NEVER select('*') or step_outputs_json!
+ */
+export async function loadLinkedReportContextForTurn(
+  params: { linkedReportId?: string | null; userId: string },
+  adapter: LinkedReportLookupAdapter
+): Promise<PriorInstantClarityContext | null> {
+  const reportId = typeof params.linkedReportId === 'string' ? params.linkedReportId.trim() : '';
+  if (!reportId) return null;
+
+  const order = await adapter.getOrderSummary(reportId, params.userId);
+  if (!order || order.user_id !== params.userId) return null;
+  const capsule = typeof order.report_summary_capsule === 'string' ? order.report_summary_capsule.trim() : '';
+  if (!capsule) return null;
+
+  const catalogName = (await adapter.getCatalogName(order.report_catalog_id)) || 'Instant Clarity Report';
+  const chartVersionMatch = capsule.match(/Chart Version:\s*([^\n\r]+)/i);
+
+  return {
+    reportOrderId: order.id,
+    reportName: catalogName,
+    astrologyMode: order.astrology_mode === 'western' ? 'western' : 'vedic',
+    partnerProfileId: order.partner_profile_id ?? null,
+    summaryCapsule: capsule,
+    completedAt: order.completed_at ?? null,
+    createdAt: order.created_at ?? null,
+    chartVersion: chartVersionMatch ? chartVersionMatch[1].trim() : null,
+  };
 }
 
 function isChatModeConstraintError(
@@ -2755,6 +2801,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     id: string;
     user_id: string;
     profile_id: string | null;
+    linked_report_id?: string | null;
     title: string;
     mode_type: 'reading' | 'learn_astrology' | 'report_followup';
     pillar?: ChatPillar;
@@ -4601,6 +4648,49 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
   let failureStage: 'routing' | 'prep' | 'pre_stream' | 'streaming' | 'persistence' = 'streaming';
 
   try {
+    // Load lightweight prior Instant Clarity summary capsule on Turn 2+ when linked_report_id is set
+    let priorReportContext: PriorInstantClarityContext | null = null;
+    if (conversation.linked_report_id) {
+      try {
+        priorReportContext = await loadLinkedReportContextForTurn(
+          { linkedReportId: conversation.linked_report_id, userId: req.appUser.id },
+          {
+            async getOrderSummary(orderId, userId) {
+              const res = await supabaseAdmin
+                .from('report_orders')
+                .select(
+                  'id, user_id, report_catalog_id, astrology_mode, partner_profile_id, report_summary_capsule, created_at, completed_at'
+                )
+                .eq('id', orderId)
+                .eq('user_id', userId)
+                .maybeSingle();
+              if (res.error || !res.data) return null;
+              return res.data as unknown as {
+                id: string;
+                user_id: string;
+                report_catalog_id: string;
+                astrology_mode?: string | null;
+                partner_profile_id?: string | null;
+                report_summary_capsule?: string | null;
+                created_at?: string | null;
+                completed_at?: string | null;
+              };
+            },
+            async getCatalogName(catalogId) {
+              const res = await supabaseAdmin
+                .from('report_catalog')
+                .select('name')
+                .eq('id', catalogId)
+                .maybeSingle();
+              return (res.data as { name?: string } | null)?.name || null;
+            },
+          }
+        );
+      } catch {
+        priorReportContext = null;
+      }
+    }
+
     const streamResult = await streamConsultationResponse({
       userId: req.appUser.id,
       userEmail: req.appUser.email || null,
@@ -4611,6 +4701,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
       companionChatMode: effectiveCompanionChatMode,
       companionCrossThreadSummary: activePillar === 'companion' ? scopeMemoryContext : null,
       councilReadingNotesText: activePillar === 'companion' ? councilReadingNotesText : null,
+      priorReportContext,
       referrableCompanions: activePillar === 'companion' ? referrableCompanions : undefined,
       clientLocalHour,
       adminPreview: Boolean(

@@ -1,15 +1,20 @@
 /**
- * CosmicCouncil Deep Research Reports Worker (DEV20 Migration — Shared K01–K10 & T01–T08 Backend)
+ * CosmicCouncil Deep Research Reports & Instant Clarity Worker (Phase 2)
  *
- * Replaces legacy `profiles.chart_text_context` + `chartCompiler.ts` bypass with:
- *  - Shared `AnalyticalToolkitGateway` progressive retrieval (`R0–R3`) + lazy V2 bridge
- *  - `K10` / `T08` temporal adjudication (`refineInvestigation` TMR 16-op, 3 robust cores,
- *    precision ceiling, 8D uncertainty, zero fabricated probabilities)
- *  - Preserved multi-pass synthesis, atomic credit refunds on failure, PDF generation,
- *    Resend notification email, and `EntityRef` + `chartVersion` Report-to-Chat handoff
- *  - Clean dependency-injection support (`processReportOrderWithDeps`) for offline E2E verification
+ * Reuses shared K01–K10 & T01–T08 infrastructure (`AnalyticalToolkitGateway`,
+ * `loadConsultationMarkdownBundle` Migration 044, `deduct_user_credits` /
+ * `grant_user_credits`, `pdfGenerator.ts`, Resend ready email) and adds:
+ *  - DB-backed durable job leases (`claimReportOrderLease`, heartbeat renewal,
+ *    `recoverStaleReportOrders`, idempotent `refunded_at IS NULL` refund guard)
+ *  - Pinned `ci_config_json` + `aci_*` / `report_*` prompt slugs (skips JEV routing)
+ *  - Dual-chart synastry separation (Chart A vs Chart B)
+ *  - Mandatory Verification & AutoCorrect on EVERY paid consultation
+ *  - Token & `generation_cost_usd` capture per order
+ *  - Decoupled web-first delivery (`status='completed'` BEFORE async PDF upload)
+ *  - Clean dependency-injection support (`processReportOrderWithDeps`) for offline tests
  */
 
+import crypto from 'node:crypto';
 import { scheduleBackgroundTask } from '../lib/backgroundTask';
 import { logger } from '../lib/logger';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
@@ -36,8 +41,22 @@ import {
   loadConsultationMarkdownBundle,
   mapInquiryToHybridDomain,
 } from '../services/chartIntelligenceSnapshotStore';
-import type { HybridMdDomainId } from '../services/chartIntelligence/dedupTypes';
+import { isHybridMdDomainId } from '../services/chartIntelligence/domainMapping';
+import type { HybridMdDomainId, MarkdownRenderMode } from '../services/chartIntelligence/dedupTypes';
 import { buildNativeLanguageEditorialDoctrine } from '../../lib/languageCatalog';
+import type {
+  ConsultationCiConfig,
+  ConsultationDeliverable,
+  VerificationConfig,
+} from '../../lib/instantClaritySchema';
+import {
+  formatDeliverablesDirectiveBlock,
+  verifyAndAutoCorrectConsultation,
+  type VerificationJson,
+} from '../services/instantClarityVerification';
+
+export const DEFAULT_REPORT_LEASE_SECONDS = 180;
+export const DEFAULT_REPORT_RECOVERY_INTERVAL_MS = 5 * 60 * 1000;
 
 export interface StepOutputRecord {
   stepNumber: number;
@@ -50,13 +69,25 @@ export interface ReportOrderRecord {
   id: string;
   user_id: string;
   profile_id: string;
+  partner_profile_id?: string | null;
   report_catalog_id: string;
   astrology_mode?: string | null;
   user_questions?: string | null;
+  intake_answers_json?: Record<string, unknown> | null;
+  custom_question_text?: string | null;
+  custom_scope_accepted_at?: string | null;
+  batch_id?: string | null;
   credits_charged: number;
   status: string;
   progress_step?: string | null;
   linked_conversation_id?: string | null;
+  lease_owner?: string | null;
+  lease_expires_at?: string | null;
+  attempt_count?: number | null;
+  max_attempts?: number | null;
+  last_heartbeat_at?: string | null;
+  pdf_status?: string | null;
+  refunded_at?: string | null;
   created_at?: string;
 }
 
@@ -84,10 +115,17 @@ export interface ReportProfileRecord {
 
 export interface ReportCatalogRecord {
   id: string;
+  slug?: string | null;
   name: string;
   category: string;
+  price_credits?: number | null;
+  is_active?: boolean | null;
   prompt_chain_json?: unknown;
   model_id?: string | null;
+  deliverables_json?: ConsultationDeliverable[] | null;
+  ci_config_json?: Partial<ConsultationCiConfig> | null;
+  verification_config_json?: Partial<VerificationConfig> | null;
+  internal_profile_tier?: string | null;
 }
 
 export interface ReportUserRecord {
@@ -95,6 +133,22 @@ export interface ReportUserRecord {
   email?: string | null;
   full_name?: string | null;
   default_language?: string | null;
+}
+
+export interface ReportTokenUsageTotals {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  synthesisPasses: number;
+  verificationCalls: number;
+}
+
+export interface ReportLlmCompletionOutput {
+  text: string;
+  promptTokens?: number;
+  completionTokens?: number;
+  totalTokens?: number;
+  costUsd?: number | null;
 }
 
 export interface ReportAnalyticalDossierContext {
@@ -109,7 +163,7 @@ export interface ReportAnalyticalDossierContext {
   entityCitations: EntityRef[];
   structuredEvidenceBriefMarkdown: string;
   provenanceNotices: string[];
-  markdownSheetMode?: 'domain' | 'full' | null;
+  markdownSheetMode?: MarkdownRenderMode | null;
   markdownSheetDomain?: HybridMdDomainId | null;
   markdownSheetSource?: 'snapshot_044' | null;
 }
@@ -122,29 +176,57 @@ export interface ReportWorkerPersistenceAdapter {
   getUser(userId: string): Promise<ReportUserRecord | null>;
   updateOrder(orderId: string, fields: Record<string, unknown>): Promise<void>;
   refundCredits(params: { userId: string; amount: number; orderId: string }): Promise<void>;
+  tryMarkRefunded?(orderId: string, reason: string, refundedAtIso: string): Promise<boolean>;
+  claimOrderLease?(
+    orderId: string,
+    workerId: string,
+    leaseSeconds: number
+  ): Promise<ReportOrderRecord | null>;
+  heartbeatOrderLease?(
+    orderId: string,
+    workerId: string,
+    leaseSeconds: number
+  ): Promise<boolean>;
+  listExpiredLeaseOrders?(nowIso: string, limit?: number): Promise<ReportOrderRecord[]>;
+  requeueOrder?(orderId: string, nextStep: string): Promise<boolean>;
   getToolkitRepository(profile: ReportProfileRecord): ToolkitProfileRepository;
   loadReportMarkdownSheet?(params: {
     profile: ReportProfileRecord;
     userId: string;
     mode: 'vedic' | 'western';
+    sheetMode?: MarkdownRenderMode;
     domain: HybridMdDomainId | null;
+    includesTemporal?: boolean;
     targetDateIso: string;
   }): Promise<{
-    mode: 'domain' | 'full';
+    mode: MarkdownRenderMode;
     domain: HybridMdDomainId | null;
     markdown: string;
     includesTemporal: boolean;
   } | null>;
   getTransitsText(mode: 'vedic' | 'western'): Promise<string>;
   getRuntimeConfig(): Promise<{ consultationModel: string; reportPassMaxTokens: number }>;
-  resolveRecipe(slug: string): Promise<{ model_id?: string | null; steps_json?: Array<{ enabled?: boolean; prompt_slug?: string; inline_override?: string | null }> } | null>;
+  resolveRecipe(slug: string): Promise<{
+    model_id?: string | null;
+    steps_json?: Array<{ enabled?: boolean; prompt_slug?: string; inline_override?: string | null }>;
+  } | null>;
   resolvePromptBodies(slugs: string[]): Promise<Record<string, string>>;
   completeLlmPass(params: {
     model: string;
     maxTokens: number;
     system: string;
     prompt: string;
+    jsonMode?: boolean;
+    purpose?: 'synthesis' | 'verify' | 'autocorrect';
   }): Promise<string>;
+  completeLlmPassWithUsage?(params: {
+    model: string;
+    maxTokens: number;
+    system: string;
+    prompt: string;
+    jsonMode?: boolean;
+    purpose?: 'synthesis' | 'verify' | 'autocorrect';
+  }): Promise<ReportLlmCompletionOutput>;
   generateFollowups(params: {
     userQuestion: string;
     assistantAnswer: string;
@@ -159,6 +241,7 @@ export interface ReportWorkerPersistenceAdapter {
     birthSummary: string;
     finalMarkdown: string;
   }): Promise<void>;
+  scheduleBackgroundTask?(task: () => Promise<void>): void;
   createReportFollowupConversation(params: {
     userId: string;
     profileId: string;
@@ -180,6 +263,8 @@ export interface ReportWorkerPersistenceAdapter {
   }): Promise<void>;
 }
 
+const REPORT_ORDER_COLUMNS_P2 =
+  'id, user_id, profile_id, partner_profile_id, report_catalog_id, astrology_mode, user_questions, intake_answers_json, custom_question_text, custom_scope_accepted_at, batch_id, credits_charged, status, progress_step, linked_conversation_id, lease_owner, lease_expires_at, attempt_count, max_attempts, last_heartbeat_at, pdf_status, refunded_at, created_at';
 const REPORT_ORDER_COLUMNS =
   'id, user_id, profile_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, linked_conversation_id, created_at';
 const REPORT_ORDER_COLUMNS_LEGACY =
@@ -189,24 +274,40 @@ const REPORT_PROFILE_COLUMNS_LEGACY =
 const REPORT_PROFILE_COLUMNS_WITH_ANALYTICAL_TS = `${REPORT_PROFILE_COLUMNS_LEGACY}, analytical_updated_at`;
 const REPORT_PROFILE_COLUMNS_WITH_CANONICAL_ONLY = `${REPORT_PROFILE_COLUMNS_LEGACY}, canonical_layer_a_json`;
 const REPORT_PROFILE_COLUMNS = `${REPORT_PROFILE_COLUMNS_LEGACY}, analytical_updated_at, canonical_layer_a_json`;
+const REPORT_CATALOG_COLUMNS_P2 =
+  'id, slug, name, category, price_credits, is_active, prompt_chain_json, model_id, deliverables_json, ci_config_json, verification_config_json, internal_profile_tier';
 const REPORT_CATALOG_COLUMNS = 'id, name, category, prompt_chain_json, model_id';
 
-const activeWorkers = new Set<string>();
+const PROCESS_WORKER_PREFIX = `worker-${crypto.randomUUID().slice(0, 8)}`;
+let recoveryIntervalHandle: ReturnType<typeof setInterval> | null = null;
 
+function makeWorkerId(): string {
+  return `${PROCESS_WORKER_PREFIX}-${crypto.randomUUID().slice(0, 6)}`;
+}
+
+function isMissingColumnError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || '');
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    (/column/i.test(msg) && /(does not exist|schema cache)/i.test(msg))
+  );
+}
+
+/**
+ * Enqueues a report order via `scheduleBackgroundTask`.
+ * Concurrency safety is enforced by DB-backed durable lease claiming inside
+ * `processReportOrderWithDeps` rather than fragile in-memory-only sets.
+ */
 export function enqueueReportOrder(
   orderId: string,
   appOrigin?: string,
   astrologyMode?: 'vedic' | 'western'
 ): void {
-  if (activeWorkers.has(orderId)) return;
-  activeWorkers.add(orderId);
-
   scheduleBackgroundTask(async () => {
-    try {
-      await processReportOrder(orderId, appOrigin, astrologyMode);
-    } finally {
-      activeWorkers.delete(orderId);
-    }
+    await processReportOrder(orderId, appOrigin, astrologyMode);
   });
 }
 
@@ -221,7 +322,19 @@ export function inferReportTargetDomain(reportName: string, category: string): K
   if (/spiritual|dharma|karma|moksha|purpose|soul/.test(hay)) return 'spirituality';
   if (/creativ|art|media|self-expression/.test(hay)) return 'creativity';
   if (/social|public|network|influence|fame/.test(hay)) return 'social_influence';
-  return K08_DOMAIN_IDS.includes('career') ? 'career' : 'general' as unknown as K08DomainId;
+  return K08_DOMAIN_IDS.includes('career') ? 'career' : ('general' as unknown as K08DomainId);
+}
+
+function resolveTargetDomainFromCiConfig(
+  ciConfig: Partial<ConsultationCiConfig> | null | undefined,
+  reportName: string,
+  category: string
+): K08DomainId {
+  const candidate = typeof ciConfig?.domain === 'string' ? ciConfig.domain.trim() : '';
+  if (candidate && (K08_DOMAIN_IDS as readonly string[]).includes(candidate)) {
+    return candidate as K08DomainId;
+  }
+  return inferReportTargetDomain(reportName, category);
 }
 
 function safeJsonSlice(obj: unknown, maxChars = 2200): string {
@@ -236,7 +349,7 @@ function safeJsonSlice(obj: unknown, maxChars = 2200): string {
 
 /**
  * Shared Intelligence Pipeline Assembly (`AnalyticalToolkitGateway` + `K10`/`T08`)
- * Replaces raw `chart_text_context` & `chartCompiler.ts` bypass in Research Reports.
+ * Honors pinned `ciConfig` (`domain`, `sheetMode`, `includeTemporal`) for predefined products.
  */
 export async function buildReportAnalyticalDossierContext(params: {
   profile: ReportProfileRecord;
@@ -246,11 +359,12 @@ export async function buildReportAnalyticalDossierContext(params: {
   mode: 'vedic' | 'western';
   toolkitRepo: ToolkitProfileRepository;
   referenceDateIso?: string;
+  ciConfig?: Partial<ConsultationCiConfig> | null;
   loadReportMarkdownSheet?: ReportWorkerPersistenceAdapter['loadReportMarkdownSheet'];
 }): Promise<ReportAnalyticalDossierContext> {
-  const { profile, actorUserId, reportName, reportCategory, mode, toolkitRepo } = params;
+  const { profile, actorUserId, reportName, reportCategory, mode, toolkitRepo, ciConfig } = params;
   const referenceDateIso = params.referenceDateIso || new Date().toISOString().slice(0, 10);
-  const targetDomain = inferReportTargetDomain(reportName, reportCategory);
+  const targetDomain = resolveTargetDomainFromCiConfig(ciConfig, reportName, reportCategory);
   const houseFrame = mode === 'western' ? 'placidus' : 'whole_sign';
   const methodology = mode === 'western' ? 'cross_tradition' : 'vedic_parashari';
   const gateway = createAnalyticalToolkitGateway(toolkitRepo);
@@ -545,20 +659,31 @@ export async function buildReportAnalyticalDossierContext(params: {
   }
 
   let markdownSheetBlock = '';
-  let markdownSheetMode: 'domain' | 'full' | null = null;
+  let markdownSheetMode: MarkdownRenderMode | null = null;
   let markdownSheetDomain: HybridMdDomainId | null = null;
   let markdownSheetSource: 'snapshot_044' | null = null;
 
-  // Phase 3: Inject targeted Vedic Domain Slice .md or Full .md (+ Temporal .md).
   // Strict tradition isolation: NEVER inject Vedic Hybrid .md into Western reports!
   if (mode === 'vedic' && params.loadReportMarkdownSheet) {
     try {
-      const mappedDomain = mapInquiryToHybridDomain(reportName, reportCategory);
+      const pinnedDomain =
+        typeof ciConfig?.domain === 'string' && isHybridMdDomainId(ciConfig.domain)
+          ? ciConfig.domain
+          : null;
+      const mappedDomain = pinnedDomain ?? mapInquiryToHybridDomain(reportName, reportCategory);
+      const pinnedSheetMode: MarkdownRenderMode | undefined =
+        ciConfig?.sheetMode === 'micro' || ciConfig?.sheetMode === 'domain' || ciConfig?.sheetMode === 'full'
+          ? ciConfig.sheetMode
+          : undefined;
+      const includesTemporal = ciConfig?.includeTemporal !== false;
+
       const sheet = await params.loadReportMarkdownSheet({
         profile,
         userId: actorUserId,
         mode,
+        sheetMode: pinnedSheetMode,
         domain: mappedDomain,
+        includesTemporal,
         targetDateIso: referenceDateIso,
       });
       if (sheet?.markdown?.trim()) {
@@ -568,6 +693,8 @@ export async function buildReportAnalyticalDossierContext(params: {
         const label =
           sheet.mode === 'domain' && sheet.domain
             ? `Domain Slice .md (${sheet.domain}${sheet.includesTemporal ? ' + Temporal T06–T08' : ''})`
+            : sheet.mode === 'micro'
+            ? `Micro Sheet .md${sheet.includesTemporal ? ' + Temporal T06–T08' : ''}`
             : `Full Natal .md${sheet.includesTemporal ? ' + Full Temporal .md' : ''}`;
         markdownSheetBlock = `### 0. Deterministic Hybrid Consultation Sheet (${label} · Snapshot 044)\n${sheet.markdown.trim()}\n\n---\n\n`;
       }
@@ -619,6 +746,13 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
     isLlmConfigured: () => isOpenRouterConfiguredAsync(),
 
     async getOrder(orderId) {
+      const p2Res = await supabaseAdmin
+        .from('report_orders')
+        .select(REPORT_ORDER_COLUMNS_P2)
+        .eq('id', orderId)
+        .maybeSingle();
+      if (!p2Res.error) return (p2Res.data as unknown as ReportOrderRecord | null) ?? null;
+
       const res = await supabaseAdmin
         .from('report_orders')
         .select(REPORT_ORDER_COLUMNS)
@@ -641,13 +775,7 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
         .eq('id', profileId)
         .maybeSingle();
 
-      if (
-        error &&
-        (error.code === '42703' ||
-          error.code === 'PGRST204' ||
-          (/column/i.test(String(error.message || '')) &&
-            /(does not exist|schema cache)/i.test(String(error.message || ''))))
-      ) {
+      if (error && isMissingColumnError(error)) {
         const msg = String(error.message || '');
         const missingTs = /analytical_updated_at/i.test(msg);
         const missingCan = /canonical_layer_a_json/i.test(msg);
@@ -664,11 +792,7 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
           .maybeSingle();
         data = retry.data as unknown as typeof data;
         error = retry.error;
-        if (
-          error &&
-          (error.code === '42703' || error.code === 'PGRST204') &&
-          retryCols !== REPORT_PROFILE_COLUMNS_LEGACY
-        ) {
+        if (error && isMissingColumnError(error) && retryCols !== REPORT_PROFILE_COLUMNS_LEGACY) {
           const legacy = await supabaseAdmin
             .from('profiles')
             .select(REPORT_PROFILE_COLUMNS_LEGACY)
@@ -681,6 +805,13 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
     },
 
     async getCatalogItem(catalogId) {
+      const p2Res = await supabaseAdmin
+        .from('report_catalog')
+        .select(REPORT_CATALOG_COLUMNS_P2)
+        .eq('id', catalogId)
+        .maybeSingle();
+      if (!p2Res.error) return (p2Res.data as unknown as ReportCatalogRecord | null) ?? null;
+
       const { data } = await supabaseAdmin
         .from('report_catalog')
         .select(REPORT_CATALOG_COLUMNS)
@@ -699,7 +830,67 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
     },
 
     async updateOrder(orderId, fields) {
-      await supabaseAdmin.from('report_orders').update(fields).eq('id', orderId);
+      const res = await supabaseAdmin.from('report_orders').update(fields).eq('id', orderId);
+      if (res.error && isMissingColumnError(res.error)) {
+        // Strip optional Phase 2 columns if migration 047 isn't applied yet
+        const safeFields = { ...fields };
+        for (const col of [
+          'lease_owner',
+          'lease_expires_at',
+          'attempt_count',
+          'max_attempts',
+          'last_heartbeat_at',
+          'pdf_status',
+          'verification_json',
+          'report_summary_capsule',
+          'generation_cost_usd',
+          'generation_tokens_json',
+          'refunded_at',
+        ]) {
+          delete safeFields[col];
+        }
+        if (Object.keys(safeFields).length > 0) {
+          await supabaseAdmin.from('report_orders').update(safeFields).eq('id', orderId);
+        }
+      }
+    },
+
+    async tryMarkRefunded(orderId, reason, refundedAtIso) {
+      // Atomic conditional update: ONLY transitions when refunded_at IS NULL!
+      const res = await supabaseAdmin
+        .from('report_orders')
+        .update({
+          status: 'failed',
+          progress_step: 'Failed — credits refunded automatically',
+          error_message: reason,
+          refunded_at: refundedAtIso,
+          lease_owner: null,
+          lease_expires_at: null,
+        })
+        .eq('id', orderId)
+        .is('refunded_at', null)
+        .select('id')
+        .maybeSingle();
+
+      if (res.error) {
+        if (isMissingColumnError(res.error)) {
+          // Legacy pre-047 fallback: mark failed only if not already failed
+          const legacyRes = await supabaseAdmin
+            .from('report_orders')
+            .update({
+              status: 'failed',
+              progress_step: 'Failed — credits refunded automatically',
+              error_message: reason,
+            })
+            .eq('id', orderId)
+            .neq('status', 'failed')
+            .select('id')
+            .maybeSingle();
+          return Boolean(legacyRes.data?.id);
+        }
+        return false;
+      }
+      return Boolean(res.data?.id);
     },
 
     async refundCredits({ userId, amount, orderId }) {
@@ -712,13 +903,131 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       });
     },
 
+    async claimOrderLease(orderId, workerId, leaseSeconds) {
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const leaseExpiresIso = new Date(nowMs + Math.max(30, leaseSeconds) * 1000).toISOString();
+
+      const curRes = await supabaseAdmin
+        .from('report_orders')
+        .select(REPORT_ORDER_COLUMNS_P2)
+        .eq('id', orderId)
+        .maybeSingle();
+
+      if (curRes.error) {
+        if (isMissingColumnError(curRes.error)) {
+          const fallback = await supabaseAdmin
+            .from('report_orders')
+            .select(REPORT_ORDER_COLUMNS)
+            .eq('id', orderId)
+            .maybeSingle();
+          const row = fallback.data as unknown as ReportOrderRecord | null;
+          if (!row || (row.status !== 'queued' && row.status !== 'processing')) return null;
+          await supabaseAdmin
+            .from('report_orders')
+            .update({ status: 'processing' })
+            .eq('id', orderId)
+            .eq('status', row.status);
+          return row;
+        }
+        return null;
+      }
+
+      const cur = curRes.data as unknown as ReportOrderRecord | null;
+      if (!cur) return null;
+      if (cur.status !== 'queued' && cur.status !== 'processing') return null;
+
+      const attempts = Number(cur.attempt_count || 0);
+      const maxAttempts = Math.max(1, Number(cur.max_attempts || 3));
+      if (attempts >= maxAttempts) return null;
+
+      const leaseActive =
+        cur.lease_expires_at && Number.isFinite(Date.parse(cur.lease_expires_at))
+          ? Date.parse(cur.lease_expires_at) > nowMs
+          : false;
+      if (leaseActive && cur.lease_owner && cur.lease_owner !== workerId) {
+        return null;
+      }
+
+      // Atomic CAS guard on status + attempt_count + expired/empty lease
+      let updateQuery = supabaseAdmin
+        .from('report_orders')
+        .update({
+          status: 'processing',
+          lease_owner: workerId,
+          lease_expires_at: leaseExpiresIso,
+          last_heartbeat_at: nowIso,
+          attempt_count: attempts + 1,
+        })
+        .eq('id', orderId)
+        .eq('status', cur.status)
+        .eq('attempt_count', attempts);
+
+      if (cur.lease_expires_at) {
+        updateQuery = updateQuery.lt('lease_expires_at', nowIso);
+      } else {
+        updateQuery = updateQuery.is('lease_expires_at', null);
+      }
+
+      const claimRes = await updateQuery.select(REPORT_ORDER_COLUMNS_P2).maybeSingle();
+      if (claimRes.error || !claimRes.data) return null;
+      return claimRes.data as unknown as ReportOrderRecord;
+    },
+
+    async heartbeatOrderLease(orderId, workerId, leaseSeconds) {
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const leaseExpiresIso = new Date(nowMs + Math.max(30, leaseSeconds) * 1000).toISOString();
+      const res = await supabaseAdmin
+        .from('report_orders')
+        .update({
+          lease_expires_at: leaseExpiresIso,
+          last_heartbeat_at: nowIso,
+        })
+        .eq('id', orderId)
+        .eq('lease_owner', workerId)
+        .select('id')
+        .maybeSingle();
+      if (res.error) return false;
+      return Boolean(res.data?.id);
+    },
+
+    async listExpiredLeaseOrders(nowIso, limit = 25) {
+      const res = await supabaseAdmin
+        .from('report_orders')
+        .select(REPORT_ORDER_COLUMNS_P2)
+        .in('status', ['queued', 'processing'])
+        .lt('lease_expires_at', nowIso)
+        .order('lease_expires_at', { ascending: true })
+        .limit(limit);
+      if (res.error || !res.data) return [];
+      return res.data as unknown as ReportOrderRecord[];
+    },
+
+    async requeueOrder(orderId, nextStep) {
+      const res = await supabaseAdmin
+        .from('report_orders')
+        .update({
+          status: 'queued',
+          progress_step: nextStep,
+          lease_owner: null,
+          lease_expires_at: null,
+        })
+        .eq('id', orderId)
+        .in('status', ['queued', 'processing'])
+        .select('id')
+        .maybeSingle();
+      if (res.error) return false;
+      return Boolean(res.data?.id);
+    },
+
     getToolkitRepository(profile) {
       return createSupabaseToolkitRepository(profile);
     },
 
-    async loadReportMarkdownSheet({ profile, userId, mode, domain, targetDateIso }) {
+    async loadReportMarkdownSheet({ profile, userId, mode, sheetMode, domain, includesTemporal, targetDateIso }) {
       if (mode !== 'vedic') return null;
-      const desiredMode = domain ? 'domain' : 'full';
+      const desiredMode: MarkdownRenderMode = sheetMode || (domain ? 'domain' : 'full');
       const bundle = await loadConsultationMarkdownBundle({
         profileId: profile.id,
         userId,
@@ -730,12 +1039,12 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
         domain: domain ?? undefined,
         targetDateIso,
         houseFrame: 'whole_sign',
-        includeTemporal: true,
+        includeTemporal: includesTemporal !== false,
         profileLabel: profile.short_name || profile.name,
       });
       if (!bundle?.combinedMarkdown) return null;
       return {
-        mode: bundle.mode === 'domain' ? 'domain' : 'full',
+        mode: bundle.mode,
         domain: bundle.domain,
         markdown: bundle.combinedMarkdown,
         includesTemporal: bundle.includesTemporal,
@@ -769,15 +1078,34 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       return bodies;
     },
 
-    async completeLlmPass({ model, maxTokens, system, prompt }) {
+    async completeLlmPass({ model, maxTokens, system, prompt, jsonMode }) {
       const completion = await createOpenRouterCompletion({
         model,
         maxTokens,
         system,
         messages: [{ role: 'user', content: prompt }],
-        temperature: 0.4,
+        temperature: jsonMode ? 0.1 : 0.4,
+        jsonMode,
       });
       return completion.text.trim();
+    },
+
+    async completeLlmPassWithUsage({ model, maxTokens, system, prompt, jsonMode }) {
+      const completion = await createOpenRouterCompletion({
+        model,
+        maxTokens,
+        system,
+        messages: [{ role: 'user', content: prompt }],
+        temperature: jsonMode ? 0.1 : 0.4,
+        jsonMode,
+      });
+      return {
+        text: completion.text.trim(),
+        promptTokens: completion.usage.promptTokens,
+        completionTokens: completion.usage.completionTokens,
+        totalTokens: completion.usage.totalTokens,
+        costUsd: completion.usage.actualCostUsd,
+      };
     },
 
     async generateFollowups({ userQuestion, assistantAnswer, languageSlug }) {
@@ -809,17 +1137,20 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
         generatedAt: new Date().toISOString(),
         finalMarkdown,
       });
-      try {
-        const storagePath = `${userId}/${orderId}.pdf`;
-        await supabaseAdmin.storage.createBucket('reports', { public: false }).catch(() => null);
-        await supabaseAdmin.storage.from('reports').upload(storagePath, pdfBuffer, {
+      const storagePath = `${userId}/${orderId}.pdf`;
+      await supabaseAdmin.storage.createBucket('reports', { public: false }).catch(() => null);
+      const { error: uploadErr } = await supabaseAdmin.storage
+        .from('reports')
+        .upload(storagePath, pdfBuffer, {
           contentType: 'application/pdf',
           upsert: true,
         });
-      } catch {
-        // On-demand /api/reports/orders/:id/pdf renders from final_markdown as fallback
+      if (uploadErr) {
+        throw new Error(uploadErr.message || 'Failed to upload generated PDF to storage');
       }
     },
+
+    scheduleBackgroundTask,
 
     async createReportFollowupConversation({
       userId,
@@ -880,28 +1211,246 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
   };
 }
 
+/**
+ * Claims a durable DB-backed lease on a report order (exported for workers/recovery tests).
+ */
+export async function claimReportOrderLeaseWithDeps(
+  orderId: string,
+  workerId: string,
+  leaseSeconds: number,
+  deps: Pick<ReportWorkerPersistenceAdapter, 'claimOrderLease' | 'getOrder'>
+): Promise<ReportOrderRecord | null> {
+  if (deps.claimOrderLease) {
+    return deps.claimOrderLease(orderId, workerId, leaseSeconds);
+  }
+  return deps.getOrder(orderId);
+}
+
+export async function claimReportOrderLease(
+  orderId: string,
+  workerId = makeWorkerId(),
+  leaseSeconds = DEFAULT_REPORT_LEASE_SECONDS
+): Promise<ReportOrderRecord | null> {
+  if (!getSupabaseAdmin()) return null;
+  const deps = createDefaultSupabasePersistenceAdapter();
+  return claimReportOrderLeaseWithDeps(orderId, workerId, leaseSeconds, deps);
+}
+
+/**
+ * Scans expired leases:
+ *  - Re-enqueues orders when `attempt_count < max_attempts`
+ *  - Terminally fails + performs idempotent atomic refund (`refunded_at IS NULL`) when exhausted
+ */
+export async function recoverStaleReportOrdersWithDeps(
+  deps: ReportWorkerPersistenceAdapter,
+  options?: {
+    nowIso?: string;
+    limit?: number;
+    onRequeue?: (order: ReportOrderRecord) => void;
+  }
+): Promise<{
+  scanned: number;
+  requeued: string[];
+  refunded: string[];
+  alreadyFinalized: string[];
+}> {
+  const nowIso = options?.nowIso || new Date().toISOString();
+  const requeued: string[] = [];
+  const refunded: string[] = [];
+  const alreadyFinalized: string[] = [];
+
+  if (!deps.listExpiredLeaseOrders) {
+    return { scanned: 0, requeued, refunded, alreadyFinalized };
+  }
+
+  const staleOrders = await deps.listExpiredLeaseOrders(nowIso, options?.limit ?? 25);
+  for (const order of staleOrders) {
+    const attempts = Number(order.attempt_count || 0);
+    const maxAttempts = Math.max(1, Number(order.max_attempts || 3));
+
+    if (attempts < maxAttempts && deps.requeueOrder) {
+      const ok = await deps.requeueOrder(
+        order.id,
+        `Re-queued after expired worker lease (attempt ${attempts}/${maxAttempts})`
+      );
+      if (ok) {
+        requeued.push(order.id);
+        options?.onRequeue?.(order);
+      } else {
+        alreadyFinalized.push(order.id);
+      }
+      continue;
+    }
+
+    const reason = `Report synthesis stopped after ${attempts}/${maxAttempts} attempts (expired worker lease). Credits refunded automatically.`;
+    const marked = deps.tryMarkRefunded
+      ? await deps.tryMarkRefunded(order.id, reason, nowIso)
+      : !order.refunded_at;
+
+    if (!marked) {
+      alreadyFinalized.push(order.id);
+      continue;
+    }
+
+    if (!deps.tryMarkRefunded) {
+      await deps.updateOrder(order.id, {
+        status: 'failed',
+        progress_step: 'Failed — credits refunded automatically',
+        error_message: reason,
+        refunded_at: nowIso,
+        lease_owner: null,
+        lease_expires_at: null,
+      });
+    }
+
+    if (order.credits_charged > 0) {
+      await deps.refundCredits({
+        userId: order.user_id,
+        amount: order.credits_charged,
+        orderId: order.id,
+      });
+    }
+    refunded.push(order.id);
+  }
+
+  return {
+    scanned: staleOrders.length,
+    requeued,
+    refunded,
+    alreadyFinalized,
+  };
+}
+
+export async function recoverStaleReportOrders(options?: {
+  limit?: number;
+  autoEnqueue?: boolean;
+}): Promise<{
+  scanned: number;
+  requeued: string[];
+  refunded: string[];
+  alreadyFinalized: string[];
+}> {
+  if (!getSupabaseAdmin()) {
+    return { scanned: 0, requeued: [], refunded: [], alreadyFinalized: [] };
+  }
+  const deps = createDefaultSupabasePersistenceAdapter();
+  return recoverStaleReportOrdersWithDeps(deps, {
+    limit: options?.limit ?? 25,
+    onRequeue: options?.autoEnqueue
+      ? (order) => {
+          const mode: 'vedic' | 'western' =
+            order.astrology_mode === 'western' ? 'western' : 'vedic';
+          enqueueReportOrder(order.id, undefined, mode);
+        }
+      : undefined,
+  });
+}
+
+/**
+ * Starts a lightweight periodic recovery check in Node/Express startup.
+ * Uses `.unref()` so it never blocks graceful shutdown.
+ */
+export function startReportRecoveryInterval(
+  intervalMs = DEFAULT_REPORT_RECOVERY_INTERVAL_MS
+): void {
+  if (recoveryIntervalHandle) return;
+  // Run one safe recovery sweep shortly after startup (non-blocking)
+  void recoverStaleReportOrders({ limit: 20, autoEnqueue: true }).catch((err) => {
+    logger.warn('[reportWorker] Initial stale-lease recovery sweep failed', { error: err });
+  });
+  recoveryIntervalHandle = setInterval(() => {
+    void recoverStaleReportOrders({ limit: 20, autoEnqueue: true }).catch((err) => {
+      logger.warn('[reportWorker] Periodic stale-lease recovery sweep failed', { error: err });
+    });
+  }, Math.max(60_000, intervalMs));
+  if (typeof recoveryIntervalHandle.unref === 'function') {
+    recoveryIntervalHandle.unref();
+  }
+}
+
+function accumulateTokenUsage(
+  totals: ReportTokenUsageTotals,
+  costRef: { usd: number | null },
+  out: ReportLlmCompletionOutput,
+  kind: 'synthesis' | 'verify'
+): void {
+  const pt = Number.isFinite(out.promptTokens) ? Math.max(0, Math.round(out.promptTokens!)) : 0;
+  const ct = Number.isFinite(out.completionTokens) ? Math.max(0, Math.round(out.completionTokens!)) : 0;
+  const tt = Number.isFinite(out.totalTokens) ? Math.max(0, Math.round(out.totalTokens!)) : pt + ct;
+  totals.promptTokens += pt;
+  totals.completionTokens += ct;
+  totals.totalTokens += tt;
+  if (kind === 'synthesis') totals.synthesisPasses += 1;
+  else totals.verificationCalls += 1;
+  if (typeof out.costUsd === 'number' && Number.isFinite(out.costUsd)) {
+    costRef.usd = Number(((costRef.usd ?? 0) + out.costUsd).toFixed(6));
+  }
+}
+
+function formatIntakeAnswersForPrompt(answers: Record<string, unknown> | null | undefined): string {
+  if (!answers || typeof answers !== 'object') return '';
+  const entries = Object.entries(answers).filter(
+    ([k, v]) => !k.startsWith('_') && v !== undefined && v !== null && String(v).trim() !== ''
+  );
+  if (entries.length === 0) return '';
+  return [
+    'STRUCTURED INTAKE CONTEXT:',
+    ...entries.map(([k, v]) => `- ${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`),
+  ].join('\n');
+}
+
 export async function processReportOrderWithDeps(
   orderId: string,
   deps: ReportWorkerPersistenceAdapter,
   appOrigin?: string,
-  passedMode?: 'vedic' | 'western'
-): Promise<{ ok: boolean; dossier?: ReportAnalyticalDossierContext; error?: string }> {
-  const order = await deps.getOrder(orderId);
+  passedMode?: 'vedic' | 'western',
+  options?: {
+    workerId?: string;
+    leaseSeconds?: number;
+  }
+): Promise<{
+  ok: boolean;
+  dossier?: ReportAnalyticalDossierContext;
+  verification?: VerificationJson;
+  reportSummaryCapsule?: string;
+  pdfStatus?: 'pending' | 'generating' | 'ready' | 'failed';
+  error?: string;
+}> {
+  const workerId = options?.workerId || makeWorkerId();
+  const leaseSeconds = options?.leaseSeconds ?? DEFAULT_REPORT_LEASE_SECONDS;
+
+  // Claim durable DB-backed lease when adapter supports leasing
+  const order = deps.claimOrderLease
+    ? await deps.claimOrderLease(orderId, workerId, leaseSeconds)
+    : await deps.getOrder(orderId);
+
   if (!order || order.status === 'completed' || order.status === 'failed') {
-    return { ok: false, error: 'Order already finalized or missing' };
+    return { ok: false, error: 'Order already finalized, lease held, or missing' };
   }
 
   const mode: 'vedic' | 'western' =
     order.astrology_mode === 'western' || passedMode === 'western' ? 'western' : 'vedic';
   const modeLabel = mode === 'western' ? 'Western' : 'Vedic';
 
+  // Idempotent atomic failure refund guard (`refunded_at IS NULL`)
   const refundOrderOnFailure = async (reason: string) => {
-    await deps.updateOrder(orderId, {
-      status: 'failed',
-      progress_step: 'Failed — credits refunded automatically',
-      error_message: reason,
-    });
-    if (order.credits_charged > 0) {
+    const refundedAtIso = new Date().toISOString();
+    let shouldRefund = false;
+    if (deps.tryMarkRefunded) {
+      shouldRefund = await deps.tryMarkRefunded(orderId, reason, refundedAtIso);
+    } else if (!order.refunded_at) {
+      shouldRefund = true;
+      await deps.updateOrder(orderId, {
+        status: 'failed',
+        progress_step: 'Failed — credits refunded automatically',
+        error_message: reason,
+        refunded_at: refundedAtIso,
+        lease_owner: null,
+        lease_expires_at: null,
+      });
+    }
+
+    if (shouldRefund && order.credits_charged > 0) {
       await deps.refundCredits({
         userId: order.user_id,
         amount: order.credits_charged,
@@ -916,9 +1465,31 @@ export async function processReportOrderWithDeps(
     return { ok: false, error: reason };
   }
 
+  const invokeLlm = async (params: {
+    model: string;
+    maxTokens: number;
+    system: string;
+    prompt: string;
+    jsonMode?: boolean;
+    purpose?: 'synthesis' | 'verify' | 'autocorrect';
+  }): Promise<ReportLlmCompletionOutput> => {
+    if (deps.completeLlmPassWithUsage) {
+      return await deps.completeLlmPassWithUsage(params);
+    }
+    const text = await deps.completeLlmPass(params);
+    return { text };
+  };
+
+  const renewLease = async () => {
+    if (deps.heartbeatOrderLease) {
+      await deps.heartbeatOrderLease(orderId, workerId, leaseSeconds).catch(() => false);
+    }
+  };
+
   try {
-    const [profile, catalogItem, userRow] = await Promise.all([
+    const [profile, partnerProfile, catalogItem, userRow] = await Promise.all([
       deps.getProfile(order.profile_id),
+      order.partner_profile_id ? deps.getProfile(order.partner_profile_id) : Promise.resolve(null),
       deps.getCatalogItem(order.report_catalog_id),
       deps.getUser(order.user_id),
     ]);
@@ -929,13 +1500,30 @@ export async function processReportOrderWithDeps(
       return { ok: false, error: reason };
     }
 
+    if (order.partner_profile_id) {
+      if (!partnerProfile || !partnerProfile.is_activated || (!partnerProfile.chart_json && !partnerProfile.chart_text_context)) {
+        const reason = 'Partner birth profile for synastry is missing or not yet activated.';
+        await refundOrderOnFailure(reason);
+        return { ok: false, error: reason };
+      }
+    }
+
     if (!catalogItem) {
       const reason = 'Report template not found in catalog.';
       await refundOrderOnFailure(reason);
       return { ok: false, error: reason };
     }
 
-    // DEV20 Shared Analytical Toolkit + K10/T08 Dossier Assembly
+    const ciConfig =
+      catalogItem.ci_config_json && typeof catalogItem.ci_config_json === 'object'
+        ? catalogItem.ci_config_json
+        : null;
+    const deliverables: ConsultationDeliverable[] = Array.isArray(catalogItem.deliverables_json)
+      ? catalogItem.deliverables_json
+      : [];
+
+    // Shared Analytical Toolkit + K10/T08 Dossier Assembly (Chart A — Primary)
+    // Uses pinned ci_config_json directly — SKIPS JEV specialist routing!
     const toolkitRepo = deps.getToolkitRepository(profile);
     const dossier = await buildReportAnalyticalDossierContext({
       profile,
@@ -944,8 +1532,46 @@ export async function processReportOrderWithDeps(
       reportCategory: catalogItem.category,
       mode,
       toolkitRepo,
+      ciConfig,
       loadReportMarkdownSheet: deps.loadReportMarkdownSheet,
     });
+
+    // Dual-chart synastry: load Chart B evidence with strict separation
+    let partnerDossier: ReportAnalyticalDossierContext | null = null;
+    if (partnerProfile) {
+      const partnerToolkitRepo = deps.getToolkitRepository(partnerProfile);
+      partnerDossier = await buildReportAnalyticalDossierContext({
+        profile: partnerProfile,
+        actorUserId: order.user_id,
+        reportName: `${catalogItem.name} (Chart B)`,
+        reportCategory: catalogItem.category,
+        mode,
+        toolkitRepo: partnerToolkitRepo,
+        ciConfig,
+        loadReportMarkdownSheet: deps.loadReportMarkdownSheet,
+      });
+    }
+
+    const combinedEvidenceBrief = partnerDossier
+      ? `=== CHART A (PRIMARY PROFILE: ${profile.name}) ===\n${dossier.structuredEvidenceBriefMarkdown}\n\n=== CHART B (PARTNER PROFILE: ${partnerProfile!.name}) ===\n${partnerDossier.structuredEvidenceBriefMarkdown}\n\nSTRICT SEPARATION RULE: Never mix placements, dashas, houses, or strengths between Chart A and Chart B. Always label Chart A vs Chart B explicitly.`
+      : dossier.structuredEvidenceBriefMarkdown;
+
+    // Resolve pinned aci_* and report_* prompt slugs from ci_config_json (skipping JEV routing)
+    const pinnedSlugs = Array.from(
+      new Set([
+        ...(Array.isArray(ciConfig?.pinnedModifiers) ? ciConfig!.pinnedModifiers : []),
+        ...(Array.isArray(ciConfig?.reportPromptSlugs) ? ciConfig!.reportPromptSlugs : []),
+      ].filter((s): s is string => typeof s === 'string' && s.trim().length > 0))
+    );
+    const pinnedPromptBodies =
+      pinnedSlugs.length > 0 ? await deps.resolvePromptBodies(pinnedSlugs) : {};
+    const pinnedDirectiveText = pinnedSlugs
+      .map((s) => pinnedPromptBodies[s])
+      .filter((b): b is string => Boolean(b && b.trim()))
+      .join('\n\n---\n\n');
+
+    const deliverablesDirective = formatDeliverablesDirectiveBlock(deliverables);
+    const intakeContextBlock = formatIntakeAnswersForPrompt(order.intake_answers_json);
 
     const steps = (
       Array.isArray(catalogItem.prompt_chain_json) && catalogItem.prompt_chain_json.length > 0
@@ -975,10 +1601,20 @@ export async function processReportOrderWithDeps(
     const languagePref = userRow?.default_language || 'English';
     const userQuestionsText = order.user_questions?.trim()
       ? `USER'S SPECIFIC QUESTIONS FOR THIS REPORT:\n${order.user_questions.trim()}`
+      : order.custom_question_text?.trim()
+      ? `USER'S CUSTOM CONSULTATION QUESTION:\n${order.custom_question_text.trim()}`
       : 'USER QUESTIONS: None specified — cover the core domain comprehensively.';
 
     const stepOutputs: StepOutputRecord[] = [];
     let accumulatedContext = '';
+    const tokenTotals: ReportTokenUsageTotals = {
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      synthesisPasses: 0,
+      verificationCalls: 0,
+    };
+    const costRef: { usd: number | null } = { usd: null };
 
     await deps.updateOrder(orderId, {
       status: 'processing',
@@ -986,6 +1622,7 @@ export async function processReportOrderWithDeps(
     });
 
     for (let i = 0; i < steps.length; i++) {
+      await renewLease();
       const step = steps[i];
       const isFinalPass = i === steps.length - 1;
 
@@ -996,6 +1633,10 @@ export async function processReportOrderWithDeps(
 
       const assembledDirectiveParts: string[] = [];
       let stepModel = step.modelId?.trim() || baseModel;
+
+      if (pinnedDirectiveText) {
+        assembledDirectiveParts.push(pinnedDirectiveText);
+      }
 
       if (step.recipeSlug) {
         const recipe = await deps.resolveRecipe(step.recipeSlug);
@@ -1037,90 +1678,132 @@ export async function processReportOrderWithDeps(
           ? `ASTROLOGY SYSTEM REQUIREMENT (STRICT): Deliver this entire dossier strictly using **Western Astrology (Tropical Zodiac, Placidus Houses, Sun/Moon/Rising, Midheaven, Major Aspects, Elements & Modalities, and Tropical Transits)**. Translate any domain focus into authentic Western astrology methodology. Always label **(${modeLabel})** clearly in the main dossier header.`
           : `ASTROLOGY SYSTEM REQUIREMENT (STRICT): Deliver this dossier in **Vedic Astrology (Sidereal Lahiri Zodiac, Parashari, KP, Jaimini, Nakshatras & Vimshottari Dasha)**. Always label **(${modeLabel})** clearly in the main dossier header.`;
 
+      const profileLine = partnerProfile
+        ? `CHART A: ${profile.name} (${profile.birth_date} ${profile.birth_time}, ${profile.birth_city}, ${profile.birth_country})\nCHART B: ${partnerProfile.name} (${partnerProfile.birth_date} ${partnerProfile.birth_time}, ${partnerProfile.birth_city}, ${partnerProfile.birth_country})`
+        : `CLIENT PROFILE: ${profile.name} (${profile.birth_date} ${profile.birth_time}, ${profile.birth_city}, ${profile.birth_country})`;
+
       const prompt = `REPORT: ${catalogItem.name} (${catalogItem.category}) — **(${modeLabel})**
-CLIENT PROFILE: ${profile.name} (${profile.birth_date} ${profile.birth_time}, ${profile.birth_city}, ${profile.birth_country})
+${profileLine}
 ${buildNativeLanguageEditorialDoctrine(languagePref)}
 
 ${systemModeRule}
 
-${userQuestionsText}
+${deliverablesDirective}
 
+${userQuestionsText}
+${intakeContextBlock ? `\n${intakeContextBlock}\n` : ''}
 ${accumulatedContext ? `PREVIOUS SEQUENTIAL PASSES ALREADY COMPLETED:\n${accumulatedContext}\n\n---\n\n` : ''}
 CURRENT ASSIGNMENT — ${step.title} (Pass ${i + 1} of ${steps.length}):
 ${fullStepDirective}
 
 ${
   isFinalPass
-    ? `FINAL EDITORIAL REQUIREMENT: Assemble the definitive, publication-ready complete dossier in rich Markdown (# title including (${modeLabel}), ## major sections, clear tables where helpful, bulleted action takeaways). Preserve all exact planetary evidence, K08 prerequisite qualifiers, T06 convergence/divergence windows, and K10/T08 precision limits discovered in earlier passes, never invent probability percentages, and explicitly answer every user question.`
+    ? `FINAL EDITORIAL REQUIREMENT: Assemble the definitive, publication-ready complete dossier in rich Markdown (# title including (${modeLabel}), ## major sections matching EVERY REQUIRED deliverable, clear tables where helpful, bulleted action takeaways). Preserve all exact planetary evidence, K08 prerequisite qualifiers, T06 convergence/divergence windows, and K10/T08 precision limits discovered in earlier passes, never invent probability percentages or 0-100 composite scores, isolate Rahu/Ketu Shadbala/Ashtakavarga as null/not applicable, and explicitly answer every user question.`
     : mode === 'western'
     ? `Produce a dense, accurate technical & strategic working brief for this pass with exact Tropical signs, Placidus houses, degrees, major aspects, Chiron/Node placements, and transit dates grounded in the Analytical Intelligence Dossier.`
     : `Produce a dense, accurate technical & strategic working brief for this pass with exact planetary signs, houses, degrees, Nakshatras, KP sub-lords, K08 deliverability qualifiers, and K10/T08 timing dates grounded in the Analytical Intelligence Dossier.`
 }`;
 
-      const passText = await deps.completeLlmPass({
+      const passOut = await invokeLlm({
         model: stepModel,
         maxTokens: runtime.reportPassMaxTokens,
+        purpose: 'synthesis',
         system: `${CORE_COUNCIL_CONSTITUTION}
 
 SELECTED ASTROLOGY MODE: ${mode === 'western' ? 'Western Tropical (Placidus)' : 'Vedic Sidereal (Lahiri)'}
 
 ADJUDICATED ANALYTICAL INTELLIGENCE DOSSIER (${modeLabel} · ${dossier.sourcePipeline}):
-${dossier.structuredEvidenceBriefMarkdown}
+${combinedEvidenceBrief}
 
 ${transitsText ? `\n${transitsText}` : ''}`,
         prompt,
       });
 
-      if (!passText) {
+      if (!passOut.text) {
         throw new Error(`Empty response on ${step.title}`);
       }
+
+      accumulateTokenUsage(tokenTotals, costRef, passOut, 'synthesis');
 
       stepOutputs.push({
         stepNumber: step.stepNumber || i + 1,
         title: step.title,
-        content: passText,
+        content: passOut.text,
         completedAt: new Date().toISOString(),
       });
 
       accumulatedContext = stepOutputs.map((s) => `### ${s.title}\n${s.content}`).join('\n\n');
     }
 
-    const finalMarkdown = stepOutputs[stepOutputs.length - 1].content;
-
+    // Mandatory Verification & AutoCorrect Pass (NEVER gated as premium!)
+    await renewLease();
     await deps.updateOrder(orderId, {
-      status: 'generating_pdf',
-      progress_step: 'Typesetting PDF dossier & creating Chat follow-up thread',
+      progress_step: 'Verifying factual grounding, deliverables & epistemic safety',
       step_outputs_json: stepOutputs,
-      final_markdown: finalMarkdown,
     });
 
-    const birthSummary = `${profile.birth_date} ${profile.birth_time} · ${profile.birth_city}, ${profile.birth_country}`;
-    const pdfModeLabel =
-      mode === 'western' ? 'Western Astrology (Tropical)' : 'Vedic Astrology (Sidereal)';
+    const combinedNotices = [
+      ...dossier.provenanceNotices,
+      ...(partnerDossier ? partnerDossier.provenanceNotices.map((n) => `Chart B: ${n}`) : []),
+    ];
 
-    await deps.buildAndUploadPdf({
-      orderId,
-      userId: order.user_id,
+    const verifyResult = await verifyAndAutoCorrectConsultation({
+      draftMarkdown: stepOutputs[stepOutputs.length - 1].content,
+      groundedEvidenceBrief: combinedEvidenceBrief,
+      deliverables,
       reportTitle: catalogItem.name,
-      category: `${catalogItem.category} · ${pdfModeLabel}`,
-      profileName: profile.name,
-      birthSummary,
-      finalMarkdown,
+      astrologyMode: mode,
+      chartVersion: partnerDossier
+        ? `A:${dossier.chartVersion}|B:${partnerDossier.chartVersion}`
+        : dossier.chartVersion,
+      provenanceNotices: combinedNotices,
+      verificationConfig: catalogItem.verification_config_json,
+      priceCredits: order.credits_charged,
+      isActive: catalogItem.is_active !== false,
+      maxTokens: runtime.reportPassMaxTokens,
+      completeLlm: async (vParams) => {
+        await renewLease();
+        const out = await invokeLlm({
+          model: baseModel,
+          maxTokens: vParams.maxTokens,
+          system: vParams.system,
+          prompt: vParams.prompt,
+          jsonMode: vParams.jsonMode,
+          purpose: vParams.purpose,
+        });
+        return {
+          text: out.text,
+          promptTokens: out.promptTokens,
+          completionTokens: out.completionTokens,
+          totalTokens: out.totalTokens,
+          costUsd: out.costUsd,
+        };
+      },
     });
 
-    // Automatic Report-to-Chat preserving chartVersion + EntityRef[] citations + K10/T08 context
+    const finalMarkdown = verifyResult.finalMarkdown;
+    tokenTotals.promptTokens += verifyResult.usage.promptTokens;
+    tokenTotals.completionTokens += verifyResult.usage.completionTokens;
+    tokenTotals.totalTokens += verifyResult.usage.totalTokens;
+    tokenTotals.verificationCalls += verifyResult.usage.calls;
+    if (typeof verifyResult.usage.costUsd === 'number') {
+      costRef.usd = Number(((costRef.usd ?? 0) + verifyResult.usage.costUsd).toFixed(6));
+    }
+
+    // Automatic Report-to-Chat preserving chartVersion + EntityRef[] citations + requested consultant
     let linkedConversationId: string | null = null;
     try {
       const introExcerpt = finalMarkdown.slice(0, 12000);
       const followups = await deps.generateFollowups({
         userQuestion:
           order.user_questions ||
+          order.custom_question_text ||
           `Discuss key findings and timing windows in ${catalogItem.name}`,
         assistantAnswer: introExcerpt,
         languageSlug: languagePref,
       });
 
-      const introMarkdown = `Your **${catalogItem.name} (${modeLabel})** for **${profile.name}** is ready. Below is the complete dossier loaded into our consultation context so you can ask follow-up questions about any timeline, planetary combination, or decision.\n\n---\n\n${finalMarkdown}`;
+      const introMarkdown = `Your **${catalogItem.name} (${modeLabel})** for **${profile.name}${partnerProfile ? ` & ${partnerProfile.name}` : ''}** is ready. Below is the complete dossier loaded into our consultation context so you can ask follow-up questions about any timeline, planetary combination, or decision.\n\n---\n\n${finalMarkdown}`;
 
       const suggestionsPayload = {
         followups,
@@ -1132,6 +1815,7 @@ ${transitsText ? `\n${transitsText}` : ''}`,
           : {}),
         orchestration_meta: {
           chartVersion: dossier.chartVersion,
+          ...(partnerDossier ? { partnerChartVersion: partnerDossier.chartVersion } : {}),
           pipeline: dossier.sourcePipeline,
           targetDomain: dossier.targetDomain,
           k10Hash: dossier.k10Hash,
@@ -1141,8 +1825,17 @@ ${transitsText ? `\n${transitsText}` : ''}`,
           toolCallsExecuted: dossier.toolCallsExecuted,
           empiricalStatus: 'not_validated',
           compositeAuthorized: false,
+          verifiedAt: verifyResult.verificationJson.verifiedAt,
+          autoCorrected: verifyResult.verificationJson.autoCorrected,
         },
       };
+
+      const requestedConsultant =
+        order.intake_answers_json &&
+        typeof order.intake_answers_json._requested_consultant_slug === 'string' &&
+        order.intake_answers_json._requested_consultant_slug.trim()
+          ? order.intake_answers_json._requested_consultant_slug.trim()
+          : null;
 
       linkedConversationId = await deps.createReportFollowupConversation({
         userId: order.user_id,
@@ -1151,7 +1844,8 @@ ${transitsText ? `\n${transitsText}` : ''}`,
         title: `${catalogItem.name} (${modeLabel}) — ${profile.name}`.slice(0, 85),
         introMarkdown,
         wordCount: countWords(finalMarkdown),
-        expertUsed: mode === 'western' ? 'western_astrologer' : 'vedic_astrologer',
+        expertUsed:
+          requestedConsultant || (mode === 'western' ? 'western_astrologer' : 'vedic_astrologer'),
         languageUsed: languagePref,
         followups,
         suggestionsPayload,
@@ -1160,13 +1854,21 @@ ${transitsText ? `\n${transitsText}` : ''}`,
       logger.warn('[reportWorker] Report-to-Chat link non-fatal error', { error: chatErr });
     }
 
+    // DECOUPLED WEB-FIRST DELIVERY: mark completed BEFORE PDF generation/upload!
     await deps.updateOrder(orderId, {
       status: 'completed',
       progress_step: 'Completed',
       step_outputs_json: stepOutputs,
       final_markdown: finalMarkdown,
+      verification_json: verifyResult.verificationJson,
+      report_summary_capsule: verifyResult.reportSummaryCapsule,
+      generation_tokens_json: tokenTotals,
+      generation_cost_usd: costRef.usd,
+      pdf_status: 'pending',
       pdf_url: `/api/reports/orders/${orderId}/pdf`,
       linked_conversation_id: linkedConversationId,
+      lease_owner: null,
+      lease_expires_at: null,
       completed_at: new Date().toISOString(),
     });
 
@@ -1180,7 +1882,51 @@ ${transitsText ? `\n${transitsText}` : ''}`,
       });
     }
 
-    return { ok: true, dossier };
+    // Asynchronous PDF generation — NEVER holds back web delivery or marks a verified report failed!
+    const birthSummary = partnerProfile
+      ? `Chart A: ${profile.name} (${profile.birth_date} ${profile.birth_time} · ${profile.birth_city}, ${profile.birth_country}) | Chart B: ${partnerProfile.name} (${partnerProfile.birth_date} ${partnerProfile.birth_time} · ${partnerProfile.birth_city}, ${partnerProfile.birth_country})`
+      : `${profile.birth_date} ${profile.birth_time} · ${profile.birth_city}, ${profile.birth_country}`;
+    const pdfModeLabel =
+      mode === 'western' ? 'Western Astrology (Tropical)' : 'Vedic Astrology (Sidereal)';
+
+    let finalPdfStatus: 'pending' | 'generating' | 'ready' | 'failed' = 'pending';
+    const runPdfTask = async () => {
+      try {
+        await deps.updateOrder(orderId, { pdf_status: 'generating' });
+        await deps.buildAndUploadPdf({
+          orderId,
+          userId: order.user_id,
+          reportTitle: catalogItem.name,
+          category: `${catalogItem.category} · ${pdfModeLabel}`,
+          profileName: partnerProfile ? `${profile.name} & ${partnerProfile.name}` : profile.name,
+          birthSummary,
+          finalMarkdown,
+        });
+        finalPdfStatus = 'ready';
+        await deps.updateOrder(orderId, { pdf_status: 'ready' });
+      } catch (pdfErr) {
+        finalPdfStatus = 'failed';
+        logger.warn('[reportWorker] Async PDF generation failed (web report remains completed)', {
+          orderId,
+          error: pdfErr instanceof Error ? pdfErr.message : String(pdfErr),
+        });
+        await deps.updateOrder(orderId, { pdf_status: 'failed' });
+      }
+    };
+
+    if (deps.scheduleBackgroundTask) {
+      deps.scheduleBackgroundTask(runPdfTask);
+    } else {
+      scheduleBackgroundTask(runPdfTask);
+    }
+
+    return {
+      ok: true,
+      dossier,
+      verification: verifyResult.verificationJson,
+      reportSummaryCapsule: verifyResult.reportSummaryCapsule,
+      pdfStatus: finalPdfStatus,
+    };
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Report synthesis failed';
     await refundOrderOnFailure(message);

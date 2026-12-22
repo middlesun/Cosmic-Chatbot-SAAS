@@ -2,11 +2,19 @@ import { Router } from 'express';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { isOpenRouterConfiguredAsync } from '../services/openrouter';
-import { isAstrologyApiConfigured } from '../services/astrologyApi';
 import { ensureReportCatalogSeeded } from '../services/reportDefaults';
 import { enqueueReportOrder } from '../workers/reportWorker';
+import {
+  createSupabaseCheckoutAdapter,
+  placeBatchOrdersWithDeps,
+  placeSingleOrderWithDeps,
+  recordInstantClarityFunnelEvent,
+  type CheckoutOrderItemInput,
+} from '../services/instantClarityCheckout';
 import { resolveLanguageMeta } from '../../lib/languageCatalog';
 import { translateReportMarkdown } from '../services/reportTranslation';
+import { getCompanionBySlug, normalizeCompanionSlug } from '../services/companionPresets';
+import { countWords } from '../services/geminiOrchestrator';
 
 const router = Router();
 
@@ -170,7 +178,7 @@ router.post('/favorites/toggle', requireAuth, async (req: AuthenticatedRequest, 
   }
 });
 
-// 2. Place a Deep Research Report Order
+// 2. Place a Deep Research / Instant Clarity Single Order (idempotent + backward compatible)
 router.post('/orders', requireAuth, async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin || !req.appUser) {
@@ -178,165 +186,225 @@ router.post('/orders', requireAuth, async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  if (!(await isOpenRouterConfiguredAsync())) {
-    res.status(503).json({ error: 'OPENROUTER_API_KEY is not configured on the server.' });
-    return;
-  }
+  const body = (req.body || {}) as Record<string, unknown>;
+  const idempotencyKey =
+    (typeof body.idempotencyKey === 'string' && body.idempotencyKey.trim()) ||
+    (typeof body.idempotency_key === 'string' && body.idempotency_key.trim()) ||
+    (typeof req.headers['idempotency-key'] === 'string' ? req.headers['idempotency-key'].trim() : '') ||
+    null;
 
-  const { reportCatalogId, profileId, userQuestions, astrologyMode: rawMode } = req.body || {};
-  if (!reportCatalogId || !profileId) {
-    res.status(400).json({ error: 'Please select both a report and a birth profile.' });
-    return;
-  }
-
-  const astrologyMode: 'vedic' | 'western' =
-    rawMode === 'western'
-      ? 'western'
-      : rawMode === 'vedic'
-      ? 'vedic'
-      : req.appUser.default_astrology_mode === 'western'
-      ? 'western'
-      : 'vedic';
-
-  const [{ data: catalogItem }, { data: profile }] = await Promise.all([
-    supabaseAdmin
-      .from('report_catalog')
-      .select('id, name, price_credits, is_active')
-      .eq('id', reportCatalogId)
-      .eq('is_active', true)
-      .maybeSingle(),
-    supabaseAdmin
-      .from('profiles')
-      .select('id, name, is_activated, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset')
-      .eq('id', profileId)
-      .eq('user_id', req.appUser.id)
-      .maybeSingle(),
-  ]);
-
-  if (!catalogItem) {
-    res.status(404).json({ error: 'Selected report was not found.' });
-    return;
-  }
-
-  if (!profile) {
-    res.status(404).json({ error: 'Selected profile was not found.' });
-    return;
-  }
-
-  if (!profile.is_activated) {
-    if (!isAstrologyApiConfigured()) {
-      res.status(503).json({
-        error: 'Birth chart engine is not configured yet to build this profile chart.',
-      });
-      return;
-    }
-    try {
-      const { compileBirthChart } = await import('../services/chartCompiler');
-      const compiled = await compileBirthChart({
-        name: profile.name,
-        birthDate: profile.birth_date,
-        birthTime: profile.birth_time,
-        birthCity: profile.birth_city,
-        birthState: profile.birth_state,
-        birthCountry: profile.birth_country,
-        latitude: profile.latitude,
-        longitude: profile.longitude,
-        timezoneOffset: profile.timezone_offset,
-      });
-      await supabaseAdmin
-        .from('profiles')
-        .update({
-          latitude: compiled.location.latitude,
-          longitude: compiled.location.longitude,
-          timezone_offset: compiled.location.timezoneOffset,
-          chart_json: compiled.chartJson,
-          chart_text_context: compiled.chartTextContext,
-          is_activated: true,
-          activated_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', profile.id);
-    } catch (err) {
-      res.status(400).json({
-        error: err instanceof Error ? err.message : `Could not prepare ${profile.name}'s birth chart.`,
-      });
-      return;
-    }
-  }
-
-  // Atomically deduct credits first
-  const priceCredits = Number(catalogItem.price_credits) || 0;
-  if (priceCredits > 0) {
-    const { error: deductErr } = await supabaseAdmin.rpc('deduct_user_credits', {
-      p_user_id: req.appUser.id,
-      p_amount: priceCredits,
-      p_tx_type: 'report_order',
-      p_reference_id: catalogItem.id,
-      p_description: `${catalogItem.name} (${astrologyMode === 'western' ? 'Western' : 'Vedic'}) for ${profile.name}`,
-    });
-
-    if (deductErr) {
-      res.status(402).json({
-        error: deductErr.message || 'Insufficient credits to order this report.',
-        requiredCredits: priceCredits,
-        availableCredits: req.appUser.credits_balance,
-      });
-      return;
-    }
-  }
-
-  const basePayload = {
-    user_id: req.appUser.id,
-    profile_id: profile.id,
-    report_catalog_id: catalogItem.id,
-    user_questions:
-      typeof userQuestions === 'string' && userQuestions.trim()
-        ? userQuestions.trim().slice(0, 3000)
+  const item: CheckoutOrderItemInput = {
+    reportCatalogId:
+      typeof body.reportCatalogId === 'string'
+        ? body.reportCatalogId
+        : typeof body.report_catalog_id === 'string'
+        ? body.report_catalog_id
         : null,
-    credits_charged: priceCredits,
-    status: 'queued',
-    progress_step: `Queued for ${astrologyMode === 'western' ? 'Western' : 'Vedic'} sequential synthesis`,
+    profileId:
+      typeof body.profileId === 'string'
+        ? body.profileId
+        : typeof body.profile_id === 'string'
+        ? body.profile_id
+        : '',
+    partnerProfileId:
+      typeof body.partnerProfileId === 'string'
+        ? body.partnerProfileId
+        : typeof body.partner_profile_id === 'string'
+        ? body.partner_profile_id
+        : null,
+    userQuestions:
+      typeof body.userQuestions === 'string'
+        ? body.userQuestions
+        : typeof body.user_questions === 'string'
+        ? body.user_questions
+        : null,
+    intakeAnswers:
+      (body.intakeAnswers && typeof body.intakeAnswers === 'object'
+        ? body.intakeAnswers
+        : body.intake_answers_json && typeof body.intake_answers_json === 'object'
+        ? body.intake_answers_json
+        : null) as Record<string, unknown> | null,
+    astrologyMode:
+      body.astrologyMode === 'western' || body.astrology_mode === 'western'
+        ? 'western'
+        : body.astrologyMode === 'vedic' || body.astrology_mode === 'vedic'
+        ? 'vedic'
+        : null,
+    customQuestionText:
+      typeof body.customQuestionText === 'string'
+        ? body.customQuestionText
+        : typeof body.custom_question_text === 'string'
+        ? body.custom_question_text
+        : null,
+    scopeAccepted: body.scopeAccepted === true || body.scope_accepted === true,
+    customScopeAcceptedAt:
+      typeof body.customScopeAcceptedAt === 'string'
+        ? body.customScopeAcceptedAt
+        : typeof body.custom_scope_accepted_at === 'string'
+        ? body.custom_scope_accepted_at
+        : null,
+    agreedPriceCredits:
+      Number.isFinite(Number(body.agreedPriceCredits ?? body.agreed_price_credits))
+        ? Number(body.agreedPriceCredits ?? body.agreed_price_credits)
+        : null,
+    sessionId: typeof body.sessionId === 'string' ? body.sessionId : null,
+    requestedConsultantSlug:
+      typeof body.requestedConsultantSlug === 'string'
+        ? body.requestedConsultantSlug
+        : typeof body.expertSlug === 'string'
+        ? body.expertSlug
+        : null,
   };
 
-  const ORDER_INSERT_COLUMNS =
-    'id, user_id, profile_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, created_at';
-  const ORDER_INSERT_COLUMNS_LEGACY =
-    'id, user_id, profile_id, report_catalog_id, user_questions, credits_charged, status, progress_step, created_at';
+  const origin = `${req.protocol}://${req.get('host')}`;
+  const deps = createSupabaseCheckoutAdapter(enqueueReportOrder);
+  const result = await placeSingleOrderWithDeps(
+    {
+      item,
+      actor: {
+        id: req.appUser.id,
+        creditsBalance: Number(req.appUser.credits_balance || 0),
+        defaultAstrologyMode: req.appUser.default_astrology_mode,
+      },
+      idempotencyKey,
+      appOrigin: origin,
+    },
+    deps
+  );
 
-  let { data: order, error: insertErr } = await supabaseAdmin
-    .from('report_orders')
-    .insert({ ...basePayload, astrology_mode: astrologyMode })
-    .select(ORDER_INSERT_COLUMNS)
-    .single();
-
-  if (insertErr) {
-    const fallbackInsert = await supabaseAdmin
-      .from('report_orders')
-      .insert(basePayload)
-      .select(ORDER_INSERT_COLUMNS_LEGACY)
-      .single();
-    order = fallbackInsert.data as typeof order;
-    insertErr = fallbackInsert.error;
-  }
-
-  if (insertErr || !order) {
-    if (priceCredits > 0) {
-      await supabaseAdmin.rpc('grant_user_credits', {
-        p_user_id: req.appUser.id,
-        p_amount: priceCredits,
-        p_tx_type: 'refund',
-        p_reference_id: catalogItem.id,
-        p_description: `Refund: failed to create report order for ${profile.name}`,
-      });
-    }
-    res.status(500).json({ error: 'Failed to create report order' });
+  if (!result.ok) {
+    res.status(result.httpStatus).json({
+      error: result.error || 'Failed to create report order',
+      ...(result.code ? { code: result.code } : {}),
+      ...(result.details ? result.details : {}),
+    });
     return;
   }
 
-  const origin = `${req.protocol}://${req.get('host')}`;
-  enqueueReportOrder(order.id, origin, astrologyMode);
+  res.status(result.httpStatus).json({
+    order: result.orders?.[0] || null,
+    idempotentReplay: Boolean(result.idempotentReplay),
+  });
+});
 
-  res.status(201).json({ order: { ...order, astrology_mode: (order as { astrology_mode?: string }).astrology_mode || astrologyMode } });
+// 2b. Place a Multi-Consultation Batch Order (ONE atomic credit deduction, independent jobs & refunds)
+router.post('/orders/batch', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const body = (req.body || {}) as Record<string, unknown>;
+  const rawItems = Array.isArray(body.items) ? body.items : [];
+  if (rawItems.length === 0) {
+    res.status(400).json({ error: 'Please include at least one consultation item in items[].' });
+    return;
+  }
+
+  const idempotencyKey =
+    (typeof body.idempotencyKey === 'string' && body.idempotencyKey.trim()) ||
+    (typeof body.idempotency_key === 'string' && body.idempotency_key.trim()) ||
+    (typeof req.headers['idempotency-key'] === 'string' ? req.headers['idempotency-key'].trim() : '') ||
+    null;
+
+  const items: CheckoutOrderItemInput[] = rawItems.map((entry) => {
+    const obj = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+    return {
+      reportCatalogId:
+        typeof obj.reportCatalogId === 'string'
+          ? obj.reportCatalogId
+          : typeof obj.report_catalog_id === 'string'
+          ? obj.report_catalog_id
+          : null,
+      profileId:
+        typeof obj.profileId === 'string'
+          ? obj.profileId
+          : typeof obj.profile_id === 'string'
+          ? obj.profile_id
+          : '',
+      partnerProfileId:
+        typeof obj.partnerProfileId === 'string'
+          ? obj.partnerProfileId
+          : typeof obj.partner_profile_id === 'string'
+          ? obj.partner_profile_id
+          : null,
+      userQuestions:
+        typeof obj.userQuestions === 'string'
+          ? obj.userQuestions
+          : typeof obj.user_questions === 'string'
+          ? obj.user_questions
+          : null,
+      intakeAnswers:
+        (obj.intakeAnswers && typeof obj.intakeAnswers === 'object'
+          ? obj.intakeAnswers
+          : obj.intake_answers_json && typeof obj.intake_answers_json === 'object'
+          ? obj.intake_answers_json
+          : null) as Record<string, unknown> | null,
+      astrologyMode:
+        obj.astrologyMode === 'western' || obj.astrology_mode === 'western'
+          ? 'western'
+          : obj.astrologyMode === 'vedic' || obj.astrology_mode === 'vedic'
+          ? 'vedic'
+          : null,
+      customQuestionText:
+        typeof obj.customQuestionText === 'string'
+          ? obj.customQuestionText
+          : typeof obj.custom_question_text === 'string'
+          ? obj.custom_question_text
+          : null,
+      scopeAccepted: obj.scopeAccepted === true || obj.scope_accepted === true,
+      customScopeAcceptedAt:
+        typeof obj.customScopeAcceptedAt === 'string'
+          ? obj.customScopeAcceptedAt
+          : typeof obj.custom_scope_accepted_at === 'string'
+          ? obj.custom_scope_accepted_at
+          : null,
+      agreedPriceCredits:
+        Number.isFinite(Number(obj.agreedPriceCredits ?? obj.agreed_price_credits))
+          ? Number(obj.agreedPriceCredits ?? obj.agreed_price_credits)
+          : null,
+      sessionId: typeof obj.sessionId === 'string' ? obj.sessionId : (typeof body.sessionId === 'string' ? body.sessionId : null),
+      requestedConsultantSlug:
+        typeof obj.requestedConsultantSlug === 'string'
+          ? obj.requestedConsultantSlug
+          : typeof obj.expertSlug === 'string'
+          ? obj.expertSlug
+          : null,
+    };
+  });
+
+  const origin = `${req.protocol}://${req.get('host')}`;
+  const deps = createSupabaseCheckoutAdapter(enqueueReportOrder);
+  const result = await placeBatchOrdersWithDeps(
+    {
+      items,
+      actor: {
+        id: req.appUser.id,
+        creditsBalance: Number(req.appUser.credits_balance || 0),
+        defaultAstrologyMode: req.appUser.default_astrology_mode,
+      },
+      idempotencyKey,
+      appOrigin: origin,
+    },
+    deps
+  );
+
+  if (!result.ok) {
+    res.status(result.httpStatus).json({
+      error: result.error || 'Failed to create batch report orders',
+      ...(result.code ? { code: result.code } : {}),
+      ...(result.details ? result.details : {}),
+    });
+    return;
+  }
+
+  res.status(result.httpStatus).json({
+    batchId: result.batchId,
+    totalCreditsCharged: result.totalCreditsCharged,
+    orders: result.orders || [],
+    idempotentReplay: Boolean(result.idempotentReplay),
+  });
 });
 
 // 3. Poll Detailed Order Status + Live Step Outputs + Final Markdown (supports lightweight ?mode=poll)
@@ -349,9 +417,9 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
 
   const isPollMode = req.query.mode === 'poll';
   const POLL_COLUMNS =
-    'id, profile_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, pdf_url, audio_url, linked_conversation_id, error_message, created_at, completed_at';
+    'id, profile_id, partner_profile_id, batch_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, pdf_status, pdf_url, audio_url, linked_conversation_id, error_message, refunded_at, created_at, completed_at';
   const DETAIL_COLUMNS =
-    'id, user_id, profile_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, step_outputs_json, final_markdown, pdf_url, audio_url, linked_conversation_id, error_message, created_at, completed_at';
+    'id, user_id, profile_id, partner_profile_id, batch_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, step_outputs_json, final_markdown, verification_json, pdf_status, pdf_url, audio_url, linked_conversation_id, error_message, refunded_at, created_at, completed_at';
   const orderRes = isPollMode
     ? await supabaseAdmin
         .from('report_orders')
@@ -743,6 +811,259 @@ router.post('/orders/:id/translations', requireAuth, async (req: AuthenticatedRe
     const msg = err instanceof Error ? err.message : 'Could not prepare this language edition.';
     res.status(502).json({ error: msg });
   }
+});
+
+// 8. Create or reuse a persistent Report-to-Chat follow-up conversation (reuses conversations.linked_report_id)
+router.post('/orders/:id/followup-chat', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const orderId = String(req.params.id || '').trim();
+  const body = (req.body || {}) as {
+    expertSlug?: string;
+    companionSlug?: string;
+    companionId?: string;
+    sessionId?: string;
+    forceNew?: boolean;
+  };
+
+  // Explicit lightweight select — never select('*') or load step_outputs_json
+  const orderRes = await supabaseAdmin
+    .from('report_orders')
+    .select(
+      'id, user_id, profile_id, partner_profile_id, report_catalog_id, astrology_mode, status, final_markdown, report_summary_capsule, linked_conversation_id, completed_at, created_at'
+    )
+    .eq('id', orderId)
+    .maybeSingle();
+
+  let order = orderRes.data as {
+    id: string;
+    user_id: string;
+    profile_id: string;
+    partner_profile_id?: string | null;
+    report_catalog_id: string;
+    astrology_mode?: string | null;
+    status: string;
+    final_markdown?: string | null;
+    report_summary_capsule?: string | null;
+    linked_conversation_id?: string | null;
+    completed_at?: string | null;
+    created_at?: string | null;
+  } | null;
+
+  if (orderRes.error) {
+    const fallbackRes = await supabaseAdmin
+      .from('report_orders')
+      .select(
+        'id, user_id, profile_id, report_catalog_id, astrology_mode, status, final_markdown, linked_conversation_id, completed_at, created_at'
+      )
+      .eq('id', orderId)
+      .maybeSingle();
+    order = (fallbackRes.data as typeof order) ?? null;
+  }
+
+  if (!order) {
+    res.status(404).json({ error: 'Report order not found' });
+    return;
+  }
+  if (order.user_id !== req.appUser.id) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+  if (order.status !== 'completed') {
+    res.status(409).json({ error: 'Report is not completed yet.' });
+    return;
+  }
+
+  const [{ data: catalogItem }, { data: profile }] = await Promise.all([
+    supabaseAdmin
+      .from('report_catalog')
+      .select('id, slug, name, topic_id')
+      .eq('id', order.report_catalog_id)
+      .maybeSingle(),
+    supabaseAdmin
+      .from('profiles')
+      .select('id, name')
+      .eq('id', order.profile_id)
+      .maybeSingle(),
+  ]);
+
+  let topicSlug: string | null = null;
+  if ((catalogItem as { topic_id?: string | null } | null)?.topic_id) {
+    const topicRes = await supabaseAdmin
+      .from('instant_clarity_topics')
+      .select('slug')
+      .eq('id', String((catalogItem as { topic_id: string }).topic_id))
+      .maybeSingle();
+    topicSlug = (topicRes.data as { slug?: string } | null)?.slug || null;
+  }
+
+  const requestedCompanionRaw =
+    typeof body.companionSlug === 'string' && body.companionSlug.trim()
+      ? body.companionSlug.trim()
+      : typeof body.companionId === 'string' && body.companionId.trim()
+      ? body.companionId.trim()
+      : '';
+  const requestedExpertRaw =
+    typeof body.expertSlug === 'string' && body.expertSlug.trim() ? body.expertSlug.trim() : '';
+
+  const modeLabel = order.astrology_mode === 'western' ? 'Western' : 'Vedic';
+  const defaultExpert = order.astrology_mode === 'western' ? 'western_astrologer' : 'vedic_astrologer';
+
+  let resolvedPillar: 'council' | 'companion' = 'council';
+  let resolvedCompanionSlug: string | null = null;
+  let resolvedCompanionPersona: Record<string, unknown> | null = null;
+  let resolvedExpertSlug = requestedExpertRaw || defaultExpert;
+
+  if (requestedCompanionRaw) {
+    const normSlug = normalizeCompanionSlug(requestedCompanionRaw);
+    const preset = await getCompanionBySlug(normSlug, {
+      includeInactive: Boolean(req.appUser.is_admin),
+    });
+    if (preset) {
+      resolvedPillar = 'companion';
+      resolvedCompanionSlug = preset.slug;
+      resolvedExpertSlug = preset.slug;
+      resolvedCompanionPersona = {
+        id: preset.id,
+        slug: preset.slug,
+        name: preset.name,
+        role_label: preset.primary_expertise,
+        avatar_url: preset.avatar_url,
+        monogram_palette: preset.monogram_palette,
+        chat_style: preset.chat_style,
+      };
+    }
+  }
+
+  // Reuse existing linked conversation when not explicitly switching consultant/forcing new
+  if (!body.forceNew) {
+    const existingQuery = supabaseAdmin
+      .from('conversations')
+      .select('id, title, pillar, companion_slug, linked_report_id, profile_id, mode_type, updated_at')
+      .eq('user_id', req.appUser.id)
+      .eq('linked_report_id', order.id)
+      .order('updated_at', { ascending: false })
+      .limit(10);
+
+    const existingRes = await existingQuery;
+    if (!existingRes.error && Array.isArray(existingRes.data) && existingRes.data.length > 0) {
+      const match = requestedCompanionRaw
+        ? existingRes.data.find((c) => c.companion_slug === resolvedCompanionSlug)
+        : existingRes.data.find((c) => c.id === order!.linked_conversation_id) || existingRes.data[0];
+
+      if (match) {
+        await recordInstantClarityFunnelEvent({
+          userId: req.appUser.id,
+          eventName: 'followup_chat_started',
+          sessionId: typeof body.sessionId === 'string' ? body.sessionId : null,
+          topicSlug,
+          productSlug: (catalogItem as { slug?: string } | null)?.slug || null,
+          stepName: 'followup_chat',
+          metadata: {
+            reused: true,
+            pillar: resolvedPillar,
+            astrology_mode: order.astrology_mode === 'western' ? 'western' : 'vedic',
+          },
+        });
+
+        res.status(200).json({
+          conversation: match,
+          reused: true,
+        });
+        return;
+      }
+    }
+  }
+
+  const reportTitle = catalogItem?.name || 'Instant Clarity Report';
+  const profileName = profile?.name || 'your profile';
+  const title = `${reportTitle} (${modeLabel}) — ${profileName}`.slice(0, 85);
+
+  const insertPayload: Record<string, unknown> = {
+    user_id: req.appUser.id,
+    profile_id: order.profile_id,
+    linked_report_id: order.id,
+    title,
+    mode_type: 'report_followup',
+    pillar: resolvedPillar,
+    use_full_profile_memory: true,
+    total_word_count: countWords(order.report_summary_capsule || order.final_markdown || ''),
+    ...(resolvedCompanionSlug ? { companion_slug: resolvedCompanionSlug } : {}),
+    ...(resolvedCompanionPersona ? { companion_persona_json: resolvedCompanionPersona } : {}),
+  };
+
+  let createdRes = await supabaseAdmin
+    .from('conversations')
+    .insert(insertPayload)
+    .select('id, title, pillar, companion_slug, linked_report_id, profile_id, mode_type, created_at')
+    .single();
+
+  if (createdRes.error) {
+    const legacyRes = await supabaseAdmin
+      .from('conversations')
+      .insert({
+        user_id: req.appUser.id,
+        profile_id: order.profile_id,
+        linked_report_id: order.id,
+        title,
+        mode_type: 'report_followup',
+        use_full_profile_memory: true,
+        total_word_count: countWords(order.report_summary_capsule || order.final_markdown || ''),
+      })
+      .select('id, title, linked_report_id, profile_id, mode_type, created_at')
+      .single();
+    createdRes = legacyRes as typeof createdRes;
+  }
+
+  if (createdRes.error || !createdRes.data) {
+    res.status(500).json({ error: 'Failed to start follow-up chat for this report.' });
+    return;
+  }
+
+  const seedContent = order.report_summary_capsule?.trim()
+    ? `I have your **${reportTitle} (${modeLabel})** for **${profileName}** loaded into our consultation context.\n\n**Key Summary**\n${order.report_summary_capsule.trim()}\n\nWhat would you like to explore first — a specific timing window, a chart driver, or a practical next step?`
+    : `Your **${reportTitle} (${modeLabel})** for **${profileName}** is loaded into our consultation context. What would you like to unpack first?`;
+
+  await supabaseAdmin.from('messages').insert({
+    conversation_id: createdRes.data.id,
+    role: 'assistant',
+    content: seedContent,
+    word_count: countWords(seedContent),
+    expert_used: resolvedExpertSlug,
+    mode_used: 'general',
+    output_format_used: 'detailed',
+    language_used: req.appUser.default_language || 'English',
+  });
+
+  if (!order.linked_conversation_id) {
+    await supabaseAdmin
+      .from('report_orders')
+      .update({ linked_conversation_id: createdRes.data.id })
+      .eq('id', order.id);
+  }
+
+  await recordInstantClarityFunnelEvent({
+    userId: req.appUser.id,
+    eventName: 'followup_chat_started',
+    sessionId: typeof body.sessionId === 'string' ? body.sessionId : null,
+    topicSlug,
+    productSlug: (catalogItem as { slug?: string } | null)?.slug || null,
+    stepName: 'followup_chat',
+    metadata: {
+      reused: false,
+      pillar: resolvedPillar,
+      astrology_mode: order.astrology_mode === 'western' ? 'western' : 'vedic',
+    },
+  });
+
+  res.status(201).json({
+    conversation: createdRes.data,
+    reused: false,
+  });
 });
 
 export default router;

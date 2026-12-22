@@ -1,0 +1,1067 @@
+/**
+ * Instant Clarity — Shared Idempotent Single & Batch Checkout Service (Phase 2)
+ *
+ * Fixes Launch Blocker #2:
+ *  - Idempotent `(user_id, idempotency_key)` enforcement (HTTP 200 replay, zero double-charge)
+ *  - Atomic single `deduct_user_credits` charge for multi-consultation batches sharing `batch_id`
+ *  - Dual-chart synastry validation & compilation (both profiles owned & activated)
+ *  - Required `intake_answers_json` validation against `report_catalog.intake_schema_json`
+ *  - Custom consultation scope safety gate (409 CUSTOM_SCOPE_NOT_ACCEPTED, 0 credits deducted)
+ *  - Automatic refund if any batch/order insert fails
+ *  - Privacy-safe `'purchased'` funnel event emission (never stores raw personal context)
+ *  - Clean dependency injection (`CheckoutPersistenceAdapter`) for offline testing
+ */
+
+import crypto from 'node:crypto';
+import { getSupabaseAdmin } from '../lib/supabaseAdmin';
+import { logger } from '../lib/logger';
+import { isAstrologyApiConfigured } from './astrologyApi';
+import {
+  sanitizeFunnelEventPayload,
+  type IntakeFieldSpec,
+} from '../../lib/instantClaritySchema';
+
+export interface CheckoutCatalogRow {
+  id: string;
+  slug?: string | null;
+  name: string;
+  category?: string | null;
+  price_credits: number;
+  is_active: boolean;
+  topic_id?: string | null;
+  topic_slug?: string | null;
+  requires_synastry?: boolean | null;
+  is_custom_order_template?: boolean | null;
+  intake_schema_json?: IntakeFieldSpec[] | null;
+  internal_profile_tier?: string | null;
+}
+
+export interface CheckoutProfileRow {
+  id: string;
+  user_id?: string | null;
+  name: string;
+  is_activated: boolean;
+  birth_date: string;
+  birth_time: string;
+  birth_city: string;
+  birth_state?: string | null;
+  birth_country: string;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  timezone_offset?: number | string | null;
+}
+
+export interface CheckoutOrderItemInput {
+  reportCatalogId?: string | null;
+  profileId: string;
+  partnerProfileId?: string | null;
+  userQuestions?: string | null;
+  intakeAnswers?: Record<string, unknown> | null;
+  astrologyMode?: 'vedic' | 'western' | null;
+  customQuestionText?: string | null;
+  scopeAccepted?: boolean;
+  customScopeAcceptedAt?: string | null;
+  agreedPriceCredits?: number | null;
+  sessionId?: string | null;
+  requestedConsultantSlug?: string | null;
+}
+
+export interface CheckoutOrderRecord {
+  id: string;
+  user_id: string;
+  profile_id: string;
+  partner_profile_id?: string | null;
+  report_catalog_id: string;
+  astrology_mode?: string | null;
+  user_questions?: string | null;
+  intake_answers_json?: Record<string, unknown> | null;
+  custom_question_text?: string | null;
+  custom_scope_accepted_at?: string | null;
+  idempotency_key?: string | null;
+  batch_id?: string | null;
+  credits_charged: number;
+  status: string;
+  progress_step?: string | null;
+  pdf_status?: string | null;
+  created_at?: string;
+}
+
+export interface CheckoutResult {
+  ok: boolean;
+  httpStatus: number;
+  idempotentReplay?: boolean;
+  batchId?: string | null;
+  totalCreditsCharged?: number;
+  orders?: CheckoutOrderRecord[];
+  error?: string;
+  code?: string;
+  details?: Record<string, unknown>;
+}
+
+export interface CheckoutPersistenceAdapter {
+  isLlmConfigured(): Promise<boolean>;
+  isAstrologyApiConfigured(): boolean;
+  findOrdersByIdempotencyKeys(userId: string, keys: string[]): Promise<CheckoutOrderRecord[]>;
+  getCatalogItem(catalogId: string): Promise<CheckoutCatalogRow | null>;
+  getCustomTemplateCatalogItem?(): Promise<CheckoutCatalogRow | null>;
+  getProfileById(profileId: string): Promise<CheckoutProfileRow | null>;
+  compileAndActivateProfile(profile: CheckoutProfileRow): Promise<void>;
+  deductCredits(params: {
+    userId: string;
+    amount: number;
+    referenceId: string;
+    description: string;
+  }): Promise<{ ok: boolean; error?: string }>;
+  refundCredits(params: {
+    userId: string;
+    amount: number;
+    referenceId: string;
+    description: string;
+  }): Promise<void>;
+  insertOrder(payload: Record<string, unknown>): Promise<{ data: CheckoutOrderRecord | null; error?: string }>;
+  deleteOrdersByIds?(orderIds: string[]): Promise<void>;
+  recordFunnelEvent(params: {
+    userId: string;
+    sessionId?: string | null;
+    topicSlug?: string | null;
+    productSlug?: string | null;
+    metadata?: Record<string, string | number | boolean | null>;
+  }): Promise<void>;
+  enqueueOrder(orderId: string, appOrigin: string, astrologyMode: 'vedic' | 'western'): void;
+}
+
+export interface CheckoutActor {
+  id: string;
+  creditsBalance: number;
+  defaultAstrologyMode?: string | null;
+}
+
+const SAFE_ORDER_RETURN_COLUMNS =
+  'id, user_id, profile_id, partner_profile_id, report_catalog_id, astrology_mode, user_questions, intake_answers_json, custom_question_text, custom_scope_accepted_at, idempotency_key, batch_id, credits_charged, status, progress_step, pdf_status, created_at';
+
+const SAFE_ORDER_RETURN_COLUMNS_LEGACY =
+  'id, user_id, profile_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, created_at';
+
+function normalizeIdempotencyKey(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  return trimmed.slice(0, 128);
+}
+
+function deriveBatchItemIdempotencyKey(batchKey: string | null, index: number): string | null {
+  if (!batchKey) return null;
+  return `${batchKey}::${index}`.slice(0, 140);
+}
+
+/**
+ * Validates customer `intake_answers_json` against `report_catalog.intake_schema_json`.
+ */
+export function validateIntakeAnswers(
+  schemaRaw: unknown,
+  answersRaw: unknown
+): { ok: boolean; errors: string[]; sanitized: Record<string, unknown> } {
+  const schema = Array.isArray(schemaRaw) ? (schemaRaw as IntakeFieldSpec[]) : [];
+  const answers =
+    answersRaw && typeof answersRaw === 'object' && !Array.isArray(answersRaw)
+      ? (answersRaw as Record<string, unknown>)
+      : {};
+  const errors: string[] = [];
+  const sanitized: Record<string, unknown> = {};
+
+  for (const field of schema) {
+    if (!field || !field.id) continue;
+    const val = answers[field.id];
+    const isEmpty =
+      val === undefined ||
+      val === null ||
+      (typeof val === 'string' && val.trim() === '');
+
+    if (field.required && isEmpty) {
+      errors.push(`Missing required field: ${field.label || field.id}`);
+      continue;
+    }
+    if (isEmpty) continue;
+
+    if (field.type === 'text' || field.type === 'textarea') {
+      if (typeof val !== 'string') {
+        errors.push(`Field "${field.label || field.id}" must be text.`);
+        continue;
+      }
+      sanitized[field.id] = val.trim().slice(0, field.type === 'textarea' ? 2000 : 300);
+    } else if (field.type === 'select') {
+      const strVal = typeof val === 'string' ? val.trim() : '';
+      if (Array.isArray(field.options) && field.options.length > 0 && !field.options.includes(strVal)) {
+        errors.push(`Field "${field.label || field.id}" has an invalid selection.`);
+        continue;
+      }
+      sanitized[field.id] = strVal;
+    } else if (field.type === 'boolean') {
+      if (typeof val !== 'boolean') {
+        errors.push(`Field "${field.label || field.id}" must be true or false.`);
+        continue;
+      }
+      sanitized[field.id] = val;
+    } else if (field.type === 'number') {
+      const num = typeof val === 'number' ? val : Number(val);
+      if (!Number.isFinite(num)) {
+        errors.push(`Field "${field.label || field.id}" must be a valid number.`);
+        continue;
+      }
+      sanitized[field.id] = num;
+    }
+  }
+
+  return { ok: errors.length === 0, errors, sanitized };
+}
+
+function isIsoTimestamp(raw: unknown): raw is string {
+  if (typeof raw !== 'string' || !raw.trim()) return false;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed);
+}
+
+function resolveAstrologyMode(
+  rawMode: unknown,
+  defaultMode?: string | null
+): 'vedic' | 'western' {
+  if (rawMode === 'western') return 'western';
+  if (rawMode === 'vedic') return 'vedic';
+  return defaultMode === 'western' ? 'western' : 'vedic';
+}
+
+interface PreparedOrderItem {
+  index: number;
+  catalogItem: CheckoutCatalogRow;
+  primaryProfile: CheckoutProfileRow;
+  partnerProfile: CheckoutProfileRow | null;
+  astrologyMode: 'vedic' | 'western';
+  userQuestions: string | null;
+  intakeAnswers: Record<string, unknown>;
+  customQuestionText: string | null;
+  customScopeAcceptedAt: string | null;
+  priceCredits: number;
+  itemIdempotencyKey: string | null;
+  sessionId: string | null;
+  requestedConsultantSlug: string | null;
+}
+
+async function prepareOrderItems(params: {
+  items: CheckoutOrderItemInput[];
+  actor: CheckoutActor;
+  batchIdempotencyKey: string | null;
+  isBatch: boolean;
+  deps: CheckoutPersistenceAdapter;
+}): Promise<{ ok: true; prepared: PreparedOrderItem[] } | { ok: false; result: CheckoutResult }> {
+  const prepared: PreparedOrderItem[] = [];
+  const profileCache = new Map<string, CheckoutProfileRow | null>();
+  const catalogCache = new Map<string, CheckoutCatalogRow | null>();
+
+  const loadProfileOwned = async (
+    profileId: string,
+    roleLabel: string
+  ): Promise<{ ok: true; profile: CheckoutProfileRow } | { ok: false; result: CheckoutResult }> => {
+    let prof = profileCache.get(profileId);
+    if (prof === undefined) {
+      prof = await params.deps.getProfileById(profileId);
+      profileCache.set(profileId, prof);
+    }
+    if (!prof) {
+      return {
+        ok: false,
+        result: {
+          ok: false,
+          httpStatus: 404,
+          error: `Selected ${roleLabel} profile was not found.`,
+          code: roleLabel === 'partner' ? 'PARTNER_PROFILE_NOT_FOUND' : 'PROFILE_NOT_FOUND',
+        },
+      };
+    }
+    if (prof.user_id && prof.user_id !== params.actor.id) {
+      return {
+        ok: false,
+        result: {
+          ok: false,
+          httpStatus: 403,
+          error: `You do not have permission to use this ${roleLabel} profile.`,
+          code: 'PROFILE_FORBIDDEN',
+        },
+      };
+    }
+    return { ok: true, profile: prof };
+  };
+
+  for (let i = 0; i < params.items.length; i++) {
+    const raw = params.items[i] || ({} as CheckoutOrderItemInput);
+    const profileId = typeof raw.profileId === 'string' ? raw.profileId.trim() : '';
+    if (!profileId) {
+      return {
+        ok: false,
+        result: {
+          ok: false,
+          httpStatus: 400,
+          error: 'Please select a birth profile for every consultation.',
+          code: 'MISSING_PROFILE',
+        },
+      };
+    }
+
+    const customQuestionText =
+      typeof raw.customQuestionText === 'string' && raw.customQuestionText.trim()
+        ? raw.customQuestionText.trim().slice(0, 3000)
+        : null;
+    const reportCatalogId =
+      typeof raw.reportCatalogId === 'string' && raw.reportCatalogId.trim()
+        ? raw.reportCatalogId.trim()
+        : null;
+
+    if (!reportCatalogId && !customQuestionText) {
+      return {
+        ok: false,
+        result: {
+          ok: false,
+          httpStatus: 400,
+          error: 'Please select both a report and a birth profile.',
+          code: 'MISSING_CATALOG_OR_QUESTION',
+        },
+      };
+    }
+
+    let catalogItem: CheckoutCatalogRow | null = null;
+    if (reportCatalogId) {
+      catalogItem = catalogCache.get(reportCatalogId) ?? null;
+      if (!catalogCache.has(reportCatalogId)) {
+        catalogItem = await params.deps.getCatalogItem(reportCatalogId);
+        catalogCache.set(reportCatalogId, catalogItem);
+      }
+      if (!catalogItem || !catalogItem.is_active) {
+        return {
+          ok: false,
+          result: {
+            ok: false,
+            httpStatus: 404,
+            error: 'Selected report was not found.',
+            code: 'CATALOG_NOT_FOUND',
+          },
+        };
+      }
+    } else if (params.deps.getCustomTemplateCatalogItem) {
+      catalogItem = await params.deps.getCustomTemplateCatalogItem();
+    }
+
+    const isCustomOrder =
+      Boolean(catalogItem?.is_custom_order_template) ||
+      (!reportCatalogId && Boolean(customQuestionText));
+
+    // Custom consultation safety rule: NEVER deduct credits unless scope & agreed price are explicitly accepted!
+    let customScopeAcceptedAt: string | null = null;
+    if (isCustomOrder) {
+      const scopeTimestamp = isIsoTimestamp(raw.customScopeAcceptedAt)
+        ? raw.customScopeAcceptedAt.trim()
+        : raw.scopeAccepted === true
+        ? new Date().toISOString()
+        : null;
+
+      const serverCatalogPrice = catalogItem ? Math.max(0, Math.round(Number(catalogItem.price_credits) || 0)) : 0;
+      const agreedPrice =
+        serverCatalogPrice > 0
+          ? serverCatalogPrice
+          : Number.isFinite(Number(raw.agreedPriceCredits)) && Number(raw.agreedPriceCredits) > 0
+          ? Math.round(Number(raw.agreedPriceCredits))
+          : 0;
+
+      if (!scopeTimestamp || agreedPrice <= 0) {
+        return {
+          ok: false,
+          result: {
+            ok: false,
+            httpStatus: 409,
+            code: 'CUSTOM_SCOPE_NOT_ACCEPTED',
+            error:
+              'Custom consultations require an agreed scope and price confirmation before credits can be deducted.',
+          },
+        };
+      }
+      if (!catalogItem) {
+        return {
+          ok: false,
+          result: {
+            ok: false,
+            httpStatus: 400,
+            code: 'CUSTOM_TEMPLATE_MISSING',
+            error: 'Custom consultation template is not configured on the server.',
+          },
+        };
+      }
+      customScopeAcceptedAt = scopeTimestamp;
+    }
+
+    if (!catalogItem) {
+      return {
+        ok: false,
+        result: {
+          ok: false,
+          httpStatus: 404,
+          error: 'Selected report was not found.',
+          code: 'CATALOG_NOT_FOUND',
+        },
+      };
+    }
+
+    // Server-authoritative pricing: NEVER trust client price for predefined products!
+    const serverPriceCredits = Math.max(0, Math.round(Number(catalogItem.price_credits) || 0));
+    const finalPriceCredits =
+      isCustomOrder && serverPriceCredits === 0
+        ? Math.max(0, Math.round(Number(raw.agreedPriceCredits) || 0))
+        : serverPriceCredits;
+
+    // Validate required intake_answers_json against report_catalog.intake_schema_json
+    const intakeValidation = validateIntakeAnswers(
+      catalogItem.intake_schema_json,
+      raw.intakeAnswers
+    );
+    if (!intakeValidation.ok) {
+      return {
+        ok: false,
+        result: {
+          ok: false,
+          httpStatus: 400,
+          code: 'INVALID_INTAKE_ANSWERS',
+          error: intakeValidation.errors[0] || 'Required consultation intake details are missing.',
+          details: { errors: intakeValidation.errors },
+        },
+      };
+    }
+
+    // Load & verify primary profile ownership
+    const primaryRes = await loadProfileOwned(profileId, 'primary');
+    if (primaryRes.ok === false) return { ok: false, result: primaryRes.result };
+
+    // Dual-chart synastry validation
+    let partnerProfile: CheckoutProfileRow | null = null;
+    if (catalogItem.requires_synastry) {
+      const partnerId =
+        typeof raw.partnerProfileId === 'string' ? raw.partnerProfileId.trim() : '';
+      if (!partnerId) {
+        return {
+          ok: false,
+          result: {
+            ok: false,
+            httpStatus: 400,
+            code: 'PARTNER_PROFILE_REQUIRED',
+            error: 'This compatibility consultation requires selecting a second birth profile.',
+          },
+        };
+      }
+      if (partnerId === primaryRes.profile.id) {
+        return {
+          ok: false,
+          result: {
+            ok: false,
+            httpStatus: 400,
+            code: 'DUPLICATE_SYNASTRY_PROFILE',
+            error: 'Please select two distinct birth profiles for a synastry consultation.',
+          },
+        };
+      }
+      const partnerRes = await loadProfileOwned(partnerId, 'partner');
+      if (partnerRes.ok === false) return { ok: false, result: partnerRes.result };
+      partnerProfile = partnerRes.profile;
+    }
+
+    const astrologyMode = resolveAstrologyMode(raw.astrologyMode, params.actor.defaultAstrologyMode);
+    const userQuestionsRaw =
+      typeof raw.userQuestions === 'string' && raw.userQuestions.trim()
+        ? raw.userQuestions.trim().slice(0, 3000)
+        : customQuestionText;
+    const requestedConsultantSlug =
+      typeof raw.requestedConsultantSlug === 'string' && raw.requestedConsultantSlug.trim()
+        ? raw.requestedConsultantSlug.trim().slice(0, 80)
+        : null;
+
+    prepared.push({
+      index: i,
+      catalogItem,
+      primaryProfile: primaryRes.profile,
+      partnerProfile,
+      astrologyMode,
+      userQuestions: userQuestionsRaw,
+      intakeAnswers: {
+        ...intakeValidation.sanitized,
+        ...(requestedConsultantSlug ? { _requested_consultant_slug: requestedConsultantSlug } : {}),
+      },
+      customQuestionText,
+      customScopeAcceptedAt,
+      priceCredits: finalPriceCredits,
+      itemIdempotencyKey: params.isBatch
+        ? deriveBatchItemIdempotencyKey(params.batchIdempotencyKey, i)
+        : params.batchIdempotencyKey,
+      sessionId: typeof raw.sessionId === 'string' ? raw.sessionId.trim().slice(0, 96) : null,
+      requestedConsultantSlug,
+    });
+  }
+
+  return { ok: true, prepared };
+}
+
+async function ensureProfilesActivated(
+  prepared: PreparedOrderItem[],
+  deps: CheckoutPersistenceAdapter
+): Promise<{ ok: true } | { ok: false; result: CheckoutResult }> {
+  const uniqueProfiles = new Map<string, CheckoutProfileRow>();
+  for (const item of prepared) {
+    uniqueProfiles.set(item.primaryProfile.id, item.primaryProfile);
+    if (item.partnerProfile) {
+      uniqueProfiles.set(item.partnerProfile.id, item.partnerProfile);
+    }
+  }
+
+  for (const profile of uniqueProfiles.values()) {
+    if (profile.is_activated) continue;
+    if (!deps.isAstrologyApiConfigured()) {
+      return {
+        ok: false,
+        result: {
+          ok: false,
+          httpStatus: 503,
+          error: 'Birth chart engine is not configured yet to build this profile chart.',
+        },
+      };
+    }
+    try {
+      await deps.compileAndActivateProfile(profile);
+      profile.is_activated = true;
+    } catch (err) {
+      return {
+        ok: false,
+        result: {
+          ok: false,
+          httpStatus: 400,
+          error:
+            err instanceof Error
+              ? err.message
+              : `Could not prepare ${profile.name}'s birth chart.`,
+        },
+      };
+    }
+  }
+
+  return { ok: true };
+}
+
+function buildOrderInsertPayload(params: {
+  actorId: string;
+  item: PreparedOrderItem;
+  batchId: string | null;
+}): Record<string, unknown> {
+  const { actorId, item, batchId } = params;
+  const modeLabel = item.astrologyMode === 'western' ? 'Western' : 'Vedic';
+  return {
+    user_id: actorId,
+    profile_id: item.primaryProfile.id,
+    partner_profile_id: item.partnerProfile?.id || null,
+    report_catalog_id: item.catalogItem.id,
+    astrology_mode: item.astrologyMode,
+    user_questions: item.userQuestions,
+    intake_answers_json: item.intakeAnswers,
+    custom_question_text: item.customQuestionText,
+    custom_scope_accepted_at: item.customScopeAcceptedAt,
+    idempotency_key: item.itemIdempotencyKey,
+    batch_id: batchId,
+    credits_charged: item.priceCredits,
+    status: 'queued',
+    pdf_status: 'pending',
+    progress_step: `Queued for ${modeLabel} sequential synthesis`,
+  };
+}
+
+/**
+ * Shared atomic execution for BOTH single orders and multi-consultation batches.
+ */
+async function executeCheckoutWithDeps(params: {
+  items: CheckoutOrderItemInput[];
+  actor: CheckoutActor;
+  idempotencyKey?: string | null;
+  appOrigin: string;
+  isBatch: boolean;
+  deps: CheckoutPersistenceAdapter;
+}): Promise<CheckoutResult> {
+  if (!params.items.length) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: 'At least one consultation item is required.',
+      code: 'EMPTY_CHECKOUT',
+    };
+  }
+  if (params.items.length > 10) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: 'A single batch checkout supports up to 10 consultations.',
+      code: 'BATCH_TOO_LARGE',
+    };
+  }
+
+  if (!(await params.deps.isLlmConfigured())) {
+    return {
+      ok: false,
+      httpStatus: 503,
+      error: 'OPENROUTER_API_KEY is not configured on the server.',
+    };
+  }
+
+  const normalizedKey = normalizeIdempotencyKey(params.idempotencyKey);
+
+  // 1. Idempotency replay check BEFORE any credit deduction or chart compilation!
+  if (normalizedKey) {
+    const candidateKeys = params.isBatch
+      ? params.items.map((_, i) => deriveBatchItemIdempotencyKey(normalizedKey, i)!).filter(Boolean)
+      : [normalizedKey];
+    const existing = await params.deps.findOrdersByIdempotencyKeys(params.actor.id, candidateKeys);
+    if (existing.length > 0) {
+      return {
+        ok: true,
+        httpStatus: 200,
+        idempotentReplay: true,
+        batchId: existing[0].batch_id || null,
+        totalCreditsCharged: existing.reduce((sum, o) => sum + (Number(o.credits_charged) || 0), 0),
+        orders: existing,
+      };
+    }
+  }
+
+  // 2. Validate catalog, ownership, synastry, intake answers & custom scope safety gate
+  const prepRes = await prepareOrderItems({
+    items: params.items,
+    actor: params.actor,
+    batchIdempotencyKey: normalizedKey,
+    isBatch: params.isBatch,
+    deps: params.deps,
+  });
+  if (prepRes.ok === false) return prepRes.result;
+  const prepared = prepRes.prepared;
+
+  // 3. Ensure all primary + partner profiles are activated before charging
+  const activationRes = await ensureProfilesActivated(prepared, params.deps);
+  if (activationRes.ok === false) return activationRes.result;
+
+  // 4. ONE atomic credit deduction for the full server-computed total
+  const batchId = params.isBatch ? crypto.randomUUID() : null;
+  const totalCredits = prepared.reduce((sum, item) => sum + item.priceCredits, 0);
+  const chargeRefId = batchId || prepared[0].catalogItem.id;
+  const chargeDescription = params.isBatch
+    ? `Instant Clarity batch (${prepared.length} consultations)`
+    : `${prepared[0].catalogItem.name} (${prepared[0].astrologyMode === 'western' ? 'Western' : 'Vedic'}) for ${prepared[0].primaryProfile.name}`;
+
+  if (totalCredits > 0) {
+    const deductRes = await params.deps.deductCredits({
+      userId: params.actor.id,
+      amount: totalCredits,
+      referenceId: chargeRefId,
+      description: chargeDescription,
+    });
+    if (!deductRes.ok) {
+      return {
+        ok: false,
+        httpStatus: 402,
+        error: deductRes.error || 'Insufficient credits to order this consultation.',
+        details: {
+          requiredCredits: totalCredits,
+          availableCredits: params.actor.creditsBalance,
+        },
+      };
+    }
+  }
+
+  // 5. Insert order row(s); refund full charge immediately if ANY insert fails!
+  const insertedOrders: CheckoutOrderRecord[] = [];
+  for (const item of prepared) {
+    const payload = buildOrderInsertPayload({
+      actorId: params.actor.id,
+      item,
+      batchId,
+    });
+    const insertRes = await params.deps.insertOrder(payload);
+    if (!insertRes.data || insertRes.error) {
+      // Handle race condition on duplicate idempotency_key: refund & replay existing row if possible
+      if (item.itemIdempotencyKey && /duplicate|unique|23505/i.test(String(insertRes.error || ''))) {
+        if (insertedOrders.length > 0 && params.deps.deleteOrdersByIds) {
+          await params.deps.deleteOrdersByIds(insertedOrders.map((o) => o.id));
+        }
+        if (totalCredits > 0) {
+          await params.deps.refundCredits({
+            userId: params.actor.id,
+            amount: totalCredits,
+            referenceId: chargeRefId,
+            description: 'Refund: duplicate idempotency key race resolved',
+          });
+        }
+        const candidateKeys = params.isBatch
+          ? params.items.map((_, i) => deriveBatchItemIdempotencyKey(normalizedKey, i)!).filter(Boolean)
+          : [normalizedKey!];
+        const replayed = await params.deps.findOrdersByIdempotencyKeys(params.actor.id, candidateKeys);
+        if (replayed.length > 0) {
+          return {
+            ok: true,
+            httpStatus: 200,
+            idempotentReplay: true,
+            batchId: replayed[0].batch_id || null,
+            totalCreditsCharged: replayed.reduce((sum, o) => sum + (Number(o.credits_charged) || 0), 0),
+            orders: replayed,
+          };
+        }
+      }
+
+      if (insertedOrders.length > 0 && params.deps.deleteOrdersByIds) {
+        await params.deps.deleteOrdersByIds(insertedOrders.map((o) => o.id));
+      }
+      if (totalCredits > 0) {
+        await params.deps.refundCredits({
+          userId: params.actor.id,
+          amount: totalCredits,
+          referenceId: chargeRefId,
+          description: `Refund: failed to create report order${params.isBatch ? ' batch' : ''}`,
+        });
+      }
+      return {
+        ok: false,
+        httpStatus: 500,
+        error: insertRes.error || 'Failed to create report order',
+        code: 'ORDER_INSERT_FAILED',
+      };
+    }
+
+    insertedOrders.push({
+      ...insertRes.data,
+      astrology_mode: insertRes.data.astrology_mode || item.astrologyMode,
+    });
+  }
+
+  // 6. Enqueue each order independently + emit privacy-safe 'purchased' funnel events
+  for (let i = 0; i < insertedOrders.length; i++) {
+    const order = insertedOrders[i];
+    const item = prepared[i];
+    params.deps.enqueueOrder(order.id, params.appOrigin, item.astrologyMode);
+
+    await params.deps
+      .recordFunnelEvent({
+        userId: params.actor.id,
+        sessionId: item.sessionId,
+        topicSlug: item.catalogItem.topic_slug || null,
+        productSlug: item.catalogItem.slug || null,
+        metadata: {
+          credits_charged: item.priceCredits,
+          is_batch: params.isBatch,
+          batch_size: prepared.length,
+          requires_synastry: Boolean(item.catalogItem.requires_synastry),
+          astrology_mode: item.astrologyMode,
+        },
+      })
+      .catch(() => {});
+  }
+
+  return {
+    ok: true,
+    httpStatus: 201,
+    idempotentReplay: false,
+    batchId,
+    totalCreditsCharged: totalCredits,
+    orders: insertedOrders,
+  };
+}
+
+export async function placeSingleOrderWithDeps(
+  params: {
+    item: CheckoutOrderItemInput;
+    actor: CheckoutActor;
+    idempotencyKey?: string | null;
+    appOrigin: string;
+  },
+  deps: CheckoutPersistenceAdapter
+): Promise<CheckoutResult> {
+  return executeCheckoutWithDeps({
+    items: [params.item],
+    actor: params.actor,
+    idempotencyKey: params.idempotencyKey,
+    appOrigin: params.appOrigin,
+    isBatch: false,
+    deps,
+  });
+}
+
+export async function placeBatchOrdersWithDeps(
+  params: {
+    items: CheckoutOrderItemInput[];
+    actor: CheckoutActor;
+    idempotencyKey?: string | null;
+    appOrigin: string;
+  },
+  deps: CheckoutPersistenceAdapter
+): Promise<CheckoutResult> {
+  return executeCheckoutWithDeps({
+    items: params.items,
+    actor: params.actor,
+    idempotencyKey: params.idempotencyKey,
+    appOrigin: params.appOrigin,
+    isBatch: true,
+    deps,
+  });
+}
+
+function isMissingColumnErr(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || '');
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    (/column/i.test(msg) && /(does not exist|schema cache)/i.test(msg))
+  );
+}
+
+export function createSupabaseCheckoutAdapter(
+  enqueueOrder: (orderId: string, appOrigin: string, astrologyMode: 'vedic' | 'western') => void
+): CheckoutPersistenceAdapter {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    throw new Error('Supabase admin client is unavailable.');
+  }
+
+  return {
+    async isLlmConfigured() {
+      const { isOpenRouterConfiguredAsync } = await import('./openrouter');
+      return isOpenRouterConfiguredAsync();
+    },
+
+    isAstrologyApiConfigured: () => isAstrologyApiConfigured(),
+
+    async findOrdersByIdempotencyKeys(userId, keys) {
+      if (keys.length === 0) return [];
+      const res = await supabaseAdmin
+        .from('report_orders')
+        .select(SAFE_ORDER_RETURN_COLUMNS)
+        .eq('user_id', userId)
+        .in('idempotency_key', keys)
+        .order('created_at', { ascending: true });
+      if (res.error) return [];
+      return (res.data || []) as unknown as CheckoutOrderRecord[];
+    },
+
+    async getCatalogItem(catalogId) {
+      const res = await supabaseAdmin
+        .from('report_catalog')
+        .select(
+          'id, slug, name, category, price_credits, is_active, topic_id, requires_synastry, is_custom_order_template, intake_schema_json, internal_profile_tier'
+        )
+        .eq('id', catalogId)
+        .maybeSingle();
+
+      if (!res.error && res.data) {
+        const row = res.data as unknown as CheckoutCatalogRow;
+        let topicSlug: string | null = null;
+        if (row.topic_id) {
+          const tRes = await supabaseAdmin
+            .from('instant_clarity_topics')
+            .select('slug')
+            .eq('id', row.topic_id)
+            .maybeSingle();
+          topicSlug = (tRes.data as { slug?: string } | null)?.slug || null;
+        }
+        return { ...row, topic_slug: topicSlug };
+      }
+
+      if (isMissingColumnErr(res.error)) {
+        const fallback = await supabaseAdmin
+          .from('report_catalog')
+          .select('id, slug, name, category, price_credits, is_active')
+          .eq('id', catalogId)
+          .maybeSingle();
+        return (fallback.data as unknown as CheckoutCatalogRow | null) ?? null;
+      }
+      return null;
+    },
+
+    async getCustomTemplateCatalogItem() {
+      const res = await supabaseAdmin
+        .from('report_catalog')
+        .select(
+          'id, slug, name, category, price_credits, is_active, topic_id, requires_synastry, is_custom_order_template, intake_schema_json, internal_profile_tier'
+        )
+        .eq('is_custom_order_template', true)
+        .eq('is_active', true)
+        .limit(1)
+        .maybeSingle();
+      if (res.error || !res.data) return null;
+      return res.data as unknown as CheckoutCatalogRow;
+    },
+
+    async getProfileById(profileId) {
+      const res = await supabaseAdmin
+        .from('profiles')
+        .select(
+          'id, user_id, name, is_activated, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset'
+        )
+        .eq('id', profileId)
+        .maybeSingle();
+      if (res.error || !res.data) return null;
+      return res.data as unknown as CheckoutProfileRow;
+    },
+
+    async compileAndActivateProfile(profile) {
+      const { compileBirthChart } = await import('./chartCompiler');
+      const toOptNum = (v: number | string | null | undefined): number | undefined => {
+        if (v === null || v === undefined || v === '') return undefined;
+        const n = typeof v === 'number' ? v : Number(v);
+        return Number.isFinite(n) ? n : undefined;
+      };
+      const compiled = await compileBirthChart({
+        name: profile.name,
+        birthDate: profile.birth_date,
+        birthTime: profile.birth_time,
+        birthCity: profile.birth_city,
+        birthState: profile.birth_state ?? undefined,
+        birthCountry: profile.birth_country,
+        latitude: toOptNum(profile.latitude),
+        longitude: toOptNum(profile.longitude),
+        timezoneOffset: toOptNum(profile.timezone_offset),
+      });
+      await supabaseAdmin
+        .from('profiles')
+        .update({
+          latitude: compiled.location.latitude,
+          longitude: compiled.location.longitude,
+          timezone_offset: compiled.location.timezoneOffset,
+          chart_json: compiled.chartJson,
+          chart_text_context: compiled.chartTextContext,
+          is_activated: true,
+          activated_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', profile.id);
+    },
+
+    async deductCredits({ userId, amount, referenceId, description }) {
+      const { error } = await supabaseAdmin.rpc('deduct_user_credits', {
+        p_user_id: userId,
+        p_amount: amount,
+        p_tx_type: 'report_order',
+        p_reference_id: referenceId,
+        p_description: description,
+      });
+      if (error) return { ok: false, error: error.message };
+      return { ok: true };
+    },
+
+    async refundCredits({ userId, amount, referenceId, description }) {
+      await supabaseAdmin.rpc('grant_user_credits', {
+        p_user_id: userId,
+        p_amount: amount,
+        p_tx_type: 'refund',
+        p_reference_id: referenceId,
+        p_description: description,
+      });
+    },
+
+    async insertOrder(payload) {
+      let res = await supabaseAdmin
+        .from('report_orders')
+        .insert(payload)
+        .select(SAFE_ORDER_RETURN_COLUMNS)
+        .single();
+
+      if (res.error && isMissingColumnErr(res.error)) {
+        const legacyPayload = {
+          user_id: payload.user_id,
+          profile_id: payload.profile_id,
+          report_catalog_id: payload.report_catalog_id,
+          astrology_mode: payload.astrology_mode,
+          user_questions: payload.user_questions,
+          credits_charged: payload.credits_charged,
+          status: payload.status,
+          progress_step: payload.progress_step,
+        };
+        res = await supabaseAdmin
+          .from('report_orders')
+          .insert(legacyPayload)
+          .select(SAFE_ORDER_RETURN_COLUMNS_LEGACY)
+          .single();
+      }
+
+      if (res.error || !res.data) {
+        return { data: null, error: res.error?.message || 'Failed to insert report order' };
+      }
+      return { data: res.data as unknown as CheckoutOrderRecord };
+    },
+
+    async deleteOrdersByIds(orderIds) {
+      if (orderIds.length === 0) return;
+      await supabaseAdmin.from('report_orders').delete().in('id', orderIds);
+    },
+
+    async recordFunnelEvent({ userId, sessionId, topicSlug, productSlug, metadata }) {
+      const scrubbed = sanitizeFunnelEventPayload({
+        event_name: 'purchased',
+        session_id: sessionId || null,
+        topic_slug: topicSlug || null,
+        product_slug: productSlug || null,
+        step_name: 'checkout',
+        metadata_json: metadata || {},
+      });
+      if (!scrubbed) return;
+      try {
+        await supabaseAdmin.from('instant_clarity_events').insert({
+          ...scrubbed,
+          user_id: userId,
+        });
+      } catch (err) {
+        logger.warn('[instantClarityCheckout] Non-fatal funnel event insert error', { error: err });
+      }
+    },
+
+    enqueueOrder,
+  };
+}
+
+/**
+ * Records a privacy-safe Instant Clarity funnel event (server service-role only).
+ */
+export async function recordInstantClarityFunnelEvent(params: {
+  userId?: string | null;
+  eventName:
+    | 'topic_clicked'
+    | 'question_previewed'
+    | 'sales_expanded'
+    | 'custom_search_intent'
+    | 'personalise_started'
+    | 'abandoned_step'
+    | 'purchased'
+    | 'followup_chat_started';
+  sessionId?: string | null;
+  topicSlug?: string | null;
+  productSlug?: string | null;
+  stepName?: string | null;
+  intentTag?: string | null;
+  metadata?: Record<string, string | number | boolean | null>;
+}): Promise<void> {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) return;
+  const scrubbed = sanitizeFunnelEventPayload({
+    event_name: params.eventName,
+    session_id: params.sessionId || null,
+    topic_slug: params.topicSlug || null,
+    product_slug: params.productSlug || null,
+    step_name: params.stepName || null,
+    intent_tag: params.intentTag || null,
+    metadata_json: params.metadata || {},
+  });
+  if (!scrubbed) return;
+  try {
+    await supabaseAdmin.from('instant_clarity_events').insert({
+      ...scrubbed,
+      user_id: params.userId || null,
+    });
+  } catch {
+    // Non-fatal analytics write
+  }
+}

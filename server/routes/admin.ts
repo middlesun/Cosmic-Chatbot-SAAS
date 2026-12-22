@@ -15,6 +15,8 @@ import {
   requireAuth,
   type AuthenticatedRequest,
 } from '../middleware/auth';
+import { invalidateInstantClarityCatalogCache } from './instantClarity';
+import { extractInstantClarityProductFields } from './adminInstantClarity';
 import { isAstrologyApiConfigured } from '../services/astrologyApi';
 import {
   getAstrologyProviderCatalogEntry,
@@ -2492,11 +2494,26 @@ router.post('/reports', async (req: AuthenticatedRequest, res) => {
     prompt_chain_json: chain,
   };
 
+  const effectivePriceCredits =
+    typeof price_credits === 'number' && Number.isFinite(price_credits) && price_credits >= 0
+      ? Math.round(price_credits)
+      : 2500;
+  const effectiveIsActive = typeof is_active === 'boolean' ? is_active : true;
+  const icRes = extractInstantClarityProductFields((req.body || {}) as Record<string, unknown>, {
+    effectiveIsActive,
+    effectivePriceCredits,
+  });
+  if (icRes.ok === false) {
+    res.status(400).json({ error: icRes.error });
+    return;
+  }
+
   let insertRes = await supabaseAdmin
     .from('report_catalog')
     .insert({
       ...baseInsert,
       model_id: typeof model_id === 'string' && model_id.trim() ? model_id.trim() : null,
+      ...icRes.fields,
     })
     .select('*')
     .single();
@@ -2514,6 +2531,7 @@ router.post('/reports', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
+  invalidateInstantClarityCatalogCache();
   res.status(201).json({ report: insertRes.data });
 });
 
@@ -2581,11 +2599,36 @@ router.patch('/reports/:id', async (req: AuthenticatedRequest, res) => {
   }
   if (typeof is_active === 'boolean') baseUpdates.is_active = is_active;
 
+  const { data: existingReport } = await supabaseAdmin
+    .from('report_catalog')
+    .select('id, is_active, price_credits, verification_config_json')
+    .eq('id', req.params.id)
+    .maybeSingle();
+
+  const effectiveIsActive =
+    typeof is_active === 'boolean' ? is_active : existingReport?.is_active !== false;
+  const effectivePriceCredits =
+    typeof price_credits === 'number' && Number.isFinite(price_credits) && price_credits >= 0
+      ? Math.round(price_credits)
+      : Number(existingReport?.price_credits || 0);
+
+  const icRes = extractInstantClarityProductFields((req.body || {}) as Record<string, unknown>, {
+    effectiveIsActive,
+    effectivePriceCredits,
+    existingVerificationConfig:
+      (existingReport?.verification_config_json as Record<string, unknown> | null) ?? null,
+  });
+  if (icRes.ok === false) {
+    res.status(400).json({ error: icRes.error });
+    return;
+  }
+
   const extendedUpdates: Record<string, unknown> = {
     ...baseUpdates,
     ...(model_id !== undefined
       ? { model_id: typeof model_id === 'string' && model_id.trim() ? model_id.trim() : null }
       : {}),
+    ...icRes.fields,
   };
 
   let updateRes = await supabaseAdmin
@@ -2609,6 +2652,7 @@ router.patch('/reports/:id', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
+  invalidateInstantClarityCatalogCache();
   res.json({ report: updateRes.data });
 });
 
@@ -2624,6 +2668,7 @@ router.delete('/reports/:id', async (req: AuthenticatedRequest, res) => {
     res.status(500).json({ error: error.message || 'Failed to delete report' });
     return;
   }
+  invalidateInstantClarityCatalogCache();
   res.json({ deleted: true });
 });
 
@@ -12439,6 +12484,21 @@ router.delete('/companions/:id', async (req: AuthenticatedRequest, res) => {
     return;
   }
   res.json({ deleted: true });
+});
+
+router.post('/reports/recover-stale', async (req: AuthenticatedRequest, res) => {
+  try {
+    const rawLimit = Number(req.body?.limit);
+    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(100, Math.round(rawLimit))) : 25;
+    const autoEnqueue = req.body?.autoEnqueue !== false;
+    const { recoverStaleReportOrders } = await import('../workers/reportWorker');
+    const summary = await recoverStaleReportOrders({ limit, autoEnqueue });
+    res.json({ ok: true, ...summary });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to recover stale report orders',
+    });
+  }
 });
 
 export default router;

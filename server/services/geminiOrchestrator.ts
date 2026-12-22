@@ -276,6 +276,38 @@ export interface ConsultationProfileRecord {
   analytical_updated_at?: string | null;
 }
 
+export interface PriorInstantClarityContext {
+  reportOrderId: string;
+  reportName: string;
+  astrologyMode: 'vedic' | 'western';
+  partnerProfileId?: string | null;
+  summaryCapsule: string;
+  completedAt?: string | null;
+  createdAt?: string | null;
+  chartVersion?: string | null;
+}
+
+export function formatPriorInstantClarityContextBlock(
+  ctx: PriorInstantClarityContext | null | undefined
+): string {
+  if (!ctx || !ctx.summaryCapsule || !ctx.summaryCapsule.trim()) return '';
+  const modeLabel = ctx.astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Sidereal';
+  const dated = ctx.completedAt || ctx.createdAt || 'unknown date';
+  const synastryNote = ctx.partnerProfileId
+    ? 'Dual-Chart Synastry: Chart A and Chart B were analyzed separately — keep placements and dashas distinct.'
+    : '';
+  return [
+    'PRIOR INSTANT CLARITY ANALYSIS CONTEXT (GROUNDED MULTI-TURN CONTINUITY):',
+    `Report: ${ctx.reportName} (${modeLabel}) · Completed: ${dated}`,
+    ctx.chartVersion ? `Captured Chart Version: ${ctx.chartVersion}` : '',
+    synastryNote,
+    ctx.summaryCapsule.trim(),
+    'CONTINUITY & FRESHNESS RULE: Build directly on these prior verified findings across Turn 2, Turn 3, and beyond without contradicting them unnecessarily. Respect all chartVersion caveats and epistemic guardrails (no fabricated probabilities or 0-100 composite scores). If current Chart Intelligence evidence or birth data has changed since this report was generated, explicitly disclose the shift and defer to the fresh Chart Intelligence evidence.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
 export interface StreamConsultationParams {
   userId: string;
   pillar?: ChatPillar;
@@ -285,6 +317,7 @@ export interface StreamConsultationParams {
   companionChatMode?: CompanionChatCue | null;
   companionCrossThreadSummary?: string | null;
   councilReadingNotesText?: string | null;
+  priorReportContext?: PriorInstantClarityContext | null;
   referrableCompanions?: ReferrableCompanionSummary[];
   clientLocalHour?: number | null;
   adminPreview?: boolean;
@@ -293,6 +326,7 @@ export interface StreamConsultationParams {
   conversation: {
     id: string;
     profile_id: string | null;
+    linked_report_id?: string | null;
     mode_type: string;
     use_full_profile_memory: boolean;
     title: string;
@@ -2141,7 +2175,11 @@ User's specific question: ${finalUserText}`;
         maxOutputTokens: companionMaxOutputTokens,
         languageSlug: params.languageSlug,
         chatStyle: builtComp.chatStyle,
-        sharedCouncilNotesText: params.councilReadingNotesText || null,
+        sharedCouncilNotesText: (() => {
+          const priorBlock = formatPriorInstantClarityContextBlock(params.priorReportContext);
+          const parts = [params.councilReadingNotesText || '', priorBlock].filter(Boolean);
+          return parts.length > 0 ? parts.join('\n\n') : null;
+        })(),
         gocharContextText: companionGocharWithLocation,
         verificationModifierText,
         consultationMarkdownOverride: params.consultationMarkdownOverride
@@ -2317,6 +2355,7 @@ User's specific question: ${finalUserText}`;
       vedicMarkdownSource: policy.tradition === 'vedic' ? compVedicMdSource : null,
       extraCompanionContextText: [
         extraCompanionContextText || '',
+        formatPriorInstantClarityContextBlock(params.priorReportContext),
         lazyLocalFallbackApplied
           ? 'LOCAL DETERMINISTIC EPHEMERIS FALLBACK ACTIVE: Profile lacked a saved provider chart_json snapshot, so coordinates were synthesized locally using deterministic ephemeris fallback.'
           : '',
@@ -2552,6 +2591,11 @@ User's specific question: ${finalUserText}`;
     }
 
     const dynamicContextBlocks: string[] = [];
+    const priorReportContextBlock = formatPriorInstantClarityContextBlock(params.priorReportContext);
+    if (priorReportContextBlock) {
+      activeMemorySources.push('linked_report_summary_capsule');
+      dynamicContextBlocks.push(priorReportContextBlock);
+    }
     if (gocharContext) {
       activeDailyTransitsInjected = true;
       dynamicContextBlocks.push(gocharContext);

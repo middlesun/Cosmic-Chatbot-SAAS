@@ -53,6 +53,9 @@ async function startServer() {
     void import('./server/services/knowledgeImporter')
       .then((m) => m.recoverOrphanedImportJobsOnStartup())
       .catch(() => {});
+    void import('./server/workers/reportWorker')
+      .then((m) => m.startReportRecoveryInterval())
+      .catch(() => {});
   });
 }
 
