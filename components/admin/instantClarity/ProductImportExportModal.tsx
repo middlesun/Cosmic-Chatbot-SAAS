@@ -380,7 +380,7 @@ const ProductImportExportModal: React.FC<ProductImportExportModalProps> = ({
             <div>
               <h4 className="text-sm font-semibold text-[#3D3830]">1. Export JSON</h4>
               <p className="text-xs text-[#8B8275] mt-0.5">
-                Includes editorial copy, deliverables, intake schema, CI settings, and prompt chains. Omits database IDs so files move cleanly across environments.
+                Includes editorial copy, deliverables, intake schema, Vedic CI settings (tradition mode, execution strategy, specialist modifiers, investigative instructions, inference &amp; verification overrides), and prompt chains. Omits database IDs so files move cleanly across environments.
               </p>
             </div>
 
@@ -550,6 +550,13 @@ const ProductImportExportModal: React.FC<ProductImportExportModalProps> = ({
                         {typeof item.slug === 'string' ? item.slug : 'auto-slug'}
                         {typeof item.topic_slug === 'string' && item.topic_slug
                           ? ` · ${item.topic_slug}`
+                          : ''}
+                        {item.ci_config_json &&
+                        typeof item.ci_config_json === 'object' &&
+                        !Array.isArray(item.ci_config_json) &&
+                        typeof (item.ci_config_json as Record<string, unknown>).traditionMode ===
+                          'string'
+                          ? ` · ${String((item.ci_config_json as Record<string, unknown>).traditionMode)}`
                           : ''}
                       </span>
                     </div>

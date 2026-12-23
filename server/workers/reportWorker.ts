@@ -32,9 +32,15 @@ import {
   createOpenRouterCompletion,
   getConsultationModel,
   isOpenRouterConfiguredAsync,
+  type OpenRouterReasoningEffort,
 } from '../services/openrouter';
 import { createSupabaseToolkitRepository } from '../services/orchestration/supabaseToolkitRepo';
-import { getActiveRecipeBySlug, getResolvedOpenRouterRuntime } from '../services/platformSettings';
+import {
+  DEFAULT_ADAPTIVE_CI_CONFIG,
+  getActiveRecipeBySlug,
+  getInstantClarityGlobalSettings,
+  getResolvedOpenRouterRuntime,
+} from '../services/platformSettings';
 import { CORE_COUNCIL_CONSTITUTION, resolvePromptModules } from '../services/promptDefaults';
 import type { ReportPromptStep } from '../services/reportDefaults';
 import {
@@ -44,11 +50,26 @@ import {
 import { isHybridMdDomainId } from '../services/chartIntelligence/domainMapping';
 import type { HybridMdDomainId, MarkdownRenderMode } from '../services/chartIntelligence/dedupTypes';
 import { buildNativeLanguageEditorialDoctrine } from '../../lib/languageCatalog';
-import type {
-  ConsultationCiConfig,
-  ConsultationDeliverable,
-  VerificationConfig,
+import {
+  resolveEffectiveInstantClarityConfig,
+  type ConsultationCiConfig,
+  type ConsultationDeliverable,
+  type EffectiveInstantClarityConfig,
+  type InstantClarityGlobalSettings,
+  type InstantClarityReasoningEffort,
+  type VerificationConfig,
 } from '../../lib/instantClaritySchema';
+import {
+  buildAdaptiveCiSystemPrompt,
+  resolveMasterPromptFromDb,
+  type AdaptiveCiBuiltPrompt,
+  type ResolvedMasterPromptRecord,
+} from '../services/adaptiveCiConsultation';
+import {
+  buildInvestigativeMandate,
+  type BuiltInvestigativeMandate,
+} from '../services/instantClarityMandate';
+import type { ConsultationProfileRecord } from '../services/geminiOrchestrator';
 import {
   formatDeliverablesDirectiveBlock,
   verifyAndAutoCorrectConsultation,
@@ -120,6 +141,7 @@ export interface ReportCatalogRecord {
   category: string;
   price_credits?: number | null;
   is_active?: boolean | null;
+  customer_question?: string | null;
   prompt_chain_json?: unknown;
   model_id?: string | null;
   deliverables_json?: ConsultationDeliverable[] | null;
@@ -166,6 +188,23 @@ export interface ReportAnalyticalDossierContext {
   markdownSheetMode?: MarkdownRenderMode | null;
   markdownSheetDomain?: HybridMdDomainId | null;
   markdownSheetSource?: 'snapshot_044' | null;
+  natalMarkdown?: string | null;
+  temporalMarkdown?: string | null;
+  natalBundleHash?: string | null;
+  natalBundleVersion?: string | null;
+  lightweightProvenanceOnly?: boolean;
+}
+
+export interface ReportLlmPassParams {
+  model: string;
+  maxTokens: number;
+  system: string;
+  prompt: string;
+  temperature?: number;
+  reasoningEffort?: OpenRouterReasoningEffort;
+  disableReasoning?: boolean;
+  jsonMode?: boolean;
+  purpose?: 'synthesis' | 'verify' | 'autocorrect';
 }
 
 export interface ReportWorkerPersistenceAdapter {
@@ -202,8 +241,14 @@ export interface ReportWorkerPersistenceAdapter {
     mode: MarkdownRenderMode;
     domain: HybridMdDomainId | null;
     markdown: string;
+    natalMarkdown?: string;
+    temporalMarkdown?: string | null;
+    bundleHash?: string | null;
+    bundleVersion?: string | null;
     includesTemporal: boolean;
   } | null>;
+  getGlobalSettings?(): Promise<InstantClarityGlobalSettings>;
+  resolveMasterPrompt?(slug: string | null | undefined): Promise<ResolvedMasterPromptRecord>;
   getTransitsText(mode: 'vedic' | 'western'): Promise<string>;
   getRuntimeConfig(): Promise<{ consultationModel: string; reportPassMaxTokens: number }>;
   resolveRecipe(slug: string): Promise<{
@@ -211,22 +256,8 @@ export interface ReportWorkerPersistenceAdapter {
     steps_json?: Array<{ enabled?: boolean; prompt_slug?: string; inline_override?: string | null }>;
   } | null>;
   resolvePromptBodies(slugs: string[]): Promise<Record<string, string>>;
-  completeLlmPass(params: {
-    model: string;
-    maxTokens: number;
-    system: string;
-    prompt: string;
-    jsonMode?: boolean;
-    purpose?: 'synthesis' | 'verify' | 'autocorrect';
-  }): Promise<string>;
-  completeLlmPassWithUsage?(params: {
-    model: string;
-    maxTokens: number;
-    system: string;
-    prompt: string;
-    jsonMode?: boolean;
-    purpose?: 'synthesis' | 'verify' | 'autocorrect';
-  }): Promise<ReportLlmCompletionOutput>;
+  completeLlmPass(params: ReportLlmPassParams): Promise<string>;
+  completeLlmPassWithUsage?(params: ReportLlmPassParams): Promise<ReportLlmCompletionOutput>;
   generateFollowups(params: {
     userQuestion: string;
     assistantAnswer: string;
@@ -275,7 +306,7 @@ const REPORT_PROFILE_COLUMNS_WITH_ANALYTICAL_TS = `${REPORT_PROFILE_COLUMNS_LEGA
 const REPORT_PROFILE_COLUMNS_WITH_CANONICAL_ONLY = `${REPORT_PROFILE_COLUMNS_LEGACY}, canonical_layer_a_json`;
 const REPORT_PROFILE_COLUMNS = `${REPORT_PROFILE_COLUMNS_LEGACY}, analytical_updated_at, canonical_layer_a_json`;
 const REPORT_CATALOG_COLUMNS_P2 =
-  'id, slug, name, category, price_credits, is_active, prompt_chain_json, model_id, deliverables_json, ci_config_json, verification_config_json, internal_profile_tier';
+  'id, slug, name, category, price_credits, is_active, customer_question, prompt_chain_json, model_id, deliverables_json, ci_config_json, verification_config_json, internal_profile_tier';
 const REPORT_CATALOG_COLUMNS = 'id, name, category, prompt_chain_json, model_id';
 
 const PROCESS_WORKER_PREFIX = `worker-${crypto.randomUUID().slice(0, 8)}`;
@@ -405,6 +436,138 @@ export async function buildReportAnalyticalDossierContext(params: {
       }
     }
   };
+
+  let loadedSheet: Awaited<
+    ReturnType<NonNullable<ReportWorkerPersistenceAdapter['loadReportMarkdownSheet']>>
+  > = null;
+
+  // Strict tradition isolation: NEVER load Vedic Migration 044 sheets for Western reports!
+  if (mode === 'vedic' && params.loadReportMarkdownSheet) {
+    try {
+      const pinnedDomain =
+        typeof ciConfig?.domain === 'string' && isHybridMdDomainId(ciConfig.domain)
+          ? ciConfig.domain
+          : null;
+      const mappedDomain = pinnedDomain ?? mapInquiryToHybridDomain(reportName, reportCategory);
+      const pinnedSheetMode: MarkdownRenderMode | undefined =
+        ciConfig?.sheetMode === 'micro' || ciConfig?.sheetMode === 'domain' || ciConfig?.sheetMode === 'full'
+          ? ciConfig.sheetMode
+          : undefined;
+      const includesTemporal = ciConfig?.includeTemporal !== false;
+
+      loadedSheet = await params.loadReportMarkdownSheet({
+        profile,
+        userId: actorUserId,
+        mode,
+        sheetMode: pinnedSheetMode,
+        domain: mappedDomain,
+        includesTemporal,
+        targetDateIso: referenceDateIso,
+      });
+    } catch {
+      loadedSheet = null;
+    }
+  }
+
+  // On Vedic runs with a valid populated Migration 044 sheet, run ONLY lightweight
+  // provenance/metadata toolkit calls (no redundant 7-call JSON toolkit bloat!).
+  if (mode === 'vedic' && loadedSheet?.markdown?.trim()) {
+    const [overviewRes, refineRes] = await Promise.all([
+      gateway.executeTool({
+        actorUserId,
+        profileId: profile.id,
+        toolId: 'getChartOverview',
+        retrievalDepth: 'R1',
+        houseFrame,
+        referenceDateIso,
+        methodology,
+      }),
+      gateway.executeTool({
+        actorUserId,
+        profileId: profile.id,
+        toolId: 'refineInvestigation',
+        domainId: targetDomain,
+        propositionRef: `prop_report:${targetDomain}`,
+        hypothesisClaim: `${reportName} (${targetDomain}) structural & temporal assessment`,
+        retrievalDepth: 'R1',
+        houseFrame,
+        referenceDateIso,
+        temporalEvaluationInput: {
+          asOfEvaluationDateIso: referenceDateIso,
+          evaluationMode: 'prospective_frozen',
+        },
+      }),
+    ]);
+
+    collectMeta(overviewRes);
+    collectMeta(refineRes);
+
+    if (unknownToolErrors.length > 0) {
+      throw new Error(
+        `Report analytical contract violation: unregistered toolkit invocation(s) detected: ${unknownToolErrors.join('; ')}`
+      );
+    }
+    if (observedChartVersions.size > 1) {
+      throw new Error(
+        `Report analytical integrity error: inconsistent chartVersion across toolkit calls (${Array.from(observedChartVersions).join(', ')})`
+      );
+    }
+
+    if (refineRes.ok && refineRes.data) {
+      k10Hash = typeof refineRes.data.k10Hash === 'string' ? refineRes.data.k10Hash : null;
+      t08Hash = typeof refineRes.data.t08Hash === 'string' ? refineRes.data.t08Hash : null;
+      conclusionClass =
+        typeof refineRes.data.t08ConclusionClass === 'string'
+          ? refineRes.data.t08ConclusionClass
+          : null;
+      precisionCeiling =
+        typeof refineRes.data.t08PrecisionCeiling === 'string'
+          ? refineRes.data.t08PrecisionCeiling
+          : null;
+    }
+
+    const label =
+      loadedSheet.mode === 'domain' && loadedSheet.domain
+        ? `Domain Slice .md (${loadedSheet.domain}${loadedSheet.includesTemporal ? ' + Temporal T06–T08' : ''})`
+        : loadedSheet.mode === 'micro'
+          ? `Micro Sheet .md${loadedSheet.includesTemporal ? ' + Temporal T06–T08' : ''}`
+          : `Full Natal .md${loadedSheet.includesTemporal ? ' + Full Temporal .md' : ''}`;
+
+    const header = [
+      `PIPELINE: Shared Adaptive CI + Migration 044 Snapshot (Lightweight Provenance Metadata) · Domain Focus: ${loadedSheet.domain ?? 'general'}`,
+      `CHART VERSION: ${chartVersion} · Conclusion Class: ${conclusionClass ?? 'conditional'} · Precision Ceiling: ${precisionCeiling ?? 'monthly'}`,
+      `HYBRID MARKDOWN SHEET: ${loadedSheet.mode}${loadedSheet.domain ? ` (${loadedSheet.domain})` : ''} · source=snapshot_044`,
+      `TOOLKIT CALLS: ${toolCallsExecuted.join(', ')}`,
+      `EPISTEMIC GUARDRAIL: empiricalStatus=not_validated, canonicalEventProbability=null (do NOT invent numerical prediction percentages; preserve support vs constraint channels separately).`,
+      provenanceNotices.length > 0
+        ? `DISCLOSED LIMITATIONS:\n- ${provenanceNotices.slice(0, 8).join('\n- ')}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    return {
+      sourcePipeline: 'shared_analytical_toolkit_k10_t08',
+      targetDomain,
+      chartVersion,
+      k10Hash,
+      t08Hash,
+      conclusionClass,
+      precisionCeiling,
+      toolCallsExecuted,
+      entityCitations,
+      structuredEvidenceBriefMarkdown: `${header}\n\n### 0. Deterministic Hybrid Consultation Sheet (${label} · Snapshot 044)\n${loadedSheet.markdown.trim()}`,
+      provenanceNotices,
+      markdownSheetMode: loadedSheet.mode,
+      markdownSheetDomain: loadedSheet.domain,
+      markdownSheetSource: 'snapshot_044',
+      natalMarkdown: (loadedSheet.natalMarkdown || loadedSheet.markdown).trim(),
+      temporalMarkdown: loadedSheet.temporalMarkdown ?? null,
+      natalBundleHash: loadedSheet.bundleHash ?? null,
+      natalBundleVersion: loadedSheet.bundleVersion ?? null,
+      lightweightProvenanceOnly: true,
+    };
+  }
 
   const [
     overviewRes,
@@ -663,44 +826,12 @@ export async function buildReportAnalyticalDossierContext(params: {
   let markdownSheetDomain: HybridMdDomainId | null = null;
   let markdownSheetSource: 'snapshot_044' | null = null;
 
-  // Strict tradition isolation: NEVER inject Vedic Hybrid .md into Western reports!
-  if (mode === 'vedic' && params.loadReportMarkdownSheet) {
-    try {
-      const pinnedDomain =
-        typeof ciConfig?.domain === 'string' && isHybridMdDomainId(ciConfig.domain)
-          ? ciConfig.domain
-          : null;
-      const mappedDomain = pinnedDomain ?? mapInquiryToHybridDomain(reportName, reportCategory);
-      const pinnedSheetMode: MarkdownRenderMode | undefined =
-        ciConfig?.sheetMode === 'micro' || ciConfig?.sheetMode === 'domain' || ciConfig?.sheetMode === 'full'
-          ? ciConfig.sheetMode
-          : undefined;
-      const includesTemporal = ciConfig?.includeTemporal !== false;
-
-      const sheet = await params.loadReportMarkdownSheet({
-        profile,
-        userId: actorUserId,
-        mode,
-        sheetMode: pinnedSheetMode,
-        domain: mappedDomain,
-        includesTemporal,
-        targetDateIso: referenceDateIso,
-      });
-      if (sheet?.markdown?.trim()) {
-        markdownSheetMode = sheet.mode;
-        markdownSheetDomain = sheet.domain;
-        markdownSheetSource = 'snapshot_044';
-        const label =
-          sheet.mode === 'domain' && sheet.domain
-            ? `Domain Slice .md (${sheet.domain}${sheet.includesTemporal ? ' + Temporal T06–T08' : ''})`
-            : sheet.mode === 'micro'
-            ? `Micro Sheet .md${sheet.includesTemporal ? ' + Temporal T06–T08' : ''}`
-            : `Full Natal .md${sheet.includesTemporal ? ' + Full Temporal .md' : ''}`;
-        markdownSheetBlock = `### 0. Deterministic Hybrid Consultation Sheet (${label} · Snapshot 044)\n${sheet.markdown.trim()}\n\n---\n\n`;
-      }
-    } catch {
-      markdownSheetBlock = '';
-    }
+  // Note: Vedic runs with a valid Migration 044 sheet already returned above via
+  // the lightweight provenance path; Western runs NEVER receive Vedic Hybrid .md.
+  if (mode === 'vedic' && loadedSheet?.markdown?.trim()) {
+    markdownSheetMode = loadedSheet.mode;
+    markdownSheetDomain = loadedSheet.domain;
+    markdownSheetSource = 'snapshot_044';
   }
 
   const header = [
@@ -1047,8 +1178,20 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
         mode: bundle.mode,
         domain: bundle.domain,
         markdown: bundle.combinedMarkdown,
+        natalMarkdown: bundle.natalMarkdown,
+        temporalMarkdown: bundle.temporalMarkdown,
+        bundleHash: bundle.header?.natalCacheIdentityHash ?? null,
+        bundleVersion: bundle.header?.engineBundleVersion ?? null,
         includesTemporal: bundle.includesTemporal,
       };
+    },
+
+    getGlobalSettings() {
+      return getInstantClarityGlobalSettings();
+    },
+
+    resolveMasterPrompt(slug) {
+      return resolveMasterPromptFromDb(slug);
     },
 
     async getTransitsText(mode) {
@@ -1078,25 +1221,47 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       return bodies;
     },
 
-    async completeLlmPass({ model, maxTokens, system, prompt, jsonMode }) {
+    async completeLlmPass({
+      model,
+      maxTokens,
+      system,
+      prompt,
+      temperature,
+      reasoningEffort,
+      disableReasoning,
+      jsonMode,
+    }) {
       const completion = await createOpenRouterCompletion({
         model,
         maxTokens,
         system,
         messages: [{ role: 'user', content: prompt }],
-        temperature: jsonMode ? 0.1 : 0.4,
+        temperature: temperature ?? (jsonMode ? 0.1 : 0.4),
+        reasoningEffort,
+        disableReasoning,
         jsonMode,
       });
       return completion.text.trim();
     },
 
-    async completeLlmPassWithUsage({ model, maxTokens, system, prompt, jsonMode }) {
+    async completeLlmPassWithUsage({
+      model,
+      maxTokens,
+      system,
+      prompt,
+      temperature,
+      reasoningEffort,
+      disableReasoning,
+      jsonMode,
+    }) {
       const completion = await createOpenRouterCompletion({
         model,
         maxTokens,
         system,
         messages: [{ role: 'user', content: prompt }],
-        temperature: jsonMode ? 0.1 : 0.4,
+        temperature: temperature ?? (jsonMode ? 0.1 : 0.4),
+        reasoningEffort,
+        disableReasoning,
         jsonMode,
       });
       return {
@@ -1399,6 +1564,31 @@ function formatIntakeAnswersForPrompt(answers: Record<string, unknown> | null | 
   ].join('\n');
 }
 
+function mapInstantClarityReasoningToOpenRouter(
+  effort: InstantClarityReasoningEffort | null | undefined
+): { reasoningEffort?: OpenRouterReasoningEffort; disableReasoning?: boolean } {
+  if (!effort || effort === 'none') {
+    return { disableReasoning: true };
+  }
+  return { reasoningEffort: effort, disableReasoning: false };
+}
+
+function emptyMissingPromptRecordLocal(slug: string | null): ResolvedMasterPromptRecord {
+  return {
+    status: 'missing',
+    slug,
+    category: null,
+    displayName: null,
+    version: null,
+    updatedAt: null,
+    modelId: null,
+    promptBody: null,
+    charCount: 0,
+    contentHash: null,
+    source: 'missing',
+  };
+}
+
 export async function processReportOrderWithDeps(
   orderId: string,
   deps: ReportWorkerPersistenceAdapter,
@@ -1414,6 +1604,12 @@ export async function processReportOrderWithDeps(
   verification?: VerificationJson;
   reportSummaryCapsule?: string;
   pdfStatus?: 'pending' | 'generating' | 'ready' | 'failed';
+  mandate?: BuiltInvestigativeMandate['structured'];
+  effectiveConfig?: EffectiveInstantClarityConfig;
+  vedicAdaptiveCiPromptMeta?: Pick<
+    AdaptiveCiBuiltPrompt,
+    'components' | 'inspectorSections' | 'totalChars' | 'totalApproxTokens'
+  > | null;
   error?: string;
 }> {
   const workerId = options?.workerId || makeWorkerId();
@@ -1465,14 +1661,7 @@ export async function processReportOrderWithDeps(
     return { ok: false, error: reason };
   }
 
-  const invokeLlm = async (params: {
-    model: string;
-    maxTokens: number;
-    system: string;
-    prompt: string;
-    jsonMode?: boolean;
-    purpose?: 'synthesis' | 'verify' | 'autocorrect';
-  }): Promise<ReportLlmCompletionOutput> => {
+  const invokeLlm = async (params: ReportLlmPassParams): Promise<ReportLlmCompletionOutput> => {
     if (deps.completeLlmPassWithUsage) {
       return await deps.completeLlmPassWithUsage(params);
     }
@@ -1522,8 +1711,23 @@ export async function processReportOrderWithDeps(
       ? catalogItem.deliverables_json
       : [];
 
-    // Shared Analytical Toolkit + K10/T08 Dossier Assembly (Chart A — Primary)
-    // Uses pinned ci_config_json directly — SKIPS JEV specialist routing!
+    // Resolve Global Instant Clarity Settings + Effective Per-Product Config
+    const globalSettings = deps.getGlobalSettings
+      ? await deps.getGlobalSettings()
+      : await getInstantClarityGlobalSettings();
+    const { effective: effectiveConfig } = resolveEffectiveInstantClarityConfig(
+      globalSettings,
+      ciConfig,
+      { legacyModelId: catalogItem.model_id }
+    );
+
+    const effectiveCiConfig: Partial<ConsultationCiConfig> = {
+      ...(ciConfig || {}),
+      sheetMode: effectiveConfig.sheetMode,
+      includeTemporal: effectiveConfig.includeTemporal,
+    };
+
+    // Shared Analytical Toolkit + Migration 044 Assembly (Chart A — Primary)
     const toolkitRepo = deps.getToolkitRepository(profile);
     const dossier = await buildReportAnalyticalDossierContext({
       profile,
@@ -1532,7 +1736,7 @@ export async function processReportOrderWithDeps(
       reportCategory: catalogItem.category,
       mode,
       toolkitRepo,
-      ciConfig,
+      ciConfig: effectiveCiConfig,
       loadReportMarkdownSheet: deps.loadReportMarkdownSheet,
     });
 
@@ -1547,7 +1751,7 @@ export async function processReportOrderWithDeps(
         reportCategory: catalogItem.category,
         mode,
         toolkitRepo: partnerToolkitRepo,
-        ciConfig,
+        ciConfig: effectiveCiConfig,
         loadReportMarkdownSheet: deps.loadReportMarkdownSheet,
       });
     }
@@ -1556,24 +1760,225 @@ export async function processReportOrderWithDeps(
       ? `=== CHART A (PRIMARY PROFILE: ${profile.name}) ===\n${dossier.structuredEvidenceBriefMarkdown}\n\n=== CHART B (PARTNER PROFILE: ${partnerProfile!.name}) ===\n${partnerDossier.structuredEvidenceBriefMarkdown}\n\nSTRICT SEPARATION RULE: Never mix placements, dashas, houses, or strengths between Chart A and Chart B. Always label Chart A vs Chart B explicitly.`
       : dossier.structuredEvidenceBriefMarkdown;
 
-    // Resolve pinned aci_* and report_* prompt slugs from ci_config_json (skipping JEV routing)
-    const pinnedSlugs = Array.from(
-      new Set([
-        ...(Array.isArray(ciConfig?.pinnedModifiers) ? ciConfig!.pinnedModifiers : []),
-        ...(Array.isArray(ciConfig?.reportPromptSlugs) ? ciConfig!.reportPromptSlugs : []),
-      ].filter((s): s is string => typeof s === 'string' && s.trim().length > 0))
-    );
-    const pinnedPromptBodies =
-      pinnedSlugs.length > 0 ? await deps.resolvePromptBodies(pinnedSlugs) : {};
-    const pinnedDirectiveText = pinnedSlugs
-      .map((s) => pinnedPromptBodies[s])
-      .filter((b): b is string => Boolean(b && b.trim()))
-      .join('\n\n---\n\n');
-
     const deliverablesDirective = formatDeliverablesDirectiveBlock(deliverables);
     const intakeContextBlock = formatIntakeAnswersForPrompt(order.intake_answers_json);
+    const transitsText = await deps.getTransitsText(mode);
+    const runtime = await deps.getRuntimeConfig();
+    const languagePref = userRow?.default_language || 'English';
+    const targetDateIso = new Date().toISOString().slice(0, 10);
 
-    const steps = (
+    const baseModel =
+      effectiveConfig.generation.modelId?.trim() || runtime.consultationModel;
+    const primaryMaxTokens =
+      effectiveConfig.generation.maxOutputTokens || runtime.reportPassMaxTokens;
+    const primaryTemperature = effectiveConfig.generation.temperature;
+    const primaryReasoning = mapInstantClarityReasoningToOpenRouter(
+      effectiveConfig.generation.reasoningEffort
+    );
+    const verifyModel = effectiveConfig.verification.modelId?.trim() || baseModel;
+    const verifyTemperature = effectiveConfig.verification.temperature;
+    const verifyReasoning = mapInstantClarityReasoningToOpenRouter(
+      effectiveConfig.verification.reasoningEffort
+    );
+    const verifyMaxTokens =
+      effectiveConfig.verification.maxOutputTokens || runtime.reportPassMaxTokens;
+    const autoCorrectModel = effectiveConfig.autoCorrect.modelId?.trim() || baseModel;
+    const autoCorrectTemperature = effectiveConfig.autoCorrect.temperature;
+    const autoCorrectReasoning = mapInstantClarityReasoningToOpenRouter(
+      effectiveConfig.autoCorrect.reasoningEffort
+    );
+    const autoCorrectMaxTokens =
+      effectiveConfig.autoCorrect.maxOutputTokens || runtime.reportPassMaxTokens;
+
+    // Deterministic unified Investigative Mandate (shared with Phase 3 verifier & Inspector)
+    const builtMandate = buildInvestigativeMandate({
+      reportTitle: catalogItem.name,
+      reportCategory: catalogItem.category,
+      astrologyMode: mode,
+      customerQuestion: catalogItem.customer_question,
+      deliverables,
+      investigativeInstructions: effectiveConfig.investigativeInstructions,
+      intakeAnswers: order.intake_answers_json,
+      userQuestions: order.user_questions,
+      customQuestionText: order.custom_question_text,
+      targetReportLengthWords: effectiveConfig.generation.targetReportLengthWords,
+      maxOutputTokens: primaryMaxTokens,
+      language: languagePref,
+      isSynastry: Boolean(partnerProfile),
+    });
+
+    // Strict Tradition Isolation:
+    // ONLY mode === 'vedic' resolves aci_* / global Vedic master prompts and calls buildAdaptiveCiSystemPrompt().
+    // mode === 'western' stays 100% isolated on its existing path with zero Vedic prompts or 044 sheets.
+    let vedicAdaptiveCiPrompt: AdaptiveCiBuiltPrompt | null = null;
+    let reportDirectiveText = '';
+
+    if (mode === 'vedic') {
+      const resolvePrompt = deps.resolveMasterPrompt
+        ? (slug: string | null | undefined) => deps.resolveMasterPrompt!(slug)
+        : (slug: string | null | undefined) => resolveMasterPromptFromDb(slug);
+
+      const [
+        masterPrompt,
+        generalCartridge,
+        comprehensiveConsultationModifier,
+        temporalModifier,
+        outputFormatPrompt,
+        ...specialistCartridges
+      ] = await Promise.all([
+        resolvePrompt(effectiveConfig.masterPromptSlug),
+        resolvePrompt(effectiveConfig.generalModifierSlug),
+        effectiveConfig.comprehensiveModifierSlug
+          ? resolvePrompt(effectiveConfig.comprehensiveModifierSlug)
+          : Promise.resolve(null),
+        effectiveConfig.includeTemporal && effectiveConfig.temporalModifierSlug
+          ? resolvePrompt(effectiveConfig.temporalModifierSlug)
+          : Promise.resolve(null),
+        effectiveConfig.outputFormatSlug
+          ? resolvePrompt(effectiveConfig.outputFormatSlug)
+          : Promise.resolve(null),
+        ...effectiveConfig.specialistModifiers.map((slug) => resolvePrompt(slug)),
+      ]);
+
+      const reportOnlySlugs = Array.isArray(ciConfig?.reportPromptSlugs)
+        ? ciConfig!.reportPromptSlugs.filter(
+            (s): s is string => typeof s === 'string' && s.trim().length > 0
+          )
+        : [];
+      if (reportOnlySlugs.length > 0) {
+        const bodies = await deps.resolvePromptBodies(reportOnlySlugs);
+        reportDirectiveText = reportOnlySlugs
+          .map((s) => bodies[s])
+          .filter((b): b is string => Boolean(b && b.trim()))
+          .join('\n\n---\n\n');
+      }
+
+      const hasAdaptiveMasterOrGeneral =
+        (masterPrompt.status === 'found' && Boolean(masterPrompt.promptBody?.trim())) ||
+        (generalCartridge.status === 'found' && Boolean(generalCartridge.promptBody?.trim()));
+
+      if (hasAdaptiveMasterOrGeneral) {
+        const profileForPrompt: ConsultationProfileRecord = {
+          id: profile.id,
+          name: profile.name,
+          short_name: profile.short_name ?? null,
+          is_default: Boolean(profile.is_default),
+          birth_date: profile.birth_date,
+          birth_time: profile.birth_time,
+          birth_city: profile.birth_city,
+          birth_state: profile.birth_state ?? null,
+          birth_country: profile.birth_country,
+          latitude:
+            profile.latitude !== null && profile.latitude !== undefined && Number.isFinite(Number(profile.latitude))
+              ? Number(profile.latitude)
+              : null,
+          longitude:
+            profile.longitude !== null && profile.longitude !== undefined && Number.isFinite(Number(profile.longitude))
+              ? Number(profile.longitude)
+              : null,
+          timezone_offset:
+            profile.timezone_offset !== null &&
+            profile.timezone_offset !== undefined &&
+            Number.isFinite(Number(profile.timezone_offset))
+              ? Number(profile.timezone_offset)
+              : null,
+          is_activated: Boolean(profile.is_activated),
+          updated_at: profile.updated_at ?? null,
+          chart_json: (profile.chart_json ?? null) as unknown as ConsultationProfileRecord['chart_json'],
+          chart_text_context: profile.chart_text_context ?? null,
+          profile_memory_summary: null,
+        };
+
+        const partnerSupplementParts: string[] = [];
+        if (partnerDossier && partnerProfile) {
+          partnerSupplementParts.push(
+            `### CHART B — PARTNER PROFILE (STRICTLY SEPARATE FROM CHART A: ${partnerProfile.name})\n${partnerDossier.structuredEvidenceBriefMarkdown}\n\nSTRICT SEPARATION RULE: Never mix placements, dashas, houses, or strengths between Chart A (${profile.name}) and Chart B (${partnerProfile.name}).`
+          );
+        }
+
+        const effectiveNatalMd =
+          dossier.natalMarkdown?.trim() || dossier.structuredEvidenceBriefMarkdown;
+        const effectiveTemporalMd = effectiveConfig.includeTemporal
+          ? dossier.temporalMarkdown ?? null
+          : null;
+
+        const resolvedOutputFormat =
+          outputFormatPrompt &&
+          outputFormatPrompt.status === 'found' &&
+          outputFormatPrompt.promptBody?.trim()
+            ? outputFormatPrompt
+            : emptyMissingPromptRecordLocal(effectiveConfig.outputFormatSlug);
+
+        vedicAdaptiveCiPrompt = buildAdaptiveCiSystemPrompt({
+          adaptiveConfig: {
+            ...DEFAULT_ADAPTIVE_CI_CONFIG,
+            master_prompt_slug: effectiveConfig.masterPromptSlug,
+            general_cartridge_slug: effectiveConfig.generalModifierSlug,
+            temporal_modifier_slug: effectiveConfig.temporalModifierSlug,
+            default_output_format_slug: effectiveConfig.outputFormatSlug || '',
+          },
+          masterPrompt,
+          generalCartridge,
+          temporalModifier:
+            temporalModifier && temporalModifier.status === 'found' ? temporalModifier : null,
+          specialistCartridges: specialistCartridges.filter(
+            (s): s is ResolvedMasterPromptRecord =>
+              Boolean(s && s.status === 'found' && s.promptBody?.trim())
+          ),
+          comprehensiveConsultationModifier:
+            comprehensiveConsultationModifier &&
+            comprehensiveConsultationModifier.status === 'found'
+              ? comprehensiveConsultationModifier
+              : null,
+          outputFormatPrompt: resolvedOutputFormat,
+          outputFormatSource:
+            resolvedOutputFormat.status === 'found'
+              ? ciConfig?.outputFormatSlug
+                ? 'guide_override'
+                : 'global_default'
+              : 'missing',
+          natalMarkdown: effectiveNatalMd,
+          natalBundleHash: dossier.natalBundleHash ?? null,
+          natalBundleVersion: dossier.natalBundleVersion ?? null,
+          temporalMarkdown: effectiveTemporalMd,
+          gocharFeedText: transitsText || null,
+          partnerSupplementText:
+            partnerSupplementParts.length > 0 ? partnerSupplementParts.join('\n\n') : null,
+          profile: profileForPrompt,
+          languageSlug: languagePref,
+          outputSlug: effectiveConfig.outputFormatSlug || 'detailed',
+          responseLength: 'detailed',
+          toneMode: 'friendly',
+          effectiveFluency: 'guided_bridge',
+          legacyIntent: effectiveConfig.includeTemporal ? 'TIMING' : 'SOFT_HORIZON',
+          targetDateIso,
+          turnCount: 1,
+        });
+      }
+    }
+
+    // Legacy directive resolution strictly for Western OR Vedic fallback when no Adaptive CI master/general prompts exist
+    let legacyPinnedDirectiveText = '';
+    if (!vedicAdaptiveCiPrompt) {
+      const pinnedSlugs = Array.from(
+        new Set(
+          [
+            ...(mode === 'vedic' && Array.isArray(ciConfig?.pinnedModifiers)
+              ? ciConfig!.pinnedModifiers
+              : []),
+            ...(Array.isArray(ciConfig?.reportPromptSlugs) ? ciConfig!.reportPromptSlugs : []),
+          ].filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        )
+      );
+      const pinnedPromptBodies =
+        pinnedSlugs.length > 0 ? await deps.resolvePromptBodies(pinnedSlugs) : {};
+      legacyPinnedDirectiveText = pinnedSlugs
+        .map((s) => pinnedPromptBodies[s])
+        .filter((b): b is string => Boolean(b && b.trim()))
+        .join('\n\n---\n\n');
+    }
+
+    const configuredSteps = (
       Array.isArray(catalogItem.prompt_chain_json) && catalogItem.prompt_chain_json.length > 0
         ? catalogItem.prompt_chain_json
         : [
@@ -1582,28 +1987,23 @@ export async function processReportOrderWithDeps(
               title:
                 mode === 'western'
                   ? 'Pass 1 · Comprehensive Tropical Chart & Transit Synthesis'
-                  : 'Pass 1 · Comprehensive Chart & Dasha Synthesis',
+                  : 'Pass 1 · Comprehensive Vedic Investigation & Synthesis',
               instruction:
                 mode === 'western'
                   ? 'Deliver a complete Western Tropical & Placidus astrology synthesis grounded in the provided adjudicated chart & timing dossier.'
-                  : 'Deliver a complete multi-system Vedic astrology synthesis grounded in the provided adjudicated chart & timing dossier.',
+                  : 'Deliver a complete, cohesive Vedic astrology investigation addressing every promised deliverable from the unified mandate.',
             },
           ]
     ) as ReportPromptStep[];
 
-    const transitsText = await deps.getTransitsText(mode);
-    const runtime = await deps.getRuntimeConfig();
-    const customModelId = catalogItem.model_id;
-    const baseModel =
-      typeof customModelId === 'string' && customModelId.trim()
-        ? customModelId.trim()
-        : runtime.consultationModel;
-    const languagePref = userRow?.default_language || 'English';
-    const userQuestionsText = order.user_questions?.trim()
-      ? `USER'S SPECIFIC QUESTIONS FOR THIS REPORT:\n${order.user_questions.trim()}`
-      : order.custom_question_text?.trim()
-      ? `USER'S CUSTOM CONSULTATION QUESTION:\n${order.custom_question_text.trim()}`
-      : 'USER QUESTIONS: None specified — cover the core domain comprehensively.';
+    // Execution Strategy A ('unified'): execute 1 comprehensive primary investigation call.
+    // Backward compatibility: if executionStrategy is NOT explicitly set on a legacy multi-step
+    // product, preserve its configured prompt_chain_json sequential loop.
+    // Execution Strategies B/C ('investigation_and_synthesis' | 'multi_pass'): reuse sequential prompt_chain_json loop.
+    const steps: ReportPromptStep[] =
+      mode === 'vedic' && ciConfig?.executionStrategy === 'unified'
+        ? [configuredSteps[0]]
+        : configuredSteps;
 
     const stepOutputs: StepOutputRecord[] = [];
     let accumulatedContext = '';
@@ -1618,7 +2018,10 @@ export async function processReportOrderWithDeps(
 
     await deps.updateOrder(orderId, {
       status: 'processing',
-      progress_step: `Starting sequential analysis (${steps.length} passes · ${modeLabel})`,
+      progress_step:
+        steps.length === 1
+          ? `Running comprehensive investigation (${modeLabel})`
+          : `Starting sequential analysis (${steps.length} passes · ${modeLabel})`,
     });
 
     for (let i = 0; i < steps.length; i++) {
@@ -1634,8 +2037,10 @@ export async function processReportOrderWithDeps(
       const assembledDirectiveParts: string[] = [];
       let stepModel = step.modelId?.trim() || baseModel;
 
-      if (pinnedDirectiveText) {
-        assembledDirectiveParts.push(pinnedDirectiveText);
+      if (vedicAdaptiveCiPrompt && reportDirectiveText) {
+        assembledDirectiveParts.push(reportDirectiveText);
+      } else if (!vedicAdaptiveCiPrompt && legacyPinnedDirectiveText) {
+        assembledDirectiveParts.push(legacyPinnedDirectiveText);
       }
 
       if (step.recipeSlug) {
@@ -1688,10 +2093,9 @@ ${buildNativeLanguageEditorialDoctrine(languagePref)}
 
 ${systemModeRule}
 
-${deliverablesDirective}
-
-${userQuestionsText}
-${intakeContextBlock ? `\n${intakeContextBlock}\n` : ''}
+${builtMandate.text}
+${deliverablesDirective && !vedicAdaptiveCiPrompt ? `\n${deliverablesDirective}\n` : ''}
+${intakeContextBlock && !vedicAdaptiveCiPrompt ? `\n${intakeContextBlock}\n` : ''}
 ${accumulatedContext ? `PREVIOUS SEQUENTIAL PASSES ALREADY COMPLETED:\n${accumulatedContext}\n\n---\n\n` : ''}
 CURRENT ASSIGNMENT — ${step.title} (Pass ${i + 1} of ${steps.length}):
 ${fullStepDirective}
@@ -1700,22 +2104,29 @@ ${
   isFinalPass
     ? `FINAL EDITORIAL REQUIREMENT: Assemble the definitive, publication-ready complete dossier in rich Markdown (# title including (${modeLabel}), ## major sections matching EVERY REQUIRED deliverable, clear tables where helpful, bulleted action takeaways). Preserve all exact planetary evidence, K08 prerequisite qualifiers, T06 convergence/divergence windows, and K10/T08 precision limits discovered in earlier passes, never invent probability percentages or 0-100 composite scores, isolate Rahu/Ketu Shadbala/Ashtakavarga as null/not applicable, and explicitly answer every user question.`
     : mode === 'western'
-    ? `Produce a dense, accurate technical & strategic working brief for this pass with exact Tropical signs, Placidus houses, degrees, major aspects, Chiron/Node placements, and transit dates grounded in the Analytical Intelligence Dossier.`
-    : `Produce a dense, accurate technical & strategic working brief for this pass with exact planetary signs, houses, degrees, Nakshatras, KP sub-lords, K08 deliverability qualifiers, and K10/T08 timing dates grounded in the Analytical Intelligence Dossier.`
+      ? `Produce a dense, accurate technical & strategic working brief for this pass with exact Tropical signs, Placidus houses, degrees, major aspects, Chiron/Node placements, and transit dates grounded in the Analytical Intelligence Dossier.`
+      : `Produce a dense, accurate technical & strategic working brief for this pass with exact planetary signs, houses, degrees, Nakshatras, KP sub-lords, K08 deliverability qualifiers, and K10/T08 timing dates grounded in the Analytical Intelligence Dossier.`
 }`;
 
-      const passOut = await invokeLlm({
-        model: stepModel,
-        maxTokens: runtime.reportPassMaxTokens,
-        purpose: 'synthesis',
-        system: `${CORE_COUNCIL_CONSTITUTION}
+      const systemPromptForPass = vedicAdaptiveCiPrompt
+        ? vedicAdaptiveCiPrompt.systemPrompt
+        : `${CORE_COUNCIL_CONSTITUTION}
 
 SELECTED ASTROLOGY MODE: ${mode === 'western' ? 'Western Tropical (Placidus)' : 'Vedic Sidereal (Lahiri)'}
 
 ADJUDICATED ANALYTICAL INTELLIGENCE DOSSIER (${modeLabel} · ${dossier.sourcePipeline}):
 ${combinedEvidenceBrief}
 
-${transitsText ? `\n${transitsText}` : ''}`,
+${transitsText ? `\n${transitsText}` : ''}`;
+
+      const passOut = await invokeLlm({
+        model: stepModel,
+        maxTokens: primaryMaxTokens,
+        temperature: primaryTemperature,
+        reasoningEffort: primaryReasoning.reasoningEffort,
+        disableReasoning: primaryReasoning.disableReasoning,
+        purpose: 'synthesis',
+        system: systemPromptForPass,
         prompt,
       });
 
@@ -1760,12 +2171,20 @@ ${transitsText ? `\n${transitsText}` : ''}`,
       verificationConfig: catalogItem.verification_config_json,
       priceCredits: order.credits_charged,
       isActive: catalogItem.is_active !== false,
-      maxTokens: runtime.reportPassMaxTokens,
+      maxTokens: verifyMaxTokens,
       completeLlm: async (vParams) => {
         await renewLease();
+        const isAutoCorrect = vParams.purpose === 'autocorrect';
         const out = await invokeLlm({
-          model: baseModel,
-          maxTokens: vParams.maxTokens,
+          model: isAutoCorrect ? autoCorrectModel : verifyModel,
+          maxTokens: isAutoCorrect ? autoCorrectMaxTokens : verifyMaxTokens,
+          temperature: isAutoCorrect ? autoCorrectTemperature : verifyTemperature,
+          reasoningEffort: isAutoCorrect
+            ? autoCorrectReasoning.reasoningEffort
+            : verifyReasoning.reasoningEffort,
+          disableReasoning: isAutoCorrect
+            ? autoCorrectReasoning.disableReasoning
+            : verifyReasoning.disableReasoning,
           system: vParams.system,
           prompt: vParams.prompt,
           jsonMode: vParams.jsonMode,
@@ -1926,6 +2345,16 @@ ${transitsText ? `\n${transitsText}` : ''}`,
       verification: verifyResult.verificationJson,
       reportSummaryCapsule: verifyResult.reportSummaryCapsule,
       pdfStatus: finalPdfStatus,
+      mandate: builtMandate.structured,
+      effectiveConfig,
+      vedicAdaptiveCiPromptMeta: vedicAdaptiveCiPrompt
+        ? {
+            components: vedicAdaptiveCiPrompt.components,
+            inspectorSections: vedicAdaptiveCiPrompt.inspectorSections,
+            totalChars: vedicAdaptiveCiPrompt.totalChars,
+            totalApproxTokens: vedicAdaptiveCiPrompt.totalApproxTokens,
+          }
+        : null,
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Report synthesis failed';

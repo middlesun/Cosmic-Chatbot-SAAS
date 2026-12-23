@@ -1,28 +1,26 @@
 export enum Currency {
   INR = 'INR',
   USD = 'USD',
-  AED = 'AED',
-  EUR = 'EUR',
 }
 
 export enum Category {
-  TOP = 'Top',
-  CONSULTATIONS = 'Consultations',
-  LOVE = 'Love',
-  MARRIAGE = 'Marriage',
-  CAREER = 'Career',
-  FINANCE = 'Finance',
-  HEALTH = 'Health',
+  TOP = 'TOP',
+  CONSULTATIONS = 'CONSULTATIONS',
+  LOVE = 'LOVE',
+  MARRIAGE = 'MARRIAGE',
+  CAREER = 'CAREER',
+  FINANCE = 'FINANCE',
+  HEALTH = 'HEALTH',
 }
 
 export enum SubCategory {
-  LOVE = 'Love',
-  MARRIAGE = 'Marriage',
-  SECOND_MARRIAGE = 'Second Marriage',
-  BREAKUP = 'Breakup',
-  JOB = 'Job',
-  WEALTH = 'Wealth',
-  HEALTH = 'Health',
+  LOVE = 'LOVE',
+  MARRIAGE = 'MARRIAGE',
+  SECOND_MARRIAGE = 'SECOND_MARRIAGE',
+  BREAKUP = 'BREAKUP',
+  JOB = 'JOB',
+  WEALTH = 'WEALTH',
+  HEALTH = 'HEALTH',
 }
 
 export interface Product {
@@ -33,9 +31,9 @@ export interface Product {
   priceINR: number;
   category: Category;
   subCategory?: SubCategory;
-  icon?: string;
-  isPopular?: boolean;
+  icon: string;
   bullets: string[];
+  isPopular?: boolean;
 }
 
 export function slugify(text: string): string {

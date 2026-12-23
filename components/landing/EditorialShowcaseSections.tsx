@@ -2,6 +2,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { getSupabaseImageUrl } from '../../lib/supabaseAssets';
 import ClassicShowcaseHeader from './ClassicShowcaseHeader';
+import {
+  ChartBreakdownShowcaseModule,
+  TimeTrackerShowcaseModule,
+  VideosShowcaseModule,
+} from './PersonalModuleShowcases';
 
 export interface EditorialShowcaseSlide {
   id: string;
@@ -516,7 +521,13 @@ export const EditorialShowcasePanel: React.FC<{ sectionId: string }> = ({
       />
 
       <div className="p-5 sm:p-8 lg:p-9 space-y-7 sm:space-y-8">
-        {section.layout === 'grid2x2' && section.gridCards ? (
+        {section.id === 'editorial-time-tracker' ? (
+          <TimeTrackerShowcaseModule />
+        ) : section.id === 'editorial-ancient-wisdom' ? (
+          <ChartBreakdownShowcaseModule />
+        ) : section.id === 'editorial-video-horoscope' ? (
+          <VideosShowcaseModule />
+        ) : section.layout === 'grid2x2' && section.gridCards ? (
           <div className="mx-auto max-w-4xl">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6">
               {section.gridCards.map((card) => (

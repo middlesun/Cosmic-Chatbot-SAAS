@@ -349,7 +349,7 @@ export const LANDING_BENEFITS = [
       'Explore your chart with AI astrologers who understand your circumstances, aspirations, past experiences and ongoing challenges.',
   },
   {
-    title: 'Go beyond surface-level interpretations',
+    title: 'Go beyond surface-level readings',
     description:
       'Explore the deeper layers of your chart, examine conflicting planetary influences and understand the reasoning behind interpretations.',
   },
@@ -361,7 +361,7 @@ export const LANDING_BENEFITS = [
   {
     title: 'One chart. Multiple perspectives.',
     description:
-      'Examine the same questions through different astrological traditions, comparing interpretations and discovering where they converge or differ.',
+      'Explore the same questions through different astrological traditions, compare interpretations and discover where they converge or differ.',
   },
   {
     title: 'Understand your changing life phases',
@@ -389,19 +389,19 @@ export const LANDING_BENEFITS = [
       'Explore personalised daily horoscopes, current planetary influences and their traditional significance beyond generic zodiac forecasts.',
   },
   {
-    title: 'Look beyond a single planetary placement',
+    title: 'Look beyond individual placements',
     description:
-      'Consider planetary strengths, supporting combinations, afflictions and modifying influences before drawing conclusions.',
+      'Consider planetary strengths, supporting combinations, afflictions and modifying influences before drawing astrological conclusions.',
   },
   {
-    title: 'Explore possibilities, not predetermined outcomes',
+    title: 'Explore possibilities, not certainties',
     description:
       'Use astrology as a framework for understanding possibilities while retaining the freedom to make your own decisions.',
   },
   {
-    title: 'No pressure to finish the conversation',
+    title: 'Continue conversations at your pace',
     description:
-      'Take your time, reflect on an interpretation and return with new questions whenever you wish to explore further.',
+      'Take your time, reflect on interpretations and return with new questions whenever you wish to explore further.',
   },
 ] as const;
 
@@ -865,7 +865,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
   const [activeComparisonTab, setActiveComparisonTab] =
     useState<ObjectionComparisonTabId>('human');
   const [activeComparisonSidebarId, setActiveComparisonSidebarId] =
-    useState<ComparisonSidebarId>('conventional');
+    useState<ComparisonSidebarId>('human');
   const [showcaseJump, setShowcaseJump] = useState<{ itemId: string; nonce: number } | null>(
     null
   );
@@ -974,109 +974,6 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
               Home
             </Link>
 
-            {/* Chart Intelligence Hover Dropdown (20 items, 2-column editorial panel) */}
-            <div
-              className="relative"
-              onMouseEnter={() => handleDropdownMouseEnter('chart_intelligence')}
-              onMouseLeave={() => handleDropdownMouseLeave('chart_intelligence')}
-            >
-              <button
-                type="button"
-                aria-expanded={openNavDropdown === 'chart_intelligence'}
-                aria-haspopup="menu"
-                onClick={() =>
-                  setOpenNavDropdown((prev) =>
-                    prev === 'chart_intelligence' ? null : 'chart_intelligence'
-                  )
-                }
-                className={`inline-flex items-center gap-1 text-[13px] xl:text-[14.5px] font-bold transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b cursor-pointer ${
-                  openNavDropdown === 'chart_intelligence'
-                    ? 'text-[#1F2229] border-[#1F2229]/60'
-                    : 'text-[#3D3830] hover:text-[#1F2229] border-transparent hover:border-[#1F2229]/50'
-                }`}
-              >
-                <span>Chart Intelligence</span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                    openNavDropdown === 'chart_intelligence' ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-
-              {openNavDropdown === 'chart_intelligence' && (
-                <div className="absolute left-0 top-full pt-2.5 z-50">
-                  <div
-                    role="menu"
-                    aria-label="Chart Intelligence"
-                    className="w-[540px] max-w-[calc(100vw-2rem)] max-h-[75vh] overflow-y-auto rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-2.5 shadow-[0_18px_40px_-14px_rgba(61,56,48,0.28)] animate-cc-drawer-in"
-                  >
-                    <div className="px-2.5 pb-2 mb-1.5 border-b border-[#3D3830]/10">
-                      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8B8275]">
-                        Chart Intelligence
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-x-2">
-                      <div className="space-y-0.5">
-                        {CHART_INTELLIGENCE_LEFT_COL.map((item) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            role="menuitem"
-                            onClick={() => jumpToShowcaseItem(item.id)}
-                            className="w-full text-left rounded-xl px-2.5 py-2 text-xs font-semibold text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830] transition-colors cursor-pointer flex items-center gap-2.5"
-                          >
-                            {renderShowcaseIcon(item.icon, 'h-3.5 w-3.5 shrink-0 text-[#8B7355]')}
-                            <span className="leading-snug">{item.label}</span>
-                          </button>
-                        ))}
-                      </div>
-                      <div className="space-y-0.5">
-                        {CHART_INTELLIGENCE_RIGHT_COL.map((item) => {
-                          const isComparison = item.id === 'vs_professional_software';
-                          return (
-                            <div
-                              key={item.id}
-                              className={
-                                isComparison
-                                  ? 'mt-1 pt-1.5 border-t border-[#3D3830]/12'
-                                  : undefined
-                              }
-                            >
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => jumpToShowcaseItem(item.id)}
-                                className={`w-full text-left rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-                                  isComparison
-                                    ? 'bg-[#F1ECE3]/75 text-[#3D3830] hover:bg-[#EAE3D7]'
-                                    : 'text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830]'
-                                }`}
-                              >
-                                <span className="flex items-center gap-2.5 min-w-0">
-                                  {renderShowcaseIcon(
-                                    item.icon,
-                                    `h-3.5 w-3.5 shrink-0 ${
-                                      isComparison ? 'text-[#B8965A]' : 'text-[#8B7355]'
-                                    }`
-                                  )}
-                                  <span className="leading-snug">{item.label}</span>
-                                </span>
-                                {isComparison && (
-                                  <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-[#8B7355] shrink-0">
-                                    Matrix
-                                  </span>
-                                )}
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
             {/* Personal Guidance Hover Dropdown (12 items, 2-column compact panel) */}
             <div
               className="relative"
@@ -1167,6 +1064,109 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
                                 {isComparison && (
                                   <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-[#8B7355] shrink-0">
                                     14-pt
+                                  </span>
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Chart Intelligence Hover Dropdown (20 items, 2-column editorial panel) */}
+            <div
+              className="relative"
+              onMouseEnter={() => handleDropdownMouseEnter('chart_intelligence')}
+              onMouseLeave={() => handleDropdownMouseLeave('chart_intelligence')}
+            >
+              <button
+                type="button"
+                aria-expanded={openNavDropdown === 'chart_intelligence'}
+                aria-haspopup="menu"
+                onClick={() =>
+                  setOpenNavDropdown((prev) =>
+                    prev === 'chart_intelligence' ? null : 'chart_intelligence'
+                  )
+                }
+                className={`inline-flex items-center gap-1 text-[13px] xl:text-[14.5px] font-bold transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b cursor-pointer ${
+                  openNavDropdown === 'chart_intelligence'
+                    ? 'text-[#1F2229] border-[#1F2229]/60'
+                    : 'text-[#3D3830] hover:text-[#1F2229] border-transparent hover:border-[#1F2229]/50'
+                }`}
+              >
+                <span>Chart Intelligence</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                    openNavDropdown === 'chart_intelligence' ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {openNavDropdown === 'chart_intelligence' && (
+                <div className="absolute left-0 top-full pt-2.5 z-50">
+                  <div
+                    role="menu"
+                    aria-label="Chart Intelligence"
+                    className="w-[540px] max-w-[calc(100vw-2rem)] max-h-[75vh] overflow-y-auto rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-2.5 shadow-[0_18px_40px_-14px_rgba(61,56,48,0.28)] animate-cc-drawer-in"
+                  >
+                    <div className="px-2.5 pb-2 mb-1.5 border-b border-[#3D3830]/10">
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8B8275]">
+                        Chart Intelligence
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-2">
+                      <div className="space-y-0.5">
+                        {CHART_INTELLIGENCE_LEFT_COL.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => jumpToShowcaseItem(item.id)}
+                            className="w-full text-left rounded-xl px-2.5 py-2 text-xs font-semibold text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830] transition-colors cursor-pointer flex items-center gap-2.5"
+                          >
+                            {renderShowcaseIcon(item.icon, 'h-3.5 w-3.5 shrink-0 text-[#8B7355]')}
+                            <span className="leading-snug">{item.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="space-y-0.5">
+                        {CHART_INTELLIGENCE_RIGHT_COL.map((item) => {
+                          const isComparison = item.id === 'vs_professional_software';
+                          return (
+                            <div
+                              key={item.id}
+                              className={
+                                isComparison
+                                  ? 'mt-1 pt-1.5 border-t border-[#3D3830]/12'
+                                  : undefined
+                              }
+                            >
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => jumpToShowcaseItem(item.id)}
+                                className={`w-full text-left rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                                  isComparison
+                                    ? 'bg-[#F1ECE3]/75 text-[#3D3830] hover:bg-[#EAE3D7]'
+                                    : 'text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830]'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2.5 min-w-0">
+                                  {renderShowcaseIcon(
+                                    item.icon,
+                                    `h-3.5 w-3.5 shrink-0 ${
+                                      isComparison ? 'text-[#B8965A]' : 'text-[#8B7355]'
+                                    }`
+                                  )}
+                                  <span className="leading-snug">{item.label}</span>
+                                </span>
+                                {isComparison && (
+                                  <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-[#8B7355] shrink-0">
+                                    Matrix
                                   </span>
                                 )}
                               </button>
@@ -1354,68 +1354,6 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
               <div>
                 <button
                   type="button"
-                  aria-expanded={mobileOpenAccordion === 'chart_intelligence'}
-                  onClick={() =>
-                    setMobileOpenAccordion((prev) =>
-                      prev === 'chart_intelligence' ? null : 'chart_intelligence'
-                    )
-                  }
-                  className="w-full flex items-center justify-between rounded-xl px-2 py-2.5 text-[15px] font-bold text-[#3D3830] hover:bg-[#F1ECE3]/60 transition-colors cursor-pointer"
-                >
-                  <span>Chart Intelligence</span>
-                  <ChevronDown
-                    className={`h-4 w-4 text-[#8B8275] transition-transform duration-200 ${
-                      mobileOpenAccordion === 'chart_intelligence' ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-                {mobileOpenAccordion === 'chart_intelligence' && (
-                  <div className="mt-1 rounded-xl border border-[#3D3830]/10 bg-[#F1ECE3]/70 p-2 max-h-72 overflow-y-auto space-y-0.5">
-                    {CHART_INTELLIGENCE_MENU_ITEMS.map((item) => {
-                      const isComparison = item.id === 'vs_professional_software';
-                      return (
-                        <div
-                          key={item.id}
-                          className={
-                            isComparison
-                              ? 'mt-1 pt-1.5 border-t border-[#3D3830]/12'
-                              : undefined
-                          }
-                        >
-                          <button
-                            type="button"
-                            onClick={() => jumpToShowcaseItem(item.id)}
-                            className={`w-full text-left rounded-lg px-3 py-2 min-h-[38px] text-xs font-semibold transition-colors flex items-center justify-between gap-2 ${
-                              isComparison
-                                ? 'bg-[#FDFBF7]/90 text-[#3D3830]'
-                                : 'text-[#5C5449] hover:bg-[#FDFBF7]/75 hover:text-[#3D3830]'
-                            }`}
-                          >
-                            <span className="flex items-center gap-2.5 min-w-0">
-                              {renderShowcaseIcon(
-                                item.icon,
-                                `h-3.5 w-3.5 shrink-0 ${
-                                  isComparison ? 'text-[#B8965A]' : 'text-[#8B7355]'
-                                }`
-                              )}
-                              <span>{item.label}</span>
-                            </span>
-                            {isComparison && (
-                              <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-[#8B7355] shrink-0">
-                                Matrix
-                              </span>
-                            )}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <button
-                  type="button"
                   aria-expanded={mobileOpenAccordion === 'personal_guidance'}
                   onClick={() =>
                     setMobileOpenAccordion((prev) =>
@@ -1465,6 +1403,68 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
                             {isComparison && (
                               <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-[#8B7355] shrink-0">
                                 14-pt
+                              </span>
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  aria-expanded={mobileOpenAccordion === 'chart_intelligence'}
+                  onClick={() =>
+                    setMobileOpenAccordion((prev) =>
+                      prev === 'chart_intelligence' ? null : 'chart_intelligence'
+                    )
+                  }
+                  className="w-full flex items-center justify-between rounded-xl px-2 py-2.5 text-[15px] font-bold text-[#3D3830] hover:bg-[#F1ECE3]/60 transition-colors cursor-pointer"
+                >
+                  <span>Chart Intelligence</span>
+                  <ChevronDown
+                    className={`h-4 w-4 text-[#8B8275] transition-transform duration-200 ${
+                      mobileOpenAccordion === 'chart_intelligence' ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {mobileOpenAccordion === 'chart_intelligence' && (
+                  <div className="mt-1 rounded-xl border border-[#3D3830]/10 bg-[#F1ECE3]/70 p-2 max-h-72 overflow-y-auto space-y-0.5">
+                    {CHART_INTELLIGENCE_MENU_ITEMS.map((item) => {
+                      const isComparison = item.id === 'vs_professional_software';
+                      return (
+                        <div
+                          key={item.id}
+                          className={
+                            isComparison
+                              ? 'mt-1 pt-1.5 border-t border-[#3D3830]/12'
+                              : undefined
+                          }
+                        >
+                          <button
+                            type="button"
+                            onClick={() => jumpToShowcaseItem(item.id)}
+                            className={`w-full text-left rounded-lg px-3 py-2 min-h-[38px] text-xs font-semibold transition-colors flex items-center justify-between gap-2 ${
+                              isComparison
+                                ? 'bg-[#FDFBF7]/90 text-[#3D3830]'
+                                : 'text-[#5C5449] hover:bg-[#FDFBF7]/75 hover:text-[#3D3830]'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              {renderShowcaseIcon(
+                                item.icon,
+                                `h-3.5 w-3.5 shrink-0 ${
+                                  isComparison ? 'text-[#B8965A]' : 'text-[#8B7355]'
+                                }`
+                              )}
+                              <span>{item.label}</span>
+                            </span>
+                            {isComparison && (
+                              <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-[#8B7355] shrink-0">
+                                Matrix
                               </span>
                             )}
                           </button>
@@ -1668,14 +1668,13 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
                     <ArrowRight className="h-4 w-4 shrink-0 text-[#7A6245] transition-transform duration-300 group-hover:translate-x-0.5" />
                   </Link>
 
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection('pricing')}
-                    className="group inline-flex min-h-[48px] sm:min-h-[54px] items-center justify-center gap-2.5 rounded-full border border-[#3D3830]/25 bg-gradient-to-b from-[#EDE6DA] to-[#DFD5C5] px-6 py-3 sm:px-8 sm:py-3.5 text-sm sm:text-[15px] font-semibold text-[#3D3830] shadow-[0_10px_26px_-14px_rgba(61,56,48,0.28),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/80 hover:from-[#E7DFD1] hover:to-[#D6C9B5] hover:shadow-[0_14px_32px_-12px_rgba(61,56,48,0.32)] active:translate-y-0 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] whitespace-nowrap cursor-pointer"
+                  <Link
+                    to="/app/home?preview=1"
+                    className="group inline-flex min-h-[48px] sm:min-h-[54px] items-center justify-center gap-2.5 rounded-full border border-[#3D3830]/25 bg-gradient-to-b from-[#EDE6DA] to-[#DFD5C5] px-6 py-3 sm:px-8 sm:py-3.5 text-sm sm:text-[15px] font-semibold text-[#3D3830] shadow-[0_10px_26px_-14px_rgba(61,56,48,0.28),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/80 hover:from-[#E7DFD1] hover:to-[#D6C9B5] hover:shadow-[0_14px_32px_-12px_rgba(61,56,48,0.32)] active:translate-y-0 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] whitespace-nowrap"
                   >
-                    <span>Pricing</span>
+                    <span>Preview</span>
                     <ArrowRight className="h-4 w-4 shrink-0 text-[#7A6245] transition-transform duration-300 group-hover:translate-x-0.5" />
-                  </button>
+                  </Link>
                 </div>
               </div>
             </div>
@@ -1996,14 +1995,13 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
                       <ArrowRight className="h-4 w-4 shrink-0 text-[#7A6245] transition-transform duration-300 group-hover:translate-x-0.5" />
                     </Link>
 
-                    <button
-                      type="button"
-                      onClick={() => scrollToSection('pricing')}
-                      className="group inline-flex min-h-[48px] sm:min-h-[54px] items-center justify-center gap-2 sm:gap-3 rounded-full border border-[#3D3830]/25 bg-gradient-to-b from-[#EDE6DA] to-[#DFD5C5] px-4 py-3 sm:px-8 sm:py-3.5 text-sm sm:text-[15px] font-medium text-[#3D3830] shadow-[0_10px_26px_-14px_rgba(61,56,48,0.28),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/80 hover:from-[#E7DFD1] hover:to-[#D6C9B5] hover:shadow-[0_14px_32px_-12px_rgba(61,56,48,0.32)] active:translate-y-0 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] whitespace-nowrap cursor-pointer"
+                    <Link
+                      to="/app/home?preview=1"
+                      className="group inline-flex min-h-[48px] sm:min-h-[54px] items-center justify-center gap-2 sm:gap-3 rounded-full border border-[#3D3830]/25 bg-gradient-to-b from-[#EDE6DA] to-[#DFD5C5] px-4 py-3 sm:px-8 sm:py-3.5 text-sm sm:text-[15px] font-medium text-[#3D3830] shadow-[0_10px_26px_-14px_rgba(61,56,48,0.28),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/80 hover:from-[#E7DFD1] hover:to-[#D6C9B5] hover:shadow-[0_14px_32px_-12px_rgba(61,56,48,0.32)] active:translate-y-0 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] whitespace-nowrap"
                     >
-                      <span>Pricing</span>
+                      <span>Preview</span>
                       <ArrowRight className="h-4 w-4 shrink-0 text-[#7A6245] transition-transform duration-300 group-hover:translate-x-0.5" />
-                    </button>
+                    </Link>
                   </div>
                 </Reveal>
               </div>
@@ -2039,20 +2037,59 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
         </section>
         )}
 
-        {/* 1.1 SEGMENTED SHOWCASE: PERSONAL USE | PROFESSIONAL USE | COMPARISON */}
+        {/* 1.1 SEGMENTED SHOWCASE: ABOUT | PERSONAL USE | PROFESSIONAL USE | COMPARISON */}
         <SegmentedPlatformShowcase
           activeTab={activeSegmentedTab}
           onTabChange={setActiveSegmentedTab}
           activeComparisonId={activeComparisonSidebarId}
           onComparisonIdChange={(id) => {
             setActiveComparisonSidebarId(id);
-            if (id !== 'conventional') setActiveComparisonTab(id);
+            setActiveComparisonTab(id);
           }}
           comparisonMetrics={COMPARISON_METRICS}
           comparisonRows={COMPARISON_ROWS}
           objectionTabs={OBJECTION_COMPARISON_TABS}
           onJumpToCombinedShowcase={jumpToShowcaseItem}
           hideTopBorder={ACTIVE_HERO_VARIANT === 'centered_editorial'}
+          personalOverviewContent={
+            <div className="p-6 sm:p-8 lg:p-10 space-y-8">
+              <div className="max-w-3xl mx-auto text-center space-y-3">
+                <p className="text-xs sm:text-sm font-medium uppercase tracking-[0.14em] text-[#8B7355]">
+                  A MORE PERSONAL APPROACH TO ASTROLOGY
+                </p>
+                <h2
+                  className="font-cc-recoleta text-3xl sm:text-4xl md:text-[44px] font-semibold text-[#3D3830] tracking-[-0.016em] leading-[1.1]"
+                  style={{ textWrap: 'balance' }}
+                >
+                  Beyond a conventional astrology consultation.
+                </h2>
+                <p className="text-base sm:text-[17px] text-[#5C5449] leading-relaxed">
+                  Explore your birth chart, understand its many layers and discuss the questions that matter to you, without the limitations of a conventional consultation.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+                {LANDING_BENEFITS.map((item, idx) => (
+                  <div
+                    key={item.title}
+                    className="h-full rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-6 sm:p-7 flex flex-col items-start text-left gap-4 shadow-[0_8px_24px_-18px_rgba(61,56,48,0.18)] transition-colors duration-200 hover:border-[#3D3830]/25"
+                  >
+                    <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 text-[#8B7355]">
+                      <ConsultationBenefitIcon index={idx} />
+                    </span>
+                    <div className="space-y-2">
+                      <h3 className="text-lg sm:text-[19px] font-semibold text-[#3D3830] leading-snug">
+                        {item.title}
+                      </h3>
+                      <p className="text-[15.5px] sm:text-base leading-relaxed text-[#5C5449]">
+                        {item.description}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          }
         />
 
         {/* 1.25 PRESERVED COMBINED INTERACTIVE PLATFORM SHOWCASE (hidden, not deleted) */}
@@ -2067,46 +2104,46 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
         >
           <div className="mx-auto max-w-7xl px-5 sm:px-6">
             <Reveal direction="up">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
-                <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-28">
-                  <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#B8965A]">
+              <div className="space-y-10 sm:space-y-12">
+                <div className="max-w-3xl mx-auto text-center space-y-4 sm:space-y-5">
+                  <p className="text-xs sm:text-sm font-medium uppercase tracking-[0.14em] text-[#B8965A]">
                     THE COSMICCOUNCIL ADVANTAGE
                   </p>
                   <h2
-                    className="font-cc-recoleta text-[clamp(2rem,3.6vw,3rem)] font-semibold tracking-[-0.015em] leading-[1.1] text-[#F4EFE6]"
+                    className="font-cc-recoleta text-[clamp(2.25rem,4vw,3.4rem)] font-semibold tracking-[-0.015em] leading-[1.08] text-[#F4EFE6]"
                     style={{ textWrap: 'balance' }}
                   >
                     The depth of astrology.
                     <br />
                     <span className="text-[#B8965A]">The power of AI.</span>
                   </h2>
-                  <div className="h-px w-12 bg-[#B8965A]" aria-hidden="true" />
-                  <p className="text-base sm:text-lg font-medium text-[#F4EFE6] leading-snug">
+                  <div className="h-px w-12 bg-[#B8965A] mx-auto" aria-hidden="true" />
+                  <p className="text-lg sm:text-xl font-medium text-[#F4EFE6] leading-snug">
                     Traditional knowledge. Extraordinary analytical depth.
                   </p>
-                  <p className="text-sm sm:text-base leading-[1.72] text-[#D2CBC0]">
+                  <p className="text-base sm:text-[17px] leading-[1.72] text-[#D2CBC0]">
                     Hundreds of astrological indicators. Multiple schools of interpretation. Complex planetary interactions. CosmicCouncil brings them together to offer a more comprehensive and deeply personal astrology experience.
                   </p>
                 </div>
 
-                <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
                   {AI_ADVANTAGE_CARDS.map((item, idx) => (
                     <div
                       key={item.title}
-                      className="rounded-2xl border border-white/10 bg-white/[0.045] p-5 sm:p-6 flex flex-col items-start text-left space-y-3 transition-colors duration-200 hover:bg-white/[0.07] hover:border-[#B8965A]/35"
+                      className="rounded-2xl border border-white/10 bg-white/[0.045] p-6 sm:p-7 flex flex-col items-start text-left space-y-3.5 transition-colors duration-200 hover:bg-white/[0.07] hover:border-[#B8965A]/35"
                     >
                       <div className="flex w-full items-center justify-between gap-3">
-                        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#B8965A]/15 border border-[#B8965A]/30 text-[#D6B77D]">
+                        <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#B8965A]/15 border border-[#B8965A]/30 text-[#D6B77D]">
                           <AiAdvantageIcon index={idx} />
                         </span>
-                        <span className="text-xs font-medium text-[#8B8275] tabular-nums">
+                        <span className="text-sm font-medium text-[#8B8275] tabular-nums">
                           {item.number}
                         </span>
                       </div>
-                      <h3 className="text-base font-semibold text-[#F4EFE6] leading-snug">
+                      <h3 className="text-lg sm:text-[19px] font-semibold text-[#F4EFE6] leading-snug">
                         {item.title}
                       </h3>
-                      <p className="text-sm leading-relaxed text-[#C8C0B4]">
+                      <p className="text-[15.5px] sm:text-base leading-relaxed text-[#C8C0B4]">
                         {item.description}
                       </p>
                     </div>
@@ -2157,53 +2194,6 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
         )}
 
         {/* Comparison sections consolidated into the Comparison tab inside SegmentedPlatformShowcase above */}
-
-        {/* 5. BENEFITS: 12 CONSULTATION-SPECIFIC BENEFITS */}
-        <section
-          id="benefits"
-          className="scroll-mt-24 border-t border-[#3D3830]/10 bg-[#FDFBF7] py-16 md:py-24"
-        >
-          <div className="mx-auto max-w-7xl px-5 sm:px-6 space-y-8">
-            <Reveal direction="up">
-              <div className="max-w-3xl space-y-2.5">
-                <p className="text-xs sm:text-[13px] font-medium uppercase tracking-[0.14em] text-[#8B7355]">
-                  A MORE PERSONAL APPROACH TO ASTROLOGY
-                </p>
-                <h2
-                  className="font-cc-recoleta text-3xl sm:text-4xl md:text-[42px] font-semibold text-[#3D3830] tracking-[-0.016em] leading-[1.1]"
-                  style={{ textWrap: 'balance' }}
-                >
-                  Beyond a conventional astrology consultation.
-                </h2>
-                <p className="text-sm sm:text-base text-[#5C5449] leading-relaxed">
-                  Explore your birth chart, understand its many layers and discuss the questions that matter to you, without the limitations of a conventional consultation.
-                </p>
-              </div>
-            </Reveal>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-              {LANDING_BENEFITS.map((item, idx) => (
-                <Reveal
-                  key={item.title}
-                  delay={(idx % 2) * 65}
-                  className="h-full"
-                >
-                  <div className="h-full rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-6 sm:p-7 flex flex-col items-start text-left gap-4 shadow-[0_8px_24px_-18px_rgba(61,56,48,0.18)] transition-colors duration-200 hover:border-[#3D3830]/25">
-                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 text-[#8B7355]">
-                      <ConsultationBenefitIcon index={idx} />
-                    </span>
-                    <div className="space-y-1.5">
-                      <h3 className="text-base sm:text-[17px] font-semibold text-[#3D3830] leading-snug">
-                        {item.title}
-                      </h3>
-                      <p className="text-sm leading-relaxed text-[#5C5449]">{item.description}</p>
-                    </div>
-                  </div>
-                </Reveal>
-              ))}
-            </div>
-          </div>
-        </section>
 
         {/* 6. PRICING SECTION */}
         <PricingSection />

@@ -289,14 +289,6 @@ export const OVERVIEW_SHOWCASE_ITEM: ShowcaseMenuItem = {
       icon: 'sun',
     },
     {
-      targetItemId: 'specialised_tools',
-      title: 'Specialised Tools',
-      description:
-        'Complete directory of 21 verified mini-apps spanning timing, identity, money & career, love and wellness.',
-      keywords: ['21 Mini-Apps', '5 Categories', 'Instant Clarity'],
-      icon: 'zap',
-    },
-    {
       targetItemId: 'personal_workspace',
       title: 'Personal Workspace',
       description:

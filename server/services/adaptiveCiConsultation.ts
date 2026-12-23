@@ -60,6 +60,8 @@ import {
   sha256HexWeb,
   type ResolvedMasterPromptRecord,
 } from './directCiConsultation';
+
+export { resolveMasterPromptFromDb, type ResolvedMasterPromptRecord };
 import { DEFAULT_CORE_COUNCIL_CONSTITUTION } from './enginePromptDefaults';
 import type {
   ConsultationAttachmentInput,
@@ -283,6 +285,8 @@ export interface BuildAdaptiveCiSystemPromptParams {
   generalCartridge: ResolvedMasterPromptRecord;
   temporalModifier?: ResolvedMasterPromptRecord | null;
   specialistCartridges: ResolvedMasterPromptRecord[];
+  /** Optional scope-led modifier used exclusively by Vedic Instant Clarity (never Chat/Consultants). */
+  comprehensiveConsultationModifier?: ResolvedMasterPromptRecord | null;
   outputFormatPrompt: ResolvedMasterPromptRecord;
   outputFormatSource: 'guide_override' | 'global_default' | 'missing';
   natalMarkdown: string;
@@ -654,6 +658,26 @@ export function buildAdaptiveCiSystemPrompt(
       role: 'specialist_cartridge',
       heading: `SPECIALIST MASTER CARTRIDGE — ${(spec.displayName || spec.slug || 'SPECIALIST').toUpperCase()}`,
       body: spec.promptBody,
+      trackSlug: true,
+    });
+  }
+
+  // 8b. Optional Comprehensive Consultation Modifier (Vedic Instant Clarity only; NEVER passed by Chat/Consultants)
+  if (
+    params.comprehensiveConsultationModifier &&
+    params.comprehensiveConsultationModifier.promptBody?.trim()
+  ) {
+    const compMod = params.comprehensiveConsultationModifier;
+    pushComponent({
+      source: mapPromptSourceToComponentSource(compMod),
+      inspectorSource: compMod.source === 'override' ? 'preset_override' : 'db_override',
+      key: `aci_comprehensive_consultation_${compMod.slug || 'default'}`,
+      label: `Comprehensive Consultation Modifier (${compMod.displayName || compMod.slug || 'comprehensive'})`,
+      slug: compMod.slug,
+      versionOrHash: formatVersionOrHash(compMod),
+      role: 'comprehensive_consultation_modifier',
+      heading: 'COMPREHENSIVE CONSULTATION MANDATE & SYNTHESIS INSTRUCTIONS',
+      body: compMod.promptBody,
       trackSlug: true,
     });
   }

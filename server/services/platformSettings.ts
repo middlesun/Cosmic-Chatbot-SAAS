@@ -93,6 +93,11 @@ import type {
   LifePortraitDomainAdminConfig,
   LifePortraitDomainKey,
 } from '../../lib/lifePortraitTypes';
+import {
+  DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
+  sanitizeInstantClarityGlobalSettings,
+  type InstantClarityGlobalSettings,
+} from '../../lib/instantClaritySchema';
 
 export type { AnyGuideCatalogMeta, AstrologyProviderId, ChatStyle, DefaultCompanionArchetype, GuideSlug };
 export { ALLOWED_CHAT_STYLES, ALL_GUIDE_CATALOG_META, GUIDE_SLUGS, buildCustomGuideCatalogMeta, getGuideCatalogMeta, isValidCustomGuideSlug, isValidGuideSlug, normalizeChatStyle } from './enginePromptDefaults';
@@ -1453,6 +1458,10 @@ let birthChartMethodologyVersionsCache: {
 let knowledgeDiscoveryConfigCache: { value: { publicationMode: 'broad' | 'curated' }; expiresAt: number } | null = null;
 let lifePortraitConfigCache: { value: LifePortraitAdminConfig; expiresAt: number } | null = null;
 let storeCatalogConfigCache: { value: unknown; expiresAt: number } | null = null;
+let instantClarityGlobalSettingsCache: {
+  value: InstantClarityGlobalSettings;
+  expiresAt: number;
+} | null = null;
 
 export function invalidateAllPlatformCaches(): void {
   aiSettingsCache = null;
@@ -1471,6 +1480,7 @@ export function invalidateAllPlatformCaches(): void {
   knowledgeDiscoveryConfigCache = null;
   lifePortraitConfigCache = null;
   storeCatalogConfigCache = null;
+  instantClarityGlobalSettingsCache = null;
 }
 
 export function invalidateRecipesCache(): void {
@@ -1483,6 +1493,10 @@ export function invalidateLifePortraitConfigCache(): void {
 
 export function invalidateStoreCatalogConfigCache(): void {
   storeCatalogConfigCache = null;
+}
+
+export function invalidateInstantClarityGlobalSettingsCache(): void {
+  instantClarityGlobalSettingsCache = null;
 }
 
 export function getStoreCatalogConfigCache(): { value: unknown; expiresAt: number } | null {
@@ -1532,7 +1546,8 @@ export type PlatformSettingKey =
   | 'birth_chart_methodology_versions'
   | 'knowledge_discovery_config'
   | 'life_portrait_config'
-  | 'store_catalog_config';
+  | 'store_catalog_config'
+  | 'instant_clarity_global_settings';
 
 export async function readPlatformSettingJson<T>(
   key: PlatformSettingKey
@@ -1605,6 +1620,9 @@ export async function savePlatformSetting(
   }
   if (key === 'store_catalog_config') {
     storeCatalogConfigCache = null;
+  }
+  if (key === 'instant_clarity_global_settings') {
+    instantClarityGlobalSettingsCache = null;
   }
   return { ok: true };
 }
@@ -3623,3 +3641,47 @@ export async function getLifePortraitConfig(): Promise<LifePortraitAdminConfig> 
   lifePortraitConfigCache = { value: merged, expiresAt: now + CACHE_TTL_MS };
   return merged;
 }
+
+export async function getInstantClarityGlobalSettings(): Promise<InstantClarityGlobalSettings> {
+  const now = Date.now();
+  if (instantClarityGlobalSettingsCache && instantClarityGlobalSettingsCache.expiresAt > now) {
+    return instantClarityGlobalSettingsCache.value;
+  }
+
+  const stored = await readSettingRow<InstantClarityGlobalSettings>(
+    'instant_clarity_global_settings'
+  );
+  const merged = sanitizeInstantClarityGlobalSettings(
+    stored,
+    DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS
+  );
+  instantClarityGlobalSettingsCache = { value: merged, expiresAt: now + CACHE_TTL_MS };
+  return merged;
+}
+
+export async function saveInstantClarityGlobalSettings(
+  raw: unknown,
+  adminUserId?: string | null
+): Promise<
+  | { ok: true; settings: InstantClarityGlobalSettings }
+  | { ok: false; error: string }
+> {
+  const sanitized = sanitizeInstantClarityGlobalSettings(
+    raw,
+    DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS
+  );
+  const res = await savePlatformSetting(
+    'instant_clarity_global_settings',
+    sanitized,
+    adminUserId
+  );
+  if (!res.ok) {
+    return { ok: false, error: res.error || 'Failed to save Instant Clarity global settings.' };
+  }
+  instantClarityGlobalSettingsCache = {
+    value: sanitized,
+    expiresAt: Date.now() + CACHE_TTL_MS,
+  };
+  return { ok: true, settings: sanitized };
+}
+

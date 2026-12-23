@@ -1,16 +1,15 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef } from 'react';
 import {
   AlertCircle,
   ArrowDown,
   Brain,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Compass,
+  Info,
   Scale,
   User,
-  X,
 } from 'lucide-react';
 import LifePortraitShowcaseSection from './LifePortraitShowcaseSection';
 import { EditorialShowcasePanel } from './EditorialShowcaseSections';
@@ -20,14 +19,13 @@ import PlatformShowcaseSection, {
 } from './PlatformShowcaseSection';
 import type { ShowcaseIconKey } from './platformShowcaseData';
 
-export type SegmentedShowcaseTab = 'personal' | 'professional' | 'comparison';
+export type SegmentedShowcaseTab =
+  | 'about'
+  | 'personal'
+  | 'professional'
+  | 'comparison';
 
-export type ComparisonSidebarId =
-  | 'conventional'
-  | 'human'
-  | 'ai'
-  | 'apps'
-  | 'paid';
+export type ComparisonSidebarId = 'human' | 'ai' | 'apps' | 'paid';
 
 export interface ComparisonMetricItem {
   value: string;
@@ -59,36 +57,31 @@ export interface ObjectionComparisonTabData {
   };
 }
 
-interface ComparisonSidebarItem {
+interface ComparisonToggleItem {
   id: ComparisonSidebarId;
   menuLabel: string;
   menuIcon: ShowcaseIconKey;
 }
 
-const COMPARISON_SIDEBAR_ITEMS: readonly ComparisonSidebarItem[] = [
-  {
-    id: 'conventional',
-    menuLabel: 'Vs Conventional Astrology',
-    menuIcon: 'scale',
-  },
+const COMPARISON_TOGGLE_ITEMS: readonly ComparisonToggleItem[] = [
   {
     id: 'human',
-    menuLabel: 'Vs Human Astrologers',
+    menuLabel: 'Human astrologers',
     menuIcon: 'users',
   },
   {
     id: 'ai',
-    menuLabel: 'Vs ChatGPT & Claude',
+    menuLabel: 'ChatGPT & Claude',
     menuIcon: 'cpu',
   },
   {
     id: 'apps',
-    menuLabel: 'Vs Astrology Apps',
+    menuLabel: 'Astrology Apps',
     menuIcon: 'grid',
   },
   {
     id: 'paid',
-    menuLabel: 'Vs Paid Consultations',
+    menuLabel: 'Paid Consultations',
     menuIcon: 'wallet',
   },
 ];
@@ -98,11 +91,12 @@ export interface SegmentedPlatformShowcaseProps {
   onTabChange: (tab: SegmentedShowcaseTab) => void;
   activeComparisonId: ComparisonSidebarId;
   onComparisonIdChange: (id: ComparisonSidebarId) => void;
-  comparisonMetrics: ReadonlyArray<ComparisonMetricItem>;
+  comparisonMetrics?: ReadonlyArray<ComparisonMetricItem>;
   comparisonRows: ReadonlyArray<ComparisonRowItem>;
   objectionTabs: ReadonlyArray<ObjectionComparisonTabData>;
   onJumpToCombinedShowcase: (itemId: string) => void;
   hideTopBorder?: boolean;
+  personalOverviewContent?: React.ReactNode;
 }
 
 const TOP_TABS: ReadonlyArray<{
@@ -110,8 +104,9 @@ const TOP_TABS: ReadonlyArray<{
   label: string;
   Icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
 }> = [
-  { id: 'personal', label: 'Personal use', Icon: User },
-  { id: 'professional', label: 'Professional use', Icon: Compass },
+  { id: 'about', label: 'About', Icon: Info },
+  { id: 'personal', label: 'Daily Guidance', Icon: User },
+  { id: 'professional', label: 'Advanced Intelligence', Icon: Compass },
   { id: 'comparison', label: 'Comparison', Icon: Scale },
 ];
 
@@ -122,13 +117,12 @@ export const SegmentedPlatformShowcase: React.FC<
   onTabChange,
   activeComparisonId,
   onComparisonIdChange,
-  comparisonMetrics,
   comparisonRows,
   objectionTabs,
   onJumpToCombinedShowcase,
   hideTopBorder = false,
+  personalOverviewContent,
 }) => {
-  const [comparisonSheetOpen, setComparisonSheetOpen] = useState(false);
   const comparisonTopRef = useRef<HTMLDivElement | null>(null);
 
   const personalLeadingItems = useMemo<ShowcaseLeadingPanelItem[]>(
@@ -175,47 +169,30 @@ export const SegmentedPlatformShowcase: React.FC<
     []
   );
 
-  useEffect(() => {
-    if (!comparisonSheetOpen || typeof window === 'undefined') return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setComparisonSheetOpen(false);
-    };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [comparisonSheetOpen]);
-
   const activeComparisonIndex = Math.max(
     0,
-    COMPARISON_SIDEBAR_ITEMS.findIndex((i) => i.id === activeComparisonId)
+    COMPARISON_TOGGLE_ITEMS.findIndex((i) => i.id === activeComparisonId)
   );
   const activeComparisonNav =
-    COMPARISON_SIDEBAR_ITEMS[activeComparisonIndex] ||
-    COMPARISON_SIDEBAR_ITEMS[0];
+    COMPARISON_TOGGLE_ITEMS[activeComparisonIndex] ||
+    COMPARISON_TOGGLE_ITEMS[0];
   const prevComparisonNav =
-    COMPARISON_SIDEBAR_ITEMS[
-      (activeComparisonIndex - 1 + COMPARISON_SIDEBAR_ITEMS.length) %
-        COMPARISON_SIDEBAR_ITEMS.length
+    COMPARISON_TOGGLE_ITEMS[
+      (activeComparisonIndex - 1 + COMPARISON_TOGGLE_ITEMS.length) %
+        COMPARISON_TOGGLE_ITEMS.length
     ];
   const nextComparisonNav =
-    COMPARISON_SIDEBAR_ITEMS[
-      (activeComparisonIndex + 1) % COMPARISON_SIDEBAR_ITEMS.length
+    COMPARISON_TOGGLE_ITEMS[
+      (activeComparisonIndex + 1) % COMPARISON_TOGGLE_ITEMS.length
     ];
 
   const activeObjectionTab =
-    activeComparisonId === 'conventional'
-      ? null
-      : objectionTabs.find((t) => t.id === activeComparisonId) ||
-        objectionTabs[0] ||
-        null;
+    objectionTabs.find((t) => t.id === activeComparisonId) ||
+    objectionTabs[0] ||
+    null;
 
   const handleSelectComparisonItem = (id: ComparisonSidebarId) => {
     onComparisonIdChange(id);
-    setComparisonSheetOpen(false);
     if (typeof window !== 'undefined') {
       window.requestAnimationFrame(() => {
         const node = comparisonTopRef.current;
@@ -232,9 +209,9 @@ export const SegmentedPlatformShowcase: React.FC<
 
   const handleStepComparison = (direction: -1 | 1) => {
     const nextIdx =
-      (activeComparisonIndex + direction + COMPARISON_SIDEBAR_ITEMS.length) %
-      COMPARISON_SIDEBAR_ITEMS.length;
-    handleSelectComparisonItem(COMPARISON_SIDEBAR_ITEMS[nextIdx].id);
+      (activeComparisonIndex + direction + COMPARISON_TOGGLE_ITEMS.length) %
+      COMPARISON_TOGGLE_ITEMS.length;
+    handleSelectComparisonItem(COMPARISON_TOGGLE_ITEMS[nextIdx].id);
   };
 
   const handleCrossModeJump = (itemId: string) => {
@@ -262,12 +239,12 @@ export const SegmentedPlatformShowcase: React.FC<
       }
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-6 sm:space-y-8">
-        {/* Three-Button Segmented Control Directly Below Hero */}
+        {/* Four-Button Segmented Control Directly Below Hero */}
         <div className="flex flex-col items-center justify-center gap-3">
           <div
             role="tablist"
-            aria-label="Choose view: Personal use, Professional use, or Comparison"
-            className="grid w-full sm:w-auto sm:inline-grid grid-cols-3 items-stretch gap-1 rounded-2xl border border-[#3D3830]/12 bg-[#F1ECE3] p-1 sm:p-1.5 shadow-[0_10px_28px_-20px_rgba(61,56,48,0.28)]"
+            aria-label="Choose view: About, Daily Guidance, Advanced Intelligence, or Comparison"
+            className="grid w-full sm:w-auto sm:inline-flex grid-cols-2 sm:items-stretch gap-1 rounded-2xl border border-[#3D3830]/12 bg-[#F1ECE3] p-1 sm:p-1.5 shadow-[0_10px_28px_-20px_rgba(61,56,48,0.28)]"
           >
             {TOP_TABS.map(({ id, label, Icon }) => {
               const isActive = activeTab === id;
@@ -278,7 +255,7 @@ export const SegmentedPlatformShowcase: React.FC<
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => onTabChange(id)}
-                  className={`min-h-[48px] sm:min-h-[54px] min-w-0 inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2.5 rounded-xl px-2 sm:px-7 py-2.5 sm:py-3 text-[12px] sm:text-[15.5px] md:text-base font-bold leading-tight transition-all duration-200 cursor-pointer text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                  className={`min-h-[48px] sm:min-h-[54px] min-w-0 inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2.5 rounded-xl px-2 sm:px-6 py-2.5 sm:py-3 text-[12px] sm:text-[15.5px] md:text-base font-bold leading-tight transition-all duration-200 cursor-pointer text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                     isActive
                       ? 'bg-[#4A433A] text-[#FAF7F2] shadow-[0_8px_20px_-10px_rgba(61,56,48,0.45)]'
                       : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]/80'
@@ -290,16 +267,156 @@ export const SegmentedPlatformShowcase: React.FC<
                       isActive ? 'text-[#E0C082]' : 'text-[#8B7355]'
                     }`}
                   />
-                  <span className="truncate max-w-full">{label}</span>
+                  <span className="max-w-full sm:whitespace-nowrap">{label}</span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Tab 1: Personal use (Life Portrait + Editorial Highlights + Personal Guidance) */}
+        {/* Tab 1: About (Full-Width CosmicCouncil Advantage, no sidebar, no stat cards) */}
+        {activeTab === 'about' && (
+          <div role="tabpanel" aria-label="About CosmicCouncil">
+            <div className="rounded-3xl border border-[#3D3830]/15 bg-gradient-to-br from-[#25221E] via-[#2A2621] to-[#2F2B26] text-[#F4EFE6] p-5 sm:p-7 lg:p-10 shadow-[0_24px_56px_-30px_rgba(37,34,30,0.45)] space-y-6 sm:space-y-8 animate-cc-tab-panel">
+              <div className="max-w-3xl space-y-4">
+                <div className="h-px w-12 bg-[#B8965A]" aria-hidden="true" />
+                <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#B8965A]">
+                  THE COSMICCOUNCIL ADVANTAGE
+                </p>
+                <h2
+                  className="font-cc-recoleta text-[clamp(1.85rem,3vw,2.65rem)] font-semibold tracking-[-0.015em] leading-[1.1] text-[#F4EFE6]"
+                  style={{ textWrap: 'balance' }}
+                >
+                  What happens when astrology is no longer limited by human capacity?
+                </h2>
+                <div className="space-y-3 text-sm sm:text-[15px] leading-[1.68] text-[#D2CBC0]">
+                  <p>
+                    A birth chart contains hundreds of interconnected indicators. Examining every planetary placement, combination, cancellation, divisional chart and timing sequence within a conventional consultation is an enormous undertaking.
+                  </p>
+                  <p>
+                    CosmicCouncil brings together dedicated astrological calculations, multiple analytical techniques and AI reasoning to explore your chart with a breadth and depth that would otherwise require considerable time and effort.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-[#1B1815]/60 p-3.5 sm:p-5">
+                {/* Desktop Table */}
+                <div className="hidden md:block space-y-1.5">
+                  <div className="grid grid-cols-[minmax(190px,22%)_minmax(0,36%)_minmax(0,42%)] gap-5 px-4 py-3.5 rounded-xl bg-white/[0.05] items-center">
+                    <div className="text-xs font-medium uppercase tracking-[0.12em] text-[#9D9589]">
+                      CAPABILITY
+                    </div>
+                    <div className="text-sm font-semibold text-[#F4EFE6]">
+                      Conventional astrology
+                    </div>
+                    <div className="text-sm font-semibold text-[#C9A769]">
+                      CosmicCouncil
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    {comparisonRows.map((row, idx) => {
+                      const TopicIcon = row.icon;
+                      return (
+                        <div
+                          key={row.capability}
+                          className={`grid grid-cols-[minmax(190px,22%)_minmax(0,36%)_minmax(0,42%)] gap-5 px-4 py-4 rounded-xl items-start transition-colors duration-200 hover:bg-white/[0.045] ${
+                            idx % 2 === 1 ? 'bg-white/[0.02]' : ''
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 text-[15px] font-medium text-[#F4EFE6] leading-snug">
+                            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#B8965A]/15 border border-[#B8965A]/25 text-[#D6B77D]">
+                              <TopicIcon className="h-4 w-4" aria-hidden={true} />
+                            </span>
+                            <span>{row.capability}</span>
+                          </div>
+                          <div className="flex items-start gap-2.5 text-[15px] text-[#B8B0A4] leading-relaxed pt-0.5">
+                            <AlertCircle
+                              className="h-4 w-4 shrink-0 text-[#D48C70] mt-1"
+                              aria-hidden="true"
+                            />
+                            <span>{row.conventional}</span>
+                          </div>
+                          <div className="flex items-start gap-2.5 text-[15px] text-[#F4EFE6] leading-relaxed pt-0.5">
+                            <Check
+                              className="h-4 w-4 shrink-0 text-[#C9A769] mt-1"
+                              aria-hidden="true"
+                            />
+                            <span>{row.cosmicCouncil}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Mobile Stacked Cards */}
+                <div className="md:hidden space-y-3">
+                  {comparisonRows.map((row) => {
+                    const TopicIcon = row.icon;
+                    return (
+                      <div
+                        key={row.capability}
+                        className="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-3"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#B8965A]/15 border border-[#B8965A]/25 text-[#D6B77D]">
+                            <TopicIcon className="h-4 w-4" aria-hidden={true} />
+                          </span>
+                          <p className="text-base font-semibold text-[#F4EFE6]">
+                            {row.capability}
+                          </p>
+                        </div>
+                        <div className="space-y-2.5">
+                          <div className="flex items-start gap-2 text-sm text-[#B8B0A4] leading-relaxed">
+                            <AlertCircle
+                              className="h-4 w-4 shrink-0 text-[#D48C70] mt-0.5"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              <span className="font-medium text-[#D2CBC0]">
+                                Conventional astrology:{' '}
+                              </span>
+                              {row.conventional}
+                            </span>
+                          </div>
+                          <div className="flex items-start gap-2 rounded-lg bg-[#B8965A]/[0.1] p-3 text-sm text-[#F4EFE6] leading-relaxed">
+                            <Check
+                              className="h-4 w-4 shrink-0 text-[#C9A769] mt-0.5"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              <span className="font-medium text-[#C9A769]">
+                                CosmicCouncil:{' '}
+                              </span>
+                              {row.cosmicCouncil}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-5 sm:p-6 space-y-2">
+                <h3
+                  className="font-cc-recoleta text-xl sm:text-2xl font-semibold tracking-[-0.015em] text-[#F4EFE6] leading-snug"
+                  style={{ textWrap: 'balance' }}
+                >
+                  More indicators considered. More perspectives explored. More room for questions.
+                </h3>
+                <p className="text-xs sm:text-sm leading-relaxed text-[#9D9589]">
+                  Greater analytical coverage does not guarantee predictive accuracy. Astrology remains an interpretive practice, and no system can predict life&apos;s outcomes with certainty.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 1: Daily Guidance (Life Portrait + Editorial Highlights + Personal Guidance) */}
         {activeTab === 'personal' && (
-          <div role="tabpanel" aria-label="Personal use showcase">
+          <div role="tabpanel" aria-label="Daily Guidance showcase">
             <PlatformShowcaseSection
               key="segmented-personal"
               mode="personal"
@@ -310,13 +427,14 @@ export const SegmentedPlatformShowcase: React.FC<
               leadingGroupLabel="DISCOVER YOURSELF"
               leadingPanelItems={personalLeadingItems}
               onCrossModeJump={handleCrossModeJump}
+              personalOverviewContent={personalOverviewContent}
             />
           </div>
         )}
 
-        {/* Tab 2: Professional use (Overview followed by Natal Architecture & Chart Intelligence) */}
+        {/* Tab 2: Advanced Intelligence (Overview followed by Natal Architecture & Chart Intelligence) */}
         {activeTab === 'professional' && (
-          <div role="tabpanel" aria-label="Professional use showcase">
+          <div role="tabpanel" aria-label="Advanced Intelligence showcase">
             <PlatformShowcaseSection
               key="segmented-professional"
               mode="professional"
@@ -329,244 +447,54 @@ export const SegmentedPlatformShowcase: React.FC<
           </div>
         )}
 
-        {/* Tab 3: Comparison (Identical Sidebar Layout with 5 Consolidated Items) */}
+        {/* Tab 4: Comparison (Second Row of Toggle Buttons + Full-Width Panel) */}
         {activeTab === 'comparison' && (
           <div role="tabpanel" aria-label="Comparison showcase">
-            <div
-              ref={comparisonTopRef}
-              className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-[minmax(256px,23%)_minmax(0,1fr)] gap-5 lg:gap-7 items-start"
-            >
-              {/* Mobile Section Picker Trigger (< lg) */}
-              <div className="lg:hidden min-w-0">
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  aria-expanded={comparisonSheetOpen}
-                  onClick={() => setComparisonSheetOpen(true)}
-                  className="w-full min-h-[48px] rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3.5 py-2.5 flex items-center justify-between gap-3 text-left shadow-[0_8px_20px_-16px_rgba(61,56,48,0.28)] active:scale-[0.995] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+            <div ref={comparisonTopRef} className="scroll-mt-24 space-y-5 sm:space-y-6">
+              {/* Second Row Toggle Buttons */}
+              <div className="flex flex-col items-center justify-center">
+                <div
+                  role="tablist"
+                  aria-label="Choose comparison: Human astrologers, ChatGPT & Claude, Astrology Apps, or Paid Consultations"
+                  className="grid w-full sm:w-auto sm:inline-grid grid-cols-2 sm:grid-cols-4 items-stretch gap-1 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-1 shadow-[0_8px_24px_-18px_rgba(61,56,48,0.22)]"
                 >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EAE3D7]/85 border border-[#3D3830]/10 text-[#7A6245]">
-                      {renderShowcaseIcon(
-                        activeComparisonNav.menuIcon,
-                        'h-3.5 w-3.5'
-                      )}
-                    </span>
-                    <span className="text-[13px] font-semibold text-[#3D3830] truncate">
-                      {activeComparisonNav.menuLabel}
-                    </span>
-                  </span>
-                  <ChevronDown
-                    aria-hidden="true"
-                    className={`h-4 w-4 text-[#8B7355] shrink-0 transition-transform duration-200 ${
-                      comparisonSheetOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {/* Left Column (Desktop): Identical Sticky Vertical Sidebar */}
-              <aside className="hidden lg:block lg:sticky lg:top-24 min-w-0">
-                <nav
-                  aria-label="Comparison navigation"
-                  className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-2 space-y-1 shadow-[0_12px_32px_-24px_rgba(61,56,48,0.22)]"
-                >
-                  <p className="px-3.5 pt-1 pb-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8B8275]">
-                    COMPARISON
-                  </p>
-                  {COMPARISON_SIDEBAR_ITEMS.map((item) => {
+                  {COMPARISON_TOGGLE_ITEMS.map((item) => {
                     const isSelected = item.id === activeComparisonId;
                     return (
                       <button
                         key={item.id}
                         type="button"
-                        aria-current={isSelected ? 'page' : undefined}
+                        role="tab"
+                        aria-selected={isSelected}
                         onClick={() => handleSelectComparisonItem(item.id)}
-                        className={`w-full min-h-[44px] flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-[14px] font-bold leading-snug transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                        className={`min-h-[44px] sm:min-h-[46px] min-w-0 inline-flex items-center justify-center gap-2 rounded-xl px-3 sm:px-5 py-2 text-[12.5px] sm:text-[13.5px] font-bold leading-tight transition-all duration-150 cursor-pointer text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                           isSelected
-                            ? 'bg-[#4A433A] text-[#FAF7F2]'
-                            : 'text-[#3D3830] hover:bg-[#EAE3D7]/80 hover:text-[#3D3830]'
+                            ? 'bg-[#4A433A] text-[#FAF7F2] shadow-[0_6px_16px_-10px_rgba(61,56,48,0.4)]'
+                            : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]/70'
                         }`}
                       >
-                        <span className="flex items-center gap-2.5 min-w-0">
-                          {renderShowcaseIcon(
-                            item.menuIcon,
-                            `h-4 w-4 shrink-0 ${
-                              isSelected ? 'text-[#E0C082]' : 'text-[#8B7355]'
-                            }`
-                          )}
-                          <span className="truncate">{item.menuLabel}</span>
-                        </span>
-                        {isSelected && (
-                          <ChevronRight
-                            aria-hidden="true"
-                            className="h-4 w-4 text-[#E0C082] shrink-0"
-                          />
+                        {renderShowcaseIcon(
+                          item.menuIcon,
+                          `h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 ${
+                            isSelected ? 'text-[#E0C082]' : 'text-[#8B7355]'
+                          }`
                         )}
+                        <span className="truncate max-w-full">{item.menuLabel}</span>
                       </button>
                     );
                   })}
-                </nav>
-              </aside>
+                </div>
+              </div>
 
-              {/* Right Column: Active Comparison Viewport */}
+              {/* Full-Width Active Comparison Viewport */}
               <div className="min-w-0 space-y-4">
                 <div
                   key={activeComparisonId}
                   role="region"
                   aria-label={activeComparisonNav.menuLabel}
-                  className="rounded-3xl border border-[#3D3830]/15 bg-gradient-to-br from-[#25221E] via-[#2A2621] to-[#2F2B26] text-[#F4EFE6] p-5 sm:p-7 lg:p-8 shadow-[0_24px_56px_-30px_rgba(37,34,30,0.45)] space-y-6 sm:space-y-7 animate-cc-tab-panel"
+                  className="rounded-3xl border border-[#3D3830]/15 bg-gradient-to-br from-[#25221E] via-[#2A2621] to-[#2F2B26] text-[#F4EFE6] p-5 sm:p-7 lg:p-10 shadow-[0_24px_56px_-30px_rgba(37,34,30,0.45)] space-y-6 sm:space-y-7 animate-cc-tab-panel"
                 >
-                  {activeComparisonId === 'conventional' ? (
-                    <>
-                      <div className="max-w-3xl space-y-4">
-                        <div className="h-px w-12 bg-[#B8965A]" aria-hidden="true" />
-                        <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#B8965A]">
-                          THE COSMICCOUNCIL ADVANTAGE
-                        </p>
-                        <h2
-                          className="font-cc-recoleta text-[clamp(1.85rem,3vw,2.65rem)] font-semibold tracking-[-0.015em] leading-[1.1] text-[#F4EFE6]"
-                          style={{ textWrap: 'balance' }}
-                        >
-                          What happens when astrology is no longer limited by human capacity?
-                        </h2>
-                        <div className="space-y-3 text-sm sm:text-[15px] leading-[1.68] text-[#D2CBC0]">
-                          <p>
-                            A birth chart contains hundreds of interconnected indicators. Examining every planetary placement, combination, cancellation, divisional chart and timing sequence within a conventional consultation is an enormous undertaking.
-                          </p>
-                          <p>
-                            CosmicCouncil brings together dedicated astrological calculations, multiple analytical techniques and AI reasoning to explore your chart with a breadth and depth that would otherwise require considerable time and effort.
-                          </p>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-2">
-                          {comparisonMetrics.map((metric) => (
-                            <div
-                              key={metric.label}
-                              className="rounded-2xl border border-white/10 bg-white/[0.045] px-4 py-3.5 space-y-1"
-                            >
-                              <p className="font-mono text-2xl font-medium text-[#C9A769] tabular-nums">
-                                {metric.value}
-                              </p>
-                              <p className="text-xs text-[#D2CBC0]">{metric.label}</p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="rounded-2xl border border-white/10 bg-[#1B1815]/60 p-3.5 sm:p-5">
-                        {/* Desktop Table */}
-                        <div className="hidden md:block space-y-1.5">
-                          <div className="grid grid-cols-12 gap-4 px-3.5 py-3 rounded-xl bg-white/[0.05] items-center">
-                            <div className="col-span-3 text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#9D9589]">
-                              CAPABILITY
-                            </div>
-                            <div className="col-span-4 text-xs font-semibold text-[#F4EFE6]">
-                              Conventional astrology
-                            </div>
-                            <div className="col-span-5 text-xs font-semibold text-[#C9A769]">
-                              CosmicCouncil
-                            </div>
-                          </div>
-
-                          <div className="space-y-1">
-                            {comparisonRows.map((row, idx) => {
-                              const TopicIcon = row.icon;
-                              return (
-                                <div
-                                  key={row.capability}
-                                  className={`grid grid-cols-12 gap-4 px-3.5 py-3.5 rounded-xl items-start transition-colors duration-200 hover:bg-white/[0.045] ${
-                                    idx % 2 === 1 ? 'bg-white/[0.02]' : ''
-                                  }`}
-                                >
-                                  <div className="col-span-3 flex items-center gap-2.5 text-[13px] font-medium text-[#F4EFE6] leading-snug">
-                                    <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#B8965A]/15 border border-[#B8965A]/25 text-[#D6B77D]">
-                                      <TopicIcon className="h-3.5 w-3.5" aria-hidden={true} />
-                                    </span>
-                                    <span>{row.capability}</span>
-                                  </div>
-                                  <div className="col-span-4 flex items-start gap-2 text-[13px] text-[#B8B0A4] leading-relaxed pt-0.5">
-                                    <AlertCircle
-                                      className="h-3.5 w-3.5 shrink-0 text-[#D48C70] mt-0.5"
-                                      aria-hidden="true"
-                                    />
-                                    <span>{row.conventional}</span>
-                                  </div>
-                                  <div className="col-span-5 flex items-start gap-2 text-[13px] text-[#F4EFE6] leading-relaxed pt-0.5">
-                                    <Check
-                                      className="h-3.5 w-3.5 shrink-0 text-[#C9A769] mt-0.5"
-                                      aria-hidden="true"
-                                    />
-                                    <span>{row.cosmicCouncil}</span>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* Mobile Stacked Cards */}
-                        <div className="md:hidden space-y-3">
-                          {comparisonRows.map((row) => {
-                            const TopicIcon = row.icon;
-                            return (
-                              <div
-                                key={row.capability}
-                                className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5 space-y-2.5"
-                              >
-                                <div className="flex items-center gap-2.5">
-                                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#B8965A]/15 border border-[#B8965A]/25 text-[#D6B77D]">
-                                    <TopicIcon className="h-3.5 w-3.5" aria-hidden={true} />
-                                  </span>
-                                  <p className="text-sm font-semibold text-[#F4EFE6]">
-                                    {row.capability}
-                                  </p>
-                                </div>
-                                <div className="space-y-2">
-                                  <div className="flex items-start gap-2 text-xs text-[#B8B0A4] leading-relaxed">
-                                    <AlertCircle
-                                      className="h-3.5 w-3.5 shrink-0 text-[#D48C70] mt-0.5"
-                                      aria-hidden="true"
-                                    />
-                                    <span>
-                                      <span className="font-medium text-[#D2CBC0]">
-                                        Conventional astrology:{' '}
-                                      </span>
-                                      {row.conventional}
-                                    </span>
-                                  </div>
-                                  <div className="flex items-start gap-2 rounded-lg bg-[#B8965A]/[0.1] p-2.5 text-xs text-[#F4EFE6] leading-relaxed">
-                                    <Check
-                                      className="h-3.5 w-3.5 shrink-0 text-[#C9A769] mt-0.5"
-                                      aria-hidden="true"
-                                    />
-                                    <span>
-                                      <span className="font-medium text-[#C9A769]">
-                                        CosmicCouncil:{' '}
-                                      </span>
-                                      {row.cosmicCouncil}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-5 sm:p-6 space-y-2">
-                        <h3
-                          className="font-cc-recoleta text-xl sm:text-2xl font-semibold tracking-[-0.015em] text-[#F4EFE6] leading-snug"
-                          style={{ textWrap: 'balance' }}
-                        >
-                          More indicators considered. More perspectives explored. More room for questions.
-                        </h3>
-                        <p className="text-xs sm:text-sm leading-relaxed text-[#9D9589]">
-                          Greater analytical coverage does not guarantee predictive accuracy. Astrology remains an interpretive practice, and no system can predict life&apos;s outcomes with certainty.
-                        </p>
-                      </div>
-                    </>
-                  ) : activeObjectionTab ? (
+                  {activeObjectionTab && (
                     <>
                       <div className="max-w-3xl space-y-2.5">
                         <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#B8965A]">
@@ -586,14 +514,14 @@ export const SegmentedPlatformShowcase: React.FC<
                       <div className="rounded-2xl border border-white/10 bg-[#1B1815]/60 p-3.5 sm:p-5">
                         {/* Desktop Table */}
                         <div className="hidden md:block space-y-1.5">
-                          <div className="grid grid-cols-12 gap-4 px-3.5 py-3 rounded-xl bg-white/[0.05] items-center">
-                            <div className="col-span-4 text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#9D9589]">
+                          <div className="grid grid-cols-[minmax(180px,22%)_minmax(0,39%)_minmax(0,39%)] gap-5 px-4 py-3.5 rounded-xl bg-white/[0.05] items-center">
+                            <div className="text-xs font-medium uppercase tracking-[0.12em] text-[#9D9589]">
                               CAPABILITY
                             </div>
-                            <div className="col-span-4 text-xs font-semibold text-[#F4EFE6]">
+                            <div className="text-sm font-semibold text-[#F4EFE6]">
                               {activeObjectionTab.competitorColumnLabel}
                             </div>
-                            <div className="col-span-4 text-xs font-semibold text-[#C9A769]">
+                            <div className="text-sm font-semibold text-[#C9A769]">
                               CosmicCouncil
                             </div>
                           </div>
@@ -602,23 +530,23 @@ export const SegmentedPlatformShowcase: React.FC<
                             {activeObjectionTab.rows.map((row, idx) => (
                               <div
                                 key={row.capability}
-                                className={`grid grid-cols-12 gap-4 px-3.5 py-3.5 rounded-xl items-center transition-colors duration-200 hover:bg-white/[0.045] ${
+                                className={`grid grid-cols-[minmax(180px,22%)_minmax(0,39%)_minmax(0,39%)] gap-5 px-4 py-4 rounded-xl items-center transition-colors duration-200 hover:bg-white/[0.045] ${
                                   idx % 2 === 1 ? 'bg-white/[0.02]' : ''
                                 }`}
                               >
-                                <div className="col-span-4 text-[13px] font-medium text-[#F4EFE6]">
+                                <div className="text-[15px] font-medium text-[#F4EFE6] leading-snug">
                                   {row.capability}
                                 </div>
-                                <div className="col-span-4 flex items-start gap-2 text-[13px] text-[#B8B0A4] leading-relaxed">
+                                <div className="flex items-start gap-2.5 text-[15px] text-[#B8B0A4] leading-relaxed">
                                   <AlertCircle
-                                    className="h-3.5 w-3.5 shrink-0 text-[#D48C70] mt-0.5"
+                                    className="h-4 w-4 shrink-0 text-[#D48C70] mt-1"
                                     aria-hidden="true"
                                   />
                                   <span>{row.competitor}</span>
                                 </div>
-                                <div className="col-span-4 flex items-start gap-2 text-[13px] text-[#F4EFE6] leading-relaxed">
+                                <div className="flex items-start gap-2.5 text-[15px] text-[#F4EFE6] leading-relaxed">
                                   <Check
-                                    className="h-3.5 w-3.5 shrink-0 text-[#C9A769] mt-0.5"
+                                    className="h-4 w-4 shrink-0 text-[#C9A769] mt-1"
                                     aria-hidden="true"
                                   />
                                   <span>{row.cosmicCouncil}</span>
@@ -633,15 +561,15 @@ export const SegmentedPlatformShowcase: React.FC<
                           {activeObjectionTab.rows.map((row) => (
                             <div
                               key={row.capability}
-                              className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5 space-y-2"
+                              className="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-2.5"
                             >
-                              <p className="text-sm font-semibold text-[#F4EFE6]">
+                              <p className="text-base font-semibold text-[#F4EFE6]">
                                 {row.capability}
                               </p>
-                              <div className="space-y-2">
-                                <div className="flex items-start gap-2 text-xs text-[#B8B0A4] leading-relaxed">
+                              <div className="space-y-2.5">
+                                <div className="flex items-start gap-2 text-sm text-[#B8B0A4] leading-relaxed">
                                   <AlertCircle
-                                    className="h-3.5 w-3.5 shrink-0 text-[#D48C70] mt-0.5"
+                                    className="h-4 w-4 shrink-0 text-[#D48C70] mt-0.5"
                                     aria-hidden="true"
                                   />
                                   <span>
@@ -651,9 +579,9 @@ export const SegmentedPlatformShowcase: React.FC<
                                     {row.competitor}
                                   </span>
                                 </div>
-                                <div className="flex items-start gap-2 rounded-lg bg-[#B8965A]/[0.1] p-2.5 text-xs text-[#F4EFE6] leading-relaxed">
+                                <div className="flex items-start gap-2 rounded-lg bg-[#B8965A]/[0.1] p-3 text-sm text-[#F4EFE6] leading-relaxed">
                                   <Check
-                                    className="h-3.5 w-3.5 shrink-0 text-[#C9A769] mt-0.5"
+                                    className="h-4 w-4 shrink-0 text-[#C9A769] mt-0.5"
                                     aria-hidden="true"
                                   />
                                   <span>
@@ -800,10 +728,10 @@ export const SegmentedPlatformShowcase: React.FC<
                         Capabilities vary between practitioners, applications and AI configurations. Greater analytical coverage does not establish greater predictive accuracy.
                       </p>
                     </>
-                  ) : null}
+                  )}
                 </div>
 
-                {/* Identical Previous / Next Footer */}
+                {/* Previous / Next Footer */}
                 <div className="flex items-center justify-between gap-2 sm:gap-4 px-0.5 min-w-0">
                   <button
                     type="button"
@@ -850,87 +778,6 @@ export const SegmentedPlatformShowcase: React.FC<
           </div>
         )}
       </div>
-
-      {/* Mobile Comparison Bottom Sheet (< lg) */}
-      {comparisonSheetOpen && (
-        <div
-          className="lg:hidden fixed inset-0 z-50 flex items-end justify-center bg-[#3D3830]/40 backdrop-blur-[2px]"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Select comparison section"
-          onClick={() => setComparisonSheetOpen(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[80dvh] rounded-t-3xl border-t border-[#3D3830]/15 bg-[#FAF7F2] shadow-2xl flex flex-col overflow-hidden"
-          >
-            <div className="bg-[#EAE3D7]/75 backdrop-blur-md border-b border-[#3D3830]/12 px-5 pt-3 pb-3.5 space-y-2.5 shrink-0">
-              <div
-                aria-hidden="true"
-                className="mx-auto h-1 w-10 rounded-full bg-[#3D3830]/20"
-              />
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#8B7355]">
-                    SELECT COMPARISON
-                  </p>
-                  <h3 className="font-cc-display text-lg font-semibold text-[#3D3830] leading-tight">
-                    Comparison
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setComparisonSheetOpen(false)}
-                  aria-label="Close comparison picker"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-
-            <div className="overflow-y-auto overscroll-contain px-3 py-3 space-y-1">
-              {COMPARISON_SIDEBAR_ITEMS.map((item) => {
-                const isSelected = item.id === activeComparisonId;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-current={isSelected ? 'page' : undefined}
-                    onClick={() => handleSelectComparisonItem(item.id)}
-                    className={`w-full min-h-[46px] flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                      isSelected
-                        ? 'bg-[#4A433A] text-[#FAF7F2]'
-                        : 'text-[#3D3830] hover:bg-[#EAE3D7]/70'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
-                          isSelected
-                            ? 'bg-[#3B342C] text-[#E0C082]'
-                            : 'bg-[#EAE3D7]/80 border border-[#3D3830]/10 text-[#7A6245]'
-                        }`}
-                      >
-                        {renderShowcaseIcon(item.menuIcon, 'h-3.5 w-3.5')}
-                      </span>
-                      <span className="text-[13.5px] font-semibold truncate">
-                        {item.menuLabel}
-                      </span>
-                    </span>
-                    {isSelected && (
-                      <Check
-                        aria-hidden="true"
-                        className="h-4 w-4 text-[#B8965A] shrink-0"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
     </section>
   );
 };

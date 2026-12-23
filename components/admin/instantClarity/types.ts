@@ -3,6 +3,7 @@ import type {
   ConsultationDeliverable,
   CreditPackPricingLike,
   EditorialColorToken,
+  InstantClarityGlobalSettings,
   IntakeFieldSpec,
   InternalProfileTier,
   VerificationConfig,
@@ -162,3 +163,20 @@ export interface FunnelAnalyticsPayload {
 }
 
 export type CreditPackLike = CreditPackPricingLike;
+
+export interface ResolvedPromptRef {
+  slug: string;
+  exists: boolean;
+  display_name: string | null;
+  category: string | null;
+  version: number | null;
+  is_active: boolean | null;
+  updated_at: string | null;
+}
+
+export interface InstantClaritySettingsPayload {
+  settings: InstantClarityGlobalSettings;
+  resolvedPrompts: Record<string, ResolvedPromptRef>;
+  defaults?: InstantClarityGlobalSettings;
+}
+

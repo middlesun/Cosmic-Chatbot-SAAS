@@ -185,40 +185,24 @@ export const LifePortraitShowcaseSection: React.FC<LifePortraitShowcaseSectionPr
   const innerBody = (
     <div className={embedded ? 'p-5 sm:p-8 lg:p-9 space-y-10 sm:space-y-12' : 'space-y-12 sm:space-y-16'}>
 
-      {/* Group 1: Birth Chart Exploration (All 8 cards visible) */}
-      <div className="space-y-4 sm:space-y-5">
-        <div className="flex items-baseline justify-between gap-4 border-b border-[#3D3830]/10 pb-3">
-          <h3 className="font-['Plus_Jakarta_Sans',sans-serif] text-base sm:text-lg font-semibold tracking-[-0.015em] text-[#3D3830]">
-            Birth Chart Exploration
-          </h3>
-          <span className="text-xs text-[#8B8275] tabular-nums whitespace-nowrap shrink-0">
-            8 chapters
-          </span>
-        </div>
-
-        <div className={embedded ? 'grid grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-4' : 'grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 lg:gap-6'}>
-          {EXPLORATION_SHOWCASE_CARDS.map((item) => (
-            <PortraitGalleryCard key={item.key} item={item} />
-          ))}
-        </div>
+      {/* Group 1: Life Domain Cards (All 6 cards visible) */}
+      <div
+        aria-label="Explore your life"
+        className={embedded ? 'grid grid-cols-2 sm:grid-cols-3 gap-3.5 sm:gap-4' : 'grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-5 lg:gap-6'}
+      >
+        {LIFE_DOMAIN_SHOWCASE_CARDS.map((item) => (
+          <PortraitGalleryCard key={item.key} item={item} />
+        ))}
       </div>
 
-      {/* Group 2: Explore your life (All 6 cards visible) */}
-      <div className="space-y-4 sm:space-y-5">
-        <div className="flex items-baseline justify-between gap-4 border-b border-[#3D3830]/10 pb-3">
-          <h3 className="font-['Plus_Jakarta_Sans',sans-serif] text-base sm:text-lg font-semibold tracking-[-0.015em] text-[#3D3830]">
-            Explore your life
-          </h3>
-          <span className="text-xs text-[#8B8275] tabular-nums whitespace-nowrap shrink-0">
-            6 life domains
-          </span>
-        </div>
-
-        <div className={embedded ? 'grid grid-cols-2 sm:grid-cols-3 gap-3.5 sm:gap-4' : 'grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-5 lg:gap-6'}>
-          {LIFE_DOMAIN_SHOWCASE_CARDS.map((item) => (
-            <PortraitGalleryCard key={item.key} item={item} />
-          ))}
-        </div>
+      {/* Group 2: Birth Chart Exploration Cards (All 8 cards visible) */}
+      <div
+        aria-label="Birth Chart Exploration"
+        className={embedded ? 'grid grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-4' : 'grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 lg:gap-6'}
+      >
+        {EXPLORATION_SHOWCASE_CARDS.map((item) => (
+          <PortraitGalleryCard key={item.key} item={item} />
+        ))}
       </div>
 
       {/* Quiet Editorial Action */}

@@ -66,6 +66,7 @@ export interface VimshottariDashaExplorerProps {
   chartVersion?: string | null;
   loading?: boolean;
   mobileCompactLayout?: boolean;
+  previewMode?: boolean;
   onNavigateIntelligence?: (
     pillar: 'timing',
     view: 'current-period-overview',
@@ -232,6 +233,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
   chartVersion,
   loading = false,
   mobileCompactLayout = false,
+  previewMode = false,
   onNavigateIntelligence,
 }) => {
   const auth = useOptionalAuth();
@@ -477,20 +479,22 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
         ? 'grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-3.5'
         : 'grid grid-cols-1';
 
+    const previewSuffix = previewMode ? '?preview=1' : '';
     const insightsUrl = `/app/timing/dasha-tracker/${encodeURIComponent(
       compactSummary.profileId
-    )}`;
+    )}${previewSuffix}`;
     const askPrompt = `Walk me through my active ${md.lord} Mahadasha${
       ad ? ` / ${ad.lord} Antardasha` : ''
     }${pd ? ` / ${pd.lord} Pratyantardasha` : ''} period (${formatDashaDateRange(
       (pd || ad || md).startDate,
       (pd || ad || md).endDate
     )}) and how to work with its themes practically.`;
-    const askUrl = buildAskCouncilUrl({
+    const askUrlBase = buildAskCouncilUrl({
       profileId: compactSummary.profileId,
       prompt: askPrompt,
       entityRef: `period:dasha:${md.lord}${ad ? `-${ad.lord}` : ''}${pd ? `-${pd.lord}` : ''}`,
     });
+    const askUrl = previewMode ? `${askUrlBase}&preview=1` : askUrlBase;
 
     const containerSurfaceStyle: React.CSSProperties = {
       backgroundColor: '#1B152A',
@@ -741,7 +745,9 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
               </button>
 
               <Link
-                to={`/app/insights/${encodeURIComponent(compactSummary.profileId)}`}
+                to={`/app/insights/${encodeURIComponent(compactSummary.profileId)}${
+                  previewMode ? '?preview=1' : ''
+                }`}
                 className={
                   mobileCompactLayout
                     ? 'min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-semibold text-[#FBE4B4] hover:text-[#FAF7F2] transition-colors whitespace-nowrap'

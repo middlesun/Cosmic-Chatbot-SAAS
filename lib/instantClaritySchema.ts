@@ -163,6 +163,40 @@ export interface IntakeFieldSpec {
   options?: string[];
 }
 
+export type ConsultationTraditionMode = 'dual' | 'vedic' | 'western';
+
+export type ConsultationExecutionStrategy =
+  | 'unified'
+  | 'investigation_and_synthesis'
+  | 'multi_pass';
+
+export type InstantClarityReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'auto';
+
+export type InstantClarityOverflowStrategy = 'multi_pass_section_preserving' | 'fail_overflow';
+
+export type InstantClarityConfigSource = 'locked_inherited' | 'global' | 'override';
+
+export interface ConsultationGenerationOverrides {
+  modelId?: string | null;
+  temperature?: number | null;
+  reasoningEffort?: InstantClarityReasoningEffort | null;
+  maxOutputTokens?: number | null;
+  targetReportLengthWords?: number | null;
+}
+
+export interface ConsultationVerificationOverrides {
+  promptSlug?: string | null;
+  modelId?: string | null;
+  temperature?: number | null;
+  reasoningEffort?: InstantClarityReasoningEffort | null;
+  maxOutputTokens?: number | null;
+  autoCorrectPromptSlug?: string | null;
+  autoCorrectModelId?: string | null;
+  autoCorrectTemperature?: number | null;
+  autoCorrectReasoningEffort?: InstantClarityReasoningEffort | null;
+  autoCorrectMaxOutputTokens?: number | null;
+}
+
 export interface ConsultationCiConfig {
   sheetMode: ConsultationSheetMode;
   domain: string | null;
@@ -174,7 +208,85 @@ export interface ConsultationCiConfig {
   requiredKpCusps: number[];
   requiredKarakas: string[];
   requiresTimingStack: boolean;
+  // Extended Vedic Instant Clarity configuration (all optional for full backward compatibility)
+  traditionMode?: ConsultationTraditionMode;
+  executionStrategy?: ConsultationExecutionStrategy;
+  specialistModifiers?: string[];
+  investigativeInstructions?: string | null;
+  outputFormatSlug?: string | null;
+  generationOverrides?: ConsultationGenerationOverrides;
+  verificationOverrides?: ConsultationVerificationOverrides;
 }
+
+/**
+ * Dynamic Global Instant Clarity Settings (stored in `platform_settings` under
+ * `'instant_clarity_global_settings'`). Contains Prompt Library slugs only —
+ * zero hardcoded astrological prompt bodies or API secrets.
+ */
+export interface InstantClarityGlobalSettings {
+  // Dynamic Prompt Library references
+  master_prompt_slug: string;
+  general_modifier_slug: string;
+  temporal_modifier_slug: string;
+  comprehensive_modifier_slug: string;
+  default_output_format_slug: string | null;
+  verification_prompt_slug: string | null;
+  autocorrect_prompt_slug: string | null;
+  // Default Chart & Temporal Intelligence
+  default_ci_sheet_mode: ConsultationSheetMode;
+  default_include_temporal: boolean;
+  // Primary Generation Defaults (technical token limit vs editorial target length kept distinct)
+  default_generation_model: string | null;
+  default_temperature: number;
+  default_reasoning_effort: InstantClarityReasoningEffort;
+  default_max_output_tokens: number;
+  default_target_report_length_words: number;
+  // Verification & AutoCorrect Defaults
+  verification_model: string | null;
+  verification_temperature: number;
+  verification_reasoning_effort: InstantClarityReasoningEffort;
+  verification_max_output_tokens: number;
+  autocorrect_model: string | null;
+  autocorrect_temperature: number;
+  autocorrect_reasoning_effort: InstantClarityReasoningEffort;
+  autocorrect_max_output_tokens: number;
+  max_verifier_retries: number;
+  max_autocorrect_passes: number;
+  verifier_context_budget_chars: number;
+  verifier_overflow_strategy: InstantClarityOverflowStrategy;
+  // Trace retention (applies only to full diagnostic payloads; permanent order records unaffected)
+  trace_retention_days: number;
+}
+
+export const DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS: InstantClarityGlobalSettings = {
+  master_prompt_slug: 'jyotish_intelligence_ai_master_prompt',
+  general_modifier_slug: 'aci_general',
+  temporal_modifier_slug: 'aci_temporal',
+  comprehensive_modifier_slug: 'aci_comprehensive_consultation',
+  default_output_format_slug: null,
+  verification_prompt_slug: null,
+  autocorrect_prompt_slug: null,
+  default_ci_sheet_mode: 'domain',
+  default_include_temporal: true,
+  default_generation_model: null,
+  default_temperature: 0.4,
+  default_reasoning_effort: 'none',
+  default_max_output_tokens: 4800,
+  default_target_report_length_words: 2200,
+  verification_model: null,
+  verification_temperature: 0.1,
+  verification_reasoning_effort: 'none',
+  verification_max_output_tokens: 2400,
+  autocorrect_model: null,
+  autocorrect_temperature: 0.3,
+  autocorrect_reasoning_effort: 'none',
+  autocorrect_max_output_tokens: 4800,
+  max_verifier_retries: 2,
+  max_autocorrect_passes: 1,
+  verifier_context_budget_chars: 120000,
+  verifier_overflow_strategy: 'multi_pass_section_preserving',
+  trace_retention_days: 90,
+};
 
 export interface VerificationConfig {
   /** Mandatory for every paid SKU — AutoCorrect is never gated as a premium feature. */
@@ -426,6 +538,594 @@ export function defaultVerificationConfig(): VerificationConfig {
   };
 }
 
+const REASONING_EFFORT_SET = new Set<InstantClarityReasoningEffort>([
+  'none',
+  'low',
+  'medium',
+  'high',
+  'auto',
+]);
+
+function sanitizeOptionalSlugRef(raw: unknown, maxLen = 120): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, maxLen);
+  return cleaned || null;
+}
+
+function sanitizeOptionalModelId(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().slice(0, 160);
+  return cleaned || null;
+}
+
+function sanitizeOptionalTemperature(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return null;
+  return Math.round(Math.max(0, Math.min(2, n)) * 100) / 100;
+}
+
+function sanitizeOptionalReasoningEffort(raw: unknown): InstantClarityReasoningEffort | null {
+  if (typeof raw !== 'string') return null;
+  const val = raw.trim().toLowerCase() as InstantClarityReasoningEffort;
+  return REASONING_EFFORT_SET.has(val) ? val : null;
+}
+
+function sanitizeOptionalPositiveInt(
+  raw: unknown,
+  min: number,
+  max: number
+): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return null;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function sanitizeStringArray(raw: unknown, maxItems = 40, maxLen = 120): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const cleaned = item.trim().slice(0, maxLen);
+    if (!cleaned || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    out.push(cleaned);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+function sanitizeHouseNumbers(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<number>();
+  const out: number[] = [];
+  for (const item of raw) {
+    const n = Number(item);
+    if (Number.isInteger(n) && n >= 1 && n <= 12 && !seen.has(n)) {
+      seen.add(n);
+      out.push(n);
+    }
+  }
+  return out;
+}
+
+export function sanitizeGenerationOverrides(
+  raw: unknown
+): ConsultationGenerationOverrides | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const out: ConsultationGenerationOverrides = {};
+  if ('modelId' in obj) out.modelId = sanitizeOptionalModelId(obj.modelId);
+  if ('temperature' in obj) out.temperature = sanitizeOptionalTemperature(obj.temperature);
+  if ('reasoningEffort' in obj) {
+    out.reasoningEffort = sanitizeOptionalReasoningEffort(obj.reasoningEffort);
+  }
+  if ('maxOutputTokens' in obj) {
+    out.maxOutputTokens = sanitizeOptionalPositiveInt(obj.maxOutputTokens, 400, 64000);
+  }
+  if ('targetReportLengthWords' in obj) {
+    out.targetReportLengthWords = sanitizeOptionalPositiveInt(
+      obj.targetReportLengthWords,
+      200,
+      20000
+    );
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+export function sanitizeVerificationOverrides(
+  raw: unknown
+): ConsultationVerificationOverrides | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const out: ConsultationVerificationOverrides = {};
+  if ('promptSlug' in obj) out.promptSlug = sanitizeOptionalSlugRef(obj.promptSlug);
+  if ('modelId' in obj) out.modelId = sanitizeOptionalModelId(obj.modelId);
+  if ('temperature' in obj) out.temperature = sanitizeOptionalTemperature(obj.temperature);
+  if ('reasoningEffort' in obj) {
+    out.reasoningEffort = sanitizeOptionalReasoningEffort(obj.reasoningEffort);
+  }
+  if ('maxOutputTokens' in obj) {
+    out.maxOutputTokens = sanitizeOptionalPositiveInt(obj.maxOutputTokens, 400, 64000);
+  }
+  if ('autoCorrectPromptSlug' in obj) {
+    out.autoCorrectPromptSlug = sanitizeOptionalSlugRef(obj.autoCorrectPromptSlug);
+  }
+  if ('autoCorrectModelId' in obj) {
+    out.autoCorrectModelId = sanitizeOptionalModelId(obj.autoCorrectModelId);
+  }
+  if ('autoCorrectTemperature' in obj) {
+    out.autoCorrectTemperature = sanitizeOptionalTemperature(obj.autoCorrectTemperature);
+  }
+  if ('autoCorrectReasoningEffort' in obj) {
+    out.autoCorrectReasoningEffort = sanitizeOptionalReasoningEffort(
+      obj.autoCorrectReasoningEffort
+    );
+  }
+  if ('autoCorrectMaxOutputTokens' in obj) {
+    out.autoCorrectMaxOutputTokens = sanitizeOptionalPositiveInt(
+      obj.autoCorrectMaxOutputTokens,
+      400,
+      64000
+    );
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+export function sanitizeConsultationCiConfig(
+  raw: unknown,
+  fallback?: Partial<ConsultationCiConfig> | null
+): ConsultationCiConfig {
+  const src =
+    raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+  const base = defaultCiConfig(fallback || undefined);
+
+  const sheetModeRaw = src.sheetMode;
+  const sheetMode: ConsultationSheetMode =
+    sheetModeRaw === 'micro' || sheetModeRaw === 'domain' || sheetModeRaw === 'full'
+      ? sheetModeRaw
+      : base.sheetMode;
+
+  const traditionRaw = src.traditionMode;
+  const traditionMode: ConsultationTraditionMode | undefined =
+    traditionRaw === 'dual' || traditionRaw === 'vedic' || traditionRaw === 'western'
+      ? traditionRaw
+      : base.traditionMode;
+
+  const strategyRaw = src.executionStrategy;
+  const executionStrategy: ConsultationExecutionStrategy | undefined =
+    strategyRaw === 'unified' ||
+    strategyRaw === 'investigation_and_synthesis' ||
+    strategyRaw === 'multi_pass'
+      ? strategyRaw
+      : base.executionStrategy;
+
+  const hasExplicitSpecialists = Array.isArray(src.specialistModifiers);
+  const specialistModifiers = hasExplicitSpecialists
+    ? sanitizeStringArray(src.specialistModifiers, 24, 120)
+    : Array.isArray(base.specialistModifiers)
+      ? base.specialistModifiers
+      : undefined;
+
+  const investigativeInstructions =
+    'investigativeInstructions' in src
+      ? typeof src.investigativeInstructions === 'string' && src.investigativeInstructions.trim()
+        ? src.investigativeInstructions.trim().slice(0, 8000)
+        : null
+      : base.investigativeInstructions;
+
+  const outputFormatSlug =
+    'outputFormatSlug' in src
+      ? sanitizeOptionalSlugRef(src.outputFormatSlug)
+      : base.outputFormatSlug;
+
+  const generationOverrides =
+    'generationOverrides' in src
+      ? sanitizeGenerationOverrides(src.generationOverrides)
+      : base.generationOverrides;
+
+  const verificationOverrides =
+    'verificationOverrides' in src
+      ? sanitizeVerificationOverrides(src.verificationOverrides)
+      : base.verificationOverrides;
+
+  return {
+    sheetMode,
+    domain:
+      'domain' in src
+        ? typeof src.domain === 'string' && src.domain.trim()
+          ? src.domain.trim().slice(0, 80)
+          : null
+        : base.domain,
+    includeTemporal:
+      typeof src.includeTemporal === 'boolean' ? src.includeTemporal : base.includeTemporal,
+    pinnedModifiers: Array.isArray(src.pinnedModifiers)
+      ? sanitizeStringArray(src.pinnedModifiers, 30, 120)
+      : base.pinnedModifiers,
+    reportPromptSlugs: Array.isArray(src.reportPromptSlugs)
+      ? sanitizeStringArray(src.reportPromptSlugs, 30, 120)
+      : base.reportPromptSlugs,
+    requiredVargas: Array.isArray(src.requiredVargas)
+      ? sanitizeStringArray(src.requiredVargas, 20, 20)
+      : base.requiredVargas,
+    requiredHouses: Array.isArray(src.requiredHouses)
+      ? sanitizeHouseNumbers(src.requiredHouses)
+      : base.requiredHouses,
+    requiredKpCusps: Array.isArray(src.requiredKpCusps)
+      ? sanitizeHouseNumbers(src.requiredKpCusps)
+      : base.requiredKpCusps,
+    requiredKarakas: Array.isArray(src.requiredKarakas)
+      ? sanitizeStringArray(src.requiredKarakas, 20, 40)
+      : base.requiredKarakas,
+    requiresTimingStack:
+      typeof src.requiresTimingStack === 'boolean'
+        ? src.requiresTimingStack
+        : base.requiresTimingStack,
+    ...(traditionMode !== undefined ? { traditionMode } : {}),
+    ...(executionStrategy !== undefined ? { executionStrategy } : {}),
+    ...(specialistModifiers !== undefined ? { specialistModifiers } : {}),
+    ...(investigativeInstructions !== undefined ? { investigativeInstructions } : {}),
+    ...(outputFormatSlug !== undefined ? { outputFormatSlug } : {}),
+    ...(generationOverrides !== undefined ? { generationOverrides } : {}),
+    ...(verificationOverrides !== undefined ? { verificationOverrides } : {}),
+  };
+}
+
+export function sanitizeInstantClarityGlobalSettings(
+  raw: unknown,
+  fallback: InstantClarityGlobalSettings = DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS
+): InstantClarityGlobalSettings {
+  const src =
+    raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+
+  const sheetModeRaw = src.default_ci_sheet_mode;
+  const defaultCiSheetMode: ConsultationSheetMode =
+    sheetModeRaw === 'micro' || sheetModeRaw === 'domain' || sheetModeRaw === 'full'
+      ? sheetModeRaw
+      : fallback.default_ci_sheet_mode;
+
+  const overflowRaw = src.verifier_overflow_strategy;
+  const verifierOverflowStrategy: InstantClarityOverflowStrategy =
+    overflowRaw === 'multi_pass_section_preserving' || overflowRaw === 'fail_overflow'
+      ? overflowRaw
+      : fallback.verifier_overflow_strategy;
+
+  return {
+    master_prompt_slug:
+      'master_prompt_slug' in src
+        ? sanitizeOptionalSlugRef(src.master_prompt_slug) || fallback.master_prompt_slug
+        : fallback.master_prompt_slug,
+    general_modifier_slug:
+      'general_modifier_slug' in src
+        ? sanitizeOptionalSlugRef(src.general_modifier_slug) || fallback.general_modifier_slug
+        : fallback.general_modifier_slug,
+    temporal_modifier_slug:
+      'temporal_modifier_slug' in src
+        ? sanitizeOptionalSlugRef(src.temporal_modifier_slug) || fallback.temporal_modifier_slug
+        : fallback.temporal_modifier_slug,
+    comprehensive_modifier_slug:
+      'comprehensive_modifier_slug' in src
+        ? sanitizeOptionalSlugRef(src.comprehensive_modifier_slug) ||
+          fallback.comprehensive_modifier_slug
+        : fallback.comprehensive_modifier_slug,
+    default_output_format_slug:
+      'default_output_format_slug' in src
+        ? sanitizeOptionalSlugRef(src.default_output_format_slug)
+        : fallback.default_output_format_slug,
+    verification_prompt_slug:
+      'verification_prompt_slug' in src
+        ? sanitizeOptionalSlugRef(src.verification_prompt_slug)
+        : fallback.verification_prompt_slug,
+    autocorrect_prompt_slug:
+      'autocorrect_prompt_slug' in src
+        ? sanitizeOptionalSlugRef(src.autocorrect_prompt_slug)
+        : fallback.autocorrect_prompt_slug,
+    default_ci_sheet_mode: defaultCiSheetMode,
+    default_include_temporal:
+      typeof src.default_include_temporal === 'boolean'
+        ? src.default_include_temporal
+        : fallback.default_include_temporal,
+    default_generation_model:
+      'default_generation_model' in src
+        ? sanitizeOptionalModelId(src.default_generation_model)
+        : fallback.default_generation_model,
+    default_temperature:
+      sanitizeOptionalTemperature(src.default_temperature) ?? fallback.default_temperature,
+    default_reasoning_effort:
+      sanitizeOptionalReasoningEffort(src.default_reasoning_effort) ??
+      fallback.default_reasoning_effort,
+    default_max_output_tokens:
+      sanitizeOptionalPositiveInt(src.default_max_output_tokens, 400, 64000) ??
+      fallback.default_max_output_tokens,
+    default_target_report_length_words:
+      sanitizeOptionalPositiveInt(src.default_target_report_length_words, 200, 20000) ??
+      fallback.default_target_report_length_words,
+    verification_model:
+      'verification_model' in src
+        ? sanitizeOptionalModelId(src.verification_model)
+        : fallback.verification_model,
+    verification_temperature:
+      sanitizeOptionalTemperature(src.verification_temperature) ??
+      fallback.verification_temperature,
+    verification_reasoning_effort:
+      sanitizeOptionalReasoningEffort(src.verification_reasoning_effort) ??
+      fallback.verification_reasoning_effort,
+    verification_max_output_tokens:
+      sanitizeOptionalPositiveInt(src.verification_max_output_tokens, 400, 64000) ??
+      fallback.verification_max_output_tokens,
+    autocorrect_model:
+      'autocorrect_model' in src
+        ? sanitizeOptionalModelId(src.autocorrect_model)
+        : fallback.autocorrect_model,
+    autocorrect_temperature:
+      sanitizeOptionalTemperature(src.autocorrect_temperature) ?? fallback.autocorrect_temperature,
+    autocorrect_reasoning_effort:
+      sanitizeOptionalReasoningEffort(src.autocorrect_reasoning_effort) ??
+      fallback.autocorrect_reasoning_effort,
+    autocorrect_max_output_tokens:
+      sanitizeOptionalPositiveInt(src.autocorrect_max_output_tokens, 400, 64000) ??
+      fallback.autocorrect_max_output_tokens,
+    max_verifier_retries:
+      sanitizeOptionalPositiveInt(src.max_verifier_retries, 0, 4) ?? fallback.max_verifier_retries,
+    max_autocorrect_passes:
+      sanitizeOptionalPositiveInt(src.max_autocorrect_passes, 1, 2) ??
+      fallback.max_autocorrect_passes,
+    verifier_context_budget_chars:
+      sanitizeOptionalPositiveInt(src.verifier_context_budget_chars, 16000, 500000) ??
+      fallback.verifier_context_budget_chars,
+    verifier_overflow_strategy: verifierOverflowStrategy,
+    trace_retention_days:
+      sanitizeOptionalPositiveInt(src.trace_retention_days, 7, 3650) ??
+      fallback.trace_retention_days,
+  };
+}
+
+export interface EffectiveInstantClarityConfig {
+  traditionMode: ConsultationTraditionMode;
+  executionStrategy: ConsultationExecutionStrategy;
+  masterPromptSlug: string;
+  generalModifierSlug: string;
+  comprehensiveModifierSlug: string;
+  temporalModifierSlug: string | null;
+  specialistModifiers: string[];
+  sheetMode: ConsultationSheetMode;
+  includeTemporal: boolean;
+  outputFormatSlug: string | null;
+  investigativeInstructions: string | null;
+  generation: {
+    modelId: string | null;
+    temperature: number;
+    reasoningEffort: InstantClarityReasoningEffort;
+    maxOutputTokens: number;
+    targetReportLengthWords: number;
+  };
+  verification: {
+    promptSlug: string | null;
+    modelId: string | null;
+    temperature: number;
+    reasoningEffort: InstantClarityReasoningEffort;
+    maxOutputTokens: number;
+    maxRetries: number;
+    contextBudgetChars: number;
+    overflowStrategy: InstantClarityOverflowStrategy;
+  };
+  autoCorrect: {
+    promptSlug: string | null;
+    modelId: string | null;
+    temperature: number;
+    reasoningEffort: InstantClarityReasoningEffort;
+    maxOutputTokens: number;
+    maxPasses: number;
+  };
+  traceRetentionDays: number;
+}
+
+export interface EffectiveInstantClarityConfigSources {
+  masterPromptSlug: 'locked_inherited';
+  generalModifierSlug: 'locked_inherited';
+  comprehensiveModifierSlug: 'locked_inherited';
+  temporalModifierSlug: 'locked_inherited' | 'global';
+  sheetMode: 'global' | 'override';
+  includeTemporal: 'global' | 'override';
+  outputFormatSlug: 'global' | 'override';
+  generationModelId: 'global' | 'override';
+  generationTemperature: 'global' | 'override';
+  generationReasoningEffort: 'global' | 'override';
+  generationMaxOutputTokens: 'global' | 'override';
+  generationTargetReportLengthWords: 'global' | 'override';
+  verificationPromptSlug: 'global' | 'override';
+  verificationModelId: 'global' | 'override';
+  verificationTemperature: 'global' | 'override';
+  verificationReasoningEffort: 'global' | 'override';
+  verificationMaxOutputTokens: 'global' | 'override';
+  autoCorrectPromptSlug: 'global' | 'override';
+  autoCorrectModelId: 'global' | 'override';
+  autoCorrectTemperature: 'global' | 'override';
+  autoCorrectReasoningEffort: 'global' | 'override';
+  autoCorrectMaxOutputTokens: 'global' | 'override';
+}
+
+/**
+ * Merges Global Instant Clarity Settings with per-product `ci_config_json` overrides
+ * (and optional legacy `model_id` fallback). Returns both the effective runtime values
+ * and exact provenance source flags so Admin UI clearly distinguishes inherited vs overridden.
+ */
+export function resolveEffectiveInstantClarityConfig(
+  globalRaw: InstantClarityGlobalSettings | null | undefined,
+  productCiRaw?: Partial<ConsultationCiConfig> | null,
+  options?: {
+    legacyModelId?: string | null;
+    legacyMaxAutoCorrectPasses?: number | null;
+  }
+): {
+  effective: EffectiveInstantClarityConfig;
+  sources: EffectiveInstantClarityConfigSources;
+} {
+  const g = sanitizeInstantClarityGlobalSettings(
+    globalRaw || DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS
+  );
+  const p = productCiRaw && typeof productCiRaw === 'object' ? productCiRaw : {};
+
+  const traditionMode: ConsultationTraditionMode =
+    p.traditionMode === 'vedic' || p.traditionMode === 'western' || p.traditionMode === 'dual'
+      ? p.traditionMode
+      : 'dual';
+
+  const executionStrategy: ConsultationExecutionStrategy =
+    p.executionStrategy === 'investigation_and_synthesis' ||
+    p.executionStrategy === 'multi_pass' ||
+    p.executionStrategy === 'unified'
+      ? p.executionStrategy
+      : 'unified';
+
+  const hasSheetOverride =
+    p.sheetMode === 'micro' || p.sheetMode === 'domain' || p.sheetMode === 'full';
+  const sheetMode: ConsultationSheetMode = hasSheetOverride
+    ? (p.sheetMode as ConsultationSheetMode)
+    : g.default_ci_sheet_mode;
+
+  const hasTemporalOverride = typeof p.includeTemporal === 'boolean';
+  const includeTemporal = hasTemporalOverride
+    ? (p.includeTemporal as boolean)
+    : g.default_include_temporal;
+
+  // Prefer explicit specialistModifiers; fall back to legacy pinnedModifiers minus general/temporal
+  const generalSlugLower = g.general_modifier_slug.toLowerCase();
+  const temporalSlugLower = g.temporal_modifier_slug.toLowerCase();
+  const specialistModifiers = Array.isArray(p.specialistModifiers)
+    ? sanitizeStringArray(p.specialistModifiers, 24, 120)
+    : Array.isArray(p.pinnedModifiers)
+      ? sanitizeStringArray(p.pinnedModifiers, 24, 120).filter((slug) => {
+          const lower = slug.toLowerCase();
+          return lower !== generalSlugLower && lower !== temporalSlugLower;
+        })
+      : [];
+
+  const genOv = sanitizeGenerationOverrides(p.generationOverrides);
+  const verOv = sanitizeVerificationOverrides(p.verificationOverrides);
+
+  const prodModelId = genOv?.modelId ?? sanitizeOptionalModelId(options?.legacyModelId);
+  const prodOutputFormat = sanitizeOptionalSlugRef(p.outputFormatSlug);
+  const prodVerifyPrompt = verOv?.promptSlug ?? null;
+  const prodVerifyModel = verOv?.modelId ?? null;
+  const prodAutoPrompt = verOv?.autoCorrectPromptSlug ?? null;
+  const prodAutoModel = verOv?.autoCorrectModelId ?? null;
+
+  const maxAutoPasses =
+    sanitizeOptionalPositiveInt(options?.legacyMaxAutoCorrectPasses, 1, 2) ??
+    g.max_autocorrect_passes;
+
+  return {
+    effective: {
+      traditionMode,
+      executionStrategy,
+      masterPromptSlug: g.master_prompt_slug,
+      generalModifierSlug: g.general_modifier_slug,
+      comprehensiveModifierSlug: g.comprehensive_modifier_slug,
+      temporalModifierSlug: includeTemporal ? g.temporal_modifier_slug : null,
+      specialistModifiers,
+      sheetMode,
+      includeTemporal,
+      outputFormatSlug: prodOutputFormat ?? g.default_output_format_slug,
+      investigativeInstructions:
+        typeof p.investigativeInstructions === 'string' && p.investigativeInstructions.trim()
+          ? p.investigativeInstructions.trim()
+          : null,
+      generation: {
+        modelId: prodModelId ?? g.default_generation_model,
+        temperature: genOv?.temperature ?? g.default_temperature,
+        reasoningEffort: genOv?.reasoningEffort ?? g.default_reasoning_effort,
+        maxOutputTokens: genOv?.maxOutputTokens ?? g.default_max_output_tokens,
+        targetReportLengthWords:
+          genOv?.targetReportLengthWords ?? g.default_target_report_length_words,
+      },
+      verification: {
+        promptSlug: prodVerifyPrompt ?? g.verification_prompt_slug,
+        modelId: prodVerifyModel ?? g.verification_model ?? prodModelId ?? g.default_generation_model,
+        temperature: verOv?.temperature ?? g.verification_temperature,
+        reasoningEffort: verOv?.reasoningEffort ?? g.verification_reasoning_effort,
+        maxOutputTokens: verOv?.maxOutputTokens ?? g.verification_max_output_tokens,
+        maxRetries: g.max_verifier_retries,
+        contextBudgetChars: g.verifier_context_budget_chars,
+        overflowStrategy: g.verifier_overflow_strategy,
+      },
+      autoCorrect: {
+        promptSlug: prodAutoPrompt ?? g.autocorrect_prompt_slug,
+        modelId:
+          prodAutoModel ?? g.autocorrect_model ?? prodModelId ?? g.default_generation_model,
+        temperature: verOv?.autoCorrectTemperature ?? g.autocorrect_temperature,
+        reasoningEffort: verOv?.autoCorrectReasoningEffort ?? g.autocorrect_reasoning_effort,
+        maxOutputTokens: verOv?.autoCorrectMaxOutputTokens ?? g.autocorrect_max_output_tokens,
+        maxPasses: maxAutoPasses,
+      },
+      traceRetentionDays: g.trace_retention_days,
+    },
+    sources: {
+      masterPromptSlug: 'locked_inherited',
+      generalModifierSlug: 'locked_inherited',
+      comprehensiveModifierSlug: 'locked_inherited',
+      temporalModifierSlug: includeTemporal ? 'locked_inherited' : 'global',
+      sheetMode: hasSheetOverride ? 'override' : 'global',
+      includeTemporal: hasTemporalOverride ? 'override' : 'global',
+      outputFormatSlug: prodOutputFormat ? 'override' : 'global',
+      generationModelId: prodModelId ? 'override' : 'global',
+      generationTemperature:
+        genOv?.temperature !== undefined && genOv.temperature !== null ? 'override' : 'global',
+      generationReasoningEffort:
+        genOv?.reasoningEffort !== undefined && genOv.reasoningEffort !== null
+          ? 'override'
+          : 'global',
+      generationMaxOutputTokens:
+        genOv?.maxOutputTokens !== undefined && genOv.maxOutputTokens !== null
+          ? 'override'
+          : 'global',
+      generationTargetReportLengthWords:
+        genOv?.targetReportLengthWords !== undefined && genOv.targetReportLengthWords !== null
+          ? 'override'
+          : 'global',
+      verificationPromptSlug: prodVerifyPrompt ? 'override' : 'global',
+      verificationModelId: prodVerifyModel ? 'override' : 'global',
+      verificationTemperature:
+        verOv?.temperature !== undefined && verOv.temperature !== null ? 'override' : 'global',
+      verificationReasoningEffort:
+        verOv?.reasoningEffort !== undefined && verOv.reasoningEffort !== null
+          ? 'override'
+          : 'global',
+      verificationMaxOutputTokens:
+        verOv?.maxOutputTokens !== undefined && verOv.maxOutputTokens !== null
+          ? 'override'
+          : 'global',
+      autoCorrectPromptSlug: prodAutoPrompt ? 'override' : 'global',
+      autoCorrectModelId: prodAutoModel ? 'override' : 'global',
+      autoCorrectTemperature:
+        verOv?.autoCorrectTemperature !== undefined && verOv.autoCorrectTemperature !== null
+          ? 'override'
+          : 'global',
+      autoCorrectReasoningEffort:
+        verOv?.autoCorrectReasoningEffort !== undefined &&
+        verOv.autoCorrectReasoningEffort !== null
+          ? 'override'
+          : 'global',
+      autoCorrectMaxOutputTokens:
+        verOv?.autoCorrectMaxOutputTokens !== undefined &&
+        verOv.autoCorrectMaxOutputTokens !== null
+          ? 'override'
+          : 'global',
+    },
+  };
+}
+
 export function defaultCiConfig(overrides?: Partial<ConsultationCiConfig>): ConsultationCiConfig {
   return {
     sheetMode: overrides?.sheetMode || 'domain',
@@ -438,6 +1138,25 @@ export function defaultCiConfig(overrides?: Partial<ConsultationCiConfig>): Cons
     requiredKpCusps: Array.isArray(overrides?.requiredKpCusps) ? overrides!.requiredKpCusps : [],
     requiredKarakas: Array.isArray(overrides?.requiredKarakas) ? overrides!.requiredKarakas : [],
     requiresTimingStack: overrides?.requiresTimingStack ?? true,
+    ...(overrides?.traditionMode !== undefined ? { traditionMode: overrides.traditionMode } : {}),
+    ...(overrides?.executionStrategy !== undefined
+      ? { executionStrategy: overrides.executionStrategy }
+      : {}),
+    ...(Array.isArray(overrides?.specialistModifiers)
+      ? { specialistModifiers: overrides!.specialistModifiers }
+      : {}),
+    ...(overrides?.investigativeInstructions !== undefined
+      ? { investigativeInstructions: overrides.investigativeInstructions }
+      : {}),
+    ...(overrides?.outputFormatSlug !== undefined
+      ? { outputFormatSlug: overrides.outputFormatSlug }
+      : {}),
+    ...(overrides?.generationOverrides !== undefined
+      ? { generationOverrides: overrides.generationOverrides }
+      : {}),
+    ...(overrides?.verificationOverrides !== undefined
+      ? { verificationOverrides: overrides.verificationOverrides }
+      : {}),
   };
 }
 

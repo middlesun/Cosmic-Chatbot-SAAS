@@ -596,6 +596,14 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
       { kind: 'link', id: 'shortcut-home', label: 'Home', to: '/app/home', icon: 'home' },
       {
         kind: 'link',
+        id: 'shortcut-instant-clarity',
+        label: 'Instant Clarity',
+        to: '/app/reports',
+        icon: 'sparkles',
+        activeMatchPaths: ['/app/reports', '/app/instant-clarity'],
+      },
+      {
+        kind: 'link',
         id: 'shortcut-videos',
         label: 'Videos',
         to: '/app/videos',

@@ -95,16 +95,11 @@ const InstantClarityPage: React.FC = () => {
   );
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <h1 className="font-cc-display text-3xl sm:text-4xl font-semibold tracking-[-0.02em] text-[#3D3830] [text-wrap:balance]">
-            Reports
-          </h1>
-          <p className="text-sm text-[#5C5449] max-w-[62ch]">
-            Focused, verified astrological investigations written directly for your question — read on the web in minutes, download as PDF, and continue in chat anytime.
-          </p>
-        </div>
+    <div className="max-w-5xl mx-auto space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <h1 className="font-cc-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#3D3830] [text-wrap:balance]">
+          Instant Clarity
+        </h1>
 
         {isAuthenticated && (
           <div

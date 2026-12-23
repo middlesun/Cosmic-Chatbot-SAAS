@@ -344,6 +344,7 @@ interface PlatformShowcaseSectionProps {
   sectionId?: string | null;
   excludeComparisonItems?: boolean;
   onCrossModeJump?: (itemId: string) => void;
+  personalOverviewContent?: React.ReactNode;
 }
 
 const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
@@ -356,6 +357,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
   sectionId = 'platform-showcase',
   excludeComparisonItems = false,
   onCrossModeJump,
+  personalOverviewContent,
 }) => {
   const isCombined = mode === 'combined';
   const isPersonalOnly = mode === 'personal';
@@ -713,7 +715,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
         onClick={() => handleSelectItem(item.id)}
         className={`w-full min-h-[44px] flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-[14px] font-bold leading-snug transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
           isSelected
-            ? 'bg-[#4A433A] text-[#FAF7F2]'
+            ? 'bg-[#C8B8A2] text-[#2F2923] ring-1 ring-[#3D3830]/10 shadow-[0_6px_16px_-12px_rgba(61,56,48,0.35)]'
             : 'text-[#3D3830] hover:bg-[#EAE3D7]/80 hover:text-[#3D3830]'
         }`}
       >
@@ -721,7 +723,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
           {renderShowcaseIcon(
             item.menuIcon,
             `h-4 w-4 shrink-0 ${
-              isSelected ? 'text-[#E0C082]' : 'text-[#8B7355]'
+              isSelected ? 'text-[#5A4834]' : 'text-[#8B7355]'
             }`
           )}
           <span className="truncate">{item.menuLabel}</span>
@@ -729,7 +731,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
         {isSelected && (
           <ChevronRight
             aria-hidden="true"
-            className="h-4 w-4 text-[#E0C082] shrink-0"
+            className="h-4 w-4 text-[#5A4834] shrink-0"
           />
         )}
       </button>
@@ -760,9 +762,9 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
   ];
 
   const activeGroupHeadingLabel = isPersonalOnly
-    ? 'Personal use'
+    ? 'Daily Guidance'
     : isProfessionalOnly
-      ? 'Professional use'
+      ? 'Advanced Intelligence'
       : activeTierGroup === 'CHART INTELLIGENCE'
         ? 'Chart Intelligence'
         : activeTierGroup === 'PERSONAL GUIDANCE'
@@ -946,6 +948,8 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
             >
               {activeLeadingPanel ? (
                 activeLeadingPanel.render()
+              ) : isPersonalOverview && personalOverviewContent ? (
+                personalOverviewContent
               ) : (
                 <>
               {/* Slide Top Header Banner (Art Banner or Quiet Editorial Hairline Strip) */}
@@ -2336,7 +2340,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
                     onClick={() => handleSelectItem(item.id)}
                     className={`w-full min-h-[46px] flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                       isSelected
-                        ? 'bg-[#4A433A] text-[#FAF7F2]'
+                        ? 'bg-[#C8B8A2] text-[#2F2923] ring-1 ring-[#3D3830]/10 shadow-[0_6px_16px_-12px_rgba(61,56,48,0.35)]'
                         : 'text-[#3D3830] hover:bg-[#EAE3D7]/70'
                     }`}
                   >
@@ -2344,7 +2348,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
                       <span
                         className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
                           isSelected
-                            ? 'bg-[#3B342C] text-[#E0C082]'
+                            ? 'bg-[#B5A28A] text-[#2F2923]'
                             : 'bg-[#EAE3D7]/80 border border-[#3D3830]/10 text-[#7A6245]'
                         }`}
                       >
@@ -2357,7 +2361,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
                     {isSelected && (
                       <Check
                         aria-hidden="true"
-                        className="h-4 w-4 text-[#B8965A] shrink-0"
+                        className="h-4 w-4 text-[#5A4834] shrink-0"
                       />
                     )}
                   </button>

@@ -17,7 +17,11 @@ import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { logger } from '../lib/logger';
 import { requireAdmin, requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { PLAYBOOKS_BY_ID } from '../services/canonicalPlaybooks';
-import { getPricingConfig } from '../services/platformSettings';
+import {
+  getInstantClarityGlobalSettings,
+  getPricingConfig,
+  saveInstantClarityGlobalSettings,
+} from '../services/platformSettings';
 import { invalidateInstantClarityCatalogCache } from './instantClarity';
 import { ensureInstantClaritySeeded } from '../services/instantClarityDefaults';
 import {
@@ -25,13 +29,15 @@ import {
   recoverStaleReportOrders,
 } from '../workers/reportWorker';
 import {
-  defaultCiConfig,
+  DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
   enforceMandatoryVerification,
   normalizeSlug,
+  sanitizeConsultationCiConfig,
   scrubLegacyScoringLabels,
   validateDeliverables,
   validateIntakeSchema,
   validateTopicInput,
+  type InstantClarityGlobalSettings,
   type InternalProfileTier,
 } from '../../lib/instantClaritySchema';
 
@@ -154,34 +160,7 @@ export function extractInstantClarityProductFields(
     fields.internal_profile_tier = allowed.includes(t as InternalProfileTier) ? t : 'standard';
   }
   if (body.ci_config_json !== undefined) {
-    const raw =
-      body.ci_config_json && typeof body.ci_config_json === 'object'
-        ? (body.ci_config_json as Record<string, unknown>)
-        : {};
-    fields.ci_config_json = defaultCiConfig({
-      sheetMode: raw.sheetMode === 'micro' || raw.sheetMode === 'full' ? raw.sheetMode : 'domain',
-      domain: typeof raw.domain === 'string' && raw.domain.trim() ? raw.domain.trim() : null,
-      includeTemporal: raw.includeTemporal !== false,
-      pinnedModifiers: Array.isArray(raw.pinnedModifiers)
-        ? raw.pinnedModifiers.map(String).map((s) => s.trim()).filter(Boolean)
-        : ['aci_general'],
-      reportPromptSlugs: Array.isArray(raw.reportPromptSlugs)
-        ? raw.reportPromptSlugs.map(String).map((s) => s.trim()).filter(Boolean)
-        : [],
-      requiredVargas: Array.isArray(raw.requiredVargas)
-        ? raw.requiredVargas.map(String).map((s) => s.trim()).filter(Boolean)
-        : ['D1', 'D9'],
-      requiredHouses: Array.isArray(raw.requiredHouses)
-        ? raw.requiredHouses.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 1 && n <= 12)
-        : [],
-      requiredKpCusps: Array.isArray(raw.requiredKpCusps)
-        ? raw.requiredKpCusps.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 1 && n <= 12)
-        : [],
-      requiredKarakas: Array.isArray(raw.requiredKarakas)
-        ? raw.requiredKarakas.map(String).map((s) => s.trim()).filter(Boolean)
-        : [],
-      requiresTimingStack: raw.requiresTimingStack !== false,
-    });
+    fields.ci_config_json = sanitizeConsultationCiConfig(body.ci_config_json);
   }
   if (body.source_playbook_ids_json !== undefined) {
     if (!Array.isArray(body.source_playbook_ids_json)) {
@@ -600,7 +579,9 @@ function serializeProductForExport(
       : [],
     internal_profile_tier: row.internal_profile_tier ?? 'standard',
     ci_config_json:
-      row.ci_config_json && typeof row.ci_config_json === 'object' ? row.ci_config_json : null,
+      row.ci_config_json && typeof row.ci_config_json === 'object'
+        ? sanitizeConsultationCiConfig(row.ci_config_json)
+        : null,
     verification_config_json:
       row.verification_config_json && typeof row.verification_config_json === 'object'
         ? row.verification_config_json
@@ -1991,4 +1972,132 @@ router.get('/analytics', async (req: AuthenticatedRequest, res) => {
   });
 });
 
+// ─── g) Global Instant Clarity Settings (Admin-only, Prompt Library slugs only) ─
+
+interface ResolvedPromptRef {
+  slug: string;
+  exists: boolean;
+  display_name: string | null;
+  category: string | null;
+  version: number | null;
+  is_active: boolean | null;
+  updated_at: string | null;
+}
+
+const GLOBAL_SETTINGS_PROMPT_KEYS: Array<keyof InstantClarityGlobalSettings> = [
+  'master_prompt_slug',
+  'general_modifier_slug',
+  'temporal_modifier_slug',
+  'comprehensive_modifier_slug',
+  'default_output_format_slug',
+  'verification_prompt_slug',
+  'autocorrect_prompt_slug',
+];
+
+async function resolveGlobalSettingsPromptRefs(
+  settings: InstantClarityGlobalSettings
+): Promise<Record<string, ResolvedPromptRef>> {
+  const slugs = Array.from(
+    new Set(
+      GLOBAL_SETTINGS_PROMPT_KEYS.map((key) => settings[key])
+        .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        .map((v) => v.trim())
+    )
+  );
+
+  const resolved: Record<string, ResolvedPromptRef> = {};
+  for (const slug of slugs) {
+    resolved[slug] = {
+      slug,
+      exists: false,
+      display_name: null,
+      category: null,
+      version: null,
+      is_active: null,
+      updated_at: null,
+    };
+  }
+
+  if (slugs.length === 0) return resolved;
+
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) return resolved;
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('system_prompts')
+      .select('slug, display_name, category, version, is_active, updated_at')
+      .in('slug', slugs);
+
+    if (error || !Array.isArray(data)) {
+      if (error) {
+        logger.warn('Failed to resolve Instant Clarity prompt metadata', {
+          code: error.code,
+          message: error.message,
+        });
+      }
+      return resolved;
+    }
+
+    for (const row of data as Array<{
+      slug: string;
+      display_name?: string | null;
+      category?: string | null;
+      version?: number | null;
+      is_active?: boolean | null;
+      updated_at?: string | null;
+    }>) {
+      if (!row.slug) continue;
+      resolved[row.slug] = {
+        slug: row.slug,
+        exists: true,
+        display_name: row.display_name ?? null,
+        category: row.category ?? null,
+        version: typeof row.version === 'number' ? row.version : null,
+        is_active: typeof row.is_active === 'boolean' ? row.is_active : null,
+        updated_at: row.updated_at ?? null,
+      };
+    }
+  } catch (err) {
+    logger.warn('Unexpected error resolving Instant Clarity prompt metadata', {
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  return resolved;
+}
+
+router.get('/settings', async (_req: AuthenticatedRequest, res) => {
+  const settings = await getInstantClarityGlobalSettings();
+  const resolvedPrompts = await resolveGlobalSettingsPromptRefs(settings);
+  res.json({
+    settings,
+    resolvedPrompts,
+    defaults: DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
+  });
+});
+
+router.put('/settings', async (req: AuthenticatedRequest, res) => {
+  const body = (req.body || {}) as Record<string, unknown>;
+  const candidate =
+    body.settings && typeof body.settings === 'object' && !Array.isArray(body.settings)
+      ? body.settings
+      : body;
+  const adminUserId = req.appUser?.id || req.authUser?.id || null;
+
+  const result = await saveInstantClarityGlobalSettings(candidate, adminUserId);
+  if (result.ok === false) {
+    res.status(503).json({ error: result.error });
+    return;
+  }
+
+  const resolvedPrompts = await resolveGlobalSettingsPromptRefs(result.settings);
+  res.json({
+    ok: true,
+    settings: result.settings,
+    resolvedPrompts,
+  });
+});
+
 export default router;
+

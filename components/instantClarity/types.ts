@@ -44,6 +44,8 @@ export interface InstantClarityProductDTO {
   deliveryCopy: string | null;
   estimatedDurationLabel: string | null;
   sortOrder: number;
+  searchTags?: string[];
+  groupLabel?: string | null;
 }
 
 export interface InstantClarityCatalogResponse {
