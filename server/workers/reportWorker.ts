@@ -16,7 +16,7 @@
 
 import crypto from 'node:crypto';
 import { scheduleBackgroundTask } from '../lib/backgroundTask';
-import { logger } from '../lib/logger';
+import { getOperationalSecretValues, logger } from '../lib/logger';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { K08_DOMAIN_IDS, type K08DomainId } from '../services/analyticalKernel';
 import {
@@ -52,11 +52,17 @@ import type { HybridMdDomainId, MarkdownRenderMode } from '../services/chartInte
 import { buildNativeLanguageEditorialDoctrine } from '../../lib/languageCatalog';
 import {
   resolveEffectiveInstantClarityConfig,
+  scrubReportOrderTraceSecrets,
   type ConsultationCiConfig,
   type ConsultationDeliverable,
   type EffectiveInstantClarityConfig,
+  type EffectiveInstantClarityConfigSources,
   type InstantClarityGlobalSettings,
   type InstantClarityReasoningEffort,
+  type ReportOrderTrace,
+  type ReportOrderTraceProfileSnapshot,
+  type ReportOrderTracePromptComponent,
+  type ReportOrderTraceStage,
   type VerificationConfig,
 } from '../../lib/instantClaritySchema';
 import {
@@ -72,9 +78,14 @@ import {
 import type { ConsultationProfileRecord } from '../services/geminiOrchestrator';
 import {
   formatDeliverablesDirectiveBlock,
+  VerificationPipelineError,
   verifyAndAutoCorrectConsultation,
+  type DeterministicVerificationResult,
+  type VerificationDefect,
+  type VerificationErrorDetails,
   type VerificationJson,
 } from '../services/instantClarityVerification';
+import type { OrderProfileSnapshot } from '../services/instantClarityCheckout';
 
 export const DEFAULT_REPORT_LEASE_SECONDS = 180;
 export const DEFAULT_REPORT_RECOVERY_INTERVAL_MS = 5 * 60 * 1000;
@@ -91,6 +102,8 @@ export interface ReportOrderRecord {
   user_id: string;
   profile_id: string;
   partner_profile_id?: string | null;
+  profile_snapshot_json?: OrderProfileSnapshot | null;
+  partner_profile_snapshot_json?: OrderProfileSnapshot | null;
   report_catalog_id: string;
   astrology_mode?: string | null;
   user_questions?: string | null;
@@ -167,6 +180,8 @@ export interface ReportTokenUsageTotals {
 
 export interface ReportLlmCompletionOutput {
   text: string;
+  model?: string | null;
+  durationMs?: number;
   promptTokens?: number;
   completionTokens?: number;
   totalTokens?: number;
@@ -292,10 +307,13 @@ export interface ReportWorkerPersistenceAdapter {
     profileName: string;
     appUrl: string;
   }): Promise<void>;
+  saveOrderTrace?(trace: ReportOrderTrace): Promise<void>;
 }
 
-const REPORT_ORDER_COLUMNS_P2 =
+const REPORT_ORDER_COLUMNS_P2_NO_SNAPSHOT =
   'id, user_id, profile_id, partner_profile_id, report_catalog_id, astrology_mode, user_questions, intake_answers_json, custom_question_text, custom_scope_accepted_at, batch_id, credits_charged, status, progress_step, linked_conversation_id, lease_owner, lease_expires_at, attempt_count, max_attempts, last_heartbeat_at, pdf_status, refunded_at, created_at';
+const REPORT_ORDER_COLUMNS_P2 =
+  'id, user_id, profile_id, partner_profile_id, profile_snapshot_json, partner_profile_snapshot_json, report_catalog_id, astrology_mode, user_questions, intake_answers_json, custom_question_text, custom_scope_accepted_at, batch_id, credits_charged, status, progress_step, linked_conversation_id, lease_owner, lease_expires_at, attempt_count, max_attempts, last_heartbeat_at, pdf_status, refunded_at, created_at';
 const REPORT_ORDER_COLUMNS =
   'id, user_id, profile_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, linked_conversation_id, created_at';
 const REPORT_ORDER_COLUMNS_LEGACY =
@@ -884,6 +902,17 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
         .maybeSingle();
       if (!p2Res.error) return (p2Res.data as unknown as ReportOrderRecord | null) ?? null;
 
+      if (isMissingColumnError(p2Res.error)) {
+        const p2NoSnapRes = await supabaseAdmin
+          .from('report_orders')
+          .select(REPORT_ORDER_COLUMNS_P2_NO_SNAPSHOT)
+          .eq('id', orderId)
+          .maybeSingle();
+        if (!p2NoSnapRes.error) {
+          return (p2NoSnapRes.data as unknown as ReportOrderRecord | null) ?? null;
+        }
+      }
+
       const res = await supabaseAdmin
         .from('report_orders')
         .select(REPORT_ORDER_COLUMNS)
@@ -1039,11 +1068,21 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       const nowIso = new Date(nowMs).toISOString();
       const leaseExpiresIso = new Date(nowMs + Math.max(30, leaseSeconds) * 1000).toISOString();
 
-      const curRes = await supabaseAdmin
+      let orderSelectColumns = REPORT_ORDER_COLUMNS_P2;
+      let curRes = await supabaseAdmin
         .from('report_orders')
-        .select(REPORT_ORDER_COLUMNS_P2)
+        .select(orderSelectColumns)
         .eq('id', orderId)
         .maybeSingle();
+
+      if (curRes.error && isMissingColumnError(curRes.error)) {
+        orderSelectColumns = REPORT_ORDER_COLUMNS_P2_NO_SNAPSHOT;
+        curRes = await supabaseAdmin
+          .from('report_orders')
+          .select(orderSelectColumns)
+          .eq('id', orderId)
+          .maybeSingle();
+      }
 
       if (curRes.error) {
         if (isMissingColumnError(curRes.error)) {
@@ -1100,7 +1139,7 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
         updateQuery = updateQuery.is('lease_expires_at', null);
       }
 
-      const claimRes = await updateQuery.select(REPORT_ORDER_COLUMNS_P2).maybeSingle();
+      const claimRes = await updateQuery.select(orderSelectColumns).maybeSingle();
       if (claimRes.error || !claimRes.data) return null;
       return claimRes.data as unknown as ReportOrderRecord;
     },
@@ -1131,6 +1170,17 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
         .lt('lease_expires_at', nowIso)
         .order('lease_expires_at', { ascending: true })
         .limit(limit);
+      if (res.error && isMissingColumnError(res.error)) {
+        const fallbackRes = await supabaseAdmin
+          .from('report_orders')
+          .select(REPORT_ORDER_COLUMNS_P2_NO_SNAPSHOT)
+          .in('status', ['queued', 'processing'])
+          .lt('lease_expires_at', nowIso)
+          .order('lease_expires_at', { ascending: true })
+          .limit(limit);
+        if (fallbackRes.error || !fallbackRes.data) return [];
+        return fallbackRes.data as unknown as ReportOrderRecord[];
+      }
       if (res.error || !res.data) return [];
       return res.data as unknown as ReportOrderRecord[];
     },
@@ -1373,6 +1423,33 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       const { sendReportReadyEmail } = await import('../services/email');
       void sendReportReadyEmail({ to, name, reportTitle, profileName, appUrl });
     },
+
+    async saveOrderTrace(trace) {
+      try {
+        const { error } = await supabaseAdmin.from('report_order_traces').insert({
+          report_order_id: trace.orderId,
+          user_id: trace.userId,
+          schema_version: trace.schemaVersion,
+          final_status: trace.finalStatus,
+          error_code: trace.errorCode,
+          trace_json: trace,
+          retention_expires_at: trace.retentionExpiresAt,
+          captured_at: trace.capturedAt,
+        });
+        if (error) {
+          logger.warn('[reportWorker] Failed to persist report_order_traces row (non-fatal)', {
+            orderId: trace.orderId,
+            code: error.code,
+            message: error.message,
+          });
+        }
+      } catch (err) {
+        logger.warn('[reportWorker] Unexpected error persisting report_order_traces row (non-fatal)', {
+          orderId: trace.orderId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
   };
 }
 
@@ -1589,6 +1666,53 @@ function emptyMissingPromptRecordLocal(slug: string | null): ResolvedMasterPromp
   };
 }
 
+function applyOrderProfileSnapshot(
+  liveProfile: ReportProfileRecord,
+  snapshot: OrderProfileSnapshot | null | undefined
+): ReportProfileRecord {
+  if (!snapshot || typeof snapshot !== 'object') return liveProfile;
+  return {
+    ...liveProfile,
+    name: snapshot.name?.trim() || liveProfile.name,
+    birth_date: snapshot.birthDate?.trim() || liveProfile.birth_date,
+    birth_time: snapshot.birthTime?.trim() || liveProfile.birth_time,
+    birth_city: snapshot.birthCity?.trim() || liveProfile.birth_city,
+    birth_state:
+      snapshot.birthState !== undefined ? snapshot.birthState : liveProfile.birth_state ?? null,
+    birth_country: snapshot.birthCountry?.trim() || liveProfile.birth_country,
+    latitude:
+      snapshot.latitude !== undefined && snapshot.latitude !== null
+        ? snapshot.latitude
+        : liveProfile.latitude ?? null,
+    longitude:
+      snapshot.longitude !== undefined && snapshot.longitude !== null
+        ? snapshot.longitude
+        : liveProfile.longitude ?? null,
+    timezone_offset:
+      snapshot.timezoneOffset !== undefined && snapshot.timezoneOffset !== null
+        ? snapshot.timezoneOffset
+        : liveProfile.timezone_offset ?? null,
+  };
+}
+
+function toTraceProfileSnapshot(profile: ReportProfileRecord): ReportOrderTraceProfileSnapshot {
+  return {
+    id: profile.id,
+    name: profile.name,
+    shortName: profile.short_name ?? null,
+    birthDate: profile.birth_date,
+    birthTime: profile.birth_time,
+    birthCity: profile.birth_city,
+    birthState: profile.birth_state ?? null,
+    birthCountry: profile.birth_country,
+    latitude: profile.latitude ?? null,
+    longitude: profile.longitude ?? null,
+    timezoneOffset: profile.timezone_offset ?? null,
+    updatedAt: profile.updated_at ?? null,
+    analyticalUpdatedAt: profile.analytical_updated_at ?? null,
+  };
+}
+
 export async function processReportOrderWithDeps(
   orderId: string,
   deps: ReportWorkerPersistenceAdapter,
@@ -1610,8 +1734,11 @@ export async function processReportOrderWithDeps(
     AdaptiveCiBuiltPrompt,
     'components' | 'inspectorSections' | 'totalChars' | 'totalApproxTokens'
   > | null;
+  trace?: ReportOrderTrace;
+  errorCode?: string | null;
   error?: string;
 }> {
+  const runStartedMs = Date.now();
   const workerId = options?.workerId || makeWorkerId();
   const leaseSeconds = options?.leaseSeconds ?? DEFAULT_REPORT_LEASE_SECONDS;
 
@@ -1662,11 +1789,21 @@ export async function processReportOrderWithDeps(
   }
 
   const invokeLlm = async (params: ReportLlmPassParams): Promise<ReportLlmCompletionOutput> => {
+    const startedMs = Date.now();
     if (deps.completeLlmPassWithUsage) {
-      return await deps.completeLlmPassWithUsage(params);
+      const out = await deps.completeLlmPassWithUsage(params);
+      return {
+        ...out,
+        model: out.model ?? params.model,
+        durationMs: out.durationMs ?? Math.max(0, Date.now() - startedMs),
+      };
     }
     const text = await deps.completeLlmPass(params);
-    return { text };
+    return {
+      text,
+      model: params.model,
+      durationMs: Math.max(0, Date.now() - startedMs),
+    };
   };
 
   const renewLease = async () => {
@@ -1676,26 +1813,32 @@ export async function processReportOrderWithDeps(
   };
 
   try {
-    const [profile, partnerProfile, catalogItem, userRow] = await Promise.all([
+    const [liveProfile, livePartnerProfile, catalogItem, userRow] = await Promise.all([
       deps.getProfile(order.profile_id),
       order.partner_profile_id ? deps.getProfile(order.partner_profile_id) : Promise.resolve(null),
       deps.getCatalogItem(order.report_catalog_id),
       deps.getUser(order.user_id),
     ]);
 
-    if (!profile || !profile.is_activated || (!profile.chart_json && !profile.chart_text_context)) {
+    if (!liveProfile || !liveProfile.is_activated || (!liveProfile.chart_json && !liveProfile.chart_text_context)) {
       const reason = 'Target birth profile is missing or not yet activated.';
       await refundOrderOnFailure(reason);
       return { ok: false, error: reason };
     }
 
     if (order.partner_profile_id) {
-      if (!partnerProfile || !partnerProfile.is_activated || (!partnerProfile.chart_json && !partnerProfile.chart_text_context)) {
+      if (!livePartnerProfile || !livePartnerProfile.is_activated || (!livePartnerProfile.chart_json && !livePartnerProfile.chart_text_context)) {
         const reason = 'Partner birth profile for synastry is missing or not yet activated.';
         await refundOrderOnFailure(reason);
         return { ok: false, error: reason };
       }
     }
+
+    // Prefer immutable checkout snapshots over mutable live profile identity fields
+    const profile = applyOrderProfileSnapshot(liveProfile, order.profile_snapshot_json);
+    const partnerProfile = livePartnerProfile
+      ? applyOrderProfileSnapshot(livePartnerProfile, order.partner_profile_snapshot_json)
+      : null;
 
     if (!catalogItem) {
       const reason = 'Report template not found in catalog.';
@@ -1715,11 +1858,10 @@ export async function processReportOrderWithDeps(
     const globalSettings = deps.getGlobalSettings
       ? await deps.getGlobalSettings()
       : await getInstantClarityGlobalSettings();
-    const { effective: effectiveConfig } = resolveEffectiveInstantClarityConfig(
-      globalSettings,
-      ciConfig,
-      { legacyModelId: catalogItem.model_id }
-    );
+    const { effective: effectiveConfig, sources: effectiveConfigSources } =
+      resolveEffectiveInstantClarityConfig(globalSettings, ciConfig, {
+        legacyModelId: catalogItem.model_id,
+      });
 
     const effectiveCiConfig: Partial<ConsultationCiConfig> = {
       ...(ciConfig || {}),
@@ -1810,14 +1952,173 @@ export async function processReportOrderWithDeps(
     // Strict Tradition Isolation:
     // ONLY mode === 'vedic' resolves aci_* / global Vedic master prompts and calls buildAdaptiveCiSystemPrompt().
     // mode === 'western' stays 100% isolated on its existing path with zero Vedic prompts or 044 sheets.
+    const resolvePromptFn = deps.resolveMasterPrompt
+      ? (slug: string | null | undefined) => deps.resolveMasterPrompt!(slug)
+      : (slug: string | null | undefined) => resolveMasterPromptFromDb(slug);
+
+    const [verifyPromptRecord, autoCorrectPromptRecord] = await Promise.all([
+      effectiveConfig.verification.promptSlug
+        ? resolvePromptFn(effectiveConfig.verification.promptSlug)
+        : Promise.resolve(null),
+      effectiveConfig.autoCorrect.promptSlug
+        ? resolvePromptFn(effectiveConfig.autoCorrect.promptSlug)
+        : Promise.resolve(null),
+    ]);
+
     let vedicAdaptiveCiPrompt: AdaptiveCiBuiltPrompt | null = null;
     let reportDirectiveText = '';
+    const capturedPromptComponents: ReportOrderTracePromptComponent[] = [];
+    const capturedReportOnlyModifiers: Array<{ slug: string; body: string; charCount: number }> = [];
+    const capturedPrimaryStages: ReportOrderTraceStage[] = [];
+    let lastAssembledSystemPrompt = '';
+    let lastAssembledUserPrompt = '';
+    const tokenTotals: ReportTokenUsageTotals = {
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      synthesisPasses: 0,
+      verificationCalls: 0,
+    };
+    const costRef: { usd: number | null } = { usd: null };
+
+    const buildAndPersistOrderTrace = async (traceInput: {
+      finalStatus: 'completed' | 'failed';
+      errorCode: string | null;
+      errorMessage: string | null;
+      verificationStages: ReportOrderTraceStage[];
+      overflowLogs: ReportOrderTrace['evidencePayload']['overflowLog'];
+      initialDeterministic: DeterministicVerificationResult | null;
+      finalDeterministic: DeterministicVerificationResult | null;
+      defectsFound: VerificationDefect[];
+      remainingDefects: VerificationDefect[];
+      autoCorrected: boolean;
+      autoCorrectPasses: number;
+      verifierRan: boolean;
+      finalMarkdown: string | null;
+      reportSummaryCapsule: string | null;
+      legacyPinnedDirectiveText: string | null;
+    }): Promise<ReportOrderTrace> => {
+      const capturedAt = new Date().toISOString();
+      const retentionDays = Math.max(1, Math.round(effectiveConfig.traceRetentionDays || 90));
+      const retentionExpiresAt = new Date(Date.now() + retentionDays * 86_400_000).toISOString();
+      const natalMd = dossier.natalMarkdown ?? null;
+      const temporalMd = effectiveConfig.includeTemporal ? dossier.temporalMarkdown ?? null : null;
+      const partnerMd = partnerDossier ? partnerDossier.structuredEvidenceBriefMarkdown : null;
+
+      const rawTrace: ReportOrderTrace = {
+        schemaVersion: 'ic_order_trace.1.0',
+        orderId,
+        userId: order.user_id,
+        productId: catalogItem.id,
+        productSlug: catalogItem.slug ?? null,
+        productName: catalogItem.name,
+        astrologyMode: mode,
+        capturedAt,
+        retentionExpiresAt,
+        finalStatus: traceInput.finalStatus,
+        errorCode: traceInput.errorCode,
+        errorMessage: traceInput.errorMessage,
+        investigativeMandate: {
+          structured: builtMandate.structured as unknown as Record<string, unknown>,
+          text: builtMandate.text,
+        },
+        profileSnapshots: {
+          chartA: toTraceProfileSnapshot(profile),
+          chartB: partnerProfile ? toTraceProfileSnapshot(partnerProfile) : null,
+        },
+        resolvedConfig: {
+          globalDefaults: globalSettings,
+          productOverrides: ciConfig,
+          effective: effectiveConfig,
+          sources: effectiveConfigSources,
+          runtimeModels: {
+            baseModel,
+            verifyModel,
+            autoCorrectModel,
+          },
+        },
+        promptAssembly: {
+          totalChars: vedicAdaptiveCiPrompt
+            ? vedicAdaptiveCiPrompt.totalChars
+            : lastAssembledSystemPrompt.length + lastAssembledUserPrompt.length,
+          totalApproxTokens: vedicAdaptiveCiPrompt
+            ? vedicAdaptiveCiPrompt.totalApproxTokens
+            : Math.ceil((lastAssembledSystemPrompt.length + lastAssembledUserPrompt.length) / 4),
+          assembledSystemPrompt: lastAssembledSystemPrompt,
+          assembledUserPrompt: lastAssembledUserPrompt,
+          components: capturedPromptComponents,
+          reportOnlyModifiers: capturedReportOnlyModifiers,
+          legacyPinnedDirectiveText: traceInput.legacyPinnedDirectiveText,
+        },
+        evidencePayload: {
+          sourcePipeline: dossier.sourcePipeline,
+          mode,
+          domain: dossier.markdownSheetDomain ?? dossier.targetDomain ?? null,
+          sheetMode: dossier.markdownSheetMode ?? effectiveConfig.sheetMode ?? null,
+          sheetSource: dossier.markdownSheetSource ?? null,
+          includeTemporal: effectiveConfig.includeTemporal,
+          chartVersion: partnerDossier
+            ? `A:${dossier.chartVersion}|B:${partnerDossier.chartVersion}`
+            : dossier.chartVersion,
+          partnerChartVersion: partnerDossier?.chartVersion ?? null,
+          k10Hash: dossier.k10Hash ?? null,
+          t08Hash: dossier.t08Hash ?? null,
+          partnerK10Hash: partnerDossier?.k10Hash ?? null,
+          partnerT08Hash: partnerDossier?.t08Hash ?? null,
+          natalChars: natalMd ? natalMd.length : 0,
+          temporalChars: temporalMd ? temporalMd.length : 0,
+          combinedChars: combinedEvidenceBrief.length,
+          combinedMarkdown: combinedEvidenceBrief,
+          natalMarkdown: natalMd,
+          temporalMarkdown: temporalMd,
+          partnerMarkdown: partnerMd,
+          transitsText: transitsText || null,
+          overflowLog: traceInput.overflowLogs,
+        },
+        stages: [...capturedPrimaryStages, ...traceInput.verificationStages],
+        deterministicFindings: {
+          initial: traceInput.initialDeterministic,
+          final: traceInput.finalDeterministic,
+        },
+        defectsFound: traceInput.defectsFound,
+        remainingDefects: traceInput.remainingDefects,
+        autoCorrected: traceInput.autoCorrected,
+        autoCorrectPasses: traceInput.autoCorrectPasses,
+        verifierRan: traceInput.verifierRan,
+        finalMarkdown: traceInput.finalMarkdown,
+        reportSummaryCapsule: traceInput.reportSummaryCapsule,
+        metrics: {
+          promptTokens: tokenTotals.promptTokens,
+          completionTokens: tokenTotals.completionTokens,
+          totalTokens: tokenTotals.totalTokens,
+          synthesisPasses: tokenTotals.synthesisPasses,
+          verificationCalls: tokenTotals.verificationCalls,
+          costUsd: costRef.usd,
+          totalDurationMs: Math.max(0, Date.now() - runStartedMs),
+        },
+        privacyMetadata: {
+          exportMode: 'full_admin',
+          redactedCategories: ['operational_secrets', 'api_keys', 'bearer_tokens', 'jwts'],
+          secretRedactionApplied: true,
+          containsSensitiveConsultationData: true,
+        },
+      };
+
+      const scrubbedTrace = scrubReportOrderTraceSecrets(rawTrace, getOperationalSecretValues());
+      if (deps.saveOrderTrace) {
+        try {
+          await deps.saveOrderTrace(scrubbedTrace);
+        } catch (traceErr) {
+          logger.warn('[reportWorker] saveOrderTrace adapter failed (non-fatal)', {
+            orderId,
+            error: traceErr instanceof Error ? traceErr.message : String(traceErr),
+          });
+        }
+      }
+      return scrubbedTrace;
+    };
 
     if (mode === 'vedic') {
-      const resolvePrompt = deps.resolveMasterPrompt
-        ? (slug: string | null | undefined) => deps.resolveMasterPrompt!(slug)
-        : (slug: string | null | undefined) => resolveMasterPromptFromDb(slug);
-
       const [
         masterPrompt,
         generalCartridge,
@@ -1826,18 +2127,18 @@ export async function processReportOrderWithDeps(
         outputFormatPrompt,
         ...specialistCartridges
       ] = await Promise.all([
-        resolvePrompt(effectiveConfig.masterPromptSlug),
-        resolvePrompt(effectiveConfig.generalModifierSlug),
+        resolvePromptFn(effectiveConfig.masterPromptSlug),
+        resolvePromptFn(effectiveConfig.generalModifierSlug),
         effectiveConfig.comprehensiveModifierSlug
-          ? resolvePrompt(effectiveConfig.comprehensiveModifierSlug)
+          ? resolvePromptFn(effectiveConfig.comprehensiveModifierSlug)
           : Promise.resolve(null),
         effectiveConfig.includeTemporal && effectiveConfig.temporalModifierSlug
-          ? resolvePrompt(effectiveConfig.temporalModifierSlug)
+          ? resolvePromptFn(effectiveConfig.temporalModifierSlug)
           : Promise.resolve(null),
         effectiveConfig.outputFormatSlug
-          ? resolvePrompt(effectiveConfig.outputFormatSlug)
+          ? resolvePromptFn(effectiveConfig.outputFormatSlug)
           : Promise.resolve(null),
-        ...effectiveConfig.specialistModifiers.map((slug) => resolvePrompt(slug)),
+        ...effectiveConfig.specialistModifiers.map((slug) => resolvePromptFn(slug)),
       ]);
 
       const reportOnlySlugs = Array.isArray(ciConfig?.reportPromptSlugs)
@@ -1847,9 +2148,14 @@ export async function processReportOrderWithDeps(
         : [];
       if (reportOnlySlugs.length > 0) {
         const bodies = await deps.resolvePromptBodies(reportOnlySlugs);
-        reportDirectiveText = reportOnlySlugs
-          .map((s) => bodies[s])
-          .filter((b): b is string => Boolean(b && b.trim()))
+        for (const s of reportOnlySlugs) {
+          const b = bodies[s];
+          if (b && b.trim()) {
+            capturedReportOnlyModifiers.push({ slug: s, body: b, charCount: b.length });
+          }
+        }
+        reportDirectiveText = capturedReportOnlyModifiers
+          .map((item) => item.body)
           .join('\n\n---\n\n');
       }
 
@@ -1954,6 +2260,45 @@ export async function processReportOrderWithDeps(
           targetDateIso,
           turnCount: 1,
         });
+
+        // Capture full verbatim bodies for every resolved prompt/modifier component
+        const bodyBySlug = new Map<string, string>();
+        const registerRecordBody = (rec: ResolvedMasterPromptRecord | null | undefined) => {
+          if (rec && rec.slug && rec.status === 'found' && rec.promptBody) {
+            bodyBySlug.set(rec.slug.trim().toLowerCase(), rec.promptBody);
+          }
+        };
+        registerRecordBody(masterPrompt);
+        registerRecordBody(generalCartridge);
+        registerRecordBody(comprehensiveConsultationModifier);
+        registerRecordBody(temporalModifier);
+        registerRecordBody(resolvedOutputFormat);
+        for (const sc of specialistCartridges) registerRecordBody(sc);
+
+        for (const comp of vedicAdaptiveCiPrompt.components) {
+          let body = '';
+          if (comp.slug && bodyBySlug.has(comp.slug.trim().toLowerCase())) {
+            body = bodyBySlug.get(comp.slug.trim().toLowerCase()) || '';
+          } else if (comp.key === 'ci_044_micro_natal') {
+            body = effectiveNatalMd || '';
+          } else if (comp.key === 'ci_044_temporal_and_gochar') {
+            body = [effectiveTemporalMd, transitsText].filter(Boolean).join('\n\n');
+          } else if (comp.key === 'aci_partner_supplement' || comp.role === 'partner_evidence') {
+            body = partnerSupplementParts.join('\n\n');
+          }
+          capturedPromptComponents.push({
+            order: comp.order,
+            source: comp.source,
+            key: comp.key,
+            label: comp.label,
+            slug: comp.slug,
+            versionOrHash: comp.versionOrHash,
+            role: comp.role,
+            charCount: comp.charCount,
+            approxTokens: comp.approxTokens,
+            body,
+          });
+        }
       }
     }
 
@@ -2007,14 +2352,6 @@ export async function processReportOrderWithDeps(
 
     const stepOutputs: StepOutputRecord[] = [];
     let accumulatedContext = '';
-    const tokenTotals: ReportTokenUsageTotals = {
-      promptTokens: 0,
-      completionTokens: 0,
-      totalTokens: 0,
-      synthesisPasses: 0,
-      verificationCalls: 0,
-    };
-    const costRef: { usd: number | null } = { usd: null };
 
     await deps.updateOrder(orderId, {
       status: 'processing',
@@ -2119,18 +2456,75 @@ ${combinedEvidenceBrief}
 
 ${transitsText ? `\n${transitsText}` : ''}`;
 
-      const passOut = await invokeLlm({
-        model: stepModel,
-        maxTokens: primaryMaxTokens,
-        temperature: primaryTemperature,
-        reasoningEffort: primaryReasoning.reasoningEffort,
-        disableReasoning: primaryReasoning.disableReasoning,
+      lastAssembledSystemPrompt = systemPromptForPass;
+      lastAssembledUserPrompt = prompt;
+
+      const passStartedMs = Date.now();
+      const passStartedAt = new Date().toISOString();
+      let passOut: ReportLlmCompletionOutput | null = null;
+      let passErrMsg: string | null = null;
+      try {
+        passOut = await invokeLlm({
+          model: stepModel,
+          maxTokens: primaryMaxTokens,
+          temperature: primaryTemperature,
+          reasoningEffort: primaryReasoning.reasoningEffort,
+          disableReasoning: primaryReasoning.disableReasoning,
+          purpose: 'synthesis',
+          system: systemPromptForPass,
+          prompt,
+        });
+      } catch (pErr) {
+        passErrMsg = pErr instanceof Error ? pErr.message : String(pErr);
+      }
+
+      const passDurationMs = passOut?.durationMs ?? Math.max(0, Date.now() - passStartedMs);
+      const passPromptTokens = Number.isFinite(passOut?.promptTokens)
+        ? Math.max(0, Math.round(passOut!.promptTokens!))
+        : 0;
+      const passCompletionTokens = Number.isFinite(passOut?.completionTokens)
+        ? Math.max(0, Math.round(passOut!.completionTokens!))
+        : 0;
+      const passTotalTokens = Number.isFinite(passOut?.totalTokens)
+        ? Math.max(0, Math.round(passOut!.totalTokens!))
+        : passPromptTokens + passCompletionTokens;
+      const passCostUsd =
+        typeof passOut?.costUsd === 'number' && Number.isFinite(passOut.costUsd)
+          ? passOut.costUsd
+          : null;
+
+      capturedPrimaryStages.push({
+        stage: `primary_pass_${i + 1}`,
         purpose: 'synthesis',
-        system: systemPromptForPass,
-        prompt,
+        attempt: 1,
+        chunkIndex: null,
+        totalChunks: null,
+        requestParams: {
+          model: passOut?.model ?? stepModel,
+          temperature: primaryTemperature ?? null,
+          reasoningEffort: effectiveConfig.generation.reasoningEffort ?? null,
+          disableReasoning: primaryReasoning.disableReasoning ?? null,
+          maxTokens: primaryMaxTokens,
+          jsonMode: false,
+        },
+        systemPrompt: systemPromptForPass,
+        userPrompt: prompt,
+        rawResponse: passOut?.text ?? '',
+        parsedJson: null,
+        durationMs: passDurationMs,
+        promptTokens: passPromptTokens,
+        completionTokens: passCompletionTokens,
+        totalTokens: passTotalTokens,
+        costUsd: passCostUsd,
+        error: passErrMsg || (!passOut?.text ? `Empty response on ${step.title}` : null),
+        startedAt: passStartedAt,
+        completedAt: new Date().toISOString(),
       });
 
-      if (!passOut.text) {
+      if (passErrMsg) {
+        throw new Error(passErrMsg);
+      }
+      if (!passOut || !passOut.text) {
         throw new Error(`Empty response on ${step.title}`);
       }
 
@@ -2158,47 +2552,115 @@ ${transitsText ? `\n${transitsText}` : ''}`;
       ...(partnerDossier ? partnerDossier.provenanceNotices.map((n) => `Chart B: ${n}`) : []),
     ];
 
-    const verifyResult = await verifyAndAutoCorrectConsultation({
-      draftMarkdown: stepOutputs[stepOutputs.length - 1].content,
-      groundedEvidenceBrief: combinedEvidenceBrief,
-      deliverables,
-      reportTitle: catalogItem.name,
-      astrologyMode: mode,
-      chartVersion: partnerDossier
-        ? `A:${dossier.chartVersion}|B:${partnerDossier.chartVersion}`
-        : dossier.chartVersion,
-      provenanceNotices: combinedNotices,
-      verificationConfig: catalogItem.verification_config_json,
-      priceCredits: order.credits_charged,
-      isActive: catalogItem.is_active !== false,
-      maxTokens: verifyMaxTokens,
-      completeLlm: async (vParams) => {
-        await renewLease();
-        const isAutoCorrect = vParams.purpose === 'autocorrect';
-        const out = await invokeLlm({
-          model: isAutoCorrect ? autoCorrectModel : verifyModel,
-          maxTokens: isAutoCorrect ? autoCorrectMaxTokens : verifyMaxTokens,
-          temperature: isAutoCorrect ? autoCorrectTemperature : verifyTemperature,
-          reasoningEffort: isAutoCorrect
-            ? autoCorrectReasoning.reasoningEffort
-            : verifyReasoning.reasoningEffort,
-          disableReasoning: isAutoCorrect
-            ? autoCorrectReasoning.disableReasoning
-            : verifyReasoning.disableReasoning,
-          system: vParams.system,
-          prompt: vParams.prompt,
-          jsonMode: vParams.jsonMode,
-          purpose: vParams.purpose,
+    const verifyPromptBody =
+      verifyPromptRecord && verifyPromptRecord.status === 'found' && verifyPromptRecord.promptBody?.trim()
+        ? verifyPromptRecord.promptBody
+        : null;
+    const autoCorrectPromptBody =
+      autoCorrectPromptRecord &&
+      autoCorrectPromptRecord.status === 'found' &&
+      autoCorrectPromptRecord.promptBody?.trim()
+        ? autoCorrectPromptRecord.promptBody
+        : null;
+
+    let verifyResult;
+    try {
+      verifyResult = await verifyAndAutoCorrectConsultation({
+        draftMarkdown: stepOutputs[stepOutputs.length - 1].content,
+        groundedEvidenceBrief: combinedEvidenceBrief,
+        deliverables,
+        reportTitle: catalogItem.name,
+        astrologyMode: mode,
+        chartVersion: partnerDossier
+          ? `A:${dossier.chartVersion}|B:${partnerDossier.chartVersion}`
+          : dossier.chartVersion,
+        investigativeMandateText: builtMandate.text,
+        provenanceNotices: combinedNotices,
+        verificationConfig: catalogItem.verification_config_json,
+        priceCredits: order.credits_charged,
+        isActive: catalogItem.is_active !== false,
+        maxTokens: verifyMaxTokens,
+        verifyPromptBody,
+        verifyModel,
+        verifyTemperature,
+        verifyReasoningEffort: effectiveConfig.verification.reasoningEffort,
+        verifyMaxTokens,
+        autoCorrectPromptBody,
+        autoCorrectModel,
+        autoCorrectTemperature,
+        autoCorrectReasoningEffort: effectiveConfig.autoCorrect.reasoningEffort,
+        autoCorrectMaxTokens,
+        maxVerifierRetries: effectiveConfig.verification.maxRetries,
+        maxAutoCorrectPasses: effectiveConfig.autoCorrect.maxPasses,
+        contextBudgetChars: effectiveConfig.verification.contextBudgetChars,
+        overflowStrategy: effectiveConfig.verification.overflowStrategy,
+        completeLlm: async (vParams) => {
+          await renewLease();
+          const isAutoCorrect = vParams.purpose === 'autocorrect';
+          const out = await invokeLlm({
+            model: vParams.model || (isAutoCorrect ? autoCorrectModel : verifyModel),
+            maxTokens: vParams.maxTokens || (isAutoCorrect ? autoCorrectMaxTokens : verifyMaxTokens),
+            temperature:
+              vParams.temperature ?? (isAutoCorrect ? autoCorrectTemperature : verifyTemperature),
+            reasoningEffort: isAutoCorrect
+              ? autoCorrectReasoning.reasoningEffort
+              : verifyReasoning.reasoningEffort,
+            disableReasoning: isAutoCorrect
+              ? autoCorrectReasoning.disableReasoning
+              : verifyReasoning.disableReasoning,
+            system: vParams.system,
+            prompt: vParams.prompt,
+            jsonMode: vParams.jsonMode,
+            purpose: vParams.purpose,
+          });
+          return {
+            text: out.text,
+            model: out.model ?? (isAutoCorrect ? autoCorrectModel : verifyModel),
+            durationMs: out.durationMs,
+            promptTokens: out.promptTokens,
+            completionTokens: out.completionTokens,
+            totalTokens: out.totalTokens,
+            costUsd: out.costUsd,
+          };
+        },
+      });
+    } catch (verifyErr) {
+      if (verifyErr instanceof VerificationPipelineError) {
+        const d: VerificationErrorDetails = verifyErr.details;
+        tokenTotals.promptTokens += d.usage.promptTokens;
+        tokenTotals.completionTokens += d.usage.completionTokens;
+        tokenTotals.totalTokens += d.usage.totalTokens;
+        tokenTotals.verificationCalls += d.usage.calls;
+        if (typeof d.usage.costUsd === 'number') {
+          costRef.usd = Number(((costRef.usd ?? 0) + d.usage.costUsd).toFixed(6));
+        }
+        const failedTrace = await buildAndPersistOrderTrace({
+          finalStatus: 'failed',
+          errorCode: verifyErr.code,
+          errorMessage: verifyErr.message,
+          verificationStages: d.traceStages,
+          overflowLogs: d.overflowLogs,
+          initialDeterministic: d.initialDeterministic,
+          finalDeterministic: d.finalDeterministic,
+          defectsFound: d.defectsFound,
+          remainingDefects: d.remainingDefects,
+          autoCorrected: d.autoCorrected,
+          autoCorrectPasses: d.autoCorrectPasses,
+          verifierRan: d.verifierRan,
+          finalMarkdown: null,
+          reportSummaryCapsule: null,
+          legacyPinnedDirectiveText: legacyPinnedDirectiveText || null,
         });
+        await refundOrderOnFailure(verifyErr.message);
         return {
-          text: out.text,
-          promptTokens: out.promptTokens,
-          completionTokens: out.completionTokens,
-          totalTokens: out.totalTokens,
-          costUsd: out.costUsd,
+          ok: false,
+          errorCode: verifyErr.code,
+          error: verifyErr.message,
+          trace: failedTrace,
         };
-      },
-    });
+      }
+      throw verifyErr;
+    }
 
     const finalMarkdown = verifyResult.finalMarkdown;
     tokenTotals.promptTokens += verifyResult.usage.promptTokens;
@@ -2339,6 +2801,24 @@ ${transitsText ? `\n${transitsText}` : ''}`;
       scheduleBackgroundTask(runPdfTask);
     }
 
+    const completedTrace = await buildAndPersistOrderTrace({
+      finalStatus: 'completed',
+      errorCode: null,
+      errorMessage: null,
+      verificationStages: verifyResult.traceStages,
+      overflowLogs: verifyResult.overflowLogs,
+      initialDeterministic: verifyResult.initialDeterministic,
+      finalDeterministic: verifyResult.finalDeterministic,
+      defectsFound: verifyResult.verificationJson.defectsFound,
+      remainingDefects: verifyResult.verificationJson.remainingDefects,
+      autoCorrected: verifyResult.verificationJson.autoCorrected,
+      autoCorrectPasses: verifyResult.verificationJson.autoCorrectPasses,
+      verifierRan: verifyResult.verificationJson.verifierRan,
+      finalMarkdown,
+      reportSummaryCapsule: verifyResult.reportSummaryCapsule,
+      legacyPinnedDirectiveText: legacyPinnedDirectiveText || null,
+    });
+
     return {
       ok: true,
       dossier,
@@ -2355,11 +2835,13 @@ ${transitsText ? `\n${transitsText}` : ''}`;
             totalApproxTokens: vedicAdaptiveCiPrompt.totalApproxTokens,
           }
         : null,
+      trace: completedTrace,
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Report synthesis failed';
+    const errorCode = err instanceof VerificationPipelineError ? err.code : null;
     await refundOrderOnFailure(message);
-    return { ok: false, error: message };
+    return { ok: false, errorCode, error: message };
   }
 }
 

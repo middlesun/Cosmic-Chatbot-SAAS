@@ -344,41 +344,45 @@ const TopicsManagerTab: React.FC<TopicsManagerTabProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-[11px] font-medium text-[#5C5449] mb-1">Topic Name</label>
+              <label className="block text-xs font-semibold text-[#3D3830]">Topic Name</label>
+              <p className="text-[11.5px] text-[#8B8275] mt-0.5 mb-1.5">Short editorial theme displayed on storefront topic tabs.</p>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Marriage"
-                className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 text-xs text-[#3D3830]"
+                className="w-full rounded-xl border border-[#3D3830]/14 bg-[#FAF7F2] px-3 py-2 text-xs text-[#3D3830] focus:border-[#4A453D] focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-medium text-[#5C5449] mb-1">Slug</label>
+              <label className="block text-xs font-semibold text-[#3D3830]">Slug</label>
+              <p className="text-[11.5px] text-[#8B8275] mt-0.5 mb-1.5">Portable identifier used for JSON imports and filtering.</p>
               <input
                 type="text"
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
                 placeholder="auto-generated-from-name"
-                className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 font-mono text-xs text-[#5C5449]"
+                className="w-full rounded-xl border border-[#3D3830]/14 bg-[#FAF7F2] px-3 py-2 font-mono text-xs text-[#5C5449] focus:border-[#4A453D] focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-[11px] font-medium text-[#5C5449] mb-1">Short Description</label>
+            <label className="block text-xs font-semibold text-[#3D3830]">Short Description</label>
+            <p className="text-[11.5px] text-[#8B8275] mt-0.5 mb-1.5">One quiet sentence explaining what this topic covers.</p>
             <input
               type="text"
               value={shortDesc}
               onChange={(e) => setShortDesc(e.target.value)}
               placeholder="One quiet sentence explaining this theme."
-              className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 text-xs text-[#3D3830]"
+              className="w-full rounded-xl border border-[#3D3830]/14 bg-[#FAF7F2] px-3 py-2 text-xs text-[#3D3830] focus:border-[#4A453D] focus:outline-none"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-[11px] font-medium text-[#5C5449] mb-1">Mineral Colour Token</label>
+              <label className="block text-xs font-semibold text-[#3D3830]">Mineral Colour Token</label>
+              <p className="text-[11.5px] text-[#8B8275] mt-0.5 mb-1.5">Muted observatory palette token.</p>
               <CustomSelect
                 value={colorToken}
                 onChange={(val) => setColorToken(val as EditorialColorToken)}
@@ -386,30 +390,33 @@ const TopicsManagerTab: React.FC<TopicsManagerTabProps> = ({
               />
             </div>
             <div>
-              <label className="block text-[11px] font-medium text-[#5C5449] mb-1">Accent Hex Override (optional)</label>
+              <label className="block text-xs font-semibold text-[#3D3830]">Accent Hex Override</label>
+              <p className="text-[11.5px] text-[#8B8275] mt-0.5 mb-1.5">Optional custom border &amp; dot hex.</p>
               <input
                 type="text"
                 value={accentHex}
                 onChange={(e) => setAccentHex(e.target.value)}
                 placeholder={EDITORIAL_COLOR_PALETTE[colorToken].accentHex}
-                className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 font-mono text-xs text-[#3D3830]"
+                className="w-full rounded-xl border border-[#3D3830]/14 bg-[#FAF7F2] px-3 py-2 font-mono text-xs text-[#3D3830] focus:border-[#4A453D] focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-medium text-[#5C5449] mb-1">Tint Fill Hex Override (optional)</label>
+              <label className="block text-xs font-semibold text-[#3D3830]">Tint Fill Hex Override</label>
+              <p className="text-[11.5px] text-[#8B8275] mt-0.5 mb-1.5">Optional soft pill background hex.</p>
               <input
                 type="text"
                 value={tintBgHex}
                 onChange={(e) => setTintBgHex(e.target.value)}
                 placeholder={EDITORIAL_COLOR_PALETTE[colorToken].tintBgHex}
-                className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 font-mono text-xs text-[#3D3830]"
+                className="w-full rounded-xl border border-[#3D3830]/14 bg-[#FAF7F2] px-3 py-2 font-mono text-xs text-[#3D3830] focus:border-[#4A453D] focus:outline-none"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-[11px] font-medium text-[#5C5449] mb-1">Default Selected Product</label>
+              <label className="block text-xs font-semibold text-[#3D3830]">Default Selected Product</label>
+              <p className="text-[11.5px] text-[#8B8275] mt-0.5 mb-1.5">Pre-selected consultation when opening this topic.</p>
               <CustomSelect
                 value={defaultProductSlug}
                 onChange={setDefaultProductSlug}
@@ -417,14 +424,15 @@ const TopicsManagerTab: React.FC<TopicsManagerTabProps> = ({
               />
             </div>
             <div>
-              <label className="block text-[11px] font-medium text-[#5C5449] mb-1">Max Visible Questions</label>
+              <label className="block text-xs font-semibold text-[#3D3830]">Max Visible Questions</label>
+              <p className="text-[11.5px] text-[#8B8275] mt-0.5 mb-1.5">Cap before progressive disclosure (1–50).</p>
               <input
                 type="number"
                 min={1}
                 max={50}
                 value={maxVisible}
                 onChange={(e) => setMaxVisible(Math.max(1, Math.min(50, Number(e.target.value) || 8)))}
-                className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 font-mono text-xs tabular-nums text-[#3D3830]"
+                className="w-full rounded-xl border border-[#3D3830]/14 bg-[#FAF7F2] px-3 py-2 font-mono text-xs tabular-nums text-[#3D3830] focus:border-[#4A453D] focus:outline-none"
               />
             </div>
           </div>

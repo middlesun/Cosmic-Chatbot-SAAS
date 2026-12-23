@@ -75,36 +75,36 @@ const FunnelAnalyticsTab: React.FC<FunnelAnalyticsTabProps> = ({ getAccessToken 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4">
-          <p className="text-[11px] text-[#8B8275]">Purchases</p>
+          <p className="text-xs font-semibold text-[#3D3830]">Purchases</p>
           <p className="mt-1 font-mono text-2xl font-medium tabular-nums text-[#3D3830]">
             {(fc.purchased ?? 0).toLocaleString()}
           </p>
-          <p className="mt-0.5 text-[11px] text-[#8B8275]">
+          <p className="mt-0.5 text-[11.5px] text-[#8B8275]">
             {data?.totals.completedOrders ?? 0} completed orders
           </p>
         </div>
         <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4">
-          <p className="text-[11px] text-[#8B8275]">Credits Earned</p>
+          <p className="text-xs font-semibold text-[#3D3830]">Credits Earned</p>
           <p className="mt-1 font-mono text-2xl font-medium tabular-nums text-[#3D3830]">
             {(data?.totals.totalCreditsEarned ?? 0).toLocaleString()}
           </p>
-          <p className="mt-0.5 text-[11px] text-[#8B8275]">Active non-refunded</p>
+          <p className="mt-0.5 text-[11.5px] text-[#8B8275]">Active non-refunded</p>
         </div>
         <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4">
-          <p className="text-[11px] text-[#8B8275]">Generation Cost</p>
+          <p className="text-xs font-semibold text-[#3D3830]">Generation Cost</p>
           <p className="mt-1 font-mono text-2xl font-medium tabular-nums text-[#3D3830]">
             ${(data?.totals.totalGenerationCostUsd ?? 0).toFixed(4)}
           </p>
-          <p className="mt-0.5 text-[11px] text-[#8B8275]">Captured LLM spend</p>
+          <p className="mt-0.5 text-[11.5px] text-[#8B8275]">Captured LLM spend</p>
         </div>
         <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4">
-          <p className="text-[11px] text-[#8B8275]">Follow-up Chat Rate</p>
+          <p className="text-xs font-semibold text-[#3D3830]">Follow-up Chat Rate</p>
           <p className="mt-1 font-mono text-2xl font-medium tabular-nums text-[#2D6A4F]">
             {data?.totals.followupChatConversionRate !== null && data?.totals.followupChatConversionRate !== undefined
               ? `${data.totals.followupChatConversionRate}%`
               : '—'}
           </p>
-          <p className="mt-0.5 text-[11px] text-[#8B8275]">
+          <p className="mt-0.5 text-[11.5px] text-[#8B8275]">
             {fc.followup_chat_started ?? 0} chat starts
           </p>
         </div>

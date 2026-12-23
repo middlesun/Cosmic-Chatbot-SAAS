@@ -180,3 +180,12 @@ export interface InstantClaritySettingsPayload {
   defaults?: InstantClarityGlobalSettings;
 }
 
+export interface ReportOrderTraceMetadata {
+  id: string;
+  report_order_id: string;
+  schema_version: string;
+  final_status: string;
+  error_code: string | null;
+  retention_expires_at: string | null;
+  captured_at: string;
+}

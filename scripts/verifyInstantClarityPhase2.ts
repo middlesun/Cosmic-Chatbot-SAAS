@@ -753,6 +753,7 @@ Jupiter and Venus period opens constructive relational focus.
 `.trim();
 
     let autocorrectCalled = false;
+    let verifyCalls = 0;
     const res = await verifyAndAutoCorrectConsultation({
       draftMarkdown: badDraft,
       groundedEvidenceBrief: 'Grounded CI evidence brief: Saturn/Jupiter constraints separated from Venus support.',
@@ -764,14 +765,30 @@ Jupiter and Venus period opens constructive relational focus.
       isActive: true,
       completeLlm: async ({ purpose }) => {
         if (purpose === 'verify') {
+          verifyCalls += 1;
+          if (verifyCalls === 1) {
+            return {
+              text: JSON.stringify({
+                passed: false,
+                defectsFound: [
+                  { code: 'fabricated_probability', severity: 'critical', message: 'Contains 85% probability.' },
+                ],
+                correctiveInstructions: 'Remove prohibited probability, scalar score, Rahu/Ketu 0s, and add missing sections.',
+                reportSummaryCapsule: 'Bad draft capsule mentioning 85% probability should be discarded.',
+              }),
+              promptTokens: 200,
+              completionTokens: 100,
+              totalTokens: 300,
+              costUsd: 0.002,
+            };
+          }
           return {
             text: JSON.stringify({
-              passed: false,
-              defectsFound: [
-                { code: 'fabricated_probability', severity: 'critical', message: 'Contains 85% probability.' },
-              ],
-              correctiveInstructions: 'Remove prohibited probability, scalar score, Rahu/Ketu 0s, and add missing sections.',
-              reportSummaryCapsule: 'Bad draft capsule mentioning 85% probability should be discarded.',
+              passed: true,
+              defectsFound: [],
+              correctiveInstructions: '',
+              reportSummaryCapsule:
+                'Marriage Timing Deep Analysis summary for chartVersion v2-test-123. Venus and Jupiter periods highlight constructive commitment windows while Saturn places pacing constraints on the seventh house. Rahu and Ketu remain excluded from classical seven-planet Shadbala and Ashtakavarga calculations. Practical guidance emphasizes clear communication, shared expectations, and real-world readiness. Empirical status is not_validated and no event probabilities or composite scores are asserted.',
             }),
             promptTokens: 200,
             completionTokens: 100,
@@ -801,6 +818,7 @@ Focus on clear communication, shared expectations, and real-world readiness.
       },
     });
 
+    assert.equal(verifyCalls, 2, 'Phase 3 requires independent LLM re-verification after AutoCorrect');
     assert.equal(autocorrectCalled, true, 'AutoCorrect must trigger automatically when defects are found');
     assert.equal(res.verificationJson.autoCorrected, true);
     assert.equal(res.verificationJson.passed, true);
@@ -814,8 +832,8 @@ Focus on clear communication, shared expectations, and real-world readiness.
     assert.ok(!res.finalMarkdown.includes('0-100 score'));
     assert.ok(res.reportSummaryCapsule.includes('v2-test-123'), 'Capsule must carry chartVersion');
     assert.ok(!res.reportSummaryCapsule.includes('85% probability'), 'Capsule must not retain defective text');
-    assert.equal(res.usage.totalTokens, 950);
-    assert.equal(res.usage.costUsd, 0.007);
+    assert.equal(res.usage.totalTokens, 1250);
+    assert.equal(res.usage.costUsd, 0.009);
   });
 
   // Case (f): Decoupled PDF failure leaves web edition completed + captures tokens/cost

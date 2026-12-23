@@ -6,6 +6,7 @@ import {
   Clock,
   DollarSign,
   Eye,
+  FileCode2,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -13,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import CustomSelect from '../../app/CustomSelect';
+import ReportOrderInspectorView from './ReportOrderInspectorView';
 import type { AdminOrderDetail, AdminOrderListItem } from './types';
 
 interface OrdersDiagnosticsTabProps {
@@ -81,6 +83,7 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
   const [recovering, setRecovering] = useState(false);
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [inspectOrderId, setInspectOrderId] = useState<string | null>(null);
   const [detail, setDetail] = useState<AdminOrderDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -310,10 +313,9 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
       {/* Filter & Recovery Bar */}
       <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="w-40">
-            <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
-              Order Status
-            </label>
+          <div className="w-44">
+            <label className="block text-xs font-semibold text-[#3D3830]">Order Status</label>
+            <p className="text-[11px] text-[#8B8275] mb-1">Filter queue lifecycle</p>
             <CustomSelect
               value={statusFilter}
               onChange={setStatusFilter}
@@ -321,10 +323,9 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
               size="sm"
             />
           </div>
-          <div className="w-40">
-            <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
-              PDF Status
-            </label>
+          <div className="w-44">
+            <label className="block text-xs font-semibold text-[#3D3830]">PDF Status</label>
+            <p className="text-[11px] text-[#8B8275] mb-1">Filter export rendering</p>
             <CustomSelect
               value={pdfStatusFilter}
               onChange={setPdfStatusFilter}
@@ -332,16 +333,15 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
               size="sm"
             />
           </div>
-          <div className="w-52">
-            <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
-              Batch ID (optional)
-            </label>
+          <div className="w-56">
+            <label className="block text-xs font-semibold text-[#3D3830]">Batch ID</label>
+            <p className="text-[11px] text-[#8B8275] mb-1">Optional UUID filter</p>
             <input
               type="text"
               value={batchIdFilter}
               onChange={(e) => setBatchIdFilter(e.target.value)}
               placeholder="UUID filter..."
-              className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 font-mono text-xs text-[#3D3830]"
+              className="w-full rounded-xl border border-[#3D3830]/14 bg-[#FAF7F2] px-3 py-1.5 font-mono text-xs text-[#3D3830] focus:border-[#4A453D] focus:outline-none"
             />
           </div>
         </div>
@@ -479,15 +479,27 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
                       <td className="py-3 px-3 text-[11px] text-[#8B8275] whitespace-nowrap">
                         {formatDateTime(order.created_at)}
                       </td>
-                      <td className="py-3 px-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => void openDetail(order.id)}
-                          className="inline-flex items-center gap-1 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1 text-[11px] font-medium text-[#3D3830] hover:bg-[#EAE3D7] cursor-pointer"
-                        >
-                          <Eye className="h-3 w-3" />
-                          Inspect
-                        </button>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setInspectOrderId(order.id)}
+                            className="inline-flex items-center gap-1 rounded-full bg-[#4A453D] px-3 py-1 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+                            title="Open full execution trace & prompt inspector"
+                          >
+                            <FileCode2 className="h-3 w-3" />
+                            Inspect
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void openDetail(order.id)}
+                            className="inline-flex items-center gap-1 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:bg-[#EAE3D7] transition-colors cursor-pointer"
+                            title="Order diagnostics, retry, and refund controls"
+                          >
+                            <Eye className="h-3 w-3" />
+                            Controls
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -508,22 +520,36 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
         >
           <div className="w-full max-w-3xl max-h-[88vh] flex flex-col rounded-3xl border border-[#3D3830]/15 bg-[#FAF7F2] shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-[#3D3830]/10 bg-[#FDFBF7]">
-              <div>
-                <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
+              <div className="min-w-0">
+                <h3 className="font-cc-display text-xl font-medium text-[#3D3830] truncate">
                   {selectedListItem?.product_name || 'Order Diagnostics'}
                 </h3>
-                <p className="font-mono text-[11px] text-[#8B8275] mt-0.5">
+                <p className="font-mono text-[11px] text-[#8B8275] mt-0.5 truncate">
                   Order {selectedOrderId}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={closeDetail}
-                className="rounded-full p-2 text-[#5C5449] hover:bg-[#EAE3D7] cursor-pointer"
-                aria-label="Close inspection dialog"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = selectedOrderId;
+                    closeDetail();
+                    setInspectOrderId(id);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3.5 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+                >
+                  <FileCode2 className="h-3.5 w-3.5" />
+                  Inspect
+                </button>
+                <button
+                  type="button"
+                  onClick={closeDetail}
+                  className="rounded-full p-2 text-[#5C5449] hover:bg-[#EAE3D7] cursor-pointer"
+                  aria-label="Close inspection dialog"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             <div className="flex-1 overflow-y-auto p-6 space-y-5">
@@ -833,6 +859,20 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
             </div>
           </div>
         </div>
+      )}
+
+      {/* Full Forensic Reports Inspector Modal */}
+      {inspectOrderId && (
+        <ReportOrderInspectorView
+          orderId={inspectOrderId}
+          orderSummary={orders.find((o) => o.id === inspectOrderId) || null}
+          getAccessToken={getAccessToken}
+          onClose={() => setInspectOrderId(null)}
+          onOpenLegacyDiagnostics={(id) => {
+            setInspectOrderId(null);
+            void openDetail(id);
+          }}
+        />
       )}
     </div>
   );

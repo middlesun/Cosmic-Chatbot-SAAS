@@ -30,6 +30,60 @@ function formatProfileLabel(p: SimpleProfileOption): string {
   return short && short.toLowerCase() !== p.name.toLowerCase() ? `${short} — ${p.name}` : p.name;
 }
 
+function formatTraditionLabel(mode: 'vedic' | 'western'): string {
+  return mode === 'western' ? 'Western Astrology · Tropical' : 'Vedic Astrology · Lahiri';
+}
+
+const SHORT_MONTHS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+function formatBirthDateDisplay(raw?: string | null): string {
+  const trimmed = raw?.trim();
+  if (!trimmed) return 'Not provided';
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  if (match) {
+    const year = Number(match[1]);
+    const monthIdx = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    if (monthIdx >= 0 && monthIdx < 12 && day >= 1 && day <= 31) {
+      return `${day} ${SHORT_MONTHS[monthIdx]} ${year}`;
+    }
+  }
+  return trimmed;
+}
+
+function formatBirthTimeDisplay(raw?: string | null): string {
+  const trimmed = raw?.trim();
+  if (!trimmed) return 'Not provided';
+  const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(trimmed);
+  if (match) {
+    const h24 = Number(match[1]);
+    const mins = match[2];
+    if (h24 >= 0 && h24 <= 23) {
+      const period = h24 >= 12 ? 'PM' : 'AM';
+      const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+      return `${h12}:${mins} ${period}`;
+    }
+  }
+  return trimmed;
+}
+
+function formatBirthPlaceDisplay(profile: SimpleProfileOption | null): string {
+  if (!profile) return 'Not provided';
+  const parts = [profile.birth_city, profile.birth_state, profile.birth_country]
+    .map((v) => (typeof v === 'string' ? v.trim() : ''))
+    .filter(Boolean);
+  const deduped: string[] = [];
+  for (const part of parts) {
+    if (!deduped.some((existing) => existing.toLowerCase() === part.toLowerCase())) {
+      deduped.push(part);
+    }
+  }
+  return deduped.length > 0 ? deduped.join(', ') : 'Not provided';
+}
+
 export interface PackageDetailSheetProps {
   product: InstantClarityProductDTO | null;
   topic: InstantClarityTopicDTO | null;
@@ -94,13 +148,15 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
 }) => {
   const [expanded, setExpanded] = useState(false);
   const [showContextInput, setShowContextInput] = useState(false);
-  const [showProfileControls, setShowProfileControls] = useState(false);
+  const [editingChartA, setEditingChartA] = useState(false);
+  const [editingChartB, setEditingChartB] = useState(false);
 
   // Reset expansion state whenever switching to a different package
   useEffect(() => {
     setExpanded(false);
     setShowContextInput(Boolean(contextText.trim()));
-    setShowProfileControls(false);
+    setEditingChartA(false);
+    setEditingChartB(false);
   }, [product?.slug]);
 
   // Close mobile bottom sheet on Escape key + lock background scroll
@@ -158,11 +214,7 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
       product.importantNoteMarkdown?.trim()
   );
 
-  const profileSummaryLabel = primaryProfile
-    ? `Profile: ${primaryProfile.is_default ? 'You' : primaryProfile.short_name?.trim() || primaryProfile.name}`
-    : isAuthenticated || effectivePreviewMode
-    ? 'Select birth profile'
-    : 'Sign in to choose profile';
+  const traditionLabel = formatTraditionLabel(astrologyMode);
 
   const bodyContent = (
     <div className="flex flex-col h-full min-h-0">
@@ -289,32 +341,6 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
           </div>
         )}
 
-        {/* Inline partner chart picker when synastry is required */}
-        {product.requiresSynastry && (isAuthenticated || effectivePreviewMode) && (
-          <div className="space-y-2 rounded-2xl bg-[#ECE6DB]/75 border border-[#3D3830]/12 p-3.5 shadow-[inset_0_1px_3px_rgba(61,56,48,0.08)]">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#3D3830]">
-              <Users className="h-3.5 w-3.5 text-[#8B7355]" />
-              <span>Partner Chart</span>
-              <span className="font-normal text-[#8B8275]">· required for comparison</span>
-            </div>
-            <CustomSelect
-              value={partnerProfileId}
-              onChange={onPartnerProfileChange}
-              options={[
-                { value: '', label: 'Select partner profile…' },
-                ...profileOptions,
-              ]}
-              placeholder="Choose partner birth profile"
-              searchable={profileOptions.length > 5}
-            />
-            {sameSynastryProfile && (
-              <p className="text-xs text-[#7A3E36]">
-                Choose two different birth profiles for a dual-chart comparison.
-              </p>
-            )}
-          </div>
-        )}
-
         {/* Intake fields (always shown if required, otherwise when expanded) */}
         {hasAnyIntake && (hasRequiredIntake || expanded) && (isAuthenticated || effectivePreviewMode) && (
           <div className="space-y-3 border-t border-[#3D3830]/10 pt-3.5">
@@ -418,61 +444,114 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
           )}
         </div>
 
-        {/* Compact Profile & Tradition selector row */}
-        <div className="border-t border-[#3D3830]/10 pt-3 space-y-2.5">
-          {isAuthenticated || effectivePreviewMode ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setShowProfileControls((prev) => !prev)}
-                className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 -mx-2.5 hover:bg-[#3D3830]/5 transition-colors cursor-pointer text-left min-h-[40px]"
-              >
-                <span className="flex items-center gap-2 min-w-0 text-[13px] text-[#3D3830]">
-                  <User className="h-3.5 w-3.5 text-[#8B8275] shrink-0" />
-                  <span className="font-medium truncate">{profileSummaryLabel}</span>
-                  {partnerProfile && product.requiresSynastry && (
-                    <span className="text-[#8B8275] truncate">
-                      + {partnerProfile.short_name?.trim() || partnerProfile.name}
-                    </span>
-                  )}
-                  <span className="text-xs text-[#8B8275] shrink-0">
-                    · {astrologyMode === 'western' ? 'Western' : 'Vedic'}
-                  </span>
-                </span>
-                {showProfileControls ? (
-                  <ChevronUp className="h-3.5 w-3.5 text-[#8B8275] shrink-0" />
-                ) : (
-                  <ChevronDown className="h-3.5 w-3.5 text-[#8B8275] shrink-0" />
-                )}
-              </button>
+        {/* Always-Visible Inline Confirm Birth Chart Profile Card */}
+        <div
+          className="rounded-2xl border border-[#3D3830]/14 bg-[#F7F2E9] p-3.5 space-y-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]"
+          aria-label="Confirm Birth Chart Profile"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              {product.requiresSynastry ? (
+                <Users className="h-4 w-4 text-[#8B7355] shrink-0" />
+              ) : (
+                <User className="h-4 w-4 text-[#8B7355] shrink-0" />
+              )}
+              <p className="text-xs font-semibold tracking-[-0.01em] text-[#3D3830] truncate">
+                Confirm Birth Chart Profile
+              </p>
+            </div>
+            <span className="text-[11px] font-medium text-[#8B8275] shrink-0">
+              {product.requiresSynastry ? '2 charts' : 'Locked at order'}
+            </span>
+          </div>
 
-              {showProfileControls && (
-                <div className="space-y-3 rounded-2xl bg-[#ECE6DB]/65 border border-[#3D3830]/10 p-3.5 shadow-[inset_0_1px_2px_rgba(61,56,48,0.06)]">
-                  {profilesLoading ? (
-                    <div className="flex items-center gap-2 text-xs text-[#8B8275] py-1">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      <span>Loading profiles…</span>
+          {isAuthenticated || effectivePreviewMode ? (
+            profilesLoading ? (
+              <div className="flex items-center gap-2 text-xs text-[#8B8275] py-2">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>Loading birth profiles…</span>
+              </div>
+            ) : profiles.length === 0 ? (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3.5 py-3 text-xs text-[#5C5449]">
+                <span>No birth profile yet.</span>
+                <Link
+                  to="/app/profiles"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 px-3 font-semibold text-[#3D3830] underline underline-offset-2"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  Add profile
+                </Link>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {/* Chart A (Primary / Single) */}
+                <div className="rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] p-3 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#8B8275]">
+                        {product.requiresSynastry ? 'Chart A · Your Profile' : 'Selected Chart'}
+                      </p>
+                      <p className="text-[13.5px] font-semibold text-[#3D3830] truncate mt-0.5">
+                        {primaryProfile ? (
+                          <>
+                            {primaryProfile.name}
+                            {primaryProfile.is_default && (
+                              <span className="ml-1.5 text-[11px] font-medium text-[#8B8275]">
+                                · You
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          'Choose a birth profile'
+                        )}
+                      </p>
                     </div>
-                  ) : profiles.length === 0 ? (
-                    <div className="flex items-center justify-between gap-2 text-xs text-[#5C5449]">
-                      <span>No birth profile yet.</span>
-                      <Link
-                        to="/app/profiles"
-                        className="inline-flex items-center gap-1 font-medium text-[#3D3830] underline underline-offset-2"
-                      >
-                        <UserPlus className="h-3 w-3" />
-                        Add profile
-                      </Link>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingChartA((prev) => !prev)}
+                      className="min-h-[44px] shrink-0 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7] active:bg-[#E2D9C9] transition-colors cursor-pointer"
+                    >
+                      {editingChartA ? 'Done' : 'Change'}
+                    </button>
+                  </div>
+
+                  {!editingChartA && primaryProfile ? (
+                    <dl className="grid grid-cols-2 gap-x-3 gap-y-2 pt-2 border-t border-[#3D3830]/8 text-xs">
+                      <div className="col-span-2">
+                        <dt className="text-[10.5px] text-[#8B8275]">Tradition</dt>
+                        <dd className="font-medium text-[#3D3830] mt-0.5">{traditionLabel}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[10.5px] text-[#8B8275]">Date of birth</dt>
+                        <dd className="font-medium tabular-nums text-[#3D3830] mt-0.5">
+                          {formatBirthDateDisplay(primaryProfile.birth_date)}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[10.5px] text-[#8B8275]">Time of birth</dt>
+                        <dd className="font-medium tabular-nums text-[#3D3830] mt-0.5">
+                          {formatBirthTimeDisplay(primaryProfile.birth_time)}
+                        </dd>
+                      </div>
+                      <div className="col-span-2">
+                        <dt className="text-[10.5px] text-[#8B8275]">Place of birth</dt>
+                        <dd className="font-medium text-[#3D3830] mt-0.5 break-words">
+                          {formatBirthPlaceDisplay(primaryProfile)}
+                        </dd>
+                      </div>
+                    </dl>
                   ) : (
-                    <div className="space-y-2.5">
+                    <div className="space-y-2.5 pt-2 border-t border-[#3D3830]/8">
                       <div>
                         <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
-                          Birth profile
+                          {product.requiresSynastry ? 'Chart A profile' : 'Birth profile'}
                         </label>
                         <CustomSelect
                           value={primaryProfileId}
-                          onChange={onPrimaryProfileChange}
+                          onChange={(val) => {
+                            onPrimaryProfileChange(val);
+                            setEditingChartA(false);
+                          }}
                           options={profileOptions}
                           placeholder="Select birth profile"
                           searchable={profileOptions.length > 5}
@@ -484,27 +563,100 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
                         </label>
                         <CustomSelect
                           value={astrologyMode}
-                          onChange={(val) =>
-                            onAstrologyModeChange(val === 'western' ? 'western' : 'vedic')
-                          }
+                          onChange={(val) => {
+                            onAstrologyModeChange(val === 'western' ? 'western' : 'vedic');
+                          }}
                           options={[
-                            { value: 'vedic', label: 'Vedic (Sidereal)' },
-                            { value: 'western', label: 'Western (Tropical)' },
+                            { value: 'vedic', label: 'Vedic Astrology · Lahiri' },
+                            { value: 'western', label: 'Western Astrology · Tropical' },
                           ]}
                         />
                       </div>
                     </div>
                   )}
                 </div>
-              )}
-            </>
+
+                {/* Chart B (Partner Profile for Synastry / Dual-Chart Products) */}
+                {product.requiresSynastry && (
+                  <div className="rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] p-3 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#8B8275]">
+                          Chart B · Partner Profile
+                        </p>
+                        <p className="text-[13.5px] font-semibold text-[#3D3830] truncate mt-0.5">
+                          {partnerProfile ? partnerProfile.name : 'Select partner chart'}
+                        </p>
+                      </div>
+                      {partnerProfile && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingChartB((prev) => !prev)}
+                          className="min-h-[44px] shrink-0 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7] active:bg-[#E2D9C9] transition-colors cursor-pointer"
+                        >
+                          {editingChartB ? 'Done' : 'Change'}
+                        </button>
+                      )}
+                    </div>
+
+                    {!editingChartB && partnerProfile ? (
+                      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 pt-2 border-t border-[#3D3830]/8 text-xs">
+                        <div>
+                          <dt className="text-[10.5px] text-[#8B8275]">Date of birth</dt>
+                          <dd className="font-medium tabular-nums text-[#3D3830] mt-0.5">
+                            {formatBirthDateDisplay(partnerProfile.birth_date)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[10.5px] text-[#8B8275]">Time of birth</dt>
+                          <dd className="font-medium tabular-nums text-[#3D3830] mt-0.5">
+                            {formatBirthTimeDisplay(partnerProfile.birth_time)}
+                          </dd>
+                        </div>
+                        <div className="col-span-2">
+                          <dt className="text-[10.5px] text-[#8B8275]">Place of birth</dt>
+                          <dd className="font-medium text-[#3D3830] mt-0.5 break-words">
+                            {formatBirthPlaceDisplay(partnerProfile)}
+                          </dd>
+                        </div>
+                      </dl>
+                    ) : (
+                      <div className="pt-2 border-t border-[#3D3830]/8">
+                        <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
+                          Partner birth profile
+                        </label>
+                        <CustomSelect
+                          value={partnerProfileId}
+                          onChange={(val) => {
+                            onPartnerProfileChange(val);
+                            if (val) setEditingChartB(false);
+                          }}
+                          options={[
+                            { value: '', label: 'Select partner profile…' },
+                            ...profileOptions,
+                          ]}
+                          placeholder="Choose partner birth profile"
+                          searchable={profileOptions.length > 5}
+                        />
+                      </div>
+                    )}
+
+                    {sameSynastryProfile && (
+                      <p className="text-xs font-medium text-[#7A3E36]">
+                        Choose two different birth profiles for a dual-chart comparison.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
           ) : (
             <button
               type="button"
               onClick={onSignIn}
-              className="text-xs font-medium text-[#5C5449] hover:text-[#3D3830] underline underline-offset-2 cursor-pointer"
+              className="w-full min-h-[44px] rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3.5 text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7] transition-colors cursor-pointer"
             >
-              Sign in to select your birth profile
+              Sign in to confirm your birth chart profile
             </button>
           )}
         </div>
@@ -608,7 +760,7 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
       />
       <div
         className={`relative w-full bg-[#FDFBF7] rounded-t-[26px] border-t border-[#FAF7F2]/80 flex flex-col transition-[max-height] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-[0_-14px_40px_-12px_rgba(37,34,30,0.36)] ${
-          expanded ? 'max-h-[92dvh]' : 'max-h-[78dvh]'
+          expanded ? 'max-h-[94dvh]' : 'max-h-[84dvh]'
         }`}
       >
         {/* Drag / Expand Handle */}

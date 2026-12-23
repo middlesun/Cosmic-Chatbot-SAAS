@@ -109,7 +109,9 @@ export interface SimpleProfileOption {
   short_name?: string | null;
   is_default?: boolean;
   birth_date?: string | null;
+  birth_time?: string | null;
   birth_city?: string | null;
+  birth_state?: string | null;
   birth_country?: string | null;
   is_activated?: boolean;
 }

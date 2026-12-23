@@ -1,8 +1,3 @@
-export enum Currency {
-  INR = 'INR',
-  USD = 'USD',
-}
-
 export enum Category {
   TOP = 'TOP',
   CONSULTATIONS = 'CONSULTATIONS',
@@ -15,12 +10,19 @@ export enum Category {
 
 export enum SubCategory {
   LOVE = 'LOVE',
+  BREAKUP = 'BREAKUP',
   MARRIAGE = 'MARRIAGE',
   SECOND_MARRIAGE = 'SECOND_MARRIAGE',
-  BREAKUP = 'BREAKUP',
   JOB = 'JOB',
   WEALTH = 'WEALTH',
   HEALTH = 'HEALTH',
+}
+
+export enum Currency {
+  INR = 'INR',
+  USD = 'USD',
+  AED = 'AED',
+  EUR = 'EUR',
 }
 
 export interface Product {
@@ -29,17 +31,20 @@ export interface Product {
   shortDescription: string;
   longDescription: string;
   priceINR: number;
+  priceUSD?: number;
   category: Category;
   subCategory?: SubCategory;
   icon: string;
-  bullets: string[];
   isPopular?: boolean;
+  bullets: string[];
 }
 
 export function slugify(text: string): string {
   return text
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
 }

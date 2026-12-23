@@ -1397,3 +1397,253 @@ export function validateInstantClarityProduct(
     },
   };
 }
+
+// ─── Phase 3: Complete Immutable Forensic Execution Trace (`report_order_traces`) ─
+
+export interface ReportOrderTraceOverflowChunk {
+  chunkIndex: number;
+  label: string;
+  chars: number;
+  sectionTitles: string[];
+}
+
+export interface ReportOrderTraceOverflowLog {
+  stagePrefix: 'verify_initial' | 'verify_post_correction';
+  overflowed: boolean;
+  strategy: InstantClarityOverflowStrategy;
+  budgetChars: number;
+  baseChars: number;
+  evidenceChars: number;
+  combinedChars: number;
+  totalChunks: number;
+  chunks: ReportOrderTraceOverflowChunk[];
+}
+
+export interface ReportOrderTraceStageRequestParams {
+  model: string | null;
+  temperature: number | null;
+  reasoningEffort: string | null;
+  disableReasoning: boolean | null;
+  maxTokens: number | null;
+  jsonMode: boolean;
+}
+
+export interface ReportOrderTraceStage {
+  stage: string;
+  purpose: 'synthesis' | 'verify' | 'autocorrect';
+  attempt: number;
+  chunkIndex: number | null;
+  totalChunks: number | null;
+  requestParams: ReportOrderTraceStageRequestParams;
+  systemPrompt: string;
+  userPrompt: string;
+  rawResponse: string;
+  parsedJson: Record<string, unknown> | null;
+  durationMs: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  costUsd: number | null;
+  error: string | null;
+  startedAt: string;
+  completedAt: string;
+}
+
+export interface ReportOrderTracePromptComponent {
+  order: number;
+  source: string;
+  key: string;
+  label: string;
+  slug: string | null;
+  versionOrHash: string | null;
+  role: string;
+  charCount: number;
+  approxTokens: number;
+  body: string;
+}
+
+export interface ReportOrderTraceProfileSnapshot {
+  id: string;
+  name: string;
+  shortName: string | null;
+  birthDate: string;
+  birthTime: string;
+  birthCity: string;
+  birthState: string | null;
+  birthCountry: string;
+  latitude: number | string | null;
+  longitude: number | string | null;
+  timezoneOffset: number | string | null;
+  updatedAt: string | null;
+  analyticalUpdatedAt: string | null;
+}
+
+export interface ReportOrderTraceDefectItem {
+  code: string;
+  severity: 'critical' | 'major' | 'minor';
+  message: string;
+  excerpt?: string;
+  deliverableId?: string;
+}
+
+export interface ReportOrderTraceDeterministicSnapshot {
+  passed: boolean;
+  checksRun: string[];
+  defectsFound: ReportOrderTraceDefectItem[];
+  deliverablesCovered: string[];
+  deliverablesMissing: string[];
+}
+
+export interface ReportOrderTrace {
+  schemaVersion: 'ic_order_trace.1.0';
+  orderId: string;
+  userId: string;
+  productId: string;
+  productSlug: string | null;
+  productName: string;
+  astrologyMode: 'vedic' | 'western';
+  capturedAt: string;
+  retentionExpiresAt: string;
+  finalStatus: 'completed' | 'failed';
+  errorCode: string | null;
+  errorMessage: string | null;
+  investigativeMandate: {
+    structured: Record<string, unknown>;
+    text: string;
+  };
+  profileSnapshots: {
+    chartA: ReportOrderTraceProfileSnapshot;
+    chartB: ReportOrderTraceProfileSnapshot | null;
+  };
+  resolvedConfig: {
+    globalDefaults: InstantClarityGlobalSettings;
+    productOverrides: Partial<ConsultationCiConfig> | null;
+    effective: EffectiveInstantClarityConfig;
+    sources: EffectiveInstantClarityConfigSources;
+    runtimeModels: {
+      baseModel: string;
+      verifyModel: string;
+      autoCorrectModel: string;
+    };
+  };
+  promptAssembly: {
+    totalChars: number;
+    totalApproxTokens: number;
+    assembledSystemPrompt: string;
+    assembledUserPrompt: string;
+    components: ReportOrderTracePromptComponent[];
+    reportOnlyModifiers: Array<{ slug: string; body: string; charCount: number }>;
+    legacyPinnedDirectiveText: string | null;
+  };
+  evidencePayload: {
+    sourcePipeline: string;
+    mode: 'vedic' | 'western';
+    domain: string | null;
+    sheetMode: string | null;
+    sheetSource: string | null;
+    includeTemporal: boolean;
+    chartVersion: string;
+    partnerChartVersion: string | null;
+    k10Hash: string | null;
+    t08Hash: string | null;
+    partnerK10Hash: string | null;
+    partnerT08Hash: string | null;
+    natalChars: number;
+    temporalChars: number;
+    combinedChars: number;
+    combinedMarkdown: string;
+    natalMarkdown: string | null;
+    temporalMarkdown: string | null;
+    partnerMarkdown: string | null;
+    transitsText: string | null;
+    overflowLog: ReportOrderTraceOverflowLog[];
+  };
+  stages: ReportOrderTraceStage[];
+  deterministicFindings: {
+    initial: ReportOrderTraceDeterministicSnapshot | null;
+    final: ReportOrderTraceDeterministicSnapshot | null;
+  };
+  defectsFound: ReportOrderTraceDefectItem[];
+  remainingDefects: ReportOrderTraceDefectItem[];
+  autoCorrected: boolean;
+  autoCorrectPasses: number;
+  verifierRan: boolean;
+  finalMarkdown: string | null;
+  reportSummaryCapsule: string | null;
+  metrics: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+    synthesisPasses: number;
+    verificationCalls: number;
+    costUsd: number | null;
+    totalDurationMs: number;
+  };
+  privacyMetadata: {
+    exportMode: 'full_admin';
+    redactedCategories: string[];
+    secretRedactionApplied: boolean;
+    containsSensitiveConsultationData: true;
+  };
+}
+
+const TRACE_SECRET_HEADER_KEY_RE =
+  /^(authorization|x-api-key|api-key|cookie|set-cookie|service_?role_?key|webhook-signature|openrouter_api_key|dodo_webhook_secret|resend_api_key)$/i;
+
+const TRACE_BEARER_RE = /\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
+const TRACE_JWT_RE = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\b/g;
+const TRACE_KEY_PREFIX_RE =
+  /\b(?:sk-or-v1-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{12,}|sk_[A-Za-z0-9_-]{8,}|rk_[A-Za-z0-9_-]{12,}|pk_[A-Za-z0-9_-]{12,}|whsec_[A-Za-z0-9+/=_-]{8,}|sb_secret_[A-Za-z0-9_-]{8,}|re_[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{12,})\b/g;
+
+function scrubTraceString(
+  raw: string,
+  extraSecrets?: Array<{ name?: string; value: string }>
+): string {
+  if (!raw) return raw;
+  let out = raw
+    .replace(TRACE_BEARER_RE, 'Bearer [REDACTED]')
+    .replace(TRACE_JWT_RE, '[REDACTED_JWT]')
+    .replace(TRACE_KEY_PREFIX_RE, '[REDACTED_KEY]');
+  if (extraSecrets && extraSecrets.length > 0) {
+    for (const entry of extraSecrets) {
+      if (entry.value && entry.value.length >= 8 && out.includes(entry.value)) {
+        const tag = entry.name ? `[REDACTED_${entry.name}]` : '[REDACTED_SECRET]';
+        out = out.split(entry.value).join(tag);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Deeply redacts operational secrets (API keys, Bearer tokens, JWTs, known env secrets)
+ * across a `ReportOrderTrace` WITHOUT truncating prompts, evidence, or responses.
+ */
+export function scrubReportOrderTraceSecrets<T>(
+  value: T,
+  extraSecrets?: Array<{ name?: string; value: string }>
+): T {
+  const walk = (node: unknown, key?: string): unknown => {
+    if (node === null || node === undefined) return node;
+    if (key && TRACE_SECRET_HEADER_KEY_RE.test(key)) {
+      return '[REDACTED]';
+    }
+    if (typeof node === 'string') {
+      return scrubTraceString(node, extraSecrets);
+    }
+    if (typeof node === 'number' || typeof node === 'boolean') return node;
+    if (Array.isArray(node)) {
+      return node.map((item) => walk(item));
+    }
+    if (typeof node === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+        out[k] = walk(v, k);
+      }
+      return out;
+    }
+    return node;
+  };
+  return walk(value) as T;
+}
+

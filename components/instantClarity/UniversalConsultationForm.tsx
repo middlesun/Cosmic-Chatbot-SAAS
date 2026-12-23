@@ -34,7 +34,9 @@ const PREVIEW_SAMPLE_PROFILES: SimpleProfileOption[] = [
     is_default: true,
     is_activated: true,
     birth_date: '1994-08-19',
+    birth_time: '06:45',
     birth_city: 'Mumbai',
+    birth_state: 'Maharashtra',
     birth_country: 'India',
   },
   {
@@ -44,7 +46,9 @@ const PREVIEW_SAMPLE_PROFILES: SimpleProfileOption[] = [
     is_default: false,
     is_activated: true,
     birth_date: '1996-03-11',
+    birth_time: '14:20',
     birth_city: 'Bengaluru',
+    birth_state: 'Karnataka',
     birth_country: 'India',
   },
 ];

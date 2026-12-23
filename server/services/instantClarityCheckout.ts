@@ -66,11 +66,28 @@ export interface CheckoutOrderItemInput {
   requestedConsultantSlug?: string | null;
 }
 
+export interface OrderProfileSnapshot {
+  profileId: string;
+  name: string;
+  birthDate: string;
+  birthTime: string;
+  birthCity: string;
+  birthState: string | null;
+  birthCountry: string;
+  latitude: number | null;
+  longitude: number | null;
+  timezoneOffset: number | null;
+  astrologyMode: 'vedic' | 'western';
+  snapshotCapturedAt: string;
+}
+
 export interface CheckoutOrderRecord {
   id: string;
   user_id: string;
   profile_id: string;
   partner_profile_id?: string | null;
+  profile_snapshot_json?: OrderProfileSnapshot | null;
+  partner_profile_snapshot_json?: OrderProfileSnapshot | null;
   report_catalog_id: string;
   astrology_mode?: string | null;
   user_questions?: string | null;
@@ -137,6 +154,9 @@ export interface CheckoutActor {
 }
 
 const SAFE_ORDER_RETURN_COLUMNS =
+  'id, user_id, profile_id, partner_profile_id, profile_snapshot_json, partner_profile_snapshot_json, report_catalog_id, astrology_mode, user_questions, intake_answers_json, custom_question_text, custom_scope_accepted_at, idempotency_key, batch_id, credits_charged, status, progress_step, pdf_status, created_at';
+
+const SAFE_ORDER_RETURN_COLUMNS_NO_SNAPSHOT =
   'id, user_id, profile_id, partner_profile_id, report_catalog_id, astrology_mode, user_questions, intake_answers_json, custom_question_text, custom_scope_accepted_at, idempotency_key, batch_id, credits_charged, status, progress_step, pdf_status, created_at';
 
 const SAFE_ORDER_RETURN_COLUMNS_LEGACY =
@@ -549,6 +569,33 @@ async function ensureProfilesActivated(
   return { ok: true };
 }
 
+function toNullableFiniteNumber(val: number | string | null | undefined): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const num = typeof val === 'number' ? val : Number(val);
+  return Number.isFinite(num) ? num : null;
+}
+
+export function buildOrderProfileSnapshot(
+  profile: CheckoutProfileRow,
+  astrologyMode: 'vedic' | 'western',
+  snapshotCapturedAt: string = new Date().toISOString()
+): OrderProfileSnapshot {
+  return {
+    profileId: profile.id,
+    name: profile.name,
+    birthDate: profile.birth_date || '',
+    birthTime: profile.birth_time || '',
+    birthCity: profile.birth_city || '',
+    birthState: profile.birth_state ?? null,
+    birthCountry: profile.birth_country || '',
+    latitude: toNullableFiniteNumber(profile.latitude),
+    longitude: toNullableFiniteNumber(profile.longitude),
+    timezoneOffset: toNullableFiniteNumber(profile.timezone_offset),
+    astrologyMode,
+    snapshotCapturedAt,
+  };
+}
+
 function buildOrderInsertPayload(params: {
   actorId: string;
   item: PreparedOrderItem;
@@ -556,10 +603,19 @@ function buildOrderInsertPayload(params: {
 }): Record<string, unknown> {
   const { actorId, item, batchId } = params;
   const modeLabel = item.astrologyMode === 'western' ? 'Western' : 'Vedic';
+  const capturedAt = new Date().toISOString();
   return {
     user_id: actorId,
     profile_id: item.primaryProfile.id,
     partner_profile_id: item.partnerProfile?.id || null,
+    profile_snapshot_json: buildOrderProfileSnapshot(
+      item.primaryProfile,
+      item.astrologyMode,
+      capturedAt
+    ),
+    partner_profile_snapshot_json: item.partnerProfile
+      ? buildOrderProfileSnapshot(item.partnerProfile, item.astrologyMode, capturedAt)
+      : null,
     report_catalog_id: item.catalogItem.id,
     astrology_mode: item.astrologyMode,
     user_questions: item.userQuestions,
@@ -844,8 +900,21 @@ export function createSupabaseCheckoutAdapter(
         .eq('user_id', userId)
         .in('idempotency_key', keys)
         .order('created_at', { ascending: true });
-      if (res.error) return [];
-      return (res.data || []) as unknown as CheckoutOrderRecord[];
+      if (!res.error) {
+        return (res.data || []) as unknown as CheckoutOrderRecord[];
+      }
+      if (isMissingColumnErr(res.error)) {
+        const fallbackRes = await supabaseAdmin
+          .from('report_orders')
+          .select(SAFE_ORDER_RETURN_COLUMNS_NO_SNAPSHOT)
+          .eq('user_id', userId)
+          .in('idempotency_key', keys)
+          .order('created_at', { ascending: true });
+        if (!fallbackRes.error) {
+          return (fallbackRes.data || []) as unknown as CheckoutOrderRecord[];
+        }
+      }
+      return [];
     },
 
     async getCatalogItem(catalogId) {
@@ -969,6 +1038,17 @@ export function createSupabaseCheckoutAdapter(
         .insert(payload)
         .select(SAFE_ORDER_RETURN_COLUMNS)
         .single();
+
+      if (res.error && isMissingColumnErr(res.error)) {
+        const withoutSnapshots: Record<string, unknown> = { ...payload };
+        delete withoutSnapshots.profile_snapshot_json;
+        delete withoutSnapshots.partner_profile_snapshot_json;
+        res = await supabaseAdmin
+          .from('report_orders')
+          .insert(withoutSnapshots)
+          .select(SAFE_ORDER_RETURN_COLUMNS_NO_SNAPSHOT)
+          .single();
+      }
 
       if (res.error && isMissingColumnErr(res.error)) {
         const legacyPayload = {

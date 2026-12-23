@@ -14,7 +14,7 @@
 
 import { Router } from 'express';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
-import { logger } from '../lib/logger';
+import { getOperationalSecretValues, logger } from '../lib/logger';
 import { requireAdmin, requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { PLAYBOOKS_BY_ID } from '../services/canonicalPlaybooks';
 import {
@@ -34,6 +34,7 @@ import {
   normalizeSlug,
   sanitizeConsultationCiConfig,
   scrubLegacyScoringLabels,
+  scrubReportOrderTraceSecrets,
   validateDeliverables,
   validateIntakeSchema,
   validateTopicInput,
@@ -545,7 +546,7 @@ const MAX_IMPORT_PRODUCTS = 100;
 
 type ProductImportMode = 'upsert_by_slug' | 'create_new_copy' | 'skip_existing';
 
-function serializeProductForExport(
+export function serializeProductForExport(
   row: Record<string, unknown>,
   topicSlugById: Map<string, string>
 ): Record<string, unknown> {
@@ -614,7 +615,7 @@ function generateUniqueCopySlug(baseSlug: string, existingSlugs: Set<string>): {
   return { slug: fallback, copyNumber: 0 };
 }
 
-function parseImportProductItems(body: unknown): Record<string, unknown>[] | null {
+export function parseImportProductItems(body: unknown): Record<string, unknown>[] | null {
   if (Array.isArray(body)) {
     return body.filter((item): item is Record<string, unknown> =>
       Boolean(item && typeof item === 'object' && !Array.isArray(item))
@@ -1607,6 +1608,109 @@ router.get('/orders/:id', async (req: AuthenticatedRequest, res) => {
       completed_at: row.completed_at ?? null,
     },
   });
+});
+
+async function fetchScrubbedOrderTraceRow(orderId: string): Promise<
+  | {
+      ok: true;
+      trace: Record<string, unknown>;
+      metadata: {
+        id: string;
+        report_order_id: string;
+        schema_version: string;
+        final_status: string;
+        error_code: string | null;
+        retention_expires_at: string | null;
+        captured_at: string;
+      };
+    }
+  | { ok: false; status: number; error: string }
+> {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    return { ok: false, status: 503, error: 'Backend unavailable' };
+  }
+
+  const trimmedId = String(orderId || '').trim();
+  if (!trimmedId || trimmedId.length > 128) {
+    return { ok: false, status: 400, error: 'Invalid order id.' };
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from('report_order_traces')
+    .select(
+      'id, report_order_id, schema_version, final_status, error_code, trace_json, retention_expires_at, captured_at'
+    )
+    .eq('report_order_id', trimmedId)
+    .order('captured_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    if (isMissingColOrTableError(error)) {
+      return {
+        ok: false,
+        status: 503,
+        error: 'Execution trace storage (report_order_traces) is not yet migrated in this database.',
+      };
+    }
+    logger.error('[adminInstantClarity] Failed to load report_order_traces row', {
+      orderId: trimmedId,
+      code: error.code,
+      message: error.message,
+    });
+    return { ok: false, status: 500, error: 'Failed to load execution trace.' };
+  }
+
+  if (!data || !data.trace_json || typeof data.trace_json !== 'object') {
+    return { ok: false, status: 404, error: 'Execution trace not found for this order.' };
+  }
+
+  const scrubbed = scrubReportOrderTraceSecrets(
+    data.trace_json as Record<string, unknown>,
+    getOperationalSecretValues()
+  );
+
+  return {
+    ok: true,
+    trace: scrubbed,
+    metadata: {
+      id: String(data.id),
+      report_order_id: String(data.report_order_id),
+      schema_version: String(data.schema_version || 'ic_order_trace.1.0'),
+      final_status: String(data.final_status || 'unknown'),
+      error_code: data.error_code ? String(data.error_code) : null,
+      retention_expires_at: data.retention_expires_at ? String(data.retention_expires_at) : null,
+      captured_at: String(data.captured_at || ''),
+    },
+  };
+}
+
+router.get('/orders/:id/trace', async (req: AuthenticatedRequest, res) => {
+  const result = await fetchScrubbedOrderTraceRow(String(req.params.id || ''));
+  if (result.ok === false) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    trace: result.trace,
+    metadata: result.metadata,
+  });
+});
+
+router.get('/orders/:id/trace/download', async (req: AuthenticatedRequest, res) => {
+  const orderId = String(req.params.id || '');
+  const result = await fetchScrubbedOrderTraceRow(orderId);
+  if (result.ok === false) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
+  const safeFileId = orderId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80) || 'order';
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="order-trace-${safeFileId}.json"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(JSON.stringify(result.trace, null, 2));
 });
 
 router.post('/orders/:id/retry', async (req: AuthenticatedRequest, res) => {

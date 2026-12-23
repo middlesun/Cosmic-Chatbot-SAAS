@@ -85,6 +85,37 @@ export function redactString(input: string, maxLen = MAX_STRING_LEN): string {
   return out;
 }
 
+export function getOperationalSecretValues(): Array<{ name: string; value: string }> {
+  const out: Array<{ name: string; value: string }> = [];
+  for (const envName of SECRET_ENV_NAMES) {
+    const val = process.env[envName];
+    if (val && val.length >= 8) {
+      out.push({ name: envName, value: val });
+    }
+  }
+  return out;
+}
+
+export function redactSecretsWithoutTruncation(
+  input: string,
+  extraSecrets?: Array<{ name?: string; value: string }>
+): string {
+  if (!input) return '';
+  let out = String(input)
+    .replace(BEARER_RE, 'Bearer [REDACTED]')
+    .replace(JWT_RE, '[REDACTED_JWT]')
+    .replace(KEY_PREFIX_RE, '[REDACTED_KEY]');
+
+  const secrets = extraSecrets ?? getOperationalSecretValues();
+  for (const entry of secrets) {
+    if (entry.value && entry.value.length >= 8 && out.includes(entry.value)) {
+      const tag = entry.name ? `[REDACTED_${entry.name}]` : '[REDACTED_SECRET]';
+      out = out.split(entry.value).join(tag);
+    }
+  }
+  return out;
+}
+
 export function sanitizeError(err: unknown): Record<string, unknown> {
   if (err instanceof Error) {
     const isProd =

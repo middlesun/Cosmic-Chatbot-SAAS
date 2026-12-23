@@ -1,14 +1,26 @@
 /**
- * Instant Clarity — Mandatory Verification, AutoCorrect & Summary Capsule Engine (Phase 2)
+ * Instant Clarity — Mandatory Verification, AutoCorrect & Summary Capsule Engine (Phase 3)
  *
  * Pure TypeScript — ZERO `node:*` imports (safe for Cloudflare Workers & Vite).
  * Runs on EVERY paid consultation regardless of price or internal tier.
  * AutoCorrect is NEVER gated as a premium feature.
+ *
+ * Phase 3 hardening:
+ *  - ZERO silent truncation of groundedEvidenceBrief, draftMarkdown, mandate, or LLM responses.
+ *  - Section-preserving multi-chunk overflow handling keeping Chart A/B headers, divisional/temporal
+ *    labels, full draft, and complete Investigative Mandate intact in every chunk.
+ *  - Bounded verifier retries on thrown errors or unparseable JSON — NEVER publishes unverified.
+ *  - Conditional AutoCorrect followed by renewed independent LLM verification (+ deterministic checks).
+ *  - Complete immutable stage-by-stage trace capture & overflow decision logging.
  */
 
 import {
   enforceMandatoryVerification,
   type ConsultationDeliverable,
+  type InstantClarityOverflowStrategy,
+  type ReportOrderTraceOverflowChunk,
+  type ReportOrderTraceOverflowLog,
+  type ReportOrderTraceStage,
   type VerificationConfig,
 } from '../../lib/instantClaritySchema';
 
@@ -49,8 +61,45 @@ export interface VerificationJson {
   verifiedAt: string;
 }
 
+export type VerificationErrorCode =
+  | 'VERIFIER_CONTEXT_OVERFLOW'
+  | 'VERIFIER_EXECUTION_FAILED'
+  | 'VERIFICATION_DEFECTS_UNRESOLVED';
+
+export interface VerificationErrorDetails {
+  traceStages: ReportOrderTraceStage[];
+  overflowLogs: ReportOrderTraceOverflowLog[];
+  initialDeterministic: DeterministicVerificationResult;
+  finalDeterministic: DeterministicVerificationResult;
+  defectsFound: VerificationDefect[];
+  remainingDefects: VerificationDefect[];
+  autoCorrected: boolean;
+  autoCorrectPasses: number;
+  verifierRan: boolean;
+  usage: VerificationUsageTotals;
+}
+
+export class VerificationPipelineError extends Error {
+  public readonly code: VerificationErrorCode;
+  public readonly details: VerificationErrorDetails;
+
+  constructor(code: VerificationErrorCode, message: string, details: VerificationErrorDetails) {
+    super(message);
+    this.name = 'VerificationPipelineError';
+    this.code = code;
+    this.details = details;
+  }
+}
+
 export interface VerificationLlmCallParams {
   purpose: 'verify' | 'autocorrect';
+  stage?: string;
+  attempt?: number;
+  chunkIndex?: number;
+  totalChunks?: number;
+  model?: string | null;
+  temperature?: number;
+  reasoningEffort?: string | null;
   system: string;
   prompt: string;
   maxTokens: number;
@@ -59,6 +108,8 @@ export interface VerificationLlmCallParams {
 
 export interface VerificationLlmCallResult {
   text: string;
+  model?: string | null;
+  durationMs?: number;
   promptTokens?: number;
   completionTokens?: number;
   totalTokens?: number;
@@ -80,11 +131,27 @@ export interface VerifyAndAutoCorrectParams {
   reportTitle: string;
   astrologyMode: 'vedic' | 'western';
   chartVersion: string;
+  investigativeMandateText?: string | null;
   provenanceNotices?: string[];
   verificationConfig?: Partial<VerificationConfig> | null;
   priceCredits?: number;
   isActive?: boolean;
   maxTokens?: number;
+  // Configurable verifier & AutoCorrect execution settings
+  verifyPromptBody?: string | null;
+  verifyModel?: string | null;
+  verifyTemperature?: number | null;
+  verifyReasoningEffort?: string | null;
+  verifyMaxTokens?: number | null;
+  autoCorrectPromptBody?: string | null;
+  autoCorrectModel?: string | null;
+  autoCorrectTemperature?: number | null;
+  autoCorrectReasoningEffort?: string | null;
+  autoCorrectMaxTokens?: number | null;
+  maxVerifierRetries?: number | null;
+  maxAutoCorrectPasses?: number | null;
+  contextBudgetChars?: number | null;
+  overflowStrategy?: InstantClarityOverflowStrategy | null;
   completeLlm: (params: VerificationLlmCallParams) => Promise<VerificationLlmCallResult>;
   nowIso?: () => string;
 }
@@ -94,7 +161,15 @@ export interface VerifyAndAutoCorrectResult {
   verificationJson: VerificationJson;
   reportSummaryCapsule: string;
   usage: VerificationUsageTotals;
+  traceStages: ReportOrderTraceStage[];
+  overflowLogs: ReportOrderTraceOverflowLog[];
+  initialDeterministic: DeterministicVerificationResult;
+  finalDeterministic: DeterministicVerificationResult;
 }
+
+export const DEFAULT_VERIFIER_CONTEXT_BUDGET_CHARS = 120_000;
+export const DEFAULT_MAX_VERIFIER_RETRIES = 2;
+const MIN_EVIDENCE_CHUNK_CHARS = 1_000;
 
 const STOP_WORDS = new Set([
   'the',
@@ -143,7 +218,7 @@ function extractKeywords(text: string): string[] {
 function captureMatchExcerpt(text: string, matchIndex: number, matchLen: number): string {
   const start = Math.max(0, matchIndex - 32);
   const end = Math.min(text.length, matchIndex + matchLen + 32);
-  return text.slice(start, end).replace(/\s+/g, ' ').trim().slice(0, 140);
+  return text.slice(start, end).replace(/\s+/g, ' ').trim();
 }
 
 function countWordsSimple(text: string): number {
@@ -246,7 +321,6 @@ export function runDeterministicVerificationChecks(params: {
   for (const pat of probabilityPatterns) {
     const match = pat.regex.exec(md);
     if (match) {
-      // Allow explicit epistemic negation directly mentioning canonicalEventProbability or "no 85% probability"
       const prefix = md.slice(Math.max(0, match.index - 24), match.index).toLowerCase();
       if (/\b(?:no|not|never|zero|avoid|without)\s+$/.test(prefix)) continue;
       defects.push({
@@ -385,6 +459,7 @@ export function formatDeliverablesDirectiveBlock(
 function safeParseJsonObject(raw: string): Record<string, unknown> | null {
   try {
     const trimmed = String(raw || '').trim();
+    if (!trimmed) return null;
     const unfenced = trimmed
       .replace(/^```(?:json)?\s*/i, '')
       .replace(/\s*```$/i, '')
@@ -503,71 +578,248 @@ function normalizeLlmDefectList(raw: unknown): VerificationDefect[] {
     out.push({
       code,
       severity,
-      message: message.slice(0, 300),
+      message,
       ...(typeof obj.deliverableId === 'string' && obj.deliverableId.trim()
-        ? { deliverableId: obj.deliverableId.trim().slice(0, 64) }
+        ? { deliverableId: obj.deliverableId.trim() }
         : {}),
       ...(typeof obj.excerpt === 'string' && obj.excerpt.trim()
-        ? { excerpt: obj.excerpt.trim().slice(0, 140) }
+        ? { excerpt: obj.excerpt.trim() }
         : {}),
     });
   }
   return out;
 }
 
-/**
- * Mandatory Verification & Corrective Reconstruction pipeline.
- * Always runs Step A (deterministic invariants) + Step B (independent LLM verifier)
- * and automatically triggers AutoCorrect if ANY material defect is found.
- */
-export async function verifyAndAutoCorrectConsultation(
-  params: VerifyAndAutoCorrectParams
-): Promise<VerifyAndAutoCorrectResult> {
-  const nowIso = params.nowIso || (() => new Date().toISOString());
-  const effectiveCfg = enforceMandatoryVerification(
-    params.isActive !== false,
-    params.priceCredits ?? 1,
-    params.verificationConfig
-  );
-  const maxPasses = Math.max(1, Math.min(2, effectiveCfg.maxAutoCorrectPasses || 1));
-  const maxTokens = Math.max(1600, params.maxTokens ?? 4096);
-  const usage: VerificationUsageTotals = {
-    promptTokens: 0,
-    completionTokens: 0,
-    totalTokens: 0,
-    costUsd: null,
-    calls: 0,
+function deduplicateDefects(defects: VerificationDefect[]): VerificationDefect[] {
+  const seen = new Set<string>();
+  const out: VerificationDefect[] = [];
+  for (const d of defects) {
+    const key = `${d.code}|${d.severity}|${d.deliverableId || ''}|${d.message.trim().toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(d);
+  }
+  return out;
+}
+
+function hasMaterialDefects(defects: VerificationDefect[]): boolean {
+  return defects.some((d) => d.severity === 'critical' || d.severity === 'major');
+}
+
+interface EvidenceSection {
+  title: string;
+  chartLabel: string | null;
+  divisionOrTemporalLabel: string | null;
+  text: string;
+}
+
+interface EvidenceChunkPlan {
+  chunkIndex: number;
+  label: string;
+  text: string;
+  sectionTitles: string[];
+}
+
+const CHART_BANNER_RE = /^===\s*(CHART\s+[AB][^=]*?)\s*===/im;
+const SECTION_BOUNDARY_RE = /^(?:===\s*CHART\s+[AB].*?===|#{1,4}\s+.+)$/i;
+const DIVISION_TEMPORAL_RE = /\b(D(?:1|2|3|4|7|9|10|12|16|20|24|27|30|40|45|60)|Navamsa|Dasamsa|Temporal|T0[1-8]|K0[1-9]|K10|Gochar|Transit|Vimshottari|Dasha|KP\b|Ashtakavarga|Shadbala)\b/i;
+
+function splitEvidenceIntoSections(evidence: string): EvidenceSection[] {
+  const lines = evidence.split(/\r?\n/);
+  const sections: EvidenceSection[] = [];
+  let currentChartLabel: string | null = null;
+  let currentTitle = 'Evidence Header';
+  let currentLines: string[] = [];
+
+  const flush = () => {
+    const text = currentLines.join('\n').trim();
+    if (!text) return;
+    const divMatch = `${currentTitle}\n${text.slice(0, 400)}`.match(DIVISION_TEMPORAL_RE);
+    sections.push({
+      title: currentTitle,
+      chartLabel: currentChartLabel,
+      divisionOrTemporalLabel: divMatch ? divMatch[0] : null,
+      text,
+    });
+    currentLines = [];
   };
 
-  let currentMarkdown = String(params.draftMarkdown || '').trim();
-  const initialDet = runDeterministicVerificationChecks({
-    markdown: currentMarkdown,
-    deliverables: params.deliverables,
-    config: effectiveCfg,
-  });
+  for (const line of lines) {
+    if (SECTION_BOUNDARY_RE.test(line.trim())) {
+      flush();
+      const chartMatch = line.match(CHART_BANNER_RE);
+      if (chartMatch && chartMatch[1]) {
+        currentChartLabel = chartMatch[1].trim();
+      }
+      currentTitle = line.trim().replace(/^#+\s*/, '').replace(/^===+\s*|\s*===+$/g, '').trim() || 'Section';
+      currentLines.push(line);
+    } else {
+      currentLines.push(line);
+    }
+  }
+  flush();
 
-  const checksRun = new Set<string>(initialDet.checksRun);
-  checksRun.add('independent_llm_verifier');
+  return sections.length > 0
+    ? sections
+    : [{ title: 'Complete Evidence', chartLabel: null, divisionOrTemporalLabel: null, text: evidence }];
+}
 
-  const allDefects: VerificationDefect[] = [...initialDet.defectsFound];
-  let llmSummaryCapsule = '';
-  let llmReportedDefects: VerificationDefect[] = [];
-  let llmCorrectiveInstructions = '';
-  let verifierRan = false;
+function splitOversizedSectionByLines(section: EvidenceSection, maxChars: number): EvidenceSection[] {
+  if (section.text.length <= maxChars) return [section];
+  const paragraphs = section.text.split(/\n\n+/);
+  const parts: EvidenceSection[] = [];
+  let buffer = '';
+  let partIdx = 1;
 
-  const evidenceExcerpt = String(params.groundedEvidenceBrief || '').slice(0, 14000);
-  const deliverablesBlock = formatDeliverablesDirectiveBlock(params.deliverables);
+  const pushPart = (content: string) => {
+    const trimmed = content.trim();
+    if (!trimmed) return;
+    parts.push({
+      ...section,
+      title: `${section.title} (Part ${partIdx})`,
+      text: trimmed,
+    });
+    partIdx += 1;
+  };
 
-  // Step B: Independent LLM Verification Pass
-  try {
-    const verifyRes = await params.completeLlm({
-      purpose: 'verify',
-      jsonMode: true,
-      maxTokens: Math.min(1800, maxTokens),
-      system: `You are an independent Epistemic Integrity & Deliverable Auditor for CosmicCouncil.
+  for (const para of paragraphs) {
+    if (para.length > maxChars) {
+      if (buffer.trim()) {
+        pushPart(buffer);
+        buffer = '';
+      }
+      const lines = para.split(/\r?\n/);
+      let lineBuf = '';
+      for (const line of lines) {
+        if (line.length > maxChars) {
+          // Single unbroken line exceeds budget — fail cleanly rather than slicing evidence mid-record
+          return [];
+        }
+        const candidate = lineBuf ? `${lineBuf}\n${line}` : line;
+        if (candidate.length > maxChars && lineBuf) {
+          pushPart(lineBuf);
+          lineBuf = line;
+        } else {
+          lineBuf = candidate;
+        }
+      }
+      if (lineBuf.trim()) pushPart(lineBuf);
+      continue;
+    }
+
+    const candidate = buffer ? `${buffer}\n\n${para}` : para;
+    if (candidate.length > maxChars && buffer) {
+      pushPart(buffer);
+      buffer = para;
+    } else {
+      buffer = candidate;
+    }
+  }
+  if (buffer.trim()) pushPart(buffer);
+  return parts;
+}
+
+function extractChartHeadersBanner(evidence: string): string {
+  const matches = evidence.match(/^===\s*CHART\s+[AB][^\n]*===$/gim);
+  if (!matches || matches.length === 0) return '';
+  return `PRESERVED CHART IDENTITIES (FULL EVIDENCE PARTITIONED ACROSS CHUNKS):\n${Array.from(new Set(matches.map((m) => m.trim()))).join('\n')}`;
+}
+
+export function partitionEvidenceForVerification(params: {
+  evidence: string;
+  availableEvidenceChars: number;
+}): { ok: true; chunks: EvidenceChunkPlan[] } | { ok: false; reason: string } {
+  const { evidence, availableEvidenceChars } = params;
+  if (availableEvidenceChars < MIN_EVIDENCE_CHUNK_CHARS) {
+    return {
+      ok: false,
+      reason: `Draft, mandate, and verifier framing leave only ${availableEvidenceChars} chars for evidence (minimum ${MIN_EVIDENCE_CHUNK_CHARS} chars required).`,
+    };
+  }
+
+  const globalChartBanner = extractChartHeadersBanner(evidence);
+  const bannerOverhead = globalChartBanner ? globalChartBanner.length + 220 : 220;
+  const maxSectionPayloadChars = availableEvidenceChars - bannerOverhead;
+
+  if (maxSectionPayloadChars < 500) {
+    return {
+      ok: false,
+      reason: `Insufficient chunk headroom (${maxSectionPayloadChars} chars) after preserving Chart A/B headers and chunk metadata.`,
+    };
+  }
+
+  const rawSections = splitEvidenceIntoSections(evidence);
+  const sections: EvidenceSection[] = [];
+  for (const sec of rawSections) {
+    if (sec.text.length <= maxSectionPayloadChars) {
+      sections.push(sec);
+    } else {
+      const sub = splitOversizedSectionByLines(sec, maxSectionPayloadChars);
+      if (sub.length === 0) {
+        return {
+          ok: false,
+          reason: `Section "${sec.title}" contains an indivisible line exceeding chunk budget (${maxSectionPayloadChars} chars).`,
+        };
+      }
+      sections.push(...sub);
+    }
+  }
+
+  const chunks: EvidenceChunkPlan[] = [];
+  let activeSections: EvidenceSection[] = [];
+  let activeChars = 0;
+
+  const flushChunk = () => {
+    if (activeSections.length === 0) return;
+    const chunkIdx = chunks.length + 1;
+    const chartLabels = Array.from(
+      new Set(activeSections.map((s) => s.chartLabel).filter((x): x is string => Boolean(x)))
+    );
+    const divLabels = Array.from(
+      new Set(
+        activeSections.map((s) => s.divisionOrTemporalLabel).filter((x): x is string => Boolean(x))
+      )
+    );
+    const prefixLines: string[] = [];
+    if (globalChartBanner) prefixLines.push(globalChartBanner);
+    prefixLines.push(
+      `[EVIDENCE CHUNK ${chunkIdx} · Active Chart(s): ${chartLabels.join(' | ') || 'Primary Chart'} · Labels: ${divLabels.join(', ') || 'General'}]`
+    );
+    const sectionTitles = activeSections.map((s) => s.title);
+    const body = activeSections.map((s) => s.text).join('\n\n');
+    const fullText = `${prefixLines.join('\n')}\n\n${body}`;
+    chunks.push({
+      chunkIndex: chunkIdx,
+      label: `Chunk ${chunkIdx} (${chartLabels.join(' / ') || 'Primary Chart'}${divLabels.length > 0 ? ` · ${divLabels.slice(0, 3).join(', ')}` : ''})`,
+      text: fullText,
+      sectionTitles,
+    });
+    activeSections = [];
+    activeChars = 0;
+  };
+
+  for (const sec of sections) {
+    const addedLen = sec.text.length + (activeSections.length > 0 ? 2 : 0);
+    if (activeSections.length > 0 && activeChars + addedLen > maxSectionPayloadChars) {
+      flushChunk();
+    }
+    activeSections.push(sec);
+    activeChars += sec.text.length + (activeSections.length > 1 ? 2 : 0);
+  }
+  flushChunk();
+
+  if (chunks.length === 0) {
+    return { ok: false, reason: 'Failed to partition evidence into verification chunks.' };
+  }
+
+  return { ok: true, chunks };
+}
+
+function buildDefaultVerifierSystemPrompt(chartVersion: string): string {
+  return `You are an independent Epistemic Integrity & Deliverable Auditor for CosmicCouncil.
 Your ONLY job is to audit a drafted astrology consultation against:
 1. Grounded Chart Intelligence evidence (never invent placements, dashas, transits, or dates).
-2. The mandatory Deliverables Contract (every REQUIRED deliverable must be structurally present).
+2. The complete purchased Investigative Mandate & mandatory Deliverables Contract (every REQUIRED deliverable must be structurally present).
 3. Non-negotiable safety & mathematical invariants:
    - Zero fabricated event probability percentages (canonicalEventProbability=null).
    - Zero scalar 0-100 / composite scores (compositeAuthorized=false).
@@ -580,120 +832,593 @@ Respond strictly as valid JSON with keys:
   "correctiveInstructions": string,
   "reportSummaryCapsule": string
 }
-The "reportSummaryCapsule" MUST be a plain, grounded 300-500 word summary stating: key chart drivers, timing windows discussed, core conclusions, chartVersion (${params.chartVersion}), and honest limitations.`,
-      prompt: `REPORT: ${params.reportTitle} (${params.astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Sidereal'})
-CHART VERSION: ${params.chartVersion}
+The "reportSummaryCapsule" MUST be a plain, grounded 300-500 word summary stating: key chart drivers, timing windows discussed, core conclusions, chartVersion (${chartVersion}), and honest limitations.`;
+}
 
-${deliverablesBlock}
-
-STEP A DETERMINISTIC FINDINGS (${initialDet.passed ? 'PASSED' : 'DEFECTS FOUND'}):
-${initialDet.defectsFound.length > 0 ? JSON.stringify(initialDet.defectsFound, null, 2) : 'None'}
-
-GROUNDED EVIDENCE BRIEF (AUTHORITATIVE):
-${evidenceExcerpt}
-
-DRAFTED ANALYSIS TO AUDIT:
-${currentMarkdown.slice(0, 18000)}`,
-    });
-    verifierRan = true;
-    accumulateUsage(usage, verifyRes);
-
-    const parsed = safeParseJsonObject(verifyRes.text);
-    if (parsed) {
-      llmReportedDefects = normalizeLlmDefectList(parsed.defectsFound);
-      if (typeof parsed.correctiveInstructions === 'string') {
-        llmCorrectiveInstructions = parsed.correctiveInstructions.trim();
-      }
-      if (typeof parsed.reportSummaryCapsule === 'string') {
-        llmSummaryCapsule = parsed.reportSummaryCapsule.trim();
-      }
-      if (parsed.passed === false && llmReportedDefects.length === 0) {
-        llmReportedDefects.push({
-          code: 'factual_grounding',
-          severity: 'major',
-          message:
-            llmCorrectiveInstructions ||
-            'Independent verifier flagged material grounding or coverage defects.',
-        });
-      }
-    }
-  } catch {
-    // Non-fatal: deterministic checks remain authoritative and will still trigger AutoCorrect
-    verifierRan = false;
-  }
-
-  for (const d of llmReportedDefects) {
-    allDefects.push(d);
-  }
-
-  const hasMaterialDefects =
-    !initialDet.passed ||
-    llmReportedDefects.some((d) => d.severity === 'critical' || d.severity === 'major');
-
-  let autoCorrected = false;
-  let autoCorrectPasses = 0;
-  let latestDet = initialDet;
-
-  if (hasMaterialDefects && effectiveCfg.autoCorrectEnabled) {
-    let activeDefects: VerificationDefect[] = [...initialDet.defectsFound, ...llmReportedDefects];
-    for (let pass = 0; pass < maxPasses; pass++) {
-      checksRun.add(`autocorrect_pass_${pass + 1}`);
-      const fixRes = await params.completeLlm({
-        purpose: 'autocorrect',
-        maxTokens,
-        system: `You are the Mandatory AutoCorrect Editor for CosmicCouncil.
+function buildDefaultAutoCorrectSystemPrompt(): string {
+  return `You are the Mandatory AutoCorrect Editor for CosmicCouncil.
 Rewrite and repair the drafted consultation in full clean Markdown using ONLY the provided grounded Chart Intelligence evidence.
 STRICT RULES:
-- Fix EVERY listed defect completely.
+- Apply the minimum necessary reconstruction to fix EVERY listed defect while preserving valid depth and accurate grounded findings.
 - Remove ALL fabricated probability percentages (e.g., "85% probability", "70% chance").
 - Remove ALL scalar 0-100 / composite / overall scores (e.g., "(0-100 score)", "78/100").
 - Never assign 0 to Rahu/Ketu Shadbala or Ashtakavarga — state clearly that lunar nodes are excluded / not applicable.
 - Remove ALL fatalism, fear-mongering, medical/legal diagnoses, guaranteed financial claims, and ritual/gemstone upsells.
-- Ensure EVERY REQUIRED deliverable in the Deliverables Contract has a dedicated, clearly titled, thoroughly grounded section.
-- Preserve accurate grounded astrological detail, Support vs Constraint separation, and tone ("Modern Observatory Journal").
-- Output ONLY the final corrected Markdown dossier — no meta-commentary or changelog.`,
-        prompt: `REPORT: ${params.reportTitle} (${params.astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Sidereal'})
+- Ensure EVERY REQUIRED deliverable in the Deliverables Contract and Investigative Mandate has a dedicated, clearly titled, thoroughly grounded section.
+- Preserve Support vs Constraint separation and calm tone ("Modern Observatory Journal").
+- Output ONLY the final corrected Markdown dossier — no meta-commentary or changelog.`;
+}
+
+function buildVerifierUserPrompt(params: {
+  reportTitle: string;
+  astrologyMode: 'vedic' | 'western';
+  chartVersion: string;
+  mandateBlock: string;
+  deliverablesBlock: string;
+  deterministic: DeterministicVerificationResult;
+  evidenceText: string;
+  draftMarkdown: string;
+  chunkNote?: string;
+}): string {
+  return `REPORT: ${params.reportTitle} (${params.astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Sidereal'})
+CHART VERSION: ${params.chartVersion}${params.chunkNote ? `\nVERIFICATION PASS NOTE: ${params.chunkNote}` : ''}
+
+${params.mandateBlock}
+
+${params.deliverablesBlock}
+
+STEP A DETERMINISTIC FINDINGS (${params.deterministic.passed ? 'PASSED' : 'DEFECTS FOUND'}):
+${params.deterministic.defectsFound.length > 0 ? JSON.stringify(params.deterministic.defectsFound, null, 2) : 'None'}
+
+GROUNDED EVIDENCE BRIEF (AUTHORITATIVE):
+${params.evidenceText}
+
+DRAFTED ANALYSIS TO AUDIT:
+${params.draftMarkdown}`;
+}
+
+interface IndependentVerifierPassOutcome {
+  defectsFound: VerificationDefect[];
+  correctiveInstructions: string;
+  reportSummaryCapsule: string;
+  verifierPassedAllChunks: boolean;
+}
+
+/**
+ * Mandatory Verification & Corrective Reconstruction pipeline.
+ * Always runs Step A (deterministic invariants) + Step B (independent LLM verifier)
+ * with zero silent truncation, bounded retries, overflow handling, conditional AutoCorrect,
+ * and renewed independent verification after AutoCorrect.
+ */
+export async function verifyAndAutoCorrectConsultation(
+  params: VerifyAndAutoCorrectParams
+): Promise<VerifyAndAutoCorrectResult> {
+  const nowIso = params.nowIso || (() => new Date().toISOString());
+  const effectiveCfg = enforceMandatoryVerification(
+    params.isActive !== false,
+    params.priceCredits ?? 1,
+    params.verificationConfig
+  );
+  const maxAutoCorrectPasses = Math.max(
+    1,
+    Math.min(2, Number(params.maxAutoCorrectPasses ?? effectiveCfg.maxAutoCorrectPasses ?? 1))
+  );
+  const maxVerifierRetries = Math.max(
+    0,
+    Math.min(5, Math.round(params.maxVerifierRetries ?? DEFAULT_MAX_VERIFIER_RETRIES))
+  );
+  const contextBudgetChars = Math.max(
+    4_000,
+    Math.round(params.contextBudgetChars ?? DEFAULT_VERIFIER_CONTEXT_BUDGET_CHARS)
+  );
+  const overflowStrategy: InstantClarityOverflowStrategy =
+    params.overflowStrategy === 'fail_overflow' ? 'fail_overflow' : 'multi_pass_section_preserving';
+
+  const verifyMaxTokens = Math.max(
+    600,
+    Math.round(params.verifyMaxTokens ?? Math.min(2400, params.maxTokens ?? 4096))
+  );
+  const autoCorrectMaxTokens = Math.max(
+    1200,
+    Math.round(params.autoCorrectMaxTokens ?? params.maxTokens ?? 4096)
+  );
+
+  const verifySystemPrompt =
+    typeof params.verifyPromptBody === 'string' && params.verifyPromptBody.trim()
+      ? params.verifyPromptBody.trim()
+      : buildDefaultVerifierSystemPrompt(params.chartVersion);
+  const autoCorrectSystemPrompt =
+    typeof params.autoCorrectPromptBody === 'string' && params.autoCorrectPromptBody.trim()
+      ? params.autoCorrectPromptBody.trim()
+      : buildDefaultAutoCorrectSystemPrompt();
+
+  const usage: VerificationUsageTotals = {
+    promptTokens: 0,
+    completionTokens: 0,
+    totalTokens: 0,
+    costUsd: null,
+    calls: 0,
+  };
+  const traceStages: ReportOrderTraceStage[] = [];
+  const overflowLogs: ReportOrderTraceOverflowLog[] = [];
+
+  let currentMarkdown = String(params.draftMarkdown || '').trim();
+  const fullEvidence = String(params.groundedEvidenceBrief || '');
+  const deliverablesBlock = formatDeliverablesDirectiveBlock(params.deliverables);
+  const mandateBlock =
+    typeof params.investigativeMandateText === 'string' && params.investigativeMandateText.trim()
+      ? params.investigativeMandateText.trim()
+      : `INVESTIGATIVE MANDATE — ${params.reportTitle}\nAudit deliverable coverage, factual grounding, and epistemic safety across the complete draft.`;
+
+  const initialDet = runDeterministicVerificationChecks({
+    markdown: currentMarkdown,
+    deliverables: params.deliverables,
+    config: effectiveCfg,
+  });
+  let latestDet = initialDet;
+  let allDefects: VerificationDefect[] = [...initialDet.defectsFound];
+  let verifierRan = false;
+  let autoCorrected = false;
+  let autoCorrectPasses = 0;
+
+  const makeErrorDetails = (remaining: VerificationDefect[]): VerificationErrorDetails => ({
+    traceStages,
+    overflowLogs,
+    initialDeterministic: initialDet,
+    finalDeterministic: latestDet,
+    defectsFound: deduplicateDefects(allDefects),
+    remainingDefects: remaining,
+    autoCorrected,
+    autoCorrectPasses,
+    verifierRan,
+    usage,
+  });
+
+  const runIndependentVerifierPass = async (opts: {
+    stagePrefix: 'verify_initial' | 'verify_post_correction';
+    draft: string;
+    deterministic: DeterministicVerificationResult;
+  }): Promise<IndependentVerifierPassOutcome> => {
+    const emptyPrompt = buildVerifierUserPrompt({
+      reportTitle: params.reportTitle,
+      astrologyMode: params.astrologyMode,
+      chartVersion: params.chartVersion,
+      mandateBlock,
+      deliverablesBlock,
+      deterministic: opts.deterministic,
+      evidenceText: '',
+      draftMarkdown: opts.draft,
+      chunkNote: 'MULTI-PASS CHUNK 99 OF 99 — Aggregate findings cleanly for this evidence partition.',
+    });
+    const baseChars = verifySystemPrompt.length + emptyPrompt.length;
+    const combinedChars = baseChars + fullEvidence.length;
+    const overflowed = combinedChars > contextBudgetChars;
+
+    let chunks: EvidenceChunkPlan[];
+    if (!overflowed) {
+      chunks = [
+        {
+          chunkIndex: 1,
+          label: 'Single Full-Context Pass',
+          text: fullEvidence,
+          sectionTitles: ['Complete Grounded Evidence'],
+        },
+      ];
+    } else {
+      if (overflowStrategy === 'fail_overflow') {
+        const logEntry: ReportOrderTraceOverflowLog = {
+          stagePrefix: opts.stagePrefix,
+          overflowed: true,
+          strategy: overflowStrategy,
+          budgetChars: contextBudgetChars,
+          baseChars,
+          evidenceChars: fullEvidence.length,
+          combinedChars,
+          totalChunks: 0,
+          chunks: [],
+        };
+        overflowLogs.push(logEntry);
+        throw new VerificationPipelineError(
+          'VERIFIER_CONTEXT_OVERFLOW',
+          `Verifier context overflow (${combinedChars} chars > budget ${contextBudgetChars} chars) with overflowStrategy=fail_overflow.`,
+          makeErrorDetails(opts.deterministic.defectsFound)
+        );
+      }
+
+      const availableEvidenceChars = contextBudgetChars - baseChars;
+      const partitionRes = partitionEvidenceForVerification({
+        evidence: fullEvidence,
+        availableEvidenceChars,
+      });
+      if (partitionRes.ok === false) {
+        const logEntry: ReportOrderTraceOverflowLog = {
+          stagePrefix: opts.stagePrefix,
+          overflowed: true,
+          strategy: overflowStrategy,
+          budgetChars: contextBudgetChars,
+          baseChars,
+          evidenceChars: fullEvidence.length,
+          combinedChars,
+          totalChunks: 0,
+          chunks: [],
+        };
+        overflowLogs.push(logEntry);
+        throw new VerificationPipelineError(
+          'VERIFIER_CONTEXT_OVERFLOW',
+          `VERIFIER_CONTEXT_OVERFLOW: ${partitionRes.reason}`,
+          makeErrorDetails(opts.deterministic.defectsFound)
+        );
+      }
+      chunks = partitionRes.chunks;
+    }
+
+    const overflowChunksMeta: ReportOrderTraceOverflowChunk[] = chunks.map((c) => ({
+      chunkIndex: c.chunkIndex,
+      label: c.label,
+      chars: c.text.length,
+      sectionTitles: c.sectionTitles,
+    }));
+    overflowLogs.push({
+      stagePrefix: opts.stagePrefix,
+      overflowed,
+      strategy: overflowStrategy,
+      budgetChars: contextBudgetChars,
+      baseChars,
+      evidenceChars: fullEvidence.length,
+      combinedChars,
+      totalChunks: chunks.length,
+      chunks: overflowChunksMeta,
+    });
+
+    const chunkDefects: VerificationDefect[] = [];
+    const instructionParts: string[] = [];
+    let bestCapsule = '';
+    let allPassed = true;
+
+    for (const chunk of chunks) {
+      const isChunked = chunks.length > 1;
+      const stageName = isChunked
+        ? `${opts.stagePrefix}_chunk_${chunk.chunkIndex}`
+        : opts.stagePrefix;
+      const userPrompt = buildVerifierUserPrompt({
+        reportTitle: params.reportTitle,
+        astrologyMode: params.astrologyMode,
+        chartVersion: params.chartVersion,
+        mandateBlock,
+        deliverablesBlock,
+        deterministic: opts.deterministic,
+        evidenceText: chunk.text,
+        draftMarkdown: opts.draft,
+        ...(isChunked
+          ? {
+              chunkNote: `MULTI-PASS CHUNK ${chunk.chunkIndex} OF ${chunks.length} (${chunk.label}). Audit the complete draft against this evidence partition while preserving Chart A/B separation and all mandate deliverables.`,
+            }
+          : {}),
+      });
+
+      let parsedChunk: Record<string, unknown> | null = null;
+      let lastErrorMessage = '';
+
+      for (let attempt = 1; attempt <= maxVerifierRetries + 1; attempt++) {
+        const startedMs = Date.now();
+        const startedAt = nowIso();
+        let rawResponse = '';
+        let durationMs = 0;
+        let promptTokens = 0;
+        let completionTokens = 0;
+        let totalTokens = 0;
+        let costUsd: number | null = null;
+        let usedModel: string | null = params.verifyModel ?? null;
+        let stageErr: string | null = null;
+
+        try {
+          const res = await params.completeLlm({
+            purpose: 'verify',
+            stage: stageName,
+            attempt,
+            chunkIndex: chunk.chunkIndex,
+            totalChunks: chunks.length,
+            model: params.verifyModel ?? null,
+            temperature: params.verifyTemperature ?? undefined,
+            reasoningEffort: params.verifyReasoningEffort ?? null,
+            jsonMode: true,
+            maxTokens: verifyMaxTokens,
+            system: verifySystemPrompt,
+            prompt: userPrompt,
+          });
+          durationMs = res.durationMs ?? Math.max(0, Date.now() - startedMs);
+          rawResponse = String(res.text ?? '');
+          promptTokens = Number.isFinite(res.promptTokens) ? Math.max(0, Math.round(res.promptTokens!)) : 0;
+          completionTokens = Number.isFinite(res.completionTokens) ? Math.max(0, Math.round(res.completionTokens!)) : 0;
+          totalTokens = Number.isFinite(res.totalTokens) ? Math.max(0, Math.round(res.totalTokens!)) : promptTokens + completionTokens;
+          costUsd = typeof res.costUsd === 'number' && Number.isFinite(res.costUsd) ? res.costUsd : null;
+          usedModel = res.model ?? usedModel;
+          accumulateUsage(usage, res);
+
+          const parsed = safeParseJsonObject(rawResponse);
+          if (!parsed) {
+            throw new Error(`Independent verifier returned empty or unparseable JSON on ${stageName} (attempt ${attempt}).`);
+          }
+          parsedChunk = parsed;
+          verifierRan = true;
+        } catch (err) {
+          durationMs = durationMs || Math.max(0, Date.now() - startedMs);
+          stageErr = err instanceof Error ? err.message : String(err);
+          lastErrorMessage = stageErr;
+        }
+
+        traceStages.push({
+          stage: stageName,
+          purpose: 'verify',
+          attempt,
+          chunkIndex: isChunked ? chunk.chunkIndex : null,
+          totalChunks: isChunked ? chunks.length : null,
+          requestParams: {
+            model: usedModel,
+            temperature: params.verifyTemperature ?? null,
+            reasoningEffort: params.verifyReasoningEffort ?? null,
+            disableReasoning: !params.verifyReasoningEffort || params.verifyReasoningEffort === 'none',
+            maxTokens: verifyMaxTokens,
+            jsonMode: true,
+          },
+          systemPrompt: verifySystemPrompt,
+          userPrompt,
+          rawResponse,
+          parsedJson: parsedChunk,
+          durationMs,
+          promptTokens,
+          completionTokens,
+          totalTokens,
+          costUsd,
+          error: stageErr,
+          startedAt,
+          completedAt: nowIso(),
+        });
+
+        if (parsedChunk) break;
+      }
+
+      if (!parsedChunk) {
+        throw new VerificationPipelineError(
+          'VERIFIER_EXECUTION_FAILED',
+          `Independent LLM verifier failed after ${maxVerifierRetries + 1} attempts on ${stageName}: ${lastErrorMessage || 'Unknown verifier error'}. Order held from unverified publication.`,
+          makeErrorDetails(opts.deterministic.defectsFound)
+        );
+      }
+
+      const reported = normalizeLlmDefectList(parsedChunk.defectsFound);
+      const instr =
+        typeof parsedChunk.correctiveInstructions === 'string'
+          ? parsedChunk.correctiveInstructions.trim()
+          : '';
+      if (instr) {
+        instructionParts.push(isChunked ? `[${chunk.label}] ${instr}` : instr);
+      }
+      if (typeof parsedChunk.reportSummaryCapsule === 'string') {
+        const cand = parsedChunk.reportSummaryCapsule.trim();
+        if (cand.length > bestCapsule.length) {
+          bestCapsule = cand;
+        }
+      }
+      if (parsedChunk.passed === false && reported.length === 0) {
+        reported.push({
+          code: 'factual_grounding',
+          severity: 'major',
+          message:
+            instr ||
+            `Independent verifier flagged material grounding or coverage defects on ${chunk.label}.`,
+        });
+      }
+      if (parsedChunk.passed === false || hasMaterialDefects(reported)) {
+        allPassed = false;
+      }
+      chunkDefects.push(...reported);
+    }
+
+    return {
+      defectsFound: deduplicateDefects(chunkDefects),
+      correctiveInstructions: instructionParts.join('\n\n'),
+      reportSummaryCapsule: bestCapsule,
+      verifierPassedAllChunks: allPassed,
+    };
+  };
+
+  const checksRun = new Set<string>(initialDet.checksRun);
+  checksRun.add('independent_llm_verifier');
+
+  // Step B: Initial Independent LLM Verification Pass
+  const initialVerify = await runIndependentVerifierPass({
+    stagePrefix: 'verify_initial',
+    draft: currentMarkdown,
+    deterministic: initialDet,
+  });
+
+  allDefects = deduplicateDefects([...allDefects, ...initialVerify.defectsFound]);
+  let latestLlmDefects = initialVerify.defectsFound;
+  let latestCorrectiveInstructions = initialVerify.correctiveInstructions;
+  let llmSummaryCapsule = initialVerify.reportSummaryCapsule;
+
+  const needsAutoCorrect =
+    !initialDet.passed || !initialVerify.verifierPassedAllChunks || hasMaterialDefects(latestLlmDefects);
+
+  if (needsAutoCorrect) {
+    if (!effectiveCfg.autoCorrectEnabled) {
+      const remaining = deduplicateDefects([
+        ...initialDet.defectsFound,
+        ...latestLlmDefects.filter((d) => d.severity === 'critical' || d.severity === 'major'),
+      ]);
+      throw new VerificationPipelineError(
+        'VERIFICATION_DEFECTS_UNRESOLVED',
+        `Verification found ${remaining.length} material defect(s) and AutoCorrect is disabled.`,
+        makeErrorDetails(remaining)
+      );
+    }
+
+    let activeDefects: VerificationDefect[] = deduplicateDefects([
+      ...initialDet.defectsFound,
+      ...latestLlmDefects,
+    ]);
+
+    for (let pass = 0; pass < maxAutoCorrectPasses; pass++) {
+      const stageName = `autocorrect_pass_${pass + 1}`;
+      checksRun.add(stageName);
+
+      const fixUserPrompt = `REPORT: ${params.reportTitle} (${params.astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Sidereal'})
 CHART VERSION: ${params.chartVersion}
+
+${mandateBlock}
 
 ${deliverablesBlock}
 
 DEFECTS TO FIX (MANDATORY):
 ${JSON.stringify(activeDefects, null, 2)}
-${llmCorrectiveInstructions ? `\nVERIFIER CORRECTIVE INSTRUCTIONS:\n${llmCorrectiveInstructions}` : ''}
+${latestCorrectiveInstructions ? `\nVERIFIER CORRECTIVE INSTRUCTIONS:\n${latestCorrectiveInstructions}` : ''}
 
 GROUNDED EVIDENCE BRIEF (ONLY AUTHORIZED SOURCE OF TRUTH):
-${evidenceExcerpt}
+${fullEvidence}
 
 DRAFTED MARKDOWN TO REPAIR:
-${currentMarkdown}`,
-      });
-      accumulateUsage(usage, fixRes);
-      const repaired = String(fixRes.text || '').trim();
-      if (repaired) {
-        currentMarkdown = repaired;
-        autoCorrected = true;
-        autoCorrectPasses += 1;
+${currentMarkdown}`;
+
+      const startedMs = Date.now();
+      const startedAt = nowIso();
+      let fixRes: VerificationLlmCallResult | null = null;
+      let fixError: string | null = null;
+      try {
+        fixRes = await params.completeLlm({
+          purpose: 'autocorrect',
+          stage: stageName,
+          attempt: 1,
+          model: params.autoCorrectModel ?? null,
+          temperature: params.autoCorrectTemperature ?? undefined,
+          reasoningEffort: params.autoCorrectReasoningEffort ?? null,
+          maxTokens: autoCorrectMaxTokens,
+          system: autoCorrectSystemPrompt,
+          prompt: fixUserPrompt,
+        });
+        accumulateUsage(usage, fixRes);
+      } catch (err) {
+        fixError = err instanceof Error ? err.message : String(err);
       }
+
+      const durationMs = fixRes?.durationMs ?? Math.max(0, Date.now() - startedMs);
+      const rawFixText = fixRes ? String(fixRes.text || '') : '';
+      traceStages.push({
+        stage: stageName,
+        purpose: 'autocorrect',
+        attempt: 1,
+        chunkIndex: null,
+        totalChunks: null,
+        requestParams: {
+          model: fixRes?.model ?? params.autoCorrectModel ?? null,
+          temperature: params.autoCorrectTemperature ?? null,
+          reasoningEffort: params.autoCorrectReasoningEffort ?? null,
+          disableReasoning:
+            !params.autoCorrectReasoningEffort || params.autoCorrectReasoningEffort === 'none',
+          maxTokens: autoCorrectMaxTokens,
+          jsonMode: false,
+        },
+        systemPrompt: autoCorrectSystemPrompt,
+        userPrompt: fixUserPrompt,
+        rawResponse: rawFixText,
+        parsedJson: null,
+        durationMs,
+        promptTokens: Number.isFinite(fixRes?.promptTokens)
+          ? Math.max(0, Math.round(fixRes!.promptTokens!))
+          : 0,
+        completionTokens: Number.isFinite(fixRes?.completionTokens)
+          ? Math.max(0, Math.round(fixRes!.completionTokens!))
+          : 0,
+        totalTokens: Number.isFinite(fixRes?.totalTokens)
+          ? Math.max(0, Math.round(fixRes!.totalTokens!))
+          : (fixRes?.promptTokens || 0) + (fixRes?.completionTokens || 0),
+        costUsd:
+          typeof fixRes?.costUsd === 'number' && Number.isFinite(fixRes.costUsd)
+            ? fixRes.costUsd
+            : null,
+        error: fixError,
+        startedAt,
+        completedAt: nowIso(),
+      });
+
+      if (fixError) {
+        throw new VerificationPipelineError(
+          'VERIFICATION_DEFECTS_UNRESOLVED',
+          `AutoCorrect pass ${pass + 1} failed: ${fixError}`,
+          makeErrorDetails(activeDefects)
+        );
+      }
+
+      const repaired = rawFixText.trim();
+      if (!repaired) {
+        throw new VerificationPipelineError(
+          'VERIFICATION_DEFECTS_UNRESOLVED',
+          `AutoCorrect pass ${pass + 1} returned empty output.`,
+          makeErrorDetails(activeDefects)
+        );
+      }
+
+      currentMarkdown = repaired;
+      autoCorrected = true;
+      autoCorrectPasses += 1;
 
       latestDet = runDeterministicVerificationChecks({
         markdown: currentMarkdown,
         deliverables: params.deliverables,
         config: effectiveCfg,
       });
-      if (latestDet.passed) {
+
+      // Renewed independent LLM verification on the corrected draft (mandatory in Phase 3!)
+      checksRun.add('independent_llm_verifier_post_correction');
+      const postVerify = await runIndependentVerifierPass({
+        stagePrefix: 'verify_post_correction',
+        draft: currentMarkdown,
+        deterministic: latestDet,
+      });
+
+      latestLlmDefects = postVerify.defectsFound;
+      latestCorrectiveInstructions = postVerify.correctiveInstructions;
+      if (postVerify.reportSummaryCapsule) {
+        llmSummaryCapsule = postVerify.reportSummaryCapsule;
+      }
+
+      const postRemaining = deduplicateDefects([
+        ...latestDet.defectsFound,
+        ...latestLlmDefects.filter((d) => d.severity === 'critical' || d.severity === 'major'),
+      ]);
+
+      if (latestDet.passed && postVerify.verifierPassedAllChunks && postRemaining.length === 0) {
+        activeDefects = [];
         break;
       }
-      activeDefects = latestDet.defectsFound;
+
+      activeDefects = deduplicateDefects([...latestDet.defectsFound, ...latestLlmDefects]);
+      allDefects = deduplicateDefects([...allDefects, ...activeDefects]);
+    }
+
+    const unresolvedCriticalOrMajor = deduplicateDefects([
+      ...latestDet.defectsFound,
+      ...latestLlmDefects.filter((d) => d.severity === 'critical' || d.severity === 'major'),
+    ]);
+    if (unresolvedCriticalOrMajor.length > 0) {
+      throw new VerificationPipelineError(
+        'VERIFICATION_DEFECTS_UNRESOLVED',
+        `Unresolved critical/major defect(s) remain after ${autoCorrectPasses} AutoCorrect pass(es): ${unresolvedCriticalOrMajor.map((d) => `${d.code}: ${d.message}`).join(' | ')}`,
+        makeErrorDetails(unresolvedCriticalOrMajor)
+      );
     }
   }
 
-  const remainingDefects = autoCorrected ? latestDet.defectsFound : [...latestDet.defectsFound, ...llmReportedDefects.filter((d) => d.severity === 'critical' || d.severity === 'major')];
-  const passed = latestDet.passed && (autoCorrected || !llmReportedDefects.some((d) => d.severity === 'critical' || d.severity === 'major'));
+  const remainingDefects = deduplicateDefects([
+    ...latestDet.defectsFound,
+    ...latestLlmDefects.filter((d) => d.severity === 'critical' || d.severity === 'major'),
+  ]);
+  const passed = latestDet.passed && remainingDefects.length === 0;
 
   // Build compact summary capsule (~300–600 words) suitable for multi-turn chat injection
   const capsuleWordCount = countWordsSimple(llmSummaryCapsule);
   let finalCapsule =
-    !autoCorrected && llmSummaryCapsule && capsuleWordCount >= 40 && capsuleWordCount <= 680
+    llmSummaryCapsule && capsuleWordCount >= 40 && capsuleWordCount <= 680
       ? capCapsuleText(
           llmSummaryCapsule.includes(params.chartVersion)
             ? llmSummaryCapsule
@@ -709,8 +1434,7 @@ ${currentMarkdown}`,
           deliverablesCovered: latestDet.deliverablesCovered,
         });
 
-  if (autoCorrected && llmSummaryCapsule && countWordsSimple(llmSummaryCapsule) >= 40) {
-    // Re-check that the capsule itself doesn't carry any defects from pre-correction draft
+  if (llmSummaryCapsule && countWordsSimple(llmSummaryCapsule) >= 40) {
     const capCheck = runDeterministicVerificationChecks({
       markdown: llmSummaryCapsule,
       deliverables: [],
@@ -746,5 +1470,9 @@ ${currentMarkdown}`,
     verificationJson,
     reportSummaryCapsule: finalCapsule,
     usage,
+    traceStages,
+    overflowLogs,
+    initialDeterministic: initialDet,
+    finalDeterministic: latestDet,
   };
 }

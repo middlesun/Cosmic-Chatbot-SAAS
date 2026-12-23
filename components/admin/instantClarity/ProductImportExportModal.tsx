@@ -503,9 +503,12 @@ const ProductImportExportModal: React.FC<ProductImportExportModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
+              <label className="block text-xs font-semibold text-[#3D3830]">
                 When a product slug already exists
               </label>
+              <p className="text-[11.5px] text-[#8B8275] mt-0.5 mb-1.5">
+                Choose whether matching slugs update in place, duplicate with a suffix, or get skipped.
+              </p>
               <CustomSelect
                 value={importMode}
                 onChange={(val) => setImportMode(val as ProductImportMode)}
