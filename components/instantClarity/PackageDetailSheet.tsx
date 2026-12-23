@@ -200,18 +200,11 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
   const sameSynastryProfile =
     product.requiresSynastry && Boolean(partnerProfileId) && partnerProfileId === primaryProfileId;
 
-  const hasRequiredIntake =
-    Array.isArray(product.intakeSchema) && product.intakeSchema.some((f) => f.required);
   const hasAnyIntake = Array.isArray(product.intakeSchema) && product.intakeSchema.length > 0;
   const deliverables = Array.isArray(product.deliverables) ? product.deliverables : [];
-  const compactDeliverables = deliverables.slice(0, 3);
-  const extraDeliverables = deliverables.slice(3);
 
-  const canRevealFullScope = Boolean(
-    product.aboutMarkdown?.trim() ||
-      product.methodologyMarkdown?.trim() ||
-      extraDeliverables.length > 0 ||
-      product.importantNoteMarkdown?.trim()
+  const canRevealMethodology = Boolean(
+    product.methodologyMarkdown?.trim() || product.importantNoteMarkdown?.trim()
   );
 
   const traditionLabel = formatTraditionLabel(astrologyMode);
@@ -260,45 +253,54 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
           mode === 'sheet' ? 'px-5 pb-4' : 'px-5 pb-4'
         }`}
       >
-        {/* Concise summary */}
-        <p className="text-[13.5px] leading-relaxed text-[#5C5449]">
-          {product.shortDescription || product.customerQuestion}
-        </p>
+        {/* Prominent opening hook & editorial introduction */}
+        <div className="space-y-2.5">
+          <p className="text-[14px] font-medium leading-snug text-[#3D3830]">
+            {product.shortDescription || product.customerQuestion}
+          </p>
+          {product.aboutMarkdown?.trim() && (
+            <div className="space-y-2 text-[13px] leading-relaxed text-[#5C5449] [&_strong]:font-semibold [&_strong]:text-[#3D3830]">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {product.aboutMarkdown}
+              </ReactMarkdown>
+            </div>
+          )}
+        </div>
 
-        {/* Deliverables */}
-        {compactDeliverables.length > 0 && (
-          <div className="border-t border-[#3D3830]/10 pt-3.5 space-y-2">
+        {/* All deliverables visible by default with bold heading & supporting explanation */}
+        {deliverables.length > 0 && (
+          <div className="border-t border-[#3D3830]/10 pt-3.5 space-y-2.5">
             <p className="text-xs font-semibold text-[#3D3830]">What you will discover</p>
-            <ul className="space-y-1.5">
-              {(expanded ? deliverables : compactDeliverables).map((item, idx) => (
+            <ul className="space-y-2.5">
+              {deliverables.map((item, idx) => (
                 <li
                   key={item.id || `${product.slug}-del-${idx}`}
                   className="flex items-start gap-2.5 text-[13px] leading-snug text-[#5C5449]"
                 >
                   <Check className="h-3.5 w-3.5 text-[#2D6A4F] shrink-0 mt-0.5" />
-                  <span>
-                    <span className="font-medium text-[#3D3830]">{item.title}</span>
-                    {expanded && item.description ? (
-                      <span className="block text-xs text-[#8B8275] mt-0.5 leading-relaxed">
+                  <div className="min-w-0">
+                    <span className="font-semibold text-[#3D3830]">{item.title}</span>
+                    {item.description ? (
+                      <p className="text-[12px] text-[#6B6256] mt-0.5 leading-relaxed">
                         {item.description}
-                      </span>
+                      </p>
                     ) : null}
-                  </span>
+                  </div>
                 </li>
               ))}
             </ul>
           </div>
         )}
 
-        {/* Expandable full scope & methodology */}
-        {canRevealFullScope && (
-          <div className="space-y-3">
+        {/* Expandable product-specific investigative methodology */}
+        {canRevealMethodology && (
+          <div className="space-y-2.5 border-t border-[#3D3830]/10 pt-3">
             <button
               type="button"
               onClick={() => setExpanded((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6B5733] hover:text-[#3D3830] transition-colors cursor-pointer py-1"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6B5733] hover:text-[#3D3830] transition-colors cursor-pointer py-0.5"
             >
-              <span>{expanded ? 'Hide full investigation scope' : 'Full investigation scope'}</span>
+              <span>{expanded ? 'Hide how we investigate' : 'How we investigate'}</span>
               {expanded ? (
                 <ChevronUp className="h-3.5 w-3.5" />
               ) : (
@@ -307,31 +309,17 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
             </button>
 
             {expanded && (
-              <div className="space-y-3.5 rounded-2xl bg-[#F4EFE6]/70 border border-[#3D3830]/10 p-4 text-[12.5px] leading-relaxed text-[#5C5449]">
-                {product.aboutMarkdown?.trim() && (
-                  <div className="space-y-1.5">
-                    <p className="text-xs font-semibold text-[#3D3830]">About this analysis</p>
-                    <div className="space-y-2 [&_strong]:font-semibold [&_strong]:text-[#3D3830]">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {product.aboutMarkdown}
-                      </ReactMarkdown>
-                    </div>
-                  </div>
-                )}
-
+              <div className="space-y-3 rounded-2xl bg-[#F4EFE6]/70 border border-[#3D3830]/10 p-3.5 text-[12.5px] leading-relaxed text-[#5C5449]">
                 {product.methodologyMarkdown?.trim() && (
-                  <div className="space-y-1.5 border-t border-[#3D3830]/8 pt-3">
-                    <p className="text-xs font-semibold text-[#3D3830]">How we investigate</p>
-                    <div className="space-y-2 [&_strong]:font-semibold [&_strong]:text-[#3D3830]">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {product.methodologyMarkdown}
-                      </ReactMarkdown>
-                    </div>
+                  <div className="space-y-1.5 [&_strong]:font-semibold [&_strong]:text-[#3D3830]">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {product.methodologyMarkdown}
+                    </ReactMarkdown>
                   </div>
                 )}
 
                 {product.importantNoteMarkdown?.trim() && (
-                  <div className="rounded-xl border border-[#B8965A]/30 bg-[#FBF6EB] px-3 py-2.5 text-xs text-[#5E4A24]">
+                  <div className="rounded-xl border border-[#B8965A]/30 bg-[#FBF6EB] px-3 py-2 text-xs text-[#5E4A24]">
                     <strong className="font-semibold text-[#3D3830]">Important: </strong>
                     {product.importantNoteMarkdown}
                   </div>
@@ -341,8 +329,8 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
           </div>
         )}
 
-        {/* Intake fields (always shown if required, otherwise when expanded) */}
-        {hasAnyIntake && (hasRequiredIntake || expanded) && (isAuthenticated || effectivePreviewMode) && (
+        {/* Concise product-specific intake fields */}
+        {hasAnyIntake && (isAuthenticated || effectivePreviewMode) && (
           <div className="space-y-3 border-t border-[#3D3830]/10 pt-3.5">
             {product.intakeSchema.map((field) => {
               const val = intakeAnswers[field.id];

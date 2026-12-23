@@ -5,10 +5,11 @@ import {
   resolveLanguageMeta,
   sortLanguagesEnglishFirst,
 } from '../../lib/languageCatalog';
-import heroSkyBase from '../../src/assets/images/hero_sky_base_1797778591863.jpg';
-import heroCloudLeft from '../../src/assets/images/hero_cloud_left_1797778594467.jpg';
-import heroCloudRight from '../../src/assets/images/hero_cloud_right_1797778596000.jpg';
-import heroCloudVeil from '../../src/assets/images/hero_cloud_veil_1797778595666.jpg';
+import { getSupabaseImageUrl } from '../../lib/supabaseAssets';
+const heroSkyBase = getSupabaseImageUrl('hero_sky_base_1797778591863.jpg');
+const heroCloudLeft = getSupabaseImageUrl('hero_cloud_left_1797778594467.jpg');
+const heroCloudRight = getSupabaseImageUrl('hero_cloud_right_1797778596000.jpg');
+const heroCloudVeil = getSupabaseImageUrl('hero_cloud_veil_1797778595666.jpg');
 
 const LANDING_LANGUAGE_STORAGE_KEY = 'cc_preferred_language';
 const LANDING_LANGUAGE_EVENT = 'cc-preferred-language-changed';

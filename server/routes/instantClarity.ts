@@ -261,10 +261,17 @@ async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPa
 
   const rawProducts = (productsRes.data || []) as unknown as Record<string, unknown>[];
   const products = rawProducts.map((row) => toPublicInstantClarityProductDTO(row, topicLookupById));
+  const populatedTopicSlugs = new Set(
+    products
+      .filter((p) => !p.isCustomOrderTemplate && p.topicSlug)
+      .map((p) => p.topicSlug as string)
+  );
+  // Hide empty topics from customer-facing discovery while retaining them in DB & Admin.
+  const visibleTopics = topics.filter((t) => populatedTopicSlugs.has(t.slug));
 
   return {
-    topics,
-    defaultSelection: deriveDefaultSelection(topics, products),
+    topics: visibleTopics,
+    defaultSelection: deriveDefaultSelection(visibleTopics, products),
     products,
     creditPacksSummary,
     fetchedAt: new Date().toISOString(),
@@ -275,123 +282,6 @@ export async function getPublicInstantClarityCatalog(): Promise<PublicInstantCla
   const { payload } = await loadInstantClarityCatalogCached(fetchPublicCatalogFromDb, CATALOG_CACHE_TTL_MS);
   return payload;
 }
-
-const PREVIEW_EXTRA_PRODUCTS: Array<Record<string, unknown>> = [
-  {
-    id: 'preview-children-timing',
-    slug: 'children-timing-readiness',
-    name: 'Family & Children Timing',
-    category: 'Children',
-    topic_id: 'preview-topic-children',
-    topic_slug: 'children',
-    short_description: 'Sample preview consultation covering 5th-house promise, Jupiter support, and timing windows for starting or expanding a family.',
-    price_credits: 5000,
-    sort_order: 1,
-    is_active: true,
-    customer_question: 'When do supportive windows open for having children or expanding our family?',
-    alt_questions_json: [
-      'When will I have a baby?',
-      'What does my chart show about fertility timing and parenthood?',
-    ],
-    is_featured: true,
-    is_custom_order_template: false,
-    requires_synastry: false,
-    about_markdown:
-      'A calm, medically respectful reading of the natal promise and upcoming timing windows around parenthood.\n\nWe examine how your **5th house**, **Jupiter**, and divisional **Saptamsa (D7)** frame supportive periods versus seasons that reward patience and practical planning.',
-    deliverables_json: [
-      {
-        id: 'natal_promise',
-        title: 'Parenthood & 5th-house foundations',
-        description: 'Plain-English reading of supportive strengths and pressures across D1 and D7 without fatalism.',
-      },
-      {
-        id: 'timing_windows',
-        title: 'Multi-year timing windows',
-        description: 'Upcoming Dasha and Jupiter/Saturn transit periods where expansion themes are most active.',
-      },
-      {
-        id: 'practical_guidance',
-        title: 'Grounded readiness & emotional pacing',
-        description: 'Clear guidance on communication, energy reserves, and why medical guidance always comes first.',
-      },
-    ],
-    methodology_markdown:
-      'Rather than offering predictions or guarantees, we cross-check your **5th house and lord**, **Jupiter**, and **D7 Saptamsa** with active **Vimshottari Dasha** and **Jupiter-Saturn transits** so you can distinguish open seasons from quieter preparation phases.',
-    artwork_url: null,
-    intake_schema_json: [
-      {
-        id: 'planning_stage',
-        label: 'Where are you in your planning right now?',
-        type: 'select',
-        required: false,
-        options: ['Considering in the future', 'Actively trying', 'Already parenting / planning another child'],
-        help_text: 'Helps keep timing context grounded in your real-life plans.',
-      },
-    ],
-    important_note_markdown:
-      'Astrology cannot diagnose fertility or medical conditions. Always prioritize qualified healthcare advice for medical planning.',
-    complementary_slugs_json: ['marital-intimacy-connection', 'relationship-compatibility-synastry'],
-    delivery_copy: 'Sample preview consultation — no live chart is processed or charged in design preview mode.',
-    estimated_duration_label: 'Sample preview',
-  },
-  {
-    id: 'preview-life-phases-saturn',
-    slug: 'saturn-return-sade-sati',
-    name: 'Sade Sati & Major Life Transitions',
-    category: 'Life Phases',
-    topic_id: 'preview-topic-life-phases',
-    topic_slug: 'life-phases',
-    short_description: 'Sample preview consultation mapping your current Saturn transit, Sade Sati, or major turning-point phase into calm practical steps.',
-    price_credits: 4500,
-    sort_order: 1,
-    is_active: true,
-    customer_question: 'Am I in Sade Sati or a major life transition — and what is it actually asking of me?',
-    alt_questions_json: [
-      'When will my Sade Sati end?',
-      'Why does everything feel heavy right now?',
-      'Saturn return guidance',
-    ],
-    is_featured: true,
-    is_custom_order_template: false,
-    requires_synastry: false,
-    about_markdown:
-      'Heavy chapters rarely happen randomly. This consultation maps whether you are moving through **Sade Sati**, a **Saturn Return**, or a **major Dasha pivot** — translating intimidating labels into clear, steady priorities.\n\nYou will leave knowing **which area of life is being restructured**, what eases first, and where patience pays off most.',
-    deliverables_json: [
-      {
-        id: 'phase_map',
-        title: 'Clear map of your current phase',
-        description: 'Plain-English timeline of active Saturn transits, Moon/Ascendant pressure points, and end dates.',
-      },
-      {
-        id: 'life_areas',
-        title: 'Where the restructuring lands',
-        description: 'Specific houses and commitments under review across work, home, relationships, and health routines.',
-      },
-      {
-        id: 'next_steps',
-        title: 'Calm strategy for the next 18 months',
-        description: 'What to simplify, what to protect, and how to move with the season instead of fighting it.',
-      },
-    ],
-    methodology_markdown:
-      'We separate temporary transit weight from permanent natal structure by cross-referencing **Saturn transits over the natal Moon and Ascendant**, your **Ashtakavarga support**, and active **Dasha lords** — keeping fear-based phrasing completely out.',
-    artwork_url: null,
-    intake_schema_json: [
-      {
-        id: 'main_pressure',
-        label: 'Which area feels heaviest right now?',
-        type: 'select',
-        required: false,
-        options: ['Career / direction', 'Relationships / family', 'Finances / stability', 'Energy / emotional fatigue', 'Multiple areas at once'],
-      },
-    ],
-    important_note_markdown:
-      'Challenging transit cycles are periods of structural adjustment, never guaranteed misfortune or punishment.',
-    complementary_slugs_json: ['current-dasha-analysis', 'career-stagnation'],
-    delivery_copy: 'Sample preview consultation — no live chart is processed or charged in design preview mode.',
-    estimated_duration_label: 'Sample preview',
-  },
-];
 
 async function buildPreviewCatalog(): Promise<PublicInstantClarityCatalogPayload> {
   const creditPacksSummary = await fetchPublicCreditPacksSummary();
@@ -408,12 +298,7 @@ async function buildPreviewCatalog(): Promise<PublicInstantClarityCatalogPayload
       sort_order: t.sort_order ?? idx,
       is_active: true,
       is_default: t.is_default,
-      default_product_slug:
-        t.slug === 'children'
-          ? 'children-timing-readiness'
-          : t.slug === 'life-phases'
-          ? 'saturn-return-sade-sati'
-          : t.default_product_slug,
+      default_product_slug: t.default_product_slug,
       max_visible_questions: t.max_visible_questions,
     })
   );
@@ -427,14 +312,14 @@ async function buildPreviewCatalog(): Promise<PublicInstantClarityCatalogPayload
     }
   }
 
-  const pilotProducts = DEFAULT_PILOT_INSTANT_CLARITY_PRODUCTS.map((p, idx) => {
+  const products = DEFAULT_PILOT_INSTANT_CLARITY_PRODUCTS.map((p, idx) => {
     const topicSlug = p.topic_slug || '';
     return toPublicInstantClarityProductDTO(
       {
         id: `preview-prod-${p.slug}`,
         slug: p.slug,
         name: p.name,
-        category: topicSlug || 'Instant Clarity',
+        category: p.category || topicSlug || 'Instant Clarity',
         topic_id: topicIdBySlug.get(topicSlug) || null,
         short_description: p.short_description,
         price_credits: p.price_credits,
@@ -459,15 +344,16 @@ async function buildPreviewCatalog(): Promise<PublicInstantClarityCatalogPayload
     );
   });
 
-  const extraProducts = PREVIEW_EXTRA_PRODUCTS.map((row) =>
-    toPublicInstantClarityProductDTO(row, topicLookupById)
+  const populatedTopicSlugs = new Set(
+    products
+      .filter((p) => !p.isCustomOrderTemplate && p.topicSlug)
+      .map((p) => p.topicSlug as string)
   );
-
-  const products = [...pilotProducts, ...extraProducts];
+  const visibleTopics = topics.filter((t) => populatedTopicSlugs.has(t.slug));
 
   return {
-    topics,
-    defaultSelection: deriveDefaultSelection(topics, products),
+    topics: visibleTopics,
+    defaultSelection: deriveDefaultSelection(visibleTopics, products),
     products,
     creditPacksSummary,
     fetchedAt: new Date().toISOString(),

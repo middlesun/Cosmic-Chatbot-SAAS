@@ -7,14 +7,14 @@ import type {
   LifePortraitPlanetAnchor,
 } from '../../../lib/lifePortraitTypes';
 import { getSupabaseAssetUrl, getSupabaseImageUrl } from '../../../lib/supabaseAssets';
-import washIndigoImg from '../../../src/assets/images/lp_wash_indigo_romantic_1797859227267.jpg';
-import washPlumImg from '../../../src/assets/images/lp_wash_plum_romantic_1797859228906.jpg';
-import washTealImg from '../../../src/assets/images/lp_wash_teal_romantic_1797859227770.jpg';
-import washDuskImg from '../../../src/assets/images/lp_wash_dusk_romantic_1797859230252.jpg';
-import domainRelationshipsGoldImg from '../../../src/assets/images/domain_relationships_gold_1797791573569.jpg';
-import domainCareerGoldImg from '../../../src/assets/images/domain_career_celestial_gold_1797852453629.jpg';
-import domainWellbeingGoldImg from '../../../src/assets/images/domain_wellbeing_gold_1797791574672.jpg';
-import domainEvolutionGoldImg from '../../../src/assets/images/domain_evolution_celestial_gold_1797852454074.jpg';
+const washIndigoImg = getSupabaseImageUrl('lp_wash_indigo_romantic_1797859227267.jpg');
+const washPlumImg = getSupabaseImageUrl('lp_wash_plum_romantic_1797859228906.jpg');
+const washTealImg = getSupabaseImageUrl('lp_wash_teal_romantic_1797859227770.jpg');
+const washDuskImg = getSupabaseImageUrl('lp_wash_dusk_romantic_1797859230252.jpg');
+const domainRelationshipsGoldImg = getSupabaseImageUrl('domain_relationships_gold_1797791573569.jpg');
+const domainCareerGoldImg = getSupabaseImageUrl('domain_career_celestial_gold_1797852453629.jpg');
+const domainWellbeingGoldImg = getSupabaseImageUrl('domain_wellbeing_gold_1797791574672.jpg');
+const domainEvolutionGoldImg = getSupabaseImageUrl('domain_evolution_celestial_gold_1797852454074.jpg');
 
 const mercuryPlateImg = getSupabaseImageUrl('lp_mercury_plate_1797402053524.jpg');
 const rahuPlateImg = getSupabaseImageUrl('lp_rahu_plate_1797402051605.jpg');
@@ -68,18 +68,18 @@ export const BIRTH_CHART_EXPLORATION_ART: Record<LifePortraitExplorationKey, str
 };
 
 export const LIFE_PORTRAIT_PLANET_ART: Record<LifePortraitNinePlanet, string> = {
-  Sun: '/assets/life-portrait/planet-sun.jpg?v=4',
-  Moon: '/assets/life-portrait/planet-moon.jpg?v=3',
-  Mars: '/assets/life-portrait/planet-mars.jpg?v=3',
-  Mercury: '/assets/life-portrait/planet-mercury.jpg?v=3',
-  Jupiter: '/assets/life-portrait/planet-jupiter.jpg?v=3',
-  Venus: '/assets/life-portrait/planet-venus.jpg?v=3',
-  Saturn: '/assets/life-portrait/planet-saturn.jpg?v=3',
-  Rahu: '/assets/life-portrait/planet-rahu.jpg?v=4',
-  Ketu: '/assets/life-portrait/planet-ketu.jpg?v=4',
+  Sun: getSupabaseAssetUrl('assets/life-portrait/planet-sun.jpg'),
+  Moon: getSupabaseAssetUrl('assets/life-portrait/planet-moon.jpg'),
+  Mars: getSupabaseAssetUrl('assets/life-portrait/planet-mars.jpg'),
+  Mercury: getSupabaseAssetUrl('assets/life-portrait/planet-mercury.jpg'),
+  Jupiter: getSupabaseAssetUrl('assets/life-portrait/planet-jupiter.jpg'),
+  Venus: getSupabaseAssetUrl('assets/life-portrait/planet-venus.jpg'),
+  Saturn: getSupabaseAssetUrl('assets/life-portrait/planet-saturn.jpg'),
+  Rahu: getSupabaseAssetUrl('assets/life-portrait/planet-rahu.jpg'),
+  Ketu: getSupabaseAssetUrl('assets/life-portrait/planet-ketu.jpg'),
 };
 
-export const DARK_CELESTIAL_SKY_BG = '/assets/life-portrait/sky-backdrop.jpg';
+export const DARK_CELESTIAL_SKY_BG = getSupabaseAssetUrl('assets/life-portrait/sky-backdrop.jpg');
 
 interface LifePortraitIllustrationProps {
   planetAnchor?: LifePortraitPlanetAnchor;

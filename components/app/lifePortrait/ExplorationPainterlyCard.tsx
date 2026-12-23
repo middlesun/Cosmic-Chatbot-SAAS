@@ -1,9 +1,10 @@
 import React from 'react';
 import type { LifePortraitExplorationKey } from '../../../lib/lifePortraitTypes';
-import washIndigo from '../../../src/assets/images/lp_wash_indigo_romantic_1797859227267.jpg';
-import washPlum from '../../../src/assets/images/lp_wash_plum_romantic_1797859228906.jpg';
-import washTeal from '../../../src/assets/images/lp_wash_teal_romantic_1797859227770.jpg';
-import washDusk from '../../../src/assets/images/lp_wash_dusk_romantic_1797859230252.jpg';
+import { getSupabaseImageUrl } from '../../../lib/supabaseAssets';
+const washIndigo = getSupabaseImageUrl('lp_wash_indigo_romantic_1797859227267.jpg');
+const washPlum = getSupabaseImageUrl('lp_wash_plum_romantic_1797859228906.jpg');
+const washTeal = getSupabaseImageUrl('lp_wash_teal_romantic_1797859227770.jpg');
+const washDusk = getSupabaseImageUrl('lp_wash_dusk_romantic_1797859230252.jpg');
 
 export interface ExplorationPlateConfig {
   plateSrc: string;
