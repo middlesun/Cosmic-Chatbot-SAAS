@@ -123,7 +123,7 @@ function buildPreviewFavourites(): FavouritesPayload {
     companionName: c.companion_persona_json?.name || null,
     companionRole: c.companion_persona_json?.role_label || null,
     profile_id: c.profile_id || null,
-    profile_label: c.profile_id ? 'You (Aarav)' : null,
+    profile_label: c.profile_id ? 'You (Aman)' : null,
     mode_type: c.mode_type,
     updated_at: c.updated_at,
   }));
@@ -134,7 +134,7 @@ function buildPreviewFavourites(): FavouritesPayload {
     conversation_title: m.conversation_title,
     kind: 'council',
     profile_id: m.profile_id || null,
-    profile_label: m.profile_id ? 'You (Aarav)' : null,
+    profile_label: m.profile_id ? 'You (Aman)' : null,
     expert_used: m.expert_used || null,
     snippet: m.content.replace(/^#+\s*/gm, '').replace(/\*\*([^*]+)\*\*/g, '$1').slice(0, 220),
     created_at: m.created_at,

@@ -4,6 +4,11 @@ import type {
   CompanionChatCue,
   MessageReferralPayload,
 } from '../../components/app/chatTypes';
+import {
+  calculateWeightedChatTurn,
+  estimateChatApiCostUsd,
+  type ChatPricingSnapshot,
+} from '../../lib/chatBilling';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { logger } from '../lib/logger';
 import {
@@ -190,16 +195,17 @@ export function calculateCreditsFromUsage(
   tokensIn: number,
   tokensOut: number,
   responseText: string,
-  weights?: ChatBillingWeights
+  weights?: ChatBillingWeights,
+  options?: { modelId?: string | null; deepAudit?: boolean }
 ): number {
-  const outWeight = weights?.output_token_weight ?? 0.25;
-  const inWeight = weights?.input_token_weight ?? 0.015;
-  const minCredits = weights?.min_credits_per_reply ?? 25;
-  const maxCredits = weights?.max_credits_per_reply ?? 1500;
-  const estimatedOut = tokensOut > 0 ? tokensOut : Math.ceil(responseText.length / 4);
-  const estimatedIn = tokensIn > 0 ? tokensIn : 600;
-  const weighted = Math.ceil(estimatedOut * outWeight + estimatedIn * inWeight);
-  return Math.max(minCredits, Math.min(weighted, maxCredits));
+  return calculateWeightedChatTurn({
+    tokensIn,
+    tokensOut,
+    responseText,
+    weights,
+    modelId: options?.modelId,
+    deepAudit: options?.deepAudit,
+  }).units;
 }
 
 export function resolveSafeTurnCreditCharge(params: {
@@ -281,6 +287,7 @@ export interface PriorInstantClarityContext {
   reportName: string;
   astrologyMode: 'vedic' | 'western';
   partnerProfileId?: string | null;
+  originalCustomerContext?: string | null;
   summaryCapsule: string;
   completedAt?: string | null;
   createdAt?: string | null;
@@ -296,11 +303,16 @@ export function formatPriorInstantClarityContextBlock(
   const synastryNote = ctx.partnerProfileId
     ? 'Dual-Chart Synastry: Chart A and Chart B were analyzed separately — keep placements and dashas distinct.'
     : '';
+  const customerContextNote =
+    ctx.originalCustomerContext && ctx.originalCustomerContext.trim()
+      ? `Original Customer Context & Questions:\n${ctx.originalCustomerContext.trim().slice(0, 4000)}`
+      : '';
   return [
     'PRIOR INSTANT CLARITY ANALYSIS CONTEXT (GROUNDED MULTI-TURN CONTINUITY):',
     `Report: ${ctx.reportName} (${modeLabel}) · Completed: ${dated}`,
     ctx.chartVersion ? `Captured Chart Version: ${ctx.chartVersion}` : '',
     synastryNote,
+    customerContextNote,
     ctx.summaryCapsule.trim(),
     'CONTINUITY & FRESHNESS RULE: Build directly on these prior verified findings across Turn 2, Turn 3, and beyond without contradicting them unnecessarily. Respect all chartVersion caveats and epistemic guardrails (no fabricated probabilities or 0-100 composite scores). If current Chart Intelligence evidence or birth data has changed since this report was generated, explicitly disclose the shift and defer to the fresh Chart Intelligence evidence.',
   ]
@@ -430,6 +442,12 @@ export interface StreamConsultationResult {
   techBreakdown?: string | null;
   tokensIn: number;
   tokensOut: number;
+  actualCostUsd?: number | null;
+  estimatedCostUsd?: number | null;
+  reasoningTokens?: number | null;
+  cachedTokens?: number | null;
+  modelUsed?: string | null;
+  pricingSnapshot?: ChatPricingSnapshot | null;
   creditsCharged: number;
   aborted: boolean;
   leakIntercepted?: boolean;
@@ -1460,13 +1478,7 @@ User's specific question: ${finalUserText}`;
 
     // Configurable Adaptive CI Single-Pass Path (additive; direct_ci and legacy O01–O12 remain untouched)
     if (isAdaptiveCiTurn) {
-      const adaptiveBillingWeights = params.deepAudit
-        ? {
-            ...pricingConfig.chat_billing,
-            min_credits_per_reply: Math.max(pricingConfig.chat_billing.min_credits_per_reply * 2, 50),
-            max_credits_per_reply: pricingConfig.chat_billing.max_credits_per_reply * 2,
-          }
-        : pricingConfig.chat_billing;
+      let lastAdaptiveSnapshot: ChatPricingSnapshot | null = null;
       const memSources: string[] = [];
       if (params.conversation.use_full_profile_memory && effectiveProfile.profile_memory_summary) {
         memSources.push('profile_memory_summary');
@@ -1523,8 +1535,18 @@ User's specific question: ${finalUserText}`;
           : null,
         captureInspector: shouldCaptureInspector,
         turnStartedAtMs,
-        calculateCredits: (tin, tout, text) =>
-          calculateCreditsFromUsage(tin, tout, text, adaptiveBillingWeights),
+        calculateCredits: (tin, tout, text) => {
+          const calc = calculateWeightedChatTurn({
+            tokensIn: tin,
+            tokensOut: tout,
+            responseText: text,
+            weights: pricingConfig.chat_billing,
+            modelId: vedicModel,
+            deepAudit: params.deepAudit,
+          });
+          lastAdaptiveSnapshot = calc.snapshot;
+          return calc.units;
+        },
         consultationMarkdownOverride: params.consultationMarkdownOverride,
         llmAdapterOverride: params.llmAdapterOverride,
         adaptiveCiOverrides: params.adaptiveCiOverrides,
@@ -1540,6 +1562,12 @@ User's specific question: ${finalUserText}`;
         timingWidgets: adaptiveRes.timingWidgets,
         tokensIn: adaptiveRes.tokensIn,
         tokensOut: adaptiveRes.tokensOut,
+        actualCostUsd: adaptiveRes.actualCostUsd ?? null,
+        estimatedCostUsd: adaptiveRes.estimatedCostUsd ?? null,
+        reasoningTokens: adaptiveRes.reasoningTokens ?? null,
+        cachedTokens: adaptiveRes.cachedTokens ?? null,
+        modelUsed: adaptiveRes.modelUsed || vedicModel,
+        pricingSnapshot: lastAdaptiveSnapshot,
         creditsCharged: adaptiveRes.creditsCharged,
         aborted: adaptiveRes.aborted,
         leakIntercepted: adaptiveRes.leakIntercepted,
@@ -1562,13 +1590,7 @@ User's specific question: ${finalUserText}`;
       effectiveVedicExecutionMode === 'direct_ci' &&
       resolvedDecision
     ) {
-      const directBillingWeights = params.deepAudit
-        ? {
-            ...pricingConfig.chat_billing,
-            min_credits_per_reply: Math.max(pricingConfig.chat_billing.min_credits_per_reply * 2, 50),
-            max_credits_per_reply: pricingConfig.chat_billing.max_credits_per_reply * 2,
-          }
-        : pricingConfig.chat_billing;
+      let lastDirectSnapshot: ChatPricingSnapshot | null = null;
       const memSources: string[] = [];
       if (params.conversation.use_full_profile_memory && effectiveProfile.profile_memory_summary) {
         memSources.push('profile_memory_summary');
@@ -1611,8 +1633,18 @@ User's specific question: ${finalUserText}`;
           : null,
         captureInspector: shouldCaptureInspector,
         turnStartedAtMs,
-        calculateCredits: (tin, tout, text) =>
-          calculateCreditsFromUsage(tin, tout, text, directBillingWeights),
+        calculateCredits: (tin, tout, text) => {
+          const calc = calculateWeightedChatTurn({
+            tokensIn: tin,
+            tokensOut: tout,
+            responseText: text,
+            weights: pricingConfig.chat_billing,
+            modelId: vedicModel,
+            deepAudit: params.deepAudit,
+          });
+          lastDirectSnapshot = calc.snapshot;
+          return calc.units;
+        },
         masterPromptOverride: params.masterPromptOverride,
         masterPromptSlugOverride: params.masterPromptSlugOverride,
         consultationMarkdownOverride: params.consultationMarkdownOverride,
@@ -1629,6 +1661,12 @@ User's specific question: ${finalUserText}`;
         timingWidgets: directRes.timingWidgets,
         tokensIn: directRes.tokensIn,
         tokensOut: directRes.tokensOut,
+        actualCostUsd: directRes.actualCostUsd ?? null,
+        estimatedCostUsd: directRes.estimatedCostUsd ?? null,
+        reasoningTokens: directRes.reasoningTokens ?? null,
+        cachedTokens: directRes.cachedTokens ?? null,
+        modelUsed: directRes.modelUsed || vedicModel,
+        pricingSnapshot: lastDirectSnapshot,
         creditsCharged: directRes.creditsCharged,
         aborted: directRes.aborted,
         leakIntercepted: directRes.leakIntercepted,
@@ -1846,14 +1884,6 @@ User's specific question: ${finalUserText}`;
       onChunk: params.onChunk,
     });
 
-    const billingWeights = params.deepAudit
-      ? {
-          ...pricingConfig.chat_billing,
-          min_credits_per_reply: Math.max(pricingConfig.chat_billing.min_credits_per_reply * 2, 50),
-          max_credits_per_reply: pricingConfig.chat_billing.max_credits_per_reply * 2,
-        }
-      : pricingConfig.chat_billing;
-
     const isPendingAnalyticalVedicTurn =
       !isWesternCouncilTurn &&
       (orchResult.telemetry.bridgeStatus === 'snapshot_pending' ||
@@ -1863,14 +1893,15 @@ User's specific question: ${finalUserText}`;
     const shouldWaiveCredits =
       orchResult.leakIntercepted || orchResult.aborted || isPendingAnalyticalVedicTurn;
 
-    const creditsCharged = shouldWaiveCredits
-      ? 0
-      : calculateCreditsFromUsage(
-          orchResult.tokensIn,
-          orchResult.tokensOut,
-          orchResult.fullText,
-          billingWeights
-        );
+    const councilTurnCalc = calculateWeightedChatTurn({
+      tokensIn: orchResult.tokensIn,
+      tokensOut: orchResult.tokensOut,
+      responseText: orchResult.fullText,
+      weights: pricingConfig.chat_billing,
+      modelId: vedicModel,
+      deepAudit: params.deepAudit,
+    });
+    const creditsCharged = shouldWaiveCredits ? 0 : councilTurnCalc.units;
 
     let inspectorTrace: ConsultationInspectorTrace | null = null;
     if (shouldCaptureInspector) {
@@ -1986,6 +2017,16 @@ User's specific question: ${finalUserText}`;
       timingWidgets: effectiveTimingWidgets,
       tokensIn: orchResult.tokensIn,
       tokensOut: orchResult.tokensOut,
+      actualCostUsd: null,
+      estimatedCostUsd: estimateChatApiCostUsd(
+        orchResult.tokensIn,
+        orchResult.tokensOut,
+        vedicModel
+      ),
+      cachedTokens:
+        (orchResult.telemetry as { cachedTokens?: number | null }).cachedTokens ?? null,
+      modelUsed: vedicModel,
+      pricingSnapshot: councilTurnCalc.snapshot,
       creditsCharged,
       aborted: orchResult.aborted,
       leakIntercepted: orchResult.leakIntercepted,
@@ -2197,18 +2238,21 @@ User's specific question: ${finalUserText}`;
         onChunk: params.onChunk,
       });
 
+      const directCiCalc = calculateWeightedChatTurn({
+        tokensIn: directCiRes.tokensIn,
+        tokensOut: directCiRes.tokensOut,
+        responseText: directCiRes.fullText,
+        weights: pricingConfig.chat_billing,
+        modelId: companionModel,
+        deepAudit: params.deepAudit,
+      });
       const directCiCredits =
         directCiRes.leakIntercepted ||
         directCiRes.aborted ||
         directCiRes.isSnapshotPendingAnalyticalWait ||
         directCiRes.diagnostics.blocked
           ? 0
-          : calculateCreditsFromUsage(
-              directCiRes.tokensIn,
-              directCiRes.tokensOut,
-              directCiRes.fullText,
-              pricingConfig.chat_billing
-            );
+          : directCiCalc.units;
 
       directCiRes.diagnostics.creditsCharged = directCiCredits;
       if (directCiRes.inspectorTrace?.overview) {
@@ -2261,6 +2305,12 @@ User's specific question: ${finalUserText}`;
             : builtComp.tarotSpread || null,
         tokensIn: directCiRes.tokensIn,
         tokensOut: directCiRes.tokensOut,
+        actualCostUsd: directCiRes.actualCostUsd ?? null,
+        estimatedCostUsd: directCiRes.estimatedCostUsd ?? null,
+        reasoningTokens: directCiRes.reasoningTokens ?? null,
+        cachedTokens: directCiRes.cachedTokens ?? null,
+        modelUsed: directCiRes.modelUsed || companionModel,
+        pricingSnapshot: directCiCalc.snapshot,
         creditsCharged: directCiCredits,
         aborted: directCiRes.aborted,
         leakIntercepted: directCiRes.leakIntercepted,
@@ -2406,15 +2456,18 @@ User's specific question: ${finalUserText}`;
       orchResult.telemetry.mavStoppedReason === 'snapshot_pending_async_preparation' &&
       !orchResult.plan?.isDeterministicFactualChartLookup;
 
+    const compOrchCalc = calculateWeightedChatTurn({
+      tokensIn: orchResult.tokensIn,
+      tokensOut: orchResult.tokensOut,
+      responseText: orchResult.fullText,
+      weights: pricingConfig.chat_billing,
+      modelId: companionModel,
+      deepAudit: params.deepAudit,
+    });
     const creditsCharged =
       orchResult.leakIntercepted || orchResult.aborted || isPendingAnalyticalCompanionTurn
         ? 0
-        : calculateCreditsFromUsage(
-            orchResult.tokensIn,
-            orchResult.tokensOut,
-            orchResult.fullText,
-            pricingConfig.chat_billing
-          );
+        : compOrchCalc.units;
 
     let inspectorTrace: ConsultationInspectorTrace | null = null;
     if (shouldCaptureInspector) {
@@ -2480,6 +2533,16 @@ User's specific question: ${finalUserText}`;
       tarotSpread: orchResult.aborted ? null : builtComp.tarotSpread || null,
       tokensIn: orchResult.tokensIn,
       tokensOut: orchResult.tokensOut,
+      actualCostUsd: null,
+      estimatedCostUsd: estimateChatApiCostUsd(
+        orchResult.tokensIn,
+        orchResult.tokensOut,
+        companionModel
+      ),
+      cachedTokens:
+        (orchResult.telemetry as { cachedTokens?: number | null }).cachedTokens ?? null,
+      modelUsed: companionModel,
+      pricingSnapshot: compOrchCalc.snapshot,
       creditsCharged,
       aborted: orchResult.aborted,
       leakIntercepted: orchResult.leakIntercepted,
@@ -2776,6 +2839,19 @@ User's specific question: ${finalUserText}`;
     let contTokensIn = 0;
     let contTokensOut = 0;
     let contAborted = false;
+    let pathBReportedCostUsd: number | null =
+      typeof streamResult.actualCostUsd === 'number' && Number.isFinite(streamResult.actualCostUsd)
+        ? streamResult.actualCostUsd
+        : null;
+    let pathBReasoningTokens: number | null =
+      typeof streamResult.reasoningTokens === 'number' &&
+      Number.isFinite(streamResult.reasoningTokens)
+        ? streamResult.reasoningTokens
+        : null;
+    let pathBCachedTokens: number | null =
+      typeof streamResult.cachedTokens === 'number' && Number.isFinite(streamResult.cachedTokens)
+        ? streamResult.cachedTokens
+        : null;
     if (
       streamResult.finishReason === 'length' &&
       !streamResult.aborted &&
@@ -2803,10 +2879,34 @@ User's specific question: ${finalUserText}`;
       contTokensIn = contResult.tokensIn;
       contTokensOut = contResult.tokensOut;
       contAborted = contResult.aborted;
+      if (
+        typeof contResult.actualCostUsd === 'number' &&
+        Number.isFinite(contResult.actualCostUsd)
+      ) {
+        pathBReportedCostUsd = (pathBReportedCostUsd ?? 0) + contResult.actualCostUsd;
+      }
+      if (
+        typeof contResult.reasoningTokens === 'number' &&
+        Number.isFinite(contResult.reasoningTokens)
+      ) {
+        pathBReasoningTokens = (pathBReasoningTokens ?? 0) + contResult.reasoningTokens;
+      }
+      if (
+        typeof contResult.cachedTokens === 'number' &&
+        Number.isFinite(contResult.cachedTokens)
+      ) {
+        pathBCachedTokens = (pathBCachedTokens ?? 0) + contResult.cachedTokens;
+      }
     }
 
     const totalTokensIn = streamResult.tokensIn + contTokensIn;
     const totalTokensOut = streamResult.tokensOut + contTokensOut;
+    const pathBActualCostUsd =
+      pathBReportedCostUsd !== null ? Number(pathBReportedCostUsd.toFixed(6)) : null;
+    const pathBEstimatedCostUsd =
+      pathBActualCostUsd === null
+        ? estimateChatApiCostUsd(totalTokensIn, totalTokensOut, model)
+        : null;
 
     const buildPathBTrace = (opts: {
       finalResponse: string | null;
@@ -2914,6 +3014,12 @@ User's specific question: ${finalUserText}`;
         fullText: PROMPT_EXTRACTION_REFUSAL,
         tokensIn: totalTokensIn,
         tokensOut: totalTokensOut,
+        actualCostUsd: pathBActualCostUsd,
+        estimatedCostUsd: pathBEstimatedCostUsd,
+        reasoningTokens: pathBReasoningTokens,
+        cachedTokens: pathBCachedTokens,
+        modelUsed: model,
+        pricingSnapshot: null,
         creditsCharged: 0,
         aborted: false,
         leakIntercepted: true,
@@ -2953,6 +3059,12 @@ User's specific question: ${finalUserText}`;
         fullText: sanitized.text,
         tokensIn: totalTokensIn,
         tokensOut: totalTokensOut,
+        actualCostUsd: pathBActualCostUsd,
+        estimatedCostUsd: pathBEstimatedCostUsd,
+        reasoningTokens: pathBReasoningTokens,
+        cachedTokens: pathBCachedTokens,
+        modelUsed: model,
+        pricingSnapshot: null,
         creditsCharged: 0,
         aborted: false,
         leakIntercepted: true,
@@ -2975,14 +3087,15 @@ User's specific question: ${finalUserText}`;
 
     const wasAborted = (streamResult.aborted || contAborted) && !leakIntercepted;
 
-    const creditsCharged = wasAborted
-      ? 0
-      : calculateCreditsFromUsage(
-          totalTokensIn,
-          totalTokensOut,
-          sanitized.text,
-          pricingConfig.chat_billing
-        );
+    const pathBCalc = calculateWeightedChatTurn({
+      tokensIn: totalTokensIn,
+      tokensOut: totalTokensOut,
+      responseText: sanitized.text,
+      weights: pricingConfig.chat_billing,
+      modelId: model,
+      deepAudit: params.deepAudit,
+    });
+    const creditsCharged = wasAborted ? 0 : pathBCalc.units;
 
     let safeLegacyBreakdown: string | null = null;
     if (!streamResult.aborted && !contAborted && extractedFinal.techBreakdown) {
@@ -2998,6 +3111,12 @@ User's specific question: ${finalUserText}`;
       tarotSpread: streamResult.aborted || contAborted ? null : activeTarotSpread,
       tokensIn: totalTokensIn,
       tokensOut: totalTokensOut,
+      actualCostUsd: pathBActualCostUsd,
+      estimatedCostUsd: pathBEstimatedCostUsd,
+      reasoningTokens: pathBReasoningTokens,
+      cachedTokens: pathBCachedTokens,
+      modelUsed: model,
+      pricingSnapshot: pathBCalc.snapshot,
       creditsCharged,
       aborted: wasAborted,
       leakIntercepted: false,
@@ -3504,7 +3623,7 @@ export async function runCouncilStudioSandboxTurn(params: {
   ) {
     try {
       const localCompiled = compileBirthChartLocalDeterministicFallback({
-        name: userDefaultProfile.name || (isMayaSample ? 'Maya' : 'Aarav'),
+        name: userDefaultProfile.name || (isMayaSample ? 'Maya' : 'Aman'),
         birthDate: userDefaultProfile.birth_date!,
         birthTime: userDefaultProfile.birth_time || '09:30',
         birthCity: userDefaultProfile.birth_city || (isMayaSample ? 'London' : 'Bengaluru'),
@@ -3570,7 +3689,7 @@ export async function runCouncilStudioSandboxTurn(params: {
   const studioProfile: ConsultationProfileRecord | null = hasChartData
     ? {
         id: studioProfileId,
-        name: userDefaultProfile.name || (isMayaSample ? 'Maya' : 'Aarav'),
+        name: userDefaultProfile.name || (isMayaSample ? 'Maya' : 'Aman'),
         short_name: userDefaultProfile.short_name ?? null,
         is_activated: true,
         birth_date: userDefaultProfile.birth_date || '1993-08-19',

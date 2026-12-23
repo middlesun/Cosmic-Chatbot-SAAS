@@ -233,6 +233,7 @@ export interface LinkedReportLookupAdapter {
     report_catalog_id: string;
     astrology_mode?: string | null;
     partner_profile_id?: string | null;
+    user_questions?: string | null;
     report_summary_capsule?: string | null;
     created_at?: string | null;
     completed_at?: string | null;
@@ -259,11 +260,17 @@ export async function loadLinkedReportContextForTurn(
   const catalogName = (await adapter.getCatalogName(order.report_catalog_id)) || 'Instant Clarity Report';
   const chartVersionMatch = capsule.match(/Chart Version:\s*([^\n\r]+)/i);
 
+  const originalCustomerContext =
+    typeof order.user_questions === 'string' && order.user_questions.trim()
+      ? order.user_questions.trim().slice(0, 4000)
+      : null;
+
   return {
     reportOrderId: order.id,
     reportName: catalogName,
     astrologyMode: order.astrology_mode === 'western' ? 'western' : 'vedic',
     partnerProfileId: order.partner_profile_id ?? null,
+    originalCustomerContext,
     summaryCapsule: capsule,
     completedAt: order.completed_at ?? null,
     createdAt: order.created_at ?? null,
@@ -4659,7 +4666,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
               const res = await supabaseAdmin
                 .from('report_orders')
                 .select(
-                  'id, user_id, report_catalog_id, astrology_mode, partner_profile_id, report_summary_capsule, created_at, completed_at'
+                  'id, user_id, report_catalog_id, astrology_mode, partner_profile_id, user_questions, report_summary_capsule, created_at, completed_at'
                 )
                 .eq('id', orderId)
                 .eq('user_id', userId)
@@ -4671,6 +4678,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
                 report_catalog_id: string;
                 astrology_mode?: string | null;
                 partner_profile_id?: string | null;
+                user_questions?: string | null;
                 report_summary_capsule?: string | null;
                 created_at?: string | null;
                 completed_at?: string | null;
@@ -5111,51 +5119,93 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
 
     failureStage = 'persistence';
     let assistantMessage: Record<string, unknown> | null = null;
-    const insertWithV2 = await supabaseAdmin
+    const costColumnsPayload = {
+      actual_cost_usd:
+        typeof streamResult.actualCostUsd === 'number' &&
+        Number.isFinite(streamResult.actualCostUsd)
+          ? Number(streamResult.actualCostUsd.toFixed(6))
+          : null,
+      estimated_cost_usd:
+        typeof streamResult.estimatedCostUsd === 'number' &&
+        Number.isFinite(streamResult.estimatedCostUsd)
+          ? Number(streamResult.estimatedCostUsd.toFixed(6))
+          : null,
+      pricing_snapshot_json: streamResult.pricingSnapshot ?? null,
+      reasoning_tokens:
+        typeof streamResult.reasoningTokens === 'number' &&
+        Number.isFinite(streamResult.reasoningTokens)
+          ? Math.max(0, Math.round(streamResult.reasoningTokens))
+          : null,
+      cached_tokens:
+        typeof streamResult.cachedTokens === 'number' &&
+        Number.isFinite(streamResult.cachedTokens)
+          ? Math.max(0, Math.round(streamResult.cachedTokens))
+          : null,
+    };
+
+    const insertWithCost = await supabaseAdmin
       .from('messages')
       .insert({
         ...baseAssistantRow,
         suggestions_json: initialSuggestionsPayload,
         render_style: effectiveRenderStyle,
         referral_json: effectiveReferral,
+        ...costColumnsPayload,
       })
       .select(MESSAGE_SELECT_COLUMNS_V2)
       .single();
 
-    if (!insertWithV2.error && insertWithV2.data) {
+    if (!insertWithCost.error && insertWithCost.data) {
       assistantMessage = normalizeMessageDefaults(
-        insertWithV2.data as unknown as Record<string, unknown>
+        insertWithCost.data as unknown as Record<string, unknown>
       );
     } else {
-      const insertWithSug = await supabaseAdmin
+      const insertWithV2 = await supabaseAdmin
         .from('messages')
         .insert({
           ...baseAssistantRow,
           suggestions_json: initialSuggestionsPayload,
-        })
-        .select(MESSAGE_SELECT_COLUMNS)
-        .single();
-
-      if (insertWithSug.error) {
-        const insertBase = await supabaseAdmin
-          .from('messages')
-          .insert(baseAssistantRow)
-          .select(MESSAGE_SELECT_COLUMNS_BASE)
-          .single();
-        assistantMessage = insertBase.data
-          ? normalizeMessageDefaults({
-              ...(insertBase.data as unknown as Record<string, unknown>),
-              suggestions_json: initialSuggestionsPayload,
-              render_style: effectiveRenderStyle,
-              referral_json: effectiveReferral,
-            })
-          : null;
-      } else {
-        assistantMessage = normalizeMessageDefaults({
-          ...(insertWithSug.data as unknown as Record<string, unknown>),
           render_style: effectiveRenderStyle,
           referral_json: effectiveReferral,
-        });
+        })
+        .select(MESSAGE_SELECT_COLUMNS_V2)
+        .single();
+
+      if (!insertWithV2.error && insertWithV2.data) {
+        assistantMessage = normalizeMessageDefaults(
+          insertWithV2.data as unknown as Record<string, unknown>
+        );
+      } else {
+        const insertWithSug = await supabaseAdmin
+          .from('messages')
+          .insert({
+            ...baseAssistantRow,
+            suggestions_json: initialSuggestionsPayload,
+          })
+          .select(MESSAGE_SELECT_COLUMNS)
+          .single();
+
+        if (insertWithSug.error) {
+          const insertBase = await supabaseAdmin
+            .from('messages')
+            .insert(baseAssistantRow)
+            .select(MESSAGE_SELECT_COLUMNS_BASE)
+            .single();
+          assistantMessage = insertBase.data
+            ? normalizeMessageDefaults({
+                ...(insertBase.data as unknown as Record<string, unknown>),
+                suggestions_json: initialSuggestionsPayload,
+                render_style: effectiveRenderStyle,
+                referral_json: effectiveReferral,
+              })
+            : null;
+        } else {
+          assistantMessage = normalizeMessageDefaults({
+            ...(insertWithSug.data as unknown as Record<string, unknown>),
+            render_style: effectiveRenderStyle,
+            referral_json: effectiveReferral,
+          });
+        }
       }
     }
 

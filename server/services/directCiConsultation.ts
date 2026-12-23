@@ -717,6 +717,11 @@ export interface RunDirectCiConsultationResult {
   timingWidgets: TimingProgressWidget[];
   tokensIn: number;
   tokensOut: number;
+  actualCostUsd?: number | null;
+  estimatedCostUsd?: number | null;
+  reasoningTokens?: number | null;
+  cachedTokens?: number | null;
+  modelUsed?: string | null;
   creditsCharged: number;
   aborted: boolean;
   leakIntercepted: boolean;
@@ -1334,7 +1339,30 @@ export async function runDirectCiVedicConsultation(
 
   let totalTokensIn = 0;
   let totalTokensOut = 0;
+  let reportedCostUsd: number | null = null;
+  let anyReportedCost = false;
+  let reportedReasoningTokens: number | null = null;
+  let reportedCachedTokens: number | null = null;
   let aborted = false;
+
+  const collectStreamCostMeta = (res: unknown) => {
+    if (!res || typeof res !== 'object') return;
+    const meta = res as {
+      actualCostUsd?: number | null;
+      reasoningTokens?: number | null;
+      cachedTokens?: number | null;
+    };
+    if (typeof meta.actualCostUsd === 'number' && Number.isFinite(meta.actualCostUsd)) {
+      reportedCostUsd = (reportedCostUsd ?? 0) + meta.actualCostUsd;
+      anyReportedCost = true;
+    }
+    if (typeof meta.reasoningTokens === 'number' && Number.isFinite(meta.reasoningTokens)) {
+      reportedReasoningTokens = (reportedReasoningTokens ?? 0) + meta.reasoningTokens;
+    }
+    if (typeof meta.cachedTokens === 'number' && Number.isFinite(meta.cachedTokens)) {
+      reportedCachedTokens = (reportedCachedTokens ?? 0) + meta.cachedTokens;
+    }
+  };
 
   try {
     const streamOnce = async (msgs: OpenRouterMessage[], maxTok: number) => {
@@ -1366,6 +1394,7 @@ export async function runDirectCiVedicConsultation(
     const streamRes = await streamOnce(messages, params.maxOutputTokens);
     totalTokensIn += streamRes.tokensIn;
     totalTokensOut += streamRes.tokensOut;
+    collectStreamCostMeta(streamRes);
     aborted = Boolean(streamRes.aborted);
 
     if (
@@ -1390,6 +1419,7 @@ export async function runDirectCiVedicConsultation(
       );
       totalTokensIn += contRes.tokensIn;
       totalTokensOut += contRes.tokensOut;
+      collectStreamCostMeta(contRes);
       aborted = aborted || Boolean(contRes.aborted);
     }
   } finally {
@@ -1509,12 +1539,24 @@ export async function runDirectCiVedicConsultation(
       })
     : null;
 
+  const finalActualCostUsd =
+    anyReportedCost && reportedCostUsd !== null ? Number(reportedCostUsd.toFixed(6)) : null;
+  const finalEstimatedCostUsd =
+    finalActualCostUsd === null
+      ? estimateUsdCostLocal(totalTokensIn, totalTokensOut, resolvedModel)
+      : null;
+
   return {
     fullText: finalText,
     techBreakdown,
     timingWidgets: effectiveWidgets,
     tokensIn: totalTokensIn,
     tokensOut: totalTokensOut,
+    actualCostUsd: finalActualCostUsd,
+    estimatedCostUsd: finalEstimatedCostUsd,
+    reasoningTokens: reportedReasoningTokens,
+    cachedTokens: reportedCachedTokens,
+    modelUsed: resolvedModel,
     creditsCharged,
     aborted,
     leakIntercepted,

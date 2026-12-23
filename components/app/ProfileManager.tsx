@@ -87,10 +87,11 @@ const SORT_OPTIONS: Array<{ value: SortMode; label: string }> = [
 const ProfileManager: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { getAccessToken, refreshUser, isPreviewMode } = useAuth();
+  const { getAccessToken, refreshUser, isPreviewMode, appUser } = useAuth();
   const { refreshProfiles } = useActiveProfile();
   const [profiles, setProfiles] = useState<ProfileSummary[]>([]);
-  const [tierLimit, setTierLimit] = useState(10);
+  const [tierLimit, setTierLimit] = useState(5);
+  const [isUnlimited, setIsUnlimited] = useState(false);
   const [astrologyApiConfigured, setAstrologyApiConfigured] = useState(true);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -168,7 +169,8 @@ const ProfileManager: React.FC = () => {
           natal_dossier_version: p.natal_dossier_version ?? 1,
         }))
       );
-      setTierLimit(100);
+      setTierLimit(5);
+      setIsUnlimited(false);
       setLoading(false);
       return;
     }
@@ -189,7 +191,8 @@ const ProfileManager: React.FC = () => {
         setError(data.error || 'Failed to load profiles.');
       } else {
         setProfiles(data.profiles || []);
-        setTierLimit(data.tierLimit ?? 10);
+        setTierLimit(data.tierLimit ?? data.maxProfilesPerAccount ?? 5);
+        setIsUnlimited(Boolean(data.isUnlimited ?? appUser?.is_admin));
         setAstrologyApiConfigured(Boolean(data.astrologyApiConfigured));
         setError(null);
       }
@@ -198,7 +201,7 @@ const ProfileManager: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [getAccessToken, isPreviewMode]);
+  }, [getAccessToken, isPreviewMode, appUser?.is_admin]);
 
   useEffect(() => {
     void loadProfiles();
@@ -753,7 +756,9 @@ const ProfileManager: React.FC = () => {
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b border-[#3D3830]/10 pb-3.5 sm:flex sm:flex-col sm:items-stretch sm:justify-between sm:gap-4 sm:pb-6 md:flex-row md:items-end">
         <div className="contents sm:block">
           <p className="col-span-2 text-xs text-[#8B8275] mb-0.5 sm:mb-1 font-mono tabular-nums">
-            {profiles.length} / {tierLimit} saved profile slots
+            {isUnlimited
+              ? `${profiles.length} saved charts · Admin (unlimited)`
+              : `${profiles.length} of ${tierLimit} charts`}
           </p>
           <h1 className="col-start-1 row-start-2 font-cc-display text-4xl md:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em]">
             Birth Charts
@@ -763,7 +768,7 @@ const ProfileManager: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowCreateForm((v) => !v)}
-          disabled={profiles.length >= tierLimit}
+          disabled={!isUnlimited && profiles.length >= tierLimit}
           className="col-start-2 row-start-2 justify-self-end self-center sm:self-auto min-h-[40px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full bg-[#4A453D] px-4 py-2 sm:px-5 sm:py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
         >
           <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -771,6 +776,18 @@ const ProfileManager: React.FC = () => {
           <span className="hidden sm:inline">{showCreateForm ? 'Close Form' : 'Add new profile'}</span>
         </button>
       </div>
+
+      {!isUnlimited && profiles.length >= tierLimit && (
+        <div className="rounded-2xl bg-[#F1ECE3] px-4 py-3 border border-[#3D3830]/12 flex items-start gap-2.5 text-xs text-[#5C5449]">
+          <AlertCircle className="h-4 w-4 shrink-0 text-[#8B7355] mt-0.5" />
+          <span>
+            You&apos;ve reached the limit of <strong className="text-[#3D3830]">{tierLimit} saved birth charts</strong>.
+            {profiles.length > tierLimit
+              ? ` Your existing ${profiles.length} charts remain safe — remove charts until you are below ${tierLimit} before adding a new one.`
+              : ' Delete an existing chart below whenever you want to add a different one.'}
+          </span>
+        </div>
+      )}
 
       {!astrologyApiConfigured && (
         <div className="rounded-2xl bg-[#F1ECE3] p-4 border border-[#3D3830]/15 flex items-start gap-3 text-xs text-[#5C5449]">

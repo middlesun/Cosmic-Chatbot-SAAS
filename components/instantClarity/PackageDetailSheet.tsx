@@ -22,6 +22,7 @@ import type {
   InstantClarityTopicDTO,
   SimpleProfileOption,
 } from './types';
+import { formatBalanceUsd } from '../../lib/currency';
 
 function formatProfileLabel(p: SimpleProfileOption): string {
   const short = p.short_name?.trim();
@@ -714,7 +715,7 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
                 to="/app/billing"
                 className="inline-flex items-center justify-center rounded-lg bg-[#4A453D] px-3 py-1.5 text-xs font-medium text-[#FAF7F2]"
               >
-                Top up credits
+                Add funds
               </Link>
             )}
           </div>
@@ -740,7 +741,7 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
           </div>
           {isAuthenticated && !effectivePreviewMode ? (
             <span className="text-[11px] text-[#8B8275] font-mono tabular-nums shrink-0">
-              Balance {creditsBalance.toLocaleString()}
+              Balance {formatBalanceUsd(creditsBalance)}
             </span>
           ) : (
             <span className="text-[11px] text-[#8B8275] shrink-0">

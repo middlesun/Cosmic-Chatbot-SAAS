@@ -371,7 +371,7 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
   const [sampleChartKey, setSampleChartKey] = useState<'aarav_vedic' | 'maya_western'>(
     'aarav_vedic'
   );
-  const [preferredCallName, setPreferredCallName] = useState<string>('Aarav');
+  const [preferredCallName, setPreferredCallName] = useState<string>('Aman');
   const [careerRole, setCareerRole] = useState<string>('Senior Product Designer');
   const [relationshipStatus, setRelationshipStatus] = useState<string>('dating_committed');
   const [stressAreas, setStressAreas] = useState<string[]>([
@@ -986,7 +986,7 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
               size="sm"
               className="w-full"
               options={[
-                { value: 'aarav_vedic', label: 'Sample Chart · Aarav (Vedic + Dasha)' },
+                { value: 'aarav_vedic', label: 'Sample Chart · Aman (Vedic + Dasha)' },
                 { value: 'maya_western', label: 'Sample Chart · Maya (Western Tropical)' },
               ]}
             />

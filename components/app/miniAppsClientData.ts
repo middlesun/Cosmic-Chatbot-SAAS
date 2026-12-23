@@ -665,7 +665,7 @@ export const PREVIEW_HOME_SUMMARY: HomeSummaryResponse = {
       title: 'Career Pivot Timing & D10 Alignment',
       pillar: 'council',
       profile_id: 'preview-prof-1',
-      profile_label: 'You (Aarav)',
+      profile_label: 'You (Aman)',
       companion_name: null,
       companion_role: null,
       updated_at: '2026-11-17T18:30:00.000Z',
@@ -1380,8 +1380,8 @@ export const PREVIEW_HOME_SUMMARY: HomeSummaryResponse = {
   ],
   primaryProfile: {
     id: 'preview-prof-1',
-    name: 'Aarav Mehta (Sample)',
-    short_name: 'Aarav',
+    name: 'Aman Mehta (Sample)',
+    short_name: 'Aman',
     is_default: true,
     birth_date: '1992-08-14',
     life_context_json: {
@@ -1392,13 +1392,13 @@ export const PREVIEW_HOME_SUMMARY: HomeSummaryResponse = {
   },
   primaryDashaSummary: extractCompactPrimaryDashaSummary({
     profileId: 'preview-prof-1',
-    profileName: 'Aarav',
+    profileName: 'Aman',
     birthDate: '1992-08-14',
     chartJson: PREVIEW_CHART_JSON,
   }),
   primaryLifePortraitTeaser: {
     profileId: 'preview-prof-1',
-    profileLabel: 'Aarav',
+    profileLabel: 'Aman',
     ascendantSummary: 'Virgo Lagna · Hasta Moon · Cancer Sun (Atmakaraka)',
     archetypeLabel: 'Self-Forged Path Toward Mature Partnership',
     discoveries: [
@@ -1453,7 +1453,7 @@ export function buildPreviewAppResult(
     month: 'long',
     year: 'numeric',
   });
-  const profileUsed = { id: 'preview-prof-1', name: 'Aarav Mehta (Sample)', short_name: 'Aarav' };
+  const profileUsed = { id: 'preview-prof-1', name: 'Aman Mehta (Sample)', short_name: 'Aman' };
   const modeTag = astrologyMode === 'western' ? 'Western' : 'Vedic';
 
   if (slug === 'current-transits') {
@@ -1466,7 +1466,7 @@ export function buildPreviewAppResult(
         profileUsed,
         structured: {
           eyebrow: `Verified Tropical Sky · Sample Preview (Western)`,
-          headline: 'Live Tropical Sky Mapped to Aarav’s Libra Rising',
+          headline: 'Live Tropical Sky Mapped to Aman’s Libra Rising',
           table: {
             columns: ['Planet', 'Tropical Sign & Degree', 'Placidus House', 'Whole-Sign House'],
             rows: [
@@ -1502,7 +1502,7 @@ Today’s Tropical alignment pairs **Jupiter retrograde in your 9th house (Gemin
       profileUsed,
       structured: {
         eyebrow: 'Verified Sidereal Gochar · Sample Sky (Vedic)',
-        headline: 'Live Sky Mapped to Aarav’s Virgo Lagna',
+        headline: 'Live Sky Mapped to Aman’s Virgo Lagna',
         table: {
           columns: ['Planet', 'Sign & Degree', 'Nakshatra', 'From Lagna', 'From Moon', 'SAV'],
           rows: [
@@ -1569,7 +1569,7 @@ Keep commitments lean, document milestones clearly, and protect regular weekly q
       profileUsed,
       structured: {
         eyebrow: `Deterministic Pythagorean Matrix · 1992-08-14 (${modeTag})`,
-        headline: 'Aarav Mehta Core Numbers',
+        headline: 'Aman Mehta Core Numbers',
         metrics: [
           { label: 'Life Path', value: '7', hint: 'Analytical Seeker' },
           { label: 'Expression', value: '8', hint: 'Executive Builder' },
@@ -1600,7 +1600,7 @@ Your **Personal Year 4** rewards clean foundations — repeatable workflows, tra
         astrologyMode: 'western',
         profileUsed,
         structured: {
-          eyebrow: 'Aarav Mehta · Leo Sun · Libra Moon · Libra Rising (Western)',
+          eyebrow: 'Aman Mehta · Leo Sun · Libra Moon · Libra Rising (Western)',
           headline: `Today’s Horoscope`,
           metrics: [
             { label: 'Sun Sign', value: 'Leo', hint: 'House 11 Placidus' },
@@ -1608,7 +1608,7 @@ Your **Personal Year 4** rewards clean foundations — repeatable workflows, tra
             { label: 'Jupiter Transit', value: 'Gemini', hint: 'Trine natal Moon' },
           ],
         },
-        markdown: `Here is your daily horoscope report for **${formattedDate}** (**Aarav Mehta**) — **(Western)**:
+        markdown: `Here is your daily horoscope report for **${formattedDate}** (**Aman Mehta**) — **(Western)**:
 
 ### Today’s Rhythm & Tone
 With the **transiting Moon in Libra** crossing your Ascendant while **Jupiter in Gemini** forms a clear trine to your natal placements, today brings crisp social and intellectual flow.
@@ -1632,7 +1632,7 @@ Close one open priority cleanly before evening instead of splitting focus across
       astrologyMode: 'vedic',
       profileUsed,
       structured: {
-        eyebrow: 'Aarav Mehta · Virgo Lagna · Hasta Moon (Vedic)',
+        eyebrow: 'Aman Mehta · Virgo Lagna · Hasta Moon (Vedic)',
         headline: `Today’s Horoscope`,
         metrics: [
           { label: 'Active Dasha', value: 'Saturn–Jupiter', hint: 'PD: Mercury' },
@@ -1640,7 +1640,7 @@ Close one open priority cleanly before evening instead of splitting focus across
           { label: 'Jupiter Gochar', value: 'Gemini', hint: 'House 10 from Lagna' },
         ],
       },
-      markdown: `Here is your daily horoscope report for **${formattedDate}** (**Aarav Mehta**) — **(Vedic)**:
+      markdown: `Here is your daily horoscope report for **${formattedDate}** (**Aman Mehta**) — **(Vedic)**:
 
 ### Today’s Rhythm & Tone
 With **Mercury Pratyantardasha** synchronized with **Jupiter in your 10th house (33 SAV)**, today brings crisp executive clarity. Conversations that felt slightly circular earlier in the month click cleanly into focus when you lead with concise written points.
@@ -1690,7 +1690,7 @@ Lean into work that rewards careful judgment and clear architecture rather than 
       astrologyMode,
       profileUsed,
       markdown: `### Compatibility Overview & Core Chemistry (${modeTag})
-Between **Aarav** and **${partnerName}**, the dominant tone is **grounded mutual respect paired with complementary pacing**. Where one brings analytical steadiness and careful planning, the other contributes warmth and fresh perspective.
+Between **Aman** and **${partnerName}**, the dominant tone is **grounded mutual respect paired with complementary pacing**. Where one brings analytical steadiness and careful planning, the other contributes warmth and fresh perspective.
 
 ### Astrological & Moon/Venus Resonance
 - **Emotional Language:** Both value reliability and sincerity over performative gestures. Trust deepens rapidly when small promises are kept consistently.
@@ -1734,7 +1734,7 @@ Your lived responses align closely with a constructively placed **${planet}** in
       astrologyMode,
       profileUsed,
       structured: {
-        eyebrow: `Aarav Mehta · Core ${astrologyMode === 'western' ? 'Tropical' : 'Sidereal'} Signature (${modeTag})`,
+        eyebrow: `Aman Mehta · Core ${astrologyMode === 'western' ? 'Tropical' : 'Sidereal'} Signature (${modeTag})`,
         headline:
           slug === 'soul-compass'
             ? astrologyMode === 'western'
@@ -1790,7 +1790,7 @@ Watch for quietly carrying more operational load than necessary; explicit scope 
       astrologyMode,
       profileUsed,
       structured: {
-        eyebrow: `Aarav Mehta · Jupiter Expansion Summary (${modeTag})`,
+        eyebrow: `Aman Mehta · Jupiter Expansion Summary (${modeTag})`,
         headline:
           astrologyMode === 'western'
             ? 'Jupiter transiting Gemini (House 9 Placidus)'
@@ -1824,7 +1824,7 @@ Document flagship outcomes now and proactively initiate two high-trust conversat
     cachedAt: nowIso,
     astrologyMode,
     profileUsed,
-    markdown: `### Personalized Reading for Aarav Mehta (${modeTag})
+    markdown: `### Personalized Reading for Aman Mehta (${modeTag})
 This sample reading demonstrates Cosmic Council’s grounded editorial Mini-App format. Sign in to run personalized readings powered by your verified ${astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Sidereal'} chart and live sky data.
 
 ### Key Highlights

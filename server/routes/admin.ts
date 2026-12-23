@@ -7,6 +7,8 @@ import {
 } from '../services/openrouter';
 import crypto from 'crypto';
 import { Router } from 'express';
+import { normalizeChatBillingWeights } from '../../lib/chatBilling';
+import { unitsToUsd } from '../../lib/currency';
 import { getSupabaseAdmin, isSupabaseServerConfigured } from '../lib/supabaseAdmin';
 import { logger } from '../lib/logger';
 import {
@@ -10522,28 +10524,32 @@ router.put('/settings/pricing', async (req: AuthenticatedRequest, res) => {
       typeof body.min_credits_to_chat === 'number' && body.min_credits_to_chat >= 0
         ? Math.round(body.min_credits_to_chat)
         : current.min_credits_to_chat,
-    chat_billing: {
-      output_token_weight:
-        typeof body.chat_billing?.output_token_weight === 'number' &&
-        body.chat_billing.output_token_weight >= 0
-          ? Number(body.chat_billing.output_token_weight)
-          : current.chat_billing.output_token_weight,
-      input_token_weight:
-        typeof body.chat_billing?.input_token_weight === 'number' &&
-        body.chat_billing.input_token_weight >= 0
-          ? Number(body.chat_billing.input_token_weight)
-          : current.chat_billing.input_token_weight,
-      min_credits_per_reply:
-        typeof body.chat_billing?.min_credits_per_reply === 'number' &&
-        body.chat_billing.min_credits_per_reply >= 0
-          ? Math.round(body.chat_billing.min_credits_per_reply)
-          : current.chat_billing.min_credits_per_reply,
-      max_credits_per_reply:
-        typeof body.chat_billing?.max_credits_per_reply === 'number' &&
-        body.chat_billing.max_credits_per_reply >= 10
-          ? Math.round(body.chat_billing.max_credits_per_reply)
-          : current.chat_billing.max_credits_per_reply,
-    },
+    custom_single_chart_credits:
+      typeof body.custom_single_chart_credits === 'number' &&
+      Number.isFinite(body.custom_single_chart_credits) &&
+      body.custom_single_chart_credits > 0
+        ? Math.round(body.custom_single_chart_credits)
+        : current.custom_single_chart_credits,
+    custom_dual_chart_credits:
+      typeof body.custom_dual_chart_credits === 'number' &&
+      Number.isFinite(body.custom_dual_chart_credits) &&
+      body.custom_dual_chart_credits > 0
+        ? Math.round(body.custom_dual_chart_credits)
+        : current.custom_dual_chart_credits,
+    max_profiles_per_account:
+      typeof body.max_profiles_per_account === 'number' &&
+      Number.isFinite(body.max_profiles_per_account) &&
+      body.max_profiles_per_account >= 1
+        ? Math.round(body.max_profiles_per_account)
+        : current.max_profiles_per_account,
+    cross_account_duplicate_chart_block_enabled:
+      typeof body.cross_account_duplicate_chart_block_enabled === 'boolean'
+        ? body.cross_account_duplicate_chart_block_enabled
+        : current.cross_account_duplicate_chart_block_enabled,
+    chat_billing: normalizeChatBillingWeights(
+      body.chat_billing,
+      current.chat_billing
+    ),
     credit_packs: Array.isArray(body.credit_packs) && body.credit_packs.length > 0
       ? body.credit_packs.map((p: Record<string, unknown>, idx: number) => {
           const prices = (p.prices || {}) as Record<string, unknown>;
@@ -10603,6 +10609,181 @@ router.put('/settings/pricing', async (req: AuthenticatedRequest, res) => {
   }
 
   res.json({ saved: true, pricing: nextPricing });
+});
+
+// 9b. Compact Cost vs. Revenue / Margin Snapshot (last 30 days, excludes test orders from commercial revenue)
+router.get('/settings/margin-snapshot', async (req: AuthenticatedRequest, res) => {
+  const daysRaw = Number(req.query.days ?? 30);
+  const days = Number.isFinite(daysRaw) ? Math.max(1, Math.min(365, Math.round(daysRaw))) : 30;
+  const sinceIso = new Date(Date.now() - days * 86400 * 1000).toISOString();
+
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.json({
+      configured: false,
+      days,
+      sinceIso,
+      reason: 'Supabase backend is not configured in this environment.',
+      chat: null,
+      reports: null,
+    });
+    return;
+  }
+
+  // Reports snapshot (strictly excluding is_test_order from commercial revenue)
+  let reportsMigrated = true;
+  let reportRows: Array<Record<string, unknown>> = [];
+  const repRes = await supabaseAdmin
+    .from('report_orders')
+    .select('id, status, credits_charged, generation_cost_usd, is_test_order, created_at')
+    .gte('created_at', sinceIso)
+    .order('created_at', { ascending: false })
+    .limit(500);
+
+  if (repRes.error) {
+    reportsMigrated = false;
+    const fallbackRepRes = await supabaseAdmin
+      .from('report_orders')
+      .select('id, status, credits_charged, generation_cost_usd, created_at')
+      .gte('created_at', sinceIso)
+      .order('created_at', { ascending: false })
+      .limit(500);
+    if (!fallbackRepRes.error && Array.isArray(fallbackRepRes.data)) {
+      reportRows = fallbackRepRes.data as Array<Record<string, unknown>>;
+    }
+  } else if (Array.isArray(repRes.data)) {
+    reportRows = repRes.data as Array<Record<string, unknown>>;
+  }
+
+  let commercialReportCount = 0;
+  let commercialReportRevenueUnits = 0;
+  let commercialReportApiCostUsd = 0;
+  let commercialReportCostedCount = 0;
+  let testReportCount = 0;
+  let testReportApiCostUsd = 0;
+
+  for (const row of reportRows) {
+    const status = String(row.status || '').toLowerCase();
+    const isTest = Boolean(row.is_test_order);
+    const cost =
+      row.generation_cost_usd !== null &&
+      row.generation_cost_usd !== undefined &&
+      Number.isFinite(Number(row.generation_cost_usd))
+        ? Number(row.generation_cost_usd)
+        : null;
+    if (isTest) {
+      testReportCount += 1;
+      if (cost !== null) testReportApiCostUsd += cost;
+      continue;
+    }
+    if (status === 'failed' || status === 'cancelled' || status === 'refunded') continue;
+    commercialReportCount += 1;
+    commercialReportRevenueUnits += Math.max(0, Number(row.credits_charged) || 0);
+    if (cost !== null) {
+      commercialReportApiCostUsd += cost;
+      commercialReportCostedCount += 1;
+    }
+  }
+
+  // Chat turns snapshot (graceful fallback if actual_cost_usd migration is not yet applied)
+  let chatCostColumnsMigrated = true;
+  let msgRows: Array<Record<string, unknown>> = [];
+  const msgRes = await supabaseAdmin
+    .from('messages')
+    .select('credits_charged, actual_cost_usd, estimated_cost_usd, tokens_in, tokens_out, created_at')
+    .eq('role', 'assistant')
+    .gte('created_at', sinceIso)
+    .order('created_at', { ascending: false })
+    .limit(1000);
+
+  if (msgRes.error) {
+    chatCostColumnsMigrated = false;
+    const fallbackMsgRes = await supabaseAdmin
+      .from('messages')
+      .select('credits_charged, tokens_in, tokens_out, created_at')
+      .eq('role', 'assistant')
+      .gte('created_at', sinceIso)
+      .order('created_at', { ascending: false })
+      .limit(1000);
+    if (!fallbackMsgRes.error && Array.isArray(fallbackMsgRes.data)) {
+      msgRows = fallbackMsgRes.data as Array<Record<string, unknown>>;
+    }
+  } else if (Array.isArray(msgRes.data)) {
+    msgRows = msgRes.data as Array<Record<string, unknown>>;
+  }
+
+  let chatTurnCount = 0;
+  let chatChargedUnits = 0;
+  let chatReportedCostCount = 0;
+  let chatReportedCostUsd = 0;
+  let chatEstimatedCostCount = 0;
+  let chatEstimatedCostUsd = 0;
+  let chatTokensIn = 0;
+  let chatTokensOut = 0;
+
+  for (const row of msgRows) {
+    chatTurnCount += 1;
+    chatChargedUnits += Math.max(0, Number(row.credits_charged) || 0);
+    chatTokensIn += Math.max(0, Number(row.tokens_in) || 0);
+    chatTokensOut += Math.max(0, Number(row.tokens_out) || 0);
+    const actual =
+      row.actual_cost_usd !== null &&
+      row.actual_cost_usd !== undefined &&
+      Number.isFinite(Number(row.actual_cost_usd))
+        ? Number(row.actual_cost_usd)
+        : null;
+    const estimated =
+      row.estimated_cost_usd !== null &&
+      row.estimated_cost_usd !== undefined &&
+      Number.isFinite(Number(row.estimated_cost_usd))
+        ? Number(row.estimated_cost_usd)
+        : null;
+    if (actual !== null) {
+      chatReportedCostCount += 1;
+      chatReportedCostUsd += actual;
+    } else if (estimated !== null) {
+      chatEstimatedCostCount += 1;
+      chatEstimatedCostUsd += estimated;
+    }
+  }
+
+  const chatRevenueUsd = unitsToUsd(chatChargedUnits);
+  const chatCombinedApiCostUsd = Number((chatReportedCostUsd + chatEstimatedCostUsd).toFixed(6));
+  const reportRevenueUsd = unitsToUsd(commercialReportRevenueUnits);
+  const reportApiCostRounded = Number(commercialReportApiCostUsd.toFixed(6));
+
+  res.json({
+    configured: true,
+    days,
+    sinceIso,
+    chatCostColumnsMigrated,
+    testOrderColumnMigrated: reportsMigrated,
+    chat: {
+      sampleSize: chatTurnCount,
+      chargedUnits: chatChargedUnits,
+      revenueUsd: chatRevenueUsd,
+      reportedCostCount: chatReportedCostCount,
+      reportedCostUsd: Number(chatReportedCostUsd.toFixed(6)),
+      estimatedCostCount: chatEstimatedCostCount,
+      estimatedCostUsd: Number(chatEstimatedCostUsd.toFixed(6)),
+      combinedApiCostUsd: chatCombinedApiCostUsd,
+      ratioToApiCost:
+        chatCombinedApiCostUsd > 0 ? Number((chatRevenueUsd / chatCombinedApiCostUsd).toFixed(1)) : null,
+      tokensIn: chatTokensIn,
+      tokensOut: chatTokensOut,
+    },
+    reports: {
+      commercialCount: commercialReportCount,
+      commercialCostedCount: commercialReportCostedCount,
+      commercialRevenueUnits: commercialReportRevenueUnits,
+      commercialRevenueUsd: reportRevenueUsd,
+      commercialApiCostUsd: reportApiCostRounded,
+      ratioToApiCost:
+        reportApiCostRounded > 0 ? Number((reportRevenueUsd / reportApiCostRounded).toFixed(1)) : null,
+      testOrderCount: testReportCount,
+      testOrderApiCostUsd: Number(testReportApiCostUsd.toFixed(6)),
+    },
+  });
 });
 
 // 10. Composable Prompt Recipes CRUD

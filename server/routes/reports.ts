@@ -236,6 +236,11 @@ router.post('/orders', requireAuth, async (req: AuthenticatedRequest, res) => {
         : typeof body.custom_question_text === 'string'
         ? body.custom_question_text
         : null,
+    customQuestions: Array.isArray(body.customQuestions)
+      ? body.customQuestions.filter((q): q is string => typeof q === 'string')
+      : Array.isArray(body.custom_questions)
+      ? body.custom_questions.filter((q): q is string => typeof q === 'string')
+      : null,
     scopeAccepted: body.scopeAccepted === true || body.scope_accepted === true,
     customScopeAcceptedAt:
       typeof body.customScopeAcceptedAt === 'string'
@@ -353,6 +358,11 @@ router.post('/orders/batch', requireAuth, async (req: AuthenticatedRequest, res)
           : typeof obj.custom_question_text === 'string'
           ? obj.custom_question_text
           : null,
+      customQuestions: Array.isArray(obj.customQuestions)
+        ? obj.customQuestions.filter((q): q is string => typeof q === 'string')
+        : Array.isArray(obj.custom_questions)
+        ? obj.custom_questions.filter((q): q is string => typeof q === 'string')
+        : null,
       scopeAccepted: obj.scopeAccepted === true || obj.scope_accepted === true,
       customScopeAcceptedAt:
         typeof obj.customScopeAcceptedAt === 'string'
@@ -1033,23 +1043,35 @@ router.post('/orders/:id/followup-chat', requireAuth, async (req: AuthenticatedR
     }
   }
 
-  // Reuse existing linked conversation when not explicitly switching consultant/forcing new
+  // Reuse existing linked conversation when not explicitly forcing a new thread
   if (!body.forceNew) {
-    const existingQuery = supabaseAdmin
+    const existingRes = await supabaseAdmin
       .from('conversations')
-      .select('id, title, pillar, companion_slug, linked_report_id, profile_id, mode_type, updated_at')
+      .select('id, title, pillar, companion_slug, linked_report_id, profile_id, mode_type, created_at, updated_at')
       .eq('user_id', req.appUser.id)
       .eq('linked_report_id', order.id)
-      .order('updated_at', { ascending: false })
-      .limit(10);
+      .order('created_at', { ascending: true })
+      .limit(20);
 
-    const existingRes = await existingQuery;
     if (!existingRes.error && Array.isArray(existingRes.data) && existingRes.data.length > 0) {
+      const followupRows = existingRes.data.filter((c) => c.mode_type === 'report_followup');
       const match = requestedCompanionRaw
         ? existingRes.data.find((c) => c.companion_slug === resolvedCompanionSlug)
-        : existingRes.data.find((c) => c.id === order!.linked_conversation_id) || existingRes.data[0];
+        : (order.linked_conversation_id
+            ? existingRes.data.find((c) => c.id === order!.linked_conversation_id)
+            : null) ||
+          followupRows[0] ||
+          existingRes.data[0];
 
       if (match) {
+        if (!order.linked_conversation_id && !requestedCompanionRaw) {
+          await supabaseAdmin
+            .from('report_orders')
+            .update({ linked_conversation_id: match.id })
+            .eq('id', order.id)
+            .is('linked_conversation_id', null);
+        }
+
         await recordInstantClarityFunnelEvent({
           userId: req.appUser.id,
           eventName: 'followup_chat_started',
@@ -1077,40 +1099,82 @@ router.post('/orders/:id/followup-chat', requireAuth, async (req: AuthenticatedR
   const profileName = profile?.name || 'your profile';
   const title = `${reportTitle} (${modeLabel}) — ${profileName}`.slice(0, 85);
 
-  const insertPayload: Record<string, unknown> = {
-    user_id: req.appUser.id,
-    profile_id: order.profile_id,
-    linked_report_id: order.id,
-    title,
-    mode_type: 'report_followup',
-    pillar: resolvedPillar,
-    use_full_profile_memory: true,
-    total_word_count: countWords(order.report_summary_capsule || order.final_markdown || ''),
-    ...(resolvedCompanionSlug ? { companion_slug: resolvedCompanionSlug } : {}),
-    ...(resolvedCompanionPersona ? { companion_persona_json: resolvedCompanionPersona } : {}),
-  };
+  const isUniqueConflict = (err: { code?: string; message?: string } | null | undefined): boolean =>
+    Boolean(err && (String(err.code || '') === '23505' || /duplicate|unique/i.test(String(err.message || ''))));
 
-  let createdRes = await supabaseAdmin
-    .from('conversations')
-    .insert(insertPayload)
-    .select('id, title, pillar, companion_slug, linked_report_id, profile_id, mode_type, created_at')
-    .single();
+  const tryInsertConversation = async (modeType: 'report_followup' | 'reading') => {
+    const insertPayload: Record<string, unknown> = {
+      user_id: req.appUser.id,
+      profile_id: order!.profile_id,
+      linked_report_id: order!.id,
+      title,
+      mode_type: modeType,
+      pillar: resolvedPillar,
+      use_full_profile_memory: true,
+      total_word_count: countWords(order!.report_summary_capsule || order!.final_markdown || ''),
+      ...(resolvedCompanionSlug ? { companion_slug: resolvedCompanionSlug } : {}),
+      ...(resolvedCompanionPersona ? { companion_persona_json: resolvedCompanionPersona } : {}),
+    };
 
-  if (createdRes.error) {
+    const primary = await supabaseAdmin
+      .from('conversations')
+      .insert(insertPayload)
+      .select('id, title, pillar, companion_slug, linked_report_id, profile_id, mode_type, created_at')
+      .single();
+
+    if (!primary.error || isUniqueConflict(primary.error)) {
+      return primary;
+    }
+
     const legacyRes = await supabaseAdmin
       .from('conversations')
       .insert({
         user_id: req.appUser.id,
-        profile_id: order.profile_id,
-        linked_report_id: order.id,
+        profile_id: order!.profile_id,
+        linked_report_id: order!.id,
         title,
-        mode_type: 'report_followup',
+        mode_type: modeType,
         use_full_profile_memory: true,
-        total_word_count: countWords(order.report_summary_capsule || order.final_markdown || ''),
+        total_word_count: countWords(order!.report_summary_capsule || order!.final_markdown || ''),
       })
       .select('id, title, linked_report_id, profile_id, mode_type, created_at')
       .single();
-    createdRes = legacyRes as typeof createdRes;
+    return legacyRes as typeof primary;
+  };
+
+  let createdRes = await tryInsertConversation('report_followup');
+
+  if (isUniqueConflict(createdRes.error)) {
+    // Primary linked conversation won a race (worker or duplicate click)
+    if (!body.forceNew && !requestedCompanionRaw) {
+      const winnerRes = await supabaseAdmin
+        .from('conversations')
+        .select('id, title, pillar, companion_slug, linked_report_id, profile_id, mode_type, created_at, updated_at')
+        .eq('user_id', req.appUser.id)
+        .eq('linked_report_id', order.id)
+        .eq('mode_type', 'report_followup')
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (!winnerRes.error && winnerRes.data) {
+        if (!order.linked_conversation_id) {
+          await supabaseAdmin
+            .from('report_orders')
+            .update({ linked_conversation_id: winnerRes.data.id })
+            .eq('id', order.id)
+            .is('linked_conversation_id', null);
+        }
+        res.status(200).json({
+          conversation: winnerRes.data,
+          reused: true,
+        });
+        return;
+      }
+    } else {
+      // Secondary/forceNew thread stays linked to the report while preserving the unique primary report_followup constraint
+      createdRes = await tryInsertConversation('reading');
+    }
   }
 
   if (createdRes.error || !createdRes.data) {
@@ -1133,11 +1197,12 @@ router.post('/orders/:id/followup-chat', requireAuth, async (req: AuthenticatedR
     language_used: req.appUser.default_language || 'English',
   });
 
-  if (!order.linked_conversation_id) {
+  if (!order.linked_conversation_id && !requestedCompanionRaw) {
     await supabaseAdmin
       .from('report_orders')
       .update({ linked_conversation_id: createdRes.data.id })
-      .eq('id', order.id);
+      .eq('id', order.id)
+      .is('linked_conversation_id', null);
   }
 
   await recordInstantClarityFunnelEvent({

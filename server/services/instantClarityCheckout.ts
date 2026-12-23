@@ -17,9 +17,40 @@ import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { logger } from '../lib/logger';
 import { isAstrologyApiConfigured } from './astrologyApi';
 import {
+  DEFAULT_CUSTOM_DUAL_CHART_CREDITS,
+  DEFAULT_CUSTOM_SINGLE_CHART_CREDITS,
+  getPricingConfig,
+} from './platformSettings';
+import {
   sanitizeFunnelEventPayload,
   type IntakeFieldSpec,
 } from '../../lib/instantClaritySchema';
+
+export const CUSTOM_CONTEXT_MAX_CHARS = 50_000;
+export const MAX_CUSTOM_SPECIFIC_QUESTIONS = 5;
+
+export function composeCustomConsultationText(
+  mainContext?: string | null,
+  specificQuestions?: ReadonlyArray<string> | null
+): string | null {
+  const ctx = typeof mainContext === 'string' ? mainContext.trim() : '';
+  const qs = Array.isArray(specificQuestions)
+    ? specificQuestions
+        .filter((q): q is string => typeof q === 'string')
+        .map((q) => q.trim())
+        .filter(Boolean)
+        .slice(0, MAX_CUSTOM_SPECIFIC_QUESTIONS)
+    : [];
+
+  if (!ctx && qs.length === 0) return null;
+  if (qs.length === 0) return ctx;
+
+  const formattedQuestions = qs.map((q, idx) => `${idx + 1}. ${q}`).join('\n');
+  if (!ctx) {
+    return `Specific questions:\n${formattedQuestions}`;
+  }
+  return `${ctx}\n\nSpecific questions:\n${formattedQuestions}`;
+}
 
 export interface CheckoutCatalogRow {
   id: string;
@@ -59,6 +90,7 @@ export interface CheckoutOrderItemInput {
   intakeAnswers?: Record<string, unknown> | null;
   astrologyMode?: 'vedic' | 'western' | null;
   customQuestionText?: string | null;
+  customQuestions?: string[] | null;
   scopeAccepted?: boolean;
   customScopeAcceptedAt?: string | null;
   agreedPriceCredits?: number | null;
@@ -121,6 +153,7 @@ export interface CheckoutPersistenceAdapter {
   findOrdersByIdempotencyKeys(userId: string, keys: string[]): Promise<CheckoutOrderRecord[]>;
   getCatalogItem(catalogId: string): Promise<CheckoutCatalogRow | null>;
   getCustomTemplateCatalogItem?(): Promise<CheckoutCatalogRow | null>;
+  getCustomPricing?(): Promise<{ singleChartCredits: number; dualChartCredits: number }>;
   getProfileById(profileId: string): Promise<CheckoutProfileRow | null>;
   compileAndActivateProfile(profile: CheckoutProfileRow): Promise<void>;
   deductCredits(params: {
@@ -326,22 +359,54 @@ async function prepareOrderItems(params: {
       };
     }
 
-    const customQuestionText =
-      typeof raw.customQuestionText === 'string' && raw.customQuestionText.trim()
-        ? raw.customQuestionText.trim().slice(0, 3000)
-        : null;
-    const reportCatalogId =
-      typeof raw.reportCatalogId === 'string' && raw.reportCatalogId.trim()
-        ? raw.reportCatalogId.trim()
+    const hasCustomQuestionsArray =
+      Array.isArray(raw.customQuestions) &&
+      raw.customQuestions.some((q) => typeof q === 'string' && q.trim().length > 0);
+    const composedCustomText = composeCustomConsultationText(
+      raw.customQuestionText,
+      raw.customQuestions
+    );
+    const rawUserQuestions =
+      typeof raw.userQuestions === 'string' && raw.userQuestions.trim()
+        ? raw.userQuestions.trim()
         : null;
 
-    if (!reportCatalogId && !customQuestionText) {
+    if (composedCustomText && composedCustomText.length > CUSTOM_CONTEXT_MAX_CHARS) {
       return {
         ok: false,
         result: {
           ok: false,
           httpStatus: 400,
-          error: 'Please select both a report and a birth profile.',
+          code: 'CUSTOM_QUESTION_TOO_LONG',
+          error: `Your consultation context exceeds the ${CUSTOM_CONTEXT_MAX_CHARS.toLocaleString()}-character limit. Please shorten it slightly and try again.`,
+        },
+      };
+    }
+    if (rawUserQuestions && rawUserQuestions.length > CUSTOM_CONTEXT_MAX_CHARS) {
+      return {
+        ok: false,
+        result: {
+          ok: false,
+          httpStatus: 400,
+          code: 'CUSTOM_QUESTION_TOO_LONG',
+          error: `Your consultation notes exceed the ${CUSTOM_CONTEXT_MAX_CHARS.toLocaleString()}-character limit. Please shorten them slightly and try again.`,
+        },
+      };
+    }
+
+    const customQuestionText = composedCustomText;
+    const reportCatalogId =
+      typeof raw.reportCatalogId === 'string' && raw.reportCatalogId.trim()
+        ? raw.reportCatalogId.trim()
+        : null;
+
+    if (!reportCatalogId && !customQuestionText && !hasCustomQuestionsArray && !rawUserQuestions) {
+      return {
+        ok: false,
+        result: {
+          ok: false,
+          httpStatus: 400,
+          error: 'Please write your question or describe what you would like to understand.',
           code: 'MISSING_CATALOG_OR_QUESTION',
         },
       };
@@ -371,49 +436,18 @@ async function prepareOrderItems(params: {
 
     const isCustomOrder =
       Boolean(catalogItem?.is_custom_order_template) ||
-      (!reportCatalogId && Boolean(customQuestionText));
+      (!reportCatalogId && Boolean(customQuestionText || rawUserQuestions));
 
-    // Custom consultation safety rule: NEVER deduct credits unless scope & agreed price are explicitly accepted!
-    let customScopeAcceptedAt: string | null = null;
-    if (isCustomOrder) {
-      const scopeTimestamp = isIsoTimestamp(raw.customScopeAcceptedAt)
-        ? raw.customScopeAcceptedAt.trim()
-        : raw.scopeAccepted === true
-        ? new Date().toISOString()
-        : null;
-
-      const serverCatalogPrice = catalogItem ? Math.max(0, Math.round(Number(catalogItem.price_credits) || 0)) : 0;
-      const agreedPrice =
-        serverCatalogPrice > 0
-          ? serverCatalogPrice
-          : Number.isFinite(Number(raw.agreedPriceCredits)) && Number(raw.agreedPriceCredits) > 0
-          ? Math.round(Number(raw.agreedPriceCredits))
-          : 0;
-
-      if (!scopeTimestamp || agreedPrice <= 0) {
-        return {
+    if (isCustomOrder && !catalogItem) {
+      return {
+        ok: false,
+        result: {
           ok: false,
-          result: {
-            ok: false,
-            httpStatus: 409,
-            code: 'CUSTOM_SCOPE_NOT_ACCEPTED',
-            error:
-              'Custom consultations require an agreed scope and price confirmation before credits can be deducted.',
-          },
-        };
-      }
-      if (!catalogItem) {
-        return {
-          ok: false,
-          result: {
-            ok: false,
-            httpStatus: 400,
-            code: 'CUSTOM_TEMPLATE_MISSING',
-            error: 'Custom consultation template is not configured on the server.',
-          },
-        };
-      }
-      customScopeAcceptedAt = scopeTimestamp;
+          httpStatus: 400,
+          code: 'CUSTOM_TEMPLATE_MISSING',
+          error: 'Custom consultation template is not configured on the server.',
+        },
+      };
     }
 
     if (!catalogItem) {
@@ -427,13 +461,6 @@ async function prepareOrderItems(params: {
         },
       };
     }
-
-    // Server-authoritative pricing: NEVER trust client price for predefined products!
-    const serverPriceCredits = Math.max(0, Math.round(Number(catalogItem.price_credits) || 0));
-    const finalPriceCredits =
-      isCustomOrder && serverPriceCredits === 0
-        ? Math.max(0, Math.round(Number(raw.agreedPriceCredits) || 0))
-        : serverPriceCredits;
 
     // Validate required intake_answers_json against report_catalog.intake_schema_json
     const intakeValidation = validateIntakeAnswers(
@@ -457,43 +484,76 @@ async function prepareOrderItems(params: {
     const primaryRes = await loadProfileOwned(profileId, 'primary');
     if (primaryRes.ok === false) return { ok: false, result: primaryRes.result };
 
-    // Dual-chart synastry validation
+    // Partner profile handling:
+    // - Required when catalogItem.requires_synastry is true
+    // - Optional for Custom consultations (determines dual-chart vs single-chart server price)
+    const rawPartnerId =
+      typeof raw.partnerProfileId === 'string' ? raw.partnerProfileId.trim() : '';
     let partnerProfile: CheckoutProfileRow | null = null;
-    if (catalogItem.requires_synastry) {
-      const partnerId =
-        typeof raw.partnerProfileId === 'string' ? raw.partnerProfileId.trim() : '';
-      if (!partnerId) {
-        return {
+    if (catalogItem.requires_synastry && !rawPartnerId) {
+      return {
+        ok: false,
+        result: {
           ok: false,
-          result: {
-            ok: false,
-            httpStatus: 400,
-            code: 'PARTNER_PROFILE_REQUIRED',
-            error: 'This compatibility consultation requires selecting a second birth profile.',
-          },
-        };
-      }
-      if (partnerId === primaryRes.profile.id) {
+          httpStatus: 400,
+          code: 'PARTNER_PROFILE_REQUIRED',
+          error: 'This compatibility consultation requires selecting a second birth profile.',
+        },
+      };
+    }
+    if (rawPartnerId && (catalogItem.requires_synastry || isCustomOrder)) {
+      if (rawPartnerId === primaryRes.profile.id) {
         return {
           ok: false,
           result: {
             ok: false,
             httpStatus: 400,
             code: 'DUPLICATE_SYNASTRY_PROFILE',
-            error: 'Please select two distinct birth profiles for a synastry consultation.',
+            error: 'Please select two distinct birth profiles for a dual-chart consultation.',
           },
         };
       }
-      const partnerRes = await loadProfileOwned(partnerId, 'partner');
+      const partnerRes = await loadProfileOwned(rawPartnerId, 'partner');
       if (partnerRes.ok === false) return { ok: false, result: partnerRes.result };
       partnerProfile = partnerRes.profile;
     }
 
+    // Strictly server-authoritative pricing: NEVER trust client-supplied agreedPriceCredits!
+    let finalPriceCredits = Math.max(0, Math.round(Number(catalogItem.price_credits) || 0));
+    let customScopeAcceptedAt: string | null = null;
+    if (isCustomOrder) {
+      const customPricing = params.deps.getCustomPricing
+        ? await params.deps.getCustomPricing()
+        : {
+            singleChartCredits: DEFAULT_CUSTOM_SINGLE_CHART_CREDITS,
+            dualChartCredits: DEFAULT_CUSTOM_DUAL_CHART_CREDITS,
+          };
+      const serverCustomPrice = partnerProfile
+        ? Math.round(Number(customPricing.dualChartCredits) || 0)
+        : Math.round(Number(customPricing.singleChartCredits) || 0);
+      if (!Number.isFinite(serverCustomPrice) || serverCustomPrice <= 0) {
+        return {
+          ok: false,
+          result: {
+            ok: false,
+            httpStatus: 500,
+            code: 'CUSTOM_PRICING_MISCONFIGURED',
+            error: 'Custom consultation pricing is temporarily unavailable. Please try again later.',
+          },
+        };
+      }
+      finalPriceCredits = serverCustomPrice;
+      // Record explicit submission timestamp automatically (no extra checkbox gate required)
+      customScopeAcceptedAt = isIsoTimestamp(raw.customScopeAcceptedAt)
+        ? raw.customScopeAcceptedAt.trim()
+        : new Date().toISOString();
+    }
+
     const astrologyMode = resolveAstrologyMode(raw.astrologyMode, params.actor.defaultAstrologyMode);
-    const userQuestionsRaw =
-      typeof raw.userQuestions === 'string' && raw.userQuestions.trim()
-        ? raw.userQuestions.trim().slice(0, 3000)
-        : customQuestionText;
+    const effectiveCustomText = isCustomOrder ? customQuestionText || rawUserQuestions : customQuestionText;
+    const userQuestionsRaw = isCustomOrder
+      ? effectiveCustomText
+      : rawUserQuestions || customQuestionText;
     const requestedConsultantSlug =
       typeof raw.requestedConsultantSlug === 'string' && raw.requestedConsultantSlug.trim()
         ? raw.requestedConsultantSlug.trim().slice(0, 80)
@@ -508,9 +568,23 @@ async function prepareOrderItems(params: {
       userQuestions: userQuestionsRaw,
       intakeAnswers: {
         ...intakeValidation.sanitized,
+        ...(isCustomOrder
+          ? {
+              _custom_chart_scope: partnerProfile ? 'dual' : 'single',
+              ...(Array.isArray(raw.customQuestions)
+                ? {
+                    _custom_specific_questions: raw.customQuestions
+                      .filter((q): q is string => typeof q === 'string')
+                      .map((q) => q.trim())
+                      .filter(Boolean)
+                      .slice(0, MAX_CUSTOM_SPECIFIC_QUESTIONS),
+                  }
+                : {}),
+            }
+          : {}),
         ...(requestedConsultantSlug ? { _requested_consultant_slug: requestedConsultantSlug } : {}),
       },
-      customQuestionText,
+      customQuestionText: effectiveCustomText,
       customScopeAcceptedAt,
       priceCredits: finalPriceCredits,
       itemIdempotencyKey: params.isBatch
@@ -963,6 +1037,16 @@ export function createSupabaseCheckoutAdapter(
         .maybeSingle();
       if (res.error || !res.data) return null;
       return res.data as unknown as CheckoutCatalogRow;
+    },
+
+    async getCustomPricing() {
+      const pricing = await getPricingConfig();
+      return {
+        singleChartCredits:
+          pricing.custom_single_chart_credits || DEFAULT_CUSTOM_SINGLE_CHART_CREDITS,
+        dualChartCredits:
+          pricing.custom_dual_chart_credits || DEFAULT_CUSTOM_DUAL_CHART_CREDITS,
+      };
     },
 
     async getProfileById(profileId) {

@@ -113,16 +113,21 @@ export function createExpressApp(): Express {
   // Public pricing catalog for landing showcase (mirrors live Admin Pricing without internal IDs)
   app.get('/api/public/pricing', async (_req, res) => {
     try {
-      const { getPricingConfig } = await import('./services/platformSettings');
+      const [{ getPricingConfig }, { getFundingPackSavings }] = await Promise.all([
+        import('./services/platformSettings'),
+        import('../lib/currency'),
+      ]);
       const pricing = await getPricingConfig();
       res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=300, stale-while-revalidate=600');
       res.json({
         signupWelcomeCredits: pricing.signup_welcome_credits,
         referralRewardCredits: pricing.referral_reward_credits,
+        maxProfilesPerAccount: pricing.max_profiles_per_account,
+        checkoutCurrency: 'USD',
         tiers: pricing.membership_tiers.map((t) => ({
           slug: t.slug,
           name: t.name,
-          profileLimit: t.profileLimit,
+          profileLimit: pricing.max_profiles_per_account,
           activationCostCredits: t.activationCostCredits,
           includedMonthlyCredits: t.includedMonthlyCredits,
           prices: t.prices,
@@ -130,14 +135,20 @@ export function createExpressApp(): Express {
         })),
         creditPacks: pricing.credit_packs
           .filter((p) => p.is_active !== false)
-          .map((p) => ({
-            slug: p.slug,
-            name: p.name,
-            subtitle: p.subtitle,
-            credits: p.credits,
-            highlight: p.highlight,
-            prices: p.prices,
-          })),
+          .map((p) => {
+            const savings = getFundingPackSavings(p.credits, Number(p.prices?.USD ?? 0));
+            return {
+              slug: p.slug,
+              name: p.name,
+              subtitle: p.subtitle,
+              credits: p.credits,
+              highlight: p.highlight,
+              prices: p.prices,
+              balanceValueUsd: savings.balanceValueUsd,
+              savingsUsd: savings.savingsUsd,
+              bonusLabel: savings.savingsLabel,
+            };
+          }),
       });
     } catch {
       res.status(500).json({ error: 'Unable to load pricing catalog right now.' });
@@ -878,8 +889,13 @@ export function createExpressApp(): Express {
       return;
     }
 
-    const tierLimits: Record<string, number> = { personal: 10, pro: 100, guru: 200 };
-    const maxProfiles = tierLimits[req.appUser.tier] ?? 10;
+    const { DEFAULT_MAX_PROFILES_PER_ACCOUNT, getPricingConfig } = await import(
+      './services/platformSettings'
+    );
+    const pricing = await getPricingConfig();
+    const maxProfiles = req.appUser.is_admin
+      ? Number.POSITIVE_INFINITY
+      : Math.max(1, Math.round(Number(pricing.max_profiles_per_account) || DEFAULT_MAX_PROFILES_PER_ACCOUNT));
 
     let importedProfiles = 0;
     let importedPrompts = 0;

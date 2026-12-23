@@ -4491,7 +4491,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         const rawErrMsg =
           err instanceof Error && err.message
             ? err.message
-            : 'Something interrupted this reply before it could finish. No credits were charged.';
+            : 'Something interrupted this reply before it could finish. No balance was charged.';
         const resolvedFailedUserMsgId =
           streamErrorMeta?.failedUserMessageId ||
           serverUserMsgId ||
@@ -6560,7 +6560,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
 
             {((activePillar === 'council' && activeProfile) ||
               (activePillar === 'companion' && activeConversation && companionFocusedProfile)) && (
-              <Tooltip content="Open main birth chart (no AI credits used)" placement="bottom">
+              <Tooltip content="Open main birth chart (no charge)" placement="bottom">
                 <button
                   type="button"
                   onClick={() => {

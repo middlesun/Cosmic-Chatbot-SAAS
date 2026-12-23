@@ -1,8 +1,8 @@
 /**
- * Aarav Mehta (Sample) — Deterministic Life Portrait Demo Builder & Editorial Chapter I
+ * Aman Mehta (Sample) — Deterministic Life Portrait Demo Builder & Editorial Chapter I
  *
  * Pure browser-safe TypeScript (zero `node:*` imports, zero OpenRouter calls, zero PII).
- * Powers the interactive Design Preview Mode experience using Aarav's verified sample
+ * Powers the interactive Design Preview Mode experience using Aman's verified sample
  * Vedic Sidereal chart (`SAMPLE_PREVIEW_CHART_JSON`) so guest visitors can explore
  * Signature Discoveries, Explore Mode, the slide-over editorial reader, and Report Mode.
  */
@@ -425,7 +425,7 @@ export function getAaravDemoPortraitPayload(): LifePortraitProfileResponse {
   const blueprint = buildDiscoveryBlueprint(
     SAMPLE_PREVIEW_CHART_JSON as unknown as CompiledChartData,
     {
-      label: 'Aarav',
+      label: 'Aman',
       unlockedDomains: ['life'],
       complimentaryDomains: ['life'],
       availableArticleIds,
@@ -472,7 +472,7 @@ export function getAaravDemoPortraitPayload(): LifePortraitProfileResponse {
     editionId: 'preview-aarav-life-v1',
     isPrototype: false,
     profileId: 'preview-prof-1',
-    profileLabel: 'Aarav',
+    profileLabel: 'Aman',
     methodology: 'vedic_sidereal',
     isActivated: true,
     notActivated: false,

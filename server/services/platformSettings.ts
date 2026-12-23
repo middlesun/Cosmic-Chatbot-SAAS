@@ -3,6 +3,11 @@ import {
   DEFAULT_COUNCIL_EXPERT_SLUG,
   normalizeCouncilSlug,
 } from '../../lib/vedicTypes';
+import { formatFixedUsd, getFundingPackSavings } from '../../lib/currency';
+import {
+  normalizeChatBillingWeights,
+  type ChatBillingWeights,
+} from '../../lib/chatBilling';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import {
   ALL_GUIDE_CATALOG_META,
@@ -464,17 +469,21 @@ export interface MembershipTierConfig {
   dodo_product_id?: string;
 }
 
-export interface ChatBillingWeights {
-  output_token_weight: number;
-  input_token_weight: number;
-  min_credits_per_reply: number;
-  max_credits_per_reply: number;
-}
+export type { ChatBillingWeights };
+
+export const DEFAULT_CUSTOM_SINGLE_CHART_CREDITS = 5000;
+export const DEFAULT_CUSTOM_DUAL_CHART_CREDITS = 10000;
+export const DEFAULT_MAX_PROFILES_PER_ACCOUNT = 5;
+export const DEFAULT_CROSS_ACCOUNT_DUPLICATE_CHART_BLOCK_ENABLED = false;
 
 export interface PricingConfig {
   signup_welcome_credits: number;
   referral_reward_credits: number;
   min_credits_to_chat: number;
+  custom_single_chart_credits: number;
+  custom_dual_chart_credits: number;
+  max_profiles_per_account: number;
+  cross_account_duplicate_chart_block_enabled: boolean;
   chat_billing: ChatBillingWeights;
   credit_packs: CreditPackConfig[];
   membership_tiers: MembershipTierConfig[];
@@ -1303,40 +1312,73 @@ export const DEFAULT_MINI_APPS_CONFIG: MiniAppsGovernanceConfig = {
 };
 
 export const DEFAULT_PRICING_CONFIG: PricingConfig = {
-  signup_welcome_credits: 5000,
-  referral_reward_credits: 5000,
+  signup_welcome_credits: 500, // $0.50 canonical welcome balance
+  referral_reward_credits: 0,  // Disabled for launch (Admin-configurable)
   min_credits_to_chat: 25,
+  custom_single_chart_credits: DEFAULT_CUSTOM_SINGLE_CHART_CREDITS,
+  custom_dual_chart_credits: DEFAULT_CUSTOM_DUAL_CHART_CREDITS,
+  max_profiles_per_account: DEFAULT_MAX_PROFILES_PER_ACCOUNT,
+  cross_account_duplicate_chart_block_enabled: DEFAULT_CROSS_ACCOUNT_DUPLICATE_CHART_BLOCK_ENABLED,
   chat_billing: {
     output_token_weight: 0.25,
     input_token_weight: 0.015,
     min_credits_per_reply: 25,
     max_credits_per_reply: 1500,
+    global_multiplier: 1.0,
+    deep_audit_multiplier: 2.0,
+    model_multipliers: {},
   },
   credit_packs: [
     {
-      slug: 'pack_10k',
-      name: 'Observatory Essential',
-      subtitle: 'Minimum standard top-up for focused Vedic consultations and deep research reports.',
+      slug: 'wallet_10',
+      name: 'Wallet Top-Up',
+      subtitle: 'Receive $10.00 balance across consultations, packages, and follow-up chat.',
       credits: 10000,
-      prices: { INR: 1000, USD: 12, AED: 45, EUR: 11 },
+      prices: { USD: 10, INR: 10, AED: 10, EUR: 10 },
       is_active: true,
     },
     {
-      slug: 'pack_30k',
-      name: 'Council Deep Practice',
-      subtitle: 'Ideal for active multi-profile explorations and Deep Research PDF reports.',
-      credits: 30000,
-      highlight: 'Most Popular',
-      prices: { INR: 2700, USD: 32, AED: 118, EUR: 30 },
+      slug: 'wallet_20',
+      name: 'Wallet Top-Up',
+      subtitle: 'Receive $20.00 balance for ongoing guidance and deeper explorations.',
+      credits: 20000,
+      prices: { USD: 20, INR: 20, AED: 20, EUR: 20 },
       is_active: true,
     },
     {
-      slug: 'pack_75k',
-      name: 'Jyotish Studio Reserve',
-      subtitle: 'High-capacity reserve for client practices and longitudinal chart consultations.',
-      credits: 75000,
-      highlight: 'Best Value',
-      prices: { INR: 6000, USD: 72, AED: 265, EUR: 66 },
+      slug: 'wallet_50',
+      name: 'Wallet Top-Up',
+      subtitle: 'Receive $50.00 full wallet value while paying $45.00.',
+      credits: 50000,
+      highlight: getFundingPackSavings(50000, 45).savingsLabel || undefined,
+      prices: { USD: 45, INR: 45, AED: 45, EUR: 45 },
+      is_active: true,
+    },
+    {
+      slug: 'wallet_100',
+      name: 'Wallet Top-Up',
+      subtitle: 'Receive $100.00 full wallet value while paying $85.00.',
+      credits: 100000,
+      highlight: getFundingPackSavings(100000, 85).savingsLabel || undefined,
+      prices: { USD: 85, INR: 85, AED: 85, EUR: 85 },
+      is_active: true,
+    },
+    {
+      slug: 'wallet_150',
+      name: 'Wallet Top-Up',
+      subtitle: 'Receive $150.00 full wallet value while paying $125.00.',
+      credits: 150000,
+      highlight: getFundingPackSavings(150000, 125).savingsLabel || undefined,
+      prices: { USD: 125, INR: 125, AED: 125, EUR: 125 },
+      is_active: true,
+    },
+    {
+      slug: 'wallet_200',
+      name: 'Wallet Top-Up',
+      subtitle: 'Receive $200.00 full wallet value while paying $150.00.',
+      credits: 200000,
+      highlight: getFundingPackSavings(200000, 150).savingsLabel || undefined,
+      prices: { USD: 150, INR: 150, AED: 150, EUR: 150 },
       is_active: true,
     },
   ],
@@ -1344,13 +1386,13 @@ export const DEFAULT_PRICING_CONFIG: PricingConfig = {
     {
       slug: 'personal',
       name: 'Personal Plan',
-      profileLimit: 10,
+      profileLimit: DEFAULT_MAX_PROFILES_PER_ACCOUNT,
       activationCostCredits: 0,
       includedMonthlyCredits: 0,
       prices: { INR: 0, USD: 0, AED: 0, EUR: 0 },
       features: [
-        'Up to 10 saved birth profiles',
-        '5,000 free credits on signup',
+        `Up to ${DEFAULT_MAX_PROFILES_PER_ACCOUNT} saved birth charts`,
+        `${formatFixedUsd(500)} welcome balance on signup`,
         'Unlimited free birth chart activations',
         'Full access to all platform features',
       ],
@@ -1358,13 +1400,13 @@ export const DEFAULT_PRICING_CONFIG: PricingConfig = {
     {
       slug: 'pro',
       name: 'Professional Plan',
-      profileLimit: 100,
+      profileLimit: DEFAULT_MAX_PROFILES_PER_ACCOUNT,
       activationCostCredits: 0,
       includedMonthlyCredits: 25000,
       prices: { INR: 1599, USD: 19, AED: 70, EUR: 18 },
       features: [
-        'Up to 100 saved birth profiles',
-        '25,000 credits included upon upgrade / renewal',
+        `Up to ${DEFAULT_MAX_PROFILES_PER_ACCOUNT} saved birth charts`,
+        `${formatFixedUsd(25000)} monthly wallet value included`,
         'Unlimited free birth chart activations',
         'Full access to all platform features',
       ],
@@ -1372,13 +1414,13 @@ export const DEFAULT_PRICING_CONFIG: PricingConfig = {
     {
       slug: 'guru',
       name: 'Guru Plan',
-      profileLimit: 200,
+      profileLimit: DEFAULT_MAX_PROFILES_PER_ACCOUNT,
       activationCostCredits: 0,
       includedMonthlyCredits: 80000,
       prices: { INR: 6999, USD: 79, AED: 290, EUR: 74 },
       features: [
-        'Up to 200 saved client birth profiles',
-        '80,000 credits included upon upgrade / renewal',
+        `Up to ${DEFAULT_MAX_PROFILES_PER_ACCOUNT} saved birth charts`,
+        `${formatFixedUsd(80000)} monthly wallet value included`,
         'Unlimited free birth chart activations',
         'Built for practicing astrologers & family archives',
       ],
@@ -3318,28 +3360,32 @@ export async function getPricingConfig(): Promise<PricingConfig> {
       typeof stored?.min_credits_to_chat === 'number' && stored.min_credits_to_chat >= 0
         ? Math.round(stored.min_credits_to_chat)
         : DEFAULT_PRICING_CONFIG.min_credits_to_chat,
-    chat_billing: {
-      output_token_weight:
-        typeof stored?.chat_billing?.output_token_weight === 'number' &&
-        stored.chat_billing.output_token_weight >= 0
-          ? stored.chat_billing.output_token_weight
-          : DEFAULT_PRICING_CONFIG.chat_billing.output_token_weight,
-      input_token_weight:
-        typeof stored?.chat_billing?.input_token_weight === 'number' &&
-        stored.chat_billing.input_token_weight >= 0
-          ? stored.chat_billing.input_token_weight
-          : DEFAULT_PRICING_CONFIG.chat_billing.input_token_weight,
-      min_credits_per_reply:
-        typeof stored?.chat_billing?.min_credits_per_reply === 'number' &&
-        stored.chat_billing.min_credits_per_reply >= 0
-          ? Math.round(stored.chat_billing.min_credits_per_reply)
-          : DEFAULT_PRICING_CONFIG.chat_billing.min_credits_per_reply,
-      max_credits_per_reply:
-        typeof stored?.chat_billing?.max_credits_per_reply === 'number' &&
-        stored.chat_billing.max_credits_per_reply >= 10
-          ? Math.round(stored.chat_billing.max_credits_per_reply)
-          : DEFAULT_PRICING_CONFIG.chat_billing.max_credits_per_reply,
-    },
+    custom_single_chart_credits:
+      typeof stored?.custom_single_chart_credits === 'number' &&
+      Number.isFinite(stored.custom_single_chart_credits) &&
+      stored.custom_single_chart_credits > 0
+        ? Math.round(stored.custom_single_chart_credits)
+        : DEFAULT_PRICING_CONFIG.custom_single_chart_credits,
+    custom_dual_chart_credits:
+      typeof stored?.custom_dual_chart_credits === 'number' &&
+      Number.isFinite(stored.custom_dual_chart_credits) &&
+      stored.custom_dual_chart_credits > 0
+        ? Math.round(stored.custom_dual_chart_credits)
+        : DEFAULT_PRICING_CONFIG.custom_dual_chart_credits,
+    max_profiles_per_account:
+      typeof stored?.max_profiles_per_account === 'number' &&
+      Number.isFinite(stored.max_profiles_per_account) &&
+      stored.max_profiles_per_account >= 1
+        ? Math.round(stored.max_profiles_per_account)
+        : DEFAULT_PRICING_CONFIG.max_profiles_per_account,
+    cross_account_duplicate_chart_block_enabled:
+      typeof stored?.cross_account_duplicate_chart_block_enabled === 'boolean'
+        ? stored.cross_account_duplicate_chart_block_enabled
+        : DEFAULT_PRICING_CONFIG.cross_account_duplicate_chart_block_enabled,
+    chat_billing: normalizeChatBillingWeights(
+      stored?.chat_billing,
+      DEFAULT_PRICING_CONFIG.chat_billing
+    ),
     credit_packs:
       Array.isArray(stored?.credit_packs) && stored.credit_packs.length > 0
         ? stored.credit_packs

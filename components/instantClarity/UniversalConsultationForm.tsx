@@ -3,47 +3,61 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
+  Check,
   CheckCircle2,
-  ChevronRight,
   Loader2,
-  Pencil,
   Plus,
-  Search,
   Trash2,
   User,
   UserPlus,
-  Users,
   X,
 } from 'lucide-react';
 import CustomSelect from '../app/CustomSelect';
 import { useAuth } from '../app/AuthContext';
-import { deriveCurrencyEquivalent } from '../../lib/instantClaritySchema';
-import PackageDetailSheet, {
+import { formatBalanceUsd, formatFixedUsd } from '../../lib/currency';
+import {
   formatBirthDateDisplay,
   formatBirthPlaceDisplay,
   formatBirthTimeDisplay,
 } from './PackageDetailSheet';
-import { searchAndGroupPackages } from './searchPackages';
-import TopicDropdown from './TopicDropdown';
-import { DimensionalIconBadge } from './topicVisuals';
+import InlinePackageCard from './InlinePackageCard';
+import {
+  MAX_CUSTOM_QUESTIONS,
+  MAX_PACKAGE_SLOTS,
+  clearConsultationDraft,
+  clearGuestConsultationDraft,
+  createEmptyCustomDraft,
+  createEmptyPackagesDraft,
+  getDraftStorageKey,
+  hasAnyDraftContent,
+  hasCustomDraftContent,
+  hasPackagesDraftContent,
+  readConsultationDraft,
+  readGuestConsultationDraft,
+  summarizeDraftForPrompt,
+  writeConsultationDraft,
+  type ConsultationDraftEnvelope,
+  type CustomConsultationDraft,
+  type DraftScope,
+  type PackageDraftSlot,
+  type PackagesConsultationDraft,
+} from './consultationDraftStorage';
 import type {
-  ConsultationTrayItem,
   InstantClarityCatalogResponse,
   InstantClarityProductDTO,
-  InstantClarityTopicDTO,
   SimpleProfileOption,
 } from './types';
 
-const DRAFT_STORAGE_KEY = 'cc_instant_clarity_draft_v3';
-const PREVIEW_DRAFT_STORAGE_KEY = 'cc_instant_clarity_preview_draft_v3';
 const SESSION_STORAGE_KEY = 'cc_instant_clarity_session_id';
-const MAX_TRAY_ITEMS = 10;
+
+const CUSTOM_CONTEXT_HELPER_VERBATIM =
+  "Feel free to provide as much context and detail as you'd like. The more context you provide, the more accurate and relevant my analysis is likely to be.";
 
 const PREVIEW_SAMPLE_PROFILES: SimpleProfileOption[] = [
   {
     id: 'preview-profile-primary',
-    name: 'Aarav Sharma',
-    short_name: 'Aarav',
+    name: 'Aman Sharma',
+    short_name: 'Aman',
     is_default: true,
     is_activated: true,
     birth_date: '1994-08-19',
@@ -66,16 +80,6 @@ const PREVIEW_SAMPLE_PROFILES: SimpleProfileOption[] = [
   },
 ];
 
-interface SavedDraftState {
-  mode: 'package' | 'custom';
-  activeTopicSlug: string | null;
-  selectedProductSlug: string | null;
-  customQuestionText: string;
-  primaryProfileId: string;
-  astrologyMode: 'vedic' | 'western';
-  trayItems: ConsultationTrayItem[];
-}
-
 interface ConfirmedBatchOrder {
   batchId: string | null;
   totalCreditsCharged: number;
@@ -89,6 +93,9 @@ interface ConfirmedBatchOrder {
 }
 
 export interface UniversalConsultationFormProps {
+  activeMode?: 'custom' | 'package';
+  onModeChange?: (mode: 'custom' | 'package') => void;
+  hideModeSwitcher?: boolean;
   initialTopicSlug?: string | null;
   initialProductSlug?: string | null;
   embedded?: boolean;
@@ -103,11 +110,32 @@ export interface UniversalConsultationFormProps {
   onSelectionChange?: (topicSlug: string | null, productSlug: string | null) => void;
 }
 
+const DEFAULT_CUSTOM_SINGLE_CREDITS = 5000;
+const DEFAULT_CUSTOM_DUAL_CREDITS = 10000;
+const CUSTOM_CONTEXT_MAX_CHARS = 50_000;
+
 function createLocalId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
   }
-  return `ic_item_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  return `ic_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function createEmptyPackageSlot(topicSlug: string | null = null): PackageDraftSlot {
+  return {
+    localId: createLocalId(),
+    topicSlug,
+    productSlug: null,
+    productId: null,
+    name: null,
+    priceCredits: 0,
+    requiresSynastry: false,
+    userContext: '',
+    intakeAnswers: {},
+    partnerProfileId: '',
+    collapsed: false,
+    detailsExpanded: true,
+  };
 }
 
 function getOrCreateSessionId(): string {
@@ -121,76 +149,6 @@ function getOrCreateSessionId(): string {
   } catch {
     return `ic_${Date.now().toString(36)}`;
   }
-}
-
-function readDraft(storageKey: string): SavedDraftState | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.sessionStorage.getItem(storageKey);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<SavedDraftState>;
-    if (!parsed || typeof parsed !== 'object') return null;
-    const trayItems: ConsultationTrayItem[] = Array.isArray(parsed.trayItems)
-      ? parsed.trayItems
-          .filter(
-            (item): item is ConsultationTrayItem =>
-              Boolean(item) &&
-              typeof item.localId === 'string' &&
-              typeof item.productSlug === 'string' &&
-              typeof item.productId === 'string'
-          )
-          .slice(0, MAX_TRAY_ITEMS)
-          .map((item) => ({
-            ...item,
-            userContext: typeof item.userContext === 'string' ? item.userContext : '',
-            partnerProfileId: typeof item.partnerProfileId === 'string' ? item.partnerProfileId : '',
-            intakeAnswers:
-              item.intakeAnswers && typeof item.intakeAnswers === 'object' ? item.intakeAnswers : {},
-          }))
-      : [];
-
-    return {
-      mode: parsed.mode === 'custom' ? 'custom' : 'package',
-      activeTopicSlug:
-        typeof parsed.activeTopicSlug === 'string' && parsed.activeTopicSlug !== 'all'
-          ? parsed.activeTopicSlug
-          : null,
-      selectedProductSlug:
-        typeof parsed.selectedProductSlug === 'string' ? parsed.selectedProductSlug : null,
-      customQuestionText:
-        typeof parsed.customQuestionText === 'string' ? parsed.customQuestionText : '',
-      primaryProfileId:
-        typeof parsed.primaryProfileId === 'string' ? parsed.primaryProfileId : '',
-      astrologyMode: parsed.astrologyMode === 'western' ? 'western' : 'vedic',
-      trayItems,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function writeDraft(draft: SavedDraftState, storageKey: string): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.sessionStorage.setItem(storageKey, JSON.stringify(draft));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-function clearDraft(storageKey: string): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.sessionStorage.removeItem(storageKey);
-  } catch {
-    // ignore
-  }
-}
-
-function formatProfileShort(p: SimpleProfileOption | undefined | null): string {
-  if (!p) return 'You';
-  if (p.is_default) return 'You';
-  return p.short_name?.trim() || p.name;
 }
 
 function formatProfileLabel(p: SimpleProfileOption): string {
@@ -233,15 +191,15 @@ function validateItemForOrder(params: {
   const { product, primaryProfileId, partnerProfileId, intakeAnswers, requireProfiles } = params;
 
   if (requireProfiles && !primaryProfileId) {
-    return 'Please choose a primary birth profile first.';
+    return 'Please select your primary birth profile before placing your order.';
   }
 
   if (product.requiresSynastry && requireProfiles) {
     if (!partnerProfileId) {
-      return `Please select a Partner Chart for "${product.name}".`;
+      return `Please select a partner birth chart for "${product.name}".`;
     }
     if (partnerProfileId === primaryProfileId) {
-      return `Primary Chart and Partner Chart must be two different people for "${product.name}".`;
+      return `Primary and partner birth charts must be two different people for "${product.name}".`;
     }
   }
 
@@ -258,18 +216,10 @@ function validateItemForOrder(params: {
   return null;
 }
 
-const CONSOLE_SURFACE_STYLE: React.CSSProperties = {
-  background: 'linear-gradient(180deg, #FDFBF7 0%, #F7F2E9 100%)',
-  boxShadow:
-    'inset 0 1px 0 rgba(255,255,255,0.92), 0 14px 32px -18px rgba(56,52,46,0.22), 0 2px 6px rgba(56,52,46,0.06)',
-};
-
-const RECESSED_TRAY_STYLE: React.CSSProperties = {
-  background: '#ECE6DB',
-  boxShadow: 'inset 0 1.5px 4px rgba(56,52,46,0.10), inset 0 0 0 1px rgba(61,56,48,0.11)',
-};
-
 const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
+  activeMode,
+  onModeChange,
+  hideModeSwitcher = false,
   initialTopicSlug = null,
   initialProductSlug = null,
   previewMode = false,
@@ -284,78 +234,81 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
 
   const [usingFallbackSamples, setUsingFallbackSamples] = useState(false);
   const effectivePreviewMode = previewMode || usingFallbackSamples;
-  const draftStorageKey = previewMode ? PREVIEW_DRAFT_STORAGE_KEY : DRAFT_STORAGE_KEY;
+
+  const defaultAstrologyMode: 'vedic' | 'western' =
+    appUser?.default_astrology_mode === 'western' ? 'western' : 'vedic';
+
+  // Strict draft scope separation: account | guest | preview
+  const draftScope: DraftScope = useMemo(() => {
+    if (previewMode || isPreviewMode) return { kind: 'preview' };
+    if (isAuthenticated && appUser?.id) return { kind: 'user', userId: appUser.id };
+    return { kind: 'guest' };
+  }, [previewMode, isPreviewMode, isAuthenticated, appUser?.id]);
+  const draftScopeKey = useMemo(() => getDraftStorageKey(draftScope), [draftScope]);
 
   const sessionIdRef = useRef<string>(getOrCreateSessionId());
-  const draftLoadedRef = useRef(false);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const orderSummaryRef = useRef<HTMLElement | null>(null);
-  const lastEmittedSelectionRef = useRef<{ topic: string | null; product: string | null }>({
-    topic: initialTopicSlug && initialTopicSlug !== 'all' ? initialTopicSlug : null,
-    product: initialProductSlug || null,
-  });
+  const catalogInitializedRef = useRef(false);
+  const loadedScopeKeyRef = useRef<string | null>(null);
   const initialTopicRef = useRef<string | null>(
     initialTopicSlug && initialTopicSlug !== 'all' ? initialTopicSlug : null
   );
   const initialProductRef = useRef<string | null>(initialProductSlug || null);
-  const addClickGuardRef = useRef<number>(0);
+  const lastEmittedSelectionRef = useRef<{ topic: string | null; product: string | null }>({
+    topic: initialTopicRef.current,
+    product: initialProductRef.current,
+  });
 
-  const initialDraft = useMemo(() => readDraft(draftStorageKey), [draftStorageKey]);
-
-  // Catalog state — fetched ONCE per mount/override change, NEVER on URL sync or clicks
+  // Catalog state — fetched ONCE per mount/override change, never on URL sync
   const [catalog, setCatalog] = useState<InstantClarityCatalogResponse | null>(catalogOverride);
   const [loadingCatalog, setLoadingCatalog] = useState(!catalogOverride);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
-  // Mode & Discovery state (`activeTopicSlug === null` means All Topics)
-  const [mode, setMode] = useState<'package' | 'custom'>(
-    initialProductSlug || initialTopicSlug ? 'package' : initialDraft?.mode || 'package'
+  // Consultation mode: controlled by top-level 3-tab nav when `activeMode` is passed
+  const [internalMode, setInternalMode] = useState<'custom' | 'package'>(
+    initialProductSlug || initialTopicSlug ? 'package' : 'custom'
   );
-  const [activeTopicSlug, setActiveTopicSlug] = useState<string | null>(
-    initialTopicSlug && initialTopicSlug !== 'all'
-      ? initialTopicSlug
-      : initialDraft?.activeTopicSlug || null
-  );
-  const [selectedProductSlug, setSelectedProductSlug] = useState<string | null>(
-    initialProductSlug || initialDraft?.selectedProductSlug || null
-  );
-  const [mobileSheetOpen, setMobileSheetOpen] = useState<boolean>(Boolean(initialProductSlug));
-  const [editingTrayLocalId, setEditingTrayLocalId] = useState<string | null>(null);
-
-  // Search state (preserved when switching topics)
-  const [searchQuery, setSearchQuery] = useState('');
-
-  // Multi-package order tray (keyed by unique localId so duplicate products stay independent)
-  const [trayItems, setTrayItems] = useState<ConsultationTrayItem[]>(
-    initialDraft?.trayItems || []
+  const mode: 'custom' | 'package' = activeMode ?? internalMode;
+  const setMode = useCallback(
+    (nextMode: 'custom' | 'package') => {
+      if (activeMode === undefined) {
+        setInternalMode(nextMode);
+      }
+      onModeChange?.(nextMode);
+    },
+    [activeMode, onModeChange]
   );
 
-  // Draft values inside the currently open sheet/inspector
-  const [sheetContext, setSheetContext] = useState('');
-  const [sheetIntake, setSheetIntake] = useState<Record<string, string | number | boolean>>({});
-  const [sheetPartnerId, setSheetPartnerId] = useState('');
-  const [sheetError, setSheetError] = useState<string | null>(null);
-  const [sheetNotice, setSheetNotice] = useState<string | null>(null);
-  const [trayNotice, setTrayNotice] = useState<string | null>(null);
-
-  // Custom mode state
-  const [customQuestionText, setCustomQuestionText] = useState<string>(
-    initialDraft?.customQuestionText || ''
+  // Independent drafts for Custom and Packages
+  const [customDraft, setCustomDraft] = useState<CustomConsultationDraft>(() =>
+    createEmptyCustomDraft(defaultAstrologyMode)
   );
-  const [customProfileExpanded, setCustomProfileExpanded] = useState(false);
+  const [packagesDraft, setPackagesDraft] = useState<PackagesConsultationDraft>(() => ({
+    ...createEmptyPackagesDraft(defaultAstrologyMode),
+    slots: [createEmptyPackageSlot(initialTopicRef.current)],
+  }));
+
+  // Draft status & guest-to-account transition prompt
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+  const [pendingGuestTransfer, setPendingGuestTransfer] = useState<{
+    guestDraft: ConsultationDraftEnvelope;
+    hasExistingAccountDraft: boolean;
+  } | null>(null);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+
+  // Custom mode checkout & validation feedback
   const [customFeedback, setCustomFeedback] = useState<string | null>(null);
+  const [customSubmitting, setCustomSubmitting] = useState(false);
+  const [customPreviewNotice, setCustomPreviewNotice] = useState<string | null>(null);
+  const [customInsufficient, setCustomInsufficient] = useState<{
+    required?: number;
+    available?: number;
+  } | null>(null);
 
-  // Shared primary profile & tradition
+  // Profiles
   const [profiles, setProfiles] = useState<SimpleProfileOption[]>([]);
   const [profilesLoading, setProfilesLoading] = useState(false);
-  const [primaryProfileId, setPrimaryProfileId] = useState<string>(
-    initialDraft?.primaryProfileId || ''
-  );
+  const [editingCustomProfile, setEditingCustomProfile] = useState(false);
   const [editingSharedProfile, setEditingSharedProfile] = useState(false);
-  const [astrologyMode, setAstrologyMode] = useState<'vedic' | 'western'>(
-    initialDraft?.astrologyMode ||
-      (appUser?.default_astrology_mode === 'western' ? 'western' : 'vedic')
-  );
 
   // Checkout state & payload-bound idempotency key
   const idempotencyRef = useRef<{ fingerprint: string; key: string }>({
@@ -371,19 +324,85 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
   const [previewNotice, setPreviewNotice] = useState<string | null>(null);
   const [confirmedBatch, setConfirmedBatch] = useState<ConfirmedBatchOrder | null>(null);
 
+  // Hydrate drafts strictly when scope changes (account sign-in, sign-out, preview switch)
+  useEffect(() => {
+    if (loadedScopeKeyRef.current === draftScopeKey) return;
+    loadedScopeKeyRef.current = draftScopeKey;
+    setConfirmDiscardOpen(false);
+    setCustomFeedback(null);
+    setCustomPreviewNotice(null);
+    setCustomInsufficient(null);
+    setSubmitError(null);
+    setPreviewNotice(null);
+
+    const stored = readConsultationDraft(draftScope);
+    if (stored) {
+      setCustomDraft(
+        stored.custom.questions.length > 0
+          ? stored.custom
+          : { ...stored.custom, questions: [''] }
+      );
+      setPackagesDraft({
+        ...stored.packages,
+        slots:
+          stored.packages.slots.length > 0
+            ? stored.packages.slots
+            : [createEmptyPackageSlot(initialTopicRef.current)],
+      });
+      setDraftSavedAt(hasAnyDraftContent(stored) ? stored.updatedAt : null);
+    } else {
+      // Clear in-memory sensitive state immediately on scope change (e.g. sign-out / account switch)
+      setCustomDraft(createEmptyCustomDraft(defaultAstrologyMode));
+      setPackagesDraft({
+        ...createEmptyPackagesDraft(defaultAstrologyMode),
+        slots: [createEmptyPackageSlot(initialTopicRef.current)],
+      });
+      setDraftSavedAt(null);
+    }
+
+    // Guest-to-account transition: NEVER silently overwrite existing account draft
+    if (draftScope.kind === 'user') {
+      const guestDraft = readGuestConsultationDraft();
+      if (guestDraft) {
+        setPendingGuestTransfer({
+          guestDraft,
+          hasExistingAccountDraft: hasAnyDraftContent(stored),
+        });
+      } else {
+        setPendingGuestTransfer(null);
+      }
+    } else {
+      setPendingGuestTransfer(null);
+    }
+  }, [draftScope, draftScopeKey, defaultAstrologyMode]);
+
+  // Automatic debounced draft persistence (localStorage only — never sent to backend)
+  useEffect(() => {
+    if (loadedScopeKeyRef.current !== draftScopeKey) return;
+    const envelope: ConsultationDraftEnvelope = {
+      version: 4,
+      updatedAt: new Date().toISOString(),
+      custom: customDraft,
+      packages: packagesDraft,
+    };
+
+    const timer = window.setTimeout(() => {
+      const hasContent = hasAnyDraftContent(envelope);
+      const ok = writeConsultationDraft(draftScope, envelope);
+      if (ok) {
+        setDraftSavedAt(hasContent ? envelope.updatedAt : null);
+      }
+    }, 320);
+
+    return () => window.clearTimeout(timer);
+  }, [customDraft, packagesDraft, draftScope, draftScopeKey]);
+
   const trackEvent = useCallback(
     (
-      eventName:
-        | 'topic_clicked'
-        | 'question_previewed'
-        | 'sales_expanded'
-        | 'personalise_started'
-        | 'abandoned_step'
-        | 'purchased',
+      eventName: 'topic_clicked' | 'question_previewed' | 'personalise_started' | 'purchased',
       payload?: {
         topicSlug?: string | null;
         productSlug?: string | null;
-        stepName?: string | null;
         metadata?: Record<string, string | number | boolean | null>;
       }
     ) => {
@@ -393,7 +412,6 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
         event_name: eventName,
         topic_slug: payload?.topicSlug || null,
         product_slug: payload?.productSlug || null,
-        step_name: payload?.stepName || null,
         metadata_json: payload?.metadata || {},
       };
       void (async () => {
@@ -464,39 +482,71 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
         setUsingFallbackSamples(fellBack);
         setCatalog(data);
 
-        // Apply deep-link URL params on initial load only
         const selectable = (data.products || []).filter((p) => !p.isCustomOrderTemplate);
-        const deepProductSlug = initialProductRef.current;
-        const deepTopicSlug = initialTopicRef.current;
-        const deepProduct = deepProductSlug
-          ? selectable.find((p) => p.slug === deepProductSlug) || null
+        const deepProduct = initialProductRef.current
+          ? selectable.find((p) => p.slug === initialProductRef.current) || null
           : null;
-        const deepTopic = deepTopicSlug
-          ? data.topics.find((t) => t.slug === deepTopicSlug) || null
+        const deepTopic = initialTopicRef.current
+          ? data.topics.find((t) => t.slug === initialTopicRef.current) || null
           : null;
 
-        if (deepProduct) {
-          setActiveTopicSlug(deepTopic?.slug || deepProduct.topicSlug || null);
-          setSelectedProductSlug(deepProduct.slug);
-          setMobileSheetOpen(true);
-        } else if (deepTopic) {
-          setActiveTopicSlug(deepTopic.slug);
-        } else if (!draftLoadedRef.current && initialDraft?.activeTopicSlug) {
-          const validTopic = data.topics.find((t) => t.slug === initialDraft.activeTopicSlug);
-          setActiveTopicSlug(validTopic ? validTopic.slug : null);
-        } else {
-          // Default to All Topics
-          setActiveTopicSlug(null);
-        }
+        if (!catalogInitializedRef.current) {
+          catalogInitializedRef.current = true;
 
-        // Prune stale tray items whose catalog product no longer exists
-        if (!draftLoadedRef.current) {
-          setTrayItems((prev) =>
-            prev.filter((item) => selectable.some((p) => p.id === item.productId || p.slug === item.productSlug))
-          );
+          if (deepProduct) {
+            setMode('package');
+            setPackagesDraft((prev) => {
+              const existingIdx = prev.slots.findIndex((s) => s.productSlug === deepProduct.slug);
+              if (existingIdx >= 0) {
+                return {
+                  ...prev,
+                  slots: prev.slots.map((s, idx) =>
+                    idx === existingIdx ? { ...s, collapsed: false } : s
+                  ),
+                };
+              }
+              const nextSlot: PackageDraftSlot = {
+                ...createEmptyPackageSlot(deepTopic?.slug || deepProduct.topicSlug || null),
+                productSlug: deepProduct.slug,
+                productId: deepProduct.id,
+                name: deepProduct.name,
+                priceCredits: deepProduct.priceCredits,
+                requiresSynastry: deepProduct.requiresSynastry,
+              };
+              const populated = prev.slots.filter((s) => Boolean(s.productSlug));
+              return { ...prev, slots: [...populated, nextSlot] };
+            });
+          } else if (deepTopic) {
+            setMode('package');
+            setPackagesDraft((prev) => {
+              const hasSlots = prev.slots.length > 0;
+              if (!hasSlots) {
+                return { ...prev, slots: [createEmptyPackageSlot(deepTopic.slug)] };
+              }
+              const firstEmpty = prev.slots.findIndex((s) => !s.productSlug);
+              if (firstEmpty >= 0) {
+                return {
+                  ...prev,
+                  slots: prev.slots.map((s, idx) =>
+                    idx === firstEmpty ? { ...s, topicSlug: deepTopic.slug } : s
+                  ),
+                };
+              }
+              return prev;
+            });
+          } else {
+            // Silently strip any restored package slot whose product no longer exists in catalog
+            setPackagesDraft((prev) => {
+              const cleaned = prev.slots.filter(
+                (s) => !s.productSlug || selectable.some((p) => p.slug === s.productSlug)
+              );
+              return {
+                ...prev,
+                slots: cleaned.length > 0 ? cleaned : [createEmptyPackageSlot(null)],
+              };
+            });
+          }
         }
-
-        draftLoadedRef.current = true;
       } catch (err) {
         if (!active) return;
         setCatalogError(err instanceof Error ? err.message : 'Unable to load consultations.');
@@ -508,92 +558,52 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewMode, fallbackToPreviewSamples, catalogOverride]);
 
-  // React to genuinely external prop navigation changes (NOT our own URL sync echoes)
+  // Sync URL query params without triggering catalog refetch
   useEffect(() => {
-    if (!draftLoadedRef.current || !catalog) return;
-    const incomingTopic = initialTopicSlug && initialTopicSlug !== 'all' ? initialTopicSlug : null;
-    const incomingProduct = initialProductSlug || null;
-    const last = lastEmittedSelectionRef.current;
-    if (incomingTopic === last.topic && incomingProduct === last.product) {
-      return;
-    }
-    const validTopic =
-      incomingTopic && catalog.topics.some((t) => t.slug === incomingTopic) ? incomingTopic : null;
-    const validProduct =
-      incomingProduct && catalog.products.some((p) => !p.isCustomOrderTemplate && p.slug === incomingProduct)
-        ? incomingProduct
-        : null;
-    setMode('package');
-    setActiveTopicSlug(validTopic);
-    if (validProduct) {
-      setSelectedProductSlug(validProduct);
-      setEditingTrayLocalId(null);
-      setMobileSheetOpen(true);
-    }
-  }, [initialTopicSlug, initialProductSlug, catalog]);
-
-  // Persist draft in sessionStorage (zero parent re-render or refetch)
-  useEffect(() => {
-    if (!draftLoadedRef.current) return;
-    writeDraft(
-      {
-        mode,
-        activeTopicSlug,
-        selectedProductSlug,
-        customQuestionText,
-        primaryProfileId,
-        astrologyMode,
-        trayItems,
-      },
-      draftStorageKey
-    );
-  }, [
-    mode,
-    activeTopicSlug,
-    selectedProductSlug,
-    customQuestionText,
-    primaryProfileId,
-    astrologyMode,
-    trayItems,
-    draftStorageKey,
-  ]);
-
-  // Sync URL query params without re-triggering catalog load
-  useEffect(() => {
-    if (!draftLoadedRef.current) return;
-    const nextTopic = mode === 'package' ? activeTopicSlug : null;
-    const nextProduct = mode === 'package' ? selectedProductSlug : null;
+    if (!catalogInitializedRef.current) return;
+    const primarySlot = packagesDraft.slots.find((s) => Boolean(s.productSlug)) || packagesDraft.slots[0];
+    const nextTopic = mode === 'package' ? primarySlot?.topicSlug || null : null;
+    const nextProduct = mode === 'package' ? primarySlot?.productSlug || null : null;
     const last = lastEmittedSelectionRef.current;
     if (last.topic === nextTopic && last.product === nextProduct) return;
     lastEmittedSelectionRef.current = { topic: nextTopic, product: nextProduct };
     onSelectionChange?.(nextTopic, nextProduct);
-  }, [mode, activeTopicSlug, selectedProductSlug, onSelectionChange]);
+  }, [mode, packagesDraft.slots, onSelectionChange]);
 
   // Load profiles (when authenticated or using preview sample profiles)
   useEffect(() => {
     if (previewMode) {
       setProfiles(PREVIEW_SAMPLE_PROFILES);
-      setPrimaryProfileId((prev) =>
-        prev && PREVIEW_SAMPLE_PROFILES.some((p) => p.id === prev)
+      const fallbackId = PREVIEW_SAMPLE_PROFILES[0].id;
+      setCustomDraft((prev) =>
+        prev.primaryProfileId && PREVIEW_SAMPLE_PROFILES.some((p) => p.id === prev.primaryProfileId)
           ? prev
-          : PREVIEW_SAMPLE_PROFILES[0].id
+          : { ...prev, primaryProfileId: fallbackId }
+      );
+      setPackagesDraft((prev) =>
+        prev.primaryProfileId && PREVIEW_SAMPLE_PROFILES.some((p) => p.id === prev.primaryProfileId)
+          ? prev
+          : { ...prev, primaryProfileId: fallbackId }
       );
       return;
     }
+
     if (!isAuthenticated) {
       if (usingFallbackSamples) {
         setProfiles(PREVIEW_SAMPLE_PROFILES);
-        setPrimaryProfileId((prev) =>
-          prev && PREVIEW_SAMPLE_PROFILES.some((p) => p.id === prev)
-            ? prev
-            : PREVIEW_SAMPLE_PROFILES[0].id
+        const fallbackId = PREVIEW_SAMPLE_PROFILES[0].id;
+        setCustomDraft((prev) => (prev.primaryProfileId ? prev : { ...prev, primaryProfileId: fallbackId }));
+        setPackagesDraft((prev) =>
+          prev.primaryProfileId ? prev : { ...prev, primaryProfileId: fallbackId }
         );
+      } else {
+        setProfiles([]);
       }
       return;
     }
+
     let active = true;
     const loadProfiles = async () => {
       setProfilesLoading(true);
@@ -609,18 +619,25 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
         const finalList =
           list.length > 0 || !usingFallbackSamples ? list : PREVIEW_SAMPLE_PROFILES;
         setProfiles(finalList);
-        setPrimaryProfileId((prev) => {
-          if (prev && finalList.some((p) => p.id === prev)) return prev;
-          const def =
-            finalList.find((p) => p.is_default) ||
-            finalList.find((p) => p.is_activated) ||
-            finalList[0];
-          return def?.id || '';
-        });
+        const def =
+          finalList.find((p) => p.is_default) ||
+          finalList.find((p) => p.is_activated) ||
+          finalList[0];
+        const defId = def?.id || '';
+
+        setCustomDraft((prev) =>
+          prev.primaryProfileId && finalList.some((p) => p.id === prev.primaryProfileId)
+            ? prev
+            : { ...prev, primaryProfileId: defId }
+        );
+        setPackagesDraft((prev) =>
+          prev.primaryProfileId && finalList.some((p) => p.id === prev.primaryProfileId)
+            ? prev
+            : { ...prev, primaryProfileId: defId }
+        );
       } catch {
         if (usingFallbackSamples && active) {
           setProfiles(PREVIEW_SAMPLE_PROFILES);
-          setPrimaryProfileId((prev) => prev || PREVIEW_SAMPLE_PROFILES[0].id);
         }
       } finally {
         if (active) setProfilesLoading(false);
@@ -637,28 +654,14 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
     [catalog]
   );
 
-  // Only show populated topics in the dropdown (defensive client guard matching backend)
-  const countByTopic = useMemo(() => {
-    const map = new Map<string, number>();
+  // Only show populated topics in the dropdown (defensive guard without exposing counts)
+  const topics = useMemo(() => {
+    const populatedSlugs = new Set<string>();
     for (const p of selectableProducts) {
-      if (!p.topicSlug) continue;
-      map.set(p.topicSlug, (map.get(p.topicSlug) || 0) + 1);
+      if (p.topicSlug) populatedSlugs.add(p.topicSlug);
     }
-    return map;
-  }, [selectableProducts]);
-
-  const topics = useMemo(
-    () => (catalog?.topics || []).filter((t) => (countByTopic.get(t.slug) || 0) > 0),
-    [catalog, countByTopic]
-  );
-
-  const creditPacks = catalog?.creditPacksSummary || [];
-
-  const topicBySlug = useMemo(() => {
-    const map = new Map<string, InstantClarityTopicDTO>();
-    for (const t of catalog?.topics || []) map.set(t.slug, t);
-    return map;
-  }, [catalog]);
+    return (catalog?.topics || []).filter((t) => populatedSlugs.has(t.slug));
+  }, [catalog, selectableProducts]);
 
   const productBySlug = useMemo(() => {
     const map = new Map<string, InstantClarityProductDTO>();
@@ -666,335 +669,497 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
     return map;
   }, [selectableProducts]);
 
-  const activeTopic = activeTopicSlug ? topicBySlug.get(activeTopicSlug) || null : null;
-  const selectedProduct = selectedProductSlug ? productBySlug.get(selectedProductSlug) || null : null;
-  const selectedProductTopic = selectedProduct?.topicSlug
-    ? topicBySlug.get(selectedProduct.topicSlug) || activeTopic
-    : activeTopic;
+  const creditPacks = catalog?.creditPacksSummary || [];
 
-  const searchResult = useMemo(
-    () =>
-      searchAndGroupPackages({
-        products: selectableProducts,
-        activeTopicSlug,
-        query: searchQuery,
-      }),
-    [selectableProducts, activeTopicSlug, searchQuery]
+  const selectedSlots = useMemo(
+    () => packagesDraft.slots.filter((s) => Boolean(s.productSlug && productBySlug.has(s.productSlug))),
+    [packagesDraft.slots, productBySlug]
   );
 
-  // Count how many times each product slug is currently in the tray
-  const trayCountBySlug = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const item of trayItems) {
-      map.set(item.productSlug, (map.get(item.productSlug) || 0) + 1);
-    }
-    return map;
-  }, [trayItems]);
-
-  const totalTrayCredits = useMemo(
+  const totalCredits = useMemo(
     () =>
-      trayItems.reduce((sum, item) => {
-        const live = productBySlug.get(item.productSlug);
-        return sum + (live ? live.priceCredits : item.priceCredits);
+      selectedSlots.reduce((sum, slot) => {
+        const live = slot.productSlug ? productBySlug.get(slot.productSlug) : null;
+        return sum + (live ? live.priceCredits : slot.priceCredits);
       }, 0),
-    [trayItems, productBySlug]
+    [selectedSlots, productBySlug]
   );
 
-  const formatPriceWithCurrency = useCallback(
-    (credits: number): { creditsText: string; currencyText: string | null } => {
-      const creditsText = `${credits.toLocaleString()} credits`;
-      if (credits <= 0 || creditPacks.length === 0) {
-        return { creditsText, currencyText: null };
-      }
-      const usd = deriveCurrencyEquivalent(credits, creditPacks, 'USD');
-      const inr = deriveCurrencyEquivalent(credits, creditPacks, 'INR');
-      if (usd && inr) {
-        return {
-          creditsText,
-          currencyText: `≈ $${usd.amount.toFixed(2)} / ₹${Math.round(inr.amount).toLocaleString()}`,
-        };
-      }
-      if (usd) return { creditsText, currencyText: `≈ $${usd.amount.toFixed(2)}` };
-      if (inr) return { creditsText, currencyText: `≈ ₹${Math.round(inr.amount).toLocaleString()}` };
-      return { creditsText, currencyText: null };
-    },
-    [creditPacks]
+  const totalPrice = useMemo(
+    () => ({
+      creditsText: formatFixedUsd(totalCredits),
+      currencyText: null as string | null,
+    }),
+    [totalCredits]
   );
-
-  const selectedPrice = selectedProduct
-    ? formatPriceWithCurrency(selectedProduct.priceCredits)
-    : { creditsText: '', currencyText: null };
-
-  const totalPrice = formatPriceWithCurrency(totalTrayCredits);
   const creditsBalance = appUser?.credits_balance ?? 0;
   const localShortfall =
-    isAuthenticated && !effectivePreviewMode && totalTrayCredits > creditsBalance
-      ? totalTrayCredits - creditsBalance
+    isAuthenticated && !effectivePreviewMode && totalCredits > creditsBalance
+      ? totalCredits - creditsBalance
       : 0;
 
-  const getIdempotencyKeyForPayload = (fingerprint: string): string => {
-    if (idempotencyRef.current.fingerprint !== fingerprint) {
-      idempotencyRef.current = {
-        fingerprint,
-        key: createLocalId(),
+  const customPricing = useMemo(
+    () => ({
+      singleChartCredits:
+        catalog?.customPricing?.singleChartCredits && catalog.customPricing.singleChartCredits > 0
+          ? catalog.customPricing.singleChartCredits
+          : DEFAULT_CUSTOM_SINGLE_CREDITS,
+      dualChartCredits:
+        catalog?.customPricing?.dualChartCredits && catalog.customPricing.dualChartCredits > 0
+          ? catalog.customPricing.dualChartCredits
+          : DEFAULT_CUSTOM_DUAL_CREDITS,
+    }),
+    [catalog?.customPricing]
+  );
+
+  const customPriceCredits =
+    customDraft.chartScope === 'dual'
+      ? customPricing.dualChartCredits
+      : customPricing.singleChartCredits;
+  const customPriceUsd = formatFixedUsd(customPriceCredits);
+  const customLocalShortfall =
+    isAuthenticated && !effectivePreviewMode && customPriceCredits > creditsBalance
+      ? customPriceCredits - creditsBalance
+      : 0;
+
+  const activeDraftHasContent =
+    mode === 'custom'
+      ? hasCustomDraftContent(customDraft)
+      : hasPackagesDraftContent(packagesDraft);
+
+  // Guest-to-account transfer actions
+  const handleAcceptGuestDraft = () => {
+    if (!pendingGuestTransfer) return;
+    const g = pendingGuestTransfer.guestDraft;
+    setCustomDraft({
+      ...g.custom,
+      questions: g.custom.questions.length > 0 ? g.custom.questions : [''],
+      primaryProfileId: g.custom.primaryProfileId || customDraft.primaryProfileId,
+    });
+    setPackagesDraft({
+      ...g.packages,
+      slots:
+        g.packages.slots.length > 0 ? g.packages.slots : [createEmptyPackageSlot(null)],
+      primaryProfileId: g.packages.primaryProfileId || packagesDraft.primaryProfileId,
+    });
+    writeConsultationDraft(draftScope, g);
+    clearGuestConsultationDraft();
+    setDraftSavedAt(new Date().toISOString());
+    setPendingGuestTransfer(null);
+  };
+
+  const handleDismissGuestDraft = () => {
+    clearGuestConsultationDraft();
+    setPendingGuestTransfer(null);
+  };
+
+  const handleDiscardActiveDraft = () => {
+    if (mode === 'custom') {
+      const nextCustom = {
+        ...createEmptyCustomDraft(defaultAstrologyMode),
+        primaryProfileId: customDraft.primaryProfileId,
       };
+      setCustomDraft(nextCustom);
+      setCustomFeedback(null);
+      writeConsultationDraft(draftScope, {
+        version: 4,
+        updatedAt: new Date().toISOString(),
+        custom: nextCustom,
+        packages: packagesDraft,
+      });
+      if (!hasPackagesDraftContent(packagesDraft)) setDraftSavedAt(null);
+    } else {
+      const nextPackages: PackagesConsultationDraft = {
+        ...createEmptyPackagesDraft(defaultAstrologyMode),
+        primaryProfileId: packagesDraft.primaryProfileId,
+        slots: [createEmptyPackageSlot(null)],
+      };
+      setPackagesDraft(nextPackages);
+      setSubmitError(null);
+      setInsufficientCredits(null);
+      setPreviewNotice(null);
+      writeConsultationDraft(draftScope, {
+        version: 4,
+        updatedAt: new Date().toISOString(),
+        custom: customDraft,
+        packages: nextPackages,
+      });
+      if (!hasCustomDraftContent(customDraft)) setDraftSavedAt(null);
     }
-    return idempotencyRef.current.key;
+    setConfirmDiscardOpen(false);
   };
 
-  // Topic dropdown handler — filters package list immediately, NEVER resets selection or refetches
-  const handleSelectTopic = useCallback(
-    (topicSlug: string | null) => {
-      setMode('package');
-      setActiveTopicSlug(topicSlug && topicSlug !== 'all' ? topicSlug : null);
-      setSubmitError(null);
-      setPreviewNotice(null);
-      setTrayNotice(null);
-      setInsufficientCredits(null);
-      if (topicSlug) {
-        trackEvent('topic_clicked', { topicSlug });
-      }
-    },
-    [trackEvent]
-  );
-
-  // Select a package from the compact list to preview / configure
-  const handleSelectPackage = useCallback(
-    (product: InstantClarityProductDTO) => {
-      setEditingTrayLocalId(null);
-      setSelectedProductSlug(product.slug);
-      setSheetContext('');
-      setSheetIntake({});
-      setSheetPartnerId('');
-      setSheetError(null);
-      setSheetNotice(null);
-      setMobileSheetOpen(true);
-      setConfirmedBatch(null);
-      trackEvent('question_previewed', {
-        topicSlug: product.topicSlug || activeTopicSlug,
-        productSlug: product.slug,
-      });
-    },
-    [trackEvent, activeTopicSlug]
-  );
-
-  // Open an existing tray item inside the inspector / mobile bottom sheet for editing
-  const handleEditTrayItem = useCallback((item: ConsultationTrayItem) => {
-    setMode('package');
-    setEditingTrayLocalId(item.localId);
-    setSelectedProductSlug(item.productSlug);
-    setSheetContext(item.userContext || '');
-    setSheetIntake({ ...(item.intakeAnswers || {}) });
-    setSheetPartnerId(item.partnerProfileId || '');
-    setSheetError(null);
-    setSheetNotice(null);
-    setMobileSheetOpen(true);
-  }, []);
-
-  const handleRemoveTrayItem = useCallback(
-    (localId: string) => {
-      setTrayItems((prev) => prev.filter((item) => item.localId !== localId));
-      setSubmitError(null);
-      setInsufficientCredits(null);
-      setPreviewNotice(null);
-      if (editingTrayLocalId === localId) {
-        setEditingTrayLocalId(null);
-        setSelectedProductSlug(null);
-        setMobileSheetOpen(false);
-      }
-    },
-    [editingTrayLocalId]
-  );
-
-  const handleCloseSheet = useCallback(() => {
-    setMobileSheetOpen(false);
-    setSheetError(null);
-    setSheetNotice(null);
-    if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
-      setSelectedProductSlug(null);
-      setEditingTrayLocalId(null);
-    }
-  }, []);
-
-  const handleGoToLogin = useCallback(() => {
-    writeDraft(
-      {
-        mode,
-        activeTopicSlug,
-        selectedProductSlug,
-        customQuestionText,
-        primaryProfileId,
-        astrologyMode,
-        trayItems,
-      },
-      draftStorageKey
-    );
-    const params = new URLSearchParams();
-    if (activeTopicSlug) params.set('topic', activeTopicSlug);
-    if (selectedProductSlug && mode === 'package') params.set('product', selectedProductSlug);
-    const returnPath = `/app/reports${params.toString() ? `?${params.toString()}` : ''}`;
-    navigate(`/app/login?redirect=${encodeURIComponent(returnPath)}`);
-  }, [
-    mode,
-    activeTopicSlug,
-    selectedProductSlug,
-    customQuestionText,
-    primaryProfileId,
-    astrologyMode,
-    trayItems,
-    draftStorageKey,
-    navigate,
-  ]);
-
-  // Add current sheet draft to the tray (or save changes if editing an existing card)
-  const handleAddOrSaveToOrder = () => {
-    if (!selectedProduct) return;
-    const now = Date.now();
-    if (now - addClickGuardRef.current < 320) return;
-    addClickGuardRef.current = now;
-
-    setSheetError(null);
-    setSheetNotice(null);
-    setSubmitError(null);
-    setPreviewNotice(null);
-    setInsufficientCredits(null);
-
-    const validationError = validateItemForOrder({
-      product: selectedProduct,
-      primaryProfileId,
-      partnerProfileId: sheetPartnerId,
-      intakeAnswers: sheetIntake,
-      requireProfiles: isAuthenticated || effectivePreviewMode,
+  // Custom question list helpers (up to 5 related questions)
+  const handleCustomQuestionChange = (idx: number, value: string) => {
+    setCustomDraft((prev) => {
+      const next = [...prev.questions];
+      next[idx] = value;
+      return { ...prev, questions: next };
     });
-    if (validationError) {
-      setSheetError(validationError);
-      return;
-    }
+    if (customFeedback) setCustomFeedback(null);
+  };
 
-    const rowTopic = selectedProduct.topicSlug ? topicBySlug.get(selectedProduct.topicSlug) : null;
+  const handleAddCustomQuestion = () => {
+    setCustomDraft((prev) => {
+      if (prev.questions.length >= MAX_CUSTOM_QUESTIONS) return prev;
+      return { ...prev, questions: [...prev.questions, ''] };
+    });
+  };
 
-    if (editingTrayLocalId) {
-      setTrayItems((prev) =>
-        prev.map((item) =>
-          item.localId === editingTrayLocalId
-            ? {
-                ...item,
-                userContext: sheetContext.trim(),
-                intakeAnswers: { ...sheetIntake },
-                partnerProfileId: selectedProduct.requiresSynastry ? sheetPartnerId : '',
-                priceCredits: selectedProduct.priceCredits,
-              }
-            : item
-        )
+  const handleRemoveCustomQuestion = (idx: number) => {
+    setCustomDraft((prev) => {
+      if (prev.questions.length <= 1) return { ...prev, questions: [''] };
+      return { ...prev, questions: prev.questions.filter((_, i) => i !== idx) };
+    });
+  };
+
+  const handleRequestCustomAnalysis = async () => {
+    setCustomFeedback(null);
+    setCustomPreviewNotice(null);
+    setCustomInsufficient(null);
+
+    const trimmedContext = customDraft.contextText.trim();
+    const nonEmptyQuestions = customDraft.questions
+      .map((q) => q.trim())
+      .filter(Boolean)
+      .slice(0, MAX_CUSTOM_QUESTIONS);
+
+    const hasContext = trimmedContext.length >= 5;
+    const hasQuestion = nonEmptyQuestions.some((q) => q.length >= 5);
+    if (!hasContext && !hasQuestion) {
+      setCustomFeedback(
+        'Please describe what you would like to understand or add at least one specific question.'
       );
-      setTrayNotice(`Updated "${selectedProduct.name}" in your order.`);
-      setEditingTrayLocalId(null);
-      setMobileSheetOpen(false);
-      if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
-        setSelectedProductSlug(null);
-      }
       return;
     }
 
-    if (trayItems.length >= MAX_TRAY_ITEMS) {
-      setSheetError(`You can include up to ${MAX_TRAY_ITEMS} consultations in one order.`);
+    const combinedLength =
+      trimmedContext.length +
+      (nonEmptyQuestions.length > 0
+        ? nonEmptyQuestions.join('\n').length + 40
+        : 0);
+    if (combinedLength > CUSTOM_CONTEXT_MAX_CHARS) {
+      setCustomFeedback(
+        `Your consultation text exceeds the ${CUSTOM_CONTEXT_MAX_CHARS.toLocaleString()}-character limit. Please shorten it slightly and try again.`
+      );
       return;
     }
-
-    const newItem: ConsultationTrayItem = {
-      localId: createLocalId(),
-      productSlug: selectedProduct.slug,
-      productId: selectedProduct.id,
-      name: selectedProduct.name,
-      topicName: rowTopic?.name || selectedProduct.topicName || null,
-      customerQuestion: selectedProduct.customerQuestion,
-      priceCredits: selectedProduct.priceCredits,
-      requiresSynastry: selectedProduct.requiresSynastry,
-      userContext: sheetContext.trim(),
-      intakeAnswers: { ...sheetIntake },
-      partnerProfileId: selectedProduct.requiresSynastry ? sheetPartnerId : '',
-    };
-
-    setTrayItems((prev) => [...prev, newItem]);
-    setSheetContext('');
-    setSheetIntake({});
-    setSheetPartnerId('');
-    setMobileSheetOpen(false);
-    setTrayNotice(`Added "${selectedProduct.name}" to your order. Add another package or place your order below.`);
-    setConfirmedBatch(null);
-    trackEvent('personalise_started', {
-      topicSlug: selectedProduct.topicSlug || activeTopicSlug,
-      productSlug: selectedProduct.slug,
-      metadata: { tray_size: trayItems.length + 1 },
-    });
-
-    // Gently bring order summary into view on desktop/mobile when adding the first item
-    if (trayItems.length === 0) {
-      window.setTimeout(() => {
-        orderSummaryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }, 120);
-    }
-  };
-
-  // Shared server submission runner for both 1-item fast order and multi-package batch order
-  const submitItems = async (
-    itemsToOrder: Array<{
-      product: InstantClarityProductDTO;
-      partnerProfileId: string;
-      userContext: string;
-      intakeAnswers: Record<string, string | number | boolean>;
-    }>,
-    errorTarget: 'sheet' | 'summary'
-  ) => {
-    const setErr = errorTarget === 'sheet' ? setSheetError : setSubmitError;
-    setErr(null);
-    setInsufficientCredits(null);
-    setPreviewNotice(null);
-    setSheetNotice(null);
-
-    if (itemsToOrder.length === 0) {
-      setErr('Add at least one consultation package to place an order.');
-      return;
-    }
-
-    for (const entry of itemsToOrder) {
-      const validationError = validateItemForOrder({
-        product: entry.product,
-        primaryProfileId,
-        partnerProfileId: entry.partnerProfileId,
-        intakeAnswers: entry.intakeAnswers,
-        requireProfiles: true,
-      });
-      if (validationError) {
-        setErr(validationError);
-        return;
-      }
-    }
-
-    const totalCredits = itemsToOrder.reduce((sum, e) => sum + e.product.priceCredits, 0);
 
     if (effectivePreviewMode) {
-      const notice =
-        itemsToOrder.length === 1
-          ? `Sample preview only — "${itemsToOrder[0].product.name}" (${totalCredits.toLocaleString()} credits) validated cleanly. No credits were charged.`
-          : `Sample preview only — ${itemsToOrder.length} consultations (${totalCredits.toLocaleString()} credits total) validated cleanly. No credits were charged.`;
-      if (errorTarget === 'sheet') setSheetNotice(notice);
-      else setPreviewNotice(notice);
+      if (customDraft.chartScope === 'dual') {
+        if (!customDraft.partnerProfileId) {
+          setCustomFeedback('Please select a second birth profile for a dual-chart consultation.');
+          return;
+        }
+        if (customDraft.partnerProfileId === customDraft.primaryProfileId) {
+          setCustomFeedback('Please choose two different birth profiles for a dual-chart consultation.');
+          return;
+        }
+      }
+      setCustomPreviewNotice(
+        `Sample preview only — ${
+          customDraft.chartScope === 'dual' ? 'Dual-chart' : 'Single-chart'
+        } analysis (${customPriceUsd}) validated cleanly. No balance was charged.`
+      );
       return;
     }
 
     if (!isAuthenticated) {
-      if (isPreviewMode) {
-        setErr('This is a preview. Please sign in to unlock live analyses.');
-      } else {
-        handleGoToLogin();
+      handleGoToLogin();
+      return;
+    }
+
+    if (!customDraft.primaryProfileId) {
+      setCustomFeedback('Please select your birth profile before requesting your analysis.');
+      return;
+    }
+
+    const isDual = customDraft.chartScope === 'dual';
+    if (isDual) {
+      if (!customDraft.partnerProfileId) {
+        setCustomFeedback('Please select a second birth profile for a dual-chart consultation.');
+        return;
       }
+      if (customDraft.partnerProfileId === customDraft.primaryProfileId) {
+        setCustomFeedback('Please choose two different birth profiles for a dual-chart consultation.');
+        return;
+      }
+    }
+
+    const fingerprint = JSON.stringify({
+      type: 'custom',
+      p: customDraft.primaryProfileId,
+      b: isDual ? customDraft.partnerProfileId : '',
+      m: customDraft.astrologyMode,
+      ctx: trimmedContext,
+      qs: nonEmptyQuestions,
+    });
+    const idempotencyKey = getIdempotencyKeyForPayload(fingerprint);
+
+    setCustomSubmitting(true);
+    try {
+      const token = await getAccessToken();
+      if (!token) throw new Error('Authentication required. Please sign in again.');
+
+      const res = await fetch('/api/reports/orders', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          idempotencyKey,
+          sessionId: sessionIdRef.current,
+          profileId: customDraft.primaryProfileId,
+          partnerProfileId: isDual ? customDraft.partnerProfileId : null,
+          astrologyMode: customDraft.astrologyMode,
+          customQuestionText: trimmedContext || null,
+          customQuestions: nonEmptyQuestions,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 402) {
+        const reqCredits = Number(data.requiredCredits ?? data.required ?? customPriceCredits);
+        const availCredits = Number(data.availableCredits ?? data.available ?? creditsBalance);
+        setCustomInsufficient({ required: reqCredits, available: availCredits });
+        setCustomFeedback(
+          data.error ||
+            `Insufficient balance. You need ${formatFixedUsd(reqCredits)} (available: ${formatBalanceUsd(availCredits)}).`
+        );
+        return;
+      }
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not start your consultation. Please try again.');
+      }
+
+      const order = data.order as { id?: string; credits_charged?: number } | null;
+      const chargedCredits = Number(order?.credits_charged ?? customPriceCredits);
+
+      trackEvent('purchased', {
+        metadata: {
+          is_custom: true,
+          chart_scope: isDual ? 'dual' : 'single',
+          credits: chargedCredits,
+        },
+      });
+
+      // Clear ONLY the Custom draft after confirmed submission; preserve Packages draft untouched
+      const nextCustom: CustomConsultationDraft = {
+        ...createEmptyCustomDraft(defaultAstrologyMode),
+        primaryProfileId: customDraft.primaryProfileId,
+      };
+      setCustomDraft(nextCustom);
+      if (hasPackagesDraftContent(packagesDraft)) {
+        writeConsultationDraft(draftScope, {
+          version: 4,
+          updatedAt: new Date().toISOString(),
+          custom: nextCustom,
+          packages: packagesDraft,
+        });
+      } else {
+        clearConsultationDraft(draftScope);
+        setDraftSavedAt(null);
+      }
+      idempotencyRef.current = { fingerprint: '', key: createLocalId() };
+      void refreshUser();
+
+      if (onOrderCreated && order?.id) {
+        onOrderCreated({
+          batchId: null,
+          orders: [{ id: order.id }],
+          totalCreditsCharged: chargedCredits,
+        });
+        return;
+      }
+
+      if (order?.id) {
+        navigate(`/app/reports/${order.id}`);
+        return;
+      }
+
+      setCustomFeedback('Your consultation order has been created.');
+    } catch (err) {
+      setCustomFeedback(
+        err instanceof Error ? err.message : 'Could not start your consultation. Please try again.'
+      );
+    } finally {
+      setCustomSubmitting(false);
+    }
+  };
+
+  // Package slot helpers
+  const handleUpdateSlot = useCallback((localId: string, patch: Partial<PackageDraftSlot>) => {
+    setPackagesDraft((prev) => ({
+      ...prev,
+      slots: prev.slots.map((s) => (s.localId === localId ? { ...s, ...patch } : s)),
+    }));
+    setSubmitError(null);
+    setInsufficientCredits(null);
+    setPreviewNotice(null);
+    if (patch.topicSlug !== undefined) {
+      trackEvent('topic_clicked', { topicSlug: patch.topicSlug });
+    }
+  }, [trackEvent]);
+
+  const handleSelectSlotProduct = useCallback(
+    (localId: string, product: InstantClarityProductDTO) => {
+      setPackagesDraft((prev) => ({
+        ...prev,
+        slots: prev.slots.map((s) => {
+          if (s.localId !== localId) return s;
+          const changingProduct = s.productSlug !== product.slug;
+          return {
+            ...s,
+            productSlug: product.slug,
+            productId: product.id,
+            name: product.name,
+            priceCredits: product.priceCredits,
+            requiresSynastry: product.requiresSynastry,
+            // Preserve context when re-selecting same product; reset intake only on product change
+            intakeAnswers: changingProduct ? {} : s.intakeAnswers,
+            partnerProfileId: product.requiresSynastry ? s.partnerProfileId : '',
+            collapsed: false,
+            detailsExpanded: true,
+          };
+        }),
+      }));
+      setSubmitError(null);
+      setInsufficientCredits(null);
+      setPreviewNotice(null);
+      setConfirmedBatch(null);
+      trackEvent('question_previewed', {
+        topicSlug: product.topicSlug || null,
+        productSlug: product.slug,
+      });
+    },
+    [trackEvent]
+  );
+
+  const handleAddPackageSlot = () => {
+    setPackagesDraft((prev) => {
+      if (prev.slots.length >= MAX_PACKAGE_SLOTS) return prev;
+      // Collapse previously selected slots into clean editable summaries for calm focus
+      const collapsedExisting = prev.slots.map((s) =>
+        s.productSlug ? { ...s, collapsed: true } : s
+      );
+      return {
+        ...prev,
+        slots: [...collapsedExisting, createEmptyPackageSlot(null)],
+      };
+    });
+    setSubmitError(null);
+    setInsufficientCredits(null);
+    setPreviewNotice(null);
+  };
+
+  const handleRemovePackageSlot = useCallback((localId: string) => {
+    setPackagesDraft((prev) => {
+      const remaining = prev.slots.filter((s) => s.localId !== localId);
+      return {
+        ...prev,
+        slots: remaining.length > 0 ? remaining : [createEmptyPackageSlot(null)],
+      };
+    });
+    setSubmitError(null);
+    setInsufficientCredits(null);
+    setPreviewNotice(null);
+  }, []);
+
+  const handleGoToLogin = useCallback(() => {
+    writeConsultationDraft(draftScope, {
+      version: 4,
+      updatedAt: new Date().toISOString(),
+      custom: customDraft,
+      packages: packagesDraft,
+    });
+    const params = new URLSearchParams();
+    if (mode === 'package') {
+      const firstSelected = packagesDraft.slots.find((s) => Boolean(s.productSlug));
+      if (firstSelected?.topicSlug) params.set('topic', firstSelected.topicSlug);
+      if (firstSelected?.productSlug) params.set('product', firstSelected.productSlug);
+    }
+    const returnPath = `/app/reports${params.toString() ? `?${params.toString()}` : ''}`;
+    navigate(`/app/login?redirect=${encodeURIComponent(returnPath)}`);
+  }, [draftScope, customDraft, packagesDraft, mode, navigate]);
+
+  const getIdempotencyKeyForPayload = (fingerprint: string): string => {
+    if (idempotencyRef.current.fingerprint !== fingerprint) {
+      idempotencyRef.current = { fingerprint, key: createLocalId() };
+    }
+    return idempotencyRef.current.key;
+  };
+
+  // Preserve existing single & multi-package consolidated checkout
+  const handlePlaceOrder = async () => {
+    setSubmitError(null);
+    setInsufficientCredits(null);
+    setPreviewNotice(null);
+
+    if (selectedSlots.length === 0) {
+      setSubmitError('Please select at least one consultation package before placing your order.');
+      return;
+    }
+
+    const itemsToOrder: Array<{
+      slotLocalId: string;
+      product: InstantClarityProductDTO;
+      partnerProfileId: string;
+      userContext: string;
+      intakeAnswers: Record<string, string | number | boolean>;
+    }> = [];
+
+    for (const slot of selectedSlots) {
+      const product = slot.productSlug ? productBySlug.get(slot.productSlug) : null;
+      if (!product) {
+        setSubmitError(`"${slot.name || 'Consultation'}" is no longer available. Please remove it.`);
+        return;
+      }
+      const err = validateItemForOrder({
+        product,
+        primaryProfileId: packagesDraft.primaryProfileId,
+        partnerProfileId: slot.partnerProfileId,
+        intakeAnswers: slot.intakeAnswers,
+        requireProfiles: true,
+      });
+      if (err) {
+        // Auto-expand the slot requiring attention so the user sees it immediately
+        setPackagesDraft((prev) => ({
+          ...prev,
+          slots: prev.slots.map((s) =>
+            s.localId === slot.localId ? { ...s, collapsed: false } : s
+          ),
+        }));
+        setSubmitError(err);
+        return;
+      }
+      itemsToOrder.push({
+        slotLocalId: slot.localId,
+        product,
+        partnerProfileId: slot.partnerProfileId,
+        userContext: slot.userContext,
+        intakeAnswers: slot.intakeAnswers,
+      });
+    }
+
+    if (effectivePreviewMode) {
+      setPreviewNotice(
+        itemsToOrder.length === 1
+          ? `Sample preview only — "${itemsToOrder[0].product.name}" (${formatFixedUsd(totalCredits)}) validated cleanly. No balance was charged.`
+          : `Sample preview only — ${itemsToOrder.length} consultations (${formatFixedUsd(totalCredits)} total) validated cleanly. No balance was charged.`
+      );
+      return;
+    }
+
+    if (!isAuthenticated) {
+      handleGoToLogin();
       return;
     }
 
     const fingerprint = computePayloadFingerprint({
-      primaryProfileId,
-      astrologyMode,
+      primaryProfileId: packagesDraft.primaryProfileId,
+      astrologyMode: packagesDraft.astrologyMode,
       items: itemsToOrder.map((e) => ({
         productId: e.product.id,
         partnerProfileId: e.product.requiresSynastry ? e.partnerProfileId : '',
@@ -1017,11 +1182,11 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
             sessionId: sessionIdRef.current,
             items: itemsToOrder.map((entry) => ({
               reportCatalogId: entry.product.id,
-              profileId: primaryProfileId,
+              profileId: packagesDraft.primaryProfileId,
               partnerProfileId: entry.product.requiresSynastry ? entry.partnerProfileId : null,
               userQuestions: entry.userContext.trim() || null,
               intakeAnswers: entry.intakeAnswers,
-              astrologyMode,
+              astrologyMode: packagesDraft.astrologyMode,
               sessionId: sessionIdRef.current,
             })),
           }
@@ -1029,13 +1194,13 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
             idempotencyKey,
             sessionId: sessionIdRef.current,
             reportCatalogId: itemsToOrder[0].product.id,
-            profileId: primaryProfileId,
+            profileId: packagesDraft.primaryProfileId,
             partnerProfileId: itemsToOrder[0].product.requiresSynastry
               ? itemsToOrder[0].partnerProfileId
               : null,
             userQuestions: itemsToOrder[0].userContext.trim() || null,
             intakeAnswers: itemsToOrder[0].intakeAnswers,
-            astrologyMode,
+            astrologyMode: packagesDraft.astrologyMode,
           };
 
       const res = await fetch(endpoint, {
@@ -1052,9 +1217,9 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
         const reqCredits = Number(data.requiredCredits ?? data.required ?? totalCredits);
         const availCredits = Number(data.availableCredits ?? data.available ?? creditsBalance);
         setInsufficientCredits({ required: reqCredits, available: availCredits });
-        setErr(
+        setSubmitError(
           data.error ||
-            `Insufficient credits. You need ${reqCredits.toLocaleString()} credits (available: ${availCredits.toLocaleString()}).`
+            `Insufficient balance. You need ${formatFixedUsd(reqCredits)} (available: ${formatBalanceUsd(availCredits)}).`
         );
         return;
       }
@@ -1065,16 +1230,16 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
 
       const returnedOrders = isBatch
         ? Array.isArray(data.orders)
-          ? (data.orders as Array<{ id: string; status?: string; credits_charged?: number; report_catalog_id?: string; partner_profile_id?: string | null }>)
+          ? (data.orders as Array<{ id: string; status?: string; credits_charged?: number }>)
           : []
         : data.order
-        ? [data.order as { id: string; status?: string; credits_charged?: number; report_catalog_id?: string; partner_profile_id?: string | null }]
+        ? [data.order as { id: string; status?: string; credits_charged?: number }]
         : [];
 
       const totalCharged = Number(data.totalCreditsCharged ?? totalCredits);
 
       trackEvent('purchased', {
-        topicSlug: itemsToOrder[0].product.topicSlug || activeTopicSlug,
+        topicSlug: itemsToOrder[0].product.topicSlug || null,
         productSlug: itemsToOrder[0].product.slug,
         metadata: {
           item_count: itemsToOrder.length,
@@ -1083,14 +1248,26 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
         },
       });
 
-      // Reset draft + rotate idempotency key for any future separate order
-      clearDraft(draftStorageKey);
+      // Remove ONLY the submitted package draft items after confirmed order creation; keep Custom draft intact
+      const submittedIds = new Set(itemsToOrder.map((e) => e.slotLocalId));
+      const remainingSlots = packagesDraft.slots.filter((s) => !submittedIds.has(s.localId));
+      const nextPackagesDraft: PackagesConsultationDraft = {
+        ...packagesDraft,
+        slots: remainingSlots.length > 0 ? remainingSlots : [createEmptyPackageSlot(null)],
+      };
+      setPackagesDraft(nextPackagesDraft);
+      if (hasCustomDraftContent(customDraft) || hasPackagesDraftContent(nextPackagesDraft)) {
+        writeConsultationDraft(draftScope, {
+          version: 4,
+          updatedAt: new Date().toISOString(),
+          custom: customDraft,
+          packages: nextPackagesDraft,
+        });
+      } else {
+        clearConsultationDraft(draftScope);
+        setDraftSavedAt(null);
+      }
       idempotencyRef.current = { fingerprint: '', key: createLocalId() };
-      setTrayItems([]);
-      setTrayNotice(null);
-      setMobileSheetOpen(false);
-      setSelectedProductSlug(null);
-      setEditingTrayLocalId(null);
       void refreshUser();
 
       if (onOrderCreated) {
@@ -1107,7 +1284,6 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
         return;
       }
 
-      // Multi-package consolidated confirmation screen
       setConfirmedBatch({
         batchId: typeof data.batchId === 'string' ? data.batchId : null,
         totalCreditsCharged: totalCharged,
@@ -1126,167 +1302,25 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
         }),
       });
     } catch (err) {
-      setErr(err instanceof Error ? err.message : 'Checkout failed. Please try again.');
+      setSubmitError(err instanceof Error ? err.message : 'Checkout failed. Please try again.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleOrderNowFromSheet = () => {
-    if (!selectedProduct) return;
-    void submitItems(
-      [
-        {
-          product: selectedProduct,
-          partnerProfileId: sheetPartnerId,
-          userContext: sheetContext,
-          intakeAnswers: sheetIntake,
-        },
-      ],
-      'sheet'
-    );
-  };
-
-  const handlePlaceConsolidatedOrder = () => {
-    const resolved: Array<{
-      product: InstantClarityProductDTO;
-      partnerProfileId: string;
-      userContext: string;
-      intakeAnswers: Record<string, string | number | boolean>;
-    }> = [];
-
-    for (const item of trayItems) {
-      const product = productBySlug.get(item.productSlug);
-      if (!product) {
-        setSubmitError(`"${item.name}" is no longer available. Please remove it to continue.`);
-        return;
-      }
-      resolved.push({
-        product,
-        partnerProfileId: item.partnerProfileId,
-        userContext: item.userContext,
-        intakeAnswers: item.intakeAnswers,
-      });
-    }
-
-    void submitItems(resolved, 'summary');
-  };
-
-  const handleCustomContinue = () => {
-    setCustomFeedback(null);
-    const trimmed = customQuestionText.trim();
-    if (trimmed.length < 10) {
-      setCustomFeedback('Write a short sentence describing what you would like to understand.');
-      return;
-    }
-    setCustomFeedback(
-      'Your custom question is saved here. Custom scope confirmation and pricing will be connected next — no credits have been charged.'
-    );
-  };
-
-  if (loadingCatalog) {
-    return (
-      <div
-        className="max-w-[720px] rounded-[24px] border border-[#3D3830]/12 px-6 py-16 text-center space-y-2.5"
-        style={CONSOLE_SURFACE_STYLE}
-      >
-        <Loader2 className="h-5 w-5 animate-spin text-[#9A7C44] mx-auto" />
-        <p className="text-sm text-[#5C5449]">Loading investigations…</p>
-      </div>
-    );
-  }
-
-  if (catalogError || !catalog || selectableProducts.length === 0) {
-    return (
-      <div
-        className="max-w-[720px] rounded-[24px] border border-[#3D3830]/12 px-6 py-12 text-center space-y-1.5"
-        style={CONSOLE_SURFACE_STYLE}
-      >
-        <p className="font-cc-display text-xl text-[#3D3830]">Reports are temporarily unavailable</p>
-        <p className="text-xs text-[#8B8275]">
-          {catalogError || 'No active report topics are configured yet.'}
-        </p>
-      </div>
-    );
-  }
-
-  const primaryProfile = profiles.find((p) => p.id === primaryProfileId) || null;
   const profileOptions = profiles.map((p) => ({
     value: p.id,
     label: formatProfileLabel(p),
   }));
 
-  const currentListLabel = activeTopic ? activeTopic.name : 'All Topics';
-  const currentListCount = activeTopic
-    ? countByTopic.get(activeTopic.slug) || 0
-    : selectableProducts.length;
+  const customProfile = profiles.find((p) => p.id === customDraft.primaryProfileId) || null;
+  const packageProfile = profiles.find((p) => p.id === packagesDraft.primaryProfileId) || null;
 
-  const renderPackageRow = (product: InstantClarityProductDTO, showTopicLabel = false) => {
-    const rowTopic = product.topicSlug ? topicBySlug.get(product.topicSlug) || null : null;
-    const isSelected = selectedProductSlug === product.slug && !editingTrayLocalId;
-    const inOrderCount = trayCountBySlug.get(product.slug) || 0;
-
-    return (
-      <button
-        key={product.slug}
-        type="button"
-        onClick={() => handleSelectPackage(product)}
-        className={`w-full min-h-[54px] px-3 py-2.5 flex items-center justify-between gap-3 text-left transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.992] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#9A7C44] ${
-          isSelected
-            ? 'bg-[#E6DEC9]/90 text-[#2E2A24]'
-            : 'hover:bg-[#FAF7F2]/90 text-[#3D3830]'
-        }`}
-      >
-        <div className="flex items-start gap-3 min-w-0">
-          <DimensionalIconBadge topic={rowTopic} size="sm" className="mt-0.5" />
-          <div className="min-w-0">
-            <span className="block text-[14px] font-medium leading-snug line-clamp-2 break-words">
-              {product.name}
-            </span>
-            <span className="flex items-center gap-1.5 text-[11px] text-[#8B8275] leading-tight mt-0.5 flex-wrap">
-              {showTopicLabel && rowTopic && <span>{rowTopic.name}</span>}
-              {product.requiresSynastry && (
-                <>
-                  {showTopicLabel && rowTopic && <span aria-hidden="true">·</span>}
-                  <span className="inline-flex items-center gap-1 text-[#6E6559]">
-                    <Users className="h-3 w-3" />
-                    Dual chart
-                  </span>
-                </>
-              )}
-              {inOrderCount > 0 && (
-                <>
-                  {(showTopicLabel && rowTopic) || product.requiresSynastry ? (
-                    <span aria-hidden="true">·</span>
-                  ) : null}
-                  <span className="font-medium text-[#2D6A4F]">
-                    {inOrderCount === 1 ? 'In order' : `In order ×${inOrderCount}`}
-                  </span>
-                </>
-              )}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <span
-            className={`font-mono tabular-nums text-[13px] ${
-              isSelected ? 'font-semibold text-[#3D3830]' : 'font-medium text-[#7A7164]'
-            }`}
-          >
-            {product.priceCredits.toLocaleString()}
-          </span>
-        </div>
-      </button>
-    );
-  };
-
-  // Multi-package consolidated confirmation state
+  // Consolidated multi-package confirmation view
   if (confirmedBatch) {
     return (
       <section
-        className="max-w-[680px] rounded-[24px] border border-[#2D6A4F]/25 p-5 sm:p-6 space-y-5"
-        style={CONSOLE_SURFACE_STYLE}
+        className="w-full rounded-[24px] border border-[#2D6A4F]/25 bg-[#FDFBF7] p-5 sm:p-6 space-y-5"
         aria-label="Order confirmation"
       >
         <div className="flex items-start gap-3">
@@ -1296,7 +1330,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
               Your {confirmedBatch.orders.length} consultations are queued
             </h2>
             <p className="text-xs text-[#5C5449] leading-relaxed">
-              Each consultation runs independently with its own verification and history entry.
+              Each consultation runs independently with its own verification, history entry, and linked follow-up conversation when ready.
               {confirmedBatch.batchId && (
                 <>
                   {' '}
@@ -1326,7 +1360,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                   {ord.partnerProfileName && <span> · Partner: {ord.partnerProfileName}</span>}
                   <span aria-hidden="true"> · </span>
                   <span className="font-mono tabular-nums">
-                    {ord.creditsCharged.toLocaleString()} credits
+                    {formatFixedUsd(ord.creditsCharged)}
                   </span>
                 </p>
               </div>
@@ -1338,20 +1372,17 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center justify-between gap-3 pt-1 border-t border-[#3D3830]/10">
+        <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#3D3830]/10">
           <span className="text-xs text-[#5C5449]">Total charged</span>
           <span className="font-mono tabular-nums text-base font-semibold text-[#3D3830]">
-            {confirmedBatch.totalCreditsCharged.toLocaleString()} credits
+            {formatFixedUsd(confirmedBatch.totalCreditsCharged)}
           </span>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2.5">
           <Link
             to="/app/reports?tab=history"
-            className="flex-1 min-h-[46px] rounded-[14px] px-5 inline-flex items-center justify-center gap-2 text-sm font-semibold text-[#FAF7F2]"
-            style={{
-              background: 'linear-gradient(180deg, #5A5248 0%, #443E37 52%, #35302A 100%)',
-            }}
+            className="flex-1 min-h-[46px] rounded-[14px] px-5 bg-[#4A453D] hover:bg-[#38342E] inline-flex items-center justify-center text-sm font-semibold text-[#FAF7F2] transition-colors"
           >
             View Your Analyses
           </Link>
@@ -1360,7 +1391,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
             onClick={() => setConfirmedBatch(null)}
             className="min-h-[46px] rounded-[14px] border border-[#3D3830]/16 bg-[#FDFBF7] px-5 text-sm font-semibold text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
           >
-            Start Another Order
+            Start Another Consultation
           </button>
         </div>
       </section>
@@ -1368,497 +1399,240 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
   }
 
   return (
-    <div className="space-y-5">
-      {/* Preserved Raycast Desktop Split Architecture + Reliable Portal Bottom Sheet on Mobile */}
-      <div
-        className={
-          mode === 'package'
-            ? 'grid grid-cols-1 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] gap-5 items-start'
-            : 'max-w-[700px]'
-        }
-      >
-        {/* Main Unified Tactile Console */}
-        <section
-          className="rounded-[24px] border border-[#3D3830]/14 p-4 sm:p-5 space-y-4 min-w-0"
-          style={CONSOLE_SURFACE_STYLE}
-        >
-          {/* Prominent Tactile Mode Switcher: Package | Custom */}
-          <div
-            role="tablist"
-            aria-label="Analysis mode"
-            className="grid grid-cols-2 gap-1 p-1 rounded-[15px]"
-            style={RECESSED_TRAY_STYLE}
-          >
-            {(['package', 'custom'] as const).map((tabKey) => {
-              const active = mode === tabKey;
-              return (
-                <button
-                  key={tabKey}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setMode(tabKey);
-                    setCustomFeedback(null);
-                  }}
-                  className={`min-h-[42px] rounded-[11px] px-4 text-[13.5px] font-semibold tracking-[-0.01em] whitespace-nowrap transition-[transform,background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:translate-y-[0.5px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9A7C44] ${
-                    active ? 'text-[#FAF7F2]' : 'text-[#6E6559] hover:text-[#3D3830]'
-                  }`}
-                  style={
-                    active
-                      ? {
-                          background:
-                            'linear-gradient(180deg, #5A5248 0%, #443E37 58%, #36312B 100%)',
-                          boxShadow:
-                            'inset 0 1px 0 rgba(255,250,240,0.22), 0 3px 8px -2px rgba(45,40,34,0.34), 0 1px 2px rgba(45,40,34,0.2)',
-                        }
-                      : undefined
-                  }
-                >
-                  {tabKey === 'package' ? 'Package' : 'Custom'}
-                </button>
-              );
-            })}
+    <div className="w-full space-y-5">
+      {/* Guest-to-account draft transfer prompt (never silently overwrites existing account draft) */}
+      {pendingGuestTransfer && (
+        <div className="rounded-2xl border border-[#B8965A]/35 bg-[#FBF6EB] p-4 space-y-3">
+          <div className="space-y-1">
+            <p className="text-[13.5px] font-semibold text-[#3D3830]">
+              {pendingGuestTransfer.hasExistingAccountDraft
+                ? 'Choose which consultation draft to keep'
+                : 'Restore your guest draft?'}
+            </p>
+            <p className="text-xs leading-relaxed text-[#5E4A24]">
+              {pendingGuestTransfer.hasExistingAccountDraft
+                ? `You have both an account draft and a guest draft saved on this device (${summarizeDraftForPrompt(
+                    pendingGuestTransfer.guestDraft
+                  )}). Nothing has been overwritten.`
+                : `We found a draft saved on this device before you signed in: ${summarizeDraftForPrompt(
+                    pendingGuestTransfer.guestDraft
+                  )}.`}
+            </p>
           </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleAcceptGuestDraft}
+              className="min-h-[38px] rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-3.5 text-xs font-semibold text-[#FAF7F2] cursor-pointer"
+            >
+              {pendingGuestTransfer.hasExistingAccountDraft
+                ? 'Use guest draft'
+                : 'Restore guest draft'}
+            </button>
+            <button
+              type="button"
+              onClick={handleDismissGuestDraft}
+              className="min-h-[38px] rounded-xl border border-[#3D3830]/16 bg-[#FDFBF7] hover:bg-[#F1ECE3] px-3.5 text-xs font-semibold text-[#3D3830] cursor-pointer"
+            >
+              {pendingGuestTransfer.hasExistingAccountDraft
+                ? 'Keep account draft'
+                : 'Discard guest draft'}
+            </button>
+          </div>
+        </div>
+      )}
 
-          {/* PACKAGE MODE — Full-Width Topic Dropdown + Compact Searchable List */}
-          {mode === 'package' && (
-            <div className="space-y-3">
-              {/* Full-Width Topic Dropdown (replaces horizontal topic pills; never hidden on focus) */}
-              <TopicDropdown
-                topics={topics}
-                value={activeTopicSlug}
-                totalCount={selectableProducts.length}
-                countByTopic={countByTopic}
-                onChange={handleSelectTopic}
-              />
-
-              {/* Integrated Raycast Search + Scrollable Product Tray */}
-              <div
-                className="rounded-[18px] overflow-hidden border border-[#3D3830]/14"
-                style={{
-                  background: '#FAF7F2',
-                  boxShadow:
-                    'inset 0 1.5px 4px rgba(56,52,46,0.08), 0 1px 0 rgba(255,255,255,0.75)',
-                }}
-              >
-                {/* Search Bar (titles, tags, opening hooks & deliverables) */}
-                <div className="relative flex items-center border-b border-[#3D3830]/10 bg-[#F4EFE6]/70">
-                  <Search
-                    className="absolute left-3.5 h-4 w-4 text-[#8B8275] pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <input
-                    ref={searchInputRef}
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={
-                      activeTopic
-                        ? `Search ${activeTopic.name}…`
-                        : 'Search all consultations…'
-                    }
-                    aria-label="Search consultation packages"
-                    className="w-full min-h-[48px] bg-transparent pl-10 pr-10 text-[14px] text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchQuery('');
-                        searchInputRef.current?.focus();
-                      }}
-                      aria-label="Clear search"
-                      className="absolute right-2 h-8 w-8 rounded-full inline-flex items-center justify-center text-[#8B8275] hover:text-[#3D3830] hover:bg-[#3D3830]/8 cursor-pointer"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                {/* List Header */}
-                <div className="flex items-center justify-between gap-2 px-3.5 py-2 bg-[#F1ECE3]/55 border-b border-[#3D3830]/8 text-[11.5px] font-medium text-[#7A7164]">
-                  <span className="truncate">
-                    {searchResult.isSearching
-                      ? `${currentListLabel} · ${searchResult.primaryMatches.length} match${
-                          searchResult.primaryMatches.length === 1 ? '' : 'es'
-                        }`
-                      : `${currentListLabel} · ${currentListCount} package${
-                          currentListCount === 1 ? '' : 's'
-                        }`}
-                  </span>
-                  <span className="shrink-0">Credits</span>
-                </div>
-
-                {/* Internally Scrollable Product Rows */}
-                <div className="max-h-[46dvh] lg:max-h-[52dvh] overflow-y-auto overscroll-contain divide-y divide-[#3D3830]/7">
-                  {searchResult.primaryGroups.length > 0 ? (
-                    searchResult.primaryGroups.map((group, gIdx) => (
-                      <div
-                        key={group.groupLabel || `group-${gIdx}`}
-                        className="divide-y divide-[#3D3830]/6"
-                      >
-                        {group.groupLabel && (
-                          <div className="px-3.5 pt-2.5 pb-1 text-[11px] font-semibold tracking-[0.01em] text-[#8B8275] bg-[#FAF7F2]/95">
-                            {group.groupLabel}
-                          </div>
-                        )}
-                        {group.items.map((prod) =>
-                          renderPackageRow(prod, !activeTopic)
-                        )}
-                      </div>
-                    ))
-                  ) : (
-                    <div className="px-4 py-8 text-center space-y-1">
-                      <p className="text-[13px] font-medium text-[#3D3830]">
-                        {searchResult.isSearching
-                          ? `No matches in ${currentListLabel}`
-                          : `No packages listed in ${currentListLabel} yet`}
-                      </p>
-                      <p className="text-xs text-[#8B8275]">
-                        {searchResult.isSearching
-                          ? searchResult.otherTopicMatches.length > 0
-                            ? 'See matching investigations in other topics below.'
-                            : 'Try another keyword, switch to All Topics, or ask a custom question.'
-                          : 'Choose another topic above, or switch to Custom.'}
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Secondary matches from other topics when filtered to a single topic */}
-                  {searchResult.isSearching && searchResult.otherTopicMatches.length > 0 && (
-                    <div className="border-t border-[#3D3830]/12 bg-[#F4EFE6]/45">
-                      <div className="px-3.5 py-2 text-[11px] font-semibold text-[#7A7164] border-b border-[#3D3830]/8">
-                        Matches in other topics
-                      </div>
-                      <div className="divide-y divide-[#3D3830]/6">
-                        {searchResult.otherTopicMatches.map((prod) =>
-                          renderPackageRow(prod, true)
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Quiet Footer Bar */}
-                <div className="px-3.5 py-2 bg-[#F1ECE3]/65 border-t border-[#3D3830]/8 flex items-center justify-between gap-2 text-[11.5px] text-[#8B8275]">
-                  <span>
-                    {trayItems.length > 0
-                      ? `${trayItems.length} in your order · tap to add more`
-                      : 'Tap any package to review & add'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('custom');
-                      setCustomFeedback(null);
-                    }}
-                    className="inline-flex items-center gap-0.5 font-medium text-[#5C5449] hover:text-[#3D3830] shrink-0 cursor-pointer"
-                  >
-                    <span>Ask custom</span>
-                    <ChevronRight className="h-3 w-3" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Quiet inline feedback when item added/updated */}
-              {trayNotice && (
-                <div className="rounded-xl border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-3.5 py-2.5 text-xs text-[#1F4B37] flex items-center justify-between gap-2">
-                  <span>{trayNotice}</span>
-                  <button
-                    type="button"
-                    onClick={() => setTrayNotice(null)}
-                    aria-label="Dismiss notice"
-                    className="text-[#1F4B37]/70 hover:text-[#1F4B37] shrink-0 cursor-pointer"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* CUSTOM MODE: Clean, Distraction-Free Writing Surface */}
-          {mode === 'custom' && (
-            <div className="space-y-4 pt-1">
-              <div className="space-y-2">
-                <label
-                  htmlFor="cc-custom-question"
-                  className="block font-cc-display text-lg font-semibold tracking-[-0.015em] text-[#3D3830]"
-                >
-                  What would you like to understand?
-                </label>
-                <textarea
-                  id="cc-custom-question"
-                  rows={5}
-                  value={customQuestionText}
-                  onChange={(e) => {
-                    setCustomQuestionText(e.target.value);
-                    if (customFeedback) setCustomFeedback(null);
-                  }}
-                  placeholder="Write your question in your own words…"
-                  className="w-full rounded-[16px] border border-[#3D3830]/16 px-4 py-3.5 text-[14.5px] leading-relaxed text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#4A453D]/45 transition-colors resize-y"
-                  style={RECESSED_TRAY_STYLE}
-                />
-              </div>
-
-              {/* Compact Profile Row */}
-              <div className="space-y-2">
-                {isAuthenticated || effectivePreviewMode ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setCustomProfileExpanded((prev) => !prev)}
-                      className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 -mx-2.5 text-[13px] text-[#3D3830] hover:bg-[#3D3830]/5 transition-colors cursor-pointer min-h-[42px]"
-                    >
-                      <span className="inline-flex items-center gap-2 min-w-0">
-                        <User className="h-3.5 w-3.5 text-[#8B8275] shrink-0" />
-                        <span className="font-medium truncate">
-                          Profile: {formatProfileShort(primaryProfile)}
-                        </span>
-                      </span>
-                      <ChevronRight
-                        className={`h-3.5 w-3.5 text-[#8B8275] transition-transform duration-150 ${
-                          customProfileExpanded ? 'rotate-90' : ''
-                        }`}
-                      />
-                    </button>
-                    {customProfileExpanded && profileOptions.length > 0 && (
-                      <div className="pt-1">
-                        <CustomSelect
-                          value={primaryProfileId}
-                          onChange={setPrimaryProfileId}
-                          options={profileOptions}
-                          placeholder="Select birth profile"
-                          searchable={profileOptions.length > 5}
-                        />
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleGoToLogin}
-                    className="text-xs font-medium text-[#5C5449] hover:text-[#3D3830] underline underline-offset-2 cursor-pointer"
-                  >
-                    Sign in to select your birth profile
-                  </button>
-                )}
-              </div>
-
-              {customFeedback && (
-                <div className="rounded-xl border border-[#B8965A]/30 bg-[#F5EFE3] px-3.5 py-2.5 text-xs text-[#5E4A24] leading-relaxed">
-                  {customFeedback}
-                </div>
-              )}
-
+      {/* Mode switcher (only rendered when embedded standalone without top-level 3-tab bar) */}
+      {(!hideModeSwitcher || activeDraftHasContent) && (
+        <div
+          className={`flex flex-wrap items-center gap-3 ${
+            hideModeSwitcher ? 'justify-end' : 'justify-between'
+          }`}
+        >
+          {!hideModeSwitcher && (
+            <div
+              role="tablist"
+              aria-label="Consultation type"
+              className="inline-flex items-center rounded-xl border border-[#3D3830]/12 bg-[#F1ECE3]/80 p-1"
+            >
               <button
                 type="button"
-                onClick={handleCustomContinue}
-                className="w-full min-h-[48px] inline-flex items-center justify-center rounded-[14px] px-5 py-3 text-[14.5px] font-semibold text-[#FAF7F2] whitespace-nowrap transition-[transform,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:translate-y-[1.5px] cursor-pointer"
-                style={{
-                  background: 'linear-gradient(180deg, #5A5248 0%, #443E37 52%, #35302A 100%)',
-                  boxShadow:
-                    'inset 0 1px 0 rgba(255,250,240,0.22), inset 0 -1.5px 0 rgba(28,24,20,0.45), 0 6px 14px -4px rgba(45,40,34,0.38), 0 2px 4px rgba(45,40,34,0.18)',
-                }}
+                role="tab"
+                aria-selected={mode === 'custom'}
+                onClick={() => setMode('custom')}
+                className={`min-h-[36px] rounded-lg px-4 text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                  mode === 'custom'
+                    ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                    : 'text-[#6E6559] hover:text-[#3D3830]'
+                }`}
               >
-                Continue
+                Ask Question
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'package'}
+                onClick={() => setMode('package')}
+                className={`min-h-[36px] rounded-lg px-4 text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                  mode === 'package'
+                    ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                    : 'text-[#6E6559] hover:text-[#3D3830]'
+                }`}
+              >
+                Packages
               </button>
             </div>
           )}
-        </section>
 
-        {/* Desktop Raycast Split Inspector Pane */}
-        {mode === 'package' && (
-          <PackageDetailSheet
-            mode="inspector"
-            product={selectedProduct}
-            topic={selectedProductTopic}
-            instanceKey={editingTrayLocalId || selectedProduct?.slug || null}
-            isEditingExisting={Boolean(editingTrayLocalId)}
-            existingCopyCount={
-              selectedProduct ? trayCountBySlug.get(selectedProduct.slug) || 0 : 0
-            }
-            onClose={handleCloseSheet}
-            isAuthenticated={isAuthenticated}
-            effectivePreviewMode={effectivePreviewMode}
-            profiles={profiles}
-            profilesLoading={profilesLoading}
-            primaryProfileId={primaryProfileId}
-            onPrimaryProfileChange={setPrimaryProfileId}
-            partnerProfileId={sheetPartnerId}
-            onPartnerProfileChange={setSheetPartnerId}
-            astrologyMode={astrologyMode}
-            onAstrologyModeChange={setAstrologyMode}
-            contextText={sheetContext}
-            onContextTextChange={setSheetContext}
-            intakeAnswers={sheetIntake}
-            onIntakeAnswerChange={(fieldId, val) =>
-              setSheetIntake((prev) => ({ ...prev, [fieldId]: val }))
-            }
-            priceCreditsText={selectedPrice.creditsText}
-            currencyEstimateText={selectedPrice.currencyText}
-            creditsBalance={creditsBalance}
-            submitting={submitting}
-            sheetError={sheetError}
-            insufficientCredits={insufficientCredits}
-            previewNotice={sheetNotice}
-            onAddOrSaveToOrder={handleAddOrSaveToOrder}
-            onOrderNow={handleOrderNowFromSheet}
-            trayCount={trayItems.length}
-            trayFull={trayItems.length >= MAX_TRAY_ITEMS}
-            onSignIn={handleGoToLogin}
-          />
-        )}
-      </div>
-
-      {/* Compact Multi-Package Order Tray + Shared Birth Details + Consolidated Summary */}
-      {mode === 'package' && trayItems.length > 0 && (
-        <section
-          ref={orderSummaryRef}
-          aria-label="Your consultation order"
-          className="rounded-[24px] border border-[#3D3830]/14 p-4 sm:p-5 space-y-5 max-w-[780px]"
-          style={CONSOLE_SURFACE_STYLE}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="font-cc-display text-lg sm:text-xl font-semibold text-[#3D3830] leading-tight">
-                Your Order ({trayItems.length})
-              </h2>
-              <p className="text-xs text-[#8B8275] mt-0.5">
-                Each package runs independently with its own context, verification, and report.
-              </p>
+          {/* Subtle saved-on-this-device indicator + Discard draft option */}
+          {activeDraftHasContent && (
+            <div className="flex items-center gap-2.5 text-[11.5px] text-[#8B8275]">
+              {draftSavedAt && (
+                <span className="inline-flex items-center gap-1">
+                  <Check className="h-3 w-3 text-[#2D6A4F]" aria-hidden="true" />
+                  <span>Saved on this device</span>
+                </span>
+              )}
+              {!confirmDiscardOpen ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDiscardOpen(true)}
+                  className="underline underline-offset-2 hover:text-[#7A3E36] cursor-pointer"
+                >
+                  Discard draft
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleDiscardActiveDraft}
+                    className="font-semibold text-[#7A3E36] hover:underline cursor-pointer"
+                  >
+                    Confirm
+                  </button>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDiscardOpen(false)}
+                    className="hover:text-[#3D3830] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </span>
+              )}
             </div>
-            {trayItems.length < MAX_TRAY_ITEMS && (
+          )}
+        </div>
+      )}
+
+      {/* ASK QUESTION (CUSTOM CONSULTATION — DEFAULT) */}
+      {mode === 'custom' && (
+        <section
+          className="w-full rounded-[24px] border border-[#3D3830]/14 bg-[#FDFBF7] p-5 sm:p-6 space-y-6"
+          aria-label="Ask Question consultation"
+        >
+          <div className="space-y-1.5">
+            <h2 className="font-cc-display text-2xl sm:text-[26px] font-semibold tracking-[-0.02em] text-[#3D3830] leading-tight">
+              What&apos;s on your mind?
+            </h2>
+            <p className="text-[13.5px] leading-relaxed text-[#5C5449]">
+              A personalised investigation into your life, circumstances, and decisions — followed by an ongoing conversation.
+            </p>
+          </div>
+
+          {/* PRINCIPAL INPUT — Large context textarea on top with verbatim guidance */}
+          <div className="space-y-2">
+            <label
+              htmlFor="cc-custom-context"
+              className="block text-[13.5px] font-semibold text-[#3D3830]"
+            >
+              Tell us what you would like to understand
+            </label>
+            <textarea
+              id="cc-custom-context"
+              rows={7}
+              value={customDraft.contextText}
+              onChange={(e) => {
+                setCustomDraft((prev) => ({ ...prev, contextText: e.target.value }));
+                if (customFeedback) setCustomFeedback(null);
+                if (customPreviewNotice) setCustomPreviewNotice(null);
+                if (customInsufficient) setCustomInsufficient(null);
+              }}
+              placeholder="Share your situation, background, timeline, key people involved, and what outcome or clarity you are hoping for…"
+              className="w-full min-h-[200px] rounded-[16px] border border-[#3D3830]/16 bg-[#FAF7F2] px-4 py-3.5 text-[15px] leading-[1.65] text-[#3D3830] placeholder:text-[#8B8275] shadow-[inset_0_1.5px_3px_rgba(61,56,48,0.06)] focus:outline-none focus:border-[#4A453D]/45 focus:bg-[#FDFBF7] transition-colors resize-y"
+            />
+            <p className="text-[13px] leading-relaxed text-[#5C5449]">
+              {CUSTOM_CONTEXT_HELPER_VERBATIM}
+            </p>
+          </div>
+
+          {/* OPTIONAL SPECIFIC QUESTIONS — Below main textarea */}
+          <div className="space-y-2.5 pt-2 border-t border-[#3D3830]/10">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <label className="text-[13px] font-semibold text-[#3D3830]">
+                Ask specific questions
+                <span className="font-normal text-[#8B8275]">
+                  {' '}
+                  · Optional, up to {MAX_CUSTOM_QUESTIONS} related questions
+                </span>
+              </label>
+            </div>
+
+            <div className="space-y-2">
+              {customDraft.questions.map((qText, idx) => (
+                <div key={`cq-${idx}`} className="flex items-start gap-2">
+                  <input
+                    type="text"
+                    value={qText}
+                    onChange={(e) => handleCustomQuestionChange(idx, e.target.value)}
+                    placeholder={
+                      idx === 0
+                        ? 'e.g., Should I accept the leadership role or wait for a better fit?'
+                        : `Related question ${idx + 1}`
+                    }
+                    aria-label={`Specific question ${idx + 1}`}
+                    className="w-full min-h-[48px] rounded-[14px] border border-[#3D3830]/15 bg-[#FAF7F2] px-4 py-2.5 text-[14.5px] text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#4A453D]/45 focus:bg-[#FDFBF7] transition-colors"
+                  />
+                  {customDraft.questions.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveCustomQuestion(idx)}
+                      aria-label={`Remove question ${idx + 1}`}
+                      className="min-h-[48px] w-10 shrink-0 rounded-xl inline-flex items-center justify-center text-[#8B8275] hover:text-[#7A3E36] hover:bg-[#7A3E36]/8 cursor-pointer"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {customDraft.questions.length < MAX_CUSTOM_QUESTIONS && (
               <button
                 type="button"
-                onClick={() => {
-                  searchInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  searchInputRef.current?.focus();
-                }}
-                className="min-h-[38px] rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7] shrink-0 cursor-pointer"
+                onClick={handleAddCustomQuestion}
+                className="inline-flex items-center gap-1.5 min-h-[38px] text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] transition-colors cursor-pointer"
               >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add another</span>
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Add another question</span>
               </button>
             )}
           </div>
 
-          {/* Compact Editable Consultation Cards */}
-          <div className="space-y-2.5">
-            {trayItems.map((item, idx) => {
-              const liveProduct = productBySlug.get(item.productSlug);
-              const itemTopic = liveProduct?.topicSlug
-                ? topicBySlug.get(liveProduct.topicSlug) || null
-                : null;
-              const partnerProfile = item.partnerProfileId
-                ? profiles.find((p) => p.id === item.partnerProfileId) || null
-                : null;
-              const itemPrice = liveProduct ? liveProduct.priceCredits : item.priceCredits;
-              const synastryIssue =
-                item.requiresSynastry &&
-                (isAuthenticated || effectivePreviewMode) &&
-                (!item.partnerProfileId || item.partnerProfileId === primaryProfileId);
-              const intakeCount = Object.values(item.intakeAnswers || {}).filter(
-                (v) => v !== undefined && v !== null && String(v).trim() !== ''
-              ).length;
-
-              return (
-                <div
-                  key={item.localId}
-                  className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <DimensionalIconBadge topic={itemTopic} size="sm" className="mt-0.5" />
-                    <div className="min-w-0 space-y-1">
-                      <p className="text-[13.5px] font-semibold text-[#3D3830] leading-snug break-words">
-                        {item.name}
-                      </p>
-                      <p className="text-[11.5px] text-[#8B8275] flex items-center gap-1.5 flex-wrap">
-                        <span>#{idx + 1}</span>
-                        {item.topicName && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>{item.topicName}</span>
-                          </>
-                        )}
-                        {item.requiresSynastry && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className={synastryIssue ? 'text-[#7A3E36] font-medium' : 'text-[#5C5449]'}>
-                              {partnerProfile
-                                ? `Partner: ${partnerProfile.name}`
-                                : 'Partner chart needed'}
-                            </span>
-                          </>
-                        )}
-                        {intakeCount > 0 && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>
-                              {intakeCount} intake detail{intakeCount === 1 ? '' : 's'}
-                            </span>
-                          </>
-                        )}
-                      </p>
-                      {item.userContext.trim() && (
-                        <p className="text-xs text-[#5C5449] line-clamp-2 leading-relaxed pt-0.5">
-                          “{item.userContext.trim()}”
-                        </p>
-                      )}
-                      {synastryIssue && (
-                        <p className="text-[11.5px] font-medium text-[#7A3E36]">
-                          Tap Edit to pick a distinct partner profile for this consultation.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-3 shrink-0 pt-1 sm:pt-0 border-t sm:border-t-0 border-[#3D3830]/8">
-                    <span className="font-mono tabular-nums text-[13.5px] font-semibold text-[#3D3830]">
-                      {itemPrice.toLocaleString()} credits
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleEditTrayItem(item)}
-                        aria-label={`Edit ${item.name}`}
-                        className="min-h-[36px] px-2.5 rounded-lg border border-[#3D3830]/14 bg-[#FAF7F2] hover:bg-[#EAE3D7] inline-flex items-center gap-1 text-xs font-medium text-[#3D3830] cursor-pointer"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        <span>Edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveTrayItem(item.localId)}
-                        aria-label={`Remove ${item.name}`}
-                        className="min-h-[36px] w-9 rounded-lg hover:bg-[#7A3E36]/10 inline-flex items-center justify-center text-[#8B8275] hover:text-[#7A3E36] cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Shared Primary Birth Details */}
-          <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-3.5 space-y-2.5">
+          {/* Birth Details + Single / Dual Chart Selection */}
+          <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <User className="h-4 w-4 text-[#8B7355] shrink-0" />
-                <p className="text-xs font-semibold text-[#3D3830]">
-                  Shared Primary Birth Details
-                </p>
+                <User className="h-4 w-4 text-[#8B7355] shrink-0" aria-hidden="true" />
+                <p className="text-xs font-semibold text-[#3D3830]">Birth details</p>
               </div>
               {(isAuthenticated || effectivePreviewMode) && profiles.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setEditingSharedProfile((prev) => !prev)}
+                  onClick={() => setEditingCustomProfile((prev) => !prev)}
                   className="min-h-[34px] rounded-lg border border-[#3D3830]/14 bg-[#FDFBF7] px-3 text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7] cursor-pointer"
                 >
-                  {editingSharedProfile ? 'Done' : 'Change'}
+                  {editingCustomProfile ? 'Done' : 'Change'}
                 </button>
               )}
             </div>
@@ -1867,7 +1641,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
               profilesLoading ? (
                 <p className="text-xs text-[#8B8275] inline-flex items-center gap-2">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Loading profiles…
+                  Loading birth profiles…
                 </p>
               ) : profiles.length === 0 ? (
                 <div className="flex items-center justify-between gap-2 text-xs text-[#5C5449]">
@@ -1880,31 +1654,35 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                     Add profile
                   </Link>
                 </div>
-              ) : !editingSharedProfile && primaryProfile ? (
+              ) : !editingCustomProfile && customProfile ? (
                 <p className="text-xs text-[#5C5449] leading-relaxed">
-                  <strong className="font-semibold text-[#3D3830]">{primaryProfile.name}</strong>
-                  {primaryProfile.is_default && ' (You)'} ·{' '}
-                  {astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Lahiri'} ·{' '}
+                  <strong className="font-semibold text-[#3D3830]">{customProfile.name}</strong>
+                  {customProfile.is_default && ' (You)'} ·{' '}
+                  {customDraft.astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Lahiri'} ·{' '}
                   <span className="tabular-nums">
-                    {formatBirthDateDisplay(primaryProfile.birth_date)}
+                    {formatBirthDateDisplay(customProfile.birth_date)}
                   </span>
                   ,{' '}
                   <span className="tabular-nums">
-                    {formatBirthTimeDisplay(primaryProfile.birth_time)}
+                    {formatBirthTimeDisplay(customProfile.birth_time)}
                   </span>
-                  , {formatBirthPlaceDisplay(primaryProfile)}
+                  , {formatBirthPlaceDisplay(customProfile)}
                 </p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                   <div>
                     <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
-                      Primary birth profile
+                      Birth profile
                     </label>
                     <CustomSelect
-                      value={primaryProfileId}
+                      value={customDraft.primaryProfileId}
                       onChange={(val) => {
-                        setPrimaryProfileId(val);
-                        setEditingSharedProfile(false);
+                        setCustomDraft((prev) => ({
+                          ...prev,
+                          primaryProfileId: val,
+                          partnerProfileId: prev.partnerProfileId === val ? '' : prev.partnerProfileId,
+                        }));
+                        setEditingCustomProfile(false);
                       }}
                       options={profileOptions}
                       placeholder="Select birth profile"
@@ -1916,8 +1694,13 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                       Tradition
                     </label>
                     <CustomSelect
-                      value={astrologyMode}
-                      onChange={(val) => setAstrologyMode(val === 'western' ? 'western' : 'vedic')}
+                      value={customDraft.astrologyMode}
+                      onChange={(val) =>
+                        setCustomDraft((prev) => ({
+                          ...prev,
+                          astrologyMode: val === 'western' ? 'western' : 'vedic',
+                        }))
+                      }
                       options={[
                         { value: 'vedic', label: 'Vedic Astrology · Lahiri' },
                         { value: 'western', label: 'Western Astrology · Tropical' },
@@ -1935,145 +1718,450 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                 Sign in to select your birth profile
               </button>
             )}
+
+            {/* Chart scope: Single chart vs Dual chart */}
+            <div className="pt-2.5 border-t border-[#3D3830]/10 space-y-2.5">
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#EAE3D7]/70 border border-[#3D3830]/10 p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomDraft((prev) => ({ ...prev, chartScope: 'single', partnerProfileId: '' }));
+                    setCustomFeedback(null);
+                    setCustomPreviewNotice(null);
+                  }}
+                  className={`min-h-[38px] rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                    customDraft.chartScope === 'single'
+                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                      : 'text-[#6E6559] hover:text-[#3D3830]'
+                  }`}
+                >
+                  Single chart · {formatFixedUsd(customPricing.singleChartCredits)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomDraft((prev) => ({ ...prev, chartScope: 'dual' }));
+                    setCustomFeedback(null);
+                    setCustomPreviewNotice(null);
+                  }}
+                  className={`min-h-[38px] rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                    customDraft.chartScope === 'dual'
+                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                      : 'text-[#6E6559] hover:text-[#3D3830]'
+                  }`}
+                >
+                  Dual chart · {formatFixedUsd(customPricing.dualChartCredits)}
+                </button>
+              </div>
+
+              {customDraft.chartScope === 'dual' && (
+                <div>
+                  <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
+                    Second birth profile (partner, family member, or collaborator)
+                  </label>
+                  {isAuthenticated || effectivePreviewMode ? (
+                    profiles.filter((p) => p.id !== customDraft.primaryProfileId).length > 0 ? (
+                      <CustomSelect
+                        value={customDraft.partnerProfileId}
+                        onChange={(val) => {
+                          setCustomDraft((prev) => ({ ...prev, partnerProfileId: val }));
+                          if (customFeedback) setCustomFeedback(null);
+                        }}
+                        options={profiles
+                          .filter((p) => p.id !== customDraft.primaryProfileId)
+                          .map((p) => ({ value: p.id, label: formatProfileLabel(p) }))}
+                        placeholder="Select second birth profile"
+                        searchable={profiles.length > 5}
+                      />
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 text-xs text-[#5C5449]">
+                        <span>Add a second birth profile for dual-chart analysis.</span>
+                        <Link
+                          to="/app/profiles"
+                          className="inline-flex items-center gap-1 font-semibold text-[#3D3830] underline underline-offset-2 shrink-0"
+                        >
+                          <UserPlus className="h-3.5 w-3.5" />
+                          Add profile
+                        </Link>
+                      </div>
+                    )
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleGoToLogin}
+                      className="text-xs font-semibold text-[#3D3830] underline underline-offset-2 cursor-pointer"
+                    >
+                      Sign in to select a second birth profile
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Notices & Errors */}
-          {previewNotice && (
-            <div className="rounded-xl border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-3.5 py-2.5 text-xs text-[#1F4B37]">
-              {previewNotice}
+          {customPreviewNotice && (
+            <div className="rounded-xl border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-4 py-3 text-xs text-[#1F4B37]">
+              {customPreviewNotice}
             </div>
           )}
 
-          {submitError && (
-            <div className="rounded-xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-3.5 py-2.5 text-xs text-[#7A3E36] space-y-2">
+          {customFeedback && (
+            <div className="rounded-xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-4 py-3 text-xs text-[#7A3E36] space-y-2 leading-relaxed">
               <div className="flex items-start gap-2">
-                <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                <span>{submitError}</span>
+                <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{customFeedback}</span>
               </div>
-              {insufficientCredits && (
+              {customInsufficient && (
                 <Link
                   to="/app/billing"
                   className="inline-flex items-center justify-center rounded-lg bg-[#4A453D] px-3 py-1.5 text-xs font-medium text-[#FAF7F2]"
                 >
-                  Top up credits
+                  Add funds
                 </Link>
               )}
             </div>
           )}
 
-          {/* Consolidated Total & Single Checkout Button */}
-          <div className="border-t border-[#3D3830]/10 pt-4 space-y-3">
+          {/* Price summary & explicit Request Analysis action */}
+          <div className="border-t border-[#3D3830]/10 pt-4 space-y-3.5">
             <div className="flex items-baseline justify-between gap-3">
               <div>
                 <p className="text-xs font-medium text-[#5C5449]">
-                  Total · {trayItems.length} consultation{trayItems.length === 1 ? '' : 's'}
+                  {customDraft.chartScope === 'dual'
+                    ? 'Dual-chart personal consultation'
+                    : 'Personal consultation'}
                 </p>
-                {totalPrice.currencyText && (
-                  <p className="text-[11px] text-[#8B8275] mt-0.5">{totalPrice.currencyText}</p>
-                )}
+                <p className="text-[11px] text-[#8B8275] mt-0.5">
+                  Includes full verification &amp; ongoing follow-up conversation
+                </p>
               </div>
-              <div className="text-right">
+              <div className="text-right shrink-0">
                 <p className="font-mono tabular-nums text-lg font-semibold text-[#3D3830]">
-                  {totalPrice.creditsText}
+                  {customPriceUsd}
                 </p>
                 {isAuthenticated && !effectivePreviewMode && (
                   <p
                     className={`text-[11px] font-mono tabular-nums ${
-                      localShortfall > 0 ? 'text-[#7A3E36] font-medium' : 'text-[#8B8275]'
+                      customLocalShortfall > 0 ? 'text-[#7A3E36] font-medium' : 'text-[#8B8275]'
                     }`}
                   >
-                    Balance {creditsBalance.toLocaleString()}
-                    {localShortfall > 0
-                      ? ` · Short by ${localShortfall.toLocaleString()}`
+                    Balance {formatBalanceUsd(creditsBalance)}
+                    {customLocalShortfall > 0
+                      ? ` · Short by ${formatBalanceUsd(customLocalShortfall)}`
                       : ''}
                   </p>
                 )}
               </div>
             </div>
 
-            {localShortfall > 0 && !submitError && (
+            {customLocalShortfall > 0 && !customFeedback && (
               <div className="flex items-center justify-between gap-3 rounded-xl border border-[#7A3E36]/20 bg-[#7A3E36]/6 px-3.5 py-2.5 text-xs text-[#7A3E36]">
-                <span>You need {localShortfall.toLocaleString()} more credits to place this order.</span>
+                <span>
+                  You need {formatBalanceUsd(customLocalShortfall)} more to request this analysis.
+                </span>
                 <Link
                   to="/app/billing"
                   className="shrink-0 rounded-lg bg-[#4A453D] px-3 py-1.5 text-xs font-medium text-[#FAF7F2]"
                 >
-                  Top up
+                  Add funds
                 </Link>
               </div>
             )}
 
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={
-                isAuthenticated || effectivePreviewMode
-                  ? handlePlaceConsolidatedOrder
-                  : handleGoToLogin
-              }
-              className="w-full min-h-[50px] inline-flex items-center justify-center gap-2 rounded-[14px] px-5 py-3 text-[15px] font-semibold text-[#FAF7F2] whitespace-nowrap transition-[transform,box-shadow,filter] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:translate-y-[1.5px] disabled:opacity-55 cursor-pointer"
-              style={{
-                background: 'linear-gradient(180deg, #5A5248 0%, #443E37 52%, #35302A 100%)',
-                boxShadow:
-                  'inset 0 1px 0 rgba(255,250,240,0.22), inset 0 -1.5px 0 rgba(28,24,20,0.45), 0 6px 14px -4px rgba(45,40,34,0.38), 0 2px 4px rgba(45,40,34,0.18)',
-              }}
-            >
-              {submitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Placing your order…</span>
-                </>
-              ) : isAuthenticated || effectivePreviewMode ? (
-                <span>
-                  Place Order · {totalTrayCredits.toLocaleString()} credits
-                </span>
-              ) : (
-                <span>Sign in to Place Order</span>
-              )}
-            </button>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <button
+                type="button"
+                disabled={customSubmitting}
+                onClick={
+                  isAuthenticated || effectivePreviewMode
+                    ? () => void handleRequestCustomAnalysis()
+                    : handleGoToLogin
+                }
+                className="flex-1 min-h-[50px] inline-flex items-center justify-center gap-2 rounded-[14px] bg-[#4A453D] hover:bg-[#38342E] px-6 text-[15px] font-semibold text-[#FAF7F2] transition-colors disabled:opacity-55 cursor-pointer"
+              >
+                {customSubmitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Starting your analysis…</span>
+                  </>
+                ) : isAuthenticated || effectivePreviewMode ? (
+                  <span>Request Analysis · {customPriceUsd}</span>
+                ) : (
+                  <span>Sign in to Request Analysis</span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('package')}
+                className="min-h-[50px] rounded-[14px] border border-[#3D3830]/15 bg-[#FAF7F2] hover:bg-[#EAE3D7] px-5 text-[13.5px] font-medium text-[#3D3830] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Or browse packages
+              </button>
+            </div>
           </div>
         </section>
       )}
 
-      {/* Mobile Bottom Sheet (Portal-mounted, fixed pricing/action footer) */}
-      {mode === 'package' && mobileSheetOpen && selectedProduct && (
-        <PackageDetailSheet
-          mode="sheet"
-          product={selectedProduct}
-          topic={selectedProductTopic}
-          instanceKey={editingTrayLocalId || selectedProduct.slug}
-          isEditingExisting={Boolean(editingTrayLocalId)}
-          existingCopyCount={trayCountBySlug.get(selectedProduct.slug) || 0}
-          onClose={handleCloseSheet}
-          isAuthenticated={isAuthenticated}
-          effectivePreviewMode={effectivePreviewMode}
-          profiles={profiles}
-          profilesLoading={profilesLoading}
-          primaryProfileId={primaryProfileId}
-          onPrimaryProfileChange={setPrimaryProfileId}
-          partnerProfileId={sheetPartnerId}
-          onPartnerProfileChange={setSheetPartnerId}
-          astrologyMode={astrologyMode}
-          onAstrologyModeChange={setAstrologyMode}
-          contextText={sheetContext}
-          onContextTextChange={setSheetContext}
-          intakeAnswers={sheetIntake}
-          onIntakeAnswerChange={(fieldId, val) =>
-            setSheetIntake((prev) => ({ ...prev, [fieldId]: val }))
-          }
-          priceCreditsText={selectedPrice.creditsText}
-          currencyEstimateText={selectedPrice.currencyText}
-          creditsBalance={creditsBalance}
-          submitting={submitting}
-          sheetError={sheetError}
-          insufficientCredits={insufficientCredits}
-          previewNotice={sheetNotice}
-          onAddOrSaveToOrder={handleAddOrSaveToOrder}
-          onOrderNow={handleOrderNowFromSheet}
-          trayCount={trayItems.length}
-          trayFull={trayItems.length >= MAX_TRAY_ITEMS}
-          onSignIn={handleGoToLogin}
-        />
+      {/* PACKAGES MODE — Single-Column Inline Builder */}
+      {mode === 'package' && (
+        <div className="w-full space-y-4">
+          {loadingCatalog ? (
+            <div className="w-full rounded-[24px] border border-[#3D3830]/12 bg-[#FDFBF7] px-6 py-16 text-center space-y-2.5">
+              <Loader2 className="h-5 w-5 animate-spin text-[#B8965A] mx-auto" />
+              <p className="text-sm text-[#5C5449]">Loading consultations…</p>
+            </div>
+          ) : catalogError || !catalog || selectableProducts.length === 0 ? (
+            <div className="w-full rounded-[24px] border border-[#3D3830]/12 bg-[#FDFBF7] px-6 py-12 text-center space-y-1.5">
+              <p className="font-cc-display text-xl text-[#3D3830]">
+                Consultations are temporarily unavailable
+              </p>
+              <p className="text-xs text-[#8B8275]">
+                {catalogError || 'No active consultation topics are configured yet.'}
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-4">
+                {packagesDraft.slots.map((slot, idx) => (
+                  <InlinePackageCard
+                    key={slot.localId}
+                    slot={slot}
+                    index={idx}
+                    totalSlots={packagesDraft.slots.length}
+                    topics={topics}
+                    products={selectableProducts}
+                    product={slot.productSlug ? productBySlug.get(slot.productSlug) || null : null}
+                    profiles={profiles}
+                    primaryProfileId={packagesDraft.primaryProfileId}
+                    isAuthenticated={isAuthenticated}
+                    effectivePreviewMode={effectivePreviewMode}
+                    canRemove={packagesDraft.slots.length > 1 || Boolean(slot.productSlug)}
+                    onUpdateSlot={handleUpdateSlot}
+                    onSelectProduct={handleSelectSlotProduct}
+                    onRemoveSlot={handleRemovePackageSlot}
+                  />
+                ))}
+              </div>
+
+              {/* Add Another Package control */}
+              {packagesDraft.slots.length < MAX_PACKAGE_SLOTS && (
+                <button
+                  type="button"
+                  onClick={handleAddPackageSlot}
+                  className="w-full min-h-[48px] rounded-[16px] border border-dashed border-[#3D3830]/22 bg-[#FAF7F2] hover:bg-[#F1ECE3] px-4 inline-flex items-center justify-center gap-2 text-[13.5px] font-semibold text-[#3D3830] transition-colors cursor-pointer"
+                >
+                  <Plus className="h-4 w-4 text-[#6B5733]" aria-hidden="true" />
+                  <span>Add another package</span>
+                </button>
+              )}
+
+              {/* Shared Primary Birth Details + Consolidated Pricing & Checkout */}
+              {selectedSlots.length > 0 && (
+                <section
+                  aria-label="Order summary and checkout"
+                  className="w-full rounded-[24px] border border-[#3D3830]/14 bg-[#FDFBF7] p-5 sm:p-6 space-y-5"
+                >
+                  {/* Shared Primary Birth Details */}
+                  <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <User className="h-4 w-4 text-[#8B7355] shrink-0" aria-hidden="true" />
+                        <p className="text-xs font-semibold text-[#3D3830]">
+                          Shared Primary Birth Details
+                        </p>
+                      </div>
+                      {(isAuthenticated || effectivePreviewMode) && profiles.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingSharedProfile((prev) => !prev)}
+                          className="min-h-[34px] rounded-lg border border-[#3D3830]/14 bg-[#FDFBF7] px-3 text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7] cursor-pointer"
+                        >
+                          {editingSharedProfile ? 'Done' : 'Change'}
+                        </button>
+                      )}
+                    </div>
+
+                    {isAuthenticated || effectivePreviewMode ? (
+                      profilesLoading ? (
+                        <p className="text-xs text-[#8B8275] inline-flex items-center gap-2">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Loading profiles…
+                        </p>
+                      ) : profiles.length === 0 ? (
+                        <div className="flex items-center justify-between gap-2 text-xs text-[#5C5449]">
+                          <span>No birth profile yet.</span>
+                          <Link
+                            to="/app/profiles"
+                            className="inline-flex items-center gap-1 font-semibold text-[#3D3830] underline underline-offset-2"
+                          >
+                            <UserPlus className="h-3.5 w-3.5" />
+                            Add profile
+                          </Link>
+                        </div>
+                      ) : !editingSharedProfile && packageProfile ? (
+                        <p className="text-xs text-[#5C5449] leading-relaxed">
+                          <strong className="font-semibold text-[#3D3830]">
+                            {packageProfile.name}
+                          </strong>
+                          {packageProfile.is_default && ' (You)'} ·{' '}
+                          {packagesDraft.astrologyMode === 'western'
+                            ? 'Western Tropical'
+                            : 'Vedic Lahiri'}{' '}
+                          ·{' '}
+                          <span className="tabular-nums">
+                            {formatBirthDateDisplay(packageProfile.birth_date)}
+                          </span>
+                          ,{' '}
+                          <span className="tabular-nums">
+                            {formatBirthTimeDisplay(packageProfile.birth_time)}
+                          </span>
+                          , {formatBirthPlaceDisplay(packageProfile)}
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                          <div>
+                            <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
+                              Primary birth profile
+                            </label>
+                            <CustomSelect
+                              value={packagesDraft.primaryProfileId}
+                              onChange={(val) => {
+                                setPackagesDraft((prev) => ({ ...prev, primaryProfileId: val }));
+                                setEditingSharedProfile(false);
+                              }}
+                              options={profileOptions}
+                              placeholder="Select birth profile"
+                              searchable={profileOptions.length > 5}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
+                              Tradition
+                            </label>
+                            <CustomSelect
+                              value={packagesDraft.astrologyMode}
+                              onChange={(val) =>
+                                setPackagesDraft((prev) => ({
+                                  ...prev,
+                                  astrologyMode: val === 'western' ? 'western' : 'vedic',
+                                }))
+                              }
+                              options={[
+                                { value: 'vedic', label: 'Vedic Astrology · Lahiri' },
+                                { value: 'western', label: 'Western Astrology · Tropical' },
+                              ]}
+                            />
+                          </div>
+                        </div>
+                      )
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleGoToLogin}
+                        className="text-xs font-semibold text-[#3D3830] underline underline-offset-2 cursor-pointer"
+                      >
+                        Sign in to select your birth profile
+                      </button>
+                    )}
+                  </div>
+
+                  {previewNotice && (
+                    <div className="rounded-xl border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-4 py-3 text-xs text-[#1F4B37]">
+                      {previewNotice}
+                    </div>
+                  )}
+
+                  {submitError && (
+                    <div className="rounded-xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-4 py-3 text-xs text-[#7A3E36] space-y-2">
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>{submitError}</span>
+                      </div>
+                      {insufficientCredits && (
+                        <Link
+                          to="/app/billing"
+                          className="inline-flex items-center justify-center rounded-lg bg-[#4A453D] px-3 py-1.5 text-xs font-medium text-[#FAF7F2]"
+                        >
+                          Add funds
+                        </Link>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Consolidated Total & Checkout */}
+                  <div className="border-t border-[#3D3830]/10 pt-4 space-y-3.5">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-medium text-[#5C5449]">
+                          Total · {selectedSlots.length} selected consultation
+                          {selectedSlots.length === 1 ? '' : 's'}
+                        </p>
+                        {totalPrice.currencyText && (
+                          <p className="text-[11px] text-[#8B8275] mt-0.5">
+                            {totalPrice.currencyText}
+                          </p>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        <p className="font-mono tabular-nums text-lg font-semibold text-[#3D3830]">
+                          {totalPrice.creditsText}
+                        </p>
+                        {isAuthenticated && !effectivePreviewMode && (
+                          <p
+                            className={`text-[11px] font-mono tabular-nums ${
+                              localShortfall > 0 ? 'text-[#7A3E36] font-medium' : 'text-[#8B8275]'
+                            }`}
+                          >
+                            Balance {formatBalanceUsd(creditsBalance)}
+                            {localShortfall > 0
+                              ? ` · Short by ${formatBalanceUsd(localShortfall)}`
+                              : ''}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {localShortfall > 0 && !submitError && (
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-[#7A3E36]/20 bg-[#7A3E36]/6 px-3.5 py-2.5 text-xs text-[#7A3E36]">
+                        <span>
+                          You need {formatBalanceUsd(localShortfall)} more to place this order.
+                        </span>
+                        <Link
+                          to="/app/billing"
+                          className="shrink-0 rounded-lg bg-[#4A453D] px-3 py-1.5 text-xs font-medium text-[#FAF7F2]"
+                        >
+                          Add funds
+                        </Link>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={
+                        isAuthenticated || effectivePreviewMode
+                          ? () => void handlePlaceOrder()
+                          : handleGoToLogin
+                      }
+                      className="w-full min-h-[50px] inline-flex items-center justify-center gap-2 rounded-[14px] bg-[#4A453D] hover:bg-[#38342E] px-5 py-3 text-[15px] font-semibold text-[#FAF7F2] transition-colors disabled:opacity-55 cursor-pointer"
+                    >
+                      {submitting ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Placing your order…</span>
+                        </>
+                      ) : isAuthenticated || effectivePreviewMode ? (
+                        <span>Place Order · {formatFixedUsd(totalCredits)}</span>
+                      ) : (
+                        <span>Sign in to Place Order</span>
+                      )}
+                    </button>
+                  </div>
+                </section>
+              )}
+            </>
+          )}
+        </div>
       )}
     </div>
   );

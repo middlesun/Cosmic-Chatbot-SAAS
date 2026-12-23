@@ -844,7 +844,7 @@ const ProductExperienceSections: React.FC = () => {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-research-mono text-[#8B8275]">
-                <span>Sample Chart · Aarav Mehta</span>
+                <span>Sample Chart · Aman Mehta</span>
                 <span aria-hidden="true">·</span>
                 <span className="text-[#3D3830] font-medium">
                   {activeWorkspaceSpec.coordinateTag}

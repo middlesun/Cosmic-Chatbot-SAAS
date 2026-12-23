@@ -1,9 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Clock, FileText, Loader2, AlertCircle } from 'lucide-react';
+import { AlertCircle, ArrowRight, CheckCircle2, Clock, FileText, Loader2 } from 'lucide-react';
 import { useAuth } from '../app/AuthContext';
 import UniversalConsultationForm from './UniversalConsultationForm';
+import ChatConsultantsPanel from './ChatConsultantsPanel';
 import type { UserOrderLightDTO } from './types';
+import { formatFixedUsd } from '../../lib/currency';
+
+type PrimaryTab = 'ask' | 'packages' | 'chat' | 'history';
 
 function formatOrderStatusLabel(status: string): string {
   switch (status) {
@@ -41,18 +45,27 @@ const InstantClarityPage: React.FC = () => {
   const isAuthenticated = Boolean(session && !isPreviewMode);
 
   const tabParam = searchParams.get('tab');
-  const [activeTab, setActiveTab] = useState<'explore' | 'history'>(
-    tabParam === 'history' && isAuthenticated ? 'history' : 'explore'
-  );
-
-  useEffect(() => {
-    if (tabParam === 'history' && isAuthenticated) {
-      setActiveTab('history');
-    }
-  }, [tabParam, isAuthenticated]);
-
   const initialTopicSlug = searchParams.get('topic');
   const initialProductSlug = searchParams.get('product');
+
+  const [activeTab, setActiveTab] = useState<PrimaryTab>(() => {
+    if (tabParam === 'chat') return 'chat';
+    if (tabParam === 'history' && isAuthenticated) return 'history';
+    if (tabParam === 'packages' || initialTopicSlug || initialProductSlug) return 'packages';
+    return 'ask';
+  });
+
+  useEffect(() => {
+    if (tabParam === 'chat') {
+      setActiveTab('chat');
+    } else if (tabParam === 'packages') {
+      setActiveTab('packages');
+    } else if (tabParam === 'history' && isAuthenticated) {
+      setActiveTab('history');
+    } else if (tabParam === 'ask') {
+      setActiveTab('ask');
+    }
+  }, [tabParam, isAuthenticated]);
 
   const [orders, setOrders] = useState<UserOrderLightDTO[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -84,9 +97,34 @@ const InstantClarityPage: React.FC = () => {
     }
   }, [isAuthenticated, activeTab, fetchMyOrders]);
 
+  const handleSelectTab = useCallback(
+    (nextTab: PrimaryTab) => {
+      setActiveTab(nextTab);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (nextTab === 'ask') {
+            next.delete('tab');
+            next.delete('topic');
+            next.delete('product');
+          } else {
+            next.set('tab', nextTab);
+            if (nextTab !== 'packages') {
+              next.delete('topic');
+              next.delete('product');
+            }
+          }
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
+
   const handleSelectionChange = useCallback(
     (topicSlug: string | null, productSlug: string | null) => {
-      if (activeTab !== 'explore') return;
+      if (activeTab !== 'packages') return;
       setSearchParams(
         (prev) => {
           const prevTopic = prev.get('topic') || null;
@@ -95,6 +133,7 @@ const InstantClarityPage: React.FC = () => {
             return prev;
           }
           const next = new URLSearchParams(prev);
+          next.set('tab', 'packages');
           if (topicSlug) next.set('topic', topicSlug);
           else next.delete('topic');
           if (productSlug) next.set('product', productSlug);
@@ -108,59 +147,94 @@ const InstantClarityPage: React.FC = () => {
   );
 
   return (
-    <div className="max-w-5xl mx-auto space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+    <div className="w-full max-w-[760px] mx-auto space-y-5">
+      {/* Header with quiet secondary Your Analyses link for signed-in users */}
+      <div className="flex items-baseline justify-between gap-3">
         <h1 className="font-cc-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#3D3830] [text-wrap:balance]">
           Instant Clarity
         </h1>
 
         {isAuthenticated && (
-          <div
-            className="inline-flex items-center gap-1 rounded-xl bg-[#F1ECE3] p-1 border border-[#3D3830]/10 self-start sm:self-auto shrink-0"
-            role="tablist"
-            aria-label="Instant Clarity views"
+          <button
+            type="button"
+            onClick={() => handleSelectTab(activeTab === 'history' ? 'ask' : 'history')}
+            className={`text-xs sm:text-[13px] font-medium whitespace-nowrap transition-colors shrink-0 cursor-pointer ${
+              activeTab === 'history'
+                ? 'text-[#3D3830] underline underline-offset-4'
+                : 'text-[#6E6559] hover:text-[#3D3830]'
+            }`}
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'explore'}
-              onClick={() => setActiveTab('explore')}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === 'explore'
-                  ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                  : 'text-[#5C5449] hover:text-[#3D3830]'
-              }`}
-            >
-              Explore
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'history'}
-              onClick={() => setActiveTab('history')}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === 'history'
-                  ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                  : 'text-[#5C5449] hover:text-[#3D3830]'
-              }`}
-            >
-              Your Analyses
-            </button>
-          </div>
+            {activeTab === 'history' ? 'Back to consultation' : 'Your Analyses'}
+          </button>
         )}
       </div>
 
-      {activeTab === 'explore' ? (
+      {/* Primary navigation — Ask Question | Packages | Chat (consistent full width) */}
+      <div
+        role="tablist"
+        aria-label="Consultation journey"
+        className="w-full grid grid-cols-3 gap-1 rounded-[15px] bg-[#EAE3D7]/80 border border-[#3D3830]/12 p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'ask'}
+          onClick={() => handleSelectTab('ask')}
+          className={`min-h-[44px] rounded-[11px] px-2 sm:px-4 text-[13.5px] sm:text-[14px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+            activeTab === 'ask'
+              ? 'bg-[#4A453D] text-[#FAF7F2]'
+              : 'text-[#5C5449] hover:text-[#3D3830]'
+          }`}
+        >
+          Ask Question
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'packages'}
+          onClick={() => handleSelectTab('packages')}
+          className={`min-h-[44px] rounded-[11px] px-2 sm:px-4 text-[13.5px] sm:text-[14px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+            activeTab === 'packages'
+              ? 'bg-[#4A453D] text-[#FAF7F2]'
+              : 'text-[#5C5449] hover:text-[#3D3830]'
+          }`}
+        >
+          Packages
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'chat'}
+          onClick={() => handleSelectTab('chat')}
+          className={`min-h-[44px] rounded-[11px] px-2 sm:px-4 text-[13.5px] sm:text-[14px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+            activeTab === 'chat'
+              ? 'bg-[#4A453D] text-[#FAF7F2]'
+              : 'text-[#5C5449] hover:text-[#3D3830]'
+          }`}
+        >
+          Chat
+        </button>
+      </div>
+
+      {/* Active View — Identical outer width across Ask Question, Packages, Chat, and Your Analyses */}
+      {activeTab === 'ask' || activeTab === 'packages' ? (
         <UniversalConsultationForm
+          activeMode={activeTab === 'packages' ? 'package' : 'custom'}
+          onModeChange={(nextMode) =>
+            handleSelectTab(nextMode === 'package' ? 'packages' : 'ask')
+          }
+          hideModeSwitcher
           initialTopicSlug={initialTopicSlug}
           initialProductSlug={initialProductSlug}
           fallbackToPreviewSamples
           onSelectionChange={handleSelectionChange}
         />
+      ) : activeTab === 'chat' ? (
+        <ChatConsultantsPanel />
       ) : (
-        <section className="space-y-4">
+        <section className="space-y-4" aria-label="Your saved analyses">
           {ordersLoading ? (
-            <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-12 text-center space-y-2">
+            <div className="rounded-[24px] border border-[#3D3830]/12 bg-[#FDFBF7] p-12 text-center space-y-2">
               <Loader2 className="h-5 w-5 animate-spin text-[#B8965A] mx-auto" />
               <p className="text-xs text-[#8B8275]">Loading your saved analyses…</p>
             </div>
@@ -169,22 +243,22 @@ const InstantClarityPage: React.FC = () => {
               {ordersError}
             </div>
           ) : orders.length === 0 ? (
-            <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-10 text-center space-y-3">
+            <div className="rounded-[24px] border border-[#3D3830]/12 bg-[#FDFBF7] p-10 text-center space-y-3">
               <FileText className="h-6 w-6 text-[#8B8275] mx-auto" />
               <p className="font-cc-display text-xl text-[#3D3830]">No analyses yet</p>
               <p className="text-xs text-[#5C5449]">
-                Pick a question in Explore to generate your first verified Instant Clarity consultation.
+                Ask a question or pick a curated package to generate your first consultation.
               </p>
               <button
                 type="button"
-                onClick={() => setActiveTab('explore')}
-                className="rounded-full bg-[#4A453D] px-5 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                onClick={() => handleSelectTab('ask')}
+                className="min-h-[42px] rounded-xl bg-[#4A453D] px-5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
               >
-                Explore questions
+                Ask a question
               </button>
             </div>
           ) : (
-            <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden divide-y divide-[#3D3830]/8">
+            <div className="rounded-[24px] border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden divide-y divide-[#3D3830]/8">
               {orders.map((order) => {
                 const isReady = order.status === 'completed';
                 const isFailed = order.status === 'failed';
@@ -230,7 +304,7 @@ const InstantClarityPage: React.FC = () => {
                         )}
                         <span aria-hidden="true"> · </span>
                         <span className="font-mono tabular-nums">
-                          {Number(order.credits_charged || 0).toLocaleString()} credits
+                          {formatFixedUsd(order.credits_charged || 0)}
                         </span>
                         <span aria-hidden="true"> · </span>
                         <span>

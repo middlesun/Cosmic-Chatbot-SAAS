@@ -42,7 +42,7 @@ export const TimeTrackerShowcaseModule: React.FC = () => {
         variant="compact"
         chart={SAMPLE_PREVIEW_CHART_JSON}
         profileId={PREVIEW_PROFILE_ID}
-        profileName="Aarav"
+        profileName="Aman"
         birthDate="1992-08-14"
         previewMode
       />
@@ -300,7 +300,7 @@ export const VideosShowcaseModule: React.FC = () => {
   );
 
   const visibleVideos = derivedFeed.feedVideos.slice(0, 8);
-  const activeProfileLabel = previewContext.profiles[0]?.shortName || 'Aarav';
+  const activeProfileLabel = previewContext.profiles[0]?.shortName || 'Aman';
 
   const handleSelectLens = (nextLens: ShowcaseVideoLens) => {
     setLens(nextLens);

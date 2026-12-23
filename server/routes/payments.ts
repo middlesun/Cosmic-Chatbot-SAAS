@@ -4,6 +4,7 @@ import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { sendPaymentReceiptEmail } from '../services/email';
 import { rewardReferralIfEligible } from '../services/referralReward';
+import { formatFixedUsd, getFundingPackSavings } from '../../lib/currency';
 import { getPricingConfig } from '../services/platformSettings';
 
 const router = Router();
@@ -31,27 +32,50 @@ export interface MembershipTierItem {
 
 export const CREDIT_PACKS: CreditPackItem[] = [
   {
-    slug: 'pack_10k',
-    name: 'Observatory Essential',
-    subtitle: 'Minimum standard top-up for focused Vedic consultations and deep research reports.',
+    slug: 'wallet_10',
+    name: 'Wallet Top-Up',
+    subtitle: 'Receive $10.00 balance across consultations, packages, and follow-up chat.',
     credits: 10000,
-    prices: { INR: 1000, USD: 12, AED: 45, EUR: 11 },
+    prices: { USD: 10, INR: 10, AED: 10, EUR: 10 },
   },
   {
-    slug: 'pack_30k',
-    name: 'Council Deep Practice',
-    subtitle: 'Ideal for active multi-profile explorations and Deep Research PDF reports.',
-    credits: 30000,
-    highlight: 'Most Popular',
-    prices: { INR: 2700, USD: 32, AED: 118, EUR: 30 },
+    slug: 'wallet_20',
+    name: 'Wallet Top-Up',
+    subtitle: 'Receive $20.00 balance for ongoing guidance and deeper explorations.',
+    credits: 20000,
+    prices: { USD: 20, INR: 20, AED: 20, EUR: 20 },
   },
   {
-    slug: 'pack_75k',
-    name: 'Jyotish Studio Reserve',
-    subtitle: 'High-capacity reserve for client practices and longitudinal chart consultations.',
-    credits: 75000,
-    highlight: 'Best Value',
-    prices: { INR: 6000, USD: 72, AED: 265, EUR: 66 },
+    slug: 'wallet_50',
+    name: 'Wallet Top-Up',
+    subtitle: 'Receive $50.00 full wallet value while paying $45.00.',
+    credits: 50000,
+    highlight: 'Save $5',
+    prices: { USD: 45, INR: 45, AED: 45, EUR: 45 },
+  },
+  {
+    slug: 'wallet_100',
+    name: 'Wallet Top-Up',
+    subtitle: 'Receive $100.00 full wallet value while paying $85.00.',
+    credits: 100000,
+    highlight: 'Save $15',
+    prices: { USD: 85, INR: 85, AED: 85, EUR: 85 },
+  },
+  {
+    slug: 'wallet_150',
+    name: 'Wallet Top-Up',
+    subtitle: 'Receive $150.00 full wallet value while paying $125.00.',
+    credits: 150000,
+    highlight: 'Save $25',
+    prices: { USD: 125, INR: 125, AED: 125, EUR: 125 },
+  },
+  {
+    slug: 'wallet_200',
+    name: 'Wallet Top-Up',
+    subtitle: 'Receive $200.00 full wallet value while paying $150.00.',
+    credits: 200000,
+    highlight: 'Save $50',
+    prices: { USD: 150, INR: 150, AED: 150, EUR: 150 },
   },
 ];
 
@@ -59,13 +83,13 @@ export const MEMBERSHIP_TIERS: MembershipTierItem[] = [
   {
     slug: 'personal',
     name: 'Personal Plan',
-    profileLimit: 10,
+    profileLimit: 5,
     activationCostCredits: 0,
     includedMonthlyCredits: 0,
     prices: { INR: 0, USD: 0, AED: 0, EUR: 0 },
     features: [
-      'Up to 10 saved birth profiles',
-      '5,000 free credits on signup',
+      'Up to 5 saved birth charts',
+      '$0.50 welcome balance on signup',
       'Unlimited free birth chart activations',
       'Full access to all platform features',
     ],
@@ -73,13 +97,13 @@ export const MEMBERSHIP_TIERS: MembershipTierItem[] = [
   {
     slug: 'pro',
     name: 'Professional Plan',
-    profileLimit: 100,
+    profileLimit: 5,
     activationCostCredits: 0,
     includedMonthlyCredits: 25000,
     prices: { INR: 1599, USD: 19, AED: 70, EUR: 18 },
     features: [
-      'Up to 100 saved birth profiles',
-      '25,000 credits included upon upgrade / renewal',
+      'Up to 5 saved birth charts',
+      '$25.00 monthly wallet value included',
       'Unlimited free birth chart activations',
       'Full access to all platform features',
     ],
@@ -87,13 +111,13 @@ export const MEMBERSHIP_TIERS: MembershipTierItem[] = [
   {
     slug: 'guru',
     name: 'Guru Plan',
-    profileLimit: 200,
+    profileLimit: 5,
     activationCostCredits: 0,
     includedMonthlyCredits: 80000,
     prices: { INR: 6999, USD: 79, AED: 290, EUR: 74 },
     features: [
-      'Up to 200 saved client birth profiles',
-      '80,000 credits included upon upgrade / renewal',
+      'Up to 5 saved birth charts',
+      '$80.00 monthly wallet value included',
       'Unlimited free birth chart activations',
       'Built for practicing astrologers & family archives',
     ],
@@ -144,12 +168,26 @@ router.get('/catalog', requireAuth, async (req: AuthenticatedRequest, res) => {
       .order('created_at', { ascending: false }),
   ]);
 
+  const enrichedPacks = pricingConfig.credit_packs
+    .filter((p) => p.is_active !== false)
+    .map((pack) => {
+      const usdPrice = Number(pack.prices?.USD ?? 0);
+      const savings = getFundingPackSavings(pack.credits, usdPrice);
+      return {
+        ...pack,
+        balanceValueUsd: savings.balanceValueUsd,
+        savingsUsd: savings.savingsUsd,
+        bonusLabel: savings.savingsLabel,
+      };
+    });
+
   res.json({
-    creditPacks: pricingConfig.credit_packs.filter((p) => p.is_active !== false),
+    creditPacks: enrichedPacks,
     tiers: pricingConfig.membership_tiers,
     signupWelcomeCredits: pricingConfig.signup_welcome_credits,
     referralRewardCredits: pricingConfig.referral_reward_credits,
     dodoConfigured: isDodoConfigured(),
+    checkoutCurrency: 'USD',
     transactions: transactions || [],
     orders: orders || [],
     referrals: referrals || [],
@@ -174,9 +212,13 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
   }
 
   const { orderType, slug, currency } = req.body || {};
-  const selectedCurrency: SupportedCurrency = ['INR', 'USD', 'AED', 'EUR'].includes(currency)
-    ? currency
-    : req.appUser.currency_pref || 'INR';
+  // Prefer USD so checkout matches the canonical 1,000 units = $1.00 USD wallet 1:1
+  const selectedCurrency: SupportedCurrency =
+    orderType === 'subscription'
+      ? ['INR', 'USD', 'AED', 'EUR'].includes(currency)
+        ? currency
+        : req.appUser.currency_pref || 'USD'
+      : 'USD';
 
   const pricingConfig = await getPricingConfig();
   let itemName = '';
@@ -194,21 +236,27 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
     }
     normalizedType = 'subscription';
     itemName = `Cosmic Council ${tier.name}`;
-    priceMajor = tier.prices[selectedCurrency];
-    creditsToGrant = tier.includedMonthlyCredits;
+    priceMajor = Number(tier.prices[selectedCurrency] ?? 0);
+    creditsToGrant = Math.max(0, Math.round(Number(tier.includedMonthlyCredits) || 0));
     targetTier = tier.slug;
     customDodoProductId = tier.dodo_product_id?.trim() || undefined;
   } else {
     const pack = pricingConfig.credit_packs.find((p) => p.slug === slug && p.is_active !== false);
     if (!pack) {
-      res.status(400).json({ error: 'Invalid credit pack selected.' });
+      res.status(400).json({ error: 'Invalid wallet funding option selected.' });
       return;
     }
     normalizedType = 'credit_pack';
-    itemName = `${pack.name} (${pack.credits.toLocaleString()} Credits)`;
-    priceMajor = pack.prices[selectedCurrency];
-    creditsToGrant = pack.credits;
+    // Strictly server-authoritative amount & granted wallet balance (never trust client amounts/grants)
+    creditsToGrant = Math.max(0, Math.round(Number(pack.credits) || 0));
+    priceMajor = Number(pack.prices.USD ?? 0);
+    itemName = `CosmicCouncil Wallet Balance (${formatFixedUsd(creditsToGrant)})`;
     customDodoProductId = pack.dodo_product_id?.trim() || undefined;
+  }
+
+  if (!Number.isFinite(priceMajor) || priceMajor <= 0 || !Number.isFinite(creditsToGrant) || creditsToGrant <= 0) {
+    res.status(400).json({ error: 'Selected wallet funding option is not configured for checkout.' });
+    return;
   }
 
   const origin = `${req.protocol}://${req.get('host')}`;
@@ -403,11 +451,11 @@ export const dodoWebhookHandler = async (req: Request, res: Response): Promise<v
     const creditsToGrant = Number(meta.credits_to_grant) || 0;
     const targetTier = meta.target_tier as 'personal' | 'pro' | 'guru' | '';
     const orderType = meta.order_type === 'subscription' ? 'subscription' : 'credit_pack';
-    const packageSlug = meta.package_slug || 'pack_10k';
+    const packageSlug = meta.package_slug || 'wallet_10';
     const amountPaid =
       Number(meta.amount_major) ||
       (typeof data.total_amount === 'number' ? data.total_amount / 100 : 0);
-    const currency = (data.currency || meta.currency || 'INR').toUpperCase();
+    const currency = (data.currency || meta.currency || 'USD').toUpperCase();
 
     if (!dodoPaymentId || !userId) {
       res.status(400).json({ error: 'Missing payment reference or user metadata' });
@@ -461,7 +509,10 @@ export const dodoWebhookHandler = async (req: Request, res: Response): Promise<v
           p_amount: creditsToGrant,
           p_tx_type: orderType === 'subscription' ? 'subscription_grant' : 'purchase',
           p_reference_id: dodoPaymentId,
-          p_description: `${orderType === 'subscription' ? 'Membership' : 'Credit Pack'} (${packageSlug})`,
+          p_description:
+            orderType === 'subscription'
+              ? `Membership (${packageSlug})`
+              : `Wallet Balance Top-Up (${formatFixedUsd(creditsToGrant)})`,
         });
       }
 

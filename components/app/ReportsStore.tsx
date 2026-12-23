@@ -16,6 +16,7 @@ import { useAuth } from './AuthContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import AstrologyModeToggle from './AstrologyModeToggle';
 import CustomSelect from './CustomSelect';
+import { formatBalanceUsd, formatFixedUsd } from '../../lib/currency';
 
 interface ReportCatalogItem {
   id: string;
@@ -439,7 +440,7 @@ const ReportsStore: React.FC = () => {
                     <div>
                       <p className="text-[10px] text-[#8B8275]">Price</p>
                       <p className="font-mono tabular-nums text-base font-medium text-[#3D3830]">
-                        {item.price_credits.toLocaleString()} Credits
+                        {formatFixedUsd(item.price_credits)}
                       </p>
                     </div>
 
@@ -578,10 +579,9 @@ const ReportsStore: React.FC = () => {
                 <div className="text-xs">
                   <span className="text-[#8B8275]">Balance after order: </span>
                   <span className="font-mono tabular-nums text-[#3D3830]">
-                    {(
+                    {formatBalanceUsd(
                       (appUser?.credits_balance ?? 0) - selectedReport.price_credits
-                    ).toLocaleString()}{' '}
-                    Credits
+                    )}
                   </span>
                 </div>
 
@@ -598,7 +598,7 @@ const ReportsStore: React.FC = () => {
                   <span>
                     {isSubmittingOrder
                       ? 'Commissioning...'
-                      : `Order for ${selectedReport.price_credits.toLocaleString()} Credits`}
+                      : `Order for ${formatFixedUsd(selectedReport.price_credits)}`}
                   </span>
                 </button>
               </div>

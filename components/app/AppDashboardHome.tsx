@@ -15,6 +15,7 @@ import {
 import { countLivingContextSignals } from '../../lib/lifeContextSchema';
 import { DEFAULT_COMPANION_SPECIALIZATIONS } from '../../lib/companionV2Schema';
 import { useAuth } from './AuthContext';
+import { formatBalanceUsd } from '../../lib/currency';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import AstrologyModeToggle from './AstrologyModeToggle';
 import type { CompiledChartJson } from './ChartViewer';
@@ -1163,18 +1164,18 @@ const AppDashboardHome: React.FC = () => {
         )}
       </section>
 
-      {/* SECTION 5: CREDITS SNAPSHOT */}
+      {/* SECTION 5: WALLET BALANCE SNAPSHOT */}
       <section className="rounded-2xl sm:rounded-3xl bg-[#F1ECE3] p-4 sm:p-7 md:p-8 border border-[#3D3830]/10 text-[#3D3830]">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-8">
           <div>
             <h2 className="font-cc-display text-xl sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">
-              Credits snapshot
+              Balance snapshot
             </h2>
             {lowCreditsAlert && (
               <p className="mt-1.5 sm:mt-2 text-xs font-medium text-[#7A3E36]">
-                Your credit balance is below 10% remaining —{' '}
+                Your available balance is below 10% remaining —{' '}
                 <Link to="/app/billing" className="underline underline-offset-4">
-                  review top-up options
+                  add funds
                 </Link>
                 .
               </p>
@@ -1183,9 +1184,9 @@ const AppDashboardHome: React.FC = () => {
 
           <div className="grid grid-cols-3 gap-3 sm:gap-6 md:gap-10">
             <div>
-              <p className="text-[11px] sm:text-xs text-[#8B8275] mb-0.5 sm:mb-1">Credits</p>
+              <p className="text-[11px] sm:text-xs text-[#8B8275] mb-0.5 sm:mb-1">Available balance</p>
               <p className="font-mono tabular-nums text-lg sm:text-2xl md:text-3xl font-medium text-[#3D3830]">
-                {(appUser?.credits_balance ?? 0).toLocaleString()}
+                {formatBalanceUsd(appUser?.credits_balance ?? 0)}
               </p>
             </div>
             <div>

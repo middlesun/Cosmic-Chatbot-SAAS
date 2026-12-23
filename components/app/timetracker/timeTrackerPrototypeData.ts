@@ -60,7 +60,7 @@ export interface TimeTrackerFixtureOption {
 export const TIME_TRACKER_FIXTURES: TimeTrackerFixtureOption[] = [
   {
     id: 'aarav',
-    label: 'Aarav Mehta (Preview Sample)',
+    label: 'Aman Mehta (Preview Sample)',
     subtitle: 'Virgo Lagna · Hasta Moon · Preview Workspace',
     birthSummary: '14 Aug 1992 · 09:15 IST · Mumbai, India',
     chart: SAMPLE_PREVIEW_CHART_JSON as unknown as TimeTrackerFixtureOption['chart'],

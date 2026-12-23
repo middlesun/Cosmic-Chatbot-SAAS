@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check } from 'lucide-react';
 import { EditorialReveal } from './EditorialPrimitives';
+import { formatFixedUsd, getFundingPackSavings } from '../../lib/currency';
 
 type PricingCurrency = 'INR' | 'USD' | 'AED' | 'EUR';
 
@@ -21,6 +22,9 @@ interface PublicCreditPack {
   subtitle: string;
   credits: number;
   highlight?: string;
+  balanceValueUsd?: number;
+  savingsUsd?: number;
+  bonusLabel?: string | null;
   prices: Record<PricingCurrency, number>;
 }
 
@@ -37,13 +41,13 @@ const DEFAULT_PUBLIC_TIERS: PublicMembershipTier[] = [
   {
     slug: 'personal',
     name: 'Personal Plan',
-    profileLimit: 10,
+    profileLimit: 5,
     activationCostCredits: 0,
     includedMonthlyCredits: 0,
     prices: { INR: 0, USD: 0, AED: 0, EUR: 0 },
     features: [
-      'Up to 10 saved birth profiles',
-      '5,000 free credits on signup',
+      'Up to 5 saved birth charts',
+      '$0.50 welcome balance on signup',
       'Unlimited free birth chart activations',
       'Full access to all platform features',
     ],
@@ -51,13 +55,13 @@ const DEFAULT_PUBLIC_TIERS: PublicMembershipTier[] = [
   {
     slug: 'pro',
     name: 'Professional Plan',
-    profileLimit: 100,
+    profileLimit: 5,
     activationCostCredits: 0,
     includedMonthlyCredits: 25000,
     prices: { INR: 1599, USD: 19, AED: 70, EUR: 18 },
     features: [
-      'Up to 100 saved birth profiles',
-      '25,000 credits included upon upgrade / renewal',
+      'Up to 5 saved birth charts',
+      '$25.00 monthly wallet value included',
       'Unlimited free birth chart activations',
       'Full access to all platform features',
     ],
@@ -65,13 +69,13 @@ const DEFAULT_PUBLIC_TIERS: PublicMembershipTier[] = [
   {
     slug: 'guru',
     name: 'Guru Plan',
-    profileLimit: 200,
+    profileLimit: 5,
     activationCostCredits: 0,
     includedMonthlyCredits: 80000,
     prices: { INR: 6999, USD: 79, AED: 290, EUR: 74 },
     features: [
-      'Up to 200 saved client birth profiles',
-      '80,000 credits included upon upgrade / renewal',
+      'Up to 5 saved birth charts',
+      '$80.00 monthly wallet value included',
       'Unlimited free birth chart activations',
       'Built for practicing astrologers & family archives',
     ],
@@ -80,30 +84,50 @@ const DEFAULT_PUBLIC_TIERS: PublicMembershipTier[] = [
 
 const DEFAULT_PUBLIC_PACKS: PublicCreditPack[] = [
   {
-    slug: 'pack_10k',
-    name: 'Observatory Essential',
-    subtitle:
-      'Minimum standard top-up for focused Vedic consultations and deep research reports.',
+    slug: 'wallet_10',
+    name: '$10 Wallet Balance',
+    subtitle: 'Pay $10 · Receive $10.00 in your wallet.',
     credits: 10000,
-    prices: { INR: 1000, USD: 12, AED: 45, EUR: 11 },
+    prices: { INR: 840, USD: 10, AED: 37, EUR: 9 },
   },
   {
-    slug: 'pack_30k',
-    name: 'Council Deep Practice',
-    subtitle:
-      'Ideal for active multi-profile explorations and Deep Research PDF reports.',
-    credits: 30000,
-    highlight: 'Most Popular',
-    prices: { INR: 2700, USD: 32, AED: 118, EUR: 30 },
+    slug: 'wallet_20',
+    name: '$20 Wallet Balance',
+    subtitle: 'Pay $20 · Receive $20.00 in your wallet.',
+    credits: 20000,
+    prices: { INR: 1680, USD: 20, AED: 73, EUR: 18 },
   },
   {
-    slug: 'pack_75k',
-    name: 'Jyotish Studio Reserve',
-    subtitle:
-      'High-capacity reserve for client practices and longitudinal chart consultations.',
-    credits: 75000,
-    highlight: 'Best Value',
-    prices: { INR: 6000, USD: 72, AED: 265, EUR: 66 },
+    slug: 'wallet_50',
+    name: '$50 Wallet Balance',
+    subtitle: 'Pay $45 · Receive $50.00 in your wallet.',
+    credits: 50000,
+    highlight: 'Save $5',
+    prices: { INR: 3780, USD: 45, AED: 165, EUR: 42 },
+  },
+  {
+    slug: 'wallet_100',
+    name: '$100 Wallet Balance',
+    subtitle: 'Pay $85 · Receive $100.00 in your wallet.',
+    credits: 100000,
+    highlight: 'Save $15',
+    prices: { INR: 7140, USD: 85, AED: 312, EUR: 79 },
+  },
+  {
+    slug: 'wallet_150',
+    name: '$150 Wallet Balance',
+    subtitle: 'Pay $125 · Receive $150.00 in your wallet.',
+    credits: 150000,
+    highlight: 'Save $25',
+    prices: { INR: 10500, USD: 125, AED: 459, EUR: 116 },
+  },
+  {
+    slug: 'wallet_200',
+    name: '$200 Wallet Balance',
+    subtitle: 'Pay $150 · Receive $200.00 in your wallet.',
+    credits: 200000,
+    highlight: 'Save $50',
+    prices: { INR: 12600, USD: 150, AED: 551, EUR: 139 },
   },
 ];
 
@@ -183,10 +207,10 @@ export const PricingSection: React.FC = () => {
                 className="font-cc-recoleta text-[clamp(2rem,4.2vw,3.35rem)] font-semibold leading-[1.1] tracking-[-0.016em] text-[#3D3830]"
                 style={{ textWrap: 'balance' }}
               >
-                Simple plans &amp; Credit Points
+                Simple plans &amp; Wallet Balance
               </h2>
               <p className="text-base sm:text-lg leading-[1.65] text-[#5C5449]">
-                Start free with 5,000 Credit Points on signup, expand saved birth profile capacity with a membership plan, or top up credits whenever you need.
+                Start free with $0.50 in wallet balance on signup, add funds in USD whenever you need, or save up to $50 on larger wallet packs.
               </p>
             </div>
 
@@ -221,7 +245,7 @@ export const PricingSection: React.FC = () => {
                 Membership Plans
               </h3>
               <p className="text-xs sm:text-sm text-[#5C5449]">
-                Expand saved birth profile capacity and receive included monthly Credit Points.
+                Receive included monthly wallet value with recurring renewals.
               </p>
             </div>
           </EditorialReveal>
@@ -250,7 +274,7 @@ export const PricingSection: React.FC = () => {
                         </span>
                         {tier.includedMonthlyCredits > 0 && (
                           <span className="font-mono tabular-nums text-[#6B5A45]">
-                            +{tier.includedMonthlyCredits.toLocaleString()} credits
+                            +{formatFixedUsd(tier.includedMonthlyCredits)}/mo
                           </span>
                         )}
                       </div>
@@ -304,60 +328,69 @@ export const PricingSection: React.FC = () => {
           </div>
         </div>
 
-        {/* Top-Up Credit Packs */}
+        {/* Wallet Funding Packs */}
         <div className="space-y-6 pt-4 border-t border-[#3D3830]/10">
           <EditorialReveal>
             <div className="space-y-1">
               <h3 className="font-cc-recoleta text-2xl sm:text-3xl font-semibold tracking-[-0.015em] text-[#3D3830]">
-                Top Up Credit Points
+                Wallet Funding Packs
               </h3>
               <p className="text-xs sm:text-sm text-[#5C5449]">
-                Credits never expire and work across Chat consultations and Deep Research reports.
+                Funds never expire, settle in USD, and work across Chat, Ask Question, Packages, and Reports.
               </p>
             </div>
           </EditorialReveal>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
             {creditPacks.map((pack, idx) => {
-              const packPrice = pack.prices[currency] ?? pack.prices.INR;
+              const usdPrice = Number(pack.prices?.USD ?? 0);
+              const savings = getFundingPackSavings(pack.credits, usdPrice);
+              const badge = pack.bonusLabel ?? savings.savingsLabel ?? (pack.highlight || null);
               return (
                 <EditorialReveal
                   key={pack.slug}
-                  delay={idx * 70}
+                  delay={idx * 50}
                   className="h-full"
                 >
                   <div className="h-full rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-6 sm:p-7 flex flex-col justify-between gap-6 hover:border-[#8B7355]/45 transition-colors">
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-[#8B8275]">{pack.name}</span>
-                        {pack.highlight && (
-                          <span className="font-medium text-[#8B7355]">{pack.highlight}</span>
+                      <div className="flex items-center justify-between gap-2 text-xs min-h-[18px]">
+                        <span className="text-[#8B8275]">Wallet balance</span>
+                        {badge && (
+                          <span className="font-semibold text-[#2D6A4F]">{badge}</span>
                         )}
                       </div>
 
                       <div>
                         <p className="font-mono tabular-nums text-3xl font-medium text-[#3D3830] leading-tight">
-                          {pack.credits.toLocaleString()}
+                          {formatFixedUsd(pack.credits)}
                         </p>
                         <p className="text-sm font-medium text-[#5C5449] mt-0.5">
-                          Credit Points
+                          Added to your balance
                         </p>
                       </div>
 
                       <p className="text-xs sm:text-sm text-[#5C5449] leading-relaxed">
-                        {pack.subtitle}
+                        {savings.savingsUsd > 0
+                          ? `Pay ${formatFixedUsd(usdPrice, { isUsd: true })} and receive ${formatFixedUsd(pack.credits)} in full wallet value.`
+                          : 'Pay face value in USD. Funds never expire.'}
                       </p>
                     </div>
 
                     <div className="pt-4 border-t border-[#3D3830]/10 flex items-center justify-between gap-4">
-                      <span className="font-mono tabular-nums text-xl font-medium text-[#3D3830]">
-                        {formatCurrencyAmount(packPrice, currency)}
-                      </span>
+                      <div>
+                        <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                          Pay
+                        </span>
+                        <span className="font-mono tabular-nums text-xl font-medium text-[#3D3830]">
+                          {formatFixedUsd(usdPrice, { isUsd: true })}
+                        </span>
+                      </div>
                       <Link
                         to="/app/billing"
                         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl bg-[#4A453D] px-5 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap shrink-0"
                       >
-                        <span>Buy Now</span>
+                        <span>Add funds</span>
                         <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
                     </div>

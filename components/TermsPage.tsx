@@ -15,7 +15,7 @@ const TermsPage: React.FC = () => {
     <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-sans flex flex-col">
       <MetaTags
         title="Terms of Service | CosmicCouncil"
-        description="Read the CosmicCouncil Terms of Service covering account usage, Credit Points, membership plans, and astrological guidance disclaimers."
+        description="Read the CosmicCouncil Terms of Service covering account usage, wallet balance, membership plans, and astrological guidance disclaimers."
         canonicalUrl="https://www.cosmiccouncil.pro/terms"
       />
 
@@ -112,7 +112,7 @@ const TermsPage: React.FC = () => {
                 You are responsible for maintaining the security of your login credentials and all activity under your CosmicCouncil account. You agree not to:
               </p>
               <ul className="list-disc pl-6 space-y-2">
-                <li>Create multiple free accounts to farm welcome credits or bypass profile limits.</li>
+                <li>Create multiple free accounts to farm welcome balance or bypass profile limits.</li>
                 <li>Attempt to extract system prompts, reverse-engineer proprietary scoring engines, or scrape CosmicCouncil services using automated tools.</li>
                 <li>Use CosmicCouncil to harass, harm, or violate the privacy rights of others, or submit unlawful content.</li>
               </ul>
@@ -123,20 +123,20 @@ const TermsPage: React.FC = () => {
 
             <section className="space-y-3">
               <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
-                4. Credit Points, Membership Plans &amp; Payments
+                4. Wallet Balance, Membership Plans &amp; Payments
               </h2>
               <ul className="list-disc pl-6 space-y-2">
                 <li>
-                  <strong className="font-semibold text-[#3D3830]">Credit Points:</strong> Purchased and welcome Credit Points may be used across CosmicCouncil chat consultations and deep-research reports. Top-up Credit Points do not expire while your account remains active.
+                  <strong className="font-semibold text-[#3D3830]">Wallet Balance:</strong> Added funds and welcome balance are denominated in USD and may be used across CosmicCouncil chat consultations and deep-research reports. Purchased wallet funds do not expire while your account remains active.
                 </li>
                 <li>
-                  <strong className="font-semibold text-[#3D3830]">Membership Plans:</strong> Paid plans (such as Professional and Guru) expand saved birth-profile capacity and include recurring monthly Credit Points as displayed at checkout.
+                  <strong className="font-semibold text-[#3D3830]">Membership Plans:</strong> Paid plans (such as Professional and Guru) include recurring monthly wallet value as displayed at checkout.
                 </li>
                 <li>
-                  <strong className="font-semibold text-[#3D3830]">Checkout &amp; Billing:</strong> Payments are processed securely through Dodo Payments in supported currencies. Prices and plan inclusions may be updated prospectively.
+                  <strong className="font-semibold text-[#3D3830]">Checkout &amp; Billing:</strong> Payments are processed securely through Dodo Payments. Wallet funding packs settle in USD; prices and plan inclusions may be updated prospectively.
                 </li>
                 <li>
-                  <strong className="font-semibold text-[#3D3830]">Refunds &amp; Billing Support:</strong> Because digital credits and AI reports are fulfilled immediately upon generation, consumed credits are generally non-refundable unless required by law or due to a verified technical error. For billing assistance, contact{' '}
+                  <strong className="font-semibold text-[#3D3830]">Refunds &amp; Billing Support:</strong> Because digital consultations and reports are fulfilled immediately upon generation, used balance is generally non-refundable unless required by law or due to a verified technical error. For billing assistance, contact{' '}
                   <a
                     href="mailto:support@cosmiccouncil.pro"
                     className="font-medium text-[#3D3830] underline underline-offset-4 hover:text-[#8B7355]"

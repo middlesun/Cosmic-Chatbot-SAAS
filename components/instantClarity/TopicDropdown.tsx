@@ -7,8 +7,6 @@ export interface TopicDropdownProps {
   topics: InstantClarityTopicDTO[];
   /** `null` or `'all'` represents All Topics */
   value: string | null;
-  totalCount: number;
-  countByTopic: Map<string, number>;
   onChange: (topicSlug: string | null) => void;
   disabled?: boolean;
 }
@@ -16,8 +14,6 @@ export interface TopicDropdownProps {
 const TopicDropdown: React.FC<TopicDropdownProps> = ({
   topics,
   value,
-  totalCount,
-  countByTopic,
   onChange,
   disabled = false,
 }) => {
@@ -36,24 +32,21 @@ const TopicDropdown: React.FC<TopicDropdownProps> = ({
     const items: Array<{
       slug: string | null;
       name: string;
-      count: number;
       topic: InstantClarityTopicDTO | null;
     }> = [
       {
         slug: null,
         name: 'All Topics',
-        count: totalCount,
         topic: null,
       },
       ...topics.map((topic) => ({
         slug: topic.slug,
         name: topic.name,
-        count: countByTopic.get(topic.slug) || 0,
         topic,
       })),
     ];
     return items;
-  }, [topics, totalCount, countByTopic]);
+  }, [topics]);
 
   const selectedOption = useMemo(
     () => options.find((opt) => opt.slug === normalizedValue) || options[0],
@@ -126,7 +119,7 @@ const TopicDropdown: React.FC<TopicDropdownProps> = ({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
-        aria-label={`Topic filter: ${selectedOption.name}`}
+        aria-label={`Topic: ${selectedOption.name}`}
         onClick={() => setOpen((prev) => !prev)}
         onKeyDown={handleTriggerKeyDown}
         className="w-full min-h-[48px] px-3 py-2 rounded-[14px] border border-[#3D3830]/15 bg-[#FAF7F2] hover:bg-[#FDFBF7] flex items-center justify-between gap-3 text-left transition-[background-color,border-color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9A7C44] disabled:opacity-60 cursor-pointer"
@@ -162,16 +155,11 @@ const TopicDropdown: React.FC<TopicDropdownProps> = ({
           </span>
         </span>
 
-        <span className="flex items-center gap-2 shrink-0">
-          <span className="font-mono tabular-nums text-[12px] font-medium text-[#7A7164]">
-            {selectedOption.count}
-          </span>
-          <ChevronDown
-            className={`h-4 w-4 text-[#7A7164] transition-transform duration-150 ${
-              open ? 'rotate-180 text-[#3D3830]' : ''
-            }`}
-          />
-        </span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-[#7A7164] transition-transform duration-150 ${
+            open ? 'rotate-180 text-[#3D3830]' : ''
+          }`}
+        />
       </button>
 
       {open && (
@@ -179,8 +167,8 @@ const TopicDropdown: React.FC<TopicDropdownProps> = ({
           ref={listRef}
           id={listboxId}
           role="listbox"
-          aria-label="Filter packages by topic"
-          className="absolute left-0 right-0 top-[calc(100%+6px)] z-40 rounded-[16px] border border-[#3D3830]/16 bg-[#FDFBF7] py-1.5 max-h-[min(320px,52dvh)] overflow-y-auto overscroll-contain shadow-[0_18px_36px_-14px_rgba(45,40,34,0.32),0_4px_10px_rgba(45,40,34,0.1)]"
+          aria-label="Choose a topic"
+          className="absolute left-0 right-0 top-[calc(100%+6px)] z-40 rounded-[16px] border border-[#3D3830]/16 bg-[#FDFBF7] py-1.5 max-h-[min(320px,50dvh)] overflow-y-auto overscroll-contain shadow-[0_18px_36px_-14px_rgba(45,40,34,0.32),0_4px_10px_rgba(45,40,34,0.1)]"
         >
           {options.map((opt, idx) => {
             const isSelected = opt.slug === normalizedValue;
@@ -223,16 +211,11 @@ const TopicDropdown: React.FC<TopicDropdownProps> = ({
                   </span>
                 </span>
 
-                <span className="flex items-center gap-2 shrink-0">
-                  <span className="font-mono tabular-nums text-[12px] text-[#8B8275]">
-                    {opt.count}
-                  </span>
-                  {isSelected ? (
-                    <Check className="h-4 w-4 text-[#2D6A4F]" />
-                  ) : (
-                    <span className="w-4" aria-hidden="true" />
-                  )}
-                </span>
+                {isSelected ? (
+                  <Check className="h-4 w-4 text-[#2D6A4F] shrink-0" />
+                ) : (
+                  <span className="w-4 shrink-0" aria-hidden="true" />
+                )}
               </button>
             );
           })}

@@ -18,7 +18,11 @@ import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { logger } from '../lib/logger';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { checkRateLimit, getClientIpHash } from '../services/abuseGuard';
-import { getPricingConfig } from '../services/platformSettings';
+import {
+  DEFAULT_CUSTOM_DUAL_CHART_CREDITS,
+  DEFAULT_CUSTOM_SINGLE_CHART_CREDITS,
+  getPricingConfig,
+} from '../services/platformSettings';
 import {
   DEFAULT_INSTANT_CLARITY_TOPICS,
   DEFAULT_PILOT_INSTANT_CLARITY_PRODUCTS,
@@ -65,6 +69,11 @@ export interface PublicCreditPackSummary {
   prices: Partial<Record<'INR' | 'USD' | 'AED' | 'EUR', number>>;
 }
 
+export interface PublicCustomPricingSummary {
+  singleChartCredits: number;
+  dualChartCredits: number;
+}
+
 export interface PublicInstantClarityCatalogPayload {
   topics: PublicCatalogTopic[];
   defaultSelection: {
@@ -73,6 +82,7 @@ export interface PublicInstantClarityCatalogPayload {
   };
   products: PublicCatalogProduct[];
   creditPacksSummary: PublicCreditPackSummary[];
+  customPricing: PublicCustomPricingSummary;
   fetchedAt: string;
 }
 
@@ -163,10 +173,13 @@ export function deriveDefaultSelection(
   };
 }
 
-async function fetchPublicCreditPacksSummary(): Promise<PublicCreditPackSummary[]> {
+async function fetchPublicPricingSummaries(): Promise<{
+  creditPacksSummary: PublicCreditPackSummary[];
+  customPricing: PublicCustomPricingSummary;
+}> {
   try {
     const pricing = await getPricingConfig();
-    return (pricing.credit_packs || [])
+    const creditPacksSummary = (pricing.credit_packs || [])
       .filter((p) => p && p.is_active !== false && Number(p.credits) > 0)
       .map((p) => ({
         slug: p.slug,
@@ -176,15 +189,28 @@ async function fetchPublicCreditPacksSummary(): Promise<PublicCreditPackSummary[
         ...(typeof p.highlight === 'boolean' ? { highlight: p.highlight } : {}),
         prices: p.prices || {},
       }));
+    return {
+      creditPacksSummary,
+      customPricing: {
+        singleChartCredits: pricing.custom_single_chart_credits || DEFAULT_CUSTOM_SINGLE_CHART_CREDITS,
+        dualChartCredits: pricing.custom_dual_chart_credits || DEFAULT_CUSTOM_DUAL_CHART_CREDITS,
+      },
+    };
   } catch (err) {
-    logger.warn('[instantClarity] Failed reading credit packs summary', { error: err });
-    return [];
+    logger.warn('[instantClarity] Failed reading pricing summaries', { error: err });
+    return {
+      creditPacksSummary: [],
+      customPricing: {
+        singleChartCredits: DEFAULT_CUSTOM_SINGLE_CHART_CREDITS,
+        dualChartCredits: DEFAULT_CUSTOM_DUAL_CHART_CREDITS,
+      },
+    };
   }
 }
 
 async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPayload> {
   const supabaseAdmin = getSupabaseAdmin();
-  const creditPacksSummary = await fetchPublicCreditPacksSummary();
+  const { creditPacksSummary, customPricing } = await fetchPublicPricingSummaries();
 
   if (!supabaseAdmin) {
     return {
@@ -192,6 +218,7 @@ async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPa
       defaultSelection: { topicSlug: null, productSlug: null },
       products: [],
       creditPacksSummary,
+      customPricing,
       fetchedAt: new Date().toISOString(),
     };
   }
@@ -212,6 +239,7 @@ async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPa
         defaultSelection: { topicSlug: null, productSlug: null },
         products: [],
         creditPacksSummary,
+        customPricing,
         fetchedAt: new Date().toISOString(),
       };
     }
@@ -253,6 +281,7 @@ async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPa
         defaultSelection: deriveDefaultSelection(topics, []),
         products: [],
         creditPacksSummary,
+        customPricing,
         fetchedAt: new Date().toISOString(),
       };
     }
@@ -274,6 +303,7 @@ async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPa
     defaultSelection: deriveDefaultSelection(visibleTopics, products),
     products,
     creditPacksSummary,
+    customPricing,
     fetchedAt: new Date().toISOString(),
   };
 }
@@ -284,7 +314,7 @@ export async function getPublicInstantClarityCatalog(): Promise<PublicInstantCla
 }
 
 async function buildPreviewCatalog(): Promise<PublicInstantClarityCatalogPayload> {
-  const creditPacksSummary = await fetchPublicCreditPacksSummary();
+  const { creditPacksSummary, customPricing } = await fetchPublicPricingSummaries();
 
   const topics = DEFAULT_INSTANT_CLARITY_TOPICS.map((t, idx) =>
     toPublicInstantClarityTopicDTO({
@@ -356,6 +386,7 @@ async function buildPreviewCatalog(): Promise<PublicInstantClarityCatalogPayload
     defaultSelection: deriveDefaultSelection(visibleTopics, products),
     products,
     creditPacksSummary,
+    customPricing,
     fetchedAt: new Date().toISOString(),
   };
 }

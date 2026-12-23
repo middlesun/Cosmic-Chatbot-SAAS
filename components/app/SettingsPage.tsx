@@ -16,6 +16,7 @@ import {
 import { useAuth } from './AuthContext';
 import { getSupabaseClient } from '../../lib/supabaseClient';
 import CustomSelect from './CustomSelect';
+import { formatBalanceUsd, formatFixedUsd } from '../../lib/currency';
 import {
   DEFAULT_COUNCIL_EXPERT_SLUG,
   normalizeCouncilSlug,
@@ -276,7 +277,7 @@ const SettingsPage: React.FC = () => {
         mode === 'natal'
           ? 'Portable AI Chart Pack downloaded.'
           : charged > 0
-          ? `Timing refresh for ${targetDateIso} downloaded (${charged.toLocaleString()} credits used).`
+          ? `Timing refresh for ${targetDateIso} downloaded (${formatFixedUsd(charged)} charged).`
           : `Timing refresh for ${targetDateIso} downloaded.`
       );
       await Promise.all([refreshUser(), loadLibrary()]);
@@ -498,7 +499,7 @@ const SettingsPage: React.FC = () => {
                 Sign in to view My Library
               </p>
               <p className="text-xs text-[#5C5449] max-w-md mx-auto">
-                Your owned Deep Research reports, portable chart downloads, active plan, and credits balance appear here once signed in.
+                Your owned Deep Research reports, portable chart downloads, active plan, and wallet balance appear here once signed in.
               </p>
               <Link
                 to="/app/login"
@@ -549,29 +550,30 @@ const SettingsPage: React.FC = () => {
                       {library?.plan.name || appUser?.tier || 'Personal'}
                     </p>
                     <p className="text-[11px] text-[#8B8275] tabular-nums">
-                      Up to {library?.plan.profileLimit ?? 1} saved profiles
+                      {appUser?.is_admin
+                        ? 'Unlimited saved charts (Admin)'
+                        : `Up to ${library?.plan.profileLimit ?? 5} saved charts`}
                     </p>
                   </div>
 
                   <div className="space-y-1">
                     <p className="text-[11px] uppercase tracking-[0.12em] text-[#8B8275]">
-                      Included Monthly Credits
+                      Included Monthly Value
                     </p>
                     <p className="font-cc-display text-xl font-semibold text-[#3D3830] tabular-nums">
-                      {Number(library?.plan.includedMonthlyCredits ?? 0).toLocaleString()}
+                      {formatFixedUsd(Number(library?.plan.includedMonthlyCredits ?? 0))}
                     </p>
                   </div>
 
                   <div className="space-y-1">
                     <p className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.12em] text-[#8B8275]">
                       <Coins className="h-3.5 w-3.5 text-[#B8965A]" />
-                      <span>Current Balance</span>
+                      <span>Available balance</span>
                     </p>
                     <p className="font-cc-display text-xl font-semibold text-[#3D3830] tabular-nums">
-                      {Number(
+                      {formatBalanceUsd(
                         library?.plan.creditsBalance ?? appUser?.credits_balance ?? 0
-                      ).toLocaleString()}{' '}
-                      <span className="text-xs font-normal text-[#8B8275]">credits</span>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -641,7 +643,7 @@ const SettingsPage: React.FC = () => {
                                 </p>
                                 <p className="text-[11px] text-[#8B8275] tabular-nums">
                                   {report.profileName} · {report.status.replace(/_/g, ' ')} ·{' '}
-                                  {report.creditsCharged.toLocaleString()} credits ·{' '}
+                                  {formatFixedUsd(report.creditsCharged)} ·{' '}
                                   {new Date(report.createdAt).toLocaleDateString()}
                                 </p>
                               </div>
@@ -730,7 +732,7 @@ const SettingsPage: React.FC = () => {
                                   <span>
                                     Spend{' '}
                                     <span className="font-medium tabular-nums">
-                                      {pack.temporalRefreshCredits.toLocaleString()} credits
+                                      {formatFixedUsd(pack.temporalRefreshCredits)}
                                     </span>{' '}
                                     to download today&apos;s timing refresh?
                                   </span>

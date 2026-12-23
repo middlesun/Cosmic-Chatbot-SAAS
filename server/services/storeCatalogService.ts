@@ -233,7 +233,7 @@ export function buildInitialAndMergedStoreItems(params: {
       shortDescription:
         (Array.isArray(tier.features) && tier.features.length > 0
           ? tier.features.slice(0, 2).join(' · ')
-          : `Up to ${tier.profileLimit} saved profiles with ${Number(
+          : `Up to ${params.pricing.max_profiles_per_account} saved profiles with ${Number(
               tier.includedMonthlyCredits || 0
             ).toLocaleString()} monthly credits.`),
       coverImageUrl: null,
@@ -673,7 +673,7 @@ export async function getUserLibrarySummary(params: {
     name: matchedTier?.name || params.userTier,
     creditsBalance: params.creditsBalance,
     includedMonthlyCredits: matchedTier?.includedMonthlyCredits ?? 0,
-    profileLimit: matchedTier?.profileLimit ?? 1,
+    profileLimit: pricing.max_profiles_per_account,
   };
 
   if (!supabaseAdmin) {

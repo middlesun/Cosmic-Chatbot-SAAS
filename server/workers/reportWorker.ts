@@ -288,6 +288,11 @@ export interface ReportWorkerPersistenceAdapter {
     finalMarkdown: string;
   }): Promise<void>;
   scheduleBackgroundTask?(task: () => Promise<void>): void;
+  findExistingFollowupConversation?(params: {
+    userId: string;
+    orderId: string;
+    linkedConversationId?: string | null;
+  }): Promise<string | null>;
   createReportFollowupConversation(params: {
     userId: string;
     profileId: string;
@@ -1367,6 +1372,39 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
 
     scheduleBackgroundTask,
 
+    async findExistingFollowupConversation({ userId, orderId, linkedConversationId }) {
+      const candidateLinkedId =
+        typeof linkedConversationId === 'string' && linkedConversationId.trim()
+          ? linkedConversationId.trim()
+          : null;
+      if (candidateLinkedId) {
+        const linkedRes = await supabaseAdmin
+          .from('conversations')
+          .select('id')
+          .eq('id', candidateLinkedId)
+          .eq('user_id', userId)
+          .maybeSingle();
+        if (!linkedRes.error && linkedRes.data?.id) {
+          return String(linkedRes.data.id);
+        }
+      }
+
+      const existingRes = await supabaseAdmin
+        .from('conversations')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('linked_report_id', orderId)
+        .eq('mode_type', 'report_followup')
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (!existingRes.error && existingRes.data?.id) {
+        return String(existingRes.data.id);
+      }
+      return null;
+    },
+
     async createReportFollowupConversation({
       userId,
       profileId,
@@ -1379,7 +1417,26 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       followups,
       suggestionsPayload,
     }) {
-      const { data: convo } = await supabaseAdmin
+      const selectOldestLinkedFollowup = async (): Promise<string | null> => {
+        const res = await supabaseAdmin
+          .from('conversations')
+          .select('id')
+          .eq('user_id', userId)
+          .eq('linked_report_id', orderId)
+          .eq('mode_type', 'report_followup')
+          .order('created_at', { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        return !res.error && res.data?.id ? String(res.data.id) : null;
+      };
+
+      // Idempotency guard: reuse existing linked report_followup conversation before inserting
+      const existingId = await selectOldestLinkedFollowup();
+      if (existingId) {
+        return existingId;
+      }
+
+      const { data: convo, error: insertErr } = await supabaseAdmin
         .from('conversations')
         .insert({
           user_id: userId,
@@ -1392,6 +1449,21 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
         })
         .select('id')
         .single();
+
+      if (insertErr) {
+        const errCode = String((insertErr as { code?: string }).code || '');
+        const errMsg = String(insertErr.message || '');
+        if (errCode === '23505' || /duplicate|unique/i.test(errMsg)) {
+          // Concurrent insert won the unique constraint — return winning conversation without duplicating seed message
+          return await selectOldestLinkedFollowup();
+        }
+        logger.warn('[reportWorker] Failed to insert report_followup conversation', {
+          orderId,
+          code: errCode,
+          message: errMsg,
+        });
+        return null;
+      }
 
       if (!convo?.id) return null;
 
@@ -1711,6 +1783,70 @@ function toTraceProfileSnapshot(profile: ReportProfileRecord): ReportOrderTraceP
     updatedAt: profile.updated_at ?? null,
     analyticalUpdatedAt: profile.analytical_updated_at ?? null,
   };
+}
+
+/**
+ * Concurrency-safe, idempotent helper for linking a completed report order to its
+ * single primary `report_followup` conversation without creating duplicate threads
+ * or duplicate seed messages on worker retry.
+ */
+export async function ensureReportFollowupConversationWithDeps(params: {
+  orderId: string;
+  userId: string;
+  profileId: string;
+  existingLinkedConversationId?: string | null;
+  title: string;
+  introMarkdown: string;
+  wordCount: number;
+  expertUsed: string;
+  languageUsed: string;
+  userQuestionForFollowups: string;
+  assistantAnswerExcerpt: string;
+  buildSuggestionsPayload: (followups: string[]) => Record<string, unknown>;
+  deps: Pick<
+    ReportWorkerPersistenceAdapter,
+    'findExistingFollowupConversation' | 'generateFollowups' | 'createReportFollowupConversation'
+  >;
+}): Promise<{ conversationId: string | null; reused: boolean }> {
+  const existingOnOrder =
+    typeof params.existingLinkedConversationId === 'string' &&
+    params.existingLinkedConversationId.trim()
+      ? params.existingLinkedConversationId.trim()
+      : null;
+
+  if (params.deps.findExistingFollowupConversation) {
+    const foundId = await params.deps.findExistingFollowupConversation({
+      userId: params.userId,
+      orderId: params.orderId,
+      linkedConversationId: existingOnOrder,
+    });
+    if (foundId) {
+      return { conversationId: foundId, reused: true };
+    }
+  } else if (existingOnOrder) {
+    return { conversationId: existingOnOrder, reused: true };
+  }
+
+  const followups = await params.deps.generateFollowups({
+    userQuestion: params.userQuestionForFollowups,
+    assistantAnswer: params.assistantAnswerExcerpt,
+    languageSlug: params.languageUsed,
+  });
+
+  const conversationId = await params.deps.createReportFollowupConversation({
+    userId: params.userId,
+    profileId: params.profileId,
+    orderId: params.orderId,
+    title: params.title,
+    introMarkdown: params.introMarkdown,
+    wordCount: params.wordCount,
+    expertUsed: params.expertUsed,
+    languageUsed: params.languageUsed,
+    followups,
+    suggestionsPayload: params.buildSuggestionsPayload(followups),
+  });
+
+  return { conversationId, reused: false };
 }
 
 export async function processReportOrderWithDeps(
@@ -2671,45 +2807,11 @@ ${transitsText ? `\n${transitsText}` : ''}`;
       costRef.usd = Number(((costRef.usd ?? 0) + verifyResult.usage.costUsd).toFixed(6));
     }
 
-    // Automatic Report-to-Chat preserving chartVersion + EntityRef[] citations + requested consultant
-    let linkedConversationId: string | null = null;
+    // Automatic Report-to-Chat (idempotent & retry-safe) preserving chartVersion + EntityRef[] citations + requested consultant
+    let linkedConversationId: string | null = order.linked_conversation_id || null;
     try {
       const introExcerpt = finalMarkdown.slice(0, 12000);
-      const followups = await deps.generateFollowups({
-        userQuestion:
-          order.user_questions ||
-          order.custom_question_text ||
-          `Discuss key findings and timing windows in ${catalogItem.name}`,
-        assistantAnswer: introExcerpt,
-        languageSlug: languagePref,
-      });
-
       const introMarkdown = `Your **${catalogItem.name} (${modeLabel})** for **${profile.name}${partnerProfile ? ` & ${partnerProfile.name}` : ''}** is ready. Below is the complete dossier loaded into our consultation context so you can ask follow-up questions about any timeline, planetary combination, or decision.\n\n---\n\n${finalMarkdown}`;
-
-      const suggestionsPayload = {
-        followups,
-        ...(dossier.entityCitations.length > 0
-          ? {
-              entity_ref_contract: FROZEN_ENTITY_REF_CONTRACT_VERSION,
-              entity_citations: dossier.entityCitations.slice(0, 12),
-            }
-          : {}),
-        orchestration_meta: {
-          chartVersion: dossier.chartVersion,
-          ...(partnerDossier ? { partnerChartVersion: partnerDossier.chartVersion } : {}),
-          pipeline: dossier.sourcePipeline,
-          targetDomain: dossier.targetDomain,
-          k10Hash: dossier.k10Hash,
-          t08Hash: dossier.t08Hash,
-          conclusionClass: dossier.conclusionClass,
-          precisionCeiling: dossier.precisionCeiling,
-          toolCallsExecuted: dossier.toolCallsExecuted,
-          empiricalStatus: 'not_validated',
-          compositeAuthorized: false,
-          verifiedAt: verifyResult.verificationJson.verifiedAt,
-          autoCorrected: verifyResult.verificationJson.autoCorrected,
-        },
-      };
 
       const requestedConsultant =
         order.intake_answers_json &&
@@ -2718,19 +2820,49 @@ ${transitsText ? `\n${transitsText}` : ''}`;
           ? order.intake_answers_json._requested_consultant_slug.trim()
           : null;
 
-      linkedConversationId = await deps.createReportFollowupConversation({
+      const linkRes = await ensureReportFollowupConversationWithDeps({
+        orderId,
         userId: order.user_id,
         profileId: profile.id,
-        orderId,
+        existingLinkedConversationId: order.linked_conversation_id ?? null,
         title: `${catalogItem.name} (${modeLabel}) — ${profile.name}`.slice(0, 85),
         introMarkdown,
         wordCount: countWords(finalMarkdown),
         expertUsed:
           requestedConsultant || (mode === 'western' ? 'western_astrologer' : 'vedic_astrologer'),
         languageUsed: languagePref,
-        followups,
-        suggestionsPayload,
+        userQuestionForFollowups:
+          order.user_questions ||
+          order.custom_question_text ||
+          `Discuss key findings and timing windows in ${catalogItem.name}`,
+        assistantAnswerExcerpt: introExcerpt,
+        buildSuggestionsPayload: (followups) => ({
+          followups,
+          ...(dossier.entityCitations.length > 0
+            ? {
+                entity_ref_contract: FROZEN_ENTITY_REF_CONTRACT_VERSION,
+                entity_citations: dossier.entityCitations.slice(0, 12),
+              }
+            : {}),
+          orchestration_meta: {
+            chartVersion: dossier.chartVersion,
+            ...(partnerDossier ? { partnerChartVersion: partnerDossier.chartVersion } : {}),
+            pipeline: dossier.sourcePipeline,
+            targetDomain: dossier.targetDomain,
+            k10Hash: dossier.k10Hash,
+            t08Hash: dossier.t08Hash,
+            conclusionClass: dossier.conclusionClass,
+            precisionCeiling: dossier.precisionCeiling,
+            toolCallsExecuted: dossier.toolCallsExecuted,
+            empiricalStatus: 'not_validated',
+            compositeAuthorized: false,
+            verifiedAt: verifyResult.verificationJson.verifiedAt,
+            autoCorrected: verifyResult.verificationJson.autoCorrected,
+          },
+        }),
+        deps,
       });
+      linkedConversationId = linkRes.conversationId || linkedConversationId;
     } catch (chatErr) {
       logger.warn('[reportWorker] Report-to-Chat link non-fatal error', { error: chatErr });
     }

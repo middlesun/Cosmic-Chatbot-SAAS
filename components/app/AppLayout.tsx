@@ -25,6 +25,7 @@ import PendingOnboardingHydrator from './PendingOnboardingHydrator';
 import SidebarProfileSwitcher from './navigation/SidebarProfileSwitcher';
 import SidebarNavTree from './navigation/SidebarNavTree';
 import { getUserProfileDisplayLabel } from './chatUtilities';
+import { formatBalanceUsd } from '../../lib/currency';
 
 const APP_SIDEBAR_LOCK_KEY = 'cc_app_sidebar_locked';
 const APP_SIDEBAR_OPEN_KEY = 'cc_app_sidebar_open';
@@ -299,7 +300,7 @@ const AppLayout: React.FC = () => {
               >
                 <NavLink
                   to="/app/billing"
-                  aria-label={isLowCredits ? 'Credits (Low balance)' : 'Credits'}
+                  aria-label={isLowCredits ? 'Wallet balance (Low)' : 'Wallet balance'}
                   className={({ isActive }) =>
                     `group w-full flex items-center ${
                       isDesktopSidebarOpen ? 'gap-3 px-2.5' : 'justify-center px-0'
@@ -317,7 +318,7 @@ const AppLayout: React.FC = () => {
                   />
                   {isDesktopSidebarOpen && (
                     <div className="flex flex-1 items-center justify-between gap-2 min-w-0">
-                      <span>Credits</span>
+                      <span>Balance</span>
                       <span
                         className={`rounded-full border px-2 py-0.5 text-[11px] font-mono tabular-nums whitespace-nowrap ${
                           isLowCredits
@@ -326,7 +327,7 @@ const AppLayout: React.FC = () => {
                         }`}
                       >
                         {isLowCredits ? 'Low · ' : ''}
-                        {appUser ? appUser.credits_balance.toLocaleString() : '0'}
+                        {formatBalanceUsd(appUser?.credits_balance ?? 0)}
                       </span>
                     </div>
                   )}
@@ -433,7 +434,7 @@ const AppLayout: React.FC = () => {
               <div className="flex items-center gap-2 shrink-0">
                 <Link
                   to="/app/billing"
-                  aria-label={isLowCredits ? 'Credits balance low' : 'Credits balance'}
+                  aria-label={isLowCredits ? 'Wallet balance low' : 'Wallet balance'}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-mono tabular-nums ${
                     isLowCredits
                       ? 'bg-[#7A3E36]/10 border-[#7A3E36]/25 text-[#7A3E36] font-medium'
@@ -447,7 +448,7 @@ const AppLayout: React.FC = () => {
                   />
                   <span>
                     {isLowCredits ? 'Low · ' : ''}
-                    {appUser ? appUser.credits_balance.toLocaleString() : '0'}
+                    {formatBalanceUsd(appUser?.credits_balance ?? 0)}
                   </span>
                 </Link>
 
@@ -535,7 +536,7 @@ const AppLayout: React.FC = () => {
                             isLowCredits ? 'text-[#7A3E36]' : 'text-[#5C5449]'
                           }`}
                         />
-                        <span className="flex-1">Credits</span>
+                        <span className="flex-1">Balance</span>
                         <span
                           className={`rounded-full border px-2.5 py-0.5 text-[11px] font-mono tabular-nums ${
                             isLowCredits
@@ -544,7 +545,7 @@ const AppLayout: React.FC = () => {
                           }`}
                         >
                           {isLowCredits ? 'Low · ' : ''}
-                          {appUser ? appUser.credits_balance.toLocaleString() : '0'}
+                          {formatBalanceUsd(appUser?.credits_balance ?? 0)}
                         </span>
                       </NavLink>
 

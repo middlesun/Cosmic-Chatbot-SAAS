@@ -1042,7 +1042,10 @@ const AdminPanel: React.FC = () => {
 
           {/* SECTION 7: Pricing & Plans */}
           {activeSection === 'pricing' && (
-            <AdminPricingPlans getAccessToken={getAccessToken} />
+            <AdminPricingPlans
+              getAccessToken={getAccessToken}
+              onNavigateToReports={() => navigate('/app/admin/reports')}
+            />
           )}
 
           {/* SECTION 7B: Store Merchandising */}

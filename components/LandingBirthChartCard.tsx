@@ -390,7 +390,7 @@ const LandingBirthChartCard: React.FC<LandingBirthChartCardProps> = ({
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Aarav Sharma"
+              placeholder="e.g. Aman Sharma"
               className="w-full min-h-[44px] rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#3D3830] placeholder:text-[#8B8275]/80 focus:border-[#4A453D] focus:outline-none transition-colors"
             />
           </div>

@@ -8,6 +8,7 @@ import {
 import { normalizeCouncilSlug } from '../../lib/vedicTypes';
 import type { UserContextPreferences } from '../../lib/lifeContextSchema';
 import { PREVIEW_APP_USER } from './previewFixtures';
+import { clearAllAccountConsultationDrafts } from '../instantClarity/consultationDraftStorage';
 
 export type AstrologyMode = 'vedic' | 'western';
 
@@ -255,6 +256,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setIsPasswordRecovery(true);
         }
         if (event === 'SIGNED_OUT') {
+          clearAllAccountConsultationDrafts(lastResolvedFetchRef.current?.userId || null);
           lastResolvedFetchRef.current = null;
           inFlightFetchRef.current = null;
         }
@@ -307,6 +309,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [fetchAppUser, readSessionCoalesced]);
 
   const signOut = useCallback(async () => {
+    const signingOutUserId = lastResolvedFetchRef.current?.userId || appUser?.id || null;
+    clearAllAccountConsultationDrafts(signingOutUserId);
     const supabase = getSupabaseClient();
     if (supabase) {
       await supabase.auth.signOut();
@@ -320,7 +324,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSession(null);
     setAppUser(null);
     setIsPasswordRecovery(false);
-  }, []);
+  }, [appUser?.id]);
 
   const getAccessToken = useCallback(async (): Promise<string | null> => {
     const activeSession = await readSessionCoalesced();

@@ -576,7 +576,7 @@ export const BirthChartForm: React.FC<BirthChartFormProps> = ({
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Aarav Sharma"
+            placeholder="e.g. Aman Sharma"
             className={inputSurfaceClass}
           />
         </div>
@@ -589,7 +589,7 @@ export const BirthChartForm: React.FC<BirthChartFormProps> = ({
             maxLength={32}
             value={shortName}
             onChange={(e) => setShortName(e.target.value)}
-            placeholder="e.g. Aarav, Mom"
+            placeholder="e.g. Aman, Mom"
             className={inputSurfaceClass}
           />
         </div>

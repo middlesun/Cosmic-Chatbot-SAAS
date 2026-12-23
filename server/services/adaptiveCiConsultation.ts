@@ -922,6 +922,11 @@ export interface RunAdaptiveCiConsultationResult {
   timingWidgets: TimingProgressWidget[];
   tokensIn: number;
   tokensOut: number;
+  actualCostUsd?: number | null;
+  estimatedCostUsd?: number | null;
+  reasoningTokens?: number | null;
+  cachedTokens?: number | null;
+  modelUsed?: string | null;
   creditsCharged: number;
   aborted: boolean;
   leakIntercepted: boolean;
@@ -2500,6 +2505,13 @@ export async function runAdaptiveCiVedicConsultation(
         nativeFinishReason = (contRes as { nativeFinishReason: string }).nativeFinishReason;
       }
       if (
+        typeof (contRes as { reasoningTokens?: number | null }).reasoningTokens === 'number' &&
+        Number.isFinite((contRes as { reasoningTokens?: number | null }).reasoningTokens)
+      ) {
+        reportedReasoningTokens =
+          (reportedReasoningTokens ?? 0) + (contRes as { reasoningTokens: number }).reasoningTokens;
+      }
+      if (
         typeof (contRes as { cachedTokens?: number | null }).cachedTokens === 'number' &&
         Number.isFinite((contRes as { cachedTokens?: number | null }).cachedTokens)
       ) {
@@ -2854,6 +2866,12 @@ export async function runAdaptiveCiVedicConsultation(
     timingWidgets: effectiveTimingWidgets,
     tokensIn: totalTokensIn,
     tokensOut: totalTokensOut,
+    actualCostUsd:
+      anyReportedCost && reportedCostUsd !== null ? Number(reportedCostUsd.toFixed(6)) : null,
+    estimatedCostUsd: estimatedFallbackCost,
+    reasoningTokens: reportedReasoningTokens,
+    cachedTokens: reportedCachedTokens,
+    modelUsed: resolvedModel,
     creditsCharged,
     aborted,
     leakIntercepted,

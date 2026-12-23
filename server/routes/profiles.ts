@@ -20,7 +20,11 @@ import {
   checkRateLimit,
   computeChartFingerprint,
 } from '../services/abuseGuard';
-import { getBirthChartConversionConfig, getPricingConfig } from '../services/platformSettings';
+import {
+  DEFAULT_MAX_PROFILES_PER_ACCOUNT,
+  getBirthChartConversionConfig,
+  getPricingConfig,
+} from '../services/platformSettings';
 import {
   mergeLifeContextPatch,
   sanitizeAnalystNotes,
@@ -69,11 +73,7 @@ export async function executeCoalescedDossierRecompute(params: {
   return { outcome, coalesced: false };
 }
 
-const TIER_PROFILE_LIMITS: Record<string, number> = {
-  personal: 10,
-  pro: 100,
-  guru: 200,
-};
+const DEFAULT_PROFILE_LIMIT = DEFAULT_MAX_PROFILES_PER_ACCOUNT;
 
 // Chart activations are free for all tiers
 const TIER_ACTIVATION_CREDITS: Record<string, number> = {
@@ -302,12 +302,15 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
 
   const pricing = await getPricingConfig();
   const tierConfig = pricing.membership_tiers.find((t) => t.slug === req.appUser?.tier);
-  const tierLimit = tierConfig?.profileLimit ?? TIER_PROFILE_LIMITS[req.appUser.tier] ?? 10;
+  const maxProfiles = Math.max(1, Math.round(Number(pricing.max_profiles_per_account) || DEFAULT_PROFILE_LIMIT));
+  const isUnlimited = Boolean(req.appUser.is_admin);
   const activationCost = tierConfig?.activationCostCredits ?? TIER_ACTIVATION_CREDITS[req.appUser.tier] ?? 0;
 
   res.json({
     profiles: sorted,
-    tierLimit,
+    tierLimit: maxProfiles,
+    maxProfilesPerAccount: maxProfiles,
+    isUnlimited,
     activationCost,
     astrologyApiConfigured: isAstrologyApiConfigured(),
   });
@@ -759,16 +762,19 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
   }
 
   const pricing = await getPricingConfig();
-  const tierConfig = pricing.membership_tiers.find((t) => t.slug === req.appUser?.tier);
-  const tierLimit = tierConfig?.profileLimit ?? TIER_PROFILE_LIMITS[req.appUser.tier] ?? 10;
+  const maxProfiles = Math.max(1, Math.round(Number(pricing.max_profiles_per_account) || DEFAULT_PROFILE_LIMIT));
+  const crossAccountBlockEnabled = Boolean(pricing.cross_account_duplicate_chart_block_enabled);
   const { count } = await supabaseAdmin
     .from('profiles')
     .select('id', { count: 'exact', head: true })
     .eq('user_id', req.appUser.id);
 
-  if ((count || 0) >= tierLimit) {
+  if (!req.appUser.is_admin && (count || 0) >= maxProfiles) {
     res.status(403).json({
-      error: `Your ${req.appUser.tier} plan supports up to ${tierLimit} saved profiles. Upgrade your tier to add more.`,
+      error: `You've reached the limit of ${maxProfiles} saved birth charts. Delete an existing chart to add a new one.`,
+      code: 'PROFILE_LIMIT_REACHED',
+      maxProfiles,
+      currentCount: count || 0,
     });
     return;
   }
@@ -839,6 +845,7 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     birthCountry: parsedPlace.birthCountry || parsedPlace.birthCity,
     latitude: parsedLat,
     longitude: parsedLon,
+    crossAccountBlockEnabled,
   });
 
   if (preAbuseCheck.blocked) {
@@ -895,6 +902,7 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     birthCountry: finalCountry,
     latitude: compiled.location.latitude,
     longitude: compiled.location.longitude,
+    crossAccountBlockEnabled,
   });
 
   if (postAbuseCheck.blocked) {
@@ -1427,6 +1435,11 @@ router.post('/:id/activate', requireAuth, async (req: AuthenticatedRequest, res)
     return;
   }
 
+  const activationPricing = await getPricingConfig();
+  const activationCrossAccountBlockEnabled = Boolean(
+    activationPricing.cross_account_duplicate_chart_block_enabled
+  );
+
   const preCheck = await checkDuplicateChartAbuse({
     supabaseAdmin,
     user: req.appUser,
@@ -1438,6 +1451,7 @@ router.post('/:id/activate', requireAuth, async (req: AuthenticatedRequest, res)
     latitude: profile.latitude,
     longitude: profile.longitude,
     excludeProfileId: profile.id,
+    crossAccountBlockEnabled: activationCrossAccountBlockEnabled,
   });
 
   if (preCheck.blocked) {
@@ -1495,6 +1509,7 @@ router.post('/:id/activate', requireAuth, async (req: AuthenticatedRequest, res)
       latitude: compiled.location.latitude,
       longitude: compiled.location.longitude,
       excludeProfileId: profile.id,
+      crossAccountBlockEnabled: activationCrossAccountBlockEnabled,
     });
 
     if (postGeoCheck.blocked) {

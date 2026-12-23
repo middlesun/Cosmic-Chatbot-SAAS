@@ -32,6 +32,7 @@ import {
   ensureScriptFontForLanguage,
   getContentTypographyProps,
 } from '../../lib/scriptFonts';
+import { formatBalanceUsd } from '../../lib/currency';
 import {
   CHAT_NUMERIC_FONT_CLASSES,
   COMPANION_LABEL_SINGULAR,
@@ -2658,14 +2659,10 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                   </p>
                   <p className="text-[11px] text-[#8B8275]">
                     {failedTurn.billingStatus === 'refunded'
-                      ? `${failedTurn.creditsRefunded ?? 0} credit${
-                          (failedTurn.creditsRefunded ?? 0) === 1 ? '' : 's'
-                        } automatically refunded.`
+                      ? `${formatBalanceUsd(failedTurn.creditsRefunded ?? 0)} automatically refunded.`
                       : failedTurn.billingStatus === 'charged'
-                        ? `${failedTurn.creditsCharged ?? 0} credit${
-                            (failedTurn.creditsCharged ?? 0) === 1 ? '' : 's'
-                          } charged — automatic refund could not be confirmed.`
-                        : 'No credits were charged for this attempt.'}
+                        ? `${formatBalanceUsd(failedTurn.creditsCharged ?? 0)} charged — automatic refund could not be confirmed.`
+                        : 'No balance was charged for this attempt.'}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">

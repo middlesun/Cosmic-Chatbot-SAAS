@@ -35,8 +35,8 @@ const router = Router();
 const SAMPLE_PREVIEW_PROFILE_ROW: LightweightProfileRow = {
   id: 'preview-prof-1',
   user_id: 'preview-user',
-  name: 'Aarav Mehta (Sample)',
-  short_name: 'Aarav',
+  name: 'Aman Mehta (Sample)',
+  short_name: 'Aman',
   is_default: true,
   is_activated: true,
   birth_date: '1992-08-14',

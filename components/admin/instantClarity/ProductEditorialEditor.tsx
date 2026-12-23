@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import CustomSelect from '../../app/CustomSelect';
 import RichMarkdownEditor from '../RichMarkdownEditor';
+import { formatFixedUsd, unitsToUsd, usdToUnits } from '../../../lib/currency';
 import type {
   ModelChoiceOption,
   PromptRecipeRecord,
@@ -1509,10 +1510,8 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
                   : 'Dual'}
               </span>
               <span>·</span>
-              <span className="font-mono tabular-nums">{priceCredits.toLocaleString()} cr</span>
-              {usdEquivalent && (
-                <span>(≈ ${usdEquivalent.amount.toFixed(2)} USD)</span>
-              )}
+              <span className="font-mono tabular-nums">{formatFixedUsd(priceCredits)}</span>
+              <span className="font-mono tabular-nums text-[#8B8275]">({priceCredits.toLocaleString()} units)</span>
             </p>
           </div>
 
@@ -1679,22 +1678,20 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
               </div>
               <div>
                 <FieldHeader
-                  label="Credit Price"
-                  description="Credits deducted per order (refunded automatically on failure)."
+                  label="Price (USD)"
+                  description="Fixed consultation price deducted in USD from the user's wallet (1,000 units = $1.00; refunded automatically on failure)."
                 />
                 <input
                   type="number"
                   min={0}
-                  value={priceCredits}
-                  onChange={(e) => setPriceCredits(Math.max(0, Number(e.target.value) || 0))}
+                  step="0.01"
+                  value={unitsToUsd(priceCredits)}
+                  onChange={(e) => setPriceCredits(Math.max(0, usdToUnits(e.target.value)))}
                   className={monoInputClass}
                 />
-                <p className="mt-1 text-[11px] text-[#8B8275]">
-                  {usdEquivalent
-                    ? `≈ $${usdEquivalent.amount.toFixed(2)} USD${
-                        inrEquivalent ? ` · ₹${inrEquivalent.amount.toLocaleString()} INR` : ''
-                      } (${usdEquivalent.sourcePackName || usdEquivalent.sourcePackSlug || 'active credit pack'})`
-                    : 'No active credit pack price configured.'}
+                <p className="mt-1 text-[11px] text-[#8B8275] font-mono tabular-nums">
+                  {formatFixedUsd(priceCredits)} · {priceCredits.toLocaleString()} internal units
+                  {inrEquivalent ? ` · ≈ ₹${inrEquivalent.amount.toLocaleString()} INR` : ''}
                 </p>
               </div>
               <div>
@@ -2120,13 +2117,8 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
                   </h4>
                   <div className="flex items-baseline gap-2 text-xs">
                     <span className="font-mono font-semibold tabular-nums text-[#3D3830]">
-                      {priceCredits.toLocaleString()} credits
+                      {formatFixedUsd(priceCredits)}
                     </span>
-                    {usdEquivalent && (
-                      <span className="text-[11px] text-[#8B8275]">
-                        ≈ ${usdEquivalent.amount.toFixed(2)} USD
-                      </span>
-                    )}
                   </div>
                 </div>
 
@@ -2386,7 +2378,7 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
                       <div className="min-w-0">
                         <div className="font-medium truncate">{cand.name}</div>
                         <div className="font-mono text-[10px] text-[#8B8275] truncate">
-                          {cand.slug} · {cand.price_credits.toLocaleString()} cr
+                          {cand.slug} · {formatFixedUsd(cand.price_credits)}
                         </div>
                       </div>
                     </label>

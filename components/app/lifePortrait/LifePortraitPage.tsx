@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../AuthContext';
 import { useOptionalActiveProfile } from '../ActiveProfileContext';
 import CustomSelect, { type CustomSelectOption } from '../CustomSelect';
+import { formatBalanceUsd, formatFixedUsd } from '../../../lib/currency';
 import type {
   LifePortraitArticle,
   LifePortraitCardSummary,
@@ -732,7 +733,7 @@ export const LifePortraitPage: React.FC = () => {
                     Birth details changed since this edition was composed
                   </p>
                   <p className="text-xs text-[#5C5449]">
-                    Refresh this Life Portrait blueprint to realign all discoveries and unlocked sections with the updated chart at no extra credit cost.
+                    Refresh this Life Portrait blueprint to realign all discoveries and unlocked sections with the updated chart at no extra charge.
                   </p>
                 </div>
               </div>
@@ -1071,7 +1072,7 @@ export const LifePortraitPage: React.FC = () => {
                     ? 'Prototype Showcase'
                     : targetUnlockState?.complimentaryEligible
                     ? 'Complimentary First-Profile Offer'
-                    : 'Full Life Portrait - 20,000 Credits'}
+                    : `Full Life Portrait · ${formatFixedUsd(targetUnlockState?.creditCost ?? 20000)}`}
                 </p>
                 <h2
                   id="lp-locked-domain-title"
@@ -1094,7 +1095,7 @@ export const LifePortraitPage: React.FC = () => {
             <p className="text-sm text-[#5C5449] leading-relaxed">
               {isPreviewMode ? (
                 <>
-                  You are browsing Aarav&rsquo;s sample Life Portrait, which mapped{' '}
+                  You are browsing Aman&rsquo;s sample Life Portrait, which mapped{' '}
                   <strong className="text-[#3D3830]">
                     {unlockTargetDomain.discoveryCount} chart-specific topics
                   </strong>{' '}
@@ -1110,7 +1111,7 @@ export const LifePortraitPage: React.FC = () => {
                     {unlockTargetDomain.discoveryCount} chart-specific topics
                   </strong>{' '}
                   in {unlockTargetDomain.meta.navLabel}. Select your own activated birth profile
-                  above to unlock any section with your account credits.
+                  above to unlock any section with your wallet balance.
                 </>
               ) : (
                 <>
@@ -1148,14 +1149,14 @@ export const LifePortraitPage: React.FC = () => {
                   <span>
                     Available balance:{' '}
                     <strong className="text-[#3D3830] tabular-nums">
-                      {userBalance} credits
+                      {formatBalanceUsd(userBalance)}
                     </strong>
                   </span>
                 </div>
                 <span className="font-semibold text-[#3D3830] tabular-nums">
                   {targetUnlockState.complimentaryEligible
-                    ? '0 credits (Complimentary)'
-                    : `${targetUnlockState.creditCost} credits`}
+                    ? `${formatFixedUsd(0)} (Complimentary)`
+                    : formatFixedUsd(targetUnlockState.creditCost)}
                 </span>
               </div>
             )}
@@ -1216,7 +1217,7 @@ export const LifePortraitPage: React.FC = () => {
                   className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-[#4A453D] text-[#FAF7F2] text-xs font-semibold"
                 >
                   <Coins className="h-3.5 w-3.5 text-[#E3C893]" />
-                  <span>Add Credits to Unlock</span>
+                  <span>Add funds to Unlock</span>
                 </Link>
               ) : (
                 <button
@@ -1236,7 +1237,7 @@ export const LifePortraitPage: React.FC = () => {
                       <span>
                         {targetUnlockState?.complimentaryEligible
                           ? 'Unlock Complimentary Section'
-                          : 'Full Life Portrait - 20,000 Credits'}
+                          : `Unlock Life Portrait · ${formatFixedUsd(targetUnlockState?.creditCost ?? 20000)}`}
                       </span>
                     </>
                   )}

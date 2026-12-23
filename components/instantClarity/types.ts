@@ -48,6 +48,11 @@ export interface InstantClarityProductDTO {
   groupLabel?: string | null;
 }
 
+export interface InstantClarityCustomPricingDTO {
+  singleChartCredits: number;
+  dualChartCredits: number;
+}
+
 export interface InstantClarityCatalogResponse {
   topics: InstantClarityTopicDTO[];
   defaultSelection: {
@@ -56,6 +61,7 @@ export interface InstantClarityCatalogResponse {
   };
   products: InstantClarityProductDTO[];
   creditPacksSummary: CreditPackPricingLike[];
+  customPricing?: InstantClarityCustomPricingDTO;
   fetchedAt: string;
 }
 

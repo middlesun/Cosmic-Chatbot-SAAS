@@ -1956,7 +1956,7 @@ const DiscoverVideosPage: React.FC = () => {
               {previewLoginPrompt ||
                 (previewLiveCatalog
                   ? 'Previewing the live video library for our sample Virgo chart. Sign in to personalise discoveries for your own birth chart.'
-                  : "Preview mode displays the full chart-matched video library offline for Aarav's Virgo sample chart. Sign in to stream personalised YouTube videos for your own birth chart.")}
+                  : "Preview mode displays the full chart-matched video library offline for Aman's Virgo sample chart. Sign in to stream personalised YouTube videos for your own birth chart.")}
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">

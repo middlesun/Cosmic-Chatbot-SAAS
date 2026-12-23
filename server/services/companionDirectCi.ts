@@ -66,6 +66,7 @@ import {
   type AdaptiveCiConfig,
   type AdaptiveCiPromptLookupItem,
 } from './platformSettings';
+import { estimateChatApiCostUsd } from '../../lib/chatBilling';
 import { streamOpenRouterCompletion, type OpenRouterMessage } from './openrouter';
 import { logger } from '../lib/logger';
 
@@ -1043,6 +1044,9 @@ export interface RunCompanionDirectCiParams {
     tokensIn: number;
     tokensOut: number;
     aborted: boolean;
+    actualCostUsd?: number | null;
+    reasoningTokens?: number | null;
+    cachedTokens?: number | null;
   }>;
 }
 
@@ -1051,6 +1055,11 @@ export interface RunCompanionDirectCiResult {
   fullText: string;
   tokensIn: number;
   tokensOut: number;
+  actualCostUsd?: number | null;
+  estimatedCostUsd?: number | null;
+  reasoningTokens?: number | null;
+  cachedTokens?: number | null;
+  modelUsed?: string | null;
   creditsCharged: number;
   aborted: boolean;
   leakIntercepted: boolean;
@@ -1709,11 +1718,33 @@ export async function runCompanionDirectCiConsultation(
   baseDiagnostics.tokensOut = streamRes.tokensOut;
   baseDiagnostics.latencyMs = Date.now() - startedAt;
 
+  const reportedActualCost =
+    typeof streamRes.actualCostUsd === 'number' && Number.isFinite(streamRes.actualCostUsd)
+      ? Number(streamRes.actualCostUsd.toFixed(6))
+      : null;
+  const fallbackEstimatedCost =
+    reportedActualCost === null
+      ? estimateChatApiCostUsd(streamRes.tokensIn, streamRes.tokensOut, params.modelUsed)
+      : null;
+  const reportedReasoningTokens =
+    typeof streamRes.reasoningTokens === 'number' && Number.isFinite(streamRes.reasoningTokens)
+      ? streamRes.reasoningTokens
+      : null;
+  const reportedCachedTokens =
+    typeof streamRes.cachedTokens === 'number' && Number.isFinite(streamRes.cachedTokens)
+      ? streamRes.cachedTokens
+      : null;
+
   return {
     rawText: finalRawText,
     fullText: finalText,
     tokensIn: streamRes.tokensIn,
     tokensOut: streamRes.tokensOut,
+    actualCostUsd: reportedActualCost,
+    estimatedCostUsd: fallbackEstimatedCost,
+    reasoningTokens: reportedReasoningTokens,
+    cachedTokens: reportedCachedTokens,
+    modelUsed: params.modelUsed,
     creditsCharged: 0, // caller fills exact billing calculation using calculateCreditsFromUsage
     aborted: streamRes.aborted,
     leakIntercepted,

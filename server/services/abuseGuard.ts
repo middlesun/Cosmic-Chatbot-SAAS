@@ -263,8 +263,14 @@ export async function checkDuplicateChartAbuse(params: {
   latitude?: number | null;
   longitude?: number | null;
   excludeProfileId?: string | null;
+  crossAccountBlockEnabled?: boolean;
 }): Promise<{ blocked: boolean; reason?: string }> {
   const { supabaseAdmin, user, ipHash } = params;
+
+  // Reversible kill-switch: keep underlying duplicate detection intact for future re-enablement
+  if (params.crossAccountBlockEnabled === false) {
+    return { blocked: false };
+  }
 
   if (isExemptTestBirthChart(params)) {
     return { blocked: false };

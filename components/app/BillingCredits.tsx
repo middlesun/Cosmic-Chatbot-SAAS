@@ -14,6 +14,12 @@ import {
   Shield,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import {
+  formatBalanceUsd,
+  formatFixedUsd,
+  formatSignedDeltaUsd,
+  getFundingPackSavings,
+} from '../../lib/currency';
 
 type BillingCurrency = 'INR' | 'USD' | 'EUR';
 
@@ -23,6 +29,9 @@ interface CreditPackItem {
   subtitle: string;
   credits: number;
   highlight?: string;
+  balanceValueUsd?: number;
+  savingsUsd?: number;
+  bonusLabel?: string | null;
   prices: Record<BillingCurrency, number>;
 }
 
@@ -89,27 +98,50 @@ function normalizeCurrency(pref?: string | null): BillingCurrency {
 
 const PREVIEW_PACKS: CreditPackItem[] = [
   {
-    slug: 'pack_10k',
-    name: '10,000 Credit Points',
-    subtitle: 'Credits never expire',
+    slug: 'wallet_10',
+    name: '$10 Wallet Balance',
+    subtitle: 'Funds never expire',
     credits: 10000,
-    prices: { INR: 1000, USD: 12, EUR: 11 },
+    prices: { INR: 840, USD: 10, EUR: 9 },
   },
   {
-    slug: 'pack_30k',
-    name: '30,000 Credit Points',
-    subtitle: 'Credits never expire',
-    credits: 30000,
-    highlight: 'Most Popular',
-    prices: { INR: 2700, USD: 32, EUR: 30 },
+    slug: 'wallet_20',
+    name: '$20 Wallet Balance',
+    subtitle: 'Funds never expire',
+    credits: 20000,
+    prices: { INR: 1680, USD: 20, EUR: 18 },
   },
   {
-    slug: 'pack_75k',
-    name: '75,000 Credit Points',
-    subtitle: 'Credits never expire',
-    credits: 75000,
-    highlight: 'Best Value',
-    prices: { INR: 6000, USD: 72, EUR: 66 },
+    slug: 'wallet_50',
+    name: '$50 Wallet Balance',
+    subtitle: 'Pay $45 · Receive $50.00 in your wallet',
+    credits: 50000,
+    highlight: 'Save $5',
+    prices: { INR: 3780, USD: 45, EUR: 42 },
+  },
+  {
+    slug: 'wallet_100',
+    name: '$100 Wallet Balance',
+    subtitle: 'Pay $85 · Receive $100.00 in your wallet',
+    credits: 100000,
+    highlight: 'Save $15',
+    prices: { INR: 7140, USD: 85, EUR: 79 },
+  },
+  {
+    slug: 'wallet_150',
+    name: '$150 Wallet Balance',
+    subtitle: 'Pay $125 · Receive $150.00 in your wallet',
+    credits: 150000,
+    highlight: 'Save $25',
+    prices: { INR: 10500, USD: 125, EUR: 116 },
+  },
+  {
+    slug: 'wallet_200',
+    name: '$200 Wallet Balance',
+    subtitle: 'Pay $150 · Receive $200.00 in your wallet',
+    credits: 200000,
+    highlight: 'Save $50',
+    prices: { INR: 12600, USD: 150, EUR: 139 },
   },
 ];
 
@@ -117,13 +149,13 @@ const PREVIEW_TIERS: MembershipTierItem[] = [
   {
     slug: 'personal',
     name: 'Personal Plan',
-    profileLimit: 10,
+    profileLimit: 5,
     activationCostCredits: 0,
     includedMonthlyCredits: 0,
     prices: { INR: 0, USD: 0, EUR: 0 },
     features: [
-      'Up to 10 saved birth profiles',
-      '5,000 free credits on signup',
+      'Up to 5 saved birth charts',
+      '$0.50 welcome balance on signup',
       'Unlimited free birth chart activations',
       'Full access to all platform features',
     ],
@@ -131,13 +163,13 @@ const PREVIEW_TIERS: MembershipTierItem[] = [
   {
     slug: 'pro',
     name: 'Professional Plan',
-    profileLimit: 100,
+    profileLimit: 5,
     activationCostCredits: 0,
     includedMonthlyCredits: 25000,
     prices: { INR: 1599, USD: 19, EUR: 18 },
     features: [
-      'Up to 100 saved birth profiles',
-      '25,000 credits included upon upgrade / renewal',
+      'Up to 5 saved birth charts',
+      '$25.00 monthly wallet value included',
       'Unlimited free birth chart activations',
       'Full access to all platform features',
     ],
@@ -145,13 +177,13 @@ const PREVIEW_TIERS: MembershipTierItem[] = [
   {
     slug: 'guru',
     name: 'Guru Plan',
-    profileLimit: 200,
+    profileLimit: 5,
     activationCostCredits: 0,
     includedMonthlyCredits: 80000,
     prices: { INR: 6999, USD: 79, EUR: 74 },
     features: [
-      'Up to 200 saved client birth profiles',
-      '80,000 credits included upon upgrade / renewal',
+      'Up to 5 saved birth charts',
+      '$80.00 monthly wallet value included',
       'Unlimited free birth chart activations',
       'Built for practicing astrologers & family archives',
     ],
@@ -161,16 +193,16 @@ const PREVIEW_TIERS: MembershipTierItem[] = [
 const PREVIEW_TRANSACTIONS: CreditTransaction[] = [
   {
     id: 'preview-tx-1',
-    amount: 5000,
+    amount: 500,
     balance_after: 14500,
     tx_type: 'signup_bonus',
-    description: 'Welcome credit allocation',
+    description: 'Welcome balance allocation ($0.50)',
     created_at: '2026-11-15T09:00:00.000Z',
   },
   {
     id: 'preview-tx-2',
-    amount: -120,
-    balance_after: 14380,
+    amount: -150,
+    balance_after: 14350,
     tx_type: 'consultation',
     description: 'Career Pivot Timing & D10 Alignment',
     created_at: '2026-11-17T18:22:18.000Z',
@@ -187,6 +219,7 @@ const BillingCredits: React.FC = () => {
   const [transactions, setTransactions] = useState<CreditTransaction[]>([]);
   const [referrals, setReferrals] = useState<ReferralItem[]>([]);
   const [usageSummary, setUsageSummary] = useState<UsageSummaryResponse | null>(null);
+  const [referralRewardCredits, setReferralRewardCredits] = useState<number>(0);
   const [dodoConfigured, setDodoConfigured] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [checkoutLoadingSlug, setCheckoutLoadingSlug] = useState<string | null>(null);
@@ -266,6 +299,7 @@ const BillingCredits: React.FC = () => {
         setTiers(data.tiers || []);
         setTransactions(data.transactions || []);
         setReferrals(data.referrals || []);
+        setReferralRewardCredits(Number(data.referralRewardCredits ?? 0));
         setDodoConfigured(Boolean(data.dodoConfigured));
       }
       if (usageRes && usageRes.ok) {
@@ -283,7 +317,7 @@ const BillingCredits: React.FC = () => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('payment') === 'returned') {
       setStatusMessage(
-        'Returned from checkout. Credits and tier upgrades reflect automatically once Dodo webhook confirmation completes.'
+        'Returned from checkout. Your wallet balance and plan updates reflect automatically once payment confirmation completes.'
       );
       void refreshUser();
     }
@@ -314,7 +348,7 @@ const BillingCredits: React.FC = () => {
     setStatusMessage(null);
 
     if (isPreviewMode) {
-      setErrorMessage('This is a preview, login to purchase credits or upgrade your plan.');
+      setErrorMessage('This is a preview, login to add funds or upgrade your plan.');
       return;
     }
 
@@ -329,7 +363,11 @@ const BillingCredits: React.FC = () => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ orderType, slug, currency }),
+        body: JSON.stringify({
+          orderType,
+          slug,
+          currency: orderType === 'credit_pack' ? 'USD' : currency,
+        }),
       });
 
       const data = await res.json();
@@ -357,7 +395,7 @@ const BillingCredits: React.FC = () => {
     : `${window.location.origin}/app/login`;
 
   const tierProfileLimit =
-    appUser?.tier === 'guru' ? 200 : appUser?.tier === 'pro' ? 100 : 10;
+    tiers.find((t) => t.slug === appUser?.tier)?.profileLimit ?? 5;
 
   const currentTierLabel =
     appUser?.tier === 'guru'
@@ -367,12 +405,13 @@ const BillingCredits: React.FC = () => {
       : 'Personal Plan';
 
   const creditBaseline =
-    appUser?.tier === 'guru' ? 80000 : appUser?.tier === 'pro' ? 25000 : 5000;
+    appUser?.tier === 'guru' ? 80000 : appUser?.tier === 'pro' ? 25000 : 500;
   const lowCreditsThreshold =
     usageSummary?.lowCreditsThreshold ?? Math.round(creditBaseline * 0.1);
   const isLowCredits =
     typeof appUser?.credits_balance === 'number' &&
     appUser.credits_balance < lowCreditsThreshold;
+  const isReferralRewardActive = referralRewardCredits > 0;
 
   const scrollToSection = (sectionId: string) => {
     const el = document.getElementById(sectionId);
@@ -397,7 +436,7 @@ const BillingCredits: React.FC = () => {
               Billing
             </h1>
             <p className="mt-1 text-sm text-[#5C5449]">
-              Manage your Credit Points, consultant membership, usage activity, and ledger history.
+              Manage your wallet balance, funding packs, plan settings, usage summary, and account activity.
             </p>
           </div>
 
@@ -406,10 +445,10 @@ const BillingCredits: React.FC = () => {
             className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-1 self-start md:self-auto"
           >
             {[
-              { id: 'top-up', label: 'Top up' },
+              { id: 'top-up', label: 'Add funds' },
               { id: 'upgrade', label: 'Upgrade' },
               { id: 'usage', label: 'Usage' },
-              { id: 'history', label: 'History' },
+              { id: 'history', label: 'Activity' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -435,15 +474,15 @@ const BillingCredits: React.FC = () => {
                 className="inline-flex items-center gap-1 rounded-xl bg-[#F4EFE6]/12 hover:bg-[#F4EFE6]/20 border border-[#F4EFE6]/15 px-3 py-1.5 text-xs font-medium text-[#F4EFE6] transition-colors cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5 text-[#B8965A]" />
-                <span>Top up</span>
+                <span>Add funds</span>
               </button>
             </div>
             <div className="mt-4">
-              <p className="text-xs text-[#F4EFE6]/70">Available Balance</p>
+              <p className="text-xs text-[#F4EFE6]/70">Available balance</p>
               <p className="mt-1 font-mono tabular-nums text-3xl font-medium text-[#F4EFE6]">
-                {(appUser?.credits_balance ?? 0).toLocaleString()}
+                {formatBalanceUsd(appUser?.credits_balance ?? 0)}
               </p>
-              <p className="mt-0.5 text-xs text-[#F4EFE6]/75">Credit Points</p>
+              <p className="mt-0.5 text-xs text-[#F4EFE6]/75">USD wallet · Never expires</p>
               {isLowCredits && (
                 <p className="mt-1.5 text-xs font-medium text-[#E5B391] inline-flex items-center gap-1.5">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -478,65 +517,68 @@ const BillingCredits: React.FC = () => {
             </div>
           </div>
 
-          {/* Card 3: Referrals Earned */}
+          {/* Card 3: Referrals */}
           <div className="rounded-3xl bg-[#FDFBF7] p-6 border border-[#3D3830]/12 flex flex-col justify-between min-h-[168px]">
             <Gift className="h-5 w-5 text-[#8B7355]" />
             <div className="mt-4">
-              <p className="text-xs text-[#8B8275]">Referrals Earned</p>
+              <p className="text-xs text-[#8B8275]">Referrals</p>
               <p className="mt-1 font-mono tabular-nums text-2xl font-medium text-[#3D3830]">
                 {rewardedReferralsCount}{' '}
                 <span className="font-sans text-sm font-normal text-[#5C5449]">rewarded</span>
               </p>
               <p className="mt-1 text-xs text-[#5C5449]">
-                {pendingReferralsCount} pending · +5,000 Credit Points each
+                {isReferralRewardActive
+                  ? `${pendingReferralsCount} pending · +${formatFixedUsd(referralRewardCredits)} each`
+                  : 'Referral rewards are currently paused'}
               </p>
             </div>
           </div>
         </section>
 
-        {/* Compact Refer & Earn Banner Directly Below Top KPI Row */}
-        <section
-          id="refer-and-earn"
-          className="rounded-3xl bg-[#F1ECE3] border border-[#3D3830]/12 px-5 py-4 sm:px-6 sm:py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-        >
-          <div className="flex items-start gap-3 min-w-0">
-            <Gift className="h-5 w-5 text-[#8B7355] shrink-0 mt-0.5" />
-            <div className="min-w-0">
-              <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
-                Refer &amp; Earn +5,000 Credit Points
-              </h2>
-              <p className="text-xs text-[#5C5449] mt-0.5 leading-relaxed">
-                Share your referral link. When a friend completes their first paid top-up or plan upgrade, you both receive 5,000 Credit Points.
-              </p>
+        {/* Refer & Earn Banner (shown only when referral rewards are active) */}
+        {isReferralRewardActive && (
+          <section
+            id="refer-and-earn"
+            className="rounded-3xl bg-[#F1ECE3] border border-[#3D3830]/12 px-5 py-4 sm:px-6 sm:py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+          >
+            <div className="flex items-start gap-3 min-w-0">
+              <Gift className="h-5 w-5 text-[#8B7355] shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
+                  Refer &amp; Earn +{formatFixedUsd(referralRewardCredits)}
+                </h2>
+                <p className="text-xs text-[#5C5449] mt-0.5 leading-relaxed">
+                  Share your referral link. When a friend completes their first paid wallet funding or plan upgrade, you both receive {formatFixedUsd(referralRewardCredits)} in wallet balance.
+                </p>
+              </div>
             </div>
-          </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 lg:w-[420px]">
-            <input
-              type="text"
-              readOnly
-              value={referralUrl}
-              aria-label="Your personal referral link"
-              className="flex-1 min-w-0 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 font-mono text-xs text-[#3D3830] truncate"
-            />
-            <button
-              type="button"
-              onClick={() => void handleCopyReferral()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-4 py-2 text-xs font-medium text-[#FAF7F2] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {copiedReferral ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              <span>{copiedReferral ? 'Copied' : 'Copy Link'}</span>
-            </button>
-          </div>
-        </section>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 lg:w-[420px]">
+              <input
+                type="text"
+                readOnly
+                value={referralUrl}
+                aria-label="Your personal referral link"
+                className="flex-1 min-w-0 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 font-mono text-xs text-[#3D3830] truncate"
+              />
+              <button
+                type="button"
+                onClick={() => void handleCopyReferral()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-4 py-2 text-xs font-medium text-[#FAF7F2] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {copiedReferral ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copiedReferral ? 'Copied' : 'Copy Link'}</span>
+              </button>
+            </div>
+          </section>
+        )}
 
         {isLowCredits && (
           <div className="rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-[#7A3E36]">
             <div className="flex items-center gap-2.5">
               <AlertTriangle className="h-4 w-4 shrink-0" />
               <span>
-                Your balance is below 10% ({(appUser?.credits_balance ?? 0).toLocaleString()} /{' '}
-                {creditBaseline.toLocaleString()} baseline). Top up below whenever you are ready to continue consultations or reports.
+                Your balance is below 10% ({formatBalanceUsd(appUser?.credits_balance ?? 0)} remaining). Add funds below whenever you are ready to continue consultations or reports.
               </span>
             </div>
             <button
@@ -544,7 +586,7 @@ const BillingCredits: React.FC = () => {
               onClick={() => scrollToSection('top-up')}
               className="font-medium underline underline-offset-4 whitespace-nowrap cursor-pointer"
             >
-              View top-up packs
+              Add funds
             </button>
           </div>
         )}
@@ -567,15 +609,90 @@ const BillingCredits: React.FC = () => {
           </div>
         )}
 
-        {/* Top-Up Credit Packs + Currency Switcher Above Packs */}
+        {/* Add Funds — Canonical USD Wallet Packs */}
         <section id="top-up" className="space-y-4 scroll-mt-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <h2 className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D3830]">
-                Top Up Credit Points
+                Add funds
               </h2>
               <p className="mt-1 text-xs text-[#5C5449]">
-                Credits never expire and work across Chat consultations and Deep Research reports.
+                Your wallet balance is denominated in USD, never expires, and works across Chat, Ask Question, Packages, and Reports.
+              </p>
+            </div>
+            <span className="inline-flex items-center self-start sm:self-auto rounded-xl border border-[#3D3830]/12 bg-[#F1ECE3] px-3 py-1.5 font-mono text-[11px] font-medium text-[#5C5449]">
+              Checkout in USD
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {creditPacks.map((pack) => {
+              const usdPrice = Number(pack.prices?.USD ?? 0);
+              const savings = getFundingPackSavings(pack.credits, usdPrice);
+              const badge = pack.bonusLabel ?? savings.savingsLabel ?? (pack.highlight || null);
+              return (
+                <div
+                  key={pack.slug}
+                  className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-6 flex flex-col justify-between space-y-6 hover:border-[#8B7355]/45 transition-colors"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 min-h-[20px] text-xs">
+                      <span className="text-[#8B8275]">Wallet balance</span>
+                      {badge && (
+                        <span className="font-semibold text-[#2D6A4F]">{badge}</span>
+                      )}
+                    </div>
+
+                    <div className="pt-1">
+                      <p className="font-mono tabular-nums text-3xl font-medium text-[#3D3830] leading-tight">
+                        {formatFixedUsd(pack.credits)}
+                      </p>
+                      <p className="text-xs font-medium text-[#5C5449] mt-1">
+                        {savings.savingsUsd > 0
+                          ? `Added to your balance · Pay ${formatFixedUsd(usdPrice, { isUsd: true })}`
+                          : 'Added to your balance'}
+                      </p>
+                    </div>
+
+                    <p className="text-xs text-[#8B8275] pt-1">Funds never expire</p>
+                  </div>
+
+                  <div className="pt-4 border-t border-[#3D3830]/10 flex items-center justify-between gap-4">
+                    <div>
+                      <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                        Pay
+                      </span>
+                      <span className="font-mono tabular-nums text-xl font-medium text-[#3D3830]">
+                        {formatFixedUsd(usdPrice, { isUsd: true })}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={checkoutLoadingSlug === pack.slug || isLoading}
+                      onClick={() => void handleStartCheckout('credit_pack', pack.slug)}
+                      className="inline-flex items-center gap-1.5 rounded-2xl bg-[#4A453D] px-5 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      <span>
+                        {checkoutLoadingSlug === pack.slug ? 'Redirecting...' : 'Add funds'}
+                      </span>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Plans for Consultants */}
+        <section id="upgrade" className="space-y-4 scroll-mt-8">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <h2 className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D3830]">
+                Plans for Consultants
+              </h2>
+              <p className="mt-1 text-xs text-[#5C5449]">
+                Receive included monthly wallet value with recurring renewals.
               </p>
             </div>
 
@@ -595,64 +712,6 @@ const BillingCredits: React.FC = () => {
                 </button>
               ))}
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {creditPacks.map((pack) => (
-              <div
-                key={pack.slug}
-                className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-6 flex flex-col justify-between space-y-6 hover:border-[#8B7355]/45 transition-colors"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2 min-h-[18px] text-xs">
-                    <span className="text-[#8B8275]">Top-Up Pack</span>
-                    {pack.highlight && (
-                      <span className="font-medium text-[#8B7355]">{pack.highlight}</span>
-                    )}
-                  </div>
-
-                  <div className="pt-1">
-                    <p className="font-mono tabular-nums text-3xl font-medium text-[#3D3830] leading-tight">
-                      {pack.credits.toLocaleString()}
-                    </p>
-                    <p className="text-sm font-medium text-[#5C5449] mt-0.5">
-                      Credit Points
-                    </p>
-                  </div>
-
-                  <p className="text-xs text-[#8B8275] pt-1">Credits never expire</p>
-                </div>
-
-                <div className="pt-4 border-t border-[#3D3830]/10 flex items-center justify-between gap-4">
-                  <span className="font-mono tabular-nums text-xl font-medium text-[#3D3830]">
-                    {formatPrice(pack.prices[currency] ?? pack.prices.INR)}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={checkoutLoadingSlug === pack.slug || isLoading}
-                    onClick={() => void handleStartCheckout('credit_pack', pack.slug)}
-                    className="inline-flex items-center gap-1.5 rounded-2xl bg-[#4A453D] px-5 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors disabled:opacity-50 cursor-pointer"
-                  >
-                    <span>
-                      {checkoutLoadingSlug === pack.slug ? 'Redirecting...' : 'Buy Now'}
-                    </span>
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Plans for Consultants */}
-        <section id="upgrade" className="space-y-4 scroll-mt-8">
-          <div>
-            <h2 className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D3830]">
-              Plans for Consultants
-            </h2>
-            <p className="mt-1 text-xs text-[#5C5449]">
-              Expand saved birth profile capacity and receive included monthly Credit Points.
-            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -748,7 +807,7 @@ const BillingCredits: React.FC = () => {
                   </h2>
                 </div>
                 <p className="mt-1 text-xs text-[#5C5449]">
-                  Your activity across the last {usageSummary.periodDays} days. Chart Mini-Apps are included; Credit Points power Chat consultations and Deep Research reports.
+                  Your activity across the last {usageSummary.periodDays} days. Chart Mini-Apps are included; your wallet balance powers Chat consultations and Deep Research reports.
                 </p>
               </div>
               <Link
@@ -816,19 +875,19 @@ const BillingCredits: React.FC = () => {
           </section>
         )}
 
-        {/* Credit History Ledger */}
+        {/* Account Activity Ledger */}
         <section id="history" className="space-y-4 scroll-mt-8">
           <div className="flex items-center gap-2">
             <Receipt className="h-4 w-4 text-[#8B7355]" />
             <h2 className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D3830]">
-              History
+              Account activity
             </h2>
           </div>
 
           <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 overflow-hidden">
             {transactions.length === 0 ? (
               <p className="p-6 text-xs text-[#8B8275]">
-                No credit transactions recorded yet.
+                No account transactions recorded yet.
               </p>
             ) : (
               <div className="overflow-x-auto">
@@ -843,35 +902,42 @@ const BillingCredits: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#3D3830]/10">
-                    {transactions.map((tx) => (
-                      <tr key={tx.id}>
-                        <td className="px-5 py-3 font-mono tabular-nums text-[#8B8275] whitespace-nowrap">
-                          {new Date(tx.created_at).toLocaleDateString('en-GB', {
-                            day: '2-digit',
-                            month: 'short',
-                            year: 'numeric',
-                          })}
-                        </td>
-                        <td className="px-5 py-3 capitalize text-[#3D3830] whitespace-nowrap">
-                          {tx.tx_type.replace(/_/g, ' ')}
-                        </td>
-                        <td className="px-5 py-3 text-[#5C5449]">
-                          {tx.description || '—'}
-                        </td>
-                        <td
-                          className={`px-5 py-3 text-right font-mono tabular-nums whitespace-nowrap ${
-                            tx.amount >= 0 ? 'text-[#2D6A4F]' : 'text-[#3D3830]'
-                          }`}
-                        >
-                          {tx.amount >= 0
-                            ? `+${tx.amount.toLocaleString()}`
-                            : tx.amount.toLocaleString()}
-                        </td>
-                        <td className="px-5 py-3 text-right font-mono tabular-nums text-[#3D3830] whitespace-nowrap">
-                          {tx.balance_after.toLocaleString()}
-                        </td>
-                      </tr>
-                    ))}
+                    {transactions.map((tx) => {
+                      const isFixedTx =
+                        tx.tx_type === 'purchase' ||
+                        tx.tx_type === 'topup' ||
+                        tx.tx_type === 'signup_bonus' ||
+                        tx.tx_type === 'referral_bonus' ||
+                        tx.tx_type === 'report_order' ||
+                        tx.tx_type === 'report_refund';
+                      return (
+                        <tr key={tx.id}>
+                          <td className="px-5 py-3 font-mono tabular-nums text-[#8B8275] whitespace-nowrap">
+                            {new Date(tx.created_at).toLocaleDateString('en-GB', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                            })}
+                          </td>
+                          <td className="px-5 py-3 capitalize text-[#3D3830] whitespace-nowrap">
+                            {tx.tx_type.replace(/_/g, ' ')}
+                          </td>
+                          <td className="px-5 py-3 text-[#5C5449]">
+                            {tx.description || '—'}
+                          </td>
+                          <td
+                            className={`px-5 py-3 text-right font-mono tabular-nums whitespace-nowrap ${
+                              tx.amount >= 0 ? 'text-[#2D6A4F]' : 'text-[#3D3830]'
+                            }`}
+                          >
+                            {formatSignedDeltaUsd(tx.amount, isFixedTx)}
+                          </td>
+                          <td className="px-5 py-3 text-right font-mono tabular-nums text-[#3D3830] whitespace-nowrap">
+                            {formatBalanceUsd(tx.balance_after)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
