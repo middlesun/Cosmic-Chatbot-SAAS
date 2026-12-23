@@ -212,3 +212,24 @@ An incomplete import must never be repaired through speculative code generation.
 - If direct upload is unavailable, request that the founder upload the generated artwork and provide its public URL.
 - Preserve existing asset references unless a replacement has been explicitly authorised.
 
+---
+
+## 7. Protected Cloudflare Infrastructure Files (Do Not Delete or Break)
+
+The following four files are **deployment-critical** and must never be accidentally deleted, emptied, truncated, omitted from Git/import sync, or modified without a justified infrastructure requirement and explicit founder approval:
+
+- `/wrangler.jsonc` — Main web Worker (`cosmic-chatbot-saas`)
+- `/wrangler.prep.jsonc` — Dedicated preparation Worker (`cosmiccouncil-prep`)
+- `/worker.ts` — Main Worker entry point (env sync, `/api/*` routing, fast paths, `PREP_QUEUE`)
+- `/worker.prep.ts` — Slim preparation Worker entry point (`fetch`, `queue`, `scheduled`; `0 node:*` imports)
+
+### Locked Configuration Invariants
+- Preserve Worker names: `cosmic-chatbot-saas` (main) and `cosmiccouncil-prep` (prep).
+- Preserve entry points: `./worker.ts` and `./worker.prep.ts`.
+- Preserve `"keep_vars": true` and `"limits": { "cpu_ms": 30000 }` on both Workers.
+- Preserve `assets` routing on main (`directory: "./dist"`, `binding: "ASSETS"`, `not_found_handling: "single-page-application"`, `run_worker_first: ["/api/*"]`).
+- Preserve queue bindings (`PREP_QUEUE` producer → `cosmiccouncil-prep-queue`; consumer `max_batch_size: 1`, `max_concurrency: 1`, `dead_letter_queue: "cosmiccouncil-prep-dlq"`) and prep crons (`["*/5 * * * *", "5 0 * * *"]`).
+- Never store real API keys, tokens, or secrets in `wrangler.jsonc`, `wrangler.prep.jsonc`, or documentation.
+- Keep `npm run cf:validate` (`scripts/validateCloudflareInfra.mjs`) passing on every build/deploy; reference `/docs/CLOUDFLARE_DEPLOYMENT_AND_RECOVERY.md` for recovery and deployment steps.
+
+

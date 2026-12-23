@@ -6,13 +6,15 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "NODE_ENV=production tsx server.ts",
-    "build": "vite build",
+    "build": "node scripts/validateCloudflareInfra.mjs && vite build",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
+    "cf:validate": "node scripts/validateCloudflareInfra.mjs",
+    "cf:health": "node scripts/verifyDeploymentHealth.mjs",
     "cf:dev": "wrangler dev",
-    "cf:deploy": "npm run build && wrangler deploy",
+    "cf:deploy": "node scripts/validateCloudflareInfra.mjs --target=main && npm run build && wrangler deploy --config wrangler.jsonc",
     "cf:prep:dev": "wrangler dev --config wrangler.prep.jsonc",
-    "cf:prep:deploy": "wrangler deploy --config wrangler.prep.jsonc",
+    "cf:prep:deploy": "node scripts/validateCloudflareInfra.mjs --target=prep && wrangler deploy --config wrangler.prep.jsonc",
     "verify:i2": "npx tsx scripts/verifyOperationalFixes.ts && npx tsx scripts/verifyCloudflareOptimizations.ts && npx tsx scripts/verifyProductionBudgets.ts && npx tsx scripts/verifyAnalyticalEquivalence.ts && npx tsx scripts/verifyPhase2SnapshotIsolation.ts"
   },
   "dependencies": {

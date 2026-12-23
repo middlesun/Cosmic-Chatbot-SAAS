@@ -491,7 +491,7 @@ const AdminCiDataDownloader: React.FC<AdminCiDataDownloaderProps> = ({ getAccess
       </div>
 
       {/* Contextual Options Row */}
-      {(usesTemporalControls || supportsOptionalTemporalToggle || isPortableVariant || variant === 'domain_slice') && (
+      {(usesTemporalControls || supportsOptionalTemporalToggle || isPortableVariant) && (
         <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
           {variant === 'domain_slice' && (
             <div className="space-y-1.5">
