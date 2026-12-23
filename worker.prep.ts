@@ -1,173 +1,167 @@
 /**
- * Slim Cloudflare Preparation Worker (`worker.prep.ts`)
+ * Dedicated Chart Intelligence Preparation Worker (`worker.prep.ts`)
  *
- * Dedicated analytical preparation Worker (`cosmiccouncil-prep`, Workers Paid 30s CPU / 128 MB).
- * Deliberately excludes Express, consultation API routes, PDFKit, OpenRouter LLM clients,
- * `backgroundTask.ts`, and Sanity CMS code to minimize cold-start V8 isolate memory and bundle size.
- *
- * Runtime purity: ZERO `node:*` built-in imports.
- * LifecycleHandlers:
- *   - `fetch`: Minimal `/health` probe (`404` otherwise)
- *   - `queue`: Targeted Cloudflare Queue consumer backed by authoritative Supabase `profile_preparation_queue`
- *   - `scheduled`: Bounded 5-minute Cron catch-up/recovery sweep + UTC-daily `daily_transits` prewarming
+ * Pure Web-Standard Queue consumer + Cron scheduler (`0 node:*` imports):
+ * - Consumes lightweight wake-up signals from `cosmiccouncil-prep-queue`
+ * - Prewarms daily transits and runs bounded Cron catch-up sweeps (fail-closed)
+ * - Propagates required runtime/provider env vars into `process.env` on cold isolates
+ *   without ever logging secret values
  */
 
-import { logger } from './server/lib/logger';
-import { createSupabaseAdminClient } from './server/lib/supabaseAdmin';
-import { CHART_INTELLIGENCE_BUNDLE_VERSION } from './server/services/chartIntelligence';
-import {
-  DAILY_TRANSIT_FALLBACK_TTL_MS,
-  getOrFetchDailyTransits,
-} from './server/services/dailyTransitsService';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from './server/lib/supabaseAdmin';
+import { getOrFetchDailyTransits } from './server/services/dailyTransitsService';
 import {
   handlePreparationQueueSignal,
   runBoundedCronRecoverySweep,
-  syncActiveBundleVersion,
 } from './server/services/preparationJobProcessor';
-
-export interface PrepWorkerEnv {
-  SUPABASE_URL?: string;
-  VITE_SUPABASE_URL?: string;
-  SUPABASE_SERVICE_ROLE_KEY?: string;
-  FREE_ASTROLOGY_API_KEY?: string;
-  FREE_ASTRO_API_KEY?: string;
-  FREE_ASTROLOGY_RATE_MS?: string;
-  FREE_ASTRO_RATE_MS?: string;
-  PREP_CRON_CATCHUP_ENABLED?: string;
-  PREP_CANARY_PROFILE_ID?: string;
-  ENVIRONMENT?: string;
-}
 
 export interface PrepQueueMessageBody {
   profileId?: string;
   bundleVersion?: string;
   reason?: string;
   sentAt?: string;
-  jobId?: string;
 }
 
-export interface CfMessage<Body = unknown> {
-  readonly id: string;
-  readonly timestamp: Date;
-  readonly body: Body;
-  readonly attempts: number;
+export interface CfMessage<T = unknown> {
+  id: string;
+  timestamp: Date;
+  body: T;
+  attempts: number;
   ack(): void;
   retry(options?: { delaySeconds?: number }): void;
 }
 
-export interface CfMessageBatch<Body = unknown> {
-  readonly queue: string;
-  readonly messages: readonly CfMessage<Body>[];
+export interface CfMessageBatch<T = unknown> {
+  queue: string;
+  messages: readonly CfMessage<T>[];
   ackAll(): void;
   retryAll(options?: { delaySeconds?: number }): void;
 }
 
-export interface CfScheduledController {
-  readonly scheduledTime: number;
-  readonly cron: string;
+export interface CfScheduledEvent {
+  cron: string;
+  scheduledTime: number;
   noRetry(): void;
 }
 
-const DEFAULT_PREP_LEASE_SEC = 300;
-const DEFAULT_MAX_QUEUE_RETRIES = 5;
-const DEFAULT_CRON_CATCHUP_LIMIT = 10;
-const DEFAULT_CRON_MAX_JOBS_PER_TICK = 3;
-const DEFAULT_CRON_WALL_BUDGET_MS = 20_000;
-
-let bundleVersionSyncedForIsolate = false;
-let dailyTransitsWarmedUtcDate: string | null = null;
-let dailyTransitsNextRetryAfterMs = 0;
-let testPrepSupabaseOverride: ReturnType<typeof createSupabaseAdminClient> | null = null;
-
-export function resetPrepWorkerStateForTests(): void {
-  bundleVersionSyncedForIsolate = false;
-  dailyTransitsWarmedUtcDate = null;
-  dailyTransitsNextRetryAfterMs = 0;
-  testPrepSupabaseOverride = null;
+export interface PrepWorkerEnv {
+  SUPABASE_URL?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
+  FREE_ASTROLOGY_API_KEY?: string;
+  FREE_ASTRO_API_KEY?: string;
+  FREE_ASTROLOGY_RATE_MS?: string;
+  FREE_ASTRO_RATE_MS?: string;
+  OPENROUTER_API_KEY?: string;
+  LOG_LEVEL?: string;
+  VERBOSE_LOGGING?: string;
+  ENABLE_KERNEL_INVARIANT_CHECKS?: string;
+  PREP_CRON_CATCHUP_ENABLED?: string;
+  PREP_CANARY_PROFILE_ID?: string;
+  [key: string]: unknown;
 }
 
-export function setPrepWorkerSupabaseOverrideForTest(
-  client: ReturnType<typeof createSupabaseAdminClient> | null
-): void {
-  testPrepSupabaseOverride = client;
+const SYNCED_ENV_KEYS = [
+  'SUPABASE_URL',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'FREE_ASTROLOGY_API_KEY',
+  'FREE_ASTRO_API_KEY',
+  'FREE_ASTROLOGY_RATE_MS',
+  'FREE_ASTRO_RATE_MS',
+  'OPENROUTER_API_KEY',
+  'LOG_LEVEL',
+  'VERBOSE_LOGGING',
+  'ENABLE_KERNEL_INVARIANT_CHECKS',
+  'PREP_CRON_CATCHUP_ENABLED',
+  'PREP_CANARY_PROFILE_ID',
+] as const;
+
+let supabaseOverrideForTest: SupabaseClient | null = null;
+let isolateBootedAtMs = Date.now();
+
+export function setPrepWorkerSupabaseOverrideForTest(client: SupabaseClient | null): void {
+  supabaseOverrideForTest = client;
+}
+
+export function resetPrepWorkerStateForTests(): void {
+  supabaseOverrideForTest = null;
+  isolateBootedAtMs = Date.now();
 }
 
 function syncPrepWorkerEnv(env: PrepWorkerEnv): void {
-  if (!env || typeof env !== 'object') return;
-  const stringKeys: Array<keyof PrepWorkerEnv> = [
-    'FREE_ASTROLOGY_API_KEY',
-    'FREE_ASTRO_API_KEY',
-    'FREE_ASTROLOGY_RATE_MS',
-    'FREE_ASTRO_RATE_MS',
-  ];
-  for (const key of stringKeys) {
-    const val = env[key];
-    if (typeof val === 'string' && val.trim().length > 0 && !process.env[key]) {
-      process.env[key] = val.trim();
+  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+  if (!proc?.env) return;
+
+  proc.env.CLOUDFLARE_WORKER = '1';
+  for (const key of SYNCED_ENV_KEYS) {
+    const raw = env[key];
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (trimmed.length > 0) {
+        proc.env[key] = trimmed;
+      } else {
+        delete proc.env[key];
+      }
     }
   }
 }
 
-function resolveSupabaseConfig(env: PrepWorkerEnv): {
-  supabaseUrl: string;
-  serviceRoleKey: string;
-} | null {
-  if (!env || typeof env !== 'object') return null;
-  const supabaseUrl = String(env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').trim();
-  const serviceRoleKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-  if (!supabaseUrl || !serviceRoleKey) return null;
-  return { supabaseUrl, serviceRoleKey };
+function getPrepSupabaseClient(): SupabaseClient | null {
+  if (supabaseOverrideForTest) {
+    return supabaseOverrideForTest;
+  }
+  return getSupabaseAdmin();
 }
 
-function isPrepCronCatchupEnabled(env: PrepWorkerEnv): boolean {
-  const raw = String(env.PREP_CRON_CATCHUP_ENABLED || '').trim().toLowerCase();
-  return raw === 'true' || raw === '1' || raw === 'yes';
+function normalizeId(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
 
-function parseCanaryProfileAllowlist(env: PrepWorkerEnv): Set<string> | null {
-  const raw = String(env.PREP_CANARY_PROFILE_ID || '').trim();
-  if (!raw) return null;
-  const ids = raw
-    .split(',')
-    .map((part) => part.trim().toLowerCase())
-    .filter((part) => part.length > 0);
-  return ids.length > 0 ? new Set(ids) : null;
+function isCronCatchupEnabled(env: PrepWorkerEnv): boolean {
+  return String(env.PREP_CRON_CATCHUP_ENABLED ?? '').trim().toLowerCase() === 'true';
 }
 
-async function ensureBundleVersionSynced(
-  supabase: ReturnType<typeof createSupabaseAdminClient>
-): Promise<void> {
-  if (bundleVersionSyncedForIsolate) return;
-  const ok = await syncActiveBundleVersion(supabase, CHART_INTELLIGENCE_BUNDLE_VERSION);
-  if (ok) bundleVersionSyncedForIsolate = true;
+function getCanaryProfileId(env: PrepWorkerEnv): string {
+  return normalizeId(env.PREP_CANARY_PROFILE_ID);
 }
 
-export default {
+function buildWorkerId(prefix: string): string {
+  return `cf-prep-${prefix}-${isolateBootedAtMs.toString(36)}`;
+}
+
+const workerPrep = {
   async fetch(
     request: Request,
     env: PrepWorkerEnv,
     _ctx: WorkerExecutionContext
   ): Promise<Response> {
+    syncPrepWorkerEnv(env);
     const url = new URL(request.url);
-    if (request.method === 'GET' && (url.pathname === '/health' || url.pathname === '/api/health')) {
+    if (url.pathname === '/health') {
       return new Response(
         JSON.stringify({
-          ok: true,
+          status: 'ok',
           worker: 'cosmiccouncil-prep',
-          bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
-          cronCatchupEnabled: isPrepCronCatchupEnabled(env),
-          canaryLockActive: parseCanaryProfileAllowlist(env) !== null,
+          cronCatchupEnabled: isCronCatchupEnabled(env),
+          canaryLockActive: getCanaryProfileId(env).length > 0,
+          timestamp: new Date().toISOString(),
         }),
         {
           status: 200,
-          headers: { 'content-type': 'application/json; charset=utf-8' },
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+          },
         }
       );
     }
 
-    return new Response(JSON.stringify({ ok: false, error: 'Not Found' }), {
+    return new Response(JSON.stringify({ error: 'Not found' }), {
       status: 404,
-      headers: { 'content-type': 'application/json; charset=utf-8' },
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      },
     });
   },
 
@@ -176,130 +170,111 @@ export default {
     env: PrepWorkerEnv,
     _ctx: WorkerExecutionContext
   ): Promise<void> {
-    const cfg = resolveSupabaseConfig(env);
-    if (!cfg) {
-      console.error('[PrepWorker] Queue handler missing Supabase credentials');
+    syncPrepWorkerEnv(env);
+    const canaryProfileId = getCanaryProfileId(env);
+    const supabase = getPrepSupabaseClient();
+    if (!supabase) {
+      console.error('[PrepWorker] Supabase admin client unavailable for queue batch', {
+        queue: batch.queue,
+        count: batch.messages.length,
+      });
       batch.retryAll({ delaySeconds: 60 });
       return;
     }
 
-    syncPrepWorkerEnv(env);
-
-    const supabase =
-      testPrepSupabaseOverride ?? createSupabaseAdminClient(cfg.supabaseUrl, cfg.serviceRoleKey);
-    await ensureBundleVersionSynced(supabase);
-    const canaryAllowlist = parseCanaryProfileAllowlist(env);
-
     for (const msg of batch.messages) {
-      const workerId = `cf-prep-q-${msg.id.slice(0, 8)}`;
-      const body =
-        msg.body && typeof msg.body === 'object' ? (msg.body as PrepQueueMessageBody) : {};
-      const rawProfileId = typeof body.profileId === 'string' ? body.profileId.trim() : '';
+      const body = msg.body && typeof msg.body === 'object' ? msg.body : {};
+      const msgProfileIdRaw = typeof body.profileId === 'string' ? body.profileId.trim() : '';
+      const msgProfileIdNorm = msgProfileIdRaw.toLowerCase();
 
-      if (canaryAllowlist && (!rawProfileId || !canaryAllowlist.has(rawProfileId.toLowerCase()))) {
-        console.info('[PrepWorker] Skipping non-canary queue message during canary lock', {
+      if (canaryProfileId && msgProfileIdNorm !== canaryProfileId) {
+        console.info('[PrepWorker] Skipping non-canary queue message (canary lock active)', {
           msgId: msg.id,
-          hasProfileId: Boolean(rawProfileId),
+          hasProfileId: msgProfileIdNorm.length > 0,
         });
         msg.ack();
         continue;
       }
 
-      const outcome = await handlePreparationQueueSignal(supabase, {
-        workerId,
-        profileId: rawProfileId || undefined,
-        bundleVersion: typeof body.bundleVersion === 'string' ? body.bundleVersion : undefined,
-        leaseSec: DEFAULT_PREP_LEASE_SEC,
-        msgAttempts: typeof msg.attempts === 'number' ? msg.attempts : 1,
-        maxQueueRetries: DEFAULT_MAX_QUEUE_RETRIES,
-      });
+      try {
+        const outcome = await handlePreparationQueueSignal(supabase, {
+          workerId: buildWorkerId('queue'),
+          profileId: msgProfileIdRaw || undefined,
+          bundleVersion:
+            typeof body.bundleVersion === 'string' ? body.bundleVersion.trim() || undefined : undefined,
+          msgAttempts: msg.attempts,
+        });
 
-      if (outcome.action === 'retry') {
-        msg.retry({ delaySeconds: outcome.delaySeconds ?? 60 });
-      } else {
-        msg.ack();
+        if (outcome.action === 'retry') {
+          msg.retry({ delaySeconds: outcome.delaySeconds ?? 60 });
+        } else {
+          msg.ack();
+        }
+      } catch (err) {
+        console.error('[PrepWorker] Unexpected queue handler error', {
+          msgId: msg.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        msg.retry({ delaySeconds: 60 });
       }
     }
   },
 
   async scheduled(
-    controller: CfScheduledController,
+    event: CfScheduledEvent,
     env: PrepWorkerEnv,
     _ctx: WorkerExecutionContext
   ): Promise<void> {
-    const cfg = resolveSupabaseConfig(env);
-    if (!cfg) {
-      console.error('[PrepWorker] Scheduled handler missing Supabase credentials');
-      return;
-    }
-
     syncPrepWorkerEnv(env);
-
-    const supabase =
-      testPrepSupabaseOverride ?? createSupabaseAdminClient(cfg.supabaseUrl, cfg.serviceRoleKey);
-    await ensureBundleVersionSynced(supabase);
-
-    const nowMs =
-      typeof controller.scheduledTime === 'number' && Number.isFinite(controller.scheduledTime)
-        ? controller.scheduledTime
-        : Date.now();
+    const nowMs = typeof event.scheduledTime === 'number' && Number.isFinite(event.scheduledTime)
+      ? event.scheduledTime
+      : Date.now();
     const todayIso = new Date(nowMs).toISOString().slice(0, 10);
-    const isDedicatedDailyCron = controller.cron === '5 0 * * *';
-    const needsUtcRolloverCheck = dailyTransitsWarmedUtcDate !== todayIso;
-    const retryWindowReady = nowMs >= dailyTransitsNextRetryAfterMs;
+    const supabase = getPrepSupabaseClient();
 
-    if (isDedicatedDailyCron || (needsUtcRolloverCheck && retryWindowReady)) {
-      try {
-        const transitOutcome = await getOrFetchDailyTransits({
-          supabase,
-          todayIso,
-          nowMs,
-        });
-        if (transitOutcome.source === 'provider_api') {
-          dailyTransitsWarmedUtcDate = todayIso;
-          dailyTransitsNextRetryAfterMs = 0;
-        } else {
-          dailyTransitsNextRetryAfterMs = nowMs + DAILY_TRANSIT_FALLBACK_TTL_MS;
-        }
-      } catch (err) {
-        dailyTransitsNextRetryAfterMs = nowMs + DAILY_TRANSIT_FALLBACK_TTL_MS;
-        logger.warn('[PrepWorker] Non-fatal daily transit prewarm error; continuing queue sweep', {
-          error: err,
-          transitDate: todayIso,
-        });
-      }
+    try {
+      await getOrFetchDailyTransits({
+        todayIso,
+        nowMs,
+        supabase,
+      });
+    } catch (err) {
+      console.warn('[PrepWorker] Non-fatal daily transit prewarm error', {
+        cron: event.cron,
+        todayIso,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
 
-    if (!isPrepCronCatchupEnabled(env)) {
-      console.info(
-        '[PrepWorker] Scheduled catch-up sweep skipped (PREP_CRON_CATCHUP_ENABLED != true)',
-        {
-          cron: controller.cron,
-          todayIso,
-        }
-      );
+    if (!isCronCatchupEnabled(env)) {
+      console.info('[PrepWorker] Cron catch-up sweep skipped (PREP_CRON_CATCHUP_ENABLED !== true)', {
+        cron: event.cron,
+      });
       return;
     }
 
-    const workerId = `cf-prep-cron-${controller.scheduledTime}`;
-    const summary = await runBoundedCronRecoverySweep(supabase, {
-      workerId,
-      bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
-      leaseSec: DEFAULT_PREP_LEASE_SEC,
-      catchupLimit: DEFAULT_CRON_CATCHUP_LIMIT,
-      maxJobsPerTick: DEFAULT_CRON_MAX_JOBS_PER_TICK,
-      maxWallMs: DEFAULT_CRON_WALL_BUDGET_MS,
-    });
+    if (!supabase) {
+      console.error('[PrepWorker] Supabase admin client unavailable for scheduled catch-up');
+      return;
+    }
 
-    if (
-      summary.enqueuedMissingCount > 0 ||
-      summary.claimedCount > 0 ||
-      summary.failedCount > 0
-    ) {
-      console.info('[PrepWorker] Scheduled catch-up summary', {
-        workerId,
-        ...summary,
+    try {
+      const result = await runBoundedCronRecoverySweep(supabase, {
+        workerId: buildWorkerId('cron'),
+        todayIso,
+        nowMs,
+      });
+      console.info('[PrepWorker] Cron recovery sweep completed', {
+        cron: event.cron,
+        ...result,
+      });
+    } catch (err) {
+      console.error('[PrepWorker] Cron recovery sweep error', {
+        cron: event.cron,
+        error: err instanceof Error ? err.message : String(err),
       });
     }
   },
 };
+
+export default workerPrep;
