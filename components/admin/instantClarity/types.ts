@@ -84,6 +84,7 @@ export interface AdminOrderListItem {
   max_attempts: number;
   lease_expires_at: string | null;
   credits_charged: number;
+  is_test_order?: boolean;
   generation_cost_usd: number | null;
   generation_tokens_json: {
     promptTokens?: number;
@@ -110,6 +111,7 @@ export interface AdminOrderDetail extends Record<string, unknown> {
   status: string;
   pdf_status: string;
   credits_charged: number;
+  is_test_order?: boolean;
   generation_cost_usd: number | null;
   generation_tokens_json: Record<string, unknown> | null;
   verification_json: {

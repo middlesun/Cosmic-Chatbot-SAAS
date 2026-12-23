@@ -29,6 +29,11 @@ import {
   recoverStaleReportOrders,
 } from '../workers/reportWorker';
 import {
+  buildOrderProfileSnapshot,
+  validateIntakeAnswers,
+  type CheckoutProfileRow,
+} from '../services/instantClarityCheckout';
+import {
   DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
   enforceMandatoryVerification,
   normalizeSlug,
@@ -51,9 +56,12 @@ const ADMIN_PRODUCT_COLUMNS =
 const ADMIN_PRODUCT_COLUMNS_LEGACY =
   'id, slug, name, category, short_description, long_description, price_credits, sort_order, is_active, model_id, prompt_chain_json';
 
-const ADMIN_ORDER_LIST_COLUMNS =
+const ADMIN_ORDER_LIST_COLUMNS_BASE =
   'id, user_id, batch_id, report_catalog_id, profile_id, partner_profile_id, astrology_mode, status, pdf_status, progress_step, attempt_count, max_attempts, lease_owner, lease_expires_at, last_heartbeat_at, credits_charged, generation_cost_usd, generation_tokens_json, verification_json, refunded_at, error_message, linked_conversation_id, custom_question_text, custom_scope_accepted_at, created_at, completed_at';
 
+const ADMIN_ORDER_LIST_COLUMNS = `${ADMIN_ORDER_LIST_COLUMNS_BASE}, is_test_order`;
+
+const ADMIN_ORDER_DETAIL_COLUMNS_BASE = `${ADMIN_ORDER_LIST_COLUMNS_BASE}, step_outputs_json, intake_answers_json`;
 const ADMIN_ORDER_DETAIL_COLUMNS = `${ADMIN_ORDER_LIST_COLUMNS}, step_outputs_json, intake_answers_json`;
 
 function isMissingColOrTableError(
@@ -1423,6 +1431,226 @@ router.get('/playbooks', async (_req: AuthenticatedRequest, res) => {
   res.json({ playbooks, readOnly: true });
 });
 
+// ─── c2) Admin Credit-Free Test Consultation (exact production pipeline) ─────
+
+router.post('/products/:id/test-order', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const productId = String(req.params.id || '').trim();
+  const body = (req.body || {}) as Record<string, unknown>;
+  const profileId =
+    typeof body.profileId === 'string'
+      ? body.profileId.trim()
+      : typeof body.profile_id === 'string'
+      ? body.profile_id.trim()
+      : '';
+  const partnerProfileId =
+    typeof body.partnerProfileId === 'string'
+      ? body.partnerProfileId.trim()
+      : typeof body.partner_profile_id === 'string'
+      ? body.partner_profile_id.trim()
+      : '';
+  const userQuestions =
+    typeof body.userQuestions === 'string' && body.userQuestions.trim()
+      ? body.userQuestions.trim().slice(0, 3000)
+      : typeof body.user_questions === 'string' && body.user_questions.trim()
+      ? body.user_questions.trim().slice(0, 3000)
+      : null;
+  const astrologyMode: 'vedic' | 'western' =
+    body.astrologyMode === 'western' || body.astrology_mode === 'western' ? 'western' : 'vedic';
+
+  if (!profileId) {
+    res.status(400).json({ error: 'Please select a primary birth profile for the test run.' });
+    return;
+  }
+
+  const { isOpenRouterConfiguredAsync } = await import('../services/openrouter');
+  if (!(await isOpenRouterConfiguredAsync())) {
+    res.status(503).json({ error: 'OPENROUTER_API_KEY is not configured on the server.' });
+    return;
+  }
+
+  const { data: catalogItem, error: catErr } = await supabaseAdmin
+    .from('report_catalog')
+    .select('id, slug, name, requires_synastry, intake_schema_json, is_active')
+    .eq('id', productId)
+    .maybeSingle();
+
+  if (catErr || !catalogItem) {
+    res.status(404).json({ error: 'Consultation product not found.' });
+    return;
+  }
+
+  const intakeValidation = validateIntakeAnswers(
+    (catalogItem as { intake_schema_json?: unknown }).intake_schema_json,
+    body.intakeAnswers ?? body.intake_answers_json
+  );
+  if (!intakeValidation.ok) {
+    res.status(400).json({
+      code: 'INVALID_INTAKE_ANSWERS',
+      error: intakeValidation.errors[0] || 'Required intake details are missing.',
+      errors: intakeValidation.errors,
+    });
+    return;
+  }
+
+  const loadProfile = async (id: string) => {
+    const { data } = await supabaseAdmin
+      .from('profiles')
+      .select(
+        'id, user_id, name, is_activated, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset'
+      )
+      .eq('id', id)
+      .maybeSingle();
+    return (data as unknown as CheckoutProfileRow | null) ?? null;
+  };
+
+  const primaryProfile = await loadProfile(profileId);
+  if (!primaryProfile) {
+    res.status(404).json({ error: 'Selected primary birth profile was not found.' });
+    return;
+  }
+  if (primaryProfile.user_id && primaryProfile.user_id !== req.appUser.id) {
+    res.status(403).json({ error: 'Test orders may only use profiles owned by the signed-in admin.' });
+    return;
+  }
+
+  let partnerProfile: CheckoutProfileRow | null = null;
+  if ((catalogItem as { requires_synastry?: boolean }).requires_synastry) {
+    if (!partnerProfileId) {
+      res.status(400).json({ error: 'This dual-chart product requires a partner profile.' });
+      return;
+    }
+    if (partnerProfileId === primaryProfile.id) {
+      res.status(400).json({ error: 'Primary and partner profiles must be distinct.' });
+      return;
+    }
+    partnerProfile = await loadProfile(partnerProfileId);
+    if (!partnerProfile) {
+      res.status(404).json({ error: 'Selected partner birth profile was not found.' });
+      return;
+    }
+    if (partnerProfile.user_id && partnerProfile.user_id !== req.appUser.id) {
+      res.status(403).json({ error: 'Test orders may only use profiles owned by the signed-in admin.' });
+      return;
+    }
+  }
+
+  // Activate profile(s) if not yet activated (exact parity with customer checkout)
+  const profilesToCheck = [primaryProfile, ...(partnerProfile ? [partnerProfile] : [])];
+  for (const prof of profilesToCheck) {
+    if (prof.is_activated) continue;
+    const { isAstrologyApiConfigured } = await import('../services/astrologyApi');
+    if (!isAstrologyApiConfigured()) {
+      res.status(503).json({ error: 'Birth chart engine is not configured to activate this profile.' });
+      return;
+    }
+    const { compileBirthChart } = await import('../services/chartCompiler');
+    const toOptNum = (v: number | string | null | undefined): number | undefined => {
+      if (v === null || v === undefined || v === '') return undefined;
+      const n = typeof v === 'number' ? v : Number(v);
+      return Number.isFinite(n) ? n : undefined;
+    };
+    const compiled = await compileBirthChart({
+      name: prof.name,
+      birthDate: prof.birth_date,
+      birthTime: prof.birth_time,
+      birthCity: prof.birth_city,
+      birthState: prof.birth_state ?? undefined,
+      birthCountry: prof.birth_country,
+      latitude: toOptNum(prof.latitude),
+      longitude: toOptNum(prof.longitude),
+      timezoneOffset: toOptNum(prof.timezone_offset),
+    });
+    await supabaseAdmin
+      .from('profiles')
+      .update({
+        latitude: compiled.location.latitude,
+        longitude: compiled.location.longitude,
+        timezone_offset: compiled.location.timezoneOffset,
+        chart_json: compiled.chartJson,
+        chart_text_context: compiled.chartTextContext,
+        is_activated: true,
+        activated_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', prof.id);
+    prof.is_activated = true;
+  }
+
+  const capturedAt = new Date().toISOString();
+  const modeLabel = astrologyMode === 'western' ? 'Western' : 'Vedic';
+  const insertPayload: Record<string, unknown> = {
+    user_id: req.appUser.id,
+    profile_id: primaryProfile.id,
+    partner_profile_id: partnerProfile?.id || null,
+    profile_snapshot_json: buildOrderProfileSnapshot(primaryProfile, astrologyMode, capturedAt),
+    partner_profile_snapshot_json: partnerProfile
+      ? buildOrderProfileSnapshot(partnerProfile, astrologyMode, capturedAt)
+      : null,
+    report_catalog_id: catalogItem.id,
+    astrology_mode: astrologyMode,
+    user_questions: userQuestions,
+    intake_answers_json: intakeValidation.sanitized,
+    credits_charged: 0,
+    is_test_order: true,
+    status: 'queued',
+    pdf_status: 'pending',
+    progress_step: `[ADMIN TEST] Queued for ${modeLabel} sequential synthesis`,
+  };
+
+  let { data: inserted, error: insertErr } = await supabaseAdmin
+    .from('report_orders')
+    .insert(insertPayload)
+    .select('id, status, credits_charged, is_test_order, astrology_mode, report_catalog_id, profile_id, partner_profile_id, created_at')
+    .single();
+
+  if (insertErr && isMissingColOrTableError(insertErr)) {
+    const msg = String(insertErr.message || '');
+    if (/is_test_order/i.test(msg)) {
+      res.status(409).json({
+        code: 'MIGRATION_REQUIRED',
+        error:
+          'Apply supabase/migrations/050_report_orders_is_test_order.sql before running credit-free Admin test orders.',
+      });
+      return;
+    }
+    const withoutSnapshots = { ...insertPayload };
+    delete withoutSnapshots.profile_snapshot_json;
+    delete withoutSnapshots.partner_profile_snapshot_json;
+    ({ data: inserted, error: insertErr } = await supabaseAdmin
+      .from('report_orders')
+      .insert(withoutSnapshots)
+      .select('id, status, credits_charged, is_test_order, astrology_mode, report_catalog_id, profile_id, partner_profile_id, created_at')
+      .single());
+  }
+
+  if (insertErr || !inserted) {
+    logger.error('[adminInstantClarity] Failed to create admin test order', {
+      productId,
+      error: insertErr?.message,
+    });
+    res.status(500).json({ error: insertErr?.message || 'Failed to create test order.' });
+    return;
+  }
+
+  const appOrigin = `${req.protocol}://${req.get('host')}`;
+  // Exact production pipeline — records generation_cost_usd, tokens, verification & Inspector trace;
+  // skips deduct_user_credits and commercial funnel events.
+  enqueueReportOrder(String((inserted as { id: string }).id), appOrigin, astrologyMode);
+
+  res.status(201).json({
+    ok: true,
+    order: inserted,
+    creditsCharged: 0,
+    isTestOrder: true,
+  });
+});
+
 // ─── d) Orders, Verification, Cost & Recovery Console ────────────────────────
 
 router.get('/orders', async (req: AuthenticatedRequest, res) => {
@@ -1438,23 +1666,44 @@ router.get('/orders', async (req: AuthenticatedRequest, res) => {
   const limitRaw = Number(req.query.limit ?? 80);
   const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(200, Math.round(limitRaw))) : 80;
 
-  let query = supabaseAdmin
-    .from('report_orders')
-    .select(ADMIN_ORDER_LIST_COLUMNS)
-    .order('created_at', { ascending: false })
-    .limit(limit);
+  const includeTestsParam =
+    typeof req.query.include_tests === 'string' ? req.query.include_tests.trim().toLowerCase() : '';
+  const onlyTests = includeTestsParam === 'only';
+  const excludeTests = includeTestsParam === 'false';
 
-  if (statusFilter && ['queued', 'processing', 'completed', 'failed'].includes(statusFilter)) {
-    query = query.eq('status', statusFilter);
-  }
-  if (pdfStatusFilter && ['pending', 'generating', 'ready', 'failed'].includes(pdfStatusFilter)) {
-    query = query.eq('pdf_status', pdfStatusFilter);
-  }
-  if (batchIdFilter) {
-    query = query.eq('batch_id', batchIdFilter);
-  }
+  const runOrdersQuery = async (cols: string, applyTestFilter: boolean) => {
+    let q = supabaseAdmin
+      .from('report_orders')
+      .select(cols)
+      .order('created_at', { ascending: false })
+      .limit(limit);
 
-  const { data: orderRows, error } = await query;
+    if (statusFilter && ['queued', 'processing', 'completed', 'failed'].includes(statusFilter)) {
+      q = q.eq('status', statusFilter);
+    }
+    if (pdfStatusFilter && ['pending', 'generating', 'ready', 'failed'].includes(pdfStatusFilter)) {
+      q = q.eq('pdf_status', pdfStatusFilter);
+    }
+    if (batchIdFilter) {
+      q = q.eq('batch_id', batchIdFilter);
+    }
+    if (applyTestFilter && onlyTests) {
+      q = q.eq('is_test_order', true);
+    } else if (applyTestFilter && excludeTests) {
+      q = q.eq('is_test_order', false);
+    }
+    return q;
+  };
+
+  let { data: orderRows, error } = await runOrdersQuery(ADMIN_ORDER_LIST_COLUMNS, true);
+  if (error && isMissingColOrTableError(error)) {
+    // Graceful fallback before migration 050_report_orders_is_test_order.sql is applied
+    if (onlyTests) {
+      res.json({ orders: [], testFlagMigrationMissing: true });
+      return;
+    }
+    ({ data: orderRows, error } = await runOrdersQuery(ADMIN_ORDER_LIST_COLUMNS_BASE, false));
+  }
   if (error) {
     res.status(isMissingColOrTableError(error) ? 503 : 500).json({
       error: error.message || 'Failed to load orders',
@@ -1518,6 +1767,7 @@ router.get('/orders', async (req: AuthenticatedRequest, res) => {
       max_attempts: Number(r.max_attempts || 3),
       lease_expires_at: r.lease_expires_at ?? null,
       credits_charged: Number(r.credits_charged || 0),
+      is_test_order: r.is_test_order === true,
       generation_cost_usd: r.generation_cost_usd !== null && r.generation_cost_usd !== undefined
         ? Number(r.generation_cost_usd)
         : null,
@@ -1550,11 +1800,19 @@ router.get('/orders/:id', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  const { data, error } = await supabaseAdmin
+  let { data, error } = await supabaseAdmin
     .from('report_orders')
     .select(ADMIN_ORDER_DETAIL_COLUMNS)
     .eq('id', req.params.id)
     .maybeSingle();
+
+  if (error && isMissingColOrTableError(error)) {
+    ({ data, error } = await supabaseAdmin
+      .from('report_orders')
+      .select(ADMIN_ORDER_DETAIL_COLUMNS_BASE)
+      .eq('id', req.params.id)
+      .maybeSingle());
+  }
 
   if (error || !data) {
     res.status(404).json({ error: 'Order not found.' });
@@ -1592,6 +1850,7 @@ router.get('/orders/:id', async (req: AuthenticatedRequest, res) => {
       lease_expires_at: row.lease_expires_at ?? null,
       last_heartbeat_at: row.last_heartbeat_at ?? null,
       credits_charged: Number(row.credits_charged || 0),
+      is_test_order: row.is_test_order === true,
       generation_cost_usd:
         row.generation_cost_usd !== null && row.generation_cost_usd !== undefined
           ? Number(row.generation_cost_usd)
@@ -1779,14 +2038,42 @@ router.post('/orders/:id/refund', async (req: AuthenticatedRequest, res) => {
       ? req.body.reason.trim().slice(0, 240)
       : 'Manual administrator refund';
 
-  const { data: order } = await supabaseAdmin
+  let orderRes = await supabaseAdmin
     .from('report_orders')
-    .select('id, user_id, credits_charged, status, progress_step, error_message, refunded_at')
+    .select('id, user_id, credits_charged, is_test_order, status, progress_step, error_message, refunded_at')
     .eq('id', req.params.id)
     .maybeSingle();
 
+  if (orderRes.error && isMissingColOrTableError(orderRes.error)) {
+    orderRes = await supabaseAdmin
+      .from('report_orders')
+      .select('id, user_id, credits_charged, status, progress_step, error_message, refunded_at')
+      .eq('id', req.params.id)
+      .maybeSingle() as typeof orderRes;
+  }
+  const order = orderRes.data as
+    | {
+        id: string;
+        user_id: string;
+        credits_charged: number | null;
+        is_test_order?: boolean | null;
+        status: string;
+        progress_step: string | null;
+        error_message: string | null;
+        refunded_at: string | null;
+      }
+    | null;
+
   if (!order) {
     res.status(404).json({ error: 'Order not found.' });
+    return;
+  }
+
+  if (order.is_test_order === true) {
+    res.status(400).json({
+      code: 'TEST_ORDER_NO_REFUND',
+      error: 'Admin test orders are credit-free and cannot be refunded.',
+    });
     return;
   }
 
@@ -1885,7 +2172,7 @@ router.get('/analytics', async (req: AuthenticatedRequest, res) => {
   const days = Number.isFinite(daysRaw) ? Math.max(1, Math.min(365, Math.round(daysRaw))) : 30;
   const sinceIso = new Date(Date.now() - days * 86_400_000).toISOString();
 
-  const [eventsRes, ordersRes, catalogRes] = await Promise.all([
+  const [eventsRes, ordersResRaw, catalogRes] = await Promise.all([
     supabaseAdmin
       .from('instant_clarity_events')
       .select('event_name, topic_slug, product_slug, step_name, intent_tag, created_at')
@@ -1893,13 +2180,22 @@ router.get('/analytics', async (req: AuthenticatedRequest, res) => {
       .limit(10000),
     supabaseAdmin
       .from('report_orders')
-      .select('id, report_catalog_id, status, credits_charged, generation_cost_usd, refunded_at, linked_conversation_id, created_at')
+      .select('id, report_catalog_id, status, credits_charged, is_test_order, generation_cost_usd, refunded_at, linked_conversation_id, created_at')
       .gte('created_at', sinceIso)
       .limit(5000),
     supabaseAdmin
       .from('report_catalog')
       .select('id, slug, name'),
   ]);
+
+  let ordersRes = ordersResRaw;
+  if (ordersRes.error && isMissingColOrTableError(ordersRes.error)) {
+    ordersRes = (await supabaseAdmin
+      .from('report_orders')
+      .select('id, report_catalog_id, status, credits_charged, generation_cost_usd, refunded_at, linked_conversation_id, created_at')
+      .gte('created_at', sinceIso)
+      .limit(5000)) as typeof ordersResRaw;
+  }
 
   const events = (!eventsRes.error && Array.isArray(eventsRes.data) ? eventsRes.data : []) as Array<{
     event_name: string;
@@ -1908,15 +2204,18 @@ router.get('/analytics', async (req: AuthenticatedRequest, res) => {
     step_name?: string | null;
     intent_tag?: string | null;
   }>;
-  const orders = (!ordersRes.error && Array.isArray(ordersRes.data) ? ordersRes.data : []) as Array<{
+  const allOrders = (!ordersRes.error && Array.isArray(ordersRes.data) ? ordersRes.data : []) as Array<{
     id: string;
     report_catalog_id: string;
     status: string;
     credits_charged?: number | null;
+    is_test_order?: boolean | null;
     generation_cost_usd?: number | null;
     refunded_at?: string | null;
     linked_conversation_id?: string | null;
   }>;
+  // Strictly exclude Admin credit-free test orders from commercial revenue & funnel metrics
+  const orders = allOrders.filter((o) => o.is_test_order !== true);
 
   const catalogById = new Map<string, { slug: string; name: string }>();
   for (const c of (catalogRes.data || []) as Array<{ id: string; slug: string; name: string }>) {

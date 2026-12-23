@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -39,7 +40,7 @@ const SHORT_MONTHS = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
 
-function formatBirthDateDisplay(raw?: string | null): string {
+export function formatBirthDateDisplay(raw?: string | null): string {
   const trimmed = raw?.trim();
   if (!trimmed) return 'Not provided';
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
@@ -54,7 +55,7 @@ function formatBirthDateDisplay(raw?: string | null): string {
   return trimmed;
 }
 
-function formatBirthTimeDisplay(raw?: string | null): string {
+export function formatBirthTimeDisplay(raw?: string | null): string {
   const trimmed = raw?.trim();
   if (!trimmed) return 'Not provided';
   const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(trimmed);
@@ -70,7 +71,7 @@ function formatBirthTimeDisplay(raw?: string | null): string {
   return trimmed;
 }
 
-function formatBirthPlaceDisplay(profile: SimpleProfileOption | null): string {
+export function formatBirthPlaceDisplay(profile: SimpleProfileOption | null): string {
   if (!profile) return 'Not provided';
   const parts = [profile.birth_city, profile.birth_state, profile.birth_country]
     .map((v) => (typeof v === 'string' ? v.trim() : ''))
@@ -89,6 +90,12 @@ export interface PackageDetailSheetProps {
   topic: InstantClarityTopicDTO | null;
   mode: 'sheet' | 'inspector';
   onClose: () => void;
+  /** Stable identifier for the item currently being edited/viewed so local toggles reset only on true change */
+  instanceKey?: string | null;
+  /** True when editing an already-added consultation card from the order tray */
+  isEditingExisting?: boolean;
+  /** How many copies of this product slug are already in the order tray */
+  existingCopyCount?: number;
   // Auth / profile state
   isAuthenticated: boolean;
   effectivePreviewMode: boolean;
@@ -105,15 +112,20 @@ export interface PackageDetailSheetProps {
   onContextTextChange: (val: string) => void;
   intakeAnswers: Record<string, string | number | boolean>;
   onIntakeAnswerChange: (fieldId: string, val: string | number | boolean) => void;
-  // Pricing & checkout state
+  // Pricing & actions
   priceCreditsText: string;
   currencyEstimateText: string | null;
   creditsBalance: number;
   submitting: boolean;
-  submitError: string | null;
-  insufficientCredits: { required?: number; available?: number } | null;
-  previewNotice: string | null;
-  onSubmitOrder: () => void;
+  sheetError: string | null;
+  insufficientCredits?: { required?: number; available?: number } | null;
+  previewNotice?: string | null;
+  /** Primary action: adds to tray or saves edits to existing tray card */
+  onAddOrSaveToOrder: () => void;
+  /** Optional quick action when user wants to buy this single package immediately without an extra step */
+  onOrderNow?: () => void;
+  trayCount?: number;
+  trayFull?: boolean;
   onSignIn: () => void;
 }
 
@@ -122,6 +134,9 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
   topic,
   mode,
   onClose,
+  instanceKey,
+  isEditingExisting = false,
+  existingCopyCount = 0,
   isAuthenticated,
   effectivePreviewMode,
   profiles,
@@ -140,26 +155,39 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
   currencyEstimateText,
   creditsBalance,
   submitting,
-  submitError,
+  sheetError,
   insufficientCredits,
   previewNotice,
-  onSubmitOrder,
+  onAddOrSaveToOrder,
+  onOrderNow,
+  trayCount = 0,
+  trayFull = false,
   onSignIn,
 }) => {
   const [expanded, setExpanded] = useState(false);
-  const [showContextInput, setShowContextInput] = useState(false);
+  const [showContextInput, setShowContextInput] = useState(Boolean(contextText.trim()));
   const [editingChartA, setEditingChartA] = useState(false);
   const [editingChartB, setEditingChartB] = useState(false);
+  const [sheetTall, setSheetTall] = useState(false);
 
-  // Reset expansion state whenever switching to a different package
+  const resetToken = instanceKey || product?.slug || '';
+
+  // Reset local disclosure toggles ONLY when switching to a genuinely different package or tray card
   useEffect(() => {
     setExpanded(false);
     setShowContextInput(Boolean(contextText.trim()));
     setEditingChartA(false);
     setEditingChartB(false);
-  }, [product?.slug]);
+    setSheetTall(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetToken]);
 
-  // Close mobile bottom sheet on Escape key + lock background scroll
+  // If existing context arrives (e.g. from clicking Edit on a tray card), ensure textarea is visible
+  useEffect(() => {
+    if (contextText.trim()) setShowContextInput(true);
+  }, [contextText]);
+
+  // Close mobile bottom sheet on Escape key + lock background scroll cleanly
   useEffect(() => {
     if (mode !== 'sheet' || !product) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -183,7 +211,8 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
           </div>
           <p className="text-sm font-medium text-[#3D3830]">Select an investigation</p>
           <p className="mt-1 text-xs text-[#8B8275] max-w-[26ch] leading-relaxed">
-            Tap any package on the left to inspect its scope, deliverables, and order details.
+            Tap any package on the left to inspect its scope, deliverables, add your context, and
+            include it in your order.
           </p>
         </aside>
       );
@@ -208,6 +237,12 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
   );
 
   const traditionLabel = formatTraditionLabel(astrologyMode);
+  const canAdd = !trayFull || isEditingExisting;
+  const primaryActionLabel = isEditingExisting
+    ? 'Save Changes'
+    : existingCopyCount > 0
+    ? 'Add Another Copy'
+    : 'Add to Order';
 
   const bodyContent = (
     <div className="flex flex-col h-full min-h-0">
@@ -218,9 +253,9 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
         }`}
       >
         <div className="min-w-0 space-y-2">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <DimensionalIconBadge topic={topic} size="md" />
-            <div className="min-w-0 text-xs text-[#8B8275] flex items-center gap-1.5">
+            <div className="min-w-0 text-xs text-[#8B8275] flex items-center gap-1.5 flex-wrap">
               <span className="truncate">{topic?.name || product.topicName || 'Report'}</span>
               {product.requiresSynastry && (
                 <>
@@ -229,6 +264,12 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
                     <Users className="h-3 w-3" />
                     Dual chart
                   </span>
+                </>
+              )}
+              {isEditingExisting && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-medium text-[#6B5733]">Editing item</span>
                 </>
               )}
             </div>
@@ -248,11 +289,16 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
       </div>
 
       {/* Scrollable Body */}
-      <div
-        className={`flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 ${
-          mode === 'sheet' ? 'px-5 pb-4' : 'px-5 pb-4'
-        }`}
-      >
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 px-5 pb-4">
+        {/* Duplicate safeguard notice when already in order */}
+        {!isEditingExisting && existingCopyCount > 0 && (
+          <div className="rounded-xl border border-[#B8965A]/30 bg-[#FBF6EB] px-3.5 py-2.5 text-xs text-[#5E4A24] leading-relaxed">
+            {existingCopyCount === 1
+              ? 'This consultation is already in your order. You can edit it in Your Order or add another copy with different context or partner details.'
+              : `${existingCopyCount} copies of this consultation are already in your order. Adding another creates a separate instance with its own context.`}
+          </div>
+        )}
+
         {/* Prominent opening hook & editorial introduction */}
         <div className="space-y-2.5">
           <p className="text-[14px] font-medium leading-snug text-[#3D3830]">
@@ -355,7 +401,7 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
                       value={typeof val === 'string' ? val : ''}
                       onChange={(e) => onIntakeAnswerChange(field.id, e.target.value)}
                       placeholder={field.placeholder || ''}
-                      className="w-full rounded-xl border border-[#3D3830]/16 bg-[#ECE6DB]/65 px-3 py-2 text-xs text-[#3D3830] placeholder:text-[#8B8275] shadow-[inset_0_1px_3px_rgba(61,56,48,0.08)] focus:outline-none focus:border-[#4A453D]/45 focus:bg-[#F5F1E8]"
+                      className="w-full rounded-xl border border-[#3D3830]/16 bg-[#ECE6DB]/65 px-3 py-2 text-[13px] text-[#3D3830] placeholder:text-[#8B8275] shadow-[inset_0_1px_3px_rgba(61,56,48,0.08)] focus:outline-none focus:border-[#4A453D]/45 focus:bg-[#F5F1E8]"
                     />
                   ) : field.type === 'boolean' ? (
                     <label className="inline-flex items-center gap-2 text-xs text-[#5C5449] cursor-pointer py-1">
@@ -373,7 +419,7 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
                       value={typeof val === 'number' || typeof val === 'string' ? val : ''}
                       onChange={(e) => onIntakeAnswerChange(field.id, e.target.value)}
                       placeholder={field.placeholder || ''}
-                      className="w-full rounded-xl border border-[#3D3830]/16 bg-[#ECE6DB]/65 px-3 py-2 text-xs font-mono tabular-nums text-[#3D3830] shadow-[inset_0_1px_3px_rgba(61,56,48,0.08)] focus:outline-none focus:border-[#4A453D]/45"
+                      className="w-full rounded-xl border border-[#3D3830]/16 bg-[#ECE6DB]/65 px-3 py-2 text-[13px] font-mono tabular-nums text-[#3D3830] shadow-[inset_0_1px_3px_rgba(61,56,48,0.08)] focus:outline-none focus:border-[#4A453D]/45"
                     />
                   ) : (
                     <input
@@ -381,7 +427,7 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
                       value={typeof val === 'string' ? val : ''}
                       onChange={(e) => onIntakeAnswerChange(field.id, e.target.value)}
                       placeholder={field.placeholder || ''}
-                      className="w-full rounded-xl border border-[#3D3830]/16 bg-[#ECE6DB]/65 px-3 py-2 text-xs text-[#3D3830] shadow-[inset_0_1px_3px_rgba(61,56,48,0.08)] focus:outline-none focus:border-[#4A453D]/45"
+                      className="w-full rounded-xl border border-[#3D3830]/16 bg-[#ECE6DB]/65 px-3 py-2 text-[13px] text-[#3D3830] shadow-[inset_0_1px_3px_rgba(61,56,48,0.08)] focus:outline-none focus:border-[#4A453D]/45"
                     />
                   )}
                   {field.help_text && (
@@ -393,7 +439,7 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
           </div>
         )}
 
-        {/* Optional personal context — genuinely collapsed by default */}
+        {/* Package-specific questions & context */}
         <div className="border-t border-[#3D3830]/10 pt-3">
           {!showContextInput ? (
             <button
@@ -402,14 +448,15 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
               className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] transition-colors cursor-pointer py-1"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Add personal context</span>
+              <span>Add questions &amp; context</span>
               <span className="font-normal text-[#8B8275]">· optional</span>
             </button>
           ) : (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <label className="text-xs font-medium text-[#3D3830]">
-                  Personal context <span className="font-normal text-[#8B8275]">· optional</span>
+                  Your questions &amp; context{' '}
+                  <span className="font-normal text-[#8B8275]">· for this package only</span>
                 </label>
                 {!contextText.trim() && (
                   <button
@@ -425,14 +472,14 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
                 rows={3}
                 value={contextText}
                 onChange={(e) => onContextTextChange(e.target.value)}
-                placeholder="Share anything specific about your situation, timeline, or question…"
-                className="w-full rounded-xl border border-[#3D3830]/16 bg-[#ECE6DB]/70 px-3.5 py-2.5 text-[13px] leading-relaxed text-[#3D3830] placeholder:text-[#8B8275] shadow-[inset_0_1.5px_3px_rgba(61,56,48,0.1)] focus:outline-none focus:border-[#4A453D]/45 focus:bg-[#F5F1E8] transition-colors resize-y"
+                placeholder="Share anything specific about your circumstances, timeline, or question for this consultation…"
+                className="w-full rounded-xl border border-[#3D3830]/16 bg-[#ECE6DB]/70 px-3.5 py-2.5 text-[13.5px] leading-relaxed text-[#3D3830] placeholder:text-[#8B8275] shadow-[inset_0_1.5px_3px_rgba(61,56,48,0.1)] focus:outline-none focus:border-[#4A453D]/45 focus:bg-[#F5F1E8] transition-colors resize-y"
               />
             </div>
           )}
         </div>
 
-        {/* Always-Visible Inline Confirm Birth Chart Profile Card */}
+        {/* Inline Birth Chart Profile confirmation (shared Chart A + per-package Chart B for synastry) */}
         <div
           className="rounded-2xl border border-[#3D3830]/14 bg-[#F7F2E9] p-3.5 space-y-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]"
           aria-label="Confirm Birth Chart Profile"
@@ -445,11 +492,11 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
                 <User className="h-4 w-4 text-[#8B7355] shrink-0" />
               )}
               <p className="text-xs font-semibold tracking-[-0.01em] text-[#3D3830] truncate">
-                Confirm Birth Chart Profile
+                {product.requiresSynastry ? 'Birth Chart Profiles' : 'Primary Birth Chart'}
               </p>
             </div>
             <span className="text-[11px] font-medium text-[#8B8275] shrink-0">
-              {product.requiresSynastry ? '2 charts' : 'Locked at order'}
+              {product.requiresSynastry ? '2 charts required' : 'Shared across order'}
             </span>
           </div>
 
@@ -472,12 +519,12 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
               </div>
             ) : (
               <div className="space-y-2.5">
-                {/* Chart A (Primary / Single) */}
+                {/* Chart A (shared primary profile) */}
                 <div className="rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] p-3 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#8B8275]">
-                        {product.requiresSynastry ? 'Chart A · Your Profile' : 'Selected Chart'}
+                        {product.requiresSynastry ? 'Chart A · Your Profile (Shared)' : 'Selected Chart (Shared)'}
                       </p>
                       <p className="text-[13.5px] font-semibold text-[#3D3830] truncate mt-0.5">
                         {primaryProfile ? (
@@ -497,7 +544,7 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
                     <button
                       type="button"
                       onClick={() => setEditingChartA((prev) => !prev)}
-                      className="min-h-[44px] shrink-0 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7] active:bg-[#E2D9C9] transition-colors cursor-pointer"
+                      className="min-h-[40px] shrink-0 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7] active:bg-[#E2D9C9] transition-colors cursor-pointer"
                     >
                       {editingChartA ? 'Done' : 'Change'}
                     </button>
@@ -564,13 +611,13 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
                   )}
                 </div>
 
-                {/* Chart B (Partner Profile for Synastry / Dual-Chart Products) */}
+                {/* Chart B (Partner profile associated ONLY with this synastry package instance) */}
                 {product.requiresSynastry && (
                   <div className="rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] p-3 space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#8B8275]">
-                          Chart B · Partner Profile
+                          Chart B · Partner Profile (This Package)
                         </p>
                         <p className="text-[13.5px] font-semibold text-[#3D3830] truncate mt-0.5">
                           {partnerProfile ? partnerProfile.name : 'Select partner chart'}
@@ -580,7 +627,7 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
                         <button
                           type="button"
                           onClick={() => setEditingChartB((prev) => !prev)}
-                          className="min-h-[44px] shrink-0 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7] active:bg-[#E2D9C9] transition-colors cursor-pointer"
+                          className="min-h-[40px] shrink-0 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7] active:bg-[#E2D9C9] transition-colors cursor-pointer"
                         >
                           {editingChartB ? 'Done' : 'Change'}
                         </button>
@@ -656,11 +703,11 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
           </div>
         )}
 
-        {submitError && (
+        {sheetError && (
           <div className="rounded-xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-3.5 py-2.5 text-xs text-[#7A3E36] space-y-2">
             <div className="flex items-start gap-2">
               <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-              <span>{submitError}</span>
+              <span>{sheetError}</span>
             </div>
             {insufficientCredits && (
               <Link
@@ -702,26 +749,53 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
           )}
         </div>
 
-        <button
-          type="button"
-          disabled={submitting || (isAuthenticated && !effectivePreviewMode && !primaryProfileId && profiles.length > 0)}
-          onClick={isAuthenticated || effectivePreviewMode ? onSubmitOrder : onSignIn}
-          className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-[14px] px-5 py-3 text-[14.5px] font-semibold text-[#FAF7F2] whitespace-nowrap transition-[transform,box-shadow,filter] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:translate-y-[1.5px] disabled:opacity-55 cursor-pointer"
-          style={{
-            background: 'linear-gradient(180deg, #5A5248 0%, #443E37 52%, #35302A 100%)',
-            boxShadow:
-              'inset 0 1px 0 rgba(255,250,240,0.22), inset 0 -1.5px 0 rgba(28,24,20,0.45), 0 6px 14px -4px rgba(45,40,34,0.38), 0 2px 4px rgba(45,40,34,0.18)',
-          }}
-        >
-          {submitting ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Starting analysis…</span>
-            </>
-          ) : (
-            <span>{isAuthenticated || effectivePreviewMode ? 'Request Analysis' : 'Sign in to Request'}</span>
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            disabled={submitting || !canAdd}
+            onClick={onAddOrSaveToOrder}
+            className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-[14px] px-5 py-3 text-[14.5px] font-semibold text-[#FAF7F2] whitespace-nowrap transition-[transform,box-shadow,filter] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:translate-y-[1.5px] disabled:opacity-55 cursor-pointer"
+            style={{
+              background: 'linear-gradient(180deg, #5A5248 0%, #443E37 52%, #35302A 100%)',
+              boxShadow:
+                'inset 0 1px 0 rgba(255,250,240,0.22), inset 0 -1.5px 0 rgba(28,24,20,0.45), 0 6px 14px -4px rgba(45,40,34,0.38), 0 2px 4px rgba(45,40,34,0.18)',
+            }}
+          >
+            {isEditingExisting ? (
+              <>
+                <Check className="h-4 w-4" />
+                <span>{primaryActionLabel}</span>
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4" />
+                <span>{primaryActionLabel}</span>
+              </>
+            )}
+          </button>
+
+          {!isEditingExisting && trayCount === 0 && onOrderNow && (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={isAuthenticated || effectivePreviewMode ? onOrderNow : onSignIn}
+              className="w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-[11px] px-3 text-[12.5px] font-semibold text-[#4A453D] hover:bg-[#3D3830]/6 transition-colors disabled:opacity-55 cursor-pointer"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Starting consultation…</span>
+                </>
+              ) : (
+                <span>
+                  {isAuthenticated || effectivePreviewMode
+                    ? 'Order just this now'
+                    : 'Sign in to order'}
+                </span>
+              )}
+            </button>
           )}
-        </button>
+        </div>
       </div>
     </div>
   );
@@ -734,28 +808,28 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
     );
   }
 
-  // Mobile Bottom Sheet
-  return (
+  // Mobile Bottom Sheet rendered via portal to avoid any ancestor overflow/stacking traps
+  const sheetMarkup = (
     <div
-      className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end"
+      className="fixed inset-0 z-[70] lg:hidden flex flex-col justify-end"
       role="dialog"
       aria-modal="true"
       aria-label={product.name}
     >
       <div
-        className="absolute inset-0 bg-[#25221E]/40 backdrop-blur-[2px] transition-opacity duration-200"
+        className="absolute inset-0 bg-[#25221E]/45 backdrop-blur-[2px] transition-opacity duration-200"
         onClick={onClose}
       />
       <div
         className={`relative w-full bg-[#FDFBF7] rounded-t-[26px] border-t border-[#FAF7F2]/80 flex flex-col transition-[max-height] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-[0_-14px_40px_-12px_rgba(37,34,30,0.36)] ${
-          expanded ? 'max-h-[94dvh]' : 'max-h-[84dvh]'
+          sheetTall ? 'max-h-[94dvh]' : 'max-h-[86dvh]'
         }`}
       >
         {/* Drag / Expand Handle */}
         <button
           type="button"
-          onClick={() => setExpanded((prev) => !prev)}
-          aria-label={expanded ? 'Collapse details' : 'Expand details'}
+          onClick={() => setSheetTall((prev) => !prev)}
+          aria-label={sheetTall ? 'Collapse details' : 'Expand details'}
           className="w-full py-2.5 flex items-center justify-center shrink-0 cursor-pointer"
         >
           <span className="h-1 w-10 rounded-full bg-[#3D3830]/20" />
@@ -764,6 +838,11 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(sheetMarkup, document.body);
+  }
+  return sheetMarkup;
 };
 
 export default PackageDetailSheet;

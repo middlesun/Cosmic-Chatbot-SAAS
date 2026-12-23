@@ -7,6 +7,7 @@ import {
   DollarSign,
   Eye,
   FileCode2,
+  FlaskConical,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -35,6 +36,12 @@ const PDF_STATUS_OPTIONS = [
   { value: 'generating', label: 'Generating' },
   { value: 'ready', label: 'Ready' },
   { value: 'failed', label: 'Failed' },
+];
+
+const ORDER_SCOPE_OPTIONS = [
+  { value: 'all', label: 'All orders' },
+  { value: 'false', label: 'Live customer only' },
+  { value: 'only', label: 'Admin tests only' },
 ];
 
 function formatUsd(amount: number | null | undefined): string {
@@ -78,9 +85,23 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
 
   const [statusFilter, setStatusFilter] = useState('all');
   const [pdfStatusFilter, setPdfStatusFilter] = useState('all');
+  const [includeTestsFilter, setIncludeTestsFilter] = useState('all');
   const [batchIdFilter, setBatchIdFilter] = useState('');
 
   const [recovering, setRecovering] = useState(false);
+
+  // Admin credit-free test runner modal state
+  const [testModalOpen, setTestModalOpen] = useState(false);
+  const [testProducts, setTestProducts] = useState<Array<{ id: string; name: string; requires_synastry?: boolean; is_active?: boolean }>>([]);
+  const [testProfiles, setTestProfiles] = useState<Array<{ id: string; name: string; is_default?: boolean }>>([]);
+  const [testMetaLoading, setTestMetaLoading] = useState(false);
+  const [testProductId, setTestProductId] = useState('');
+  const [testProfileId, setTestProfileId] = useState('');
+  const [testPartnerProfileId, setTestPartnerProfileId] = useState('');
+  const [testMode, setTestMode] = useState<'vedic' | 'western'>('vedic');
+  const [testQuestions, setTestQuestions] = useState('');
+  const [testSubmitting, setTestSubmitting] = useState(false);
+  const [testError, setTestError] = useState<string | null>(null);
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [inspectOrderId, setInspectOrderId] = useState<string | null>(null);
@@ -101,6 +122,7 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
       const params = new URLSearchParams();
       if (statusFilter !== 'all') params.set('status', statusFilter);
       if (pdfStatusFilter !== 'all') params.set('pdf_status', pdfStatusFilter);
+      if (includeTestsFilter !== 'all') params.set('include_tests', includeTestsFilter);
       if (batchIdFilter.trim()) params.set('batch_id', batchIdFilter.trim());
       params.set('limit', '100');
 
@@ -115,7 +137,79 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
     } finally {
       setLoading(false);
     }
-  }, [getAccessToken, statusFilter, pdfStatusFilter, batchIdFilter]);
+  }, [getAccessToken, statusFilter, pdfStatusFilter, includeTestsFilter, batchIdFilter]);
+
+  const openTestModal = useCallback(async () => {
+    setTestModalOpen(true);
+    setTestError(null);
+    setTestMetaLoading(true);
+    try {
+      const token = await getAccessToken();
+      const headers = { Authorization: `Bearer ${token}` };
+      const [prodRes, profRes] = await Promise.all([
+        fetch('/api/admin/instant-clarity/products', { headers }),
+        fetch('/api/profiles', { headers }),
+      ]);
+      const prodJson = await prodRes.json().catch(() => ({}));
+      const profJson = await profRes.json().catch(() => ({}));
+      const prods = Array.isArray(prodJson.products) ? prodJson.products : [];
+      const profs = Array.isArray(profJson.profiles) ? profJson.profiles : [];
+      setTestProducts(prods);
+      setTestProfiles(profs);
+      setTestProductId((prev) => prev || prods[0]?.id || '');
+      const defProf = profs.find((p: { is_default?: boolean }) => p.is_default) || profs[0];
+      setTestProfileId((prev) => prev || defProf?.id || '');
+    } catch (err) {
+      setTestError(err instanceof Error ? err.message : 'Could not load products or profiles.');
+    } finally {
+      setTestMetaLoading(false);
+    }
+  }, [getAccessToken]);
+
+  const handleRunTestOrder = async () => {
+    if (!testProductId || !testProfileId) {
+      setTestError('Select both a consultation product and a primary birth profile.');
+      return;
+    }
+    const selectedProd = testProducts.find((p) => p.id === testProductId);
+    if (selectedProd?.requires_synastry && (!testPartnerProfileId || testPartnerProfileId === testProfileId)) {
+      setTestError('Select a distinct partner profile for this dual-chart product.');
+      return;
+    }
+    setTestSubmitting(true);
+    setTestError(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch(
+        `/api/admin/instant-clarity/products/${encodeURIComponent(testProductId)}/test-order`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            profileId: testProfileId,
+            partnerProfileId: selectedProd?.requires_synastry ? testPartnerProfileId : null,
+            astrologyMode: testMode,
+            userQuestions: testQuestions.trim() || null,
+          }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not queue test order.');
+      }
+      setTestModalOpen(false);
+      setTestQuestions('');
+      setFeedback('Queued credit-free Admin test order through the production pipeline.');
+      await loadOrders();
+    } catch (err) {
+      setTestError(err instanceof Error ? err.message : 'Failed to start test order.');
+    } finally {
+      setTestSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     void loadOrders();
@@ -333,6 +427,16 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
               size="sm"
             />
           </div>
+          <div className="w-44">
+            <label className="block text-xs font-semibold text-[#3D3830]">Order Type</label>
+            <p className="text-[11px] text-[#8B8275] mb-1">Separate tests &amp; live</p>
+            <CustomSelect
+              value={includeTestsFilter}
+              onChange={setIncludeTestsFilter}
+              options={ORDER_SCOPE_OPTIONS}
+              size="sm"
+            />
+          </div>
           <div className="w-56">
             <label className="block text-xs font-semibold text-[#3D3830]">Batch ID</label>
             <p className="text-[11px] text-[#8B8275] mb-1">Optional UUID filter</p>
@@ -347,6 +451,14 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void openTestModal()}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#B8965A]/45 bg-[#FBF6EB] px-3.5 py-2 text-xs font-medium text-[#5E4A24] hover:bg-[#F3E9D3] cursor-pointer"
+          >
+            <FlaskConical className="h-3.5 w-3.5" />
+            Run Test Order
+          </button>
           <button
             type="button"
             disabled={loading}
@@ -410,8 +522,15 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
                   return (
                     <tr key={order.id} className="hover:bg-[#FAF7F2]/80 transition-colors">
                       <td className="py-3 px-4">
-                        <div className="font-medium text-[#3D3830] truncate max-w-[230px]">
-                          {order.product_name}
+                        <div className="flex items-center gap-1.5 max-w-[260px]">
+                          <span className="font-medium text-[#3D3830] truncate">
+                            {order.product_name}
+                          </span>
+                          {order.is_test_order && (
+                            <span className="shrink-0 inline-flex items-center rounded border border-[#B8965A]/45 bg-[#FBF6EB] px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-[#5E4A24]">
+                              Test
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-[#8B8275] mt-0.5">
                           {order.profile_name}
@@ -802,7 +921,13 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
                         <div>
                           <div className="text-xs font-semibold text-[#3D3830]">Manual Refund</div>
                           <p className="text-[11px] text-[#8B8275]">
-                            Atomic idempotent refund guarded by <code>refunded_at IS NULL</code>.
+                            {detail.is_test_order
+                              ? 'Credit-free Admin test order — excluded from revenue analytics and refunds.'
+                              : (
+                                <>
+                                  Atomic idempotent refund guarded by <code>refunded_at IS NULL</code>.
+                                </>
+                              )}
                           </p>
                         </div>
                         {detail.refunded_at && (
@@ -812,7 +937,7 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
                         )}
                       </div>
 
-                      {!detail.refunded_at && (
+                      {!detail.refunded_at && !detail.is_test_order && (
                         <div className="flex flex-col sm:flex-row gap-2">
                           <input
                             type="text"
@@ -856,6 +981,151 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
                   </div>
                 </>
               ) : null}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Credit-Free Test Order Modal */}
+      {testModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#25221E]/45 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Run credit-free Admin test consultation"
+        >
+          <div className="w-full max-w-lg rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] p-5 sm:p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-cc-display text-xl font-semibold text-[#3D3830]">
+                  Run Credit-Free Test Order
+                </h3>
+                <p className="text-xs text-[#8B8275] mt-0.5">
+                  Executes the exact production pipeline and records real token/cost telemetry with 0 credits charged. Excluded from commercial analytics.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTestModalOpen(false)}
+                aria-label="Close test modal"
+                className="h-8 w-8 rounded-full inline-flex items-center justify-center text-[#8B8275] hover:bg-[#3D3830]/8 hover:text-[#3D3830] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {testMetaLoading ? (
+              <div className="py-6 text-center text-xs text-[#8B8275]">
+                Loading products and admin profiles…
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#3D3830] mb-1">
+                    Consultation product
+                  </label>
+                  <CustomSelect
+                    value={testProductId}
+                    onChange={(val) => {
+                      setTestProductId(val);
+                      setTestError(null);
+                    }}
+                    searchable
+                    options={testProducts.map((p) => ({
+                      value: p.id,
+                      label: p.is_active === false ? `${p.name} (Inactive)` : p.name,
+                    }))}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-[#3D3830] mb-1">
+                      Primary profile
+                    </label>
+                    <CustomSelect
+                      value={testProfileId}
+                      onChange={setTestProfileId}
+                      searchable={testProfiles.length > 5}
+                      options={testProfiles.map((p) => ({
+                        value: p.id,
+                        label: p.is_default ? `${p.name} (You)` : p.name,
+                      }))}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#3D3830] mb-1">
+                      Tradition
+                    </label>
+                    <CustomSelect
+                      value={testMode}
+                      onChange={(v) => setTestMode(v === 'western' ? 'western' : 'vedic')}
+                      options={[
+                        { value: 'vedic', label: 'Vedic · Lahiri' },
+                        { value: 'western', label: 'Western · Tropical' },
+                      ]}
+                    />
+                  </div>
+                </div>
+
+                {testProducts.find((p) => p.id === testProductId)?.requires_synastry && (
+                  <div>
+                    <label className="block text-xs font-medium text-[#3D3830] mb-1">
+                      Partner profile (required for dual-chart)
+                    </label>
+                    <CustomSelect
+                      value={testPartnerProfileId}
+                      onChange={setTestPartnerProfileId}
+                      searchable={testProfiles.length > 5}
+                      options={[
+                        { value: '', label: 'Select partner profile…' },
+                        ...testProfiles.map((p) => ({
+                          value: p.id,
+                          label: p.is_default ? `${p.name} (You)` : p.name,
+                        })),
+                      ]}
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-medium text-[#3D3830] mb-1">
+                    Optional test context / questions
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={testQuestions}
+                    onChange={(e) => setTestQuestions(e.target.value)}
+                    placeholder="Optional scenario notes passed into the consultation…"
+                    className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 text-xs text-[#3D3830] focus:border-[#4A453D] focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
+
+            {testError && (
+              <div className="rounded-xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-3 py-2 text-xs text-[#7A3E36]">
+                {testError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setTestModalOpen(false)}
+                className="rounded-full border border-[#3D3830]/15 px-4 py-2 text-xs font-medium text-[#5C5449] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={testSubmitting || testMetaLoading || testProducts.length === 0 || testProfiles.length === 0}
+                onClick={() => void handleRunTestOrder()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
+              >
+                <FlaskConical className="h-3.5 w-3.5" />
+                {testSubmitting ? 'Queuing…' : 'Queue Test Order (0 cr)'}
+              </button>
             </div>
           </div>
         </div>

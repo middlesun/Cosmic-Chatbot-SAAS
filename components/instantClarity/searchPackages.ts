@@ -1,44 +1,98 @@
 import type { InstantClarityProductDTO } from './types';
 
 /**
- * Built-in curated synonym tags & group labels for pilot products until
- * dedicated `search_tags` and `group_label` DB columns are added.
+ * Curated synonym tags & group labels for the 20 curated starter products.
  * Any DB-supplied `product.searchTags` / `product.groupLabel` always take priority.
  */
 const BUILTIN_SEARCH_TAGS_BY_SLUG: Record<string, string[]> = {
-  'current-dasha-analysis': ['mahadasha', 'antardasha', 'bhukti', 'period', 'phase', 'now', 'current'],
-  'upcoming-dasha-transition': ['next dasha', 'sandhi', 'shift', 'transition', 'change', 'upcoming'],
-  'navamsa-d9-deep-dive': ['d9', 'navamsa', 'divisional', 'chart promise', 'birth chart', 'strength'],
-  'marriage-timing': ['wedding', 'shaadi', 'when', 'age', 'year', 'window', 'settle down', 'marriage date'],
-  'marriage-delay': ['late marriage', 'delayed', 'obstacles', 'postponed', 'rishta', 'blocked', 'single'],
-  'love-or-arranged-marriage': ['love marriage', 'arranged', 'family', 'choice', 'how will i meet'],
-  'future-spouse-profile': ['husband', 'wife', 'partner', 'appearance', 'nature', 'personality', 'spouse'],
-  'relationship-compatibility-synastry': ['synastry', 'match', 'kundli milan', 'both charts', 'dual chart', 'couple', 'partner'],
-  'marital-intimacy-connection': ['intimacy', 'closeness', 'emotional distance', 'affection', 'disconnect', 'bedroom'],
-  'marital-crisis-crossroads': ['divorce', 'separation', 'cheating', 'affair', 'conflict', 'fights', 'save marriage', 'crisis'],
-  'career-stagnation': ['stuck', 'promotion', 'breakthrough', 'no growth', 'appraisal', 'dead end', 'job change'],
-  'career-path-alignment': ['best career', 'which job', 'role fit', 'business or job', 'startup', 'pivot', 'vocation'],
-  'wealth-cashflow-stability': ['money', 'savings', 'income', 'salary', 'debt', 'cashflow', 'financial', 'wealth'],
-  'children-timing-readiness': ['baby', 'pregnancy', 'kids', 'parenthood', 'fertility', '5th house', 'd7', 'family'],
-  'saturn-return-sade-sati': ['sade sati', 'shani', 'saturn', 'saturn return', 'heavy phase', 'transition', 'transit'],
+  // Marriage (4)
+  'marriage-prospects-timing': [
+    'wedding', 'shaadi', 'when will i marry', 'timing', 'age', 'window', 'late marriage', 'delay', 'delayed', 'obstacles', 'postponed', 'rishta', 'settle down', 'single', 'prospects',
+  ],
+  'meet-your-future-spouse': [
+    'husband', 'wife', 'future spouse', 'partner', 'appearance', 'nature', 'personality', 'how will i meet', 'love marriage', 'arranged marriage', 'arranged', 'family', 'spouse profile',
+  ],
+  'marriage-compatibility': [
+    'synastry', 'match', 'kundli milan', 'both charts', 'dual chart', 'couple', 'partner', 'compatibility', 'guna', 'dosha', 'relationship match',
+  ],
+  'commitment-wedding-timing': [
+    'engagement', 'roka', 'wedding date', 'when will we marry', 'commitment', 'synastry', 'both charts', 'dual chart', 'couple', 'timeline', 'shaadi',
+  ],
+  // Love & Relationships (3)
+  'love-romantic-opportunities': [
+    'love', 'romance', 'dating', 'crush', 'meet someone', 'new relationship', 'romantic timing', 'love life', 'boyfriend', 'girlfriend', 'single',
+  ],
+  'understanding-relationship-patterns': [
+    'patterns', 'toxic', 'repeating', 'heartbreak', 'emotional', 'attachment', 'karma', 'why do i attract', 'red flags', 'love pattern',
+  ],
+  'reconciliation-unfinished-love': [
+    'ex', 'get back together', 'reconcile', 'reconciliation', 'breakup', 'no contact', 'unfinished', 'second chance', 'closure', 'miss them', 'come back',
+  ],
+  // Married Life (3)
+  'your-married-life': [
+    'marital', 'marriage quality', 'harmony', 'spouse bond', 'intimacy', 'closeness', 'understanding', 'after wedding', 'married', 'happy marriage',
+  ],
+  'marriage-challenges-second-chances': [
+    'divorce', 'separation', 'crisis', 'conflict', 'fights', 'cheating', 'affair', 'infidelity', 'trust', 'save marriage', 'remarriage', 'second marriage', 'second chance',
+  ],
+  'life-after-marriage': [
+    'post marriage', 'luck after marriage', 'bhagyodaya', 'relocation', 'career after marriage', 'in-laws', 'transformation', 'prosperity', 'settling',
+  ],
+  // Children & Parenthood (2)
+  'parenthood-family-expansion': [
+    'baby', 'pregnancy', 'conceive', 'fertility', 'kids', 'child', 'children', 'when baby', 'family planning', '5th house', 'd7', 'saptamsa', 'progeny',
+  ],
+  'understanding-your-child-parenting-journey': [
+    'parenting', 'child bond', 'son', 'daughter', 'raising', 'education', 'temperament', 'mother', 'father', 'family dynamics', 'kid',
+  ],
+  // Career, Profession & Business (8)
+  'ideal-career-professional-calling': [
+    'best career', 'which job', 'vocation', 'calling', 'profession', 'role fit', 'purpose', 'degree', 'industry', 'talent', 'career path',
+  ],
+  'career-growth-next-breakthrough': [
+    'promotion', 'hike', 'raise', 'appraisal', 'breakthrough', 'recognition', 'success', 'next level', 'advancement', 'growth window', 'career timing',
+  ],
+  'should-i-change-my-job': [
+    'job change', 'switch job', 'resign', 'quit', 'new offer', 'move company', 'layoff', 'career pivot', 'transition', 'when to switch',
+  ],
+  'why-is-my-career-stuck': [
+    'stuck', 'stagnation', 'blocked', 'dead end', 'no growth', 'frustrated', 'unemployed', 'job loss', 'setback', 'office politics', 'burnout',
+  ],
+  'job-vs-business-entrepreneurial-potential': [
+    'job vs business', 'startup', 'entrepreneur', 'self employed', 'freelance', 'founder', 'own business', 'side hustle', 'corporate', 'independent',
+  ],
+  'launching-growing-your-business': [
+    'start business', 'launch', 'company', 'scaling', 'revenue', 'clients', 'partnership', 'co-founder', 'funding', 'venture', 'business timing',
+  ],
+  'leadership-recognition-professional-status': [
+    'leadership', 'authority', 'management', 'executive', 'ceo', 'cxo', 'fame', 'reputation', 'status', 'power', 'public image', 'visibility',
+  ],
+  'career-life-arc': [
+    'long term career', 'lifetime', 'whole career', 'peak years', 'retirement', 'legacy', 'dasha', 'decade', 'masterplan', 'trajectory', 'arc',
+  ],
 };
 
 const BUILTIN_GROUP_LABEL_BY_SLUG: Record<string, string> = {
-  'current-dasha-analysis': 'Planetary Periods',
-  'upcoming-dasha-transition': 'Planetary Periods',
-  'navamsa-d9-deep-dive': 'Core Chart Structure',
-  'marriage-timing': 'Timing & Prospects',
-  'marriage-delay': 'Delays & Obstacles',
-  'love-or-arranged-marriage': 'Spouse & Compatibility',
-  'future-spouse-profile': 'Spouse & Compatibility',
-  'relationship-compatibility-synastry': 'Spouse & Compatibility',
-  'marital-intimacy-connection': 'Closeness & Dynamics',
-  'marital-crisis-crossroads': 'Challenges & Crossroads',
-  'career-stagnation': 'Growth & Transitions',
-  'career-path-alignment': 'Direction & Fit',
-  'wealth-cashflow-stability': 'Cashflow & Stability',
-  'children-timing-readiness': 'Timing & Readiness',
-  'saturn-return-sade-sati': 'Major Cycles',
+  'marriage-prospects-timing': 'Timing & Prospects',
+  'meet-your-future-spouse': 'Spouse & Compatibility',
+  'marriage-compatibility': 'Spouse & Compatibility',
+  'commitment-wedding-timing': 'Timing & Prospects',
+  'love-romantic-opportunities': 'Love & Timing',
+  'understanding-relationship-patterns': 'Patterns & Healing',
+  'reconciliation-unfinished-love': 'Patterns & Healing',
+  'your-married-life': 'Quality & Harmony',
+  'marriage-challenges-second-chances': 'Challenges & Crossroads',
+  'life-after-marriage': 'Life Transitions',
+  'parenthood-family-expansion': 'Timing & Readiness',
+  'understanding-your-child-parenting-journey': 'Parent-Child Dynamics',
+  'ideal-career-professional-calling': 'Direction & Calling',
+  'career-growth-next-breakthrough': 'Growth & Transitions',
+  'should-i-change-my-job': 'Growth & Transitions',
+  'why-is-my-career-stuck': 'Growth & Transitions',
+  'job-vs-business-entrepreneurial-potential': 'Entrepreneurship & Business',
+  'launching-growing-your-business': 'Entrepreneurship & Business',
+  'leadership-recognition-professional-status': 'Leadership & Arc',
+  'career-life-arc': 'Leadership & Arc',
 };
 
 export interface GroupedPackageSection {
@@ -77,22 +131,31 @@ export function getEffectiveGroupLabel(product: InstantClarityProductDTO): strin
 
   if (topic.includes('marriage') && !topic.includes('married')) {
     if (/(delay|late|obstacle|postpone)/.test(n)) return 'Delays & Obstacles';
-    if (/(compat|synastry|spouse|partner|husband|wife|love-or-arranged|arranged)/.test(n))
+    if (/(compat|synastry|spouse|partner|husband|wife|arranged)/.test(n))
       return 'Spouse & Compatibility';
-    if (/(second|remarriage|special)/.test(n)) return 'Special Circumstances';
-    if (/(timing|when|prospect|window)/.test(n)) return 'Timing & Prospects';
+    if (/(timing|when|prospect|window|commit|wedding)/.test(n)) return 'Timing & Prospects';
     return 'Marriage Investigations';
   }
   if (topic.includes('married')) {
-    if (/(divorce|separation|crisis|conflict|affair|trust|infidel)/.test(n))
+    if (/(divorce|separation|crisis|conflict|affair|trust|challenge|second)/.test(n))
       return 'Challenges & Crossroads';
-    if (/(intimacy|closeness|distance|harmony|bond)/.test(n)) return 'Closeness & Dynamics';
-    return 'Married Life Investigations';
+    if (/(after|transition)/.test(n)) return 'Life Transitions';
+    return 'Quality & Harmony';
+  }
+  if (topic.includes('love')) {
+    if (/(pattern|reconcil|ex|unfinished|heal)/.test(n)) return 'Patterns & Healing';
+    return 'Love & Timing';
+  }
+  if (topic.includes('child')) {
+    if (/(parenting|understanding|dynamic|bond)/.test(n)) return 'Parent-Child Dynamics';
+    return 'Timing & Readiness';
   }
   if (topic.includes('career')) {
-    if (/(stuck|stagnat|promot|change|switch|transition|breakthrough)/.test(n))
+    if (/(business|entrepreneur|launch|startup)/.test(n)) return 'Entrepreneurship & Business';
+    if (/(leader|authority|status|arc|legacy)/.test(n)) return 'Leadership & Arc';
+    if (/(stuck|stagnat|promot|change|switch|transition|breakthrough|growth)/.test(n))
       return 'Growth & Transitions';
-    return 'Direction & Fit';
+    return 'Direction & Calling';
   }
   if (topic.includes('wealth') || topic.includes('finance')) {
     if (/(debt|loan|loss|risk|recover)/.test(n)) return 'Risk & Recovery';
@@ -109,7 +172,7 @@ export function getEffectiveGroupLabel(product: InstantClarityProductDTO): strin
 }
 
 /**
- * Light typo tolerance (distance <= 1 for tokens of length >= 4).
+ * Light typo tolerance (edit distance <= 1 for tokens of length >= 4).
  */
 function isWithinEditDistanceOne(a: string, b: string): boolean {
   if (Math.abs(a.length - b.length) > 1) return false;
@@ -144,61 +207,113 @@ function tokenize(text: string): string[] {
 }
 
 /**
- * Strictly scores ONLY `product.name` (title) and curated `searchTags`.
- * NEVER searches descriptions, methodology, or deliverables.
+ * Ranked search across:
+ *   1. Exact / strong title matches (highest weight)
+ *   2. Curated search tags / topic name (strong weight)
+ *   3. Opening hook & customer question (moderate weight)
+ *   4. Customer-facing deliverable titles & descriptions (gentle secondary weight)
  */
-function scoreProductTitleAndTags(product: InstantClarityProductDTO, rawQuery: string): number {
+function scoreProduct(product: InstantClarityProductDTO, rawQuery: string): number {
   const q = rawQuery.trim().toLowerCase();
   if (!q) return 0;
 
   const title = (product.name || '').toLowerCase();
+  const topicName = (product.topicName || '').toLowerCase();
   const tags = getEffectiveSearchTags(product);
+  const hook = `${product.shortDescription || ''} ${product.customerQuestion || ''}`.toLowerCase();
+  const deliverablesText = Array.isArray(product.deliverables)
+    ? product.deliverables
+        .map((d) => `${d.title || ''} ${d.description || ''}`)
+        .join(' ')
+        .toLowerCase()
+    : '';
+
   const titleWords = tokenize(title);
   const tagWords = tags.flatMap((t) => tokenize(t));
+  const hookWords = tokenize(hook);
+  const deliverableWords = tokenize(deliverablesText);
 
   let score = 0;
 
-  // Full query phrase checks
-  if (title === q) score += 120;
-  else if (title.startsWith(q)) score += 90;
-  else if (title.includes(` ${q}`)) score += 72;
-  else if (title.includes(q)) score += 60;
+  // Tier 1: Exact / phrase title matches
+  if (title === q) score += 200;
+  else if (title.startsWith(q)) score += 140;
+  else if (title.includes(` ${q}`)) score += 110;
+  else if (title.includes(q)) score += 92;
 
-  if (tags.some((t) => t === q)) score += 68;
-  else if (tags.some((t) => t.startsWith(q))) score += 52;
-  else if (tags.some((t) => t.includes(q))) score += 42;
+  // Tier 2: Curated search tag & topic matches
+  if (tags.some((t) => t === q)) score += 88;
+  else if (tags.some((t) => t.startsWith(q))) score += 64;
+  else if (tags.some((t) => t.includes(q))) score += 48;
+  if (topicName && topicName.includes(q)) score += 28;
 
-  // Per-token scoring (supports multi-word queries + light typo tolerance)
+  // Tier 3: Opening hook & customer question phrase matches
+  if (hook.includes(q)) score += 30;
+
+  // Tier 4: Deliverables phrase match
+  if (deliverablesText.includes(q)) score += 16;
+
+  // Per-token scoring (multi-word queries + typo tolerance on titles/tags)
   const qTokens = tokenize(q);
   if (qTokens.length > 0) {
-    let matchedTokens = 0;
+    let strongMatchedTokens = 0;
+    let anyMatchedTokens = 0;
     for (const qt of qTokens) {
       let bestTok = 0;
-      if (titleWords.some((tw) => tw === qt)) bestTok = Math.max(bestTok, 28);
-      else if (titleWords.some((tw) => tw.startsWith(qt))) bestTok = Math.max(bestTok, 20);
-      else if (title.includes(qt)) bestTok = Math.max(bestTok, 14);
+      let matchedStrong = false;
 
-      if (tagWords.some((tg) => tg === qt)) bestTok = Math.max(bestTok, 22);
-      else if (tagWords.some((tg) => tg.startsWith(qt))) bestTok = Math.max(bestTok, 16);
+      if (titleWords.some((tw) => tw === qt)) {
+        bestTok = Math.max(bestTok, 42);
+        matchedStrong = true;
+      } else if (titleWords.some((tw) => tw.startsWith(qt))) {
+        bestTok = Math.max(bestTok, 30);
+        matchedStrong = true;
+      } else if (title.includes(qt)) {
+        bestTok = Math.max(bestTok, 22);
+        matchedStrong = true;
+      }
+
+      if (tagWords.some((tg) => tg === qt)) {
+        bestTok = Math.max(bestTok, 28);
+        matchedStrong = true;
+      } else if (tagWords.some((tg) => tg.startsWith(qt))) {
+        bestTok = Math.max(bestTok, 18);
+        matchedStrong = true;
+      }
 
       if (bestTok === 0 && qt.length >= 4) {
         if (titleWords.some((tw) => tw.length >= 4 && isWithinEditDistanceOne(qt, tw))) {
-          bestTok = 11;
+          bestTok = 16;
+          matchedStrong = true;
         } else if (tagWords.some((tg) => tg.length >= 4 && isWithinEditDistanceOne(qt, tg))) {
-          bestTok = 9;
+          bestTok = 11;
+          matchedStrong = true;
         }
       }
 
+      if (hookWords.some((hw) => hw === qt)) {
+        bestTok = Math.max(bestTok, 9);
+      } else if (hookWords.some((hw) => hw.startsWith(qt) && qt.length >= 3)) {
+        bestTok = Math.max(bestTok, 6);
+      }
+
+      if (deliverableWords.some((dw) => dw === qt)) {
+        bestTok = Math.max(bestTok, 5);
+      } else if (deliverableWords.some((dw) => dw.startsWith(qt) && qt.length >= 4)) {
+        bestTok = Math.max(bestTok, 3);
+      }
+
       if (bestTok > 0) {
-        matchedTokens += 1;
+        anyMatchedTokens += 1;
+        if (matchedStrong) strongMatchedTokens += 1;
         score += bestTok;
       }
     }
-    // Reward queries where ALL tokens matched across title/tags
-    if (qTokens.length > 1 && matchedTokens === qTokens.length) {
-      score += 24;
-    } else if (qTokens.length > 1 && matchedTokens === 0) {
-      return 0;
+
+    if (qTokens.length > 1) {
+      if (anyMatchedTokens === 0) return 0;
+      if (strongMatchedTokens === qTokens.length) score += 36;
+      else if (anyMatchedTokens === qTokens.length) score += 14;
     }
   }
 
@@ -244,8 +359,9 @@ export function searchAndGroupPackages(params: {
 }): PackageSearchResult {
   const { products, activeTopicSlug, query } = params;
   const trimmed = query.trim();
+  const filterByTopic = Boolean(activeTopicSlug && activeTopicSlug !== 'all');
 
-  const primaryPool = activeTopicSlug
+  const primaryPool = filterByTopic
     ? products.filter((p) => p.topicSlug === activeTopicSlug)
     : products;
 
@@ -260,16 +376,16 @@ export function searchAndGroupPackages(params: {
   }
 
   const scoredPrimary = primaryPool
-    .map((product) => ({ product, score: scoreProductTitleAndTags(product, trimmed) }))
+    .map((product) => ({ product, score: scoreProduct(product, trimmed) }))
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || (a.product.sortOrder ?? 0) - (b.product.sortOrder ?? 0))
     .map((x) => x.product);
 
-  const otherPool = activeTopicSlug
+  const otherPool = filterByTopic
     ? products.filter((p) => p.topicSlug !== activeTopicSlug)
     : [];
   const scoredOther = otherPool
-    .map((product) => ({ product, score: scoreProductTitleAndTags(product, trimmed) }))
+    .map((product) => ({ product, score: scoreProduct(product, trimmed) }))
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || (a.product.sortOrder ?? 0) - (b.product.sortOrder ?? 0))
     .map((x) => x.product);

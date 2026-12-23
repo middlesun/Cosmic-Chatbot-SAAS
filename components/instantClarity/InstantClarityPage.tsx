@@ -40,8 +40,16 @@ const InstantClarityPage: React.FC = () => {
   const { session, isPreviewMode, getAccessToken } = useAuth();
   const isAuthenticated = Boolean(session && !isPreviewMode);
 
-  const initialTab = searchParams.get('tab') === 'history' && isAuthenticated ? 'history' : 'explore';
-  const [activeTab, setActiveTab] = useState<'explore' | 'history'>(initialTab);
+  const tabParam = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState<'explore' | 'history'>(
+    tabParam === 'history' && isAuthenticated ? 'history' : 'explore'
+  );
+
+  useEffect(() => {
+    if (tabParam === 'history' && isAuthenticated) {
+      setActiveTab('history');
+    }
+  }, [tabParam, isAuthenticated]);
 
   const initialTopicSlug = searchParams.get('topic');
   const initialProductSlug = searchParams.get('product');
@@ -81,6 +89,11 @@ const InstantClarityPage: React.FC = () => {
       if (activeTab !== 'explore') return;
       setSearchParams(
         (prev) => {
+          const prevTopic = prev.get('topic') || null;
+          const prevProduct = prev.get('product') || null;
+          if (prevTopic === (topicSlug || null) && prevProduct === (productSlug || null)) {
+            return prev;
+          }
           const next = new URLSearchParams(prev);
           if (topicSlug) next.set('topic', topicSlug);
           else next.delete('topic');
@@ -205,6 +218,14 @@ const InstantClarityPage: React.FC = () => {
                           <>
                             <span aria-hidden="true"> · </span>
                             <span>{formatPdfStatusLabel(order.pdf_status)}</span>
+                          </>
+                        )}
+                        {order.batch_id && (
+                          <>
+                            <span aria-hidden="true"> · </span>
+                            <span className="font-mono text-[#6E6559]">
+                              Order {order.batch_id.slice(0, 8)}
+                            </span>
                           </>
                         )}
                         <span aria-hidden="true"> · </span>
