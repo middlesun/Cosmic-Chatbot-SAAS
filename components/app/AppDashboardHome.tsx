@@ -1130,7 +1130,7 @@ const AppDashboardHome: React.FC = () => {
                       navigate(`/app/apps/${app.slug}`);
                     }
                   }}
-                  className="group rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-3.5 sm:p-7 flex flex-col items-start gap-2.5 sm:gap-4 transition-all duration-200 hover:border-[#3D3830]/28 hover:-translate-y-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] min-w-0"
+                  className="group rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-3.5 sm:p-7 flex flex-col items-start gap-2.5 sm:gap-4 cc-card-hover cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] min-w-0"
                 >
                   <div className="flex items-start justify-between gap-2 sm:gap-3 w-full">
                     <span className="h-9 w-9 sm:h-11 sm:w-11 rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 flex items-center justify-center text-[#8B7355] shrink-0 transition-colors group-hover:bg-[#EAE3D7]">
@@ -1140,13 +1140,16 @@ const AppDashboardHome: React.FC = () => {
                       type="button"
                       onClick={(e) => void handleToggleFavorite(e, app.slug)}
                       aria-label={isFav ? `Remove ${app.title} from favourites` : `Add ${app.title} to favourites`}
-                      className={`min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-full transition-colors cursor-pointer ${
+                      className={`min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-full cc-control-transition cc-btn-press cursor-pointer ${
                         isFav
                           ? 'text-[#B8965A] bg-[#B8965A]/12'
                           : 'text-[#8B8275] hover:text-[#3D3830] hover:bg-[#EAE3D7]/60'
                       }`}
                     >
-                      <Heart className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
+                      <Heart
+                        key={isFav ? 'fav-on' : 'fav-off'}
+                        className={`h-3.5 w-3.5 ${isFav ? 'fill-current animate-cc-heart-pop' : ''}`}
+                      />
                     </button>
                   </div>
                   <div className="space-y-0.5 sm:space-y-1 min-w-0 w-full">

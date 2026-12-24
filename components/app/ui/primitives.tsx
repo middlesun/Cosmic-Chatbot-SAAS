@@ -89,7 +89,7 @@ export const SurfaceCard = React.forwardRef<HTMLDivElement, SurfaceCardProps>(
           interactive &&
             (level === 'immersive'
               ? 'cc-control-transition cc-focus-ring-dark hover:border-[#B8965A]/45 cursor-pointer'
-              : 'cc-control-transition cc-focus-ring hover:border-[rgba(61,56,48,0.20)] hover:shadow-[var(--cc-highlight-top),var(--cc-shadow-md)] active:translate-y-[0.5px] cursor-pointer'),
+              : 'cc-card-hover cc-focus-ring cursor-pointer'),
           className
         )}
         {...rest}
@@ -235,7 +235,7 @@ export const AppButton = React.forwardRef<HTMLButtonElement, AppButtonProps>(
         aria-pressed={rest['aria-pressed'] !== undefined ? rest['aria-pressed'] : selected || undefined}
         className={cx(
           'relative inline-flex items-center justify-center whitespace-nowrap shrink-0 select-none cursor-pointer',
-          'cc-control-transition motion-reduce:transition-none',
+          'cc-control-transition cc-btn-press motion-reduce:transition-none',
           tone === 'dark' ? 'cc-focus-ring-dark' : 'cc-focus-ring',
           BUTTON_SIZE_CLASSES[size],
           getButtonVariantClasses(variant, selected, tone),
@@ -481,7 +481,7 @@ export const FilterChip = React.forwardRef<HTMLButtonElement, FilterChipProps>(
         aria-pressed={selected}
         className={cx(
           'inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-[32px] px-3 py-1.5 rounded-full text-xs whitespace-nowrap shrink-0 cursor-pointer',
-          'cc-control-transition motion-reduce:transition-none',
+          'cc-control-transition cc-btn-press motion-reduce:transition-none',
           isDark ? 'cc-focus-ring-dark' : 'cc-focus-ring',
           isDark
             ? selected
@@ -634,5 +634,73 @@ export const InputSurface: React.FC<InputSurfaceProps> = ({
       <div className="flex-1 min-w-0">{children}</div>
       {trailing && <span className="shrink-0 flex items-center text-[#6E665B]">{trailing}</span>}
     </div>
+  );
+};
+
+/* ----------------------------------------------------------------------------
+   6. SkeletonBlock & AnimatedBalanceText (Phase 11 Micro-Interactions)
+   Layout-matched warm skeletons & brief tabular balance update transitions
+   ---------------------------------------------------------------------------- */
+export interface SkeletonBlockProps extends React.HTMLAttributes<HTMLDivElement> {
+  tone?: 'light' | 'dark';
+  rounded?: 'sm' | 'md' | 'lg' | 'full';
+}
+
+export const SkeletonBlock: React.FC<SkeletonBlockProps> = ({
+  tone = 'light',
+  rounded = 'md',
+  className,
+  ...rest
+}) => {
+  const radiusClass =
+    rounded === 'full'
+      ? 'rounded-full'
+      : rounded === 'lg'
+      ? 'rounded-[16px]'
+      : rounded === 'sm'
+      ? 'rounded-[8px]'
+      : 'rounded-[12px]';
+  return (
+    <div
+      aria-hidden="true"
+      className={cx(
+        tone === 'dark' ? 'cc-skeleton-dark' : 'cc-skeleton',
+        radiusClass,
+        className
+      )}
+      {...rest}
+    />
+  );
+};
+
+export interface AnimatedBalanceTextProps {
+  value: string;
+  className?: string;
+}
+
+export const AnimatedBalanceText: React.FC<AnimatedBalanceTextProps> = ({
+  value,
+  className,
+}) => {
+  const [pulseKey, setPulseKey] = useState(0);
+  const lastAnimatedRef = useRef<string>(value);
+  useLayoutEffect(() => {
+    if (lastAnimatedRef.current !== value) {
+      lastAnimatedRef.current = value;
+      setPulseKey((k) => k + 1);
+    }
+  }, [value]);
+
+  return (
+    <span
+      key={pulseKey}
+      className={cx(
+        'inline-block tabular-nums',
+        pulseKey > 0 && 'animate-cc-balance-flash',
+        className
+      )}
+    >
+      {value}
+    </span>
   );
 };

@@ -114,6 +114,13 @@ export interface VerificationLlmCallResult {
   completionTokens?: number;
   totalTokens?: number;
   costUsd?: number | null;
+  cachedTokens?: number | null;
+  reasoningTokens?: number | null;
+  upstreamRequestId?: string | null;
+  finishReason?: string | null;
+  retryCount?: number | null;
+  timedOut?: boolean;
+  normalizedErrorCode?: string | null;
 }
 
 export interface VerificationUsageTotals {
@@ -164,6 +171,13 @@ export interface VerifyAndAutoCorrectParams {
     durationMs: number;
     model: string | null;
     error: string | null;
+    cachedTokens?: number | null;
+    reasoningTokens?: number | null;
+    upstreamRequestId?: string | null;
+    finishReason?: string | null;
+    retryCount?: number | null;
+    timedOut?: boolean;
+    normalizedErrorCode?: string | null;
     totalUsage: VerificationUsageTotals;
     autoCorrectedMarkdown?: string | null;
     autoCorrectPasses?: number;
@@ -1113,8 +1127,10 @@ export async function verifyAndAutoCorrectConsultation(
 
       let parsedChunk: Record<string, unknown> | null = null;
       let lastErrorMessage = '';
+      let attemptsUsed = 0;
 
       for (let attempt = 1; attempt <= maxVerifierRetries + 1; attempt++) {
+        attemptsUsed = attempt;
         const startedMs = Date.now();
         const startedAt = nowIso();
         let rawResponse = '';
@@ -1124,7 +1140,15 @@ export async function verifyAndAutoCorrectConsultation(
         let totalTokens = 0;
         let costUsd: number | null = null;
         let usedModel: string | null = params.verifyModel ?? null;
+        let cachedTokens: number | null = null;
+        let reasoningTokens: number | null = null;
+        let upstreamRequestId: string | null = null;
+        let finishReason: string | null = null;
+        let retryCount: number = 0;
+        let timedOut = false;
+        let normalizedErrorCode: string | null = null;
         let stageErr: string | null = null;
+        let nonRetryableError = false;
 
         try {
           const res = await params.completeLlm({
@@ -1148,6 +1172,13 @@ export async function verifyAndAutoCorrectConsultation(
           totalTokens = Number.isFinite(res.totalTokens) ? Math.max(0, Math.round(res.totalTokens!)) : promptTokens + completionTokens;
           costUsd = typeof res.costUsd === 'number' && Number.isFinite(res.costUsd) ? res.costUsd : null;
           usedModel = res.model ?? usedModel;
+          cachedTokens = typeof res.cachedTokens === 'number' && Number.isFinite(res.cachedTokens) ? Math.max(0, Math.round(res.cachedTokens)) : null;
+          reasoningTokens = typeof res.reasoningTokens === 'number' && Number.isFinite(res.reasoningTokens) ? Math.max(0, Math.round(res.reasoningTokens)) : null;
+          upstreamRequestId = res.upstreamRequestId ?? null;
+          finishReason = res.finishReason ?? null;
+          retryCount = typeof res.retryCount === 'number' && Number.isFinite(res.retryCount) ? Math.max(0, Math.round(res.retryCount)) : 0;
+          timedOut = Boolean(res.timedOut);
+          normalizedErrorCode = res.normalizedErrorCode ?? null;
           accumulateUsage(usage, res);
 
           const parsed = safeParseJsonObject(rawResponse);
@@ -1160,6 +1191,25 @@ export async function verifyAndAutoCorrectConsultation(
           durationMs = durationMs || Math.max(0, Date.now() - startedMs);
           stageErr = err instanceof Error ? err.message : String(err);
           lastErrorMessage = stageErr;
+          const errObj = err && typeof err === 'object' ? (err as Record<string, unknown>) : null;
+          if (errObj) {
+            if (typeof errObj.retryCount === 'number' && Number.isFinite(errObj.retryCount)) {
+              retryCount = Math.max(retryCount, Math.round(errObj.retryCount));
+            }
+            if (typeof errObj.timedOut === 'boolean') {
+              timedOut = timedOut || errObj.timedOut;
+            }
+            if (typeof errObj.normalizedErrorCode === 'string' && !normalizedErrorCode) {
+              normalizedErrorCode = errObj.normalizedErrorCode;
+            }
+            if (typeof errObj.upstreamRequestId === 'string' && !upstreamRequestId) {
+              upstreamRequestId = errObj.upstreamRequestId;
+            }
+            const status = typeof errObj.status === 'number' && Number.isFinite(errObj.status) ? errObj.status : null;
+            if (status !== null && (status === 400 || status === 401 || status === 403 || status === 404 || status === 405 || status === 422)) {
+              nonRetryableError = true;
+            }
+          }
         }
 
         if (params.onStageComplete) {
@@ -1174,6 +1224,13 @@ export async function verifyAndAutoCorrectConsultation(
             durationMs,
             model: usedModel,
             error: stageErr,
+            cachedTokens,
+            reasoningTokens,
+            upstreamRequestId,
+            finishReason,
+            retryCount,
+            timedOut,
+            normalizedErrorCode,
             totalUsage: { ...usage },
             autoCorrectedMarkdown: autoCorrected ? currentMarkdown : null,
             autoCorrectPasses,
@@ -1206,15 +1263,22 @@ export async function verifyAndAutoCorrectConsultation(
           error: stageErr,
           startedAt,
           completedAt: nowIso(),
+          cachedTokens,
+          reasoningTokens,
+          upstreamRequestId,
+          finishReason,
+          retryCount,
+          timedOut,
+          normalizedErrorCode,
         });
 
-        if (parsedChunk) break;
+        if (parsedChunk || nonRetryableError) break;
       }
 
       if (!parsedChunk) {
         throw new VerificationPipelineError(
           'VERIFIER_EXECUTION_FAILED',
-          `Independent LLM verifier failed after ${maxVerifierRetries + 1} attempts on ${stageName}: ${lastErrorMessage || 'Unknown verifier error'}. Order held from unverified publication.`,
+          `Independent LLM verifier failed after ${attemptsUsed} attempt${attemptsUsed === 1 ? '' : 's'} on ${stageName}: ${lastErrorMessage || 'Unknown verifier error'}. Order held from unverified publication.`,
           makeErrorDetails(opts.deterministic.defectsFound)
         );
       }
@@ -1372,6 +1436,22 @@ ${currentMarkdown}`;
         error: fixError,
         startedAt,
         completedAt: nowIso(),
+        cachedTokens:
+          typeof fixRes?.cachedTokens === 'number' && Number.isFinite(fixRes.cachedTokens)
+            ? Math.max(0, Math.round(fixRes.cachedTokens))
+            : null,
+        reasoningTokens:
+          typeof fixRes?.reasoningTokens === 'number' && Number.isFinite(fixRes.reasoningTokens)
+            ? Math.max(0, Math.round(fixRes.reasoningTokens))
+            : null,
+        upstreamRequestId: fixRes?.upstreamRequestId ?? null,
+        finishReason: fixRes?.finishReason ?? null,
+        retryCount:
+          typeof fixRes?.retryCount === 'number' && Number.isFinite(fixRes.retryCount)
+            ? Math.max(0, Math.round(fixRes.retryCount))
+            : 0,
+        timedOut: Boolean(fixRes?.timedOut),
+        normalizedErrorCode: fixRes?.normalizedErrorCode ?? null,
       });
 
       if (fixError) {
@@ -1416,6 +1496,22 @@ ${currentMarkdown}`;
           durationMs,
           model: fixRes?.model ?? params.autoCorrectModel ?? null,
           error: fixError,
+          cachedTokens:
+            typeof fixRes?.cachedTokens === 'number' && Number.isFinite(fixRes.cachedTokens)
+              ? Math.max(0, Math.round(fixRes.cachedTokens))
+              : null,
+          reasoningTokens:
+            typeof fixRes?.reasoningTokens === 'number' && Number.isFinite(fixRes.reasoningTokens)
+              ? Math.max(0, Math.round(fixRes.reasoningTokens))
+              : null,
+          upstreamRequestId: fixRes?.upstreamRequestId ?? null,
+          finishReason: fixRes?.finishReason ?? null,
+          retryCount:
+            typeof fixRes?.retryCount === 'number' && Number.isFinite(fixRes.retryCount)
+              ? Math.max(0, Math.round(fixRes.retryCount))
+              : 0,
+          timedOut: Boolean(fixRes?.timedOut),
+          normalizedErrorCode: fixRes?.normalizedErrorCode ?? null,
           totalUsage: { ...usage },
           autoCorrectedMarkdown: currentMarkdown,
           autoCorrectPasses,

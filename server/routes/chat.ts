@@ -5915,7 +5915,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
         creditsCharged: creditsChargedForError,
         reason: `Turn terminated with exception (${sanitized.code}, stage=${failureStage}): ${redactTelemetrySecrets(loggedErrorDetail).slice(0, 240)}`,
       }));
-    if (errorTrace.adaptiveCiDiagnostics?.execution) {
+    if (errorTrace?.adaptiveCiDiagnostics?.execution) {
       const execRef = errorTrace.adaptiveCiDiagnostics.execution;
       execRef.failureStage = execRef.failureStage || failureStage;
       if (redactedHttpStatus !== null && execRef.httpStatus == null) {
@@ -5927,7 +5927,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
       execRef.billingStatus = billingStatus;
       execRef.creditsCharged = creditsChargedForError;
       execRef.creditsRefunded = creditsRefundedForError;
-    } else if (errorTrace.performance) {
+    } else if (errorTrace?.performance) {
       errorTrace.performance.errorsAndDegradedNotes = [
         ...(errorTrace.performance.errorsAndDegradedNotes || []),
         redactTelemetrySecrets(
@@ -5935,7 +5935,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
         ).slice(0, 320),
       ];
     }
-    const errExec = errorTrace.adaptiveCiDiagnostics?.execution ?? null;
+    const errExec = errorTrace?.adaptiveCiDiagnostics?.execution ?? null;
 
     const savedPipelineLogId = await persistPipelineLogForTurn({
       user_id: req.appUser!.id,

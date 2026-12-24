@@ -1,9 +1,11 @@
 # CosmicCouncil — Living Project Status & Restart Checkpoint
 
-> **Last Updated:** `2026-12-18` *(Dedup Form A / Hybrid `.md` Phases `1–4` & Remediation Pass `IMPLEMENTED` / `VERIFIED_OFFLINE`; Migration `044` live apply, live `worker.prep.ts` telemetry, live concurrent RPC behavior & external AI ingestion quality remain `UNVERIFIED_EXTERNAL`; historical `C3` partial state preserved below)*  
+> **Last Updated:** `2026-12-24` *(Phase 13 Offline Regression Verification & Go-Live Handoff completed — `VERIFIED_OFFLINE`; see [`/docs/SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md`](/docs/SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md) for the authoritative launch blockers & Go-Live checklist. Historical `C3`/Dedup entries preserved below.)*  
 > **Repository:** `middlesun/Cosmic-Chatbot-SAAS`  
 > **Chart Intelligence Entry Point:** [`/Chart Intelligence Plan/README.md`](/Chart%20Intelligence%20Plan/README.md) (`STRATEGIC_DECISION.md`, `RESUMPTION_CHECKPOINT.md`, `CHART_INTELLIGENCE_MASTER_HANDOVER.md`).  
 > **Mandatory Pre-Read:** Read `/AGENTS.md`, `/Chart Intelligence Plan/README.md`, `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md` (controlling `C0–C9` sequence), `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md` (full chronological ledger), `/docs/DEVELOPMENT_PLAN.md`, and `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md` before modifying code. Keep this file concise and free of secrets, personal profile UUIDs, emails, birth data, or raw consultation traces.
+
+> **Phase 13 Launch-Readiness Pointer (`2026-12-24`, `VERIFIED_OFFLINE`):** Offline suites for Phases `01`–`03B`, `05`–`07`, `09`, `11`–`13`, `npm run lint`, `npm run build`, and `validateCloudflareInfra.mjs` all passed (`0` errors; surgical null-deref fix applied at `server/routes/chat.ts:5918–5938`). **Still `UNVERIFIED_EXTERNAL` / Open Launch Blockers:** external payment settlement (`COM-003`, mandatory launch gate), live SQL migrations `053`–`056` + isolated PG TX tests (`COM-006`), Cloudflare queue/DLQ/secrets/deploys (`worker.prep.ts` dry-run now `5.26 MiB` raw / `1.44 MiB` gz via `nodejs_compat`, `OPS-003`), Supabase Storage image migration / `OPS-002` assets, and held live order `14ce9d8f-3d71-4dc9-905d-b72d83c2c04b` (untouched pending operator decision). Pre-existing paused CI findings (`CI-MUT-001`) are logged separately in the issue registry.
 
 ---
 

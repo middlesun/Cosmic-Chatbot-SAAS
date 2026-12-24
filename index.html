@@ -1297,6 +1297,161 @@
             transform: rotateY(180deg);
         }
 
+        /* ============================================================
+           PHASE 11 — MOMENTS, NOTIFICATION BELL & MICRO-INTERACTIONS
+           Restrained, tactile, compositor-friendly, warm brass accents
+           ============================================================ */
+        @keyframes ccSkeletonShimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+        .cc-skeleton {
+            background: linear-gradient(
+                90deg,
+                rgba(239, 234, 224, 0.72) 0%,
+                rgba(247, 241, 229, 0.96) 50%,
+                rgba(239, 234, 224, 0.72) 100%
+            );
+            background-size: 200% 100%;
+            animation: ccSkeletonShimmer 1.6s ease-in-out infinite;
+            border-radius: 10px;
+        }
+        .cc-skeleton-dark {
+            background: linear-gradient(
+                90deg,
+                rgba(58, 52, 45, 0.7) 0%,
+                rgba(82, 74, 63, 0.9) 50%,
+                rgba(58, 52, 45, 0.7) 100%
+            );
+            background-size: 200% 100%;
+            animation: ccSkeletonShimmer 1.6s ease-in-out infinite;
+            border-radius: 10px;
+        }
+
+        @keyframes ccMomentModalIn {
+            from { opacity: 0; transform: translateY(14px) scale(0.975); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .animate-cc-moment-modal {
+            animation: ccMomentModalIn 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+
+        @keyframes ccSheetUp {
+            from { opacity: 0; transform: translateY(24px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-cc-sheet-up {
+            animation: ccSheetUp 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+
+        @keyframes ccToastIn {
+            from { opacity: 0; transform: translateY(12px) scale(0.985); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .animate-cc-toast-in {
+            animation: ccToastIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+
+        /* Subtle golden shimmer sweep strictly for signature moments */
+        @keyframes ccBrassShimmer {
+            0% { transform: translateX(-120%) skewX(-16deg); opacity: 0; }
+            25% { opacity: 0.42; }
+            65% { opacity: 0.18; }
+            100% { transform: translateX(220%) skewX(-16deg); opacity: 0; }
+        }
+        .cc-moment-shimmer {
+            position: relative;
+            overflow: hidden;
+        }
+        .cc-moment-shimmer::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            width: 55%;
+            background: linear-gradient(
+                90deg,
+                rgba(184, 150, 90, 0) 0%,
+                rgba(223, 197, 146, 0.24) 50%,
+                rgba(184, 150, 90, 0) 100%
+            );
+            pointer-events: none;
+            animation: ccBrassShimmer 2.4s cubic-bezier(0.16, 1, 0.3, 1) 180ms 1 both;
+        }
+
+        @keyframes ccMomentParticleFloat {
+            0% { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.6); }
+            30% { opacity: 0.9; transform: translate3d(var(--p-dx, 6px), -6px, 0) scale(1); }
+            100% { opacity: 0; transform: translate3d(var(--p-dx-end, 12px), -22px, 0) scale(0.5); }
+        }
+        .cc-moment-particle {
+            position: absolute;
+            border-radius: 9999px;
+            background: radial-gradient(circle, #E7CFA0 0%, #B8965A 70%, transparent 100%);
+            pointer-events: none;
+            animation: ccMomentParticleFloat 1.9s cubic-bezier(0.16, 1, 0.3, 1) var(--p-delay, 0ms) 1 both;
+        }
+
+        @keyframes ccBellNudge {
+            0%, 100% { transform: rotate(0deg); }
+            25% { transform: rotate(-9deg); }
+            55% { transform: rotate(7deg); }
+            80% { transform: rotate(-3deg); }
+        }
+        .cc-bell-nudge {
+            animation: ccBellNudge 480ms cubic-bezier(0.16, 1, 0.3, 1) 1;
+        }
+
+        @keyframes ccHeartPop {
+            0% { transform: scale(1); }
+            35% { transform: scale(1.26); }
+            65% { transform: scale(0.92); }
+            100% { transform: scale(1); }
+        }
+        .animate-cc-heart-pop {
+            animation: ccHeartPop 320ms cubic-bezier(0.16, 1, 0.3, 1) 1;
+        }
+
+        @keyframes ccCheckPop {
+            0% { opacity: 0; transform: scale(0.72); }
+            60% { opacity: 1; transform: scale(1.1); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+        .animate-cc-check-pop {
+            animation: ccCheckPop 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+
+        @keyframes ccBalanceFlash {
+            0% { color: #B8965A; transform: translateY(-2px); opacity: 0.78; }
+            100% { transform: translateY(0); opacity: 1; }
+        }
+        .animate-cc-balance-flash {
+            animation: ccBalanceFlash 620ms cubic-bezier(0.16, 1, 0.3, 1) 1;
+        }
+
+        @keyframes ccChartSwitch {
+            from { opacity: 0.62; }
+            to { opacity: 1; }
+        }
+        .animate-cc-chart-switch {
+            animation: ccChartSwitch 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+
+        .cc-btn-press:active:not(:disabled) {
+            transform: scale(0.985) translateY(0.5px);
+        }
+
+        .cc-card-hover {
+            transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+                        box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+                        transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+                        background-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .cc-card-hover:hover {
+            border-color: rgba(184, 150, 90, 0.34);
+            box-shadow: var(--cc-highlight-top), 0 10px 26px -10px rgba(61, 56, 48, 0.14), 0 2px 6px -2px rgba(184, 150, 90, 0.08);
+            transform: translateY(-1px);
+        }
+
         @media (prefers-reduced-motion: reduce) {
             .animate-slide-up-fade,
             .animate-fade-in,
@@ -1309,12 +1464,32 @@
             .animate-cc-message-in,
             .animate-cc-slow-orbit,
             .animate-cc-slow-orbit-reverse,
+            .animate-cc-moment-modal,
+            .animate-cc-sheet-up,
+            .animate-cc-toast-in,
+            .animate-cc-heart-pop,
+            .animate-cc-check-pop,
+            .animate-cc-balance-flash,
+            .animate-cc-chart-switch,
+            .cc-bell-nudge,
+            .cc-skeleton,
+            .cc-skeleton-dark,
             .ci-popover-in {
                 animation: none !important;
                 opacity: 1 !important;
                 transform: none !important;
             }
+            .cc-moment-shimmer::after,
+            .cc-moment-particle {
+                display: none !important;
+                animation: none !important;
+            }
+            .cc-card-hover:hover,
+            .cc-btn-press:active:not(:disabled) {
+                transform: none !important;
+            }
             .cc-card-inner,
+            .cc-card-hover,
             .cc-control-transition,
             .cc-segment-indicator {
                 transition: none !important;

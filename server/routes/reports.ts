@@ -15,8 +15,23 @@ import { resolveLanguageMeta } from '../../lib/languageCatalog';
 import { translateReportMarkdown } from '../services/reportTranslation';
 import { getCompanionBySlug, normalizeCompanionSlug } from '../services/companionPresets';
 import { countWords } from '../services/geminiOrchestrator';
+import {
+  isNotificationEmailAvailable,
+  getOrderNotificationDeliveryStatus,
+} from '../services/notifications';
 
 const router = Router();
+
+const ETA_HISTORY_CACHE_TTL_MS = 60_000;
+let etaHistoryCache: {
+  rows: EtaHistoryRow[];
+  catalogMap: Map<string, CatalogStrategyMeta>;
+  expiresAt: number;
+} | null = null;
+
+export function clearEtaHistoryCache(): void {
+  etaHistoryCache = null;
+}
 
 export const ETA_MIN_SAMPLES = 5;
 export const ETA_MIN_VALID_DURATION_MS = 10_000;
@@ -719,18 +734,24 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
     step_outputs_json?: unknown[];
   };
 
+  const isCompletedPollOnly = isPollMode && orderRecord.status === 'completed';
+
   const [{ data: catalogItem }, { data: profile }, partnerProfileRes, siblingsRes] = await Promise.all([
-    supabaseAdmin
-      .from('report_catalog')
-      .select('id, name, category, short_description, prompt_chain_json, model_id, ci_config_json')
-      .eq('id', orderRecord.report_catalog_id)
-      .maybeSingle(),
-    supabaseAdmin
-      .from('profiles')
-      .select('id, name, birth_date, birth_time, birth_city, birth_country')
-      .eq('id', orderRecord.profile_id)
-      .maybeSingle(),
-    orderRecord.partner_profile_id
+    isCompletedPollOnly
+      ? Promise.resolve({ data: null })
+      : supabaseAdmin
+          .from('report_catalog')
+          .select('id, name, category, short_description, prompt_chain_json, model_id, ci_config_json')
+          .eq('id', orderRecord.report_catalog_id)
+          .maybeSingle(),
+    isCompletedPollOnly
+      ? Promise.resolve({ data: null })
+      : supabaseAdmin
+          .from('profiles')
+          .select('id, name, birth_date, birth_time, birth_city, birth_country')
+          .eq('id', orderRecord.profile_id)
+          .maybeSingle(),
+    !isCompletedPollOnly && orderRecord.partner_profile_id
       ? supabaseAdmin
           .from('profiles')
           .select('id, name, birth_date, birth_time, birth_city, birth_country')
@@ -824,44 +845,63 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
 
   let etaHistoryRows: EtaHistoryRow[] = [];
   if (isOrderActive) {
-    const histRes = await supabaseAdmin
-      .from('report_orders')
-      .select('report_catalog_id, astrology_mode, queued_at, created_at, completed_at, is_test_order')
-      .eq('status', 'completed')
-      .not('completed_at', 'is', null)
-      .order('completed_at', { ascending: false })
-      .limit(80);
-    if (!histRes.error && Array.isArray(histRes.data)) {
-      etaHistoryRows = histRes.data as unknown as EtaHistoryRow[];
-    } else if (histRes.error) {
-      const legacyHistRes = await supabaseAdmin
+    const nowMs = Date.now();
+    if (etaHistoryCache && etaHistoryCache.expiresAt > nowMs) {
+      etaHistoryRows = etaHistoryCache.rows;
+      for (const [id, meta] of etaHistoryCache.catalogMap.entries()) {
+        if (!catalogStrategyMap.has(id)) catalogStrategyMap.set(id, meta);
+      }
+    } else {
+      const histRes = await supabaseAdmin
         .from('report_orders')
-        .select('report_catalog_id, astrology_mode, created_at, completed_at')
+        .select('report_catalog_id, astrology_mode, queued_at, created_at, completed_at, is_test_order')
         .eq('status', 'completed')
         .not('completed_at', 'is', null)
         .order('completed_at', { ascending: false })
         .limit(80);
-      if (!legacyHistRes.error && Array.isArray(legacyHistRes.data)) {
-        etaHistoryRows = legacyHistRes.data as unknown as EtaHistoryRow[];
+      if (!histRes.error && Array.isArray(histRes.data)) {
+        etaHistoryRows = histRes.data as unknown as EtaHistoryRow[];
+      } else if (histRes.error) {
+        const legacyHistRes = await supabaseAdmin
+          .from('report_orders')
+          .select('report_catalog_id, astrology_mode, created_at, completed_at')
+          .eq('status', 'completed')
+          .not('completed_at', 'is', null)
+          .order('completed_at', { ascending: false })
+          .limit(80);
+        if (!legacyHistRes.error && Array.isArray(legacyHistRes.data)) {
+          etaHistoryRows = legacyHistRes.data as unknown as EtaHistoryRow[];
+        }
       }
-    }
 
-    const histCatIds = Array.from(
-      new Set(
-        etaHistoryRows
-          .map((r) => (r.report_catalog_id ? String(r.report_catalog_id) : ''))
-          .filter((id) => id && !catalogStrategyMap.has(id))
-      )
-    );
-    if (histCatIds.length > 0) {
-      const { data: histCats } = await supabaseAdmin
-        .from('report_catalog')
-        .select('id, model_id, ci_config_json')
-        .in('id', histCatIds);
-      for (const hc of (histCats || []) as Array<Record<string, unknown>>) {
-        const id = hc.id ? String(hc.id) : '';
-        if (id) catalogStrategyMap.set(id, extractCatalogStrategyMeta(hc));
+      const cachedCatMap = new Map<string, CatalogStrategyMeta>();
+      if (catalogItem?.id) cachedCatMap.set(String(catalogItem.id), currentMeta);
+      const histCatIds = Array.from(
+        new Set(
+          etaHistoryRows
+            .map((r) => (r.report_catalog_id ? String(r.report_catalog_id) : ''))
+            .filter((id) => id && !cachedCatMap.has(id))
+        )
+      );
+      if (histCatIds.length > 0) {
+        const { data: histCats } = await supabaseAdmin
+          .from('report_catalog')
+          .select('id, model_id, ci_config_json')
+          .in('id', histCatIds);
+        for (const hc of (histCats || []) as Array<Record<string, unknown>>) {
+          const id = hc.id ? String(hc.id) : '';
+          if (id) {
+            const meta = extractCatalogStrategyMeta(hc);
+            cachedCatMap.set(id, meta);
+            catalogStrategyMap.set(id, meta);
+          }
+        }
       }
+      etaHistoryCache = {
+        rows: etaHistoryRows,
+        catalogMap: cachedCatMap,
+        expiresAt: nowMs + ETA_HISTORY_CACHE_TTL_MS,
+      };
     }
   }
 
@@ -877,11 +917,10 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
     catalogStrategyMap,
   });
 
-  const [{ isNotificationEmailAvailable, getOrderNotificationDeliveryStatus }] = await Promise.all([
-    import('../services/notifications'),
-  ]);
   const notificationAvailable = isNotificationEmailAvailable();
-  const notificationDelivery = await getOrderNotificationDeliveryStatus(orderRecord.id);
+  const notificationDelivery = isPollMode
+    ? null
+    : await getOrderNotificationDeliveryStatus(orderRecord.id);
 
   res.json({
     order: {

@@ -3,7 +3,26 @@
 > **Purpose:** Single authoritative tracking register for database security hardening, commercial integrity fixes, operational configuration failures, UX defects, and pre-launch verification blockers.
 > **Rule:** Distinguish **structural verification** (DB privileges/policies/defaults) from **functional verification** (live negative/positive runtime flows). Never mark an issue fully `RESOLVED` solely from SQL execution or code edits.
 
-**Last Updated:** `2026-12-24`
+**Last Updated:** `2026-12-24` *(Phase 13 Offline Regression Verification & Go-Live Handoff completed)*
+
+> **Evidentiary Tags:** `IMPLEMENTED` · `VERIFIED_OFFLINE` · `VERIFIED_PRODUCTION` · `UNVERIFIED_EXTERNAL`
+
+---
+
+## Phase 13 Offline Regression & Pre-Launch Gate Summary (`2026-12-24`)
+
+- **Surgical Defect Fixed (`VERIFIED_OFFLINE`):** Guarded nullable `errorTrace` dereference in `server/routes/chat.ts:5918–5938` (`verifyPhase03ACorrections.ts` flipped from crash → `PASS`, `RC=0`).
+- **Build, Lint & Infra (`VERIFIED_OFFLINE`):** `npm run lint` (`tsc --noEmit`, `0` errors), `npm run build` (`vite build`, `3,084` modules, `dist/assets/index-*.js` `12.31 MB` raw / `2.35 MB` gz), and `node scripts/validateCloudflareInfra.mjs` (`all`, `main`, `prep` `RC=0`).
+- **Offline Regression Suites (`VERIFIED_OFFLINE` — `$0` spend, `0` live DB/Cloudflare mutations):**
+  - `verifyPhase01AtomicFinance.ts` (`10/10`), `verifyPhase02DurableExecution.ts` (`10/10`), `verifyPhase03ACorrections.ts` (`PASS`), `verifyPhase03B.ts` (`10/10`), `verifyPhase03Inspector.ts` (`7/7`), `verifyPhase05ChartActivation.ts` (`11/11`), `verifyPhase06Notifications.ts` (`10/10`), `verifyPhase07AccountCentre.ts` (`10/10`), `verifyPhase09DualReading.ts` (`9/9`), `verifyPhase11Moments.ts` (`9/9`), `verifyPhase12Performance.ts` (`11/11`), `verifyPhase13Regression.ts` (`8/8`), `verifyInstantClarityEndToEnd.ts` (`10/10`), `verifyInstantClarityRefinement.ts` (`PASS`), `verifyInstantClarityPhase1Modernization.ts` (`6/6`), `verifyInstantClarityPhase2Modernization.ts` (`5/5`), `verifyCloudflareOptimizations.ts` (`PASS`), `verifyProductionBudgets.ts` (`PASS`).
+- **Stale Assertions Documented (not silently edited):**
+  - `verifyInstantClarityVerificationAndTrace.ts` (`8 passed, 2 failed`): 5a (`5 !== 1`) & 5b (`7 !== 1`) expect pre-Phase-03/12 single `saveOrderTrace` call; Phase 13 script verifies untruncated trace, redaction, 90d retention, and failure refund against incremental checkpointing.
+  - `verifyInstantClarityPhase3.ts:110`: expects legacy slug `marriage-delays` vs active `marriage-prospects-timing`.
+  - `verifyOperationalFixes.ts:1717` (`npm run verify:i2`): expects only `PREP_QUEUE` in `wrangler.jsonc`; Phase 02 intentionally added `REPORT_QUEUE` (`cosmiccouncil-reports-queue`).
+- **New Open Technical Findings (`VERIFIED_OFFLINE` discovery; fixes deferred outside Phase 13):**
+  - **`OPS-003` (`worker.prep.ts` Pure-Browser Drift & Bundle Weight):** Adding the Report Queue consumer to `worker.prep.ts` grew the dry-run `esbuild` bundle from `3.52 MiB` raw / `939.81 KiB` gz (`213` modules, `0 node:*`) to **`5.26 MiB` raw / `1,473.94 KiB` gz (`472` modules)** and pulls `node:crypto` (`platformSettings.ts`, `abuseGuard.ts`) and `node:async_hooks` (`backgroundTask.ts`). Supported by `nodejs_compat`, **but** must be verified for `128 MB` live isolate memory during `dry_run` deploy before activating `active` mode.
+  - **`CI-MUT-001` (Pre-Existing Chart Intelligence Findings — Paused / Non-Consumer-Launch):** `buildNatalDedupDocument()` in `server/services/chartIntelligence/dedupBuilder.ts` mutates shared `residualConstraints` arrays inside `natalBundle.k08.planetaryResponsibilityProfiles` in place via `internRepeatedProse` (causing `verifyAnalyticalEquivalence.ts:273` mismatch), and `extractNatalTemporalCore` drops `tatkalika`/`panchadha` relationship parity (`verifyPhase2SnapshotIsolation.ts:359`). Logged honestly; Chart Intelligence remains paused pending founder authorization.
+- **Held Live Order (Untouched):** `14ce9d8f-3d71-4dc9-905d-b72d83c2c04b` (*Marriage Prospects & Timing*, `$15.00`, `15,000` credits, `step_outputs_json` array `9,944` bytes) — **held pending operator decision**. Confirmed zero hardcoded references in `server/`.
 
 ---
 
@@ -47,6 +66,13 @@
 | **`OPS-002`** | Missing landing-page showcase PNGs & `/favicon.png` | **Low–Medium (Asset)** | `OPEN_DEFERRED` | **Recommended pre-launch** | `components/landing/EditorialShowcaseSections.tsx` (7 `/assets/aistudio/*.png`), `index.html` (`/favicon.png`) |
 | **`UX-001`** | Chat font-size preference ineffective / reverts | **Medium** | `CODE_FIXED_UNVERIFIED_LIVE` | **Recommended pre-launch** | `auth.ts`, `app.ts`, `MessageThread.tsx`, `ChatWorkspace.tsx` |
 | **`QA-001`** | Analytical quality: temporal dates, terminology, categorical claims | **Medium–High (Quality)** | `OPEN_TRACKED_SEPARATELY` | **Tracked outside this turn** | Separate analytical QA phase (Master Modifiers untouched) |
+| **`OPS-003`** | `worker.prep.ts` bundle grew to `5.26 MiB` raw / `1.44 MiB` gz & pulls 3 `node:*` modules (`nodejs_compat` required) | **Medium (Runtime)** | `IMPLEMENTED` / `VERIFIED_OFFLINE` *(live `128 MB` `workerd` check `UNVERIFIED_EXTERNAL`)* | **Verify in `dry_run` deploy** | `worker.prep.ts`, `reportWorker.ts`, `platformSettings.ts`, `abuseGuard.ts`, `backgroundTask.ts` |
+| **`CI-MUT-001`** | Pre-existing CI `dedupBuilder` in-place mutation of `residualConstraints` & `NatalTemporalCore` `tatkalika`/`panchadha` parity gap | **Medium (CI Paused)** | `OPEN_DEFERRED` *(found offline in Phase 13; CI remains paused)* | **No (CI paused)** | `dedupBuilder.ts:2191,2365`, `verifyAnalyticalEquivalence.ts:273`, `verifyPhase2SnapshotIsolation.ts:359` |
+| **`MOD-054`** | Phase 06 Lifecycle Event Bus & Notifications (`054_lifecycle_events_and_notifications.sql`) | **High (Launch)** | `IMPLEMENTED` / `VERIFIED_OFFLINE` *(live apply `UNVERIFIED_EXTERNAL`)* | **Yes (before live launch)** | `054_lifecycle_events_and_notifications.sql`, `notifications.ts`, `NotificationBell.tsx` |
+| **`MOD-055`** | Phase 07 Fund Classification `tx_type` Constraint & Account Centre/Deletion (`055_fund_classification_tx_types.sql`) | **High (Launch)** | `IMPLEMENTED` / `VERIFIED_OFFLINE` *(live apply `UNVERIFIED_EXTERNAL`)* | **Yes (before live launch)** | `055_fund_classification_tx_types.sql`, `server/routes/account.ts`, `AccountCentrePage.tsx` |
+| **`MOD-056`** | Phase 09 Chat `Simple | Detailed` Dual Reading Modes (`056_chat_dual_reading_modes.sql`) | **Medium (Launch)** | `IMPLEMENTED` / `VERIFIED_OFFLINE` *(live apply `UNVERIFIED_EXTERNAL`)* | **Yes (before live launch)** | `056_chat_dual_reading_modes.sql`, `server/routes/chat.ts` |
+| **`MOD-P05-P12`** | Phases 05 (Chart Activation), 11 (Moments/Bell), 12 (Performance Zero Quality Loss) | **Medium (Launch)** | `IMPLEMENTED` / `VERIFIED_OFFLINE` *(live smoke check `UNVERIFIED_EXTERNAL`)* | **Smoke-verify live** | `verifyPhase05ChartActivation.ts` (`11/11`), `verifyPhase11Moments.ts` (`9/9`), `verifyPhase12Performance.ts` (`11/11`) |
+| **`OPS-004-IMG`** | Supabase Storage image migration status (`lib/supabaseAssets.ts` public bucket URLs) | **Low–Medium (Asset)** | `UNVERIFIED_EXTERNAL` | **Confirm before launch** | `lib/supabaseAssets.ts`, `public/` (paired with `OPS-002`) |
 
 ---
 
@@ -163,7 +189,10 @@
 1. **Operator live pricing update (`COM-005`):** Resolved live per founder (2026-12-23).
 2. **Operator astrology provider / secret alignment (`OPS-001`):** `FREE_ASTRO_API_KEY` verified live on both Workers per founder; 3 remaining synchronous `isAstrologyApiConfigured()` checks queued for follow-up remediation.
 3. **Complete live functional negative tests:** Direct `PATCH /rest/v1/users`, wallet/snapshot RPC client rejection, financial table & translation direct write blocks, `V3` column-privilege output archival, fresh referral signup (`reward_credits = 0`), report translation create/read, and `UX-001` font-size persistence test.
-4. **Resolve `COM-003` before enabling real payments** (atomic settlement RPC + Dodo live config/6 USD products).
-5. **Phase 01 isolated PostgreSQL transaction tests (`COM-006`):** `UNVERIFIED_EXTERNAL` — run atomicity, rollback, concurrency, idempotency, deadlock-safety, and `anon`/`authenticated` RPC permission tests against an isolated PostgreSQL instance before production deploy of Migration 053.
-6. **Local full TypeScript check (`npx tsc --noEmit`):** Must pass locally before deploy (OOMs at 2 GB heap limit in this 4 GB container).
-7. **Historical migration inventory (updated Phase 00):** Migrations `001–047` and `049–052` are now present on disk in `supabase/migrations/`; `draft_048_instant_clarity_modernization.sql` is in `supabase/migrations/drafts/`; `053_instant_clarity_durable_execution_and_atomic_finance.sql` added in Phase 01 (not yet applied live).
+4. **MANDATORY LAUNCH GATE — Resolve `COM-003` (External Payment Settlement):** `UNVERIFIED_EXTERNAL` / `OPEN_DEFERRED_FOR_PAYMENT_ENABLE`. Remains a **separate, unresolved launch blocker** until atomic settlement RPC + Dodo live config/6 USD products are independently verified live by the operator.
+5. **Apply & Verify Pending Live SQL Migrations (`053`, `054`, `055`, `056`+):** `UNVERIFIED_EXTERNAL`. Run preflight, apply in order, mark `14ce9d8f-3d71-4dc9-905d-b72d83c2c04b` `recovery_hold = true`, run post-migration verification SQL, and run isolated PostgreSQL TX tests (`COM-006`).
+6. **Cloudflare Queue / DLQ / Secrets / Worker Deploys:** `UNVERIFIED_EXTERNAL`. Provision `cosmiccouncil-reports-queue` (and DLQ if desired), set `REPORT_RECOVERY_EXCLUDED_ORDER_IDS=14ce9d8f-3d71-4dc9-905d-b72d83c2c04b`, deploy `cosmiccouncil-prep` in `dry_run` mode first (verifying `OPS-003` `128 MB` isolate memory), verify candidates, switch to `active`, then deploy `cosmic-chatbot-saas`.
+7. **Supabase Storage Image Migration & `OPS-002` Assets:** `UNVERIFIED_EXTERNAL` — confirm Supabase Storage bucket migration status and missing 7 `/assets/aistudio/*.png` files + `/favicon.png`.
+8. **Live Order `14ce9d8f-3d71-4dc9-905d-b72d83c2c04b`:** **Held pending separate operator decision** (never auto-retried, never auto-refunded, never mutated by Phase 13).
+9. **Local full TypeScript check (`npx tsc --noEmit`):** Verified `RC=0` in Phase 13 (`2026-12-24`); re-run on operator machine prior to production deploy.
+10. **Historical migration inventory (updated Phase 13):** Migrations `001–047` and `049–056` are present on disk in `supabase/migrations/`; `draft_048_instant_clarity_modernization.sql` is in `supabase/migrations/drafts/`; `051`–`052` are applied live; **`053`–`056` are NOT yet applied live** (`UNVERIFIED_EXTERNAL`).

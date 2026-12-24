@@ -3424,9 +3424,17 @@ export async function processReportOrderWithDeps(
   };
 
   try {
+    const profilePromiseCache = new Map<string, Promise<ReportProfileRecord | null>>();
+    const getProfileMemo = (id: string) => {
+      if (!profilePromiseCache.has(id)) {
+        profilePromiseCache.set(id, deps.getProfile(id));
+      }
+      return profilePromiseCache.get(id)!;
+    };
+
     const [liveProfile, livePartnerProfile, catalogItem, userRow] = await Promise.all([
-      deps.getProfile(order.profile_id),
-      order.partner_profile_id ? deps.getProfile(order.partner_profile_id) : Promise.resolve(null),
+      getProfileMemo(order.profile_id),
+      order.partner_profile_id ? getProfileMemo(order.partner_profile_id) : Promise.resolve(null),
       deps.getCatalogItem(order.report_catalog_id),
       deps.getUser(order.user_id),
     ]);
@@ -3473,10 +3481,12 @@ export async function processReportOrderWithDeps(
       ? catalogItem.deliverables_json
       : [];
 
-    // Resolve Global Instant Clarity Settings + Effective Per-Product Config
-    const globalSettings = deps.getGlobalSettings
-      ? await deps.getGlobalSettings()
-      : await getInstantClarityGlobalSettings();
+    // Wave 2: Resolve independent global settings, daily transits, and runtime config in parallel
+    const [globalSettings, transitsText, runtime] = await Promise.all([
+      deps.getGlobalSettings ? deps.getGlobalSettings() : getInstantClarityGlobalSettings(),
+      deps.getTransitsText(mode),
+      deps.getRuntimeConfig(),
+    ]);
     const { effective: effectiveConfig, sources: effectiveConfigSources } =
       resolveEffectiveInstantClarityConfig(globalSettings, ciConfig, {
         legacyModelId: catalogItem.model_id,
@@ -3488,34 +3498,108 @@ export async function processReportOrderWithDeps(
       includeTemporal: effectiveConfig.includeTemporal,
     };
 
-    // Shared Analytical Toolkit + Migration 044 Assembly (Chart A — Primary)
-    const toolkitRepo = deps.getToolkitRepository(profile);
-    const dossier = await buildReportAnalyticalDossierContext({
-      profile,
-      actorUserId: order.user_id,
-      reportName: catalogItem.name,
-      reportCategory: catalogItem.category,
-      mode,
-      toolkitRepo,
-      ciConfig: effectiveCiConfig,
-      loadReportMarkdownSheet: deps.loadReportMarkdownSheet,
-    });
+    // Per-attempt memoized prompt resolvers (prevents fetching duplicate slugs across modifiers/steps/recipes)
+    const rawResolvePromptFn = deps.resolveMasterPrompt
+      ? (slug: string | null | undefined) => deps.resolveMasterPrompt!(slug)
+      : (slug: string | null | undefined) => resolveMasterPromptFromDb(slug);
+    const masterPromptMemo = new Map<string, Promise<ResolvedMasterPromptRecord>>();
+    const resolvePromptFn = (slug: string | null | undefined): Promise<ResolvedMasterPromptRecord> => {
+      const key = String(slug || '').trim().toLowerCase();
+      if (!key) return rawResolvePromptFn(slug);
+      if (!masterPromptMemo.has(key)) {
+        masterPromptMemo.set(key, rawResolvePromptFn(slug));
+      }
+      return masterPromptMemo.get(key)!;
+    };
 
-    // Dual-chart synastry: load Chart B evidence with strict separation
-    let partnerDossier: ReportAnalyticalDossierContext | null = null;
-    if (partnerProfile) {
-      const partnerToolkitRepo = deps.getToolkitRepository(partnerProfile);
-      partnerDossier = await buildReportAnalyticalDossierContext({
-        profile: partnerProfile,
+    const promptBodyMemo = new Map<string, string>();
+    const resolvePromptBodiesMemo = async (slugs: string[]): Promise<Record<string, string>> => {
+      const uniqueSlugs = Array.from(new Set(slugs.map((s) => String(s || '').trim()).filter(Boolean)));
+      const missing = uniqueSlugs.filter((s) => !promptBodyMemo.has(s));
+      if (missing.length > 0) {
+        const fetched = await deps.resolvePromptBodies(missing);
+        for (const s of missing) {
+          if (typeof fetched[s] === 'string') {
+            promptBodyMemo.set(s, fetched[s]);
+          }
+        }
+      }
+      const out: Record<string, string> = {};
+      for (const s of uniqueSlugs) {
+        const cached = promptBodyMemo.get(s);
+        if (typeof cached === 'string') {
+          out[s] = cached;
+        }
+      }
+      return out;
+    };
+
+    const reportOnlySlugs =
+      mode === 'vedic' && Array.isArray(ciConfig?.reportPromptSlugs)
+        ? ciConfig!.reportPromptSlugs.filter(
+            (s): s is string => typeof s === 'string' && s.trim().length > 0
+          )
+        : [];
+
+    // Wave 3: Run Chart A dossier, Chart B dossier (strictly isolated repos), verifier/autocorrect prompts,
+    // and Vedic Adaptive CI prompts + report-only modifiers concurrently.
+    const toolkitRepo = deps.getToolkitRepository(profile);
+    const partnerToolkitRepo = partnerProfile ? deps.getToolkitRepository(partnerProfile) : null;
+
+    const [
+      dossier,
+      partnerDossier,
+      verifyPromptRecord,
+      autoCorrectPromptRecord,
+      vedicPromptBundle,
+      reportOnlyBodies,
+    ] = await Promise.all([
+      buildReportAnalyticalDossierContext({
+        profile,
         actorUserId: order.user_id,
-        reportName: `${catalogItem.name} (Chart B)`,
+        reportName: catalogItem.name,
         reportCategory: catalogItem.category,
         mode,
-        toolkitRepo: partnerToolkitRepo,
+        toolkitRepo,
         ciConfig: effectiveCiConfig,
         loadReportMarkdownSheet: deps.loadReportMarkdownSheet,
-      });
-    }
+      }),
+      partnerProfile && partnerToolkitRepo
+        ? buildReportAnalyticalDossierContext({
+            profile: partnerProfile,
+            actorUserId: order.user_id,
+            reportName: `${catalogItem.name} (Chart B)`,
+            reportCategory: catalogItem.category,
+            mode,
+            toolkitRepo: partnerToolkitRepo,
+            ciConfig: effectiveCiConfig,
+            loadReportMarkdownSheet: deps.loadReportMarkdownSheet,
+          })
+        : Promise.resolve(null),
+      effectiveConfig.verification.promptSlug
+        ? resolvePromptFn(effectiveConfig.verification.promptSlug)
+        : Promise.resolve(null),
+      effectiveConfig.autoCorrect.promptSlug
+        ? resolvePromptFn(effectiveConfig.autoCorrect.promptSlug)
+        : Promise.resolve(null),
+      mode === 'vedic'
+        ? Promise.all([
+            resolvePromptFn(effectiveConfig.masterPromptSlug),
+            resolvePromptFn(effectiveConfig.generalModifierSlug),
+            effectiveConfig.comprehensiveModifierSlug
+              ? resolvePromptFn(effectiveConfig.comprehensiveModifierSlug)
+              : Promise.resolve(null),
+            effectiveConfig.includeTemporal && effectiveConfig.temporalModifierSlug
+              ? resolvePromptFn(effectiveConfig.temporalModifierSlug)
+              : Promise.resolve(null),
+            effectiveConfig.outputFormatSlug
+              ? resolvePromptFn(effectiveConfig.outputFormatSlug)
+              : Promise.resolve(null),
+            ...effectiveConfig.specialistModifiers.map((slug) => resolvePromptFn(slug)),
+          ])
+        : Promise.resolve(null),
+      reportOnlySlugs.length > 0 ? resolvePromptBodiesMemo(reportOnlySlugs) : Promise.resolve(null),
+    ]);
 
     const combinedEvidenceBrief = partnerDossier
       ? `=== CHART A (PRIMARY PROFILE: ${profile.name}) ===\n${dossier.structuredEvidenceBriefMarkdown}\n\n=== CHART B (PARTNER PROFILE: ${partnerProfile!.name}) ===\n${partnerDossier.structuredEvidenceBriefMarkdown}\n\nSTRICT SEPARATION RULE: Never mix placements, dashas, houses, or strengths between Chart A and Chart B. Always label Chart A vs Chart B explicitly.`
@@ -3523,8 +3607,6 @@ export async function processReportOrderWithDeps(
 
     const deliverablesDirective = formatDeliverablesDirectiveBlock(deliverables);
     const intakeContextBlock = formatIntakeAnswersForPrompt(order.intake_answers_json);
-    const transitsText = await deps.getTransitsText(mode);
-    const runtime = await deps.getRuntimeConfig();
     const languagePref = userRow?.default_language || 'English';
     const targetDateIso = new Date().toISOString().slice(0, 10);
 
@@ -3571,19 +3653,6 @@ export async function processReportOrderWithDeps(
     // Strict Tradition Isolation:
     // ONLY mode === 'vedic' resolves aci_* / global Vedic master prompts and calls buildAdaptiveCiSystemPrompt().
     // mode === 'western' stays 100% isolated on its existing path with zero Vedic prompts or 044 sheets.
-    const resolvePromptFn = deps.resolveMasterPrompt
-      ? (slug: string | null | undefined) => deps.resolveMasterPrompt!(slug)
-      : (slug: string | null | undefined) => resolveMasterPromptFromDb(slug);
-
-    const [verifyPromptRecord, autoCorrectPromptRecord] = await Promise.all([
-      effectiveConfig.verification.promptSlug
-        ? resolvePromptFn(effectiveConfig.verification.promptSlug)
-        : Promise.resolve(null),
-      effectiveConfig.autoCorrect.promptSlug
-        ? resolvePromptFn(effectiveConfig.autoCorrect.promptSlug)
-        : Promise.resolve(null),
-    ]);
-
     let vedicAdaptiveCiPrompt: AdaptiveCiBuiltPrompt | null = null;
     let reportDirectiveText = '';
     const capturedPromptComponents: ReportOrderTracePromptComponent[] = [];
@@ -3681,6 +3750,35 @@ export async function processReportOrderWithDeps(
         ...(params.extraFields || {}),
       };
       await writeFenced(payload);
+    };
+
+    // Lightweight targeted column update after non-structural LLM/verifier calls:
+    // persists ONLY scalar/token/cost columns — never rewrites checkpoint_json
+    // (which carries lastAutoCorrectedMarkdown / archivedStepOutputs) or step_outputs_json.
+    const persistIncrementalCostUpdate = async (params: {
+      stageKey: string;
+      telemetry?: ReportStageTelemetrySummary;
+      costIsPartial?: boolean;
+    }): Promise<void> => {
+      const nowIso = new Date().toISOString();
+      checkpointState.stageKey = params.stageKey;
+      checkpointState.updatedAt = nowIso;
+      if (params.telemetry) {
+        checkpointState.lastStageTelemetry = params.telemetry;
+      }
+      checkpointState.costState = {
+        ...tokenTotals,
+        costUsd: costRef.usd,
+        anyCostMissing,
+        costIsPartial: params.costIsPartial !== false,
+      };
+      await writeFenced({
+        stage_key: params.stageKey,
+        last_progress_at: nowIso,
+        generation_tokens_json: { ...tokenTotals },
+        generation_cost_usd: costRef.usd,
+        cost_is_partial: params.costIsPartial !== false,
+      });
     };
 
     const liveVerificationStages: ReportOrderTraceStage[] = [];
@@ -3976,7 +4074,7 @@ export async function processReportOrderWithDeps(
       }
     };
 
-    if (mode === 'vedic') {
+    if (mode === 'vedic' && vedicPromptBundle) {
       const [
         masterPrompt,
         generalCartridge,
@@ -3984,30 +4082,11 @@ export async function processReportOrderWithDeps(
         temporalModifier,
         outputFormatPrompt,
         ...specialistCartridges
-      ] = await Promise.all([
-        resolvePromptFn(effectiveConfig.masterPromptSlug),
-        resolvePromptFn(effectiveConfig.generalModifierSlug),
-        effectiveConfig.comprehensiveModifierSlug
-          ? resolvePromptFn(effectiveConfig.comprehensiveModifierSlug)
-          : Promise.resolve(null),
-        effectiveConfig.includeTemporal && effectiveConfig.temporalModifierSlug
-          ? resolvePromptFn(effectiveConfig.temporalModifierSlug)
-          : Promise.resolve(null),
-        effectiveConfig.outputFormatSlug
-          ? resolvePromptFn(effectiveConfig.outputFormatSlug)
-          : Promise.resolve(null),
-        ...effectiveConfig.specialistModifiers.map((slug) => resolvePromptFn(slug)),
-      ]);
+      ] = vedicPromptBundle;
 
-      const reportOnlySlugs = Array.isArray(ciConfig?.reportPromptSlugs)
-        ? ciConfig!.reportPromptSlugs.filter(
-            (s): s is string => typeof s === 'string' && s.trim().length > 0
-          )
-        : [];
-      if (reportOnlySlugs.length > 0) {
-        const bodies = await deps.resolvePromptBodies(reportOnlySlugs);
+      if (reportOnlySlugs.length > 0 && reportOnlyBodies) {
         for (const s of reportOnlySlugs) {
-          const b = bodies[s];
+          const b = reportOnlyBodies[s];
           if (b && b.trim()) {
             capturedReportOnlyModifiers.push({ slug: s, body: b, charCount: b.length });
           }
@@ -4174,7 +4253,7 @@ export async function processReportOrderWithDeps(
         )
       );
       const pinnedPromptBodies =
-        pinnedSlugs.length > 0 ? await deps.resolvePromptBodies(pinnedSlugs) : {};
+        pinnedSlugs.length > 0 ? await resolvePromptBodiesMemo(pinnedSlugs) : {};
       legacyPinnedDirectiveText = pinnedSlugs
         .map((s) => pinnedPromptBodies[s])
         .filter((b): b is string => Boolean(b && b.trim()))
@@ -4309,7 +4388,7 @@ export async function processReportOrderWithDeps(
             (rs) => rs && rs.enabled !== false && rs.prompt_slug
           );
           if (activeRecipeSteps.length > 0) {
-            const bodies = await deps.resolvePromptBodies(
+            const bodies = await resolvePromptBodiesMemo(
               activeRecipeSteps.map((rs) => String(rs.prompt_slug))
             );
             for (const rs of activeRecipeSteps) {
@@ -4322,7 +4401,7 @@ export async function processReportOrderWithDeps(
       }
 
       if (Array.isArray(step.promptSlugs) && step.promptSlugs.length > 0) {
-        const bodies = await deps.resolvePromptBodies(step.promptSlugs);
+        const bodies = await resolvePromptBodiesMemo(step.promptSlugs);
         for (const slug of step.promptSlugs) {
           if (bodies[slug]) assembledDirectiveParts.push(bodies[slug]);
         }
@@ -4649,25 +4728,40 @@ ${transitsText ? `\n${transitsText}` : ''}`;
           if (stageInfo.costUsd === null || stageInfo.costUsd === undefined) {
             anyCostMissing = true;
           }
-          if (stageInfo.autoCorrectedMarkdown) {
+          const hasNewAutoCorrectDraft = Boolean(stageInfo.autoCorrectedMarkdown);
+          if (hasNewAutoCorrectDraft) {
             checkpointState.lastAutoCorrectedMarkdown = stageInfo.autoCorrectedMarkdown;
             checkpointState.autoCorrectPasses = stageInfo.autoCorrectPasses ?? checkpointState.autoCorrectPasses;
           }
-          await persistIncrementalCheckpoint({
-            stageKey: stageInfo.stage,
-            telemetry: {
-              stage: stageInfo.stage,
-              purpose: stageInfo.purpose,
-              model: stageInfo.model,
-              promptTokens: stageInfo.promptTokens,
-              completionTokens: stageInfo.completionTokens,
-              totalTokens: stageInfo.totalTokens,
-              costUsd: stageInfo.costUsd,
-              durationMs: stageInfo.durationMs,
-              completedAt: new Date().toISOString(),
-            },
-          });
-          await persistLiveTraceBestEffort({ verificationState: 'pending' });
+          const stageTelemetry: ReportStageTelemetrySummary = {
+            stage: stageInfo.stage,
+            purpose: stageInfo.purpose,
+            model: stageInfo.model,
+            promptTokens: stageInfo.promptTokens,
+            completionTokens: stageInfo.completionTokens,
+            totalTokens: stageInfo.totalTokens,
+            costUsd: stageInfo.costUsd,
+            cachedTokens: stageInfo.cachedTokens ?? null,
+            reasoningTokens: stageInfo.reasoningTokens ?? null,
+            upstreamRequestId: stageInfo.upstreamRequestId ?? null,
+            finishReason: stageInfo.finishReason ?? null,
+            retryCount: stageInfo.retryCount ?? 0,
+            timedOut: Boolean(stageInfo.timedOut),
+            normalizedErrorCode: stageInfo.normalizedErrorCode ?? null,
+            durationMs: stageInfo.durationMs,
+            completedAt: new Date().toISOString(),
+          };
+          if (hasNewAutoCorrectDraft && stageInfo.purpose === 'autocorrect') {
+            await persistIncrementalCheckpoint({
+              stageKey: stageInfo.stage,
+              telemetry: stageTelemetry,
+            });
+          } else {
+            await persistIncrementalCostUpdate({
+              stageKey: stageInfo.stage,
+              telemetry: stageTelemetry,
+            });
+          }
         },
         completeLlm: async (vParams) => {
           await renewLease();
@@ -4733,6 +4827,7 @@ ${transitsText ? `\n${transitsText}` : ''}`;
               purpose: vParams.purpose,
             });
           } catch (vErr) {
+            const vErrObj = vErr && typeof vErr === 'object' ? (vErr as Record<string, unknown>) : null;
             upsertStageRecord(liveVerificationStages, {
               stage: vStageName,
               purpose: isAutoCorrect ? 'autocorrect' : 'verify',
@@ -4762,6 +4857,10 @@ ${transitsText ? `\n${transitsText}` : ''}`;
               completedAt: new Date().toISOString(),
               status: 'failed',
               provider: 'openrouter',
+              retryCount: typeof vErrObj?.retryCount === 'number' ? Math.max(0, Math.round(vErrObj.retryCount)) : 0,
+              timedOut: Boolean(vErrObj?.timedOut),
+              normalizedErrorCode: typeof vErrObj?.normalizedErrorCode === 'string' ? vErrObj.normalizedErrorCode : null,
+              upstreamRequestId: typeof vErrObj?.upstreamRequestId === 'string' ? vErrObj.upstreamRequestId : null,
             });
             await persistLiveTraceBestEffort({ verificationState: 'failed' });
             throw vErr;
@@ -4818,6 +4917,13 @@ ${transitsText ? `\n${transitsText}` : ''}`;
             completionTokens: out.completionTokens,
             totalTokens: out.totalTokens,
             costUsd: out.costUsd,
+            cachedTokens: out.cachedTokens ?? null,
+            reasoningTokens: out.reasoningTokens ?? null,
+            upstreamRequestId: out.upstreamRequestId ?? null,
+            finishReason: out.finishReason ?? null,
+            retryCount: out.retryCount ?? 0,
+            timedOut: Boolean(out.timedOut),
+            normalizedErrorCode: out.normalizedErrorCode ?? null,
           };
         },
       });

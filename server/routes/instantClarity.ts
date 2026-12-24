@@ -210,9 +210,8 @@ async function fetchPublicPricingSummaries(): Promise<{
 
 async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPayload> {
   const supabaseAdmin = getSupabaseAdmin();
-  const { creditPacksSummary, customPricing } = await fetchPublicPricingSummaries();
-
   if (!supabaseAdmin) {
+    const { creditPacksSummary, customPricing } = await fetchPublicPricingSummaries();
     return {
       topics: [],
       defaultSelection: { topicSlug: null, productSlug: null },
@@ -223,11 +222,19 @@ async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPa
     };
   }
 
-  let topicsRes = await supabaseAdmin
-    .from('instant_clarity_topics')
-    .select(PUBLIC_TOPIC_COLUMNS)
-    .eq('is_active', true)
-    .order('sort_order', { ascending: true });
+  let [{ creditPacksSummary, customPricing }, topicsRes, productsRes] = await Promise.all([
+    fetchPublicPricingSummaries(),
+    supabaseAdmin
+      .from('instant_clarity_topics')
+      .select(PUBLIC_TOPIC_COLUMNS)
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true }),
+    supabaseAdmin
+      .from('report_catalog')
+      .select(PUBLIC_PRODUCT_COLUMNS)
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true }),
+  ]);
 
   if (topicsRes.error) {
     if (isMissingRelationOrColumnError(topicsRes.error)) {
@@ -264,12 +271,6 @@ async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPa
   for (const t of topics) {
     if (t.id) topicLookupById.set(t.id, t);
   }
-
-  const productsRes = await supabaseAdmin
-    .from('report_catalog')
-    .select(PUBLIC_PRODUCT_COLUMNS)
-    .eq('is_active', true)
-    .order('sort_order', { ascending: true });
 
   if (productsRes.error) {
     if (isMissingRelationOrColumnError(productsRes.error)) {

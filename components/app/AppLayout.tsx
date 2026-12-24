@@ -26,7 +26,10 @@ import SidebarProfileSwitcher from './navigation/SidebarProfileSwitcher';
 import SidebarNavTree from './navigation/SidebarNavTree';
 import { getUserProfileDisplayLabel } from './chatUtilities';
 import { formatBalanceUsd } from '../../lib/currency';
-import { AppButton, SurfaceCard } from './ui/primitives';
+import { AnimatedBalanceText, AppButton, SurfaceCard } from './ui/primitives';
+import MomentsProvider from './MomentsProvider';
+import NotificationBell from './NotificationBell';
+import { useOptionalActiveProfile } from './ActiveProfileContext';
 
 const APP_SIDEBAR_LOCK_KEY = 'cc_app_sidebar_locked';
 const APP_SIDEBAR_OPEN_KEY = 'cc_app_sidebar_open';
@@ -109,6 +112,24 @@ const AppLayout: React.FC = () => {
   const [showAccountSettingsModal, setShowAccountSettingsModal] = useState(false);
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
+  const activeProfileCtx = useOptionalActiveProfile();
+  const activeProfileId = activeProfileCtx?.activeProfileId || '';
+  const prevProfileIdRef = useRef<string>(activeProfileId);
+  const [chartSwitchPulse, setChartSwitchPulse] = useState(0);
+
+  // Brief non-destructive opacity crossfade when switching charts (preserves scroll & form state)
+  useEffect(() => {
+    if (prevProfileIdRef.current && activeProfileId && prevProfileIdRef.current !== activeProfileId) {
+      setChartSwitchPulse((k) => k + 1);
+    }
+    prevProfileIdRef.current = activeProfileId;
+  }, [activeProfileId]);
+
+  useEffect(() => {
+    if (chartSwitchPulse === 0) return;
+    const t = window.setTimeout(() => setChartSwitchPulse(0), 220);
+    return () => window.clearTimeout(t);
+  }, [chartSwitchPulse]);
 
   // Close mobile drawer on route, query, or hash navigation while preserving desktop sidebar state
   useEffect(() => {
@@ -159,6 +180,7 @@ const AppLayout: React.FC = () => {
   } rounded-[12px] py-2.5 text-[13px] font-semibold text-[#5C5449] hover:bg-[#FFFFFF]/80 hover:text-[#3D3830] cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap cursor-pointer`;
 
   return (
+    <MomentsProvider>
     <AppShellContext.Provider
       value={{
         openSupport: () => setShowSupportModal(true),
@@ -201,6 +223,10 @@ const AppLayout: React.FC = () => {
                 isDesktopSidebarOpen ? 'gap-1.5' : 'flex-col gap-1.5'
               } shrink-0`}
             >
+              {isFullBleedWorkspace && (
+                <NotificationBell placement="sidebar" />
+              )}
+
               <button
                 type="button"
                 onClick={handleToggleDesktopSidebar}
@@ -333,7 +359,7 @@ const AppLayout: React.FC = () => {
                         }`}
                       >
                         {isLowCredits ? 'Low · ' : ''}
-                        {formatBalanceUsd(appUser?.credits_balance ?? 0)}
+                        <AnimatedBalanceText value={formatBalanceUsd(appUser?.credits_balance ?? 0)} />
                       </span>
                     </div>
                   )}
@@ -454,9 +480,11 @@ const AppLayout: React.FC = () => {
                   />
                   <span>
                     {isLowCredits ? 'Low · ' : ''}
-                    {formatBalanceUsd(appUser?.credits_balance ?? 0)}
+                    <AnimatedBalanceText value={formatBalanceUsd(appUser?.credits_balance ?? 0)} />
                   </span>
                 </Link>
+
+                <NotificationBell placement="mobile-header" />
 
                 <button
                   type="button"
@@ -467,6 +495,32 @@ const AppLayout: React.FC = () => {
                   <UserAvatar size="sm" />
                 </button>
               </div>
+            </header>
+          )}
+
+          {/* Desktop Quiet Utility Header (standard pages only — full-bleed routes keep Bell in sidebar) */}
+          {!isFullBleedWorkspace && (
+            <header className="hidden md:flex shrink-0 items-center justify-end gap-3 h-14 px-6 md:px-10 border-b border-[rgba(61,56,48,0.08)] bg-[#FAF7F2]/88 backdrop-blur-md z-20">
+              <Link
+                to="/app/billing"
+                aria-label={isLowCredits ? 'Wallet balance low' : 'Wallet balance'}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-mono tabular-nums whitespace-nowrap cc-control-transition cc-btn-press cc-focus-ring motion-reduce:transition-none ${
+                  isLowCredits
+                    ? 'bg-[#F9EFEA] border-[#7A3E36]/30 text-[#7A3E36] font-bold'
+                    : 'bg-[#FFFFFF] border-[rgba(61,56,48,0.12)] text-[#3D3830] font-semibold shadow-[0_1px_2px_rgba(61,56,48,0.04)] hover:border-[rgba(61,56,48,0.24)]'
+                }`}
+              >
+                <Coins
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    isLowCredits ? 'text-[#7A3E36]' : 'text-[#8B7355]'
+                  }`}
+                />
+                <span>
+                  {isLowCredits ? 'Low · ' : ''}
+                  <AnimatedBalanceText value={formatBalanceUsd(appUser?.credits_balance ?? 0)} />
+                </span>
+              </Link>
+              <NotificationBell placement="header" />
             </header>
           )}
 
@@ -482,18 +536,24 @@ const AppLayout: React.FC = () => {
                   <Link
                     to="/app/home"
                     onClick={() => setShowMobileNavDrawer(false)}
-                    className="font-cc-display text-xl font-bold tracking-[-0.02em] text-[#3D3830]"
+                    className="font-cc-display text-xl font-bold tracking-[-0.02em] text-[#3D3830] truncate"
                   >
                     Cosmic Council
                   </Link>
-                  <button
-                    type="button"
-                    onClick={() => setShowMobileNavDrawer(false)}
-                    aria-label="Close navigation menu"
-                    className="p-1.5 rounded-full text-[#6E665B] hover:text-[#3D3830] hover:bg-[#FFFFFF]/70 cc-control-transition cc-focus-ring motion-reduce:transition-none cursor-pointer"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <NotificationBell
+                      placement="mobile-header"
+                      onAfterNavigate={() => setShowMobileNavDrawer(false)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowMobileNavDrawer(false)}
+                      aria-label="Close navigation menu"
+                      className="p-1.5 rounded-full text-[#6E665B] hover:text-[#3D3830] hover:bg-[#FFFFFF]/70 cc-control-transition cc-focus-ring motion-reduce:transition-none cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
 
                 <SidebarProfileSwitcher onNavigate={() => setShowMobileNavDrawer(false)} />
@@ -551,7 +611,7 @@ const AppLayout: React.FC = () => {
                           }`}
                         >
                           {isLowCredits ? 'Low · ' : ''}
-                          {formatBalanceUsd(appUser?.credits_balance ?? 0)}
+                          <AnimatedBalanceText value={formatBalanceUsd(appUser?.credits_balance ?? 0)} />
                         </span>
                       </NavLink>
 
@@ -652,7 +712,11 @@ const AppLayout: React.FC = () => {
                 </div>
               )}
 
-              <main className="mx-auto w-full max-w-6xl px-4 sm:px-6 md:px-10 py-6 md:py-8">
+              <main
+                className={`mx-auto w-full max-w-6xl px-4 sm:px-6 md:px-10 py-6 md:py-8 ${
+                  chartSwitchPulse > 0 ? 'animate-cc-chart-switch' : ''
+                }`}
+              >
                 <Outlet />
               </main>
             </div>
@@ -682,6 +746,7 @@ const AppLayout: React.FC = () => {
         <PendingOnboardingHydrator />
       </div>
     </AppShellContext.Provider>
+    </MomentsProvider>
   );
 };
 

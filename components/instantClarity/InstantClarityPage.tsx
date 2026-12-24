@@ -136,13 +136,25 @@ const InstantClarityPage: React.FC = () => {
     [orders]
   );
 
-  // Lightweight background polling only while at least one consultation is underway
+  // Lightweight background polling only while at least one consultation is underway & tab is visible
   useEffect(() => {
     if (!isAuthenticated || activeOrders.length === 0) return;
     const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
       void fetchMyOrders(true);
     }, 12_000);
-    return () => window.clearInterval(timer);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchMyOrders(true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [isAuthenticated, activeOrders.length, fetchMyOrders]);
 
   const handleSelectTab = useCallback(

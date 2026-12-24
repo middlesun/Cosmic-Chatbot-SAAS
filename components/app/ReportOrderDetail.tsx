@@ -523,7 +523,10 @@ const ReportOrderDetail: React.FC = () => {
     }
 
     const intervalMs = isAnalysisRunning ? 3500 : 5000;
-    const timer = setInterval(() => {
+    const runPoll = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
       if (!isAnalysisRunning) {
         pdfPollAttemptsRef.current += 1;
         if (pdfPollAttemptsRef.current >= 24) {
@@ -531,19 +534,41 @@ const ReportOrderDetail: React.FC = () => {
         }
       }
       void fetchOrder(true);
-    }, intervalMs);
+    };
+    const timer = setInterval(runPoll, intervalMs);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        runPoll();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
 
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [order, fetchOrder]);
 
-  // Gentle 1s tick ONLY for displaying real elapsed time while active (never a fake countdown)
+  // Gentle 1s tick ONLY for displaying real elapsed time while active & tab visible (never a fake countdown)
   useEffect(() => {
     if (!order || order.status === 'completed' || order.status === 'failed') return;
     setNowTickMs(Date.now());
     const tick = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
       setNowTickMs(Date.now());
     }, 1000);
-    return () => window.clearInterval(tick);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        setNowTickMs(Date.now());
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(tick);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [order?.id, order?.status]);
 
   const handleDownloadPdf = async () => {
@@ -1016,7 +1041,7 @@ const ReportOrderDetail: React.FC = () => {
                 type="button"
                 disabled={savingToNotes}
                 onClick={() => void handleSaveToNotes()}
-                className={`inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-xs font-medium transition-colors cursor-pointer disabled:opacity-55 ${
+                className={`inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-xs font-medium cc-control-transition cc-btn-press cursor-pointer disabled:opacity-55 ${
                   savedToNotes
                     ? 'border-[#B8965A]/60 bg-[#B8965A]/20 text-[#F4EFE6]'
                     : 'border-[#F4EFE6]/25 bg-[#F4EFE6]/8 text-[#F4EFE6] hover:bg-[#F4EFE6]/16'
@@ -1024,7 +1049,7 @@ const ReportOrderDetail: React.FC = () => {
               >
                 {savedToNotes ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-[#B8965A]" />
+                    <Check className="h-3.5 w-3.5 text-[#B8965A] animate-cc-check-pop" />
                     <span>Saved to Notes</span>
                   </>
                 ) : (

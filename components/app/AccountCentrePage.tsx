@@ -2,8 +2,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowRight,
   ArrowUpRight,
+  Bell,
   Check,
+  CheckCheck,
   Copy,
   Download,
   FileText,
@@ -13,6 +16,7 @@ import {
   Plus,
   Printer,
   Receipt,
+  RefreshCw,
   Settings,
   ShieldAlert,
   Sparkles,
@@ -31,15 +35,25 @@ import { formatLedgerTxLabel } from '../../lib/ledgerClassification';
 import BillingCredits from './BillingCredits';
 import SettingsPage from './SettingsPage';
 import {
+  AnimatedBalanceText,
   AppButton,
   FieldGroup,
+  FilterChip,
   InputSurface,
   SegmentedControl,
+  SkeletonBlock,
   SurfaceCard,
 } from './ui/primitives';
+import {
+  formatRelativeTimestamp,
+  sanitizeInternalRoute,
+  useNotifications,
+} from './MomentsProvider';
+import { renderNotificationEventIcon } from './NotificationBell';
 
 export type AccountCentreTab =
   | 'overview'
+  | 'activity'
   | 'purchases'
   | 'funds'
   | 'charts'
@@ -48,6 +62,7 @@ export type AccountCentreTab =
 
 const VALID_TABS: readonly AccountCentreTab[] = [
   'overview',
+  'activity',
   'purchases',
   'funds',
   'charts',
@@ -60,6 +75,7 @@ function normalizeTab(raw: string | null | undefined, fallback: AccountCentreTab
   const lowered = raw.trim().toLowerCase();
   if (lowered === 'library') return 'settings';
   if (lowered === 'billing') return 'funds';
+  if (lowered === 'notifications') return 'activity';
   if ((VALID_TABS as readonly string[]).includes(lowered)) {
     return lowered as AccountCentreTab;
   }
@@ -192,6 +208,16 @@ interface AccountCentrePageProps {
 
 const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'overview' }) => {
   const { appUser, isPreviewMode, getAccessToken, signOut } = useAuth();
+  const {
+    notifications,
+    unreadCount,
+    loading: notificationsLoading,
+    error: notificationsError,
+    refresh: refreshNotifications,
+    markRead: markNotificationRead,
+    markAllRead: markAllNotificationsRead,
+  } = useNotifications();
+  const [activityFilter, setActivityFilter] = useState<'all' | 'unread'>('all');
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -459,7 +485,7 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
                   Available Balance
                 </p>
                 <p className="mt-1.5 text-3xl sm:text-4xl font-bold tabular-nums text-[#F4EFE6] tracking-[-0.02em]">
-                  {formattedBalance}
+                  <AnimatedBalanceText value={formattedBalance} />
                 </p>
                 <p className="mt-1 text-xs text-[#C8C0B4]">
                   USD wallet · Never expires
@@ -490,7 +516,7 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
           </SurfaceCard>
         </div>
 
-        {/* 6-Tab Navigation */}
+        {/* Account Centre Navigation */}
         <div className="overflow-x-auto pb-1">
           <SegmentedControl<AccountCentreTab>
             value={activeTab}
@@ -498,6 +524,7 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
             ariaLabel="Account Centre sections"
             options={[
               { value: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-3.5 w-3.5" /> },
+              { value: 'activity', label: 'Activity', icon: <Bell className="h-3.5 w-3.5" /> },
               { value: 'purchases', label: 'Purchases', icon: <Receipt className="h-3.5 w-3.5" /> },
               { value: 'funds', label: 'Funds', icon: <Wallet className="h-3.5 w-3.5" /> },
               { value: 'charts', label: 'Charts', icon: <Sparkles className="h-3.5 w-3.5" /> },
@@ -531,9 +558,21 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
         {activeTab === 'overview' && (
           <div className="space-y-6">
             {loading && !summary ? (
-              <div className="flex items-center justify-center py-16 text-[#6E665B] gap-2 text-xs">
-                <Loader2 className="h-4 w-4 animate-spin text-[#B8965A]" />
-                <span>Loading your account summary…</span>
+              <div className="space-y-6" aria-label="Loading account summary">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  {[0, 1, 2, 3].map((idx) => (
+                    <SurfaceCard key={idx} level="elevated" radius="lg" padding="md" className="space-y-2.5">
+                      <SkeletonBlock rounded="sm" className="h-3 w-20" />
+                      <SkeletonBlock rounded="md" className="h-7 w-16" />
+                      <SkeletonBlock rounded="sm" className="h-2.5 w-24" />
+                    </SurfaceCard>
+                  ))}
+                </div>
+                <SurfaceCard level="elevated" radius="xl" padding="lg" className="space-y-3">
+                  <SkeletonBlock rounded="sm" className="h-4 w-40" />
+                  <SkeletonBlock rounded="md" className="h-12 w-full" />
+                  <SkeletonBlock rounded="md" className="h-12 w-full" />
+                </SurfaceCard>
               </div>
             ) : (
               <>
@@ -923,7 +962,11 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
                   size="sm"
                   onClick={() => void handleCopyReferral()}
                   leadingIcon={
-                    copiedRef ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />
+                    copiedRef ? (
+                      <Check className="h-3.5 w-3.5 animate-cc-check-pop" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )
                   }
                 >
                   {copiedRef ? 'Copied' : 'Copy Link'}
@@ -949,6 +992,168 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
                 </div>
               )}
             </div>
+          </SurfaceCard>
+        )}
+
+        {/* TAB: ACTIVITY (Full chronological Phase 06 user_notifications feed) */}
+        {activeTab === 'activity' && (
+          <SurfaceCard level="elevated" radius="xl" padding="lg" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-[#3D3830]">Activity &amp; Notifications</h2>
+                <p className="text-xs text-[#6E665B] mt-0.5">
+                  Milestones, chart updates, consultations, and wallet confirmations from one authoritative feed.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <FilterChip
+                  selected={activityFilter === 'all'}
+                  onClick={() => setActivityFilter('all')}
+                  count={notifications.length}
+                >
+                  All
+                </FilterChip>
+                <FilterChip
+                  selected={activityFilter === 'unread'}
+                  onClick={() => setActivityFilter('unread')}
+                  count={unreadCount}
+                >
+                  Unread
+                </FilterChip>
+                {!isPreviewMode && unreadCount > 0 && (
+                  <AppButton
+                    variant="secondary"
+                    size="xs"
+                    leadingIcon={<CheckCheck className="h-3.5 w-3.5" />}
+                    onClick={() => void markAllNotificationsRead()}
+                  >
+                    Mark all read
+                  </AppButton>
+                )}
+              </div>
+            </div>
+
+            {isPreviewMode ? (
+              <div className="rounded-2xl border border-[rgba(61,56,48,0.10)] bg-[#FAF7F2] px-5 py-10 text-center">
+                <Bell className="h-6 w-6 text-[#8B7355] mx-auto" />
+                <p className="mt-2.5 text-sm font-bold text-[#3D3830]">Preview mode activity feed</p>
+                <p className="mt-1 text-xs text-[#6E665B]">
+                  Sign in to view your personal chart milestones, consultations, and wallet confirmations.
+                </p>
+              </div>
+            ) : notificationsLoading && notifications.length === 0 ? (
+              <div className="space-y-3" aria-label="Loading activity">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div key={idx} className="flex items-start gap-3 py-2">
+                    <SkeletonBlock rounded="md" className="h-9 w-9 shrink-0" />
+                    <div className="flex-1 space-y-2 pt-0.5">
+                      <SkeletonBlock rounded="sm" className="h-3.5 w-1/2" />
+                      <SkeletonBlock rounded="sm" className="h-3 w-full" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : notificationsError ? (
+              <div className="rounded-2xl border border-[#7A3E36]/25 bg-[#F9EFEA] px-5 py-6 text-center space-y-3">
+                <p className="text-xs font-medium text-[#7A3E36]">{notificationsError}</p>
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                  onClick={() => void refreshNotifications()}
+                >
+                  Retry
+                </AppButton>
+              </div>
+            ) : (
+              (() => {
+                const visible =
+                  activityFilter === 'unread'
+                    ? notifications.filter((n) => !n.read_at)
+                    : notifications;
+                if (visible.length === 0) {
+                  return (
+                    <div className="rounded-2xl border border-[rgba(61,56,48,0.10)] bg-[#FAF7F2] px-5 py-10 text-center">
+                      <Bell className="h-6 w-6 text-[#8B7355] mx-auto" />
+                      <p className="mt-2.5 text-sm font-bold text-[#3D3830]">
+                        {activityFilter === 'unread' ? 'No unread notifications' : 'No activity yet'}
+                      </p>
+                      <p className="mt-1 text-xs text-[#6E665B]">
+                        {activityFilter === 'unread'
+                          ? "You're all caught up on every milestone."
+                          : 'Saved charts, completed consultations, and wallet receipts will appear here.'}
+                      </p>
+                    </div>
+                  );
+                }
+                return (
+                  <ul className="divide-y divide-[rgba(61,56,48,0.08)]" role="list">
+                    {visible.map((item) => {
+                      const isUnread = !item.read_at;
+                      const { icon, wrapperClass } = renderNotificationEventIcon(item.event_key);
+                      const route = sanitizeInternalRoute(item.action_url);
+                      return (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isUnread) void markNotificationRead(item.id);
+                              if (route) navigate(route);
+                            }}
+                            className={`w-full flex items-start gap-3.5 px-3 py-3.5 rounded-xl text-left cc-control-transition cc-focus-ring cursor-pointer min-w-0 ${
+                              isUnread
+                                ? 'bg-[#F7F1E5]/55 hover:bg-[#F7F1E5]/90'
+                                : 'hover:bg-[#FAF7F2]'
+                            }`}
+                          >
+                            <span
+                              className={`h-9 w-9 rounded-[11px] border flex items-center justify-center shrink-0 mt-0.5 ${wrapperClass}`}
+                            >
+                              {icon}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <p
+                                  className={`text-[13.5px] leading-snug ${
+                                    isUnread
+                                      ? 'font-bold text-[#3D3830]'
+                                      : 'font-semibold text-[#5C5449]'
+                                  }`}
+                                >
+                                  {item.title}
+                                </p>
+                                <span className="text-[11px] text-[#6E665B] tabular-nums shrink-0 mt-0.5">
+                                  {formatRelativeTimestamp(item.created_at)}
+                                </span>
+                              </div>
+                              {item.body && (
+                                <p className="mt-0.5 text-xs text-[#6E665B] leading-relaxed">
+                                  {item.body}
+                                </p>
+                              )}
+                              <div className="mt-1.5 flex items-center gap-3 text-[11px]">
+                                {isUnread && (
+                                  <span className="inline-flex items-center gap-1 font-semibold text-[#8B7355]">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-[#B8965A]" />
+                                    Unread
+                                  </span>
+                                )}
+                                {route && (
+                                  <span className="inline-flex items-center gap-0.5 font-semibold text-[#3D3830]">
+                                    Open
+                                    <ArrowRight className="h-3 w-3 text-[#8B7355]" />
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                );
+              })()
+            )}
           </SurfaceCard>
         )}
 
