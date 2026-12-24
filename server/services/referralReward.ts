@@ -4,10 +4,26 @@ import { sendReferralBonusEmail } from './email';
 import { getPricingConfig } from './platformSettings';
 
 /**
- * Payment-gated referral reward (default +5,000 Credits to both referrer and referee).
+ * Payment-gated referral reward (default 0 / paused; Admin-configurable in USD units).
  * Strictly triggers only once after the referred user completes their first real payment
  * or paid profile activation, protected by an atomic pending -> rewarded guard.
  */
+export function resolveReferralRewardAmount(
+  configuredRewardUnits: number | null | undefined,
+  storedPendingRewardUnits?: number | null
+): number {
+  const configured = Number(configuredRewardUnits);
+  // If referrals are disabled in Admin (<= 0 or unset), NEVER pay out legacy pending rows.
+  if (!Number.isFinite(configured) || configured <= 0) {
+    return 0;
+  }
+  const stored = Number(storedPendingRewardUnits);
+  if (Number.isFinite(stored) && stored > 0) {
+    return Math.round(stored);
+  }
+  return Math.round(configured);
+}
+
 export async function rewardReferralIfEligible(refereeUserId: string): Promise<{
   rewarded: boolean;
   creditsAwarded?: number;
@@ -16,9 +32,16 @@ export async function rewardReferralIfEligible(refereeUserId: string): Promise<{
   if (!supabaseAdmin) return { rewarded: false };
 
   try {
+    // Check live Admin configuration first — when disabled (<= 0), never touch pending rows,
+    // never execute zero-value ledger RPCs, and never send reward notifications.
+    const pricing = await getPricingConfig();
+    if (!Number.isFinite(pricing.referral_reward_credits) || pricing.referral_reward_credits <= 0) {
+      return { rewarded: false, creditsAwarded: 0 };
+    }
+
     const { data: pendingReferral } = await supabaseAdmin
       .from('referrals')
-      .select('*')
+      .select('id, referrer_id, referee_id, status, reward_credits')
       .eq('referee_id', refereeUserId)
       .eq('status', 'pending')
       .maybeSingle();
@@ -27,27 +50,33 @@ export async function rewardReferralIfEligible(refereeUserId: string): Promise<{
       return { rewarded: false };
     }
 
-    const pricing = await getPricingConfig();
-    const rewardAmount = Number(pendingReferral.reward_credits) || pricing.referral_reward_credits;
+    const rewardAmount = resolveReferralRewardAmount(
+      pricing.referral_reward_credits,
+      pendingReferral.reward_credits
+    );
+    if (rewardAmount <= 0) {
+      return { rewarded: false, creditsAwarded: 0 };
+    }
 
     // Atomically flip status pending -> rewarded so concurrent webhooks cannot double-reward
     const { data: claimed, error: claimErr } = await supabaseAdmin
       .from('referrals')
       .update({
         status: 'rewarded',
+        reward_credits: rewardAmount,
         rewarded_at: new Date().toISOString(),
       })
       .eq('id', pendingReferral.id)
       .eq('status', 'pending')
-      .select('*')
+      .select('id, referrer_id, referee_id, reward_credits')
       .maybeSingle();
 
     if (claimErr || !claimed) {
       return { rewarded: false };
     }
 
-    // Grant bonus credits to both referrer & referee
-    await Promise.all([
+    // Grant bonus balance units to both referrer & referee
+    const [referrerGrant, refereeGrant] = await Promise.all([
       supabaseAdmin.rpc('grant_user_credits', {
         p_user_id: claimed.referrer_id,
         p_amount: rewardAmount,
@@ -64,6 +93,14 @@ export async function rewardReferralIfEligible(refereeUserId: string): Promise<{
       }),
     ]);
 
+    if (referrerGrant.error || refereeGrant.error) {
+      logger.warn('[referralReward] Partial/failed referral credit grant', {
+        referralId: claimed.id,
+        referrerError: referrerGrant.error?.message || null,
+        refereeError: refereeGrant.error?.message || null,
+      });
+    }
+
     // Notify referrer via Resend (best-effort)
     const { data: referrerUser } = await supabaseAdmin
       .from('users')
@@ -71,7 +108,7 @@ export async function rewardReferralIfEligible(refereeUserId: string): Promise<{
       .eq('id', claimed.referrer_id)
       .maybeSingle();
 
-    if (referrerUser?.email) {
+    if (referrerUser?.email && !referrerGrant.error) {
       void sendReferralBonusEmail({
         to: referrerUser.email,
         name: referrerUser.full_name,
@@ -79,7 +116,7 @@ export async function rewardReferralIfEligible(refereeUserId: string): Promise<{
       });
     }
 
-    return { rewarded: true, creditsAwarded: rewardAmount };
+    return { rewarded: !referrerGrant.error && !refereeGrant.error, creditsAwarded: rewardAmount };
   } catch (err) {
     logger.warn('[referralReward] Non-fatal error checking referral reward', { error: err });
     return { rewarded: false };

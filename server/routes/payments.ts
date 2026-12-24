@@ -262,9 +262,18 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
   const origin = `${req.protocol}://${req.get('host')}`;
   const returnUrl = `${origin}/app/billing?payment=returned`;
 
-  // Optional mapping to pre-created Dodo Product IDs in Admin Pricing or env, or dynamic checkout product_cart
+  // Optional mapping to pre-created Dodo Product IDs in Admin Pricing or env.
+  // Dodo Payments POST /checkouts requires a valid product_id on every product_cart item.
   const dodoProductEnvKey = `DODO_PRODUCT_${String(slug).toUpperCase()}`;
-  const configuredProductId = customDodoProductId || process.env[dodoProductEnvKey];
+  const configuredProductId = customDodoProductId || process.env[dodoProductEnvKey]?.trim() || '';
+
+  if (!configuredProductId) {
+    res.status(503).json({
+      error: `Checkout is not configured for "${slug}". Set a Dodo Product ID in Admin Pricing or configure ${dodoProductEnvKey}.`,
+      code: 'DODO_PRODUCT_NOT_CONFIGURED',
+    });
+    return;
+  }
 
   try {
     const payload: Record<string, unknown> = {
@@ -274,6 +283,7 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
       },
       billing_currency: selectedCurrency,
       return_url: returnUrl,
+      product_cart: [{ product_id: configuredProductId, quantity: 1 }],
       metadata: {
         user_id: req.appUser.id,
         order_type: normalizedType,
@@ -284,19 +294,6 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
         amount_major: String(priceMajor),
       },
     };
-
-    if (configuredProductId) {
-      payload.product_cart = [{ product_id: configuredProductId, quantity: 1 }];
-    } else {
-      // Dynamic payment link amount payload supported by Dodo Payments checkouts
-      payload.product_cart = [
-        {
-          name: itemName,
-          amount: getSmallestUnitAmount(priceMajor),
-          quantity: 1,
-        },
-      ];
-    }
 
     const dodoRes = await fetch(`${getDodoBaseUrl()}/checkouts`, {
       method: 'POST',
@@ -321,9 +318,12 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
       );
     }
 
-    const dodoRefId = dodoData.payment_id || dodoData.session_id || `dodo_${Date.now()}`;
+    const dodoRefId = dodoData.payment_id || dodoData.session_id || '';
+    if (!dodoRefId) {
+      throw new Error('Dodo checkout did not return a payment or session reference.');
+    }
 
-    await supabaseAdmin.from('payment_orders').insert({
+    const { error: orderInsertErr } = await supabaseAdmin.from('payment_orders').insert({
       user_id: req.appUser.id,
       dodo_payment_id: dodoRefId,
       order_type: normalizedType,
@@ -336,8 +336,17 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
         target_tier: targetTier,
         item_name: itemName,
         session_id: dodoData.session_id || null,
+        dodo_product_id: configuredProductId,
       },
     });
+
+    if (orderInsertErr) {
+      res.status(500).json({
+        error: 'Unable to record pending payment order. Please try again.',
+        code: 'PAYMENT_ORDER_RECORD_FAILED',
+      });
+      return;
+    }
 
     res.json({
       checkoutUrl: dodoData.checkout_url,
@@ -349,6 +358,137 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
     });
   }
 });
+
+const PAYMENT_ORDER_WEBHOOK_COLUMNS =
+  'id, user_id, dodo_payment_id, order_type, package_slug, amount_paid, currency, credits_granted, status, metadata';
+
+export interface ReconcilablePaymentOrder {
+  id: string;
+  user_id: string;
+  dodo_payment_id: string;
+  order_type: 'credit_pack' | 'subscription';
+  package_slug: string | null;
+  amount_paid: number | string;
+  currency: string;
+  credits_granted: number;
+  status: string;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface DodoWebhookReconciliationResult {
+  action: 'grant' | 'idempotent' | 'reject';
+  httpStatus: number;
+  reason?: string;
+  creditsToGrant?: number;
+  amountPaid?: number;
+  currency?: string;
+  orderType?: 'credit_pack' | 'subscription';
+  packageSlug?: string;
+  targetTier?: 'personal' | 'pro' | 'guru' | null;
+  userId?: string;
+}
+
+/**
+ * Pure reconciliation guard: verifies webhook event claims strictly against the
+ * authoritative server-created payment_orders row before any wallet mutation.
+ */
+export function evaluateDodoWebhookReconciliation(params: {
+  order: ReconcilablePaymentOrder | null;
+  webhookUserId?: string;
+  webhookOrderType?: string;
+  webhookCurrency?: string;
+  webhookTotalAmountMinor?: number | null;
+  webhookStatus?: string | null;
+}): DodoWebhookReconciliationResult {
+  const { order } = params;
+  if (!order) {
+    return {
+      action: 'reject',
+      httpStatus: 409,
+      reason: 'unmatched_payment_order',
+    };
+  }
+
+  if (order.status === 'succeeded') {
+    return { action: 'idempotent', httpStatus: 200 };
+  }
+
+  if (order.status !== 'pending') {
+    return {
+      action: 'reject',
+      httpStatus: 409,
+      reason: `order_not_pending_${order.status}`,
+    };
+  }
+
+  const normalizedWebhookStatus = String(params.webhookStatus || '').trim().toLowerCase();
+  if (
+    normalizedWebhookStatus &&
+    ['failed', 'cancelled', 'canceled', 'refunded', 'disputed'].includes(normalizedWebhookStatus)
+  ) {
+    return {
+      action: 'reject',
+      httpStatus: 409,
+      reason: `webhook_status_${normalizedWebhookStatus}`,
+    };
+  }
+
+  if (params.webhookUserId && params.webhookUserId !== order.user_id) {
+    return { action: 'reject', httpStatus: 409, reason: 'user_mismatch' };
+  }
+
+  if (
+    params.webhookOrderType &&
+    params.webhookOrderType !== order.order_type
+  ) {
+    return { action: 'reject', httpStatus: 409, reason: 'order_type_mismatch' };
+  }
+
+  const expectedCurrency = String(order.currency || '').trim().toUpperCase();
+  const receivedCurrency = String(params.webhookCurrency || expectedCurrency).trim().toUpperCase();
+  if (!expectedCurrency || receivedCurrency !== expectedCurrency) {
+    return { action: 'reject', httpStatus: 409, reason: 'currency_mismatch' };
+  }
+
+  const expectedAmountMajor = Number(order.amount_paid);
+  if (!Number.isFinite(expectedAmountMajor) || expectedAmountMajor <= 0) {
+    return { action: 'reject', httpStatus: 409, reason: 'invalid_expected_amount' };
+  }
+
+  if (
+    typeof params.webhookTotalAmountMinor === 'number' &&
+    Number.isFinite(params.webhookTotalAmountMinor)
+  ) {
+    const expectedMinor = getSmallestUnitAmount(expectedAmountMajor);
+    if (params.webhookTotalAmountMinor < expectedMinor) {
+      return { action: 'reject', httpStatus: 409, reason: 'amount_underpaid' };
+    }
+  }
+
+  const authoritativeCredits = Math.round(Number(order.credits_granted));
+  if (!Number.isFinite(authoritativeCredits) || authoritativeCredits <= 0) {
+    return { action: 'reject', httpStatus: 409, reason: 'invalid_wallet_entitlement' };
+  }
+
+  const orderMeta = (order.metadata || {}) as Record<string, unknown>;
+  const rawTargetTier = typeof orderMeta.target_tier === 'string' ? orderMeta.target_tier : null;
+  const targetTier: 'personal' | 'pro' | 'guru' | null =
+    rawTargetTier === 'pro' || rawTargetTier === 'guru' || rawTargetTier === 'personal'
+      ? rawTargetTier
+      : null;
+
+  return {
+    action: 'grant',
+    httpStatus: 200,
+    creditsToGrant: authoritativeCredits,
+    amountPaid: expectedAmountMajor,
+    currency: expectedCurrency,
+    orderType: order.order_type,
+    packageSlug: order.package_slug || 'wallet_10',
+    targetTier,
+    userId: order.user_id,
+  };
+}
 
 // Verify Standard Webhooks / Dodo Payments HMAC-SHA256 signature cleanly
 function verifyDodoWebhookSignature(
@@ -399,17 +539,21 @@ export const dodoWebhookHandler = async (req: Request, res: Response): Promise<v
       return;
     }
 
-    const webhookSecret = process.env.DODO_WEBHOOK_SECRET;
+    // Fail closed: never process webhooks without a configured verification secret
+    const webhookSecret = (process.env.DODO_WEBHOOK_SECRET || '').trim();
+    if (!webhookSecret) {
+      res.status(503).json({ error: 'Webhook verification secret is not configured.' });
+      return;
+    }
+
     const rawBuffer = Buffer.isBuffer(req.body)
       ? req.body
       : Buffer.from(JSON.stringify(req.body || {}));
 
-    if (webhookSecret) {
-      const valid = verifyDodoWebhookSignature(rawBuffer, req.headers, webhookSecret);
-      if (!valid) {
-        res.status(401).json({ error: 'Invalid webhook signature' });
-        return;
-      }
+    const valid = verifyDodoWebhookSignature(rawBuffer, req.headers, webhookSecret);
+    if (!valid) {
+      res.status(401).json({ error: 'Invalid webhook signature' });
+      return;
     }
 
     let event: {
@@ -418,6 +562,7 @@ export const dodoWebhookHandler = async (req: Request, res: Response): Promise<v
         payment_id?: string;
         subscription_id?: string;
         checkout_session_id?: string;
+        status?: string;
         total_amount?: number;
         currency?: string;
         metadata?: Record<string, string>;
@@ -445,75 +590,116 @@ export const dodoWebhookHandler = async (req: Request, res: Response): Promise<v
       return;
     }
 
-    const dodoPaymentId =
-      data.payment_id || data.checkout_session_id || data.subscription_id;
-    const userId = meta.user_id;
-    const creditsToGrant = Number(meta.credits_to_grant) || 0;
-    const targetTier = meta.target_tier as 'personal' | 'pro' | 'guru' | '';
-    const orderType = meta.order_type === 'subscription' ? 'subscription' : 'credit_pack';
-    const packageSlug = meta.package_slug || 'wallet_10';
-    const amountPaid =
-      Number(meta.amount_major) ||
-      (typeof data.total_amount === 'number' ? data.total_amount / 100 : 0);
-    const currency = (data.currency || meta.currency || 'USD').toUpperCase();
+    const paymentId = typeof data.payment_id === 'string' ? data.payment_id.trim() : '';
+    const checkoutSessionId =
+      typeof data.checkout_session_id === 'string' ? data.checkout_session_id.trim() : '';
+    const subscriptionId =
+      typeof data.subscription_id === 'string' ? data.subscription_id.trim() : '';
+    const primaryRef = paymentId || checkoutSessionId || subscriptionId;
 
-    if (!dodoPaymentId || !userId) {
-      res.status(400).json({ error: 'Missing payment reference or user metadata' });
+    if (!primaryRef) {
+      res.status(400).json({ error: 'Missing payment reference' });
       return;
     }
 
     try {
-      // Idempotency guard: ensure payment is processed at most once
-      const { data: existingOrder } = await supabaseAdmin
-        .from('payment_orders')
-        .select('*')
-        .eq('dodo_payment_id', dodoPaymentId)
-        .maybeSingle();
+      // Look up authoritative server-created payment_orders row (by payment_id, then session_id)
+      const findOrder = async (): Promise<ReconcilablePaymentOrder | null> => {
+        const refCandidates = Array.from(
+          new Set([primaryRef, checkoutSessionId, subscriptionId].filter(Boolean))
+        );
+        for (const ref of refCandidates) {
+          const { data: row } = await supabaseAdmin
+            .from('payment_orders')
+            .select(PAYMENT_ORDER_WEBHOOK_COLUMNS)
+            .eq('dodo_payment_id', ref)
+            .maybeSingle();
+          if (row) return row as unknown as ReconcilablePaymentOrder;
+        }
+        if (checkoutSessionId) {
+          const { data: bySessionMeta } = await supabaseAdmin
+            .from('payment_orders')
+            .select(PAYMENT_ORDER_WEBHOOK_COLUMNS)
+            .eq('metadata->>session_id', checkoutSessionId)
+            .maybeSingle();
+          if (bySessionMeta) return bySessionMeta as unknown as ReconcilablePaymentOrder;
+        }
+        return null;
+      };
 
-      if (existingOrder?.status === 'succeeded') {
+      const existingOrder = await findOrder();
+      const reconciliation = evaluateDodoWebhookReconciliation({
+        order: existingOrder,
+        webhookUserId: typeof meta.user_id === 'string' ? meta.user_id.trim() : undefined,
+        webhookOrderType: typeof meta.order_type === 'string' ? meta.order_type.trim() : undefined,
+        webhookCurrency: typeof data.currency === 'string' ? data.currency : meta.currency,
+        webhookTotalAmountMinor:
+          typeof data.total_amount === 'number' ? data.total_amount : null,
+        webhookStatus: data.status || null,
+      });
+
+      if (reconciliation.action === 'idempotent') {
         res.json({ received: true, idempotent: true });
         return;
       }
 
-      if (existingOrder) {
-        const { data: locked } = await supabaseAdmin
-          .from('payment_orders')
-          .update({ status: 'succeeded' })
-          .eq('id', existingOrder.id)
-          .neq('status', 'succeeded')
-          .select('*')
-          .maybeSingle();
-
-        if (!locked) {
-          res.json({ received: true, idempotent: true });
-          return;
-        }
-      } else {
-        await supabaseAdmin.from('payment_orders').insert({
-          user_id: userId,
-          dodo_payment_id: dodoPaymentId,
-          order_type: orderType,
-          package_slug: packageSlug,
-          amount_paid: amountPaid,
-          currency,
-          credits_granted: creditsToGrant,
-          status: 'succeeded',
-          metadata: meta,
+      if (reconciliation.action === 'reject' || !existingOrder) {
+        res.status(reconciliation.httpStatus).json({
+          received: true,
+          error: 'Payment order could not be reconciled for wallet grant.',
+          code: reconciliation.reason || 'reconciliation_rejected',
         });
+        return;
       }
 
-      // Grant credits atomically
-      if (creditsToGrant > 0) {
-        await supabaseAdmin.rpc('grant_user_credits', {
-          p_user_id: userId,
-          p_amount: creditsToGrant,
-          p_tx_type: orderType === 'subscription' ? 'subscription_grant' : 'purchase',
-          p_reference_id: dodoPaymentId,
-          p_description:
-            orderType === 'subscription'
-              ? `Membership (${packageSlug})`
-              : `Wallet Balance Top-Up (${formatFixedUsd(creditsToGrant)})`,
-        });
+      const userId = reconciliation.userId!;
+      const creditsToGrant = reconciliation.creditsToGrant!;
+      const amountPaid = reconciliation.amountPaid!;
+      const currency = reconciliation.currency!;
+      const orderType = reconciliation.orderType!;
+      const packageSlug = reconciliation.packageSlug!;
+      const targetTier = reconciliation.targetTier;
+      const grantReferenceId = paymentId || existingOrder.dodo_payment_id;
+
+      // Atomically transition pending -> succeeded so concurrent webhooks cannot double-grant
+      const { data: locked, error: lockErr } = await supabaseAdmin
+        .from('payment_orders')
+        .update({
+          status: 'succeeded',
+          ...(paymentId && existingOrder.dodo_payment_id !== paymentId
+            ? { dodo_payment_id: paymentId }
+            : {}),
+        })
+        .eq('id', existingOrder.id)
+        .eq('status', 'pending')
+        .select('id')
+        .maybeSingle();
+
+      if (lockErr || !locked) {
+        res.json({ received: true, idempotent: true });
+        return;
+      }
+
+      // Grant wallet balance atomically using strictly server-reconciled credits_granted
+      const { error: grantErr } = await supabaseAdmin.rpc('grant_user_credits', {
+        p_user_id: userId,
+        p_amount: creditsToGrant,
+        p_tx_type: orderType === 'subscription' ? 'subscription_grant' : 'purchase',
+        p_reference_id: grantReferenceId,
+        p_description:
+          orderType === 'subscription'
+            ? `Membership (${packageSlug})`
+            : `Wallet Balance Top-Up (${formatFixedUsd(creditsToGrant)})`,
+      });
+
+      if (grantErr) {
+        // Revert order to pending so webhook retry can safely complete the grant
+        await supabaseAdmin
+          .from('payment_orders')
+          .update({ status: 'pending' })
+          .eq('id', existingOrder.id)
+          .eq('status', 'succeeded');
+        throw new Error(grantErr.message || 'Failed to grant wallet balance');
       }
 
       // Upgrade membership tier if subscription checkout
@@ -524,7 +710,7 @@ export const dodoWebhookHandler = async (req: Request, res: Response): Promise<v
           .eq('id', userId);
       }
 
-      // Unlock payment-gated +5,000 referral bonus if user was referred
+      // Trigger payment-gated referral reward only if enabled in Admin settings
       await rewardReferralIfEligible(userId);
 
       // Send Resend receipt email (best-effort)
@@ -542,12 +728,12 @@ export const dodoWebhookHandler = async (req: Request, res: Response): Promise<v
           currency,
           creditsGranted: creditsToGrant,
           packageLabel: packageSlug,
-          orderId: dodoPaymentId,
+          orderId: grantReferenceId,
         });
       }
 
       res.json({ received: true, processed: true });
-  } catch (err) {
+    } catch (err) {
       res.status(500).json({
         error: err instanceof Error ? err.message : 'Webhook processing failed',
       });

@@ -539,7 +539,7 @@ const AdminPricingPlans: React.FC<AdminPricingPlansProps> = ({
             </label>
             <input
               type="number"
-              step="0.01"
+              step="0.001"
               min={0}
               value={pricing.chat_billing.output_token_weight}
               onChange={(e) =>
@@ -564,7 +564,7 @@ const AdminPricingPlans: React.FC<AdminPricingPlansProps> = ({
             </label>
             <input
               type="number"
-              step="0.005"
+              step="0.0001"
               min={0}
               value={pricing.chat_billing.input_token_weight}
               onChange={(e) =>

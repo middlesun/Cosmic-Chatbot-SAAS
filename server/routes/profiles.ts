@@ -10,6 +10,10 @@ import {
   searchBirthPlaces,
 } from '../services/astrologyApi';
 import {
+  getAstrologyProviderCatalogEntry,
+  isAstrologyProviderEnvConfigured,
+} from '../services/astrologyProviders/registry';
+import {
   CHART_INTELLIGENCE_BUNDLE_VERSION,
   invalidateProfileChartIntelligenceCache,
 } from '../services/chartIntelligence';
@@ -300,7 +304,12 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     return ((b as Record<string, unknown>).is_default ? 1 : 0) - ((a as Record<string, unknown>).is_default ? 1 : 0);
   });
 
-  const pricing = await getPricingConfig();
+  const [pricing, conversionCfg] = await Promise.all([
+    getPricingConfig(),
+    getBirthChartConversionConfig(),
+  ]);
+  const activeProviderMeta = getAstrologyProviderCatalogEntry(conversionCfg.astrology_provider);
+  const activeProviderConfigured = isAstrologyProviderEnvConfigured(conversionCfg.astrology_provider);
   const tierConfig = pricing.membership_tiers.find((t) => t.slug === req.appUser?.tier);
   const maxProfiles = Math.max(1, Math.round(Number(pricing.max_profiles_per_account) || DEFAULT_PROFILE_LIMIT));
   const isUnlimited = Boolean(req.appUser.is_admin);
@@ -312,7 +321,9 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     maxProfilesPerAccount: maxProfiles,
     isUnlimited,
     activationCost,
-    astrologyApiConfigured: isAstrologyApiConfigured(),
+    astrologyApiConfigured: activeProviderConfigured,
+    astrologyProvider: conversionCfg.astrology_provider,
+    missingAstrologyEnvKey: activeProviderConfigured ? null : activeProviderMeta.envKeyName,
   });
 });
 
@@ -819,10 +830,14 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  if (!isAstrologyApiConfigured()) {
+  const activeConversionCfg = await getBirthChartConversionConfig();
+  const activeProviderMeta = getAstrologyProviderCatalogEntry(activeConversionCfg.astrology_provider);
+  if (!isAstrologyProviderEnvConfigured(activeConversionCfg.astrology_provider)) {
     res.status(503).json({
-      error: 'Birth chart engine is not configured yet (FREE_ASTROLOGY_API_KEY missing).',
+      error: `Birth chart engine is not configured yet for ${activeProviderMeta.label} (${activeProviderMeta.envKeyName} missing).`,
       code: 'ASTROLOGY_API_NOT_CONFIGURED',
+      provider: activeConversionCfg.astrology_provider,
+      missingEnvKey: activeProviderMeta.envKeyName,
     });
     return;
   }
@@ -1400,10 +1415,14 @@ router.post('/:id/activate', requireAuth, async (req: AuthenticatedRequest, res)
     return;
   }
 
-  if (!isAstrologyApiConfigured()) {
+  const activateConversionCfg = await getBirthChartConversionConfig();
+  const activateProviderMeta = getAstrologyProviderCatalogEntry(activateConversionCfg.astrology_provider);
+  if (!isAstrologyProviderEnvConfigured(activateConversionCfg.astrology_provider)) {
     res.status(503).json({
-      error: 'FREE_ASTROLOGY_API_KEY is not configured yet. Add your FreeAstrologyAPI key to activate charts.',
+      error: `${activateProviderMeta.envKeyName} is not configured yet for ${activateProviderMeta.label}. Configure it on the server to activate charts.`,
       code: 'ASTROLOGY_API_NOT_CONFIGURED',
+      provider: activateConversionCfg.astrology_provider,
+      missingEnvKey: activateProviderMeta.envKeyName,
     });
     return;
   }
@@ -1462,7 +1481,19 @@ router.post('/:id/activate', requireAuth, async (req: AuthenticatedRequest, res)
     return;
   }
 
-  const activationCost = TIER_ACTIVATION_CREDITS[req.appUser.tier] ?? 0;
+  const activationTierCfg = activationPricing.membership_tiers.find(
+    (t) => t.slug === req.appUser?.tier
+  );
+  const activationCost = Math.max(
+    0,
+    Math.round(
+      Number(
+        activationTierCfg?.activationCostCredits ??
+          TIER_ACTIVATION_CREDITS[req.appUser.tier] ??
+          0
+      )
+    )
+  );
   let deducted = false;
 
   if (activationCost > 0) {
@@ -1476,7 +1507,7 @@ router.post('/:id/activate', requireAuth, async (req: AuthenticatedRequest, res)
 
     if (deductErr) {
       res.status(402).json({
-        error: deductErr.message || 'Insufficient credits to activate this profile.',
+        error: deductErr.message || 'Insufficient balance to activate this profile.',
         requiredCredits: activationCost,
         availableCredits: req.appUser.credits_balance,
       });

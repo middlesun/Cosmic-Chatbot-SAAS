@@ -19,8 +19,8 @@ import {
 } from '../middleware/auth';
 import { invalidateInstantClarityCatalogCache } from './instantClarity';
 import { extractInstantClarityProductFields } from './adminInstantClarity';
-import { isAstrologyApiConfigured } from '../services/astrologyApi';
 import {
+  getActiveAstrologyProviderSync,
   getAstrologyProviderCatalogEntry,
   isAstrologyProviderEnvConfigured,
   listAstrologyProviderStatuses,
@@ -581,7 +581,10 @@ router.get('/overview', async (_req: AuthenticatedRequest, res) => {
       supabaseServer: isSupabaseServerConfigured(),
       supabaseClient: hasPublicUrl && hasPublicAnon,
       openrouter: Boolean(runtime.apiKey),
-      freeAstrologyApi: isAstrologyApiConfigured(),
+      freeAstrologyApi: isAstrologyProviderEnvConfigured('freeastrologyapi'),
+      freeAstroApi: isAstrologyProviderEnvConfigured('freeastroapi'),
+      astrowayApi: isAstrologyProviderEnvConfigured('astroway'),
+      activeAstrologyProvider: getActiveAstrologyProviderSync(),
       dodoPayments: Boolean(process.env.DODO_API_KEY),
       resend: Boolean(process.env.RESEND_API_KEY),
       sanityBlog: isSanityConfigured(),
@@ -11767,7 +11770,10 @@ router.get('/platform/health', async (_req: AuthenticatedRequest, res) => {
       openrouterMaskedKey: runtime.maskedKey,
       consultationModel: runtime.consultationModel,
       utilityModel: runtime.utilityModel,
-      freeAstrologyApi: isAstrologyApiConfigured(),
+      freeAstrologyApi: isAstrologyProviderEnvConfigured('freeastrologyapi'),
+      freeAstroApi: isAstrologyProviderEnvConfigured('freeastroapi'),
+      astrowayApi: isAstrologyProviderEnvConfigured('astroway'),
+      activeAstrologyProvider: getActiveAstrologyProviderSync(),
       dodoPayments: Boolean(process.env.DODO_API_KEY),
       resend: Boolean(process.env.RESEND_API_KEY),
       sanityBlog: isSanityConfigured(),

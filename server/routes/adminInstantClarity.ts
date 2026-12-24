@@ -1544,9 +1544,17 @@ router.post('/products/:id/test-order', async (req: AuthenticatedRequest, res) =
   const profilesToCheck = [primaryProfile, ...(partnerProfile ? [partnerProfile] : [])];
   for (const prof of profilesToCheck) {
     if (prof.is_activated) continue;
-    const { isAstrologyApiConfigured } = await import('../services/astrologyApi');
-    if (!isAstrologyApiConfigured()) {
-      res.status(503).json({ error: 'Birth chart engine is not configured to activate this profile.' });
+    const [{ getBirthChartConversionConfig }, { getAstrologyProviderCatalogEntry, isAstrologyProviderEnvConfigured }] =
+      await Promise.all([
+        import('../services/platformSettings'),
+        import('../services/astrologyProviders/registry'),
+      ]);
+    const activeCfg = await getBirthChartConversionConfig();
+    const activeMeta = getAstrologyProviderCatalogEntry(activeCfg.astrology_provider);
+    if (!isAstrologyProviderEnvConfigured(activeCfg.astrology_provider)) {
+      res.status(503).json({
+        error: `Birth chart engine is not configured for ${activeMeta.label} (${activeMeta.envKeyName} missing).`,
+      });
       return;
     }
     const { compileBirthChart } = await import('../services/chartCompiler');

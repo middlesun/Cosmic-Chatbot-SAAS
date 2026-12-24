@@ -80,6 +80,9 @@ const AUTH_USER_SESSION_COLUMNS =
   'id, email, full_name, tier, credits_balance, currency_pref, default_expert, default_output, default_language, default_astrology_mode, preferred_call_name, chat_font_size, chat_numeric_font, suggestions_auto_expand, timezone, proactive_opt_in, signup_ip_hash, last_ip_hash, referral_code, referred_by, must_change_password, is_admin, account_status, location_country, location_city, last_active_at, created_at';
 
 const AUTH_USER_BASE_COLUMNS =
+  'id, email, full_name, tier, credits_balance, currency_pref, default_expert, default_output, default_language, chat_font_size, referral_code, referred_by, must_change_password, is_admin, account_status, location_country, location_city, last_active_at, created_at';
+
+const AUTH_USER_MINIMAL_COLUMNS =
   'id, email, full_name, tier, credits_balance, currency_pref, default_expert, default_output, default_language, referral_code, referred_by, must_change_password, is_admin, account_status, location_country, location_city, last_active_at, created_at';
 
 const verifiedTokenCache = new Map<string, CachedVerifiedAuthUser>();
@@ -227,11 +230,34 @@ export const requireAuth = async (
       email: authData.user.email || '',
     };
 
+    let selectColumns = AUTH_USER_SESSION_COLUMNS
+      .split(',')
+      .map((c) => c.trim())
+      .filter(Boolean);
     let { data: appUser, error: userError } = await supabaseAdmin
       .from('users')
-      .select(AUTH_USER_SESSION_COLUMNS)
+      .select(selectColumns.join(', '))
       .eq('id', authData.user.id)
       .maybeSingle();
+
+    for (let attempt = 0; attempt < 6 && userError && userError.code === '42703'; attempt++) {
+      const msg = String(userError.message || '');
+      const colMatch =
+        msg.match(/column\s+(?:[a-zA-Z0-9_]+\.)?"?([a-zA-Z0-9_]+)"?\s+does not exist/i) ||
+        msg.match(/could not find the '([a-zA-Z0-9_]+)' column/i);
+      const missingCol = colMatch?.[1];
+      if (!missingCol || !selectColumns.includes(missingCol)) {
+        break;
+      }
+      selectColumns = selectColumns.filter((c) => c !== missingCol);
+      const retryRes = await supabaseAdmin
+        .from('users')
+        .select(selectColumns.join(', '))
+        .eq('id', authData.user.id)
+        .maybeSingle();
+      appUser = retryRes.data as typeof appUser;
+      userError = retryRes.error;
+    }
 
     if (userError && userError.code === '42703') {
       const fallbackUserRes = await supabaseAdmin
@@ -241,6 +267,16 @@ export const requireAuth = async (
         .maybeSingle();
       appUser = fallbackUserRes.data as typeof appUser;
       userError = fallbackUserRes.error;
+    }
+
+    if (userError && userError.code === '42703') {
+      const minimalUserRes = await supabaseAdmin
+        .from('users')
+        .select(AUTH_USER_MINIMAL_COLUMNS)
+        .eq('id', authData.user.id)
+        .maybeSingle();
+      appUser = minimalUserRes.data as typeof appUser;
+      userError = minimalUserRes.error;
     }
 
     if (userError) {

@@ -18,10 +18,8 @@ C:.
 |   README.md
 |   ROADMAP.md
 |   server.ts
-|   tarot cards.json
 |   tsconfig.json
 |   types.ts
-|   uncondensed_cl.json
 |   vite.config.ts
 |   worker.prep.ts
 |   worker.ts
@@ -61,23 +59,30 @@ C:.
 |   |   TypographyWorkspacePage.tsx
 |   |   
 |   +---admin
+|   |   |   AdaptiveCiControlsSection.tsx
+|   |   |   AdaptiveCiInspectorPanel.tsx
 |   |   |   AdminAiSettings.tsx
 |   |   |   AdminAppsAnalytics.tsx
 |   |   |   AdminBirthChartCompiler.tsx
 |   |   |   AdminChatbotControl.tsx
 |   |   |   AdminChatbotLogs.tsx
+|   |   |   AdminCiDataDownloader.tsx
 |   |   |   AdminCompanionsManager.tsx
+|   |   |   AdminJevRouterTester.tsx
 |   |   |   AdminLifePortraitManager.tsx
 |   |   |   AdminPanel.tsx
 |   |   |   AdminPlatformHealth.tsx
 |   |   |   AdminPricingPlans.tsx
 |   |   |   AdminReportsManager.tsx
+|   |   |   AdminStoreManager.tsx
 |   |   |   AdminSupportDesk.tsx
 |   |   |   AdminWorkingNotesManager.tsx
+|   |   |   AnalyticalLensImportExportModal.tsx
 |   |   |   CanonicalStrengthDiagnosticsPanel.tsx
 |   |   |   ChatbotEngineImportExportModal.tsx
 |   |   |   ClientBulkImport.tsx
 |   |   |   ConsultationInspectorView.tsx
+|   |   |   EffectiveGuideConfigCard.tsx
 |   |   |   KnowledgeLibraryManager.tsx
 |   |   |   PromptChainEditor.tsx
 |   |   |   PromptLibraryManager.tsx
@@ -85,6 +90,28 @@ C:.
 |   |   |   UserAnalytics.tsx
 |   |   |   V2ChartEngineLaboratory.tsx
 |   |   |   
+|   |   +---chatbot
+|   |   |       AddAstrologerModal.tsx
+|   |   |       CanonicalPlaybooksPanel.tsx
+|   |   |       chatbotControlTypes.ts
+|   |   |       ChatbotStudioSidebar.tsx
+|   |   |       chatbotStudioTypes.ts
+|   |   |       ChatbotUiPrimitives.tsx
+|   |   |       ChatUtilitiesPanel.tsx
+|   |   |       CoreExecutionPanel.tsx
+|   |   |       DefaultsOrderingPanel.tsx
+|   |   |       DeleteAstrologerModal.tsx
+|   |   |       DiagnosticsPanel.tsx
+|   |   |       EngineLegacyPanel.tsx
+|   |   |       GuideSpecialPromptsSlot.tsx
+|   |   |       GuideWorkspacePanel.tsx
+|   |   |       ModelsInferencePanel.tsx
+|   |   |       RoutingJevPanel.tsx
+|   |   |       SpecialistCataloguePanel.tsx
+|   |   |       StudioOverviewPanel.tsx
+|   |   |       UnsavedChangesModal.tsx
+|   |   |       useChatbotNavState.ts
+|   |   |       
 |   |   +---companions
 |   |   |       CompanionChatAiSettingsTab.tsx
 |   |   |       CompanionCoreIdentityTab.tsx
@@ -96,6 +123,16 @@ C:.
 |   |   |       CompanionTestingStudio.tsx
 |   |   |       CompanionVersionsTab.tsx
 |   |   |       GlobalIntelligencePanel.tsx
+|   |   |       
+|   |   +---instantClarity
+|   |   |       FunnelAnalyticsTab.tsx
+|   |   |       GlobalSettingsTab.tsx
+|   |   |       OrdersDiagnosticsTab.tsx
+|   |   |       ProductEditorialEditor.tsx
+|   |   |       ProductImportExportModal.tsx
+|   |   |       ReportOrderInspectorView.tsx
+|   |   |       TopicsManagerTab.tsx
+|   |   |       types.ts
 |   |   |       
 |   |   \---knowledge
 |   |           KnowledgeBulkIoModal.tsx
@@ -111,7 +148,9 @@ C:.
 |   |   |   AppLayout.tsx
 |   |   |   AppRoutes.tsx
 |   |   |   AppsHub.tsx
+|   |   |   AskAnotherAstrologerModal.tsx
 |   |   |   AskLaterDrawer.tsx
+|   |   |   AstrologerAvatar.tsx
 |   |   |   AstrologyModeToggle.tsx
 |   |   |   AuthContext.tsx
 |   |   |   AuthPage.tsx
@@ -121,6 +160,7 @@ C:.
 |   |   |   BirthChartPage.tsx
 |   |   |   ChartInsightsPage.tsx
 |   |   |   ChartViewer.tsx
+|   |   |   ChatBirthChartDrawer.tsx
 |   |   |   ChatComposer.tsx
 |   |   |   ChatSettingsModal.tsx
 |   |   |   ChatSidebar.tsx
@@ -154,15 +194,18 @@ C:.
 |   |   |   previewDossierFixture.ts
 |   |   |   previewFixtures.ts
 |   |   |   ProfileManager.tsx
+|   |   |   QuickLanguagePopover.tsx
 |   |   |   QuickToolsModal.tsx
 |   |   |   ReportOrderDetail.tsx
 |   |   |   ReportsStore.tsx
 |   |   |   SetPasswordModal.tsx
 |   |   |   SettingsPage.tsx
 |   |   |   SharedReadingNotesModal.tsx
+|   |   |   StorePage.tsx
 |   |   |   SuggestionsPanel.tsx
 |   |   |   SupportModal.tsx
 |   |   |   TarotCardSpread.tsx
+|   |   |   TimingProgressCard.tsx
 |   |   |   TimingRadarDashboard.tsx
 |   |   |   Tooltip.tsx
 |   |   |   UserAvatar.tsx
@@ -171,6 +214,7 @@ C:.
 |   |   |       grahaArtRegistry.ts
 |   |   |       
 |   |   +---dasha
+|   |   |       CompactDashaPreviewDrawers.tsx
 |   |   |       DashaTrackerPage.tsx
 |   |   |       VimshottariDashaExplorer.tsx
 |   |   |       
@@ -220,6 +264,7 @@ C:.
 |   |   |   |   PanelShellCard.tsx
 |   |   |   |   PlanetaryIntelligenceWorkspace.tsx
 |   |   |   |   PlanetaryVisualAsset.tsx
+|   |   |   |   PortableExportModal.tsx
 |   |   |   |   RankedBenchmarkStrip.tsx
 |   |   |   |   StructuralRelationalWorkspace.tsx
 |   |   |   |   TopAnalyticalNavMenu.tsx
@@ -261,10 +306,14 @@ C:.
 |   |   |       aaravDemoPortrait.ts
 |   |   |       CardDesignWorkshopPage.tsx
 |   |   |       DomainWorkspaceView.tsx
+|   |   |       ExplorationPainterlyCard.tsx
 |   |   |       ExploreArticleModal.tsx
+|   |   |       LifePortraitExplorationPage.tsx
 |   |   |       lifePortraitFormatters.ts
+|   |   |       LifePortraitGalleryHome.tsx
 |   |   |       LifePortraitIllustration.tsx
 |   |   |       LifePortraitPage.tsx
+|   |   |       LifePortraitReaderPage.tsx
 |   |   |       ReportModeReader.tsx
 |   |   |       SignatureDiscoveriesShowcase.tsx
 |   |   |       
@@ -294,19 +343,38 @@ C:.
 |   |           platformShowcaseData.ts
 |   |           PlatformShowcaseSection.tsx
 |   |           
+|   +---instantClarity
+|   |       ChatConsultantsPanel.tsx
+|   |       consultationDraftStorage.ts
+|   |       InlinePackageCard.tsx
+|   |       InstantClarityPage.tsx
+|   |       PackageDetailSheet.tsx
+|   |       PackageDropdown.tsx
+|   |       searchPackages.ts
+|   |       TopicDropdown.tsx
+|   |       topicVisuals.tsx
+|   |       types.ts
+|   |       UniversalConsultationForm.tsx
+|   |       
 |   \---landing
 |       |   BannerStyleTestPage.tsx
 |       |   BirthChartPreviewPanel.tsx
+|       |   ClassicShowcaseHeader.tsx
 |       |   EditorialPrimitives.tsx
+|       |   EditorialShowcaseSections.tsx
 |       |   FlagshipHomePage.tsx
 |       |   flagshipTranscripts.ts
 |       |   HomeLandingPage.tsx
+|       |   ImmersiveCelestialHero.tsx
 |       |   landingData.ts
+|       |   LifePortraitShowcaseSection.tsx
 |       |   ModernLandingPage.tsx
+|       |   PersonalModuleShowcases.tsx
 |       |   platformShowcaseData.ts
 |       |   PlatformShowcaseSection.tsx
 |       |   PricingSection.tsx
 |       |   ResearchPrimitives.tsx
+|       |   SegmentedPlatformShowcase.tsx
 |       |   ShowcaseExtendedModules.tsx
 |       |   TypographySwitcherDock.tsx
 |       |   
@@ -339,6 +407,7 @@ C:.
 |   |   CANONICAL_QUESTION_LIBRARY.md
 |   |   CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md
 |   |   CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md
+|   |   CLOUDFLARE_DEPLOYMENT_AND_RECOVERY.md
 |   |   COSMICCOUNCIL_PROJECT_KNOWLEDGE_TRANSFER.md
 |   |   DESH_KAAL_PATRA_AND_JEV_SCHEMA.md
 |   |   DEV07_K08_K09_CHECKPOINT.md
@@ -356,6 +425,7 @@ C:.
 |   |   QUANTITATIVE_KERNEL_Q03_Q04.md
 |   |   QUANTITATIVE_KERNEL_Q05_Q06.md
 |   |   QUANTITATIVE_KERNEL_Q07_Q08.md
+|   |   SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md
 |   |   SHADBALA_BHAVABALA_ISSUE_REGISTER.md
 |   |   SUTRADHARA_ENGINE_CHANGELOG.md
 |   |   SUTRADHARA_ENGINE_DEVELOPMENT_PLAN.md
@@ -364,6 +434,9 @@ C:.
 |   |   VEDIC_FORMULA_AND_PRIORITY_LIBRARY.md
 |   |   WESTERN_FORMULA_AND_PRIORITY_LIBRARY.md
 |   |   
+|   +---catalogue
+|   |       instant_clarity_curated_20_import.json
+|   |       
 |   +---phase2-exports
 |   |       A-flagship-vedic-council-config.json
 |   |       B-representative-vedic-astrologer-dev.v2.json
@@ -396,16 +469,22 @@ C:.
 |       chartExport.ts
 |       chartInsightsViewModel.ts
 |       chartMetaAndVarga.ts
+|       chatBilling.ts
 |       companionV2Schema.ts
 |       consultationInspectorTypes.ts
+|       currency.ts
+|       instantClaritySchema.ts
 |       knowledgeDictionary.ts
 |       knowledgeTypes.ts
+|       languageCatalog.ts
 |       lifeContextSchema.ts
 |       lifePortraitTypes.ts
 |       modelDefaults.ts
 |       pendingOnboarding.ts
 |       previewSampleChart.ts
 |       sanity.ts
+|       scriptFonts.ts
+|       supabaseAssets.ts
 |       supabaseClient.ts
 |       tarotDeck.ts
 |       timeTrackerTypes.ts
@@ -421,10 +500,10 @@ C:.
 |   |   sitemap.xml
 |   |   
 |   \---assets
-|       +---companions
-|       +---intelligence
-|       +---landing
-|       \---tarot
+|       +---dashboard
+|       |       about-council.jpg
+|       |       
+|       \---life-portrait
 +---scripts
 |   |   auditKnowledgeCatalogReconciliation.ts
 |   |   auditVerificationReport.ts
@@ -437,11 +516,18 @@ C:.
 |   |   runPreparationWorker.ts
 |   |   sutraBenchmarkVedic.ts
 |   |   tmp_dev08a_eval.ts
+|   |   validateCloudflareInfra.mjs
+|   |   verifyAdaptiveCi.ts
 |   |   verifyAnalyticalDigests.ts
 |   |   verifyAnalyticalEquivalence.ts
+|   |   verifyAstrologicalIntegrityCheckpoints.ts
 |   |   verifyClosureIntegration.ts
 |   |   verifyCloudflareOptimizations.ts
+|   |   verifyCompanionAdaptiveCiPhase2.ts
+|   |   verifyCompanionDirectCiPhase1.ts
 |   |   verifyConsultationInspector.ts
+|   |   verifyCuratedCatalogue20.ts
+|   |   verifyDeploymentHealth.mjs
 |   |   verifyDev08aClosure.ts
 |   |   verifyDev08bAcceptance.ts
 |   |   verifyDev15T01T04.ts
@@ -449,6 +535,14 @@ C:.
 |   |   verifyDev17T08AndReports.ts
 |   |   verifyDev18AndFinalConsistency.ts
 |   |   verifyFootprintMatrixRegression.ts
+|   |   verifyInstantClarityEndToEnd.ts
+|   |   verifyInstantClarityPhase1.ts
+|   |   verifyInstantClarityPhase1Modernization.ts
+|   |   verifyInstantClarityPhase2.ts
+|   |   verifyInstantClarityPhase2Modernization.ts
+|   |   verifyInstantClarityPhase3.ts
+|   |   verifyInstantClarityRefinement.ts
+|   |   verifyInstantClarityVerificationAndTrace.ts
 |   |   verifyK10Acceptance.ts
 |   |   verifyKnowledgeAstrologyLibrary.ts
 |   |   verifyKnowledgeCatalogAndRepair.ts
@@ -474,13 +568,17 @@ C:.
 |   |   verifyKnowledgeStrictApplicability.ts
 |   |   verifyLifePortrait.ts
 |   |   verifyLifePortraitPhase2.ts
+|   |   verifyMarkdownRenderer.ts
 |   |   verifyO01O12Orchestration.ts
 |   |   verifyOperationalFixes.ts
 |   |   verifyPhase03ACorrections.ts
 |   |   verifyPhase03B.ts
 |   |   verifyPhase1ConsultationIntelligence.ts
 |   |   verifyPhase2CouncilAndStudio.ts
+|   |   verifyPhase2DedupAndPersistence.ts
 |   |   verifyPhase2SnapshotIsolation.ts
+|   |   verifyPhase3UnifiedWiring.ts
+|   |   verifyPhase4PortableExport.ts
 |   |   verifyPhaseB1Enrichment.ts
 |   |   verifyPhaseB2BackendPipeline.ts
 |   |   verifyPhaseB2DossierAndAdmin.ts
@@ -507,10 +605,13 @@ C:.
 |   |   verifyTimeTrackerPhase3.ts
 |   |   verifyToolkitGateway.ts
 |   |   verifyV2Engine.ts
+|   |   verifyWorkingNotesBulkIo.ts
+|   |   verifyWorkingNotesExecutionDiagnostics.ts
 |   |   verifyWorkingNotesPhase1.ts
 |   |   verifyWorkingNotesPhase2.ts
 |   |   verifyWorkingNotesPhase3.ts
 |   |   
+|   +---experiments
 |   +---fixtures
 |   |   |   astroway-chris4-sanitized.json
 |   |   |   freeastroapi-v2-synthetic-layer-a-sanitized.json
@@ -542,12 +643,16 @@ C:.
 |   |       
 |   +---routes
 |   |       admin.ts
+|   |       adminCiExports.ts
+|   |       adminInstantClarity.ts
 |   |       adminKnowledge.ts
 |   |       adminLifePortrait.ts
+|   |       adminStore.ts
 |   |       adminWorkingNotes.ts
 |   |       apps.ts
 |   |       chat.ts
 |   |       favourites.ts
+|   |       instantClarity.ts
 |   |       intelligence.ts
 |   |       knowledge.ts
 |   |       lifePortrait.ts
@@ -557,6 +662,7 @@ C:.
 |   |       publicKnowledge.ts
 |   |       radar.ts
 |   |       reports.ts
+|   |       store.ts
 |   |       temporalEvaluation.ts
 |   |       timeTracker.ts
 |   |       
@@ -565,12 +671,16 @@ C:.
 |   |       
 |   +---services
 |   |   |   abuseGuard.ts
+|   |   |   adaptiveCiConsultation.ts
 |   |   |   astraMoonBenchmark.ts
 |   |   |   astrologyApi.ts
 |   |   |   canonicalPlaybooks.ts
 |   |   |   chartCompiler.ts
+|   |   |   chartCompilerDeterministic.ts
 |   |   |   chartEnrichment.ts
 |   |   |   chartIntelligenceSnapshotStore.ts
+|   |   |   chatbotStudioBundle.ts
+|   |   |   companionDirectCi.ts
 |   |   |   companionEngine.ts
 |   |   |   companionPresets.ts
 |   |   |   companionV2Mapper.ts
@@ -579,12 +689,18 @@ C:.
 |   |   |   contextSlicer.ts
 |   |   |   dailyTransitsService.ts
 |   |   |   deepCouncilAudit.ts
+|   |   |   directCiConsultation.ts
 |   |   |   divinationEngines.ts
 |   |   |   email.ts
 |   |   |   enginePromptDefaults.ts
 |   |   |   formulaCartridgesSeed.ts
 |   |   |   freeAstroApiPocRunner.ts
 |   |   |   geminiOrchestrator.ts
+|   |   |   instantClarityCheckout.ts
+|   |   |   instantClarityDefaults.ts
+|   |   |   instantClarityMandate.ts
+|   |   |   instantClarityMatcher.ts
+|   |   |   instantClarityVerification.ts
 |   |   |   intentRouter.ts
 |   |   |   jyotishMath.ts
 |   |   |   knowledgeBulkIo.ts
@@ -609,6 +725,8 @@ C:.
 |   |   |   readingNotes.ts
 |   |   |   referralReward.ts
 |   |   |   reportDefaults.ts
+|   |   |   reportTranslation.ts
+|   |   |   storeCatalogService.ts
 |   |   |   suggestionEngine.ts
 |   |   |   temporalEvaluationService.ts
 |   |   |   timingRadar.ts
@@ -709,6 +827,7 @@ C:.
 |   |   |   |   r09AdjudicationRegistry.ts
 |   |   |   |   repositoryBuilder.ts
 |   |   |   |   ruleRegistry.ts
+|   |   |   |   shadbalaBasisHelper.ts
 |   |   |   |   t01TemporalFoundation.ts
 |   |   |   |   t01Types.ts
 |   |   |   |   t02PeriodIntelligence.ts
@@ -733,6 +852,7 @@ C:.
 |   |   +---analyticalToolkit
 |   |   |       cacheManager.ts
 |   |   |       capabilityRegistry.ts
+|   |   |       dedupToolkitAdapter.ts
 |   |   |       gateway.ts
 |   |   |       index.ts
 |   |   |       retrievalAdapters.ts
@@ -751,12 +871,19 @@ C:.
 |   |   |       accessPolicy.ts
 |   |   |       analyticalDigestTypes.ts
 |   |   |       compression.ts
+|   |   |       dedupBuilder.ts
+|   |   |       dedupTypes.ts
+|   |   |       domainMapping.ts
 |   |   |       entityRefResolver.ts
 |   |   |       index.ts
 |   |   |       labComparator.ts
 |   |   |       lineageResolver.ts
+|   |   |       markdownRenderer.ts
 |   |   |       natalDigestExtractor.ts
+|   |   |       neutralTerminology.ts
 |   |   |       pipelineRunner.ts
+|   |   |       portableExportBuilder.ts
+|   |   |       portableExportService.ts
 |   |   |       profileBridge.ts
 |   |   |       sliceProjector.ts
 |   |   |       snapshotCache.ts
@@ -862,54 +989,68 @@ C:.
 |           reportWorker.ts
 |           
 +---src
+|   |   vite-env.d.ts
+|   |   
 |   \---assets
 |       \---images
 +---supabase
 |   \---migrations
-|           001_initial_schema.sql
-|           002_v2_foundations.sql
-|           003_welcome_credits_and_free_activations.sql
-|           004_admin_console_and_recipes.sql
-|           005_council_suggestions_and_location.sql
-|           006_pillars_companions_and_tabs.sql
-|           007_mini_apps_and_usage.sql
-|           008_pro_charts_notes_favourites.sql
-|           009_master_prompts_category.sql
-|           010_tone_prompt_category.sql
-|           011_sutradhara_foundation.sql
-|           012_pipeline_logs_and_stress_context.sql
-|           013_per_guide_chatbot_settings.sql
-|           014_rename_council_synthesis_to_vedic_astrologer.sql
-|           015_companions_v2_and_chat_styles.sql
-|           016_mini_apps_manager.sql
-|           017_companion_soul_backstory_and_app_rules.sql
-|           018_companion_capabilities_and_memory.sql
-|           019_companion_nonbinary_and_feel.sql
-|           020_natural_pace_cue_default.sql
-|           021_user_living_context_and_hooks.sql
-|           022_companion_v2_authoring_and_versioning.sql
-|           023_companion_runtime_refinements.sql
-|           024_pipeline_logs_pillar_and_retention.sql
-|           025_profile_analytical_snapshots.sql
-|           026_intelligence_saved_workspaces.sql
-|           027_temporal_evaluation_tables.sql
-|           028_snapshot_rpc_and_temporal_cache.sql
-|           029_snapshot_compression.sql
-|           030_preparation_queue.sql
-|           031_preparation_queue_hardening.sql
-|           032_knowledge_library.sql
-|           033_knowledge_user_collections.sql
-|           034_knowledge_astrology_curated.sql
-|           035_knowledge_applicability_and_channels.sql
-|           036_knowledge_targeted_retrieval_rpc.sql
-|           037_preparation_queue_catchup.sql
-|           038_profile_analytical_updated_at.sql
-|           039_profile_canonical_layer_a.sql
-|           040_knowledge_cosmic_library_rpc.sql
-|           041_life_portrait.sql
-|           042_time_tracker_almanac_cache.sql
-|           043_working_notes_generator.sql
-|           
+|       |   001_initial_schema.sql
+|       |   002_v2_foundations.sql
+|       |   003_welcome_credits_and_free_activations.sql
+|       |   004_admin_console_and_recipes.sql
+|       |   005_council_suggestions_and_location.sql
+|       |   006_pillars_companions_and_tabs.sql
+|       |   007_mini_apps_and_usage.sql
+|       |   008_pro_charts_notes_favourites.sql
+|       |   009_master_prompts_category.sql
+|       |   010_tone_prompt_category.sql
+|       |   011_sutradhara_foundation.sql
+|       |   012_pipeline_logs_and_stress_context.sql
+|       |   013_per_guide_chatbot_settings.sql
+|       |   014_rename_council_synthesis_to_vedic_astrologer.sql
+|       |   015_companions_v2_and_chat_styles.sql
+|       |   016_mini_apps_manager.sql
+|       |   017_companion_soul_backstory_and_app_rules.sql
+|       |   018_companion_capabilities_and_memory.sql
+|       |   019_companion_nonbinary_and_feel.sql
+|       |   020_natural_pace_cue_default.sql
+|       |   021_user_living_context_and_hooks.sql
+|       |   022_companion_v2_authoring_and_versioning.sql
+|       |   023_companion_runtime_refinements.sql
+|       |   024_pipeline_logs_pillar_and_retention.sql
+|       |   025_profile_analytical_snapshots.sql
+|       |   026_intelligence_saved_workspaces.sql
+|       |   027_temporal_evaluation_tables.sql
+|       |   028_snapshot_rpc_and_temporal_cache.sql
+|       |   029_snapshot_compression.sql
+|       |   030_preparation_queue.sql
+|       |   031_preparation_queue_hardening.sql
+|       |   032_knowledge_library.sql
+|       |   033_knowledge_user_collections.sql
+|       |   034_knowledge_astrology_curated.sql
+|       |   035_knowledge_applicability_and_channels.sql
+|       |   036_knowledge_targeted_retrieval_rpc.sql
+|       |   037_preparation_queue_catchup.sql
+|       |   038_profile_analytical_updated_at.sql
+|       |   039_profile_canonical_layer_a.sql
+|       |   040_knowledge_cosmic_library_rpc.sql
+|       |   041_life_portrait.sql
+|       |   042_time_tracker_almanac_cache.sql
+|       |   043_working_notes_generator.sql
+|       |   044_dedup_and_markdown_snapshots.sql
+|       |   045_report_translations.sql
+|       |   046_notes_conversation_transcripts.sql
+|       |   049_curated_catalogue_20_replacement.sql
+|       |   050_report_orders_is_test_order.sql
+|       |   051_lock_wallet_rpcs_and_privileges.sql
+|       |   052_signup_welcome_and_referral_config.sql
+|       |   
+|       \---drafts
+|               draft_048_instant_clarity_modernization.sql
+|               draft_messages_actual_cost_and_pricing_snapshot.sql
+|               draft_unique_report_followup_conversation.sql
+|               
 \---Upcoming Development
         Upcoming Development.md
         

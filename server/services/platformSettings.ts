@@ -1320,8 +1320,8 @@ export const DEFAULT_PRICING_CONFIG: PricingConfig = {
   max_profiles_per_account: DEFAULT_MAX_PROFILES_PER_ACCOUNT,
   cross_account_duplicate_chart_block_enabled: DEFAULT_CROSS_ACCOUNT_DUPLICATE_CHART_BLOCK_ENABLED,
   chat_billing: {
-    output_token_weight: 0.25,
-    input_token_weight: 0.015,
+    output_token_weight: 0.025,
+    input_token_weight: 0.0015,
     min_credits_per_reply: 25,
     max_credits_per_reply: 1500,
     global_multiplier: 1.0,

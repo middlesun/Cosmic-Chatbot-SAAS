@@ -759,7 +759,13 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     if (appUser) {
       setExpertSlug((prev) => prev || normalizeCouncilSlug(appUser.default_expert));
       setLanguageSlug((prev) => prev || appUser.default_language || 'English');
-      setChatFontSize(appUser.chat_font_size || 'base');
+      if (
+        appUser.chat_font_size === 'sm' ||
+        appUser.chat_font_size === 'base' ||
+        appUser.chat_font_size === 'lg'
+      ) {
+        setChatFontSize(appUser.chat_font_size);
+      }
       if (typeof appUser.suggestions_auto_expand === 'boolean') {
         const hasLocalPref =
           !isPreviewMode &&

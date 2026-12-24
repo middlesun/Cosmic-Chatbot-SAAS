@@ -204,7 +204,9 @@ export function createExpressApp(): Express {
         supabaseServer: isSupabaseServerConfigured(),
         supabaseClient: hasPublicUrl && hasPublicAnon,
         openrouter: Boolean(process.env.OPENROUTER_API_KEY),
-        freeAstrologyApi: Boolean(process.env.FREE_ASTROLOGY_API_KEY),
+        freeAstrologyApi: Boolean((process.env.FREE_ASTROLOGY_API_KEY || '').trim()),
+        freeAstroApi: Boolean((process.env.FREE_ASTRO_API_KEY || '').trim()),
+        astrowayApi: Boolean((process.env.ASTROWAY_API_KEY || '').trim()),
         dodoPayments: Boolean(process.env.DODO_API_KEY),
         resend: Boolean(process.env.RESEND_API_KEY),
         sanityBlog: isSanityConfigured(),
@@ -403,12 +405,48 @@ export function createExpressApp(): Express {
       return;
     }
 
-    const { data, error } = await supabaseAdmin
+    let { data, error } = await supabaseAdmin
       .from('users')
       .update({ ...updates, updated_at: new Date().toISOString() })
       .eq('id', req.appUser.id)
       .select('*')
       .single();
+
+    if (error && error.code === '42703') {
+      const prunedUpdates = { ...updates };
+      const droppedCols: Record<string, string | boolean | null> = {};
+      for (let attempt = 0; attempt < 6 && error && error.code === '42703'; attempt++) {
+        const msg = String(error.message || '');
+        const colMatch =
+          msg.match(/column\s+(?:[a-zA-Z0-9_]+\.)?"?([a-zA-Z0-9_]+)"?\s+does not exist/i) ||
+          msg.match(/could not find the '([a-zA-Z0-9_]+)' column/i);
+        const missingCol = colMatch?.[1];
+        if (!missingCol || !(missingCol in prunedUpdates)) {
+          break;
+        }
+        droppedCols[missingCol] = prunedUpdates[missingCol];
+        delete prunedUpdates[missingCol];
+        if (Object.keys(prunedUpdates).length === 0) break;
+        const retryRes = await supabaseAdmin
+          .from('users')
+          .update({ ...prunedUpdates, updated_at: new Date().toISOString() })
+          .eq('id', req.appUser.id)
+          .select('*')
+          .single();
+        data = retryRes.data;
+        error = retryRes.error;
+      }
+      if (!error && data) {
+        res.json({
+          user: toClientSafeAppUser({
+            ...(data as Record<string, unknown>),
+            ...droppedCols,
+          }),
+          ...(Object.keys(droppedCols).length > 0 ? { droppedFields: Object.keys(droppedCols) } : {}),
+        });
+        return;
+      }
+    }
 
     if (error) {
       const without021 = { ...updates };

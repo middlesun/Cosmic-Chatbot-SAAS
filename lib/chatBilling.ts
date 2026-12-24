@@ -137,8 +137,8 @@ export function calculateWeightedChatTurn(params: {
   deepAudit?: boolean;
 }): WeightedChatTurnResult {
   const weights = params.weights;
-  const outWeight = nonNegativeFiniteOr(weights?.output_token_weight, 0.25);
-  const inWeight = nonNegativeFiniteOr(weights?.input_token_weight, 0.015);
+  const outWeight = nonNegativeFiniteOr(weights?.output_token_weight, 0.025);
+  const inWeight = nonNegativeFiniteOr(weights?.input_token_weight, 0.0015);
   const baseMin = Math.round(nonNegativeFiniteOr(weights?.min_credits_per_reply, 25));
   const baseMax = Math.max(
     baseMin,

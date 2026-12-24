@@ -469,6 +469,8 @@ const FONT_SIZE_STYLES: Record<
     h1: string;
     h2: string;
     h3: string;
+    table: string;
+    th: string;
   }
 > = {
   sm: {
@@ -476,18 +478,24 @@ const FONT_SIZE_STYLES: Record<
     h1: 'text-xl',
     h2: 'text-lg',
     h3: 'text-base',
+    table: 'text-[11px] leading-relaxed',
+    th: 'text-[10.5px] sm:text-[11px]',
   },
   base: {
     body: 'text-[15px] leading-[1.74]',
     h1: 'text-2xl',
     h2: 'text-xl',
     h3: 'text-lg',
+    table: 'text-xs leading-relaxed',
+    th: 'text-[11px] sm:text-xs',
   },
   lg: {
     body: 'text-[17px] leading-[1.82]',
     h1: 'text-[27px]',
     h2: 'text-[23px]',
     h3: 'text-xl',
+    table: 'text-[14px] leading-relaxed',
+    th: 'text-[13px] sm:text-[14px]',
   },
 };
 
@@ -971,7 +979,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
             inCard ? 'bg-[#FAF7F2]/60' : 'bg-[#FDFBF7]'
           }`}
         >
-          <table className="w-full min-w-[440px] text-xs text-left border-collapse">
+          <table className={`w-full min-w-[440px] ${sizeTokens.table} text-left border-collapse`}>
             {children}
           </table>
         </div>
@@ -980,12 +988,12 @@ const MessageThread: React.FC<MessageThreadProps> = ({
         <thead className="bg-[#F1ECE3]/40 text-[#3D3830]">{children}</thead>
       ),
       th: ({ children }: { children?: React.ReactNode }) => (
-        <th className="px-3 sm:px-3.5 py-2 text-[11px] sm:text-xs font-semibold text-[#3D3830] border-b border-[#3D3830]/12 whitespace-nowrap">
+        <th className={`px-3 sm:px-3.5 py-2 ${sizeTokens.th} font-semibold text-[#3D3830] border-b border-[#3D3830]/12 whitespace-nowrap`}>
           {formatTelemetryAndHighlightNodes(children, searchQuery, numericFontClass)}
         </th>
       ),
       td: ({ children }: { children?: React.ReactNode }) => (
-        <td className="px-3 sm:px-3.5 py-2 text-xs text-[#5C5449] border-b border-[#3D3830]/8 align-top leading-relaxed">
+        <td className={`px-3 sm:px-3.5 py-2 ${sizeTokens.table} text-[#5C5449] border-b border-[#3D3830]/8 align-top`}>
           {formatTelemetryAndHighlightNodes(children, searchQuery, numericFontClass)}
         </td>
       ),
@@ -2378,7 +2386,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                         <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
                           Astrological Evidence &amp; Verification
                         </p>
-                        <div className="space-y-2.5 text-[13px] leading-[1.66] text-[#3D3830]">
+                        <div className={`space-y-2.5 ${sizeTokens.body} text-[#3D3830]`}>
                           <ReactMarkdown
                             remarkPlugins={[remarkGfm]}
                             components={markdownComponents}
