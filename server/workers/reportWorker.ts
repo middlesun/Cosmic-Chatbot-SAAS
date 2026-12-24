@@ -920,11 +920,18 @@ const REPORT_CATALOG_COLUMNS_P2 =
   'id, slug, name, category, price_credits, is_active, customer_question, prompt_chain_json, model_id, deliverables_json, ci_config_json, verification_config_json, internal_profile_tier';
 const REPORT_CATALOG_COLUMNS = 'id, name, category, prompt_chain_json, model_id';
 
-const PROCESS_WORKER_PREFIX = `worker-${safeRandomUuid().slice(0, 8)}`;
+let cachedProcessWorkerPrefix: string | null = null;
 let recoveryIntervalHandle: ReturnType<typeof setInterval> | null = null;
 
+function getProcessWorkerPrefix(): string {
+  if (!cachedProcessWorkerPrefix) {
+    cachedProcessWorkerPrefix = `worker-${safeRandomUuid().slice(0, 8)}`;
+  }
+  return cachedProcessWorkerPrefix;
+}
+
 function makeWorkerId(): string {
-  return `${PROCESS_WORKER_PREFIX}-${safeRandomUuid().slice(0, 6)}`;
+  return `${getProcessWorkerPrefix()}-${safeRandomUuid().slice(0, 6)}`;
 }
 
 function isMissingColumnError(err: { code?: string; message?: string } | null | undefined): boolean {

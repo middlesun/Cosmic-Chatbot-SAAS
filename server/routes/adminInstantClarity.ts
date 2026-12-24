@@ -2396,7 +2396,11 @@ router.get('/orders', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  const rows = (orderRows || []) as Array<Record<string, unknown>>;
+  const rawOrderRows: unknown[] = Array.isArray(orderRows) ? orderRows : [];
+  const rows: Array<Record<string, unknown>> = rawOrderRows.filter(
+    (r: unknown): r is Record<string, unknown> =>
+      r !== null && typeof r === 'object' && !Array.isArray(r) && !('error' in r)
+  );
   const catalogIds = Array.from(new Set(rows.map((r) => String(r.report_catalog_id || '')).filter(Boolean)));
   const profileIds = Array.from(
     new Set(

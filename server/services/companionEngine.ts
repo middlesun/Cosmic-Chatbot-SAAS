@@ -1,4 +1,8 @@
-import crypto from 'crypto';
+function randomHex(byteLength: number): string {
+  const bytes = new Uint8Array(byteLength);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
 import type {
   ChatStyle,
   CompanionAdvisoryMode,
@@ -581,7 +585,7 @@ function normalizeFallbackMatches(req: CompanionMatchRequest): CompanionPersona[
 
   return finalFour.map((item) => ({
     ...item,
-    id: `comp_${crypto.randomBytes(4).toString('hex')}`,
+    id: `comp_${randomHex(4)}`,
     companion_type: req.companionType,
     topic_context: req.topic?.trim() || undefined,
     religion_profile:
@@ -744,7 +748,7 @@ Return STRICTLY JSON:
       seenNames.add(name.toLowerCase());
 
       const persona: CompanionPersona = {
-        id: `comp_${crypto.randomBytes(4).toString('hex')}`,
+        id: `comp_${randomHex(4)}`,
         name,
         age,
         gender,

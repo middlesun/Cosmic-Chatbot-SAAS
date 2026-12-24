@@ -1,4 +1,3 @@
-import crypto from 'crypto';
 import type { ConsultationInspectorTrace } from '../../lib/consultationInspectorTypes';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { logger } from '../lib/logger';
@@ -335,7 +334,7 @@ export async function recordChatbotPipelineLog(
     };
 
     const entry: ChatbotPipelineLogEntry = {
-      id: crypto.randomUUID(),
+      id: globalThis.crypto.randomUUID(),
       created_at: new Date().toISOString(),
       user_id: input.user_id || null,
       conversation_id: input.conversation_id || null,

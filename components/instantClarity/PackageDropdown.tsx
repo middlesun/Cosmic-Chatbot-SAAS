@@ -140,31 +140,31 @@ const PackageDropdown: React.FC<PackageDropdownProps> = ({
         aria-label={selectedProduct ? `Consultation: ${selectedProduct.name}` : placeholder}
         onClick={() => setOpen((prev) => !prev)}
         onKeyDown={handleKeyDown}
-        className="w-full min-h-[50px] px-3.5 py-2.5 rounded-[14px] border border-[#3D3830]/15 bg-[#FAF7F2] hover:bg-[#FDFBF7] flex items-center justify-between gap-3 text-left transition-[background-color,border-color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9A7C44] disabled:opacity-60 cursor-pointer"
+        className="w-full min-h-[54px] px-3.5 py-2.5 rounded-[12px] border border-[rgba(61,56,48,0.18)] bg-[#FFFFFF] hover:border-[rgba(61,56,48,0.28)] hover:bg-[#FDFBF7] flex items-center justify-between gap-3 text-left transition-[background-color,border-color,box-shadow] duration-150 cc-focus-ring disabled:opacity-60 cursor-pointer"
         style={{
           boxShadow: open
-            ? 'inset 0 1px 0 rgba(255,255,255,0.9), 0 0 0 2px rgba(154,124,68,0.22), 0 6px 14px -8px rgba(56,52,46,0.22)'
-            : 'inset 0 1px 0 rgba(255,255,255,0.9), 0 2px 6px -2px rgba(56,52,46,0.12)',
+            ? 'inset 0 1px 0 rgba(255,255,255,0.95), 0 0 0 2px rgba(184,150,90,0.25), 0 6px 14px -8px rgba(56,52,46,0.18)'
+            : 'inset 0 1px 0 rgba(255,255,255,0.9), 0 1px 2px rgba(61,56,48,0.05)',
         }}
       >
         <span className="min-w-0 flex-1">
-          <span className="block text-[10.5px] font-medium uppercase tracking-[0.04em] text-[#8B8275] leading-none">
-            Consultation
+          <span className="block text-[10.5px] font-bold uppercase tracking-[0.05em] text-[#6E665B] leading-none">
+            Consultation Package
           </span>
           {selectedProduct ? (
-            <span className="mt-0.5 flex items-center gap-2 min-w-0">
-              <span className="text-[14px] font-semibold text-[#3D3830] leading-snug truncate">
+            <span className="mt-1 flex items-center gap-2 min-w-0">
+              <span className="text-[15px] font-bold text-[#3D3830] leading-snug truncate">
                 {selectedProduct.name}
               </span>
               {selectedProduct.requiresSynastry && (
-                <span className="inline-flex items-center gap-1 text-[11px] text-[#6E6559] shrink-0">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5C5449] shrink-0">
                   <Users className="h-3 w-3" aria-hidden="true" />
                   <span>Dual chart</span>
                 </span>
               )}
             </span>
           ) : (
-            <span className="block mt-0.5 text-[14px] text-[#8B8275] leading-snug truncate">
+            <span className="block mt-1 text-[14.5px] font-medium text-[#6E665B] leading-snug truncate">
               {placeholder}
             </span>
           )}
@@ -172,12 +172,12 @@ const PackageDropdown: React.FC<PackageDropdownProps> = ({
 
         <span className="flex items-center gap-2.5 shrink-0">
           {selectedProduct && (
-            <span className="font-mono tabular-nums text-[12.5px] font-medium text-[#5C5449]">
+            <span className="font-mono tabular-nums text-[13px] font-bold text-[#3D3830]">
               {formatFixedUsd(selectedProduct.priceCredits)}
             </span>
           )}
           <ChevronDown
-            className={`h-4 w-4 text-[#7A7164] transition-transform duration-150 ${
+            className={`h-4 w-4 text-[#5C5449] transition-transform duration-150 ${
               open ? 'rotate-180 text-[#3D3830]' : ''
             }`}
           />

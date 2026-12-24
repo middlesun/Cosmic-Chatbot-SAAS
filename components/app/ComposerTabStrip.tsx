@@ -65,13 +65,12 @@ interface PopoverCoords {
 }
 
 const MOBILE_MAX_VISIBLE_TABS = 3;
-const TAB_LABEL_MAX_CHARS = 9;
-const FIXED_DESKTOP_TAB_WIDTH = 108;
+const MIN_DESKTOP_TAB_WIDTH = 128;
+const MAX_DESKTOP_TAB_WIDTH = 188;
 
-function formatFixedTabLabel(label: string): string {
-  const clean = label.trim();
-  if (clean.length <= TAB_LABEL_MAX_CHARS) return clean;
-  return `${clean.slice(0, TAB_LABEL_MAX_CHARS)}..`;
+function estimateDesktopTabWidth(tab: ActiveChatTab): number {
+  const cleanLen = tab.label.trim().length;
+  return Math.max(MIN_DESKTOP_TAB_WIDTH, Math.min(MAX_DESKTOP_TAB_WIDTH, cleanLen * 7.2 + 64));
 }
 
 const COMPANION_QUICK_TYPES: Array<{
@@ -86,10 +85,6 @@ const COMPANION_QUICK_TYPES: Array<{
   { slug: 'life_coach', label: 'Life coach', note: 'Accountability & candid clarity' },
   { slug: 'spiritual_guide', label: 'Spiritual guide', note: 'Attuned to your beliefs & depth' },
 ];
-
-function estimateDesktopTabWidth(_tab: ActiveChatTab): number {
-  return FIXED_DESKTOP_TAB_WIDTH;
-}
 
 const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
   tabs,
@@ -1002,13 +997,13 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
       : null;
 
   return (
-    <div className="flex items-stretch rounded-t-[15px] bg-[#F1ECE3] border-b border-[#3D3830]/10 select-none overflow-hidden">
+    <div className="flex items-stretch rounded-t-[15px] bg-[#EFEAE0] border-b border-[#3D3830]/10 select-none overflow-hidden px-1 pt-1 gap-0.5">
       {/* Left/Center Recessed Line-Separated Tab Bar */}
       <div
         ref={trackRef}
         role="tablist"
         aria-label="Active chat threads"
-        className="flex items-stretch flex-1 min-w-0"
+        className="flex items-stretch flex-1 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden gap-0.5"
       >
         {visibleTabs.map((tab, idx) => {
           const isActive = tab.tabId === activeTabId;
@@ -1138,17 +1133,23 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                     }, 120);
                   }
                 }}
-                className={`group relative flex items-center gap-1 h-[31px] text-[11px] transition-colors duration-150 ${
-                  isMobile ? 'flex-1 basis-0 min-w-0' : 'w-[108px] shrink-0'
+                className={`group relative flex items-center gap-1.5 h-[32px] text-[11.5px] rounded-t-[10px] transition-all duration-150 ${
+                  isMobile
+                    ? 'flex-1 basis-0 min-w-[84px] max-w-[160px]'
+                    : 'min-w-[128px] max-w-[196px] shrink-0'
                 } ${
                   isActive
-                    ? `bg-[#FDFBF7] text-[#3D3830] font-semibold ${
-                        idx === 0 ? 'border-r border-[#3D3830]/10' : 'border-x border-[#3D3830]/10'
-                      }`
-                    : 'bg-transparent text-[#5C5449] font-medium hover:bg-[#FDFBF7]/50 hover:text-[#3D3830]'
+                    ? 'bg-[#FFFFFF] text-[#3D3830] font-semibold border border-b-0 border-[#3D3830]/12 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_-1px_4px_rgba(61,56,48,0.06)]'
+                    : 'bg-transparent text-[#5C5449] font-medium hover:bg-[#FAF7F2]/70 hover:text-[#3D3830]'
                 } ${isBeingDragged ? 'opacity-45' : ''} ${
-                  isDropTarget ? 'ring-1 ring-inset ring-[#B8965A] bg-[#FDFBF7]/85' : ''
-                } px-2`}
+                  isDropTarget ? 'ring-1 ring-inset ring-[#B8965A] bg-[#FAF7F2]' : ''
+                } ${
+                  !isEditing && canCustomizeTab && isClosable
+                    ? 'pl-2.5 pr-11'
+                    : !isEditing && (canCustomizeTab || isClosable)
+                    ? 'pl-2.5 pr-7'
+                    : 'px-2.5'
+                }`}
               >
                 {isEditing ? (
                   <div className="inline-flex items-center gap-1 min-w-0 w-full">
@@ -1186,10 +1187,10 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                         e.stopPropagation();
                         startEditingTab(tab);
                       }}
-                      className="inline-flex items-center gap-1 w-full min-w-0 cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 w-full min-w-0 cursor-pointer whitespace-nowrap"
                     >
                       {renderTabIcon(tab, isActive)}
-                      <span className="truncate">{formatFixedTabLabel(tab.label)}</span>
+                      <span className="truncate">{tab.label}</span>
                       {isTabStreaming && (
                         <span
                           aria-label="Responding"
@@ -1202,10 +1203,10 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
 
                 {!isEditing && (canCustomizeTab || isClosable) && (
                   <div
-                    className={`absolute right-1 top-1/2 -translate-y-1/2 z-10 flex items-center gap-0.5 rounded-full pl-1.5 pr-0.5 py-0.5 transition-opacity ${
+                    className={`absolute right-1.5 top-1/2 -translate-y-1/2 z-10 flex items-center gap-0.5 rounded-full px-0.5 py-0.5 transition-opacity ${
                       isActive
-                        ? 'bg-gradient-to-l from-[#FDFBF7] via-[#FDFBF7]/92 to-transparent'
-                        : 'bg-gradient-to-l from-[#EFE9DF] via-[#EFE9DF]/92 to-transparent'
+                        ? 'bg-[#FFFFFF]/95'
+                        : 'bg-[#EFEAE0]/90 group-hover:bg-[#FAF7F2]/90'
                     } ${
                       canCustomizeTab || isActive
                         ? 'opacity-100'

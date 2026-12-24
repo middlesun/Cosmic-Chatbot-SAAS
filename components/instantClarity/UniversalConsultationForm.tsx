@@ -4,7 +4,6 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
-  CheckCircle2,
   Loader2,
   Plus,
   Trash2,
@@ -13,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import CustomSelect from '../app/CustomSelect';
+import { SurfaceCard } from '../app/ui/primitives';
 import { useAuth } from '../app/AuthContext';
 import { formatBalanceUsd, formatFixedUsd } from '../../lib/currency';
 import {
@@ -134,7 +134,7 @@ function createEmptyPackageSlot(topicSlug: string | null = null): PackageDraftSl
     intakeAnswers: {},
     partnerProfileId: '',
     collapsed: false,
-    detailsExpanded: true,
+    detailsExpanded: false,
   };
 }
 
@@ -534,7 +534,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
               }
               return prev;
             });
-          } else {
+          } else if (selectable.length > 0) {
             // Silently strip any restored package slot whose product no longer exists in catalog
             setPackagesDraft((prev) => {
               const cleaned = prev.slots.filter(
@@ -901,6 +901,14 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
       const token = await getAccessToken();
       if (!token) throw new Error('Authentication required. Please sign in again.');
 
+      // Flush draft synchronously before network request so transient failures never lose work
+      writeConsultationDraft(draftScope, {
+        version: 4,
+        updatedAt: new Date().toISOString(),
+        custom: customDraft,
+        packages: packagesDraft,
+      });
+
       const res = await fetch('/api/reports/orders', {
         method: 'POST',
         headers: {
@@ -935,7 +943,10 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
       }
 
       const order = data.order as { id?: string; credits_charged?: number } | null;
-      const chargedCredits = Number(order?.credits_charged ?? customPriceCredits);
+      if (!order?.id) {
+        throw new Error('Could not confirm your order was saved. Your draft has been kept safely.');
+      }
+      const chargedCredits = Number(order.credits_charged ?? customPriceCredits);
 
       trackEvent('purchased', {
         metadata: {
@@ -945,7 +956,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
         },
       });
 
-      // Clear ONLY the Custom draft after confirmed submission; preserve Packages draft untouched
+      // Clear ONLY the Custom draft after confirmed server acceptance; preserve Packages draft untouched
       const nextCustom: CustomConsultationDraft = {
         ...createEmptyCustomDraft(defaultAstrologyMode),
         primaryProfileId: customDraft.primaryProfileId,
@@ -965,7 +976,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
       idempotencyRef.current = { fingerprint: '', key: createLocalId() };
       void refreshUser();
 
-      if (onOrderCreated && order?.id) {
+      if (onOrderCreated) {
         onOrderCreated({
           batchId: null,
           orders: [{ id: order.id }],
@@ -974,12 +985,8 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
         return;
       }
 
-      if (order?.id) {
-        navigate(`/app/reports/${order.id}`);
-        return;
-      }
-
-      setCustomFeedback('Your consultation order has been created.');
+      navigate(`/app/reports/${order.id}`, { state: { justConfirmed: true } });
+      return;
     } catch (err) {
       setCustomFeedback(
         err instanceof Error ? err.message : 'Could not start your consultation. Please try again.'
@@ -1021,7 +1028,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
             intakeAnswers: changingProduct ? {} : s.intakeAnswers,
             partnerProfileId: product.requiresSynastry ? s.partnerProfileId : '',
             collapsed: false,
-            detailsExpanded: true,
+            detailsExpanded: false,
           };
         }),
       }));
@@ -1203,6 +1210,14 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
             astrologyMode: packagesDraft.astrologyMode,
           };
 
+      // Flush draft synchronously before network request so transient failures never lose work
+      writeConsultationDraft(draftScope, {
+        version: 4,
+        updatedAt: new Date().toISOString(),
+        custom: customDraft,
+        packages: packagesDraft,
+      });
+
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
@@ -1236,6 +1251,13 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
         ? [data.order as { id: string; status?: string; credits_charged?: number }]
         : [];
 
+      if (
+        returnedOrders.length === 0 ||
+        !returnedOrders.every((ord) => Boolean(ord?.id))
+      ) {
+        throw new Error('Could not confirm your order was saved. Your draft has been kept safely.');
+      }
+
       const totalCharged = Number(data.totalCreditsCharged ?? totalCredits);
 
       trackEvent('purchased', {
@@ -1248,7 +1270,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
         },
       });
 
-      // Remove ONLY the submitted package draft items after confirmed order creation; keep Custom draft intact
+      // Remove ONLY the submitted package draft items after confirmed server acceptance; keep Custom draft intact
       const submittedIds = new Set(itemsToOrder.map((e) => e.slotLocalId));
       const remainingSlots = packagesDraft.slots.filter((s) => !submittedIds.has(s.localId));
       const nextPackagesDraft: PackagesConsultationDraft = {
@@ -1280,7 +1302,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
       }
 
       if (!isBatch && returnedOrders[0]?.id) {
-        navigate(`/app/reports/${returnedOrders[0].id}`);
+        navigate(`/app/reports/${returnedOrders[0].id}`, { state: { justConfirmed: true } });
         return;
       }
 
@@ -1316,85 +1338,99 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
   const customProfile = profiles.find((p) => p.id === customDraft.primaryProfileId) || null;
   const packageProfile = profiles.find((p) => p.id === packagesDraft.primaryProfileId) || null;
 
-  // Consolidated multi-package confirmation view
+  // Consolidated multi-package Warm Obsidian confirmation view
   if (confirmedBatch) {
     return (
-      <section
-        className="w-full rounded-[24px] border border-[#2D6A4F]/25 bg-[#FDFBF7] p-5 sm:p-6 space-y-5"
-        aria-label="Order confirmation"
-      >
-        <div className="flex items-start gap-3">
-          <CheckCircle2 className="h-6 w-6 text-[#2D6A4F] shrink-0 mt-0.5" />
-          <div className="min-w-0 space-y-1">
-            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830] leading-tight">
-              Your {confirmedBatch.orders.length} consultations are queued
-            </h2>
-            <p className="text-xs text-[#5C5449] leading-relaxed">
-              Each consultation runs independently with its own verification, history entry, and linked follow-up conversation when ready.
-              {confirmedBatch.batchId && (
-                <>
-                  {' '}
-                  Order ref:{' '}
-                  <span className="font-mono text-[#3D3830]">
-                    {confirmedBatch.batchId.slice(0, 8)}
-                  </span>
-                </>
-              )}
-            </p>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] divide-y divide-[#3D3830]/8 overflow-hidden">
-          {confirmedBatch.orders.map((ord) => (
-            <Link
-              key={ord.id}
-              to={`/app/reports/${ord.id}`}
-              className="flex items-center justify-between gap-3 p-4 hover:bg-[#F4EFE6] transition-colors"
-            >
-              <div className="min-w-0 space-y-0.5">
-                <p className="text-sm font-semibold text-[#3D3830] break-words">
-                  {ord.productName}
-                </p>
-                <p className="text-xs text-[#8B8275]">
-                  <span className="capitalize">{ord.status}</span>
-                  {ord.partnerProfileName && <span> · Partner: {ord.partnerProfileName}</span>}
-                  <span aria-hidden="true"> · </span>
-                  <span className="font-mono tabular-nums">
-                    {formatFixedUsd(ord.creditsCharged)}
-                  </span>
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#3D3830] shrink-0">
-                Open
-                <ArrowRight className="h-3.5 w-3.5" />
+      <div className="w-full space-y-4">
+        <section
+          className="w-full rounded-[24px] border border-[#B8965A]/28 bg-gradient-to-br from-[#25221E] to-[#2F2B26] p-5 sm:p-8 text-[#F4EFE6] shadow-[inset_0_1px_0_rgba(244,239,230,0.10),0_18px_40px_-14px_rgba(37,34,30,0.45)] space-y-6"
+          aria-label="Order confirmation"
+        >
+          <div className="flex flex-col items-center text-center space-y-3.5">
+            <div className="relative flex h-16 w-16 items-center justify-center" aria-hidden="true">
+              <span className="absolute inset-0 rounded-full border border-[#B8965A]/25" />
+              <span className="absolute inset-1.5 rounded-full border border-[#B8965A]/45" />
+              <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#B8965A]/18 border border-[#B8965A]/75 text-[#DFC592]">
+                <Check className="h-5 w-5" strokeWidth={2.5} />
               </span>
-            </Link>
-          ))}
-        </div>
+            </div>
 
-        <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#3D3830]/10">
-          <span className="text-xs text-[#5C5449]">Total charged</span>
-          <span className="font-mono tabular-nums text-base font-semibold text-[#3D3830]">
-            {formatFixedUsd(confirmedBatch.totalCreditsCharged)}
-          </span>
-        </div>
+            <div className="space-y-1.5 max-w-md">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#B8965A]">
+                Your consultations have been confirmed
+              </p>
+              <h2 className="font-cc-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#F4EFE6] leading-tight">
+                Your journey to clarity begins.
+              </h2>
+              <p className="text-xs sm:text-[13px] text-[#C8C0B4] leading-relaxed">
+                All {confirmedBatch.orders.length} consultations are running independently. Open any consultation below to follow its progress.
+                {confirmedBatch.batchId && (
+                  <>
+                    {' '}
+                    Ref:{' '}
+                    <span className="font-mono text-[#F4EFE6]">
+                      {confirmedBatch.batchId.slice(0, 8)}
+                    </span>
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
 
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <Link
-            to="/app/reports?tab=history"
-            className="flex-1 min-h-[46px] rounded-[14px] px-5 bg-[#4A453D] hover:bg-[#38342E] inline-flex items-center justify-center text-sm font-semibold text-[#FAF7F2] transition-colors"
-          >
-            View Your Analyses
-          </Link>
-          <button
-            type="button"
-            onClick={() => setConfirmedBatch(null)}
-            className="min-h-[46px] rounded-[14px] border border-[#3D3830]/16 bg-[#FDFBF7] px-5 text-sm font-semibold text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
-          >
-            Start Another Consultation
-          </button>
-        </div>
-      </section>
+          <div className="rounded-[18px] border border-[#F4EFE6]/12 bg-[#1F1C18]/65 divide-y divide-[#F4EFE6]/10 overflow-hidden">
+            {confirmedBatch.orders.map((ord) => (
+              <Link
+                key={ord.id}
+                to={`/app/reports/${ord.id}`}
+                className="flex items-center justify-between gap-3 p-4 hover:bg-[#F4EFE6]/6 transition-colors cc-focus-ring-dark"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-sm font-bold text-[#F4EFE6] break-words">
+                    {ord.productName}
+                  </p>
+                  <p className="text-xs text-[#C8C0B4]">
+                    <span className="capitalize">{ord.status}</span>
+                    {ord.partnerProfileName && <span> · Partner: {ord.partnerProfileName}</span>}
+                    <span aria-hidden="true"> · </span>
+                    <span className="font-mono tabular-nums text-[#DFC592]">
+                      {formatFixedUsd(ord.creditsCharged)}
+                    </span>
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#DFC592] shrink-0">
+                  <span>View progress</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+              </Link>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-between gap-3 pt-1 border-t border-[#F4EFE6]/12">
+            <span className="text-xs font-medium text-[#C8C0B4]">Total charged</span>
+            <span className="font-mono tabular-nums text-base font-bold text-[#F4EFE6]">
+              {formatFixedUsd(confirmedBatch.totalCreditsCharged)}
+            </span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <button
+              type="button"
+              onClick={() => setConfirmedBatch(null)}
+              className="flex-1 min-h-[46px] rounded-[12px] border border-[#F4EFE6]/20 bg-[#332E28] hover:bg-[#3D3730] px-5 text-sm font-semibold text-[#F4EFE6] cc-focus-ring-dark cursor-pointer transition-colors"
+            >
+              Start Another Consultation
+            </button>
+          </div>
+        </section>
+
+        <Link
+          to="/app/reports?tab=history"
+          className="w-full min-h-[48px] rounded-[14px] border border-[rgba(61,56,48,0.16)] bg-[#FFFFFF] hover:bg-[#FDFBF7] px-5 inline-flex items-center justify-center gap-2 text-sm font-bold text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.06)] cc-focus-ring transition-colors"
+        >
+          <span>View Your Analyses</span>
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      </div>
     );
   }
 
@@ -1527,12 +1563,17 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
 
       {/* ASK QUESTION (CUSTOM CONSULTATION — DEFAULT) */}
       {mode === 'custom' && (
-        <section
-          className="w-full rounded-[24px] border border-[#3D3830]/14 bg-[#FDFBF7] p-5 sm:p-6 space-y-6"
+        <SurfaceCard
+          as="section"
+          level="elevated"
+          radius="2xl"
+          padding="none"
+          className="w-full overflow-hidden border-[rgba(61,56,48,0.14)]"
           aria-label="Ask Question consultation"
         >
-          <div className="space-y-1.5">
-            <h2 className="font-cc-display text-2xl sm:text-[26px] font-semibold tracking-[-0.02em] text-[#3D3830] leading-tight">
+          {/* Console Header */}
+          <div className="p-5 sm:p-6 space-y-1.5 border-b border-[rgba(61,56,48,0.08)]">
+            <h2 className="font-cc-display text-2xl sm:text-[26px] font-bold tracking-[-0.02em] text-[#3D3830] leading-tight">
               What&apos;s on your mind?
             </h2>
             <p className="text-[13.5px] leading-relaxed text-[#5C5449]">
@@ -1540,309 +1581,322 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
             </p>
           </div>
 
-          {/* PRINCIPAL INPUT — Large context textarea on top with verbatim guidance */}
-          <div className="space-y-2">
-            <label
-              htmlFor="cc-custom-context"
-              className="block text-[13.5px] font-semibold text-[#3D3830]"
-            >
-              Tell us what you would like to understand
-            </label>
-            <textarea
-              id="cc-custom-context"
-              rows={7}
-              value={customDraft.contextText}
-              onChange={(e) => {
-                setCustomDraft((prev) => ({ ...prev, contextText: e.target.value }));
-                if (customFeedback) setCustomFeedback(null);
-                if (customPreviewNotice) setCustomPreviewNotice(null);
-                if (customInsufficient) setCustomInsufficient(null);
-              }}
-              placeholder="Share your situation, background, timeline, key people involved, and what outcome or clarity you are hoping for…"
-              className="w-full min-h-[200px] rounded-[16px] border border-[#3D3830]/16 bg-[#FAF7F2] px-4 py-3.5 text-[15px] leading-[1.65] text-[#3D3830] placeholder:text-[#8B8275] shadow-[inset_0_1.5px_3px_rgba(61,56,48,0.06)] focus:outline-none focus:border-[#4A453D]/45 focus:bg-[#FDFBF7] transition-colors resize-y"
-            />
-            <p className="text-[13px] leading-relaxed text-[#5C5449]">
-              {CUSTOM_CONTEXT_HELPER_VERBATIM}
-            </p>
-          </div>
-
-          {/* OPTIONAL SPECIFIC QUESTIONS — Below main textarea */}
-          <div className="space-y-2.5 pt-2 border-t border-[#3D3830]/10">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <label className="text-[13px] font-semibold text-[#3D3830]">
-                Ask specific questions
-                <span className="font-normal text-[#8B8275]">
-                  {' '}
-                  · Optional, up to {MAX_CUSTOM_QUESTIONS} related questions
-                </span>
+          <div className="p-4 sm:p-6 space-y-4">
+            {/* Region 1: Principal Situation & Context */}
+            <div className="rounded-[18px] border border-[rgba(61,56,48,0.10)] bg-[#F5F1E9] p-4 sm:p-5 space-y-2.5">
+              <label
+                htmlFor="cc-custom-context"
+                className="block text-[13.5px] font-bold tracking-[-0.01em] text-[#3D3830]"
+              >
+                Tell us what you would like to understand
               </label>
+              <textarea
+                id="cc-custom-context"
+                rows={7}
+                value={customDraft.contextText}
+                onChange={(e) => {
+                  setCustomDraft((prev) => ({ ...prev, contextText: e.target.value }));
+                  if (customFeedback) setCustomFeedback(null);
+                  if (customPreviewNotice) setCustomPreviewNotice(null);
+                  if (customInsufficient) setCustomInsufficient(null);
+                }}
+                placeholder="Share your situation, background, timeline, key people involved, and what outcome or clarity you are hoping for…"
+                className="w-full min-h-[190px] rounded-[14px] border border-[rgba(61,56,48,0.18)] bg-[#FFFFFF] px-4 py-3.5 text-[15px] leading-[1.65] text-[#3D3830] placeholder:text-[#6E665B]/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.04)] hover:border-[rgba(61,56,48,0.28)] focus:outline-none focus:border-[#8B7355] focus:ring-2 focus:ring-[#B8965A]/25 transition-colors resize-y"
+              />
+              <p className="text-[12.5px] leading-relaxed text-[#5C5449]">
+                {CUSTOM_CONTEXT_HELPER_VERBATIM}
+              </p>
             </div>
 
-            <div className="space-y-2">
-              {customDraft.questions.map((qText, idx) => (
-                <div key={`cq-${idx}`} className="flex items-start gap-2">
-                  <input
-                    type="text"
-                    value={qText}
-                    onChange={(e) => handleCustomQuestionChange(idx, e.target.value)}
-                    placeholder={
-                      idx === 0
-                        ? 'e.g., Should I accept the leadership role or wait for a better fit?'
-                        : `Related question ${idx + 1}`
-                    }
-                    aria-label={`Specific question ${idx + 1}`}
-                    className="w-full min-h-[48px] rounded-[14px] border border-[#3D3830]/15 bg-[#FAF7F2] px-4 py-2.5 text-[14.5px] text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#4A453D]/45 focus:bg-[#FDFBF7] transition-colors"
-                  />
-                  {customDraft.questions.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveCustomQuestion(idx)}
-                      aria-label={`Remove question ${idx + 1}`}
-                      className="min-h-[48px] w-10 shrink-0 rounded-xl inline-flex items-center justify-center text-[#8B8275] hover:text-[#7A3E36] hover:bg-[#7A3E36]/8 cursor-pointer"
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            {customDraft.questions.length < MAX_CUSTOM_QUESTIONS && (
-              <button
-                type="button"
-                onClick={handleAddCustomQuestion}
-                className="inline-flex items-center gap-1.5 min-h-[38px] text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] transition-colors cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Add another question</span>
-              </button>
-            )}
-          </div>
-
-          {/* Birth Details + Single / Dual Chart Selection */}
-          <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <User className="h-4 w-4 text-[#8B7355] shrink-0" aria-hidden="true" />
-                <p className="text-xs font-semibold text-[#3D3830]">Birth details</p>
+            {/* Region 2: Optional Specific Questions */}
+            <div className="rounded-[18px] border border-[rgba(61,56,48,0.10)] bg-[#F5F1E9] p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <label className="text-[13.5px] font-bold tracking-[-0.01em] text-[#3D3830]">
+                  Additional context · Specific questions
+                  <span className="font-normal text-[#6E665B]">
+                    {' '}
+                    (optional, up to {MAX_CUSTOM_QUESTIONS})
+                  </span>
+                </label>
               </div>
-              {(isAuthenticated || effectivePreviewMode) && profiles.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setEditingCustomProfile((prev) => !prev)}
-                  className="min-h-[34px] rounded-lg border border-[#3D3830]/14 bg-[#FDFBF7] px-3 text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7] cursor-pointer"
-                >
-                  {editingCustomProfile ? 'Done' : 'Change'}
-                </button>
-              )}
-            </div>
 
-            {isAuthenticated || effectivePreviewMode ? (
-              profilesLoading ? (
-                <p className="text-xs text-[#8B8275] inline-flex items-center gap-2">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Loading birth profiles…
-                </p>
-              ) : profiles.length === 0 ? (
-                <div className="flex items-center justify-between gap-2 text-xs text-[#5C5449]">
-                  <span>No birth profile yet.</span>
-                  <Link
-                    to="/app/profiles"
-                    className="inline-flex items-center gap-1 font-semibold text-[#3D3830] underline underline-offset-2"
-                  >
-                    <UserPlus className="h-3.5 w-3.5" />
-                    Add profile
-                  </Link>
-                </div>
-              ) : !editingCustomProfile && customProfile ? (
-                <p className="text-xs text-[#5C5449] leading-relaxed">
-                  <strong className="font-semibold text-[#3D3830]">{customProfile.name}</strong>
-                  {customProfile.is_default && ' (You)'} ·{' '}
-                  {customDraft.astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Lahiri'} ·{' '}
-                  <span className="tabular-nums">
-                    {formatBirthDateDisplay(customProfile.birth_date)}
-                  </span>
-                  ,{' '}
-                  <span className="tabular-nums">
-                    {formatBirthTimeDisplay(customProfile.birth_time)}
-                  </span>
-                  , {formatBirthPlaceDisplay(customProfile)}
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
-                      Birth profile
-                    </label>
-                    <CustomSelect
-                      value={customDraft.primaryProfileId}
-                      onChange={(val) => {
-                        setCustomDraft((prev) => ({
-                          ...prev,
-                          primaryProfileId: val,
-                          partnerProfileId: prev.partnerProfileId === val ? '' : prev.partnerProfileId,
-                        }));
-                        setEditingCustomProfile(false);
-                      }}
-                      options={profileOptions}
-                      placeholder="Select birth profile"
-                      searchable={profileOptions.length > 5}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
-                      Tradition
-                    </label>
-                    <CustomSelect
-                      value={customDraft.astrologyMode}
-                      onChange={(val) =>
-                        setCustomDraft((prev) => ({
-                          ...prev,
-                          astrologyMode: val === 'western' ? 'western' : 'vedic',
-                        }))
+              <div className="space-y-2">
+                {customDraft.questions.map((qText, idx) => (
+                  <div key={`cq-${idx}`} className="flex items-start gap-2">
+                    <input
+                      type="text"
+                      value={qText}
+                      onChange={(e) => handleCustomQuestionChange(idx, e.target.value)}
+                      placeholder={
+                        idx === 0
+                          ? 'e.g., Should I accept the leadership role or wait for a better fit?'
+                          : `Related question ${idx + 1}`
                       }
-                      options={[
-                        { value: 'vedic', label: 'Vedic Astrology · Lahiri' },
-                        { value: 'western', label: 'Western Astrology · Tropical' },
-                      ]}
+                      aria-label={`Specific question ${idx + 1}`}
+                      className="w-full min-h-[48px] rounded-[12px] border border-[rgba(61,56,48,0.18)] bg-[#FFFFFF] px-4 py-2.5 text-[14.5px] text-[#3D3830] placeholder:text-[#6E665B]/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.04)] hover:border-[rgba(61,56,48,0.28)] focus:outline-none focus:border-[#8B7355] focus:ring-2 focus:ring-[#B8965A]/25 transition-colors"
                     />
+                    {customDraft.questions.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCustomQuestion(idx)}
+                        aria-label={`Remove question ${idx + 1}`}
+                        className="min-h-[48px] w-11 shrink-0 rounded-[12px] inline-flex items-center justify-center text-[#6E665B] hover:text-[#7A3E36] hover:bg-[#7A3E36]/10 cursor-pointer cc-focus-ring"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
+                ))}
+              </div>
+
+              {customDraft.questions.length < MAX_CUSTOM_QUESTIONS && (
+                <button
+                  type="button"
+                  onClick={handleAddCustomQuestion}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] rounded-[10px] px-2 -ml-2 text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7]/80 transition-colors cursor-pointer cc-focus-ring"
+                >
+                  <Plus className="h-3.5 w-3.5 text-[#8B7355]" aria-hidden="true" />
+                  <span>Add another question</span>
+                </button>
+              )}
+            </div>
+
+            {/* Region 3: Select your birth chart + Single / Dual Chart Selection */}
+            <div className="rounded-[18px] border border-[rgba(61,56,48,0.10)] bg-[#F5F1E9] p-4 sm:p-5 space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <User className="h-4 w-4 text-[#8B7355] shrink-0" aria-hidden="true" />
+                  <p className="text-[13.5px] font-bold tracking-[-0.01em] text-[#3D3830]">
+                    Select your birth chart
+                  </p>
                 </div>
-              )
-            ) : (
-              <button
-                type="button"
-                onClick={handleGoToLogin}
-                className="text-xs font-semibold text-[#3D3830] underline underline-offset-2 cursor-pointer"
-              >
-                Sign in to select your birth profile
-              </button>
+                {(isAuthenticated || effectivePreviewMode) && profiles.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingCustomProfile((prev) => !prev)}
+                    className="min-h-[36px] rounded-[10px] border border-[rgba(61,56,48,0.18)] bg-[#FFFFFF] px-3.5 text-xs font-semibold text-[#3D3830] hover:bg-[#FDFBF7] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.04)] cursor-pointer cc-focus-ring"
+                  >
+                    {editingCustomProfile ? 'Done' : 'Change'}
+                  </button>
+                )}
+              </div>
+
+              {isAuthenticated || effectivePreviewMode ? (
+                profilesLoading ? (
+                  <p className="text-xs text-[#6E665B] inline-flex items-center gap-2">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Loading birth profiles…
+                  </p>
+                ) : profiles.length === 0 ? (
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#5C5449]">
+                    <span>No birth profile yet.</span>
+                    <Link
+                      to="/app/profiles"
+                      className="inline-flex items-center gap-1 font-bold text-[#3D3830] underline underline-offset-2"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" />
+                      Add profile
+                    </Link>
+                  </div>
+                ) : !editingCustomProfile && customProfile ? (
+                  <div className="rounded-[12px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] px-3.5 py-3 text-xs text-[#5C5449] leading-relaxed">
+                    <strong className="font-bold text-[#3D3830]">{customProfile.name}</strong>
+                    {customProfile.is_default && ' (You)'} ·{' '}
+                    {customDraft.astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Lahiri'} ·{' '}
+                    <span className="tabular-nums">
+                      {formatBirthDateDisplay(customProfile.birth_date)}
+                    </span>
+                    ,{' '}
+                    <span className="tabular-nums">
+                      {formatBirthTimeDisplay(customProfile.birth_time)}
+                    </span>
+                    , {formatBirthPlaceDisplay(customProfile)}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="block text-[12px] font-bold text-[#3D3830] mb-1.5">
+                        Birth profile
+                      </label>
+                      <CustomSelect
+                        value={customDraft.primaryProfileId}
+                        onChange={(val) => {
+                          setCustomDraft((prev) => ({
+                            ...prev,
+                            primaryProfileId: val,
+                            partnerProfileId: prev.partnerProfileId === val ? '' : prev.partnerProfileId,
+                          }));
+                          setEditingCustomProfile(false);
+                        }}
+                        options={profileOptions}
+                        placeholder="Select birth profile"
+                        searchable={profileOptions.length > 5}
+                        boldTrigger
+                        surface="elevated"
+                        triggerClassName="border-[rgba(61,56,48,0.18)]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[12px] font-bold text-[#3D3830] mb-1.5">
+                        Tradition
+                      </label>
+                      <CustomSelect
+                        value={customDraft.astrologyMode}
+                        onChange={(val) =>
+                          setCustomDraft((prev) => ({
+                            ...prev,
+                            astrologyMode: val === 'western' ? 'western' : 'vedic',
+                          }))
+                        }
+                        options={[
+                          { value: 'vedic', label: 'Vedic Astrology · Lahiri' },
+                          { value: 'western', label: 'Western Astrology · Tropical' },
+                        ]}
+                        boldTrigger
+                        surface="elevated"
+                        triggerClassName="border-[rgba(61,56,48,0.18)]"
+                      />
+                    </div>
+                  </div>
+                )
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleGoToLogin}
+                  className="min-h-[40px] text-xs font-bold text-[#3D3830] underline underline-offset-2 cursor-pointer"
+                >
+                  Sign in to select your birth profile
+                </button>
+              )}
+
+              {/* Chart scope: Single chart vs Dual chart */}
+              <div className="pt-3 border-t border-[rgba(61,56,48,0.10)] space-y-2.5">
+                <div className="grid grid-cols-2 gap-1 rounded-[12px] bg-[#E8E1D5] border border-[rgba(61,56,48,0.10)] p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomDraft((prev) => ({ ...prev, chartScope: 'single', partnerProfileId: '' }));
+                      setCustomFeedback(null);
+                      setCustomPreviewNotice(null);
+                    }}
+                    className={`min-h-[40px] rounded-[9px] px-2.5 text-xs transition-all cursor-pointer cc-focus-ring ${
+                      customDraft.chartScope === 'single'
+                        ? 'bg-[#FFFFFF] text-[#3D3830] font-bold border border-[rgba(61,56,48,0.10)] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.08)]'
+                        : 'text-[#5C5449] font-semibold hover:text-[#3D3830]'
+                    }`}
+                  >
+                    Single chart · {formatFixedUsd(customPricing.singleChartCredits)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomDraft((prev) => ({ ...prev, chartScope: 'dual' }));
+                      setCustomFeedback(null);
+                      setCustomPreviewNotice(null);
+                    }}
+                    className={`min-h-[40px] rounded-[9px] px-2.5 text-xs transition-all cursor-pointer cc-focus-ring ${
+                      customDraft.chartScope === 'dual'
+                        ? 'bg-[#FFFFFF] text-[#3D3830] font-bold border border-[rgba(61,56,48,0.10)] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.08)]'
+                        : 'text-[#5C5449] font-semibold hover:text-[#3D3830]'
+                    }`}
+                  >
+                    Dual chart · {formatFixedUsd(customPricing.dualChartCredits)}
+                  </button>
+                </div>
+
+                {customDraft.chartScope === 'dual' && (
+                  <div>
+                    <label className="block text-[12px] font-bold text-[#3D3830] mb-1.5">
+                      Second birth profile (partner, family member, or collaborator)
+                    </label>
+                    {isAuthenticated || effectivePreviewMode ? (
+                      profiles.filter((p) => p.id !== customDraft.primaryProfileId).length > 0 ? (
+                        <CustomSelect
+                          value={customDraft.partnerProfileId}
+                          onChange={(val) => {
+                            setCustomDraft((prev) => ({ ...prev, partnerProfileId: val }));
+                            if (customFeedback) setCustomFeedback(null);
+                          }}
+                          options={profiles
+                            .filter((p) => p.id !== customDraft.primaryProfileId)
+                            .map((p) => ({ value: p.id, label: formatProfileLabel(p) }))}
+                          placeholder="Select second birth profile"
+                          searchable={profiles.length > 5}
+                          boldTrigger
+                          surface="elevated"
+                          triggerClassName="border-[rgba(61,56,48,0.18)]"
+                        />
+                      ) : (
+                        <div className="flex items-center justify-between gap-2 text-xs text-[#5C5449]">
+                          <span>Add a second birth profile for dual-chart analysis.</span>
+                          <Link
+                            to="/app/profiles"
+                            className="inline-flex items-center gap-1 font-bold text-[#3D3830] underline underline-offset-2 shrink-0"
+                          >
+                            <UserPlus className="h-3.5 w-3.5" />
+                            Add profile
+                          </Link>
+                        </div>
+                      )
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleGoToLogin}
+                        className="text-xs font-bold text-[#3D3830] underline underline-offset-2 cursor-pointer"
+                      >
+                        Sign in to select a second birth profile
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {customPreviewNotice && (
+              <div className="rounded-[14px] border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-4 py-3 text-xs text-[#1F4B37]">
+                {customPreviewNotice}
+              </div>
             )}
 
-            {/* Chart scope: Single chart vs Dual chart */}
-            <div className="pt-2.5 border-t border-[#3D3830]/10 space-y-2.5">
-              <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#EAE3D7]/70 border border-[#3D3830]/10 p-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCustomDraft((prev) => ({ ...prev, chartScope: 'single', partnerProfileId: '' }));
-                    setCustomFeedback(null);
-                    setCustomPreviewNotice(null);
-                  }}
-                  className={`min-h-[38px] rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer ${
-                    customDraft.chartScope === 'single'
-                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                      : 'text-[#6E6559] hover:text-[#3D3830]'
-                  }`}
-                >
-                  Single chart · {formatFixedUsd(customPricing.singleChartCredits)}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCustomDraft((prev) => ({ ...prev, chartScope: 'dual' }));
-                    setCustomFeedback(null);
-                    setCustomPreviewNotice(null);
-                  }}
-                  className={`min-h-[38px] rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer ${
-                    customDraft.chartScope === 'dual'
-                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                      : 'text-[#6E6559] hover:text-[#3D3830]'
-                  }`}
-                >
-                  Dual chart · {formatFixedUsd(customPricing.dualChartCredits)}
-                </button>
-              </div>
-
-              {customDraft.chartScope === 'dual' && (
-                <div>
-                  <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
-                    Second birth profile (partner, family member, or collaborator)
-                  </label>
-                  {isAuthenticated || effectivePreviewMode ? (
-                    profiles.filter((p) => p.id !== customDraft.primaryProfileId).length > 0 ? (
-                      <CustomSelect
-                        value={customDraft.partnerProfileId}
-                        onChange={(val) => {
-                          setCustomDraft((prev) => ({ ...prev, partnerProfileId: val }));
-                          if (customFeedback) setCustomFeedback(null);
-                        }}
-                        options={profiles
-                          .filter((p) => p.id !== customDraft.primaryProfileId)
-                          .map((p) => ({ value: p.id, label: formatProfileLabel(p) }))}
-                        placeholder="Select second birth profile"
-                        searchable={profiles.length > 5}
-                      />
-                    ) : (
-                      <div className="flex items-center justify-between gap-2 text-xs text-[#5C5449]">
-                        <span>Add a second birth profile for dual-chart analysis.</span>
-                        <Link
-                          to="/app/profiles"
-                          className="inline-flex items-center gap-1 font-semibold text-[#3D3830] underline underline-offset-2 shrink-0"
-                        >
-                          <UserPlus className="h-3.5 w-3.5" />
-                          Add profile
-                        </Link>
-                      </div>
-                    )
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleGoToLogin}
-                      className="text-xs font-semibold text-[#3D3830] underline underline-offset-2 cursor-pointer"
-                    >
-                      Sign in to select a second birth profile
-                    </button>
-                  )}
+            {customFeedback && (
+              <div className="rounded-[14px] border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-4 py-3 text-xs text-[#7A3E36] space-y-2 leading-relaxed">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{customFeedback}</span>
                 </div>
-              )}
-            </div>
+                {customInsufficient && (
+                  <Link
+                    to="/app/billing"
+                    className="inline-flex items-center justify-center rounded-[10px] bg-[#4A453D] px-3.5 py-2 text-xs font-bold text-[#FAF7F2]"
+                  >
+                    Add funds
+                  </Link>
+                )}
+              </div>
+            )}
           </div>
 
-          {customPreviewNotice && (
-            <div className="rounded-xl border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-4 py-3 text-xs text-[#1F4B37]">
-              {customPreviewNotice}
-            </div>
-          )}
-
-          {customFeedback && (
-            <div className="rounded-xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-4 py-3 text-xs text-[#7A3E36] space-y-2 leading-relaxed">
-              <div className="flex items-start gap-2">
-                <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>{customFeedback}</span>
-              </div>
-              {customInsufficient && (
-                <Link
-                  to="/app/billing"
-                  className="inline-flex items-center justify-center rounded-lg bg-[#4A453D] px-3 py-1.5 text-xs font-medium text-[#FAF7F2]"
-                >
-                  Add funds
-                </Link>
-              )}
-            </div>
-          )}
-
-          {/* Price summary & explicit Request Analysis action */}
-          <div className="border-t border-[#3D3830]/10 pt-4 space-y-3.5">
+          {/* Anchored Consultation total footer */}
+          <div className="border-t border-[rgba(61,56,48,0.10)] bg-[#FAF7F2]/90 px-5 sm:px-6 py-4 sm:py-5 space-y-3.5">
             <div className="flex items-baseline justify-between gap-3">
-              <div>
-                <p className="text-xs font-medium text-[#5C5449]">
-                  {customDraft.chartScope === 'dual'
-                    ? 'Dual-chart personal consultation'
-                    : 'Personal consultation'}
+              <div className="min-w-0">
+                <p className="text-[13px] font-bold text-[#3D3830]">
+                  Consultation total
                 </p>
-                <p className="text-[11px] text-[#8B8275] mt-0.5">
-                  Includes full verification &amp; ongoing follow-up conversation
+                <p className="text-[12px] text-[#6E665B] mt-0.5">
+                  {customDraft.chartScope === 'dual'
+                    ? 'Dual-chart personal consultation · Includes verification & follow-up chat'
+                    : 'Single-chart personal consultation · Includes verification & follow-up chat'}
                 </p>
               </div>
               <div className="text-right shrink-0">
-                <p className="font-mono tabular-nums text-lg font-semibold text-[#3D3830]">
+                <p className="font-mono tabular-nums text-xl font-bold text-[#3D3830]">
                   {customPriceUsd}
                 </p>
                 {isAuthenticated && !effectivePreviewMode && (
                   <p
                     className={`text-[11px] font-mono tabular-nums ${
-                      customLocalShortfall > 0 ? 'text-[#7A3E36] font-medium' : 'text-[#8B8275]'
+                      customLocalShortfall > 0 ? 'text-[#7A3E36] font-semibold' : 'text-[#6E665B]'
                     }`}
                   >
                     Balance {formatBalanceUsd(creditsBalance)}
@@ -1855,20 +1909,20 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
             </div>
 
             {customLocalShortfall > 0 && !customFeedback && (
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-[#7A3E36]/20 bg-[#7A3E36]/6 px-3.5 py-2.5 text-xs text-[#7A3E36]">
+              <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[#7A3E36]/20 bg-[#7A3E36]/6 px-3.5 py-2.5 text-xs text-[#7A3E36]">
                 <span>
-                  You need {formatBalanceUsd(customLocalShortfall)} more to request this analysis.
+                  You need {formatBalanceUsd(customLocalShortfall)} more to continue.
                 </span>
                 <Link
                   to="/app/billing"
-                  className="shrink-0 rounded-lg bg-[#4A453D] px-3 py-1.5 text-xs font-medium text-[#FAF7F2]"
+                  className="shrink-0 rounded-[10px] bg-[#4A453D] px-3 py-1.5 text-xs font-bold text-[#FAF7F2]"
                 >
                   Add funds
                 </Link>
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
               <button
                 type="button"
                 disabled={customSubmitting}
@@ -1877,7 +1931,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                     ? () => void handleRequestCustomAnalysis()
                     : handleGoToLogin
                 }
-                className="flex-1 min-h-[50px] inline-flex items-center justify-center gap-2 rounded-[14px] bg-[#4A453D] hover:bg-[#38342E] px-6 text-[15px] font-semibold text-[#FAF7F2] transition-colors disabled:opacity-55 cursor-pointer"
+                className="flex-1 min-h-[50px] inline-flex items-center justify-center gap-2 rounded-[14px] bg-[#4A453D] hover:bg-[#38342E] px-6 text-[15px] font-bold text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_-1px_rgba(61,56,48,0.22)] transition-colors disabled:opacity-55 cursor-pointer cc-focus-ring"
               >
                 {customSubmitting ? (
                   <>
@@ -1885,283 +1939,307 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                     <span>Starting your analysis…</span>
                   </>
                 ) : isAuthenticated || effectivePreviewMode ? (
-                  <span>Request Analysis · {customPriceUsd}</span>
+                  <>
+                    <span>Continue · {customPriceUsd}</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </>
                 ) : (
-                  <span>Sign in to Request Analysis</span>
+                  <>
+                    <span>Sign in to continue</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </>
                 )}
               </button>
               <button
                 type="button"
                 onClick={() => setMode('package')}
-                className="min-h-[50px] rounded-[14px] border border-[#3D3830]/15 bg-[#FAF7F2] hover:bg-[#EAE3D7] px-5 text-[13.5px] font-medium text-[#3D3830] transition-colors whitespace-nowrap cursor-pointer"
+                className="min-h-[50px] rounded-[14px] border border-[rgba(61,56,48,0.18)] bg-[#FFFFFF] hover:bg-[#FDFBF7] px-5 text-[13.5px] font-semibold text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.04)] transition-colors whitespace-nowrap cursor-pointer cc-focus-ring"
               >
                 Or browse packages
               </button>
             </div>
           </div>
-        </section>
+        </SurfaceCard>
       )}
 
-      {/* PACKAGES MODE — Single-Column Inline Builder */}
+      {/* PACKAGES MODE — Unified Elevated Pure White Console */}
       {mode === 'package' && (
-        <div className="w-full space-y-4">
+        <SurfaceCard
+          as="section"
+          level="elevated"
+          radius="2xl"
+          padding="none"
+          className="w-full overflow-hidden border-[rgba(61,56,48,0.14)]"
+          aria-label="Consultation packages console"
+        >
           {loadingCatalog ? (
-            <div className="w-full rounded-[24px] border border-[#3D3830]/12 bg-[#FDFBF7] px-6 py-16 text-center space-y-2.5">
+            <div className="w-full px-6 py-16 text-center space-y-2.5">
               <Loader2 className="h-5 w-5 animate-spin text-[#B8965A] mx-auto" />
               <p className="text-sm text-[#5C5449]">Loading consultations…</p>
             </div>
           ) : catalogError || !catalog || selectableProducts.length === 0 ? (
-            <div className="w-full rounded-[24px] border border-[#3D3830]/12 bg-[#FDFBF7] px-6 py-12 text-center space-y-1.5">
-              <p className="font-cc-display text-xl text-[#3D3830]">
+            <div className="w-full px-6 py-12 text-center space-y-1.5">
+              <p className="font-cc-display text-xl font-semibold text-[#3D3830]">
                 Consultations are temporarily unavailable
               </p>
-              <p className="text-xs text-[#8B8275]">
+              <p className="text-xs text-[#6E665B]">
                 {catalogError || 'No active consultation topics are configured yet.'}
               </p>
             </div>
           ) : (
             <>
-              <div className="space-y-4">
-                {packagesDraft.slots.map((slot, idx) => (
-                  <InlinePackageCard
-                    key={slot.localId}
-                    slot={slot}
-                    index={idx}
-                    totalSlots={packagesDraft.slots.length}
-                    topics={topics}
-                    products={selectableProducts}
-                    product={slot.productSlug ? productBySlug.get(slot.productSlug) || null : null}
-                    profiles={profiles}
-                    primaryProfileId={packagesDraft.primaryProfileId}
-                    isAuthenticated={isAuthenticated}
-                    effectivePreviewMode={effectivePreviewMode}
-                    canRemove={packagesDraft.slots.length > 1 || Boolean(slot.productSlug)}
-                    onUpdateSlot={handleUpdateSlot}
-                    onSelectProduct={handleSelectSlotProduct}
-                    onRemoveSlot={handleRemovePackageSlot}
-                  />
-                ))}
-              </div>
+              <div className="p-4 sm:p-6 space-y-4">
+                <div className="space-y-4">
+                  {packagesDraft.slots.map((slot, idx) => (
+                    <InlinePackageCard
+                      key={slot.localId}
+                      slot={slot}
+                      index={idx}
+                      totalSlots={packagesDraft.slots.length}
+                      topics={topics}
+                      products={selectableProducts}
+                      product={slot.productSlug ? productBySlug.get(slot.productSlug) || null : null}
+                      profiles={profiles}
+                      primaryProfileId={packagesDraft.primaryProfileId}
+                      isAuthenticated={isAuthenticated}
+                      effectivePreviewMode={effectivePreviewMode}
+                      canRemove={packagesDraft.slots.length > 1 || Boolean(slot.productSlug)}
+                      onUpdateSlot={handleUpdateSlot}
+                      onSelectProduct={handleSelectSlotProduct}
+                      onRemoveSlot={handleRemovePackageSlot}
+                    />
+                  ))}
+                </div>
 
-              {/* Add Another Package control */}
-              {packagesDraft.slots.length < MAX_PACKAGE_SLOTS && (
-                <button
-                  type="button"
-                  onClick={handleAddPackageSlot}
-                  className="w-full min-h-[48px] rounded-[16px] border border-dashed border-[#3D3830]/22 bg-[#FAF7F2] hover:bg-[#F1ECE3] px-4 inline-flex items-center justify-center gap-2 text-[13.5px] font-semibold text-[#3D3830] transition-colors cursor-pointer"
-                >
-                  <Plus className="h-4 w-4 text-[#6B5733]" aria-hidden="true" />
-                  <span>Add another package</span>
-                </button>
-              )}
+                {/* Add Another Package control */}
+                {packagesDraft.slots.length < MAX_PACKAGE_SLOTS && (
+                  <button
+                    type="button"
+                    onClick={handleAddPackageSlot}
+                    className="w-full min-h-[48px] rounded-[14px] border border-dashed border-[rgba(61,56,48,0.24)] bg-[#FAF7F2] hover:bg-[#F1ECE3] px-4 inline-flex items-center justify-center gap-2 text-[13.5px] font-semibold text-[#3D3830] transition-colors cursor-pointer cc-focus-ring"
+                  >
+                    <Plus className="h-4 w-4 text-[#8B7355]" aria-hidden="true" />
+                    <span>Add another package</span>
+                  </button>
+                )}
 
-              {/* Shared Primary Birth Details + Consolidated Pricing & Checkout */}
-              {selectedSlots.length > 0 && (
-                <section
-                  aria-label="Order summary and checkout"
-                  className="w-full rounded-[24px] border border-[#3D3830]/14 bg-[#FDFBF7] p-5 sm:p-6 space-y-5"
-                >
-                  {/* Shared Primary Birth Details */}
-                  <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <User className="h-4 w-4 text-[#8B7355] shrink-0" aria-hidden="true" />
-                        <p className="text-xs font-semibold text-[#3D3830]">
-                          Shared Primary Birth Details
-                        </p>
+                {/* Shared Primary Birth Details (tinted region inside the console) */}
+                {selectedSlots.length > 0 && (
+                  <>
+                    <div className="rounded-[18px] border border-[rgba(61,56,48,0.10)] bg-[#F5F1E9] p-4 sm:p-5 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <User className="h-4 w-4 text-[#8B7355] shrink-0" aria-hidden="true" />
+                          <p className="text-[13.5px] font-bold tracking-[-0.01em] text-[#3D3830]">
+                            Select your birth chart
+                          </p>
+                        </div>
+                        {(isAuthenticated || effectivePreviewMode) && profiles.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingSharedProfile((prev) => !prev)}
+                            className="min-h-[36px] rounded-[10px] border border-[rgba(61,56,48,0.18)] bg-[#FFFFFF] px-3.5 text-xs font-semibold text-[#3D3830] hover:bg-[#FDFBF7] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.04)] cursor-pointer cc-focus-ring"
+                          >
+                            {editingSharedProfile ? 'Done' : 'Change'}
+                          </button>
+                        )}
                       </div>
-                      {(isAuthenticated || effectivePreviewMode) && profiles.length > 0 && (
+
+                      {isAuthenticated || effectivePreviewMode ? (
+                        profilesLoading ? (
+                          <p className="text-xs text-[#6E665B] inline-flex items-center gap-2">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            Loading profiles…
+                          </p>
+                        ) : profiles.length === 0 ? (
+                          <div className="flex items-center justify-between gap-2 text-xs text-[#5C5449]">
+                            <span>No birth profile yet.</span>
+                            <Link
+                              to="/app/profiles"
+                              className="inline-flex items-center gap-1 font-bold text-[#3D3830] underline underline-offset-2"
+                            >
+                              <UserPlus className="h-3.5 w-3.5" />
+                              Add profile
+                            </Link>
+                          </div>
+                        ) : !editingSharedProfile && packageProfile ? (
+                          <div className="rounded-[12px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] px-3.5 py-3 text-xs text-[#5C5449] leading-relaxed">
+                            <strong className="font-bold text-[#3D3830]">
+                              {packageProfile.name}
+                            </strong>
+                            {packageProfile.is_default && ' (You)'} ·{' '}
+                            {packagesDraft.astrologyMode === 'western'
+                              ? 'Western Tropical'
+                              : 'Vedic Lahiri'}{' '}
+                            ·{' '}
+                            <span className="tabular-nums">
+                              {formatBirthDateDisplay(packageProfile.birth_date)}
+                            </span>
+                            ,{' '}
+                            <span className="tabular-nums">
+                              {formatBirthTimeDisplay(packageProfile.birth_time)}
+                            </span>
+                            , {formatBirthPlaceDisplay(packageProfile)}
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                            <div>
+                              <label className="block text-[12px] font-bold text-[#3D3830] mb-1.5">
+                                Primary birth profile
+                              </label>
+                              <CustomSelect
+                                value={packagesDraft.primaryProfileId}
+                                onChange={(val) => {
+                                  setPackagesDraft((prev) => ({ ...prev, primaryProfileId: val }));
+                                  setEditingSharedProfile(false);
+                                }}
+                                options={profileOptions}
+                                placeholder="Select birth profile"
+                                searchable={profileOptions.length > 5}
+                                boldTrigger
+                                surface="elevated"
+                                triggerClassName="border-[rgba(61,56,48,0.18)]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[12px] font-bold text-[#3D3830] mb-1.5">
+                                Tradition
+                              </label>
+                              <CustomSelect
+                                value={packagesDraft.astrologyMode}
+                                onChange={(val) =>
+                                  setPackagesDraft((prev) => ({
+                                    ...prev,
+                                    astrologyMode: val === 'western' ? 'western' : 'vedic',
+                                  }))
+                                }
+                                options={[
+                                  { value: 'vedic', label: 'Vedic Astrology · Lahiri' },
+                                  { value: 'western', label: 'Western Astrology · Tropical' },
+                                ]}
+                                boldTrigger
+                                surface="elevated"
+                                triggerClassName="border-[rgba(61,56,48,0.18)]"
+                              />
+                            </div>
+                          </div>
+                        )
+                      ) : (
                         <button
                           type="button"
-                          onClick={() => setEditingSharedProfile((prev) => !prev)}
-                          className="min-h-[34px] rounded-lg border border-[#3D3830]/14 bg-[#FDFBF7] px-3 text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7] cursor-pointer"
+                          onClick={handleGoToLogin}
+                          className="min-h-[40px] text-xs font-bold text-[#3D3830] underline underline-offset-2 cursor-pointer"
                         >
-                          {editingSharedProfile ? 'Done' : 'Change'}
+                          Sign in to select your birth profile
                         </button>
                       )}
                     </div>
 
-                    {isAuthenticated || effectivePreviewMode ? (
-                      profilesLoading ? (
-                        <p className="text-xs text-[#8B8275] inline-flex items-center gap-2">
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          Loading profiles…
-                        </p>
-                      ) : profiles.length === 0 ? (
-                        <div className="flex items-center justify-between gap-2 text-xs text-[#5C5449]">
-                          <span>No birth profile yet.</span>
+                    {previewNotice && (
+                      <div className="rounded-[14px] border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-4 py-3 text-xs text-[#1F4B37]">
+                        {previewNotice}
+                      </div>
+                    )}
+
+                    {submitError && (
+                      <div className="rounded-[14px] border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-4 py-3 text-xs text-[#7A3E36] space-y-2">
+                        <div className="flex items-start gap-2">
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                          <span>{submitError}</span>
+                        </div>
+                        {insufficientCredits && (
                           <Link
-                            to="/app/profiles"
-                            className="inline-flex items-center gap-1 font-semibold text-[#3D3830] underline underline-offset-2"
+                            to="/app/billing"
+                            className="inline-flex items-center justify-center rounded-[10px] bg-[#4A453D] px-3.5 py-2 text-xs font-bold text-[#FAF7F2]"
                           >
-                            <UserPlus className="h-3.5 w-3.5" />
-                            Add profile
+                            Add funds
                           </Link>
-                        </div>
-                      ) : !editingSharedProfile && packageProfile ? (
-                        <p className="text-xs text-[#5C5449] leading-relaxed">
-                          <strong className="font-semibold text-[#3D3830]">
-                            {packageProfile.name}
-                          </strong>
-                          {packageProfile.is_default && ' (You)'} ·{' '}
-                          {packagesDraft.astrologyMode === 'western'
-                            ? 'Western Tropical'
-                            : 'Vedic Lahiri'}{' '}
-                          ·{' '}
-                          <span className="tabular-nums">
-                            {formatBirthDateDisplay(packageProfile.birth_date)}
-                          </span>
-                          ,{' '}
-                          <span className="tabular-nums">
-                            {formatBirthTimeDisplay(packageProfile.birth_time)}
-                          </span>
-                          , {formatBirthPlaceDisplay(packageProfile)}
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Anchored Consultation total footer */}
+              {selectedSlots.length > 0 && (
+                <div className="border-t border-[rgba(61,56,48,0.10)] bg-[#FAF7F2]/90 px-5 sm:px-6 py-4 sm:py-5 space-y-3.5">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-bold text-[#3D3830]">
+                        Consultation total
+                      </p>
+                      <p className="text-[12px] text-[#6E665B] mt-0.5">
+                        {selectedSlots.length} selected consultation
+                        {selectedSlots.length === 1 ? '' : 's'}
+                        {totalPrice.currencyText ? ` · ${totalPrice.currencyText}` : ''}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="font-mono tabular-nums text-xl font-bold text-[#3D3830]">
+                        {totalPrice.creditsText}
+                      </p>
+                      {isAuthenticated && !effectivePreviewMode && (
+                        <p
+                          className={`text-[11px] font-mono tabular-nums ${
+                            localShortfall > 0 ? 'text-[#7A3E36] font-semibold' : 'text-[#6E665B]'
+                          }`}
+                        >
+                          Balance {formatBalanceUsd(creditsBalance)}
+                          {localShortfall > 0
+                            ? ` · Short by ${formatBalanceUsd(localShortfall)}`
+                            : ''}
                         </p>
-                      ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                          <div>
-                            <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
-                              Primary birth profile
-                            </label>
-                            <CustomSelect
-                              value={packagesDraft.primaryProfileId}
-                              onChange={(val) => {
-                                setPackagesDraft((prev) => ({ ...prev, primaryProfileId: val }));
-                                setEditingSharedProfile(false);
-                              }}
-                              options={profileOptions}
-                              placeholder="Select birth profile"
-                              searchable={profileOptions.length > 5}
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
-                              Tradition
-                            </label>
-                            <CustomSelect
-                              value={packagesDraft.astrologyMode}
-                              onChange={(val) =>
-                                setPackagesDraft((prev) => ({
-                                  ...prev,
-                                  astrologyMode: val === 'western' ? 'western' : 'vedic',
-                                }))
-                              }
-                              options={[
-                                { value: 'vedic', label: 'Vedic Astrology · Lahiri' },
-                                { value: 'western', label: 'Western Astrology · Tropical' },
-                              ]}
-                            />
-                          </div>
-                        </div>
-                      )
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleGoToLogin}
-                        className="text-xs font-semibold text-[#3D3830] underline underline-offset-2 cursor-pointer"
+                      )}
+                    </div>
+                  </div>
+
+                  {localShortfall > 0 && !submitError && (
+                    <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[#7A3E36]/20 bg-[#7A3E36]/6 px-3.5 py-2.5 text-xs text-[#7A3E36]">
+                      <span>
+                        You need {formatBalanceUsd(localShortfall)} more to continue.
+                      </span>
+                      <Link
+                        to="/app/billing"
+                        className="shrink-0 rounded-[10px] bg-[#4A453D] px-3 py-1.5 text-xs font-bold text-[#FAF7F2]"
                       >
-                        Sign in to select your birth profile
-                      </button>
-                    )}
-                  </div>
-
-                  {previewNotice && (
-                    <div className="rounded-xl border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-4 py-3 text-xs text-[#1F4B37]">
-                      {previewNotice}
+                        Add funds
+                      </Link>
                     </div>
                   )}
 
-                  {submitError && (
-                    <div className="rounded-xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-4 py-3 text-xs text-[#7A3E36] space-y-2">
-                      <div className="flex items-start gap-2">
-                        <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                        <span>{submitError}</span>
-                      </div>
-                      {insufficientCredits && (
-                        <Link
-                          to="/app/billing"
-                          className="inline-flex items-center justify-center rounded-lg bg-[#4A453D] px-3 py-1.5 text-xs font-medium text-[#FAF7F2]"
-                        >
-                          Add funds
-                        </Link>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Consolidated Total & Checkout */}
-                  <div className="border-t border-[#3D3830]/10 pt-4 space-y-3.5">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <div>
-                        <p className="text-xs font-medium text-[#5C5449]">
-                          Total · {selectedSlots.length} selected consultation
-                          {selectedSlots.length === 1 ? '' : 's'}
-                        </p>
-                        {totalPrice.currencyText && (
-                          <p className="text-[11px] text-[#8B8275] mt-0.5">
-                            {totalPrice.currencyText}
-                          </p>
-                        )}
-                      </div>
-                      <div className="text-right">
-                        <p className="font-mono tabular-nums text-lg font-semibold text-[#3D3830]">
-                          {totalPrice.creditsText}
-                        </p>
-                        {isAuthenticated && !effectivePreviewMode && (
-                          <p
-                            className={`text-[11px] font-mono tabular-nums ${
-                              localShortfall > 0 ? 'text-[#7A3E36] font-medium' : 'text-[#8B8275]'
-                            }`}
-                          >
-                            Balance {formatBalanceUsd(creditsBalance)}
-                            {localShortfall > 0
-                              ? ` · Short by ${formatBalanceUsd(localShortfall)}`
-                              : ''}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {localShortfall > 0 && !submitError && (
-                      <div className="flex items-center justify-between gap-3 rounded-xl border border-[#7A3E36]/20 bg-[#7A3E36]/6 px-3.5 py-2.5 text-xs text-[#7A3E36]">
-                        <span>
-                          You need {formatBalanceUsd(localShortfall)} more to place this order.
-                        </span>
-                        <Link
-                          to="/app/billing"
-                          className="shrink-0 rounded-lg bg-[#4A453D] px-3 py-1.5 text-xs font-medium text-[#FAF7F2]"
-                        >
-                          Add funds
-                        </Link>
-                      </div>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={
+                      isAuthenticated || effectivePreviewMode
+                        ? () => void handlePlaceOrder()
+                        : handleGoToLogin
+                    }
+                    className="w-full min-h-[50px] inline-flex items-center justify-center gap-2 rounded-[14px] bg-[#4A453D] hover:bg-[#38342E] px-5 py-3 text-[15px] font-bold text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_-1px_rgba(61,56,48,0.22)] transition-colors disabled:opacity-55 cursor-pointer cc-focus-ring"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Starting your analysis…</span>
+                      </>
+                    ) : isAuthenticated || effectivePreviewMode ? (
+                      <>
+                        <span>Continue · {formatFixedUsd(totalCredits)}</span>
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </>
+                    ) : (
+                      <>
+                        <span>Sign in to continue</span>
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </>
                     )}
-
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={
-                        isAuthenticated || effectivePreviewMode
-                          ? () => void handlePlaceOrder()
-                          : handleGoToLogin
-                      }
-                      className="w-full min-h-[50px] inline-flex items-center justify-center gap-2 rounded-[14px] bg-[#4A453D] hover:bg-[#38342E] px-5 py-3 text-[15px] font-semibold text-[#FAF7F2] transition-colors disabled:opacity-55 cursor-pointer"
-                    >
-                      {submitting ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          <span>Placing your order…</span>
-                        </>
-                      ) : isAuthenticated || effectivePreviewMode ? (
-                        <span>Place Order · {formatFixedUsd(totalCredits)}</span>
-                      ) : (
-                        <span>Sign in to Place Order</span>
-                      )}
-                    </button>
-                  </div>
-                </section>
+                  </button>
+                </div>
               )}
             </>
           )}
-        </div>
+        </SurfaceCard>
       )}
     </div>
   );

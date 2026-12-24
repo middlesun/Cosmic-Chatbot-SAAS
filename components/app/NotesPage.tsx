@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
+  AlertCircle,
   ArrowLeft,
   Bookmark,
   Check,
@@ -14,6 +15,7 @@ import {
   MessageSquareText,
   NotebookPen,
   Plus,
+  RefreshCw,
   Search,
   Sparkles,
   Trash2,
@@ -21,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import CustomSelect, { type CustomSelectOption } from './CustomSelect';
+import { AppButton, FilterChip, SegmentedControl, SurfaceCard } from './ui/primitives';
 import CouncilToCompanionModal, {
   type CouncilHandoffConfirmPayload,
   type CouncilHandoffSource,
@@ -91,7 +94,7 @@ const SOURCE_TABS: { id: 'all' | NoteSourceType; label: string }[] = [
   { id: 'council', label: 'Council' },
   { id: 'companion', label: COMPANION_LABEL_SINGULAR },
   { id: 'apps', label: 'Apps' },
-  { id: 'reports', label: 'Reports' },
+  { id: 'reports', label: 'Your Analyses' },
 ];
 
 const SOURCE_LABELS: Record<NoteSourceType, string> = {
@@ -99,7 +102,7 @@ const SOURCE_LABELS: Record<NoteSourceType, string> = {
   council: 'Council Chat',
   companion: COMPANION_LABEL_SINGULAR,
   apps: 'Mini-App',
-  reports: 'My Reports',
+  reports: 'Your Analyses',
 };
 
 const PREVIEW_NOTES: NoteRecord[] = [
@@ -250,6 +253,7 @@ const NotesPage: React.FC = () => {
   const [notes, setNotes] = useState<NoteRecord[]>([]);
   const [profiles, setProfiles] = useState<LightweightProfile[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [migrationPending, setMigrationPending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -286,6 +290,7 @@ const NotesPage: React.FC = () => {
 
   const loadNotesAndProfiles = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     setErrorMsg(null);
 
     if (isPreviewMode) {
@@ -323,7 +328,7 @@ const NotesPage: React.FC = () => {
           );
         }
       } else {
-        setErrorMsg('Could not load notes.');
+        setLoadError('Could not load your notes right now. Please try again.');
       }
 
       if (profRes.ok) {
@@ -340,7 +345,7 @@ const NotesPage: React.FC = () => {
         }
       }
     } catch {
-      setErrorMsg('Network error loading notes.');
+      setLoadError('Unable to reach the notes service. Check your connection and retry.');
     } finally {
       setIsLoading(false);
     }
@@ -669,21 +674,22 @@ const NotesPage: React.FC = () => {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <h1 className="font-cc-display text-3xl sm:text-4xl font-semibold text-[#3D3830] tracking-[-0.025em]">
+            <h1 className="font-cc-display text-3xl sm:text-4xl font-bold text-[#3D3830] tracking-[-0.025em]">
               Notes
             </h1>
             <p className="mt-1 text-sm text-[#5C5449]">
-              Your saved insights from Chat, Mini-Apps, and Reports alongside personal reflections.
+              Your saved insights from Chat, Mini-Apps, and Your Analyses alongside personal reflections.
             </p>
           </div>
-          <button
-            type="button"
+          <AppButton
+            variant="primary"
+            size="md"
             onClick={handleStartNewPersonalNote}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer shrink-0"
+            leadingIcon={<Plus className="h-4 w-4" />}
+            className="shrink-0"
           >
-            <Plus className="h-4 w-4" />
-            <span>New Personal Note</span>
-          </button>
+            New Personal Note
+          </AppButton>
         </div>
 
         {migrationPending && (
@@ -707,47 +713,30 @@ const NotesPage: React.FC = () => {
         )}
 
         {/* Filters Strip */}
-        <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-3.5 sm:p-4 space-y-3">
+        <SurfaceCard level="elevated" radius="2xl" padding="sm" className="sm:p-4 space-y-3">
           {/* Primary Type Tabs: All notes · Insights · Conversations */}
-          <div className="flex flex-wrap items-center gap-1.5 pb-2.5 border-b border-[#3D3830]/10">
-            {(
-              [
-                { id: 'all', label: 'All notes' },
-                { id: 'insight', label: 'Insights' },
-                { id: 'conversation', label: 'Conversations' },
-              ] as Array<{ id: NoteTypeFilter; label: string }>
-            ).map((tab) => {
-              const active = noteTypeFilter === tab.id;
-              const count =
-                tab.id === 'all'
-                  ? notes.length
-                  : tab.id === 'conversation'
-                  ? notes.filter((n) => n.note_type === 'conversation').length
-                  : notes.filter((n) => n.note_type !== 'conversation').length;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setNoteTypeFilter(tab.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#B8965A]/20 text-[#3D3830] border border-[#B8965A]/45'
-                      : 'bg-transparent text-[#5C5449] border border-transparent hover:bg-[#F1ECE3] hover:text-[#3D3830]'
-                  }`}
-                >
-                  {tab.id === 'conversation' && (
-                    <MessageSquareText className="h-3.5 w-3.5 text-[#8B7355]" />
-                  )}
-                  <span>{tab.label}</span>
-                  <span className="font-mono text-[11px] tabular-nums text-[#8B8275]">
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#3D3830]/10 overflow-x-auto no-scrollbar">
+            <SegmentedControl<NoteTypeFilter>
+              value={noteTypeFilter}
+              onChange={setNoteTypeFilter}
+              ariaLabel="Note type filter"
+              size="sm"
+              options={[
+                { value: 'all', label: `All notes (${notes.length})` },
+                {
+                  value: 'insight',
+                  label: `Insights (${notes.filter((n) => n.note_type !== 'conversation').length})`,
+                },
+                {
+                  value: 'conversation',
+                  label: `Conversations (${notes.filter((n) => n.note_type === 'conversation').length})`,
+                  icon: <MessageSquareText className="h-3.5 w-3.5 text-[#8B7355]" />,
+                },
+              ]}
+            />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
             {SOURCE_TABS.map((tab) => {
               const active = sourceFilter === tab.id;
               const count =
@@ -755,44 +744,34 @@ const NotesPage: React.FC = () => {
                   ? notes.length
                   : notes.filter((n) => n.source_type === tab.id).length;
               return (
-                <button
+                <FilterChip
                   key={tab.id}
-                  type="button"
+                  selected={active}
+                  count={count}
                   onClick={() => setSourceFilter(tab.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#4A453D] text-[#FAF7F2]'
-                      : 'bg-[#F1ECE3]/80 text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]'
-                  }`}
+                  className="shrink-0 whitespace-nowrap"
                 >
-                  <span>{tab.label}</span>
-                  <span
-                    className={`font-mono text-[11px] tabular-nums ${
-                      active ? 'text-[#FAF7F2]/80' : 'text-[#8B8275]'
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </button>
+                  {tab.label}
+                </FilterChip>
               );
             })}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
             <div className="sm:col-span-6 relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#8B8275]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#6E665B]" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search notes by title, content, or chart..."
-                className="w-full rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] pl-9 pr-3 py-2 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#8B7355]"
+                className="w-full rounded-xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[var(--cc-shadow-xs)] pl-9 pr-3 py-2 text-xs text-[#3D3830] placeholder:text-[#6E665B] focus:outline-none focus:border-[#8B7355] focus:shadow-[var(--cc-focus-ring)] transition-all"
               />
             </div>
             <div className="sm:col-span-3">
               <CustomSelect
                 size="sm"
-                surface="canvas"
+                surface="elevated"
                 ariaLabel="Filter by chart"
                 value={profileFilter}
                 onChange={setProfileFilter}
@@ -802,7 +781,7 @@ const NotesPage: React.FC = () => {
             <div className="sm:col-span-3">
               <CustomSelect
                 size="sm"
-                surface="canvas"
+                surface="elevated"
                 ariaLabel="Filter by astrology system"
                 value={systemFilter}
                 onChange={setSystemFilter}
@@ -810,37 +789,122 @@ const NotesPage: React.FC = () => {
               />
             </div>
           </div>
-        </div>
+        </SurfaceCard>
 
-        {/* Master-Detail Content */}
+        {/* Master-Detail Content — Distinct 3-State Handling: Loading Skeleton | Error Retry | Genuine Empty / Content */}
         {isLoading ? (
-          <div className="rounded-3xl border border-[#3D3830]/10 bg-[#FDFBF7] py-20 flex flex-col items-center justify-center gap-2 text-[#8B8275]">
-            <Loader2 className="h-5 w-5 animate-spin text-[#8B7355]" />
-            <p className="text-xs">Loading your notes...</p>
+          <div
+            aria-label="Loading notes"
+            className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
+          >
+            <SurfaceCard level="elevated" radius="2xl" padding="none" className="lg:col-span-5 divide-y divide-[#3D3830]/8 overflow-hidden">
+              {[0, 1, 2, 3].map((idx) => (
+                <div key={idx} className="p-4 space-y-2.5 animate-pulse">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="h-3 w-24 rounded-md bg-[#EFEAE0]" />
+                    <div className="h-2.5 w-14 rounded-md bg-[#EFEAE0]" />
+                  </div>
+                  <div className="h-4 w-3/4 rounded-md bg-[#E6DFD2]" />
+                  <div className="space-y-1.5">
+                    <div className="h-3 w-full rounded-md bg-[#EFEAE0]/80" />
+                    <div className="h-3 w-5/6 rounded-md bg-[#EFEAE0]/70" />
+                  </div>
+                </div>
+              ))}
+            </SurfaceCard>
+            <SurfaceCard level="elevated" radius="2xl" padding="lg" className="hidden lg:block lg:col-span-7 space-y-4 min-h-[420px] animate-pulse">
+              <div className="flex items-center justify-between pb-3 border-b border-[#3D3830]/8">
+                <div className="h-3.5 w-32 rounded-md bg-[#EFEAE0]" />
+                <div className="h-7 w-20 rounded-xl bg-[#EFEAE0]" />
+              </div>
+              <div className="h-7 w-2/3 rounded-md bg-[#E6DFD2]" />
+              <div className="space-y-2.5 pt-2">
+                <div className="h-3.5 w-full rounded-md bg-[#EFEAE0]/85" />
+                <div className="h-3.5 w-11/12 rounded-md bg-[#EFEAE0]/80" />
+                <div className="h-3.5 w-4/5 rounded-md bg-[#EFEAE0]/70" />
+                <div className="h-3.5 w-3/4 rounded-md bg-[#EFEAE0]/60" />
+              </div>
+            </SurfaceCard>
           </div>
+        ) : loadError ? (
+          <SurfaceCard
+            level="elevated"
+            radius="2xl"
+            padding="lg"
+            className="border-[#7A3E36]/25 bg-[#FBF5F3] text-center space-y-4"
+          >
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#7A3E36]/10 text-[#7A3E36]">
+              <AlertCircle className="h-5 w-5" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="font-cc-display text-xl font-bold text-[#3D3830]">
+                Unable to load your notes
+              </h2>
+              <p className="text-sm text-[#7A3E36] max-w-md mx-auto">
+                {loadError}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <AppButton
+                variant="destructive"
+                size="sm"
+                onClick={() => void loadNotesAndProfiles()}
+                leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
+              >
+                Retry loading notes
+              </AppButton>
+            </div>
+          </SurfaceCard>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Left Note List */}
-            <div
-              className={`lg:col-span-5 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden ${
+            <SurfaceCard
+              level="elevated"
+              radius="2xl"
+              padding="none"
+              className={`lg:col-span-5 overflow-hidden ${
                 mobileShowDetail ? 'hidden lg:block' : 'block'
               }`}
             >
               {filteredNotes.length === 0 ? (
-                <div className="px-6 py-14 text-center space-y-3">
-                  <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-[#F1ECE3] text-[#8B7355]">
+                <div className="px-6 py-14 text-center space-y-3.5">
+                  <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EFEAE0] text-[#8B7355]">
                     <Bookmark className="h-5 w-5" />
                   </div>
                   <div className="space-y-1">
-                    <p className="font-cc-display text-lg font-medium text-[#3D3830]">
+                    <p className="font-cc-display text-lg font-bold text-[#3D3830]">
                       {notes.length === 0 ? 'No saved notes yet' : 'No matching notes'}
                     </p>
-                    <p className="text-xs text-[#8B8275] max-w-xs mx-auto">
+                    <p className="text-xs text-[#6E665B] max-w-xs mx-auto leading-relaxed">
                       {notes.length === 0
-                        ? 'Save any insight from Chat, Mini-Apps, or Reports in one click, or jot down your own note.'
+                        ? 'Save any insight from Chat, Mini-Apps, or Your Analyses in one click, or jot down your own reflection.'
                         : 'Try clearing one of the filters or search keywords.'}
                     </p>
                   </div>
+                  {notes.length === 0 ? (
+                    <AppButton
+                      variant="primary"
+                      size="sm"
+                      onClick={handleStartNewPersonalNote}
+                      leadingIcon={<Plus className="h-3.5 w-3.5" />}
+                    >
+                      Write your first note
+                    </AppButton>
+                  ) : (
+                    <AppButton
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setNoteTypeFilter('all');
+                        setSourceFilter('all');
+                        setProfileFilter('all');
+                        setSystemFilter('all');
+                        setSearchQuery('');
+                      }}
+                    >
+                      Reset filters
+                    </AppButton>
+                  )}
                 </div>
               ) : (
                 <div className="divide-y divide-[#3D3830]/10 max-h-[68vh] overflow-y-auto">
@@ -924,11 +988,14 @@ const NotesPage: React.FC = () => {
                   })}
                 </div>
               )}
-            </div>
+            </SurfaceCard>
 
             {/* Right Detail / Editor Pane */}
-            <div
-              className={`lg:col-span-7 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-7 min-h-[420px] ${
+            <SurfaceCard
+              level="elevated"
+              radius="2xl"
+              padding="md"
+              className={`lg:col-span-7 sm:p-7 min-h-[420px] ${
                 mobileShowDetail ? 'block' : 'hidden lg:block'
               }`}
             >
@@ -1357,7 +1424,7 @@ const NotesPage: React.FC = () => {
                   </p>
                 </div>
               )}
-            </div>
+            </SurfaceCard>
           </div>
         )}
       </div>

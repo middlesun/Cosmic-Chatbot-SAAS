@@ -22,6 +22,7 @@ import { useOptionalActiveProfile } from './ActiveProfileContext';
 import AstrologyModeToggle from './AstrologyModeToggle';
 import CustomSelect from './CustomSelect';
 import CustomDatePicker from './CustomDatePicker';
+import { SurfaceCard } from './ui/primitives';
 import {
   CLIENT_BREAKDOWN_DOMAINS,
   CLIENT_MINI_APPS,
@@ -693,28 +694,28 @@ const MiniAppRunner: React.FC = () => {
 
   if (!appDef && !catalogLoaded) {
     return (
-      <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-10 text-center space-y-3">
+      <SurfaceCard level="elevated" radius="2xl" padding="lg" className="text-center space-y-3">
         <Loader2 className="h-5 w-5 animate-spin text-[#8B7355] mx-auto" />
-        <p className="text-xs text-[#8B8275]">Loading app...</p>
-      </div>
+        <p className="text-xs text-[#6E665B]">Loading app...</p>
+      </SurfaceCard>
     );
   }
 
   if (!appDef) {
     return (
-      <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-10 text-center space-y-4">
-        <h1 className="font-cc-display text-3xl text-[#3D3830]">App not found</h1>
+      <SurfaceCard level="elevated" radius="2xl" padding="lg" className="text-center space-y-4">
+        <h1 className="font-cc-display text-3xl font-bold text-[#3D3830]">App not found</h1>
         <p className="text-sm text-[#5C5449]">
           This tool is either unavailable or its link has changed.
         </p>
         <Link
           to="/app/apps"
-          className="inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E]"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#4A453D] px-5 py-2.5 text-xs font-bold text-[#FAF7F2] hover:bg-[#38342E] shadow-[var(--cc-shadow-sm)] transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back to Apps</span>
         </Link>
-      </div>
+      </SurfaceCard>
     );
   }
 
@@ -742,15 +743,15 @@ const MiniAppRunner: React.FC = () => {
           <Link
             to="/app/apps"
             aria-label="Back to Apps"
-            className="mt-0.5 h-10 w-10 rounded-full border border-[#3D3830]/12 bg-[#FDFBF7] flex items-center justify-center text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors shrink-0"
+            className="mt-0.5 h-10 w-10 rounded-xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[var(--cc-shadow-xs)] flex items-center justify-center text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EFEAE0]/70 transition-colors shrink-0"
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div className="min-w-0">
-            <p className="text-xs text-[#8B8275]">
+            <p className="text-xs text-[#6E665B]">
               {appDef.categoryLabel} · {appDef.tagline}
             </p>
-            <h1 className="font-cc-display text-3xl md:text-4xl font-semibold text-[#3D3830] tracking-[-0.025em]">
+            <h1 className="font-cc-display text-3xl md:text-4xl font-bold text-[#3D3830] tracking-[-0.025em]">
               {appDef.title}
             </h1>
           </div>
@@ -778,10 +779,10 @@ const MiniAppRunner: React.FC = () => {
             type="button"
             onClick={() => void handleToggleFavorite()}
             aria-label={isFavorite ? 'Remove from saved apps' : 'Save app'}
-            className={`h-10 w-10 rounded-full border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+            className={`h-10 w-10 rounded-xl border flex items-center justify-center shadow-[var(--cc-shadow-xs)] transition-colors cursor-pointer shrink-0 ${
               isFavorite
-                ? 'border-[#B8965A]/40 bg-[#B8965A]/12 text-[#B8965A]'
-                : 'border-[#3D3830]/12 bg-[#FDFBF7] text-[#8B8275] hover:text-[#3D3830]'
+                ? 'border-[#B8965A]/45 bg-[#F7F1E5] text-[#B8965A]'
+                : 'border-[#3D3830]/12 bg-[#FFFFFF] text-[#6E665B] hover:text-[#3D3830] hover:bg-[#EFEAE0]/70'
             }`}
           >
             <Heart className={`h-4 w-4 ${isFavorite ? 'fill-current' : ''}`} />

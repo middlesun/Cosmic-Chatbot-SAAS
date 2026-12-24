@@ -536,7 +536,7 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
         {
           kind: 'link',
           id: 'nav-reports',
-          label: 'Reports',
+          label: 'Your Analyses',
           to: '/app/reports',
           icon: 'scroll-text',
           activeMatchPaths: ['/app/reports', '/app/instant-clarity'],
@@ -548,6 +548,7 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
           to: '/app/store',
           icon: 'shopping-bag',
           activeMatchPaths: ['/app/store'],
+          implemented: false,
         },
       ],
     },

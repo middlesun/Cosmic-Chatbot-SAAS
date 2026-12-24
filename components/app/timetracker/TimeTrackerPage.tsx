@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Loader2, RefreshCw, ShieldAlert, Sparkles } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { useOptionalActiveProfile } from '../ActiveProfileContext';
+import { AppButton, SurfaceCard } from '../ui/primitives';
 import type {
   HorizonTimelineDataset,
   IntentLensCatalogItem,
@@ -578,15 +579,15 @@ export const TimeTrackerPage: React.FC = () => {
   if (authLoading || (!isPreviewMode && session && profilesLoading && !liveDashboard)) {
     return (
       <div className="min-h-full bg-[#FAF7F2] text-[#3D3830] flex items-center justify-center px-4 py-20">
-        <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] px-8 py-10 text-center space-y-3 max-w-md w-full">
+        <SurfaceCard level="elevated" radius="2xl" padding="lg" className="text-center space-y-3 max-w-md w-full">
           <Loader2 className="h-6 w-6 animate-spin text-[#B8965A] mx-auto" />
-          <div className="text-base font-semibold text-[#3D3830]">
+          <div className="text-base font-bold text-[#3D3830]">
             Preparing Today
           </div>
           <p className="text-xs text-[#5C5449]">
             Loading your active natal chart, 5-level Vimshottari chronology, and local sunrise rhythm.
           </p>
-        </div>
+        </SurfaceCard>
       </div>
     );
   }
@@ -596,54 +597,69 @@ export const TimeTrackerPage: React.FC = () => {
       <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
         {/* Pending-Snapshot, Error, or Missing-Profile Notices */}
         {isLiveMode && snapshotPendingMsg ? (
-          <div className="rounded-2xl border border-[#B8965A]/45 bg-[#FDFBF7] px-4 py-3.5 text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-3">
+          <SurfaceCard
+            level="feature"
+            radius="xl"
+            padding="sm"
+            className="border-[#B8965A]/45 text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-3"
+          >
             <div className="flex items-start gap-2.5">
               <Loader2 className="h-4 w-4 animate-spin text-[#B8965A] shrink-0 mt-0.5" />
               <div>
-                <div className="font-semibold text-[#3D3830]">
+                <div className="font-bold text-[#3D3830]">
                   Chart Intelligence Snapshot Preparing
                 </div>
                 <p className="mt-0.5">{snapshotPendingMsg}</p>
               </div>
             </div>
-            <button
-              type="button"
+            <AppButton
+              variant="primary"
+              size="sm"
               onClick={() => setReloadNonce((n) => n + 1)}
-              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-3.5 py-1.5 text-xs font-semibold text-[#FAF7F2] transition-colors"
+              leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>Retry check</span>
-            </button>
-          </div>
+              Retry check
+            </AppButton>
+          </SurfaceCard>
         ) : isLiveMode && liveError ? (
-          <div className="rounded-2xl border border-[#9E4438]/30 bg-[#FDFBF7] px-4 py-3 text-xs text-[#7A3E36] flex flex-wrap items-center justify-between gap-3">
+          <SurfaceCard
+            level="elevated"
+            radius="xl"
+            padding="sm"
+            className="border-[#7A3E36]/30 bg-[#FBF5F3] text-xs text-[#7A3E36] flex flex-wrap items-center justify-between gap-3"
+          >
             <div className="flex items-center gap-2">
               <ShieldAlert className="h-4 w-4 text-[#9E4438] shrink-0" />
               <span>{liveError}</span>
             </div>
-            <button
-              type="button"
+            <AppButton
+              variant="destructive"
+              size="xs"
               onClick={() => setReloadNonce((n) => n + 1)}
-              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-[#9E4438]/30 bg-[#FAF7F2] px-3 py-1 text-xs font-semibold text-[#7A3E36] hover:bg-[#F1ECE3]"
+              leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>Retry</span>
-            </button>
-          </div>
+              Retry
+            </AppButton>
+          </SurfaceCard>
         ) : !isPreviewMode && session && profiles.length === 0 ? (
-          <div className="rounded-2xl border border-[#3D3830]/10 bg-[#F1ECE3]/75 px-4 py-2.5 text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-2">
+          <SurfaceCard
+            level="structural"
+            radius="xl"
+            padding="sm"
+            className="text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-2"
+          >
             <div className="flex items-center gap-2">
               <Sparkles className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
               <span>
-                <strong className="font-semibold text-[#3D3830]">No active birth profile yet:</strong>{' '}
+                <strong className="font-bold text-[#3D3830]">No active birth profile yet:</strong>{' '}
                 Showing verified preview sandbox ({fixture.label}).{' '}
-                <Link to="/app/profiles" className="underline font-medium text-[#3D3830]">
+                <Link to="/app/profiles" className="underline font-semibold text-[#3D3830]">
                   Create a birth profile
                 </Link>{' '}
                 to unlock your personal live timeline.
               </span>
             </div>
-          </div>
+          </SurfaceCard>
         ) : null}
 
         {/* Section 1: Today + Week Glance + Live City Search + Intraday Rhythm + Domains */}

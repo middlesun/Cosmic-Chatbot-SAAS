@@ -70,6 +70,14 @@ import type {
   ConsultationProfileRecord,
 } from './geminiOrchestrator';
 import type { OpenRouterContentPart } from './openrouter';
+import {
+  buildDualReadingPromptInstruction,
+  estimateDualReadingTelemetry,
+  findSimpleReadingTagIndex,
+  parseDualReadingOutput,
+  stripSimpleReadingBlock,
+  type DualReadingTelemetry,
+} from '../../lib/dualReading';
 
 const MASTER_PROMPT_CACHE_TTL_MS = 60 * 1000;
 
@@ -596,6 +604,20 @@ export function buildDirectCiSystemPrompt(params: {
     });
   }
 
+  // Phase 09: Single-investigation dual output (Detailed + companion Simple reading)
+  const dualReadingBlock = buildDualReadingPromptInstruction({
+    fluencyInstructionsEnabled: true,
+    languageSlug: params.languageSlug,
+  });
+  blocks.push(dualReadingBlock);
+  sections.push({
+    key: 'direct_ci_dual_reading_layer',
+    label: 'Phase 09: Dual Reading Output Layer (Detailed + Simple)',
+    source: 'code_default',
+    charCount: dualReadingBlock.length,
+    estimatedTokens: estimateTokensRough(dualReadingBlock),
+  });
+
   return {
     systemPrompt: blocks.join('\n\n---\n\n'),
     sections,
@@ -608,6 +630,7 @@ function findEarliestHiddenTagIndex(text: string): number {
     text.search(/<<<SUGGESTIONS/i),
     text.search(/<<<TECH_BREAKDOWN/i),
     text.search(/<<<REFERRAL/i),
+    findSimpleReadingTagIndex(text),
   ].filter((idx) => idx !== -1);
   return indices.length > 0 ? Math.min(...indices) : -1;
 }
@@ -713,6 +736,8 @@ export interface RunDirectCiConsultationParams {
 
 export interface RunDirectCiConsultationResult {
   fullText: string;
+  simpleContent?: string | null;
+  dualReadingTelemetry?: DualReadingTelemetry | null;
   techBreakdown: string | null;
   timingWidgets: TimingProgressWidget[];
   tokensIn: number;
@@ -1427,6 +1452,8 @@ export async function runDirectCiVedicConsultation(
   }
 
   let finalText = '';
+  let simpleContent: string | null = null;
+  let dualReadingTelemetry: DualReadingTelemetry | null = null;
   let techBreakdown: string | null = null;
   let effectiveWidgets: TimingProgressWidget[] = [];
 
@@ -1437,14 +1464,28 @@ export async function runDirectCiVedicConsultation(
   } else {
     const stripped = stripNonBreakdownHiddenTags(rawAccumulated.trim());
     const extracted = extractTechBreakdown(stripped);
-    if (!hiddenBlockHoldStarted && extracted.mainText.length > flushedLength) {
+    const parsedDual = parseDualReadingOutput(extracted.mainText);
+    const sanitizedDetailed = sanitizeVedicProse(parsedDual.detailedContent, allowedTimingWidgetIds);
+    const sanitizedSimple = parsedDual.simpleContent
+      ? sanitizeVedicProse(parsedDual.simpleContent, allowedTimingWidgetIds)
+      : null;
+    const streamCandidate = stripSimpleReadingBlock(extracted.mainText);
+    if (!hiddenBlockHoldStarted && streamCandidate.length > flushedLength) {
       const remaining = sanitizeVedicProse(
-        extracted.mainText.slice(flushedLength),
+        streamCandidate.slice(flushedLength),
         allowedTimingWidgetIds
       );
       if (remaining) params.onChunk(remaining);
     }
-    finalText = sanitizeVedicProse(extracted.mainText, allowedTimingWidgetIds);
+    finalText = sanitizedDetailed;
+    simpleContent =
+      sanitizedSimple && sanitizedSimple.length > 0 && sanitizedSimple !== sanitizedDetailed
+        ? sanitizedSimple
+        : null;
+    dualReadingTelemetry = estimateDualReadingTelemetry(finalText, simpleContent, {
+      parsed: parsedDual.parsed && Boolean(simpleContent),
+      fallbackUsed: parsedDual.fallbackUsed || !simpleContent,
+    });
     techBreakdown = extracted.techBreakdown
       ? sanitizeVedicProse(extracted.techBreakdown, allowedTimingWidgetIds)
       : null;
@@ -1548,6 +1589,8 @@ export async function runDirectCiVedicConsultation(
 
   return {
     fullText: finalText,
+    simpleContent,
+    dualReadingTelemetry,
     techBreakdown,
     timingWidgets: effectiveWidgets,
     tokensIn: totalTokensIn,

@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Search, X } from 'lucide-react';
+import { FilterChip } from './ui/primitives';
 import {
   DEFAULT_COMPANION_SPECIALIZATIONS,
   type CompanionSpecializationTag,
@@ -101,7 +102,6 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
       .filter((tab) => tab.count > 0);
   }, [cards, resolvedGroup, searchQuery, activeCategoryMatchCount]);
 
-  const inactivePillBg = tabSurface === 'cream' ? 'bg-[#FAF7F2]' : 'bg-[#FDFBF7]';
   const hasSecondaryFilter = Boolean(activeSpecialization) || Boolean(searchQuery.trim());
 
   const handleSelectCategory = (group: CompanionGroup) => {
@@ -141,10 +141,10 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => handleSelectCategory(tab.id)}
-                  className={`min-h-[40px] shrink-0 rounded-full px-4 py-2 text-xs sm:text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[40px] shrink-0 rounded-full px-4 py-2 text-xs sm:text-[13px] transition-colors cursor-pointer whitespace-nowrap ${
                     isActive
-                      ? 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
-                      : `border border-[#3D3830]/14 ${inactivePillBg} text-[#3D3830] hover:bg-[#F1ECE3] hover:border-[#3D3830]/25`
+                      ? 'bg-[#4A453D] text-[#FAF7F2] font-bold hover:bg-[#38342E]'
+                      : 'border border-[#3D3830]/12 bg-[#FFFFFF] text-[#3D3830] font-semibold hover:bg-[#EFEAE0]/70 hover:border-[#3D3830]/22'
                   }`}
                 >
                   <span>{tab.label}</span>
@@ -175,7 +175,7 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
             onChange={(e) => onChangeSearchQuery(e.target.value)}
             placeholder="Search by name, topic, or style..."
             aria-label={`Search ${COMPANION_LABEL_PLURAL.toLowerCase()} by name, topic, or style`}
-            className={`w-full min-h-[40px] rounded-full border border-[#3D3830]/14 ${inactivePillBg} pl-9 pr-8 py-2 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#4A453D]/45 transition-colors`}
+            className="w-full min-h-[40px] rounded-xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[var(--cc-shadow-xs)] pl-9 pr-8 py-2 text-xs text-[#3D3830] placeholder:text-[#6E665B] focus:outline-none focus:border-[#8B7355] focus:shadow-[var(--cc-focus-ring)] transition-all"
           />
           {searchQuery && (
             <button
@@ -227,42 +227,32 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
             role="group"
             aria-label={subFilterHeading}
           >
-            <button
-              type="button"
-              aria-pressed={!activeSpecialization}
+            <FilterChip
+              selected={!activeSpecialization}
               onClick={() => onChangeSpecialization?.(null)}
-              className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[36px] whitespace-nowrap ${
                 singleRowFiltersOnMobile ? 'shrink-0' : ''
-              } ${
-                !activeSpecialization
-                  ? 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
-                  : `border border-[#3D3830]/14 ${inactivePillBg} text-[#3D3830] hover:bg-[#F1ECE3] hover:border-[#3D3830]/25`
               }`}
             >
               All
-            </button>
+            </FilterChip>
 
             {activeCategorySubFilters.map((spec) => {
               const isSpecActive = activeSpecialization === spec.slug;
               return (
-                <button
+                <FilterChip
                   key={spec.slug}
-                  type="button"
-                  aria-pressed={isSpecActive}
+                  selected={isSpecActive}
                   title={spec.description || undefined}
                   onClick={() =>
                     onChangeSpecialization?.(isSpecActive ? null : spec.slug)
                   }
-                  className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[36px] whitespace-nowrap ${
                     singleRowFiltersOnMobile ? 'shrink-0' : ''
-                  } ${
-                    isSpecActive
-                      ? 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
-                      : `border border-[#3D3830]/14 ${inactivePillBg} text-[#3D3830] hover:bg-[#F1ECE3] hover:border-[#3D3830]/25`
                   }`}
                 >
                   {spec.label}
-                </button>
+                </FilterChip>
               );
             })}
           </div>

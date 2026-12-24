@@ -9,6 +9,7 @@ import {
 import { useAuth } from './AuthContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import CustomSelect, { type CustomSelectOption } from './CustomSelect';
+import { AppButton, SegmentedControl, SurfaceCard } from './ui/primitives';
 import type { CompiledChartJson } from './ChartViewer';
 import { buildChartInsightsViewModel } from '../../lib/chartInsightsViewModel';
 import InsightsOverviewPanel from './insights/InsightsOverviewPanel';
@@ -876,11 +877,11 @@ const ChartInsightsPage: React.FC = () => {
   if (!loadingProfiles && profiles.length === 0 && !isPreviewMode) {
     return (
       <div className="max-w-3xl mx-auto py-12 px-4">
-        <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 p-8 text-center space-y-4">
-          <div className="mx-auto h-12 w-12 rounded-2xl bg-[#E9DDCA] border border-[#92775B]/25 flex items-center justify-center text-[#7A634C]">
+        <SurfaceCard level="elevated" radius="2xl" padding="lg" className="text-center space-y-4">
+          <div className="mx-auto h-12 w-12 rounded-2xl bg-[#F7F1E5] border border-[#B8965A]/30 flex items-center justify-center text-[#7A634C]">
             <Sparkles className="h-6 w-6" />
           </div>
-          <h1 className="font-cc-display text-3xl font-semibold text-[#3D3830]">
+          <h1 className="font-cc-display text-3xl font-bold text-[#3D3830]">
             Add a Birth Profile to Unlock Chart Insights
           </h1>
           <p className="text-base text-[#5C5449] max-w-lg mx-auto leading-relaxed">
@@ -888,12 +889,12 @@ const ChartInsightsPage: React.FC = () => {
           </p>
           <Link
             to="/app/profiles?new=1"
-            className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#7A634C] px-6 py-2.5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors"
+            className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-[#4A453D] px-6 py-2.5 text-sm font-bold text-[#FAF7F2] hover:bg-[#38342E] shadow-[var(--cc-shadow-sm)] transition-colors"
           >
             <UserPlus className="h-4 w-4" />
             <span>Create Birth Profile</span>
           </Link>
-        </div>
+        </SurfaceCard>
       </div>
     );
   }
@@ -904,7 +905,7 @@ const ChartInsightsPage: React.FC = () => {
       <header className="border-b border-[#3D3830]/12 pb-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="font-cc-display text-3xl sm:text-4xl md:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em]">
+            <h1 className="font-cc-display text-3xl sm:text-4xl md:text-5xl font-bold text-[#3D3830] tracking-[-0.025em]">
               Chart Insights
             </h1>
           </div>
@@ -923,8 +924,10 @@ const ChartInsightsPage: React.FC = () => {
             )}
 
             {!isPreviewMode && selectedProfileId && (
-              <button
-                type="button"
+              <AppButton
+                variant={staleMethodology ? 'premium' : 'secondary'}
+                size="md"
+                loading={compilingInsights}
                 disabled={compilingInsights || loadingDetail}
                 onClick={() => void recomputeDossier(selectedProfileId, false)}
                 title={
@@ -932,81 +935,78 @@ const ChartInsightsPage: React.FC = () => {
                     ? `Methodology${currentMethodologyVersion !== null ? ` v${currentMethodologyVersion}` : ''} update available`
                     : 'Refresh chart insights'
                 }
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-2xl border border-[#92775B]/35 bg-[#FDFBF7] px-4 py-2.5 text-sm font-medium text-[#3D3830] hover:bg-[#E9DDCA]/60 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                leadingIcon={
+                  !compilingInsights ? (
+                    <RefreshCw className="h-4 w-4 text-[#8B7355]" />
+                  ) : undefined
+                }
+                className="min-h-[44px] shrink-0"
               >
-                <RefreshCw
-                  className={`h-4 w-4 text-[#92775B] ${compilingInsights ? 'animate-spin' : ''}`}
-                />
-                <span>
-                  {compilingInsights
-                    ? 'Refreshing…'
-                    : staleMethodology
-                    ? 'Refresh Insights · Update'
-                    : 'Refresh Insights'}
-                </span>
-              </button>
+                {compilingInsights
+                  ? 'Refreshing…'
+                  : staleMethodology
+                  ? 'Refresh Insights · Update'
+                  : 'Refresh Insights'}
+              </AppButton>
             )}
           </div>
         </div>
 
         {/* True Tab-Switching Journal Bar */}
-        <nav
-          role="tablist"
-          aria-label="Chart Insights tabs"
-          className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
-        >
-          {INSIGHT_SECTIONS.map((sec) => {
-            const isActive = activeTab === sec.id;
-            return (
-              <button
-                key={sec.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => handleSelectTab(sec.id)}
-                className={`min-h-[42px] shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  isActive
-                    ? 'bg-[#7A634C] text-[#FAF7F2]'
-                    : 'bg-[#E9DDCA]/65 text-[#5C5449] hover:text-[#3D3830] hover:bg-[#E9DDCA]'
-                }`}
-              >
-                {sec.label}
-              </button>
-            );
-          })}
-        </nav>
+        <div className="w-full overflow-x-auto no-scrollbar pb-0.5">
+          <SegmentedControl<InsightSectionId>
+            value={activeTab}
+            onChange={handleSelectTab}
+            ariaLabel="Chart Insights tabs"
+            size="md"
+            options={INSIGHT_SECTIONS.map((sec) => ({
+              value: sec.id,
+              label: sec.label,
+            }))}
+          />
+        </div>
       </header>
 
       {/* Error / Compiling States */}
       {errorMsg && (
-        <div className="rounded-2xl border border-[#A45E50]/35 bg-[#F2E5DE] px-5 py-4 text-base text-[#844539] flex flex-wrap items-center justify-between gap-3">
+        <SurfaceCard
+          level="elevated"
+          radius="xl"
+          padding="md"
+          className="border-[#7A3E36]/30 bg-[#FBF5F3] text-sm sm:text-base text-[#7A3E36] flex flex-wrap items-center justify-between gap-3"
+        >
           <span>{errorMsg}</span>
           {selectedProfileId && !isPreviewMode && (
-            <button
-              type="button"
+            <AppButton
+              variant="destructive"
+              size="sm"
               onClick={() => void recomputeDossier(selectedProfileId, false)}
-              className="min-h-[40px] rounded-full bg-[#A45E50] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#8B4D41] cursor-pointer"
             >
               Retry
-            </button>
+            </AppButton>
           )}
-        </div>
+        </SurfaceCard>
       )}
 
       {(loadingDetail || compilingInsights) && (
-        <div className="rounded-2xl border border-[#C0A36C]/40 bg-[#F5EBD6] px-5 py-4 flex items-center gap-3 text-base text-[#3D3830]">
+        <SurfaceCard
+          level="feature"
+          radius="xl"
+          padding="md"
+          className="border-[#B8965A]/35 flex items-center gap-3 text-sm sm:text-base text-[#3D3830]"
+        >
           <RefreshCw className="h-4 w-4 animate-spin text-[#7A634C] shrink-0" />
           <span>
             {compilingInsights
               ? 'Compiling verified Chart Insights for your profile…'
               : 'Loading chart profile…'}
           </span>
-        </div>
+        </SurfaceCard>
       )}
 
       {!loadingDetail && loadedProfile && !chart && (
-        <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 p-8 text-center space-y-3">
-          <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
+        <SurfaceCard level="elevated" radius="2xl" padding="lg" className="text-center space-y-3">
+          <h2 className="font-cc-display text-2xl font-bold text-[#3D3830]">
             Chart Not Compiled Yet
           </h2>
           <p className="text-base text-[#5C5449] max-w-lg mx-auto leading-relaxed">
@@ -1014,11 +1014,11 @@ const ChartInsightsPage: React.FC = () => {
           </p>
           <Link
             to="/app/profiles"
-            className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#7A634C] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#65513E]"
+            className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-[#4A453D] px-5 py-2.5 text-sm font-bold text-[#FAF7F2] hover:bg-[#38342E] shadow-[var(--cc-shadow-sm)] transition-colors"
           >
             <span>Open Birth Charts</span>
           </Link>
-        </div>
+        </SurfaceCard>
       )}
 
       {/* TAB PANEL CONTENT — ONLY SELECTED TAB RENDERS BELOW HEADER */}
@@ -1107,9 +1107,14 @@ const ChartInsightsPage: React.FC = () => {
           )}
 
           {/* Footer link to deep practitioner Chart Intelligence */}
-          <footer className="rounded-3xl bg-[#E9DDCA]/70 border border-[#92775B]/25 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <SurfaceCard
+            level="feature"
+            radius="2xl"
+            padding="md"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-[#B8965A]/30"
+          >
             <div className="space-y-1">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7A634C]">
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#7A634C]">
                 Practitioner Observatory
               </p>
               <p className="text-base text-[#3D3830] font-medium">
@@ -1118,12 +1123,12 @@ const ChartInsightsPage: React.FC = () => {
             </div>
             <Link
               to={`/app/intelligence${loadedProfile?.id ? `/${encodeURIComponent(loadedProfile.id)}` : ''}`}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#7A634C] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#4A453D] px-5 py-2.5 text-sm font-bold text-[#FAF7F2] hover:bg-[#38342E] shadow-[var(--cc-shadow-sm)] transition-colors whitespace-nowrap shrink-0"
             >
-              <Compass className="h-4 w-4 text-[#E9DDCA]" />
+              <Compass className="h-4 w-4 text-[#D6C39B]" />
               <span>Open Chart Intelligence</span>
             </Link>
-          </footer>
+          </SurfaceCard>
         </div>
       )}
     </div>

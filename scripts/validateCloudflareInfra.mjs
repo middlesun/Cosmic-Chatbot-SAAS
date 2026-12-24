@@ -255,6 +255,34 @@ function validatePrep() {
     }
   }
 
+  const BARE_NODE_BUILTINS = new Set([
+    'assert', 'async_hooks', 'buffer', 'child_process', 'cluster', 'console',
+    'constants', 'crypto', 'dgram', 'diagnostics_channel', 'dns', 'domain',
+    'events', 'fs', 'http', 'http2', 'https', 'inspector', 'module', 'net',
+    'os', 'path', 'perf_hooks', 'process', 'punycode', 'querystring', 'readline',
+    'repl', 'stream', 'string_decoder', 'sys', 'timers', 'tls', 'trace_events',
+    'tty', 'url', 'util', 'v8', 'vm', 'wasi', 'worker_threads', 'zlib',
+  ]);
+  const STATIC_IMPORT_RE = /^\s*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/gm;
+  const DYNAMIC_IMPORT_RE = /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+
+  const findImports = (source) => {
+    const specs = [];
+    for (const m of source.matchAll(STATIC_IMPORT_RE)) specs.push(m[1]);
+    for (const m of source.matchAll(DYNAMIC_IMPORT_RE)) specs.push(m[1]);
+    return specs;
+  };
+
+  const checkWebPureImports = (relPath, raw) => {
+    for (const spec of findImports(raw)) {
+      if (spec.startsWith('node:')) {
+        fail(`${relPath}: must not import "${spec}" for Cloudflare Worker Web-purity.`);
+      } else if (BARE_NODE_BUILTINS.has(spec.split('/')[0])) {
+        fail(`${relPath}: must not import bare Node built-in "${spec}" for Cloudflare Worker Web-purity.`);
+      }
+    }
+  };
+
   const workerPrepRaw = readRequiredFile('worker.prep.ts', 500);
   if (workerPrepRaw) {
     for (const marker of ['export default', 'async queue(', 'async scheduled(', '/health']) {
@@ -262,8 +290,43 @@ function validatePrep() {
         fail(`worker.prep.ts: missing expected marker "${marker}".`);
       }
     }
-    if (/^\s*import\s.*['"]node:/m.test(workerPrepRaw)) {
-      fail('worker.prep.ts: must not import node:* built-ins.');
+    checkWebPureImports('worker.prep.ts', workerPrepRaw);
+
+    // Transitive local import scan across worker.prep.ts graph: forbid bare Node built-ins anywhere.
+    const visited = new Set();
+    const resolveLocal = (fromFile, spec) => {
+      if (!spec.startsWith('./') && !spec.startsWith('../')) return null;
+      const base = path.resolve(path.dirname(fromFile), spec);
+      for (const cand of [
+        base,
+        `${base}.ts`,
+        `${base}.tsx`,
+        `${base}.js`,
+        `${base}.mjs`,
+        path.join(base, 'index.ts'),
+        path.join(base, 'index.js'),
+      ]) {
+        if (fs.existsSync(cand) && fs.statSync(cand).isFile()) return cand;
+      }
+      return null;
+    };
+    const scanQueue = [path.resolve(ROOT, 'worker.prep.ts')];
+    while (scanQueue.length > 0) {
+      const current = scanQueue.pop();
+      if (!current || visited.has(current)) continue;
+      visited.add(current);
+      if (current.includes(`${path.sep}node_modules${path.sep}`)) continue;
+      const src = fs.readFileSync(current, 'utf8');
+      const rel = path.relative(ROOT, current).replace(/\\/g, '/');
+      for (const spec of findImports(src)) {
+        if (spec.startsWith('node:')) continue; // Explicit node:* handled by nodejs_compat outside pure-core list
+        if (BARE_NODE_BUILTINS.has(spec.split('/')[0])) {
+          fail(`${rel}: transitive worker.prep.ts import "${spec}" must use "node:${spec}" or Web-standard API.`);
+        } else if (spec.startsWith('./') || spec.startsWith('../')) {
+          const resolved = resolveLocal(current, spec);
+          if (resolved && !visited.has(resolved)) scanQueue.push(resolved);
+        }
+      }
     }
   }
 
@@ -274,8 +337,8 @@ function validatePrep() {
     'server/services/openrouter.ts',
   ]) {
     const raw = readRequiredFile(webPureFile, 100);
-    if (raw && /^\s*import\s.*['"]node:/m.test(raw)) {
-      fail(`${webPureFile}: must not import node:* built-ins for Cloudflare Worker Web-purity.`);
+    if (raw) {
+      checkWebPureImports(webPureFile, raw);
     }
   }
 }

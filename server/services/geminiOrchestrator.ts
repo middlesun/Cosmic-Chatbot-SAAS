@@ -1,4 +1,3 @@
-import crypto from 'crypto';
 import type {
   ChatStyle,
   CompanionChatCue,
@@ -89,6 +88,10 @@ import {
   runAdaptiveCiVedicConsultation,
   type AdaptiveCiTestOverrides,
 } from './adaptiveCiConsultation';
+import {
+  findSimpleReadingTagIndex,
+  type DualReadingTelemetry,
+} from '../../lib/dualReading';
 import {
   createOpenRouterOrchestrationAdapter,
   executeO01O12Orchestration,
@@ -439,6 +442,8 @@ export interface CompanionPipelineTelemetryPayload extends CompanionDiagnosticTe
 
 export interface StreamConsultationResult {
   fullText: string;
+  simpleContent?: string | null;
+  dualReadingTelemetry?: DualReadingTelemetry | null;
   techBreakdown?: string | null;
   tokensIn: number;
   tokensOut: number;
@@ -511,7 +516,10 @@ const REFERRAL_BLOCK_REGEX = /<<<REFERRAL:([\s\S]*?)>>>/i;
 const PARTIAL_REFERRAL_REGEX = /<<<REFERRAL[\s\S]*$/i;
 
 function makeSuggestionId(prefix: string): string {
-  return `${prefix}_${crypto.randomBytes(4).toString('hex')}`;
+  const bytes = new Uint8Array(4);
+  globalThis.crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${prefix}_${hex}`;
 }
 
 function normalizeSuggestionList(
@@ -1558,6 +1566,8 @@ User's specific question: ${finalUserText}`;
 
       return {
         fullText: adaptiveRes.fullText,
+        simpleContent: adaptiveRes.simpleContent ?? null,
+        dualReadingTelemetry: adaptiveRes.dualReadingTelemetry ?? null,
         techBreakdown: adaptiveRes.techBreakdown,
         timingWidgets: adaptiveRes.timingWidgets,
         tokensIn: adaptiveRes.tokensIn,
@@ -1657,6 +1667,8 @@ User's specific question: ${finalUserText}`;
 
       return {
         fullText: directRes.fullText,
+        simpleContent: directRes.simpleContent ?? null,
+        dualReadingTelemetry: directRes.dualReadingTelemetry ?? null,
         techBreakdown: directRes.techBreakdown,
         timingWidgets: directRes.timingWidgets,
         tokensIn: directRes.tokensIn,
@@ -2770,6 +2782,7 @@ User's specific question: ${finalUserText}`;
       text.search(/<<<SUGGESTIONS/i),
       text.search(/<<<TECH_BREAKDOWN/i),
       text.search(/<<<REFERRAL/i),
+      findSimpleReadingTagIndex(text),
     ].filter((idx) => idx !== -1);
     return indices.length > 0 ? Math.min(...indices) : -1;
   };

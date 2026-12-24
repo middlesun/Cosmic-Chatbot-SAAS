@@ -17,6 +17,7 @@ import ChartViewer, {
   type VedicTabId,
 } from './ChartViewer';
 import CustomSelect, { type CustomSelectOption } from './CustomSelect';
+import { AppButton, SurfaceCard } from './ui/primitives';
 import LifeContextModal from './LifeContextModal';
 import type { LifeContextData } from './chatTypes';
 import type { CouncilAnalystNote, DeepProfileData } from '../../lib/lifeContextSchema';
@@ -417,7 +418,7 @@ const BirthChartPage: React.FC = () => {
         <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-8 sm:p-10 text-center space-y-4">
           <Compass className="h-8 w-8 text-[#B8965A] mx-auto" />
           <div className="space-y-1.5 max-w-md mx-auto">
-            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
+            <h2 className="font-cc-display text-2xl font-bold text-[#3D3830]">
               Create your first birth chart
             </h2>
             <p className="text-sm text-[#5C5449]">
@@ -426,7 +427,7 @@ const BirthChartPage: React.FC = () => {
           </div>
           <Link
             to="/app/profiles?new=1"
-            className="inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] transition-colors"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#4A453D] px-5 py-2.5 text-xs font-bold text-[#FAF7F2] hover:bg-[#38342E] shadow-[var(--cc-shadow-sm)] transition-colors"
           >
             <UserPlus className="h-3.5 w-3.5" />
             <span>New Birth Profile</span>
@@ -436,23 +437,28 @@ const BirthChartPage: React.FC = () => {
 
       {/* Chart Detail Error */}
       {!loadingProfiles && !loadingChart && activeProfileId && chartError && !hasChartForActiveProfile && (
-        <div className="rounded-3xl border border-[#7A3E36]/25 bg-[#FDFBF7] p-6 flex flex-wrap items-center justify-between gap-4">
+        <SurfaceCard
+          level="elevated"
+          radius="2xl"
+          padding="md"
+          className="border-[#7A3E36]/25 bg-[#FBF5F3] flex flex-wrap items-center justify-between gap-4"
+        >
           <div className="flex items-start gap-3">
             <AlertCircle className="h-5 w-5 text-[#7A3E36] shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <h2 className="text-sm font-semibold text-[#3D3830]">Birth chart unavailable</h2>
+              <h2 className="text-sm font-bold text-[#3D3830]">Birth chart unavailable</h2>
               <p className="text-xs text-[#5C5449]">{chartError}</p>
             </div>
           </div>
-          <button
-            type="button"
+          <AppButton
+            variant="destructive"
+            size="sm"
             onClick={() => void loadChartDetail(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A453D] px-4 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+            leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
           >
-            <RefreshCw className="h-3.5 w-3.5" />
-            <span>Retry</span>
-          </button>
-        </div>
+            Retry
+          </AppButton>
+        </SurfaceCard>
       )}
 
       {/* Loaded Profile Without Activation Entitlement */}
@@ -476,24 +482,29 @@ const BirthChartPage: React.FC = () => {
             }}
           />
         ) : (
-          <div className="rounded-3xl border border-[#B8965A]/30 bg-[#FDFBF7] p-8 text-center space-y-3">
+          <SurfaceCard
+            level="feature"
+            radius="2xl"
+            padding="lg"
+            className="border-[#B8965A]/35 text-center space-y-3"
+          >
             <Compass className="h-7 w-7 text-[#B8965A] mx-auto" />
-            <h2 className="font-cc-display text-xl font-semibold text-[#3D3830]">
+            <h2 className="font-cc-display text-xl font-bold text-[#3D3830]">
               Preparing your activated chart
             </h2>
             <p className="text-sm text-[#5C5449] max-w-md mx-auto">
               {activeProfile.short_name?.trim() || activeProfile.name} is permanently activated. Its
               astronomical calculations are currently being prepared—no additional charge applies.
             </p>
-            <button
-              type="button"
+            <AppButton
+              variant="primary"
+              size="sm"
               onClick={() => void loadChartDetail(true)}
-              className="inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+              leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>Check readiness</span>
-            </button>
-          </div>
+              Check readiness
+            </AppButton>
+          </SurfaceCard>
         ))}
 
       {/* Full ChartViewer */}

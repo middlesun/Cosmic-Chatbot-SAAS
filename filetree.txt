@@ -5,7 +5,6 @@ C:.
 |   .gitignore
 |   AGENTS.md
 |   App.tsx
-|   bun.lock
 |   cloudflare-env.d.ts
 |   companions-new-bio.json
 |   constants.tsx
@@ -70,6 +69,7 @@ C:.
 |   |   |   AdminCompanionsManager.tsx
 |   |   |   AdminJevRouterTester.tsx
 |   |   |   AdminLifePortraitManager.tsx
+|   |   |   AdminNotificationCentre.tsx
 |   |   |   AdminPanel.tsx
 |   |   |   AdminPlatformHealth.tsx
 |   |   |   AdminPricingPlans.tsx
@@ -142,6 +142,7 @@ C:.
 |   |           
 |   +---app
 |   |   |   AboutCosmicCouncilPage.tsx
+|   |   |   AccountCentrePage.tsx
 |   |   |   AccountSettingsModal.tsx
 |   |   |   ActiveProfileContext.tsx
 |   |   |   AppDashboardHome.tsx
@@ -158,6 +159,7 @@ C:.
 |   |   |   BillingCredits.tsx
 |   |   |   BirthChartModal.tsx
 |   |   |   BirthChartPage.tsx
+|   |   |   ChartActivationShowcase.tsx
 |   |   |   ChartInsightsPage.tsx
 |   |   |   ChartViewer.tsx
 |   |   |   ChatBirthChartDrawer.tsx
@@ -322,15 +324,18 @@ C:.
 |   |   |       SidebarNavTree.tsx
 |   |   |       SidebarProfileSwitcher.tsx
 |   |   |       
-|   |   \---timetracker
-|   |           AlmanacReadingPanels.tsx
-|   |           chris4FixtureChart.ts
-|   |           DeepWindowDrawer.tsx
-|   |           MomentInspectorCard.tsx
-|   |           TimeTrackerPage.tsx
-|   |           timeTrackerPrototypeData.ts
-|   |           TodayWeekHeaderAndGlance.tsx
-|   |           WarmObsidianTimeline.tsx
+|   |   +---timetracker
+|   |   |       AlmanacReadingPanels.tsx
+|   |   |       chris4FixtureChart.ts
+|   |   |       DeepWindowDrawer.tsx
+|   |   |       MomentInspectorCard.tsx
+|   |   |       TimeTrackerPage.tsx
+|   |   |       timeTrackerPrototypeData.ts
+|   |   |       TodayWeekHeaderAndGlance.tsx
+|   |   |       WarmObsidianTimeline.tsx
+|   |   |       
+|   |   \---ui
+|   |           primitives.tsx
 |   |           
 |   +---archive
 |   |   |   Home22Archived.tsx
@@ -466,6 +471,7 @@ C:.
 |           global-companion-config-v2-template.json
 |           
 +---lib
+|       chartEntitlements.ts
 |       chartExport.ts
 |       chartInsightsViewModel.ts
 |       chartMetaAndVarga.ts
@@ -473,13 +479,16 @@ C:.
 |       companionV2Schema.ts
 |       consultationInspectorTypes.ts
 |       currency.ts
+|       dualReading.ts
 |       instantClaritySchema.ts
 |       knowledgeDictionary.ts
 |       knowledgeTypes.ts
 |       languageCatalog.ts
+|       ledgerClassification.ts
 |       lifeContextSchema.ts
 |       lifePortraitTypes.ts
 |       modelDefaults.ts
+|       notifications.ts
 |       pendingOnboarding.ts
 |       previewSampleChart.ts
 |       sanity.ts
@@ -500,10 +509,12 @@ C:.
 |   |   sitemap.xml
 |   |   
 |   \---assets
-|       +---dashboard
-|       |       about-council.jpg
+|       +---aistudio
+|       |       Paste_December_24__2026_-_9_43PM_b1634fb9
 |       |       
-|       \---life-portrait
+|       \---dashboard
+|               about-council.jpg
+|               
 +---scripts
 |   |   auditKnowledgeCatalogReconciliation.ts
 |   |   auditVerificationReport.ts
@@ -571,8 +582,15 @@ C:.
 |   |   verifyMarkdownRenderer.ts
 |   |   verifyO01O12Orchestration.ts
 |   |   verifyOperationalFixes.ts
+|   |   verifyPhase01AtomicFinance.ts
+|   |   verifyPhase02DurableExecution.ts
 |   |   verifyPhase03ACorrections.ts
 |   |   verifyPhase03B.ts
+|   |   verifyPhase03Inspector.ts
+|   |   verifyPhase05ChartActivation.ts
+|   |   verifyPhase06Notifications.ts
+|   |   verifyPhase07AccountCentre.ts
+|   |   verifyPhase09DualReading.ts
 |   |   verifyPhase1ConsultationIntelligence.ts
 |   |   verifyPhase2CouncilAndStudio.ts
 |   |   verifyPhase2DedupAndPersistence.ts
@@ -611,7 +629,6 @@ C:.
 |   |   verifyWorkingNotesPhase2.ts
 |   |   verifyWorkingNotesPhase3.ts
 |   |   
-|   +---experiments
 |   +---fixtures
 |   |   |   astroway-chris4-sanitized.json
 |   |   |   freeastroapi-v2-synthetic-layer-a-sanitized.json
@@ -642,6 +659,7 @@ C:.
 |   |       auth.ts
 |   |       
 |   +---routes
+|   |       account.ts
 |   |       admin.ts
 |   |       adminCiExports.ts
 |   |       adminInstantClarity.ts
@@ -657,6 +675,7 @@ C:.
 |   |       knowledge.ts
 |   |       lifePortrait.ts
 |   |       notes.ts
+|   |       notifications.ts
 |   |       payments.ts
 |   |       profiles.ts
 |   |       publicKnowledge.ts
@@ -679,6 +698,7 @@ C:.
 |   |   |   chartCompilerDeterministic.ts
 |   |   |   chartEnrichment.ts
 |   |   |   chartIntelligenceSnapshotStore.ts
+|   |   |   chartLifecycleEvents.ts
 |   |   |   chatbotStudioBundle.ts
 |   |   |   companionDirectCi.ts
 |   |   |   companionEngine.ts
@@ -716,6 +736,7 @@ C:.
 |   |   |   miniAppsRegistry.ts
 |   |   |   natalDossier.ts
 |   |   |   natalDossierDeterministic.ts
+|   |   |   notifications.ts
 |   |   |   openrouter.ts
 |   |   |   pdfGenerator.ts
 |   |   |   pipelineLogger.ts
@@ -989,10 +1010,8 @@ C:.
 |           reportWorker.ts
 |           
 +---src
-|   |   vite-env.d.ts
-|   |   
-|   \---assets
-|       \---images
+|       vite-env.d.ts
+|       
 +---supabase
 |   \---migrations
 |       |   001_initial_schema.sql
@@ -1041,10 +1060,15 @@ C:.
 |       |   044_dedup_and_markdown_snapshots.sql
 |       |   045_report_translations.sql
 |       |   046_notes_conversation_transcripts.sql
+|       |   047_instant_clarity.sql
 |       |   049_curated_catalogue_20_replacement.sql
 |       |   050_report_orders_is_test_order.sql
 |       |   051_lock_wallet_rpcs_and_privileges.sql
 |       |   052_signup_welcome_and_referral_config.sql
+|       |   053_instant_clarity_durable_execution_and_atomic_finance.sql
+|       |   054_lifecycle_events_and_notifications.sql
+|       |   055_fund_classification_tx_types.sql
+|       |   056_chat_dual_reading_modes.sql
 |       |   
 |       \---drafts
 |               draft_048_instant_clarity_modernization.sql

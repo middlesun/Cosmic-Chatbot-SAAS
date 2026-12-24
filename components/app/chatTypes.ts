@@ -920,6 +920,8 @@ export interface ChatMessageRecord {
   parent_message_id: string | null;
   role: 'user' | 'assistant';
   content: string;
+  simple_content?: string | null;
+  reading_mode_default?: 'simple' | 'detailed' | null;
   word_count: number;
   expert_used: string | null;
   mode_used: string | null;

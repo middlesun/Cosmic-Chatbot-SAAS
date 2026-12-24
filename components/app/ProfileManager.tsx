@@ -37,6 +37,7 @@ import CustomSelect from './CustomSelect';
 import LifeContextModal from './LifeContextModal';
 import PortableExportModal from './intelligence/PortableExportModal';
 import Tooltip from './Tooltip';
+import { AppButton } from './ui/primitives';
 import {
   DEFAULT_CHART_ACTIVATION_CREDITS,
   DEFAULT_SAVED_CHART_LIMIT,
@@ -1031,12 +1032,12 @@ const ProfileManager: React.FC = () => {
                     }
                   }
                 }}
-                className={`group rounded-3xl border p-6 flex flex-col justify-between gap-5 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                className={`group rounded-3xl border p-6 flex flex-col justify-between gap-5 transition-all cursor-pointer shadow-[var(--cc-shadow-xs)] hover:shadow-[var(--cc-shadow-sm)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                   !profile.is_activated
-                    ? 'bg-[#FDFBF7] border-[#B8965A]/30 hover:border-[#B8965A]/60 hover:bg-[#F7F1E5]/35'
+                    ? 'bg-[#FFFFFF] border-[#B8965A]/40 hover:border-[#B8965A]/70'
                     : profile.is_default
-                      ? 'bg-[#F1ECE3]/85 border-[#3D3830]/20 hover:bg-[#EAE3D7]/80 hover:border-[#3D3830]/30'
-                      : 'bg-[#FDFBF7] border-[#3D3830]/12 hover:bg-[#F1ECE3]/55 hover:border-[#3D3830]/25'
+                      ? 'bg-gradient-to-br from-[#F7F1E5] to-[#FFFFFF] border-[#B8965A]/30 hover:border-[#B8965A]/55'
+                      : 'bg-[#FFFFFF] border-[#3D3830]/12 hover:border-[#3D3830]/25'
                 }`}
               >
                 <div>
@@ -1158,7 +1159,7 @@ const ProfileManager: React.FC = () => {
                   {/* Commercial Entitlement & Technical Preparation State */}
                   <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
                     {!profile.is_activated ? (
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#8B7355]">
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#B8965A]/35 bg-[#F7F1E5] px-2.5 py-1 font-bold text-[#6E5634]">
                         <Sparkles className="h-3 w-3 text-[#B8965A]" />
                         <span>
                           Saved · Pending activation (
@@ -1169,17 +1170,17 @@ const ProfileManager: React.FC = () => {
                         </span>
                       </span>
                     ) : prepStatus === 'preparing' ? (
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#8B7355]">
-                        <Clock className="h-3 w-3 text-[#B8965A]" />
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#B8965A]/35 bg-[#FAF5E9] px-2.5 py-1 font-bold text-[#7A634C]">
+                        <Clock className="h-3 w-3 text-[#B8965A] animate-pulse" />
                         <span>Activated · Preparing calculations</span>
                       </span>
                     ) : prepStatus === 'failed' ? (
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#7A3E36]">
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#7A3E36]/30 bg-[#FBF5F3] px-2.5 py-1 font-bold text-[#7A3E36]">
                         <AlertCircle className="h-3 w-3 text-[#7A3E36]" />
                         <span>Activated · Preparation retry needed</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#2D6A4F]">
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#2D6A4F]/25 bg-[#EFF6F2] px-2.5 py-1 font-bold text-[#2D6A4F]">
                         <Check className="h-3 w-3 text-[#2D6A4F]" />
                         <span>Activated · Permanent access</span>
                       </span>
@@ -1239,41 +1240,41 @@ const ProfileManager: React.FC = () => {
                   <div className="flex flex-wrap items-center gap-2">
                     {councilCount > 0 && latestConvId ? (
                       <>
-                        <button
-                          type="button"
+                        <AppButton
+                          variant="primary"
+                          size="sm"
                           onClick={(e) => {
                             e.stopPropagation();
                             navigate(`/app/chat/${latestConvId}`);
                           }}
-                          className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-4 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+                          leadingIcon={<MessageSquare className="h-3.5 w-3.5" />}
                         >
-                          <MessageSquare className="h-3.5 w-3.5" />
-                          <span>Continue Chat</span>
-                        </button>
-                        <button
-                          type="button"
+                          Continue Chat
+                        </AppButton>
+                        <AppButton
+                          variant="secondary"
+                          size="sm"
                           onClick={(e) => {
                             e.stopPropagation();
                             navigate(`/app/chat?pillar=council&profileId=${profile.id}&new=1`);
                           }}
-                          className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/20 bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7] transition-colors cursor-pointer"
+                          leadingIcon={<MessageSquarePlus className="h-3.5 w-3.5 text-[#8B7355]" />}
                         >
-                          <MessageSquarePlus className="h-3.5 w-3.5 text-[#8B7355]" />
-                          <span>Start New Chat</span>
-                        </button>
+                          Start New Chat
+                        </AppButton>
                       </>
                     ) : (
-                      <button
-                        type="button"
+                      <AppButton
+                        variant="primary"
+                        size="sm"
                         onClick={(e) => {
                           e.stopPropagation();
                           navigate(`/app/chat?pillar=council&profileId=${profile.id}&new=1`);
                         }}
-                        className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-4 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+                        leadingIcon={<MessageSquare className="h-3.5 w-3.5" />}
                       >
-                        <MessageSquare className="h-3.5 w-3.5" />
-                        <span>Chat now</span>
-                      </button>
+                        Chat now
+                      </AppButton>
                     )}
                   </div>
 

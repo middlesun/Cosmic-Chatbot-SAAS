@@ -33,6 +33,7 @@ import {
   getContentTypographyProps,
 } from '../../lib/scriptFonts';
 import { formatBalanceUsd } from '../../lib/currency';
+import { resolveDisplayedReading } from '../../lib/dualReading';
 import {
   CHAT_NUMERIC_FONT_CLASSES,
   COMPANION_LABEL_SINGULAR,
@@ -609,6 +610,10 @@ const MessageThread: React.FC<MessageThreadProps> = ({
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [openEmptyDropdown, setOpenEmptyDropdown] = useState<'council' | 'profile' | null>(null);
   const [expandedBreakdownIds, setExpandedBreakdownIds] = useState<Record<string, boolean>>({});
+  const [messageReadingModes, setMessageReadingModes] = useState<
+    Record<string, 'simple' | 'detailed'>
+  >({});
+  const [expandedDetailedIds, setExpandedDetailedIds] = useState<Record<string, boolean>>({});
 
   const [canScrollUp, setCanScrollUp] = useState(false);
   const [canScrollDown, setCanScrollDown] = useState(false);
@@ -1415,7 +1420,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
         ref={scrollContainerRef}
         onScroll={handleThreadScroll}
         key={conversation?.id || 'thread'}
-        className="animate-cc-tab-panel flex-1 overflow-y-auto px-5 md:px-8 pt-6 pb-36 sm:pb-40"
+        className="animate-cc-tab-panel flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 md:px-8 pt-6 pb-36 sm:pb-40"
       >
         <div className={`mx-auto max-w-2xl ${isBubbleThread ? 'space-y-4' : 'space-y-7'}`}>
           {/* Quiet Companion Identity Strip at top of Companion conversations */}
@@ -1941,6 +1946,21 @@ const MessageThread: React.FC<MessageThreadProps> = ({
             const referredCard = referralPayload?.slug
               ? companionCatalogBySlug.get(referralPayload.slug) || null
               : null;
+            const requestedMsgMode = messageReadingModes[msg.id] ?? responseMode;
+            const readingView =
+              activePillar === 'council' && msg.role === 'assistant'
+                ? resolveDisplayedReading({
+                    detailedContent: msg.content,
+                    simpleContent: msg.simple_content,
+                    requestedMode: requestedMsgMode,
+                  })
+                : {
+                    effectiveMode: 'detailed' as const,
+                    text: msg.content,
+                    hasSimpleReading: false,
+                    showUnavailableNotice: false,
+                  };
+            const isDetailedPeekOpen = Boolean(expandedDetailedIds[msg.id]);
 
             return (
               <article
@@ -2066,14 +2086,57 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                           </span>
                         </Tooltip>
                       )}
+
+                      {/* Phase 09: Compact instant per-message Simple | Detailed toggle (0 API calls, 0 credits) */}
+                      <div
+                        role="group"
+                        aria-label="Message reading mode"
+                        className="ml-auto inline-flex items-center rounded-lg border border-[#3D3830]/12 bg-[#EFEAE0] p-0.5 shrink-0"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMessageReadingModes((prev) => ({ ...prev, [msg.id]: 'simple' }))
+                          }
+                          aria-pressed={requestedMsgMode === 'simple'}
+                          className={`min-h-[24px] px-2 py-0.5 rounded-[6px] text-[10.5px] leading-none transition-all cursor-pointer ${
+                            requestedMsgMode === 'simple'
+                              ? 'bg-[#FFFFFF] text-[#3D3830] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.10)] border border-[#3D3830]/10'
+                              : 'text-[#5C5449] font-semibold border border-transparent hover:text-[#3D3830]'
+                          }`}
+                        >
+                          Simple
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMessageReadingModes((prev) => ({ ...prev, [msg.id]: 'detailed' }))
+                          }
+                          aria-pressed={requestedMsgMode === 'detailed'}
+                          className={`min-h-[24px] px-2 py-0.5 rounded-[6px] text-[10.5px] leading-none transition-all cursor-pointer ${
+                            requestedMsgMode === 'detailed'
+                              ? 'bg-[#FFFFFF] text-[#3D3830] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.10)] border border-[#3D3830]/10'
+                              : 'text-[#5C5449] font-semibold border border-transparent hover:text-[#3D3830]'
+                          }`}
+                        >
+                          Detailed
+                        </button>
+                      </div>
                     </div>
                   );
                 })()}
 
+                {/* Phase 09: Honest notice when a historical/fallback message lacks a stored Simple reading */}
+                {activePillar === 'council' && readingView.showUnavailableNotice && (
+                  <p className="text-[11px] text-[#6E665B] italic px-0.5">
+                    Simple view unavailable for earlier responses — showing the full Detailed reading.
+                  </p>
+                )}
+
                 {/* 5-Style Adaptive Message Body Renderer */}
                 {(() => {
                   const hasTechBreakdown = Boolean(msg.suggestions_json?.tech_breakdown);
-                  const cleanText = cleanCompanionMarkupText(msg.content);
+                  const cleanText = cleanCompanionMarkupText(readingView.text);
                   const msgTypography = getContentTypographyProps(
                     msg.language_used || languageSlug
                   );
@@ -2090,8 +2153,8 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                   const tarotStartRevealed = !freshTarotMsgIds?.has(msg.id);
 
                   if (isBubbleMsg) {
-                    const bubbles = splitCompanionBubbles(msg.content);
-                    const bubbleList = bubbles.length > 0 ? bubbles : [cleanText || msg.content];
+                    const bubbles = splitCompanionBubbles(readingView.text);
+                    const bubbleList = bubbles.length > 0 ? bubbles : [cleanText || readingView.text];
                     const bubbleWidgetMap = new Map<string, TimingProgressWidget>();
                     if (Array.isArray(msg.suggestions_json?.timing_widgets)) {
                       for (const w of msg.suggestions_json.timing_widgets) {
@@ -2353,6 +2416,52 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                           </button>
                         ))}
                       </div>
+                    </div>
+                  )}
+
+                {/* Phase 09: Expandable Detailed grounding disclosure when viewing Simple mode */}
+                {activePillar === 'council' &&
+                  readingView.effectiveMode === 'simple' &&
+                  readingView.hasSimpleReading && (
+                    <div className="pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedDetailedIds((prev) => ({
+                            ...prev,
+                            [msg.id]: !prev[msg.id],
+                          }))
+                        }
+                        aria-expanded={isDetailedPeekOpen}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/14 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-semibold text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                      >
+                        {isDetailedPeekOpen ? (
+                          <ChevronUp className="h-3.5 w-3.5 text-[#8B7355]" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5 text-[#8B7355]" />
+                        )}
+                        <span>
+                          {isDetailedPeekOpen
+                            ? 'Hide technical analysis & grounding'
+                            : 'View technical analysis & grounding'}
+                        </span>
+                      </button>
+
+                      {isDetailedPeekOpen && (
+                        <div className="mt-2.5 rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] px-4 py-3.5 space-y-2 shadow-[0_1px_4px_rgba(61,56,48,0.05)]">
+                          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6E665B]">
+                            Full Detailed Analysis &amp; Grounding
+                          </p>
+                          <div className={`space-y-2.5 ${sizeTokens.body} text-[#3D3830]`}>
+                            <ReactMarkdown
+                              remarkPlugins={[remarkGfm]}
+                              components={markdownComponents}
+                            >
+                              {cleanCompanionMarkupText(msg.content)}
+                            </ReactMarkdown>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 

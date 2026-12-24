@@ -1,4 +1,21 @@
-import crypto from 'crypto';
+/**
+ * Rejection-sampled CSPRNG integer in [min, max) using Web Crypto (zero modulo bias).
+ */
+function secureRandomInt(min: number, max: number): number {
+  const range = max - min;
+  if (!Number.isInteger(range) || range <= 0) {
+    throw new RangeError(`Invalid randomInt range: [${min}, ${max})`);
+  }
+  const maxUint32 = 0x100000000;
+  const limit = maxUint32 - (maxUint32 % range);
+  const buf = new Uint32Array(1);
+  let value: number;
+  do {
+    globalThis.crypto.getRandomValues(buf);
+    value = buf[0];
+  } while (value >= limit);
+  return min + (value % range);
+}
 import type { DrawnTarotCard, DrawnTarotSpread } from '../../lib/tarotDeck';
 import { enrichCompiledChart, formatChartForLLM, type CompiledChartData } from './chartCompiler';
 import { SIGNS } from './jyotishMath';
@@ -568,9 +585,9 @@ export function drawTarotSpread(userPrompt: string): DrawnTarotSpread {
   const { spreadName, positions } = chooseSpreadPositions(userPrompt);
   const deck = [...FULL_TAROT_DECK];
 
-  // Fisher-Yates shuffle powered by Node crypto.randomInt
+  // Fisher-Yates shuffle powered by Web Crypto CSPRNG (rejection-sampled)
   for (let i = deck.length - 1; i > 0; i--) {
-    const j = crypto.randomInt(0, i + 1);
+    const j = secureRandomInt(0, i + 1);
     const tmp = deck[i];
     deck[i] = deck[j];
     deck[j] = tmp;
@@ -580,7 +597,7 @@ export function drawTarotSpread(userPrompt: string): DrawnTarotSpread {
     const card = deck[idx];
     // ~24% reversed probability for authentic nuanced readings without excessive gloom
     const orientation: 'Upright' | 'Reversed' =
-      crypto.randomInt(0, 100) < 24 ? 'Reversed' : 'Upright';
+      secureRandomInt(0, 100) < 24 ? 'Reversed' : 'Upright';
     const arcana: 'Major' | 'Minor' = MAJOR_ARCANA.includes(card) ? 'Major' : 'Minor';
     return { position, card, orientation, arcana };
   });

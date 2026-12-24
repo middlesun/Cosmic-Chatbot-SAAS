@@ -33,6 +33,7 @@ export interface AppUserRecord {
   chat_font_size?: 'sm' | 'base' | 'lg' | null;
   chat_numeric_font?: 'dm_sans' | 'inter' | 'plus_jakarta' | 'roboto' | 'cormorant' | 'jetbrains_mono' | null;
   suggestions_auto_expand?: boolean | null;
+  default_reading_mode?: 'simple' | 'detailed' | null;
   sutra_user_profile_json?: VedicUserProfile | null;
   user_living_context_json?: LifeContextData | null;
   user_deep_profile_json?: DeepProfileData | null;
@@ -77,7 +78,7 @@ const VERIFIED_TOKEN_EXP_BUFFER_MS = 5_000;
 const VERIFIED_TOKEN_CACHE_MAX = 512;
 
 const AUTH_USER_SESSION_COLUMNS =
-  'id, email, full_name, tier, credits_balance, currency_pref, default_expert, default_output, default_language, default_astrology_mode, preferred_call_name, chat_font_size, chat_numeric_font, suggestions_auto_expand, timezone, proactive_opt_in, signup_ip_hash, last_ip_hash, referral_code, referred_by, must_change_password, is_admin, account_status, location_country, location_city, last_active_at, created_at';
+  'id, email, full_name, tier, credits_balance, currency_pref, default_expert, default_output, default_language, default_astrology_mode, preferred_call_name, chat_font_size, chat_numeric_font, suggestions_auto_expand, default_reading_mode, timezone, proactive_opt_in, signup_ip_hash, last_ip_hash, referral_code, referred_by, must_change_password, is_admin, account_status, location_country, location_city, last_active_at, created_at';
 
 const AUTH_USER_BASE_COLUMNS =
   'id, email, full_name, tier, credits_balance, currency_pref, default_expert, default_output, default_language, chat_font_size, referral_code, referred_by, must_change_password, is_admin, account_status, location_country, location_city, last_active_at, created_at';
@@ -230,15 +231,24 @@ export const requireAuth = async (
       email: authData.user.email || '',
     };
 
+    const toAppUserRecord = (value: unknown): AppUserRecord | null => {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+      const rec = value as Record<string, unknown>;
+      if (typeof rec.id !== 'string' || typeof rec.email !== 'string') return null;
+      return rec as unknown as AppUserRecord;
+    };
+
     let selectColumns = AUTH_USER_SESSION_COLUMNS
       .split(',')
       .map((c) => c.trim())
       .filter(Boolean);
-    let { data: appUser, error: userError } = await supabaseAdmin
+    const initialUserRes = await supabaseAdmin
       .from('users')
       .select(selectColumns.join(', '))
       .eq('id', authData.user.id)
       .maybeSingle();
+    let appUser: AppUserRecord | null = initialUserRes.error ? null : toAppUserRecord(initialUserRes.data);
+    let userError = initialUserRes.error;
 
     for (let attempt = 0; attempt < 6 && userError && userError.code === '42703'; attempt++) {
       const msg = String(userError.message || '');
@@ -255,7 +265,7 @@ export const requireAuth = async (
         .select(selectColumns.join(', '))
         .eq('id', authData.user.id)
         .maybeSingle();
-      appUser = retryRes.data as typeof appUser;
+      appUser = retryRes.error ? null : toAppUserRecord(retryRes.data);
       userError = retryRes.error;
     }
 
@@ -265,7 +275,7 @@ export const requireAuth = async (
         .select(AUTH_USER_BASE_COLUMNS)
         .eq('id', authData.user.id)
         .maybeSingle();
-      appUser = fallbackUserRes.data as typeof appUser;
+      appUser = fallbackUserRes.error ? null : toAppUserRecord(fallbackUserRes.data);
       userError = fallbackUserRes.error;
     }
 
@@ -275,7 +285,7 @@ export const requireAuth = async (
         .select(AUTH_USER_MINIMAL_COLUMNS)
         .eq('id', authData.user.id)
         .maybeSingle();
-      appUser = minimalUserRes.data as typeof appUser;
+      appUser = minimalUserRes.error ? null : toAppUserRecord(minimalUserRes.data);
       userError = minimalUserRes.error;
     }
 
@@ -315,7 +325,7 @@ export const requireAuth = async (
         must_change_password: Boolean(authData.user.user_metadata?.must_change_password),
       };
 
-      let { data: inserted, error: insertError } = await supabaseAdmin
+      const insertRes = await supabaseAdmin
         .from('users')
         .insert({
           ...baseInsert,
@@ -323,6 +333,8 @@ export const requireAuth = async (
         })
         .select(AUTH_USER_SESSION_COLUMNS)
         .single();
+      let inserted: AppUserRecord | null = insertRes.error ? null : toAppUserRecord(insertRes.data);
+      let insertError = insertRes.error;
 
       if (insertError && (ipHash || insertError.code === '42703')) {
         // Safe fallback if 002_v2_foundations.sql or later optional columns aren't migrated yet
@@ -331,7 +343,7 @@ export const requireAuth = async (
           .insert(baseInsert)
           .select(AUTH_USER_BASE_COLUMNS)
           .single();
-        inserted = retry.data as typeof inserted;
+        inserted = retry.error ? null : toAppUserRecord(retry.data);
         insertError = retry.error;
       }
 
@@ -435,10 +447,8 @@ export const requireAuth = async (
     }
 
     const normalizedAppUser: AppUserRecord = {
-      ...(appUser as AppUserRecord),
-      default_expert: normalizeCouncilSlug(
-        (appUser as AppUserRecord).default_expert
-      ),
+      ...appUser,
+      default_expert: normalizeCouncilSlug(appUser.default_expert),
     };
     req.appUser = normalizedAppUser;
     next();

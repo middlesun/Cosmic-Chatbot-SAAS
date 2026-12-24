@@ -7,7 +7,7 @@ import {
   ArrowRight,
   Bookmark,
   Check,
-  CheckCircle2,
+  Clock,
   Download,
   Languages,
   Loader2,
@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import CustomSelect from './CustomSelect';
+import type { OrderEtaDTO } from '../instantClarity/types';
 import { formatFixedUsd } from '../../lib/currency';
 import {
   LANGUAGE_CATALOG,
@@ -44,6 +45,7 @@ interface ReportOrderFull {
   pdf_status?: 'pending' | 'generating' | 'ready' | 'failed' | null;
   refunded_at?: string | null;
   progress_step: string | null;
+  stage_key?: string | null;
   user_questions: string | null;
   credits_charged: number;
   completed_passes?: number;
@@ -53,6 +55,7 @@ interface ReportOrderFull {
   audio_url: string | null;
   linked_conversation_id: string | null;
   error_message: string | null;
+  queued_at?: string | null;
   created_at: string;
   completed_at: string | null;
 }
@@ -91,14 +94,37 @@ interface ConsultantChoice {
 }
 
 const PROGRESS_STAGES = [
-  'Preparing your chart intelligence',
-  'Investigating your circumstances',
-  'Independently verifying findings',
-  'Finalising your analysis',
+  {
+    title: 'Preparing your chart intelligence',
+    subtitle: 'Assembling your personal astrological data',
+  },
+  {
+    title: 'Investigating your circumstances',
+    subtitle: 'Examining patterns, possibilities and planetary periods',
+  },
+  {
+    title: 'Independently verifying findings',
+    subtitle: 'Reviewing the analysis for consistency',
+  },
+  {
+    title: 'Finalising your consultation',
+    subtitle: 'Preparing your personalised reading',
+  },
 ] as const;
 
 function deriveProgressStageIndex(order: ReportOrderFull): number {
+  const stageKey = String(order.stage_key || '').toLowerCase();
   const step = String(order.progress_step || '').toLowerCase();
+
+  // Check authoritative server stage_key first
+  if (stageKey) {
+    if (/final|pdf|saving|completed/.test(stageKey)) return 3;
+    if (/verify|audit|correct/.test(stageKey)) return 2;
+    if (/primary_pass|resumed/.test(stageKey)) return 1;
+    if (/prep|queue|snapshot/.test(stageKey)) return 0;
+  }
+
+  // Fallback to status and progress_step text
   if (
     order.status === 'generating_pdf' ||
     /finalis|finaliz|pdf|saving|summary|translat/.test(step)
@@ -115,6 +141,21 @@ function deriveProgressStageIndex(order: ReportOrderFull): number {
     return 0;
   }
   return 1;
+}
+
+function formatElapsedDuration(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  if (totalSec < 60) {
+    return `${totalSec}s`;
+  }
+  const totalMin = Math.floor(totalSec / 60);
+  const remSec = totalSec % 60;
+  if (totalMin < 60) {
+    return `${totalMin}m ${String(remSec).padStart(2, '0')}s`;
+  }
+  const hrs = Math.floor(totalMin / 60);
+  const remMin = totalMin % 60;
+  return `${hrs}h ${String(remMin).padStart(2, '0')}m`;
 }
 
 function formatSiblingStatus(status: string): string {
@@ -160,6 +201,12 @@ const ReportOrderDetail: React.FC = () => {
   const [partnerProfile, setPartnerProfile] = useState<ProfileMeta | null>(null);
   const [batchSiblings, setBatchSiblings] = useState<BatchSiblingItem[]>([]);
   const [notificationAvailable, setNotificationAvailable] = useState<boolean>(false);
+  const [eta, setEta] = useState<OrderEtaDTO | null>(null);
+  const [serverElapsedMs, setServerElapsedMs] = useState<number | null>(null);
+  const [etaFetchedAtMs, setEtaFetchedAtMs] = useState<number>(() => Date.now());
+  const [isPreliminaryEta, setIsPreliminaryEta] = useState<boolean>(true);
+  const [isExtendedProcessing, setIsExtendedProcessing] = useState<boolean>(false);
+  const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
   const [isLoading, setIsLoading] = useState(true);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
@@ -231,6 +278,24 @@ const ReportOrderDetail: React.FC = () => {
       setPartnerProfile(data.partnerProfile || null);
       setBatchSiblings(Array.isArray(data.batchSiblings) ? data.batchSiblings : []);
       setNotificationAvailable(Boolean(data.notificationAvailable));
+      setEta(data.eta || null);
+      if (typeof data.elapsedMs === 'number' && Number.isFinite(data.elapsedMs)) {
+        setServerElapsedMs(data.elapsedMs);
+        setEtaFetchedAtMs(Date.now());
+      } else if (typeof data.eta?.elapsedMs === 'number') {
+        setServerElapsedMs(data.eta.elapsedMs);
+        setEtaFetchedAtMs(Date.now());
+      }
+      setIsPreliminaryEta(
+        typeof data.isPreliminary === 'boolean'
+          ? data.isPreliminary
+          : Boolean(data.eta?.isPreliminary ?? true)
+      );
+      setIsExtendedProcessing(
+        typeof data.isExtendedProcessing === 'boolean'
+          ? data.isExtendedProcessing
+          : Boolean(data.eta?.isExtendedProcessing ?? false)
+      );
 
       if (data.order?.status === 'failed') {
         void refreshUser();
@@ -471,6 +536,16 @@ const ReportOrderDetail: React.FC = () => {
     return () => clearInterval(timer);
   }, [order, fetchOrder]);
 
+  // Gentle 1s tick ONLY for displaying real elapsed time while active (never a fake countdown)
+  useEffect(() => {
+    if (!order || order.status === 'completed' || order.status === 'failed') return;
+    setNowTickMs(Date.now());
+    const tick = window.setInterval(() => {
+      setNowTickMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(tick);
+  }, [order?.id, order?.status]);
+
   const handleDownloadPdf = async () => {
     if (!order) return;
     setIsDownloadingPdf(true);
@@ -606,10 +681,10 @@ const ReportOrderDetail: React.FC = () => {
       <div className="space-y-4">
         <Link
           to="/app/reports"
-          className="inline-flex items-center gap-1.5 text-xs text-[#5C5449] hover:text-[#3D3830]"
+          className="inline-flex items-center gap-1.5 min-h-[40px] text-xs font-semibold text-[#5C5449] hover:text-[#3D3830]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to Reports</span>
+          <span>Back to Your Analyses</span>
         </Link>
         <p className="text-sm text-[#7A3E36]">
           {error || 'Analysis order not found.'}
@@ -620,6 +695,17 @@ const ReportOrderDetail: React.FC = () => {
 
   const modeTag = order.astrology_mode === 'western' ? 'Western' : 'Vedic';
   const activeStageIdx = deriveProgressStageIndex(order);
+  const isActiveOrder = order.status !== 'completed' && order.status !== 'failed';
+  const liveElapsedMs = (() => {
+    if (serverElapsedMs !== null) {
+      return Math.max(0, serverElapsedMs + (isActiveOrder ? Math.max(0, nowTickMs - etaFetchedAtMs) : 0));
+    }
+    const startMs = Date.parse(order.queued_at || order.created_at);
+    return Number.isFinite(startMs) ? Math.max(0, nowTickMs - startMs) : 0;
+  })();
+  const extendedBeyondThreshold =
+    isExtendedProcessing ||
+    Boolean(eta?.extendedThresholdMs && isActiveOrder && liveElapsedMs > eta.extendedThresholdMs);
   const pdfStatus = order.pdf_status ?? (order.pdf_url ? 'ready' : null);
   const isPdfPreparing =
     order.status === 'completed' &&
@@ -627,17 +713,17 @@ const ReportOrderDetail: React.FC = () => {
   const isPdfFailed = order.status === 'completed' && pdfStatus === 'failed';
 
   return (
-    <div className="max-w-4xl space-y-6 pb-12">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className={`${isActiveOrder || order.status === 'failed' ? 'max-w-[680px] mx-auto' : 'max-w-4xl'} space-y-5 sm:space-y-6 pb-12 min-w-0`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/app/reports"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] transition-colors"
+          className="inline-flex items-center gap-1.5 min-h-[40px] text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] transition-colors cc-focus-ring rounded-lg px-1 -ml-1"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to Reports</span>
+          <span>Back to Your Analyses</span>
         </Link>
 
-        <span className="text-xs font-mono tabular-nums text-[#8B8275]">
+        <span className="text-xs font-mono tabular-nums text-[#6E665B]">
           Order {order.id.slice(0, 8)} · {modeTag} · {formatFixedUsd(order.credits_charged)}
         </span>
       </div>
@@ -677,34 +763,254 @@ const ReportOrderDetail: React.FC = () => {
         </section>
       )}
 
-      {/* Header Status / Action Banner */}
-      <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] p-6 sm:p-8 text-[#F4EFE6] space-y-6">
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
-          <div className="min-w-0">
-            <p className="text-xs text-[#B8965A] mb-1.5">
-              {reportMeta?.category || 'Instant Clarity'}
-              {profile ? ` · ${profile.name}` : ''}
-              {partnerProfile ? ` + ${partnerProfile.name}` : ''}
-              {` · ${modeTag}`}
-            </p>
-            <h1 className="font-cc-display text-2xl sm:text-3xl md:text-4xl font-semibold tracking-[-0.025em] text-[#F4EFE6] text-balance">
-              {reportMeta?.name || `${modeTag} Analysis`}
-            </h1>
-            {profile && (
-              <p className="mt-2 text-xs text-[#F4EFE6]/70">
-                {profile.name}: {profile.birth_date} {profile.birth_time} · {profile.birth_city},{' '}
-                {profile.birth_country}
-              </p>
-            )}
-            {partnerProfile && (
-              <p className="mt-1 text-xs text-[#F4EFE6]/65">
-                {partnerProfile.name}: {partnerProfile.birth_date} {partnerProfile.birth_time} ·{' '}
-                {partnerProfile.birth_city}, {partnerProfile.birth_country}
-              </p>
-            )}
-          </div>
+      {/* Warm Obsidian Confirmation & Connected 4-Stage Progress Card (active orders) */}
+      {isActiveOrder ? (
+        <div className="space-y-4">
+          <section
+            aria-label="Consultation confirmation and progress"
+            className="rounded-[24px] border border-[#B8965A]/28 bg-gradient-to-br from-[#25221E] to-[#2F2B26] p-5 sm:p-8 text-[#F4EFE6] shadow-[inset_0_1px_0_rgba(244,239,230,0.10),0_18px_40px_-14px_rgba(37,34,30,0.45)] space-y-6"
+          >
+            {/* Orbital brass checkmark ring + confirmation headline */}
+            <div className="flex flex-col items-center text-center space-y-3.5">
+              <div className="relative flex h-16 w-16 items-center justify-center" aria-hidden="true">
+                <span className="absolute inset-0 rounded-full border border-[#B8965A]/25" />
+                <span className="absolute inset-1.5 rounded-full border border-[#B8965A]/45" />
+                <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#B8965A]/18 border border-[#B8965A]/75 text-[#DFC592]">
+                  <Check className="h-5 w-5" strokeWidth={2.5} />
+                </span>
+              </div>
 
-          {order.status === 'completed' && (
+              <div className="space-y-1.5 max-w-lg">
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#B8965A]">
+                  Your consultation has been confirmed
+                </p>
+                <h1 className="font-cc-display text-2xl sm:text-[32px] font-bold tracking-[-0.025em] text-[#F4EFE6] leading-tight text-balance">
+                  Your journey to clarity begins.
+                </h1>
+                <p className="text-[15px] sm:text-base font-semibold text-[#F4EFE6]/92 pt-1 break-words">
+                  {reportMeta?.name || `${modeTag} Analysis`}
+                </p>
+                <p className="text-xs text-[#C8C0B4]">
+                  {profile ? profile.name : 'Your chart'}
+                  {partnerProfile ? ` + ${partnerProfile.name}` : ''}
+                  {` · ${modeTag}`}
+                </p>
+              </div>
+            </div>
+
+            {/* Stage header + 4 segmented brass progress lines */}
+            <div className="space-y-3 pt-4 border-t border-[#F4EFE6]/12">
+              <div className="flex items-center justify-between gap-3 text-xs sm:text-[13px]">
+                <span className="font-semibold text-[#F4EFE6]">
+                  Your analysis is underway
+                </span>
+                <span
+                  aria-live="polite"
+                  className="font-mono tabular-nums font-bold text-[#DFC592] shrink-0"
+                >
+                  Stage {activeStageIdx + 1} of 4
+                </span>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2" aria-hidden="true">
+                {PROGRESS_STAGES.map((st, idx) => {
+                  const isDone = idx < activeStageIdx;
+                  const isActive = idx === activeStageIdx;
+                  return (
+                    <div
+                      key={st.title}
+                      className={`h-1.5 rounded-full transition-colors duration-300 ${
+                        isDone
+                          ? 'bg-[#B8965A]'
+                          : isActive
+                          ? 'bg-[#DFC592]/75 animate-pulse motion-reduce:animate-none'
+                          : 'bg-[#F4EFE6]/14'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Connected vertical 4-stage list */}
+            <ol className="relative space-y-0" aria-label="Analysis stages">
+              {PROGRESS_STAGES.map((stage, idx) => {
+                const isDone = idx < activeStageIdx;
+                const isActive = idx === activeStageIdx;
+                const isLast = idx === PROGRESS_STAGES.length - 1;
+                return (
+                  <li key={stage.title} className="relative flex gap-3.5 pb-5 last:pb-0">
+                    {/* Vertical connector line */}
+                    {!isLast && (
+                      <span
+                        aria-hidden="true"
+                        className={`absolute left-[13px] top-7 bottom-0 w-px ${
+                          isDone ? 'bg-[#B8965A]/65' : 'bg-[#F4EFE6]/14'
+                        }`}
+                      />
+                    )}
+
+                    {/* Stage node indicator */}
+                    <span
+                      aria-hidden="true"
+                      className={`relative z-10 mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                        isDone
+                          ? 'border-[#B8965A] bg-[#B8965A]/22 text-[#DFC592]'
+                          : isActive
+                          ? 'border-[#DFC592] bg-[#B8965A]/14 text-[#DFC592]'
+                          : 'border-[#F4EFE6]/20 bg-[#25221E] text-[#C8C0B4]/55'
+                      }`}
+                    >
+                      {isDone ? (
+                        <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
+                      ) : isActive ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+                      ) : (
+                        <span className="h-2 w-2 rounded-full bg-[#F4EFE6]/25" />
+                      )}
+                    </span>
+
+                    {/* Stage text */}
+                    <div className="min-w-0 flex-1 pt-0.5 space-y-0.5">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <p
+                          className={`text-[13.5px] sm:text-sm leading-snug ${
+                            isDone || isActive
+                              ? 'font-bold text-[#F4EFE6]'
+                              : 'font-semibold text-[#C8C0B4]/65'
+                          }`}
+                        >
+                          {stage.title}
+                        </p>
+                        {isActive && (
+                          <span className="text-[11px] font-bold text-[#DFC592] shrink-0">
+                            In progress
+                          </span>
+                        )}
+                      </div>
+                      <p
+                        className={`text-xs leading-relaxed ${
+                          isDone || isActive ? 'text-[#C8C0B4]' : 'text-[#C8C0B4]/45'
+                        }`}
+                      >
+                        {stage.subtitle}
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+
+            {/* Footer ETA & elapsed box */}
+            <div className="rounded-[18px] border border-[#F4EFE6]/12 bg-[#1E1B17]/70 p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <Clock className="h-4 w-4 text-[#B8965A] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-xs font-bold text-[#F4EFE6]">Estimated completion</p>
+                    {extendedBeyondThreshold ? (
+                      <p className="text-xs text-[#DFC592] leading-relaxed">
+                        Your consultation is taking a little longer than expected. We are continuing carefully — there is no need to reorder.
+                      </p>
+                    ) : (
+                      <p className="text-xs text-[#C8C0B4] leading-relaxed">
+                        {isPreliminaryEta ? 'A few minutes' : eta?.label || 'A few minutes'}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="sm:text-right shrink-0 pl-6 sm:pl-0">
+                  <p className="text-[11px] text-[#C8C0B4]/80">Elapsed</p>
+                  <p className="font-mono tabular-nums text-xs font-bold text-[#F4EFE6]">
+                    {formatElapsedDuration(liveElapsedMs)}
+                  </p>
+                </div>
+              </div>
+
+              <p className="pt-2.5 border-t border-[#F4EFE6]/10 text-xs text-[#C8C0B4] leading-relaxed">
+                You don&apos;t need to keep this page open. Your consultation will be saved to Your Analyses.
+                {notificationAvailable && ' We will also notify you by email when it is ready.'}
+              </p>
+            </div>
+          </section>
+
+          <Link
+            to="/app/reports?tab=history"
+            className="w-full min-h-[48px] rounded-[14px] border border-[rgba(61,56,48,0.16)] bg-[#FFFFFF] hover:bg-[#FDFBF7] px-5 inline-flex items-center justify-center gap-2 text-sm font-bold text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.06)] cc-focus-ring transition-colors"
+          >
+            <span>View Your Analyses</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+      ) : order.status === 'failed' ? (
+        <div className="space-y-4">
+          <section
+            aria-label="Consultation could not be completed"
+            className="rounded-[24px] border border-[#7A3E36]/45 bg-gradient-to-br from-[#25221E] to-[#2F2B26] p-5 sm:p-8 text-[#F4EFE6] shadow-[inset_0_1px_0_rgba(244,239,230,0.10),0_18px_40px_-14px_rgba(37,34,30,0.45)] space-y-5"
+          >
+            <div className="flex flex-col items-center text-center space-y-3">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[#E8A59D]/40 bg-[#7A3E36]/30 text-[#E8A59D]">
+                <AlertCircle className="h-6 w-6" aria-hidden="true" />
+              </div>
+              <div className="space-y-1.5 max-w-md">
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#E8A59D]">
+                  {order.refunded_at ? 'Balance refunded automatically' : 'Refund pending confirmation'}
+                </p>
+                <h1 className="font-cc-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-[#F4EFE6]">
+                  We couldn&apos;t complete this consultation
+                </h1>
+                <p className="text-sm text-[#C8C0B4] leading-relaxed">
+                  {reportMeta?.name || `${modeTag} Analysis`}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-[16px] border border-[#7A3E36]/40 bg-[#7A3E36]/22 p-4 text-xs sm:text-[13px] text-[#F4EFE6]/90 leading-relaxed">
+              {order.error_message ||
+                (order.refunded_at
+                  ? `An unexpected interruption occurred before your analysis could finish. ${formatFixedUsd(
+                      order.credits_charged
+                    )} has been refunded to your wallet automatically, so you can try again anytime.`
+                  : 'An unexpected interruption occurred before your analysis could finish. Your refund is pending confirmation — please contact support if your balance does not update shortly.')}
+            </div>
+          </section>
+
+          <Link
+            to="/app/reports?tab=history"
+            className="w-full min-h-[48px] rounded-[14px] border border-[rgba(61,56,48,0.16)] bg-[#FFFFFF] hover:bg-[#FDFBF7] px-5 inline-flex items-center justify-center gap-2 text-sm font-bold text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.06)] cc-focus-ring transition-colors"
+          >
+            <span>View Your Analyses</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+      ) : (
+        /* Completed Header Status / Action Banner */
+        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] p-6 sm:p-8 text-[#F4EFE6] space-y-6">
+          <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
+            <div className="min-w-0">
+              <p className="text-xs text-[#B8965A] mb-1.5">
+                {reportMeta?.category || 'Instant Clarity'}
+                {profile ? ` · ${profile.name}` : ''}
+                {partnerProfile ? ` + ${partnerProfile.name}` : ''}
+                {` · ${modeTag}`}
+              </p>
+              <h1 className="font-cc-display text-2xl sm:text-3xl md:text-4xl font-semibold tracking-[-0.025em] text-[#F4EFE6] text-balance">
+                {reportMeta?.name || `${modeTag} Analysis`}
+              </h1>
+              {profile && (
+                <p className="mt-2 text-xs text-[#F4EFE6]/70">
+                  {profile.name}: {profile.birth_date} {profile.birth_time} · {profile.birth_city},{' '}
+                  {profile.birth_country}
+                </p>
+              )}
+              {partnerProfile && (
+                <p className="mt-1 text-xs text-[#F4EFE6]/65">
+                  {partnerProfile.name}: {partnerProfile.birth_date} {partnerProfile.birth_time} ·{' '}
+                  {partnerProfile.birth_city}, {partnerProfile.birth_country}
+                </p>
+              )}
+            </div>
+
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <button
                 type="button"
@@ -784,79 +1090,17 @@ const ReportOrderDetail: React.FC = () => {
                 </button>
               )}
             </div>
-          )}
-        </div>
+          </div>
 
-        {(pdfError || isPdfFailed) && order.status === 'completed' && (
-          <p className="text-xs text-[#F4EFE6]/75 border-t border-[#F4EFE6]/10 pt-3">
-            {pdfError
-              ? `${pdfError} Your web edition is complete below — you can retry the PDF download anytime.`
-              : 'PDF preparation hit a brief snag. Your full web edition is ready below, and you can click Retry PDF download anytime.'}
-          </p>
-        )}
-
-        {/* Calm 4-stage progress UI while analysis is running */}
-        {order.status !== 'completed' && order.status !== 'failed' && (
-          <div className="space-y-4 pt-4 border-t border-[#F4EFE6]/10">
-            <div className="flex items-center gap-2.5 text-xs text-[#F4EFE6]">
-              <Loader2 className="h-4 w-4 animate-spin text-[#B8965A] shrink-0" />
-              <span>{PROGRESS_STAGES[activeStageIdx]}</span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {PROGRESS_STAGES.map((stageLabel, idx) => {
-                const isDone = idx < activeStageIdx;
-                const isActive = idx === activeStageIdx;
-                return (
-                  <div
-                    key={stageLabel}
-                    className={`rounded-2xl border p-3.5 text-xs transition-colors ${
-                      isDone
-                        ? 'border-[#B8965A]/45 bg-[#B8965A]/12 text-[#F4EFE6]'
-                        : isActive
-                        ? 'border-[#F4EFE6]/30 bg-[#F4EFE6]/10 text-[#F4EFE6]'
-                        : 'border-[#F4EFE6]/10 bg-[#F4EFE6]/4 text-[#F4EFE6]/50'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="font-mono tabular-nums text-[10px]">
-                        0{idx + 1}
-                      </span>
-                      {isDone && <CheckCircle2 className="h-3.5 w-3.5 text-[#B8965A]" />}
-                    </div>
-                    <p className="leading-snug">{stageLabel}</p>
-                  </div>
-                );
-              })}
-            </div>
-
-            <p className="text-xs text-[#F4EFE6]/70 leading-relaxed">
-              {notificationAvailable
-                ? 'You can leave this page anytime. Your analysis will be saved to your account, and we will email you when it is ready.'
-                : 'You can leave this page anytime. Your analysis will be saved safely in your Reports library — email alerts are currently offline, so check back here for your completed reading.'}
+          {(pdfError || isPdfFailed) && (
+            <p className="text-xs text-[#F4EFE6]/75 border-t border-[#F4EFE6]/10 pt-3">
+              {pdfError
+                ? `${pdfError} Your web edition is complete below — you can retry the PDF download anytime.`
+                : 'PDF preparation hit a brief snag. Your full web edition is ready below, and you can click Retry PDF download anytime.'}
             </p>
-          </div>
-        )}
-
-        {order.status === 'failed' && (
-          <div className="flex items-start gap-3 rounded-2xl bg-[#7A3E36]/25 border border-[#7A3E36]/40 p-4 text-xs text-[#F4EFE6]">
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            <div>
-              <p className="font-medium">
-                {order.refunded_at
-                  ? 'Analysis could not be completed — balance refunded'
-                  : 'Analysis could not be completed'}
-              </p>
-              <p className="mt-1 text-[#F4EFE6]/80">
-                {order.error_message ||
-                  (order.refunded_at
-                    ? 'An unexpected interruption occurred. The amount charged has been refunded to your wallet automatically.'
-                    : 'An unexpected interruption occurred. Refund status is pending confirmation — contact support if your balance does not update.')}
-              </p>
-            </div>
-          </div>
-        )}
-      </section>
+          )}
+        </section>
+      )}
 
       {error && (
         <div className="rounded-2xl bg-[#7A3E36]/10 border border-[#7A3E36]/20 px-5 py-3 text-xs text-[#7A3E36]">

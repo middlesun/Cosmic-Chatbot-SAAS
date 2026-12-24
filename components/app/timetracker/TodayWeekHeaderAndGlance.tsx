@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import CustomDatePicker from '../CustomDatePicker';
 import CustomSelect from '../CustomSelect';
+import { AppButton, FilterChip } from '../ui/primitives';
 import type {
   DomainTimingEvaluation,
   IntentLensCatalogItem,
@@ -535,47 +536,46 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
       <div className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
           <div>
-            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
+            <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-[#6E665B]">
               Explore Your Life Domains
             </h2>
           </div>
-          <button
-            type="button"
+          <AppButton
+            variant="secondary"
+            size="sm"
             onClick={onToggleShowAllDomains}
-            className="self-start sm:self-auto min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-[#4A453D] hover:text-[#3D3830] px-3 py-1.5 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] transition-colors"
+            trailingIcon={
+              showAllDomains ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )
+            }
+            className="self-start sm:self-auto"
           >
-            <span>{showAllDomains ? 'Show 4 priority areas' : 'View all 9 life domains'}</span>
-            {showAllDomains ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
-            )}
-          </button>
+            {showAllDomains ? 'Show 4 priority areas' : 'View all 9 life domains'}
+          </AppButton>
         </div>
 
         {/* Interactive Intent Lens Filter Row */}
         <div
           role="tablist"
           aria-label="Life Intent Lenses"
-          className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1"
+          className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1"
         >
           {intentLenses.map((lens) => {
             const active = lens.id === activeIntentLens;
             return (
-              <button
+              <FilterChip
                 key={lens.id}
-                type="button"
                 role="tab"
                 aria-selected={active}
+                selected={active}
                 onClick={() => onChangeIntentLens(lens.id)}
-                className={`min-h-[38px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors border focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                  active
-                    ? 'bg-[#4A453D] text-[#FAF7F2] border-[#4A453D]'
-                    : 'bg-[#FDFBF7] text-[#5C5449] border-[#3D3830]/12 hover:bg-[#F1ECE3] hover:text-[#3D3830]'
-                }`}
+                className="min-h-[36px] shrink-0 whitespace-nowrap"
               >
                 {lens.shortLabel || lens.label}
-              </button>
+              </FilterChip>
             );
           })}
         </div>
@@ -591,9 +591,9 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
                 key={dom.domainId}
                 type="button"
                 onClick={() => onFocusDomain?.(dom.domainId)}
-                className={`text-left rounded-2xl border p-4 transition-colors bg-[#FDFBF7] hover:bg-[#F5EFE6]/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                className={`text-left rounded-2xl border p-4 transition-all bg-[#FFFFFF] shadow-[var(--cc-shadow-xs)] hover:bg-[#FAF7F2] hover:shadow-[var(--cc-shadow-sm)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] cursor-pointer ${
                   isLensHighlighted
-                    ? 'border-[#B8965A]/60 ring-1 ring-[#B8965A]/20'
+                    ? 'border-[#B8965A]/65 ring-1 ring-[#B8965A]/25'
                     : 'border-[#3D3830]/10'
                 }`}
               >

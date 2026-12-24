@@ -1439,7 +1439,12 @@ router.patch('/users/:id', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  const targetUserId = req.params.id;
+  const rawTargetUserId = req.params.id;
+  const targetUserId = (Array.isArray(rawTargetUserId) ? rawTargetUserId[0] : rawTargetUserId)?.trim();
+  if (!targetUserId) {
+    res.status(400).json({ error: 'Invalid user ID' });
+    return;
+  }
   const {
     tier,
     account_status,
@@ -1565,7 +1570,7 @@ router.patch('/users/:id', async (req: AuthenticatedRequest, res) => {
           userId: targetUserId,
           dedupeKey: `wallet.topup.manual:${dedupeSuffix}`,
           vars: {
-            amountFormatted: formatFixedUsd(unitsToUsd(roundedDelta)),
+            amountFormatted: formatFixedUsd(roundedDelta),
             creditsAmount: roundedDelta.toLocaleString('en-US'),
             reason: appliedNote,
             referenceId: refId,
@@ -1584,7 +1589,7 @@ router.patch('/users/:id', async (req: AuthenticatedRequest, res) => {
           userId: targetUserId,
           dedupeKey: `wallet.bonus.granted:${dedupeSuffix}`,
           vars: {
-            amountFormatted: formatFixedUsd(unitsToUsd(roundedDelta)),
+            amountFormatted: formatFixedUsd(roundedDelta),
             creditsAmount: roundedDelta.toLocaleString('en-US'),
             reason: appliedNote,
             referenceId: refId,

@@ -27,6 +27,7 @@ export interface AppUser {
   chat_font_size?: 'sm' | 'base' | 'lg' | null;
   chat_numeric_font?: 'dm_sans' | 'inter' | 'plus_jakarta' | 'roboto' | 'cormorant' | 'jetbrains_mono' | null;
   suggestions_auto_expand?: boolean | null;
+  default_reading_mode?: 'simple' | 'detailed' | null;
   user_context_preferences?: UserContextPreferences | null;
   timezone?: string | null;
   proactive_opt_in?: boolean | null;

@@ -829,7 +829,7 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
       const title = row.package_slug
         ? row.package_slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
         : 'Online Top-Up';
-      const balanceUsd = formatFixedUsd(unitsToUsd(Number(row.credits_granted || 0)));
+      const balanceUsd = formatFixedUsd(Number(row.credits_granted || 0));
 
       receipt = {
         kind: 'payment',

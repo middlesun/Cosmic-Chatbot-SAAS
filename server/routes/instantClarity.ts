@@ -55,7 +55,7 @@ const PUBLIC_PRODUCT_COLUMNS =
   'id, slug, name, category, topic_id, short_description, price_credits, sort_order, is_active, customer_question, alt_questions_json, is_featured, is_custom_order_template, requires_synastry, about_markdown, deliverables_json, methodology_markdown, artwork_url, intake_schema_json, important_note_markdown, complementary_slugs_json, delivery_copy, estimated_duration_label';
 
 const MY_ORDERS_LIGHT_COLUMNS =
-  'id, batch_id, report_catalog_id, profile_id, partner_profile_id, status, pdf_status, progress_step, credits_charged, created_at, completed_at, linked_conversation_id, custom_question_text';
+  'id, batch_id, report_catalog_id, profile_id, partner_profile_id, status, pdf_status, progress_step, credits_charged, refunded_at, created_at, completed_at, linked_conversation_id, custom_question_text';
 
 const MY_ORDERS_LEGACY_COLUMNS =
   'id, report_catalog_id, profile_id, status, progress_step, credits_charged, created_at, completed_at, linked_conversation_id';

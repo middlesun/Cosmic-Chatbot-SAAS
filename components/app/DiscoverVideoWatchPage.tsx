@@ -16,6 +16,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { AppButton, SurfaceCard } from './ui/primitives';
 import AdminVideoInspectDrawer from './discover/AdminVideoInspectDrawer';
 import {
   DISCOVER_SAVED_STATE_KEY,
@@ -299,81 +300,91 @@ const DiscoverVideoWatchPage: React.FC = () => {
     <div className="w-full min-w-0 pb-16 space-y-6">
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
+        <AppButton
+          variant="secondary"
+          size="sm"
           onClick={handleBackToBrowse}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] hover:bg-[#F1ECE3] px-3.5 py-2 text-xs font-semibold text-[#3D3830] transition-colors cursor-pointer"
+          leadingIcon={<ArrowLeft className="h-3.5 w-3.5" />}
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to Videos</span>
-        </button>
+          Back to Videos
+        </AppButton>
 
         {isAllowedAdmin && data?.video && (
-          <button
-            type="button"
+          <AppButton
+            variant="destructive"
+            size="sm"
             onClick={() => setInspectOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#7A3E36]/25 bg-[#7A3E36]/10 hover:bg-[#7A3E36]/18 px-3.5 py-2 text-xs font-semibold text-[#7A3E36] transition-colors cursor-pointer"
+            leadingIcon={<ShieldAlert className="h-3.5 w-3.5" />}
           >
-            <ShieldAlert className="h-3.5 w-3.5" />
-            <span>Inspect / Fix Topic</span>
-          </button>
+            Inspect / Fix Topic
+          </AppButton>
         )}
       </div>
 
       {isPreviewMode && previewLoginPrompt && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FDFBF7] border border-[#B8965A]/35 px-4 py-3 text-xs text-[#3D3830] shadow-xs">
+        <SurfaceCard
+          level="feature"
+          radius="xl"
+          padding="sm"
+          className="flex flex-wrap items-center justify-between gap-3 border-[#B8965A]/35 text-xs text-[#3D3830]"
+        >
           <div className="flex items-center gap-2 min-w-0">
             <Sparkles className="h-4 w-4 text-[#B8965A] shrink-0" />
             <span>{previewLoginPrompt}</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
+            <AppButton
+              variant="primary"
+              size="xs"
               onClick={() => navigate('/app/login')}
-              className="rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-3.5 py-1.5 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
             >
               Sign in
-            </button>
-            <button
-              type="button"
+            </AppButton>
+            <AppButton
+              variant="tertiary"
+              size="xs"
               onClick={() => setPreviewLoginPrompt(null)}
               aria-label="Dismiss sign in prompt"
-              className="px-2 py-1 text-xs text-[#8B8275] hover:text-[#3D3830] cursor-pointer"
             >
               Dismiss
-            </button>
+            </AppButton>
           </div>
-        </div>
+        </SurfaceCard>
       )}
 
       {loading && (
         <div className="space-y-4 animate-pulse">
-          <div className="aspect-video w-full rounded-2xl bg-[#EAE3D7]" />
-          <div className="h-6 w-2/3 rounded bg-[#EAE3D7]" />
-          <div className="h-4 w-1/3 rounded bg-[#EAE3D7]/70" />
+          <div className="aspect-video w-full rounded-2xl bg-[#EFEAE0]" />
+          <div className="h-6 w-2/3 rounded bg-[#EFEAE0]" />
+          <div className="h-4 w-1/3 rounded bg-[#EFEAE0]/70" />
         </div>
       )}
 
       {errorMsg && !loading && (
-        <div className="rounded-3xl bg-[#FDFBF7] border border-[#7A3E36]/20 p-8 text-center space-y-3">
+        <SurfaceCard
+          level="elevated"
+          radius="2xl"
+          padding="lg"
+          className="border-[#7A3E36]/20 text-center space-y-3"
+        >
           <p className="text-sm font-semibold text-[#7A3E36]">{errorMsg}</p>
           <div className="flex flex-wrap items-center justify-center gap-2.5">
-            <button
-              type="button"
+            <AppButton
+              variant="secondary"
+              size="sm"
               onClick={() => void loadVideoDetail()}
-              className="rounded-xl border border-[#3D3830]/15 bg-[#F1ECE3] hover:bg-[#EAE3D7] px-5 py-2 text-xs font-semibold text-[#3D3830] cursor-pointer"
             >
               Try again
-            </button>
-            <button
-              type="button"
+            </AppButton>
+            <AppButton
+              variant="primary"
+              size="sm"
               onClick={() => navigate('/app/videos')}
-              className="rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-5 py-2 text-xs font-semibold text-[#FAF7F2] cursor-pointer"
             >
               Return to Videos
-            </button>
+            </AppButton>
           </div>
-        </div>
+        </SurfaceCard>
       )}
 
       {!loading && data?.video && (
@@ -419,48 +430,56 @@ const DiscoverVideoWatchPage: React.FC = () => {
 
                 {/* Action Strip */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
+                  <AppButton
+                    variant="secondary"
+                    size="sm"
+                    selected={data.video.isWatchLater}
                     onClick={() => void handleToggleCollection('watch_later')}
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    leadingIcon={
+                      data.video.isWatchLater ? (
+                        <Check className="h-3.5 w-3.5 text-[#2D6A4F]" />
+                      ) : (
+                        <Bookmark className="h-3.5 w-3.5 text-[#8B7355]" />
+                      )
+                    }
+                    className={
                       data.video.isWatchLater
-                        ? 'bg-[#2D6A4F]/12 border-[#2D6A4F]/30 text-[#2D6A4F]'
-                        : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#3D3830] hover:bg-[#F1ECE3]'
-                    }`}
+                        ? '!bg-[#2D6A4F]/12 !border-[#2D6A4F]/30 !text-[#2D6A4F]'
+                        : ''
+                    }
                   >
-                    {data.video.isWatchLater ? (
-                      <Check className="h-3.5 w-3.5" />
-                    ) : (
-                      <Bookmark className="h-3.5 w-3.5 text-[#8B7355]" />
-                    )}
-                    <span>{data.video.isWatchLater ? 'Saved' : 'Watch Later'}</span>
-                  </button>
+                    {data.video.isWatchLater ? 'Saved' : 'Watch Later'}
+                  </AppButton>
 
-                  <button
-                    type="button"
+                  <AppButton
+                    variant="secondary"
+                    size="sm"
+                    selected={data.video.isFavourite}
                     onClick={() => void handleToggleCollection('favourite')}
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    leadingIcon={
+                      <Heart
+                        className={`h-3.5 w-3.5 ${
+                          data.video.isFavourite ? 'fill-[#7A3E36] text-[#7A3E36]' : 'text-[#8B7355]'
+                        }`}
+                      />
+                    }
+                    className={
                       data.video.isFavourite
-                        ? 'bg-[#7A3E36]/12 border-[#7A3E36]/30 text-[#7A3E36]'
-                        : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#3D3830] hover:bg-[#F1ECE3]'
-                    }`}
+                        ? '!bg-[#7A3E36]/12 !border-[#7A3E36]/30 !text-[#7A3E36]'
+                        : ''
+                    }
                   >
-                    <Heart
-                      className={`h-3.5 w-3.5 ${
-                        data.video.isFavourite ? 'fill-[#7A3E36] text-[#7A3E36]' : 'text-[#8B7355]'
-                      }`}
-                    />
-                    <span>{data.video.isFavourite ? 'Favourited' : 'Favourite'}</span>
-                  </button>
+                    {data.video.isFavourite ? 'Favourited' : 'Favourite'}
+                  </AppButton>
 
-                  <button
-                    type="button"
+                  <AppButton
+                    variant="secondary"
+                    size="sm"
                     onClick={handleShare}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] hover:bg-[#F1ECE3] px-3 py-2 text-xs font-semibold text-[#3D3830] transition-colors cursor-pointer"
+                    leadingIcon={<Share2 className="h-3.5 w-3.5 text-[#8B7355]" />}
                   >
-                    <Share2 className="h-3.5 w-3.5 text-[#8B7355]" />
-                    <span>Share</span>
-                  </button>
+                    Share
+                  </AppButton>
                 </div>
               </div>
 
@@ -477,8 +496,8 @@ const DiscoverVideoWatchPage: React.FC = () => {
 
             {/* Curated Chapters / Timestamps */}
             {data.video.timestamps.length > 0 && (
-              <div className="rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/12 p-4 space-y-2.5">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#8B8275]">
+              <SurfaceCard level="elevated" radius="xl" padding="md" className="space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6E665B]">
                   <Clock className="h-3.5 w-3.5" />
                   <span>Key Timestamps</span>
                 </div>
@@ -490,8 +509,8 @@ const DiscoverVideoWatchPage: React.FC = () => {
                       onClick={() => handleSeekChapter(ts.start_seconds, idx)}
                       className={`w-full flex items-center justify-between gap-3 py-2 text-left text-xs transition-colors cursor-pointer ${
                         activeChapterIdx === idx
-                          ? 'text-[#3D3830] font-semibold'
-                          : 'text-[#5C5449] hover:text-[#3D3830]'
+                          ? 'text-[#3D3830] font-bold'
+                          : 'text-[#5C5449] hover:text-[#3D3830] font-medium'
                       }`}
                     >
                       <span className="truncate">{ts.label}</span>
@@ -501,14 +520,14 @@ const DiscoverVideoWatchPage: React.FC = () => {
                     </button>
                   ))}
                 </div>
-              </div>
+              </SurfaceCard>
             )}
           </div>
 
           {/* Right Context Column: "How does this apply to your chart?" + Related Libraries */}
           <div className="lg:col-span-4 min-w-0 space-y-5">
             {/* The CosmicCouncil Chart Application Loop */}
-            <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 space-y-4">
+            <SurfaceCard level="elevated" radius="2xl" padding="md" className="space-y-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#B8965A]">
                   <Sparkles className="h-3.5 w-3.5" />
@@ -540,20 +559,21 @@ const DiscoverVideoWatchPage: React.FC = () => {
                 </p>
               )}
 
-              <button
-                type="button"
+              <AppButton
+                variant="primary"
+                size="md"
+                fullWidth
                 onClick={handleAskCouncil}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-4 py-3 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
+                leadingIcon={<MessageSquare className="h-4 w-4" />}
               >
-                <MessageSquare className="h-4 w-4" />
-                <span>Ask your Council about this</span>
-              </button>
-            </section>
+                Ask your Council about this
+              </AppButton>
+            </SurfaceCard>
 
             {/* Explore Related Topic Libraries */}
             {data.relatedLibraries.length > 0 && (
-              <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 space-y-3">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#8B8275]">
+              <SurfaceCard level="elevated" radius="2xl" padding="md" className="space-y-3">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6E665B]">
                   <BookOpen className="h-3.5 w-3.5" />
                   <span>Explore Related Libraries</span>
                 </div>
@@ -567,13 +587,13 @@ const DiscoverVideoWatchPage: React.FC = () => {
                         const qs = profileId ? `?profileId=${encodeURIComponent(profileId)}` : '';
                         navigate(`/app/videos/library/${encodeURIComponent(lib.slug)}${qs}`);
                       }}
-                      className="w-full flex items-center justify-between gap-3 rounded-2xl bg-[#FAF7F2] hover:bg-[#F1ECE3] border border-[#3D3830]/10 px-3.5 py-2.5 text-left transition-colors cursor-pointer"
+                      className="w-full flex items-center justify-between gap-3 rounded-2xl bg-[#FAF7F2] hover:bg-[#EFEAE0]/70 border border-[#3D3830]/10 px-3.5 py-2.5 text-left transition-colors cursor-pointer"
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-[#3D3830] truncate">
                           {lib.title}
                         </div>
-                        <div className="text-[11px] text-[#8B8275] truncate">
+                        <div className="text-[11px] text-[#6E665B] truncate">
                           {lib.chartFactLabel || `${lib.videoCount} videos`}
                         </div>
                       </div>
@@ -581,7 +601,7 @@ const DiscoverVideoWatchPage: React.FC = () => {
                     </button>
                   ))}
                 </div>
-              </section>
+              </SurfaceCard>
             )}
           </div>
         </div>

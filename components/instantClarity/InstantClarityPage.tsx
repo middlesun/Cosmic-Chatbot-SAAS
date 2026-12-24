@@ -1,28 +1,45 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowRight, CheckCircle2, Clock, FileText, Loader2 } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  FileText,
+  Loader2,
+} from 'lucide-react';
 import { useAuth } from '../app/AuthContext';
+import { SegmentedControl, SurfaceCard } from '../app/ui/primitives';
 import UniversalConsultationForm from './UniversalConsultationForm';
 import ChatConsultantsPanel from './ChatConsultantsPanel';
 import type { UserOrderLightDTO } from './types';
 import { formatFixedUsd } from '../../lib/currency';
 
 type PrimaryTab = 'ask' | 'packages' | 'chat' | 'history';
+type JourneyTab = 'ask' | 'packages' | 'chat';
 
-function formatOrderStatusLabel(status: string): string {
-  switch (status) {
+const ACTIVE_ORDER_STATUSES = new Set(['queued', 'processing', 'generating_pdf']);
+
+function isOrderActive(status: string): boolean {
+  return ACTIVE_ORDER_STATUSES.has(status);
+}
+
+function formatOrderStatusLabel(order: UserOrderLightDTO): string {
+  switch (order.status) {
     case 'completed':
       return 'Ready';
     case 'processing':
-      return 'Preparing';
+      return 'In progress';
     case 'generating_pdf':
       return 'Finalising';
     case 'queued':
       return 'Queued';
     case 'failed':
-      return 'Refunded / Failed';
+      return order.refunded_at ? 'Refunded' : 'Failed · Refund pending';
     default:
-      return status;
+      return order.status;
   }
 }
 
@@ -70,32 +87,63 @@ const InstantClarityPage: React.FC = () => {
   const [orders, setOrders] = useState<UserOrderLightDTO[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersError, setOrdersError] = useState<string | null>(null);
+  const hasLoadedOrdersRef = useRef(false);
 
-  const fetchMyOrders = useCallback(async () => {
-    if (!isAuthenticated) return;
-    setOrdersLoading(true);
-    setOrdersError(null);
-    try {
-      const token = await getAccessToken();
-      if (!token) return;
-      const res = await fetch('/api/instant-clarity/my-orders?limit=50', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not load your analyses.');
-      setOrders(Array.isArray(data.orders) ? data.orders : []);
-    } catch (err) {
-      setOrdersError(err instanceof Error ? err.message : 'Unable to load your analyses.');
-    } finally {
-      setOrdersLoading(false);
-    }
-  }, [isAuthenticated, getAccessToken]);
+  const fetchMyOrders = useCallback(
+    async (silent = false) => {
+      if (!isAuthenticated) return;
+      if (!silent && !hasLoadedOrdersRef.current) {
+        setOrdersLoading(true);
+      }
+      if (!silent) {
+        setOrdersError(null);
+      }
+      try {
+        const token = await getAccessToken();
+        if (!token) return;
+        const res = await fetch('/api/instant-clarity/my-orders?limit=50', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not load your analyses.');
+        setOrders(Array.isArray(data.orders) ? data.orders : []);
+        hasLoadedOrdersRef.current = true;
+      } catch (err) {
+        if (!silent) {
+          setOrdersError(err instanceof Error ? err.message : 'Unable to load your analyses.');
+        }
+      } finally {
+        if (!silent) {
+          setOrdersLoading(false);
+        }
+      }
+    },
+    [isAuthenticated, getAccessToken]
+  );
 
+  // Fetch lightweight order list on mount when signed in (powers active count badge + banner)
   useEffect(() => {
-    if (isAuthenticated && activeTab === 'history') {
-      void fetchMyOrders();
+    if (!isAuthenticated) {
+      setOrders([]);
+      hasLoadedOrdersRef.current = false;
+      return;
     }
+    void fetchMyOrders(activeTab !== 'history');
   }, [isAuthenticated, activeTab, fetchMyOrders]);
+
+  const activeOrders = useMemo(
+    () => orders.filter((ord) => isOrderActive(ord.status)),
+    [orders]
+  );
+
+  // Lightweight background polling only while at least one consultation is underway
+  useEffect(() => {
+    if (!isAuthenticated || activeOrders.length === 0) return;
+    const timer = window.setInterval(() => {
+      void fetchMyOrders(true);
+    }, 12_000);
+    return () => window.clearInterval(timer);
+  }, [isAuthenticated, activeOrders.length, fetchMyOrders]);
 
   const handleSelectTab = useCallback(
     (nextTab: PrimaryTab) => {
@@ -146,11 +194,13 @@ const InstantClarityPage: React.FC = () => {
     [activeTab, setSearchParams]
   );
 
+  const primaryActiveOrder = activeOrders[0] || null;
+
   return (
-    <div className="w-full max-w-[760px] mx-auto space-y-5">
-      {/* Header with quiet secondary Your Analyses link for signed-in users */}
-      <div className="flex items-baseline justify-between gap-3">
-        <h1 className="font-cc-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#3D3830] [text-wrap:balance]">
+    <div className="w-full max-w-[760px] mx-auto space-y-4 sm:space-y-5 min-w-0">
+      {/* Header with prominent elevated Your Analyses button & Aged Brass active badge */}
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="font-cc-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-[#3D3830] [text-wrap:balance] min-w-0">
           Instant Clarity
         </h1>
 
@@ -158,63 +208,74 @@ const InstantClarityPage: React.FC = () => {
           <button
             type="button"
             onClick={() => handleSelectTab(activeTab === 'history' ? 'ask' : 'history')}
-            className={`text-xs sm:text-[13px] font-medium whitespace-nowrap transition-colors shrink-0 cursor-pointer ${
+            aria-pressed={activeTab === 'history'}
+            className={`min-h-[42px] inline-flex items-center gap-2 rounded-[12px] border px-3 sm:px-3.5 text-[12.5px] sm:text-[13px] font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer cc-focus-ring ${
               activeTab === 'history'
-                ? 'text-[#3D3830] underline underline-offset-4'
-                : 'text-[#6E6559] hover:text-[#3D3830]'
+                ? 'border-[#8B7355]/55 bg-[#F7F1E5] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_3px_rgba(61,56,48,0.08)]'
+                : 'border-[rgba(61,56,48,0.16)] bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.06)] hover:border-[rgba(61,56,48,0.28)] hover:bg-[#FDFBF7]'
             }`}
           >
-            {activeTab === 'history' ? 'Back to consultation' : 'Your Analyses'}
+            <BookOpen className="h-4 w-4 text-[#8B7355] shrink-0" aria-hidden="true" />
+            <span>{activeTab === 'history' ? 'Back to consultation' : 'Your Analyses'}</span>
+            {activeOrders.length > 0 && activeTab !== 'history' && (
+              <span
+                aria-label={`${activeOrders.length} active consultation${activeOrders.length === 1 ? '' : 's'}`}
+                className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#B8965A] px-1.5 text-[11px] font-bold tabular-nums text-[#25221E]"
+              >
+                {activeOrders.length}
+              </span>
+            )}
           </button>
         )}
       </div>
 
-      {/* Primary navigation — Ask Question | Packages | Chat (consistent full width) */}
-      <div
-        role="tablist"
-        aria-label="Consultation journey"
-        className="w-full grid grid-cols-3 gap-1 rounded-[15px] bg-[#EAE3D7]/80 border border-[#3D3830]/12 p-1"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'ask'}
-          onClick={() => handleSelectTab('ask')}
-          className={`min-h-[44px] rounded-[11px] px-2 sm:px-4 text-[13.5px] sm:text-[14px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-            activeTab === 'ask'
-              ? 'bg-[#4A453D] text-[#FAF7F2]'
-              : 'text-[#5C5449] hover:text-[#3D3830]'
-          }`}
+      {/* Layered Phase 04 segmented 3-tab bar — Ask Question | Packages | Chat */}
+      {activeTab !== 'history' && (
+        <SegmentedControl<JourneyTab>
+          value={activeTab}
+          onChange={(nextVal) => handleSelectTab(nextVal)}
+          ariaLabel="Consultation journey"
+          fullWidth
+          size="md"
+          options={[
+            { value: 'ask', label: 'Ask Question' },
+            { value: 'packages', label: 'Packages' },
+            { value: 'chat', label: 'Chat' },
+          ]}
+        />
+      )}
+
+      {/* Subtle active consultation banner directly beneath tabs */}
+      {isAuthenticated && activeTab !== 'history' && primaryActiveOrder && (
+        <Link
+          to={`/app/reports/${primaryActiveOrder.id}`}
+          className="group flex items-center justify-between gap-3 rounded-[16px] border border-[rgba(184,150,90,0.34)] bg-[linear-gradient(155deg,#F7F1E5_0%,#EFE4CF_100%)] px-4 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_2px_6px_-2px_rgba(61,56,48,0.08)] hover:border-[#B8965A]/65 transition-all cc-focus-ring"
         >
-          Ask Question
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'packages'}
-          onClick={() => handleSelectTab('packages')}
-          className={`min-h-[44px] rounded-[11px] px-2 sm:px-4 text-[13.5px] sm:text-[14px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-            activeTab === 'packages'
-              ? 'bg-[#4A453D] text-[#FAF7F2]'
-              : 'text-[#5C5449] hover:text-[#3D3830]'
-          }`}
-        >
-          Packages
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'chat'}
-          onClick={() => handleSelectTab('chat')}
-          className={`min-h-[44px] rounded-[11px] px-2 sm:px-4 text-[13.5px] sm:text-[14px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-            activeTab === 'chat'
-              ? 'bg-[#4A453D] text-[#FAF7F2]'
-              : 'text-[#5C5449] hover:text-[#3D3830]'
-          }`}
-        >
-          Chat
-        </button>
-      </div>
+          <div className="flex items-center gap-3 min-w-0">
+            <Loader2
+              className="h-4 w-4 animate-spin text-[#B8965A] shrink-0 motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
+              <p className="text-[12.5px] font-bold text-[#3D3830] leading-tight">
+                {activeOrders.length > 1
+                  ? `${activeOrders.length} consultations underway`
+                  : 'Your consultation is underway'}
+              </p>
+              <p className="text-xs text-[#5C5449] truncate mt-0.5">
+                {primaryActiveOrder.product_name || 'Instant Clarity Analysis'}
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-0.5 text-xs font-bold text-[#3D3830] shrink-0 whitespace-nowrap">
+            <span>View progress</span>
+            <ChevronRight
+              className="h-4 w-4 text-[#8B7355] transition-transform group-hover:translate-x-0.5"
+              aria-hidden="true"
+            />
+          </span>
+        </Link>
+      )}
 
       {/* Active View — Identical outer width across Ask Question, Packages, Chat, and Your Analyses */}
       {activeTab === 'ask' || activeTab === 'packages' ? (
@@ -234,60 +295,70 @@ const InstantClarityPage: React.FC = () => {
       ) : (
         <section className="space-y-4" aria-label="Your saved analyses">
           {ordersLoading ? (
-            <div className="rounded-[24px] border border-[#3D3830]/12 bg-[#FDFBF7] p-12 text-center space-y-2">
+            <SurfaceCard level="elevated" radius="2xl" padding="lg" className="text-center space-y-2 py-12">
               <Loader2 className="h-5 w-5 animate-spin text-[#B8965A] mx-auto" />
-              <p className="text-xs text-[#8B8275]">Loading your saved analyses…</p>
-            </div>
+              <p className="text-xs text-[#6E665B]">Loading your saved analyses…</p>
+            </SurfaceCard>
           ) : ordersError ? (
-            <div className="rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-4 py-3 text-xs text-[#7A3E36]">
+            <div className="rounded-[16px] border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-4 py-3 text-xs text-[#7A3E36]">
               {ordersError}
             </div>
           ) : orders.length === 0 ? (
-            <div className="rounded-[24px] border border-[#3D3830]/12 bg-[#FDFBF7] p-10 text-center space-y-3">
-              <FileText className="h-6 w-6 text-[#8B8275] mx-auto" />
-              <p className="font-cc-display text-xl text-[#3D3830]">No analyses yet</p>
+            <SurfaceCard level="elevated" radius="2xl" padding="lg" className="text-center space-y-3 py-10">
+              <FileText className="h-6 w-6 text-[#6E665B] mx-auto" />
+              <p className="font-cc-display text-xl font-bold text-[#3D3830]">No analyses yet</p>
               <p className="text-xs text-[#5C5449]">
                 Ask a question or pick a curated package to generate your first consultation.
               </p>
               <button
                 type="button"
                 onClick={() => handleSelectTab('ask')}
-                className="min-h-[42px] rounded-xl bg-[#4A453D] px-5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                className="min-h-[44px] rounded-[12px] bg-[#4A453D] px-5 text-xs font-bold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer cc-focus-ring"
               >
                 Ask a question
               </button>
-            </div>
+            </SurfaceCard>
           ) : (
-            <div className="rounded-[24px] border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden divide-y divide-[#3D3830]/8">
+            <SurfaceCard
+              level="elevated"
+              radius="2xl"
+              padding="none"
+              className="overflow-hidden divide-y divide-[rgba(61,56,48,0.08)]"
+            >
               {orders.map((order) => {
                 const isReady = order.status === 'completed';
                 const isFailed = order.status === 'failed';
+                const isActive = isOrderActive(order.status);
                 return (
                   <Link
                     key={order.id}
                     to={`/app/reports/${order.id}`}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5 hover:bg-[#FAF7F2] transition-colors"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5 hover:bg-[#FAF7F2] transition-colors cc-focus-ring"
                   >
                     <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         {isReady ? (
                           <CheckCircle2 className="h-4 w-4 text-[#2D6A4F] shrink-0" />
                         ) : isFailed ? (
                           <AlertCircle className="h-4 w-4 text-[#7A3E36] shrink-0" />
+                        ) : isActive ? (
+                          <Loader2 className="h-4 w-4 text-[#B8965A] animate-spin shrink-0 motion-reduce:animate-none" />
                         ) : (
                           <Clock className="h-4 w-4 text-[#9A7C44] shrink-0" />
                         )}
-                        <span className="text-sm font-medium text-[#3D3830] truncate">
+                        <span className="text-sm font-bold text-[#3D3830] truncate">
                           {order.product_name || 'Instant Clarity Analysis'}
                         </span>
                       </div>
-                      <p className="text-xs text-[#8B8275]">
+                      <p className="text-xs text-[#6E665B] break-words">
                         <span>{order.profile_name || 'Profile'}</span>
                         {order.partner_profile_name && (
                           <span> + {order.partner_profile_name}</span>
                         )}
                         <span aria-hidden="true"> · </span>
-                        <span>{formatOrderStatusLabel(order.status)}</span>
+                        <span className={isActive ? 'font-semibold text-[#8B7355]' : undefined}>
+                          {formatOrderStatusLabel(order)}
+                        </span>
                         {isReady && (
                           <>
                             <span aria-hidden="true"> · </span>
@@ -297,7 +368,7 @@ const InstantClarityPage: React.FC = () => {
                         {order.batch_id && (
                           <>
                             <span aria-hidden="true"> · </span>
-                            <span className="font-mono text-[#6E6559]">
+                            <span className="font-mono text-[#5C5449]">
                               Order {order.batch_id.slice(0, 8)}
                             </span>
                           </>
@@ -317,14 +388,14 @@ const InstantClarityPage: React.FC = () => {
                       </p>
                     </div>
 
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-[#3D3830] shrink-0">
-                      <span>{isReady ? 'Open' : 'View status'}</span>
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-[#3D3830] shrink-0">
+                      <span>{isReady ? 'Open' : 'View progress'}</span>
                       <ArrowRight className="h-3.5 w-3.5" />
                     </span>
                   </Link>
                 );
               })}
-            </div>
+            </SurfaceCard>
           )}
         </section>
       )}

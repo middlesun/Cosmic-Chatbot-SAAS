@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { sanitizeHumanCallName } from '../services/abuseGuard';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
+import { logger } from '../lib/logger';
 import {
   PROMPT_EXTRACTION_REFUSAL,
   countWords,
@@ -162,6 +163,7 @@ const MESSAGE_SELECT_COLUMNS_BASE =
   'id, conversation_id, parent_message_id, role, content, word_count, expert_used, mode_used, output_format_used, language_used, is_starred, excluded_from_context, followups_json, credits_charged, created_at';
 const MESSAGE_SELECT_COLUMNS = `${MESSAGE_SELECT_COLUMNS_BASE}, suggestions_json`;
 const MESSAGE_SELECT_COLUMNS_V2 = `${MESSAGE_SELECT_COLUMNS}, reaction, render_style, referral_json`;
+const MESSAGE_SELECT_COLUMNS_V3 = `${MESSAGE_SELECT_COLUMNS_V2}, simple_content, reading_mode_default`;
 
 function normalizeConversationDefaults(row: Record<string, unknown>): Record<string, unknown> {
   return {
@@ -184,6 +186,8 @@ function normalizeMessageDefaults(row: Record<string, unknown>): Record<string, 
     reaction: null,
     render_style: null,
     referral_json: null,
+    simple_content: null,
+    reading_mode_default: null,
     ...row,
   };
 }
@@ -2479,26 +2483,33 @@ router.get('/conversations/:id/messages', requireAuth, async (req: Authenticated
   };
 
   let rawRows: Array<Record<string, unknown>> = [];
-  const msgV2 = await buildMsgQuery(MESSAGE_SELECT_COLUMNS_V2);
-  if (!msgV2.error && msgV2.data) {
-    rawRows = (msgV2.data as unknown as Array<Record<string, unknown>>).map(
+  const msgV3 = await buildMsgQuery(MESSAGE_SELECT_COLUMNS_V3);
+  if (!msgV3.error && msgV3.data) {
+    rawRows = (msgV3.data as unknown as Array<Record<string, unknown>>).map(
       normalizeMessageDefaults
     );
   } else {
-    const msgPrimary = await buildMsgQuery(MESSAGE_SELECT_COLUMNS);
-    if (msgPrimary.error) {
-      const msgFallback = await buildMsgQuery(MESSAGE_SELECT_COLUMNS_BASE);
-      if (msgFallback.error) {
-        res.status(500).json({ error: 'Failed to load messages' });
-        return;
-      }
-      rawRows = (msgFallback.data as unknown as Array<Record<string, unknown>>).map(
+    const msgV2 = await buildMsgQuery(MESSAGE_SELECT_COLUMNS_V2);
+    if (!msgV2.error && msgV2.data) {
+      rawRows = (msgV2.data as unknown as Array<Record<string, unknown>>).map(
         normalizeMessageDefaults
       );
     } else {
-      rawRows = (msgPrimary.data as unknown as Array<Record<string, unknown>>).map(
-        normalizeMessageDefaults
-      );
+      const msgPrimary = await buildMsgQuery(MESSAGE_SELECT_COLUMNS);
+      if (msgPrimary.error) {
+        const msgFallback = await buildMsgQuery(MESSAGE_SELECT_COLUMNS_BASE);
+        if (msgFallback.error) {
+          res.status(500).json({ error: 'Failed to load messages' });
+          return;
+        }
+        rawRows = (msgFallback.data as unknown as Array<Record<string, unknown>>).map(
+          normalizeMessageDefaults
+        );
+      } else {
+        rawRows = (msgPrimary.data as unknown as Array<Record<string, unknown>>).map(
+          normalizeMessageDefaults
+        );
+      }
     }
   }
 
@@ -4942,8 +4953,44 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
         : null;
     const sanitizedFinal = sanitizeAssistantOutput(rawFinalText, allowedTimingWidgetIds);
     const finalAssistantText = sanitizedFinal.text;
+    const rawSimpleText =
+      typeof streamResult.simpleContent === 'string' && streamResult.simpleContent.trim()
+        ? streamResult.simpleContent.trim()
+        : null;
+    const sanitizedSimple = rawSimpleText
+      ? sanitizeAssistantOutput(rawSimpleText, allowedTimingWidgetIds)
+      : null;
+    const finalSimpleText =
+      sanitizedSimple &&
+      !sanitizedSimple.leaked &&
+      sanitizedSimple.text.trim().length > 0 &&
+      sanitizedSimple.text.trim() !== finalAssistantText.trim()
+        ? sanitizedSimple.text.trim()
+        : null;
+    const requestedReadingMode =
+      req.body?.readingModeDefault === 'simple' || req.body?.readingModeDefault === 'detailed'
+        ? req.body.readingModeDefault
+        : req.appUser.default_reading_mode === 'simple'
+        ? 'simple'
+        : 'detailed';
     const wasLeakIntercepted = Boolean(streamResult.leakIntercepted || sanitizedFinal.leaked);
     const assistantWordCount = countWords(finalAssistantText);
+
+    if (streamResult.dualReadingTelemetry) {
+      logger.info('dual_reading_telemetry', {
+        conversationId: conversation.id,
+        expertSlug,
+        parsed: streamResult.dualReadingTelemetry.parsed,
+        fallbackUsed: streamResult.dualReadingTelemetry.fallbackUsed,
+        detailedWords: streamResult.dualReadingTelemetry.detailedWords,
+        simpleWords: streamResult.dualReadingTelemetry.simpleWords,
+        simpleToDetailedRatio: streamResult.dualReadingTelemetry.simpleToDetailedRatio,
+        incrementalOutputTokensEstimate:
+          streamResult.dualReadingTelemetry.incrementalOutputTokensEstimate,
+        incrementalOutputPct: streamResult.dualReadingTelemetry.incrementalOutputPct,
+        billingWeightsChanged: false,
+      });
+    }
 
     // Compute safe charge target upfront (0 if leak intercepted, aborted, or pending analytical snapshot wait)
     // and deduct atomically ONLY after the assistant message row is successfully persisted.
@@ -5137,68 +5184,96 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
           : null,
     };
 
-    const insertWithCost = await supabaseAdmin
+    const dualColumnsPayload = {
+      simple_content: wasLeakIntercepted ? null : finalSimpleText,
+      reading_mode_default: requestedReadingMode,
+    };
+
+    const insertWithDualAndCost = await supabaseAdmin
       .from('messages')
       .insert({
         ...baseAssistantRow,
         suggestions_json: initialSuggestionsPayload,
         render_style: effectiveRenderStyle,
         referral_json: effectiveReferral,
+        ...dualColumnsPayload,
         ...costColumnsPayload,
       })
-      .select(MESSAGE_SELECT_COLUMNS_V2)
+      .select(MESSAGE_SELECT_COLUMNS_V3)
       .single();
 
-    if (!insertWithCost.error && insertWithCost.data) {
+    if (!insertWithDualAndCost.error && insertWithDualAndCost.data) {
       assistantMessage = normalizeMessageDefaults(
-        insertWithCost.data as unknown as Record<string, unknown>
+        insertWithDualAndCost.data as unknown as Record<string, unknown>
       );
     } else {
-      const insertWithV2 = await supabaseAdmin
+      const insertWithCost = await supabaseAdmin
         .from('messages')
         .insert({
           ...baseAssistantRow,
           suggestions_json: initialSuggestionsPayload,
           render_style: effectiveRenderStyle,
           referral_json: effectiveReferral,
+          ...costColumnsPayload,
         })
         .select(MESSAGE_SELECT_COLUMNS_V2)
         .single();
 
-      if (!insertWithV2.error && insertWithV2.data) {
-        assistantMessage = normalizeMessageDefaults(
-          insertWithV2.data as unknown as Record<string, unknown>
-        );
+      if (!insertWithCost.error && insertWithCost.data) {
+        assistantMessage = normalizeMessageDefaults({
+          ...(insertWithCost.data as unknown as Record<string, unknown>),
+          ...dualColumnsPayload,
+        });
       } else {
-        const insertWithSug = await supabaseAdmin
+        const insertWithV2 = await supabaseAdmin
           .from('messages')
           .insert({
             ...baseAssistantRow,
             suggestions_json: initialSuggestionsPayload,
-          })
-          .select(MESSAGE_SELECT_COLUMNS)
-          .single();
-
-        if (insertWithSug.error) {
-          const insertBase = await supabaseAdmin
-            .from('messages')
-            .insert(baseAssistantRow)
-            .select(MESSAGE_SELECT_COLUMNS_BASE)
-            .single();
-          assistantMessage = insertBase.data
-            ? normalizeMessageDefaults({
-                ...(insertBase.data as unknown as Record<string, unknown>),
-                suggestions_json: initialSuggestionsPayload,
-                render_style: effectiveRenderStyle,
-                referral_json: effectiveReferral,
-              })
-            : null;
-        } else {
-          assistantMessage = normalizeMessageDefaults({
-            ...(insertWithSug.data as unknown as Record<string, unknown>),
             render_style: effectiveRenderStyle,
             referral_json: effectiveReferral,
+          })
+          .select(MESSAGE_SELECT_COLUMNS_V2)
+          .single();
+
+        if (!insertWithV2.error && insertWithV2.data) {
+          assistantMessage = normalizeMessageDefaults({
+            ...(insertWithV2.data as unknown as Record<string, unknown>),
+            ...dualColumnsPayload,
           });
+        } else {
+          const insertWithSug = await supabaseAdmin
+            .from('messages')
+            .insert({
+              ...baseAssistantRow,
+              suggestions_json: initialSuggestionsPayload,
+            })
+            .select(MESSAGE_SELECT_COLUMNS)
+            .single();
+
+          if (insertWithSug.error) {
+            const insertBase = await supabaseAdmin
+              .from('messages')
+              .insert(baseAssistantRow)
+              .select(MESSAGE_SELECT_COLUMNS_BASE)
+              .single();
+            assistantMessage = insertBase.data
+              ? normalizeMessageDefaults({
+                  ...(insertBase.data as unknown as Record<string, unknown>),
+                  suggestions_json: initialSuggestionsPayload,
+                  render_style: effectiveRenderStyle,
+                  referral_json: effectiveReferral,
+                  ...dualColumnsPayload,
+                })
+              : null;
+          } else {
+            assistantMessage = normalizeMessageDefaults({
+              ...(insertWithSug.data as unknown as Record<string, unknown>),
+              render_style: effectiveRenderStyle,
+              referral_json: effectiveReferral,
+              ...dualColumnsPayload,
+            });
+          }
         }
       }
     }
@@ -5995,8 +6070,16 @@ router.patch('/messages/:id', requireAuth, async (req: AuthenticatedRequest, res
     .from('messages')
     .update(updates)
     .eq('id', msg.id)
-    .select(MESSAGE_SELECT_COLUMNS_V2)
+    .select(MESSAGE_SELECT_COLUMNS_V3)
     .single();
+  if (updatedMsgRes.error) {
+    updatedMsgRes = await supabaseAdmin
+      .from('messages')
+      .update(updates)
+      .eq('id', msg.id)
+      .select(MESSAGE_SELECT_COLUMNS_V2)
+      .single();
+  }
   if (updatedMsgRes.error) {
     updatedMsgRes = await supabaseAdmin
       .from('messages')

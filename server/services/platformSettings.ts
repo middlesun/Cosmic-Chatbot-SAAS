@@ -1,4 +1,4 @@
-import crypto from 'crypto';
+import crypto from 'node:crypto';
 import {
   DEFAULT_COUNCIL_EXPERT_SLUG,
   normalizeCouncilSlug,

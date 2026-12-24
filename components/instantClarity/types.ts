@@ -75,6 +75,21 @@ export interface CommercialMatchSuggestionDTO {
   relevanceReason: string;
 }
 
+export interface OrderEtaDTO {
+  elapsedMs: number;
+  estimatedRemainingMs: number | null;
+  estimatedTotalMedianMs: number | null;
+  estimatedTotalLowMs: number | null;
+  estimatedTotalHighMs: number | null;
+  sampleSize: number;
+  cohort: 'product_strategy_model' | 'product' | 'strategy_model' | 'global' | 'preliminary';
+  isPreliminary: boolean;
+  isExtendedProcessing: boolean;
+  extendedThresholdMs: number;
+  label: string | null;
+  serverTime: string;
+}
+
 export interface UserOrderLightDTO {
   id: string;
   batch_id?: string | null;
@@ -89,6 +104,7 @@ export interface UserOrderLightDTO {
   pdf_status?: string | null;
   progress_step?: string | null;
   credits_charged: number;
+  refunded_at?: string | null;
   created_at: string;
   completed_at?: string | null;
   linked_conversation_id?: string | null;

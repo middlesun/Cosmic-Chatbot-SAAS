@@ -116,6 +116,7 @@ const ACTIVE_TAB_ID_STORAGE_KEY = 'cc_active_tab_id_v1';
 const LOCAL_CONV_META_STORAGE_KEY = 'cc_conv_pillar_meta_v1';
 const CHAT_DRAFTS_STORAGE_KEY = 'cc_chat_drafts_v1';
 const SUGGESTIONS_EXPANDED_STORAGE_KEY = 'cc_suggestions_expanded_v1';
+const DEFAULT_READING_MODE_STORAGE_KEY = 'cc_default_reading_mode_v1';
 const MAX_ACTIVE_TABS = 10;
 const MAX_PERSISTED_DRAFTS = 50;
 
@@ -459,17 +460,48 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   const [languageSlug, setLanguageSlug] = useState(appUser?.default_language || 'English');
   const [toneMode, setToneMode] = useState<ChatToneMode>('technical');
   const [responseLength, setResponseLength] = useState<ChatResponseLength>('detailed');
-  const responseMode: 'simple' | 'detailed' =
-    responseLength === 'short' || toneMode === 'friendly' ? 'simple' : 'detailed';
-  const handleChangeResponseMode = (nextMode: 'simple' | 'detailed') => {
-    if (nextMode === 'simple') {
-      setToneMode('friendly');
-      setResponseLength('short');
-    } else {
-      setToneMode('technical');
-      setResponseLength('detailed');
+  const [defaultReadingMode, setDefaultReadingMode] = useState<'simple' | 'detailed'>(() => {
+    if (typeof window !== 'undefined' && !isPreviewMode && !embeddedPreview) {
+      try {
+        const stored = localStorage.getItem(DEFAULT_READING_MODE_STORAGE_KEY);
+        if (stored === 'simple' || stored === 'detailed') return stored;
+      } catch {
+        // Ignore storage access errors
+      }
     }
-  };
+    return appUser?.default_reading_mode === 'simple' ? 'simple' : 'detailed';
+  });
+  const responseMode: 'simple' | 'detailed' = defaultReadingMode;
+  const handleChangeResponseMode = useCallback(
+    (nextMode: 'simple' | 'detailed') => {
+      // Phase 09: switching Simple | Detailed updates display preference only —
+      // zero LLM calls, zero credit charges, and never degrades investigation depth.
+      setDefaultReadingMode(nextMode);
+      if (isPreviewMode || embeddedPreview) return;
+      try {
+        localStorage.setItem(DEFAULT_READING_MODE_STORAGE_KEY, nextMode);
+      } catch {
+        // Ignore storage quota errors
+      }
+      void (async () => {
+        try {
+          const token = await getAccessToken();
+          if (!token) return;
+          await fetch('/api/app/me/preferences', {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ default_reading_mode: nextMode }),
+          });
+        } catch {
+          // Local preference remains intact
+        }
+      })();
+    },
+    [embeddedPreview, getAccessToken, isPreviewMode]
+  );
   const [pendingMemory, setPendingMemory] = useState<boolean>(true);
   const [chatFontSize, setChatFontSize] = useState<ChatFontSize>(appUser?.chat_font_size || 'base');
   const [userNumericFont, setUserNumericFont] = useState<UserNumericFontChoice>(() => {
@@ -783,6 +815,23 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           setSuggestionsAutoExpand(appUser.suggestions_auto_expand);
         }
       }
+      if (appUser.default_reading_mode === 'simple' || appUser.default_reading_mode === 'detailed') {
+        const hasLocalReadingPref =
+          !isPreviewMode &&
+          !embeddedPreview &&
+          typeof window !== 'undefined' &&
+          (() => {
+            try {
+              const v = localStorage.getItem(DEFAULT_READING_MODE_STORAGE_KEY);
+              return v === 'simple' || v === 'detailed';
+            } catch {
+              return false;
+            }
+          })();
+        if (!hasLocalReadingPref) {
+          setDefaultReadingMode(appUser.default_reading_mode);
+        }
+      }
     }
   }, [appUser, isPreviewMode, embeddedPreview]);
 
@@ -955,10 +1004,9 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       if (cfg.chatbotConfig) {
         const uiCfg = cfg.chatbotConfig as PublicChatbotUiConfig;
         setChatbotConfig(uiCfg);
-        const isDefaultSimple =
-          uiCfg.default_response_length === 'short' || uiCfg.default_tone === 'friendly';
-        setToneMode(isDefaultSimple ? 'friendly' : 'technical');
-        setResponseLength(isDefaultSimple ? 'short' : 'detailed');
+        // Phase 09: single authoritative investigation always runs at full Detailed depth.
+        setToneMode('technical');
+        setResponseLength('detailed');
         if (embeddedPreview) {
           if (uiCfg.default_expert) setExpertSlug(uiCfg.default_expert);
           if (uiCfg.default_language) setLanguageSlug(uiCfg.default_language);
@@ -4054,8 +4102,9 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           technicalDirective: directiveToSend || undefined,
           expert: sendPillar === 'council' ? expertSlug : undefined,
           language: languageSlug,
-          toneMode,
-          responseLength,
+          toneMode: sendPillar === 'council' ? 'technical' : toneMode,
+          responseLength: sendPillar === 'council' ? 'detailed' : responseLength,
+          readingModeDefault: responseMode,
           extraProfileIds: currentExtraProfiles,
           deepAudit:
             sendPillar === 'council' &&
@@ -6527,6 +6576,40 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                   ? 'Western'
                   : 'Vedic'}
               </span>
+            )}
+
+            {/* Phase 09: Prominent global Simple | Detailed segmented reading control (instant, free switch) */}
+            {activePillar === 'council' && (
+              <div
+                role="group"
+                aria-label="Reading mode"
+                className="inline-flex items-center rounded-xl border border-[#3D3830]/12 bg-[#EFEAE0] p-0.5 shrink-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleChangeResponseMode('simple')}
+                  aria-pressed={responseMode === 'simple'}
+                  className={`min-h-[28px] px-2.5 py-1 rounded-[9px] text-[11px] leading-none transition-all duration-150 whitespace-nowrap cursor-pointer ${
+                    responseMode === 'simple'
+                      ? 'bg-[#FFFFFF] text-[#3D3830] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.10)] border border-[#3D3830]/10'
+                      : 'text-[#5C5449] font-semibold border border-transparent hover:text-[#3D3830]'
+                  }`}
+                >
+                  Simple
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeResponseMode('detailed')}
+                  aria-pressed={responseMode === 'detailed'}
+                  className={`min-h-[28px] px-2.5 py-1 rounded-[9px] text-[11px] leading-none transition-all duration-150 whitespace-nowrap cursor-pointer ${
+                    responseMode === 'detailed'
+                      ? 'bg-[#FFFFFF] text-[#3D3830] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.10)] border border-[#3D3830]/10'
+                      : 'text-[#5C5449] font-semibold border border-transparent hover:text-[#3D3830]'
+                  }`}
+                >
+                  Detailed
+                </button>
+              </div>
             )}
 
             {activePillar === 'council' && (

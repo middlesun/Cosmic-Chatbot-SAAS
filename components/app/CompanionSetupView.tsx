@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import CustomSelect from './CustomSelect';
+import { AppButton, SurfaceCard } from './ui/primitives';
 import CompanionAvatar from './CompanionAvatar';
 import CompanionDiscoveryControls from './CompanionDiscoveryControls';
 import CompanionProfileSheet from './CompanionProfileSheet';
@@ -632,10 +633,10 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
         {step === 'hub' && (
           <div className="space-y-6 animate-cc-message-in">
             <div className="space-y-2">
-              <p className="text-[11px] font-medium text-[#8B8275]">
+              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#6E665B]">
                 {COMPANION_LABEL_PLURAL} · Personal Astrological &amp; Esoteric Counsel
               </p>
-              <h2 className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D3830] leading-tight text-balance">
+              <h2 className="font-cc-display text-2xl sm:text-3xl font-bold text-[#3D3830] leading-tight text-balance">
                 Personal consultants aligned with your chart and life path
               </h2>
               <p className="text-xs sm:text-sm text-[#5C5449] leading-relaxed max-w-2xl">
@@ -740,8 +741,10 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                           </div>
                         </div>
                         <div className="grid grid-cols-3 items-center gap-1.5 pt-0.5">
-                          <button
-                            type="button"
+                          <AppButton
+                            variant="tertiary"
+                            size="xs"
+                            fullWidth
                             onClick={() =>
                               setSheetCompanion({
                                 id: item.id,
@@ -772,30 +775,35 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                                 last_conversation_id: item.last_conversation_id,
                               })
                             }
-                            className="min-h-[36px] rounded-xl border border-[#3D3830]/10 bg-[#F5F1EA] px-2.5 py-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EBE4D8] transition-colors cursor-pointer truncate"
+                            className="min-h-[36px] truncate"
                           >
                             About
-                          </button>
+                          </AppButton>
 
-                          <button
-                            type="button"
+                          <AppButton
+                            variant="secondary"
+                            size="xs"
+                            fullWidth
                             disabled={startingId !== null}
                             onClick={() =>
                               void handleResumeCustom(item, { forceNew: true })
                             }
-                            className="min-h-[36px] rounded-xl border border-[#3D3830]/10 bg-[#F5F1EA] px-2.5 py-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EBE4D8] disabled:opacity-50 transition-colors cursor-pointer truncate"
+                            className="min-h-[36px] truncate"
                           >
                             Start new
-                          </button>
+                          </AppButton>
 
-                          <button
-                            type="button"
+                          <AppButton
+                            variant="primary"
+                            size="xs"
+                            fullWidth
                             disabled={startingId !== null}
+                            loading={isStarting}
                             onClick={() => void handleResumeCustom(item)}
-                            className="min-h-[36px] rounded-xl border border-[#3D3830]/14 bg-[#EDE6DA] px-2.5 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#E4DCCD] disabled:opacity-50 active:scale-[0.98] transition-all cursor-pointer truncate"
+                            className="min-h-[36px] truncate"
                           >
                             {isStarting ? 'Opening…' : 'Continue Chat'}
-                          </button>
+                          </AppButton>
                         </div>
                       </div>
                     );
@@ -817,33 +825,42 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 {filteredPresets.length === 0 ? (
-                  <div className="md:col-span-2 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-7 text-center space-y-2.5">
-                    <p className="font-cc-display text-xl font-medium text-[#3D3830]">
+                  <SurfaceCard
+                    level="elevated"
+                    radius="2xl"
+                    padding="lg"
+                    className="md:col-span-2 text-center space-y-2.5"
+                  >
+                    <p className="font-cc-display text-xl font-bold text-[#3D3830]">
                       No {COMPANION_LABEL_PLURAL.toLowerCase()} match that filter or search
                     </p>
                     <p className="text-xs text-[#5C5449]">
                       Reset your filters or match a custom {COMPANION_LABEL_SINGULAR.toLowerCase()} below.
                     </p>
-                    <button
-                      type="button"
+                    <AppButton
+                      variant="secondary"
+                      size="sm"
                       onClick={() => {
                         setActiveSpecialization(null);
                         setActiveSituationChip(null);
                         setSearchQuery('');
                       }}
-                      className="min-h-[36px] inline-flex items-center justify-center rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-4 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
                     >
                       Reset filters
-                    </button>
-                  </div>
+                    </AppButton>
+                  </SurfaceCard>
                 ) : (
                   filteredPresets.map((card) => {
                     const isStarting = startingId === card.slug;
                     const hasHistory = Boolean(card.last_conversation_id);
                     return (
-                      <div
+                      <SurfaceCard
                         key={card.slug}
-                        className="flex flex-col justify-between rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 gap-4 hover:border-[#3D3830]/25 transition-colors"
+                        level="elevated"
+                        radius="2xl"
+                        padding="md"
+                        interactive
+                        className="flex flex-col justify-between gap-4"
                       >
                         <div className="flex items-start gap-3.5 min-w-0">
                           <button
@@ -898,33 +915,40 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                         </div>
 
                         <div className="grid grid-cols-3 items-center gap-1.5 pt-0.5">
-                          <button
-                            type="button"
+                          <AppButton
+                            variant="tertiary"
+                            size="xs"
+                            fullWidth
                             onClick={() => setSheetCompanion(card)}
-                            className="min-h-[36px] rounded-xl border border-[#3D3830]/10 bg-[#F5F1EA] px-2.5 py-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EBE4D8] transition-colors cursor-pointer truncate"
+                            className="min-h-[36px] truncate"
                           >
                             About
-                          </button>
+                          </AppButton>
 
-                          <button
-                            type="button"
+                          <AppButton
+                            variant="secondary"
+                            size="xs"
+                            fullWidth
                             disabled={startingId !== null}
                             onClick={() => void handleStartPreset(card, { forceNew: true })}
-                            className="min-h-[36px] rounded-xl border border-[#3D3830]/10 bg-[#F5F1EA] px-2.5 py-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EBE4D8] disabled:opacity-50 transition-colors cursor-pointer truncate"
+                            className="min-h-[36px] truncate"
                           >
                             Start new
-                          </button>
+                          </AppButton>
 
-                          <button
-                            type="button"
+                          <AppButton
+                            variant="primary"
+                            size="xs"
+                            fullWidth
                             disabled={startingId !== null}
+                            loading={isStarting}
                             onClick={() => void handleStartPreset(card)}
-                            className="min-h-[36px] rounded-xl border border-[#3D3830]/14 bg-[#EDE6DA] px-2.5 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#E4DCCD] disabled:opacity-50 active:scale-[0.98] transition-all cursor-pointer truncate"
+                            className="min-h-[36px] truncate"
                           >
                             {isStarting ? 'Connecting…' : 'Continue Chat'}
-                          </button>
+                          </AppButton>
                         </div>
-                      </div>
+                      </SurfaceCard>
                     );
                   })
                 )}
@@ -1013,31 +1037,38 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                             </div>
 
                             <div className="grid grid-cols-3 items-center gap-1.5 pt-0.5">
-                              <button
-                                type="button"
+                              <AppButton
+                                variant="tertiary"
+                                size="xs"
+                                fullWidth
                                 onClick={() => setSheetCompanion(card)}
-                                className="min-h-[36px] rounded-xl border border-[#3D3830]/10 bg-[#F5F1EA] px-2.5 py-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EBE4D8] transition-colors cursor-pointer truncate"
+                                className="min-h-[36px] truncate"
                               >
                                 About
-                              </button>
+                              </AppButton>
 
-                              <button
-                                type="button"
+                              <AppButton
+                                variant="secondary"
+                                size="xs"
+                                fullWidth
                                 disabled={startingId !== null}
                                 onClick={() => void handleStartPreset(card, { forceNew: true })}
-                                className="min-h-[36px] rounded-xl border border-[#3D3830]/10 bg-[#F5F1EA] px-2.5 py-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EBE4D8] disabled:opacity-50 transition-colors cursor-pointer truncate"
+                                className="min-h-[36px] truncate"
                               >
                                 Start new
-                              </button>
+                              </AppButton>
 
-                              <button
-                                type="button"
+                              <AppButton
+                                variant="primary"
+                                size="xs"
+                                fullWidth
                                 disabled={startingId !== null}
+                                loading={isStarting}
                                 onClick={() => void handleStartPreset(card)}
-                                className="min-h-[36px] rounded-xl border border-[#3D3830]/14 bg-[#EDE6DA] px-2.5 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#E4DCCD] disabled:opacity-50 active:scale-[0.98] transition-all cursor-pointer truncate"
+                                className="min-h-[36px] truncate"
                               >
                                 {isStarting ? 'Connecting…' : 'Continue Chat'}
-                              </button>
+                              </AppButton>
                             </div>
                           </div>
                         );

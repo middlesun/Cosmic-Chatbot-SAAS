@@ -741,7 +741,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
           </div>
 
           {/* Root Recent 5 Chats + Profile-Grouped Folders & Companions Library */}
-          <div className="flex-1 overflow-y-auto px-3 py-3 space-y-3">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 space-y-3">
             {/* Last 5 Recent Chats in Root */}
             {recentConversations.length > 0 && (
               <div className="space-y-1">
@@ -1096,7 +1096,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
         </>
       ) : (
         /* Starred Favorites Filterable per Profile */
-        <div className="flex-1 flex flex-col overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <div className="px-4 pb-3 border-b border-[#3D3830]/10">
             <CustomSelect
               value={favFilterProfile}
@@ -1119,7 +1119,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
             />
           </div>
 
-          <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2.5">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 space-y-2.5">
             {favorites.length === 0 ? (
               <p className="px-3 py-6 text-center text-xs text-[#8B8275] leading-relaxed">
                 Star any Council response in a consultation to save it here as a permanent profile bookmark.

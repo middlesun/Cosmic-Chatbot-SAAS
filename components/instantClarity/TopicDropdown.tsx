@@ -119,14 +119,14 @@ const TopicDropdown: React.FC<TopicDropdownProps> = ({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
-        aria-label={`Topic: ${selectedOption.name}`}
+        aria-label={`Life Area: ${selectedOption.name}`}
         onClick={() => setOpen((prev) => !prev)}
         onKeyDown={handleTriggerKeyDown}
-        className="w-full min-h-[48px] px-3 py-2 rounded-[14px] border border-[#3D3830]/15 bg-[#FAF7F2] hover:bg-[#FDFBF7] flex items-center justify-between gap-3 text-left transition-[background-color,border-color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9A7C44] disabled:opacity-60 cursor-pointer"
+        className="w-full min-h-[52px] px-3 py-2 rounded-[12px] border border-[rgba(61,56,48,0.18)] bg-[#FFFFFF] hover:border-[rgba(61,56,48,0.28)] hover:bg-[#FDFBF7] flex items-center justify-between gap-3 text-left transition-[background-color,border-color,box-shadow] duration-150 cc-focus-ring disabled:opacity-60 cursor-pointer"
         style={{
           boxShadow: open
-            ? 'inset 0 1px 0 rgba(255,255,255,0.9), 0 0 0 2px rgba(154,124,68,0.22), 0 6px 14px -8px rgba(56,52,46,0.22)'
-            : 'inset 0 1px 0 rgba(255,255,255,0.9), 0 2px 6px -2px rgba(56,52,46,0.12)',
+            ? 'inset 0 1px 0 rgba(255,255,255,0.95), 0 0 0 2px rgba(184,150,90,0.25), 0 6px 14px -8px rgba(56,52,46,0.18)'
+            : 'inset 0 1px 0 rgba(255,255,255,0.9), 0 1px 2px rgba(61,56,48,0.05)',
         }}
       >
         <span className="flex items-center gap-2.5 min-w-0">
@@ -146,17 +146,17 @@ const TopicDropdown: React.FC<TopicDropdownProps> = ({
             </span>
           )}
           <span className="min-w-0">
-            <span className="block text-[10.5px] font-medium uppercase tracking-[0.04em] text-[#8B8275] leading-none">
-              Topic
+            <span className="block text-[10.5px] font-bold uppercase tracking-[0.05em] text-[#6E665B] leading-none">
+              Life Area
             </span>
-            <span className="block text-[14px] font-semibold text-[#3D3830] leading-snug mt-0.5 break-words">
+            <span className="block text-[14.5px] font-bold text-[#3D3830] leading-snug mt-0.5 break-words">
               {selectedOption.name}
             </span>
           </span>
         </span>
 
         <ChevronDown
-          className={`h-4 w-4 shrink-0 text-[#7A7164] transition-transform duration-150 ${
+          className={`h-4 w-4 shrink-0 text-[#5C5449] transition-transform duration-150 ${
             open ? 'rotate-180 text-[#3D3830]' : ''
           }`}
         />

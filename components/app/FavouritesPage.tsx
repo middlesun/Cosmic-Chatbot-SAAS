@@ -5,7 +5,6 @@ import {
   FileText,
   HeartHandshake,
   LayoutGrid,
-  Loader2,
   MessageSquare,
   Search,
   Sparkles,
@@ -14,6 +13,8 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { formatBalanceUsd } from '../../lib/currency';
+import { FilterChip, SurfaceCard } from './ui/primitives';
 import { CLIENT_MINI_APPS } from './miniAppsClientData';
 import {
   PREVIEW_CONVERSATIONS,
@@ -363,27 +364,32 @@ const FavouritesPage: React.FC = () => {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <h1 className="font-cc-display text-3xl sm:text-4xl font-semibold text-[#3D3830] tracking-[-0.025em]">
+            <h1 className="font-cc-display text-3xl sm:text-4xl font-bold text-[#3D3830] tracking-[-0.025em]">
               Favourites
             </h1>
             <p className="mt-1 text-sm text-[#5C5449]">
-              Quick access to your starred Apps, Reports, Chats, {COMPANION_LABEL_PLURAL}, Insights, and Profiles.
+              Quick access to your starred Apps, Analyses, Chats, {COMPANION_LABEL_PLURAL}, Insights, and Profiles.
             </p>
           </div>
           <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#8B8275]" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#6E665B]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search favourites..."
-              className="w-full rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] pl-9 pr-3 py-2 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#8B7355]"
+              className="w-full rounded-xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[var(--cc-shadow-xs)] pl-9 pr-3 py-2 text-xs text-[#3D3830] placeholder:text-[#6E665B] focus:outline-none focus:border-[#8B7355] focus:shadow-[var(--cc-focus-ring)] transition-all"
             />
           </div>
         </div>
 
         {errorMsg && (
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#7A3E36]/20 bg-[#7A3E36]/10 px-4 py-2.5 text-xs text-[#7A3E36]">
+          <SurfaceCard
+            level="elevated"
+            radius="xl"
+            padding="sm"
+            className="flex items-center justify-between gap-3 border-[#7A3E36]/25 bg-[#FBF5F3] text-xs text-[#7A3E36]"
+          >
             <span>{errorMsg}</span>
             <button
               type="button"
@@ -393,54 +399,50 @@ const FavouritesPage: React.FC = () => {
             >
               <X className="h-3.5 w-3.5" />
             </button>
-          </div>
+          </SurfaceCard>
         )}
 
         {/* Category Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-2">
+        <SurfaceCard level="structural" radius="xl" padding="none" className="p-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap">
           {tabs.map((t) => {
             const active = activeTab === t.id;
             return (
-              <button
+              <FilterChip
                 key={t.id}
-                type="button"
+                selected={active}
+                count={t.count}
                 onClick={() => setActiveTab(t.id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#4A453D] text-[#FAF7F2]'
-                    : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3]'
-                }`}
+                className="shrink-0 whitespace-nowrap"
               >
-                <span>{t.label}</span>
-                <span
-                  className={`font-mono text-[11px] tabular-nums ${
-                    active ? 'text-[#FAF7F2]/80' : 'text-[#8B8275]'
-                  }`}
-                >
-                  {t.count}
-                </span>
-              </button>
+                {t.label}
+              </FilterChip>
             );
           })}
-        </div>
+        </SurfaceCard>
 
         {isLoading ? (
-          <div className="rounded-3xl border border-[#3D3830]/10 bg-[#FDFBF7] py-20 flex flex-col items-center justify-center gap-2 text-[#8B8275]">
-            <Loader2 className="h-5 w-5 animate-spin text-[#8B7355]" />
-            <p className="text-xs">Loading your favourites...</p>
+          <div aria-label="Loading favourites" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {[0, 1, 2].map((idx) => (
+              <SurfaceCard key={idx} level="elevated" radius="xl" padding="md" className="space-y-3 animate-pulse">
+                <div className="h-3 w-16 rounded-md bg-[#EFEAE0]" />
+                <div className="h-5 w-2/3 rounded-md bg-[#E6DFD2]" />
+                <div className="h-3 w-full rounded-md bg-[#EFEAE0]/80" />
+                <div className="h-3 w-1/3 rounded-md bg-[#EFEAE0]/70" />
+              </SurfaceCard>
+            ))}
           </div>
         ) : filteredTotal === 0 ? (
-          <div className="rounded-3xl border border-[#3D3830]/10 bg-[#FDFBF7] px-6 py-16 text-center space-y-3">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F1ECE3] text-[#B8965A]">
+          <SurfaceCard level="elevated" radius="2xl" padding="lg" className="py-16 text-center space-y-3">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EFEAE0] text-[#B8965A]">
               <Star className="h-5 w-5" />
             </div>
             <div className="space-y-1">
-              <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
+              <h2 className="font-cc-display text-xl font-bold text-[#3D3830]">
                 {totalCount === 0 ? 'No favourites yet' : 'No matching favourites'}
               </h2>
-              <p className="text-xs text-[#8B8275] max-w-sm mx-auto leading-relaxed">
+              <p className="text-xs text-[#6E665B] max-w-sm mx-auto leading-relaxed">
                 {totalCount === 0
-                  ? 'Tap the star icon on any App, Report, Chat thread, Message insight, or Profile to pin it here for instant access.'
+                  ? 'Tap the star icon on any App, Analysis, Chat thread, Message insight, or Profile to pin it here for instant access.'
                   : 'Try another category tab or clear your search filter.'}
               </p>
             </div>
@@ -448,19 +450,19 @@ const FavouritesPage: React.FC = () => {
               <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
                 <Link
                   to="/app/apps"
-                  className="rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] px-4 py-2 text-xs font-medium transition-colors"
+                  className="rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] px-4 py-2 text-xs font-bold shadow-[var(--cc-shadow-sm)] transition-colors"
                 >
                   Browse Apps
                 </Link>
                 <Link
                   to="/app/reports"
-                  className="rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] hover:bg-[#F1ECE3] text-[#3D3830] px-4 py-2 text-xs font-medium transition-colors"
+                  className="rounded-xl border border-[#3D3830]/12 bg-[#FFFFFF] hover:bg-[#EFEAE0]/70 text-[#3D3830] px-4 py-2 text-xs font-semibold shadow-[var(--cc-shadow-xs)] transition-colors"
                 >
-                  Explore Reports
+                  Explore Instant Clarity
                 </Link>
               </div>
             )}
-          </div>
+          </SurfaceCard>
         ) : (
           <div className="space-y-7">
             {/* Starred Apps */}
@@ -472,16 +474,20 @@ const FavouritesPage: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   {filtered.apps.map((app) => (
-                    <div
+                    <SurfaceCard
                       key={app.slug}
-                      className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 flex flex-col justify-between gap-3 hover:border-[#8B7355]/40 transition-colors"
+                      level="elevated"
+                      radius="xl"
+                      padding="md"
+                      interactive
+                      className="flex flex-col justify-between gap-3"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <span className="text-[11px] font-medium text-[#8B7355]">
+                          <span className="text-[11px] font-semibold text-[#8B7355]">
                             {app.category}
                           </span>
-                          <h3 className="mt-0.5 font-cc-display text-lg font-medium text-[#3D3830] truncate">
+                          <h3 className="mt-0.5 font-cc-display text-lg font-bold text-[#3D3830] truncate">
                             {app.title}
                           </h3>
                           <p className="mt-1 text-xs text-[#5C5449] line-clamp-2">
@@ -492,43 +498,47 @@ const FavouritesPage: React.FC = () => {
                           type="button"
                           onClick={() => void handleUnstar('app', app.slug)}
                           aria-label={`Remove ${app.title} from favourites`}
-                          className="p-1.5 rounded-xl hover:bg-[#F1ECE3] text-[#B8965A] shrink-0 cursor-pointer"
+                          className="p-1.5 rounded-xl hover:bg-[#EFEAE0] text-[#B8965A] shrink-0 cursor-pointer"
                         >
                           <Star className="h-4 w-4 fill-[#B8965A]" />
                         </button>
                       </div>
                       <Link
                         to={`/app/apps/${app.slug}`}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-[#3D3830] hover:text-[#8B7355]"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#3D3830] hover:text-[#8B7355]"
                       >
                         <span>Open app</span>
                         <ArrowUpRight className="h-3.5 w-3.5" />
                       </Link>
-                    </div>
+                    </SurfaceCard>
                   ))}
                 </div>
               </section>
             )}
 
-            {/* Starred Reports */}
+            {/* Starred Analyses */}
             {showSection('reports') && filtered.reports.length > 0 && (
               <section className="space-y-3">
-                <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-[#8B8275]">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6E665B]">
                   <FileText className="h-3.5 w-3.5 text-[#8B7355]" />
-                  <span>Starred Reports</span>
+                  <span>Starred Analyses</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   {filtered.reports.map((rep) => (
-                    <div
+                    <SurfaceCard
                       key={rep.id}
-                      className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 flex flex-col justify-between gap-3 hover:border-[#8B7355]/40 transition-colors"
+                      level="elevated"
+                      radius="xl"
+                      padding="md"
+                      interactive
+                      className="flex flex-col justify-between gap-3"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <span className="text-[11px] font-medium text-[#8B7355]">
+                          <span className="text-[11px] font-semibold text-[#8B7355]">
                             {rep.category}
                           </span>
-                          <h3 className="mt-0.5 font-cc-display text-lg font-medium text-[#3D3830] truncate">
+                          <h3 className="mt-0.5 font-cc-display text-lg font-bold text-[#3D3830] truncate">
                             {rep.name}
                           </h3>
                           <p className="mt-1 text-xs text-[#5C5449] line-clamp-2">
@@ -539,7 +549,7 @@ const FavouritesPage: React.FC = () => {
                           type="button"
                           onClick={() => void handleUnstar('report', rep.id)}
                           aria-label={`Remove ${rep.name} from favourites`}
-                          className="p-1.5 rounded-xl hover:bg-[#F1ECE3] text-[#B8965A] shrink-0 cursor-pointer"
+                          className="p-1.5 rounded-xl hover:bg-[#EFEAE0] text-[#B8965A] shrink-0 cursor-pointer"
                         >
                           <Star className="h-4 w-4 fill-[#B8965A]" />
                         </button>
@@ -547,16 +557,16 @@ const FavouritesPage: React.FC = () => {
                       <div className="flex items-center justify-between gap-2">
                         <Link
                           to="/app/reports"
-                          className="inline-flex items-center gap-1 text-xs font-medium text-[#3D3830] hover:text-[#8B7355]"
+                          className="inline-flex items-center gap-1 text-xs font-bold text-[#3D3830] hover:text-[#8B7355]"
                         >
-                          <span>View in Reports</span>
+                          <span>View in Your Analyses</span>
                           <ArrowUpRight className="h-3.5 w-3.5" />
                         </Link>
-                        <span className="font-mono text-[11px] tabular-nums text-[#8B8275]">
-                          {rep.price_credits.toLocaleString()} credits
+                        <span className="font-mono text-[11px] font-semibold tabular-nums text-[#6E665B]">
+                          {formatBalanceUsd(rep.price_credits)}
                         </span>
                       </div>
-                    </div>
+                    </SurfaceCard>
                   ))}
                 </div>
               </section>

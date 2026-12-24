@@ -205,17 +205,17 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
             <div
               role="tablist"
               aria-label="Terminology mode"
-              className="inline-flex items-center rounded-xl bg-black/25 p-1 border border-white/10"
+              className="inline-flex items-center rounded-xl bg-[#1D1A17]/75 p-1 border border-[#F4EFE6]/12"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={terminology === 'everyday'}
                 onClick={() => onChangeTerminology('everyday')}
-                className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                className={`min-h-[34px] px-2.5 rounded-lg text-[11px] transition-colors cursor-pointer ${
                   terminology === 'everyday'
-                    ? 'bg-white/15 text-[#F4EFE6]'
-                    : 'text-[#F4EFE6]/60 hover:text-[#F4EFE6]'
+                    ? 'bg-[#F4EFE6]/18 text-[#F4EFE6] font-bold shadow-[inset_0_1px_0_rgba(244,239,230,0.14)]'
+                    : 'text-[#F4EFE6]/65 hover:text-[#F4EFE6] font-semibold'
                 }`}
               >
                 Everyday
@@ -225,10 +225,10 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
                 role="tab"
                 aria-selected={terminology === 'practitioner'}
                 onClick={() => onChangeTerminology('practitioner')}
-                className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                className={`min-h-[34px] px-2.5 rounded-lg text-[11px] transition-colors cursor-pointer ${
                   terminology === 'practitioner'
-                    ? 'bg-white/15 text-[#F4EFE6]'
-                    : 'text-[#F4EFE6]/60 hover:text-[#F4EFE6]'
+                    ? 'bg-[#F4EFE6]/18 text-[#F4EFE6] font-bold shadow-[inset_0_1px_0_rgba(244,239,230,0.14)]'
+                    : 'text-[#F4EFE6]/65 hover:text-[#F4EFE6] font-semibold'
                 }`}
               >
                 Practitioner
@@ -239,7 +239,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
             <div
               role="tablist"
               aria-label="Time horizon zoom"
-              className="inline-flex items-center rounded-2xl bg-black/25 p-1 border border-white/10 overflow-x-auto max-w-full"
+              className="inline-flex items-center rounded-2xl bg-[#1D1A17]/75 p-1 border border-[#F4EFE6]/12 overflow-x-auto no-scrollbar max-w-full"
             >
               {HORIZON_TABS.map((tab) => {
                 const active = tab.id === activeHorizon;
@@ -250,10 +250,10 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
                     role="tab"
                     aria-selected={active}
                     onClick={() => onChangeHorizon(tab.id)}
-                    className={`min-h-[38px] px-3 sm:px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                    className={`min-h-[36px] px-3 sm:px-3.5 rounded-xl text-xs transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] cursor-pointer ${
                       active
-                        ? 'bg-[#B8965A] text-[#25221E]'
-                        : 'text-[#F4EFE6]/75 hover:text-[#F4EFE6] hover:bg-white/5'
+                        ? 'bg-[#B8965A] text-[#25221E] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
+                        : 'text-[#F4EFE6]/75 hover:text-[#F4EFE6] hover:bg-[#F4EFE6]/8 font-semibold'
                     }`}
                   >
                     {tab.label}

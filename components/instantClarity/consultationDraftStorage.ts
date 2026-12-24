@@ -201,7 +201,7 @@ function sanitizeEnvelope(raw: unknown): ConsultationDraftEnvelope | null {
       intakeAnswers: sanitizeIntakeAnswers(s.intakeAnswers),
       partnerProfileId: typeof s.partnerProfileId === 'string' ? s.partnerProfileId : '',
       collapsed: s.collapsed === true,
-      detailsExpanded: typeof s.detailsExpanded === 'boolean' ? s.detailsExpanded : true,
+      detailsExpanded: typeof s.detailsExpanded === 'boolean' ? s.detailsExpanded : false,
     }));
 
   const packages: PackagesConsultationDraft = {

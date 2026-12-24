@@ -5,6 +5,7 @@ import { useAuth } from './AuthContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import AstrologyModeToggle from './AstrologyModeToggle';
 import CustomSelect from './CustomSelect';
+import { AppButton, SegmentedControl, SurfaceCard } from './ui/primitives';
 import {
   CLIENT_MINI_APPS,
   PREVIEW_HOME_SUMMARY,
@@ -351,41 +352,28 @@ const AppsHub: React.FC = () => {
 
       {/* Search + Clean Segmented Category Filter Bar */}
       <section className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-4">
-        <div
-          role="tablist"
-          aria-label="Filter apps by category"
-          className="flex items-center gap-1 overflow-x-auto no-scrollbar p-1 rounded-2xl bg-[#F1ECE3] border border-[#3D3830]/8"
-        >
-          {categoryTabs.map((cat) => {
-            const isActive = activeCategory === cat.id;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => handleSelectCategoryTab(cat.id)}
-                className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  isActive
-                    ? 'bg-[#4A453D] text-[#FAF7F2] shadow-xs'
-                    : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#FAF7F2]/60'
-                }`}
-              >
-                {cat.label}
-              </button>
-            );
-          })}
+        <div className="min-w-0 max-w-full overflow-x-auto no-scrollbar">
+          <SegmentedControl<'all' | 'popular' | MiniAppCategory | 'favorites'>
+            value={activeCategory}
+            onChange={handleSelectCategoryTab}
+            ariaLabel="Filter apps by category"
+            size="sm"
+            options={categoryTabs.map((cat) => ({
+              value: cat.id,
+              label: cat.label,
+            }))}
+          />
         </div>
 
         <div className="relative w-full md:w-64 shrink-0">
-          <Search className="h-4 w-4 text-[#8B8275] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="h-4 w-4 text-[#6E665B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search apps..."
             aria-label="Search mini-apps"
-            className="w-full rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/12 pl-10 pr-4 py-2 sm:py-2.5 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#3D3830]/35 transition-colors"
+            className="w-full rounded-xl bg-[#FFFFFF] border border-[#3D3830]/12 shadow-[var(--cc-shadow-xs)] pl-10 pr-4 py-2 sm:py-2.5 text-xs text-[#3D3830] placeholder:text-[#6E665B] focus:outline-none focus:border-[#8B7355] focus:shadow-[var(--cc-focus-ring)] transition-all"
           />
         </div>
       </section>
@@ -419,8 +407,8 @@ const AppsHub: React.FC = () => {
 
       {/* Minimalist Mini-Apps Grid (Icon, Heart, App Name, Arrow) */}
       {filteredApps.length === 0 ? (
-        <section className="rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-7 sm:p-10 text-center space-y-3">
-          <p className="font-cc-display text-2xl text-[#3D3830]">
+        <SurfaceCard level="elevated" radius="2xl" padding="lg" className="text-center space-y-3">
+          <p className="font-cc-display text-2xl font-bold text-[#3D3830]">
             {activeCategory === 'favorites'
               ? 'No saved apps yet'
               : 'No matching apps found'}
@@ -430,17 +418,17 @@ const AppsHub: React.FC = () => {
               ? 'Tap the heart icon on any app you revisit often to keep it pinned here.'
               : 'Try clearing your search or switching back to All categories.'}
           </p>
-          <button
-            type="button"
+          <AppButton
+            variant="primary"
+            size="sm"
             onClick={() => {
               handleSelectCategoryTab('all');
               setSearchQuery('');
             }}
-            className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
           >
             View All Apps
-          </button>
-        </section>
+          </AppButton>
+        </SurfaceCard>
       ) : (
         <section className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
           {filteredApps.map((app) => {
@@ -457,7 +445,7 @@ const AppsHub: React.FC = () => {
                     navigate(buildAppUrl(app.slug));
                   }
                 }}
-                className="group flex flex-col justify-between gap-3.5 sm:gap-6 rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-3.5 sm:p-6 transition-all hover:bg-[#F1ECE3]/55 hover:border-[#3D3830]/22 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] min-w-0"
+                className="group flex flex-col justify-between gap-3.5 sm:gap-6 rounded-2xl sm:rounded-3xl bg-[#FFFFFF] border border-[#3D3830]/10 shadow-[var(--cc-shadow-xs)] p-3.5 sm:p-6 transition-all hover:bg-[#FAF7F2] hover:border-[#3D3830]/20 hover:shadow-[var(--cc-shadow-sm)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] min-w-0"
               >
                 <div className="flex items-start justify-between gap-2 sm:gap-3">
                   <div

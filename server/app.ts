@@ -353,6 +353,7 @@ export function createExpressApp(): Express {
       chat_font_size,
       chat_numeric_font,
       suggestions_auto_expand,
+      default_reading_mode,
       timezone,
       proactive_opt_in,
     } = req.body || {};
@@ -392,6 +393,9 @@ export function createExpressApp(): Express {
     }
     if (typeof suggestions_auto_expand === 'boolean') {
       updates.suggestions_auto_expand = suggestions_auto_expand;
+    }
+    if (default_reading_mode === 'simple' || default_reading_mode === 'detailed') {
+      updates.default_reading_mode = default_reading_mode;
     }
     if (timezone === null || timezone === '') {
       updates.timezone = null;

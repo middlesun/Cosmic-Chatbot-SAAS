@@ -111,6 +111,14 @@ import {
   VEDIC_TIER1_REASONING_LAWS,
   type VedicVoicePreset,
 } from './vedicAstrologerEngine';
+import {
+  buildDualReadingPromptInstruction,
+  estimateDualReadingTelemetry,
+  findSimpleReadingTagIndex,
+  parseDualReadingOutput,
+  stripSimpleReadingBlock,
+  type DualReadingTelemetry,
+} from '../../lib/dualReading';
 
 /**
  * Mandatory Integrity & Security Floor — ALWAYS active in Adaptive CI regardless of Admin toggles.
@@ -129,6 +137,7 @@ function findEarliestHiddenTagIndex(text: string): number {
     text.search(/<<<SUGGESTIONS/i),
     text.search(/<<<TECH_BREAKDOWN/i),
     text.search(/<<<REFERRAL/i),
+    findSimpleReadingTagIndex(text),
   ].filter((idx) => idx !== -1);
   return indices.length > 0 ? Math.min(...indices) : -1;
 }
@@ -776,6 +785,24 @@ export function buildAdaptiveCiSystemPrompt(
     disabledOrBypassedModules.push('enable_fluency_instructions (disabled)');
   }
 
+  // Phase 09: Single-investigation dual output (Detailed + companion Simple reading).
+  // Always coordinates cleanly with enable_fluency_instructions — zero contradiction, zero second LLM call.
+  const dualReadingInstruction = buildDualReadingPromptInstruction({
+    fluencyInstructionsEnabled: Boolean(toggles.enable_fluency_instructions),
+    languageSlug: params.languageSlug,
+  });
+  pushComponent({
+    source: 'code_default',
+    inspectorSource: 'code_default',
+    key: 'aci_dual_reading_layer',
+    label: 'Phase 09: Dual Reading Output Layer (Detailed + Simple)',
+    slug: null,
+    versionOrHash: 'phase09_dual_v1',
+    role: 'core',
+    heading: 'DUAL READING PRESENTATION CONTRACT',
+    body: dualReadingInstruction,
+  });
+
   if (toggles.enable_legacy_format_contracts) {
     const legacyFormatText = buildVoiceAndFormatInstructions({
       voicePreset: params.voicePreset,
@@ -918,6 +945,8 @@ export interface RunAdaptiveCiConsultationParams {
 
 export interface RunAdaptiveCiConsultationResult {
   fullText: string;
+  simpleContent?: string | null;
+  dualReadingTelemetry?: DualReadingTelemetry | null;
   techBreakdown: string | null;
   timingWidgets: TimingProgressWidget[];
   tokensIn: number;
@@ -2675,6 +2704,8 @@ export async function runAdaptiveCiVedicConsultation(
   const totalLatencyMs = Math.max(0, Date.now() - startedAtMs);
 
   let finalText = '';
+  let simpleContent: string | null = null;
+  let dualReadingTelemetry: DualReadingTelemetry | null = null;
   let techBreakdown: string | null = null;
   if (leakIntercepted || containsInternalPromptLeak(rawAccumulated)) {
     leakIntercepted = true;
@@ -2683,14 +2714,28 @@ export async function runAdaptiveCiVedicConsultation(
   } else {
     const stripped = stripNonBreakdownHiddenTags(rawAccumulated.trim());
     const extracted = extractTechBreakdown(stripped);
-    if (!hiddenBlockHoldStarted && extracted.mainText.length > flushedLength) {
+    const parsedDual = parseDualReadingOutput(extracted.mainText);
+    const sanitizedDetailed = sanitizeVedicProse(parsedDual.detailedContent, allowedTimingWidgetIds);
+    const sanitizedSimple = parsedDual.simpleContent
+      ? sanitizeVedicProse(parsedDual.simpleContent, allowedTimingWidgetIds)
+      : null;
+    const streamCandidate = stripSimpleReadingBlock(extracted.mainText);
+    if (!hiddenBlockHoldStarted && streamCandidate.length > flushedLength) {
       const remaining = sanitizeVedicProse(
-        extracted.mainText.slice(flushedLength),
+        streamCandidate.slice(flushedLength),
         allowedTimingWidgetIds
       );
       if (remaining) params.onChunk(remaining);
     }
-    finalText = sanitizeVedicProse(extracted.mainText, allowedTimingWidgetIds);
+    finalText = sanitizedDetailed;
+    simpleContent =
+      sanitizedSimple && sanitizedSimple.length > 0 && sanitizedSimple !== sanitizedDetailed
+        ? sanitizedSimple
+        : null;
+    dualReadingTelemetry = estimateDualReadingTelemetry(finalText, simpleContent, {
+      parsed: parsedDual.parsed && Boolean(simpleContent),
+      fallbackUsed: parsedDual.fallbackUsed || !simpleContent,
+    });
     techBreakdown = extracted.techBreakdown
       ? sanitizeVedicProse(extracted.techBreakdown, allowedTimingWidgetIds)
       : null;
@@ -2862,6 +2907,8 @@ export async function runAdaptiveCiVedicConsultation(
 
   return {
     fullText: finalText,
+    simpleContent,
+    dualReadingTelemetry,
     techBreakdown,
     timingWidgets: effectiveTimingWidgets,
     tokensIn: totalTokensIn,

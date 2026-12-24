@@ -591,7 +591,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ embedded = false }) => {
                     <p className="text-[11px] text-[#8B8275] tabular-nums">
                       {appUser?.is_admin
                         ? 'Unlimited saved charts (Admin)'
-                        : `Up to ${library?.plan.profileLimit ?? 5} saved charts`}
+                        : `Up to ${library?.plan.profileLimit ?? 20} saved charts`}
                     </p>
                   </div>
 
@@ -626,10 +626,10 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ embedded = false }) => {
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                   <Link
-                    to="/app/store"
-                    className="text-xs text-[#8B8275] hover:text-[#3D3830] underline underline-offset-4"
+                    to="/app/reports"
+                    className="text-xs text-[#6E665B] hover:text-[#3D3830] font-semibold underline underline-offset-4"
                   >
-                    Browse Store
+                    Open Instant Clarity
                   </Link>
                 </div>
               </section>
@@ -637,18 +637,18 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ embedded = false }) => {
               {/* Empty state */}
               {(library?.reports.length || 0) === 0 &&
               (library?.portablePacks.length || 0) === 0 ? (
-                <section className="rounded-3xl border border-[#3D3830]/10 bg-[#FDFBF7] px-6 py-12 text-center space-y-3">
-                  <p className="font-cc-display text-2xl text-[#3D3830]">
+                <section className="rounded-3xl border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_10px_-4px_rgba(61,56,48,0.08)] px-6 py-12 text-center space-y-3">
+                  <p className="font-cc-display text-2xl font-bold text-[#3D3830]">
                     No purchases yet
                   </p>
                   <p className="text-xs text-[#5C5449]">
-                    No purchases yet — explore Store to browse deep research reports and portable chart downloads.
+                    Explore Instant Clarity to commission deep research analyses grounded in your birth chart.
                   </p>
                   <Link
-                    to="/app/store"
-                    className="inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E]"
+                    to="/app/reports"
+                    className="inline-flex items-center gap-2 rounded-[12px] bg-[#4A453D] px-5 py-2.5 text-xs font-bold text-[#FAF7F2] hover:bg-[#38342E]"
                   >
-                    <span>Explore Store</span>
+                    <span>Explore Instant Clarity</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </section>

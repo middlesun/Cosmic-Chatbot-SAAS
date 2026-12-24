@@ -27,6 +27,7 @@ import {
 import { useAuth } from './AuthContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import CustomSelect, { type CustomSelectOption } from './CustomSelect';
+import { AppButton, FilterChip, SegmentedControl, SurfaceCard } from './ui/primitives';
 import AdminVideoInspectDrawer from './discover/AdminVideoInspectDrawer';
 import DiscoverVideoOptionsMenu from './discover/DiscoverVideoOptionsMenu';
 import PlanetSnapshotCard from './discover/PlanetSnapshotCard';
@@ -1550,15 +1551,16 @@ const DiscoverVideosPage: React.FC = () => {
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2.5 min-w-0">
               {routeLibrarySlug ? (
-                <button
-                  type="button"
+                <AppButton
+                  variant="secondary"
+                  size="sm"
                   onClick={() => navigate('/app/videos')}
                   aria-label="Back to Discover Yourself"
-                  className="min-h-[38px] inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] hover:bg-[#F1ECE3] px-2.5 py-1.5 text-xs font-semibold text-[#3D3830] transition-colors cursor-pointer shrink-0"
+                  leadingIcon={<ArrowLeft className="h-3.5 w-3.5" />}
+                  className="min-h-[38px] shrink-0"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Back</span>
-                </button>
+                </AppButton>
               ) : null}
               <h1 className="font-cc-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-[#3D3830] truncate">
                 Discover Yourself
@@ -1566,15 +1568,16 @@ const DiscoverVideosPage: React.FC = () => {
             </div>
 
             {canRefreshFeed && (
-              <button
-                type="button"
+              <AppButton
+                variant="tertiary"
+                size="sm"
                 onClick={handleRefreshFeed}
                 aria-label="Refresh video feed"
                 title="Refresh feed"
-                className="md:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]/60 active:scale-[0.97] transition-colors cursor-pointer shrink-0"
+                className="md:hidden min-h-[40px] min-w-[40px] !px-2 shrink-0"
               >
                 <RefreshCw className="h-4 w-4" />
-              </button>
+              </AppButton>
             )}
           </div>
 
@@ -1597,46 +1600,45 @@ const DiscoverVideosPage: React.FC = () => {
             )}
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <button
-                type="button"
+              <AppButton
+                variant={showSearchBar || debouncedSearch ? 'primary' : 'secondary'}
+                size="sm"
                 onClick={() => setShowSearchBar((prev) => !prev)}
                 aria-label="Search videos"
                 aria-expanded={showSearchBar}
-                className={`min-h-[40px] min-w-[40px] md:min-h-[38px] md:min-w-[38px] inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
-                  showSearchBar || debouncedSearch
-                    ? 'bg-[#4A453D] text-[#FAF7F2] border-[#4A453D]'
-                    : 'bg-[#FDFBF7] text-[#3D3830] border-[#3D3830]/12 hover:bg-[#F1ECE3]'
-                }`}
+                className="min-h-[40px] min-w-[40px] md:min-h-[38px] md:min-w-[38px] !px-0"
               >
                 <Search className="h-4 w-4" />
-              </button>
+              </AppButton>
 
-              <button
-                type="button"
+              <AppButton
+                variant="secondary"
+                size="sm"
                 onClick={() => setShowCollectionsDrawer(true)}
                 aria-label="Open My Video Library"
-                className="relative min-h-[40px] md:min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                leadingIcon={<Bookmark className="h-4 w-4 text-[#8B7355]" />}
+                className="relative min-h-[40px] md:min-h-[38px] !px-2.5 sm:!px-3"
               >
-                <Bookmark className="h-4 w-4 text-[#8B7355]" />
                 <span className="hidden sm:inline">My Library</span>
                 {savedCountTotal > 0 && (
-                  <span className="text-[11px] font-mono tabular-nums text-[#8B8275]">
+                  <span className="text-[11px] font-mono tabular-nums text-[#6E665B]">
                     {savedCountTotal}
                   </span>
                 )}
-              </button>
+              </AppButton>
 
-              <button
-                type="button"
+              <AppButton
+                variant="secondary"
+                size="sm"
                 onClick={() => setShowLanguageModal(true)}
                 aria-label="Video caption & player language"
-                className="min-h-[40px] md:min-h-[38px] inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-1.5 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                leadingIcon={<Globe className="h-4 w-4 text-[#8B7355]" />}
+                className="min-h-[40px] md:min-h-[38px] !px-2.5"
               >
-                <Globe className="h-4 w-4 text-[#8B7355]" />
                 <span className="uppercase text-[11px] font-mono">
                   {contextData?.preferredVideoLanguage || 'en'}
                 </span>
-              </button>
+              </AppButton>
             </div>
           </div>
         </div>
@@ -1679,45 +1681,30 @@ const DiscoverVideosPage: React.FC = () => {
               : 'translate-y-0 opacity-100'
           }`}
         >
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {/* Level 2: [ My Chart | Life Areas | Cosmic Library ] + Mobile Single Toggle/Grid Icon OR Desktop Controls */}
             <div className="flex items-center justify-between gap-2 min-w-0">
               <div
                 ref={lensTablistRef}
-                role="tablist"
-                aria-label="Videos sections"
-                className="inline-flex items-center gap-0.5 rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 p-0.5 min-w-0 overflow-x-auto no-scrollbar"
+                className="min-w-0 max-w-full overflow-x-auto no-scrollbar"
               >
-                {(
-                  [
-                    { key: 'my_chart', label: 'My Chart' },
-                    { key: 'life_areas', label: 'Life Areas' },
-                    { key: 'astrology', label: 'Cosmic Library' },
-                  ] as const
-                ).map((tab) => {
-                  const active = lens === tab.key;
-                  return (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => handleSelectLens(tab.key)}
-                      className={`min-h-[36px] md:min-h-[34px] px-2.5 md:px-3 py-1 rounded-lg text-[12px] md:text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                          : 'text-[#5C5449] hover:text-[#3D3830]'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
+                <SegmentedControl<SeekerUiLens>
+                  value={lens}
+                  onChange={handleSelectLens}
+                  ariaLabel="Videos sections"
+                  size="sm"
+                  options={[
+                    { value: 'my_chart', label: 'My Chart' },
+                    { value: 'life_areas', label: 'Life Areas' },
+                    { value: 'astrology', label: 'Cosmic Library' },
+                  ]}
+                />
               </div>
 
               {/* Mobile-only Single Toggle/Grid Button anchored independently on the far right */}
-              <button
-                type="button"
+              <AppButton
+                variant={navStyle === 'grid' ? 'primary' : 'secondary'}
+                size="sm"
                 onClick={() => handleToggleNavStyle(navStyle === 'toggle' ? 'grid' : 'toggle')}
                 aria-pressed={navStyle === 'grid'}
                 aria-label={
@@ -1726,136 +1713,92 @@ const DiscoverVideosPage: React.FC = () => {
                     : 'Switch to chip navigation'
                 }
                 title={navStyle === 'toggle' ? 'Grid topic directory' : 'Topic chip navigation'}
-                className={`md:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer shrink-0 ${
-                  navStyle === 'grid'
-                    ? 'border-[#3D3830]/20 bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                    : 'border-[#3D3830]/10 bg-[#EAE3D7]/80 text-[#3D3830] hover:bg-[#EAE3D7]'
-                }`}
+                className="md:hidden min-h-[40px] min-w-[40px] !px-0 shrink-0"
               >
                 {navStyle === 'toggle' ? (
                   <Grid2x2 className="h-4 w-4" />
                 ) : (
                   <SlidersHorizontal className="h-4 w-4" />
                 )}
-              </button>
+              </AppButton>
 
               {/* Desktop-only Full Controls: Refresh + [ Toggle | Grid ] + [ Feed | By Library ] */}
-              <div className="hidden md:flex items-center gap-1.5 shrink-0 flex-wrap">
+              <div className="hidden md:flex items-center gap-2 shrink-0 flex-wrap">
                 {canRefreshFeed && (
-                  <button
-                    type="button"
+                  <AppButton
+                    variant="tertiary"
+                    size="xs"
                     onClick={handleRefreshFeed}
                     aria-label="Refresh video feed"
                     title="Refresh feed"
-                    className="min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]/60 transition-colors cursor-pointer"
+                    leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
                   >
-                    <RefreshCw className="h-3.5 w-3.5" />
                     <span className="hidden lg:inline">Refresh</span>
-                  </button>
+                  </AppButton>
                 )}
 
-                {/* Independent Navigation Style: Toggle | Grid */}
-                <div
-                  role="group"
-                  aria-label="Topic navigation style"
-                  className="inline-flex items-center rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 p-0.5 shrink-0"
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleToggleNavStyle('toggle')}
-                    aria-pressed={navStyle === 'toggle'}
-                    title="Toggle topic chips"
-                    className={`min-h-[32px] inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                      navStyle === 'toggle'
-                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                        : 'text-[#5C5449] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    <SlidersHorizontal className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Toggle</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleNavStyle('grid')}
-                    aria-pressed={navStyle === 'grid'}
-                    title="Grid topic directory"
-                    className={`min-h-[32px] inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                      navStyle === 'grid'
-                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                        : 'text-[#5C5449] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    <Grid2x2 className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Grid</span>
-                  </button>
-                </div>
+                <SegmentedControl<KnowledgeNavStyle>
+                  value={navStyle}
+                  onChange={handleToggleNavStyle}
+                  ariaLabel="Topic navigation style"
+                  size="sm"
+                  options={[
+                    {
+                      value: 'toggle',
+                      label: 'Toggle',
+                      icon: <SlidersHorizontal className="h-3.5 w-3.5" />,
+                    },
+                    {
+                      value: 'grid',
+                      label: 'Grid',
+                      icon: <Grid2x2 className="h-3.5 w-3.5" />,
+                    },
+                  ]}
+                />
 
-                {/* Independent Video Presentation: Feed | By Library */}
-                <div
-                  role="group"
-                  aria-label="Video presentation style"
-                  className="inline-flex items-center rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 p-0.5 shrink-0"
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleTogglePresentation('feed')}
-                    aria-label="Video feed view"
-                    aria-pressed={presentationMode === 'feed'}
-                    title="Feed presentation"
-                    className={`min-h-[32px] inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                      presentationMode === 'feed'
-                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                        : 'text-[#5C5449] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    <Film className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Feed</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleTogglePresentation('library')}
-                    aria-label="Grouped by library view"
-                    aria-pressed={presentationMode === 'library'}
-                    title="Grouped by library presentation"
-                    className={`min-h-[32px] inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                      presentationMode === 'library'
-                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                        : 'text-[#5C5449] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    <ListTree className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">By Library</span>
-                  </button>
-                </div>
+                <SegmentedControl<KnowledgePresentationMode>
+                  value={presentationMode}
+                  onChange={handleTogglePresentation}
+                  ariaLabel="Video presentation style"
+                  size="sm"
+                  options={[
+                    {
+                      value: 'feed',
+                      label: 'Feed',
+                      icon: <Film className="h-3.5 w-3.5" />,
+                    },
+                    {
+                      value: 'library',
+                      label: 'By Library',
+                      icon: <ListTree className="h-3.5 w-3.5" />,
+                    },
+                  ]}
+                />
               </div>
             </div>
 
             {/* Level 3: Scrollable Category & Dynamic Topic Chips (Toggle Mode) */}
             {navStyle === 'toggle' && (
-              <>
+              <div className="space-y-1.5">
                 <ScrollableTabRow
                   rowName="category tabs"
                   ariaLabel="Scroll category tabs"
                   measureKey={`${lens}:${orderedCategories.map((c) => c.key).join('|')}:${activeCategory}`}
                   activeKey={activeCategory}
-                  innerClassName="gap-1.5"
+                  innerClassName="gap-1.5 pr-6"
                 >
                   {orderedCategories.map((cat) => {
                     const isActive = activeCategory === cat.key;
                     return (
-                      <button
+                      <FilterChip
                         key={cat.key}
-                        type="button"
                         data-active={isActive ? 'true' : undefined}
+                        selected={isActive}
                         onClick={() => handleSelectCategory(cat.key)}
-                        className={`min-h-[34px] md:min-h-[36px] px-3 md:px-3.5 py-1 md:py-1.5 rounded-xl text-[12px] md:text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                          isActive
-                            ? 'bg-[#7A634C] text-[#FAF7F2]'
-                            : 'bg-[#EAE3D7]/70 text-[#5C5449] hover:bg-[#EAE3D7] hover:text-[#3D3830]'
-                        }`}
+                        className="min-h-[34px] shrink-0 whitespace-nowrap"
                       >
                         {cat.label}
-                      </button>
+                      </FilterChip>
                     );
                   })}
                 </ScrollableTabRow>
@@ -1866,36 +1809,28 @@ const DiscoverVideosPage: React.FC = () => {
                     ariaLabel="Scroll subcategory tabs"
                     measureKey={`${lens}:${activeCategory}:${cosmicSubcategories.map((s) => s.key).join('|')}:${activeSubcategory}`}
                     activeKey={activeSubcategory}
-                    innerClassName="gap-1.5"
+                    innerClassName="gap-1.5 pr-6"
                   >
-                    <button
-                      type="button"
+                    <FilterChip
                       data-active={activeSubcategory === 'all' ? 'true' : undefined}
+                      selected={activeSubcategory === 'all'}
                       onClick={() => handleSelectSubcategory('all')}
-                      className={`min-h-[32px] md:min-h-[34px] px-3 py-1 rounded-xl text-[12px] font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
-                        activeSubcategory === 'all'
-                          ? 'bg-[#3D3830]/10 border-[#3D3830]/35 text-[#3D3830] font-semibold'
-                          : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#5C5449] hover:text-[#3D3830]'
-                      }`}
+                      className="min-h-[32px] shrink-0 whitespace-nowrap"
                     >
                       All {selectedCosmicCategory?.label}
-                    </button>
+                    </FilterChip>
                     {cosmicSubcategories.map((sub) => {
                       const isActive = activeSubcategory === sub.key;
                       return (
-                        <button
+                        <FilterChip
                           key={sub.key}
-                          type="button"
                           data-active={isActive ? 'true' : undefined}
+                          selected={isActive}
                           onClick={() => handleSelectSubcategory(isActive ? 'all' : sub.key)}
-                          className={`min-h-[32px] md:min-h-[34px] px-3 py-1 rounded-xl text-[12px] font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
-                            isActive
-                              ? 'bg-[#7A634C] border-[#7A634C] text-[#FAF7F2] font-semibold'
-                              : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#5C5449] hover:border-[#3D3830]/30 hover:text-[#3D3830]'
-                          }`}
+                          className="min-h-[32px] shrink-0 whitespace-nowrap"
                         >
                           {sub.label}
-                        </button>
+                        </FilterChip>
                       );
                     })}
                   </ScrollableTabRow>
@@ -1907,41 +1842,33 @@ const DiscoverVideosPage: React.FC = () => {
                     ariaLabel="Scroll topic tabs"
                     measureKey={`${lens}:${activeCategory}:${activeSubcategory}:${topics.map((t) => t.slug).join('|')}`}
                     activeKey={activeTopicSlug ?? '__all_topics__'}
-                    innerClassName="gap-1.5"
+                    innerClassName="gap-1.5 pr-6"
                   >
-                    <button
-                      type="button"
+                    <FilterChip
                       data-active={activeTopicSlug === null ? 'true' : undefined}
+                      selected={activeTopicSlug === null}
                       onClick={() => handleSelectTopic(null)}
-                      className={`min-h-[32px] md:min-h-[34px] px-3 py-1 rounded-xl text-[12px] font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
-                        activeTopicSlug === null
-                          ? 'bg-[#3D3830]/10 border-[#3D3830]/35 text-[#3D3830] font-semibold'
-                          : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#5C5449] hover:text-[#3D3830]'
-                      }`}
+                      className="min-h-[32px] shrink-0 whitespace-nowrap"
                     >
                       {selectedCosmicSubcategory ? `All ${selectedCosmicSubcategory.label}` : 'All Topics'}
-                    </button>
+                    </FilterChip>
                     {topics.map((topic) => {
                       const isActive = activeTopicSlug === topic.slug;
                       return (
-                        <button
+                        <FilterChip
                           key={topic.slug}
-                          type="button"
                           data-active={isActive ? 'true' : undefined}
+                          selected={isActive}
                           onClick={() => handleSelectTopic(isActive ? null : topic.slug)}
-                          className={`min-h-[32px] md:min-h-[34px] px-3 py-1 rounded-xl text-[12px] font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
-                            isActive
-                              ? 'bg-[#7A634C] border-[#7A634C] text-[#FAF7F2] font-semibold'
-                              : 'bg-[#FDFBF7] border-[#3D3830]/12 text-[#5C5449] hover:border-[#3D3830]/30 hover:text-[#3D3830]'
-                          }`}
+                          className="min-h-[32px] shrink-0 whitespace-nowrap"
                         >
                           {topic.shortTitle || topic.title}
-                        </button>
+                        </FilterChip>
                       );
                     })}
                   </ScrollableTabRow>
                 )}
-              </>
+              </div>
             )}
           </div>
         </div>
@@ -1949,7 +1876,12 @@ const DiscoverVideosPage: React.FC = () => {
 
       {/* Inline Preview Auth Prompt / Sample Notice Banner */}
       {isPreviewMode && (previewLoginPrompt || showPreviewSampleBanner) && (
-        <div className="mt-2.5 md:mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FDFBF7] border border-[#B8965A]/35 px-4 py-3 text-xs text-[#3D3830] shadow-xs">
+        <SurfaceCard
+          level="feature"
+          radius="xl"
+          padding="sm"
+          className="mt-2.5 md:mt-4 flex flex-wrap items-center justify-between gap-3 border-[#B8965A]/35 text-xs text-[#3D3830]"
+        >
           <div className="flex items-center gap-2 min-w-0">
             <Sparkles className="h-4 w-4 text-[#B8965A] shrink-0" />
             <span>
@@ -1960,13 +1892,13 @@ const DiscoverVideosPage: React.FC = () => {
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
+            <AppButton
+              variant="primary"
+              size="xs"
               onClick={() => navigate('/app/login')}
-              className="rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-3.5 py-1.5 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
             >
               Sign in
-            </button>
+            </AppButton>
             <button
               type="button"
               onClick={() => {
@@ -1974,12 +1906,12 @@ const DiscoverVideosPage: React.FC = () => {
                 else setShowPreviewSampleBanner(false);
               }}
               aria-label="Dismiss preview notice"
-              className="p-1 rounded-full text-[#8B8275] hover:text-[#3D3830] cursor-pointer"
+              className="p-1 rounded-full text-[#6E665B] hover:text-[#3D3830] cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-        </div>
+        </SurfaceCard>
       )}
 
       {/* Resilient Error State with Retry */}
@@ -3491,19 +3423,33 @@ const ScrollableTabRow: React.FC<ScrollableTabRowProps> = ({
 
   return (
     <div className={`flex items-center gap-2 min-w-0 ${className}`}>
-      <div
-        ref={scrollRef}
-        onScroll={updateScrollState}
-        className={`flex-1 min-w-0 flex items-center overflow-x-auto no-scrollbar scroll-smooth ${innerClassName}`}
-      >
-        {children}
+      <div className="relative flex-1 min-w-0">
+        {scrollState.canScrollLeft && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-gradient-to-r from-[#FAF7F2] to-transparent"
+          />
+        )}
+        <div
+          ref={scrollRef}
+          onScroll={updateScrollState}
+          className={`w-full min-w-0 flex items-center overflow-x-auto no-scrollbar scroll-smooth py-0.5 ${innerClassName}`}
+        >
+          {children}
+        </div>
+        {scrollState.canScrollRight && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-gradient-to-l from-[#FAF7F2] to-transparent"
+          />
+        )}
       </div>
 
       {scrollState.hasOverflow && (
         <div
           role="group"
           aria-label={ariaLabel}
-          className="hidden md:inline-flex items-center shrink-0 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-xs overflow-hidden"
+          className="hidden md:inline-flex items-center shrink-0 rounded-xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[var(--cc-shadow-xs)] overflow-hidden"
         >
           <button
             type="button"
@@ -3511,7 +3457,7 @@ const ScrollableTabRow: React.FC<ScrollableTabRowProps> = ({
             disabled={!scrollState.canScrollLeft}
             aria-label={`Slide ${rowName} left`}
             title={`Slide ${rowName} left`}
-            className="inline-flex items-center justify-center w-9 h-8 md:w-8 md:h-8 text-[#3D3830] hover:bg-[#F1ECE3] disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer border-r border-[#3D3830]/10"
+            className="inline-flex items-center justify-center w-8 h-8 text-[#3D3830] hover:bg-[#EFEAE0]/60 disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer border-r border-[#3D3830]/10"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -3521,7 +3467,7 @@ const ScrollableTabRow: React.FC<ScrollableTabRowProps> = ({
             disabled={!scrollState.canScrollRight}
             aria-label={`Slide ${rowName} right`}
             title={`Slide ${rowName} right`}
-            className="inline-flex items-center justify-center w-9 h-8 md:w-8 md:h-8 text-[#3D3830] hover:bg-[#F1ECE3] disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center w-8 h-8 text-[#3D3830] hover:bg-[#EFEAE0]/60 disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer"
           >
             <ChevronRight className="h-4 w-4" />
           </button>

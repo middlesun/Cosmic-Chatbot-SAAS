@@ -18,6 +18,236 @@ import { countWords } from '../services/geminiOrchestrator';
 
 const router = Router();
 
+export const ETA_MIN_SAMPLES = 5;
+export const ETA_MIN_VALID_DURATION_MS = 10_000;
+export const ETA_MAX_VALID_DURATION_MS = 7_200_000;
+export const ETA_PRELIMINARY_EXTENDED_THRESHOLD_MS = 8 * 60_000;
+export const ETA_MIN_CALIBRATED_EXTENDED_THRESHOLD_MS = 6 * 60_000;
+
+export type EtaCohort =
+  | 'product_strategy_model'
+  | 'product'
+  | 'strategy_model'
+  | 'global'
+  | 'preliminary';
+
+export interface EtaHistoryRow {
+  report_catalog_id: string | null;
+  astrology_mode?: string | null;
+  queued_at?: string | null;
+  created_at?: string | null;
+  completed_at?: string | null;
+  is_test_order?: boolean | null;
+}
+
+export interface CatalogStrategyMeta {
+  strategyKey: string | null;
+  modelKey: string | null;
+}
+
+export interface ComputedOrderEta {
+  elapsedMs: number;
+  estimatedRemainingMs: number | null;
+  estimatedTotalMedianMs: number | null;
+  estimatedTotalLowMs: number | null;
+  estimatedTotalHighMs: number | null;
+  sampleSize: number;
+  cohort: EtaCohort;
+  isPreliminary: boolean;
+  isExtendedProcessing: boolean;
+  extendedThresholdMs: number;
+  label: string | null;
+  serverTime: string;
+}
+
+function interpolatePercentile(sorted: number[], p: number): number {
+  if (sorted.length === 0) return 0;
+  if (sorted.length === 1) return sorted[0];
+  const idx = (sorted.length - 1) * p;
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  const weight = idx - lo;
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * weight;
+}
+
+function formatRemainingEtaRange(lowMs: number, highMs: number): string {
+  const lowMin = Math.max(1, Math.round(lowMs / 60_000));
+  const highMin = Math.max(lowMin, Math.round(highMs / 60_000));
+  if (lowMin === highMin) {
+    return lowMin <= 1 ? 'About 1 min remaining' : `About ${lowMin} min remaining`;
+  }
+  return `About ${lowMin}–${highMin} min remaining`;
+}
+
+function extractCatalogStrategyMeta(row: Record<string, unknown> | null | undefined): CatalogStrategyMeta {
+  if (!row) return { strategyKey: null, modelKey: null };
+  const ci = row.ci_config_json as Record<string, unknown> | null | undefined;
+  const modeVal = ci && typeof ci.mode === 'string' ? ci.mode.trim() : null;
+  const gen = ci?.generation as Record<string, unknown> | null | undefined;
+  const genModel = gen && typeof gen.modelId === 'string' ? gen.modelId.trim() : null;
+  const topModel = typeof row.model_id === 'string' ? row.model_id.trim() : null;
+  return {
+    strategyKey: modeVal || null,
+    modelKey: genModel || topModel || null,
+  };
+}
+
+export function computeOrderEta(params: {
+  orderStatus: string;
+  orderCatalogId: string;
+  astrologyMode: string;
+  strategyKey: string | null;
+  modelKey: string | null;
+  startIso: string | null | undefined;
+  completedIso: string | null | undefined;
+  historyRows: EtaHistoryRow[];
+  catalogStrategyMap: Map<string, CatalogStrategyMeta>;
+  nowMs?: number;
+}): ComputedOrderEta {
+  const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
+  const serverTime = new Date(nowMs).toISOString();
+  const startMs = params.startIso ? Date.parse(params.startIso) : NaN;
+  const isTerminal = params.orderStatus === 'completed' || params.orderStatus === 'failed';
+  const endMs = isTerminal && params.completedIso ? Date.parse(params.completedIso) : nowMs;
+  const elapsedMs =
+    Number.isFinite(startMs) && Number.isFinite(endMs)
+      ? Math.max(0, endMs - startMs)
+      : 0;
+
+  if (isTerminal) {
+    return {
+      elapsedMs,
+      estimatedRemainingMs: null,
+      estimatedTotalMedianMs: null,
+      estimatedTotalLowMs: null,
+      estimatedTotalHighMs: null,
+      sampleSize: 0,
+      cohort: 'preliminary',
+      isPreliminary: false,
+      isExtendedProcessing: false,
+      extendedThresholdMs: ETA_PRELIMINARY_EXTENDED_THRESHOLD_MS,
+      label: null,
+      serverTime,
+    };
+  }
+
+  const buckets: Record<Exclude<EtaCohort, 'preliminary'>, number[]> = {
+    product_strategy_model: [],
+    product: [],
+    strategy_model: [],
+    global: [],
+  };
+
+  for (const row of params.historyRows) {
+    if (row.is_test_order === true) continue;
+    const sRaw = row.queued_at || row.created_at;
+    const cRaw = row.completed_at;
+    if (!sRaw || !cRaw) continue;
+    const rs = Date.parse(sRaw);
+    const rc = Date.parse(cRaw);
+    if (!Number.isFinite(rs) || !Number.isFinite(rc)) continue;
+    const dur = rc - rs;
+    if (dur < ETA_MIN_VALID_DURATION_MS || dur > ETA_MAX_VALID_DURATION_MS) continue;
+
+    buckets.global.push(dur);
+
+    const catId = row.report_catalog_id ? String(row.report_catalog_id) : '';
+    const sameProduct = Boolean(catId && catId === params.orderCatalogId);
+    const meta = catId ? params.catalogStrategyMap.get(catId) : undefined;
+    const sameStrategyModel = Boolean(
+      (params.strategyKey || params.modelKey) &&
+        meta &&
+        meta.strategyKey === params.strategyKey &&
+        meta.modelKey === params.modelKey
+    );
+
+    if (sameProduct) buckets.product.push(dur);
+    if (sameStrategyModel) buckets.strategy_model.push(dur);
+    if (sameProduct && sameStrategyModel) buckets.product_strategy_model.push(dur);
+  }
+
+  const order: Array<Exclude<EtaCohort, 'preliminary'>> = [
+    'product_strategy_model',
+    'product',
+    'strategy_model',
+    'global',
+  ];
+
+  let chosenCohort: EtaCohort = 'preliminary';
+  let samples: number[] = [];
+  for (const key of order) {
+    if (buckets[key].length >= ETA_MIN_SAMPLES) {
+      chosenCohort = key;
+      samples = buckets[key].slice().sort((a, b) => a - b);
+      break;
+    }
+  }
+
+  if (chosenCohort === 'preliminary') {
+    const isExtendedProcessing = elapsedMs > ETA_PRELIMINARY_EXTENDED_THRESHOLD_MS;
+    return {
+      elapsedMs,
+      estimatedRemainingMs: null,
+      estimatedTotalMedianMs: null,
+      estimatedTotalLowMs: null,
+      estimatedTotalHighMs: null,
+      sampleSize: buckets.global.length,
+      cohort: 'preliminary',
+      isPreliminary: true,
+      isExtendedProcessing,
+      extendedThresholdMs: ETA_PRELIMINARY_EXTENDED_THRESHOLD_MS,
+      label: isExtendedProcessing ? null : 'A few minutes',
+      serverTime,
+    };
+  }
+
+  const lowMs = interpolatePercentile(samples, 0.25);
+  const medianMs = interpolatePercentile(samples, 0.5);
+  const highMs = interpolatePercentile(samples, 0.75);
+  const extendedThresholdMs = Math.max(
+    highMs * 1.25,
+    medianMs * 1.5,
+    ETA_MIN_CALIBRATED_EXTENDED_THRESHOLD_MS
+  );
+  const isExtendedProcessing = elapsedMs > extendedThresholdMs;
+
+  if (isExtendedProcessing) {
+    return {
+      elapsedMs,
+      estimatedRemainingMs: null,
+      estimatedTotalMedianMs: Math.round(medianMs),
+      estimatedTotalLowMs: Math.round(lowMs),
+      estimatedTotalHighMs: Math.round(highMs),
+      sampleSize: samples.length,
+      cohort: chosenCohort,
+      isPreliminary: false,
+      isExtendedProcessing: true,
+      extendedThresholdMs: Math.round(extendedThresholdMs),
+      label: null,
+      serverTime,
+    };
+  }
+
+  const remLowMs = Math.max(30_000, lowMs - elapsedMs);
+  const remMedMs = Math.max(30_000, medianMs - elapsedMs);
+  const remHighMs = Math.max(remMedMs, highMs - elapsedMs);
+
+  return {
+    elapsedMs,
+    estimatedRemainingMs: Math.round(remMedMs),
+    estimatedTotalMedianMs: Math.round(medianMs),
+    estimatedTotalLowMs: Math.round(lowMs),
+    estimatedTotalHighMs: Math.round(highMs),
+    sampleSize: samples.length,
+    cohort: chosenCohort,
+    isPreliminary: false,
+    isExtendedProcessing: false,
+    extendedThresholdMs: Math.round(extendedThresholdMs),
+    label: formatRemainingEtaRange(remLowMs, remHighMs),
+    serverTime,
+  };
+}
+
 // 1. Report Store Catalog + User's Profiles + User's Orders + Starred Reports
 router.get('/catalog', requireAuth, async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
@@ -431,9 +661,9 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
 
   const isPollMode = req.query.mode === 'poll';
   const POLL_COLUMNS =
-    'id, profile_id, partner_profile_id, batch_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, pdf_status, pdf_url, audio_url, linked_conversation_id, error_message, refunded_at, created_at, completed_at';
+    'id, profile_id, partner_profile_id, batch_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, stage_key, pdf_status, pdf_url, audio_url, linked_conversation_id, error_message, refunded_at, queued_at, created_at, completed_at';
   const DETAIL_COLUMNS =
-    'id, user_id, profile_id, partner_profile_id, batch_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, step_outputs_json, final_markdown, verification_json, pdf_status, pdf_url, audio_url, linked_conversation_id, error_message, refunded_at, created_at, completed_at';
+    'id, user_id, profile_id, partner_profile_id, batch_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, stage_key, step_outputs_json, final_markdown, verification_json, pdf_status, pdf_url, audio_url, linked_conversation_id, error_message, refunded_at, queued_at, created_at, completed_at';
   const orderRes = isPollMode
     ? await supabaseAdmin
         .from('report_orders')
@@ -492,7 +722,7 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
   const [{ data: catalogItem }, { data: profile }, partnerProfileRes, siblingsRes] = await Promise.all([
     supabaseAdmin
       .from('report_catalog')
-      .select('id, name, category, short_description, prompt_chain_json')
+      .select('id, name, category, short_description, prompt_chain_json, model_id, ci_config_json')
       .eq('id', orderRecord.report_catalog_id)
       .maybeSingle(),
     supabaseAdmin
@@ -572,6 +802,81 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
     completedPasses = orderRecord.step_outputs_json.length;
   }
 
+  const normalizedMode = orderRecord.astrology_mode === 'western' ? 'western' : 'vedic';
+  const isOrderActive =
+    orderRecord.status !== 'completed' && orderRecord.status !== 'failed';
+  const orderStartIso =
+    (typeof order.queued_at === 'string' && order.queued_at) ||
+    (typeof order.created_at === 'string' && order.created_at) ||
+    null;
+  const orderCompletedIso =
+    typeof order.completed_at === 'string' ? order.completed_at : null;
+
+  const currentMeta = extractCatalogStrategyMeta(
+    catalogItem as unknown as Record<string, unknown> | null | undefined
+  );
+  const currentStrategyKey = currentMeta.strategyKey;
+  const currentModelKey = currentMeta.modelKey;
+  const catalogStrategyMap = new Map<string, CatalogStrategyMeta>();
+  if (catalogItem?.id) {
+    catalogStrategyMap.set(String(catalogItem.id), currentMeta);
+  }
+
+  let etaHistoryRows: EtaHistoryRow[] = [];
+  if (isOrderActive) {
+    const histRes = await supabaseAdmin
+      .from('report_orders')
+      .select('report_catalog_id, astrology_mode, queued_at, created_at, completed_at, is_test_order')
+      .eq('status', 'completed')
+      .not('completed_at', 'is', null)
+      .order('completed_at', { ascending: false })
+      .limit(80);
+    if (!histRes.error && Array.isArray(histRes.data)) {
+      etaHistoryRows = histRes.data as unknown as EtaHistoryRow[];
+    } else if (histRes.error) {
+      const legacyHistRes = await supabaseAdmin
+        .from('report_orders')
+        .select('report_catalog_id, astrology_mode, created_at, completed_at')
+        .eq('status', 'completed')
+        .not('completed_at', 'is', null)
+        .order('completed_at', { ascending: false })
+        .limit(80);
+      if (!legacyHistRes.error && Array.isArray(legacyHistRes.data)) {
+        etaHistoryRows = legacyHistRes.data as unknown as EtaHistoryRow[];
+      }
+    }
+
+    const histCatIds = Array.from(
+      new Set(
+        etaHistoryRows
+          .map((r) => (r.report_catalog_id ? String(r.report_catalog_id) : ''))
+          .filter((id) => id && !catalogStrategyMap.has(id))
+      )
+    );
+    if (histCatIds.length > 0) {
+      const { data: histCats } = await supabaseAdmin
+        .from('report_catalog')
+        .select('id, model_id, ci_config_json')
+        .in('id', histCatIds);
+      for (const hc of (histCats || []) as Array<Record<string, unknown>>) {
+        const id = hc.id ? String(hc.id) : '';
+        if (id) catalogStrategyMap.set(id, extractCatalogStrategyMeta(hc));
+      }
+    }
+  }
+
+  const eta = computeOrderEta({
+    orderStatus: orderRecord.status,
+    orderCatalogId: orderRecord.report_catalog_id,
+    astrologyMode: normalizedMode,
+    strategyKey: currentStrategyKey,
+    modelKey: currentModelKey,
+    startIso: orderStartIso,
+    completedIso: orderCompletedIso,
+    historyRows: etaHistoryRows,
+    catalogStrategyMap,
+  });
+
   const [{ isNotificationEmailAvailable, getOrderNotificationDeliveryStatus }] = await Promise.all([
     import('../services/notifications'),
   ]);
@@ -581,7 +886,7 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
   res.json({
     order: {
       ...(order as unknown as Record<string, unknown>),
-      astrology_mode: orderRecord.astrology_mode === 'western' ? 'western' : 'vedic',
+      astrology_mode: normalizedMode,
       completed_passes: completedPasses,
     },
     reportMeta: catalogItem
@@ -598,6 +903,11 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
     batchSiblings,
     notificationAvailable,
     notificationDelivery,
+    elapsedMs: eta.elapsedMs,
+    estimatedRemainingMs: eta.estimatedRemainingMs,
+    isPreliminary: eta.isPreliminary,
+    isExtendedProcessing: eta.isExtendedProcessing,
+    eta,
   });
 });
 

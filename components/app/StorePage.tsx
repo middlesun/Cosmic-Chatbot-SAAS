@@ -16,6 +16,8 @@ import {
 import { useAuth } from './AuthContext';
 import { useActiveProfile } from './ActiveProfileContext';
 import CustomSelect from './CustomSelect';
+import { formatBalanceUsd } from '../../lib/currency';
+import { AppButton, FilterChip, SurfaceCard } from './ui/primitives';
 
 type StoreCategory = 'reports' | 'downloads' | 'upgrades' | 'credits' | 'plans';
 type StoreActionKind =
@@ -60,7 +62,7 @@ const CATEGORY_TABS: Array<{ id: CategoryFilter; label: string }> = [
   { id: 'reports', label: 'Reports' },
   { id: 'downloads', label: 'Downloads' },
   { id: 'upgrades', label: 'Upgrades' },
-  { id: 'credits', label: 'Credits' },
+  { id: 'credits', label: 'Balance' },
   { id: 'plans', label: 'Plans' },
 ];
 
@@ -68,7 +70,7 @@ const CATEGORY_LABEL: Record<StoreCategory, string> = {
   reports: 'Deep Report',
   downloads: 'Portable Download',
   upgrades: 'Upgrade',
-  credits: 'Credit Pack',
+  credits: 'Account Balance',
   plans: 'Membership Plan',
 };
 
@@ -81,7 +83,7 @@ const PREVIEW_ITEMS: StoreItem[] = [
     shortDescription:
       'Download your deterministic Vedic natal chart as a structured Markdown dossier for any AI assistant. Includes optional live timing refreshes.',
     coverImageUrl: null,
-    priceLabel: '2,500 credits',
+    priceLabel: formatBalanceUsd(2500),
     creditCost: 2500,
     enabled: true,
     featured: true,
@@ -98,7 +100,7 @@ const PREVIEW_ITEMS: StoreItem[] = [
     shortDescription:
       'Multi-pass analytical readings grounded in your deterministic chart data, delivered as readable web editions and downloadable PDFs.',
     coverImageUrl: null,
-    priceLabel: 'From your credits',
+    priceLabel: 'From your balance',
     creditCost: null,
     enabled: true,
     featured: true,
@@ -110,9 +112,9 @@ const PREVIEW_ITEMS: StoreItem[] = [
     id: 'preview-credits',
     skuRef: 'credits',
     category: 'credits',
-    title: 'Credit Packs & Subscriptions',
+    title: 'Balance Top-Ups & Subscriptions',
     shortDescription:
-      'Top up credits for reports, chart downloads, and consultations, or choose a monthly membership plan in Billing.',
+      'Top up your USD balance for analyses, chart downloads, and consultations, or choose a monthly membership plan in Billing.',
     coverImageUrl: null,
     priceLabel: 'View in Billing',
     creditCost: null,
@@ -303,8 +305,8 @@ const StorePage: React.FC = () => {
       const charged = Number(data.creditsCharged || 0);
       setNoticeMessage(
         data.idempotentRedownload || charged === 0
-          ? 'Portable AI Chart Pack downloaded (no additional credits charged).'
-          : `Portable AI Chart Pack unlocked and downloaded (${charged.toLocaleString()} credits used).`
+          ? 'Portable AI Chart Pack downloaded (no additional charge).'
+          : `Portable AI Chart Pack unlocked and downloaded (${formatBalanceUsd(charged)} used).`
       );
       await Promise.all([refreshUser(), loadCatalog()]);
     } catch (err) {
@@ -360,7 +362,7 @@ const StorePage: React.FC = () => {
       setNoticeMessage(
         data.idempotentRedownload || charged === 0
           ? `Timing refresh for ${targetDateIso} downloaded.`
-          : `Timing refresh for ${targetDateIso} downloaded (${charged.toLocaleString()} credits used).`
+          : `Timing refresh for ${targetDateIso} downloaded (${formatBalanceUsd(charged)} used).`
       );
       await Promise.all([refreshUser(), loadCatalog()]);
     } catch (err) {
@@ -436,26 +438,26 @@ const StorePage: React.FC = () => {
         return (
           <div className="space-y-2 rounded-2xl border border-[#B8965A]/35 bg-[#F1ECE3]/70 p-3">
             <p className="text-[11px] text-[#3D3830]">
-              Unlock for <span className="font-medium">{activeProfile?.short_name || activeProfile?.name}</span>{' '}
-              using <span className="tabular-nums font-medium">{Number(item.creditCost || 0).toLocaleString()} credits</span>?
+              Unlock for <span className="font-semibold">{activeProfile?.short_name || activeProfile?.name}</span>{' '}
+              using <span className="tabular-nums font-semibold">{formatBalanceUsd(Number(item.creditCost || 0))}</span>?
             </p>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={isBusyNatal}
+              <AppButton
+                variant="primary"
+                size="sm"
+                loading={isBusyNatal}
                 onClick={() => void handlePortableNatal(item)}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-[#4A453D] px-3 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50"
+                className="flex-1"
               >
-                {isBusyNatal && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                <span>Confirm</span>
-              </button>
-              <button
-                type="button"
+                Confirm
+              </AppButton>
+              <AppButton
+                variant="secondary"
+                size="sm"
                 onClick={() => setConfirmAction(null)}
-                className="rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-2 text-xs text-[#5C5449] hover:text-[#3D3830]"
               >
                 Cancel
-              </button>
+              </AppButton>
             </div>
           </div>
         );
@@ -466,25 +468,25 @@ const StorePage: React.FC = () => {
           <div className="space-y-2 rounded-2xl border border-[#B8965A]/35 bg-[#F1ECE3]/70 p-3">
             <p className="text-[11px] text-[#3D3830]">
               Refresh live timing for <span className="tabular-nums">{getTodayIso()}</span>{' '}
-              (<span className="tabular-nums font-medium">{refreshCredits.toLocaleString()} credits</span>)?
+              (<span className="tabular-nums font-semibold">{formatBalanceUsd(refreshCredits)}</span>)?
             </p>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={isBusyTemp}
+              <AppButton
+                variant="primary"
+                size="sm"
+                loading={isBusyTemp}
                 onClick={() => void handlePortableTemporal(item)}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-[#4A453D] px-3 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50"
+                className="flex-1"
               >
-                {isBusyTemp && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                <span>Confirm</span>
-              </button>
-              <button
-                type="button"
+                Confirm
+              </AppButton>
+              <AppButton
+                variant="secondary"
+                size="sm"
                 onClick={() => setConfirmAction(null)}
-                className="rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-2 text-xs text-[#5C5449] hover:text-[#3D3830]"
               >
                 Cancel
-              </button>
+              </AppButton>
             </div>
           </div>
         );
@@ -493,34 +495,34 @@ const StorePage: React.FC = () => {
       if (isOwned) {
         return (
           <div className="space-y-2">
-            <button
-              type="button"
+            <AppButton
+              variant="secondary"
+              size="sm"
+              fullWidth
               disabled={isBusyNatal || isBusyTemp}
+              loading={isBusyNatal}
+              leadingIcon={<Download className="h-3.5 w-3.5 text-[#2D6A4F]" />}
               onClick={() => void handlePortableNatal(item)}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#2D6A4F]/30 bg-[#2D6A4F]/8 px-4 py-2.5 text-xs font-medium text-[#2D6A4F] hover:bg-[#2D6A4F]/14 transition-colors disabled:opacity-50"
+              className="border-[#2D6A4F]/30 text-[#2D6A4F]"
             >
-              {isBusyNatal ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Download className="h-3.5 w-3.5" />
-              )}
-              <span>Download Pack</span>
-            </button>
-            <button
-              type="button"
+              Download Pack
+            </AppButton>
+            <AppButton
+              variant="secondary"
+              size="xs"
+              fullWidth
               disabled={isBusyNatal || isBusyTemp}
+              leadingIcon={<RefreshCw className="h-3 w-3" />}
               onClick={() =>
                 setConfirmAction({ itemId: item.id, mode: 'refresh_temporal' })
               }
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-4 py-2 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors disabled:opacity-50"
             >
-              <RefreshCw className="h-3 w-3" />
               <span className="tabular-nums">
-                Refresh Timing ({refreshCredits.toLocaleString()} credits)
+                Refresh Timing ({formatBalanceUsd(refreshCredits)})
               </span>
-            </button>
+            </AppButton>
             {item.ownership?.lastTemporalDate && (
-              <p className="text-center text-[11px] text-[#8B8275] tabular-nums">
+              <p className="text-center text-[11px] text-[#6E665B] tabular-nums">
                 Last timing refresh: {item.ownership.lastTemporalDate}
               </p>
             )}
@@ -529,15 +531,16 @@ const StorePage: React.FC = () => {
       }
 
       return (
-        <button
-          type="button"
+        <AppButton
+          variant="primary"
+          size="sm"
+          fullWidth
           disabled={isBusyNatal}
+          leadingIcon={<Download className="h-3.5 w-3.5" />}
           onClick={() => setConfirmAction({ itemId: item.id, mode: 'unlock_natal' })}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#4A453D] px-4 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors disabled:opacity-50"
         >
-          <Download className="h-3.5 w-3.5" />
-          <span>Unlock Pack</span>
-        </button>
+          Unlock Pack
+        </AppButton>
       );
     }
 
@@ -545,10 +548,10 @@ const StorePage: React.FC = () => {
       return (
         <Link
           to={item.targetRoute || '/app/billing'}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#4A453D] px-4 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-[10px] bg-[#4A453D] px-4 py-2 text-xs font-bold text-[#FAF7F2] hover:bg-[#38342E] transition-colors"
         >
           <Coins className="h-3.5 w-3.5" />
-          <span>Buy Credits</span>
+          <span>Add Funds</span>
         </Link>
       );
     }
@@ -633,11 +636,11 @@ const StorePage: React.FC = () => {
             <ShoppingBag className="h-3.5 w-3.5 text-[#B8965A]" />
             <span>Curated Catalog</span>
           </p>
-          <h1 className="font-cc-display text-3xl sm:text-4xl font-semibold text-[#3D3830] tracking-[-0.025em]">
+          <h1 className="font-cc-display text-3xl sm:text-4xl font-bold text-[#3D3830] tracking-[-0.025em]">
             Store
           </h1>
           <p className="text-sm text-[#5C5449] max-w-xl">
-            Browse deep research reports, portable chart packs, credit packs, and membership plans in one place.
+            Browse deep research analyses, portable chart packs, balance top-ups, and membership plans in one place.
           </p>
         </div>
 
@@ -661,11 +664,11 @@ const StorePage: React.FC = () => {
           {!isPreviewMode && (
             <Link
               to="/app/billing"
-              className="inline-flex items-center gap-2 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-4 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors"
+              className="inline-flex items-center gap-2 rounded-full border border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] px-4 py-2 text-xs font-semibold text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.05)] hover:bg-[#F7F1E5] transition-colors"
             >
               <Coins className="h-3.5 w-3.5 text-[#B8965A]" />
               <span className="tabular-nums">
-                {creditsBalance.toLocaleString()} credits
+                {formatBalanceUsd(creditsBalance)}
               </span>
             </Link>
           )}
@@ -674,17 +677,17 @@ const StorePage: React.FC = () => {
 
       {/* Feedback Notices */}
       {isPreviewMode && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[#3D3830]/10 bg-[#F1ECE3] px-4 py-3 text-xs text-[#5C5449]">
+        <SurfaceCard level="structural" radius="lg" padding="sm" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#5C5449]">
           <span>
-            You are viewing a preview of the CosmicCouncil Store. Sign in to see owned items and use credits.
+            You are viewing a preview of the CosmicCouncil Store. Sign in to see owned items and use your balance.
           </span>
           <Link
             to="/app/login"
-            className="inline-flex items-center justify-center rounded-full bg-[#4A453D] px-4 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] shrink-0"
+            className="inline-flex items-center justify-center rounded-[10px] bg-[#4A453D] px-4 py-1.5 text-xs font-bold text-[#FAF7F2] hover:bg-[#38342E] shrink-0"
           >
             Sign in
           </Link>
-        </div>
+        </SurfaceCard>
       )}
 
       {noticeMessage && (
@@ -719,25 +722,17 @@ const StorePage: React.FC = () => {
       {/* Category Filter Strip */}
       <nav
         aria-label="Store categories"
-        className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1"
+        className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1 no-scrollbar"
       >
-        {CATEGORY_TABS.map((tab) => {
-          const active = selectedCategory === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setSelectedCategory(tab.id)}
-              className={`shrink-0 rounded-full px-4 py-2 text-xs font-medium transition-colors border ${
-                active
-                  ? 'border-[#4A453D] bg-[#4A453D] text-[#FAF7F2]'
-                  : 'border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:border-[#3D3830]/25 hover:text-[#3D3830]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+        {CATEGORY_TABS.map((tab) => (
+          <FilterChip
+            key={tab.id}
+            selected={selectedCategory === tab.id}
+            onClick={() => setSelectedCategory(tab.id)}
+          >
+            {tab.label}
+          </FilterChip>
+        ))}
       </nav>
 
       {/* Loading State */}
@@ -800,18 +795,18 @@ const StorePage: React.FC = () => {
           </section>
 
           {/* Subtle currency note */}
-          <section className="rounded-3xl border border-[#3D3830]/10 bg-[#F1ECE3] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <SurfaceCard level="structural" radius="2xl" padding="md" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs text-[#5C5449]">
-              Reports and portable downloads use your credit balance. Credit packs and membership subscriptions are managed securely in Billing.
+              Analyses and portable downloads deduct from your USD balance. Top-ups and membership subscriptions are managed securely in Billing.
             </p>
             <Link
               to="/app/billing"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3D3830] hover:underline shrink-0"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#3D3830] hover:underline shrink-0"
             >
               <span>Go to Billing</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
-          </section>
+          </SurfaceCard>
         </>
       )}
     </div>
