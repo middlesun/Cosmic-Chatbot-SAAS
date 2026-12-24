@@ -13,6 +13,12 @@
  */
 
 import { logger } from './server/lib/logger';
+import {
+  REPORT_DLQ_NAME,
+  REPORT_QUEUE_NAME,
+  setReportQueueBinding,
+  type ReportQueueBinding,
+} from './server/lib/prepQueueProducer';
 import { createSupabaseAdminClient } from './server/lib/supabaseAdmin';
 import { CHART_INTELLIGENCE_BUNDLE_VERSION } from './server/services/chartIntelligence';
 import {
@@ -24,6 +30,12 @@ import {
   runBoundedCronRecoverySweep,
   syncActiveBundleVersion,
 } from './server/services/preparationJobProcessor';
+import {
+  handleReportDlqMessage,
+  handleReportQueueMessage,
+  parseReportRecoveryConfig,
+  recoverStaleReportOrders,
+} from './server/workers/reportWorker';
 
 export interface PrepWorkerEnv {
   SUPABASE_URL?: string;
@@ -35,6 +47,19 @@ export interface PrepWorkerEnv {
   FREE_ASTRO_RATE_MS?: string;
   PREP_CRON_CATCHUP_ENABLED?: string;
   PREP_CANARY_PROFILE_ID?: string;
+  OPENROUTER_API_KEY?: string;
+  RESEND_API_KEY?: string;
+  RESEND_FROM_EMAIL?: string;
+  APP_URL?: string;
+  OPENROUTER_STAGE_TIMEOUT_MS?: string;
+  REPORT_SYNTHESIS_TIMEOUT_MS?: string;
+  REPORT_VERIFY_TIMEOUT_MS?: string;
+  REPORT_AUTOCORRECT_TIMEOUT_MS?: string;
+  REPORT_CRON_RECOVERY_ENABLED?: string;
+  REPORT_RECOVERY_MODE?: string;
+  REPORT_RECOVERY_EXCLUDED_ORDER_IDS?: string;
+  REPORT_RECOVERY_MIN_CREATED_AT?: string;
+  REPORT_QUEUE?: ReportQueueBinding;
   ENVIRONMENT?: string;
 }
 
@@ -44,6 +69,9 @@ export interface PrepQueueMessageBody {
   reason?: string;
   sentAt?: string;
   jobId?: string;
+  orderId?: string;
+  astrologyMode?: 'vedic' | 'western';
+  appOrigin?: string;
 }
 
 export interface CfMessage<Body = unknown> {
@@ -94,11 +122,30 @@ export function setPrepWorkerSupabaseOverrideForTest(
 
 function syncPrepWorkerEnv(env: PrepWorkerEnv): void {
   if (!env || typeof env !== 'object') return;
-  const stringKeys: Array<keyof PrepWorkerEnv> = [
+  if (process.env.CLOUDFLARE_WORKER !== '1') {
+    process.env.CLOUDFLARE_WORKER = '1';
+  }
+  setReportQueueBinding(env.REPORT_QUEUE ?? null);
+  const stringKeys: Array<Exclude<keyof PrepWorkerEnv, 'REPORT_QUEUE'>> = [
+    'SUPABASE_URL',
+    'VITE_SUPABASE_URL',
+    'SUPABASE_SERVICE_ROLE_KEY',
     'FREE_ASTROLOGY_API_KEY',
     'FREE_ASTRO_API_KEY',
     'FREE_ASTROLOGY_RATE_MS',
     'FREE_ASTRO_RATE_MS',
+    'OPENROUTER_API_KEY',
+    'RESEND_API_KEY',
+    'RESEND_FROM_EMAIL',
+    'APP_URL',
+    'OPENROUTER_STAGE_TIMEOUT_MS',
+    'REPORT_SYNTHESIS_TIMEOUT_MS',
+    'REPORT_VERIFY_TIMEOUT_MS',
+    'REPORT_AUTOCORRECT_TIMEOUT_MS',
+    'REPORT_CRON_RECOVERY_ENABLED',
+    'REPORT_RECOVERY_MODE',
+    'REPORT_RECOVERY_EXCLUDED_ORDER_IDS',
+    'REPORT_RECOVERY_MIN_CREATED_AT',
   ];
   for (const key of stringKeys) {
     const val = env[key];
@@ -150,6 +197,7 @@ export default {
   ): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === 'GET' && (url.pathname === '/health' || url.pathname === '/api/health')) {
+      const reportRecoveryCfg = parseReportRecoveryConfig(env as Record<string, string | undefined>);
       return new Response(
         JSON.stringify({
           ok: true,
@@ -157,6 +205,10 @@ export default {
           bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
           cronCatchupEnabled: isPrepCronCatchupEnabled(env),
           canaryLockActive: parseCanaryProfileAllowlist(env) !== null,
+          reportCronRecoveryEnabled: reportRecoveryCfg.cronEnabled,
+          reportRecoveryMode: reportRecoveryCfg.mode,
+          reportExclusionCount: reportRecoveryCfg.excludedOrderIds.size,
+          reportQueueProducerBound: Boolean(env.REPORT_QUEUE),
         }),
         {
           status: 200,
@@ -184,6 +236,54 @@ export default {
     }
 
     syncPrepWorkerEnv(env);
+
+    // Strict queue isolation: route dedicated report queue & DLQ separately from chart prep queue
+    if (batch.queue === REPORT_QUEUE_NAME) {
+      const recoveryConfig = parseReportRecoveryConfig(env as Record<string, string | undefined>);
+      for (const msg of batch.messages) {
+        const body =
+          msg.body && typeof msg.body === 'object' ? (msg.body as PrepQueueMessageBody) : {};
+        const outcome = await handleReportQueueMessage(
+          {
+            body: {
+              orderId: body.orderId,
+              astrologyMode: body.astrologyMode,
+              appOrigin: body.appOrigin || env.APP_URL,
+            },
+            attempts: typeof msg.attempts === 'number' ? msg.attempts : 1,
+          },
+          {
+            recoveryConfig,
+            maxRetries: 3,
+            workerId: `cf-report-q-${msg.id.slice(0, 8)}`,
+          }
+        );
+        if (outcome.action === 'retry') {
+          msg.retry({ delaySeconds: outcome.delaySeconds ?? 60 });
+        } else {
+          msg.ack();
+        }
+      }
+      return;
+    }
+
+    if (batch.queue === REPORT_DLQ_NAME) {
+      const recoveryConfig = parseReportRecoveryConfig(env as Record<string, string | undefined>);
+      for (const msg of batch.messages) {
+        const body =
+          msg.body && typeof msg.body === 'object' ? (msg.body as PrepQueueMessageBody) : {};
+        const outcome = await handleReportDlqMessage(
+          { body: { orderId: body.orderId } },
+          { recoveryConfig }
+        );
+        if (outcome.action === 'retry') {
+          msg.retry({ delaySeconds: outcome.delaySeconds ?? 120 });
+        } else {
+          msg.ack();
+        }
+      }
+      return;
+    }
 
     const supabase =
       testPrepSupabaseOverride ?? createSupabaseAdminClient(cfg.supabaseUrl, cfg.serviceRoleKey);
@@ -278,28 +378,60 @@ export default {
           todayIso,
         }
       );
-      return;
+    } else {
+      const workerId = `cf-prep-cron-${controller.scheduledTime}`;
+      const summary = await runBoundedCronRecoverySweep(supabase, {
+        workerId,
+        bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+        leaseSec: DEFAULT_PREP_LEASE_SEC,
+        catchupLimit: DEFAULT_CRON_CATCHUP_LIMIT,
+        maxJobsPerTick: DEFAULT_CRON_MAX_JOBS_PER_TICK,
+        maxWallMs: DEFAULT_CRON_WALL_BUDGET_MS,
+      });
+
+      if (
+        summary.enqueuedMissingCount > 0 ||
+        summary.claimedCount > 0 ||
+        summary.failedCount > 0
+      ) {
+        console.info('[PrepWorker] Scheduled catch-up summary', {
+          workerId,
+          ...summary,
+        });
+      }
     }
 
-    const workerId = `cf-prep-cron-${controller.scheduledTime}`;
-    const summary = await runBoundedCronRecoverySweep(supabase, {
-      workerId,
-      bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
-      leaseSec: DEFAULT_PREP_LEASE_SEC,
-      catchupLimit: DEFAULT_CRON_CATCHUP_LIMIT,
-      maxJobsPerTick: DEFAULT_CRON_MAX_JOBS_PER_TICK,
-      maxWallMs: DEFAULT_CRON_WALL_BUDGET_MS,
-    });
-
-    if (
-      summary.enqueuedMissingCount > 0 ||
-      summary.claimedCount > 0 ||
-      summary.failedCount > 0
-    ) {
-      console.info('[PrepWorker] Scheduled catch-up summary', {
-        workerId,
-        ...summary,
-      });
+    // Isolated bounded Instant Clarity report recovery sweep (never blocks transit prewarm or chart prep!)
+    const reportRecoveryConfig = parseReportRecoveryConfig(env as Record<string, string | undefined>);
+    if (reportRecoveryConfig.cronEnabled && reportRecoveryConfig.mode !== 'off') {
+      try {
+        const reportSummary = await recoverStaleReportOrders({
+          limit: 10,
+          autoEnqueue: reportRecoveryConfig.mode === 'active' && Boolean(env.REPORT_QUEUE),
+          recoveryConfig: reportRecoveryConfig,
+        });
+        if (
+          reportSummary.scanned > 0 ||
+          reportSummary.requeued.length > 0 ||
+          reportSummary.refunded.length > 0 ||
+          reportSummary.dryRunActions.length > 0
+        ) {
+          console.info('[PrepWorker] Report recovery sweep summary', {
+            mode: reportRecoveryConfig.mode,
+            scanned: reportSummary.scanned,
+            requeued: reportSummary.requeued.length,
+            refunded: reportSummary.refunded.length,
+            heldSkipped: reportSummary.heldSkipped.length,
+            excludedSkipped: reportSummary.excludedSkipped.length,
+            preCutoverSkipped: reportSummary.preCutoverSkipped.length,
+            dryRunCount: reportSummary.dryRunActions.length,
+          });
+        }
+      } catch (err) {
+        logger.warn('[PrepWorker] Non-fatal report recovery sweep error', {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
   },
 };

@@ -128,10 +128,14 @@ export interface CheckoutOrderRecord {
   custom_scope_accepted_at?: string | null;
   idempotency_key?: string | null;
   batch_id?: string | null;
+  charge_tx_id?: string | null;
+  charge_reference_id?: string | null;
+  refund_tx_id?: string | null;
   credits_charged: number;
   status: string;
   progress_step?: string | null;
   pdf_status?: string | null;
+  queued_at?: string | null;
   created_at?: string;
 }
 
@@ -141,11 +145,31 @@ export interface CheckoutResult {
   idempotentReplay?: boolean;
   batchId?: string | null;
   totalCreditsCharged?: number;
+  chargeTxId?: string | null;
+  chargeReferenceId?: string | null;
   orders?: CheckoutOrderRecord[];
   error?: string;
   code?: string;
   details?: Record<string, unknown>;
 }
+
+export type AtomicCheckoutAdapterResult =
+  | {
+      ok: true;
+      idempotentReplay: boolean;
+      batchId: string | null;
+      totalCreditsCharged: number;
+      chargeTxId: string | null;
+      chargeReferenceId: string | null;
+      orders: CheckoutOrderRecord[];
+    }
+  | {
+      ok: false;
+      outcome: string;
+      error: string;
+      httpStatus: number;
+      details?: Record<string, unknown>;
+    };
 
 export interface CheckoutPersistenceAdapter {
   isLlmConfigured(): Promise<boolean>;
@@ -156,6 +180,13 @@ export interface CheckoutPersistenceAdapter {
   getCustomPricing?(): Promise<{ singleChartCredits: number; dualChartCredits: number }>;
   getProfileById(profileId: string): Promise<CheckoutProfileRow | null>;
   compileAndActivateProfile(profile: CheckoutProfileRow): Promise<void>;
+  executeAtomicCheckout?(params: {
+    userId: string;
+    items: Array<Record<string, unknown>>;
+    idempotencyKey: string | null;
+    isBatch: boolean;
+    chargeDescription: string;
+  }): Promise<AtomicCheckoutAdapterResult>;
   deductCredits(params: {
     userId: string;
     amount: number;
@@ -185,6 +216,9 @@ export interface CheckoutActor {
   creditsBalance: number;
   defaultAstrologyMode?: string | null;
 }
+
+const SAFE_ORDER_RETURN_COLUMNS_P3 =
+  'id, user_id, profile_id, partner_profile_id, profile_snapshot_json, partner_profile_snapshot_json, report_catalog_id, astrology_mode, user_questions, intake_answers_json, custom_question_text, custom_scope_accepted_at, idempotency_key, batch_id, charge_tx_id, charge_reference_id, refund_tx_id, credits_charged, status, progress_step, pdf_status, queued_at, created_at';
 
 const SAFE_ORDER_RETURN_COLUMNS =
   'id, user_id, profile_id, partner_profile_id, profile_snapshot_json, partner_profile_snapshot_json, report_catalog_id, astrology_mode, user_questions, intake_answers_json, custom_question_text, custom_scope_accepted_at, idempotency_key, batch_id, credits_charged, status, progress_step, pdf_status, created_at';
@@ -776,13 +810,83 @@ async function executeCheckoutWithDeps(params: {
   const activationRes = await ensureProfilesActivated(prepared, params.deps);
   if (activationRes.ok === false) return activationRes.result;
 
-  // 4. ONE atomic credit deduction for the full server-computed total
-  const batchId = params.isBatch ? crypto.randomUUID() : null;
-  const totalCredits = prepared.reduce((sum, item) => sum + item.priceCredits, 0);
-  const chargeRefId = batchId || prepared[0].catalogItem.id;
+  // 4. Atomic PostgreSQL transaction path (Migration 053 create_report_orders_atomic)
+  //    Never silently falls back to non-atomic two-step deduction + insert when provided!
   const chargeDescription = params.isBatch
     ? `Instant Clarity batch (${prepared.length} consultations)`
     : `${prepared[0].catalogItem.name} (${prepared[0].astrologyMode === 'western' ? 'Western' : 'Vedic'}) for ${prepared[0].primaryProfile.name}`;
+
+  if (params.deps.executeAtomicCheckout) {
+    const rpcItems = prepared.map((item) =>
+      buildOrderInsertPayload({
+        actorId: params.actor.id,
+        item,
+        batchId: null,
+      })
+    );
+    const atomicRes = await params.deps.executeAtomicCheckout({
+      userId: params.actor.id,
+      items: rpcItems,
+      idempotencyKey: normalizedKey,
+      isBatch: params.isBatch,
+      chargeDescription,
+    });
+
+    if (atomicRes.ok === false) {
+      return {
+        ok: false,
+        httpStatus: atomicRes.httpStatus,
+        error: atomicRes.error || 'Failed to create report order atomically',
+        code: atomicRes.outcome ? atomicRes.outcome.toUpperCase() : 'ORDER_CHECKOUT_FAILED',
+        ...(atomicRes.details ? { details: atomicRes.details } : {}),
+      };
+    }
+
+    if (!atomicRes.idempotentReplay) {
+      for (let i = 0; i < atomicRes.orders.length; i++) {
+        const order = atomicRes.orders[i];
+        const item = prepared[i];
+        const mode: 'vedic' | 'western' =
+          order.astrology_mode === 'western' ? 'western' : item?.astrologyMode || 'vedic';
+        params.deps.enqueueOrder(order.id, params.appOrigin, mode);
+
+        if (item) {
+          await params.deps
+            .recordFunnelEvent({
+              userId: params.actor.id,
+              sessionId: item.sessionId,
+              topicSlug: item.catalogItem.topic_slug || null,
+              productSlug: item.catalogItem.slug || null,
+              metadata: {
+                credits_charged: item.priceCredits,
+                is_batch: params.isBatch,
+                batch_size: prepared.length,
+                requires_synastry: Boolean(item.catalogItem.requires_synastry),
+                astrology_mode: mode,
+              },
+            })
+            .catch(() => {});
+        }
+      }
+    }
+
+    return {
+      ok: true,
+      httpStatus: atomicRes.idempotentReplay ? 200 : 201,
+      idempotentReplay: atomicRes.idempotentReplay,
+      batchId: atomicRes.batchId,
+      totalCreditsCharged: atomicRes.totalCreditsCharged,
+      chargeTxId: atomicRes.chargeTxId,
+      chargeReferenceId: atomicRes.chargeReferenceId,
+      orders: atomicRes.orders,
+    };
+  }
+
+  // Legacy non-RPC path strictly for offline mock unit-test adapters that omit executeAtomicCheckout
+  const batchId = params.isBatch ? crypto.randomUUID() : null;
+  const singleOrderId = params.isBatch ? null : crypto.randomUUID();
+  const totalCredits = prepared.reduce((sum, item) => sum + item.priceCredits, 0);
+  const chargeRefId = batchId || singleOrderId!;
 
   if (totalCredits > 0) {
     const deductRes = await params.deps.deductCredits({
@@ -807,11 +911,15 @@ async function executeCheckoutWithDeps(params: {
   // 5. Insert order row(s); refund full charge immediately if ANY insert fails!
   const insertedOrders: CheckoutOrderRecord[] = [];
   for (const item of prepared) {
-    const payload = buildOrderInsertPayload({
-      actorId: params.actor.id,
-      item,
-      batchId,
-    });
+    const payload = {
+      ...buildOrderInsertPayload({
+        actorId: params.actor.id,
+        item,
+        batchId,
+      }),
+      ...(singleOrderId ? { id: singleOrderId } : {}),
+      charge_reference_id: chargeRefId,
+    };
     const insertRes = await params.deps.insertOrder(payload);
     if (!insertRes.data || insertRes.error) {
       // Handle race condition on duplicate idempotency_key: refund & replay existing row if possible
@@ -838,6 +946,8 @@ async function executeCheckoutWithDeps(params: {
             idempotentReplay: true,
             batchId: replayed[0].batch_id || null,
             totalCreditsCharged: replayed.reduce((sum, o) => sum + (Number(o.credits_charged) || 0), 0),
+            chargeTxId: replayed[0].charge_tx_id ?? null,
+            chargeReferenceId: replayed[0].charge_reference_id ?? null,
             orders: replayed,
           };
         }
@@ -865,6 +975,7 @@ async function executeCheckoutWithDeps(params: {
     insertedOrders.push({
       ...insertRes.data,
       astrology_mode: insertRes.data.astrology_mode || item.astrologyMode,
+      charge_reference_id: insertRes.data.charge_reference_id ?? chargeRefId,
     });
   }
 
@@ -897,6 +1008,8 @@ async function executeCheckoutWithDeps(params: {
     idempotentReplay: false,
     batchId,
     totalCreditsCharged: totalCredits,
+    chargeTxId: insertedOrders[0]?.charge_tx_id ?? null,
+    chargeReferenceId: chargeRefId,
     orders: insertedOrders,
   };
 }
@@ -968,24 +1081,35 @@ export function createSupabaseCheckoutAdapter(
 
     async findOrdersByIdempotencyKeys(userId, keys) {
       if (keys.length === 0) return [];
-      const res = await supabaseAdmin
+      const p3Res = await supabaseAdmin
         .from('report_orders')
-        .select(SAFE_ORDER_RETURN_COLUMNS)
+        .select(SAFE_ORDER_RETURN_COLUMNS_P3)
         .eq('user_id', userId)
         .in('idempotency_key', keys)
         .order('created_at', { ascending: true });
-      if (!res.error) {
-        return (res.data || []) as unknown as CheckoutOrderRecord[];
+      if (!p3Res.error) {
+        return (p3Res.data || []) as unknown as CheckoutOrderRecord[];
       }
-      if (isMissingColumnErr(res.error)) {
-        const fallbackRes = await supabaseAdmin
+      if (isMissingColumnErr(p3Res.error)) {
+        const res = await supabaseAdmin
           .from('report_orders')
-          .select(SAFE_ORDER_RETURN_COLUMNS_NO_SNAPSHOT)
+          .select(SAFE_ORDER_RETURN_COLUMNS)
           .eq('user_id', userId)
           .in('idempotency_key', keys)
           .order('created_at', { ascending: true });
-        if (!fallbackRes.error) {
-          return (fallbackRes.data || []) as unknown as CheckoutOrderRecord[];
+        if (!res.error) {
+          return (res.data || []) as unknown as CheckoutOrderRecord[];
+        }
+        if (isMissingColumnErr(res.error)) {
+          const fallbackRes = await supabaseAdmin
+            .from('report_orders')
+            .select(SAFE_ORDER_RETURN_COLUMNS_NO_SNAPSHOT)
+            .eq('user_id', userId)
+            .in('idempotency_key', keys)
+            .order('created_at', { ascending: true });
+          if (!fallbackRes.error) {
+            return (fallbackRes.data || []) as unknown as CheckoutOrderRecord[];
+          }
         }
       }
       return [];
@@ -1092,6 +1216,79 @@ export function createSupabaseCheckoutAdapter(
           updated_at: new Date().toISOString(),
         })
         .eq('id', profile.id);
+    },
+
+    async executeAtomicCheckout({ userId, items, idempotencyKey, isBatch, chargeDescription }) {
+      const { data, error } = await supabaseAdmin.rpc('create_report_orders_atomic', {
+        p_user_id: userId,
+        p_items: items,
+        p_idempotency_key: idempotencyKey,
+        p_is_batch: isBatch,
+        p_charge_description: chargeDescription,
+      });
+
+      if (error || !data || typeof data !== 'object') {
+        logger.error('[instantClarityCheckout] Atomic checkout RPC failed (no fallback)', {
+          userId,
+          isBatch,
+          code: error?.code,
+          error: error?.message,
+        });
+        return {
+          ok: false,
+          outcome: 'rpc_error',
+          httpStatus: 500,
+          error:
+            error?.code === '42883'
+              ? 'Atomic checkout database function is unavailable. Apply Migration 053 before accepting orders.'
+              : error?.message || 'Atomic checkout failed — no credits were deducted.',
+        };
+      }
+
+      const payload = data as Record<string, unknown>;
+      if (payload.ok !== true) {
+        const outcome = String(payload.outcome || 'checkout_failed');
+        const message = String(payload.error || 'Failed to create report order atomically.');
+        const httpStatus =
+          outcome === 'insufficient_credits'
+            ? 402
+            : outcome === 'price_mismatch'
+              ? 409
+              : outcome === 'profile_forbidden' || outcome === 'partner_profile_forbidden'
+                ? 403
+                : outcome === 'catalog_not_found' || outcome === 'user_not_found'
+                  ? 404
+                  : outcome.startsWith('invalid_') ||
+                      outcome === 'empty_checkout' ||
+                      outcome === 'batch_too_large' ||
+                      outcome === 'duplicate_synastry_profile' ||
+                      outcome === 'partner_profile_required' ||
+                      outcome === 'custom_pricing_invalid'
+                    ? 400
+                    : 500;
+        const details =
+          outcome === 'insufficient_credits'
+            ? {
+                requiredCredits: Number(payload.required_credits ?? 0),
+                availableCredits: Number(payload.available_credits ?? 0),
+              }
+            : undefined;
+        return { ok: false, outcome, error: message, httpStatus, details };
+      }
+
+      const orders = Array.isArray(payload.orders)
+        ? (payload.orders as unknown as CheckoutOrderRecord[])
+        : [];
+      return {
+        ok: true,
+        idempotentReplay: payload.idempotent_replay === true,
+        batchId: typeof payload.batch_id === 'string' ? payload.batch_id : null,
+        totalCreditsCharged: Number(payload.total_credits_charged ?? 0),
+        chargeTxId: typeof payload.charge_tx_id === 'string' ? payload.charge_tx_id : null,
+        chargeReferenceId:
+          typeof payload.charge_reference_id === 'string' ? payload.charge_reference_id : null,
+        orders,
+      };
     },
 
     async deductCredits({ userId, amount, referenceId, description }) {

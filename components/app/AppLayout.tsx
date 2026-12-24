@@ -26,6 +26,7 @@ import SidebarProfileSwitcher from './navigation/SidebarProfileSwitcher';
 import SidebarNavTree from './navigation/SidebarNavTree';
 import { getUserProfileDisplayLabel } from './chatUtilities';
 import { formatBalanceUsd } from '../../lib/currency';
+import { AppButton, SurfaceCard } from './ui/primitives';
 
 const APP_SIDEBAR_LOCK_KEY = 'cc_app_sidebar_locked';
 const APP_SIDEBAR_OPEN_KEY = 'cc_app_sidebar_open';
@@ -155,7 +156,7 @@ const AppLayout: React.FC = () => {
 
   const desktopActionBtnClass = `group w-full flex items-center ${
     isDesktopSidebarOpen ? 'gap-3 px-3' : 'justify-center px-0'
-  } rounded-xl py-2.5 text-[13px] font-semibold text-[#5C5449] hover:bg-[#FAF7F2]/65 hover:text-[#3D3830] transition-colors whitespace-nowrap cursor-pointer`;
+  } rounded-[12px] py-2.5 text-[13px] font-semibold text-[#5C5449] hover:bg-[#FFFFFF]/80 hover:text-[#3D3830] cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap cursor-pointer`;
 
   return (
     <AppShellContext.Provider
@@ -174,7 +175,7 @@ const AppLayout: React.FC = () => {
         {/* DESKTOP LEFT HAMBURGER SIDEBAR NAVIGATION (Always fixed full-height on desktop) */}
         <aside
           aria-label="Workspace navigation"
-          className={`hidden md:flex flex-col shrink-0 h-full bg-[#EAE3D7]/65 border-r border-[#3D3830]/12 transition-all duration-200 ${
+          className={`hidden md:flex flex-col shrink-0 h-full bg-[#EFEAE0] border-r border-[rgba(61,56,48,0.10)] shadow-[inset_-1px_0_0_rgba(255,255,255,0.45)] transition-[width] duration-[180ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
             isDesktopSidebarOpen ? 'w-[264px]' : 'w-[60px]'
           }`}
         >
@@ -204,7 +205,7 @@ const AppLayout: React.FC = () => {
                 type="button"
                 onClick={handleToggleDesktopSidebar}
                 aria-label={isDesktopSidebarOpen ? 'Collapse navigation menu' : 'Expand navigation menu'}
-                className="p-2 rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2]/80 text-[#3D3830] hover:bg-[#FDFBF7] transition-colors cursor-pointer shrink-0"
+                className="p-2 rounded-[10px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.05)] hover:border-[rgba(61,56,48,0.22)] hover:bg-[#FDFBF7] active:translate-y-[0.5px] cc-control-transition cc-focus-ring motion-reduce:transition-none cursor-pointer shrink-0"
               >
                 {isDesktopSidebarOpen ? (
                   <PanelLeftClose className="h-4 w-4" />
@@ -218,10 +219,10 @@ const AppLayout: React.FC = () => {
                 onClick={handleToggleSidebarLock}
                 aria-pressed={isSidebarLocked}
                 aria-label={isSidebarLocked ? 'Unlock sidebar state' : 'Lock sidebar state across pages'}
-                className={`p-2 rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                className={`p-2 rounded-[10px] border cc-control-transition cc-focus-ring motion-reduce:transition-none cursor-pointer shrink-0 ${
                   isSidebarLocked
-                    ? 'border-[#8B7355]/40 bg-[#DFD5C5] text-[#3D3830] shadow-xs hover:bg-[#D7CCB9]'
-                    : 'border-[#3D3830]/12 bg-[#FAF7F2]/60 text-[#8B8275] hover:text-[#3D3830] hover:bg-[#FDFBF7]'
+                    ? 'border-[#8B7355]/45 bg-[#F7F1E5] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_2px_rgba(61,56,48,0.06)] hover:bg-[#EFE4CF]'
+                    : 'border-[rgba(61,56,48,0.12)] bg-[#FFFFFF]/80 text-[#6E665B] hover:text-[#3D3830] hover:bg-[#FFFFFF] hover:border-[rgba(61,56,48,0.20)]'
                 }`}
               >
                 {isSidebarLocked ? (
@@ -250,16 +251,21 @@ const AppLayout: React.FC = () => {
           <div className="mt-auto border-t border-[#3D3830]/10 px-2.5 py-3 space-y-1.5">
             {isPreviewMode ? (
               isDesktopSidebarOpen && (
-                <div className="mb-1 rounded-xl bg-[#FDFBF7] border border-[#3D3830]/12 px-3 py-2 text-[11px] text-[#5C5449]">
-                  <p className="font-semibold text-[#3D3830]">Design Preview Mode</p>
+                <SurfaceCard
+                  level="feature"
+                  radius="md"
+                  padding="none"
+                  className="mb-1 px-3 py-2 text-[11px] text-[#5C5449]"
+                >
+                  <p className="font-bold text-[#3D3830]">Design Preview Mode</p>
                   <button
                     type="button"
                     onClick={handleSignOut}
-                    className="mt-1 font-medium text-[#3D3830] underline underline-offset-4 cursor-pointer"
+                    className="mt-1 font-semibold text-[#3D3830] underline underline-offset-4 cc-focus-ring rounded cursor-pointer"
                   >
                     Go to Sign In
                   </button>
-                </div>
+                </SurfaceCard>
               )
             ) : (
               <Tooltip
@@ -293,7 +299,7 @@ const AppLayout: React.FC = () => {
               </Tooltip>
             )}
 
-            <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7]/90 p-1">
+            <SurfaceCard level="elevated" radius="lg" padding="none" className="p-1">
               <SidebarSettingsAccordion
                 id="desktop-sidebar-settings-panel"
                 isOpen={isSettingsMenuOpen}
@@ -304,10 +310,10 @@ const AppLayout: React.FC = () => {
                   className={({ isActive }) =>
                     `group w-full flex items-center ${
                       isDesktopSidebarOpen ? 'gap-3 px-2.5' : 'justify-center px-0'
-                    } rounded-xl py-2 text-[13px] font-semibold transition-colors whitespace-nowrap ${
+                    } rounded-[10px] py-2 text-[13px] cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap ${
                       isActive
-                        ? 'bg-[#EAE3D7]/80 text-[#3D3830]'
-                        : 'text-[#3D3830] hover:bg-[#F4EFE6]'
+                        ? 'bg-[#EFEAE0] text-[#3D3830] font-bold'
+                        : 'text-[#3D3830] font-semibold hover:bg-[#F5F1E9]'
                     }`
                   }
                 >
@@ -372,7 +378,7 @@ const AppLayout: React.FC = () => {
                 aria-label="Settings"
                 className={`w-full flex items-center ${
                   isDesktopSidebarOpen ? 'justify-between gap-2.5 px-2.5' : 'justify-center px-0'
-                } rounded-xl py-2 text-[13px] font-semibold text-[#3D3830] bg-[#FAF7F2]/75 hover:bg-[#F4EFE6] transition-colors whitespace-nowrap cursor-pointer`}
+                } rounded-[10px] py-2 text-[13px] font-semibold text-[#3D3830] bg-[#FAF7F2]/85 hover:bg-[#EFEAE0]/70 cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap cursor-pointer`}
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <Settings className="h-4 w-4 shrink-0 text-[#5C5449]" />
@@ -387,7 +393,7 @@ const AppLayout: React.FC = () => {
                   />
                 )}
               </button>
-            </div>
+            </SurfaceCard>
 
             <button
               type="button"
@@ -413,19 +419,19 @@ const AppLayout: React.FC = () => {
         >
           {/* Mobile Compact Top Header (hidden on full-bleed Chat & Chart Intelligence workspaces) */}
           {!isFullBleedWorkspace && (
-            <header className="md:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[#3D3830]/10 bg-[#EAE3D7]/80 backdrop-blur-md px-4 py-3">
-              <div className="flex items-center gap-2.5">
+            <header className="md:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[rgba(61,56,48,0.10)] bg-[#EFEAE0]/88 backdrop-blur-md px-4 py-2.5 shadow-[0_1px_4px_rgba(61,56,48,0.04)]">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <button
                   type="button"
                   onClick={() => setShowMobileNavDrawer(true)}
                   aria-label="Open menu"
-                  className="p-2 rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] text-[#3D3830]"
+                  className="p-2 rounded-[10px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.05)] cc-control-transition cc-focus-ring motion-reduce:transition-none shrink-0"
                 >
                   <Menu className="h-4 w-4" />
                 </button>
                 <Link
                   to="/app/home"
-                  className="font-cc-display text-lg font-bold tracking-[-0.02em] text-[#3D3830]"
+                  className="font-cc-display text-lg font-bold tracking-[-0.02em] text-[#3D3830] truncate"
                 >
                   Cosmic Council
                 </Link>
@@ -435,14 +441,14 @@ const AppLayout: React.FC = () => {
                 <Link
                   to="/app/billing"
                   aria-label={isLowCredits ? 'Wallet balance low' : 'Wallet balance'}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-mono tabular-nums ${
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-mono tabular-nums whitespace-nowrap cc-control-transition cc-focus-ring motion-reduce:transition-none ${
                     isLowCredits
-                      ? 'bg-[#7A3E36]/10 border-[#7A3E36]/25 text-[#7A3E36] font-medium'
-                      : 'bg-[#FAF7F2] border-[#3D3830]/10 text-[#3D3830]'
+                      ? 'bg-[#F9EFEA] border-[#7A3E36]/30 text-[#7A3E36] font-bold'
+                      : 'bg-[#FFFFFF] border-[rgba(61,56,48,0.12)] text-[#3D3830] font-semibold shadow-[0_1px_2px_rgba(61,56,48,0.04)]'
                   }`}
                 >
                   <Coins
-                    className={`h-3.5 w-3.5 ${
+                    className={`h-3.5 w-3.5 shrink-0 ${
                       isLowCredits ? 'text-[#7A3E36]' : 'text-[#8B7355]'
                     }`}
                   />
@@ -456,7 +462,7 @@ const AppLayout: React.FC = () => {
                   type="button"
                   onClick={() => setShowAccountSettingsModal(true)}
                   aria-label="Open account settings"
-                  className="inline-flex items-center justify-center rounded-full border border-[#3D3830]/12 bg-[#FAF7F2] p-0.5 active:scale-[0.97] transition-all cursor-pointer"
+                  className="inline-flex items-center justify-center rounded-full border border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] p-0.5 shadow-[0_1px_2px_rgba(61,56,48,0.05)] active:translate-y-[0.5px] cc-control-transition cc-focus-ring motion-reduce:transition-none cursor-pointer shrink-0"
                 >
                   <UserAvatar size="sm" />
                 </button>
@@ -468,11 +474,11 @@ const AppLayout: React.FC = () => {
           {showMobileNavDrawer && (
             <div className="fixed inset-0 z-[60] flex md:hidden">
               <div
-                className="fixed inset-0 bg-[#1F2229]/45 backdrop-blur-xs"
+                className="fixed inset-0 bg-[#25221E]/45 backdrop-blur-xs"
                 onClick={() => setShowMobileNavDrawer(false)}
               />
-              <aside className="relative z-10 flex w-[296px] max-w-[85vw] h-full flex-col bg-[#F1ECE3] border-r border-[#3D3830]/12 shadow-2xl">
-                <div className="flex items-center justify-between px-4 py-3.5 border-b border-[#3D3830]/10">
+              <aside className="relative z-10 flex w-[296px] max-w-[85vw] h-full flex-col bg-[#EFEAE0] border-r border-[rgba(61,56,48,0.12)] shadow-[0_18px_42px_-12px_rgba(37,34,30,0.32)]">
+                <div className="flex items-center justify-between px-4 py-3.5 border-b border-[rgba(61,56,48,0.10)]">
                   <Link
                     to="/app/home"
                     onClick={() => setShowMobileNavDrawer(false)}
@@ -484,7 +490,7 @@ const AppLayout: React.FC = () => {
                     type="button"
                     onClick={() => setShowMobileNavDrawer(false)}
                     aria-label="Close navigation menu"
-                    className="p-1.5 rounded-full text-[#8B8275] hover:text-[#3D3830] cursor-pointer"
+                    className="p-1.5 rounded-full text-[#6E665B] hover:text-[#3D3830] hover:bg-[#FFFFFF]/70 cc-control-transition cc-focus-ring motion-reduce:transition-none cursor-pointer"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -515,7 +521,7 @@ const AppLayout: React.FC = () => {
                     </button>
                   )}
 
-                  <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7]/90 p-1">
+                  <SurfaceCard level="elevated" radius="lg" padding="none" className="p-1">
                     <SidebarSettingsAccordion
                       id="mobile-sidebar-settings-panel"
                       isOpen={isSettingsMenuOpen}
@@ -604,7 +610,7 @@ const AppLayout: React.FC = () => {
                         aria-hidden="true"
                       />
                     </button>
-                  </div>
+                  </SurfaceCard>
 
                   <button
                     type="button"
@@ -630,18 +636,19 @@ const AppLayout: React.FC = () => {
             <div ref={mainScrollRef} className="flex-1 min-w-0 min-h-0 md:overflow-y-auto">
               {isPreviewMode && (
                 <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 md:px-10 pt-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#EAE3D7]/80 border border-[#3D3830]/15 px-4 py-2.5 text-xs text-[#5C5449]">
+                  <SurfaceCard
+                    level="feature"
+                    radius="lg"
+                    padding="none"
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs text-[#5C5449]"
+                  >
                     <span>
-                      <strong className="font-medium text-[#3D3830]">Design Preview Mode:</strong> Interactive sample workspace. Connect Supabase and sign in to run live AI consultations and save charts.
+                      <strong className="font-bold text-[#3D3830]">Design Preview Mode:</strong> Interactive sample workspace. Connect Supabase and sign in to run live AI consultations and save charts.
                     </span>
-                    <button
-                      type="button"
-                      onClick={handleSignOut}
-                      className="font-medium text-[#3D3830] underline underline-offset-4 whitespace-nowrap"
-                    >
+                    <AppButton variant="primary" size="xs" onClick={handleSignOut}>
                       Go to Sign In
-                    </button>
-                  </div>
+                    </AppButton>
+                  </SurfaceCard>
                 </div>
               )}
 

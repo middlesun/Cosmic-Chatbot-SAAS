@@ -153,6 +153,21 @@ export interface VerifyAndAutoCorrectParams {
   contextBudgetChars?: number | null;
   overflowStrategy?: InstantClarityOverflowStrategy | null;
   completeLlm: (params: VerificationLlmCallParams) => Promise<VerificationLlmCallResult>;
+  onStageComplete?: (info: {
+    purpose: 'verify' | 'autocorrect';
+    stage: string;
+    attempt: number;
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+    costUsd: number | null;
+    durationMs: number;
+    model: string | null;
+    error: string | null;
+    totalUsage: VerificationUsageTotals;
+    autoCorrectedMarkdown?: string | null;
+    autoCorrectPasses?: number;
+  }) => Promise<void> | void;
   nowIso?: () => string;
 }
 
@@ -1147,6 +1162,24 @@ export async function verifyAndAutoCorrectConsultation(
           lastErrorMessage = stageErr;
         }
 
+        if (params.onStageComplete) {
+          await params.onStageComplete({
+            purpose: 'verify',
+            stage: stageName,
+            attempt,
+            promptTokens,
+            completionTokens,
+            totalTokens,
+            costUsd,
+            durationMs,
+            model: usedModel,
+            error: stageErr,
+            totalUsage: { ...usage },
+            autoCorrectedMarkdown: autoCorrected ? currentMarkdown : null,
+            autoCorrectPasses,
+          });
+        }
+
         traceStages.push({
           stage: stageName,
           purpose: 'verify',
@@ -1361,6 +1394,33 @@ ${currentMarkdown}`;
       currentMarkdown = repaired;
       autoCorrected = true;
       autoCorrectPasses += 1;
+
+      if (params.onStageComplete) {
+        await params.onStageComplete({
+          purpose: 'autocorrect',
+          stage: stageName,
+          attempt: 1,
+          promptTokens: Number.isFinite(fixRes?.promptTokens)
+            ? Math.max(0, Math.round(fixRes!.promptTokens!))
+            : 0,
+          completionTokens: Number.isFinite(fixRes?.completionTokens)
+            ? Math.max(0, Math.round(fixRes!.completionTokens!))
+            : 0,
+          totalTokens: Number.isFinite(fixRes?.totalTokens)
+            ? Math.max(0, Math.round(fixRes!.totalTokens!))
+            : (fixRes?.promptTokens || 0) + (fixRes?.completionTokens || 0),
+          costUsd:
+            typeof fixRes?.costUsd === 'number' && Number.isFinite(fixRes.costUsd)
+              ? fixRes.costUsd
+              : null,
+          durationMs,
+          model: fixRes?.model ?? params.autoCorrectModel ?? null,
+          error: fixError,
+          totalUsage: { ...usage },
+          autoCorrectedMarkdown: currentMarkdown,
+          autoCorrectPasses,
+        });
+      }
 
       latestDet = runDeterministicVerificationChecks({
         markdown: currentMarkdown,

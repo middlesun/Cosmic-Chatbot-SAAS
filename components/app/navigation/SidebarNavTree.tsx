@@ -245,10 +245,10 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
             aria-label={node.label}
             aria-current={active ? 'page' : undefined}
             data-nav-active={active ? 'true' : undefined}
-            className={`w-full flex items-center justify-center px-0 rounded-xl py-2.5 transition-colors whitespace-nowrap ${
+            className={`w-full flex items-center justify-center px-0 rounded-[10px] py-2.5 cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap ${
               active
-                ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/12'
-                : 'text-[#5C5449] hover:bg-[#FAF7F2]/65 hover:text-[#3D3830] border border-transparent'
+                ? 'bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.07)] border border-[rgba(61,56,48,0.12)]'
+                : 'text-[#5C5449] hover:bg-[#FFFFFF]/65 hover:text-[#3D3830] border border-transparent'
             }`}
           >
             {renderSidebarIcon(node.icon)}
@@ -264,14 +264,11 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
         ? 'pl-6 pr-2.5 py-1.5 text-[12.5px]'
         : 'pl-2.5 pr-2 py-1.5 text-[12.5px]';
 
-    const weightClass =
-      depth === 0
-        ? 'font-bold'
-        : depth === 1
-        ? 'font-semibold'
-        : active
-        ? 'font-medium'
-        : 'font-normal';
+    const weightClass = active
+      ? 'font-bold'
+      : depth <= 1
+      ? 'font-semibold'
+      : 'font-medium';
 
     return (
       <Link
@@ -280,12 +277,12 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
         onClick={onNavigate}
         aria-current={active ? 'page' : undefined}
         data-nav-active={active ? 'true' : undefined}
-        className={`group w-full flex items-center ${depth === 0 ? 'gap-2.5' : 'gap-2'} rounded-xl transition-colors whitespace-nowrap ${paddingClass} ${weightClass} ${
+        className={`group w-full flex items-center ${depth === 0 ? 'gap-2.5' : 'gap-2'} rounded-[10px] cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap ${paddingClass} ${weightClass} ${
           active
-            ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/12'
+            ? 'bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.07)] border border-[rgba(61,56,48,0.12)]'
             : depth === 0
-            ? 'text-[#3D3830] hover:bg-[#FAF7F2]/65 border border-transparent'
-            : 'text-[#5C5449] hover:bg-[#FAF7F2]/60 hover:text-[#3D3830] border border-transparent'
+            ? 'text-[#3D3830] hover:bg-[#FFFFFF]/65 border border-transparent'
+            : 'text-[#5C5449] hover:bg-[#FFFFFF]/60 hover:text-[#3D3830] border border-transparent'
         }`}
       >
         {depth === 0 && node.icon && renderSidebarIcon(node.icon)}
@@ -297,7 +294,7 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
             } ${
               active
                 ? 'bg-[#B8965A]'
-                : 'bg-[#8B8275]/65 group-hover:bg-[#5C5449]'
+                : 'bg-[#6E665B]/65 group-hover:bg-[#5C5449]'
             }`}
           />
         )}
@@ -329,10 +326,10 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
             aria-label={node.label}
             aria-current={isDirectlyActive ? 'page' : undefined}
             data-nav-active={isRailActive ? 'true' : undefined}
-            className={`w-full flex items-center justify-center px-0 rounded-xl py-2.5 transition-colors whitespace-nowrap cursor-pointer ${
+            className={`w-full flex items-center justify-center px-0 rounded-[10px] py-2.5 cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap cursor-pointer ${
               isRailActive
-                ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/12'
-                : 'text-[#5C5449] hover:bg-[#FAF7F2]/65 hover:text-[#3D3830] border border-transparent'
+                ? 'bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.07)] border border-[rgba(61,56,48,0.12)]'
+                : 'text-[#5C5449] hover:bg-[#FFFFFF]/65 hover:text-[#3D3830] border border-transparent'
             }`}
           >
             {renderSidebarIcon(node.icon)}
@@ -354,13 +351,13 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
         : 'pl-2.5 pr-1 py-1.5 text-[12.5px]';
 
     const groupWeightClass =
-      depth === 0
+      showSolidPill || isDirectlyActive
         ? 'font-bold'
-        : depth === 1
+        : depth <= 1
         ? 'font-semibold'
-        : isDirectlyActive || hasActiveDescendant
-        ? 'font-medium'
-        : 'font-normal';
+        : hasActiveDescendant
+        ? 'font-semibold'
+        : 'font-medium';
 
     const panelId = `sidebar-group-panel-${node.id}`;
 
@@ -372,7 +369,7 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
         } ${
           isDirectlyActive || hasActiveDescendant
             ? 'bg-[#B8965A]'
-            : 'bg-[#8B8275]/65 group-hover/link:bg-[#5C5449]'
+            : 'bg-[#6E665B]/65 group-hover/link:bg-[#5C5449]'
         }`}
       />
     );
@@ -381,9 +378,9 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
       <div key={node.id} className="space-y-0.5">
         <div
           data-nav-active={showSolidPill ? 'true' : undefined}
-          className={`w-full flex items-stretch rounded-xl border transition-colors whitespace-nowrap ${groupWeightClass} ${
+          className={`w-full flex items-stretch rounded-[10px] border cc-control-transition motion-reduce:transition-none whitespace-nowrap ${groupWeightClass} ${
             showSolidPill
-              ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border-[#3D3830]/12'
+              ? 'bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.07)] border-[rgba(61,56,48,0.12)]'
               : hasActiveDescendant
               ? 'border-transparent text-[#3D3830]'
               : depth === 0
@@ -438,8 +435,8 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
             aria-label={isExpanded ? `Collapse ${node.label}` : `Expand ${node.label}`}
             className={`shrink-0 w-9 flex items-center justify-center rounded-r-xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-inset ${
               showSolidPill
-                ? 'text-[#8B8275] hover:text-[#3D3830] hover:bg-[#EAE3D7]/55'
-                : 'text-[#8B8275] hover:text-[#3D3830] hover:bg-[#FAF7F2]/75'
+                ? 'text-[#6E665B] hover:text-[#3D3830] hover:bg-[#EFEAE0]/60'
+                : 'text-[#6E665B] hover:text-[#3D3830] hover:bg-[#FFFFFF]/75'
             }`}
           >
             <ChevronRight
@@ -476,7 +473,7 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
           className="pt-2.5 mt-2 border-t border-[#3D3830]/10 space-y-1"
         >
           {!collapsed && (
-            <p className="px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#8B8275] whitespace-nowrap">
+            <p className="px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#6E665B] whitespace-nowrap">
               {section.label}
             </p>
           )}
@@ -502,10 +499,10 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
               className={({ isActive }) =>
                 `w-full flex items-center ${
                   collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
-                } rounded-xl py-2 text-[13px] font-bold transition-colors whitespace-nowrap ${
+                } rounded-[10px] py-2 text-[13px] cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap ${
                   isActive
-                    ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/12'
-                    : 'text-[#5C5449] hover:bg-[#FAF7F2]/65 hover:text-[#3D3830]'
+                    ? 'bg-[#FFFFFF] text-[#3D3830] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.07)] border border-[rgba(61,56,48,0.12)]'
+                    : 'text-[#5C5449] font-semibold border border-transparent hover:bg-[#FFFFFF]/65 hover:text-[#3D3830]'
                 }`
               }
             >

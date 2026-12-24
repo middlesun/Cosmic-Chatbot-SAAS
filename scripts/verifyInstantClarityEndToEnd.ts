@@ -479,7 +479,13 @@ function createWorkerHarness(opts: {
       };
     },
     saveOrderTrace: async (trace) => {
-      savedTraces.push(trace);
+      const idx = savedTraces.findIndex((t) => t.orderId === trace.orderId);
+      if (idx >= 0) {
+        if (savedTraces[idx].isFinal === true) return;
+        savedTraces[idx] = trace;
+      } else {
+        savedTraces.push(trace);
+      }
     },
     generateFollowups: async () => ['What should I prioritize next quarter?'],
     buildAndUploadPdf: async () => {},

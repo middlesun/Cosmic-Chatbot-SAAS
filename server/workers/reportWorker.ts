@@ -14,9 +14,12 @@
  *  - Clean dependency-injection support (`processReportOrderWithDeps`) for offline tests
  */
 
-import crypto from 'node:crypto';
-import { scheduleBackgroundTask } from '../lib/backgroundTask';
 import { getOperationalSecretValues, logger } from '../lib/logger';
+import {
+  enqueueReportOrderSignal,
+  getReportQueueBinding,
+  type ReportQueueWakeupReason,
+} from '../lib/prepQueueProducer';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { K08_DOMAIN_IDS, type K08DomainId } from '../services/analyticalKernel';
 import {
@@ -59,10 +62,14 @@ import {
   type EffectiveInstantClarityConfigSources,
   type InstantClarityGlobalSettings,
   type InstantClarityReasoningEffort,
+  type ReportOrderCheckpointInventory,
+  type ReportOrderCostDisplayState,
+  type ReportOrderLifecycleState,
   type ReportOrderTrace,
   type ReportOrderTraceProfileSnapshot,
   type ReportOrderTracePromptComponent,
   type ReportOrderTraceStage,
+  type ReportOrderVerificationState,
   type VerificationConfig,
 } from '../../lib/instantClaritySchema';
 import {
@@ -89,12 +96,518 @@ import type { OrderProfileSnapshot } from '../services/instantClarityCheckout';
 
 export const DEFAULT_REPORT_LEASE_SECONDS = 180;
 export const DEFAULT_REPORT_RECOVERY_INTERVAL_MS = 5 * 60 * 1000;
+export const DEFAULT_REPORT_DISPATCH_GRACE_SECONDS = 120;
+export const DEFAULT_REPORT_SYNTHESIS_TIMEOUT_MS = 120_000;
+export const DEFAULT_REPORT_VERIFY_TIMEOUT_MS = 90_000;
+export const DEFAULT_REPORT_AUTOCORRECT_TIMEOUT_MS = 120_000;
+
+export type ReportRecoveryMode = 'off' | 'dry_run' | 'active';
+
+export interface ReportRecoveryConfig {
+  mode: ReportRecoveryMode;
+  cronEnabled: boolean;
+  excludedOrderIds: Set<string>;
+  minCreatedAtIso: string | null;
+}
+
+export interface ReportOrderFence {
+  workerId: string;
+  leaseToken: string | null;
+  attemptCount: number | null;
+}
+
+export interface DerivedOrderLifecycle {
+  lifecycleState: ReportOrderLifecycleState;
+  isStale: boolean;
+  staleReason: string | null;
+  costDisplayState: ReportOrderCostDisplayState;
+}
+
+/**
+ * Pure authoritative classifier for Instant Clarity order lifecycle, staleness,
+ * and honest cost display state. Shared by Admin API routes and tests.
+ */
+export function deriveOrderLifecycleState(
+  order: {
+    status?: string | null;
+    refunded_at?: string | null;
+    recovery_hold?: boolean | null;
+    lease_expires_at?: string | null;
+    last_heartbeat_at?: string | null;
+    last_progress_at?: string | null;
+    dispatched_at?: string | null;
+    queued_at?: string | null;
+    created_at?: string | null;
+    attempt_count?: number | null;
+    generation_cost_usd?: number | string | null;
+    cost_is_partial?: boolean | null;
+  },
+  nowMs = Date.now(),
+  opts?: { staleProgressMs?: number; staleQueueMs?: number }
+): DerivedOrderLifecycle {
+  const status = String(order.status || '').toLowerCase();
+  const staleProgressMs = opts?.staleProgressMs ?? 5 * 60 * 1000;
+  const staleQueueMs = opts?.staleQueueMs ?? 5 * 60 * 1000;
+  const hasCost =
+    order.generation_cost_usd !== null &&
+    order.generation_cost_usd !== undefined &&
+    Number.isFinite(Number(order.generation_cost_usd));
+
+  const costDisplayState: ReportOrderCostDisplayState = !hasCost
+    ? 'not_recorded'
+    : status === 'completed' && order.cost_is_partial !== true
+      ? 'final'
+      : order.cost_is_partial === true || status === 'processing' || status === 'queued'
+        ? 'partial'
+        : 'final';
+
+  if (order.recovery_hold === true && status !== 'completed') {
+    return {
+      lifecycleState: 'held',
+      isStale: false,
+      staleReason: 'Operator recovery hold active (excluded from automatic retry/refund).',
+      costDisplayState,
+    };
+  }
+  if (order.refunded_at) {
+    return { lifecycleState: 'refunded', isStale: false, staleReason: null, costDisplayState };
+  }
+  if (status === 'completed') {
+    return { lifecycleState: 'completed', isStale: false, staleReason: null, costDisplayState };
+  }
+  if (status === 'failed') {
+    return { lifecycleState: 'failed', isStale: false, staleReason: null, costDisplayState };
+  }
+
+  const leaseExpMs = order.lease_expires_at ? Date.parse(order.lease_expires_at) : NaN;
+  const heartbeatMs = order.last_heartbeat_at ? Date.parse(order.last_heartbeat_at) : NaN;
+  const progressMs = order.last_progress_at ? Date.parse(order.last_progress_at) : NaN;
+  const attemptCount = Number(order.attempt_count || 0);
+
+  if (status === 'processing') {
+    if (Number.isFinite(leaseExpMs) && leaseExpMs <= nowMs) {
+      return {
+        lifecycleState: 'stalled',
+        isStale: true,
+        staleReason: `Lease expired at ${new Date(leaseExpMs).toISOString()}.`,
+        costDisplayState,
+      };
+    }
+    const latestSignalMs = Math.max(
+      Number.isFinite(heartbeatMs) ? heartbeatMs : 0,
+      Number.isFinite(progressMs) ? progressMs : 0
+    );
+    if (latestSignalMs > 0 && nowMs - latestSignalMs > staleProgressMs) {
+      return {
+        lifecycleState: 'stalled',
+        isStale: true,
+        staleReason: `No heartbeat or progress update for ${Math.round((nowMs - latestSignalMs) / 60_000)}m.`,
+        costDisplayState,
+      };
+    }
+    if (attemptCount > 1) {
+      return {
+        lifecycleState: 'recovering',
+        isStale: false,
+        staleReason: null,
+        costDisplayState,
+      };
+    }
+    return { lifecycleState: 'active', isStale: false, staleReason: null, costDisplayState };
+  }
+
+  // Queued state
+  const queueAnchorRaw = order.queued_at || order.dispatched_at || order.created_at;
+  const queueAnchorMs = queueAnchorRaw ? Date.parse(queueAnchorRaw) : NaN;
+  if (Number.isFinite(queueAnchorMs) && nowMs - queueAnchorMs > staleQueueMs) {
+    return {
+      lifecycleState: attemptCount > 0 ? 'stalled' : 'queued',
+      isStale: true,
+      staleReason: `Order has remained queued for ${Math.round((nowMs - queueAnchorMs) / 60_000)}m without active lease.`,
+      costDisplayState,
+    };
+  }
+  if (attemptCount > 0) {
+    return { lifecycleState: 'recovering', isStale: false, staleReason: null, costDisplayState };
+  }
+  return { lifecycleState: 'queued', isStale: false, staleReason: null, costDisplayState };
+}
+
+/**
+ * Compute UTF-8 byte length using Web-standard TextEncoder (zero `node:*` imports).
+ */
+export function computeUtf8ByteSize(value: unknown): number {
+  try {
+    const json = typeof value === 'string' ? value : JSON.stringify(value ?? null);
+    return new TextEncoder().encode(json).byteLength;
+  } catch {
+    return 0;
+  }
+}
+
+export interface SaveOrderTraceOutcome {
+  saved: boolean;
+  action: 'inserted' | 'updated' | 'rejected_immutable' | 'error';
+  reason?: string;
+}
+
+/**
+ * Pure immutability-enforcing trace writer for `report_order_traces`.
+ * - Rejects overwrites when an existing row has `is_final = true`.
+ * - Updates existing live row (`is_final = false`) in place to avoid unbounded duplicate rows.
+ * - Gracefully falls back when Migration 053 columns (`is_final`, `attempt_number`, `updated_at`)
+ *   are not yet present in older databases.
+ */
+export async function saveOrderTraceWithStore(
+  trace: ReportOrderTrace,
+  store: {
+    findLatestByOrderId(orderId: string): Promise<{
+      id: string;
+      is_final?: boolean | null;
+      final_status?: string | null;
+      attempt_number?: number | null;
+    } | null>;
+    updateById(id: string, payload: Record<string, unknown>): Promise<{ error?: { code?: string; message?: string } | null }>;
+    insert(payload: Record<string, unknown>): Promise<{ error?: { code?: string; message?: string } | null }>;
+  }
+): Promise<SaveOrderTraceOutcome> {
+  const isFinal =
+    typeof trace.isFinal === 'boolean'
+      ? trace.isFinal
+      : trace.finalStatus === 'completed' || trace.finalStatus === 'failed';
+  const attemptNumber = Math.max(1, Math.round(Number(trace.attemptNumber || 1)));
+  const nowIso = new Date().toISOString();
+
+  const existing = await store.findLatestByOrderId(trace.orderId);
+  if (existing && existing.is_final === true) {
+    logger.warn('[reportWorker] Refusing to overwrite immutable final report_order_traces row', {
+      orderId: trace.orderId,
+      existingTraceId: existing.id,
+      incomingStatus: trace.finalStatus,
+      incomingIsFinal: isFinal,
+    });
+    return {
+      saved: false,
+      action: 'rejected_immutable',
+      reason: 'Existing trace row is finalized (is_final = true) and immutable.',
+    };
+  }
+
+  const basePayload: Record<string, unknown> = {
+    report_order_id: trace.orderId,
+    user_id: trace.userId,
+    schema_version: trace.schemaVersion,
+    final_status: trace.finalStatus,
+    error_code: trace.errorCode,
+    trace_json: { ...trace, isFinal, attemptNumber },
+    retention_expires_at: trace.retentionExpiresAt,
+    captured_at: trace.capturedAt,
+  };
+  const extendedPayload: Record<string, unknown> = {
+    ...basePayload,
+    is_final: isFinal,
+    attempt_number: attemptNumber,
+    updated_at: nowIso,
+  };
+
+  if (existing && existing.id) {
+    const updPayload: Record<string, unknown> = {
+      schema_version: trace.schemaVersion,
+      final_status: trace.finalStatus,
+      error_code: trace.errorCode,
+      trace_json: { ...trace, isFinal, attemptNumber },
+      retention_expires_at: trace.retentionExpiresAt,
+      captured_at: trace.capturedAt,
+      is_final: isFinal,
+      attempt_number: attemptNumber,
+      updated_at: nowIso,
+    };
+    let updRes = await store.updateById(existing.id, updPayload);
+    if (updRes.error && isMissingColumnError(updRes.error)) {
+      const legacyUpd: Record<string, unknown> = {
+        schema_version: trace.schemaVersion,
+        final_status: trace.finalStatus,
+        error_code: trace.errorCode,
+        trace_json: { ...trace, isFinal, attemptNumber },
+        retention_expires_at: trace.retentionExpiresAt,
+        captured_at: trace.capturedAt,
+      };
+      updRes = await store.updateById(existing.id, legacyUpd);
+    }
+    if (updRes.error) {
+      const msg = String(updRes.error.message || '');
+      if (/immutable/i.test(msg)) {
+        return { saved: false, action: 'rejected_immutable', reason: msg };
+      }
+      return { saved: false, action: 'error', reason: msg || 'update failed' };
+    }
+    return { saved: true, action: 'updated' };
+  }
+
+  let insRes = await store.insert(extendedPayload);
+  if (insRes.error && isMissingColumnError(insRes.error)) {
+    insRes = await store.insert(basePayload);
+  }
+  if (insRes.error) {
+    return {
+      saved: false,
+      action: 'error',
+      reason: String(insRes.error.message || 'insert failed'),
+    };
+  }
+  return { saved: true, action: 'inserted' };
+}
+
+export class LeaseLostError extends Error {
+  public readonly orderId: string;
+  constructor(orderId: string, message = 'Worker lease was superseded by another owner.') {
+    super(message);
+    this.name = 'LeaseLostError';
+    this.orderId = orderId;
+  }
+}
+
+export interface ReportStageTelemetrySummary {
+  stage: string;
+  purpose: string;
+  model: string | null;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  costUsd: number | null;
+  cachedTokens?: number | null;
+  reasoningTokens?: number | null;
+  upstreamRequestId?: string | null;
+  finishReason?: string | null;
+  retryCount?: number;
+  timedOut?: boolean;
+  normalizedErrorCode?: string | null;
+  durationMs: number;
+  completedAt: string;
+}
+
+export interface ReportCheckpointState {
+  version: 1;
+  stageKey: string;
+  updatedAt: string;
+  primaryStepsValid: boolean;
+  primaryCompletedCount: number;
+  expectedPrimarySteps: number;
+  legacySourceDetected?: boolean;
+  archivedStepOutputs?: Array<{
+    archivedAt: string;
+    reason: string;
+    stepOutputs: unknown;
+  }>;
+  lastAutoCorrectedMarkdown?: string | null;
+  autoCorrectPasses?: number;
+  lastStageTelemetry?: ReportStageTelemetrySummary;
+  costState?: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+    synthesisPasses: number;
+    verificationCalls: number;
+    costUsd: number | null;
+    anyCostMissing: boolean;
+    costIsPartial: boolean;
+  };
+}
+
+export interface ValidatedStepCheckpoint {
+  status: 'complete' | 'partial' | 'empty' | 'corrupt';
+  validSteps: StepOutputRecord[];
+  reason: string | null;
+  legacySourceDetected: boolean;
+}
 
 export interface StepOutputRecord {
   stepNumber: number;
   title: string;
   content: string;
   completedAt: string;
+}
+
+function safeRandomUuid(): string {
+  const gCrypto = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (gCrypto && typeof gCrypto.randomUUID === 'function') {
+    return gCrypto.randomUUID();
+  }
+  return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 10)}-${Math.random().toString(16).slice(2, 10)}`;
+}
+
+function scheduleWebSafeBackground(task: () => Promise<void>): void {
+  const enqueue =
+    typeof queueMicrotask === 'function'
+      ? queueMicrotask
+      : (cb: () => void) => {
+          void Promise.resolve().then(cb);
+        };
+  enqueue(() => {
+    void task().catch((err) => {
+      logger.warn('[reportWorker] Background task rejected (non-fatal)', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
+  });
+}
+
+export function resolveReportStageTimeoutMs(
+  purpose: 'synthesis' | 'verify' | 'autocorrect' = 'synthesis',
+  env: Record<string, string | undefined> = typeof process !== 'undefined' && process.env
+    ? process.env
+    : {}
+): number {
+  const stageKey =
+    purpose === 'verify'
+      ? 'REPORT_VERIFY_TIMEOUT_MS'
+      : purpose === 'autocorrect'
+        ? 'REPORT_AUTOCORRECT_TIMEOUT_MS'
+        : 'REPORT_SYNTHESIS_TIMEOUT_MS';
+  const fallback =
+    purpose === 'verify'
+      ? DEFAULT_REPORT_VERIFY_TIMEOUT_MS
+      : purpose === 'autocorrect'
+        ? DEFAULT_REPORT_AUTOCORRECT_TIMEOUT_MS
+        : DEFAULT_REPORT_SYNTHESIS_TIMEOUT_MS;
+  const raw = env[stageKey] || env.OPENROUTER_STAGE_TIMEOUT_MS;
+  const parsed = raw ? Number(raw) : NaN;
+  if (Number.isFinite(parsed) && parsed >= 1_000 && parsed <= 600_000) {
+    return Math.floor(parsed);
+  }
+  return fallback;
+}
+
+export function parseReportRecoveryConfig(
+  env: Record<string, string | undefined> = typeof process !== 'undefined' && process.env
+    ? process.env
+    : {}
+): ReportRecoveryConfig {
+  const rawMode = String(env.REPORT_RECOVERY_MODE || '').trim().toLowerCase();
+  const mode: ReportRecoveryMode =
+    rawMode === 'active' || rawMode === 'off' || rawMode === 'dry_run' ? rawMode : 'dry_run';
+  const rawCron = String(env.REPORT_CRON_RECOVERY_ENABLED || '').trim().toLowerCase();
+  const cronEnabled = rawCron === 'true' || rawCron === '1' || rawCron === 'yes';
+
+  const excludedOrderIds = new Set<string>();
+  const rawExcluded = String(env.REPORT_RECOVERY_EXCLUDED_ORDER_IDS || '').trim();
+  if (rawExcluded) {
+    for (const part of rawExcluded.split(',')) {
+      const id = part.trim().toLowerCase();
+      if (id) excludedOrderIds.add(id);
+    }
+  }
+
+  let minCreatedAtIso: string | null = null;
+  const rawCutover = String(env.REPORT_RECOVERY_MIN_CREATED_AT || '').trim();
+  if (rawCutover) {
+    const parsedMs = Date.parse(rawCutover);
+    if (Number.isFinite(parsedMs)) {
+      minCreatedAtIso = new Date(parsedMs).toISOString();
+    }
+  }
+
+  return { mode, cronEnabled, excludedOrderIds, minCreatedAtIso };
+}
+
+/**
+ * Validates both legacy `step_outputs_json` arrays (`[{ stepNumber, title, content, completedAt }]`)
+ * and structured checkpoints without ever silently wiping valid prior work.
+ */
+export function validatePrimaryStepCheckpoint(
+  rawStepOutputs: unknown,
+  expectedStepCount: number
+): ValidatedStepCheckpoint {
+  const expected = Math.max(1, Math.floor(expectedStepCount || 1));
+  if (rawStepOutputs === null || rawStepOutputs === undefined) {
+    return { status: 'empty', validSteps: [], reason: null, legacySourceDetected: false };
+  }
+  if (!Array.isArray(rawStepOutputs)) {
+    return {
+      status: 'corrupt',
+      validSteps: [],
+      reason: 'step_outputs_json is not an array',
+      legacySourceDetected: true,
+    };
+  }
+  if (rawStepOutputs.length === 0) {
+    return { status: 'empty', validSteps: [], reason: null, legacySourceDetected: false };
+  }
+
+  const seenStepNumbers = new Set<number>();
+  const validSteps: StepOutputRecord[] = [];
+  for (let i = 0; i < rawStepOutputs.length; i++) {
+    const item = rawStepOutputs[i];
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return {
+        status: 'corrupt',
+        validSteps: [],
+        reason: `step_outputs_json[${i}] is not an object`,
+        legacySourceDetected: true,
+      };
+    }
+    const rec = item as Record<string, unknown>;
+    const rawContent = typeof rec.content === 'string' ? rec.content : '';
+    const trimmedContent = rawContent.trim();
+    const rawTitle = typeof rec.title === 'string' ? rec.title.trim() : '';
+    const stepNum =
+      typeof rec.stepNumber === 'number' && Number.isInteger(rec.stepNumber) && rec.stepNumber >= 1
+        ? rec.stepNumber
+        : NaN;
+    const completedAt =
+      typeof rec.completedAt === 'string' && rec.completedAt.trim()
+        ? rec.completedAt.trim()
+        : new Date().toISOString();
+
+    if (!Number.isInteger(stepNum)) {
+      return {
+        status: 'corrupt',
+        validSteps: [],
+        reason: `step_outputs_json[${i}] has invalid stepNumber`,
+        legacySourceDetected: true,
+      };
+    }
+    if (seenStepNumbers.has(stepNum)) {
+      return {
+        status: 'corrupt',
+        validSteps: [],
+        reason: `Duplicate stepNumber ${stepNum} in step_outputs_json`,
+        legacySourceDetected: true,
+      };
+    }
+    if (!rawTitle) {
+      return {
+        status: 'corrupt',
+        validSteps: [],
+        reason: `step_outputs_json[${i}] is missing title`,
+        legacySourceDetected: true,
+      };
+    }
+    if (trimmedContent.length < 40) {
+      return {
+        status: 'corrupt',
+        validSteps: [],
+        reason: `step_outputs_json[${i}] content is empty or truncated (${trimmedContent.length} chars)`,
+        legacySourceDetected: true,
+      };
+    }
+
+    seenStepNumbers.add(stepNum);
+    validSteps.push({
+      stepNumber: stepNum,
+      title: rawTitle,
+      content: rawContent,
+      completedAt,
+    });
+  }
+
+  validSteps.sort((a, b) => a.stepNumber - b.stepNumber);
+  return {
+    status: validSteps.length >= expected ? 'complete' : 'partial',
+    validSteps,
+    reason: null,
+    legacySourceDetected: true,
+  };
 }
 
 export interface ReportOrderRecord {
@@ -122,6 +635,24 @@ export interface ReportOrderRecord {
   last_heartbeat_at?: string | null;
   pdf_status?: string | null;
   refunded_at?: string | null;
+  is_test_order?: boolean | null;
+  recovery_hold?: boolean | null;
+  recovery_hold_reason?: string | null;
+  recovery_hold_at?: string | null;
+  charge_tx_id?: string | null;
+  charge_reference_id?: string | null;
+  refund_tx_id?: string | null;
+  queued_at?: string | null;
+  dispatched_at?: string | null;
+  last_progress_at?: string | null;
+  stage_key?: string | null;
+  stage_started_at?: string | null;
+  lease_token?: string | null;
+  cost_is_partial?: boolean | null;
+  step_outputs_json?: unknown;
+  checkpoint_json?: ReportCheckpointState | null;
+  generation_tokens_json?: Partial<ReportTokenUsageTotals> | null;
+  generation_cost_usd?: number | null;
   created_at?: string;
 }
 
@@ -186,6 +717,13 @@ export interface ReportLlmCompletionOutput {
   completionTokens?: number;
   totalTokens?: number;
   costUsd?: number | null;
+  cachedTokens?: number | null;
+  reasoningTokens?: number | null;
+  upstreamRequestId?: string | null;
+  finishReason?: string | null;
+  retryCount?: number;
+  timedOut?: boolean;
+  normalizedErrorCode?: string | null;
 }
 
 export interface ReportAnalyticalDossierContext {
@@ -220,6 +758,8 @@ export interface ReportLlmPassParams {
   disableReasoning?: boolean;
   jsonMode?: boolean;
   purpose?: 'synthesis' | 'verify' | 'autocorrect';
+  timeoutMs?: number;
+  abortSignal?: AbortSignal;
 }
 
 export interface ReportWorkerPersistenceAdapter {
@@ -229,8 +769,29 @@ export interface ReportWorkerPersistenceAdapter {
   getCatalogItem(catalogId: string): Promise<ReportCatalogRecord | null>;
   getUser(userId: string): Promise<ReportUserRecord | null>;
   updateOrder(orderId: string, fields: Record<string, unknown>): Promise<void>;
+  updateOrderFenced?(
+    orderId: string,
+    fields: Record<string, unknown>,
+    fence: ReportOrderFence
+  ): Promise<boolean>;
+  markOrderDispatched?(orderId: string, dispatchedAtIso: string): Promise<void>;
   refundCredits(params: { userId: string; amount: number; orderId: string }): Promise<void>;
   tryMarkRefunded?(orderId: string, reason: string, refundedAtIso: string): Promise<boolean>;
+  refundOrderAtomic?(params: {
+    orderId: string;
+    reason: string;
+    progressStep?: string;
+    refundedAtIso?: string;
+    allowCompleted?: boolean;
+  }): Promise<{
+    ok: boolean;
+    outcome: string;
+    refundTxId?: string | null;
+    creditsRefunded?: number;
+    balanceAfter?: number | null;
+    refundedAt?: string | null;
+    error?: string;
+  }>;
   claimOrderLease?(
     orderId: string,
     workerId: string,
@@ -239,9 +800,14 @@ export interface ReportWorkerPersistenceAdapter {
   heartbeatOrderLease?(
     orderId: string,
     workerId: string,
-    leaseSeconds: number
+    leaseSeconds: number,
+    fence?: ReportOrderFence
   ): Promise<boolean>;
-  listExpiredLeaseOrders?(nowIso: string, limit?: number): Promise<ReportOrderRecord[]>;
+  listExpiredLeaseOrders?(
+    nowIso: string,
+    limit?: number,
+    options?: { includeStrandedQueuedBeforeIso?: string }
+  ): Promise<ReportOrderRecord[]>;
   requeueOrder?(orderId: string, nextStep: string): Promise<boolean>;
   getToolkitRepository(profile: ReportProfileRecord): ToolkitProfileRepository;
   loadReportMarkdownSheet?(params: {
@@ -319,6 +885,8 @@ const REPORT_ORDER_COLUMNS_P2_NO_SNAPSHOT =
   'id, user_id, profile_id, partner_profile_id, report_catalog_id, astrology_mode, user_questions, intake_answers_json, custom_question_text, custom_scope_accepted_at, batch_id, credits_charged, status, progress_step, linked_conversation_id, lease_owner, lease_expires_at, attempt_count, max_attempts, last_heartbeat_at, pdf_status, refunded_at, created_at';
 const REPORT_ORDER_COLUMNS_P2 =
   'id, user_id, profile_id, partner_profile_id, profile_snapshot_json, partner_profile_snapshot_json, report_catalog_id, astrology_mode, user_questions, intake_answers_json, custom_question_text, custom_scope_accepted_at, batch_id, credits_charged, status, progress_step, linked_conversation_id, lease_owner, lease_expires_at, attempt_count, max_attempts, last_heartbeat_at, pdf_status, refunded_at, created_at';
+const REPORT_ORDER_COLUMNS_P3 = `${REPORT_ORDER_COLUMNS_P2}, is_test_order, recovery_hold, recovery_hold_reason, recovery_hold_at, charge_tx_id, charge_reference_id, refund_tx_id, queued_at, dispatched_at, last_progress_at, stage_key, stage_started_at, lease_token, cost_is_partial`;
+const REPORT_ORDER_EXECUTION_COLUMNS_P3 = `${REPORT_ORDER_COLUMNS_P3}, step_outputs_json, checkpoint_json, generation_tokens_json, generation_cost_usd`;
 const REPORT_ORDER_COLUMNS =
   'id, user_id, profile_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, linked_conversation_id, created_at';
 const REPORT_ORDER_COLUMNS_LEGACY =
@@ -332,11 +900,11 @@ const REPORT_CATALOG_COLUMNS_P2 =
   'id, slug, name, category, price_credits, is_active, customer_question, prompt_chain_json, model_id, deliverables_json, ci_config_json, verification_config_json, internal_profile_tier';
 const REPORT_CATALOG_COLUMNS = 'id, name, category, prompt_chain_json, model_id';
 
-const PROCESS_WORKER_PREFIX = `worker-${crypto.randomUUID().slice(0, 8)}`;
+const PROCESS_WORKER_PREFIX = `worker-${safeRandomUuid().slice(0, 8)}`;
 let recoveryIntervalHandle: ReturnType<typeof setInterval> | null = null;
 
 function makeWorkerId(): string {
-  return `${PROCESS_WORKER_PREFIX}-${crypto.randomUUID().slice(0, 6)}`;
+  return `${PROCESS_WORKER_PREFIX}-${safeRandomUuid().slice(0, 6)}`;
 }
 
 function isMissingColumnError(err: { code?: string; message?: string } | null | undefined): boolean {
@@ -351,17 +919,68 @@ function isMissingColumnError(err: { code?: string; message?: string } | null | 
 }
 
 /**
- * Enqueues a report order via `scheduleBackgroundTask`.
+ * Durable async enqueue helper:
+ *  - When `REPORT_QUEUE` is bound (Cloudflare HTTP Worker), emits a compact wake-up signal onto
+ *    `cosmiccouncil-reports-queue` and stamps `dispatched_at` ONLY if send succeeds.
+ *    If send fails, leaves `status='queued'` with null dispatch/lease for Cron recovery.
+ *  - When `REPORT_QUEUE` is unavailable (Node.js dev / Express), falls back cleanly to in-process execution.
+ */
+export async function enqueueReportOrderAsync(
+  orderId: string,
+  appOrigin?: string,
+  astrologyMode?: 'vedic' | 'western',
+  reason: ReportQueueWakeupReason = 'order_created'
+): Promise<'sent' | 'failed' | 'local_fallback'> {
+  if (getReportQueueBinding()) {
+    const signalOutcome = await enqueueReportOrderSignal({
+      orderId,
+      appOrigin,
+      astrologyMode,
+      reason,
+    });
+    if (signalOutcome === 'sent') {
+      const supabaseAdmin = getSupabaseAdmin();
+      if (supabaseAdmin) {
+        const dispatchedAtIso = new Date().toISOString();
+        const upd = await supabaseAdmin
+          .from('report_orders')
+          .update({ dispatched_at: dispatchedAtIso })
+          .eq('id', orderId)
+          .eq('status', 'queued');
+        if (upd.error && !isMissingColumnError(upd.error)) {
+          logger.warn('[reportWorker] Non-fatal dispatched_at stamp error after REPORT_QUEUE send', {
+            orderId,
+            error: upd.error.message,
+          });
+        }
+      }
+      return 'sent';
+    }
+    return 'failed';
+  }
+
+  scheduleWebSafeBackground(async () => {
+    await processReportOrder(orderId, appOrigin, astrologyMode);
+  });
+  return 'local_fallback';
+}
+
+/**
+ * Backward-compatible fire-and-forget wrapper around `enqueueReportOrderAsync`.
  * Concurrency safety is enforced by DB-backed durable lease claiming inside
- * `processReportOrderWithDeps` rather than fragile in-memory-only sets.
+ * `processReportOrderWithDeps` rather than fragile in-memory sets.
  */
 export function enqueueReportOrder(
   orderId: string,
   appOrigin?: string,
-  astrologyMode?: 'vedic' | 'western'
+  astrologyMode?: 'vedic' | 'western',
+  reason: ReportQueueWakeupReason = 'order_created'
 ): void {
-  scheduleBackgroundTask(async () => {
-    await processReportOrder(orderId, appOrigin, astrologyMode);
+  void enqueueReportOrderAsync(orderId, appOrigin, astrologyMode, reason).catch((err) => {
+    logger.warn('[reportWorker] Enqueue dispatch error (order remains queued for recovery)', {
+      orderId,
+      error: err instanceof Error ? err.message : String(err),
+    });
   });
 }
 
@@ -900,21 +1519,38 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
     isLlmConfigured: () => isOpenRouterConfiguredAsync(),
 
     async getOrder(orderId) {
-      const p2Res = await supabaseAdmin
+      const execRes = await supabaseAdmin
         .from('report_orders')
-        .select(REPORT_ORDER_COLUMNS_P2)
+        .select(REPORT_ORDER_EXECUTION_COLUMNS_P3)
         .eq('id', orderId)
         .maybeSingle();
-      if (!p2Res.error) return (p2Res.data as unknown as ReportOrderRecord | null) ?? null;
+      if (!execRes.error) return (execRes.data as unknown as ReportOrderRecord | null) ?? null;
 
-      if (isMissingColumnError(p2Res.error)) {
-        const p2NoSnapRes = await supabaseAdmin
+      if (isMissingColumnError(execRes.error)) {
+        const p3Res = await supabaseAdmin
           .from('report_orders')
-          .select(REPORT_ORDER_COLUMNS_P2_NO_SNAPSHOT)
+          .select(REPORT_ORDER_COLUMNS_P3)
           .eq('id', orderId)
           .maybeSingle();
-        if (!p2NoSnapRes.error) {
-          return (p2NoSnapRes.data as unknown as ReportOrderRecord | null) ?? null;
+        if (!p3Res.error) return (p3Res.data as unknown as ReportOrderRecord | null) ?? null;
+        if (isMissingColumnError(p3Res.error)) {
+          const p2Res = await supabaseAdmin
+            .from('report_orders')
+            .select(REPORT_ORDER_COLUMNS_P2)
+            .eq('id', orderId)
+            .maybeSingle();
+          if (!p2Res.error) return (p2Res.data as unknown as ReportOrderRecord | null) ?? null;
+
+          if (isMissingColumnError(p2Res.error)) {
+            const p2NoSnapRes = await supabaseAdmin
+              .from('report_orders')
+              .select(REPORT_ORDER_COLUMNS_P2_NO_SNAPSHOT)
+              .eq('id', orderId)
+              .maybeSingle();
+            if (!p2NoSnapRes.error) {
+              return (p2NoSnapRes.data as unknown as ReportOrderRecord | null) ?? null;
+            }
+          }
         }
       }
 
@@ -1011,12 +1647,83 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
           'generation_cost_usd',
           'generation_tokens_json',
           'refunded_at',
+          'charge_tx_id',
+          'charge_reference_id',
+          'refund_tx_id',
+          'recovery_hold',
+          'recovery_hold_reason',
+          'recovery_hold_at',
+          'queued_at',
+          'dispatched_at',
+          'last_progress_at',
+          'stage_key',
+          'stage_started_at',
+          'lease_token',
+          'checkpoint_json',
+          'cost_is_partial',
         ]) {
           delete safeFields[col];
         }
         if (Object.keys(safeFields).length > 0) {
           await supabaseAdmin.from('report_orders').update(safeFields).eq('id', orderId);
         }
+      }
+    },
+
+    async updateOrderFenced(orderId, fields, fence) {
+      let query = supabaseAdmin.from('report_orders').update(fields).eq('id', orderId);
+      if (fence.leaseToken) {
+        query = query.eq('lease_token', fence.leaseToken);
+      } else if (fence.workerId) {
+        query = query.eq('lease_owner', fence.workerId);
+      }
+      if (typeof fence.attemptCount === 'number' && Number.isFinite(fence.attemptCount)) {
+        query = query.eq('attempt_count', fence.attemptCount);
+      }
+      const res = await query.select('id').maybeSingle();
+      if (res.error) {
+        if (isMissingColumnError(res.error)) {
+          const safeFields = { ...fields };
+          for (const col of [
+            'queued_at',
+            'dispatched_at',
+            'last_progress_at',
+            'stage_key',
+            'stage_started_at',
+            'lease_token',
+            'checkpoint_json',
+            'cost_is_partial',
+          ]) {
+            delete safeFields[col];
+          }
+          if (Object.keys(safeFields).length === 0) return true;
+          let fallbackQuery = supabaseAdmin
+            .from('report_orders')
+            .update(safeFields)
+            .eq('id', orderId);
+          if (fence.workerId) {
+            fallbackQuery = fallbackQuery.eq('lease_owner', fence.workerId);
+          }
+          const fbRes = await fallbackQuery.select('id').maybeSingle();
+          if (fbRes.error) return false;
+          return Boolean(fbRes.data?.id);
+        }
+        return false;
+      }
+      return Boolean(res.data?.id);
+    },
+
+    async markOrderDispatched(orderId, dispatchedAtIso) {
+      const res = await supabaseAdmin
+        .from('report_orders')
+        .update({ dispatched_at: dispatchedAtIso })
+        .eq('id', orderId)
+        .eq('status', 'queued');
+      if (res.error && !isMissingColumnError(res.error)) {
+        logger.warn('[reportWorker] Non-fatal markOrderDispatched error', {
+          orderId,
+          error: res.error.message,
+        });
       }
     },
 
@@ -1058,6 +1765,44 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       return Boolean(res.data?.id);
     },
 
+    async refundOrderAtomic({ orderId, reason, progressStep, refundedAtIso, allowCompleted }) {
+      const { data, error } = await supabaseAdmin.rpc('refund_report_order_atomic', {
+        p_order_id: orderId,
+        p_reason: reason,
+        p_progress_step: progressStep ?? 'Failed — credits refunded automatically',
+        p_refunded_at: refundedAtIso ?? new Date().toISOString(),
+        p_allow_completed: allowCompleted === true,
+      });
+
+      if (error || !data || typeof data !== 'object') {
+        logger.error('[reportWorker] refund_report_order_atomic RPC failed (no fallback)', {
+          orderId,
+          code: error?.code,
+          error: error?.message,
+        });
+        return {
+          ok: false,
+          outcome: 'rpc_error',
+          error:
+            error?.code === '42883'
+              ? 'refund_report_order_atomic RPC missing — apply Migration 053'
+              : error?.message || 'Atomic refund RPC failed',
+        };
+      }
+
+      const payload = data as Record<string, unknown>;
+      return {
+        ok: payload.ok === true,
+        outcome: String(payload.outcome || (payload.ok === true ? 'refunded' : 'failed')),
+        refundTxId: typeof payload.refund_tx_id === 'string' ? payload.refund_tx_id : null,
+        creditsRefunded:
+          typeof payload.credits_refunded === 'number' ? payload.credits_refunded : undefined,
+        balanceAfter: typeof payload.balance_after === 'number' ? payload.balance_after : null,
+        refundedAt: typeof payload.refunded_at === 'string' ? payload.refunded_at : null,
+        error: typeof payload.error === 'string' ? payload.error : undefined,
+      };
+    },
+
     async refundCredits({ userId, amount, orderId }) {
       await supabaseAdmin.rpc('grant_user_credits', {
         p_user_id: userId,
@@ -1073,12 +1818,32 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       const nowIso = new Date(nowMs).toISOString();
       const leaseExpiresIso = new Date(nowMs + Math.max(30, leaseSeconds) * 1000).toISOString();
 
-      let orderSelectColumns = REPORT_ORDER_COLUMNS_P2;
+      let orderSelectColumns = REPORT_ORDER_EXECUTION_COLUMNS_P3;
+      let hasRecoveryHoldColumn = true;
       let curRes = await supabaseAdmin
         .from('report_orders')
         .select(orderSelectColumns)
         .eq('id', orderId)
         .maybeSingle();
+
+      if (curRes.error && isMissingColumnError(curRes.error)) {
+        orderSelectColumns = REPORT_ORDER_COLUMNS_P3;
+        curRes = await supabaseAdmin
+          .from('report_orders')
+          .select(orderSelectColumns)
+          .eq('id', orderId)
+          .maybeSingle();
+      }
+
+      if (curRes.error && isMissingColumnError(curRes.error)) {
+        hasRecoveryHoldColumn = false;
+        orderSelectColumns = REPORT_ORDER_COLUMNS_P2;
+        curRes = await supabaseAdmin
+          .from('report_orders')
+          .select(orderSelectColumns)
+          .eq('id', orderId)
+          .maybeSingle();
+      }
 
       if (curRes.error && isMissingColumnError(curRes.error)) {
         orderSelectColumns = REPORT_ORDER_COLUMNS_P2_NO_SNAPSHOT;
@@ -1098,6 +1863,7 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
             .maybeSingle();
           const row = fallback.data as unknown as ReportOrderRecord | null;
           if (!row || (row.status !== 'queued' && row.status !== 'processing')) return null;
+          if (row.recovery_hold === true) return null;
           await supabaseAdmin
             .from('report_orders')
             .update({ status: 'processing' })
@@ -1110,6 +1876,10 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
 
       const cur = curRes.data as unknown as ReportOrderRecord | null;
       if (!cur) return null;
+      if (cur.recovery_hold === true) {
+        logger.warn('[reportWorker] Skipping lease claim — order is on recovery_hold', { orderId });
+        return null;
+      }
       if (cur.status !== 'queued' && cur.status !== 'processing') return null;
 
       const attempts = Number(cur.attempt_count || 0);
@@ -1124,19 +1894,29 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
         return null;
       }
 
-      // Atomic CAS guard on status + attempt_count + expired/empty lease
+      // Atomic CAS guard on status + attempt_count + recovery_hold=false + expired/empty lease
+      const claimPayload: Record<string, unknown> = {
+        status: 'processing',
+        lease_owner: workerId,
+        lease_expires_at: leaseExpiresIso,
+        last_heartbeat_at: nowIso,
+        attempt_count: attempts + 1,
+      };
+      if (hasRecoveryHoldColumn) {
+        claimPayload.lease_token = safeRandomUuid();
+        claimPayload.last_progress_at = nowIso;
+      }
+
       let updateQuery = supabaseAdmin
         .from('report_orders')
-        .update({
-          status: 'processing',
-          lease_owner: workerId,
-          lease_expires_at: leaseExpiresIso,
-          last_heartbeat_at: nowIso,
-          attempt_count: attempts + 1,
-        })
+        .update(claimPayload)
         .eq('id', orderId)
         .eq('status', cur.status)
         .eq('attempt_count', attempts);
+
+      if (hasRecoveryHoldColumn) {
+        updateQuery = updateQuery.eq('recovery_hold', false);
+      }
 
       if (cur.lease_expires_at) {
         updateQuery = updateQuery.lt('lease_expires_at', nowIso);
@@ -1149,45 +1929,85 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       return claimRes.data as unknown as ReportOrderRecord;
     },
 
-    async heartbeatOrderLease(orderId, workerId, leaseSeconds) {
+    async heartbeatOrderLease(orderId, workerId, leaseSeconds, fence) {
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
       const leaseExpiresIso = new Date(nowMs + Math.max(30, leaseSeconds) * 1000).toISOString();
-      const res = await supabaseAdmin
+      let query = supabaseAdmin
         .from('report_orders')
         .update({
           lease_expires_at: leaseExpiresIso,
           last_heartbeat_at: nowIso,
         })
-        .eq('id', orderId)
-        .eq('lease_owner', workerId)
-        .select('id')
-        .maybeSingle();
+        .eq('id', orderId);
+      if (fence?.leaseToken) {
+        query = query.eq('lease_token', fence.leaseToken);
+      } else {
+        query = query.eq('lease_owner', workerId);
+      }
+      const res = await query.select('id').maybeSingle();
       if (res.error) return false;
       return Boolean(res.data?.id);
     },
 
-    async listExpiredLeaseOrders(nowIso, limit = 25) {
-      const res = await supabaseAdmin
+    async listExpiredLeaseOrders(nowIso, limit = 25, options) {
+      const seen = new Set<string>();
+      const combined: ReportOrderRecord[] = [];
+
+      const expiredRes = await supabaseAdmin
         .from('report_orders')
-        .select(REPORT_ORDER_COLUMNS_P2)
+        .select(REPORT_ORDER_COLUMNS_P3)
         .in('status', ['queued', 'processing'])
+        .eq('recovery_hold', false)
         .lt('lease_expires_at', nowIso)
         .order('lease_expires_at', { ascending: true })
         .limit(limit);
-      if (res.error && isMissingColumnError(res.error)) {
-        const fallbackRes = await supabaseAdmin
-          .from('report_orders')
-          .select(REPORT_ORDER_COLUMNS_P2_NO_SNAPSHOT)
-          .in('status', ['queued', 'processing'])
-          .lt('lease_expires_at', nowIso)
-          .order('lease_expires_at', { ascending: true })
-          .limit(limit);
-        if (fallbackRes.error || !fallbackRes.data) return [];
-        return fallbackRes.data as unknown as ReportOrderRecord[];
+
+      if (expiredRes.error) {
+        if (isMissingColumnError(expiredRes.error)) {
+          // FAIL CLOSED: Never scan/requeue expired orders before recovery_hold exists (Migration 053)
+          logger.warn(
+            '[reportWorker] Expired-lease recovery skipped (fail-closed): recovery_hold column missing. Apply Migration 053.',
+            { code: expiredRes.error.code, message: expiredRes.error.message }
+          );
+          return [];
+        }
+        return [];
       }
-      if (res.error || !res.data) return [];
-      return res.data as unknown as ReportOrderRecord[];
+
+      for (const row of (expiredRes.data || []) as unknown as ReportOrderRecord[]) {
+        if (row.recovery_hold === true || seen.has(row.id)) continue;
+        seen.add(row.id);
+        combined.push(row);
+      }
+
+      // Also scan stranded `queued` orders whose initial dispatch never ran or stalled with null lease
+      const strandedCutoffIso =
+        options?.includeStrandedQueuedBeforeIso ||
+        new Date(Date.parse(nowIso) - DEFAULT_REPORT_DISPATCH_GRACE_SECONDS * 1000).toISOString();
+      if (combined.length < limit) {
+        const remaining = limit - combined.length;
+        const strandedRes = await supabaseAdmin
+          .from('report_orders')
+          .select(REPORT_ORDER_COLUMNS_P3)
+          .eq('status', 'queued')
+          .eq('recovery_hold', false)
+          .is('lease_expires_at', null)
+          .or(`dispatched_at.is.null,dispatched_at.lt.${strandedCutoffIso}`)
+          .lt('created_at', strandedCutoffIso)
+          .order('created_at', { ascending: true })
+          .limit(remaining);
+
+        if (!strandedRes.error && Array.isArray(strandedRes.data)) {
+          for (const row of strandedRes.data as unknown as ReportOrderRecord[]) {
+            if (row.recovery_hold === true || seen.has(row.id)) continue;
+            seen.add(row.id);
+            combined.push(row);
+          }
+        }
+      }
+
+      return combined;
     },
 
     async requeueOrder(orderId, nextStep) {
@@ -1198,12 +2018,22 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
           progress_step: nextStep,
           lease_owner: null,
           lease_expires_at: null,
+          lease_token: null,
         })
         .eq('id', orderId)
         .in('status', ['queued', 'processing'])
+        .eq('recovery_hold', false)
         .select('id')
         .maybeSingle();
-      if (res.error) return false;
+      if (res.error) {
+        if (isMissingColumnError(res.error)) {
+          logger.warn(
+            '[reportWorker] Requeue skipped (fail-closed): recovery_hold column missing. Apply Migration 053.',
+            { orderId, code: res.error.code }
+          );
+        }
+        return false;
+      }
       return Boolean(res.data?.id);
     },
 
@@ -1285,18 +2115,33 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       reasoningEffort,
       disableReasoning,
       jsonMode,
+      purpose,
+      timeoutMs,
+      abortSignal,
     }) {
-      const completion = await createOpenRouterCompletion({
-        model,
-        maxTokens,
-        system,
-        messages: [{ role: 'user', content: prompt }],
-        temperature: temperature ?? (jsonMode ? 0.1 : 0.4),
-        reasoningEffort,
-        disableReasoning,
-        jsonMode,
-      });
-      return completion.text.trim();
+      const stageTimeoutMs = timeoutMs ?? resolveReportStageTimeoutMs(purpose ?? 'synthesis');
+      const controller = !abortSignal ? new AbortController() : null;
+      const timer = controller
+        ? setTimeout(() => {
+            controller.abort(new Error(`Stage timeout after ${stageTimeoutMs}ms (${purpose ?? 'synthesis'})`));
+          }, stageTimeoutMs)
+        : null;
+      try {
+        const completion = await createOpenRouterCompletion({
+          model,
+          maxTokens,
+          system,
+          messages: [{ role: 'user', content: prompt }],
+          temperature: temperature ?? (jsonMode ? 0.1 : 0.4),
+          reasoningEffort,
+          disableReasoning,
+          jsonMode,
+          abortSignal: abortSignal ?? controller?.signal,
+        });
+        return completion.text.trim();
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     },
 
     async completeLlmPassWithUsage({
@@ -1308,24 +2153,47 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       reasoningEffort,
       disableReasoning,
       jsonMode,
+      purpose,
+      timeoutMs,
+      abortSignal,
     }) {
-      const completion = await createOpenRouterCompletion({
-        model,
-        maxTokens,
-        system,
-        messages: [{ role: 'user', content: prompt }],
-        temperature: temperature ?? (jsonMode ? 0.1 : 0.4),
-        reasoningEffort,
-        disableReasoning,
-        jsonMode,
-      });
-      return {
-        text: completion.text.trim(),
-        promptTokens: completion.usage.promptTokens,
-        completionTokens: completion.usage.completionTokens,
-        totalTokens: completion.usage.totalTokens,
-        costUsd: completion.usage.actualCostUsd,
-      };
+      const stageTimeoutMs = timeoutMs ?? resolveReportStageTimeoutMs(purpose ?? 'synthesis');
+      const controller = !abortSignal ? new AbortController() : null;
+      const timer = controller
+        ? setTimeout(() => {
+            controller.abort(new Error(`Stage timeout after ${stageTimeoutMs}ms (${purpose ?? 'synthesis'})`));
+          }, stageTimeoutMs)
+        : null;
+      try {
+        const completion = await createOpenRouterCompletion({
+          model,
+          maxTokens,
+          system,
+          messages: [{ role: 'user', content: prompt }],
+          temperature: temperature ?? (jsonMode ? 0.1 : 0.4),
+          reasoningEffort,
+          disableReasoning,
+          jsonMode,
+          abortSignal: abortSignal ?? controller?.signal,
+        });
+        return {
+          text: completion.text.trim(),
+          promptTokens: completion.usage.promptTokens,
+          completionTokens: completion.usage.completionTokens,
+          totalTokens: completion.usage.totalTokens,
+          costUsd: completion.usage.actualCostUsd,
+          cachedTokens: completion.cachedTokens ?? completion.usage.cachedTokens ?? null,
+          reasoningTokens: completion.reasoningTokens ?? completion.usage.reasoningTokens ?? null,
+          upstreamRequestId: completion.upstreamRequestId ?? completion.usage.upstreamRequestId ?? null,
+          finishReason: completion.finishReason ?? null,
+          retryCount: completion.retryCount ?? completion.usage.retryCount ?? 0,
+          timedOut: completion.timedOut ?? completion.usage.timedOut ?? false,
+          normalizedErrorCode:
+            completion.normalizedErrorCode ?? completion.usage.normalizedErrorCode ?? null,
+        };
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     },
 
     async generateFollowups({ userQuestion, assistantAnswer, languageSlug }) {
@@ -1370,7 +2238,7 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       }
     },
 
-    scheduleBackgroundTask,
+    scheduleBackgroundTask: scheduleWebSafeBackground,
 
     async findExistingFollowupConversation({ userId, orderId, linkedConversationId }) {
       const candidateLinkedId =
@@ -1498,21 +2366,48 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
 
     async saveOrderTrace(trace) {
       try {
-        const { error } = await supabaseAdmin.from('report_order_traces').insert({
-          report_order_id: trace.orderId,
-          user_id: trace.userId,
-          schema_version: trace.schemaVersion,
-          final_status: trace.finalStatus,
-          error_code: trace.errorCode,
-          trace_json: trace,
-          retention_expires_at: trace.retentionExpiresAt,
-          captured_at: trace.capturedAt,
+        const outcome = await saveOrderTraceWithStore(trace, {
+          async findLatestByOrderId(orderId) {
+            let res = await supabaseAdmin
+              .from('report_order_traces')
+              .select('id, is_final, final_status, attempt_number')
+              .eq('report_order_id', orderId)
+              .order('captured_at', { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            if (res.error && isMissingColumnError(res.error)) {
+              res = (await supabaseAdmin
+                .from('report_order_traces')
+                .select('id, final_status')
+                .eq('report_order_id', orderId)
+                .order('captured_at', { ascending: false })
+                .limit(1)
+                .maybeSingle()) as typeof res;
+            }
+            if (res.error || !res.data) return null;
+            return res.data as {
+              id: string;
+              is_final?: boolean | null;
+              final_status?: string | null;
+              attempt_number?: number | null;
+            };
+          },
+          async updateById(id, payload) {
+            const { error } = await supabaseAdmin
+              .from('report_order_traces')
+              .update(payload)
+              .eq('id', id);
+            return { error };
+          },
+          async insert(payload) {
+            const { error } = await supabaseAdmin.from('report_order_traces').insert(payload);
+            return { error };
+          },
         });
-        if (error) {
+        if (!outcome.saved && outcome.action === 'error') {
           logger.warn('[reportWorker] Failed to persist report_order_traces row (non-fatal)', {
             orderId: trace.orderId,
-            code: error.code,
-            message: error.message,
+            reason: outcome.reason,
           });
         }
       } catch (err) {
@@ -1560,6 +2455,7 @@ export async function recoverStaleReportOrdersWithDeps(
   options?: {
     nowIso?: string;
     limit?: number;
+    recoveryConfig?: ReportRecoveryConfig;
     onRequeue?: (order: ReportOrderRecord) => void;
   }
 ): Promise<{
@@ -1567,20 +2463,79 @@ export async function recoverStaleReportOrdersWithDeps(
   requeued: string[];
   refunded: string[];
   alreadyFinalized: string[];
+  heldSkipped: string[];
+  excludedSkipped: string[];
+  preCutoverSkipped: string[];
+  dryRunActions: Array<{ orderId: string; action: 'would_requeue' | 'would_refund' | 'would_fail_test' }>;
 }> {
   const nowIso = options?.nowIso || new Date().toISOString();
+  const recoveryConfig = options?.recoveryConfig ?? parseReportRecoveryConfig();
   const requeued: string[] = [];
   const refunded: string[] = [];
   const alreadyFinalized: string[] = [];
+  const heldSkipped: string[] = [];
+  const excludedSkipped: string[] = [];
+  const preCutoverSkipped: string[] = [];
+  const dryRunActions: Array<{
+    orderId: string;
+    action: 'would_requeue' | 'would_refund' | 'would_fail_test';
+  }> = [];
 
-  if (!deps.listExpiredLeaseOrders) {
-    return { scanned: 0, requeued, refunded, alreadyFinalized };
+  if (recoveryConfig.mode === 'off' || !deps.listExpiredLeaseOrders) {
+    return {
+      scanned: 0,
+      requeued,
+      refunded,
+      alreadyFinalized,
+      heldSkipped,
+      excludedSkipped,
+      preCutoverSkipped,
+      dryRunActions,
+    };
   }
 
+  const cutoverMs = recoveryConfig.minCreatedAtIso
+    ? Date.parse(recoveryConfig.minCreatedAtIso)
+    : null;
   const staleOrders = await deps.listExpiredLeaseOrders(nowIso, options?.limit ?? 25);
+
   for (const order of staleOrders) {
+    // Hard operator safeguard #1: NEVER auto-requeue or auto-refund a held order
+    if (order.recovery_hold === true) {
+      heldSkipped.push(order.id);
+      continue;
+    }
+
+    // Hard operator safeguard #2: Explicit UUID exclusion list
+    if (recoveryConfig.excludedOrderIds.has(String(order.id || '').trim().toLowerCase())) {
+      excludedSkipped.push(order.id);
+      continue;
+    }
+
+    // Hard operator safeguard #3: Cutover timestamp gate
+    if (cutoverMs !== null && Number.isFinite(cutoverMs)) {
+      const createdMs = order.created_at ? Date.parse(order.created_at) : NaN;
+      if (!Number.isFinite(createdMs) || createdMs < cutoverMs) {
+        preCutoverSkipped.push(order.id);
+        continue;
+      }
+    }
+
     const attempts = Number(order.attempt_count || 0);
     const maxAttempts = Math.max(1, Number(order.max_attempts || 3));
+
+    if (recoveryConfig.mode === 'dry_run') {
+      dryRunActions.push({
+        orderId: order.id,
+        action:
+          attempts < maxAttempts
+            ? 'would_requeue'
+            : order.is_test_order === true
+              ? 'would_fail_test'
+              : 'would_refund',
+      });
+      continue;
+    }
 
     if (attempts < maxAttempts && deps.requeueOrder) {
       const ok = await deps.requeueOrder(
@@ -1596,7 +2551,53 @@ export async function recoverStaleReportOrdersWithDeps(
       continue;
     }
 
+    // Credit-free Admin test orders: mark failed without issuing any wallet refund
+    if (order.is_test_order === true) {
+      const testReason = `Test order stopped after ${attempts}/${maxAttempts} attempts (expired worker lease — no credits refunded).`;
+      await deps.updateOrder(order.id, {
+        status: 'failed',
+        progress_step: 'Failed (test order — no credits refunded)',
+        error_message: testReason,
+        lease_owner: null,
+        lease_expires_at: null,
+        lease_token: null,
+        cost_is_partial: false,
+      });
+      alreadyFinalized.push(order.id);
+      continue;
+    }
+
     const reason = `Report synthesis stopped after ${attempts}/${maxAttempts} attempts (expired worker lease). Credits refunded automatically.`;
+
+    // Preferred atomic PostgreSQL transaction path (Migration 053 refund_report_order_atomic)
+    if (deps.refundOrderAtomic) {
+      const refundRes = await deps.refundOrderAtomic({
+        orderId: order.id,
+        reason,
+        progressStep: 'Failed — credits refunded automatically',
+        refundedAtIso: nowIso,
+        allowCompleted: false,
+      });
+      if (refundRes.ok) {
+        refunded.push(order.id);
+      } else if (
+        refundRes.outcome === 'already_refunded' ||
+        refundRes.outcome === 'already_completed' ||
+        refundRes.outcome === 'test_order_blocked' ||
+        refundRes.outcome === 'not_found'
+      ) {
+        alreadyFinalized.push(order.id);
+      } else {
+        logger.error('[reportWorker] Atomic stale-lease refund failed (leaving untouched for retry)', {
+          orderId: order.id,
+          outcome: refundRes.outcome,
+          error: refundRes.error,
+        });
+      }
+      continue;
+    }
+
+    // Legacy mock-adapter fallback (strictly when refundOrderAtomic is omitted)
     const marked = deps.tryMarkRefunded
       ? await deps.tryMarkRefunded(order.id, reason, nowIso)
       : !order.refunded_at;
@@ -1614,6 +2615,7 @@ export async function recoverStaleReportOrdersWithDeps(
         refunded_at: nowIso,
         lease_owner: null,
         lease_expires_at: null,
+        cost_is_partial: false,
       });
     }
 
@@ -1632,29 +2634,48 @@ export async function recoverStaleReportOrdersWithDeps(
     requeued,
     refunded,
     alreadyFinalized,
+    heldSkipped,
+    excludedSkipped,
+    preCutoverSkipped,
+    dryRunActions,
   };
 }
 
 export async function recoverStaleReportOrders(options?: {
   limit?: number;
   autoEnqueue?: boolean;
+  recoveryConfig?: ReportRecoveryConfig;
 }): Promise<{
   scanned: number;
   requeued: string[];
   refunded: string[];
   alreadyFinalized: string[];
+  heldSkipped: string[];
+  excludedSkipped: string[];
+  preCutoverSkipped: string[];
+  dryRunActions: Array<{ orderId: string; action: 'would_requeue' | 'would_refund' | 'would_fail_test' }>;
 }> {
   if (!getSupabaseAdmin()) {
-    return { scanned: 0, requeued: [], refunded: [], alreadyFinalized: [] };
+    return {
+      scanned: 0,
+      requeued: [],
+      refunded: [],
+      alreadyFinalized: [],
+      heldSkipped: [],
+      excludedSkipped: [],
+      preCutoverSkipped: [],
+      dryRunActions: [],
+    };
   }
   const deps = createDefaultSupabasePersistenceAdapter();
   return recoverStaleReportOrdersWithDeps(deps, {
     limit: options?.limit ?? 25,
+    recoveryConfig: options?.recoveryConfig ?? parseReportRecoveryConfig(),
     onRequeue: options?.autoEnqueue
       ? (order) => {
           const mode: 'vedic' | 'western' =
             order.astrology_mode === 'western' ? 'western' : 'vedic';
-          enqueueReportOrder(order.id, undefined, mode);
+          enqueueReportOrder(order.id, undefined, mode, 'cron_recovery');
         }
       : undefined,
   });
@@ -1668,7 +2689,7 @@ export function startReportRecoveryInterval(
   intervalMs = DEFAULT_REPORT_RECOVERY_INTERVAL_MS
 ): void {
   if (recoveryIntervalHandle) return;
-  // Run one safe recovery sweep shortly after startup (non-blocking)
+  // Run one safe recovery sweep shortly after startup (respecting REPORT_RECOVERY_MODE, default dry_run)
   void recoverStaleReportOrders({ limit: 20, autoEnqueue: true }).catch((err) => {
     logger.warn('[reportWorker] Initial stale-lease recovery sweep failed', { error: err });
   });
@@ -1680,6 +2701,173 @@ export function startReportRecoveryInterval(
   if (typeof recoveryIntervalHandle.unref === 'function') {
     recoveryIntervalHandle.unref();
   }
+}
+
+export function stopReportRecoveryInterval(): void {
+  if (!recoveryIntervalHandle) return;
+  clearInterval(recoveryIntervalHandle);
+  recoveryIntervalHandle = null;
+}
+
+/**
+ * Cloudflare Queue consumer handler for `cosmiccouncil-reports-queue`.
+ * Enforces explicit `ack` / `retry` and strictly respects `recovery_hold`, exclusion IDs, and cutover.
+ */
+export async function handleReportQueueMessage(
+  msg: {
+    body: {
+      orderId?: string;
+      astrologyMode?: 'vedic' | 'western';
+      appOrigin?: string;
+    };
+    attempts?: number;
+  },
+  options?: {
+    deps?: ReportWorkerPersistenceAdapter;
+    recoveryConfig?: ReportRecoveryConfig;
+    maxRetries?: number;
+    workerId?: string;
+  }
+): Promise<{ action: 'ack' | 'retry'; delaySeconds?: number; reason: string }> {
+  const orderId = typeof msg.body?.orderId === 'string' ? msg.body.orderId.trim() : '';
+  if (!orderId) {
+    return { action: 'ack', reason: 'malformed_missing_order_id' };
+  }
+
+  const recoveryConfig = options?.recoveryConfig ?? parseReportRecoveryConfig();
+  if (recoveryConfig.excludedOrderIds.has(orderId.toLowerCase())) {
+    return { action: 'ack', reason: 'excluded_by_config' };
+  }
+
+  const deps = options?.deps ?? (getSupabaseAdmin() ? createDefaultSupabasePersistenceAdapter() : null);
+  if (!deps) {
+    return { action: 'retry', delaySeconds: 60, reason: 'supabase_unavailable' };
+  }
+
+  const existing = await deps.getOrder(orderId);
+  if (!existing) {
+    return { action: 'ack', reason: 'order_not_found' };
+  }
+  if (existing.recovery_hold === true) {
+    return { action: 'ack', reason: 'recovery_hold' };
+  }
+  if (existing.status === 'completed' || existing.status === 'failed') {
+    return { action: 'ack', reason: 'already_finalized' };
+  }
+
+  const mode: 'vedic' | 'western' =
+    existing.astrology_mode === 'western' || msg.body?.astrologyMode === 'western'
+      ? 'western'
+      : 'vedic';
+  const result = await processReportOrderWithDeps(orderId, deps, msg.body?.appOrigin, mode, {
+    workerId: options?.workerId,
+  });
+
+  if (result.ok) {
+    return { action: 'ack', reason: 'completed' };
+  }
+
+  if (
+    result.errorCode === 'LEASE_LOST' ||
+    result.errorCode === 'VERIFICATION_DEFECTS_UNRESOLVED' ||
+    /recovery hold|already finalized|not found/i.test(result.error || '')
+  ) {
+    return { action: 'ack', reason: result.errorCode || 'terminal_or_held' };
+  }
+
+  const attempts = typeof msg.attempts === 'number' && msg.attempts >= 1 ? msg.attempts : 1;
+  const maxRetries = options?.maxRetries ?? 3;
+  const isTransient = /timeout|429|5\d\d|network|fetch failed|lease held|temporar/i.test(
+    result.error || ''
+  );
+  if (isTransient && attempts < maxRetries) {
+    const delaySeconds = Math.min(180, 30 * attempts);
+    return { action: 'retry', delaySeconds, reason: 'transient_retry' };
+  }
+
+  return { action: 'ack', reason: result.errorCode || 'non_retryable_failure' };
+}
+
+/**
+ * Cloudflare DLQ handler for `cosmiccouncil-reports-dlq`.
+ * Never mutates held/excluded/pre-cutover/already-finalized orders; performs atomic refund otherwise.
+ */
+export async function handleReportDlqMessage(
+  msg: {
+    body: { orderId?: string };
+  },
+  options?: {
+    deps?: ReportWorkerPersistenceAdapter;
+    recoveryConfig?: ReportRecoveryConfig;
+  }
+): Promise<{ action: 'ack' | 'retry'; delaySeconds?: number; reason: string }> {
+  const orderId = typeof msg.body?.orderId === 'string' ? msg.body.orderId.trim() : '';
+  if (!orderId) {
+    return { action: 'ack', reason: 'malformed_missing_order_id' };
+  }
+
+  const recoveryConfig = options?.recoveryConfig ?? parseReportRecoveryConfig();
+  if (recoveryConfig.excludedOrderIds.has(orderId.toLowerCase())) {
+    return { action: 'ack', reason: 'excluded_by_config' };
+  }
+
+  const deps = options?.deps ?? (getSupabaseAdmin() ? createDefaultSupabasePersistenceAdapter() : null);
+  if (!deps) {
+    return { action: 'retry', delaySeconds: 120, reason: 'supabase_unavailable' };
+  }
+
+  const order = await deps.getOrder(orderId);
+  if (!order) {
+    return { action: 'ack', reason: 'order_not_found' };
+  }
+  if (order.recovery_hold === true) {
+    return { action: 'ack', reason: 'recovery_hold' };
+  }
+  if (recoveryConfig.minCreatedAtIso && order.created_at) {
+    const createdMs = Date.parse(order.created_at);
+    const cutoverMs = Date.parse(recoveryConfig.minCreatedAtIso);
+    if (Number.isFinite(cutoverMs) && (!Number.isFinite(createdMs) || createdMs < cutoverMs)) {
+      return { action: 'ack', reason: 'pre_cutover_protected' };
+    }
+  }
+  if (order.status === 'completed' || order.status === 'failed' || order.refunded_at) {
+    return { action: 'ack', reason: 'already_finalized' };
+  }
+
+  if (order.is_test_order === true) {
+    await deps.updateOrder(orderId, {
+      status: 'failed',
+      progress_step: 'Failed (test order — exhausted queue retries, no credits refunded)',
+      error_message: 'Report queue retries exhausted (DLQ).',
+      lease_owner: null,
+      lease_expires_at: null,
+      lease_token: null,
+      cost_is_partial: false,
+    });
+    return { action: 'ack', reason: 'test_order_failed' };
+  }
+
+  if (deps.refundOrderAtomic) {
+    const refundRes = await deps.refundOrderAtomic({
+      orderId,
+      reason: 'Report synthesis stopped after queue retries exhausted. Credits refunded automatically.',
+      progressStep: 'Failed — credits refunded automatically',
+      refundedAtIso: new Date().toISOString(),
+      allowCompleted: false,
+    });
+    if (
+      refundRes.ok ||
+      refundRes.outcome === 'already_refunded' ||
+      refundRes.outcome === 'already_completed' ||
+      refundRes.outcome === 'test_order_blocked' ||
+      refundRes.outcome === 'not_found'
+    ) {
+      return { action: 'ack', reason: refundRes.outcome };
+    }
+    return { action: 'retry', delaySeconds: 120, reason: 'atomic_refund_rpc_error' };
+  }
+
+  return { action: 'ack', reason: 'no_atomic_refund_adapter' };
 }
 
 function accumulateTokenUsage(
@@ -1883,17 +3071,76 @@ export async function processReportOrderWithDeps(
     ? await deps.claimOrderLease(orderId, workerId, leaseSeconds)
     : await deps.getOrder(orderId);
 
-  if (!order || order.status === 'completed' || order.status === 'failed') {
-    return { ok: false, error: 'Order already finalized, lease held, or missing' };
+  if (!order || order.status === 'completed' || order.status === 'failed' || order.recovery_hold === true) {
+    return {
+      ok: false,
+      error:
+        order?.recovery_hold === true
+          ? 'Order is on operator recovery hold'
+          : 'Order already finalized, lease held, or missing',
+    };
   }
 
   const mode: 'vedic' | 'western' =
     order.astrology_mode === 'western' || passedMode === 'western' ? 'western' : 'vedic';
   const modeLabel = mode === 'western' ? 'Western' : 'Vedic';
 
-  // Idempotent atomic failure refund guard (`refunded_at IS NULL`)
+  const activeFence: ReportOrderFence = {
+    workerId,
+    leaseToken: order.lease_token ?? null,
+    attemptCount:
+      typeof order.attempt_count === 'number' && Number.isFinite(order.attempt_count)
+        ? order.attempt_count
+        : null,
+  };
+
+  const writeFenced = async (fields: Record<string, unknown>): Promise<void> => {
+    if (deps.updateOrderFenced) {
+      const ok = await deps.updateOrderFenced(orderId, fields, activeFence);
+      if (!ok) {
+        throw new LeaseLostError(orderId);
+      }
+      return;
+    }
+    await deps.updateOrder(orderId, fields);
+  };
+
+  // Idempotent atomic failure refund guard (prefers Migration 053 refund_report_order_atomic)
   const refundOrderOnFailure = async (reason: string) => {
     const refundedAtIso = new Date().toISOString();
+
+    if (order.is_test_order === true) {
+      await deps.updateOrder(orderId, {
+        status: 'failed',
+        progress_step: 'Failed (test order — no credits refunded)',
+        error_message: reason,
+        lease_owner: null,
+        lease_expires_at: null,
+        lease_token: null,
+        cost_is_partial: false,
+      });
+      return;
+    }
+
+    if (deps.refundOrderAtomic) {
+      const refundRes = await deps.refundOrderAtomic({
+        orderId,
+        reason,
+        progressStep: 'Failed — credits refunded automatically',
+        refundedAtIso,
+        allowCompleted: false,
+      });
+      if (!refundRes.ok && refundRes.outcome !== 'already_refunded' && refundRes.outcome !== 'test_order_blocked') {
+        logger.error('[reportWorker] Atomic failure refund failed (no fallback)', {
+          orderId,
+          outcome: refundRes.outcome,
+          error: refundRes.error,
+        });
+      }
+      return;
+    }
+
+    // Legacy mock-adapter fallback strictly when refundOrderAtomic is omitted
     let shouldRefund = false;
     if (deps.tryMarkRefunded) {
       shouldRefund = await deps.tryMarkRefunded(orderId, reason, refundedAtIso);
@@ -1906,6 +3153,7 @@ export async function processReportOrderWithDeps(
         refunded_at: refundedAtIso,
         lease_owner: null,
         lease_expires_at: null,
+        cost_is_partial: false,
       });
     }
 
@@ -1926,25 +3174,48 @@ export async function processReportOrderWithDeps(
 
   const invokeLlm = async (params: ReportLlmPassParams): Promise<ReportLlmCompletionOutput> => {
     const startedMs = Date.now();
-    if (deps.completeLlmPassWithUsage) {
-      const out = await deps.completeLlmPassWithUsage(params);
-      return {
-        ...out,
-        model: out.model ?? params.model,
-        durationMs: out.durationMs ?? Math.max(0, Date.now() - startedMs),
-      };
-    }
-    const text = await deps.completeLlmPass(params);
-    return {
-      text,
-      model: params.model,
-      durationMs: Math.max(0, Date.now() - startedMs),
+    const timeoutMs = params.timeoutMs ?? resolveReportStageTimeoutMs(params.purpose ?? 'synthesis');
+    const controller = !params.abortSignal ? new AbortController() : null;
+    const timer = controller
+      ? setTimeout(() => {
+          controller.abort(
+            new Error(`Stage timeout after ${timeoutMs}ms (${params.purpose ?? 'synthesis'})`)
+          );
+        }, timeoutMs)
+      : null;
+    const enrichedParams: ReportLlmPassParams = {
+      ...params,
+      timeoutMs,
+      abortSignal: params.abortSignal ?? controller?.signal,
     };
+    try {
+      if (deps.completeLlmPassWithUsage) {
+        const out = await deps.completeLlmPassWithUsage(enrichedParams);
+        return {
+          ...out,
+          model: out.model ?? params.model,
+          durationMs: out.durationMs ?? Math.max(0, Date.now() - startedMs),
+        };
+      }
+      const text = await deps.completeLlmPass(enrichedParams);
+      return {
+        text,
+        model: params.model,
+        durationMs: Math.max(0, Date.now() - startedMs),
+      };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   };
 
   const renewLease = async () => {
     if (deps.heartbeatOrderLease) {
-      await deps.heartbeatOrderLease(orderId, workerId, leaseSeconds).catch(() => false);
+      const ok = await deps
+        .heartbeatOrderLease(orderId, workerId, leaseSeconds, activeFence)
+        .catch(() => true);
+      if (ok === false && deps.updateOrderFenced) {
+        throw new LeaseLostError(orderId, 'Lease heartbeat rejected — owner superseded.');
+      }
     }
   };
 
@@ -2108,17 +3379,142 @@ export async function processReportOrderWithDeps(
     const capturedPrimaryStages: ReportOrderTraceStage[] = [];
     let lastAssembledSystemPrompt = '';
     let lastAssembledUserPrompt = '';
+    const priorCostState = order.checkpoint_json?.costState;
+    const priorTokens = order.generation_tokens_json ?? priorCostState;
     const tokenTotals: ReportTokenUsageTotals = {
-      promptTokens: 0,
-      completionTokens: 0,
-      totalTokens: 0,
-      synthesisPasses: 0,
-      verificationCalls: 0,
+      promptTokens:
+        typeof priorTokens?.promptTokens === 'number' && Number.isFinite(priorTokens.promptTokens)
+          ? Math.max(0, Math.round(priorTokens.promptTokens))
+          : 0,
+      completionTokens:
+        typeof priorTokens?.completionTokens === 'number' &&
+        Number.isFinite(priorTokens.completionTokens)
+          ? Math.max(0, Math.round(priorTokens.completionTokens))
+          : 0,
+      totalTokens:
+        typeof priorTokens?.totalTokens === 'number' && Number.isFinite(priorTokens.totalTokens)
+          ? Math.max(0, Math.round(priorTokens.totalTokens))
+          : 0,
+      synthesisPasses:
+        typeof priorTokens?.synthesisPasses === 'number' &&
+        Number.isFinite(priorTokens.synthesisPasses)
+          ? Math.max(0, Math.round(priorTokens.synthesisPasses))
+          : 0,
+      verificationCalls:
+        typeof priorTokens?.verificationCalls === 'number' &&
+        Number.isFinite(priorTokens.verificationCalls)
+          ? Math.max(0, Math.round(priorTokens.verificationCalls))
+          : 0,
     };
-    const costRef: { usd: number | null } = { usd: null };
+    const priorCostUsd =
+      typeof order.generation_cost_usd === 'number' && Number.isFinite(order.generation_cost_usd)
+        ? order.generation_cost_usd
+        : typeof priorCostState?.costUsd === 'number' && Number.isFinite(priorCostState.costUsd)
+          ? priorCostState.costUsd
+          : null;
+    const costRef: { usd: number | null } = { usd: priorCostUsd };
+    let anyCostMissing = Boolean(priorCostState?.anyCostMissing);
+
+    const checkpointState: ReportCheckpointState = {
+      version: 1,
+      stageKey: order.checkpoint_json?.stageKey || 'prep',
+      updatedAt: new Date().toISOString(),
+      primaryStepsValid: Boolean(order.checkpoint_json?.primaryStepsValid),
+      primaryCompletedCount: order.checkpoint_json?.primaryCompletedCount ?? 0,
+      expectedPrimarySteps: order.checkpoint_json?.expectedPrimarySteps ?? 1,
+      legacySourceDetected: Boolean(order.checkpoint_json?.legacySourceDetected),
+      archivedStepOutputs: Array.isArray(order.checkpoint_json?.archivedStepOutputs)
+        ? [...order.checkpoint_json!.archivedStepOutputs]
+        : [],
+      lastAutoCorrectedMarkdown: order.checkpoint_json?.lastAutoCorrectedMarkdown ?? null,
+      autoCorrectPasses: order.checkpoint_json?.autoCorrectPasses ?? 0,
+      lastStageTelemetry: order.checkpoint_json?.lastStageTelemetry,
+      costState: {
+        ...tokenTotals,
+        costUsd: costRef.usd,
+        anyCostMissing,
+        costIsPartial: true,
+      },
+    };
+
+    const persistIncrementalCheckpoint = async (params: {
+      stageKey: string;
+      progressStep?: string;
+      stepOutputs?: StepOutputRecord[];
+      telemetry?: ReportStageTelemetrySummary;
+      costIsPartial?: boolean;
+      extraFields?: Record<string, unknown>;
+    }): Promise<void> => {
+      const nowIso = new Date().toISOString();
+      checkpointState.stageKey = params.stageKey;
+      checkpointState.updatedAt = nowIso;
+      if (params.telemetry) {
+        checkpointState.lastStageTelemetry = params.telemetry;
+      }
+      checkpointState.costState = {
+        ...tokenTotals,
+        costUsd: costRef.usd,
+        anyCostMissing,
+        costIsPartial: params.costIsPartial !== false,
+      };
+      const payload: Record<string, unknown> = {
+        stage_key: params.stageKey,
+        last_progress_at: nowIso,
+        generation_tokens_json: { ...tokenTotals },
+        generation_cost_usd: costRef.usd,
+        cost_is_partial: params.costIsPartial !== false,
+        checkpoint_json: { ...checkpointState },
+        ...(params.progressStep ? { progress_step: params.progressStep } : {}),
+        ...(params.stepOutputs ? { step_outputs_json: params.stepOutputs } : {}),
+        ...(params.extraFields || {}),
+      };
+      await writeFenced(payload);
+    };
+
+    const liveVerificationStages: ReportOrderTraceStage[] = [];
+    const currentAttemptNumber = Math.max(1, Number(activeFence.attemptCount ?? order.attempt_count ?? 1));
+
+    const buildCheckpointInventory = (): ReportOrderCheckpointInventory => ({
+      hasStepOutputs: stepOutputs.length > 0,
+      stepOutputsCount: stepOutputs.length,
+      stepOutputsByteSize: computeUtf8ByteSize(stepOutputs),
+      checkpointType: 'phase02_structured',
+      primaryStepsValid: checkpointState.primaryStepsValid,
+      primaryCompletedCount: checkpointState.primaryCompletedCount,
+      expectedPrimarySteps: checkpointState.expectedPrimarySteps,
+      hasAutoCorrectedDraft: Boolean(checkpointState.lastAutoCorrectedMarkdown),
+      autoCorrectPasses: checkpointState.autoCorrectPasses ?? 0,
+      savedStages: stepOutputs.map((s, idx) => ({
+        stepNumber: s.stepNumber || idx + 1,
+        title: s.title,
+        charLength: s.content.length,
+        completedAt: s.completedAt || null,
+      })),
+    });
+
+    const upsertStageRecord = (
+      arr: ReportOrderTraceStage[],
+      entry: ReportOrderTraceStage
+    ) => {
+      const idx = arr.findIndex(
+        (s) =>
+          s.stage === entry.stage &&
+          s.purpose === entry.purpose &&
+          s.attempt === entry.attempt &&
+          s.chunkIndex === entry.chunkIndex
+      );
+      if (idx >= 0) {
+        arr[idx] = entry;
+      } else {
+        arr.push(entry);
+      }
+    };
 
     const buildAndPersistOrderTrace = async (traceInput: {
-      finalStatus: 'completed' | 'failed';
+      finalStatus: 'queued' | 'processing' | 'completed' | 'failed';
+      isFinal?: boolean;
+      costIsPartial?: boolean;
+      verificationState?: ReportOrderVerificationState;
       errorCode: string | null;
       errorMessage: string | null;
       verificationStages: ReportOrderTraceStage[];
@@ -2140,6 +3536,48 @@ export async function processReportOrderWithDeps(
       const natalMd = dossier.natalMarkdown ?? null;
       const temporalMd = effectiveConfig.includeTemporal ? dossier.temporalMarkdown ?? null : null;
       const partnerMd = partnerDossier ? partnerDossier.structuredEvidenceBriefMarkdown : null;
+      const isFinal =
+        typeof traceInput.isFinal === 'boolean'
+          ? traceInput.isFinal
+          : traceInput.finalStatus === 'completed' || traceInput.finalStatus === 'failed';
+      const costIsPartial =
+        typeof traceInput.costIsPartial === 'boolean'
+          ? traceInput.costIsPartial
+          : !isFinal;
+      const costDisplayState: ReportOrderCostDisplayState =
+        costRef.usd === null || costRef.usd === undefined
+          ? 'not_recorded'
+          : costIsPartial
+            ? 'partial'
+            : 'final';
+      const mergedStages = [...capturedPrimaryStages, ...traceInput.verificationStages];
+      const totalCachedTokens = mergedStages.reduce(
+        (acc, s) => acc + (typeof s.cachedTokens === 'number' ? s.cachedTokens : 0),
+        0
+      );
+      const totalReasoningTokens = mergedStages.reduce(
+        (acc, s) => acc + (typeof s.reasoningTokens === 'number' ? s.reasoningTokens : 0),
+        0
+      );
+      const derivedVerificationState: ReportOrderVerificationState =
+        traceInput.verificationState ??
+        (traceInput.verifierRan
+          ? traceInput.remainingDefects.length > 0 && traceInput.finalStatus === 'failed'
+            ? 'failed'
+            : 'executed'
+          : traceInput.finalStatus === 'processing' || traceInput.finalStatus === 'queued'
+            ? 'pending'
+            : 'skipped');
+      const derivedLifecycle: ReportOrderLifecycleState =
+        traceInput.finalStatus === 'completed'
+          ? 'completed'
+          : traceInput.finalStatus === 'failed'
+            ? 'failed'
+            : currentAttemptNumber > 1
+              ? 'recovering'
+              : traceInput.finalStatus === 'queued'
+                ? 'queued'
+                : 'active';
 
       const rawTrace: ReportOrderTrace = {
         schemaVersion: 'ic_order_trace.1.0',
@@ -2152,6 +3590,16 @@ export async function processReportOrderWithDeps(
         capturedAt,
         retentionExpiresAt,
         finalStatus: traceInput.finalStatus,
+        isFinal,
+        attemptNumber: currentAttemptNumber,
+        lifecycleState: derivedLifecycle,
+        lastPersistedProgressAt: capturedAt,
+        stale: false,
+        staleReason: null,
+        costIsPartial,
+        costDisplayState,
+        verificationState: derivedVerificationState,
+        checkpointInventory: buildCheckpointInventory(),
         errorCode: traceInput.errorCode,
         errorMessage: traceInput.errorMessage,
         investigativeMandate: {
@@ -2211,7 +3659,7 @@ export async function processReportOrderWithDeps(
           transitsText: transitsText || null,
           overflowLog: traceInput.overflowLogs,
         },
-        stages: [...capturedPrimaryStages, ...traceInput.verificationStages],
+        stages: mergedStages,
         deterministicFindings: {
           initial: traceInput.initialDeterministic,
           final: traceInput.finalDeterministic,
@@ -2231,6 +3679,34 @@ export async function processReportOrderWithDeps(
           verificationCalls: tokenTotals.verificationCalls,
           costUsd: costRef.usd,
           totalDurationMs: Math.max(0, Date.now() - runStartedMs),
+          cachedTokens: totalCachedTokens > 0 ? totalCachedTokens : null,
+          reasoningTokens: totalReasoningTokens > 0 ? totalReasoningTokens : null,
+        },
+        orderMeta: {
+          batchId: order.batch_id ?? null,
+          chargeTxId: order.charge_tx_id ?? null,
+          chargeReferenceId: order.charge_reference_id ?? null,
+          refundTxId: order.refund_tx_id ?? null,
+          recoveryHold: order.recovery_hold === true,
+          recoveryHoldReason: order.recovery_hold_reason ?? null,
+          recoveryHoldAt: order.recovery_hold_at ?? null,
+          isTestOrder: order.is_test_order === true,
+          creditsCharged: Number(order.credits_charged || 0),
+          refundedAt: order.refunded_at ?? null,
+          attemptCount: currentAttemptNumber,
+          maxAttempts: Number(order.max_attempts || 3),
+          leaseOwner: workerId,
+          leaseExpiresAt: order.lease_expires_at ?? null,
+          lastHeartbeatAt: order.last_heartbeat_at ?? null,
+          lastProgressAt: capturedAt,
+          queuedAt: order.queued_at ?? null,
+          dispatchedAt: order.dispatched_at ?? null,
+          stageKey: checkpointState.stageKey,
+          stageStartedAt: order.stage_started_at ?? null,
+          progressStep: order.progress_step ?? null,
+          linkedConversationId: order.linked_conversation_id ?? null,
+          createdAt: order.created_at ?? null,
+          completedAt: isFinal && traceInput.finalStatus === 'completed' ? capturedAt : null,
         },
         privacyMetadata: {
           exportMode: 'full_admin',
@@ -2252,6 +3728,40 @@ export async function processReportOrderWithDeps(
         }
       }
       return scrubbedTrace;
+    };
+
+    const persistLiveTraceBestEffort = async (opts?: {
+      verificationStages?: ReportOrderTraceStage[];
+      verificationState?: ReportOrderVerificationState;
+    }): Promise<void> => {
+      if (!deps.saveOrderTrace) return;
+      try {
+        await buildAndPersistOrderTrace({
+          finalStatus: 'processing',
+          isFinal: false,
+          costIsPartial: true,
+          verificationState: opts?.verificationState ?? 'pending',
+          errorCode: null,
+          errorMessage: null,
+          verificationStages: opts?.verificationStages ?? liveVerificationStages,
+          overflowLogs: [],
+          initialDeterministic: null,
+          finalDeterministic: null,
+          defectsFound: [],
+          remainingDefects: [],
+          autoCorrected: Boolean(checkpointState.lastAutoCorrectedMarkdown),
+          autoCorrectPasses: checkpointState.autoCorrectPasses ?? 0,
+          verifierRan: liveVerificationStages.some((s) => s.purpose === 'verify'),
+          finalMarkdown: null,
+          reportSummaryCapsule: null,
+          legacyPinnedDirectiveText: legacyPinnedDirectiveText || null,
+        });
+      } catch (liveErr) {
+        logger.warn('[reportWorker] Live trace snapshot persist failed (non-fatal)', {
+          orderId,
+          error: liveErr instanceof Error ? liveErr.message : String(liveErr),
+        });
+      }
     };
 
     if (mode === 'vedic') {
@@ -2486,25 +3996,86 @@ export async function processReportOrderWithDeps(
         ? [configuredSteps[0]]
         : configuredSteps;
 
-    const stepOutputs: StepOutputRecord[] = [];
-    let accumulatedContext = '';
+    const existingCheckpoint = validatePrimaryStepCheckpoint(
+      order.step_outputs_json,
+      steps.length
+    );
 
-    await deps.updateOrder(orderId, {
-      status: 'processing',
-      progress_step:
-        steps.length === 1
-          ? `Running comprehensive investigation (${modeLabel})`
-          : `Starting sequential analysis (${steps.length} passes · ${modeLabel})`,
-    });
+    let stepOutputs: StepOutputRecord[] = [];
+    let resumeStartIndex = 0;
 
-    for (let i = 0; i < steps.length; i++) {
+    if (existingCheckpoint.status === 'complete') {
+      // NEVER wipe valid saved Pass 1 checkpoints — jump straight to independent verification!
+      stepOutputs = [...existingCheckpoint.validSteps];
+      resumeStartIndex = steps.length;
+      checkpointState.primaryStepsValid = true;
+      checkpointState.primaryCompletedCount = stepOutputs.length;
+      checkpointState.expectedPrimarySteps = steps.length;
+      checkpointState.legacySourceDetected =
+        checkpointState.legacySourceDetected || existingCheckpoint.legacySourceDetected;
+      await writeFenced({
+        status: 'processing',
+        stage_key: 'resumed_from_checkpoint',
+        last_progress_at: new Date().toISOString(),
+        progress_step: `Resuming from verified Pass ${stepOutputs.length} checkpoint (${modeLabel})`,
+        checkpoint_json: { ...checkpointState },
+      });
+    } else if (existingCheckpoint.status === 'partial') {
+      stepOutputs = [...existingCheckpoint.validSteps];
+      resumeStartIndex = stepOutputs.length;
+      checkpointState.primaryStepsValid = true;
+      checkpointState.primaryCompletedCount = stepOutputs.length;
+      checkpointState.expectedPrimarySteps = steps.length;
+      checkpointState.legacySourceDetected =
+        checkpointState.legacySourceDetected || existingCheckpoint.legacySourceDetected;
+      await writeFenced({
+        status: 'processing',
+        stage_key: `resumed_primary_pass_${resumeStartIndex + 1}`,
+        last_progress_at: new Date().toISOString(),
+        progress_step: `Resuming sequential analysis at pass ${resumeStartIndex + 1} of ${steps.length} (${modeLabel})`,
+        checkpoint_json: { ...checkpointState },
+      });
+    } else {
+      if (existingCheckpoint.status === 'corrupt') {
+        // Archive invalid prior snapshot before rerunning invalidated step — never silently discard
+        checkpointState.archivedStepOutputs = [
+          ...(checkpointState.archivedStepOutputs || []),
+          {
+            archivedAt: new Date().toISOString(),
+            reason: existingCheckpoint.reason || 'invalid_checkpoint',
+            stepOutputs: order.step_outputs_json,
+          },
+        ];
+      }
+      checkpointState.primaryStepsValid = false;
+      checkpointState.primaryCompletedCount = 0;
+      checkpointState.expectedPrimarySteps = steps.length;
+      await writeFenced({
+        status: 'processing',
+        stage_key: 'primary_pass_1',
+        stage_started_at: new Date().toISOString(),
+        last_progress_at: new Date().toISOString(),
+        progress_step:
+          steps.length === 1
+            ? `Running comprehensive investigation (${modeLabel})`
+            : `Starting sequential analysis (${steps.length} passes · ${modeLabel})`,
+        checkpoint_json: { ...checkpointState },
+      });
+    }
+
+    let accumulatedContext = stepOutputs.map((s) => `### ${s.title}\n${s.content}`).join('\n\n');
+
+    for (let i = resumeStartIndex; i < steps.length; i++) {
       await renewLease();
       const step = steps[i];
       const isFinalPass = i === steps.length - 1;
 
-      await deps.updateOrder(orderId, {
+      await writeFenced({
+        stage_key: `primary_pass_${i + 1}`,
+        stage_started_at: new Date().toISOString(),
+        last_progress_at: new Date().toISOString(),
         progress_step: step.title || `Pass ${i + 1} of ${steps.length}`,
-        step_outputs_json: stepOutputs,
+        ...(stepOutputs.length > 0 ? { step_outputs_json: stepOutputs } : {}),
       });
 
       const assembledDirectiveParts: string[] = [];
@@ -2597,6 +4168,39 @@ ${transitsText ? `\n${transitsText}` : ''}`;
 
       const passStartedMs = Date.now();
       const passStartedAt = new Date().toISOString();
+      const passStageName = `primary_pass_${i + 1}`;
+      upsertStageRecord(capturedPrimaryStages, {
+        stage: passStageName,
+        purpose: 'synthesis',
+        attempt: currentAttemptNumber,
+        chunkIndex: null,
+        totalChunks: null,
+        requestParams: {
+          model: stepModel,
+          temperature: primaryTemperature ?? null,
+          reasoningEffort: effectiveConfig.generation.reasoningEffort ?? null,
+          disableReasoning: primaryReasoning.disableReasoning ?? null,
+          maxTokens: primaryMaxTokens,
+          jsonMode: false,
+          provider: 'openrouter',
+        },
+        systemPrompt: systemPromptForPass,
+        userPrompt: prompt,
+        rawResponse: '',
+        parsedJson: null,
+        durationMs: 0,
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        costUsd: null,
+        error: null,
+        startedAt: passStartedAt,
+        completedAt: passStartedAt,
+        status: 'running',
+        provider: 'openrouter',
+      });
+      await persistLiveTraceBestEffort();
+
       let passOut: ReportLlmCompletionOutput | null = null;
       let passErrMsg: string | null = null;
       try {
@@ -2629,10 +4233,10 @@ ${transitsText ? `\n${transitsText}` : ''}`;
           ? passOut.costUsd
           : null;
 
-      capturedPrimaryStages.push({
-        stage: `primary_pass_${i + 1}`,
+      upsertStageRecord(capturedPrimaryStages, {
+        stage: passStageName,
         purpose: 'synthesis',
-        attempt: 1,
+        attempt: currentAttemptNumber,
         chunkIndex: null,
         totalChunks: null,
         requestParams: {
@@ -2642,6 +4246,7 @@ ${transitsText ? `\n${transitsText}` : ''}`;
           disableReasoning: primaryReasoning.disableReasoning ?? null,
           maxTokens: primaryMaxTokens,
           jsonMode: false,
+          provider: 'openrouter',
         },
         systemPrompt: systemPromptForPass,
         userPrompt: prompt,
@@ -2655,9 +4260,45 @@ ${transitsText ? `\n${transitsText}` : ''}`;
         error: passErrMsg || (!passOut?.text ? `Empty response on ${step.title}` : null),
         startedAt: passStartedAt,
         completedAt: new Date().toISOString(),
+        status: passErrMsg || !passOut?.text ? 'failed' : 'completed',
+        provider: 'openrouter',
+        cachedTokens: passOut?.cachedTokens ?? null,
+        reasoningTokens: passOut?.reasoningTokens ?? null,
+        upstreamRequestId: passOut?.upstreamRequestId ?? null,
+        finishReason: passOut?.finishReason ?? null,
+        retryCount: passOut?.retryCount ?? 0,
+        timedOut: Boolean(passOut?.timedOut),
+        normalizedErrorCode: passOut?.normalizedErrorCode ?? null,
       });
 
       if (passErrMsg) {
+        if (passOut) {
+          accumulateTokenUsage(tokenTotals, costRef, passOut, 'synthesis');
+          if (passOut.costUsd === null || passOut.costUsd === undefined) {
+            anyCostMissing = true;
+          }
+          await persistIncrementalCheckpoint({
+            stageKey: `primary_pass_${i + 1}_error`,
+            telemetry: {
+              stage: `primary_pass_${i + 1}`,
+              purpose: 'synthesis',
+              model: passOut.model ?? stepModel,
+              promptTokens: passPromptTokens,
+              completionTokens: passCompletionTokens,
+              totalTokens: passTotalTokens,
+              costUsd: passCostUsd,
+              cachedTokens: passOut.cachedTokens ?? null,
+              reasoningTokens: passOut.reasoningTokens ?? null,
+              upstreamRequestId: passOut.upstreamRequestId ?? null,
+              finishReason: passOut.finishReason ?? null,
+              retryCount: passOut.retryCount ?? 0,
+              timedOut: Boolean(passOut.timedOut),
+              normalizedErrorCode: passOut.normalizedErrorCode ?? null,
+              durationMs: passDurationMs,
+              completedAt: new Date().toISOString(),
+            },
+          });
+        }
         throw new Error(passErrMsg);
       }
       if (!passOut || !passOut.text) {
@@ -2665,6 +4306,9 @@ ${transitsText ? `\n${transitsText}` : ''}`;
       }
 
       accumulateTokenUsage(tokenTotals, costRef, passOut, 'synthesis');
+      if (passOut.costUsd === null || passOut.costUsd === undefined) {
+        anyCostMissing = true;
+      }
 
       stepOutputs.push({
         stepNumber: step.stepNumber || i + 1,
@@ -2673,12 +4317,44 @@ ${transitsText ? `\n${transitsText}` : ''}`;
         completedAt: new Date().toISOString(),
       });
 
+      checkpointState.primaryStepsValid = true;
+      checkpointState.primaryCompletedCount = stepOutputs.length;
+      checkpointState.expectedPrimarySteps = steps.length;
+
+      // Persist step output + incremental tokens/cost immediately after primary LLM call
+      await persistIncrementalCheckpoint({
+        stageKey: `primary_pass_${i + 1}_done`,
+        stepOutputs,
+        telemetry: {
+          stage: `primary_pass_${i + 1}`,
+          purpose: 'synthesis',
+          model: passOut.model ?? stepModel,
+          promptTokens: passPromptTokens,
+          completionTokens: passCompletionTokens,
+          totalTokens: passTotalTokens,
+          costUsd: passCostUsd,
+          cachedTokens: passOut.cachedTokens ?? null,
+          reasoningTokens: passOut.reasoningTokens ?? null,
+          upstreamRequestId: passOut.upstreamRequestId ?? null,
+          finishReason: passOut.finishReason ?? null,
+          retryCount: passOut.retryCount ?? 0,
+          timedOut: Boolean(passOut.timedOut),
+          normalizedErrorCode: passOut.normalizedErrorCode ?? null,
+          durationMs: passDurationMs,
+          completedAt: new Date().toISOString(),
+        },
+      });
+      await persistLiveTraceBestEffort();
+
       accumulatedContext = stepOutputs.map((s) => `### ${s.title}\n${s.content}`).join('\n\n');
     }
 
     // Mandatory Verification & AutoCorrect Pass (NEVER gated as premium!)
     await renewLease();
-    await deps.updateOrder(orderId, {
+    await writeFenced({
+      stage_key: 'verify_initial',
+      stage_started_at: new Date().toISOString(),
+      last_progress_at: new Date().toISOString(),
       progress_step: 'Verifying factual grounding, deliverables & epistemic safety',
       step_outputs_json: stepOutputs,
     });
@@ -2700,9 +4376,22 @@ ${transitsText ? `\n${transitsText}` : ''}`;
         : null;
 
     let verifyResult;
+    const preVerifyTokens = { ...tokenTotals };
+    const preVerifyCostUsd = costRef.usd;
+    const preVerifyAnyCostMissing = anyCostMissing;
+    let lastLiveVerifyUsage = {
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      costUsd: null as number | null,
+      calls: 0,
+    };
     try {
       verifyResult = await verifyAndAutoCorrectConsultation({
-        draftMarkdown: stepOutputs[stepOutputs.length - 1].content,
+        draftMarkdown:
+          checkpointState.lastAutoCorrectedMarkdown && checkpointState.lastAutoCorrectedMarkdown.trim()
+            ? checkpointState.lastAutoCorrectedMarkdown
+            : stepOutputs[stepOutputs.length - 1].content,
         groundedEvidenceBrief: combinedEvidenceBrief,
         deliverables,
         reportTitle: catalogItem.name,
@@ -2730,28 +4419,188 @@ ${transitsText ? `\n${transitsText}` : ''}`;
         maxAutoCorrectPasses: effectiveConfig.autoCorrect.maxPasses,
         contextBudgetChars: effectiveConfig.verification.contextBudgetChars,
         overflowStrategy: effectiveConfig.verification.overflowStrategy,
+        onStageComplete: async (stageInfo) => {
+          lastLiveVerifyUsage = stageInfo.totalUsage;
+          tokenTotals.promptTokens = preVerifyTokens.promptTokens + stageInfo.totalUsage.promptTokens;
+          tokenTotals.completionTokens =
+            preVerifyTokens.completionTokens + stageInfo.totalUsage.completionTokens;
+          tokenTotals.totalTokens = preVerifyTokens.totalTokens + stageInfo.totalUsage.totalTokens;
+          tokenTotals.verificationCalls =
+            preVerifyTokens.verificationCalls + stageInfo.totalUsage.calls;
+          if (typeof stageInfo.totalUsage.costUsd === 'number' && Number.isFinite(stageInfo.totalUsage.costUsd)) {
+            costRef.usd = Number(
+              ((preVerifyCostUsd ?? 0) + stageInfo.totalUsage.costUsd).toFixed(6)
+            );
+          } else {
+            costRef.usd = preVerifyCostUsd;
+          }
+          if (stageInfo.costUsd === null || stageInfo.costUsd === undefined) {
+            anyCostMissing = true;
+          }
+          if (stageInfo.autoCorrectedMarkdown) {
+            checkpointState.lastAutoCorrectedMarkdown = stageInfo.autoCorrectedMarkdown;
+            checkpointState.autoCorrectPasses = stageInfo.autoCorrectPasses ?? checkpointState.autoCorrectPasses;
+          }
+          await persistIncrementalCheckpoint({
+            stageKey: stageInfo.stage,
+            telemetry: {
+              stage: stageInfo.stage,
+              purpose: stageInfo.purpose,
+              model: stageInfo.model,
+              promptTokens: stageInfo.promptTokens,
+              completionTokens: stageInfo.completionTokens,
+              totalTokens: stageInfo.totalTokens,
+              costUsd: stageInfo.costUsd,
+              durationMs: stageInfo.durationMs,
+              completedAt: new Date().toISOString(),
+            },
+          });
+          await persistLiveTraceBestEffort({ verificationState: 'pending' });
+        },
         completeLlm: async (vParams) => {
           await renewLease();
           const isAutoCorrect = vParams.purpose === 'autocorrect';
-          const out = await invokeLlm({
-            model: vParams.model || (isAutoCorrect ? autoCorrectModel : verifyModel),
-            maxTokens: vParams.maxTokens || (isAutoCorrect ? autoCorrectMaxTokens : verifyMaxTokens),
-            temperature:
-              vParams.temperature ?? (isAutoCorrect ? autoCorrectTemperature : verifyTemperature),
-            reasoningEffort: isAutoCorrect
-              ? autoCorrectReasoning.reasoningEffort
-              : verifyReasoning.reasoningEffort,
-            disableReasoning: isAutoCorrect
-              ? autoCorrectReasoning.disableReasoning
-              : verifyReasoning.disableReasoning,
-            system: vParams.system,
-            prompt: vParams.prompt,
-            jsonMode: vParams.jsonMode,
-            purpose: vParams.purpose,
+          const vModel = vParams.model || (isAutoCorrect ? autoCorrectModel : verifyModel);
+          const vMaxTok = vParams.maxTokens || (isAutoCorrect ? autoCorrectMaxTokens : verifyMaxTokens);
+          const vTemp =
+            vParams.temperature ?? (isAutoCorrect ? autoCorrectTemperature : verifyTemperature);
+          const vReasoning = isAutoCorrect
+            ? autoCorrectReasoning.reasoningEffort
+            : verifyReasoning.reasoningEffort;
+          const vDisableReasoning = isAutoCorrect
+            ? autoCorrectReasoning.disableReasoning
+            : verifyReasoning.disableReasoning;
+          const callIdx = liveVerificationStages.length + 1;
+          const vStageName = isAutoCorrect ? `autocorrect_call_${callIdx}` : `verify_call_${callIdx}`;
+          const vStartedMs = Date.now();
+          const vStartedAt = new Date().toISOString();
+
+          upsertStageRecord(liveVerificationStages, {
+            stage: vStageName,
+            purpose: isAutoCorrect ? 'autocorrect' : 'verify',
+            attempt: currentAttemptNumber,
+            chunkIndex: null,
+            totalChunks: null,
+            requestParams: {
+              model: vModel,
+              temperature: vTemp ?? null,
+              reasoningEffort: vReasoning ?? null,
+              disableReasoning: vDisableReasoning ?? null,
+              maxTokens: vMaxTok,
+              jsonMode: Boolean(vParams.jsonMode),
+              provider: 'openrouter',
+            },
+            systemPrompt: vParams.system,
+            userPrompt: vParams.prompt,
+            rawResponse: '',
+            parsedJson: null,
+            durationMs: 0,
+            promptTokens: 0,
+            completionTokens: 0,
+            totalTokens: 0,
+            costUsd: null,
+            error: null,
+            startedAt: vStartedAt,
+            completedAt: vStartedAt,
+            status: 'running',
+            provider: 'openrouter',
           });
+          await persistLiveTraceBestEffort({ verificationState: 'pending' });
+
+          let out: ReportLlmCompletionOutput;
+          try {
+            out = await invokeLlm({
+              model: vModel,
+              maxTokens: vMaxTok,
+              temperature: vTemp,
+              reasoningEffort: vReasoning,
+              disableReasoning: vDisableReasoning,
+              system: vParams.system,
+              prompt: vParams.prompt,
+              jsonMode: vParams.jsonMode,
+              purpose: vParams.purpose,
+            });
+          } catch (vErr) {
+            upsertStageRecord(liveVerificationStages, {
+              stage: vStageName,
+              purpose: isAutoCorrect ? 'autocorrect' : 'verify',
+              attempt: currentAttemptNumber,
+              chunkIndex: null,
+              totalChunks: null,
+              requestParams: {
+                model: vModel,
+                temperature: vTemp ?? null,
+                reasoningEffort: vReasoning ?? null,
+                disableReasoning: vDisableReasoning ?? null,
+                maxTokens: vMaxTok,
+                jsonMode: Boolean(vParams.jsonMode),
+                provider: 'openrouter',
+              },
+              systemPrompt: vParams.system,
+              userPrompt: vParams.prompt,
+              rawResponse: '',
+              parsedJson: null,
+              durationMs: Math.max(0, Date.now() - vStartedMs),
+              promptTokens: 0,
+              completionTokens: 0,
+              totalTokens: 0,
+              costUsd: null,
+              error: vErr instanceof Error ? vErr.message : String(vErr),
+              startedAt: vStartedAt,
+              completedAt: new Date().toISOString(),
+              status: 'failed',
+              provider: 'openrouter',
+            });
+            await persistLiveTraceBestEffort({ verificationState: 'failed' });
+            throw vErr;
+          }
+
+          upsertStageRecord(liveVerificationStages, {
+            stage: vStageName,
+            purpose: isAutoCorrect ? 'autocorrect' : 'verify',
+            attempt: currentAttemptNumber,
+            chunkIndex: null,
+            totalChunks: null,
+            requestParams: {
+              model: out.model ?? vModel,
+              temperature: vTemp ?? null,
+              reasoningEffort: vReasoning ?? null,
+              disableReasoning: vDisableReasoning ?? null,
+              maxTokens: vMaxTok,
+              jsonMode: Boolean(vParams.jsonMode),
+              provider: 'openrouter',
+            },
+            systemPrompt: vParams.system,
+            userPrompt: vParams.prompt,
+            rawResponse: out.text,
+            parsedJson: null,
+            durationMs: out.durationMs ?? Math.max(0, Date.now() - vStartedMs),
+            promptTokens: Math.max(0, Math.round(out.promptTokens ?? 0)),
+            completionTokens: Math.max(0, Math.round(out.completionTokens ?? 0)),
+            totalTokens: Math.max(
+              0,
+              Math.round(out.totalTokens ?? (out.promptTokens ?? 0) + (out.completionTokens ?? 0))
+            ),
+            costUsd:
+              typeof out.costUsd === 'number' && Number.isFinite(out.costUsd) ? out.costUsd : null,
+            error: null,
+            startedAt: vStartedAt,
+            completedAt: new Date().toISOString(),
+            status: 'completed',
+            provider: 'openrouter',
+            cachedTokens: out.cachedTokens ?? null,
+            reasoningTokens: out.reasoningTokens ?? null,
+            upstreamRequestId: out.upstreamRequestId ?? null,
+            finishReason: out.finishReason ?? null,
+            retryCount: out.retryCount ?? 0,
+            timedOut: Boolean(out.timedOut),
+            normalizedErrorCode: out.normalizedErrorCode ?? null,
+          });
+          await persistLiveTraceBestEffort({ verificationState: 'pending' });
+
           return {
             text: out.text,
-            model: out.model ?? (isAutoCorrect ? autoCorrectModel : verifyModel),
+            model: out.model ?? vModel,
             durationMs: out.durationMs,
             promptTokens: out.promptTokens,
             completionTokens: out.completionTokens,
@@ -2761,17 +4610,30 @@ ${transitsText ? `\n${transitsText}` : ''}`;
         },
       });
     } catch (verifyErr) {
+      if (verifyErr instanceof LeaseLostError) {
+        throw verifyErr;
+      }
       if (verifyErr instanceof VerificationPipelineError) {
         const d: VerificationErrorDetails = verifyErr.details;
-        tokenTotals.promptTokens += d.usage.promptTokens;
-        tokenTotals.completionTokens += d.usage.completionTokens;
-        tokenTotals.totalTokens += d.usage.totalTokens;
-        tokenTotals.verificationCalls += d.usage.calls;
+        tokenTotals.promptTokens = preVerifyTokens.promptTokens + d.usage.promptTokens;
+        tokenTotals.completionTokens = preVerifyTokens.completionTokens + d.usage.completionTokens;
+        tokenTotals.totalTokens = preVerifyTokens.totalTokens + d.usage.totalTokens;
+        tokenTotals.verificationCalls = preVerifyTokens.verificationCalls + d.usage.calls;
         if (typeof d.usage.costUsd === 'number') {
-          costRef.usd = Number(((costRef.usd ?? 0) + d.usage.costUsd).toFixed(6));
+          costRef.usd = Number(((preVerifyCostUsd ?? 0) + d.usage.costUsd).toFixed(6));
+        } else {
+          costRef.usd = preVerifyCostUsd;
         }
+        anyCostMissing = preVerifyAnyCostMissing || d.usage.costUsd === null;
+        await persistIncrementalCheckpoint({
+          stageKey: 'verify_failed',
+          costIsPartial: false,
+        }).catch(() => {});
         const failedTrace = await buildAndPersistOrderTrace({
           finalStatus: 'failed',
+          isFinal: true,
+          costIsPartial: false,
+          verificationState: d.verifierRan ? 'failed' : 'skipped',
           errorCode: verifyErr.code,
           errorMessage: verifyErr.message,
           verificationStages: d.traceStages,
@@ -2799,12 +4661,15 @@ ${transitsText ? `\n${transitsText}` : ''}`;
     }
 
     const finalMarkdown = verifyResult.finalMarkdown;
-    tokenTotals.promptTokens += verifyResult.usage.promptTokens;
-    tokenTotals.completionTokens += verifyResult.usage.completionTokens;
-    tokenTotals.totalTokens += verifyResult.usage.totalTokens;
-    tokenTotals.verificationCalls += verifyResult.usage.calls;
+    tokenTotals.promptTokens = preVerifyTokens.promptTokens + verifyResult.usage.promptTokens;
+    tokenTotals.completionTokens =
+      preVerifyTokens.completionTokens + verifyResult.usage.completionTokens;
+    tokenTotals.totalTokens = preVerifyTokens.totalTokens + verifyResult.usage.totalTokens;
+    tokenTotals.verificationCalls = preVerifyTokens.verificationCalls + verifyResult.usage.calls;
     if (typeof verifyResult.usage.costUsd === 'number') {
-      costRef.usd = Number(((costRef.usd ?? 0) + verifyResult.usage.costUsd).toFixed(6));
+      costRef.usd = Number(((preVerifyCostUsd ?? 0) + verifyResult.usage.costUsd).toFixed(6));
+    } else if (lastLiveVerifyUsage.calls === 0) {
+      costRef.usd = preVerifyCostUsd;
     }
 
     // Automatic Report-to-Chat (idempotent & retry-safe) preserving chartVersion + EntityRef[] citations + requested consultant
@@ -2868,21 +4733,34 @@ ${transitsText ? `\n${transitsText}` : ''}`;
     }
 
     // DECOUPLED WEB-FIRST DELIVERY: mark completed BEFORE PDF generation/upload!
-    await deps.updateOrder(orderId, {
+    checkpointState.stageKey = 'completed';
+    checkpointState.updatedAt = new Date().toISOString();
+    checkpointState.costState = {
+      ...tokenTotals,
+      costUsd: costRef.usd,
+      anyCostMissing,
+      costIsPartial: false,
+    };
+    await writeFenced({
       status: 'completed',
       progress_step: 'Completed',
+      stage_key: 'completed',
+      last_progress_at: checkpointState.updatedAt,
       step_outputs_json: stepOutputs,
+      checkpoint_json: { ...checkpointState },
       final_markdown: finalMarkdown,
       verification_json: verifyResult.verificationJson,
       report_summary_capsule: verifyResult.reportSummaryCapsule,
       generation_tokens_json: tokenTotals,
       generation_cost_usd: costRef.usd,
+      cost_is_partial: false,
       pdf_status: 'pending',
       pdf_url: `/api/reports/orders/${orderId}/pdf`,
       linked_conversation_id: linkedConversationId,
       lease_owner: null,
       lease_expires_at: null,
-      completed_at: new Date().toISOString(),
+      lease_token: null,
+      completed_at: checkpointState.updatedAt,
     });
 
     if (userRow?.email) {
@@ -2930,11 +4808,14 @@ ${transitsText ? `\n${transitsText}` : ''}`;
     if (deps.scheduleBackgroundTask) {
       deps.scheduleBackgroundTask(runPdfTask);
     } else {
-      scheduleBackgroundTask(runPdfTask);
+      scheduleWebSafeBackground(runPdfTask);
     }
 
     const completedTrace = await buildAndPersistOrderTrace({
       finalStatus: 'completed',
+      isFinal: true,
+      costIsPartial: false,
+      verificationState: verifyResult.verificationJson.verifierRan ? 'executed' : 'unnecessary',
       errorCode: null,
       errorMessage: null,
       verificationStages: verifyResult.traceStages,
@@ -2970,6 +4851,14 @@ ${transitsText ? `\n${transitsText}` : ''}`;
       trace: completedTrace,
     };
   } catch (err) {
+    if (err instanceof LeaseLostError) {
+      logger.warn('[reportWorker] Aborting stale worker execution (lease lost — no refund issued)', {
+        orderId,
+        workerId,
+        error: err.message,
+      });
+      return { ok: false, errorCode: 'LEASE_LOST', error: err.message };
+    }
     const message = err instanceof Error ? err.message : 'Report synthesis failed';
     const errorCode = err instanceof VerificationPipelineError ? err.code : null;
     await refundOrderOnFailure(message);

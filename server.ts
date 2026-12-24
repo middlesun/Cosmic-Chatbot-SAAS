@@ -48,15 +48,31 @@ async function startServer() {
     }
   }
 
-  app.listen(PORT, HOST, () => {
+  let stopReportRecovery: (() => void) | null = null;
+  const server = app.listen(PORT, HOST, () => {
     console.log(`Server listening on http://${HOST}:${PORT}`);
     void import('./server/services/knowledgeImporter')
       .then((m) => m.recoverOrphanedImportJobsOnStartup())
       .catch(() => {});
     void import('./server/workers/reportWorker')
-      .then((m) => m.startReportRecoveryInterval())
+      .then((m) => {
+        stopReportRecovery = m.stopReportRecoveryInterval;
+        m.startReportRecoveryInterval();
+      })
       .catch(() => {});
   });
+
+  const handleShutdown = (signal: string) => {
+    console.log(`[server] Received ${signal} — shutting down cleanly`);
+    try {
+      stopReportRecovery?.();
+    } catch {
+      // ignore
+    }
+    server.close(() => process.exit(0));
+  };
+  process.once('SIGINT', () => handleShutdown('SIGINT'));
+  process.once('SIGTERM', () => handleShutdown('SIGTERM'));
 }
 
 startServer().catch((err) => {

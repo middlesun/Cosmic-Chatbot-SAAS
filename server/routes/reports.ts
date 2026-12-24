@@ -289,6 +289,8 @@ router.post('/orders', requireAuth, async (req: AuthenticatedRequest, res) => {
   res.status(result.httpStatus).json({
     order: result.orders?.[0] || null,
     idempotentReplay: Boolean(result.idempotentReplay),
+    chargeTxId: result.chargeTxId ?? result.orders?.[0]?.charge_tx_id ?? null,
+    chargeReferenceId: result.chargeReferenceId ?? result.orders?.[0]?.charge_reference_id ?? null,
   });
 });
 
@@ -412,6 +414,8 @@ router.post('/orders/batch', requireAuth, async (req: AuthenticatedRequest, res)
   res.status(result.httpStatus).json({
     batchId: result.batchId,
     totalCreditsCharged: result.totalCreditsCharged,
+    chargeTxId: result.chargeTxId ?? null,
+    chargeReferenceId: result.chargeReferenceId ?? null,
     orders: result.orders || [],
     idempotentReplay: Boolean(result.idempotentReplay),
   });

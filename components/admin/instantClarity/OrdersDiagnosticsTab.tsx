@@ -25,9 +25,14 @@ interface OrdersDiagnosticsTabProps {
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All statuses' },
   { value: 'queued', label: 'Queued' },
+  { value: 'active', label: 'Active' },
   { value: 'processing', label: 'Processing' },
+  { value: 'recovering', label: 'Recovering' },
+  { value: 'stalled', label: 'Stalled' },
+  { value: 'held', label: 'Held' },
   { value: 'completed', label: 'Completed' },
   { value: 'failed', label: 'Failed' },
+  { value: 'refunded', label: 'Refunded' },
 ];
 
 const PDF_STATUS_OPTIONS = [
@@ -45,7 +50,8 @@ const ORDER_SCOPE_OPTIONS = [
 ];
 
 function formatUsd(amount: number | null | undefined): string {
-  if (typeof amount !== 'number' || !Number.isFinite(amount)) return '—';
+  if (typeof amount !== 'number' || !Number.isFinite(amount)) return 'Not recorded';
+  if (amount < 0.0001 && amount > 0) return `$${amount.toFixed(6)}`;
   return `$${amount.toFixed(4)}`;
 }
 
@@ -66,11 +72,18 @@ function statusChipClasses(status: string): string {
     case 'completed':
     case 'ready':
       return 'bg-[#2D6A4F]/10 text-[#2D6A4F] border-[#2D6A4F]/20';
+    case 'active':
     case 'processing':
     case 'generating':
     case 'queued':
       return 'bg-[#B8965A]/15 text-[#7A5E28] border-[#B8965A]/30';
+    case 'recovering':
+      return 'bg-[#2D6A4F]/8 text-[#2D6A4F] border-[#2D6A4F]/25';
+    case 'held':
+      return 'bg-[#25221E] text-[#F4EFE6] border-[#B8965A]/50';
+    case 'stalled':
     case 'failed':
+    case 'refunded':
       return 'bg-[#7A3E36]/10 text-[#7A3E36] border-[#7A3E36]/25';
     default:
       return 'bg-[#3D3830]/6 text-[#5C5449] border-[#3D3830]/12';
@@ -541,18 +554,41 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
                         </div>
                       </td>
                       <td className="py-3 px-3">
-                        <span
-                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-medium capitalize ${statusChipClasses(
-                            order.status
-                          )}`}
-                        >
-                          {order.status}
-                        </span>
-                        {order.refunded_at && (
-                          <div className="mt-1 text-[10px] font-medium text-[#7A3E36]">
-                            Refunded
-                          </div>
-                        )}
+                        {(() => {
+                          const displayState = order.lifecycle_state || order.status;
+                          return (
+                            <>
+                              <span
+                                className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-medium capitalize ${statusChipClasses(
+                                  displayState
+                                )}`}
+                              >
+                                {displayState}
+                              </span>
+                              {order.recovery_hold && (
+                                <div
+                                  className="mt-1 text-[10px] font-semibold text-[#5E4A24]"
+                                  title={order.recovery_hold_reason || 'Operator recovery hold'}
+                                >
+                                  Recovery Hold
+                                </div>
+                              )}
+                              {order.is_stale && !order.recovery_hold && (
+                                <div
+                                  className="mt-1 text-[10px] font-medium text-[#7A3E36]"
+                                  title={order.stale_reason || 'Lease or progress stale'}
+                                >
+                                  Stale lease
+                                </div>
+                              )}
+                              {order.refunded_at && displayState !== 'refunded' && (
+                                <div className="mt-1 text-[10px] font-medium text-[#7A3E36]">
+                                  Refunded
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
                       </td>
                       <td className="py-3 px-3">
                         <span
@@ -567,7 +603,18 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
                         {order.attempt_count}/{order.max_attempts}
                       </td>
                       <td className="py-3 px-3 font-mono tabular-nums text-[#3D3830]">
-                        {formatUsd(order.generation_cost_usd)}
+                        {order.cost_display_state === 'not_recorded' || order.generation_cost_usd === null ? (
+                          <span className="font-sans text-[11px] text-[#8B8275]">Not recorded</span>
+                        ) : (
+                          <div>
+                            <span>{formatUsd(order.generation_cost_usd)}</span>
+                            <div className="font-sans text-[10px] text-[#8B8275]">
+                              {order.cost_display_state === 'partial' || order.cost_is_partial
+                                ? 'Partial'
+                                : 'Final'}
+                            </div>
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-3">
                         {!vs ? (
@@ -709,6 +756,11 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
                       </div>
                       <div className="mt-1 font-mono text-xs font-semibold tabular-nums text-[#3D3830]">
                         {formatUsd(detail.generation_cost_usd)}
+                        {detail.generation_cost_usd !== null && (
+                          <span className="ml-1.5 font-sans text-[10px] font-normal text-[#8B8275]">
+                            ({detail.cost_display_state === 'partial' || detail.cost_is_partial ? 'Partial' : 'Final'})
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">

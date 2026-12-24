@@ -8,6 +8,7 @@ import {
   Clock,
   Copy,
   Database,
+  DollarSign,
   Download,
   FileCode2,
   FileText,
@@ -19,7 +20,9 @@ import {
   X,
 } from 'lucide-react';
 import {
+  sanitizeReportOrderTracePrivacySafe,
   scrubReportOrderTraceSecrets,
+  type ReportLedgerMatchConfidence,
   type ReportOrderTrace,
   type ReportOrderTraceDefectItem,
   type ReportOrderTraceDeterministicSnapshot,
@@ -39,17 +42,25 @@ export interface ReportOrderInspectorViewProps {
   initialTrace?: ReportOrderTrace | null;
 }
 
-type InspectorTabId = 'execution' | 'prompts' | 'evidence' | 'integrity';
+type InspectorTabId =
+  | 'overview'
+  | 'evidence'
+  | 'execution'
+  | 'verification'
+  | 'timeline'
+  | 'integrity';
 
 const INSPECTOR_TABS: ReadonlyArray<{
   id: InspectorTabId;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'execution', label: 'Execution', icon: Clock },
-  { id: 'prompts', label: 'Prompts & Modifiers', icon: FileCode2 },
-  { id: 'evidence', label: 'Evidence & Context', icon: Database },
-  { id: 'integrity', label: 'Integrity & Output', icon: ShieldCheck },
+  { id: 'overview', label: 'A. Order & Finance', icon: DollarSign },
+  { id: 'evidence', label: 'B. Context & Prompts', icon: Database },
+  { id: 'execution', label: 'C. Model Execution', icon: FileCode2 },
+  { id: 'verification', label: 'D. Verification', icon: ShieldCheck },
+  { id: 'timeline', label: 'E. Timeline', icon: Clock },
+  { id: 'integrity', label: 'F. Integrity & Output', icon: FileText },
 ];
 
 type EvidencePayloadSlice = 'combined' | 'natal' | 'temporal' | 'partner' | 'transits';
@@ -77,10 +88,17 @@ function formatDuration(ms: number | null | undefined): string {
 }
 
 function formatUsd(val: number | null | undefined): string {
-  if (typeof val !== 'number' || !Number.isFinite(val)) return '—';
+  if (typeof val !== 'number' || !Number.isFinite(val)) return 'Not recorded';
   if (val === 0) return '$0.0000';
   if (val < 0.0001) return `$${val.toFixed(6)}`;
   return `$${val.toFixed(4)}`;
+}
+
+function formatBytes(bytes: number | null | undefined): string {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function approxTokens(chars: number): number {
@@ -105,10 +123,36 @@ function statusBadgeClasses(status: string): string {
   switch (status.toLowerCase()) {
     case 'completed':
       return 'border-[#2D6A4F]/30 bg-[#2D6A4F]/10 text-[#2D6A4F]';
+    case 'recovering':
+      return 'border-[#2D6A4F]/25 bg-[#2D6A4F]/8 text-[#2D6A4F]';
+    case 'held':
+      return 'border-[#B8965A]/55 bg-[#25221E] text-[#F4EFE6]';
+    case 'stalled':
     case 'failed':
+    case 'refunded':
       return 'border-[#7A3E36]/30 bg-[#7A3E36]/10 text-[#7A3E36]';
     default:
       return 'border-[#B8965A]/40 bg-[#B8965A]/15 text-[#5E4A24]';
+  }
+}
+
+function confidenceBadgeStyle(conf: ReportLedgerMatchConfidence): { label: string; cls: string } {
+  switch (conf) {
+    case 'exact_fk':
+      return { label: 'Exact FK', cls: 'border-[#2D6A4F]/35 bg-[#2D6A4F]/10 text-[#2D6A4F]' };
+    case 'exact_order_ref':
+      return { label: 'Exact Order Ref', cls: 'border-[#2D6A4F]/30 bg-[#2D6A4F]/8 text-[#2D6A4F]' };
+    case 'batch_ref':
+      return { label: 'Batch Ref', cls: 'border-[#B8965A]/45 bg-[#F5EFE3] text-[#5E4A24]' };
+    case 'legacy_catalog_ref_inferred':
+      return {
+        label: 'Legacy Inferred',
+        cls: 'border-[#B8965A]/40 bg-[#B8965A]/12 text-[#5E4A24]',
+      };
+    case 'ambiguous':
+      return { label: 'Ambiguous', cls: 'border-[#7A3E36]/35 bg-[#7A3E36]/12 text-[#7A3E36]' };
+    default:
+      return { label: 'Unmatched', cls: 'border-[#3D3830]/20 bg-[#F1ECE3] text-[#5C5449]' };
   }
 }
 
@@ -392,9 +436,9 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
   const [notFoundReason, setNotFoundReason] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<InspectorTabId>('execution');
+  const [activeTab, setActiveTab] = useState<InspectorTabId>('overview');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [downloading, setDownloading] = useState(false);
+  const [downloadingMode, setDownloadingMode] = useState<'full' | 'privacy-safe' | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   // Expandable states
@@ -468,26 +512,35 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
     }
   }, []);
 
-  const handleDownloadJson = async () => {
-    setDownloading(true);
+  const handleDownloadJson = async (mode: 'full' | 'privacy-safe') => {
+    setDownloadingMode(mode);
     setDownloadError(null);
     const safeId = orderId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80) || 'order';
-    const filename = `order-trace-${safeId}.json`;
+    const isSafe = mode === 'privacy-safe';
+    const filename = isSafe
+      ? `order-trace-${safeId}-privacy-safe.json`
+      : `order-trace-${safeId}.json`;
+    const query = isSafe ? '?mode=privacy-safe' : '?mode=full';
 
     try {
       const token = await getAccessToken();
       const res = await fetch(
-        `/api/admin/instant-clarity/orders/${encodeURIComponent(orderId)}/trace/download`,
+        `/api/admin/instant-clarity/orders/${encodeURIComponent(orderId)}/trace/download${query}`,
         {
           headers: { Authorization: `Bearer ${token}` },
         }
       );
       if (res.ok) {
         const text = await res.text();
-        // Verify valid JSON and apply defensive client-side secret scrub without truncating
         try {
           const parsed = JSON.parse(text);
-          const safeJson = JSON.stringify(scrubReportOrderTraceSecrets(parsed), null, 2);
+          const safeJson = JSON.stringify(
+            isSafe
+              ? sanitizeReportOrderTracePrivacySafe(parsed)
+              : scrubReportOrderTraceSecrets(parsed),
+            null,
+            2
+          );
           triggerClientDownload(filename, safeJson, 'application/json');
         } catch {
           triggerClientDownload(filename, text, 'application/json');
@@ -496,7 +549,13 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
       }
 
       if (trace) {
-        const safeJson = JSON.stringify(scrubReportOrderTraceSecrets(trace), null, 2);
+        const safeJson = JSON.stringify(
+          isSafe
+            ? sanitizeReportOrderTracePrivacySafe(trace)
+            : scrubReportOrderTraceSecrets(trace),
+          null,
+          2
+        );
         triggerClientDownload(filename, safeJson, 'application/json');
         return;
       }
@@ -505,13 +564,19 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
       throw new Error(data?.error || 'Could not download execution trace.');
     } catch (err) {
       if (trace) {
-        const safeJson = JSON.stringify(scrubReportOrderTraceSecrets(trace), null, 2);
+        const safeJson = JSON.stringify(
+          isSafe
+            ? sanitizeReportOrderTracePrivacySafe(trace)
+            : scrubReportOrderTraceSecrets(trace),
+          null,
+          2
+        );
         triggerClientDownload(filename, safeJson, 'application/json');
       } else {
         setDownloadError(err instanceof Error ? err.message : 'Download failed.');
       }
     } finally {
-      setDownloading(false);
+      setDownloadingMode(null);
     }
   };
 
@@ -566,10 +631,26 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
     }
   }, [trace, evidenceSlice]);
 
-  const effectiveStatus = trace?.finalStatus || orderSummary?.status || 'unknown';
+  const effectiveStatus =
+    trace?.lifecycleState || trace?.finalStatus || orderSummary?.lifecycle_state || orderSummary?.status || 'unknown';
   const effectiveProductName =
     trace?.productName || orderSummary?.product_name || 'Report Order Inspector';
   const effectiveTradition = trace?.astrologyMode || orderSummary?.astrology_mode || '—';
+  const effectiveCostUsd = trace?.metrics.costUsd ?? orderSummary?.generation_cost_usd ?? null;
+  const effectiveCostState =
+    trace?.costDisplayState ??
+    orderSummary?.cost_display_state ??
+    (effectiveCostUsd === null ? 'not_recorded' : trace?.costIsPartial ? 'partial' : 'final');
+  const isImmutableFinal = trace?.isFinal === true || traceMeta?.is_final === true;
+  const effectiveVerificationState =
+    trace?.verificationState ??
+    (trace?.verifierRan
+      ? trace.remainingDefects.length > 0 && trace.finalStatus === 'failed'
+        ? 'failed'
+        : 'executed'
+      : trace?.finalStatus === 'processing' || trace?.finalStatus === 'queued'
+        ? 'pending'
+        : 'skipped');
 
   return (
     <div
@@ -595,12 +676,42 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                 >
                   {effectiveStatus}
                 </span>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium ${
+                    isImmutableFinal
+                      ? 'border-[#2D6A4F]/30 bg-[#2D6A4F]/10 text-[#2D6A4F]'
+                      : 'border-[#B8965A]/40 bg-[#F5EFE3] text-[#5E4A24]'
+                  }`}
+                >
+                  {isImmutableFinal ? (
+                    <>
+                      <Lock className="h-2.5 w-2.5" />
+                      <span>Final (Immutable)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Clock className="h-2.5 w-2.5" />
+                      <span>{trace?.isLegacyFallback ? 'Fallback Snapshot' : 'Live / Non-final'}</span>
+                    </>
+                  )}
+                </span>
                 <span className="rounded-md border border-[#3D3830]/12 bg-[#FAF7F2] px-2 py-0.5 font-mono text-[10px] uppercase text-[#5C5449]">
                   {effectiveTradition}
                 </span>
-                {trace?.evidencePayload.sheetMode && (
-                  <span className="rounded-md border border-[#3D3830]/12 bg-[#FAF7F2] px-2 py-0.5 font-mono text-[10px] text-[#5C5449]">
-                    {trace.evidencePayload.sheetMode}
+                {trace?.orderMeta?.isTestOrder && (
+                  <span className="rounded-md border border-[#B8965A]/45 bg-[#FBF6EB] px-2 py-0.5 text-[10px] font-semibold uppercase text-[#5E4A24]">
+                    Test Order
+                  </span>
+                )}
+                {trace?.orderMeta?.recoveryHold && (
+                  <span className="rounded-md border border-[#B8965A]/55 bg-[#25221E] px-2 py-0.5 text-[10px] font-semibold uppercase text-[#F4EFE6]">
+                    Recovery Hold
+                  </span>
+                )}
+                {trace?.stale && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-[#7A3E36]/35 bg-[#7A3E36]/12 px-2 py-0.5 text-[10px] font-semibold text-[#7A3E36]">
+                    <AlertTriangle className="h-2.5 w-2.5" />
+                    <span>Stale</span>
                   </span>
                 )}
                 {trace?.autoCorrected && (
@@ -618,9 +729,10 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                 <span>Order {orderId}</span>
                 <span>·</span>
                 <span>
-                  Duration:{' '}
+                  Attempt:{' '}
                   <span className="text-[#3D3830]">
-                    {formatDuration(trace?.metrics.totalDurationMs)}
+                    {trace?.attemptNumber ?? orderSummary?.attempt_count ?? 1}/
+                    {trace?.orderMeta?.maxAttempts ?? orderSummary?.max_attempts ?? 3}
                   </span>
                 </span>
                 <span>·</span>
@@ -636,7 +748,9 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                 <span>
                   Cost:{' '}
                   <span className="text-[#3D3830]">
-                    {formatUsd(trace?.metrics.costUsd ?? orderSummary?.generation_cost_usd)}
+                    {effectiveCostState === 'not_recorded'
+                      ? 'Not recorded'
+                      : `${formatUsd(effectiveCostUsd)} (${effectiveCostState === 'partial' ? 'Partial' : 'Final'})`}
                   </span>
                 </span>
               </div>
@@ -650,18 +764,30 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#5C5449] hover:bg-[#EAE3D7] hover:text-[#3D3830] cursor-pointer"
                 >
                   <FileText className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Order Controls</span>
+                  <span className="hidden sm:inline">Controls</span>
                 </button>
               )}
 
               <button
                 type="button"
-                disabled={downloading || (!trace && Boolean(notFoundReason))}
-                onClick={() => void handleDownloadJson()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-4 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-45 cursor-pointer"
+                disabled={downloadingMode !== null || (!trace && Boolean(notFoundReason))}
+                onClick={() => void handleDownloadJson('privacy-safe')}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#2D6A4F]/30 bg-[#2D6A4F]/10 px-3.5 py-1.5 text-xs font-medium text-[#2D6A4F] hover:bg-[#2D6A4F]/18 disabled:opacity-45 cursor-pointer"
+                title="Download recursively redacted JSON (zero PII, coordinates, emails, IDs, or secrets)"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>{downloadingMode === 'privacy-safe' ? 'Redacting…' : 'Privacy-Safe JSON'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={downloadingMode !== null || (!trace && Boolean(notFoundReason))}
+                onClick={() => void handleDownloadJson('full')}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3.5 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-45 cursor-pointer"
+                title="Download full admin forensic trace JSON (secrets scrubbed)"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>{downloading ? 'Preparing…' : 'Download JSON'}</span>
+                <span>{downloadingMode === 'full' ? 'Preparing…' : 'Full Admin JSON'}</span>
               </button>
 
               <button
@@ -803,550 +929,280 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
             </div>
           ) : (
             <>
-              {/* ──────────────── TAB 1: EXECUTION ──────────────── */}
-              {activeTab === 'execution' && (
-                <div className="space-y-4">
-                  {/* Failure Banner if applicable */}
-                  {trace.errorMessage && (
-                    <div className="rounded-2xl border border-[#7A3E36]/30 bg-[#7A3E36]/8 px-4 py-3 text-xs text-[#7A3E36] flex items-start gap-2.5">
-                      <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                      <div className="space-y-0.5">
-                        <div className="font-semibold">
-                          Execution Error {trace.errorCode ? `(${trace.errorCode})` : ''}
-                        </div>
-                        <p className="leading-relaxed">{trace.errorMessage}</p>
-                      </div>
-                    </div>
-                  )}
+              {/* Persistent Stale / Hold / Fallback Notices */}
+              {trace.orderMeta?.recoveryHold && (
+                <div className="rounded-2xl border border-[#B8965A]/55 bg-[#25221E] px-4 py-3 text-xs text-[#F4EFE6] flex items-start gap-2.5">
+                  <Lock className="h-4 w-4 shrink-0 mt-0.5 text-[#B8965A]" />
+                  <div className="space-y-0.5">
+                    <div className="font-semibold">Operator Recovery Hold Active</div>
+                    <p className="text-[#F4EFE6]/80">
+                      {trace.orderMeta.recoveryHoldReason ||
+                        'This order is protected from automatic retries, lease sweeps, and automated refunds.'}
+                      {trace.orderMeta.recoveryHoldAt
+                        ? ` · Held ${formatDateTime(trace.orderMeta.recoveryHoldAt)}`
+                        : ''}
+                    </p>
+                  </div>
+                </div>
+              )}
+              {trace.stale && (
+                <div className="rounded-2xl border border-[#7A3E36]/30 bg-[#7A3E36]/8 px-4 py-3 text-xs text-[#7A3E36] flex items-start gap-2.5">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <div className="font-semibold">Stale / Lease Expiry Warning</div>
+                    <p>
+                      {trace.staleReason || 'Lease expired or progress heartbeat stopped.'} Last persisted progress:{' '}
+                      {formatDateTime(trace.lastPersistedProgressAt)}
+                    </p>
+                  </div>
+                </div>
+              )}
+              {trace.fallbackNotice && (
+                <div className="rounded-2xl border border-[#B8965A]/40 bg-[#FBF6EB] px-4 py-3 text-xs text-[#5E4A24] flex items-start gap-2.5">
+                  <Clock className="h-4 w-4 shrink-0 mt-0.5 text-[#9A7C44]" />
+                  <p className="leading-relaxed">{trace.fallbackNotice}</p>
+                </div>
+              )}
 
-                  {/* Top Metrics Strip */}
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              {/* ──────────────── SECTION A: ORDER & FINANCIAL OVERVIEW ──────────────── */}
+              {activeTab === 'overview' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">
                       <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
-                        Total Time
+                        Lifecycle State
                       </span>
-                      <span className="mt-1 block font-mono tabular-nums text-sm font-semibold text-[#3D3830]">
-                        {formatDuration(trace.metrics.totalDurationMs)}
+                      <span className="mt-1 block text-sm font-semibold capitalize text-[#3D3830]">
+                        {trace.lifecycleState || trace.finalStatus}
                       </span>
                     </div>
                     <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">
                       <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
-                        Synthesis Passes
+                        Credits Charged
                       </span>
                       <span className="mt-1 block font-mono tabular-nums text-sm font-semibold text-[#3D3830]">
-                        {trace.metrics.synthesisPasses}
+                        {trace.orderMeta?.isTestOrder
+                          ? '0 (Test Order)'
+                          : `${(trace.orderMeta?.creditsCharged ?? trace.reconciliation?.creditsCharged ?? 0).toLocaleString()} cr`}
                       </span>
                     </div>
                     <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">
                       <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
-                        Verifier Calls
+                        Generation Cost (USD)
                       </span>
                       <span className="mt-1 block font-mono tabular-nums text-sm font-semibold text-[#3D3830]">
-                        {trace.metrics.verificationCalls}
+                        {effectiveCostState === 'not_recorded'
+                          ? 'Not recorded'
+                          : formatUsd(effectiveCostUsd)}
+                      </span>
+                      <span className="block text-[10px] text-[#8B8275] capitalize">
+                        {effectiveCostState === 'not_recorded'
+                          ? 'No billed spend recorded'
+                          : effectiveCostState === 'partial'
+                            ? 'Partial accumulated spend'
+                            : 'Final spend'}
                       </span>
                     </div>
                     <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">
                       <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
-                        AutoCorrect
+                        Reconciliation
                       </span>
-                      <span className="mt-1 block font-mono tabular-nums text-sm font-semibold text-[#5E4A24]">
-                        {trace.autoCorrected ? `${trace.autoCorrectPasses} pass` : '0'}
-                      </span>
-                    </div>
-                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">
-                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
-                        Total Tokens
-                      </span>
-                      <span className="mt-1 block font-mono tabular-nums text-sm font-semibold text-[#3D3830]">
-                        {trace.metrics.totalTokens.toLocaleString()}
-                      </span>
-                    </div>
-                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">
-                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
-                        Cost (USD)
-                      </span>
-                      <span className="mt-1 block font-mono tabular-nums text-sm font-semibold text-[#3D3830]">
-                        {formatUsd(trace.metrics.costUsd)}
+                      <span className="mt-1 block text-sm font-semibold capitalize text-[#3D3830]">
+                        {(trace.reconciliation?.status || 'unavailable').replace(/_/g, ' ')}
                       </span>
                     </div>
                   </div>
 
-                  {/* Horizontal Timeline Bars Card */}
+                  {/* Order Metadata & Lease */}
+                  <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
+                    <h4 className="text-xs font-semibold text-[#3D3830]">
+                      Order Metadata, Attempt &amp; Lease State
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-[11.5px]">
+                      <div>
+                        <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                          Attempt / Max
+                        </span>
+                        <span className="font-mono tabular-nums text-[#3D3830]">
+                          {trace.orderMeta?.attemptCount ?? trace.attemptNumber ?? 1} /{' '}
+                          {trace.orderMeta?.maxAttempts ?? 3}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                          Lease Owner
+                        </span>
+                        <span className="font-mono text-[#3D3830] break-all">
+                          {trace.orderMeta?.leaseOwner || 'none'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                          Lease Expires
+                        </span>
+                        <span className="font-mono text-[#3D3830]">
+                          {formatDateTime(trace.orderMeta?.leaseExpiresAt)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                          Last Persisted Progress
+                        </span>
+                        <span className="font-mono text-[#3D3830]">
+                          {formatDateTime(trace.lastPersistedProgressAt)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                          Last Heartbeat
+                        </span>
+                        <span className="font-mono text-[#3D3830]">
+                          {formatDateTime(trace.orderMeta?.lastHeartbeatAt)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                          Linked Conversation
+                        </span>
+                        <span className="font-mono text-[#3D3830] break-all">
+                          {trace.orderMeta?.linkedConversationId || '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                          Created / Completed
+                        </span>
+                        <span className="font-mono text-[#5C5449]">
+                          {formatDateTime(trace.orderMeta?.createdAt)} →{' '}
+                          {formatDateTime(trace.orderMeta?.completedAt)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                          Refunded At
+                        </span>
+                        <span className="font-mono text-[#7A3E36]">
+                          {trace.orderMeta?.refundedAt
+                            ? formatDateTime(trace.orderMeta.refundedAt)
+                            : 'Not refunded'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                          Current Stage Key
+                        </span>
+                        <span className="font-mono text-[#3D3830]">
+                          {trace.orderMeta?.stageKey || '—'}
+                        </span>
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* Financial Reconciliation Table */}
                   <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3D3830]/10 pb-2.5">
                       <div>
                         <h4 className="text-xs font-semibold text-[#3D3830]">
-                          Stage Execution Timeline
+                          Wallet Ledger Reconciliation (credit_transactions)
                         </h4>
                         <p className="text-[11px] text-[#8B8275]">
-                          Click any LLM stage row below to expand exact request parameters, system prompt, user prompt, and complete raw response.
+                          Priority: Exact FK → Exact Order Ref → Batch Ref → Legacy Catalog Ref Inferred (ambiguous duplicates flagged).
                         </p>
                       </div>
-                      <div className="flex flex-wrap items-center gap-3 text-[10.5px] text-[#5C5449]">
-                        <span className="inline-flex items-center gap-1">
-                          <span className="h-2 w-2 rounded-sm bg-[#4A453D]" /> Synthesis
+                      {trace.reconciliation && (
+                        <span
+                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
+                            confidenceBadgeStyle(trace.reconciliation.chargeMatchConfidence).cls
+                          }`}
+                        >
+                          Charge: {confidenceBadgeStyle(trace.reconciliation.chargeMatchConfidence).label}
                         </span>
-                        <span className="inline-flex items-center gap-1">
-                          <span className="h-2 w-2 rounded-sm bg-[#2D6A4F]" /> Verify
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <span className="h-2 w-2 rounded-sm bg-[#B8965A]" /> AutoCorrect
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <span className="h-2 w-2 rounded-sm bg-[#7A3E36]" /> Error
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* CI/TI Preparation Bar (derived wall-time delta outside LLM calls) */}
-                    <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] px-3.5 py-2.5 space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <span className="font-semibold text-[#3D3830]">
-                          CI/TI Prep &amp; Prompt Assembly
-                        </span>
-                        <span className="font-mono tabular-nums text-[#5C5449]">
-                          {formatDuration(stageStats.prepMs)} ·{' '}
-                          {trace.evidencePayload.combinedChars.toLocaleString()} evidence chars ·{' '}
-                          {trace.evidencePayload.sheetMode || 'default'}
-                        </span>
-                      </div>
-                      <div className="h-2 w-full rounded-full bg-[#EAE3D7] overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-[#8B8275]"
-                          style={{
-                            width: `${Math.max(
-                              2,
-                              Math.min(
-                                100,
-                                stageStats.totalMs > 0
-                                  ? (stageStats.prepMs / stageStats.totalMs) * 100
-                                  : 0
-                              )
-                            )}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Individual LLM Stage Bars (Expandable) */}
-                    {trace.stages.length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-[#3D3830]/15 px-4 py-6 text-center text-xs text-[#8B8275]">
-                        No LLM stage records captured for this execution trace.
-                      </div>
-                    ) : (
-                      <div className="space-y-2.5">
-                        {trace.stages.map((stage, idx) => {
-                          const key = `${stage.stage}-${stage.attempt}-${stage.chunkIndex ?? 'all'}-${idx}`;
-                          const isOpen = Boolean(expandedStages[key]);
-                          const pct = Math.max(
-                            3,
-                            Math.min(100, (Math.max(0, stage.durationMs || 0) / stageStats.maxStageMs) * 100)
-                          );
-                          const hasErr = Boolean(stage.error);
-                          return (
-                            <div
-                              key={key}
-                              className={`rounded-xl border transition-colors overflow-hidden ${
-                                hasErr
-                                  ? 'border-[#7A3E36]/30 bg-[#7A3E36]/5'
-                                  : 'border-[#3D3830]/12 bg-[#FAF7F2]'
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedStages((prev) => ({ ...prev, [key]: !prev[key] }))
-                                }
-                                className="w-full px-3.5 py-2.5 text-left hover:bg-[#F1ECE3]/60 transition-colors cursor-pointer space-y-2"
-                              >
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    {isOpen ? (
-                                      <ChevronDown className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />
-                                    ) : (
-                                      <ChevronRight className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />
-                                    )}
-                                    <span className="font-semibold text-xs text-[#3D3830] truncate">
-                                      {humanizeStageName(stage)}
-                                    </span>
-                                    <span className="font-mono text-[10px] text-[#8B8275] shrink-0">
-                                      {stagePurposeLabel(stage.purpose)}
-                                      {stage.attempt > 1 ? ` · retry #${stage.attempt}` : ''}
-                                    </span>
-                                    {hasErr && (
-                                      <span className="text-[10px] font-semibold text-[#7A3E36] shrink-0">
-                                        ERROR
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono tabular-nums text-[10.5px] text-[#5C5449]">
-                                    <span className="text-[#3D3830] font-semibold">
-                                      {formatDuration(stage.durationMs)}
-                                    </span>
-                                    <span>
-                                      {stage.promptTokens.toLocaleString()}in /{' '}
-                                      {stage.completionTokens.toLocaleString()}out
-                                    </span>
-                                    <span>{formatUsd(stage.costUsd)}</span>
-                                  </div>
-                                </div>
-
-                                {/* Horizontal Timeline Bar */}
-                                <div className="h-2 w-full rounded-full bg-[#EAE3D7] overflow-hidden">
-                                  <div
-                                    className={`h-full rounded-full transition-all ${stageBarColor(
-                                      stage.purpose,
-                                      hasErr
-                                    )}`}
-                                    style={{ width: `${pct}%` }}
-                                  />
-                                </div>
-
-                                {/* Parameter Strip */}
-                                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[10px] text-[#8B8275]">
-                                  <span>
-                                    model:{' '}
-                                    <span className="text-[#3D3830]">
-                                      {stage.requestParams.model || 'n/a'}
-                                    </span>
-                                  </span>
-                                  <span>
-                                    temp: {stage.requestParams.temperature ?? 'default'}
-                                  </span>
-                                  <span>
-                                    reasoning: {stage.requestParams.reasoningEffort || 'none'}
-                                  </span>
-                                  <span>
-                                    maxTokens: {stage.requestParams.maxTokens ?? 'default'}
-                                  </span>
-                                  {stage.requestParams.jsonMode && <span>jsonMode: true</span>}
-                                </div>
-                              </button>
-
-                              {isOpen && (
-                                <div className="border-t border-[#3D3830]/10 bg-[#FDFBF7] p-3.5 space-y-3">
-                                  {stage.error && (
-                                    <div className="rounded-xl border border-[#7A3E36]/30 bg-[#7A3E36]/8 px-3 py-2 text-[11px] text-[#7A3E36]">
-                                      <strong>Stage error:</strong> {stage.error}
-                                    </div>
-                                  )}
-
-                                  <CodeBlock
-                                    title="Request Parameters"
-                                    meta={`${stage.startedAt} → ${stage.completedAt}`}
-                                    content={JSON.stringify(
-                                      {
-                                        stage: stage.stage,
-                                        purpose: stage.purpose,
-                                        attempt: stage.attempt,
-                                        chunkIndex: stage.chunkIndex,
-                                        totalChunks: stage.totalChunks,
-                                        requestParams: stage.requestParams,
-                                        durationMs: stage.durationMs,
-                                        promptTokens: stage.promptTokens,
-                                        completionTokens: stage.completionTokens,
-                                        totalTokens: stage.totalTokens,
-                                        costUsd: stage.costUsd,
-                                      },
-                                      null,
-                                      2
-                                    )}
-                                    copyKey={`${key}-params`}
-                                    copiedKey={copiedKey}
-                                    onCopy={handleCopy}
-                                    maxHeightClass="max-h-48"
-                                  />
-
-                                  <CodeBlock
-                                    title="Raw System Prompt"
-                                    meta={`${stage.systemPrompt.length.toLocaleString()} chars · ~${approxTokens(
-                                      stage.systemPrompt.length
-                                    ).toLocaleString()} tok`}
-                                    content={stage.systemPrompt}
-                                    copyKey={`${key}-sys`}
-                                    copiedKey={copiedKey}
-                                    onCopy={handleCopy}
-                                  />
-
-                                  <CodeBlock
-                                    title="Raw User Prompt"
-                                    meta={`${stage.userPrompt.length.toLocaleString()} chars · ~${approxTokens(
-                                      stage.userPrompt.length
-                                    ).toLocaleString()} tok`}
-                                    content={stage.userPrompt}
-                                    copyKey={`${key}-usr`}
-                                    copiedKey={copiedKey}
-                                    onCopy={handleCopy}
-                                  />
-
-                                  <CodeBlock
-                                    title="Complete Raw Response"
-                                    meta={`${stage.rawResponse.length.toLocaleString()} chars · ~${approxTokens(
-                                      stage.rawResponse.length
-                                    ).toLocaleString()} tok`}
-                                    content={stage.rawResponse}
-                                    copyKey={`${key}-resp`}
-                                    copiedKey={copiedKey}
-                                    onCopy={handleCopy}
-                                    maxHeightClass="max-h-96"
-                                  />
-
-                                  {stage.parsedJson && (
-                                    <CodeBlock
-                                      title="Parsed JSON Output"
-                                      content={JSON.stringify(stage.parsedJson, null, 2)}
-                                      copyKey={`${key}-parsed`}
-                                      copiedKey={copiedKey}
-                                      onCopy={handleCopy}
-                                    />
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </section>
-
-                  {/* Trace Retention & Runtime Models Footer */}
-                  <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5C5449]">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono">
-                      <span>base: {trace.resolvedConfig.runtimeModels.baseModel || '—'}</span>
-                      <span>verify: {trace.resolvedConfig.runtimeModels.verifyModel || '—'}</span>
-                      <span>
-                        autocorrect: {trace.resolvedConfig.runtimeModels.autoCorrectModel || '—'}
-                      </span>
-                    </div>
-                    <div className="text-[#8B8275]">
-                      Captured {formatDateTime(trace.capturedAt)} · Retention until{' '}
-                      {formatDateTime(traceMeta?.retention_expires_at || trace.retentionExpiresAt)}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ──────────────── TAB 2: PROMPTS & MODIFIERS ──────────────── */}
-              {activeTab === 'prompts' && (
-                <div className="space-y-4">
-                  {/* Assembly Summary */}
-                  <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h4 className="text-xs font-semibold text-[#3D3830]">
-                        Assembled Prompt Components ({trace.promptAssembly.components.length})
-                      </h4>
-                      <p className="text-[11.5px] text-[#8B8275]">
-                        Complete verbatim bodies with source provenance (locked_inherited / global / override), version or hash, and approximate token size.
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums text-[11px] text-[#3D3830]">
-                      <span>
-                        {trace.promptAssembly.totalChars.toLocaleString()} chars · ~
-                        {trace.promptAssembly.totalApproxTokens.toLocaleString()} tok
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setShowAssembledPrompts((v) => !v)}
-                        className="inline-flex items-center gap-1 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1 font-sans text-[11px] font-medium text-[#3D3830] hover:bg-[#EAE3D7] cursor-pointer"
-                      >
-                        {showAssembledPrompts ? (
-                          <ChevronDown className="h-3 w-3" />
-                        ) : (
-                          <ChevronRight className="h-3 w-3" />
-                        )}
-                        <span>
-                          {showAssembledPrompts ? 'Hide full assembled' : 'View full assembled'}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {showAssembledPrompts && (
-                    <div className="space-y-3">
-                      <CodeBlock
-                        title="Full Assembled System Prompt"
-                        meta={`${trace.promptAssembly.assembledSystemPrompt.length.toLocaleString()} chars`}
-                        content={trace.promptAssembly.assembledSystemPrompt}
-                        copyKey="assembled-sys"
-                        copiedKey={copiedKey}
-                        onCopy={handleCopy}
-                        maxHeightClass="max-h-96"
-                      />
-                      <CodeBlock
-                        title="Full Assembled User Prompt"
-                        meta={`${trace.promptAssembly.assembledUserPrompt.length.toLocaleString()} chars`}
-                        content={trace.promptAssembly.assembledUserPrompt}
-                        copyKey="assembled-usr"
-                        copiedKey={copiedKey}
-                        onCopy={handleCopy}
-                        maxHeightClass="max-h-96"
-                      />
-                    </div>
-                  )}
-
-                  {/* Auto-Assembled Investigative Mandate */}
-                  <section className="rounded-2xl border border-[#B8965A]/35 bg-[#FDFBF7] overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => setShowMandate((v) => !v)}
-                      className="w-full flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-left hover:bg-[#FAF7F2] cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2">
-                        {showMandate ? (
-                          <ChevronDown className="h-3.5 w-3.5 text-[#5C5449]" />
-                        ) : (
-                          <ChevronRight className="h-3.5 w-3.5 text-[#5C5449]" />
-                        )}
-                        <Sparkles className="h-3.5 w-3.5 text-[#9A7C44]" />
-                        <span className="text-xs font-semibold text-[#3D3830]">
-                          Auto-Assembled Investigative Mandate
-                        </span>
-                      </div>
-                      <span className="font-mono tabular-nums text-[10.5px] text-[#8B8275]">
-                        {trace.investigativeMandate.text.length.toLocaleString()} chars · ~
-                        {approxTokens(trace.investigativeMandate.text.length).toLocaleString()} tok
-                      </span>
-                    </button>
-                    {showMandate && (
-                      <div className="border-t border-[#3D3830]/10 p-4 space-y-3 bg-[#FAF7F2]">
-                        <CodeBlock
-                          title="Mandate Text Supplied to Model & Verifier"
-                          content={trace.investigativeMandate.text}
-                          copyKey="mandate-text"
-                          copiedKey={copiedKey}
-                          onCopy={handleCopy}
-                          maxHeightClass="max-h-80"
-                        />
-                        <CodeBlock
-                          title="Structured Mandate JSON"
-                          content={JSON.stringify(trace.investigativeMandate.structured, null, 2)}
-                          copyKey="mandate-json"
-                          copiedKey={copiedKey}
-                          onCopy={handleCopy}
-                          maxHeightClass="max-h-56"
-                        />
-                      </div>
-                    )}
-                  </section>
-
-                  {/* Ordered Prompt & Modifier Components */}
-                  <div className="space-y-2.5">
-                    {trace.promptAssembly.components.length === 0 ? (
-                      <div className="rounded-2xl border border-dashed border-[#3D3830]/15 bg-[#FDFBF7] p-6 text-center text-xs text-[#8B8275]">
-                        No individual prompt components recorded. Inspect the full assembled prompts above.
-                      </div>
-                    ) : (
-                      trace.promptAssembly.components.map((comp: ReportOrderTracePromptComponent) => {
-                        const key = `${comp.order}-${comp.key}`;
-                        const isOpen = Boolean(expandedPrompts[key]);
-                        const badge = sourceBadgeStyle(comp.source);
-                        return (
-                          <div
-                            key={key}
-                            className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden"
-                          >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setExpandedPrompts((prev) => ({ ...prev, [key]: !prev[key] }))
-                              }
-                              className="w-full px-4 py-3 text-left hover:bg-[#FAF7F2] transition-colors cursor-pointer flex flex-wrap items-center justify-between gap-2"
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                {isOpen ? (
-                                  <ChevronDown className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />
-                                ) : (
-                                  <ChevronRight className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />
-                                )}
-                                <span className="font-mono text-[10.5px] text-[#8B8275]">
-                                  #{comp.order}
-                                </span>
-                                <span className="text-xs font-semibold text-[#3D3830] truncate">
-                                  {comp.label}
-                                </span>
-                                {comp.slug && (
-                                  <span className="font-mono text-[10.5px] text-[#8B8275] truncate">
-                                    {comp.slug}
-                                  </span>
-                                )}
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                <span
-                                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium ${badge.cls}`}
-                                >
-                                  {badge.label === 'locked_inherited' && (
-                                    <Lock className="h-2.5 w-2.5" />
-                                  )}
-                                  {badge.label}
-                                </span>
-                                {comp.versionOrHash && (
-                                  <span className="font-mono text-[10px] text-[#8B8275]">
-                                    {comp.versionOrHash.slice(0, 14)}
-                                  </span>
-                                )}
-                                <span className="font-mono tabular-nums text-[10.5px] text-[#5C5449]">
-                                  {comp.charCount.toLocaleString()}c · ~
-                                  {comp.approxTokens.toLocaleString()}t
-                                </span>
-                              </div>
-                            </button>
-
-                            {isOpen && (
-                              <div className="border-t border-[#3D3830]/10 p-3.5 bg-[#FAF7F2]">
-                                <CodeBlock
-                                  title={`${comp.role} · ${comp.key}`}
-                                  meta={`source=${comp.source}${
-                                    comp.versionOrHash ? ` · ver/hash=${comp.versionOrHash}` : ''
-                                  }`}
-                                  content={comp.body}
-                                  copyKey={`comp-${key}`}
-                                  copiedKey={copiedKey}
-                                  onCopy={handleCopy}
-                                  maxHeightClass="max-h-96"
-                                />
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-
-                  {/* Report-only Modifiers & Legacy Pinned Directive */}
-                  {(trace.promptAssembly.reportOnlyModifiers.length > 0 ||
-                    trace.promptAssembly.legacyPinnedDirectiveText) && (
-                    <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 space-y-3">
-                      <h4 className="text-xs font-semibold text-[#3D3830]">
-                        Additional Report-Only Modifiers &amp; Legacy Directives
-                      </h4>
-                      {trace.promptAssembly.reportOnlyModifiers.map((mod) => (
-                        <CodeBlock
-                          key={mod.slug}
-                          title={`report_modifier · ${mod.slug}`}
-                          meta={`${mod.charCount.toLocaleString()} chars`}
-                          content={mod.body}
-                          copyKey={`rmod-${mod.slug}`}
-                          copiedKey={copiedKey}
-                          onCopy={handleCopy}
-                        />
-                      ))}
-                      {trace.promptAssembly.legacyPinnedDirectiveText && (
-                        <CodeBlock
-                          title="Legacy Pinned Directive Text"
-                          content={trace.promptAssembly.legacyPinnedDirectiveText}
-                          copyKey="legacy-directive"
-                          copiedKey={copiedKey}
-                          onCopy={handleCopy}
-                        />
                       )}
-                    </section>
-                  )}
+                    </div>
+
+                    {trace.reconciliation?.batchId && (
+                      <div className="rounded-xl border border-[#B8965A]/30 bg-[#FBF6EB] px-3.5 py-2.5 text-[11px] text-[#5E4A24] flex flex-wrap gap-x-4 gap-y-1 font-mono tabular-nums">
+                        <span>Batch: {trace.reconciliation.batchId}</span>
+                        <span>Siblings: {trace.reconciliation.batchSiblingCount ?? 1}</span>
+                        <span>
+                          Batch Total: {(trace.reconciliation.batchTotalCredits ?? 0).toLocaleString()} cr
+                        </span>
+                        <span>
+                          Batch Refunded: {(trace.reconciliation.batchRefundedCredits ?? 0).toLocaleString()} cr
+                        </span>
+                      </div>
+                    )}
+
+                    {!trace.reconciliation || trace.reconciliation.transactions.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-[#3D3830]/15 px-4 py-5 text-center text-xs text-[#8B8275]">
+                        {trace.reconciliation?.notes?.[0] ||
+                          'No matching credit_transactions records linked to this order.'}
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-[11.5px]">
+                          <thead>
+                            <tr className="border-b border-[#3D3830]/10 text-[10px] uppercase tracking-wider text-[#8B8275]">
+                              <th className="py-2 pr-3 font-medium">Role</th>
+                              <th className="py-2 px-2 font-medium">Match Confidence</th>
+                              <th className="py-2 px-2 font-medium">Type</th>
+                              <th className="py-2 px-2 font-medium">Amount</th>
+                              <th className="py-2 px-2 font-medium">Reference ID</th>
+                              <th className="py-2 px-2 font-medium">Tx ID</th>
+                              <th className="py-2 pl-2 font-medium">Created</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#3D3830]/8">
+                            {trace.reconciliation.transactions.map((tx) => {
+                              const badge = confidenceBadgeStyle(tx.matchConfidence);
+                              return (
+                                <tr key={`${tx.role}-${tx.id}`}>
+                                  <td className="py-2 pr-3 font-semibold capitalize text-[#3D3830]">
+                                    {tx.role.replace(/_/g, ' ')}
+                                  </td>
+                                  <td className="py-2 px-2">
+                                    <span
+                                      className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium ${badge.cls}`}
+                                      title={tx.matchReason}
+                                    >
+                                      {badge.label}
+                                    </span>
+                                  </td>
+                                  <td className="py-2 px-2 font-mono text-[10.5px] text-[#5C5449]">
+                                    {tx.txType}
+                                  </td>
+                                  <td className="py-2 px-2 font-mono tabular-nums font-semibold text-[#3D3830]">
+                                    {tx.amount > 0 ? `+${tx.amount.toLocaleString()}` : tx.amount.toLocaleString()} cr
+                                  </td>
+                                  <td className="py-2 px-2 font-mono text-[10.5px] text-[#5C5449] break-all max-w-[160px]">
+                                    {tx.referenceId || '—'}
+                                  </td>
+                                  <td className="py-2 px-2 font-mono text-[10.5px] text-[#8B8275] break-all max-w-[160px]">
+                                    {tx.id}
+                                  </td>
+                                  <td className="py-2 pl-2 font-mono text-[10.5px] text-[#8B8275] whitespace-nowrap">
+                                    {formatDateTime(tx.createdAt)}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {trace.reconciliation && trace.reconciliation.notes.length > 0 && (
+                      <ul className="space-y-1 text-[11px] text-[#5C5449] pt-1">
+                        {trace.reconciliation.notes.map((n, i) => (
+                          <li key={i}>• {n}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
                 </div>
               )}
 
-              {/* ──────────────── TAB 3: EVIDENCE & CONTEXT ──────────────── */}
+              {/* ──────────────── SECTION B: ANALYTICAL CONTEXT & PROMPTS ──────────────── */}
               {activeTab === 'evidence' && (
                 <div className="space-y-4">
                   {/* Profile Snapshots */}
@@ -1367,13 +1223,66 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                     )}
                   </div>
 
+                  {/* Checkpoint Inventory */}
+                  <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="text-xs font-semibold text-[#3D3830]">
+                        Checkpoint Inventory
+                      </h4>
+                      <span className="font-mono text-[10.5px] text-[#5C5449]">
+                        type: {trace.checkpointInventory?.checkpointType || 'none'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px]">
+                      <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-2.5">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                          Step Outputs
+                        </span>
+                        <span className="font-mono tabular-nums text-[#3D3830] font-semibold">
+                          {trace.checkpointInventory?.stepOutputsCount ?? 0} pass(es)
+                        </span>
+                      </div>
+                      <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-2.5">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                          Payload Size
+                        </span>
+                        <span className="font-mono tabular-nums text-[#3D3830] font-semibold">
+                          {formatBytes(trace.checkpointInventory?.stepOutputsByteSize)}
+                        </span>
+                      </div>
+                      <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-2.5">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                          Primary Valid
+                        </span>
+                        <span className="font-mono text-[#3D3830] font-semibold">
+                          {trace.checkpointInventory?.primaryStepsValid === null ||
+                          trace.checkpointInventory?.primaryStepsValid === undefined
+                            ? '—'
+                            : trace.checkpointInventory.primaryStepsValid
+                              ? 'Yes'
+                              : 'No'}
+                        </span>
+                      </div>
+                      <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-2.5">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                          AutoCorrect Draft
+                        </span>
+                        <span className="font-mono text-[#3D3830] font-semibold">
+                          {trace.checkpointInventory?.hasAutoCorrectedDraft
+                            ? `Saved (${trace.checkpointInventory.autoCorrectPasses}×)`
+                            : 'None'}
+                        </span>
+                      </div>
+                    </div>
+                  </section>
+
                   {/* CI/TI Provenance & Hashes */}
                   <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3D3830]/10 pb-2.5">
                       <div className="flex items-center gap-2">
                         <Layers className="h-4 w-4 text-[#9A7C44]" />
                         <h4 className="text-xs font-semibold text-[#3D3830]">
-                          CI / TI Provenance &amp; Snapshot Hashes
+                          CI / TI Provenance, JEV Routing &amp; Snapshot Hashes
                         </h4>
                       </div>
                       <span className="font-mono text-[10.5px] text-[#5C5449]">
@@ -1382,6 +1291,14 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 text-[11.5px]">
+                      <div>
+                        <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                          JEV Routing
+                        </span>
+                        <span className="font-mono text-[#3D3830]">
+                          Skipped (pinned ci_config_json)
+                        </span>
+                      </div>
                       <div>
                         <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
                           CI Sheet Mode
@@ -1438,99 +1355,195 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                           {trace.evidencePayload.t08Hash || '—'}
                         </span>
                       </div>
-                      <div>
-                        <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
-                          Size (Chars / ~Tok)
-                        </span>
-                        <span className="font-mono tabular-nums text-[#3D3830]">
-                          {trace.evidencePayload.combinedChars.toLocaleString()}c · ~
-                          {approxTokens(trace.evidencePayload.combinedChars).toLocaleString()}t
+                    </div>
+                  </section>
+
+                  {/* Auto-Assembled Investigative Mandate */}
+                  <section className="rounded-2xl border border-[#B8965A]/35 bg-[#FDFBF7] overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowMandate((v) => !v)}
+                      className="w-full flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-left hover:bg-[#FAF7F2] cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2">
+                        {showMandate ? (
+                          <ChevronDown className="h-3.5 w-3.5 text-[#5C5449]" />
+                        ) : (
+                          <ChevronRight className="h-3.5 w-3.5 text-[#5C5449]" />
+                        )}
+                        <Sparkles className="h-3.5 w-3.5 text-[#9A7C44]" />
+                        <span className="text-xs font-semibold text-[#3D3830]">
+                          Auto-Assembled Investigative Mandate
                         </span>
                       </div>
-                    </div>
-
-                    {trace.profileSnapshots.chartB && (
-                      <div className="border-t border-[#3D3830]/8 pt-2.5 flex flex-wrap gap-x-5 gap-y-1 font-mono text-[11px] text-[#5C5449]">
-                        <span>
-                          partnerVersion: {trace.evidencePayload.partnerChartVersion || '—'}
-                        </span>
-                        <span>partnerK10: {trace.evidencePayload.partnerK10Hash || '—'}</span>
-                        <span>partnerT08: {trace.evidencePayload.partnerT08Hash || '—'}</span>
+                      <span className="font-mono tabular-nums text-[10.5px] text-[#8B8275]">
+                        {trace.investigativeMandate.text.length.toLocaleString()} chars · ~
+                        {approxTokens(trace.investigativeMandate.text.length).toLocaleString()} tok
+                      </span>
+                    </button>
+                    {showMandate && (
+                      <div className="border-t border-[#3D3830]/10 p-4 space-y-3 bg-[#FAF7F2]">
+                        <CodeBlock
+                          title="Mandate Text Supplied to Model & Verifier"
+                          content={trace.investigativeMandate.text}
+                          copyKey="mandate-text"
+                          copiedKey={copiedKey}
+                          onCopy={handleCopy}
+                          maxHeightClass="max-h-72"
+                        />
+                        <CodeBlock
+                          title="Structured Mandate JSON"
+                          content={JSON.stringify(trace.investigativeMandate.structured, null, 2)}
+                          copyKey="mandate-json"
+                          copiedKey={copiedKey}
+                          onCopy={handleCopy}
+                          maxHeightClass="max-h-56"
+                        />
                       </div>
                     )}
+                  </section>
+
+                  {/* Master Modifiers & Prompt Assembly */}
+                  <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-semibold text-[#3D3830]">
+                          Master Modifiers &amp; Prompt Components ({trace.promptAssembly.components.length})
+                        </h4>
+                        <p className="text-[11px] text-[#8B8275]">
+                          {trace.promptAssembly.totalChars.toLocaleString()} chars · ~
+                          {trace.promptAssembly.totalApproxTokens.toLocaleString()} est. tokens
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowAssembledPrompts((v) => !v)}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1 text-[11px] font-medium text-[#3D3830] hover:bg-[#EAE3D7] cursor-pointer"
+                      >
+                        {showAssembledPrompts ? 'Hide full assembled' : 'View full assembled'}
+                      </button>
+                    </div>
+
+                    {showAssembledPrompts && (
+                      <div className="space-y-3">
+                        <CodeBlock
+                          title="Full Assembled System Prompt"
+                          meta={`${trace.promptAssembly.assembledSystemPrompt.length.toLocaleString()} chars`}
+                          content={trace.promptAssembly.assembledSystemPrompt}
+                          copyKey="assembled-sys"
+                          copiedKey={copiedKey}
+                          onCopy={handleCopy}
+                          maxHeightClass="max-h-96"
+                        />
+                        <CodeBlock
+                          title="Full Assembled User Prompt"
+                          meta={`${trace.promptAssembly.assembledUserPrompt.length.toLocaleString()} chars`}
+                          content={trace.promptAssembly.assembledUserPrompt}
+                          copyKey="assembled-usr"
+                          copiedKey={copiedKey}
+                          onCopy={handleCopy}
+                          maxHeightClass="max-h-96"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      {trace.promptAssembly.components.map((comp: ReportOrderTracePromptComponent) => {
+                        const key = `${comp.order}-${comp.key}`;
+                        const isOpen = Boolean(expandedPrompts[key]);
+                        const badge = sourceBadgeStyle(comp.source);
+                        return (
+                          <div
+                            key={key}
+                            className="rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] overflow-hidden"
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedPrompts((prev) => ({ ...prev, [key]: !prev[key] }))
+                              }
+                              className="w-full px-3.5 py-2.5 text-left hover:bg-[#F1ECE3]/60 cursor-pointer flex flex-wrap items-center justify-between gap-2"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                {isOpen ? (
+                                  <ChevronDown className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />
+                                ) : (
+                                  <ChevronRight className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />
+                                )}
+                                <span className="font-mono text-[10.5px] text-[#8B8275]">
+                                  #{comp.order}
+                                </span>
+                                <span className="text-xs font-semibold text-[#3D3830] truncate">
+                                  {comp.label}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium ${badge.cls}`}
+                                >
+                                  {badge.label}
+                                </span>
+                                <span className="font-mono tabular-nums text-[10.5px] text-[#5C5449]">
+                                  {comp.charCount.toLocaleString()}c · ~
+                                  {comp.approxTokens.toLocaleString()}t
+                                </span>
+                              </div>
+                            </button>
+                            {isOpen && (
+                              <div className="border-t border-[#3D3830]/10 p-3 bg-[#FDFBF7]">
+                                <CodeBlock
+                                  title={`${comp.role} · ${comp.key}`}
+                                  content={comp.body}
+                                  copyKey={`comp-${key}`}
+                                  copiedKey={copiedKey}
+                                  onCopy={handleCopy}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </section>
 
                   {/* Overflow Log */}
                   <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
                     <h4 className="text-xs font-semibold text-[#3D3830]">
-                      Verifier Context Budget &amp; Overflow Log ({trace.evidencePayload.overflowLog.length})
+                      Context Budget, Truncation &amp; Overflow Log ({trace.evidencePayload.overflowLog.length})
                     </h4>
                     {trace.evidencePayload.overflowLog.length === 0 ? (
                       <p className="text-[11.5px] text-[#8B8275]">
-                        No overflow checks logged for this trace.
+                        No overflow or truncation decisions logged.
                       </p>
                     ) : (
-                      <div className="space-y-2.5">
+                      <div className="space-y-2">
                         {trace.evidencePayload.overflowLog.map((ov, i) => (
                           <div
                             key={`${ov.stagePrefix}-${i}`}
-                            className={`rounded-xl border p-3.5 space-y-2 text-[11.5px] ${
+                            className={`rounded-xl border p-3 text-[11px] space-y-1 ${
                               ov.overflowed
                                 ? 'border-[#B8965A]/45 bg-[#F5EFE3]/60'
                                 : 'border-[#2D6A4F]/25 bg-[#2D6A4F]/5'
                             }`}
                           >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-mono font-semibold text-[#3D3830]">
-                                {ov.stagePrefix} · strategy: {ov.strategy}
-                              </span>
-                              <span
-                                className={`font-semibold ${
-                                  ov.overflowed ? 'text-[#5E4A24]' : 'text-[#2D6A4F]'
-                                }`}
-                              >
-                                {ov.overflowed
-                                  ? `Overflowed → ${ov.totalChunks} chunk(s)`
-                                  : 'Single pass (within budget)'}
-                              </span>
+                            <div className="font-mono font-semibold text-[#3D3830]">
+                              {ov.stagePrefix} · {ov.strategy} ·{' '}
+                              {ov.overflowed ? `Overflowed → ${ov.totalChunks} chunk(s)` : 'Single pass'}
                             </div>
-                            <div className="font-mono tabular-nums text-[10.5px] text-[#5C5449]">
-                              combined: {ov.combinedChars.toLocaleString()} / budget:{' '}
-                              {ov.budgetChars.toLocaleString()} chars · base:{' '}
-                              {ov.baseChars.toLocaleString()} · evidence:{' '}
-                              {ov.evidenceChars.toLocaleString()}
+                            <div className="font-mono tabular-nums text-[#5C5449]">
+                              {ov.combinedChars.toLocaleString()} / {ov.budgetChars.toLocaleString()} chars
                             </div>
-                            {ov.chunks.length > 0 && (
-                              <div className="space-y-1 pt-1">
-                                {ov.chunks.map((ch) => (
-                                  <div
-                                    key={ch.chunkIndex}
-                                    className="rounded-lg border border-[#3D3830]/10 bg-[#FDFBF7] px-2.5 py-1.5 font-mono text-[10.5px] text-[#5C5449]"
-                                  >
-                                    <span className="font-semibold text-[#3D3830]">
-                                      Chunk {ch.chunkIndex + 1}: {ch.label}
-                                    </span>{' '}
-                                    ({ch.chars.toLocaleString()} chars)
-                                    {ch.sectionTitles.length > 0 && (
-                                      <span className="block text-[10px] text-[#8B8275] mt-0.5">
-                                        Sections: {ch.sectionTitles.join(' · ')}
-                                      </span>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
-                            )}
                           </div>
                         ))}
                       </div>
                     )}
                   </section>
 
-                  {/* Full Copyable CI/TI Payload */}
+                  {/* Full Copyable Evidence Slices */}
                   <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h4 className="text-xs font-semibold text-[#3D3830]">
-                        CI / TI Evidence Payload Supplied to Model
+                        CI / TI Evidence Payload
                       </h4>
                       <div className="flex flex-wrap gap-1">
                         {(
@@ -1550,7 +1563,7 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                             key={id}
                             type="button"
                             onClick={() => setEvidenceSlice(id)}
-                            className={`rounded-full px-2.5 py-1 text-[10.5px] font-medium cursor-pointer transition-colors ${
+                            className={`rounded-full px-2.5 py-1 text-[10.5px] font-medium cursor-pointer ${
                               evidenceSlice === id
                                 ? 'bg-[#4A453D] text-[#FAF7F2]'
                                 : 'bg-[#F1ECE3] text-[#5C5449] hover:bg-[#EAE3D7]'
@@ -1561,26 +1574,242 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                         ))}
                       </div>
                     </div>
-
                     <CodeBlock
                       title={`Evidence Payload (${evidenceSlice})`}
-                      meta={`${evidenceSliceContent.length.toLocaleString()} chars · ~${approxTokens(
-                        evidenceSliceContent.length
-                      ).toLocaleString()} tok`}
+                      meta={`${evidenceSliceContent.length.toLocaleString()} chars`}
                       content={evidenceSliceContent}
                       copyKey={`evidence-${evidenceSlice}`}
                       copiedKey={copiedKey}
                       onCopy={handleCopy}
-                      maxHeightClass="max-h-[420px]"
+                      maxHeightClass="max-h-[380px]"
                     />
                   </section>
                 </div>
               )}
 
-              {/* ──────────────── TAB 4: INTEGRITY & OUTPUT ──────────────── */}
-              {activeTab === 'integrity' && (
+              {/* ──────────────── SECTION C: MODEL EXECUTION ──────────────── */}
+              {activeTab === 'execution' && (
                 <div className="space-y-4">
-                  {/* Deterministic Findings */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                        Input Tokens
+                      </span>
+                      <span className="mt-1 block font-mono tabular-nums text-sm font-semibold text-[#3D3830]">
+                        {trace.metrics.promptTokens.toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                        Output Tokens
+                      </span>
+                      <span className="mt-1 block font-mono tabular-nums text-sm font-semibold text-[#3D3830]">
+                        {trace.metrics.completionTokens.toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                        Cached Tokens
+                      </span>
+                      <span className="mt-1 block font-mono tabular-nums text-sm font-semibold text-[#3D3830]">
+                        {trace.metrics.cachedTokens?.toLocaleString() ?? '—'}
+                      </span>
+                    </div>
+                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                        Reasoning Tokens
+                      </span>
+                      <span className="mt-1 block font-mono tabular-nums text-sm font-semibold text-[#3D3830]">
+                        {trace.metrics.reasoningTokens?.toLocaleString() ?? '—'}
+                      </span>
+                    </div>
+                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                        Total Time
+                      </span>
+                      <span className="mt-1 block font-mono tabular-nums text-sm font-semibold text-[#3D3830]">
+                        {formatDuration(trace.metrics.totalDurationMs)}
+                      </span>
+                    </div>
+                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                        Cost (USD)
+                      </span>
+                      <span className="mt-1 block font-mono tabular-nums text-sm font-semibold text-[#3D3830]">
+                        {effectiveCostState === 'not_recorded'
+                          ? 'Not recorded'
+                          : formatUsd(effectiveCostUsd)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {trace.stages.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-[#3D3830]/15 bg-[#FDFBF7] p-6 text-center text-xs text-[#8B8275]">
+                      No LLM stage records captured yet for this order.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {trace.stages.map((stage, idx) => {
+                        const key = `exec-${stage.stage}-${stage.attempt}-${idx}`;
+                        const isOpen = Boolean(expandedStages[key]);
+                        const hasErr = Boolean(stage.error) || stage.status === 'failed';
+                        return (
+                          <div
+                            key={key}
+                            className={`rounded-2xl border overflow-hidden ${
+                              hasErr
+                                ? 'border-[#7A3E36]/30 bg-[#7A3E36]/5'
+                                : 'border-[#3D3830]/12 bg-[#FDFBF7]'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedStages((prev) => ({ ...prev, [key]: !prev[key] }))
+                              }
+                              className="w-full px-4 py-3 text-left hover:bg-[#FAF7F2] cursor-pointer space-y-1.5"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  {isOpen ? (
+                                    <ChevronDown className="h-3.5 w-3.5 text-[#5C5449]" />
+                                  ) : (
+                                    <ChevronRight className="h-3.5 w-3.5 text-[#5C5449]" />
+                                  )}
+                                  <span className="font-semibold text-xs text-[#3D3830]">
+                                    {humanizeStageName(stage)}
+                                  </span>
+                                  <span className="font-mono text-[10px] text-[#8B8275]">
+                                    {stagePurposeLabel(stage.purpose)} · attempt #{stage.attempt}
+                                  </span>
+                                  {stage.status === 'running' && (
+                                    <span className="rounded border border-[#B8965A]/40 bg-[#F5EFE3] px-1.5 py-0.5 text-[10px] text-[#5E4A24]">
+                                      Running
+                                    </span>
+                                  )}
+                                  {stage.timedOut && (
+                                    <span className="rounded border border-[#7A3E36]/35 bg-[#7A3E36]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[#7A3E36]">
+                                      Timed out
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="font-mono tabular-nums text-[10.5px] text-[#3D3830]">
+                                  {formatDuration(stage.durationMs)} ·{' '}
+                                  {formatUsd(stage.costUsd)}
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[10px] text-[#8B8275]">
+                                <span>provider: {stage.provider || stage.requestParams.provider || 'openrouter'}</span>
+                                <span>model: {stage.requestParams.model || 'n/a'}</span>
+                                <span>reasoning: {stage.requestParams.reasoningEffort || 'none'}</span>
+                                <span>in/out: {stage.promptTokens.toLocaleString()}/{stage.completionTokens.toLocaleString()}</span>
+                                <span>cached: {stage.cachedTokens?.toLocaleString() ?? '—'}</span>
+                                <span>reasonTok: {stage.reasoningTokens?.toLocaleString() ?? '—'}</span>
+                                <span>finish: {stage.finishReason || '—'}</span>
+                                <span>retries: {stage.retryCount ?? 0}</span>
+                                <span>reqId: {stage.upstreamRequestId || '—'}</span>
+                                {stage.normalizedErrorCode && (
+                                  <span className="text-[#7A3E36] font-semibold">
+                                    errCode: {stage.normalizedErrorCode}
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                            {isOpen && (
+                              <div className="border-t border-[#3D3830]/10 p-4 space-y-3 bg-[#FAF7F2]">
+                                {stage.error && (
+                                  <div className="rounded-xl border border-[#7A3E36]/30 bg-[#7A3E36]/8 px-3 py-2 text-[11px] text-[#7A3E36]">
+                                    <strong>Stage error:</strong> {stage.error}
+                                  </div>
+                                )}
+                                <CodeBlock
+                                  title="Request Parameters & Telemetry"
+                                  meta={`${stage.startedAt} → ${stage.completedAt}`}
+                                  content={JSON.stringify(
+                                    {
+                                      stage: stage.stage,
+                                      purpose: stage.purpose,
+                                      status: stage.status ?? 'completed',
+                                      attempt: stage.attempt,
+                                      provider: stage.provider || stage.requestParams.provider || 'openrouter',
+                                      requestParams: stage.requestParams,
+                                      durationMs: stage.durationMs,
+                                      promptTokens: stage.promptTokens,
+                                      completionTokens: stage.completionTokens,
+                                      cachedTokens: stage.cachedTokens ?? null,
+                                      reasoningTokens: stage.reasoningTokens ?? null,
+                                      totalTokens: stage.totalTokens,
+                                      costUsd: stage.costUsd,
+                                      finishReason: stage.finishReason ?? null,
+                                      continuationCount: stage.continuationCount ?? null,
+                                      retryCount: stage.retryCount ?? 0,
+                                      timedOut: Boolean(stage.timedOut),
+                                      upstreamRequestId: stage.upstreamRequestId ?? null,
+                                      normalizedErrorCode: stage.normalizedErrorCode ?? null,
+                                      reasoningFallbackApplied: Boolean(stage.reasoningFallbackApplied),
+                                      reasoningFallbackReason: stage.reasoningFallbackReason ?? null,
+                                    },
+                                    null,
+                                    2
+                                  )}
+                                  copyKey={`${key}-params`}
+                                  copiedKey={copiedKey}
+                                  onCopy={handleCopy}
+                                  maxHeightClass="max-h-56"
+                                />
+                                <CodeBlock
+                                  title="Raw System Prompt"
+                                  content={stage.systemPrompt}
+                                  copyKey={`${key}-sys`}
+                                  copiedKey={copiedKey}
+                                  onCopy={handleCopy}
+                                />
+                                <CodeBlock
+                                  title="Raw User Prompt"
+                                  content={stage.userPrompt}
+                                  copyKey={`${key}-usr`}
+                                  copiedKey={copiedKey}
+                                  onCopy={handleCopy}
+                                />
+                                <CodeBlock
+                                  title="Complete Raw Response"
+                                  content={stage.rawResponse}
+                                  copyKey={`${key}-resp`}
+                                  copiedKey={copiedKey}
+                                  onCopy={handleCopy}
+                                  maxHeightClass="max-h-96"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* ──────────────── SECTION D: VERIFICATION & AUTOCORRECT ──────────────── */}
+              {activeTab === 'verification' && (
+                <div className="space-y-4">
+                  <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#3D3830]">
+                      Verification Pipeline State
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
+                        effectiveVerificationState === 'executed'
+                          ? 'border-[#2D6A4F]/30 bg-[#2D6A4F]/10 text-[#2D6A4F]'
+                          : effectiveVerificationState === 'failed'
+                            ? 'border-[#7A3E36]/30 bg-[#7A3E36]/10 text-[#7A3E36]'
+                            : 'border-[#B8965A]/40 bg-[#F5EFE3] text-[#5E4A24]'
+                      }`}
+                    >
+                      {effectiveVerificationState}
+                    </span>
+                  </div>
+
+                  {/* Deterministic Checks */}
                   <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
                     <h4 className="text-xs font-semibold text-[#3D3830]">
                       Deterministic Checks (Initial &amp; Final)
@@ -1597,36 +1826,12 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                     </div>
                   </section>
 
-                  {/* Independent Verifier JSON Output (per chunk if multi-pass) */}
+                  {/* Independent Verifier Calls */}
                   <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h4 className="text-xs font-semibold text-[#3D3830]">
-                        Independent Verifier Output ({stageStats.initialVerifyStages.length} initial ·{' '}
-                        {stageStats.postCorrectionVerifyStages.length} post-correction)
-                      </h4>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
-                          trace.verifierRan
-                            ? trace.remainingDefects.length === 0
-                              ? 'border-[#2D6A4F]/30 bg-[#2D6A4F]/10 text-[#2D6A4F]'
-                              : 'border-[#7A3E36]/30 bg-[#7A3E36]/10 text-[#7A3E36]'
-                            : 'border-[#3D3830]/15 bg-[#F1ECE3] text-[#5C5449]'
-                        }`}
-                      >
-                        {trace.verifierRan ? (
-                          trace.remainingDefects.length === 0 ? (
-                            <>
-                              <CheckCircle2 className="h-3 w-3" /> Verified Clean
-                            </>
-                          ) : (
-                            `${trace.remainingDefects.length} Unresolved`
-                          )
-                        ) : (
-                          'Verifier Not Run'
-                        )}
-                      </span>
-                    </div>
-
+                    <h4 className="text-xs font-semibold text-[#3D3830]">
+                      Independent Verifier Calls ({stageStats.initialVerifyStages.length} initial ·{' '}
+                      {stageStats.postCorrectionVerifyStages.length} post-correction)
+                    </h4>
                     {stageStats.initialVerifyStages.length === 0 ? (
                       <p className="text-[11.5px] text-[#8B8275]">
                         No initial verifier LLM stages recorded.
@@ -1653,18 +1858,13 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                     )}
                   </section>
 
-                  {/* AutoCorrect Instructions & Draft Comparison */}
+                  {/* AutoCorrect Comparison */}
                   {(stageStats.autoCorrectStages.length > 0 || trace.autoCorrected) && (
                     <section className="rounded-2xl border border-[#B8965A]/35 bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <h4 className="text-xs font-semibold text-[#3D3830]">
-                            AutoCorrect Execution &amp; Draft Comparison
-                          </h4>
-                          <p className="text-[11px] text-[#8B8275]">
-                            Compare the original pre-correction draft against the reconstructed consultation output.
-                          </p>
-                        </div>
+                        <h4 className="text-xs font-semibold text-[#3D3830]">
+                          AutoCorrect Passes ({trace.autoCorrectPasses}) &amp; Draft Comparison
+                        </h4>
                         <div className="flex items-center gap-1 rounded-full bg-[#F1ECE3] p-0.5">
                           {(
                             [
@@ -1688,67 +1888,26 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                           ))}
                         </div>
                       </div>
-
-                      {stageStats.autoCorrectStages.map((ac, idx) => (
-                        <div key={`ac-${idx}`} className="space-y-2.5">
-                          <CodeBlock
-                            title={`${humanizeStageName(ac)} — Instructions (User Prompt)`}
-                            meta={`${formatDuration(ac.durationMs)} · model=${ac.requestParams.model || '—'}`}
-                            content={ac.userPrompt}
-                            copyKey={`ac-prompt-${idx}`}
-                            copiedKey={copiedKey}
-                            onCopy={handleCopy}
-                            maxHeightClass="max-h-56"
-                          />
-                        </div>
-                      ))}
-
                       <div
                         className={`grid gap-3 ${
                           compareMode === 'side_by_side' ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'
                         }`}
                       >
                         {compareMode !== 'corrected_only' && (
-                          <div className="rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] overflow-hidden">
-                            <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[#3D3830]/10 bg-[#F1ECE3]/70">
-                              <span className="font-mono text-[10px] uppercase tracking-wider text-[#5C5449]">
-                                Original Draft ({stageStats.originalDraft.length.toLocaleString()}c)
-                              </span>
-                              <CopyButton
-                                copyKey="orig-draft"
-                                copiedKey={copiedKey}
-                                onCopy={handleCopy}
-                                text={stageStats.originalDraft}
-                              />
-                            </div>
-                            <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words p-3 text-[11px] leading-relaxed text-[#3D3830] font-sans">
-                              {stageStats.originalDraft || '(Original draft not captured)'}
-                            </pre>
-                          </div>
+                          <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] p-3 text-[11px] leading-relaxed font-sans">
+                            {stageStats.originalDraft || '(Original draft not captured)'}
+                          </pre>
                         )}
                         {compareMode !== 'original_only' && (
-                          <div className="rounded-xl border border-[#2D6A4F]/25 bg-[#FAF7F2] overflow-hidden">
-                            <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[#2D6A4F]/15 bg-[#2D6A4F]/8">
-                              <span className="font-mono text-[10px] uppercase tracking-wider text-[#2D6A4F]">
-                                Corrected Output ({(trace.finalMarkdown || '').length.toLocaleString()}c)
-                              </span>
-                              <CopyButton
-                                copyKey="corr-draft"
-                                copiedKey={copiedKey}
-                                onCopy={handleCopy}
-                                text={trace.finalMarkdown || ''}
-                              />
-                            </div>
-                            <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words p-3 text-[11px] leading-relaxed text-[#3D3830] font-sans">
-                              {trace.finalMarkdown || '(No corrected output recorded)'}
-                            </pre>
-                          </div>
+                          <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#2D6A4F]/25 bg-[#FAF7F2] p-3 text-[11px] leading-relaxed font-sans">
+                            {trace.finalMarkdown || '(No corrected output recorded)'}
+                          </pre>
                         )}
                       </div>
                     </section>
                   )}
 
-                  {/* Post-Correction Independent Verification Verdict */}
+                  {/* Post-Correction Verification */}
                   {stageStats.postCorrectionVerifyStages.length > 0 && (
                     <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
                       <h4 className="text-xs font-semibold text-[#3D3830]">
@@ -1767,40 +1926,151 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                           copyKey={`post-v-${idx}`}
                           copiedKey={copiedKey}
                           onCopy={handleCopy}
-                          maxHeightClass="max-h-72"
                         />
                       ))}
                     </section>
                   )}
 
-                  {/* Defects & Unresolved Defects */}
+                  {/* Defects */}
                   {(trace.defectsFound.length > 0 || trace.remainingDefects.length > 0) && (
-                    <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 space-y-4">
+                    <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
                       {trace.defectsFound.length > 0 && (
-                        <div className="space-y-2">
+                        <div className="space-y-1.5">
                           <h4 className="text-xs font-semibold text-[#3D3830]">
                             Defects Found ({trace.defectsFound.length})
                           </h4>
-                          <div className="space-y-1.5">
-                            {trace.defectsFound.map((d, i) => (
-                              <DefectRow key={`df-${i}`} defect={d} />
-                            ))}
-                          </div>
+                          {trace.defectsFound.map((d, i) => (
+                            <DefectRow key={`df-${i}`} defect={d} />
+                          ))}
                         </div>
                       )}
                       {trace.remainingDefects.length > 0 && (
-                        <div className="space-y-2 border-t border-[#3D3830]/10 pt-3">
+                        <div className="space-y-1.5 border-t border-[#3D3830]/10 pt-3">
                           <h4 className="text-xs font-semibold text-[#7A3E36]">
                             Unresolved Defects ({trace.remainingDefects.length})
                           </h4>
-                          <div className="space-y-1.5">
-                            {trace.remainingDefects.map((d, i) => (
-                              <DefectRow key={`rem-${i}`} defect={d} unresolved />
-                            ))}
-                          </div>
+                          {trace.remainingDefects.map((d, i) => (
+                            <DefectRow key={`rem-${i}`} defect={d} unresolved />
+                          ))}
                         </div>
                       )}
                     </section>
+                  )}
+                </div>
+              )}
+
+              {/* ──────────────── SECTION E: CHRONOLOGICAL TIMELINE ──────────────── */}
+              {activeTab === 'timeline' && (
+                <div className="space-y-4">
+                  <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                    <div>
+                      <span className="text-[#8B8275]">Last persisted progress: </span>
+                      <span className="font-mono font-semibold text-[#3D3830]">
+                        {formatDateTime(trace.lastPersistedProgressAt)}
+                      </span>
+                    </div>
+                    {trace.stale ? (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-[#7A3E36]/30 bg-[#7A3E36]/10 px-2 py-0.5 text-[10.5px] font-semibold text-[#7A3E36]">
+                        <AlertTriangle className="h-3 w-3" />
+                        Lease / Progress Stale
+                      </span>
+                    ) : (
+                      <span className="font-mono text-[10.5px] text-[#5C5449]">
+                        Attempt #{trace.attemptNumber ?? 1} · Total {formatDuration(trace.metrics.totalDurationMs)}
+                      </span>
+                    )}
+                  </div>
+
+                  {trace.stages.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-[#3D3830]/15 bg-[#FDFBF7] p-6 text-center text-xs text-[#8B8275]">
+                      No stage timeline entries recorded yet.
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {trace.stages.map((stage, idx) => {
+                        const pct = Math.max(
+                          3,
+                          Math.min(100, (Math.max(0, stage.durationMs || 0) / stageStats.maxStageMs) * 100)
+                        );
+                        const hasErr = Boolean(stage.error) || stage.status === 'failed';
+                        return (
+                          <div
+                            key={`tl-${stage.stage}-${idx}`}
+                            className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-3.5 space-y-2"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-semibold text-xs text-[#3D3830]">
+                                  {humanizeStageName(stage)}
+                                </span>
+                                <span className="font-mono text-[10px] text-[#8B8275]">
+                                  attempt #{stage.attempt} · {stagePurposeLabel(stage.purpose)}
+                                </span>
+                              </div>
+                              <span className="font-mono tabular-nums text-[10.5px] text-[#3D3830]">
+                                {formatDuration(stage.durationMs)}
+                              </span>
+                            </div>
+                            <div className="h-2 w-full rounded-full bg-[#EAE3D7] overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${stageBarColor(stage.purpose, hasErr)}`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <div className="font-mono text-[10px] text-[#8B8275]">
+                              {formatDateTime(stage.startedAt)} → {formatDateTime(stage.completedAt)}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* ──────────────── SECTION F: INTEGRITY & OUTPUT ──────────────── */}
+              {activeTab === 'integrity' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">
+                      <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                        Publication
+                      </span>
+                      <span className="mt-1 block text-sm font-semibold capitalize text-[#3D3830]">
+                        {trace.integritySummary?.publicationState || trace.finalStatus}
+                      </span>
+                    </div>
+                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">
+                      <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                        PDF Status
+                      </span>
+                      <span className="mt-1 block text-sm font-semibold capitalize text-[#3D3830]">
+                        {trace.integritySummary?.pdfStatus || orderSummary?.pdf_status || 'pending'}
+                      </span>
+                    </div>
+                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">
+                      <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                        Notification / Thread
+                      </span>
+                      <span className="mt-1 block text-xs font-semibold capitalize text-[#3D3830]">
+                        {(trace.integritySummary?.notificationState || 'unknown').replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                    <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-3">
+                      <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
+                        Output Length
+                      </span>
+                      <span className="mt-1 block font-mono tabular-nums text-xs font-semibold text-[#3D3830]">
+                        {(trace.finalMarkdown || '').length.toLocaleString()} chars (
+                        {(trace.integritySummary?.outputWordCount ?? 0).toLocaleString()} words)
+                      </span>
+                    </div>
+                  </div>
+
+                  {trace.integritySummary?.outputSha256 && (
+                    <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-4 py-2.5 font-mono text-[11px] text-[#5C5449] break-all">
+                      SHA-256: {trace.integritySummary.outputSha256}
+                    </div>
                   )}
 
                   {/* Final Published Markdown Consultation */}
@@ -1809,26 +2079,31 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                       <h4 className="text-xs font-semibold text-[#3D3830]">
                         Final Published Consultation (Markdown)
                       </h4>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono tabular-nums text-[10.5px] text-[#8B8275]">
-                          {(trace.finalMarkdown || '').length.toLocaleString()} chars · ~
-                          {approxTokens((trace.finalMarkdown || '').length).toLocaleString()} tok
-                        </span>
-                        {trace.finalMarkdown && (
-                          <CopyButton
-                            copyKey="final-md"
-                            copiedKey={copiedKey}
-                            onCopy={handleCopy}
-                            text={trace.finalMarkdown}
-                            label="Copy Markdown"
-                          />
-                        )}
-                      </div>
+                      {trace.finalMarkdown && (
+                        <CopyButton
+                          copyKey="final-md"
+                          copiedKey={copiedKey}
+                          onCopy={handleCopy}
+                          text={trace.finalMarkdown}
+                          label="Copy Markdown"
+                        />
+                      )}
                     </div>
                     <pre className="max-h-[420px] overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 text-xs leading-relaxed text-[#3D3830] font-sans">
-                      {trace.finalMarkdown || '(No final consultation output recorded — order may have failed prior to publication)'}
+                      {trace.finalMarkdown ||
+                        '(No final consultation output recorded — order may be in progress, held, legacy fallback, or failed prior to publication.)'}
                     </pre>
                   </section>
+
+                  <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] px-4 py-3 text-[11px] text-[#8B8275] flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      Captured {formatDateTime(trace.capturedAt)} · Retention until{' '}
+                      {formatDateTime(traceMeta?.retention_expires_at || trace.retentionExpiresAt)}
+                    </span>
+                    <span className="font-mono">
+                      exportMode: {trace.privacyMetadata.exportMode}
+                    </span>
+                  </div>
                 </div>
               )}
             </>

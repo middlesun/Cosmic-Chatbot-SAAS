@@ -1400,6 +1400,131 @@ export function validateInstantClarityProduct(
 
 // ─── Phase 3: Complete Immutable Forensic Execution Trace (`report_order_traces`) ─
 
+export type ReportOrderLifecycleState =
+  | 'queued'
+  | 'active'
+  | 'stalled'
+  | 'recovering'
+  | 'held'
+  | 'failed'
+  | 'refunded'
+  | 'completed';
+
+export type ReportOrderCostDisplayState = 'final' | 'partial' | 'not_recorded';
+
+export type ReportOrderVerificationState =
+  | 'executed'
+  | 'skipped'
+  | 'unnecessary'
+  | 'failed'
+  | 'pending';
+
+export type ReportLedgerMatchConfidence =
+  | 'exact_fk'
+  | 'exact_order_ref'
+  | 'batch_ref'
+  | 'legacy_catalog_ref_inferred'
+  | 'ambiguous'
+  | 'unmatched';
+
+export interface ReportOrderLedgerTransaction {
+  id: string;
+  txType: string;
+  amount: number;
+  balanceAfter: number | null;
+  referenceId: string | null;
+  description: string | null;
+  createdAt: string;
+  matchConfidence: ReportLedgerMatchConfidence;
+  matchReason: string;
+  role: 'charge' | 'refund' | 'candidate_charge';
+}
+
+export interface ReportOrderReconciliationSummary {
+  status:
+    | 'reconciled'
+    | 'reconciled_batch'
+    | 'reconciled_inferred'
+    | 'ambiguous'
+    | 'refunded'
+    | 'test_order'
+    | 'unmatched'
+    | 'unavailable';
+  chargeMatchConfidence: ReportLedgerMatchConfidence;
+  refundMatchConfidence: ReportLedgerMatchConfidence | null;
+  chargeTxId: string | null;
+  chargeReferenceId: string | null;
+  refundTxId: string | null;
+  creditsCharged: number;
+  expectedNetCredits: number;
+  matchedChargeAmount: number | null;
+  matchedRefundAmount: number | null;
+  batchId: string | null;
+  batchSiblingCount: number | null;
+  batchTotalCredits: number | null;
+  batchRefundedCredits: number | null;
+  ambiguousCandidateCount: number;
+  transactions: ReportOrderLedgerTransaction[];
+  notes: string[];
+}
+
+export interface ReportOrderCheckpointInventory {
+  hasStepOutputs: boolean;
+  stepOutputsCount: number;
+  stepOutputsByteSize: number;
+  checkpointType: 'phase02_structured' | 'legacy_step_outputs' | 'none';
+  primaryStepsValid: boolean | null;
+  primaryCompletedCount: number | null;
+  expectedPrimarySteps: number | null;
+  hasAutoCorrectedDraft: boolean;
+  autoCorrectPasses: number;
+  savedStages: Array<{
+    stepNumber: number;
+    title: string;
+    charLength: number;
+    completedAt: string | null;
+  }>;
+}
+
+export interface ReportOrderIntegritySummary {
+  publicationState: 'published' | 'unpublished' | 'pending' | 'failed';
+  pdfStatus: string;
+  notificationState: 'linked_conversation' | 'pending' | 'not_applicable' | 'unknown';
+  linkedConversationId: string | null;
+  outputCharLength: number;
+  outputWordCount: number;
+  outputSha256: string | null;
+  isLegacyFallback: boolean;
+  fallbackNotice: string | null;
+}
+
+export interface ReportOrderTraceOrderMeta {
+  batchId: string | null;
+  chargeTxId: string | null;
+  chargeReferenceId: string | null;
+  refundTxId: string | null;
+  recoveryHold: boolean;
+  recoveryHoldReason: string | null;
+  recoveryHoldAt: string | null;
+  isTestOrder: boolean;
+  creditsCharged: number;
+  refundedAt: string | null;
+  attemptCount: number;
+  maxAttempts: number;
+  leaseOwner: string | null;
+  leaseExpiresAt: string | null;
+  lastHeartbeatAt: string | null;
+  lastProgressAt: string | null;
+  queuedAt: string | null;
+  dispatchedAt: string | null;
+  stageKey: string | null;
+  stageStartedAt: string | null;
+  progressStep: string | null;
+  linkedConversationId: string | null;
+  createdAt: string | null;
+  completedAt: string | null;
+}
+
 export interface ReportOrderTraceOverflowChunk {
   chunkIndex: number;
   label: string;
@@ -1426,6 +1551,7 @@ export interface ReportOrderTraceStageRequestParams {
   disableReasoning: boolean | null;
   maxTokens: number | null;
   jsonMode: boolean;
+  provider?: string | null;
 }
 
 export interface ReportOrderTraceStage {
@@ -1447,6 +1573,19 @@ export interface ReportOrderTraceStage {
   error: string | null;
   startedAt: string;
   completedAt: string;
+  // Phase 03 optional telemetry & live-stage fields (backward compatible)
+  status?: 'pending' | 'running' | 'completed' | 'failed';
+  provider?: string | null;
+  cachedTokens?: number | null;
+  reasoningTokens?: number | null;
+  upstreamRequestId?: string | null;
+  finishReason?: string | null;
+  continuationCount?: number | null;
+  retryCount?: number | null;
+  timedOut?: boolean;
+  normalizedErrorCode?: string | null;
+  reasoningFallbackApplied?: boolean;
+  reasoningFallbackReason?: string | null;
 }
 
 export interface ReportOrderTracePromptComponent {
@@ -1504,7 +1643,7 @@ export interface ReportOrderTrace {
   astrologyMode: 'vedic' | 'western';
   capturedAt: string;
   retentionExpiresAt: string;
-  finalStatus: 'completed' | 'failed';
+  finalStatus: 'queued' | 'processing' | 'completed' | 'failed';
   errorCode: string | null;
   errorMessage: string | null;
   investigativeMandate: {
@@ -1578,17 +1717,73 @@ export interface ReportOrderTrace {
     verificationCalls: number;
     costUsd: number | null;
     totalDurationMs: number;
+    cachedTokens?: number | null;
+    reasoningTokens?: number | null;
   };
   privacyMetadata: {
-    exportMode: 'full_admin';
+    exportMode: 'full_admin' | 'privacy_safe';
     redactedCategories: string[];
     secretRedactionApplied: boolean;
-    containsSensitiveConsultationData: true;
+    containsSensitiveConsultationData: boolean;
   };
+  // Phase 03 optional live/immutable, financial, and Section A–F enrichment
+  isFinal?: boolean;
+  attemptNumber?: number;
+  lifecycleState?: ReportOrderLifecycleState;
+  lastPersistedProgressAt?: string | null;
+  stale?: boolean;
+  staleReason?: string | null;
+  costIsPartial?: boolean;
+  costDisplayState?: ReportOrderCostDisplayState;
+  verificationState?: ReportOrderVerificationState;
+  checkpointInventory?: ReportOrderCheckpointInventory | null;
+  reconciliation?: ReportOrderReconciliationSummary | null;
+  integritySummary?: ReportOrderIntegritySummary | null;
+  isLegacyFallback?: boolean;
+  fallbackNotice?: string | null;
+  orderMeta?: ReportOrderTraceOrderMeta | null;
+}
+
+export interface ReportOrderTracePiiContext {
+  userId?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  ipAddresses?: Array<string | null | undefined>;
+  linkedConversationId?: string | null;
+  primary?: {
+    profileId?: string | null;
+    name?: string | null;
+    shortName?: string | null;
+    birthDate?: string | null;
+    birthTime?: string | null;
+    birthCity?: string | null;
+    birthState?: string | null;
+    birthCountry?: string | null;
+    currentCity?: string | null;
+    currentState?: string | null;
+    currentCountry?: string | null;
+    latitude?: number | string | null;
+    longitude?: number | string | null;
+  } | null;
+  partner?: {
+    profileId?: string | null;
+    name?: string | null;
+    shortName?: string | null;
+    birthDate?: string | null;
+    birthTime?: string | null;
+    birthCity?: string | null;
+    birthState?: string | null;
+    birthCountry?: string | null;
+    currentCity?: string | null;
+    currentState?: string | null;
+    currentCountry?: string | null;
+    latitude?: number | string | null;
+    longitude?: number | string | null;
+  } | null;
 }
 
 const TRACE_SECRET_HEADER_KEY_RE =
-  /^(authorization|x-api-key|api-key|cookie|set-cookie|service_?role_?key|webhook-signature|openrouter_api_key|dodo_webhook_secret|resend_api_key)$/i;
+  /^(authorization|proxy-authorization|x-api-key|api-key|x-auth-token|cookie|set-cookie|service_?role_?key|webhook-signature|openrouter_api_key|dodo_webhook_secret|resend_api_key|client_secret|access_token|refresh_token|password)$/i;
 
 const TRACE_BEARER_RE = /\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
 const TRACE_JWT_RE = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\b/g;
@@ -1646,4 +1841,348 @@ export function scrubReportOrderTraceSecrets<T>(
   };
   return walk(value) as T;
 }
+
+const PRIVACY_EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+const PRIVACY_PHONE_RE =
+  /(?<!\d)(?:\+\d{1,3}[\s.-]?)(?:\(\d{1,4}\)[\s.-]?|\d{1,4}[\s.-]?)\d{3,4}[\s.-]?\d{3,4}(?!\d)|(?<!\d)(?:\(\d{3}\)[\s.-]?|\d{3}[\s.-])\d{3}[\s.-]\d{4}(?!\d)/g;
+const PRIVACY_IPV4_RE =
+  /\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b/g;
+const PRIVACY_IPV6_RE =
+  /\b(?:[A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}\b|\b(?:[A-Fa-f0-9]{1,4}:){1,7}:\b|\b::(?:[A-Fa-f0-9]{1,4}:){0,6}[A-Fa-f0-9]{1,4}\b/g;
+const PRIVACY_INLINE_COOKIE_RE =
+  /\b(set-cookie|cookie)\s*[:=]\s*[^\r\n"]+/gi;
+const PRIVACY_INLINE_AUTH_RE =
+  /\b(proxy-authorization|authorization|x-api-key|api-key|x-auth-token|webhook-signature)\s*[:=]\s*[^\r\n"]+/gi;
+const PRIVACY_LABELED_COORD_RE =
+  /\b(latitude|longitude|lat|lon|lng|coords?|coordinates?)\s*[:=]\s*[-+]?\d{1,3}\.\d{2,}(?:\s*[,;/]\s*[-+]?\d{1,3}\.\d{2,})?/gi;
+const PRIVACY_COORD_PAIR_RE =
+  /(?<![A-Za-z0-9_.])[-+]?(?:[1-8]?\d|90)\.\d{3,}\s*,\s*[-+]?(?:1[0-7]\d|[1-9]?\d|180)\.\d{3,}(?![A-Za-z0-9_.])/g;
+
+const PRIVACY_REDACTED_KEY_MAP: Array<{ pattern: RegExp; placeholder: string }> = [
+  { pattern: /^(user_?id|owner_?id)$/i, placeholder: '[REDACTED_USER_ID]' },
+  { pattern: /^(profile_?id|partner_?profile_?id|chart_?a_?id|chart_?b_?id)$/i, placeholder: '[REDACTED_PROFILE_ID]' },
+  { pattern: /^(linked_?conversation_?id|conversation_?id)$/i, placeholder: '[REDACTED_CONVERSATION_ID]' },
+  { pattern: /^(email|user_?email|contact_?email|to)$/i, placeholder: '[REDACTED_EMAIL]' },
+  { pattern: /^(phone|phone_?number|mobile|tel|user_?phone)$/i, placeholder: '[REDACTED_PHONE]' },
+  { pattern: /^(ip|ip_?address|client_?ip|cf_?connecting_?ip|x_?forwarded_?for|ip_?hash)$/i, placeholder: '[REDACTED_IP]' },
+  { pattern: /^(name|full_?name|partner_?name|client_?name)$/i, placeholder: '[REDACTED_NAME]' },
+  { pattern: /^(short_?name|partner_?short_?name|nickname)$/i, placeholder: '[REDACTED_SHORT_NAME]' },
+  { pattern: /^(birth_?date|dob|date_?of_?birth)$/i, placeholder: '[REDACTED_BIRTH_DATE]' },
+  { pattern: /^(birth_?time|tob|time_?of_?birth)$/i, placeholder: '[REDACTED_BIRTH_TIME]' },
+  { pattern: /^(birth_?city|current_?city|city)$/i, placeholder: '[REDACTED_CITY]' },
+  { pattern: /^(birth_?state|current_?state|state|province)$/i, placeholder: '[REDACTED_STATE]' },
+  { pattern: /^(birth_?country|current_?country|country)$/i, placeholder: '[REDACTED_COUNTRY]' },
+  { pattern: /^(latitude|longitude|lat|lon|lng)$/i, placeholder: '[REDACTED_COORD]' },
+  { pattern: /^(timezone_?offset|tz_?offset)$/i, placeholder: '[REDACTED_TZ]' },
+];
+
+const COMMON_NON_PII_NAME_TOKENS = new Set([
+  'the', 'and', 'for', 'you', 'self', 'user', 'chart', 'partner', 'profile',
+  'default', 'primary', 'client', 'guest', 'admin', 'test', 'demo', 'report',
+  'vedic', 'western', 'solar', 'lunar', 'birth', 'time', 'date', 'city',
+  'new', 'san', 'los', 'del', 'north', 'south', 'east', 'west', 'india',
+]);
+
+function escapeRegExpLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+interface LiteralRedactionRule {
+  literal: string;
+  regex: RegExp | null;
+  placeholder: string;
+  length: number;
+}
+
+function addLiteralRule(
+  rules: LiteralRedactionRule[],
+  seen: Set<string>,
+  rawValue: string | number | null | undefined,
+  placeholder: string,
+  opts?: { allowShort?: boolean; wordBoundary?: boolean; caseInsensitive?: boolean }
+): void {
+  if (rawValue === null || rawValue === undefined) return;
+  const trimmed = String(rawValue).trim();
+  const minLen = opts?.allowShort ? 2 : 3;
+  if (trimmed.length < minLen) return;
+  const dedupeKey = `${trimmed.toLowerCase()}::${placeholder}`;
+  if (seen.has(dedupeKey)) return;
+  seen.add(dedupeKey);
+
+  const flags = opts?.caseInsensitive === false ? 'g' : 'gi';
+  const escaped = escapeRegExpLiteral(trimmed);
+  const regex = opts?.wordBoundary
+    ? new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, flags)
+    : new RegExp(escaped, flags);
+  rules.push({ literal: trimmed, regex, placeholder, length: trimmed.length });
+}
+
+function buildDateVariants(rawDate: string | null | undefined): string[] {
+  if (!rawDate) return [];
+  const trimmed = String(rawDate).trim();
+  if (!trimmed) return [];
+  const out = new Set<string>([trimmed]);
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  if (isoMatch) {
+    const [, y, m, d] = isoMatch;
+    out.add(`${y}-${m}-${d}`);
+    out.add(`${y}/${m}/${d}`);
+    out.add(`${d}/${m}/${y}`);
+    out.add(`${m}/${d}/${y}`);
+    out.add(`${d}-${m}-${y}`);
+  }
+  return Array.from(out);
+}
+
+function buildCoordVariants(rawCoord: number | string | null | undefined): string[] {
+  if (rawCoord === null || rawCoord === undefined) return [];
+  const str = String(rawCoord).trim();
+  if (!str) return [];
+  const out = new Set<string>();
+  if (str.length >= 4) out.add(str);
+  const num = Number(str);
+  if (Number.isFinite(num)) {
+    for (const dp of [4, 3, 2]) {
+      const formatted = num.toFixed(dp);
+      if (formatted.length >= 4) out.add(formatted);
+    }
+  }
+  return Array.from(out);
+}
+
+function buildNameRules(
+  rules: LiteralRedactionRule[],
+  seen: Set<string>,
+  rawName: string | null | undefined,
+  placeholder: string
+): void {
+  if (!rawName) return;
+  const trimmed = String(rawName).trim();
+  if (!trimmed) return;
+  addLiteralRule(rules, seen, trimmed, placeholder, { wordBoundary: true });
+  const parts = trimmed.split(/[\s,]+/).map((p) => p.trim()).filter(Boolean);
+  for (const part of parts) {
+    if (part.length >= 4 && !COMMON_NON_PII_NAME_TOKENS.has(part.toLowerCase())) {
+      addLiteralRule(rules, seen, part, placeholder, { wordBoundary: true });
+    }
+  }
+}
+
+function buildLiteralRedactionRules(
+  trace: unknown,
+  piiContext?: ReportOrderTracePiiContext | null
+): LiteralRedactionRule[] {
+  const rules: LiteralRedactionRule[] = [];
+  const seen = new Set<string>();
+
+  const registerPerson = (
+    p: ReportOrderTracePiiContext['primary'] | null | undefined,
+    isPartner: boolean
+  ) => {
+    if (!p) return;
+    const namePlaceholder = isPartner ? '[REDACTED_PARTNER_NAME]' : '[REDACTED_NAME]';
+    buildNameRules(rules, seen, p.name, namePlaceholder);
+    buildNameRules(rules, seen, p.shortName, isPartner ? '[REDACTED_PARTNER_SHORT_NAME]' : '[REDACTED_SHORT_NAME]');
+    addLiteralRule(rules, seen, p.profileId, '[REDACTED_PROFILE_ID]', { allowShort: true, caseInsensitive: false });
+    for (const dv of buildDateVariants(p.birthDate)) {
+      addLiteralRule(rules, seen, dv, '[REDACTED_BIRTH_DATE]', { allowShort: false });
+    }
+    if (p.birthTime) {
+      const bt = String(p.birthTime).trim();
+      addLiteralRule(rules, seen, bt, '[REDACTED_BIRTH_TIME]', { allowShort: false });
+      const hhmm = /^(\d{1,2}:\d{2})/.exec(bt)?.[1];
+      if (hhmm) addLiteralRule(rules, seen, hhmm, '[REDACTED_BIRTH_TIME]', { wordBoundary: true });
+    }
+    for (const city of [p.birthCity, p.currentCity]) {
+      addLiteralRule(rules, seen, city, '[REDACTED_CITY]', { wordBoundary: true });
+    }
+    for (const st of [p.birthState, p.currentState]) {
+      if (st && String(st).trim().length >= 3 && !COMMON_NON_PII_NAME_TOKENS.has(String(st).trim().toLowerCase())) {
+        addLiteralRule(rules, seen, st, '[REDACTED_STATE]', { wordBoundary: true });
+      }
+    }
+    for (const ctry of [p.birthCountry, p.currentCountry]) {
+      if (ctry && String(ctry).trim().length >= 4) {
+        addLiteralRule(rules, seen, ctry, '[REDACTED_COUNTRY]', { wordBoundary: true });
+      }
+    }
+    for (const cv of [...buildCoordVariants(p.latitude), ...buildCoordVariants(p.longitude)]) {
+      addLiteralRule(rules, seen, cv, '[REDACTED_COORD]', { allowShort: false });
+    }
+  };
+
+  if (piiContext) {
+    addLiteralRule(rules, seen, piiContext.userId, '[REDACTED_USER_ID]', { caseInsensitive: false });
+    addLiteralRule(rules, seen, piiContext.linkedConversationId, '[REDACTED_CONVERSATION_ID]', { caseInsensitive: false });
+    addLiteralRule(rules, seen, piiContext.email, '[REDACTED_EMAIL]');
+    addLiteralRule(rules, seen, piiContext.phone, '[REDACTED_PHONE]');
+    for (const ip of piiContext.ipAddresses || []) {
+      addLiteralRule(rules, seen, ip, '[REDACTED_IP]');
+    }
+    registerPerson(piiContext.primary, false);
+    registerPerson(piiContext.partner, true);
+  }
+
+  // Also harvest directly from the trace's own profileSnapshots / userId / orderMeta
+  if (trace && typeof trace === 'object') {
+    const rec = trace as Record<string, unknown>;
+    if (typeof rec.userId === 'string') {
+      addLiteralRule(rules, seen, rec.userId, '[REDACTED_USER_ID]', { caseInsensitive: false });
+    }
+    const orderMeta = rec.orderMeta as Record<string, unknown> | null | undefined;
+    if (orderMeta && typeof orderMeta.linkedConversationId === 'string') {
+      addLiteralRule(rules, seen, orderMeta.linkedConversationId, '[REDACTED_CONVERSATION_ID]', {
+        caseInsensitive: false,
+      });
+    }
+    const snaps = rec.profileSnapshots as Record<string, unknown> | null | undefined;
+    if (snaps) {
+      const harvestSnapshot = (snap: unknown, isPartner: boolean) => {
+        if (!snap || typeof snap !== 'object') return;
+        const s = snap as Record<string, unknown>;
+        registerPerson(
+          {
+            profileId: typeof s.id === 'string' ? s.id : null,
+            name: typeof s.name === 'string' ? s.name : null,
+            shortName: typeof s.shortName === 'string' ? s.shortName : null,
+            birthDate: typeof s.birthDate === 'string' ? s.birthDate : null,
+            birthTime: typeof s.birthTime === 'string' ? s.birthTime : null,
+            birthCity: typeof s.birthCity === 'string' ? s.birthCity : null,
+            birthState: typeof s.birthState === 'string' ? s.birthState : null,
+            birthCountry: typeof s.birthCountry === 'string' ? s.birthCountry : null,
+            latitude: (s.latitude as number | string | null | undefined) ?? null,
+            longitude: (s.longitude as number | string | null | undefined) ?? null,
+          },
+          isPartner
+        );
+      };
+      harvestSnapshot(snaps.chartA, false);
+      harvestSnapshot(snaps.chartB, true);
+    }
+  }
+
+  // Longest literals first to avoid partial shadowing
+  rules.sort((a, b) => b.length - a.length);
+  return rules;
+}
+
+function redactPrivacySafeString(
+  raw: string,
+  literalRules: LiteralRedactionRule[],
+  extraSecrets?: Array<{ name?: string; value: string }>
+): string {
+  if (!raw) return raw;
+  let out = scrubTraceString(raw, extraSecrets);
+  // Redact inline secrets/cookies/auth headers
+  out = out
+    .replace(PRIVACY_INLINE_COOKIE_RE, '$1: [REDACTED_COOKIE]')
+    .replace(PRIVACY_INLINE_AUTH_RE, '$1: [REDACTED_AUTH]')
+    .replace(PRIVACY_EMAIL_RE, '[REDACTED_EMAIL]')
+    .replace(PRIVACY_PHONE_RE, '[REDACTED_PHONE]')
+    .replace(PRIVACY_IPV4_RE, '[REDACTED_IP]')
+    .replace(PRIVACY_IPV6_RE, '[REDACTED_IP]')
+    .replace(PRIVACY_LABELED_COORD_RE, '$1: [REDACTED_COORD]')
+    .replace(PRIVACY_COORD_PAIR_RE, '[REDACTED_COORD]');
+
+  // Apply literal PII rules derived from profile snapshots & supplied PII context
+  for (const rule of literalRules) {
+    if (rule.regex) {
+      out = out.replace(rule.regex, rule.placeholder);
+    } else if (out.includes(rule.literal)) {
+      out = out.split(rule.literal).join(rule.placeholder);
+    }
+  }
+  return out;
+}
+
+export const PRIVACY_SAFE_REDACTED_CATEGORIES = [
+  'operational_secrets',
+  'api_keys',
+  'bearer_tokens',
+  'jwts',
+  'cookies_and_auth_headers',
+  'names_and_partner_names',
+  'birth_dates_and_times',
+  'birth_and_current_locations',
+  'coordinates',
+  'emails_and_phones',
+  'user_and_profile_ids',
+  'ip_addresses',
+] as const;
+
+/**
+ * Recursively produces a Privacy-Safe export of a `ReportOrderTrace` (safe for sharing
+ * outside restricted admin contexts). Redacts PII, partner details, birth details, coords,
+ * emails, phones, user/profile IDs, IPs, cookies, auth headers, API keys, Bearer tokens,
+ * and JWTs across ALL strings, nested objects, arrays, prompts, model outputs, errors,
+ * and nested evidence.
+ */
+export function sanitizeReportOrderTracePrivacySafe<T>(
+  value: T,
+  piiContext?: ReportOrderTracePiiContext | null,
+  extraSecrets?: Array<{ name?: string; value: string }>
+): T {
+  const literalRules = buildLiteralRedactionRules(value, piiContext);
+
+  const walk = (node: unknown, key?: string, insideProfileSnapshot = false): unknown => {
+    if (node === null || node === undefined) return node;
+    if (key) {
+      if (TRACE_SECRET_HEADER_KEY_RE.test(key)) {
+        return '[REDACTED]';
+      }
+      if (insideProfileSnapshot && key === 'id') {
+        return '[REDACTED_PROFILE_ID]';
+      }
+      // Do NOT clobber product/order/stage names unless inside profileSnapshots or explicitly user/partner named
+      const isSafeStructuralName =
+        !insideProfileSnapshot &&
+        (key === 'productName' || key === 'name') &&
+        typeof node === 'string' &&
+        (key === 'productName' || !piiContext?.primary?.name);
+      if (!isSafeStructuralName) {
+        for (const entry of PRIVACY_REDACTED_KEY_MAP) {
+          if (entry.pattern.test(key)) {
+            if (key === 'name' && !insideProfileSnapshot) {
+              // Run string redactor so non-PII structural names (like stage/product names) survive unless matching real PII
+              break;
+            }
+            if (key === 'to' && typeof node === 'string' && !node.includes('@')) {
+              break;
+            }
+            return entry.placeholder;
+          }
+        }
+      }
+    }
+    if (typeof node === 'string') {
+      return redactPrivacySafeString(node, literalRules, extraSecrets);
+    }
+    if (typeof node === 'number' || typeof node === 'boolean') return node;
+    if (Array.isArray(node)) {
+      return node.map((item) => walk(item, undefined, insideProfileSnapshot));
+    }
+    if (typeof node === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+        if (k === 'privacyMetadata') {
+          out[k] = {
+            exportMode: 'privacy_safe',
+            redactedCategories: [...PRIVACY_SAFE_REDACTED_CATEGORIES],
+            secretRedactionApplied: true,
+            containsSensitiveConsultationData: false,
+          };
+          continue;
+        }
+        const nextInsideSnapshot =
+          insideProfileSnapshot || k === 'chartA' || k === 'chartB' || k === 'profileSnapshots';
+        out[k] = walk(v, k, nextInsideSnapshot);
+      }
+      return out;
+    }
+    return node;
+  };
+
+  return walk(value) as T;
+}
+
 

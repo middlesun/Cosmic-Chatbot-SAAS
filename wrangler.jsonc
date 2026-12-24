@@ -20,6 +20,10 @@
       {
         "binding": "PREP_QUEUE",
         "queue": "cosmiccouncil-prep-queue"
+      },
+      {
+        "binding": "REPORT_QUEUE",
+        "queue": "cosmiccouncil-reports-queue"
       }
     ]
   },

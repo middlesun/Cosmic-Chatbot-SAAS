@@ -173,6 +173,12 @@ function validateMain() {
       if (!hasPrepProducer) {
         fail('wrangler.jsonc: queues.producers must bind "PREP_QUEUE" to "cosmiccouncil-prep-queue".');
       }
+      const hasReportProducer = producers.some(
+        (p) => p && p.binding === 'REPORT_QUEUE' && p.queue === 'cosmiccouncil-reports-queue'
+      );
+      if (!hasReportProducer) {
+        fail('wrangler.jsonc: queues.producers must bind "REPORT_QUEUE" to "cosmiccouncil-reports-queue".');
+      }
     }
   }
 
@@ -181,6 +187,7 @@ function validateMain() {
     for (const marker of [
       'syncWorkerEnvOnce',
       'PREP_QUEUE',
+      'REPORT_QUEUE',
       '/api/health',
       '/api/config/public',
       'env.ASSETS',
@@ -213,6 +220,32 @@ function validatePrep() {
         }
       }
 
+      const reportConsumer = consumers.find((c) => c && c.queue === 'cosmiccouncil-reports-queue');
+      if (!reportConsumer) {
+        fail('wrangler.prep.jsonc: queues.consumers must include "cosmiccouncil-reports-queue".');
+      } else {
+        if (reportConsumer.dead_letter_queue !== 'cosmiccouncil-reports-dlq') {
+          fail('wrangler.prep.jsonc: report consumer dead_letter_queue must be "cosmiccouncil-reports-dlq".');
+        }
+        if (reportConsumer.max_batch_size !== 1) {
+          fail('wrangler.prep.jsonc: report consumer must keep max_batch_size = 1.');
+        }
+        if (
+          typeof reportConsumer.max_concurrency !== 'number' ||
+          reportConsumer.max_concurrency < 1 ||
+          reportConsumer.max_concurrency > 4
+        ) {
+          fail('wrangler.prep.jsonc: report consumer max_concurrency must be between 1 and 4.');
+        }
+      }
+
+      const reportDlqConsumer = consumers.find((c) => c && c.queue === 'cosmiccouncil-reports-dlq');
+      if (!reportDlqConsumer) {
+        fail('wrangler.prep.jsonc: queues.consumers must include "cosmiccouncil-reports-dlq".');
+      } else if (reportDlqConsumer.max_batch_size !== 1 || reportDlqConsumer.max_concurrency !== 1) {
+        fail('wrangler.prep.jsonc: report DLQ consumer must keep max_batch_size = 1 and max_concurrency = 1.');
+      }
+
       const crons = Array.isArray(cfg.triggers?.crons) ? cfg.triggers.crons : [];
       for (const expectedCron of ['*/5 * * * *', '5 0 * * *']) {
         if (!crons.includes(expectedCron)) {
@@ -231,6 +264,18 @@ function validatePrep() {
     }
     if (/^\s*import\s.*['"]node:/m.test(workerPrepRaw)) {
       fail('worker.prep.ts: must not import node:* built-ins.');
+    }
+  }
+
+  for (const webPureFile of [
+    'server/lib/prepQueueProducer.ts',
+    'server/workers/reportWorker.ts',
+    'server/services/instantClarityVerification.ts',
+    'server/services/openrouter.ts',
+  ]) {
+    const raw = readRequiredFile(webPureFile, 100);
+    if (raw && /^\s*import\s.*['"]node:/m.test(raw)) {
+      fail(`${webPureFile}: must not import node:* built-ins for Cloudflare Worker Web-purity.`);
     }
   }
 }

@@ -5,13 +5,32 @@ export class OpenRouterHttpError extends Error {
   status: number;
   rawDetail: string;
   model?: string;
+  normalizedErrorCode?: string | null;
+  timedOut?: boolean;
+  retryCount?: number;
+  upstreamRequestId?: string | null;
 
-  constructor(message: string, status: number, rawDetail: string, model?: string) {
+  constructor(
+    message: string,
+    status: number,
+    rawDetail: string,
+    model?: string,
+    meta?: {
+      normalizedErrorCode?: string | null;
+      timedOut?: boolean;
+      retryCount?: number;
+      upstreamRequestId?: string | null;
+    }
+  ) {
     super(message);
     this.name = 'OpenRouterHttpError';
     this.status = status;
     this.rawDetail = rawDetail;
     this.model = model;
+    this.normalizedErrorCode = meta?.normalizedErrorCode ?? null;
+    this.timedOut = meta?.timedOut ?? false;
+    this.retryCount = meta?.retryCount ?? 0;
+    this.upstreamRequestId = meta?.upstreamRequestId ?? null;
   }
 }
 
@@ -485,6 +504,13 @@ export interface OpenRouterUsageTelemetry {
   totalTokens: number;
   actualCostUsd: number | null;
   latencyMs: number;
+  cachedTokens?: number | null;
+  reasoningTokens?: number | null;
+  upstreamRequestId?: string | null;
+  retryCount?: number;
+  continuationCount?: number;
+  timedOut?: boolean;
+  normalizedErrorCode?: string | null;
 }
 
 function parseFiniteCostUsd(raw: unknown): number | null {
@@ -672,6 +698,12 @@ export async function createOpenRouterCompletion(params: {
   reasoningRequested: Record<string, unknown> | null;
   reasoningFallbackApplied: boolean;
   reasoningFallbackReason: string | null;
+  cachedTokens?: number | null;
+  upstreamRequestId?: string | null;
+  retryCount?: number;
+  continuationCount?: number;
+  timedOut?: boolean;
+  normalizedErrorCode?: string | null;
 }> {
   const runtime = await getResolvedOpenRouterRuntime();
   if (!runtime.apiKey) {
@@ -716,12 +748,55 @@ export async function createOpenRouterCompletion(params: {
   }
 
   const startedAt = Date.now();
-  let response = await fetch(OPENROUTER_API_URL, {
-    method: 'POST',
-    headers: buildOpenRouterHeaders(runtime.apiKey),
-    body: JSON.stringify(bodyPayload),
-    signal: params.abortSignal,
-  });
+  let retryCount = 0;
+
+  const normalizeAbortOrThrow = (err: unknown): never => {
+    const isAbort =
+      Boolean(params.abortSignal?.aborted) ||
+      (err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError'));
+    if (isAbort) {
+      const abortReason = params.abortSignal?.reason;
+      const reasonMsg =
+        abortReason instanceof Error
+          ? abortReason.message
+          : typeof abortReason === 'string' && abortReason.trim()
+            ? abortReason.trim()
+            : err instanceof Error && err.message
+              ? err.message
+              : 'OpenRouter request timed out or was aborted.';
+      throw new OpenRouterHttpError(
+        `OpenRouter request timed out: ${redactOpenRouterError(reasonMsg)}`,
+        408,
+        reasonMsg,
+        selectedModel,
+        {
+          normalizedErrorCode: 'UPSTREAM_TIMEOUT',
+          timedOut: true,
+          retryCount,
+        }
+      );
+    }
+    throw err;
+  };
+
+  let response: Response;
+  try {
+    response = await fetch(OPENROUTER_API_URL, {
+      method: 'POST',
+      headers: buildOpenRouterHeaders(runtime.apiKey),
+      body: JSON.stringify(bodyPayload),
+      signal: params.abortSignal,
+    });
+  } catch (err) {
+    normalizeAbortOrThrow(err);
+    throw err;
+  }
+
+  let upstreamRequestId: string | null =
+    response.headers.get('x-request-id') ||
+    response.headers.get('openrouter-request-id') ||
+    response.headers.get('cf-ray') ||
+    null;
 
   if (!response.ok && response.status === 400 && bodyPayload.reasoning) {
     const errPreview = await response.text().catch(() => '');
@@ -729,20 +804,37 @@ export async function createOpenRouterCompletion(params: {
     if (!reasoningWasExplicitlyEnabled && /reasoning|effort|exclude|enabled|unsupported parameter/i.test(errPreview)) {
       delete bodyPayload.reasoning;
       reasoningFallbackApplied = true;
+      retryCount += 1;
       reasoningFallbackReason =
         'Provider rejected requested reasoning-disable parameter (HTTP 400); retried without reasoning configuration.';
-      response = await fetch(OPENROUTER_API_URL, {
-        method: 'POST',
-        headers: buildOpenRouterHeaders(runtime.apiKey),
-        body: JSON.stringify(bodyPayload),
-        signal: params.abortSignal,
-      });
+      try {
+        response = await fetch(OPENROUTER_API_URL, {
+          method: 'POST',
+          headers: buildOpenRouterHeaders(runtime.apiKey),
+          body: JSON.stringify(bodyPayload),
+          signal: params.abortSignal,
+        });
+      } catch (err) {
+        normalizeAbortOrThrow(err);
+        throw err;
+      }
+      upstreamRequestId =
+        response.headers.get('x-request-id') ||
+        response.headers.get('openrouter-request-id') ||
+        response.headers.get('cf-ray') ||
+        upstreamRequestId;
     } else {
       throw new OpenRouterHttpError(
         `OpenRouter API error (${response.status}): ${errPreview.slice(0, 260)}`,
         response.status,
         errPreview,
-        selectedModel
+        selectedModel,
+        {
+          normalizedErrorCode: `HTTP_${response.status}`,
+          timedOut: false,
+          retryCount,
+          upstreamRequestId,
+        }
       );
     }
   }
@@ -753,11 +845,18 @@ export async function createOpenRouterCompletion(params: {
       `OpenRouter API error (${response.status}): ${errText.slice(0, 260)}`,
       response.status,
       errText,
-      selectedModel
+      selectedModel,
+      {
+        normalizedErrorCode: `HTTP_${response.status}`,
+        timedOut: response.status === 408 || response.status === 504,
+        retryCount,
+        upstreamRequestId,
+      }
     );
   }
 
-  const json = (await response.json()) as {
+  let json: {
+    id?: string;
     choices?: Array<{
       message?: {
         content?: unknown;
@@ -774,6 +873,10 @@ export async function createOpenRouterCompletion(params: {
       completion_tokens?: number;
       total_tokens?: number;
       reasoning_tokens?: number;
+      cached_tokens?: number;
+      cache_read_input_tokens?: number;
+      prompt_tokens_details?: { cached_tokens?: number };
+      input_tokens_details?: { cached_tokens?: number };
       completion_tokens_details?: { reasoning_tokens?: number };
       output_tokens_details?: { reasoning_tokens?: number };
       cost?: number | string | null;
@@ -782,7 +885,16 @@ export async function createOpenRouterCompletion(params: {
     total_cost?: number | string | null;
     error?: { message?: string };
   };
+  try {
+    json = (await response.json()) as typeof json;
+  } catch (err) {
+    normalizeAbortOrThrow(err);
+    throw err;
+  }
   const latencyMs = Math.max(0, Date.now() - startedAt);
+  if (!upstreamRequestId && typeof json.id === 'string' && json.id.trim()) {
+    upstreamRequestId = json.id.trim();
+  }
 
   if (json.error?.message) {
     throw new Error(`OpenRouter error: ${json.error.message}`);
@@ -805,6 +917,7 @@ export async function createOpenRouterCompletion(params: {
     countReasoningPayloadChars(choice?.message?.reasoning_content) +
     countReasoningPayloadChars(choice?.message?.reasoning_details);
   const reasoningTokens = extractReasoningTokensFromUsage(json.usage);
+  const cachedTokens = extractCachedTokensFromUsage(json.usage);
 
   const promptTokens =
     typeof json.usage?.prompt_tokens === 'number' && Number.isFinite(json.usage.prompt_tokens)
@@ -833,15 +946,28 @@ export async function createOpenRouterCompletion(params: {
       totalTokens,
       actualCostUsd,
       latencyMs,
+      cachedTokens,
+      reasoningTokens,
+      upstreamRequestId,
+      retryCount,
+      continuationCount: 0,
+      timedOut: false,
+      normalizedErrorCode: null,
     },
     finishReason,
     nativeFinishReason,
     reasoningTokens,
+    cachedTokens,
     reasoningChars,
     visibleOutputChars: text.length,
     reasoningRequested,
     reasoningFallbackApplied,
     reasoningFallbackReason,
+    upstreamRequestId,
+    retryCount,
+    continuationCount: 0,
+    timedOut: false,
+    normalizedErrorCode: null,
   };
 }
 

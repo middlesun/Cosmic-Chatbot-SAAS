@@ -6,10 +6,18 @@
 //   - I2-4 (current): Config hygiene (`keep_vars: true` preserves Dashboard secrets across deploys).
 // Required Dashboard Secrets (never hardcode values):
 //   - SUPABASE_URL (or VITE_SUPABASE_URL), SUPABASE_SERVICE_ROLE_KEY
-// Optional Transit Provider & Canary Gate Vars:
+//   - OPENROUTER_API_KEY (required for Instant Clarity report synthesis/verification/AutoCorrect)
+//   - RESEND_API_KEY (optional; report-ready emails)
+// Optional Transit Provider, Report Execution & Recovery Safeguard Vars:
 //   - FREE_ASTROLOGY_API_KEY, FREE_ASTRO_API_KEY, FREE_ASTROLOGY_RATE_MS, FREE_ASTRO_RATE_MS
-//   - PREP_CRON_CATCHUP_ENABLED ("true" enables Cron queue drain/catch-up; unset/"false" skips sweep)
-//   - PREP_CANARY_PROFILE_ID (optional UUID allowlist restricting Queue consumer during canary)
+//   - RESEND_FROM_EMAIL, APP_URL
+//   - PREP_CRON_CATCHUP_ENABLED ("true" enables chart-prep Cron queue drain/catch-up; unset/"false" skips sweep)
+//   - PREP_CANARY_PROFILE_ID (optional UUID allowlist restricting chart-prep Queue consumer during canary)
+//   - REPORT_CRON_RECOVERY_ENABLED ("true" enables report Cron catch-up/recovery; unset/"false" skips sweep)
+//   - REPORT_RECOVERY_MODE ("off" | "dry_run" | "active"; defaults safely to "dry_run")
+//   - REPORT_RECOVERY_EXCLUDED_ORDER_IDS (comma-separated UUIDs skipped by auto-recovery & DLQ)
+//   - REPORT_RECOVERY_MIN_CREATED_AT (ISO timestamp cutover; older orders are skipped)
+//   - REPORT_SYNTHESIS_TIMEOUT_MS, REPORT_VERIFY_TIMEOUT_MS, REPORT_AUTOCORRECT_TIMEOUT_MS, OPENROUTER_STAGE_TIMEOUT_MS
 {
   "name": "cosmiccouncil-prep",
   "main": "./worker.prep.ts",
@@ -31,6 +39,12 @@
     }
   },
   "queues": {
+    "producers": [
+      {
+        "binding": "REPORT_QUEUE",
+        "queue": "cosmiccouncil-reports-queue"
+      }
+    ],
     "consumers": [
       {
         "queue": "cosmiccouncil-prep-queue",
@@ -38,6 +52,19 @@
         "max_concurrency": 1,
         "max_retries": 5,
         "dead_letter_queue": "cosmiccouncil-prep-dlq"
+      },
+      {
+        "queue": "cosmiccouncil-reports-queue",
+        "max_batch_size": 1,
+        "max_concurrency": 2,
+        "max_retries": 3,
+        "dead_letter_queue": "cosmiccouncil-reports-dlq"
+      },
+      {
+        "queue": "cosmiccouncil-reports-dlq",
+        "max_batch_size": 1,
+        "max_concurrency": 1,
+        "max_retries": 1
       }
     ]
   },

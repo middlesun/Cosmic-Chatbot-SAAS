@@ -327,17 +327,19 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
   const isDark = variant === 'dark';
 
   const triggerTheme = isDark
-    ? `border text-[#F4EFE6] ${
+    ? `border text-[#F4EFE6] cc-focus-ring-dark ${
         isOpen
-          ? 'border-[#B8965A]/75 bg-[#1F2229] ring-2 ring-[#B8965A]/20'
-          : 'border-white/15 bg-[#1F2229]/90 hover:border-[#B8965A]/45 hover:bg-[#292D36]'
+          ? 'border-[#B8965A]/75 bg-[#25221E] ring-2 ring-[#B8965A]/22'
+          : 'border-[#F4EFE6]/16 bg-[#25221E]/95 shadow-[inset_0_1px_0_rgba(244,239,230,0.08)] hover:border-[#B8965A]/45 hover:bg-[#2F2B26]'
       }`
-    : `border text-[#3D3830] ${
-        surface === 'canvas' ? 'bg-[#FAF7F2]' : 'bg-[#FDFBF7]'
+    : `border text-[#3D3830] cc-focus-ring ${
+        surface === 'canvas'
+          ? 'bg-[#FAF7F2]'
+          : 'bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_1px_2px_rgba(61,56,48,0.05)]'
       } ${
         isOpen
-          ? 'border-[#3D3830]/45 ring-2 ring-[#B8965A]/20'
-          : 'border-[#3D3830]/15 hover:border-[#3D3830]/35 hover:bg-[#F5EFE6]/75'
+          ? 'border-[#8B7355]/70 ring-2 ring-[#B8965A]/22'
+          : 'border-[rgba(61,56,48,0.14)] hover:border-[rgba(61,56,48,0.28)] hover:bg-[#FDFBF7]'
       }`;
 
   const chevronSize = size === 'xs' ? 'h-3 w-3' : 'h-3.5 w-3.5';
@@ -361,23 +363,23 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
             }}
             className={`${
               coords.direction === 'up' ? 'animate-cc-dropdown-up' : 'animate-cc-dropdown-down'
-            } rounded-2xl p-1.5 focus:outline-none ${
+            } rounded-[16px] p-1.5 focus:outline-none ${
               isDark
-                ? 'bg-[#1F2229] text-[#F4EFE6] border border-white/10 shadow-[0_20px_48px_-12px_rgba(0,0,0,0.68)]'
-                : 'bg-[#FDFBF7] text-[#3D3830] border border-[#3D3830]/15 shadow-[0_18px_42px_-12px_rgba(61,56,48,0.22),0_4px_12px_-4px_rgba(61,56,48,0.08)]'
+                ? 'bg-[#25221E] text-[#F4EFE6] border border-[#F4EFE6]/14 shadow-[inset_0_1px_0_rgba(244,239,230,0.08),0_20px_48px_-12px_rgba(37,34,30,0.65)]'
+                : 'bg-[#FFFFFF] text-[#3D3830] border border-[rgba(61,56,48,0.14)] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_18px_42px_-12px_rgba(61,56,48,0.18),0_4px_12px_-4px_rgba(61,56,48,0.07)]'
             }`}
           >
             {searchable && (
               <div
-                className={`flex items-center gap-2 px-2.5 py-2 mb-1 rounded-xl border ${
+                className={`flex items-center gap-2 px-2.5 py-2 mb-1 rounded-[10px] border ${
                   isDark
-                    ? 'bg-[#292D36] border-white/10 text-[#F4EFE6]'
-                    : 'bg-[#FAF7F2] border-[#3D3830]/12 text-[#3D3830]'
+                    ? 'bg-[#2F2B26] border-[#F4EFE6]/12 text-[#F4EFE6]'
+                    : 'bg-[#FAF7F2] border-[rgba(61,56,48,0.12)] text-[#3D3830]'
                 }`}
               >
                 <Search
                   className={`h-3.5 w-3.5 shrink-0 ${
-                    isDark ? 'text-[#F4EFE6]/50' : 'text-[#8B8275]'
+                    isDark ? 'text-[#C8C0B4]' : 'text-[#6E665B]'
                   }`}
                 />
                 <input
@@ -410,7 +412,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
                   placeholder={searchPlaceholder}
                   aria-label={searchPlaceholder}
                   className={`w-full bg-transparent text-xs focus:outline-none ${
-                    isDark ? 'placeholder:text-[#F4EFE6]/45' : 'placeholder:text-[#8B8275]'
+                    isDark ? 'placeholder:text-[#C8C0B4]' : 'placeholder:text-[#6E665B]'
                   }`}
                 />
               </div>
@@ -423,8 +425,8 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
             >
               {filteredOptions.length === 0 ? (
                 <div
-                  className={`px-3 py-4 text-center text-xs ${
-                    isDark ? 'text-[#F4EFE6]/50' : 'text-[#8B8275]'
+                  className={`px-3 py-4 text-center text-xs font-medium ${
+                    isDark ? 'text-[#C8C0B4]' : 'text-[#6E665B]'
                   }`}
                 >
                   No matches found
@@ -436,19 +438,19 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
 
                   const rowClasses = isDark
                     ? opt.disabled
-                      ? 'text-[#F4EFE6]/30 cursor-not-allowed'
+                      ? 'text-[#C8C0B4]/40 cursor-not-allowed'
                       : isSelected
-                      ? `bg-[#292D36] text-[#F4EFE6] ${useBoldControls ? 'font-bold' : 'font-medium'}`
+                      ? 'bg-[#332E28] text-[#F4EFE6] font-bold'
                       : isHighlighted
-                      ? `bg-white/10 text-[#F4EFE6] ${useBoldControls ? 'font-semibold' : ''}`
-                      : `text-[#D4CFC7] hover:bg-white/10 hover:text-[#F4EFE6] ${useBoldControls ? 'font-semibold' : ''}`
+                      ? 'bg-[#F4EFE6]/10 text-[#F4EFE6] font-semibold'
+                      : `text-[#C8C0B4] hover:bg-[#F4EFE6]/10 hover:text-[#F4EFE6] ${useBoldControls ? 'font-semibold' : 'font-medium'}`
                     : opt.disabled
-                    ? 'text-[#8B8275]/50 cursor-not-allowed'
+                    ? 'text-[#6E665B]/50 cursor-not-allowed'
                     : isSelected
-                    ? `bg-[#F1ECE3] text-[#3D3830] ${useBoldControls ? 'font-bold' : 'font-medium'}`
+                    ? 'bg-[#EFEAE0] text-[#3D3830] font-bold'
                     : isHighlighted
-                    ? `bg-[#F1ECE3]/65 text-[#3D3830] ${useBoldControls ? 'font-semibold' : ''}`
-                    : `text-[#5C5449] hover:bg-[#F1ECE3]/65 hover:text-[#3D3830] ${useBoldControls ? 'font-semibold' : ''}`;
+                    ? 'bg-[#EFEAE0]/65 text-[#3D3830] font-semibold'
+                    : `text-[#5C5449] hover:bg-[#EFEAE0]/65 hover:text-[#3D3830] ${useBoldControls ? 'font-semibold' : 'font-medium'}`;
 
                   return (
                     <button
@@ -468,8 +470,8 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
                         <span className="block truncate">{opt.label}</span>
                         {opt.hint && (
                           <span
-                            className={`block truncate text-[10px] mt-0.5 ${
-                              isDark ? 'text-[#F4EFE6]/50' : 'text-[#8B8275]'
+                            className={`block truncate text-[10.5px] font-normal mt-0.5 ${
+                              isDark ? 'text-[#C8C0B4]' : 'text-[#6E665B]'
                             }`}
                           >
                             {opt.hint}
@@ -507,7 +509,9 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
         disabled={disabled}
         onClick={() => (isOpen ? closeMenu() : openMenu())}
         onKeyDown={handleKeyDown}
-        className={`w-full inline-flex items-center justify-between text-left transition-all duration-150 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed ${sizeStyles} ${triggerTheme} ${useBoldControls ? 'font-bold' : ''} ${triggerClassName}`}
+        className={`w-full inline-flex items-center justify-between text-left cc-control-transition motion-reduce:transition-none disabled:opacity-50 disabled:cursor-not-allowed ${sizeStyles} ${triggerTheme} ${
+          useBoldControls ? 'font-bold' : selectedOption ? 'font-semibold' : 'font-medium'
+        } ${triggerClassName}`}
       >
         <span className="flex items-center gap-1.5 min-w-0 flex-1">
           {icon && <span className="shrink-0 flex items-center">{icon}</span>}
@@ -515,8 +519,8 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
             className={`truncate ${
               !selectedOption
                 ? isDark
-                  ? 'text-[#F4EFE6]/55'
-                  : 'text-[#8B8275]'
+                  ? 'text-[#C8C0B4]'
+                  : 'text-[#6E665B]'
                 : ''
             }`}
           >
@@ -524,9 +528,9 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
           </span>
         </span>
         <ChevronDown
-          className={`${chevronSize} shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          className={`${chevronSize} shrink-0 transition-transform duration-[180ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
             isOpen ? 'rotate-180' : ''
-          } ${isDark ? 'text-[#F4EFE6]/65' : 'text-[#8B8275]'}`}
+          } ${isDark ? 'text-[#C8C0B4]' : 'text-[#6E665B]'}`}
         />
       </button>
 

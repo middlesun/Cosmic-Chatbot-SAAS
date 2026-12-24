@@ -68,6 +68,32 @@
   - Never use raw OS `<input type="date">` elements — always use `components/app/CustomDatePicker.tsx`.
   - Maintain warm thin scrollbars (`#EAE3D7` / `#B8B0A4`), progressive disclosure, legible tabular numerals, and quiet bordered cards (`rounded-2xl` / `rounded-3xl`) over noisy pills or badge clutter.
 
+#### 3.1.1 Phase 04 Locked Standard — Contemporary Dimensional Minimalism (`index.html` + `components/app/ui/primitives.tsx`)
+- **Single Source of Truth:** There is **no** `src/index.css`. Global CSS variables, Tailwind CDN config, surface utilities (`.cc-surface-*`), focus ring classes (`.cc-focus-ring*`), and reduced-motion rules live inside **`/index.html`**. Reusable dimensional primitives live inside **`/components/app/ui/primitives.tsx`** (`SurfaceCard`, `AppButton`, `SegmentedControl`, `FilterChip`, `FieldGroup`, `InputSurface`).
+- **5-Level Surface Hierarchy (never pure `#000000`):**
+  | Level | Token | Value | Purpose |
+  | :--- | :--- | :--- | :--- |
+  | `01 Foundation` | `--cc-surface-01-foundation` | `#FAF7F2` | Warm Ivory app canvas |
+  | `02 Structural` | `--cc-surface-02-structural` | `#EFEAE0` (alt `#F1ECE3`) | Sidebar rail, mobile drawer, segmented tracks |
+  | `03 Elevated` | `--cc-surface-03-elevated` | `#FFFFFF` | Cards, form inputs, dropdowns, active nav/segment |
+  | `04 Feature` | `--cc-surface-04-feature` | `#F7F1E5 → #EFE4CF` | Soft Champagne highlights & premium actions |
+  | `05 Immersive` | `--cc-surface-05-immersive` | `#25221E → #2F2B26` | Warm Obsidian (`#F4EFE6` ink, `#C8C0B4` muted, `#B8965A` brass) |
+- **Geometry, Borders, Ambient Shadows & Motion:**
+  - Radii: `--cc-radius-xs: 8px`, `sm: 10px`, `md: 12px`, `lg: 16px`, `xl: 20px`, `2xl: 24px`, `full: 9999px`.
+  - Borders: delicate `1px` warm hairlines (`rgba(61,56,48,0.08)` subtle, `0.12` default, `0.18` strong, `#8B7355` focus, `rgba(184,150,90,0.36)` brass).
+  - Top edge highlights: `--cc-highlight-top` (`inset 0 1px 0 rgba(255,255,255,0.85)`), `--cc-highlight-top-dark` (`inset 0 1px 0 rgba(244,239,230,0.10)`).
+  - Ambient shadows: warm umber diffused (`--cc-shadow-xs`, `--cc-shadow-sm`, `--cc-shadow-md`, `--cc-shadow-float`, `--cc-shadow-immersive`) — never heavy black drop shadows.
+  - Timing: `120–200ms` (`--cc-dur-fast: 120ms`, `base: 160ms`, `slow: 200ms`, `--cc-ease-settle: cubic-bezier(0.16, 1, 0.3, 1)`), strictly honoring `prefers-reduced-motion`.
+  - Focus: keyboard-only `--cc-focus-ring` (`0 0 0 2px #FAF7F2, 0 0 0 4px #B8965A`) and `--cc-focus-ring-dark` (`#25221E` inner ring).
+- **Proportional Confident Typography (never force `700` onto every control):**
+  | Weight | Token | Assigned Roles |
+  | :--- | :--- | :--- |
+  | `700` Bold | `--cc-weight-emphasis` | Primary CTA buttons, active tabs/segments/filter chips, active nav item, section/card titles, product dropdown titles (`boldTrigger`), prominent form labels |
+  | `600` Semibold | `--cc-weight-control` | Secondary/tertiary/destructive buttons, unselected tabs/segments/filter chips, inactive primary sidebar/nav items, dense compact controls |
+  | `400–500` Regular/Medium | `--cc-weight-body` / `-medium` | Editorial reading copy, descriptions, nested secondary nav labels, supporting metadata & hints (`--cc-ink-muted-aa: #6E665B` for WCAG AA text; `--cc-ink-muted: #8B8275` reserved for large/decorative/non-text accents) |
+  - Never use font weights below `400`. Keep font loading lean (no new external font families).
+- **Explicit Exclusions:** No bulky/blocky 3D bevels, no thick bottom or left colored accent borders, no heavy dark drop shadows, no excessive glassmorphism, no flat monochromatic beige layering, no pure `#000000`, and no `375px` mobile horizontal overflow. Global propagation across the remaining 20+ modules awaits Phase 10 after visual approval of the Phase 04 reference checkpoint (`AppLayout.tsx`, `SidebarNavTree.tsx`, `CustomSelect.tsx`, `CustomDatePicker.tsx`).
+
 ### 3.2 Critical Product & Workspace Contracts
 1. **Gmail-First Auth & Preview Mode:**
    - Active landing page (`App.tsx`) is `components/Home22CopyLandingPage.tsx` behind the client-side `ComingSoonPage` preview gate (`components/NewLandingPage.tsx` and archived landing variants remain in repo). Primary login CTA routes to `/app/login` with `Continue with Gmail` spotlighted above collapsed email/password login and `Preview without login`.

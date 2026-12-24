@@ -6,6 +6,10 @@ import type {
   InstantClarityGlobalSettings,
   IntakeFieldSpec,
   InternalProfileTier,
+  ReportOrderCheckpointInventory,
+  ReportOrderCostDisplayState,
+  ReportOrderLifecycleState,
+  ReportOrderReconciliationSummary,
   VerificationConfig,
 } from '../../../lib/instantClaritySchema';
 import type { AdminReportRecord, ReportStepDraft } from '../AdminReportsManager';
@@ -78,6 +82,17 @@ export interface AdminOrderListItem {
   partner_profile_name: string | null;
   astrology_mode: string;
   status: string;
+  lifecycle_state?: ReportOrderLifecycleState;
+  is_stale?: boolean;
+  stale_reason?: string | null;
+  cost_display_state?: ReportOrderCostDisplayState;
+  cost_is_partial?: boolean;
+  recovery_hold?: boolean;
+  recovery_hold_reason?: string | null;
+  charge_tx_id?: string | null;
+  refund_tx_id?: string | null;
+  stage_key?: string | null;
+  last_progress_at?: string | null;
   pdf_status: string;
   progress_step: string | null;
   attempt_count: number;
@@ -109,6 +124,24 @@ export interface AdminOrderListItem {
 export interface AdminOrderDetail extends Record<string, unknown> {
   id: string;
   status: string;
+  lifecycle_state?: ReportOrderLifecycleState;
+  is_stale?: boolean;
+  stale_reason?: string | null;
+  cost_display_state?: ReportOrderCostDisplayState;
+  cost_is_partial?: boolean;
+  recovery_hold?: boolean;
+  recovery_hold_reason?: string | null;
+  recovery_hold_at?: string | null;
+  charge_tx_id?: string | null;
+  charge_reference_id?: string | null;
+  refund_tx_id?: string | null;
+  stage_key?: string | null;
+  stage_started_at?: string | null;
+  last_progress_at?: string | null;
+  queued_at?: string | null;
+  dispatched_at?: string | null;
+  checkpoint_inventory?: ReportOrderCheckpointInventory | null;
+  reconciliation?: ReportOrderReconciliationSummary | null;
   pdf_status: string;
   credits_charged: number;
   is_test_order?: boolean;
@@ -187,7 +220,11 @@ export interface ReportOrderTraceMetadata {
   report_order_id: string;
   schema_version: string;
   final_status: string;
+  is_final?: boolean;
+  attempt_number?: number;
   error_code: string | null;
   retention_expires_at: string | null;
   captured_at: string;
+  updated_at?: string | null;
+  is_fallback?: boolean;
 }

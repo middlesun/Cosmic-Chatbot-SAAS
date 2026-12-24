@@ -25,9 +25,12 @@ import {
 import { invalidateInstantClarityCatalogCache } from './instantClarity';
 import { ensureInstantClaritySeeded } from '../services/instantClarityDefaults';
 import {
+  computeUtf8ByteSize,
+  deriveOrderLifecycleState,
   enqueueReportOrder,
   recoverStaleReportOrders,
 } from '../workers/reportWorker';
+import { buildProfilePiiContextFromRecord } from '../services/consultationInspector';
 import {
   buildOrderProfileSnapshot,
   validateIntakeAnswers,
@@ -38,6 +41,7 @@ import {
   enforceMandatoryVerification,
   normalizeSlug,
   sanitizeConsultationCiConfig,
+  sanitizeReportOrderTracePrivacySafe,
   scrubLegacyScoringLabels,
   scrubReportOrderTraceSecrets,
   validateDeliverables,
@@ -45,6 +49,13 @@ import {
   validateTopicInput,
   type InstantClarityGlobalSettings,
   type InternalProfileTier,
+  type ReportLedgerMatchConfidence,
+  type ReportOrderCheckpointInventory,
+  type ReportOrderIntegritySummary,
+  type ReportOrderLedgerTransaction,
+  type ReportOrderReconciliationSummary,
+  type ReportOrderTrace,
+  type ReportOrderTracePiiContext,
 } from '../../lib/instantClaritySchema';
 
 const router = Router();
@@ -59,10 +70,13 @@ const ADMIN_PRODUCT_COLUMNS_LEGACY =
 const ADMIN_ORDER_LIST_COLUMNS_BASE =
   'id, user_id, batch_id, report_catalog_id, profile_id, partner_profile_id, astrology_mode, status, pdf_status, progress_step, attempt_count, max_attempts, lease_owner, lease_expires_at, last_heartbeat_at, credits_charged, generation_cost_usd, generation_tokens_json, verification_json, refunded_at, error_message, linked_conversation_id, custom_question_text, custom_scope_accepted_at, created_at, completed_at';
 
-const ADMIN_ORDER_LIST_COLUMNS = `${ADMIN_ORDER_LIST_COLUMNS_BASE}, is_test_order`;
+const ADMIN_ORDER_LIST_COLUMNS_P50 = `${ADMIN_ORDER_LIST_COLUMNS_BASE}, is_test_order`;
+
+const ADMIN_ORDER_LIST_COLUMNS = `${ADMIN_ORDER_LIST_COLUMNS_P50}, recovery_hold, recovery_hold_reason, recovery_hold_at, charge_tx_id, charge_reference_id, refund_tx_id, queued_at, dispatched_at, last_progress_at, stage_key, stage_started_at, cost_is_partial`;
 
 const ADMIN_ORDER_DETAIL_COLUMNS_BASE = `${ADMIN_ORDER_LIST_COLUMNS_BASE}, step_outputs_json, intake_answers_json`;
-const ADMIN_ORDER_DETAIL_COLUMNS = `${ADMIN_ORDER_LIST_COLUMNS}, step_outputs_json, intake_answers_json`;
+const ADMIN_ORDER_DETAIL_COLUMNS_P50 = `${ADMIN_ORDER_LIST_COLUMNS_P50}, step_outputs_json, intake_answers_json`;
+const ADMIN_ORDER_DETAIL_COLUMNS = `${ADMIN_ORDER_LIST_COLUMNS}, step_outputs_json, checkpoint_json, intake_answers_json`;
 
 function isMissingColOrTableError(
   err: { code?: string; message?: string } | null | undefined
@@ -1659,7 +1673,667 @@ router.post('/products/:id/test-order', async (req: AuthenticatedRequest, res) =
   });
 });
 
-// ─── d) Orders, Verification, Cost & Recovery Console ────────────────────────
+// ─── d) Orders, Verification, Cost, Reconciliation & Recovery Console ────────
+
+export interface CreditTransactionCandidateRow {
+  id: string;
+  user_id?: string | null;
+  tx_type?: string | null;
+  amount: number;
+  balance_after?: number | null;
+  reference_id?: string | null;
+  description?: string | null;
+  created_at?: string | null;
+}
+
+export interface BatchSiblingOrderRow {
+  id: string;
+  credits_charged?: number | null;
+  refunded_at?: string | null;
+  status?: string | null;
+}
+
+/**
+ * Pure priority-based financial reconciliation between a `report_orders` row and
+ * `credit_transactions`:
+ *   1. `exact_fk` — explicit `charge_tx_id` / `refund_tx_id` FK (Migration 053)
+ *   2. `exact_order_ref` — `reference_id = order.id`
+ *   3. `batch_ref` — `reference_id = order.batch_id` (includes sibling count & totals)
+ *   4. `legacy_catalog_ref_inferred` — pre-053 single order (`charge_tx_id IS NULL && batch_id IS NULL`)
+ *      matching user, `tx_type='report_order'`, `reference_id=report_catalog_id`, amount, and ±10m window.
+ *      Multiple matches are flagged `ambiguous` (never silently guessed).
+ */
+export function reconcileOrderTransactions(
+  order: Record<string, unknown>,
+  ledgerRows: CreditTransactionCandidateRow[],
+  batchSiblings: BatchSiblingOrderRow[] = [],
+  opts?: { legacyWindowMs?: number }
+): ReportOrderReconciliationSummary {
+  const legacyWindowMs = opts?.legacyWindowMs ?? 10 * 60 * 1000;
+  const orderId = String(order.id || '');
+  const userId = String(order.user_id || '');
+  const batchId = typeof order.batch_id === 'string' && order.batch_id.trim() ? order.batch_id.trim() : null;
+  const catalogId = typeof order.report_catalog_id === 'string' ? order.report_catalog_id : null;
+  const chargeTxId = typeof order.charge_tx_id === 'string' && order.charge_tx_id.trim() ? order.charge_tx_id.trim() : null;
+  const chargeReferenceId =
+    typeof order.charge_reference_id === 'string' && order.charge_reference_id.trim()
+      ? order.charge_reference_id.trim()
+      : null;
+  const refundTxId = typeof order.refund_tx_id === 'string' && order.refund_tx_id.trim() ? order.refund_tx_id.trim() : null;
+  const creditsCharged = Math.max(0, Number(order.credits_charged || 0));
+  const isTestOrder = order.is_test_order === true;
+  const refundedAt = typeof order.refunded_at === 'string' ? order.refunded_at : null;
+  const orderCreatedMs = typeof order.created_at === 'string' ? Date.parse(order.created_at) : NaN;
+
+  const toTx = (
+    row: CreditTransactionCandidateRow,
+    matchConfidence: ReportLedgerMatchConfidence,
+    matchReason: string,
+    role: ReportOrderLedgerTransaction['role']
+  ): ReportOrderLedgerTransaction => ({
+    id: String(row.id),
+    txType: String(row.tx_type || ''),
+    amount: Number(row.amount || 0),
+    balanceAfter:
+      row.balance_after !== null && row.balance_after !== undefined ? Number(row.balance_after) : null,
+    referenceId: row.reference_id ? String(row.reference_id) : null,
+    description: row.description ? String(row.description) : null,
+    createdAt: row.created_at ? String(row.created_at) : '',
+    matchConfidence,
+    matchReason,
+    role,
+  });
+
+  if (isTestOrder) {
+    return {
+      status: 'test_order',
+      chargeMatchConfidence: 'unmatched',
+      refundMatchConfidence: null,
+      chargeTxId: null,
+      chargeReferenceId: null,
+      refundTxId: null,
+      creditsCharged: 0,
+      expectedNetCredits: 0,
+      matchedChargeAmount: null,
+      matchedRefundAmount: null,
+      batchId,
+      batchSiblingCount: batchSiblings.length > 0 ? batchSiblings.length : null,
+      batchTotalCredits: null,
+      batchRefundedCredits: null,
+      ambiguousCandidateCount: 0,
+      transactions: [],
+      notes: ['Credit-free Admin test order; no customer wallet transaction expected.'],
+    };
+  }
+
+  const transactions: ReportOrderLedgerTransaction[] = [];
+  const notes: string[] = [];
+  let chargeMatchConfidence: ReportLedgerMatchConfidence = 'unmatched';
+  let matchedChargeAmount: number | null = null;
+  let ambiguousCandidateCount = 0;
+
+  // Priority 1: exact FK (`charge_tx_id`)
+  const fkCharge = chargeTxId ? ledgerRows.find((r) => String(r.id) === chargeTxId) : undefined;
+  if (fkCharge) {
+    chargeMatchConfidence = 'exact_fk';
+    matchedChargeAmount = Math.abs(Number(fkCharge.amount || 0));
+    transactions.push(
+      toTx(fkCharge, 'exact_fk', 'Matched directly via report_orders.charge_tx_id FK.', 'charge')
+    );
+  }
+
+  // Priority 2: exact order reference (`reference_id = order.id`)
+  if (chargeMatchConfidence === 'unmatched' && orderId) {
+    const exactOrderRef = ledgerRows.find(
+      (r) => String(r.tx_type || '') === 'report_order' && String(r.reference_id || '') === orderId
+    );
+    if (exactOrderRef) {
+      chargeMatchConfidence = 'exact_order_ref';
+      matchedChargeAmount = Math.abs(Number(exactOrderRef.amount || 0));
+      transactions.push(
+        toTx(
+          exactOrderRef,
+          'exact_order_ref',
+          'Matched via credit_transactions.reference_id = report_orders.id.',
+          'charge'
+        )
+      );
+    }
+  }
+
+  // Priority 3: batch reference (`reference_id = order.batch_id`)
+  const effectiveBatchSiblings = batchSiblings.length > 0 ? batchSiblings : [];
+  const batchSiblingCount = batchId
+    ? effectiveBatchSiblings.length > 0
+      ? effectiveBatchSiblings.length
+      : 1
+    : null;
+  const batchTotalCredits = batchId
+    ? effectiveBatchSiblings.length > 0
+      ? effectiveBatchSiblings.reduce((s, o) => s + Math.max(0, Number(o.credits_charged || 0)), 0)
+      : creditsCharged
+    : null;
+  const batchRefundedCredits = batchId
+    ? effectiveBatchSiblings
+        .filter((o) => Boolean(o.refunded_at))
+        .reduce((s, o) => s + Math.max(0, Number(o.credits_charged || 0)), 0)
+    : null;
+
+  if (chargeMatchConfidence === 'unmatched' && batchId) {
+    const batchCharge = ledgerRows.find(
+      (r) => String(r.tx_type || '') === 'report_order' && String(r.reference_id || '') === batchId
+    );
+    if (batchCharge) {
+      chargeMatchConfidence = 'batch_ref';
+      matchedChargeAmount = Math.abs(Number(batchCharge.amount || 0));
+      transactions.push(
+        toTx(
+          batchCharge,
+          'batch_ref',
+          `Matched shared batch debit via reference_id = batch_id (${batchSiblingCount} order(s) totaling ${batchTotalCredits} credits).`,
+          'charge'
+        )
+      );
+      notes.push(
+        `Shared batch charge covers ${batchSiblingCount} order(s) (${batchTotalCredits} credits total; ${batchRefundedCredits ?? 0} refunded).`
+      );
+    }
+  }
+
+  // Priority 4: legacy catalog ref inferred (ONLY when charge_tx_id IS NULL and batch_id IS NULL)
+  if (chargeMatchConfidence === 'unmatched' && !chargeTxId && !batchId && catalogId) {
+    const candidates = ledgerRows.filter((r) => {
+      if (String(r.tx_type || '') !== 'report_order') return false;
+      if (userId && r.user_id && String(r.user_id) !== userId) return false;
+      if (String(r.reference_id || '') !== catalogId) return false;
+      if (Math.abs(Number(r.amount || 0)) !== creditsCharged) return false;
+      if (Number.isFinite(orderCreatedMs) && r.created_at) {
+        const txMs = Date.parse(r.created_at);
+        if (Number.isFinite(txMs) && Math.abs(txMs - orderCreatedMs) > legacyWindowMs) {
+          return false;
+        }
+      }
+      return true;
+    });
+    if (candidates.length === 1) {
+      chargeMatchConfidence = 'legacy_catalog_ref_inferred';
+      matchedChargeAmount = Math.abs(Number(candidates[0].amount || 0));
+      transactions.push(
+        toTx(
+          candidates[0],
+          'legacy_catalog_ref_inferred',
+          'Pre-053 single order inferred via user_id, report_catalog_id, amount, and creation timestamp window (±10m).',
+          'charge'
+        )
+      );
+      notes.push(
+        'Legacy single-order charge matched heuristically (inferred from catalog ID + timestamp window); verify manually for formal audits.'
+      );
+    } else if (candidates.length > 1) {
+      chargeMatchConfidence = 'ambiguous';
+      ambiguousCandidateCount = candidates.length;
+      for (const c of candidates) {
+        transactions.push(
+          toTx(
+            c,
+            'ambiguous',
+            `One of ${candidates.length} candidate legacy debits matching user_id, report_catalog_id, amount, and ±10m window.`,
+            'candidate_charge'
+          )
+        );
+      }
+      notes.push(
+        `Multiple (${candidates.length}) candidate legacy debits matched within ±10m window — flagged ambiguous.`
+      );
+    }
+  }
+
+  // Individual refund reconciliation (priority: exact_fk -> exact_order_ref)
+  let refundMatchConfidence: ReportLedgerMatchConfidence | null = null;
+  let matchedRefundAmount: number | null = null;
+
+  const fkRefund = refundTxId ? ledgerRows.find((r) => String(r.id) === refundTxId) : undefined;
+  if (fkRefund) {
+    refundMatchConfidence = 'exact_fk';
+    matchedRefundAmount = Math.abs(Number(fkRefund.amount || 0));
+    transactions.push(
+      toTx(fkRefund, 'exact_fk', 'Matched directly via report_orders.refund_tx_id FK.', 'refund')
+    );
+  } else if (orderId) {
+    const orderRefRefunds = ledgerRows.filter(
+      (r) => String(r.tx_type || '') === 'refund' && String(r.reference_id || '') === orderId
+    );
+    if (orderRefRefunds.length >= 1) {
+      refundMatchConfidence = 'exact_order_ref';
+      matchedRefundAmount = orderRefRefunds.reduce((s, r) => s + Math.abs(Number(r.amount || 0)), 0);
+      for (const rf of orderRefRefunds) {
+        transactions.push(
+          toTx(
+            rf,
+            'exact_order_ref',
+            'Matched individual refund via credit_transactions.reference_id = report_orders.id.',
+            'refund'
+          )
+        );
+      }
+    }
+  }
+
+  if (refundedAt && !refundMatchConfidence) {
+    notes.push('Order has refunded_at timestamp set, but no matching refund ledger row was found.');
+  }
+
+  const expectedNetCredits = refundedAt ? 0 : creditsCharged;
+  const status: ReportOrderReconciliationSummary['status'] =
+    chargeMatchConfidence === 'ambiguous'
+      ? 'ambiguous'
+      : refundedAt && refundMatchConfidence
+        ? 'refunded'
+        : chargeMatchConfidence === 'exact_fk' || chargeMatchConfidence === 'exact_order_ref'
+          ? 'reconciled'
+          : chargeMatchConfidence === 'batch_ref'
+            ? 'reconciled_batch'
+            : chargeMatchConfidence === 'legacy_catalog_ref_inferred'
+              ? 'reconciled_inferred'
+              : 'unmatched';
+
+  if (status === 'unmatched' && creditsCharged > 0) {
+    notes.push('No matching wallet debit row located for this paid order.');
+  }
+
+  return {
+    status,
+    chargeMatchConfidence,
+    refundMatchConfidence,
+    chargeTxId,
+    chargeReferenceId,
+    refundTxId,
+    creditsCharged,
+    expectedNetCredits,
+    matchedChargeAmount,
+    matchedRefundAmount,
+    batchId,
+    batchSiblingCount,
+    batchTotalCredits,
+    batchRefundedCredits,
+    ambiguousCandidateCount,
+    transactions,
+    notes,
+  };
+}
+
+export function buildCheckpointInventoryFromRow(
+  row: Record<string, unknown>
+): ReportOrderCheckpointInventory {
+  const rawSteps = Array.isArray(row.step_outputs_json) ? row.step_outputs_json : [];
+  const cp =
+    row.checkpoint_json && typeof row.checkpoint_json === 'object'
+      ? (row.checkpoint_json as Record<string, unknown>)
+      : null;
+
+  const savedStages = rawSteps.map((s, idx) => {
+    const step = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>;
+    const content = typeof step.content === 'string' ? step.content : '';
+    return {
+      stepNumber: Number(step.stepNumber || idx + 1),
+      title: String(step.title || `Pass ${idx + 1}`),
+      charLength: content.length,
+      completedAt: typeof step.completedAt === 'string' ? step.completedAt : null,
+    };
+  });
+
+  const checkpointType: ReportOrderCheckpointInventory['checkpointType'] = cp
+    ? 'phase02_structured'
+    : rawSteps.length > 0
+      ? 'legacy_step_outputs'
+      : 'none';
+
+  return {
+    hasStepOutputs: rawSteps.length > 0,
+    stepOutputsCount: rawSteps.length,
+    stepOutputsByteSize: rawSteps.length > 0 ? computeUtf8ByteSize(rawSteps) : 0,
+    checkpointType,
+    primaryStepsValid: cp && typeof cp.primaryStepsValid === 'boolean' ? cp.primaryStepsValid : null,
+    primaryCompletedCount:
+      cp && typeof cp.primaryCompletedCount === 'number' ? cp.primaryCompletedCount : null,
+    expectedPrimarySteps:
+      cp && typeof cp.expectedPrimarySteps === 'number' ? cp.expectedPrimarySteps : null,
+    hasAutoCorrectedDraft: Boolean(cp && typeof cp.lastAutoCorrectedMarkdown === 'string' && cp.lastAutoCorrectedMarkdown.length > 0),
+    autoCorrectPasses: cp && typeof cp.autoCorrectPasses === 'number' ? cp.autoCorrectPasses : 0,
+    savedStages,
+  };
+}
+
+export function buildOrderMetaFromRow(row: Record<string, unknown>) {
+  return {
+    batchId: row.batch_id ? String(row.batch_id) : null,
+    chargeTxId: row.charge_tx_id ? String(row.charge_tx_id) : null,
+    chargeReferenceId: row.charge_reference_id ? String(row.charge_reference_id) : null,
+    refundTxId: row.refund_tx_id ? String(row.refund_tx_id) : null,
+    recoveryHold: row.recovery_hold === true,
+    recoveryHoldReason: row.recovery_hold_reason ? String(row.recovery_hold_reason) : null,
+    recoveryHoldAt: row.recovery_hold_at ? String(row.recovery_hold_at) : null,
+    isTestOrder: row.is_test_order === true,
+    creditsCharged: Number(row.credits_charged || 0),
+    refundedAt: row.refunded_at ? String(row.refunded_at) : null,
+    attemptCount: Number(row.attempt_count || 0),
+    maxAttempts: Number(row.max_attempts || 3),
+    leaseOwner: row.lease_owner ? String(row.lease_owner) : null,
+    leaseExpiresAt: row.lease_expires_at ? String(row.lease_expires_at) : null,
+    lastHeartbeatAt: row.last_heartbeat_at ? String(row.last_heartbeat_at) : null,
+    lastProgressAt: row.last_progress_at
+      ? String(row.last_progress_at)
+      : row.last_heartbeat_at
+        ? String(row.last_heartbeat_at)
+        : null,
+    queuedAt: row.queued_at ? String(row.queued_at) : null,
+    dispatchedAt: row.dispatched_at ? String(row.dispatched_at) : null,
+    stageKey: row.stage_key ? String(row.stage_key) : null,
+    stageStartedAt: row.stage_started_at ? String(row.stage_started_at) : null,
+    progressStep: row.progress_step ? String(row.progress_step) : null,
+    linkedConversationId: row.linked_conversation_id ? String(row.linked_conversation_id) : null,
+    createdAt: row.created_at ? String(row.created_at) : null,
+    completedAt: row.completed_at ? String(row.completed_at) : null,
+  };
+}
+
+function buildIntegritySummaryFromOrder(
+  row: Record<string, unknown>,
+  finalMarkdown: string | null,
+  isLegacyFallback: boolean,
+  fallbackNotice: string | null
+): ReportOrderIntegritySummary {
+  const status = String(row.status || '').toLowerCase();
+  const text = finalMarkdown || '';
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const linkedConvo = row.linked_conversation_id ? String(row.linked_conversation_id) : null;
+  return {
+    publicationState:
+      status === 'completed'
+        ? 'published'
+        : status === 'failed'
+          ? 'failed'
+          : row.refunded_at
+            ? 'unpublished'
+            : 'pending',
+    pdfStatus: String(row.pdf_status || 'pending'),
+    notificationState: linkedConvo
+      ? 'linked_conversation'
+      : status === 'completed'
+        ? 'pending'
+        : 'not_applicable',
+    linkedConversationId: linkedConvo,
+    outputCharLength: text.length,
+    outputWordCount: words,
+    outputSha256: null,
+    isLegacyFallback,
+    fallbackNotice,
+  };
+}
+
+/**
+ * Constructs an honest non-404 live or legacy fallback `ReportOrderTrace` payload
+ * from `report_orders` + reconciliation when no `report_order_traces` row exists yet.
+ */
+export function buildLiveOrFallbackOrderTrace(
+  row: Record<string, unknown>,
+  opts: {
+    productName?: string;
+    productSlug?: string | null;
+    profile?: Record<string, unknown> | null;
+    partnerProfile?: Record<string, unknown> | null;
+    reconciliation?: ReportOrderReconciliationSummary | null;
+    traceStorageMissing?: boolean;
+    nowMs?: number;
+  } = {}
+): ReportOrderTrace {
+  const nowMs = opts.nowMs ?? Date.now();
+  const lifecycle = deriveOrderLifecycleState(row as Parameters<typeof deriveOrderLifecycleState>[0], nowMs);
+  const checkpointInventory = buildCheckpointInventoryFromRow(row);
+  const orderMeta = buildOrderMetaFromRow(row);
+  const statusRaw = String(row.status || 'queued').toLowerCase();
+  const finalStatus: ReportOrderTrace['finalStatus'] =
+    statusRaw === 'completed' || statusRaw === 'failed' || statusRaw === 'processing'
+      ? statusRaw
+      : 'queued';
+  const tokensObj =
+    row.generation_tokens_json && typeof row.generation_tokens_json === 'object'
+      ? (row.generation_tokens_json as Record<string, unknown>)
+      : {};
+  const costVal =
+    row.generation_cost_usd !== null &&
+    row.generation_cost_usd !== undefined &&
+    Number.isFinite(Number(row.generation_cost_usd))
+      ? Number(row.generation_cost_usd)
+      : null;
+  const lastPersistedProgressAt =
+    orderMeta.lastProgressAt || orderMeta.lastHeartbeatAt || orderMeta.stageStartedAt || orderMeta.createdAt;
+  const isLegacyFallback = finalStatus === 'completed' || finalStatus === 'failed' || checkpointInventory.checkpointType === 'legacy_step_outputs';
+  const fallbackNotice = opts.traceStorageMissing
+    ? 'Execution trace table (report_order_traces) is not yet migrated; showing live order metadata, checkpoints, and financial reconciliation.'
+    : lifecycle.lifecycleState === 'held'
+      ? 'Order is on operator recovery hold with no stored report_order_traces row yet. Showing saved checkpoint inventory and financial reconciliation without modifying the order.'
+      : lifecycle.lifecycleState === 'stalled'
+        ? 'Order stalled before a trace row was finalized. Showing last persisted progress, lease expiry, checkpoint inventory, and financial reconciliation.'
+        : finalStatus === 'queued' || finalStatus === 'processing'
+          ? 'Live execution trace has not written its first stage snapshot yet. Showing real-time order state and ledger reconciliation.'
+          : 'Legacy order processed before forensic trace capture was enabled (or trace retention elapsed). Showing available order metadata, checkpoints, and ledger reconciliation.';
+
+  const toSnap = (p: Record<string, unknown> | null | undefined, fallbackId: string) => ({
+    id: p?.id ? String(p.id) : fallbackId,
+    name: p?.name ? String(p.name) : 'Profile',
+    shortName: p?.short_name ? String(p.short_name) : null,
+    birthDate: p?.birth_date ? String(p.birth_date) : '',
+    birthTime: p?.birth_time ? String(p.birth_time) : '',
+    birthCity: p?.birth_city ? String(p.birth_city) : '',
+    birthState: p?.birth_state ? String(p.birth_state) : null,
+    birthCountry: p?.birth_country ? String(p.birth_country) : '',
+    latitude: (p?.latitude as number | string | null | undefined) ?? null,
+    longitude: (p?.longitude as number | string | null | undefined) ?? null,
+    timezoneOffset: (p?.timezone_offset as number | string | null | undefined) ?? null,
+    updatedAt: p?.updated_at ? String(p.updated_at) : null,
+    analyticalUpdatedAt: p?.analytical_updated_at ? String(p.analytical_updated_at) : null,
+  });
+
+  const verif =
+    row.verification_json && typeof row.verification_json === 'object'
+      ? (row.verification_json as Record<string, unknown>)
+      : null;
+  const verificationState: ReportOrderTrace['verificationState'] = verif
+    ? verif.verifierRan === false
+      ? 'skipped'
+      : verif.passed === false
+        ? 'failed'
+        : 'executed'
+    : finalStatus === 'queued' || finalStatus === 'processing'
+      ? 'pending'
+      : 'skipped';
+
+  return {
+    schemaVersion: 'ic_order_trace.1.0',
+    orderId: String(row.id || ''),
+    userId: String(row.user_id || ''),
+    productId: String(row.report_catalog_id || ''),
+    productSlug: opts.productSlug ?? null,
+    productName: opts.productName || 'Instant Clarity Consultation',
+    astrologyMode: String(row.astrology_mode || 'vedic').toLowerCase() === 'western' ? 'western' : 'vedic',
+    capturedAt: lastPersistedProgressAt || new Date(nowMs).toISOString(),
+    retentionExpiresAt: '',
+    finalStatus,
+    isFinal: false,
+    attemptNumber: Math.max(1, orderMeta.attemptCount || 1),
+    lifecycleState: lifecycle.lifecycleState,
+    lastPersistedProgressAt,
+    stale: lifecycle.isStale,
+    staleReason: lifecycle.staleReason,
+    costIsPartial: lifecycle.costDisplayState === 'partial',
+    costDisplayState: lifecycle.costDisplayState,
+    verificationState,
+    checkpointInventory,
+    reconciliation: opts.reconciliation ?? null,
+    integritySummary: buildIntegritySummaryFromOrder(row, null, isLegacyFallback, fallbackNotice),
+    isLegacyFallback,
+    fallbackNotice,
+    orderMeta,
+    errorCode: null,
+    errorMessage: row.error_message ? String(row.error_message) : null,
+    investigativeMandate: { structured: {}, text: '' },
+    profileSnapshots: {
+      chartA: toSnap(opts.profile, String(row.profile_id || '')),
+      chartB: row.partner_profile_id
+        ? toSnap(opts.partnerProfile, String(row.partner_profile_id))
+        : null,
+    },
+    resolvedConfig: {
+      globalDefaults: DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
+      productOverrides: null,
+      effective: {} as ReportOrderTrace['resolvedConfig']['effective'],
+      sources: {} as ReportOrderTrace['resolvedConfig']['sources'],
+      runtimeModels: { baseModel: '', verifyModel: '', autoCorrectModel: '' },
+    },
+    promptAssembly: {
+      totalChars: 0,
+      totalApproxTokens: 0,
+      assembledSystemPrompt: '',
+      assembledUserPrompt: '',
+      components: [],
+      reportOnlyModifiers: [],
+      legacyPinnedDirectiveText: null,
+    },
+    evidencePayload: {
+      sourcePipeline: isLegacyFallback ? 'legacy_or_unavailable' : 'pending_execution',
+      mode: String(row.astrology_mode || 'vedic').toLowerCase() === 'western' ? 'western' : 'vedic',
+      domain: null,
+      sheetMode: null,
+      sheetSource: null,
+      includeTemporal: true,
+      chartVersion: '',
+      partnerChartVersion: null,
+      k10Hash: null,
+      t08Hash: null,
+      partnerK10Hash: null,
+      partnerT08Hash: null,
+      natalChars: 0,
+      temporalChars: 0,
+      combinedChars: 0,
+      combinedMarkdown: '',
+      natalMarkdown: null,
+      temporalMarkdown: null,
+      partnerMarkdown: null,
+      transitsText: null,
+      overflowLog: [],
+    },
+    stages: [],
+    deterministicFindings: { initial: null, final: null },
+    defectsFound: [],
+    remainingDefects: [],
+    autoCorrected: Boolean(verif?.autoCorrected),
+    autoCorrectPasses: Number(verif?.autoCorrectPasses || 0),
+    verifierRan: Boolean(verif?.verifierRan),
+    finalMarkdown: null,
+    reportSummaryCapsule: null,
+    metrics: {
+      promptTokens: Number(tokensObj.promptTokens || 0),
+      completionTokens: Number(tokensObj.completionTokens || 0),
+      totalTokens: Number(tokensObj.totalTokens || 0),
+      synthesisPasses: Number(tokensObj.synthesisPasses || 0),
+      verificationCalls: Number(tokensObj.verificationCalls || 0),
+      costUsd: costVal,
+      totalDurationMs: 0,
+    },
+    privacyMetadata: {
+      exportMode: 'full_admin',
+      redactedCategories: ['operational_secrets', 'api_keys', 'bearer_tokens', 'jwts'],
+      secretRedactionApplied: true,
+      containsSensitiveConsultationData: true,
+    },
+  };
+}
+
+async function fetchReconciliationForOrder(
+  supabaseAdmin: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  orderRow: Record<string, unknown>
+): Promise<ReportOrderReconciliationSummary> {
+  try {
+    const userId = String(orderRow.user_id || '');
+    const orderId = String(orderRow.id || '');
+    const batchId = typeof orderRow.batch_id === 'string' && orderRow.batch_id.trim() ? orderRow.batch_id.trim() : null;
+    const chargeTxId = typeof orderRow.charge_tx_id === 'string' ? orderRow.charge_tx_id.trim() : null;
+    const refundTxId = typeof orderRow.refund_tx_id === 'string' ? orderRow.refund_tx_id.trim() : null;
+    const catalogId = typeof orderRow.report_catalog_id === 'string' ? orderRow.report_catalog_id : null;
+
+    if (orderRow.is_test_order === true) {
+      return reconcileOrderTransactions(orderRow, [], []);
+    }
+
+    const txRowsMap = new Map<string, CreditTransactionCandidateRow>();
+    const addRows = (rows: unknown[] | null | undefined) => {
+      for (const raw of rows || []) {
+        if (!raw || typeof raw !== 'object') continue;
+        const r = raw as CreditTransactionCandidateRow;
+        if (r.id) txRowsMap.set(String(r.id), r);
+      }
+    };
+
+    const txCols = 'id, user_id, tx_type, amount, balance_after, reference_id, description, created_at';
+    const fkIds = [chargeTxId, refundTxId].filter((x): x is string => Boolean(x));
+    const refIds = Array.from(new Set([orderId, batchId, catalogId].filter((x): x is string => Boolean(x))));
+
+    const [fkRes, refRes, batchSibRes] = await Promise.all([
+      fkIds.length > 0
+        ? supabaseAdmin.from('credit_transactions').select(txCols).in('id', fkIds)
+        : Promise.resolve({ data: [] as unknown[], error: null }),
+      userId && refIds.length > 0
+        ? supabaseAdmin
+            .from('credit_transactions')
+            .select(txCols)
+            .eq('user_id', userId)
+            .in('reference_id', refIds)
+            .order('created_at', { ascending: false })
+            .limit(40)
+        : Promise.resolve({ data: [] as unknown[], error: null }),
+      batchId
+        ? supabaseAdmin
+            .from('report_orders')
+            .select('id, credits_charged, refunded_at, status')
+            .eq('batch_id', batchId)
+        : Promise.resolve({ data: [] as unknown[], error: null }),
+    ]);
+
+    addRows(fkRes.data);
+    addRows(refRes.data);
+
+    return reconcileOrderTransactions(
+      orderRow,
+      Array.from(txRowsMap.values()),
+      (batchSibRes.data || []) as BatchSiblingOrderRow[]
+    );
+  } catch (err) {
+    logger.warn('[adminInstantClarity] Reconciliation query failed (non-fatal)', {
+      orderId: orderRow.id,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return {
+      status: 'unavailable',
+      chargeMatchConfidence: 'unmatched',
+      refundMatchConfidence: null,
+      chargeTxId: orderRow.charge_tx_id ? String(orderRow.charge_tx_id) : null,
+      chargeReferenceId: orderRow.charge_reference_id ? String(orderRow.charge_reference_id) : null,
+      refundTxId: orderRow.refund_tx_id ? String(orderRow.refund_tx_id) : null,
+      creditsCharged: Number(orderRow.credits_charged || 0),
+      expectedNetCredits: orderRow.refunded_at ? 0 : Number(orderRow.credits_charged || 0),
+      matchedChargeAmount: null,
+      matchedRefundAmount: null,
+      batchId: orderRow.batch_id ? String(orderRow.batch_id) : null,
+      batchSiblingCount: null,
+      batchTotalCredits: null,
+      batchRefundedCredits: null,
+      ambiguousCandidateCount: 0,
+      transactions: [],
+      notes: ['Ledger reconciliation query unavailable.'],
+    };
+  }
+}
 
 router.get('/orders', async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
@@ -1705,6 +2379,9 @@ router.get('/orders', async (req: AuthenticatedRequest, res) => {
 
   let { data: orderRows, error } = await runOrdersQuery(ADMIN_ORDER_LIST_COLUMNS, true);
   if (error && isMissingColOrTableError(error)) {
+    ({ data: orderRows, error } = await runOrdersQuery(ADMIN_ORDER_LIST_COLUMNS_P50, true));
+  }
+  if (error && isMissingColOrTableError(error)) {
     // Graceful fallback before migration 050_report_orders_is_test_order.sql is applied
     if (onlyTests) {
       res.json({ orders: [], testFlagMigrationMissing: true });
@@ -1748,12 +2425,17 @@ router.get('/orders', async (req: AuthenticatedRequest, res) => {
     profileMap.set(p.id, p.name);
   }
 
-  const orders = rows.map((r) => {
+  const nowMs = Date.now();
+  let orders = rows.map((r) => {
     const verif =
       r.verification_json && typeof r.verification_json === 'object'
         ? (r.verification_json as Record<string, unknown>)
         : null;
     const cat = catalogMap.get(String(r.report_catalog_id || ''));
+    const lifecycle = deriveOrderLifecycleState(
+      r as Parameters<typeof deriveOrderLifecycleState>[0],
+      nowMs
+    );
     return {
       id: r.id,
       user_id: r.user_id,
@@ -1769,6 +2451,17 @@ router.get('/orders', async (req: AuthenticatedRequest, res) => {
         : null,
       astrology_mode: r.astrology_mode ?? 'vedic',
       status: r.status,
+      lifecycle_state: lifecycle.lifecycleState,
+      is_stale: lifecycle.isStale,
+      stale_reason: lifecycle.staleReason,
+      cost_display_state: lifecycle.costDisplayState,
+      cost_is_partial: lifecycle.costDisplayState === 'partial',
+      recovery_hold: r.recovery_hold === true,
+      recovery_hold_reason: r.recovery_hold_reason ?? null,
+      charge_tx_id: r.charge_tx_id ?? null,
+      refund_tx_id: r.refund_tx_id ?? null,
+      stage_key: r.stage_key ?? null,
+      last_progress_at: r.last_progress_at ?? r.last_heartbeat_at ?? null,
       pdf_status: r.pdf_status ?? 'pending',
       progress_step: r.progress_step ?? null,
       attempt_count: Number(r.attempt_count || 0),
@@ -1798,8 +2491,42 @@ router.get('/orders', async (req: AuthenticatedRequest, res) => {
     };
   });
 
+  if (['stalled', 'recovering', 'held', 'refunded', 'active'].includes(statusFilter)) {
+    orders = orders.filter((o) => o.lifecycle_state === statusFilter);
+  }
+
   res.json({ orders });
 });
+
+async function loadOrderDetailRow(
+  supabaseAdmin: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  orderId: string
+): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message?: string } | null }> {
+  let res = await supabaseAdmin
+    .from('report_orders')
+    .select(ADMIN_ORDER_DETAIL_COLUMNS)
+    .eq('id', orderId)
+    .maybeSingle();
+
+  if (res.error && isMissingColOrTableError(res.error)) {
+    res = (await supabaseAdmin
+      .from('report_orders')
+      .select(ADMIN_ORDER_DETAIL_COLUMNS_P50)
+      .eq('id', orderId)
+      .maybeSingle()) as typeof res;
+  }
+  if (res.error && isMissingColOrTableError(res.error)) {
+    res = (await supabaseAdmin
+      .from('report_orders')
+      .select(ADMIN_ORDER_DETAIL_COLUMNS_BASE)
+      .eq('id', orderId)
+      .maybeSingle()) as typeof res;
+  }
+  return {
+    data: (res.data as unknown as Record<string, unknown> | null) ?? null,
+    error: res.error,
+  };
+}
 
 router.get('/orders/:id', async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
@@ -1808,37 +2535,17 @@ router.get('/orders/:id', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  let { data, error } = await supabaseAdmin
-    .from('report_orders')
-    .select(ADMIN_ORDER_DETAIL_COLUMNS)
-    .eq('id', req.params.id)
-    .maybeSingle();
-
-  if (error && isMissingColOrTableError(error)) {
-    ({ data, error } = await supabaseAdmin
-      .from('report_orders')
-      .select(ADMIN_ORDER_DETAIL_COLUMNS_BASE)
-      .eq('id', req.params.id)
-      .maybeSingle());
-  }
-
-  if (error || !data) {
+  const { data: row, error } = await loadOrderDetailRow(supabaseAdmin, String(req.params.id || ''));
+  if (error || !row) {
     res.status(404).json({ error: 'Order not found.' });
     return;
   }
 
-  const row = data as unknown as Record<string, unknown>;
-  const rawSteps = Array.isArray(row.step_outputs_json) ? row.step_outputs_json : [];
-  const stepMetadata = rawSteps.map((s, idx) => {
-    const step = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>;
-    const content = typeof step.content === 'string' ? step.content : '';
-    return {
-      stepNumber: Number(step.stepNumber || idx + 1),
-      title: String(step.title || `Pass ${idx + 1}`),
-      charLength: content.length,
-      completedAt: typeof step.completedAt === 'string' ? step.completedAt : null,
-    };
-  });
+  const lifecycle = deriveOrderLifecycleState(
+    row as Parameters<typeof deriveOrderLifecycleState>[0]
+  );
+  const checkpointInventory = buildCheckpointInventoryFromRow(row);
+  const reconciliation = await fetchReconciliationForOrder(supabaseAdmin, row);
 
   res.json({
     order: {
@@ -1850,6 +2557,22 @@ router.get('/orders/:id', async (req: AuthenticatedRequest, res) => {
       partner_profile_id: row.partner_profile_id ?? null,
       astrology_mode: row.astrology_mode ?? 'vedic',
       status: row.status,
+      lifecycle_state: lifecycle.lifecycleState,
+      is_stale: lifecycle.isStale,
+      stale_reason: lifecycle.staleReason,
+      cost_display_state: lifecycle.costDisplayState,
+      cost_is_partial: lifecycle.costDisplayState === 'partial',
+      recovery_hold: row.recovery_hold === true,
+      recovery_hold_reason: row.recovery_hold_reason ?? null,
+      recovery_hold_at: row.recovery_hold_at ?? null,
+      charge_tx_id: row.charge_tx_id ?? null,
+      charge_reference_id: row.charge_reference_id ?? null,
+      refund_tx_id: row.refund_tx_id ?? null,
+      stage_key: row.stage_key ?? null,
+      stage_started_at: row.stage_started_at ?? null,
+      last_progress_at: row.last_progress_at ?? null,
+      queued_at: row.queued_at ?? null,
+      dispatched_at: row.dispatched_at ?? null,
       pdf_status: row.pdf_status ?? 'pending',
       progress_step: row.progress_step ?? null,
       attempt_count: Number(row.attempt_count || 0),
@@ -1870,29 +2593,37 @@ router.get('/orders/:id', async (req: AuthenticatedRequest, res) => {
       linked_conversation_id: row.linked_conversation_id ?? null,
       custom_question_text: row.custom_question_text ?? null,
       custom_scope_accepted_at: row.custom_scope_accepted_at ?? null,
-      step_metadata: stepMetadata,
+      step_metadata: checkpointInventory.savedStages,
+      checkpoint_inventory: checkpointInventory,
+      reconciliation,
       created_at: row.created_at,
       completed_at: row.completed_at ?? null,
     },
   });
 });
 
-async function fetchScrubbedOrderTraceRow(orderId: string): Promise<
-  | {
-      ok: true;
-      trace: Record<string, unknown>;
-      metadata: {
-        id: string;
-        report_order_id: string;
-        schema_version: string;
-        final_status: string;
-        error_code: string | null;
-        retention_expires_at: string | null;
-        captured_at: string;
-      };
-    }
-  | { ok: false; status: number; error: string }
-> {
+export interface OrderTraceFetchSuccess {
+  ok: true;
+  trace: ReportOrderTrace;
+  metadata: {
+    id: string;
+    report_order_id: string;
+    schema_version: string;
+    final_status: string;
+    is_final: boolean;
+    attempt_number: number;
+    error_code: string | null;
+    retention_expires_at: string | null;
+    captured_at: string;
+    updated_at: string | null;
+    is_fallback: boolean;
+  };
+  piiContext: ReportOrderTracePiiContext;
+}
+
+async function fetchScrubbedOrderTraceRow(
+  orderId: string
+): Promise<OrderTraceFetchSuccess | { ok: false; status: number; error: string }> {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) {
     return { ok: false, status: 503, error: 'Backend unavailable' };
@@ -1903,53 +2634,227 @@ async function fetchScrubbedOrderTraceRow(orderId: string): Promise<
     return { ok: false, status: 400, error: 'Invalid order id.' };
   }
 
-  const { data, error } = await supabaseAdmin
-    .from('report_order_traces')
-    .select(
-      'id, report_order_id, schema_version, final_status, error_code, trace_json, retention_expires_at, captured_at'
-    )
-    .eq('report_order_id', trimmedId)
-    .order('captured_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  // Always load the authoritative order row first (only 404 when the order itself does not exist!)
+  const { data: orderRow, error: orderErr } = await loadOrderDetailRow(supabaseAdmin, trimmedId);
+  if (orderErr && !isMissingColOrTableError(orderErr)) {
+    return { ok: false, status: 500, error: 'Failed to load order.' };
+  }
+  if (!orderRow) {
+    return { ok: false, status: 404, error: 'Order not found.' };
+  }
 
-  if (error) {
-    if (isMissingColOrTableError(error)) {
-      return {
-        ok: false,
-        status: 503,
-        error: 'Execution trace storage (report_order_traces) is not yet migrated in this database.',
-      };
+  const profileIds = [orderRow.profile_id, orderRow.partner_profile_id]
+    .filter((x): x is string => typeof x === 'string' && x.length > 0);
+  const catalogId = typeof orderRow.report_catalog_id === 'string' ? orderRow.report_catalog_id : null;
+  const userId = typeof orderRow.user_id === 'string' ? orderRow.user_id : null;
+
+  const [traceResInit, reconciliation, catalogRes, profilesRes, userRes] = await Promise.all([
+    supabaseAdmin
+      .from('report_order_traces')
+      .select(
+        'id, report_order_id, schema_version, final_status, error_code, trace_json, retention_expires_at, captured_at, is_final, attempt_number, updated_at'
+      )
+      .eq('report_order_id', trimmedId)
+      .order('captured_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    fetchReconciliationForOrder(supabaseAdmin, orderRow),
+    catalogId
+      ? supabaseAdmin.from('report_catalog').select('id, name, slug').eq('id', catalogId).maybeSingle()
+      : Promise.resolve({ data: null }),
+    profileIds.length > 0
+      ? supabaseAdmin
+          .from('profiles')
+          .select(
+            'id, name, short_name, birth_date, birth_time, birth_city, birth_state, birth_country, current_city, current_state, current_country, latitude, longitude, timezone_offset, updated_at'
+          )
+          .in('id', profileIds)
+      : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+    userId
+      ? supabaseAdmin.from('users').select('id, email').eq('id', userId).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+
+  let traceRes = traceResInit as {
+    data: Record<string, unknown> | null;
+    error: { code?: string; message?: string } | null;
+  };
+  let traceStorageMissing = false;
+  if (traceRes.error && isMissingColOrTableError(traceRes.error)) {
+    const legacyTraceRes = await supabaseAdmin
+      .from('report_order_traces')
+      .select(
+        'id, report_order_id, schema_version, final_status, error_code, trace_json, retention_expires_at, captured_at'
+      )
+      .eq('report_order_id', trimmedId)
+      .order('captured_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (legacyTraceRes.error && isMissingColOrTableError(legacyTraceRes.error)) {
+      traceStorageMissing = true;
+      traceRes = { data: null, error: null };
+    } else {
+      traceRes = legacyTraceRes as typeof traceRes;
     }
-    logger.error('[adminInstantClarity] Failed to load report_order_traces row', {
-      orderId: trimmedId,
-      code: error.code,
-      message: error.message,
-    });
-    return { ok: false, status: 500, error: 'Failed to load execution trace.' };
   }
 
-  if (!data || !data.trace_json || typeof data.trace_json !== 'object') {
-    return { ok: false, status: 404, error: 'Execution trace not found for this order.' };
-  }
+  const profileList = (profilesRes.data || []) as Array<Record<string, unknown>>;
+  const primaryProfile =
+    profileList.find((p) => String(p.id) === String(orderRow.profile_id || '')) || null;
+  const partnerProfile = orderRow.partner_profile_id
+    ? profileList.find((p) => String(p.id) === String(orderRow.partner_profile_id)) || null
+    : null;
+  const catalogRec = (catalogRes.data || null) as { id?: string; name?: string; slug?: string } | null;
+  const userRec = (userRes.data || null) as { id?: string; email?: string | null } | null;
 
-  const scrubbed = scrubReportOrderTraceSecrets(
-    data.trace_json as Record<string, unknown>,
-    getOperationalSecretValues()
+  // Reuse consultationInspector's PII context extractor for both charts
+  const primaryPii = buildProfilePiiContextFromRecord({
+    profile: primaryProfile as Parameters<typeof buildProfilePiiContextFromRecord>[0]['profile'],
+    userId,
+    email: userRec?.email ?? null,
+    conversationId: orderRow.linked_conversation_id ? String(orderRow.linked_conversation_id) : null,
+  });
+  const partnerPii = partnerProfile
+    ? buildProfilePiiContextFromRecord({
+        profile: partnerProfile as Parameters<typeof buildProfilePiiContextFromRecord>[0]['profile'],
+      })
+    : undefined;
+
+  const piiContext: ReportOrderTracePiiContext = {
+    userId: userId,
+    email: userRec?.email ?? null,
+    linkedConversationId: orderRow.linked_conversation_id ? String(orderRow.linked_conversation_id) : null,
+    primary: primaryPii
+      ? {
+          profileId: primaryPii.profileId ?? null,
+          name: primaryPii.name ?? null,
+          shortName: primaryPii.shortName ?? null,
+          birthDate: primaryPii.birthDate ?? null,
+          birthTime: primaryPii.birthTime ?? null,
+          birthCity: primaryPii.birthCity ?? null,
+          birthState: primaryPii.birthState ?? null,
+          birthCountry: primaryPii.birthCountry ?? null,
+          currentCity: primaryPii.currentCity ?? null,
+          currentState: primaryPii.currentState ?? null,
+          currentCountry: primaryPii.currentCountry ?? null,
+          latitude: primaryPii.latitude ?? null,
+          longitude: primaryPii.longitude ?? null,
+        }
+      : null,
+    partner: partnerPii
+      ? {
+          profileId: partnerPii.profileId ?? null,
+          name: partnerPii.name ?? null,
+          shortName: partnerPii.shortName ?? null,
+          birthDate: partnerPii.birthDate ?? null,
+          birthTime: partnerPii.birthTime ?? null,
+          birthCity: partnerPii.birthCity ?? null,
+          birthState: partnerPii.birthState ?? null,
+          birthCountry: partnerPii.birthCountry ?? null,
+          currentCity: partnerPii.currentCity ?? null,
+          currentState: partnerPii.currentState ?? null,
+          currentCountry: partnerPii.currentCountry ?? null,
+          latitude: partnerPii.latitude ?? null,
+          longitude: partnerPii.longitude ?? null,
+        }
+      : null,
+  };
+
+  const lifecycle = deriveOrderLifecycleState(
+    orderRow as Parameters<typeof deriveOrderLifecycleState>[0]
   );
+  const checkpointInventory = buildCheckpointInventoryFromRow(orderRow);
+  const orderMeta = buildOrderMetaFromRow(orderRow);
+
+  // Never 404 when the order exists! Synthesize honest live/legacy fallback trace.
+  if (!traceRes.data || !traceRes.data.trace_json || typeof traceRes.data.trace_json !== 'object') {
+    const fallbackTrace = buildLiveOrFallbackOrderTrace(orderRow, {
+      productName: catalogRec?.name,
+      productSlug: catalogRec?.slug ?? null,
+      profile: primaryProfile,
+      partnerProfile,
+      reconciliation,
+      traceStorageMissing,
+    });
+    const scrubbedFallback = scrubReportOrderTraceSecrets(fallbackTrace, getOperationalSecretValues());
+    return {
+      ok: true,
+      trace: scrubbedFallback,
+      metadata: {
+        id: `live-fallback-${trimmedId}`,
+        report_order_id: trimmedId,
+        schema_version: 'ic_order_trace.1.0',
+        final_status: scrubbedFallback.finalStatus,
+        is_final: false,
+        attempt_number: Math.max(1, orderMeta.attemptCount || 1),
+        error_code: null,
+        retention_expires_at: null,
+        captured_at: scrubbedFallback.capturedAt,
+        updated_at: scrubbedFallback.lastPersistedProgressAt ?? null,
+        is_fallback: true,
+      },
+      piiContext,
+    };
+  }
+
+  const rowData = traceRes.data;
+  const rawStored = rowData.trace_json as ReportOrderTrace;
+  const storedIsFinal =
+    typeof rowData.is_final === 'boolean'
+      ? rowData.is_final
+      : rawStored.isFinal === true ||
+        String(rowData.final_status || '') === 'completed' ||
+        String(rowData.final_status || '') === 'failed';
+
+  const enrichedTrace: ReportOrderTrace = {
+    ...rawStored,
+    isFinal: storedIsFinal,
+    attemptNumber:
+      typeof rowData.attempt_number === 'number'
+        ? rowData.attempt_number
+        : rawStored.attemptNumber ?? Math.max(1, orderMeta.attemptCount || 1),
+    lifecycleState: lifecycle.lifecycleState,
+    stale: lifecycle.isStale,
+    staleReason: lifecycle.staleReason,
+    lastPersistedProgressAt:
+      orderMeta.lastProgressAt ||
+      (rowData.updated_at ? String(rowData.updated_at) : null) ||
+      rawStored.lastPersistedProgressAt ||
+      (rowData.captured_at ? String(rowData.captured_at) : null),
+    costIsPartial: lifecycle.costDisplayState === 'partial',
+    costDisplayState: lifecycle.costDisplayState,
+    checkpointInventory,
+    reconciliation,
+    orderMeta,
+    integritySummary: buildIntegritySummaryFromOrder(
+      orderRow,
+      rawStored.finalMarkdown,
+      false,
+      null
+    ),
+    isLegacyFallback: false,
+    fallbackNotice: null,
+  };
+
+  const scrubbed = scrubReportOrderTraceSecrets(enrichedTrace, getOperationalSecretValues());
 
   return {
     ok: true,
     trace: scrubbed,
     metadata: {
-      id: String(data.id),
-      report_order_id: String(data.report_order_id),
-      schema_version: String(data.schema_version || 'ic_order_trace.1.0'),
-      final_status: String(data.final_status || 'unknown'),
-      error_code: data.error_code ? String(data.error_code) : null,
-      retention_expires_at: data.retention_expires_at ? String(data.retention_expires_at) : null,
-      captured_at: String(data.captured_at || ''),
+      id: String(rowData.id),
+      report_order_id: String(rowData.report_order_id),
+      schema_version: String(rowData.schema_version || 'ic_order_trace.1.0'),
+      final_status: String(rowData.final_status || 'unknown'),
+      is_final: storedIsFinal,
+      attempt_number: enrichedTrace.attemptNumber ?? 1,
+      error_code: rowData.error_code ? String(rowData.error_code) : null,
+      retention_expires_at: rowData.retention_expires_at ? String(rowData.retention_expires_at) : null,
+      captured_at: String(rowData.captured_at || ''),
+      updated_at: rowData.updated_at ? String(rowData.updated_at) : null,
+      is_fallback: false,
     },
+    piiContext,
   };
 }
 
@@ -1968,16 +2873,30 @@ router.get('/orders/:id/trace', async (req: AuthenticatedRequest, res) => {
 
 router.get('/orders/:id/trace/download', async (req: AuthenticatedRequest, res) => {
   const orderId = String(req.params.id || '');
+  const modeParam = String(req.query.mode || 'full').trim().toLowerCase();
+  const isPrivacySafe = modeParam === 'privacy-safe' || modeParam === 'privacy_safe';
+
   const result = await fetchScrubbedOrderTraceRow(orderId);
   if (result.ok === false) {
     res.status(result.status).json({ error: result.error });
     return;
   }
   const safeFileId = orderId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80) || 'order';
+  const payload = isPrivacySafe
+    ? sanitizeReportOrderTracePrivacySafe(
+        result.trace,
+        result.piiContext,
+        getOperationalSecretValues()
+      )
+    : result.trace;
+  const filename = isPrivacySafe
+    ? `order-trace-${safeFileId}-privacy-safe.json`
+    : `order-trace-${safeFileId}.json`;
+
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="order-trace-${safeFileId}.json"`);
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   res.setHeader('Cache-Control', 'no-store');
-  res.send(JSON.stringify(result.trace, null, 2));
+  res.send(JSON.stringify(payload, null, 2));
 });
 
 router.post('/orders/:id/retry', async (req: AuthenticatedRequest, res) => {
@@ -1988,14 +2907,43 @@ router.post('/orders/:id/retry', async (req: AuthenticatedRequest, res) => {
   }
 
   const override = req.body?.override === true;
-  const { data: order } = await supabaseAdmin
+  let hasRecoveryHoldColumn = true;
+  let orderRes = await supabaseAdmin
     .from('report_orders')
-    .select('id, status, refunded_at, astrology_mode, max_attempts')
+    .select('id, status, refunded_at, astrology_mode, max_attempts, recovery_hold')
     .eq('id', req.params.id)
     .maybeSingle();
 
+  if (orderRes.error && isMissingColOrTableError(orderRes.error)) {
+    hasRecoveryHoldColumn = false;
+    orderRes = (await supabaseAdmin
+      .from('report_orders')
+      .select('id, status, refunded_at, astrology_mode, max_attempts')
+      .eq('id', req.params.id)
+      .maybeSingle()) as typeof orderRes;
+  }
+
+  const order = orderRes.data as
+    | {
+        id: string;
+        status: string;
+        refunded_at: string | null;
+        astrology_mode?: string | null;
+        max_attempts?: number | null;
+        recovery_hold?: boolean | null;
+      }
+    | null;
+
   if (!order) {
     res.status(404).json({ error: 'Order not found.' });
+    return;
+  }
+
+  if (order.recovery_hold === true && !override) {
+    res.status(409).json({
+      code: 'RECOVERY_HOLD_ACTIVE',
+      error: 'Order is on operator recovery hold. Pass explicit override to retry.',
+    });
     return;
   }
 
@@ -2009,17 +2957,27 @@ router.post('/orders/:id/retry', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
+  const updatePayload: Record<string, unknown> = {
+    status: 'queued',
+    lease_owner: null,
+    lease_expires_at: null,
+    attempt_count: 0,
+    error_message: null,
+    progress_step: 'Queued for manual admin retry',
+    updated_at: new Date().toISOString(),
+  };
+  if (hasRecoveryHoldColumn) {
+    updatePayload.lease_token = null;
+    if (override && order.recovery_hold === true) {
+      updatePayload.recovery_hold = false;
+      updatePayload.recovery_hold_reason = null;
+      updatePayload.recovery_hold_at = null;
+    }
+  }
+
   const { error: updErr } = await supabaseAdmin
     .from('report_orders')
-    .update({
-      status: 'queued',
-      lease_owner: null,
-      lease_expires_at: null,
-      attempt_count: 0,
-      error_message: null,
-      progress_step: 'Queued for manual admin retry',
-      updated_at: new Date().toISOString(),
-    })
+    .update(updatePayload)
     .eq('id', order.id);
 
   if (updErr) {
@@ -2046,111 +3004,70 @@ router.post('/orders/:id/refund', async (req: AuthenticatedRequest, res) => {
       ? req.body.reason.trim().slice(0, 240)
       : 'Manual administrator refund';
 
-  let orderRes = await supabaseAdmin
-    .from('report_orders')
-    .select('id, user_id, credits_charged, is_test_order, status, progress_step, error_message, refunded_at')
-    .eq('id', req.params.id)
-    .maybeSingle();
-
-  if (orderRes.error && isMissingColOrTableError(orderRes.error)) {
-    orderRes = await supabaseAdmin
-      .from('report_orders')
-      .select('id, user_id, credits_charged, status, progress_step, error_message, refunded_at')
-      .eq('id', req.params.id)
-      .maybeSingle() as typeof orderRes;
-  }
-  const order = orderRes.data as
-    | {
-        id: string;
-        user_id: string;
-        credits_charged: number | null;
-        is_test_order?: boolean | null;
-        status: string;
-        progress_step: string | null;
-        error_message: string | null;
-        refunded_at: string | null;
-      }
-    | null;
-
-  if (!order) {
-    res.status(404).json({ error: 'Order not found.' });
-    return;
-  }
-
-  if (order.is_test_order === true) {
-    res.status(400).json({
-      code: 'TEST_ORDER_NO_REFUND',
-      error: 'Admin test orders are credit-free and cannot be refunded.',
-    });
-    return;
-  }
-
-  if (order.refunded_at) {
-    res.status(409).json({
-      code: 'ALREADY_REFUNDED',
-      error: 'Credits have already been refunded for this order.',
-      refundedAt: order.refunded_at,
-    });
-    return;
-  }
-
-  // Atomic idempotent guard: ONLY refund if refunded_at IS NULL
   const nowIso = new Date().toISOString();
-  const { data: claimed } = await supabaseAdmin
-    .from('report_orders')
-    .update({
-      status: 'failed',
-      progress_step: 'Refunded by administrator',
-      error_message: reason,
-      refunded_at: nowIso,
-      lease_owner: null,
-      lease_expires_at: null,
-    })
-    .eq('id', order.id)
-    .is('refunded_at', null)
-    .select('id')
-    .maybeSingle();
+  const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc('refund_report_order_atomic', {
+    p_order_id: req.params.id,
+    p_reason: reason,
+    p_progress_step: 'Refunded by administrator',
+    p_refunded_at: nowIso,
+    p_allow_completed: true,
+  });
 
-  if (!claimed?.id) {
-    res.status(409).json({
-      code: 'ALREADY_REFUNDED',
-      error: 'Credits were already refunded concurrently for this order.',
+  if (rpcErr || !rpcData || typeof rpcData !== 'object') {
+    logger.error('[adminInstantClarity] Atomic refund RPC failed (no fallback)', {
+      orderId: req.params.id,
+      code: rpcErr?.code,
+      error: rpcErr?.message,
+    });
+    res.status(500).json({
+      error:
+        rpcErr?.code === '42883'
+          ? 'Atomic refund database function is unavailable. Apply Migration 053 before issuing refunds.'
+          : 'Atomic refund failed — no credits were granted and no refund was recorded. Please retry.',
     });
     return;
   }
 
-  const amount = Math.max(0, Math.round(Number(order.credits_charged || 0)));
-  if (amount > 0) {
-    const { error: rpcErr } = await supabaseAdmin.rpc('grant_user_credits', {
-      p_user_id: order.user_id,
-      p_amount: amount,
-      p_tx_type: 'refund',
-      p_reference_id: order.id,
-      p_description: `Admin refund: ${reason}`,
-    });
-    if (rpcErr) {
-      // Roll back the refund claim so the administrator can safely retry
-      await supabaseAdmin
-        .from('report_orders')
-        .update({
-          status: order.status,
-          progress_step: order.progress_step,
-          error_message: order.error_message,
-          refunded_at: null,
-        })
-        .eq('id', order.id)
-        .eq('refunded_at', nowIso);
+  const result = rpcData as Record<string, unknown>;
+  const outcome = String(result.outcome || '');
 
-      logger.error('[adminInstantClarity] Refund RPC failed; rolled back refunded_at', {
-        orderId: order.id,
-        error: rpcErr.message,
-      });
-      res.status(500).json({ error: 'Refund credit grant failed — no refund was recorded. Please retry.' });
+  if (result.ok !== true) {
+    if (outcome === 'not_found') {
+      res.status(404).json({ error: 'Order not found.' });
       return;
     }
+    if (outcome === 'test_order_blocked') {
+      res.status(400).json({
+        code: 'TEST_ORDER_NO_REFUND',
+        error: 'Admin test orders are credit-free and cannot be refunded.',
+      });
+      return;
+    }
+    if (outcome === 'already_refunded') {
+      res.status(409).json({
+        code: 'ALREADY_REFUNDED',
+        error: 'Credits have already been refunded for this order.',
+        refundedAt: result.refunded_at ?? null,
+        refundTxId: result.refund_tx_id ?? null,
+      });
+      return;
+    }
+    res.status(500).json({
+      code: outcome ? outcome.toUpperCase() : 'REFUND_FAILED',
+      error: String(result.error || 'Refund failed — no credits were granted.'),
+    });
+    return;
   }
 
-  res.json({ ok: true, orderId: order.id, creditsRefunded: amount, refundedAt: nowIso });
+  res.json({
+    ok: true,
+    orderId: result.order_id ?? req.params.id,
+    outcome,
+    refundTxId: result.refund_tx_id ?? null,
+    creditsRefunded: Number(result.credits_refunded ?? 0),
+    balanceAfter: typeof result.balance_after === 'number' ? result.balance_after : null,
+    refundedAt: result.refunded_at ?? nowIso,
+  });
 });
 
 router.post('/orders/recover-stale', async (req: AuthenticatedRequest, res) => {
