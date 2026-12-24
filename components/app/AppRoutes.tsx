@@ -8,8 +8,7 @@ import NotesPage from './NotesPage';
 import FavouritesPage from './FavouritesPage';
 import ProfileManager from './ProfileManager';
 import ChatWorkspace from './ChatWorkspace';
-import BillingCredits from './BillingCredits';
-import SettingsPage from './SettingsPage';
+import AccountCentrePage from './AccountCentrePage';
 import InstantClarityPage from '../instantClarity/InstantClarityPage';
 import ReportOrderDetail from './ReportOrderDetail';
 import StorePage from './StorePage';
@@ -120,8 +119,9 @@ const AppRoutes: React.FC = () => {
           <Route path="instant-clarity" element={<Navigate to="/app/reports" replace />} />
           <Route path="instant-clarity/:orderId" element={<ReportOrderDetail />} />
           <Route path="store" element={<StorePage />} />
-          <Route path="billing" element={<BillingCredits />} />
-          <Route path="settings" element={<SettingsPage />} />
+          <Route path="account" element={<AccountCentrePage defaultTab="overview" />} />
+          <Route path="billing" element={<AccountCentrePage defaultTab="funds" />} />
+          <Route path="settings" element={<AccountCentrePage defaultTab="settings" />} />
         </Route>
         <Route
           path="admin/*"

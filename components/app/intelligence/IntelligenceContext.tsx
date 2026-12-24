@@ -94,7 +94,68 @@ export interface SnapshotPreparingState {
   source: 'bootstrap' | 'slice' | 'batch' | 'refresh';
 }
 
+export interface EntitlementRequiredState {
+  active: boolean;
+  code: string;
+  profileId: string;
+  message: string;
+  activationCostCredits: number;
+  creditsBalance?: number;
+  isAdminExempt: boolean;
+  profile?: {
+    id: string;
+    name: string;
+    short_name?: string | null;
+    birth_date?: string | null;
+    birth_time?: string | null;
+    birth_city?: string | null;
+    birth_state?: string | null;
+    birth_country?: string | null;
+    is_activated?: boolean;
+  };
+}
+
 const MAX_BATCH_SLICE_KEYS = 6;
+
+function parseEntitlementRequiredPayload(
+  status: number,
+  json: unknown,
+  fallbackProfileId: string
+): EntitlementRequiredState | null {
+  const rec = json && typeof json === 'object' ? (json as Record<string, unknown>) : null;
+  if (
+    status === 402 ||
+    rec?.status === 'entitlement_required' ||
+    rec?.code === 'ENTITLEMENT_REQUIRED' ||
+    rec?.entitlementRequired === true
+  ) {
+    const profileObj =
+      rec?.profile && typeof rec.profile === 'object'
+        ? (rec.profile as EntitlementRequiredState['profile'])
+        : undefined;
+    return {
+      active: true,
+      code: typeof rec?.code === 'string' ? rec.code : 'ENTITLEMENT_REQUIRED',
+      profileId:
+        typeof rec?.profileId === 'string' && rec.profileId.trim()
+          ? rec.profileId
+          : fallbackProfileId,
+      message:
+        typeof rec?.message === 'string' && rec.message.trim()
+          ? rec.message
+          : typeof rec?.error === 'string' && rec.error.trim()
+            ? rec.error
+            : 'Activate this birth chart to unlock Chart Intelligence.',
+      activationCostCredits:
+        typeof rec?.activationCostCredits === 'number' ? rec.activationCostCredits : 5000,
+      creditsBalance:
+        typeof rec?.creditsBalance === 'number' ? rec.creditsBalance : undefined,
+      isAdminExempt: Boolean(rec?.isAdminExempt),
+      profile: profileObj,
+    };
+  }
+  return null;
+}
 
 function parseSnapshotPendingPayload(
   status: number,
@@ -185,6 +246,7 @@ export interface IntelligenceContextValue {
   profilesError: string | null;
   summaryError: string | null;
   preparingState: SnapshotPreparingState | null;
+  entitlementRequiredState: EntitlementRequiredState | null;
   hasBootstrappedCurrentConfig: boolean;
   setActiveViewSliceKey: (sliceKey: ChartIntelligenceSliceKey) => void;
   getSliceError: (
@@ -355,6 +417,8 @@ export const IntelligenceProvider: React.FC<{
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [preparingState, setPreparingState] = useState<SnapshotPreparingState | null>(null);
+  const [entitlementRequiredState, setEntitlementRequiredState] =
+    useState<EntitlementRequiredState | null>(null);
   const [sliceErrors, setSliceErrors] = useState<Record<string, string | null>>({});
   const [summary, setSummary] = useState<IntelligenceSummaryResponse | null>(null);
   const [bootstrappedConfigKey, setBootstrappedConfigKey] = useState<string>('');
@@ -995,6 +1059,7 @@ export const IntelligenceProvider: React.FC<{
     setSummaryError(null);
     setRefreshError(null);
     setPreparingState(null);
+    setEntitlementRequiredState(null);
     if (prevProfileIdRef.current !== activeProfileId) {
       prevProfileIdRef.current = activeProfileId;
       setFocusedHouse(null);
@@ -1148,6 +1213,7 @@ export const IntelligenceProvider: React.FC<{
           );
         }
         setPreparingState(null);
+        setEntitlementRequiredState(null);
         setSummaryError(null);
         setBootstrappedConfigKey(summaryKey);
         setCacheVersion((v) => v + 1);
@@ -1173,8 +1239,20 @@ export const IntelligenceProvider: React.FC<{
             { headers: { Authorization: `Bearer ${token}` } }
           );
           const json = await res.json().catch(() => ({}));
+          const entitlementReq = parseEntitlementRequiredPayload(
+            res.status,
+            json,
+            activeProfileId
+          );
+          if (entitlementReq) {
+            setEntitlementRequiredState(entitlementReq);
+            setPreparingState(null);
+            setSummaryError(null);
+            return;
+          }
           const pending = parseSnapshotPendingPayload(res.status, json, 'bootstrap');
           if (pending) {
+            setEntitlementRequiredState(null);
             setPreparingState(pending);
             setSummaryError(null);
             return;
@@ -1185,6 +1263,7 @@ export const IntelligenceProvider: React.FC<{
             const bootstrapPayload = json as IntelligenceSummaryResponse & {
               initialSlice?: IntelligenceSliceResponse | null;
             };
+            setEntitlementRequiredState(null);
             setPreparingState(null);
             setSummary(bootstrapPayload);
             if (bootstrapPayload?.overview) {
@@ -1319,8 +1398,20 @@ export const IntelligenceProvider: React.FC<{
             { headers: { Authorization: `Bearer ${token}` } }
           );
           const json = await res.json().catch(() => ({}));
+          const entitlementReq = parseEntitlementRequiredPayload(
+            res.status,
+            json,
+            activeProfileId
+          );
+          if (entitlementReq) {
+            setEntitlementRequiredState(entitlementReq);
+            setPreparingState(null);
+            setSliceErrors((prev) => ({ ...prev, [key]: null }));
+            return;
+          }
           const pending = parseSnapshotPendingPayload(res.status, json, 'slice');
           if (pending) {
+            setEntitlementRequiredState(null);
             setPreparingState(pending);
             setSliceErrors((prev) => ({ ...prev, [key]: null }));
             return;
@@ -1331,6 +1422,7 @@ export const IntelligenceProvider: React.FC<{
               [key]: json.error || `Unable to load ${sliceKey} analytical slice (${res.status}).`,
             }));
           } else {
+            setEntitlementRequiredState(null);
             setPreparingState(null);
             sliceCacheRef.current.set(key, json as IntelligenceSliceResponse);
             setCacheVersion((v) => v + 1);
@@ -1449,8 +1541,19 @@ export const IntelligenceProvider: React.FC<{
               }
             );
             const json = await res.json().catch(() => ({}));
+            const entitlementReq = parseEntitlementRequiredPayload(
+              res.status,
+              json,
+              activeProfileId
+            );
+            if (entitlementReq) {
+              setEntitlementRequiredState(entitlementReq);
+              setPreparingState(null);
+              return;
+            }
             const pending = parseSnapshotPendingPayload(res.status, json, 'batch');
             if (pending) {
+              setEntitlementRequiredState(null);
               setPreparingState(pending);
               return;
             }
@@ -1462,6 +1565,7 @@ export const IntelligenceProvider: React.FC<{
               setSliceErrors((prev) => ({ ...prev, ...errPatch }));
               return;
             }
+            setEntitlementRequiredState(null);
             setPreparingState(null);
             const results = (json.results || {}) as Record<string, IntelligenceSliceResponse>;
             const successPatch: Record<string, string | null> = {};
@@ -1540,8 +1644,21 @@ export const IntelligenceProvider: React.FC<{
         }),
       });
       const json = await res.json().catch(() => ({}));
+      const entitlementReq = parseEntitlementRequiredPayload(
+        res.status,
+        json,
+        activeProfileId
+      );
+      if (entitlementReq) {
+        setEntitlementRequiredState(entitlementReq);
+        setPreparingState(null);
+        setSummaryError(null);
+        setRefreshError(null);
+        return;
+      }
       const pending = parseSnapshotPendingPayload(res.status, json, 'refresh');
       if (pending) {
+        setEntitlementRequiredState(null);
         for (const key of Array.from(sliceCacheRef.current.keys())) {
           if (key.startsWith(`${activeProfileId}:`)) {
             sliceCacheRef.current.delete(key);
@@ -1953,6 +2070,7 @@ export const IntelligenceProvider: React.FC<{
       profilesError,
       summaryError,
       preparingState,
+      entitlementRequiredState,
       hasBootstrappedCurrentConfig,
       setActiveViewSliceKey,
       getSliceError,
@@ -2045,6 +2163,7 @@ export const IntelligenceProvider: React.FC<{
       profilesError,
       summaryError,
       preparingState,
+      entitlementRequiredState,
       hasBootstrappedCurrentConfig,
       setActiveViewSliceKey,
       getSliceError,

@@ -1,94 +1,227 @@
+import {
+  escapeHtml,
+  resolveConsultationTraditionLabel,
+  sanitizeActionUrl,
+  type NotificationDeliveryStatus,
+} from '../../lib/notifications';
+
+export type EmailSendOutcomeStatus = Extract<
+  NotificationDeliveryStatus,
+  'sent' | 'skipped_unconfigured' | 'failed_retryable' | 'failed_terminal'
+>;
+
 export interface SendEmailResult {
   sent: boolean;
+  status: EmailSendOutcomeStatus;
   id?: string;
+  httpStatus?: number;
   reason?: string;
+  idempotencyKey?: string;
 }
 
-const getFromEmail = (): string =>
-  process.env.RESEND_FROM_EMAIL || 'Cosmic Council PRO <concierge@cosmiccouncil.pro>';
+export interface EmailTransportRequest {
+  from: string;
+  to: string[];
+  replyTo?: string;
+  subject: string;
+  html: string;
+  text?: string;
+  idempotencyKey?: string;
+}
+
+export type EmailTransportFn = (req: EmailTransportRequest) => Promise<SendEmailResult>;
+
+let testEmailTransportOverride: EmailTransportFn | null = null;
+
+/**
+ * Offline test seam: allows verification suites to intercept outbound Resend HTTP calls
+ * deterministically without touching the network or sending real emails.
+ */
+export function setEmailTransportForTest(fn: EmailTransportFn | null): void {
+  testEmailTransportOverride = fn;
+}
+
+export const getDefaultFromEmail = (): string =>
+  (process.env.RESEND_FROM_EMAIL || 'CosmicCouncil <concierge@cosmiccouncil.pro>').trim();
 
 export function isResendConfigured(): boolean {
-  return Boolean(process.env.RESEND_API_KEY);
+  return Boolean((process.env.RESEND_API_KEY || '').trim());
 }
 
-async function sendResendEmail(params: {
+/**
+ * Classifies a Resend HTTP status code into retryable vs terminal failure.
+ */
+export function classifyResendHttpStatus(status: number): 'failed_retryable' | 'failed_terminal' {
+  if (status === 429 || status === 408 || status >= 500) return 'failed_retryable';
+  return 'failed_terminal';
+}
+
+export async function sendResendEmail(params: {
   to: string;
   subject: string;
   html: string;
+  text?: string;
+  from?: string;
+  replyTo?: string | null;
+  idempotencyKey?: string;
 }): Promise<SendEmailResult> {
-  const apiKey = process.env.RESEND_API_KEY;
+  const from = (params.from || getDefaultFromEmail()).trim();
+  const safeSubject = params.subject.replace(/[\r\n]+/g, ' ').trim();
+  const replyToClean = typeof params.replyTo === 'string' && params.replyTo.trim()
+    ? params.replyTo.trim()
+    : undefined;
+  const idempotencyKey =
+    typeof params.idempotencyKey === 'string' && params.idempotencyKey.trim()
+      ? params.idempotencyKey.trim().slice(0, 256)
+      : undefined;
+
+  // Test transport override takes precedence in offline tests (never sends real emails)
+  if (testEmailTransportOverride) {
+    return testEmailTransportOverride({
+      from,
+      to: [params.to],
+      replyTo: replyToClean,
+      subject: safeSubject,
+      html: params.html,
+      text: params.text,
+      idempotencyKey,
+    });
+  }
+
+  const apiKey = (process.env.RESEND_API_KEY || '').trim();
   if (!apiKey) {
-    return { sent: false, reason: 'RESEND_API_KEY not configured' };
+    return {
+      sent: false,
+      status: 'skipped_unconfigured',
+      reason: 'RESEND_API_KEY not configured',
+      idempotencyKey,
+    };
   }
 
   try {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    };
+    // Note: Resend's Idempotency-Key deduplicates identical retries within Resend's retention window;
+    // it is NOT a substitute for our persistent DB ledger in notification_delivery_logs.
+    if (idempotencyKey) {
+      headers['Idempotency-Key'] = idempotencyKey;
+    }
+
+    const bodyPayload: Record<string, unknown> = {
+      from,
+      to: [params.to],
+      subject: safeSubject,
+      html: params.html,
+    };
+    if (params.text) {
+      bodyPayload.text = params.text;
+    }
+    if (replyToClean) {
+      bodyPayload.reply_to = replyToClean;
+    }
+
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: getFromEmail(),
-        to: [params.to],
-        subject: params.subject,
-        html: params.html,
-      }),
+      headers,
+      body: JSON.stringify(bodyPayload),
     });
 
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
+      const outcomeStatus = classifyResendHttpStatus(response.status);
       return {
         sent: false,
+        status: outcomeStatus,
+        httpStatus: response.status,
         reason: (data as { message?: string }).message || `Resend error (${response.status})`,
+        idempotencyKey,
       };
     }
 
     return {
       sent: true,
+      status: 'sent',
+      httpStatus: response.status,
       id: (data as { id?: string }).id,
+      idempotencyKey,
     };
   } catch (err) {
     return {
       sent: false,
+      status: 'failed_retryable',
       reason: err instanceof Error ? err.message : 'Email transport failed',
+      idempotencyKey,
     };
   }
 }
 
-function wrapObservatoryLayout(title: string, bodyHtml: string): string {
-  return `
-  <div style="background-color:#FAF7F2;padding:36px 20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#3D3830;">
-    <div style="max-width:580px;margin:0 auto;background-color:#FDFBF7;border:1px solid rgba(61,56,48,0.12);border-radius:20px;overflow:hidden;">
-      <div style="background-color:#1F2229;padding:24px 32px;color:#F4EFE6;">
-        <p style="margin:0;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:rgba(244,239,230,0.65);">Cosmic Council PRO</p>
-        <h1 style="margin:8px 0 0;font-family:Georgia,serif;font-size:24px;font-weight:500;color:#F4EFE6;">${title}</h1>
-      </div>
-      <div style="padding:28px 32px;font-size:14px;line-height:1.7;color:#5C5449;">
-        ${bodyHtml}
-      </div>
-      <div style="padding:18px 32px;background-color:#F1ECE3;font-size:12px;color:#8B8275;border-top:1px solid rgba(61,56,48,0.08);">
-        Cosmic Council Observatory · Authentic Multi-System Vedic Guidance
+export function wrapObservatoryLayout(
+  title: string,
+  bodyHtml: string,
+  options?: {
+    eyebrow?: string;
+    ctaLabel?: string | null;
+    ctaUrl?: string | null;
+    footerText?: string;
+  }
+): string {
+  const safeTitle = escapeHtml(title);
+  const safeEyebrow = escapeHtml(options?.eyebrow || 'CosmicCouncil');
+  const safeFooter = escapeHtml(
+    options?.footerText || 'CosmicCouncil Observatory · Ancient Wisdom. Modern Intelligence.'
+  );
+  const safeCtaUrl = sanitizeActionUrl(options?.ctaUrl || null);
+  const ctaBlock =
+    safeCtaUrl && options?.ctaLabel
+      ? `<p style="margin:26px 0 6px;">
+           <a href="${escapeHtml(safeCtaUrl)}" style="display:inline-block;background:#4A453D;color:#FAF7F2;padding:12px 24px;border-radius:12px;text-decoration:none;font-size:14px;font-weight:700;letter-spacing:-0.01em;border:1px solid #38342E;">
+             ${escapeHtml(options.ctaLabel)}
+           </a>
+         </p>`
+      : '';
+
+  return `<!DOCTYPE html>
+<html lang="en">
+  <body style="margin:0;padding:0;background-color:#FAF7F2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;color:#3D3830;">
+    <div style="background-color:#FAF7F2;padding:36px 16px;">
+      <div style="max-width:580px;margin:0 auto;background-color:#FFFFFF;border:1px solid rgba(61,56,48,0.12);border-radius:20px;overflow:hidden;">
+        <div style="background:linear-gradient(155deg,#25221E 0%,#2F2B26 100%);padding:26px 32px;color:#F4EFE6;border-bottom:2px solid #B8965A;">
+          <p style="margin:0;font-size:11px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;color:#B8965A;">${safeEyebrow}</p>
+          <h1 style="margin:10px 0 0;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:500;line-height:1.25;color:#F4EFE6;">${safeTitle}</h1>
+        </div>
+        <div style="padding:30px 32px;font-size:14.5px;line-height:1.72;color:#5C5449;">
+          ${bodyHtml}
+          ${ctaBlock}
+        </div>
+        <div style="padding:18px 32px;background-color:#F1ECE3;font-size:12px;line-height:1.5;color:#6E665B;border-top:1px solid rgba(61,56,48,0.08);">
+          <div>${safeFooter}</div>
+          <div style="margin-top:4px;color:#8B8275;">AI guidance software without human lived experience. Real-world safety, medical care, and legal obligations always come first.</div>
+        </div>
       </div>
     </div>
-  </div>`;
+  </body>
+</html>`;
 }
 
 export async function sendWelcomeEmail(params: {
   to: string;
   name?: string | null;
+  idempotencyKey?: string;
 }): Promise<SendEmailResult> {
-  const displayName = params.name?.trim() || 'Seeker';
+  const displayName = escapeHtml(params.name?.trim() || 'Seeker');
   const html = wrapObservatoryLayout(
     'Welcome to Your Observatory',
-    `<p>Namaste ${displayName},</p>
-     <p>Your private Cosmic Council PRO workspace is ready. Save your birth profiles, explore multi-system Vedic consultations (Parashari, KP, Jaimini, and Nadi), and track planetary timing phases in real time.</p>
-     <p style="margin-top:20px;"><strong>Warm regards,</strong><br/>Cosmic Council Concierge</p>`
+    `<p style="margin:0 0 14px;">Namaste ${displayName},</p>
+     <p style="margin:0 0 14px;">Your private CosmicCouncil workspace is ready. Save up to 20 birth charts for free, activate Chart Intelligence whenever you choose, and explore grounded multi-system guidance at your own pace.</p>
+     <p style="margin:18px 0 0;"><strong>Warm regards,</strong><br/>CosmicCouncil Concierge</p>`
   );
   return sendResendEmail({
     to: params.to,
-    subject: 'Welcome to Cosmic Council PRO',
+    subject: 'Welcome to CosmicCouncil',
     html,
+    idempotencyKey: params.idempotencyKey,
   });
 }
 
@@ -100,24 +233,32 @@ export async function sendPaymentReceiptEmail(params: {
   creditsGranted: number;
   packageLabel: string;
   orderId: string;
+  idempotencyKey?: string;
 }): Promise<SendEmailResult> {
-  const displayName = params.name?.trim() || 'Seeker';
+  const displayName = escapeHtml(params.name?.trim() || 'Seeker');
+  const safePkg = escapeHtml(params.packageLabel);
+  const safeCurrency = escapeHtml(params.currency);
+  const safeOrderId = escapeHtml(params.orderId);
+  const creditsText = Number(params.creditsGranted || 0).toLocaleString();
+  const amountText = Number(params.amountPaid || 0).toLocaleString();
+
   const html = wrapObservatoryLayout(
-    'Credit & Membership Confirmation',
-    `<p>Namaste ${displayName},</p>
-     <p>Thank you for your purchase with Cosmic Council PRO. Your credits have been added to your account immediately.</p>
-     <div style="background:#F1ECE3;border-radius:14px;padding:16px 20px;margin:18px 0;font-size:13px;color:#3D3830;">
-       <div><strong>Item:</strong> ${params.packageLabel}</div>
-       <div><strong>Credits Credited:</strong> ${params.creditsGranted.toLocaleString()} Credits</div>
-       <div><strong>Amount Paid:</strong> ${params.currency} ${params.amountPaid.toLocaleString()}</div>
-       <div><strong>Order Reference:</strong> ${params.orderId}</div>
+    'Wallet Balance Confirmation',
+    `<p style="margin:0 0 14px;">Namaste ${displayName},</p>
+     <p style="margin:0 0 14px;">Thank you for adding funds to CosmicCouncil. Your balance has been updated immediately.</p>
+     <div style="background:#F7F1E5;border:1px solid rgba(184,150,90,0.32);border-radius:14px;padding:16px 20px;margin:18px 0;font-size:13.5px;color:#3D3830;">
+       <div style="margin-bottom:4px;"><strong>Item:</strong> ${safePkg}</div>
+       <div style="margin-bottom:4px;"><strong>Credits Added:</strong> ${escapeHtml(creditsText)} Credits</div>
+       <div style="margin-bottom:4px;"><strong>Amount Paid:</strong> ${safeCurrency} ${escapeHtml(amountText)}</div>
+       <div><strong>Order Reference:</strong> ${safeOrderId}</div>
      </div>
-     <p>You can inspect your full balance and transaction ledger anytime inside the Credits tab.</p>`
+     <p style="margin:0;">You can inspect your full balance and transaction ledger anytime inside the Billing &amp; Credits section.</p>`
   );
   return sendResendEmail({
     to: params.to,
-    subject: `Cosmic Council Receipt — ${params.creditsGranted.toLocaleString()} Credits Added`,
+    subject: `CosmicCouncil Receipt — ${creditsText} Credits Added`,
     html,
+    idempotencyKey: params.idempotencyKey,
   });
 }
 
@@ -125,40 +266,153 @@ export async function sendReferralBonusEmail(params: {
   to: string;
   name?: string | null;
   creditsAwarded: number;
+  idempotencyKey?: string;
 }): Promise<SendEmailResult> {
-  const displayName = params.name?.trim() || 'Seeker';
+  const displayName = escapeHtml(params.name?.trim() || 'Seeker');
+  const creditsText = Number(params.creditsAwarded || 0).toLocaleString();
   const html = wrapObservatoryLayout(
     'Referral Credits Unlocked',
-    `<p>Namaste ${displayName},</p>
-     <p>A friend you invited just completed their first paid purchase or chart activation. As promised, <strong>${params.creditsAwarded.toLocaleString()} Credits</strong> have been credited to both of your accounts.</p>
-     <p>Thank you for sharing Cosmic Council PRO thoughtfully.</p>`
+    `<p style="margin:0 0 14px;">Namaste ${displayName},</p>
+     <p style="margin:0 0 14px;">A friend you invited completed their first qualifying paid action. <strong>${escapeHtml(creditsText)} Credits</strong> have been credited to your account.</p>
+     <p style="margin:0;">Thank you for sharing CosmicCouncil thoughtfully.</p>`
   );
   return sendResendEmail({
     to: params.to,
-    subject: `You earned ${params.creditsAwarded.toLocaleString()} Referral Credits`,
+    subject: `You earned ${creditsText} Referral Credits`,
     html,
+    idempotencyKey: params.idempotencyKey,
   });
 }
 
+/**
+ * Consultation published email.
+ * Never hardcodes "Vedic Deep Research Report" and always links directly to `/app/reports/:orderId`
+ * when an `orderId` is provided.
+ */
 export async function sendReportReadyEmail(params: {
   to: string;
   name?: string | null;
   reportTitle: string;
   profileName: string;
   appUrl: string;
+  orderId?: string | null;
+  astrologyMode?: string | null;
+  traditionLabel?: string | null;
+  category?: string | null;
+  idempotencyKey?: string;
 }): Promise<SendEmailResult> {
-  const displayName = params.name?.trim() || 'Seeker';
+  const displayName = escapeHtml(params.name?.trim() || 'Seeker');
+  const safeTitle = escapeHtml(params.reportTitle);
+  const safeProfile = escapeHtml(params.profileName);
+  const tradition = resolveConsultationTraditionLabel({
+    astrologyMode: params.astrologyMode,
+    traditionLabel: params.traditionLabel,
+    category: params.category,
+  });
+  const safeTradition = escapeHtml(tradition);
+
+  const cleanOrigin = (params.appUrl || 'https://app.cosmiccouncil.pro').replace(/\/+$/, '');
+  const orderPath = params.orderId
+    ? `/app/reports/${encodeURIComponent(String(params.orderId).trim())}`
+    : '/app/reports';
+  const directUrl = sanitizeActionUrl(`${cleanOrigin}${orderPath}`) || `${cleanOrigin}/app/reports`;
+
   const html = wrapObservatoryLayout(
-    'Your Deep Research Report Is Ready',
-    `<p>Namaste ${displayName},</p>
-     <p>Your multi-pass Vedic Deep Research Report <strong>${params.reportTitle}</strong> for <strong>${params.profileName}</strong> is complete.</p>
-     <p>Your typeset PDF and an interactive follow-up consultation thread pre-loaded with this report are waiting in your studio.</p>
-     <p style="margin-top:20px;"><a href="${params.appUrl}/app/reports" style="display:inline-block;background:#4A453D;color:#FAF7F2;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:500;">Open Your Report</a></p>`
+    'Your Consultation Is Ready',
+    `<p style="margin:0 0 14px;">Namaste ${displayName},</p>
+     <p style="margin:0 0 14px;">Your <strong>${safeTradition}</strong> consultation <strong>${safeTitle}</strong> for <strong>${safeProfile}</strong> is published and permanently saved in your library.</p>
+     <p style="margin:0 0 8px;">Your complete reading, printable PDF dossier, and linked follow-up conversation are ready whenever you wish to revisit them.</p>`,
+    {
+      eyebrow: 'Instant Clarity · Published',
+      ctaLabel: 'Open Your Consultation',
+      ctaUrl: directUrl,
+    }
   );
+  const text = `Namaste ${params.name?.trim() || 'Seeker'}, your ${tradition} consultation "${params.reportTitle}" for ${params.profileName} is published and ready at ${directUrl}.`;
+
   return sendResendEmail({
     to: params.to,
-    subject: `Report Complete: ${params.reportTitle}`,
+    subject: `Your consultation is ready: ${params.reportTitle}`,
     html,
+    text,
+    idempotencyKey: params.idempotencyKey,
+  });
+}
+
+/**
+ * Consultation failed notification email.
+ * STRICT RULE: Never claims credits were refunded unless `refundConfirmed === true`.
+ */
+export async function sendReportFailedRefundedEmail(params: {
+  to: string;
+  name?: string | null;
+  reportTitle: string;
+  profileName: string;
+  appUrl: string;
+  orderId?: string | null;
+  astrologyMode?: string | null;
+  traditionLabel?: string | null;
+  category?: string | null;
+  refundConfirmed: boolean;
+  creditsRefunded?: number | null;
+  reason?: string | null;
+  idempotencyKey?: string;
+}): Promise<SendEmailResult> {
+  const displayName = escapeHtml(params.name?.trim() || 'Seeker');
+  const safeTitle = escapeHtml(params.reportTitle);
+  const safeProfile = escapeHtml(params.profileName);
+  const tradition = resolveConsultationTraditionLabel({
+    astrologyMode: params.astrologyMode,
+    traditionLabel: params.traditionLabel,
+    category: params.category,
+  });
+  const safeTradition = escapeHtml(tradition);
+
+  const usdAmount =
+    typeof params.creditsRefunded === 'number' && params.creditsRefunded > 0
+      ? `$${(params.creditsRefunded / 1000).toFixed(2)}`
+      : null;
+
+  const refundStatusPlain = params.refundConfirmed
+    ? usdAmount
+      ? `${usdAmount} has been refunded to your CosmicCouncil wallet balance automatically.`
+      : 'Your order balance has been refunded to your CosmicCouncil wallet automatically.'
+    : 'A refund has not yet been confirmed. Our team is reviewing this order so your balance is handled accurately — please contact support if you need immediate assistance.';
+
+  const safeRefundStatus = escapeHtml(refundStatusPlain);
+  const safeOrderId = params.orderId ? escapeHtml(params.orderId) : null;
+  const safeReason = params.reason ? escapeHtml(String(params.reason).slice(0, 320)) : null;
+
+  const cleanOrigin = (params.appUrl || 'https://app.cosmiccouncil.pro').replace(/\/+$/, '');
+  const orderPath = params.orderId
+    ? `/app/reports/${encodeURIComponent(String(params.orderId).trim())}`
+    : '/app/reports';
+  const directUrl = sanitizeActionUrl(`${cleanOrigin}${orderPath}`) || `${cleanOrigin}/app/reports`;
+
+  const html = wrapObservatoryLayout(
+    params.refundConfirmed ? 'Consultation Update — Refund Confirmed' : 'Update on Your Consultation',
+    `<p style="margin:0 0 14px;">Namaste ${displayName},</p>
+     <p style="margin:0 0 14px;">We were unable to complete your <strong>${safeTradition}</strong> consultation <strong>${safeTitle}</strong> for <strong>${safeProfile}</strong>.</p>
+     <div style="background:${params.refundConfirmed ? '#EEF5F0' : '#FBF2F0'};border:1px solid ${params.refundConfirmed ? 'rgba(45,106,79,0.28)' : 'rgba(122,62,54,0.28)'};border-radius:14px;padding:15px 18px;margin:18px 0;font-size:13.5px;color:#3D3830;">
+       <div style="font-weight:700;margin-bottom:4px;color:${params.refundConfirmed ? '#2D6A4F' : '#7A3E36'};">Balance status</div>
+       <div>${safeRefundStatus}</div>
+       ${safeOrderId ? `<div style="margin-top:8px;font-size:12px;color:#6E665B;">Order reference: ${safeOrderId}</div>` : ''}
+       ${safeReason ? `<div style="margin-top:4px;font-size:12px;color:#6E665B;">Detail: ${safeReason}</div>` : ''}
+     </div>`,
+    {
+      eyebrow: 'Instant Clarity · Status Update',
+      ctaLabel: 'View Order Details',
+      ctaUrl: directUrl,
+    }
+  );
+  const text = `Namaste ${params.name?.trim() || 'Seeker'}, we could not complete your ${tradition} consultation "${params.reportTitle}" for ${params.profileName}. Balance status: ${refundStatusPlain} ${params.orderId ? `Order reference: ${params.orderId}.` : ''} ${directUrl}`;
+
+  return sendResendEmail({
+    to: params.to,
+    subject: `Update on your consultation: ${params.reportTitle}`,
+    html,
+    text,
+    idempotencyKey: params.idempotencyKey,
   });
 }
 
@@ -167,27 +421,33 @@ export async function sendClientInviteEmail(params: {
   name?: string | null;
   loginUrl: string;
   tempPassword?: string;
+  idempotencyKey?: string;
 }): Promise<SendEmailResult> {
-  const displayName = params.name?.trim() || 'Valued Client';
+  const displayName = escapeHtml(params.name?.trim() || 'Valued Client');
+  const safeLoginUrl = sanitizeActionUrl(params.loginUrl);
   const html = wrapObservatoryLayout(
     'Your Private Observatory Account Is Ready',
-    `<p>Namaste ${displayName},</p>
-     <p>Your personal Cosmic Council PRO observatory account has been prepared with your consultation history and saved birth profile.</p>
+    `<p style="margin:0 0 14px;">Namaste ${displayName},</p>
+     <p style="margin:0 0 14px;">Your personal CosmicCouncil observatory account has been prepared with your consultation history and saved birth profile.</p>
      ${
        params.tempPassword
          ? `<div style="background:#F1ECE3;border-radius:14px;padding:16px 20px;margin:18px 0;font-size:13px;color:#3D3830;">
-              <div><strong>Email:</strong> ${params.to}</div>
-              <div><strong>Temporary Password:</strong> <code>${params.tempPassword}</code></div>
+              <div><strong>Email:</strong> ${escapeHtml(params.to)}</div>
+              <div><strong>Temporary Password:</strong> <code>${escapeHtml(params.tempPassword)}</code></div>
               <div style="margin-top:6px;font-size:12px;color:#5C5449;">You will be prompted to choose your own permanent password right after signing in.</div>
             </div>`
          : ''
-     }
-     <p style="margin-top:20px;"><a href="${params.loginUrl}" style="display:inline-block;background:#4A453D;color:#FAF7F2;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:500;">Enter Cosmic Council PRO</a></p>`
+     }`,
+    {
+      ctaLabel: safeLoginUrl ? 'Enter CosmicCouncil' : null,
+      ctaUrl: safeLoginUrl,
+    }
   );
   return sendResendEmail({
     to: params.to,
-    subject: 'Your Cosmic Council PRO Observatory Invitation',
+    subject: 'Your CosmicCouncil Observatory Invitation',
     html,
+    idempotencyKey: params.idempotencyKey,
   });
 }
 
@@ -198,60 +458,30 @@ export async function sendSupportInquiryEmail(params: {
   subject: string;
   message: string;
   userId: string;
+  idempotencyKey?: string;
 }): Promise<SendEmailResult> {
   const supportTarget =
     (process.env.SUPPORT_EMAIL || process.env.RESEND_SUPPORT_EMAIL || 'support@cosmiccouncil.pro').trim();
-  const safeMsg = params.message
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/\n/g, '<br/>');
+  const safeMsg = escapeHtml(params.message).replace(/\n/g, '<br/>');
 
   const html = wrapObservatoryLayout(
     `Support Request: ${params.category}`,
     `<div style="background:#F1ECE3;border-radius:14px;padding:14px 18px;margin-bottom:16px;font-size:13px;color:#3D3830;">
-       <div><strong>From:</strong> ${params.fromName} (${params.fromEmail})</div>
-       <div><strong>User ID:</strong> ${params.userId}</div>
-       <div><strong>Topic:</strong> ${params.category}</div>
-       <div><strong>Subject:</strong> ${params.subject}</div>
+       <div><strong>From:</strong> ${escapeHtml(params.fromName)} (${escapeHtml(params.fromEmail)})</div>
+       <div><strong>User ID:</strong> ${escapeHtml(params.userId)}</div>
+       <div><strong>Topic:</strong> ${escapeHtml(params.category)}</div>
+       <div><strong>Subject:</strong> ${escapeHtml(params.subject)}</div>
      </div>
      <div style="font-size:14px;line-height:1.65;color:#3D3830;">${safeMsg}</div>`
   );
 
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
-    return { sent: false, reason: 'RESEND_API_KEY not configured' };
-  }
-
-  try {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: getFromEmail(),
-        to: [supportTarget],
-        reply_to: params.fromEmail,
-        subject: `[Support · ${params.category}] ${params.subject}`,
-        html,
-      }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      return {
-        sent: false,
-        reason: (data as { message?: string }).message || `Resend error (${response.status})`,
-      };
-    }
-    return { sent: true, id: (data as { id?: string }).id };
-  } catch (err) {
-    return {
-      sent: false,
-      reason: err instanceof Error ? err.message : 'Email transport failed',
-    };
-  }
+  return sendResendEmail({
+    to: supportTarget,
+    replyTo: params.fromEmail,
+    subject: `[Support · ${params.category}] ${params.subject}`,
+    html,
+    idempotencyKey: params.idempotencyKey,
+  });
 }
 
 export async function sendSupportReplyEmail(params: {
@@ -260,36 +490,33 @@ export async function sendSupportReplyEmail(params: {
   subject: string;
   originalMessage?: string | null;
   replyText: string;
+  idempotencyKey?: string;
 }): Promise<SendEmailResult> {
-  const displayName = params.name?.trim() || 'Member';
-  const escapeHtml = (input: string) =>
-    input
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/\n/g, '<br/>');
-
-  const safeReply = escapeHtml(params.replyText);
-  const safeOriginal = params.originalMessage ? escapeHtml(params.originalMessage.slice(0, 600)) : '';
+  const displayName = escapeHtml(params.name?.trim() || 'Member');
+  const safeReply = escapeHtml(params.replyText).replace(/\n/g, '<br/>');
+  const safeOriginal = params.originalMessage
+    ? escapeHtml(params.originalMessage.slice(0, 600)).replace(/\n/g, '<br/>')
+    : '';
 
   const html = wrapObservatoryLayout(
     `Re: ${params.subject}`,
-    `<p>Namaste ${escapeHtml(displayName)},</p>
+    `<p style="margin:0 0 14px;">Namaste ${displayName},</p>
      <div style="font-size:14px;line-height:1.7;color:#3D3830;">${safeReply}</div>
      ${
        safeOriginal
          ? `<div style="margin-top:22px;padding:14px 18px;background:#F1ECE3;border-radius:12px;font-size:12px;color:#5C5449;">
-              <div style="font-weight:600;margin-bottom:6px;color:#8B8275;">Your earlier note:</div>
+              <div style="font-weight:600;margin-bottom:6px;color:#6E665B;">Your earlier note:</div>
               <div>${safeOriginal}</div>
             </div>`
          : ''
      }
-     <p style="margin-top:20px;">Warm regards,<br/><strong>Cosmic Council Support</strong></p>`
+     <p style="margin-top:20px;">Warm regards,<br/><strong>CosmicCouncil Support</strong></p>`
   );
 
   return sendResendEmail({
     to: params.to,
     subject: `Re: ${params.subject}`,
     html,
+    idempotencyKey: params.idempotencyKey,
   });
 }

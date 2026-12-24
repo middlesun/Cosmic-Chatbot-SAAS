@@ -931,7 +931,7 @@ const BirthChartModal: React.FC<BirthChartModalProps> = ({
               {title}
             </h2>
             <p className="text-xs text-[#5C5449] mt-1">
-              Calculated once and saved permanently for all future consultations.
+              Save up to 20 birth charts for free. Activate any saved chart once for $5.00 to unlock full Chart Intelligence, divisional charts, and timing layers.
             </p>
           </div>
           <button

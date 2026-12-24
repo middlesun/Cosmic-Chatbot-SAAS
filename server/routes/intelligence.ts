@@ -6,6 +6,11 @@ import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { checkRateLimit } from '../services/abuseGuard';
 import { getOrFetchDailyTransits, isAstrologyApiConfigured } from '../services/astrologyApi';
 import type { CompiledChartData } from '../services/chartCompiler';
+import { formatFixedUsd } from '../../lib/currency';
+import {
+  DEFAULT_CHART_ACTIVATION_CREDITS,
+  getPricingConfig,
+} from '../services/platformSettings';
 import {
   DEV08A_CLOSURE_VERSION,
   DEV08A_EXPERIMENTAL_MATHEMATICAL_MODEL_REGISTER,
@@ -1136,6 +1141,65 @@ function sendRateLimitedIfExceeded(req: AuthenticatedRequest, res: Response): bo
   return false;
 }
 
+async function sendActivationRequired402(
+  res: Response,
+  profileMeta: ChartIntelligenceProfileMeta,
+  actorUser: NonNullable<AuthenticatedRequest['appUser']>
+): Promise<void> {
+  const isAdminExempt = Boolean(actorUser.is_admin);
+  let activationCostCredits = DEFAULT_CHART_ACTIVATION_CREDITS;
+  if (isAdminExempt) {
+    activationCostCredits = 0;
+  } else {
+    try {
+      const pricing = await getPricingConfig();
+      const tierSlug = actorUser.tier || 'personal';
+      const tierCfg = pricing.membership_tiers?.find((t) => t.slug === tierSlug);
+      const rawCost = tierCfg?.activationCostCredits;
+      activationCostCredits =
+        typeof rawCost === 'number' && Number.isFinite(rawCost) && rawCost >= 0
+          ? Math.round(rawCost)
+          : DEFAULT_CHART_ACTIVATION_CREDITS;
+    } catch {
+      activationCostCredits = DEFAULT_CHART_ACTIVATION_CREDITS;
+    }
+  }
+
+  const formattedPrice = formatFixedUsd(activationCostCredits);
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(402).json({
+    status: 'entitlement_required',
+    code: 'ENTITLEMENT_REQUIRED',
+    entitlementRequired: true,
+    profileId: profileMeta.id,
+    commercialStatus: 'saved',
+    preparationStatus: 'not_started',
+    error: isAdminExempt
+      ? 'Activate this chart profile to unlock Chart Intelligence.'
+      : `Activate this birth chart (${formattedPrice} one-time) to unlock Chart Intelligence.`,
+    message: isAdminExempt
+      ? 'This chart is saved but not yet activated. Admin test activation is exempt from charges.'
+      : `This birth chart is saved for free. Activate it once for ${formattedPrice} to unlock full Chart Intelligence, mini-apps, and timing layers.`,
+    activationCostCredits,
+    creditsBalance: Number(actorUser.credits_balance || 0),
+    isAdminExempt,
+    addFundsUrl: '/app/billing',
+    activateUrl: '/app/profiles',
+    profile: {
+      id: profileMeta.id,
+      name: profileMeta.name,
+      short_name: profileMeta.short_name ?? null,
+      is_default: Boolean(profileMeta.is_default),
+      birth_date: profileMeta.birth_date,
+      birth_time: profileMeta.birth_time,
+      birth_city: profileMeta.birth_city,
+      birth_state: profileMeta.birth_state ?? null,
+      birth_country: profileMeta.birth_country,
+      is_activated: false,
+    },
+  });
+}
+
 // ─── 1. GET /api/intelligence/profiles ───────────────────────────────────────
 router.get('/profiles', requireAuth, async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
@@ -1212,6 +1276,10 @@ router.get('/profiles/:profileId/summary', requireAuth, async (req: Authenticate
       return;
     }
     const profileMeta = profileOutcome.profile;
+    if (!profileMeta.is_activated) {
+      await sendActivationRequired402(res, profileMeta, req.appUser);
+      return;
+    }
 
     const profileUpdatedAt = resolveProfileAnalyticalUpdatedAt(profileMeta);
     const todayIso = new Date().toISOString().slice(0, 10);
@@ -1307,6 +1375,10 @@ router.get('/profiles/:profileId/bootstrap', requireAuth, async (req: Authentica
       return;
     }
     const profileMeta = profileOutcome.profile;
+    if (!profileMeta.is_activated) {
+      await sendActivationRequired402(res, profileMeta, req.appUser);
+      return;
+    }
     const profileUpdatedAt = resolveProfileAnalyticalUpdatedAt(profileMeta);
     const todayIso = new Date().toISOString().slice(0, 10);
     const isTemporalSlice = sliceKey === 'domains' || sliceKey === 'temporal';
@@ -1457,6 +1529,10 @@ router.get(
         return;
       }
       const profileMeta = profileOutcome.profile;
+      if (!profileMeta.is_activated) {
+        await sendActivationRequired402(res, profileMeta, req.appUser);
+        return;
+      }
 
       const todayIso = new Date().toISOString().slice(0, 10);
       const isTemporalSlice = sliceKey === 'domains' || sliceKey === 'temporal';
@@ -1567,6 +1643,10 @@ router.post('/profiles/:profileId/slices/batch', requireAuth, async (req: Authen
       return;
     }
     const profileMeta = profileOutcome.profile;
+    if (!profileMeta.is_activated) {
+      await sendActivationRequired402(res, profileMeta, req.appUser);
+      return;
+    }
     const todayIso = new Date().toISOString().slice(0, 10);
 
     let sharedTransitPromise: Promise<DailyTransitVariant> | null = null;
@@ -1697,6 +1777,10 @@ router.get('/profiles/:profileId/lineage', requireAuth, async (req: Authenticate
       return;
     }
     const profileMeta = profileOutcome.profile;
+    if (!profileMeta.is_activated) {
+      await sendActivationRequired402(res, profileMeta, req.appUser);
+      return;
+    }
     const freshness = buildFreshnessExpectation(profileMeta);
 
     const todayIso = new Date().toISOString().slice(0, 10);
@@ -1876,6 +1960,10 @@ async function handleResolveEntityRefRequest(
       return;
     }
     const profileMeta = profileOutcome.profile;
+    if (!profileMeta.is_activated) {
+      await sendActivationRequired402(res, profileMeta, req.appUser);
+      return;
+    }
     const freshness = buildFreshnessExpectation(profileMeta);
 
     const todayIso = new Date().toISOString().slice(0, 10);
@@ -2389,6 +2477,10 @@ router.post('/profiles/:profileId/refresh', requireAuth, async (req: Authenticat
       return;
     }
     const profileMeta = profileOutcome.profile;
+    if (!profileMeta.is_activated) {
+      await sendActivationRequired402(res, profileMeta, req.appUser);
+      return;
+    }
 
     invalidateProfileChartIntelligenceCache(profileMeta.id);
 
@@ -2470,6 +2562,10 @@ router.post('/profiles/:profileId/transits/acquire', requireAuth, async (req: Au
       return;
     }
     const profileMeta = profileOutcome.profile;
+    if (!profileMeta.is_activated) {
+      await sendActivationRequired402(res, profileMeta, req.appUser);
+      return;
+    }
 
     const preResolvedTransit = await resolveDailyTransitVariant(targetDateIso);
     const { variantKey } = preResolvedTransit;

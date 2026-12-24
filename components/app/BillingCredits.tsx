@@ -20,6 +20,7 @@ import {
   formatSignedDeltaUsd,
   getFundingPackSavings,
 } from '../../lib/currency';
+import { formatLedgerTxLabel } from '../../lib/ledgerClassification';
 
 type BillingCurrency = 'INR' | 'USD' | 'EUR';
 
@@ -149,42 +150,42 @@ const PREVIEW_TIERS: MembershipTierItem[] = [
   {
     slug: 'personal',
     name: 'Personal Plan',
-    profileLimit: 5,
-    activationCostCredits: 0,
+    profileLimit: 20,
+    activationCostCredits: 5000,
     includedMonthlyCredits: 0,
     prices: { INR: 0, USD: 0, EUR: 0 },
     features: [
-      'Up to 5 saved birth charts',
+      'Up to 20 saved birth charts (free)',
       '$0.50 welcome balance on signup',
-      'Unlimited free birth chart activations',
+      '$5.00 one-time activation per chart',
       'Full access to all platform features',
     ],
   },
   {
     slug: 'pro',
     name: 'Professional Plan',
-    profileLimit: 5,
-    activationCostCredits: 0,
+    profileLimit: 20,
+    activationCostCredits: 5000,
     includedMonthlyCredits: 25000,
     prices: { INR: 1599, USD: 19, EUR: 18 },
     features: [
-      'Up to 5 saved birth charts',
+      'Up to 20 saved birth charts (free)',
       '$25.00 monthly wallet value included',
-      'Unlimited free birth chart activations',
+      '$5.00 one-time activation per chart',
       'Full access to all platform features',
     ],
   },
   {
     slug: 'guru',
     name: 'Guru Plan',
-    profileLimit: 5,
-    activationCostCredits: 0,
+    profileLimit: 20,
+    activationCostCredits: 5000,
     includedMonthlyCredits: 80000,
     prices: { INR: 6999, USD: 79, EUR: 74 },
     features: [
-      'Up to 5 saved birth charts',
+      'Up to 20 saved birth charts (free)',
       '$80.00 monthly wallet value included',
-      'Unlimited free birth chart activations',
+      '$5.00 one-time activation per chart',
       'Built for practicing astrologers & family archives',
     ],
   },
@@ -209,7 +210,11 @@ const PREVIEW_TRANSACTIONS: CreditTransaction[] = [
   },
 ];
 
-const BillingCredits: React.FC = () => {
+interface BillingCreditsProps {
+  embedded?: boolean;
+}
+
+const BillingCredits: React.FC<BillingCreditsProps> = ({ embedded = false }) => {
   const { appUser, isPreviewMode, getAccessToken, refreshUser } = useAuth();
   const [currency, setCurrency] = useState<BillingCurrency>(() =>
     normalizeCurrency(appUser?.currency_pref)
@@ -395,7 +400,7 @@ const BillingCredits: React.FC = () => {
     : `${window.location.origin}/app/login`;
 
   const tierProfileLimit =
-    tiers.find((t) => t.slug === appUser?.tier)?.profileLimit ?? 5;
+    tiers.find((t) => t.slug === appUser?.tier)?.profileLimit ?? 20;
 
   const currentTierLabel =
     appUser?.tier === 'guru'
@@ -427,9 +432,10 @@ const BillingCredits: React.FC = () => {
   };
 
   return (
-    <div className="min-h-full bg-[#FAF7F2] px-4 sm:px-6 lg:px-10 py-6 sm:py-8">
-      <div className="mx-auto max-w-6xl space-y-8">
+    <div className={embedded ? 'space-y-8' : 'min-h-full bg-[#FAF7F2] px-4 sm:px-6 lg:px-10 py-6 sm:py-8'}>
+      <div className={embedded ? 'space-y-8' : 'mx-auto max-w-6xl space-y-8'}>
         {/* Header + Top Section Jump Navigation */}
+        {!embedded && (
         <section className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#3D3830]/10 pb-6">
           <div>
             <h1 className="font-cc-display text-3xl sm:text-4xl font-semibold text-[#3D3830] tracking-[-0.025em]">
@@ -461,8 +467,10 @@ const BillingCredits: React.FC = () => {
             ))}
           </nav>
         </section>
+        )}
 
         {/* 3-Card KPI Row */}
+        {!embedded && (
         <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {/* Card 1: Available Balance + Top up */}
           <div className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-6 text-[#F4EFE6] flex flex-col justify-between min-h-[168px]">
@@ -534,6 +542,7 @@ const BillingCredits: React.FC = () => {
             </div>
           </div>
         </section>
+        )}
 
         {/* Refer & Earn Banner (shown only when referral rewards are active) */}
         {isReferralRewardActive && (
@@ -919,8 +928,8 @@ const BillingCredits: React.FC = () => {
                               year: 'numeric',
                             })}
                           </td>
-                          <td className="px-5 py-3 capitalize text-[#3D3830] whitespace-nowrap">
-                            {tx.tx_type.replace(/_/g, ' ')}
+                          <td className="px-5 py-3 text-[#3D3830] whitespace-nowrap font-medium">
+                            {formatLedgerTxLabel(tx.tx_type, tx.description)}
                           </td>
                           <td className="px-5 py-3 text-[#5C5449]">
                             {tx.description || '—'}

@@ -3297,14 +3297,11 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
               timezone_offset: compiled.location.timezoneOffset,
               chart_json: compiled.chartJson,
               chart_text_context: compiled.chartTextContext,
-              is_activated: true,
-              activated_at: nowIso,
               updated_at: nowIso,
             })
             .eq('id', prof.id)
             .eq('user_id', req.appUser.id);
 
-          prof.is_activated = true;
           prof.updated_at = nowIso;
           prof.analytical_updated_at = nowIso;
           prof.latitude = compiled.location.latitude;
@@ -3552,14 +3549,11 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
               timezone_offset: compiled.location.timezoneOffset,
               chart_json: compiled.chartJson,
               chart_text_context: compiled.chartTextContext,
-              is_activated: true,
-              activated_at: nowIso,
               updated_at: nowIso,
             })
             .eq('id', focusedCompanionProf.id)
             .eq('user_id', req.appUser.id);
 
-          focusedCompanionProf.is_activated = true;
           focusedCompanionProf.updated_at = nowIso;
           focusedCompanionProf.analytical_updated_at = nowIso;
           focusedCompanionProf.latitude = compiled.location.latitude;

@@ -1,6 +1,5 @@
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { logger } from '../lib/logger';
-import { sendReferralBonusEmail } from './email';
 import { getPricingConfig } from './platformSettings';
 
 /**
@@ -101,18 +100,28 @@ export async function rewardReferralIfEligible(refereeUserId: string): Promise<{
       });
     }
 
-    // Notify referrer via Resend (best-effort)
+    // Notify referrer via lifecycle event bus (disabled by default until enabled in Admin)
     const { data: referrerUser } = await supabaseAdmin
       .from('users')
       .select('email, full_name')
       .eq('id', claimed.referrer_id)
       .maybeSingle();
 
-    if (referrerUser?.email && !referrerGrant.error) {
-      void sendReferralBonusEmail({
-        to: referrerUser.email,
-        name: referrerUser.full_name,
-        creditsAwarded: rewardAmount,
+    if (!referrerGrant.error) {
+      const { emitLifecycleEvent } = await import('./notifications');
+      void emitLifecycleEvent({
+        eventKey: 'referral.reward.granted',
+        userId: claimed.referrer_id,
+        recipientEmail: referrerUser?.email || null,
+        dedupeKey: `referral.reward.granted:${claimed.id}:${claimed.referrer_id}`,
+        actionUrl: '/app/billing',
+        vars: {
+          userName: referrerUser?.full_name || 'Seeker',
+          amountFormatted: `$${(rewardAmount / 1000).toFixed(2)}`,
+          creditsAmount: rewardAmount.toLocaleString(),
+          referenceId: claimed.id,
+        },
+        metadata: { referralId: claimed.id },
       });
     }
 

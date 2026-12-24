@@ -51,6 +51,11 @@ const lazyRequireAuth: RequestHandler = (req: Request, res: Response, next: Next
 export function createExpressApp(): Express {
   const app = express();
 
+  // Wire Phase 05 chart lifecycle hooks into the Phase 06 authoritative notification bus once
+  void import('./services/notifications')
+    .then((m) => m.registerChartLifecycleNotificationBridge())
+    .catch(() => null);
+
   // Dodo webhook needs raw body for HMAC-SHA256 verification before express.json()
   app.post(
     '/api/payments/webhook',
@@ -718,6 +723,8 @@ export function createExpressApp(): Express {
   app.use('/api/time-tracker', lazyRouter(() => import('./routes/timeTracker')));
   app.use('/api/temporal-eval', lazyRouter(() => import('./routes/temporalEvaluation')));
   app.use('/api/knowledge', lazyRouter(() => import('./routes/knowledge')));
+  app.use('/api/notifications', lazyRouter(() => import('./routes/notifications')));
+  app.use('/api/account', lazyRouter(() => import('./routes/account')));
   app.use('/api/public/knowledge', lazyRouter(() => import('./routes/publicKnowledge')));
   app.use(
     '/api/life-portrait',

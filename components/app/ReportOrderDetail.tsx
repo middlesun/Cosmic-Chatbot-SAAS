@@ -159,6 +159,7 @@ const ReportOrderDetail: React.FC = () => {
   const [profile, setProfile] = useState<ProfileMeta | null>(null);
   const [partnerProfile, setPartnerProfile] = useState<ProfileMeta | null>(null);
   const [batchSiblings, setBatchSiblings] = useState<BatchSiblingItem[]>([]);
+  const [notificationAvailable, setNotificationAvailable] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
@@ -229,6 +230,7 @@ const ReportOrderDetail: React.FC = () => {
       setProfile(data.profile);
       setPartnerProfile(data.partnerProfile || null);
       setBatchSiblings(Array.isArray(data.batchSiblings) ? data.batchSiblings : []);
+      setNotificationAvailable(Boolean(data.notificationAvailable));
 
       if (data.order?.status === 'failed') {
         void refreshUser();
@@ -829,7 +831,9 @@ const ReportOrderDetail: React.FC = () => {
             </div>
 
             <p className="text-xs text-[#F4EFE6]/70 leading-relaxed">
-              You can leave this page anytime. Your analysis will be saved to your account, and we&apos;ll notify you when it&apos;s ready.
+              {notificationAvailable
+                ? 'You can leave this page anytime. Your analysis will be saved to your account, and we will email you when it is ready.'
+                : 'You can leave this page anytime. Your analysis will be saved safely in your Reports library — email alerts are currently offline, so check back here for your completed reading.'}
             </p>
           </div>
         )}
@@ -838,10 +842,16 @@ const ReportOrderDetail: React.FC = () => {
           <div className="flex items-start gap-3 rounded-2xl bg-[#7A3E36]/25 border border-[#7A3E36]/40 p-4 text-xs text-[#F4EFE6]">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <div>
-              <p className="font-medium">Analysis could not be completed — balance refunded</p>
+              <p className="font-medium">
+                {order.refunded_at
+                  ? 'Analysis could not be completed — balance refunded'
+                  : 'Analysis could not be completed'}
+              </p>
               <p className="mt-1 text-[#F4EFE6]/80">
                 {order.error_message ||
-                  'An unexpected interruption occurred. The amount charged has been refunded to your wallet automatically.'}
+                  (order.refunded_at
+                    ? 'An unexpected interruption occurred. The amount charged has been refunded to your wallet automatically.'
+                    : 'An unexpected interruption occurred. Refund status is pending confirmation — contact support if your balance does not update.')}
               </p>
             </div>
           </div>

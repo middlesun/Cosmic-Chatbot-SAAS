@@ -82,11 +82,19 @@ function triggerMarkdownDownload(filename: string, markdown: string) {
   URL.revokeObjectURL(url);
 }
 
-const SettingsPage: React.FC = () => {
+interface SettingsPageProps {
+  embedded?: boolean;
+}
+
+const SettingsPage: React.FC<SettingsPageProps> = ({ embedded = false }) => {
   const { appUser, isPreviewMode, getAccessToken, refreshUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab: 'preferences' | 'library' =
-    searchParams.get('tab') === 'library' ? 'library' : 'preferences';
+  const [embeddedTab, setEmbeddedTab] = useState<'preferences' | 'library'>('preferences');
+  const activeTab: 'preferences' | 'library' = embedded
+    ? embeddedTab
+    : searchParams.get('tab') === 'library'
+    ? 'library'
+    : 'preferences';
 
   const [catalog, setCatalog] = useState<ChatCatalog | null>(null);
 
@@ -291,6 +299,10 @@ const SettingsPage: React.FC = () => {
   };
 
   const switchTab = (tab: 'preferences' | 'library') => {
+    if (embedded) {
+      setEmbeddedTab(tab);
+      return;
+    }
     const next = new URLSearchParams(searchParams);
     if (tab === 'library') {
       next.set('tab', 'library');
@@ -301,52 +313,79 @@ const SettingsPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-3xl space-y-8">
-      <section className="border-b border-[#3D3830]/10 pb-6 space-y-5">
-        <div>
-          <p className="text-xs text-[#8B8275] mb-2">
-            Account, Library & Consultation Preferences
-          </p>
-          <h1 className="font-cc-display text-4xl font-semibold text-[#3D3830] tracking-[-0.025em]">
-            Settings
-          </h1>
-          <p className="mt-2 text-sm text-[#5C5449]">
-            Configure your default astrological council discipline, language, and billing currency, or access your purchased reports and downloads.
-          </p>
-        </div>
+    <div className={embedded ? 'space-y-6' : 'max-w-3xl space-y-8'}>
+      {!embedded ? (
+        <section className="border-b border-[#3D3830]/10 pb-6 space-y-5">
+          <div>
+            <p className="text-xs text-[#8B8275] mb-2">
+              Account, Library & Consultation Preferences
+            </p>
+            <h1 className="font-cc-display text-4xl font-semibold text-[#3D3830] tracking-[-0.025em]">
+              Settings
+            </h1>
+            <p className="mt-2 text-sm text-[#5C5449]">
+              Configure your default astrological council discipline, language, and billing currency, or access your purchased reports and downloads.
+            </p>
+          </div>
 
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => switchTab('preferences')}
+              className={`rounded-full px-4 py-2 text-xs font-medium transition-colors border ${
+                activeTab === 'preferences'
+                  ? 'border-[#4A453D] bg-[#4A453D] text-[#FAF7F2]'
+                  : 'border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830]'
+              }`}
+            >
+              Preferences
+            </button>
+            <button
+              type="button"
+              onClick={() => switchTab('library')}
+              className={`rounded-full px-4 py-2 text-xs font-medium transition-colors border ${
+                activeTab === 'library'
+                  ? 'border-[#4A453D] bg-[#4A453D] text-[#FAF7F2]'
+                  : 'border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830]'
+              }`}
+            >
+              My Library
+            </button>
+            <Link
+              to="/app/billing"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-2 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors"
+            >
+              <span>Billing & Plan</span>
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+        </section>
+      ) : (
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => switchTab('preferences')}
-            className={`rounded-full px-4 py-2 text-xs font-medium transition-colors border ${
+            className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors border cursor-pointer ${
               activeTab === 'preferences'
                 ? 'border-[#4A453D] bg-[#4A453D] text-[#FAF7F2]'
-                : 'border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830]'
+                : 'border-[#3D3830]/12 bg-[#FFFFFF] text-[#5C5449] hover:text-[#3D3830]'
             }`}
           >
-            Preferences
+            Preferences &amp; Security
           </button>
           <button
             type="button"
             onClick={() => switchTab('library')}
-            className={`rounded-full px-4 py-2 text-xs font-medium transition-colors border ${
+            className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors border cursor-pointer ${
               activeTab === 'library'
                 ? 'border-[#4A453D] bg-[#4A453D] text-[#FAF7F2]'
-                : 'border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830]'
+                : 'border-[#3D3830]/12 bg-[#FFFFFF] text-[#5C5449] hover:text-[#3D3830]'
             }`}
           >
-            My Library
+            My Library &amp; Exports
           </button>
-          <Link
-            to="/app/billing"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-2 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors"
-          >
-            <span>Billing & Plan</span>
-            <ArrowRight className="h-3 w-3" />
-          </Link>
         </div>
-      </section>
+      )}
 
       {activeTab === 'preferences' ? (
       <>

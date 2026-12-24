@@ -473,7 +473,8 @@ export type { ChatBillingWeights };
 
 export const DEFAULT_CUSTOM_SINGLE_CHART_CREDITS = 5000;
 export const DEFAULT_CUSTOM_DUAL_CHART_CREDITS = 10000;
-export const DEFAULT_MAX_PROFILES_PER_ACCOUNT = 5;
+export const DEFAULT_CHART_ACTIVATION_CREDITS = 5000; // $5.00 one-time per chart activation
+export const DEFAULT_MAX_PROFILES_PER_ACCOUNT = 20;
 export const DEFAULT_CROSS_ACCOUNT_DUPLICATE_CHART_BLOCK_ENABLED = false;
 
 export interface PricingConfig {
@@ -1387,41 +1388,41 @@ export const DEFAULT_PRICING_CONFIG: PricingConfig = {
       slug: 'personal',
       name: 'Personal Plan',
       profileLimit: DEFAULT_MAX_PROFILES_PER_ACCOUNT,
-      activationCostCredits: 0,
+      activationCostCredits: DEFAULT_CHART_ACTIVATION_CREDITS,
       includedMonthlyCredits: 0,
       prices: { INR: 0, USD: 0, AED: 0, EUR: 0 },
       features: [
-        `Up to ${DEFAULT_MAX_PROFILES_PER_ACCOUNT} saved birth charts`,
+        `Up to ${DEFAULT_MAX_PROFILES_PER_ACCOUNT} saved birth charts (free)`,
         `${formatFixedUsd(500)} welcome balance on signup`,
-        'Unlimited free birth chart activations',
-        'Full access to all platform features',
+        `${formatFixedUsd(DEFAULT_CHART_ACTIVATION_CREDITS)} one-time activation per chart`,
+        'Full Chart Intelligence unlocked per activated chart',
       ],
     },
     {
       slug: 'pro',
       name: 'Professional Plan',
       profileLimit: DEFAULT_MAX_PROFILES_PER_ACCOUNT,
-      activationCostCredits: 0,
+      activationCostCredits: DEFAULT_CHART_ACTIVATION_CREDITS,
       includedMonthlyCredits: 25000,
       prices: { INR: 1599, USD: 19, AED: 70, EUR: 18 },
       features: [
-        `Up to ${DEFAULT_MAX_PROFILES_PER_ACCOUNT} saved birth charts`,
+        `Up to ${DEFAULT_MAX_PROFILES_PER_ACCOUNT} saved birth charts (free)`,
         `${formatFixedUsd(25000)} monthly wallet value included`,
-        'Unlimited free birth chart activations',
-        'Full access to all platform features',
+        `${formatFixedUsd(DEFAULT_CHART_ACTIVATION_CREDITS)} one-time activation per chart`,
+        'Paid consultations & reports billed from wallet',
       ],
     },
     {
       slug: 'guru',
       name: 'Guru Plan',
       profileLimit: DEFAULT_MAX_PROFILES_PER_ACCOUNT,
-      activationCostCredits: 0,
+      activationCostCredits: DEFAULT_CHART_ACTIVATION_CREDITS,
       includedMonthlyCredits: 80000,
       prices: { INR: 6999, USD: 79, AED: 290, EUR: 74 },
       features: [
-        `Up to ${DEFAULT_MAX_PROFILES_PER_ACCOUNT} saved birth charts`,
+        `Up to ${DEFAULT_MAX_PROFILES_PER_ACCOUNT} saved birth charts (free)`,
         `${formatFixedUsd(80000)} monthly wallet value included`,
-        'Unlimited free birth chart activations',
+        `${formatFixedUsd(DEFAULT_CHART_ACTIVATION_CREDITS)} one-time activation per chart`,
         'Built for practicing astrologers & family archives',
       ],
     },

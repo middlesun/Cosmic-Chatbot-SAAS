@@ -1,0 +1,1156 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  Check,
+  Copy,
+  Download,
+  FileText,
+  Gift,
+  LayoutDashboard,
+  Loader2,
+  Plus,
+  Printer,
+  Receipt,
+  Settings,
+  ShieldAlert,
+  Sparkles,
+  Trash2,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { useAuth } from './AuthContext';
+import {
+  formatBalanceUsd,
+  formatFixedUsd,
+  formatSignedDeltaUsd,
+} from '../../lib/currency';
+import { formatLedgerTxLabel } from '../../lib/ledgerClassification';
+import BillingCredits from './BillingCredits';
+import SettingsPage from './SettingsPage';
+import {
+  AppButton,
+  FieldGroup,
+  InputSurface,
+  SegmentedControl,
+  SurfaceCard,
+} from './ui/primitives';
+
+export type AccountCentreTab =
+  | 'overview'
+  | 'purchases'
+  | 'funds'
+  | 'charts'
+  | 'referrals'
+  | 'settings';
+
+const VALID_TABS: readonly AccountCentreTab[] = [
+  'overview',
+  'purchases',
+  'funds',
+  'charts',
+  'referrals',
+  'settings',
+];
+
+function normalizeTab(raw: string | null | undefined, fallback: AccountCentreTab): AccountCentreTab {
+  if (!raw) return fallback;
+  const lowered = raw.trim().toLowerCase();
+  if (lowered === 'library') return 'settings';
+  if (lowered === 'billing') return 'funds';
+  if ((VALID_TABS as readonly string[]).includes(lowered)) {
+    return lowered as AccountCentreTab;
+  }
+  return fallback;
+}
+
+interface AccountChartRow {
+  id: string;
+  name: string;
+  short_name: string | null;
+  is_default: boolean;
+  is_activated: boolean;
+  is_preparing: boolean;
+  birth_date: string | null;
+  birth_city: string | null;
+  birth_country: string | null;
+  created_at: string;
+}
+
+interface AccountPurchaseRow {
+  id: string;
+  kind: 'order' | 'tx';
+  category: 'consultation' | 'chart_activation' | 'portable_pack' | 'other';
+  title: string;
+  subtitle: string;
+  status: string;
+  amount_credits: number;
+  created_at: string;
+  href: string | null;
+  receipt_url: string;
+}
+
+interface AccountFundTxRow {
+  id: string;
+  amount: number;
+  balance_after: number;
+  tx_type: string;
+  customer_label: string;
+  revenue_bucket: string;
+  reference_id: string | null;
+  description: string | null;
+  created_at: string;
+}
+
+interface AccountSummaryPayload {
+  balance: {
+    credits: number;
+    usd_formatted: string;
+  };
+  metrics: {
+    savedCharts: number;
+    maxSavedCharts: number;
+    activatedCharts: number;
+    preparingCharts: number;
+    consultations: number;
+    conversations: number;
+  };
+  charts: AccountChartRow[];
+  purchases: AccountPurchaseRow[];
+  funds: {
+    transactions: AccountFundTxRow[];
+    paymentOrders: Array<{
+      id: string;
+      dodo_payment_id: string | null;
+      package_slug: string | null;
+      amount_paid: number | null;
+      currency: string | null;
+      credits_granted: number | null;
+      status: string | null;
+      created_at: string;
+    }>;
+    totals: {
+      externalPaymentsCredits: number;
+      complimentaryCredits: number;
+      refundsCredits: number;
+      adjustmentsNetCredits: number;
+      spentCredits: number;
+    };
+  };
+  referrals: {
+    referralCode: string | null;
+    referralRewardCredits: number;
+    rewardsEnabled: boolean;
+    items: Array<{
+      id: string;
+      status: string;
+      reward_credits: number;
+      created_at: string;
+    }>;
+  };
+  activeConsultationsCount: number;
+  dodoConfigured: boolean;
+}
+
+function getInitials(name?: string | null, email?: string | null): string {
+  const source = (name || email || 'CC').trim();
+  const parts = source.split(/[\s.@_-]+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return source.slice(0, 2).toUpperCase();
+}
+
+function formatDateShort(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function statusPillClasses(status: string): string {
+  const s = status.toLowerCase();
+  if (s === 'completed' || s === 'published' || s === 'paid' || s === 'active') {
+    return 'bg-[#2D6A4F]/12 text-[#2D6A4F] border-[#2D6A4F]/25';
+  }
+  if (s === 'queued' || s === 'processing' || s === 'pending' || s === 'running' || s === 'preparing') {
+    return 'bg-[#B8965A]/15 text-[#5C5449] border-[#B8965A]/30';
+  }
+  if (s === 'failed' || s === 'cancelled' || s === 'refunded') {
+    return 'bg-[#7A3E36]/12 text-[#7A3E36] border-[#7A3E36]/25';
+  }
+  return 'bg-[#EFEAE0] text-[#5C5449] border-[rgba(61,56,48,0.12)]';
+}
+
+interface AccountCentrePageProps {
+  defaultTab?: AccountCentreTab;
+}
+
+const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'overview' }) => {
+  const { appUser, isPreviewMode, getAccessToken, signOut } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  const activeTab = useMemo(
+    () => normalizeTab(searchParams.get('tab'), defaultTab),
+    [searchParams, defaultTab]
+  );
+
+  const [summary, setSummary] = useState<AccountSummaryPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [receiptBusyKey, setReceiptBusyKey] = useState<string | null>(null);
+  const [receiptNotice, setReceiptNotice] = useState<string | null>(null);
+  const [copiedRef, setCopiedRef] = useState(false);
+
+  // Account Deletion Modal State
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
+  const [confirmPhrase, setConfirmPhrase] = useState('');
+  const [confirmEmail, setConfirmEmail] = useState('');
+  const [ackBalance, setAckBalance] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const switchTab = useCallback(
+    (tab: AccountCentreTab) => {
+      const next = new URLSearchParams(searchParams);
+      next.set('tab', tab);
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
+  const loadSummary = useCallback(async () => {
+    if (isPreviewMode) {
+      setSummary({
+        balance: {
+          credits: appUser?.credits_balance ?? 14500,
+          usd_formatted: formatBalanceUsd(appUser?.credits_balance ?? 14500),
+        },
+        metrics: {
+          savedCharts: 3,
+          maxSavedCharts: 20,
+          activatedCharts: 1,
+          preparingCharts: 0,
+          consultations: 2,
+          conversations: 6,
+        },
+        charts: [
+          {
+            id: 'preview-1',
+            name: 'Self (Preview)',
+            short_name: 'You',
+            is_default: true,
+            is_activated: true,
+            is_preparing: false,
+            birth_date: '1992-05-14',
+            birth_city: 'Mumbai',
+            birth_country: 'India',
+            created_at: new Date().toISOString(),
+          },
+        ],
+        purchases: [],
+        funds: {
+          transactions: [],
+          paymentOrders: [],
+          totals: {
+            externalPaymentsCredits: 20000,
+            complimentaryCredits: 500,
+            refundsCredits: 0,
+            adjustmentsNetCredits: 0,
+            spentCredits: 6000,
+          },
+        },
+        referrals: {
+          referralCode: appUser?.referral_code || null,
+          referralRewardCredits: 0,
+          rewardsEnabled: false,
+          items: [],
+        },
+        activeConsultationsCount: 0,
+        dodoConfigured: false,
+      });
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/account/summary', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Unable to load account summary.');
+      }
+      setSummary(data as AccountSummaryPayload);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to load account summary.');
+    } finally {
+      setLoading(false);
+    }
+  }, [isPreviewMode, getAccessToken, appUser?.credits_balance, appUser?.referral_code]);
+
+  useEffect(() => {
+    void loadSummary();
+  }, [loadSummary]);
+
+  const handleDownloadReceipt = useCallback(
+    async (kind: 'order' | 'tx' | 'payment', id: string, format: 'pdf' | 'html') => {
+      if (isPreviewMode) {
+        setReceiptNotice('Sign in to download purchase receipts.');
+        return;
+      }
+      const key = `${kind}:${id}:${format}`;
+      setReceiptBusyKey(key);
+      setReceiptNotice(null);
+      try {
+        const token = await getAccessToken();
+        const res = await fetch(`/api/account/receipts/${kind}/${id}?format=${format}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || 'Receipt download failed.');
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download =
+          format === 'pdf'
+            ? `cosmiccouncil-purchase-receipt-${id.slice(0, 8)}.pdf`
+            : `cosmiccouncil-transaction-summary-${id.slice(0, 8)}.html`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        setReceiptNotice(
+          format === 'pdf'
+            ? 'Purchase Receipt PDF downloaded.'
+            : 'Printable Transaction Summary downloaded.'
+        );
+      } catch (err) {
+        setReceiptNotice(err instanceof Error ? err.message : 'Could not download receipt.');
+      } finally {
+        setReceiptBusyKey(null);
+      }
+    },
+    [isPreviewMode, getAccessToken]
+  );
+
+  const handleCopyReferral = async () => {
+    const code = summary?.referrals.referralCode || appUser?.referral_code;
+    if (!code) return;
+    const url = `${window.location.origin}/app/login?ref=${code}`;
+    await navigator.clipboard.writeText(url);
+    setCopiedRef(true);
+    setTimeout(() => setCopiedRef(false), 2000);
+  };
+
+  const handleOpenDeleteModal = () => {
+    setDeleteStep(1);
+    setConfirmPhrase('');
+    setConfirmEmail('');
+    setAckBalance(false);
+    setDeleteError(null);
+    setDeleteOpen(true);
+  };
+
+  const handleExecuteDelete = async () => {
+    if (isPreviewMode) {
+      setDeleteError('Preview mode accounts cannot be deleted.');
+      return;
+    }
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/account/delete', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          confirmationText: confirmPhrase.trim(),
+          confirmEmail: confirmEmail.trim(),
+          acknowledgeBalance: ackBalance,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Unable to delete account.');
+      }
+      setDeleteOpen(false);
+      await signOut();
+      navigate('/app/login', { replace: true });
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Account deletion failed.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const balanceCredits = summary?.balance.credits ?? Number(appUser?.credits_balance || 0);
+  const formattedBalance = formatBalanceUsd(balanceCredits);
+  const displayName = appUser?.full_name || 'Member';
+  const email = appUser?.email || '';
+  const initials = getInitials(displayName, email);
+  const activeConsultationsCount = summary?.activeConsultationsCount ?? 0;
+
+  return (
+    <div className="min-h-full bg-[#FAF7F2] px-4 sm:px-6 lg:px-10 py-6 sm:py-8">
+      <div className="mx-auto max-w-6xl space-y-6">
+        {/* Account Centre Header + Warm Obsidian Available Balance Card */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+          <SurfaceCard
+            level="elevated"
+            radius="xl"
+            padding="lg"
+            className="lg:col-span-7 flex flex-col justify-between gap-4"
+          >
+            <div className="flex items-start gap-4 min-w-0">
+              <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[#F7F1E5] to-[#EFE4CF] border border-[rgba(184,150,90,0.40)] flex items-center justify-center font-bold text-sm text-[#3D3830] shrink-0">
+                {initials}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6E665B]">
+                  Account Centre
+                </p>
+                <h1 className="mt-0.5 font-cc-display text-2xl sm:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em] truncate">
+                  {displayName}
+                </h1>
+                {email && (
+                  <p className="text-xs text-[#6E665B] truncate">{email}</p>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[rgba(61,56,48,0.08)]">
+              <span className="inline-flex items-center rounded-full border border-[rgba(61,56,48,0.12)] bg-[#EFEAE0] px-3 py-1 text-[11px] font-semibold text-[#3D3830] capitalize">
+                {appUser?.tier === 'guru'
+                  ? 'Guru Plan'
+                  : appUser?.tier === 'pro'
+                  ? 'Professional Plan'
+                  : 'Personal Plan'}
+              </span>
+              <span className="inline-flex items-center rounded-full border border-[rgba(61,56,48,0.10)] bg-[#FAF7F2] px-3 py-1 text-[11px] font-medium text-[#5C5449]">
+                {summary?.metrics.savedCharts ?? 0} / {summary?.metrics.maxSavedCharts ?? 20} saved charts
+              </span>
+            </div>
+          </SurfaceCard>
+
+          <SurfaceCard
+            level="immersive"
+            radius="xl"
+            padding="lg"
+            className="lg:col-span-5 flex flex-col justify-between gap-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#C8C0B4]">
+                  Available Balance
+                </p>
+                <p className="mt-1.5 text-3xl sm:text-4xl font-bold tabular-nums text-[#F4EFE6] tracking-[-0.02em]">
+                  {formattedBalance}
+                </p>
+                <p className="mt-1 text-xs text-[#C8C0B4]">
+                  USD wallet · Never expires
+                </p>
+              </div>
+              <Wallet className="h-5 w-5 text-[#B8965A] shrink-0 mt-1" />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <AppButton
+                variant="premium"
+                tone="dark"
+                size="sm"
+                leadingIcon={<Plus className="h-3.5 w-3.5" />}
+                onClick={() => switchTab('funds')}
+              >
+                Add Funds
+              </AppButton>
+              <AppButton
+                variant="secondary"
+                tone="dark"
+                size="sm"
+                leadingIcon={<Receipt className="h-3.5 w-3.5" />}
+                onClick={() => switchTab('purchases')}
+              >
+                Receipts
+              </AppButton>
+            </div>
+          </SurfaceCard>
+        </div>
+
+        {/* 6-Tab Navigation */}
+        <div className="overflow-x-auto pb-1">
+          <SegmentedControl<AccountCentreTab>
+            value={activeTab}
+            onChange={switchTab}
+            ariaLabel="Account Centre sections"
+            options={[
+              { value: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-3.5 w-3.5" /> },
+              { value: 'purchases', label: 'Purchases', icon: <Receipt className="h-3.5 w-3.5" /> },
+              { value: 'funds', label: 'Funds', icon: <Wallet className="h-3.5 w-3.5" /> },
+              { value: 'charts', label: 'Charts', icon: <Sparkles className="h-3.5 w-3.5" /> },
+              { value: 'referrals', label: 'Referrals', icon: <Gift className="h-3.5 w-3.5" /> },
+              { value: 'settings', label: 'Settings', icon: <Settings className="h-3.5 w-3.5" /> },
+            ]}
+          />
+        </div>
+
+        {errorMsg && (
+          <div className="rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-4 py-3 text-xs font-medium text-[#7A3E36]">
+            {errorMsg}
+          </div>
+        )}
+
+        {receiptNotice && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-[rgba(61,56,48,0.12)] bg-[#F7F1E5] px-4 py-3 text-xs font-medium text-[#3D3830]">
+            <span>{receiptNotice}</span>
+            <button
+              type="button"
+              onClick={() => setReceiptNotice(null)}
+              className="text-[#6E665B] hover:text-[#3D3830] cursor-pointer"
+              aria-label="Dismiss notice"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* TAB 1: OVERVIEW */}
+        {activeTab === 'overview' && (
+          <div className="space-y-6">
+            {loading && !summary ? (
+              <div className="flex items-center justify-center py-16 text-[#6E665B] gap-2 text-xs">
+                <Loader2 className="h-4 w-4 animate-spin text-[#B8965A]" />
+                <span>Loading your account summary…</span>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  <SurfaceCard level="elevated" radius="lg" padding="md">
+                    <p className="text-xs font-medium text-[#6E665B]">Saved Charts</p>
+                    <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#3D3830]">
+                      {summary?.metrics.savedCharts ?? 0}
+                      <span className="text-sm font-medium text-[#6E665B]">
+                        {' '}
+                        / {summary?.metrics.maxSavedCharts ?? 20}
+                      </span>
+                    </p>
+                    <p className="mt-1 text-[11px] text-[#6E665B]">Free saved slots</p>
+                  </SurfaceCard>
+                  <SurfaceCard level="elevated" radius="lg" padding="md">
+                    <p className="text-xs font-medium text-[#6E665B]">Activated Charts</p>
+                    <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#2D6A4F]">
+                      {summary?.metrics.activatedCharts ?? 0}
+                    </p>
+                    <p className="mt-1 text-[11px] text-[#6E665B]">
+                      {summary?.metrics.preparingCharts
+                        ? `${summary.metrics.preparingCharts} preparing`
+                        : 'Permanent access'}
+                    </p>
+                  </SurfaceCard>
+                  <SurfaceCard level="elevated" radius="lg" padding="md">
+                    <p className="text-xs font-medium text-[#6E665B]">Consultations</p>
+                    <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#3D3830]">
+                      {summary?.metrics.consultations ?? 0}
+                    </p>
+                    <p className="mt-1 text-[11px] text-[#6E665B]">Instant Clarity orders</p>
+                  </SurfaceCard>
+                  <SurfaceCard level="elevated" radius="lg" padding="md">
+                    <p className="text-xs font-medium text-[#6E665B]">Conversations</p>
+                    <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#3D3830]">
+                      {summary?.metrics.conversations ?? 0}
+                    </p>
+                    <p className="mt-1 text-[11px] text-[#6E665B]">Saved chat threads</p>
+                  </SurfaceCard>
+                </div>
+
+                <SurfaceCard level="elevated" radius="xl" padding="lg" className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-base font-bold text-[#3D3830]">
+                      Recent Purchases &amp; Ledger Activity
+                    </h2>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => switchTab('purchases')}
+                        className="text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] underline underline-offset-4 cursor-pointer"
+                      >
+                        View purchases
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => switchTab('funds')}
+                        className="text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] underline underline-offset-4 cursor-pointer"
+                      >
+                        View funds
+                      </button>
+                    </div>
+                  </div>
+                  {(summary?.funds.transactions.length ?? 0) === 0 ? (
+                    <p className="text-xs text-[#6E665B]">
+                      No wallet transactions recorded yet.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-[rgba(61,56,48,0.08)]">
+                      {summary?.funds.transactions.slice(0, 6).map((tx) => (
+                        <div
+                          key={tx.id}
+                          className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#3D3830]">
+                              {tx.customer_label || formatLedgerTxLabel(tx.tx_type, tx.description)}
+                            </p>
+                            <p className="text-[11px] text-[#6E665B] truncate">
+                              {formatDateShort(tx.created_at)}
+                              {tx.description ? ` · ${tx.description}` : ''}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <span
+                              className={`font-semibold tabular-nums ${
+                                tx.amount >= 0 ? 'text-[#2D6A4F]' : 'text-[#3D3830]'
+                              }`}
+                            >
+                              {formatSignedDeltaUsd(tx.amount, true)}
+                            </span>
+                            <AppButton
+                              size="xs"
+                              variant="secondary"
+                              loading={receiptBusyKey === `tx:${tx.id}:pdf`}
+                              onClick={() => void handleDownloadReceipt('tx', tx.id, 'pdf')}
+                              leadingIcon={<Download className="h-3 w-3" />}
+                            >
+                              Receipt
+                            </AppButton>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </SurfaceCard>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* TAB 2: PURCHASES */}
+        {activeTab === 'purchases' && (
+          <SurfaceCard level="elevated" radius="xl" padding="lg" className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[rgba(61,56,48,0.08)] pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-[#3D3830]">Purchases &amp; Receipts</h2>
+                <p className="mt-1 text-xs text-[#6E665B]">
+                  Consultations, chart activations, and portable packs. Downloads are Purchase Receipts / Transaction Summaries (not tax invoices).
+                </p>
+              </div>
+              <Link
+                to="/app/reports"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#3D3830] hover:underline underline-offset-4"
+              >
+                <span>Open Consultations</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+
+            {(summary?.purchases.length ?? 0) === 0 ? (
+              <p className="py-8 text-center text-xs text-[#6E665B]">
+                No completed purchases recorded yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-[rgba(61,56,48,0.08)]">
+                {summary?.purchases.map((item) => (
+                  <div
+                    key={`${item.kind}:${item.id}`}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-4"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-bold text-[#3D3830]">{item.title}</p>
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-semibold capitalize ${statusPillClasses(
+                            item.status
+                          )}`}
+                        >
+                          {item.status.replace(/_/g, ' ')}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#6E665B]">
+                        {item.subtitle} · {formatDateShort(item.created_at)}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <span className="text-sm font-bold tabular-nums text-[#3D3830] mr-2">
+                        {formatFixedUsd(item.amount_credits)}
+                      </span>
+                      {item.href && (
+                        <Link
+                          to={item.href}
+                          className="inline-flex items-center gap-1 rounded-[10px] border border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#3D3830] hover:bg-[#F7F1E5]"
+                        >
+                          <FileText className="h-3 w-3" />
+                          <span>Open</span>
+                        </Link>
+                      )}
+                      <AppButton
+                        size="xs"
+                        variant="secondary"
+                        loading={receiptBusyKey === `${item.kind}:${item.id}:pdf`}
+                        onClick={() => void handleDownloadReceipt(item.kind, item.id, 'pdf')}
+                        leadingIcon={<Download className="h-3 w-3" />}
+                      >
+                        Purchase Receipt
+                      </AppButton>
+                      <AppButton
+                        size="xs"
+                        variant="tertiary"
+                        loading={receiptBusyKey === `${item.kind}:${item.id}:html`}
+                        onClick={() => void handleDownloadReceipt(item.kind, item.id, 'html')}
+                        leadingIcon={<Printer className="h-3 w-3" />}
+                      >
+                        Summary
+                      </AppButton>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </SurfaceCard>
+        )}
+
+        {/* TAB 3: FUNDS */}
+        {activeTab === 'funds' && (
+          <div className="space-y-6">
+            {/* Commercial Ledger Clarity Strip: Paid vs Complimentary vs Refunds vs Adjustments */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <SurfaceCard level="elevated" radius="lg" padding="md">
+                <p className="text-xs font-medium text-[#6E665B]">Paid Top-Ups</p>
+                <p className="mt-1 text-xl font-bold tabular-nums text-[#2D6A4F]">
+                  {formatFixedUsd(summary?.funds.totals.externalPaymentsCredits ?? 0)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#6E665B]">Online &amp; manual payments</p>
+              </SurfaceCard>
+              <SurfaceCard level="elevated" radius="lg" padding="md">
+                <p className="text-xs font-medium text-[#6E665B]">Complimentary Bonuses</p>
+                <p className="mt-1 text-xl font-bold tabular-nums text-[#3D3830]">
+                  {formatFixedUsd(summary?.funds.totals.complimentaryCredits ?? 0)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#6E665B]">Welcome &amp; bonus balance</p>
+              </SurfaceCard>
+              <SurfaceCard level="elevated" radius="lg" padding="md">
+                <p className="text-xs font-medium text-[#6E665B]">Refunds</p>
+                <p className="mt-1 text-xl font-bold tabular-nums text-[#3D3830]">
+                  {formatFixedUsd(summary?.funds.totals.refundsCredits ?? 0)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#6E665B]">Returned to wallet</p>
+              </SurfaceCard>
+              <SurfaceCard level="elevated" radius="lg" padding="md">
+                <p className="text-xs font-medium text-[#6E665B]">Adjustments (Net)</p>
+                <p className="mt-1 text-xl font-bold tabular-nums text-[#3D3830]">
+                  {formatSignedDeltaUsd(summary?.funds.totals.adjustmentsNetCredits ?? 0, true)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#6E665B]">Reconciliations</p>
+              </SurfaceCard>
+            </div>
+
+            {/* Downloadable Receipts for Funding Orders */}
+            {(summary?.funds.paymentOrders.length ?? 0) > 0 && (
+              <SurfaceCard level="elevated" radius="xl" padding="lg" className="space-y-3">
+                <h2 className="text-base font-bold text-[#3D3830]">Online Payment Orders</h2>
+                <div className="divide-y divide-[rgba(61,56,48,0.08)]">
+                  {summary?.funds.paymentOrders.map((po) => (
+                    <div
+                      key={po.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
+                    >
+                      <div>
+                        <p className="font-semibold text-[#3D3830]">
+                          {po.package_slug
+                            ? po.package_slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+                            : 'Online Top-Up'}
+                        </p>
+                        <p className="text-[11px] text-[#6E665B]">
+                          {formatDateShort(po.created_at)} · Status: {po.status || 'recorded'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold tabular-nums text-[#3D3830] mr-1">
+                          {formatFixedUsd(Number(po.credits_granted || 0))}
+                        </span>
+                        <AppButton
+                          size="xs"
+                          variant="secondary"
+                          loading={receiptBusyKey === `payment:${po.id}:pdf`}
+                          onClick={() => void handleDownloadReceipt('payment', po.id, 'pdf')}
+                          leadingIcon={<Download className="h-3 w-3" />}
+                        >
+                          Purchase Receipt
+                        </AppButton>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </SurfaceCard>
+            )}
+
+            {/* Reused existing BillingCredits packs, plans, usage, and wallet activity */}
+            <BillingCredits embedded />
+          </div>
+        )}
+
+        {/* TAB 4: CHARTS */}
+        {activeTab === 'charts' && (
+          <SurfaceCard level="elevated" radius="xl" padding="lg" className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[rgba(61,56,48,0.08)] pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-[#3D3830]">Saved Birth Charts</h2>
+                <p className="mt-1 text-xs text-[#6E665B]">
+                  {summary?.metrics.savedCharts ?? 0} of {summary?.metrics.maxSavedCharts ?? 20} free chart slots used · {summary?.metrics.activatedCharts ?? 0} activated for Chart Intelligence.
+                </p>
+              </div>
+              <Link
+                to="/app/profiles"
+                className="inline-flex items-center gap-1.5 rounded-[12px] bg-[#4A453D] px-4 py-2 text-xs font-bold text-[#FAF7F2] hover:bg-[#38342E]"
+              >
+                <Users className="h-3.5 w-3.5" />
+                <span>Manage Charts</span>
+              </Link>
+            </div>
+
+            {(summary?.charts.length ?? 0) === 0 ? (
+              <p className="py-8 text-center text-xs text-[#6E665B]">
+                No birth charts saved yet. Save up to 20 birth charts for free.
+              </p>
+            ) : (
+              <div className="divide-y divide-[rgba(61,56,48,0.08)]">
+                {summary?.charts.map((chart) => (
+                  <div
+                    key={chart.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-bold text-[#3D3830]">{chart.name}</p>
+                        {chart.is_default && (
+                          <span className="rounded-full bg-[#EFEAE0] px-2 py-0.5 text-[10px] font-semibold text-[#5C5449]">
+                            You
+                          </span>
+                        )}
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+                            chart.is_activated
+                              ? 'bg-[#2D6A4F]/12 text-[#2D6A4F] border-[#2D6A4F]/25'
+                              : chart.is_preparing
+                              ? 'bg-[#B8965A]/15 text-[#5C5449] border-[#B8965A]/30'
+                              : 'bg-[#EFEAE0] text-[#5C5449] border-[rgba(61,56,48,0.12)]'
+                          }`}
+                        >
+                          {chart.is_activated
+                            ? 'Activated'
+                            : chart.is_preparing
+                            ? 'Preparing'
+                            : 'Saved · Not activated'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#6E665B] mt-0.5">
+                        {[chart.birth_date, chart.birth_city, chart.birth_country]
+                          .filter(Boolean)
+                          .join(' · ') || 'Birth details saved'}
+                      </p>
+                    </div>
+                    <Link
+                      to={chart.is_activated ? `/app/intelligence/${chart.id}` : '/app/profiles'}
+                      className="inline-flex items-center gap-1 rounded-[10px] border border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] px-3 py-1.5 text-xs font-semibold text-[#3D3830] hover:bg-[#F7F1E5]"
+                    >
+                      <span>{chart.is_activated ? 'Open Chart' : 'Activate'}</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            )}
+          </SurfaceCard>
+        )}
+
+        {/* TAB 5: REFERRALS */}
+        {activeTab === 'referrals' && (
+          <SurfaceCard level="elevated" radius="xl" padding="lg" className="space-y-5">
+            <div className="flex items-start gap-3">
+              <Gift className="h-5 w-5 text-[#B8965A] shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-lg font-bold text-[#3D3830]">Referrals</h2>
+                {summary?.referrals.rewardsEnabled ? (
+                  <p className="mt-1 text-xs text-[#5C5449] leading-relaxed">
+                    Share your personal invite link. When a friend completes their first qualifying paid action, you both receive{' '}
+                    <span className="font-semibold text-[#3D3830]">
+                      {formatFixedUsd(summary.referrals.referralRewardCredits)}
+                    </span>{' '}
+                    in wallet balance.
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs text-[#6E665B] leading-relaxed">
+                    Referral rewards are currently disabled. Inviting friends will not issue promotional wallet credit at this time.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {summary?.referrals.rewardsEnabled && summary.referrals.referralCode && (
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 max-w-xl">
+                <InputSurface size="sm" className="flex-1">
+                  <input
+                    type="text"
+                    readOnly
+                    value={`${window.location.origin}/app/login?ref=${summary.referrals.referralCode}`}
+                    aria-label="Personal referral link"
+                    className="w-full bg-transparent text-xs font-mono text-[#3D3830] focus:outline-none truncate"
+                  />
+                </InputSurface>
+                <AppButton
+                  variant="primary"
+                  size="sm"
+                  onClick={() => void handleCopyReferral()}
+                  leadingIcon={
+                    copiedRef ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />
+                  }
+                >
+                  {copiedRef ? 'Copied' : 'Copy Link'}
+                </AppButton>
+              </div>
+            )}
+
+            <div className="border-t border-[rgba(61,56,48,0.08)] pt-4">
+              <p className="text-xs font-semibold text-[#3D3830] mb-2">Referral History</p>
+              {(summary?.referrals.items.length ?? 0) === 0 ? (
+                <p className="text-xs text-[#6E665B]">No referrals recorded yet.</p>
+              ) : (
+                <div className="divide-y divide-[rgba(61,56,48,0.08)]">
+                  {summary?.referrals.items.map((r) => (
+                    <div
+                      key={r.id}
+                      className="flex items-center justify-between py-2.5 text-xs"
+                    >
+                      <span className="text-[#5C5449]">{formatDateShort(r.created_at)}</span>
+                      <span className="capitalize font-semibold text-[#3D3830]">{r.status}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </SurfaceCard>
+        )}
+
+        {/* TAB 6: SETTINGS (+ Secure Self-Serve Account Deletion) */}
+        {activeTab === 'settings' && (
+          <div className="space-y-8 max-w-3xl">
+            <SettingsPage embedded />
+
+            {/* Danger Zone: Account Deletion */}
+            <SurfaceCard
+              level="elevated"
+              radius="xl"
+              padding="lg"
+              className="border-[#7A3E36]/25 space-y-4"
+            >
+              <div className="flex items-start gap-3">
+                <ShieldAlert className="h-5 w-5 text-[#7A3E36] shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <h2 className="text-base font-bold text-[#7A3E36]">Delete Account</h2>
+                  <p className="text-xs text-[#5C5449] leading-relaxed">
+                    Permanently deletes your saved birth charts, conversations, messages, custom prompts, and notifications. Your profile row is anonymized and anonymized financial ledger entries are preserved strictly for accounting compliance.
+                  </p>
+                </div>
+              </div>
+
+              {activeConsultationsCount > 0 && (
+                <div className="rounded-xl border border-[#B8965A]/40 bg-[#F7F1E5] px-4 py-3 text-xs text-[#5C5449] flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 text-[#B8965A] shrink-0 mt-0.5" />
+                  <span>
+                    You currently have <strong>{activeConsultationsCount}</strong> active consultation
+                    {activeConsultationsCount === 1 ? '' : 's'} processing. Account deletion is temporarily unavailable until active work completes.
+                  </span>
+                </div>
+              )}
+
+              <div className="flex justify-end">
+                <AppButton
+                  variant="destructive"
+                  size="sm"
+                  disabled={activeConsultationsCount > 0 || isPreviewMode}
+                  onClick={handleOpenDeleteModal}
+                  leadingIcon={<Trash2 className="h-3.5 w-3.5" />}
+                >
+                  Delete My Account
+                </AppButton>
+              </div>
+            </SurfaceCard>
+          </div>
+        )}
+      </div>
+
+      {/* Multi-Step Account Deletion Confirmation Modal */}
+      {deleteOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-account-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#25221E]/60 backdrop-blur-sm p-4"
+        >
+          <SurfaceCard
+            level="elevated"
+            radius="2xl"
+            padding="lg"
+            className="w-full max-w-md space-y-5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="delete-account-title" className="text-lg font-bold text-[#7A3E36]">
+                  {deleteStep === 1 ? 'Permanent Account Deletion' : 'Final Confirmation'}
+                </h2>
+                <p className="mt-1 text-xs text-[#6E665B]">
+                  Step {deleteStep} of 2 · This action cannot be undone.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !deleting && setDeleteOpen(false)}
+                className="text-[#6E665B] hover:text-[#3D3830] cursor-pointer"
+                aria-label="Close deletion modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {deleteStep === 1 ? (
+              <div className="space-y-4 text-xs text-[#5C5449] leading-relaxed">
+                <div className="rounded-xl bg-[#FAF7F2] border border-[rgba(61,56,48,0.10)] p-3.5 space-y-2">
+                  <p className="font-bold text-[#3D3830]">What will be deleted permanently:</p>
+                  <ul className="list-disc pl-4 space-y-1">
+                    <li>All saved birth charts and profile notes</li>
+                    <li>All conversations, messages, and custom prompts</li>
+                    <li>All in-app notifications and personal preferences</li>
+                  </ul>
+                </div>
+                <div className="rounded-xl bg-[#EFEAE0] border border-[rgba(61,56,48,0.10)] p-3.5 space-y-1">
+                  <p className="font-bold text-[#3D3830]">What is retained (anonymized):</p>
+                  <p>
+                    Financial ledger entries and payment records are retained in anonymized form strictly for accounting and legal compliance.
+                  </p>
+                </div>
+                {balanceCredits > 0 && (
+                  <div className="rounded-xl bg-[#7A3E36]/8 border border-[#7A3E36]/25 p-3.5 text-[#7A3E36] font-medium">
+                    Remaining wallet balance of <strong>{formattedBalance}</strong> will be permanently forfeited upon deletion.
+                  </div>
+                )}
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <AppButton variant="secondary" size="sm" onClick={() => setDeleteOpen(false)}>
+                    Cancel
+                  </AppButton>
+                  <AppButton variant="destructive" size="sm" onClick={() => setDeleteStep(2)}>
+                    Continue to Confirm
+                  </AppButton>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <FieldGroup
+                  label="Type DELETE MY ACCOUNT"
+                  htmlFor="delete-phrase-input"
+                  required
+                >
+                  <InputSurface size="sm">
+                    <input
+                      id="delete-phrase-input"
+                      type="text"
+                      value={confirmPhrase}
+                      onChange={(e) => setConfirmPhrase(e.target.value)}
+                      placeholder="DELETE MY ACCOUNT"
+                      className="w-full bg-transparent text-xs font-mono text-[#3D3830] focus:outline-none"
+                    />
+                  </InputSurface>
+                </FieldGroup>
+
+                <FieldGroup
+                  label="Confirm your account email"
+                  htmlFor="delete-email-input"
+                  required
+                  hint={email ? `Enter ${email}` : undefined}
+                >
+                  <InputSurface size="sm">
+                    <input
+                      id="delete-email-input"
+                      type="email"
+                      value={confirmEmail}
+                      onChange={(e) => setConfirmEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="w-full bg-transparent text-xs text-[#3D3830] focus:outline-none"
+                    />
+                  </InputSurface>
+                </FieldGroup>
+
+                {balanceCredits > 0 && (
+                  <label className="flex items-start gap-2.5 text-xs text-[#5C5449] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={ackBalance}
+                      onChange={(e) => setAckBalance(e.target.checked)}
+                      className="mt-0.5 accent-[#7A3E36]"
+                    />
+                    <span>
+                      I acknowledge that my remaining balance of{' '}
+                      <strong className="text-[#3D3830]">{formattedBalance}</strong> will be permanently forfeited.
+                    </span>
+                  </label>
+                )}
+
+                {deleteError && (
+                  <p className="rounded-xl bg-[#7A3E36]/10 border border-[#7A3E36]/25 px-3 py-2 text-xs font-medium text-[#7A3E36]">
+                    {deleteError}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-between gap-2 pt-2">
+                  <AppButton
+                    variant="tertiary"
+                    size="sm"
+                    disabled={deleting}
+                    onClick={() => setDeleteStep(1)}
+                  >
+                    Back
+                  </AppButton>
+                  <AppButton
+                    variant="destructive"
+                    size="sm"
+                    loading={deleting}
+                    disabled={
+                      confirmPhrase.trim() !== 'DELETE MY ACCOUNT' ||
+                      confirmEmail.trim().toLowerCase() !== email.trim().toLowerCase() ||
+                      (balanceCredits > 0 && !ackBalance)
+                    }
+                    onClick={() => void handleExecuteDelete()}
+                  >
+                    Permanently Delete
+                  </AppButton>
+                </div>
+              </div>
+            )}
+          </SurfaceCard>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default AccountCentrePage;

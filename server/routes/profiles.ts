@@ -5,8 +5,10 @@ import { dispatchPreparationQueueWakeupNonBlocking } from '../lib/prepQueueDispa
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import {
+  geocodeBirthLocation,
   isAstrologyApiConfigured,
   getOrFetchDailyTransits,
+  resolveHistoricalTimezoneOffset,
   searchBirthPlaces,
 } from '../services/astrologyApi';
 import {
@@ -25,10 +27,16 @@ import {
   computeChartFingerprint,
 } from '../services/abuseGuard';
 import {
+  DEFAULT_CHART_ACTIVATION_CREDITS,
   DEFAULT_MAX_PROFILES_PER_ACCOUNT,
   getBirthChartConversionConfig,
   getPricingConfig,
 } from '../services/platformSettings';
+import {
+  detectSubstantiveBirthDetailChanges,
+  resolveChartEntitlementState,
+} from '../../lib/chartEntitlements';
+import { emitChartLifecycleEvent } from '../services/chartLifecycleEvents';
 import {
   mergeLifeContextPatch,
   sanitizeAnalystNotes,
@@ -79,12 +87,18 @@ export async function executeCoalescedDossierRecompute(params: {
 
 const DEFAULT_PROFILE_LIMIT = DEFAULT_MAX_PROFILES_PER_ACCOUNT;
 
-// Chart activations are free for all tiers
+// Default one-time activation fee ($5.00 = 5,000 internal units); Admin-configurable via platform_settings
 const TIER_ACTIVATION_CREDITS: Record<string, number> = {
-  personal: 0,
-  pro: 0,
-  guru: 0,
+  personal: DEFAULT_CHART_ACTIVATION_CREDITS,
+  pro: DEFAULT_CHART_ACTIVATION_CREDITS,
+  guru: DEFAULT_CHART_ACTIVATION_CREDITS,
 };
+
+// In-process concurrency lock so simultaneous clicks/requests never double-charge the same profile
+const inFlightProfileActivations = new Map<
+  string,
+  Promise<{ status: number; body: Record<string, unknown> }>
+>();
 
 const BASE_PROFILE_SUMMARY_COLUMNS =
   'id, user_id, name, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, gender, relationship, birth_chart_pdf_url, is_activated, activated_at, created_at, updated_at';
@@ -291,10 +305,39 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     // Non-fatal fallback
   }
 
+  // Lightweight preparation status lookup (zero heavy JSON columns)
+  const prepStatusByProfile = new Map<string, string>();
+  const profileIds = rows.map((r) => String(r.id)).filter(Boolean);
+  if (profileIds.length > 0) {
+    try {
+      const jobsRes = await supabaseAdmin
+        .from('profile_preparation_jobs')
+        .select('profile_id, status')
+        .in('profile_id', profileIds);
+      if (!jobsRes.error && Array.isArray(jobsRes.data)) {
+        for (const j of jobsRes.data as Array<{ profile_id?: string; status?: string }>) {
+          if (j.profile_id && j.status) {
+            prepStatusByProfile.set(String(j.profile_id), String(j.status));
+          }
+        }
+      }
+    } catch {
+      // Non-fatal if preparation queue table is not present
+    }
+  }
+
   const enrichedRows = rows.map((r) => {
-    const stats = councilByProfile.get(String(r.id));
+    const pid = String(r.id);
+    const stats = councilByProfile.get(pid);
+    const ent = resolveChartEntitlementState({
+      is_activated: Boolean(r.is_activated),
+      preparation_status: prepStatusByProfile.get(pid) ?? null,
+    });
     return {
       ...r,
+      commercial_status: ent.commercialStatus,
+      preparation_status: ent.preparationStatus,
+      can_edit_birth_details: ent.canEditBirthDetails,
       council_thread_count: stats?.count || 0,
       latest_council_conv_id: stats?.latestId || null,
     };
@@ -313,7 +356,18 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
   const tierConfig = pricing.membership_tiers.find((t) => t.slug === req.appUser?.tier);
   const maxProfiles = Math.max(1, Math.round(Number(pricing.max_profiles_per_account) || DEFAULT_PROFILE_LIMIT));
   const isUnlimited = Boolean(req.appUser.is_admin);
-  const activationCost = tierConfig?.activationCostCredits ?? TIER_ACTIVATION_CREDITS[req.appUser.tier] ?? 0;
+  const activationCost = req.appUser.is_admin
+    ? 0
+    : Math.max(
+        0,
+        Math.round(
+          Number(
+            tierConfig?.activationCostCredits ??
+              TIER_ACTIVATION_CREDITS[req.appUser.tier] ??
+              DEFAULT_CHART_ACTIVATION_CREDITS
+          )
+        )
+      );
 
   res.json({
     profiles: sorted,
@@ -321,6 +375,9 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     maxProfilesPerAccount: maxProfiles,
     isUnlimited,
     activationCost,
+    defaultActivationCostCredits: DEFAULT_CHART_ACTIVATION_CREDITS,
+    creditsBalance: Number(req.appUser.credits_balance || 0),
+    isAdminExempt: Boolean(req.appUser.is_admin),
     astrologyApiConfigured: activeProviderConfigured,
     astrologyProvider: conversionCfg.astrology_provider,
     missingAstrologyEnvKey: activeProviderConfigured ? null : activeProviderMeta.envKeyName,
@@ -510,83 +567,57 @@ router.get('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  // Silently compile any legacy unactivated profile when inspected so no user ever sees an "Activate" button
+  // Phase 05: NEVER silently compile or auto-activate an unactivated saved chart on view!
+  // Saved-but-unactivated charts remain `is_activated: false` and return an explicit entitlement state
+  // with basic saved birth details so the UI presents the Warm Obsidian Activation Showcase.
   let profilePayload: Record<string, unknown> = rawProfile;
-  if (includeChart && (!profilePayload.is_activated || !profilePayload.chart_json) && isAstrologyApiConfigured()) {
-    try {
-      const compiled = await compileBirthChart({
-        name: String(profilePayload.name || 'Profile'),
-        birthDate: String(profilePayload.birth_date),
-        birthTime: String(profilePayload.birth_time),
-        birthCity: String(profilePayload.birth_city || ''),
-        birthState: (profilePayload.birth_state as string | null) ?? null,
-        birthCountry: String(profilePayload.birth_country || ''),
-        latitude: typeof profilePayload.latitude === 'number' ? profilePayload.latitude : null,
-        longitude: typeof profilePayload.longitude === 'number' ? profilePayload.longitude : null,
-        timezoneOffset: typeof profilePayload.timezone_offset === 'number' ? profilePayload.timezone_offset : null,
-      });
-
-      const dossier = await compileNatalTruthDossier(compiled.chartJson, {
-        lifeContext: profilePayload.life_context_json as LifeContextData,
-        includeNarrativeKernel: false,
-      }).catch(() => null);
-
-      const baseUpdatePayload = {
-        latitude: compiled.location.latitude,
-        longitude: compiled.location.longitude,
-        timezone_offset: compiled.location.timezoneOffset,
-        chart_json: compiled.chartJson,
-        chart_text_context: compiled.chartTextContext,
-        is_activated: true,
-        activated_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-
-      const vedicRes = await supabaseAdmin
-        .from('profiles')
-        .update({
-          ...baseUpdatePayload,
-          ...(dossier
-            ? {
-                natal_truth_dossier_json: dossier,
-                natal_dossier_version: CURRENT_NATAL_DOSSIER_VERSION,
-              }
-            : {}),
-        })
-        .eq('id', String(profilePayload.id))
-        .select(VEDIC_PROFILE_DETAIL_COLUMNS)
-        .single();
-
-      if (!vedicRes.error && vedicRes.data) {
-        profilePayload = withDefaultMetaFields(
-          vedicRes.data as unknown as Record<string, unknown>
+  const isProfileActivated = Boolean(profilePayload.is_activated);
+  if (!isProfileActivated) {
+    const pricingForView = await getPricingConfig();
+    const viewTierCfg = pricingForView.membership_tiers.find(
+      (t) => t.slug === req.appUser?.tier
+    );
+    const activationCostForView = req.appUser.is_admin
+      ? 0
+      : Math.max(
+          0,
+          Math.round(
+            Number(
+              viewTierCfg?.activationCostCredits ??
+                TIER_ACTIVATION_CREDITS[req.appUser.tier] ??
+                DEFAULT_CHART_ACTIVATION_CREDITS
+            )
+          )
         );
-      } else {
-        const { data: updated } = await supabaseAdmin
-          .from('profiles')
-          .update(baseUpdatePayload)
-          .eq('id', String(profilePayload.id))
-          .select(PROFILE_DETAIL_COLUMNS)
-          .single();
+    const entState = resolveChartEntitlementState({
+      is_activated: false,
+      has_chart_json: Boolean(profilePayload.chart_json),
+      preparation_status: 'not_started',
+    });
 
-        if (updated) {
-          profilePayload = withDefaultMetaFields(updated as unknown as Record<string, unknown>);
-        }
-      }
+    res.json({
+      profile: {
+        ...profilePayload,
+        chart_json: null,
+        natal_truth_dossier_json: null,
+        commercial_status: entState.commercialStatus,
+        preparation_status: entState.preparationStatus,
+        can_edit_birth_details: entState.canEditBirthDetails,
+      },
+      entitlementRequired: true,
+      commercialStatus: entState.commercialStatus,
+      preparationStatus: entState.preparationStatus,
+      activationCost: activationCostForView,
+      creditsBalance: Number(req.appUser.credits_balance || 0),
+      isAdminExempt: Boolean(req.appUser.is_admin),
+      dailyTransits: null,
+      staleMethodology: false,
+      currentMethodologyVersion: (await getBirthChartConversionConfig()).methodology_version,
+    });
+    return;
+  }
 
-      if (profilePayload.is_activated && profilePayload.chart_json) {
-        invalidateProfileChartIntelligenceCache(String(profilePayload.id));
-        dispatchPreparationQueueWakeupNonBlocking({
-          profileId: String(profilePayload.id),
-          bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
-          reason: 'profile_activated',
-          forceReset: true,
-        });
-      }
-    } catch {
-      // Return existing record gracefully if ephemeris call temporarily fails
-    }
-  } else if (includeChart && profilePayload.chart_json) {
+  if (includeChart && isProfileActivated && profilePayload.chart_json) {
     try {
       const enriched = enrichCompiledChart(profilePayload.chart_json as CompiledChartData);
       const existingDossier =
@@ -830,18 +861,6 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  const activeConversionCfg = await getBirthChartConversionConfig();
-  const activeProviderMeta = getAstrologyProviderCatalogEntry(activeConversionCfg.astrology_provider);
-  if (!isAstrologyProviderEnvConfigured(activeConversionCfg.astrology_provider)) {
-    res.status(503).json({
-      error: `Birth chart engine is not configured yet for ${activeProviderMeta.label} (${activeProviderMeta.envKeyName} missing).`,
-      code: 'ASTROLOGY_API_NOT_CONFIGURED',
-      provider: activeConversionCfg.astrology_provider,
-      missingEnvKey: activeProviderMeta.envKeyName,
-    });
-    return;
-  }
-
   const normalizedBirthTime = birth_time.length === 5 ? `${birth_time}:00` : birth_time;
   const parsedLat = typeof latitude === 'number' && !Number.isNaN(latitude) ? latitude : null;
   const parsedLon = typeof longitude === 'number' && !Number.isNaN(longitude) ? longitude : null;
@@ -871,29 +890,52 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  // Compile full ephemeris + Parashari/KP/Jaimini/Ashtakavarga/Dasha chart ONCE right at creation
-  let compiled;
+  // Phase 05: Saving a birth chart is FREE (up to 20 per account) and must NOT call
+  // paid astrology/ephemeris APIs or auto-activate. Resolve coordinates/timezone only;
+  // full chart compilation runs explicitly on POST /api/profiles/:id/activate.
+  let resolvedLocation: {
+    latitude: number;
+    longitude: number;
+    timezoneOffset: number;
+    locationLabel: string;
+  };
   try {
-    compiled = await compileBirthChart({
-      name: name.trim(),
-      birthDate: birth_date,
-      birthTime: normalizedBirthTime,
-      birthCity: parsedPlace.birthCity,
-      birthState: parsedPlace.birthState,
-      birthCountry: parsedPlace.birthCountry,
-      latitude: parsedLat,
-      longitude: parsedLon,
-      timezoneOffset: parsedTz,
-    });
+    if (parsedLat !== null && parsedLon !== null) {
+      const resolvedTz = await resolveHistoricalTimezoneOffset(
+        parsedLat,
+        parsedLon,
+        birth_date,
+        normalizedBirthTime,
+        parsedTz ?? 0
+      );
+      resolvedLocation = {
+        latitude: parsedLat,
+        longitude: parsedLon,
+        timezoneOffset: resolvedTz,
+        locationLabel: [parsedPlace.birthCity, parsedPlace.birthState, parsedPlace.birthCountry]
+          .filter(Boolean)
+          .join(', '),
+      };
+    } else {
+      resolvedLocation = await geocodeBirthLocation(
+        parsedPlace.birthCity,
+        parsedPlace.birthState,
+        parsedPlace.birthCountry,
+        birth_date,
+        normalizedBirthTime
+      );
+    }
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : 'Could not build birth chart for those birth details.';
+      err instanceof Error
+        ? err.message
+        : 'Could not resolve birth location coordinates for those birth details.';
     res.status(400).json({ error: message });
     return;
   }
 
   // Fill canonical city / state / country from geocoder if user entered a short natural query (e.g. "Pune")
-  const resolvedLabelParts = compiled.location.locationLabel
+  const resolvedLabelParts = resolvedLocation.locationLabel
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
@@ -915,8 +957,8 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     birthTime: normalizedBirthTime,
     birthCity: finalCity,
     birthCountry: finalCountry,
-    latitude: compiled.location.latitude,
-    longitude: compiled.location.longitude,
+    latitude: resolvedLocation.latitude,
+    longitude: resolvedLocation.longitude,
     crossAccountBlockEnabled,
   });
 
@@ -942,11 +984,13 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     birthTime: normalizedBirthTime,
     birthCity: finalCity,
     birthCountry: finalCountry,
-    latitude: compiled.location.latitude,
-    longitude: compiled.location.longitude,
+    latitude: resolvedLocation.latitude,
+    longitude: resolvedLocation.longitude,
   });
 
-  const nowIso = new Date().toISOString();
+  // Phase 05: Saving a birth chart is FREE (up to 20 per account) and starts UNACTIVATED
+  // (`is_activated: false`). Commercial activation ($5.00 one-time) happens explicitly via
+  // POST /api/profiles/:id/activate — never silently on save.
   const basePayload = {
     user_id: req.appUser.id,
     name: name.trim(),
@@ -955,16 +999,16 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     birth_city: finalCity,
     birth_state: finalState,
     birth_country: finalCountry,
-    latitude: compiled.location.latitude,
-    longitude: compiled.location.longitude,
-    timezone_offset: compiled.location.timezoneOffset,
+    latitude: resolvedLocation.latitude,
+    longitude: resolvedLocation.longitude,
+    timezone_offset: resolvedLocation.timezoneOffset,
     gender: ['male', 'female', 'non-binary'].includes(gender) ? gender : null,
     relationship: relationship?.trim() || null,
     birth_chart_pdf_url: birth_chart_pdf_url?.trim() || null,
-    chart_json: compiled.chartJson,
-    chart_text_context: compiled.chartTextContext,
-    is_activated: true,
-    activated_at: nowIso,
+    chart_json: null,
+    chart_text_context: null,
+    is_activated: false,
+    activated_at: null,
   };
 
   const v2ExtraPayload = {
@@ -1049,19 +1093,43 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     }
   }
 
-  // Warm global daily transit cache in background (best effort via Worker-safe background scheduler)
-  scheduleBackgroundTask(() => getOrFetchDailyTransits().catch(() => null));
-
-  // Notify preparation Queue non-blockingly so newly created profile builds snapshots immediately
-  if (data && (data as { id?: string }).id) {
-    dispatchPreparationQueueWakeupNonBlocking({
-      profileId: String((data as { id: string }).id),
-      bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+  const savedProfileId =
+    data && (data as { id?: string }).id ? String((data as { id: string }).id) : '';
+  if (savedProfileId) {
+    emitChartLifecycleEvent('chart.saved', {
+      profileId: savedProfileId,
+      userId: req.appUser.id,
+      preparationStatus: 'not_started',
+      adminExempt: Boolean(req.appUser.is_admin),
       reason: 'profile_created',
     });
   }
 
-  res.status(201).json({ profile: data, chartReady: true });
+  const createTierCfg = pricing.membership_tiers.find((t) => t.slug === req.appUser?.tier);
+  const createActivationCost = req.appUser.is_admin
+    ? 0
+    : Math.max(
+        0,
+        Math.round(
+          Number(
+            createTierCfg?.activationCostCredits ??
+              TIER_ACTIVATION_CREDITS[req.appUser.tier] ??
+              DEFAULT_CHART_ACTIVATION_CREDITS
+          )
+        )
+      );
+
+  res.status(201).json({
+    profile: {
+      ...(data as unknown as Record<string, unknown>),
+      commercial_status: 'saved',
+      preparation_status: 'not_started',
+      can_edit_birth_details: true,
+    },
+    chartReady: false,
+    requiresActivation: true,
+    activationCost: createActivationCost,
+  });
 });
 
 router.patch('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
@@ -1073,7 +1141,9 @@ router.patch('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
 
   const { data: existing } = await supabaseAdmin
     .from('profiles')
-    .select('id, is_activated, birth_date, birth_time, birth_city, birth_country')
+    .select(
+      'id, is_activated, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset'
+    )
     .eq('id', req.params.id)
     .eq('user_id', req.appUser.id)
     .maybeSingle();
@@ -1081,6 +1151,24 @@ router.patch('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
   if (!existing) {
     res.status(404).json({ error: 'Profile not found' });
     return;
+  }
+
+  // Phase 05: Post-activation substantive birth-detail edit lock for users.
+  // Renaming, short_name, is_default, tags, relationship, and current location remain free & allowed.
+  if (existing.is_activated) {
+    const changedBirthFields = detectSubstantiveBirthDetailChanges(
+      (req.body || {}) as Record<string, unknown>,
+      existing as unknown as Record<string, unknown>
+    );
+    if (changedBirthFields.length > 0) {
+      res.status(403).json({
+        error: 'Birth details are locked after activation. Contact support for genuine correction.',
+        code: 'BIRTH_DETAILS_LOCKED',
+        lockedFields: changedBirthFields,
+        supportNote: 'Contact support for genuine correction.',
+      });
+      return;
+    }
   }
 
   const {
@@ -1407,7 +1495,7 @@ router.delete('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
   res.json({ deleted: true, id: profileId });
 });
 
-// Activate Profile: Atomically deducts credits, compiles full Vedic+KP+Jaimini chart, refunds on failure
+// Activate Profile: Atomic, idempotent, concurrency-safe $5.00 (5,000 credit) unlock with refund-on-failure
 router.post('/:id/activate', requireAuth, async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin || !req.appUser) {
@@ -1415,254 +1503,400 @@ router.post('/:id/activate', requireAuth, async (req: AuthenticatedRequest, res)
     return;
   }
 
-  const activateConversionCfg = await getBirthChartConversionConfig();
-  const activateProviderMeta = getAstrologyProviderCatalogEntry(activateConversionCfg.astrology_provider);
-  if (!isAstrologyProviderEnvConfigured(activateConversionCfg.astrology_provider)) {
-    res.status(503).json({
-      error: `${activateProviderMeta.envKeyName} is not configured yet for ${activateProviderMeta.label}. Configure it on the server to activate charts.`,
-      code: 'ASTROLOGY_API_NOT_CONFIGURED',
-      provider: activateConversionCfg.astrology_provider,
-      missingEnvKey: activateProviderMeta.envKeyName,
-    });
-    return;
-  }
+  const profileId = String(req.params.id || '').trim();
+  const actorUser = req.appUser;
+  const clientIpHash = req.clientIpHash ?? null;
 
-  if (!req.appUser.is_admin) {
-    const activateRate = checkRateLimit(`profile_activate:${req.appUser.id}`, 10, 10 * 60 * 1000);
-    if (!activateRate.allowed) {
-      res.status(429).json({
-        error: 'Too many chart activation attempts recently. Please wait a few minutes and try again.',
+  const existingFlight = inFlightProfileActivations.get(profileId);
+  if (existingFlight) {
+    const outcome = await existingFlight;
+    if (outcome.status === 200) {
+      res.status(200).json({
+        ...outcome.body,
+        alreadyActivated: true,
+        creditsCharged: 0,
+        coalesced: true,
       });
       return;
     }
-  }
-
-  const { data: profile } = await supabaseAdmin
-    .from('profiles')
-    .select(PROFILE_DETAIL_COLUMNS)
-    .eq('id', req.params.id)
-    .eq('user_id', req.appUser.id)
-    .maybeSingle();
-
-  if (!profile) {
-    res.status(404).json({ error: 'Profile not found' });
+    res.status(outcome.status).json(outcome.body);
     return;
   }
 
-  if (profile.is_activated) {
-    res.json({ profile, alreadyActivated: true });
-    return;
-  }
-
-  const activationPricing = await getPricingConfig();
-  const activationCrossAccountBlockEnabled = Boolean(
-    activationPricing.cross_account_duplicate_chart_block_enabled
-  );
-
-  const preCheck = await checkDuplicateChartAbuse({
-    supabaseAdmin,
-    user: req.appUser,
-    ipHash: req.clientIpHash ?? null,
-    birthDate: profile.birth_date,
-    birthTime: profile.birth_time,
-    birthCity: profile.birth_city,
-    birthCountry: profile.birth_country,
-    latitude: profile.latitude,
-    longitude: profile.longitude,
-    excludeProfileId: profile.id,
-    crossAccountBlockEnabled: activationCrossAccountBlockEnabled,
-  });
-
-  if (preCheck.blocked) {
-    res.status(403).json({
-      error: preCheck.reason,
-      code: 'DUPLICATE_CHART_NETWORK_LIMIT',
-    });
-    return;
-  }
-
-  const activationTierCfg = activationPricing.membership_tiers.find(
-    (t) => t.slug === req.appUser?.tier
-  );
-  const activationCost = Math.max(
-    0,
-    Math.round(
-      Number(
-        activationTierCfg?.activationCostCredits ??
-          TIER_ACTIVATION_CREDITS[req.appUser.tier] ??
-          0
-      )
-    )
-  );
-  let deducted = false;
-
-  if (activationCost > 0) {
-    const { error: deductErr } = await supabaseAdmin.rpc('deduct_user_credits', {
-      p_user_id: req.appUser.id,
-      p_amount: activationCost,
-      p_tx_type: 'profile_activation',
-      p_reference_id: profile.id,
-      p_description: `Birth chart activation for ${profile.name}`,
-    });
-
-    if (deductErr) {
-      res.status(402).json({
-        error: deductErr.message || 'Insufficient balance to activate this profile.',
-        requiredCredits: activationCost,
-        availableCredits: req.appUser.credits_balance,
-      });
-      return;
+  const activationTask = (async (): Promise<{
+    status: number;
+    body: Record<string, unknown>;
+  }> => {
+    const activateConversionCfg = await getBirthChartConversionConfig();
+    const activateProviderMeta = getAstrologyProviderCatalogEntry(
+      activateConversionCfg.astrology_provider
+    );
+    if (!isAstrologyProviderEnvConfigured(activateConversionCfg.astrology_provider)) {
+      return {
+        status: 503,
+        body: {
+          error: `${activateProviderMeta.envKeyName} is not configured yet for ${activateProviderMeta.label}. Configure it on the server to activate charts.`,
+          code: 'ASTROLOGY_API_NOT_CONFIGURED',
+          provider: activateConversionCfg.astrology_provider,
+          missingEnvKey: activateProviderMeta.envKeyName,
+        },
+      };
     }
-    deducted = true;
-  }
 
-  try {
-    const compiled = await compileBirthChart({
-      name: profile.name,
+    if (!actorUser.is_admin) {
+      const activateRate = checkRateLimit(`profile_activate:${actorUser.id}`, 10, 10 * 60 * 1000);
+      if (!activateRate.allowed) {
+        return {
+          status: 429,
+          body: {
+            error: 'Too many chart activation attempts recently. Please wait a few minutes and try again.',
+          },
+        };
+      }
+    }
+
+    const { data: profile } = await supabaseAdmin
+      .from('profiles')
+      .select(PROFILE_DETAIL_COLUMNS)
+      .eq('id', profileId)
+      .eq('user_id', actorUser.id)
+      .maybeSingle();
+
+    if (!profile) {
+      return { status: 404, body: { error: 'Profile not found' } };
+    }
+
+    // Permanently activated (grandfathered or previously paid) — never double-charge!
+    if (profile.is_activated) {
+      const ent = resolveChartEntitlementState({
+        is_activated: true,
+        has_chart_json: Boolean(profile.chart_json),
+      });
+      return {
+        status: 200,
+        body: {
+          profile: {
+            ...(profile as unknown as Record<string, unknown>),
+            commercial_status: ent.commercialStatus,
+            preparation_status: ent.preparationStatus,
+            can_edit_birth_details: false,
+          },
+          alreadyActivated: true,
+          creditsCharged: 0,
+        },
+      };
+    }
+
+    const activationPricing = await getPricingConfig();
+    const activationCrossAccountBlockEnabled = Boolean(
+      activationPricing.cross_account_duplicate_chart_block_enabled
+    );
+
+    const preCheck = await checkDuplicateChartAbuse({
+      supabaseAdmin,
+      user: actorUser,
+      ipHash: clientIpHash,
       birthDate: profile.birth_date,
       birthTime: profile.birth_time,
       birthCity: profile.birth_city,
-      birthState: profile.birth_state,
       birthCountry: profile.birth_country,
       latitude: profile.latitude,
       longitude: profile.longitude,
-      timezoneOffset: profile.timezone_offset,
-    });
-
-    const postGeoCheck = await checkDuplicateChartAbuse({
-      supabaseAdmin,
-      user: req.appUser,
-      ipHash: req.clientIpHash ?? null,
-      birthDate: profile.birth_date,
-      birthTime: profile.birth_time,
-      birthCity: profile.birth_city,
-      birthCountry: profile.birth_country,
-      latitude: compiled.location.latitude,
-      longitude: compiled.location.longitude,
       excludeProfileId: profile.id,
       crossAccountBlockEnabled: activationCrossAccountBlockEnabled,
     });
 
-    if (postGeoCheck.blocked) {
-      if (deducted && activationCost > 0) {
-        await supabaseAdmin.rpc('grant_user_credits', {
-          p_user_id: req.appUser.id,
-          p_amount: activationCost,
-          p_tx_type: 'refund',
-          p_reference_id: profile.id,
-          p_description: `Automatic refund: duplicate network chart check for ${profile.name}`,
-        });
-      }
-      res.status(403).json({
-        error: postGeoCheck.reason,
-        code: 'DUPLICATE_CHART_NETWORK_LIMIT',
-      });
-      return;
+    if (preCheck.blocked) {
+      return {
+        status: 403,
+        body: {
+          error: preCheck.reason,
+          code: 'DUPLICATE_CHART_NETWORK_LIMIT',
+        },
+      };
     }
 
-    const geoFingerprint = computeChartFingerprint({
-      birthDate: profile.birth_date,
-      birthTime: profile.birth_time,
-      birthCity: profile.birth_city,
-      birthCountry: profile.birth_country,
-      latitude: compiled.location.latitude,
-      longitude: compiled.location.longitude,
-    });
+    // Admin test profiles are exempt from real activation charges
+    const activationTierCfg = activationPricing.membership_tiers.find(
+      (t) => t.slug === actorUser.tier
+    );
+    const configuredActivationCost = Math.max(
+      0,
+      Math.round(
+        Number(
+          activationTierCfg?.activationCostCredits ??
+            TIER_ACTIVATION_CREDITS[actorUser.tier] ??
+            DEFAULT_CHART_ACTIVATION_CREDITS
+        )
+      )
+    );
+    const activationCost = actorUser.is_admin ? 0 : configuredActivationCost;
+    let deducted = false;
 
-    const activationDossier = await compileNatalTruthDossier(compiled.chartJson, {
-      includeNarrativeKernel: false,
-    }).catch(() => null);
+    if (activationCost > 0) {
+      const { data: deductRes, error: deductErr } = await supabaseAdmin.rpc('deduct_user_credits', {
+        p_user_id: actorUser.id,
+        p_amount: activationCost,
+        p_tx_type: 'profile_activation',
+        p_reference_id: profile.id,
+        p_description: `Birth chart activation for ${profile.name}`,
+      });
 
-    const activationPayload = {
-      latitude: compiled.location.latitude,
-      longitude: compiled.location.longitude,
-      timezone_offset: compiled.location.timezoneOffset,
-      chart_json: compiled.chartJson,
-      chart_text_context: compiled.chartTextContext,
-      is_activated: true,
-      activated_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
+      const deductPayload =
+        deductRes && typeof deductRes === 'object'
+          ? (deductRes as { ok?: boolean; error?: string; balance?: number })
+          : null;
+      if (deductErr || deductPayload?.ok === false) {
+        return {
+          status: 402,
+          body: {
+            error:
+              deductErr?.message ||
+              (deductPayload?.error === 'INSUFFICIENT_CREDITS'
+                ? 'Insufficient balance to activate this chart. Add funds to continue.'
+                : deductPayload?.error) ||
+              'Insufficient balance to activate this chart. Add funds to continue.',
+            code: 'INSUFFICIENT_CREDITS',
+            requiredCredits: activationCost,
+            availableCredits:
+              typeof deductPayload?.balance === 'number'
+                ? deductPayload.balance
+                : Number(actorUser.credits_balance || 0),
+            addFundsUrl: '/app/billing',
+          },
+        };
+      }
+      deducted = true;
+    }
 
-    const vedicActivationFields = activationDossier
-      ? {
-          natal_truth_dossier_json: activationDossier,
-          natal_dossier_version: CURRENT_NATAL_DOSSIER_VERSION,
+    try {
+      const compiled = await compileBirthChart({
+        name: profile.name,
+        birthDate: profile.birth_date,
+        birthTime: profile.birth_time,
+        birthCity: profile.birth_city,
+        birthState: profile.birth_state,
+        birthCountry: profile.birth_country,
+        latitude: profile.latitude,
+        longitude: profile.longitude,
+        timezoneOffset: profile.timezone_offset,
+      });
+
+      const postGeoCheck = await checkDuplicateChartAbuse({
+        supabaseAdmin,
+        user: actorUser,
+        ipHash: clientIpHash,
+        birthDate: profile.birth_date,
+        birthTime: profile.birth_time,
+        birthCity: profile.birth_city,
+        birthCountry: profile.birth_country,
+        latitude: compiled.location.latitude,
+        longitude: compiled.location.longitude,
+        excludeProfileId: profile.id,
+        crossAccountBlockEnabled: activationCrossAccountBlockEnabled,
+      });
+
+      if (postGeoCheck.blocked) {
+        if (deducted && activationCost > 0) {
+          await supabaseAdmin.rpc('grant_user_credits', {
+            p_user_id: actorUser.id,
+            p_amount: activationCost,
+            p_tx_type: 'refund',
+            p_reference_id: profile.id,
+            p_description: `Automatic refund: duplicate network chart check for ${profile.name}`,
+          });
         }
-      : {};
+        return {
+          status: 403,
+          body: {
+            error: postGeoCheck.reason,
+            code: 'DUPLICATE_CHART_NETWORK_LIMIT',
+          },
+        };
+      }
 
-    let { data: updated, error: updateErr } = await supabaseAdmin
-      .from('profiles')
-      .update({
-        ...activationPayload,
-        ...vedicActivationFields,
-        ...(geoFingerprint ? { chart_fingerprint: geoFingerprint } : {}),
-      })
-      .eq('id', profile.id)
-      .select(VEDIC_PROFILE_DETAIL_COLUMNS)
-      .single();
+      const geoFingerprint = computeChartFingerprint({
+        birthDate: profile.birth_date,
+        birthTime: profile.birth_time,
+        birthCity: profile.birth_city,
+        birthCountry: profile.birth_country,
+        latitude: compiled.location.latitude,
+        longitude: compiled.location.longitude,
+      });
 
-    if (updateErr) {
-      const legacyRetry = await supabaseAdmin
+      const activationDossier = await compileNatalTruthDossier(compiled.chartJson, {
+        includeNarrativeKernel: false,
+      }).catch(() => null);
+
+      const activationPayload = {
+        latitude: compiled.location.latitude,
+        longitude: compiled.location.longitude,
+        timezone_offset: compiled.location.timezoneOffset,
+        chart_json: compiled.chartJson,
+        chart_text_context: compiled.chartTextContext,
+        is_activated: true,
+        activated_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const vedicActivationFields = activationDossier
+        ? {
+            natal_truth_dossier_json: activationDossier,
+            natal_dossier_version: CURRENT_NATAL_DOSSIER_VERSION,
+          }
+        : {};
+
+      // Atomic conditional guard `.eq('is_activated', false)` prevents cross-instance double charging
+      let { data: updated, error: updateErr } = await supabaseAdmin
         .from('profiles')
         .update({
           ...activationPayload,
+          ...vedicActivationFields,
           ...(geoFingerprint ? { chart_fingerprint: geoFingerprint } : {}),
         })
         .eq('id', profile.id)
-        .select(PROFILE_DETAIL_COLUMNS)
-        .single();
-      updated = legacyRetry.data as typeof updated;
-      updateErr = legacyRetry.error;
-    }
+        .eq('is_activated', false)
+        .select(VEDIC_PROFILE_DETAIL_COLUMNS)
+        .maybeSingle();
 
-    if (updateErr && geoFingerprint) {
-      const retry = await supabaseAdmin
-        .from('profiles')
-        .update(activationPayload)
-        .eq('id', profile.id)
-        .select(PROFILE_DETAIL_COLUMNS)
-        .single();
-      updated = retry.data as typeof updated;
-      updateErr = retry.error;
-    }
+      if (updateErr) {
+        const legacyRetry = await supabaseAdmin
+          .from('profiles')
+          .update({
+            ...activationPayload,
+            ...(geoFingerprint ? { chart_fingerprint: geoFingerprint } : {}),
+          })
+          .eq('id', profile.id)
+          .eq('is_activated', false)
+          .select(PROFILE_DETAIL_COLUMNS)
+          .maybeSingle();
+        updated = legacyRetry.data as typeof updated;
+        updateErr = legacyRetry.error;
+      }
 
-    if (updateErr) {
-      throw new Error(updateErr.message);
-    }
+      if (updateErr && geoFingerprint) {
+        const retry = await supabaseAdmin
+          .from('profiles')
+          .update(activationPayload)
+          .eq('id', profile.id)
+          .eq('is_activated', false)
+          .select(PROFILE_DETAIL_COLUMNS)
+          .maybeSingle();
+        updated = retry.data as typeof updated;
+        updateErr = retry.error;
+      }
 
-    // Also warm global daily transit cache if needed (best effort)
-    getOrFetchDailyTransits().catch(() => null);
+      if (updateErr) {
+        throw new Error(updateErr.message);
+      }
 
-    // Unlock referral bonus if this was a paid activation
-    if (activationCost > 0) {
-      void rewardReferralIfEligible(req.appUser.id);
-    }
+      if (!updated) {
+        // Another concurrent instance activated this chart first — refund our duplicate deduction immediately
+        if (deducted && activationCost > 0) {
+          await supabaseAdmin.rpc('grant_user_credits', {
+            p_user_id: actorUser.id,
+            p_amount: activationCost,
+            p_tx_type: 'refund',
+            p_reference_id: profile.id,
+            p_description: `Automatic refund: concurrent activation already completed for ${profile.name}`,
+          });
+        }
+        const { data: currentRow } = await supabaseAdmin
+          .from('profiles')
+          .select(PROFILE_DETAIL_COLUMNS)
+          .eq('id', profile.id)
+          .eq('user_id', actorUser.id)
+          .maybeSingle();
+        return {
+          status: 200,
+          body: {
+            profile: currentRow || profile,
+            alreadyActivated: true,
+            creditsCharged: 0,
+          },
+        };
+      }
 
-    invalidateProfileChartIntelligenceCache(profile.id);
-    dispatchPreparationQueueWakeupNonBlocking({
-      profileId: profile.id,
-      bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
-      reason: 'profile_activated',
-      forceReset: true,
-    });
+      getOrFetchDailyTransits().catch(() => null);
 
-    res.json({ profile: updated, creditsCharged: activationCost });
-  } catch (err) {
-    // Roll back deducted credits on ephemeris API failure so user never loses credits
-    if (deducted && activationCost > 0) {
-      await supabaseAdmin.rpc('grant_user_credits', {
-        p_user_id: req.appUser.id,
-        p_amount: activationCost,
-        p_tx_type: 'refund',
-        p_reference_id: profile.id,
-        p_description: `Automatic refund: chart activation failed for ${profile.name}`,
+      if (activationCost > 0) {
+        void rewardReferralIfEligible(actorUser.id);
+      }
+
+      invalidateProfileChartIntelligenceCache(profile.id);
+      dispatchPreparationQueueWakeupNonBlocking({
+        profileId: profile.id,
+        bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+        reason: 'profile_activated',
+        forceReset: true,
       });
-    }
 
-    const message = err instanceof Error ? err.message : 'Chart compilation failed';
-    res.status(500).json({ error: message });
-  }
+      emitChartLifecycleEvent('chart.activated', {
+        profileId: profile.id,
+        userId: actorUser.id,
+        creditsCharged: activationCost,
+        adminExempt: Boolean(actorUser.is_admin),
+        preparationStatus: 'preparing',
+        reason: 'profile_activated',
+      });
+      emitChartLifecycleEvent('chart.preparation.completed', {
+        profileId: profile.id,
+        userId: actorUser.id,
+        preparationStatus: 'ready',
+        reason: 'initial_chart_compiled',
+      });
+
+      return {
+        status: 200,
+        body: {
+          profile: {
+            ...(updated as unknown as Record<string, unknown>),
+            commercial_status: 'activated',
+            preparation_status: 'ready',
+            can_edit_birth_details: false,
+          },
+          creditsCharged: activationCost,
+          adminExempt: Boolean(actorUser.is_admin),
+        },
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Chart compilation failed';
+      // Atomic failure refund so user never loses credits when initial preparation fails
+      if (deducted && activationCost > 0) {
+        await supabaseAdmin.rpc('grant_user_credits', {
+          p_user_id: actorUser.id,
+          p_amount: activationCost,
+          p_tx_type: 'refund',
+          p_reference_id: profile.id,
+          p_description: `Automatic refund: chart activation failed for ${profile.name}`,
+        });
+      }
+
+      emitChartLifecycleEvent('chart.preparation.failed', {
+        profileId: profile.id,
+        userId: actorUser.id,
+        creditsCharged: 0,
+        preparationStatus: 'failed',
+        errorMessage: message,
+        reason: 'initial_activation_failed',
+      });
+
+      return {
+        status: 500,
+        body: {
+          error: message,
+          refunded: Boolean(deducted && activationCost > 0),
+          preparationStatus: 'failed',
+        },
+      };
+    }
+  })().finally(() => {
+    inFlightProfileActivations.delete(profileId);
+  });
+
+  inFlightProfileActivations.set(profileId, activationTask);
+  const outcome = await activationTask;
+  res.status(outcome.status).json(outcome.body);
 });
 
 // Desh-Kaal-Patra: Save sanitized Life Context & compute deterministic 0-100% completeness

@@ -572,6 +572,12 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
     completedPasses = orderRecord.step_outputs_json.length;
   }
 
+  const [{ isNotificationEmailAvailable, getOrderNotificationDeliveryStatus }] = await Promise.all([
+    import('../services/notifications'),
+  ]);
+  const notificationAvailable = isNotificationEmailAvailable();
+  const notificationDelivery = await getOrderNotificationDeliveryStatus(orderRecord.id);
+
   res.json({
     order: {
       ...(order as unknown as Record<string, unknown>),
@@ -590,6 +596,8 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
     profile: profile || null,
     partnerProfile: partnerProfileRes.data || null,
     batchSiblings,
+    notificationAvailable,
+    notificationDelivery,
   });
 });
 

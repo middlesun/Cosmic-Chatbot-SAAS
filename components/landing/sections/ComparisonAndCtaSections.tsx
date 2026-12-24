@@ -316,25 +316,25 @@ const ComparisonAndCtaSections: React.FC<ComparisonAndCtaSectionsProps> = ({
                 Predictable Profile Capacity &amp; Credit Metering
               </h2>
               <p className="font-research-body text-sm sm:text-base text-[#5C5449] leading-relaxed">
-                Birth chart compilation and core workspace exploration activate unlimited times across every plan. Membership expands saved profile capacity (<span className="font-research-mono tabular-nums text-[#3D3830]">10 / 100 / 200</span>) while Credit Points transparently fund multi-pass reports and specialist AI consultations.
+                Save up to <span className="font-research-mono tabular-nums text-[#3D3830]">20</span> birth charts for free on every plan, then unlock any chart permanently with a <span className="font-research-mono tabular-nums text-[#3D3830]">$5.00</span> one-time activation. Paid consultations and usage-based services are charged separately from your wallet balance.
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-3.5 font-research-mono tabular-nums shrink-0">
               <div>
                 <p className="text-[10px] uppercase tracking-wider text-[#665E53]">Personal</p>
-                <p className="text-sm sm:text-base font-semibold text-[#3D3830]">10 Profiles</p>
-                <p className="text-[11px] text-[#2D6A4F]">5,000 Signup</p>
+                <p className="text-sm sm:text-base font-semibold text-[#3D3830]">20 Saved Charts</p>
+                <p className="text-[11px] text-[#2D6A4F]">$5.00 / activation</p>
               </div>
               <div className="border-t sm:border-t-0 sm:border-l border-[#3D3830]/10 pt-2 sm:pt-0 sm:pl-4">
                 <p className="text-[10px] uppercase tracking-wider text-[#665E53]">Professional</p>
-                <p className="text-sm sm:text-base font-semibold text-[#3D3830]">100 Profiles</p>
-                <p className="text-[11px] text-[#725C3F]">+25,000 / mo</p>
+                <p className="text-sm sm:text-base font-semibold text-[#3D3830]">20 Saved Charts</p>
+                <p className="text-[11px] text-[#725C3F]">+$25.00 / mo</p>
               </div>
               <div className="border-t sm:border-t-0 sm:border-l border-[#3D3830]/10 pt-2 sm:pt-0 sm:pl-4">
                 <p className="text-[10px] uppercase tracking-wider text-[#665E53]">Guru</p>
-                <p className="text-sm sm:text-base font-semibold text-[#3D3830]">200 Profiles</p>
-                <p className="text-[11px] text-[#725C3F]">+80,000 / mo</p>
+                <p className="text-sm sm:text-base font-semibold text-[#3D3830]">20 Saved Charts</p>
+                <p className="text-[11px] text-[#725C3F]">+$80.00 / mo</p>
               </div>
             </div>
           </div>

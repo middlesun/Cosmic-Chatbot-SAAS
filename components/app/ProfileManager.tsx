@@ -18,6 +18,9 @@ import {
   ArrowRight,
   Compass,
   FileDown,
+  Lock,
+  Clock,
+  Sparkles,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { useActiveProfile } from './ActiveProfileContext';
@@ -28,10 +31,19 @@ import ChartViewer, {
   type VedicTabId,
 } from './ChartViewer';
 import { BirthChartForm } from './BirthChartModal';
+import ChartActivationShowcase from './ChartActivationShowcase';
+import CustomDatePicker from './CustomDatePicker';
 import CustomSelect from './CustomSelect';
 import LifeContextModal from './LifeContextModal';
 import PortableExportModal from './intelligence/PortableExportModal';
 import Tooltip from './Tooltip';
+import {
+  DEFAULT_CHART_ACTIVATION_CREDITS,
+  DEFAULT_SAVED_CHART_LIMIT,
+  type ChartCommercialStatus,
+  type ChartPreparationStatus,
+} from '../../lib/chartEntitlements';
+import { formatFixedUsd } from '../../lib/currency';
 import type { LifeContextData, PlaceSuggestion } from './chatTypes';
 import type { CouncilAnalystNote, DeepProfileData } from '../../lib/lifeContextSchema';
 import {
@@ -61,6 +73,9 @@ interface ProfileSummary {
   birth_chart_pdf_url: string | null;
   is_activated: boolean;
   activated_at: string | null;
+  commercial_status?: ChartCommercialStatus;
+  preparation_status?: ChartPreparationStatus;
+  can_edit_birth_details?: boolean;
   created_at?: string;
   council_thread_count?: number;
   latest_council_conv_id?: string | null;
@@ -90,7 +105,10 @@ const ProfileManager: React.FC = () => {
   const { getAccessToken, refreshUser, isPreviewMode, appUser } = useAuth();
   const { refreshProfiles } = useActiveProfile();
   const [profiles, setProfiles] = useState<ProfileSummary[]>([]);
-  const [tierLimit, setTierLimit] = useState(5);
+  const [tierLimit, setTierLimit] = useState(DEFAULT_SAVED_CHART_LIMIT);
+  const [activationCostCredits, setActivationCostCredits] = useState(DEFAULT_CHART_ACTIVATION_CREDITS);
+  const [creditsBalance, setCreditsBalance] = useState<number | undefined>(undefined);
+  const [isAdminExempt, setIsAdminExempt] = useState(false);
   const [isUnlimited, setIsUnlimited] = useState(false);
   const [astrologyApiConfigured, setAstrologyApiConfigured] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -122,7 +140,10 @@ const ProfileManager: React.FC = () => {
 
   // Edit Modal state
   const [editingProfile, setEditingProfile] = useState<ProfileSummary | null>(null);
+  const [editName, setEditName] = useState('');
   const [editShortName, setEditShortName] = useState('');
+  const [editBirthDate, setEditBirthDate] = useState('');
+  const [editBirthTime, setEditBirthTime] = useState('');
   const [editLocationQuery, setEditLocationQuery] = useState('');
   const [selectedEditLocation, setSelectedEditLocation] = useState<PlaceSuggestion | null>(null);
   const [locationSuggestions, setLocationSuggestions] = useState<PlaceSuggestion[]>([]);
@@ -137,6 +158,7 @@ const ProfileManager: React.FC = () => {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [lifeContextTarget, setLifeContextTarget] = useState<ProfileSummary | null>(null);
   const [portableExportTarget, setPortableExportTarget] = useState<ProfileSummary | null>(null);
+  const [activationTarget, setActivationTarget] = useState<ProfileSummary | null>(null);
 
   const loadProfiles = useCallback(async () => {
     if (isPreviewMode) {
@@ -169,7 +191,8 @@ const ProfileManager: React.FC = () => {
           natal_dossier_version: p.natal_dossier_version ?? 1,
         }))
       );
-      setTierLimit(5);
+      setTierLimit(DEFAULT_SAVED_CHART_LIMIT);
+      setActivationCostCredits(DEFAULT_CHART_ACTIVATION_CREDITS);
       setIsUnlimited(false);
       setLoading(false);
       return;
@@ -191,7 +214,14 @@ const ProfileManager: React.FC = () => {
         setError(data.error || 'Failed to load profiles.');
       } else {
         setProfiles(data.profiles || []);
-        setTierLimit(data.tierLimit ?? data.maxProfilesPerAccount ?? 5);
+        setTierLimit(data.tierLimit ?? data.maxProfilesPerAccount ?? DEFAULT_SAVED_CHART_LIMIT);
+        if (typeof data.activationCost === 'number') {
+          setActivationCostCredits(data.activationCost);
+        }
+        if (typeof data.creditsBalance === 'number') {
+          setCreditsBalance(data.creditsBalance);
+        }
+        setIsAdminExempt(Boolean(data.isAdminExempt ?? appUser?.is_admin));
         setIsUnlimited(Boolean(data.isUnlimited ?? appUser?.is_admin));
         setAstrologyApiConfigured(Boolean(data.astrologyApiConfigured));
         setError(null);
@@ -263,7 +293,10 @@ const ProfileManager: React.FC = () => {
   const openEditModal = (e: React.MouseEvent, profile: ProfileSummary) => {
     e.stopPropagation();
     setEditingProfile(profile);
+    setEditName(profile.name || '');
     setEditShortName(profile.short_name || '');
+    setEditBirthDate(profile.birth_date || '');
+    setEditBirthTime((profile.birth_time || '').slice(0, 5));
     setEditLocationQuery(
       [profile.current_city, profile.current_state, profile.current_country]
         .filter(Boolean)
@@ -357,8 +390,15 @@ const ProfileManager: React.FC = () => {
           p.id === editingProfile.id
             ? {
                 ...p,
+                name: editName.trim() || p.name,
                 short_name: editShortName.trim() || null,
                 tags: editTags,
+                ...(!p.is_activated
+                  ? {
+                      birth_date: editBirthDate || p.birth_date,
+                      birth_time: editBirthTime ? `${editBirthTime}:00` : p.birth_time,
+                    }
+                  : {}),
               }
             : p
         )
@@ -397,9 +437,16 @@ const ProfileManager: React.FC = () => {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
+          ...(editName.trim() ? { name: editName.trim() } : {}),
           short_name: editShortName.trim(),
           tags: editTags,
           ...locationPayload,
+          ...(!editingProfile.is_activated && editBirthDate
+            ? { birth_date: editBirthDate }
+            : {}),
+          ...(!editingProfile.is_activated && editBirthTime
+            ? { birth_time: editBirthTime }
+            : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -532,11 +579,24 @@ const ProfileManager: React.FC = () => {
       });
       const data = await res.json();
       if (res.ok && data.profile) {
+        if (data.entitlementRequired || !data.profile.is_activated) {
+          if (typeof data.activationCost === 'number') {
+            setActivationCostCredits(data.activationCost);
+          }
+          if (typeof data.creditsBalance === 'number') {
+            setCreditsBalance(data.creditsBalance);
+          }
+          setIsAdminExempt(Boolean(data.isAdminExempt ?? appUser?.is_admin));
+          setActivationTarget(data.profile as ProfileSummary);
+          return;
+        }
         if (data.profile.chart_json) {
           setSelectedDailyTransits(data.dailyTransits || null);
           setSelectedProfile(data.profile);
         } else {
-          setError('Chart data could not be loaded for this profile. Please try again.');
+          setError(
+            'This chart is permanently activated and its calculations are still preparing. Please check again shortly—no additional charge applies.'
+          );
         }
       } else {
         setError(data.error || 'Could not load chart details.');
@@ -677,6 +737,13 @@ const ProfileManager: React.FC = () => {
           </div>
         </div>
 
+        {confirmDeleteId === selectedProfile.id && selectedProfile.is_activated && (
+          <div className="rounded-2xl border border-[#A94438]/30 bg-[#A94438]/[0.06] px-4 py-3 text-xs text-[#7A3E36]">
+            Deleting this activated chart permanently removes its one-time activation entitlement,
+            Chart Intelligence snapshots, and associated analyses.
+          </div>
+        )}
+
         {error && (
           <div className="rounded-2xl bg-[#A94438]/10 px-4 py-3 text-xs font-medium text-[#A94438]">
             {error}
@@ -813,7 +880,9 @@ const ProfileManager: React.FC = () => {
               Add new profile
             </h2>
             <p className="text-xs text-[#5C5449] mt-1">
-              Calculated once and saved permanently for all consultations, reports, and planetary timing.
+              Save up to {tierLimit} birth charts for free. Activate any saved chart once for{' '}
+              {formatFixedUsd(activationCostCredits)} to unlock full Chart Intelligence, divisional
+              charts, timing, and all 21 interactive tools.
             </p>
           </div>
           <BirthChartForm
@@ -824,7 +893,7 @@ const ProfileManager: React.FC = () => {
             onCancel={() => setShowCreateForm(false)}
             onCreated={async () => {
               setShowCreateForm(false);
-              await loadProfiles();
+              await Promise.all([loadProfiles(), refreshProfiles()]);
               await refreshUser();
             }}
           />
@@ -936,23 +1005,38 @@ const ProfileManager: React.FC = () => {
               .filter(Boolean)
               .join(', ');
             const isInspecting = inspectingId === profile.id;
+            const prepStatus =
+              profile.preparation_status ||
+              (profile.is_activated ? 'ready' : 'not_started');
 
             return (
               <div
                 key={profile.id}
                 role="button"
                 tabIndex={0}
-                onClick={() => void handleInspectChart(profile.id)}
-                onKeyDown={(e) => {
-                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-                    e.preventDefault();
+                onClick={() => {
+                  if (!profile.is_activated) {
+                    setActivationTarget(profile);
+                  } else {
                     void handleInspectChart(profile.id);
                   }
                 }}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    if (!profile.is_activated) {
+                      setActivationTarget(profile);
+                    } else {
+                      void handleInspectChart(profile.id);
+                    }
+                  }
+                }}
                 className={`group rounded-3xl border p-6 flex flex-col justify-between gap-5 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                  profile.is_default
-                    ? 'bg-[#F1ECE3]/85 border-[#3D3830]/20 hover:bg-[#EAE3D7]/80 hover:border-[#3D3830]/30'
-                    : 'bg-[#FDFBF7] border-[#3D3830]/12 hover:bg-[#F1ECE3]/55 hover:border-[#3D3830]/25'
+                  !profile.is_activated
+                    ? 'bg-[#FDFBF7] border-[#B8965A]/30 hover:border-[#B8965A]/60 hover:bg-[#F7F1E5]/35'
+                    : profile.is_default
+                      ? 'bg-[#F1ECE3]/85 border-[#3D3830]/20 hover:bg-[#EAE3D7]/80 hover:border-[#3D3830]/30'
+                      : 'bg-[#FDFBF7] border-[#3D3830]/12 hover:bg-[#F1ECE3]/55 hover:border-[#3D3830]/25'
                 }`}
               >
                 <div>
@@ -1071,6 +1155,47 @@ const ProfileManager: React.FC = () => {
                     </p>
                   )}
 
+                  {/* Commercial Entitlement & Technical Preparation State */}
+                  <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
+                    {!profile.is_activated ? (
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#8B7355]">
+                        <Sparkles className="h-3 w-3 text-[#B8965A]" />
+                        <span>
+                          Saved · Pending activation (
+                          {isAdminExempt
+                            ? '$0.00 admin test'
+                            : `${formatFixedUsd(activationCostCredits)} one-time`}
+                          )
+                        </span>
+                      </span>
+                    ) : prepStatus === 'preparing' ? (
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#8B7355]">
+                        <Clock className="h-3 w-3 text-[#B8965A]" />
+                        <span>Activated · Preparing calculations</span>
+                      </span>
+                    ) : prepStatus === 'failed' ? (
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#7A3E36]">
+                        <AlertCircle className="h-3 w-3 text-[#7A3E36]" />
+                        <span>Activated · Preparation retry needed</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#2D6A4F]">
+                        <Check className="h-3 w-3 text-[#2D6A4F]" />
+                        <span>Activated · Permanent access</span>
+                      </span>
+                    )}
+                  </div>
+
+                  {confirmDeleteId === profile.id && profile.is_activated && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="mt-3 rounded-xl border border-[#A94438]/30 bg-[#A94438]/[0.06] px-3 py-2 text-[11px] text-[#7A3E36] leading-relaxed"
+                    >
+                      Deleting this activated chart permanently removes its one-time activation and
+                      associated analyses and snapshots.
+                    </div>
+                  )}
+
                   {/* Context Calibration Indicator (0-100%) */}
                   <div className="mt-3.5 pt-3 border-t border-[#3D3830]/8">
                     <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -1178,26 +1303,40 @@ const ProfileManager: React.FC = () => {
                         <span>All 16 Divisional Charts</span>
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleInspectChart(profile.id);
-                      }}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#5C5449] group-hover:text-[#3D3830] hover:text-[#3D3830] transition-colors cursor-pointer"
-                    >
-                      {isInspecting ? (
-                        <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          <span>Opening...</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>View chart</span>
-                          <ArrowRight className="h-3.5 w-3.5 text-[#8B7355] group-hover:translate-x-0.5 transition-transform" />
-                        </>
-                      )}
-                    </button>
+                    {!profile.is_activated ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActivationTarget(profile);
+                        }}
+                        className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-gradient-to-b from-[#DFC592] to-[#B8965A] border border-[#DFC592]/70 px-4 py-1.5 text-xs font-bold text-[#25221E] hover:from-[#E7CFA0] hover:to-[#C29F62] transition-colors cursor-pointer"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>Activate My Chart →</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleInspectChart(profile.id);
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#5C5449] group-hover:text-[#3D3830] hover:text-[#3D3830] transition-colors cursor-pointer"
+                      >
+                        {isInspecting ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <span>Opening...</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>View chart</span>
+                            <ArrowRight className="h-3.5 w-3.5 text-[#8B7355] group-hover:translate-x-0.5 transition-transform" />
+                          </>
+                        )}
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1236,7 +1375,22 @@ const ProfileManager: React.FC = () => {
             </div>
 
             <form onSubmit={handleSaveEditModal} className="p-6 space-y-5 max-h-[80dvh] overflow-y-auto">
-              {/* Short Label */}
+              {/* Display Name (always editable for free) */}
+              <div>
+                <label className="block text-xs font-medium text-[#5C5449] mb-1.5">
+                  Display Name
+                </label>
+                <input
+                  type="text"
+                  value={editName}
+                  maxLength={100}
+                  onChange={(e) => setEditName(e.target.value)}
+                  placeholder="Full name"
+                  className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3.5 py-2.5 text-sm text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#4A453D] focus:outline-none"
+                />
+              </div>
+
+              {/* Short Label (always editable for free) */}
               <div>
                 <label className="block text-xs font-medium text-[#5C5449] mb-1.5">
                   Short Label
@@ -1250,6 +1404,60 @@ const ProfileManager: React.FC = () => {
                   className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3.5 py-2.5 text-sm text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#4A453D] focus:outline-none"
                 />
               </div>
+
+              {/* Birth Details — locked post-activation, editable before activation */}
+              {editingProfile.is_activated ? (
+                <div className="rounded-2xl border border-[#3D3830]/12 bg-[#F1ECE3]/75 p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#3D3830]">
+                    <Lock className="h-3.5 w-3.5 text-[#8B7355]" />
+                    <span>Birth Details Locked After Activation</span>
+                  </div>
+                  <p className="text-xs font-mono tabular-nums text-[#5C5449]">
+                    {editingProfile.birth_date} · {(editingProfile.birth_time || '').slice(0, 5)} ·{' '}
+                    {[editingProfile.birth_city, editingProfile.birth_state, editingProfile.birth_country]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </p>
+                  <p className="text-[11px] text-[#6E665B] leading-relaxed">
+                    Renaming, short label, primary selection, tags, and current location remain
+                    free to update. Contact support for genuine correction of birth details.
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-[#B8965A]/25 bg-[#F7F1E5]/45 p-4 space-y-3">
+                  <p className="text-xs font-bold text-[#3D3830]">
+                    Birth Details (Editable before activation)
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
+                        Birth Date
+                      </label>
+                      <CustomDatePicker
+                        value={editBirthDate}
+                        onChange={setEditBirthDate}
+                        ariaLabel="Birth date"
+                        surface="elevated"
+                        size="md"
+                        usePortal
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
+                        Birth Time (24h HH:MM)
+                      </label>
+                      <input
+                        type="text"
+                        value={editBirthTime}
+                        maxLength={8}
+                        onChange={(e) => setEditBirthTime(e.target.value)}
+                        placeholder="09:15"
+                        className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-2 text-sm font-mono tabular-nums text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#4A453D] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Current Location */}
               <div className="space-y-2 relative">
@@ -1406,22 +1614,30 @@ const ProfileManager: React.FC = () => {
                 )}
 
                 {confirmDeleteInModal ? (
-                  <div className="flex items-center gap-2 text-xs">
-                    <button
-                      type="button"
-                      disabled={savingEdit}
-                      onClick={() => void handleDeleteFromModal(editingProfile.id)}
-                      className="rounded-full bg-[#A94438] px-3 py-1 text-xs font-medium text-[#FAF7F2] hover:opacity-90 cursor-pointer"
-                    >
-                      Confirm Delete
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteInModal(false)}
-                      className="text-xs text-[#8B8275] hover:text-[#3D3830] cursor-pointer"
-                    >
-                      Cancel
-                    </button>
+                  <div className="w-full space-y-2">
+                    {editingProfile.is_activated && (
+                      <p className="rounded-xl border border-[#A94438]/30 bg-[#A94438]/[0.06] px-3 py-2 text-[11px] text-[#7A3E36] leading-relaxed">
+                        Deleting this activated chart permanently removes its one-time activation
+                        entitlement, Chart Intelligence snapshots, and all associated analyses.
+                      </p>
+                    )}
+                    <div className="flex items-center gap-2 text-xs">
+                      <button
+                        type="button"
+                        disabled={savingEdit}
+                        onClick={() => void handleDeleteFromModal(editingProfile.id)}
+                        className="rounded-full bg-[#A94438] px-3 py-1 text-xs font-medium text-[#FAF7F2] hover:opacity-90 cursor-pointer"
+                      >
+                        Confirm Delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteInModal(false)}
+                        className="text-xs text-[#8B8275] hover:text-[#3D3830] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <button
@@ -1519,6 +1735,23 @@ const ProfileManager: React.FC = () => {
           profileId={portableExportTarget.id}
           profileLabel={portableExportTarget.short_name || portableExportTarget.name}
           onClose={() => setPortableExportTarget(null)}
+        />
+      )}
+      {activationTarget && (
+        <ChartActivationShowcase
+          profile={activationTarget}
+          activationCostCredits={activationCostCredits}
+          creditsBalance={creditsBalance}
+          isAdminExempt={isAdminExempt}
+          mode="modal"
+          onClose={() => setActivationTarget(null)}
+          onBalanceRefresh={refreshUser}
+          onActivated={async () => {
+            const targetId = activationTarget.id;
+            setActivationTarget(null);
+            await Promise.all([loadProfiles(), refreshProfiles(), refreshUser()]);
+            await handleInspectChart(targetId);
+          }}
         />
       )}
     </div>

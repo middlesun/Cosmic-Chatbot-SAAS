@@ -328,7 +328,7 @@ export const PROFESSIONAL_USE_SHOWCASE_ITEM: ShowcaseMenuItem = {
   plainEnglishBridge:
     'Spend less time wrestling spreadsheets and legacy menus, and more time offering clear, empathetic counsel to your clients.',
   subtitle:
-    'Scale smoothly from independent consultations on the Professional Plan ($19/month · 100 profiles) to full client archives on the Guru Plan ($79/month · 200 profiles)—with unlimited free chart activations on every tier.',
+    'Save up to 20 birth charts free across plans and scale smoothly with included monthly wallet value on Professional ($19/month) and Guru ($79/month)—with $5.00 one-time activation per chart.',
   primaryCta: {
     label: 'View Pro & Guru Plans',
     to: '/app/login',
@@ -343,19 +343,19 @@ export const PROFESSIONAL_USE_SHOWCASE_ITEM: ShowcaseMenuItem = {
     {
       title: 'Professional Plan — $19/month',
       description:
-        'Manage up to 100 saved client profiles with 25,000 credits included per cycle (₹1,599 / €18 / AED 70) and full feature access.',
+        'Up to 20 saved charts (free) with $25.00 monthly wallet value included (₹1,599 / €18 / AED 70) and full feature access.',
       icon: 'briefcase',
     },
     {
       title: 'Guru Plan — $79/month',
       description:
-        'Built for busy practices and archival research: up to 200 saved profiles with 80,000 credits included per cycle (₹6,999 / €74 / AED 290).',
+        'Built for busy practices and archival research: up to 20 saved charts (free) with $80.00 monthly wallet value included (₹6,999 / €74 / AED 290).',
       icon: 'users',
     },
     {
-      title: 'Unlimited Free Chart Activations',
+      title: '$5.00 One-Time Chart Activation',
       description:
-        'Activate, inspect and re-check as many client charts within your plan limit as needed with zero per-chart activation fees.',
+        'Activate each saved chart once for $5.00 to unlock permanent Chart Intelligence, divisional charts, and all 21 interactive tools—no recurring activation fee.',
       icon: 'sparkles',
     },
     {

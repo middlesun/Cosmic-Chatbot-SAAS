@@ -30,11 +30,26 @@ export {
   type CompileProfileInput,
 };
 
+type CompileBirthChartFn = (input: CompileProfileInput) => Promise<{
+  location: BirthLocationResolved;
+  chartJson: CompiledChartData;
+  chartTextContext: string;
+}>;
+
+let testCompilerOverride: CompileBirthChartFn | null = null;
+
+export function setBirthChartCompilerForTest(fn: CompileBirthChartFn | null): void {
+  testCompilerOverride = fn;
+}
+
 export async function compileBirthChart(input: CompileProfileInput): Promise<{
   location: BirthLocationResolved;
   chartJson: CompiledChartData;
   chartTextContext: string;
 }> {
+  if (testCompilerOverride) {
+    return testCompilerOverride(input);
+  }
   let location: BirthLocationResolved;
 
   if (

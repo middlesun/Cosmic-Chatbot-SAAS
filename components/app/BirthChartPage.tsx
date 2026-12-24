@@ -26,6 +26,8 @@ import type {
   ChartIntelligenceViewId,
 } from './intelligence/intelligenceTypes';
 import { PREVIEW_CHART_JSON, PREVIEW_DAILY_TRANSITS } from './previewFixtures';
+import ChartActivationShowcase from './ChartActivationShowcase';
+import { DEFAULT_CHART_ACTIVATION_CREDITS } from '../../lib/chartEntitlements';
 
 const CHART_STYLE_STORAGE_KEY = 'cc_ci_chart_style';
 
@@ -55,6 +57,10 @@ interface LoadedBirthChartDetail {
   lifeContextCompleteness: number;
   deepProfileJson: DeepProfileData | null;
   analystNotesJson: CouncilAnalystNote[] | null;
+  entitlementRequired?: boolean;
+  activationCostCredits?: number;
+  creditsBalance?: number;
+  isAdminExempt?: boolean;
 }
 
 const birthChartDetailCache = new Map<string, LoadedBirthChartDetail>();
@@ -200,6 +206,14 @@ const BirthChartPage: React.FC = () => {
                 : 0,
             deepProfileJson: profile.deep_profile_json ?? null,
             analystNotesJson: profile.analyst_notes_json ?? null,
+            entitlementRequired: Boolean(data.entitlementRequired || !profile.is_activated),
+            activationCostCredits:
+              typeof data.activationCost === 'number'
+                ? data.activationCost
+                : DEFAULT_CHART_ACTIVATION_CREDITS,
+            creditsBalance:
+              typeof data.creditsBalance === 'number' ? data.creditsBalance : undefined,
+            isAdminExempt: Boolean(data.isAdminExempt),
           });
           setChartError(null);
           setCacheVersion((v) => v + 1);
@@ -441,30 +455,46 @@ const BirthChartPage: React.FC = () => {
         </div>
       )}
 
-      {/* Loaded Profile Without Compiled Chart Yet */}
+      {/* Loaded Profile Without Activation Entitlement */}
       {!loadingProfiles &&
         !loadingChart &&
         !chartError &&
         activeProfile &&
         cachedDetail &&
         cachedDetail.profileId === activeProfileId &&
-        !cachedDetail.chart && (
-          <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-8 text-center space-y-3">
+        !cachedDetail.chart &&
+        (cachedDetail.entitlementRequired || !activeProfile.is_activated ? (
+          <ChartActivationShowcase
+            profile={activeProfile}
+            activationCostCredits={cachedDetail.activationCostCredits}
+            creditsBalance={cachedDetail.creditsBalance}
+            isAdminExempt={cachedDetail.isAdminExempt}
+            mode="inline"
+            onActivated={async () => {
+              await refreshProfiles();
+              await loadChartDetail(true);
+            }}
+          />
+        ) : (
+          <div className="rounded-3xl border border-[#B8965A]/30 bg-[#FDFBF7] p-8 text-center space-y-3">
             <Compass className="h-7 w-7 text-[#B8965A] mx-auto" />
             <h2 className="font-cc-display text-xl font-semibold text-[#3D3830]">
-              Birth chart not yet activated
+              Preparing your activated chart
             </h2>
             <p className="text-sm text-[#5C5449] max-w-md mx-auto">
-              Activate {activeProfile.short_name?.trim() || activeProfile.name} in Profiles to generate its full Kundli, divisional charts, Shadbala, KP, and Dashas.
+              {activeProfile.short_name?.trim() || activeProfile.name} is permanently activated. Its
+              astronomical calculations are currently being prepared—no additional charge applies.
             </p>
-            <Link
-              to="/app/profiles"
-              className="inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] transition-colors"
+            <button
+              type="button"
+              onClick={() => void loadChartDetail(true)}
+              className="inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
             >
-              <span>Manage in Profiles</span>
-            </Link>
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Check readiness</span>
+            </button>
           </div>
-        )}
+        ))}
 
       {/* Full ChartViewer */}
       {hasChartForActiveProfile && cachedDetail?.chart && (

@@ -841,7 +841,7 @@ export const PERSONAL_GUIDANCE_ITEMS: ShowcaseMenuItem[] = [
     plainEnglishBridge:
       'Keep charts for yourself and loved ones organised cleanly alongside notes, bookmarks and reading preferences across every device.',
     subtitle:
-      'Start on our generous free Personal Plan with up to 10 saved birth profiles, 5,000 welcome credits and unlimited free chart activations—topped up only when you choose with pay-as-you-go packs.',
+      'Start on our Personal Plan with up to 20 saved birth charts for free, then activate any chart once for $5.00 to unlock full Chart Intelligence—topped up only when you choose with pay-as-you-go wallet balance.',
     primaryCta: {
       label: 'Create Free Account',
       to: '/app/login',
@@ -850,15 +850,15 @@ export const PERSONAL_GUIDANCE_ITEMS: ShowcaseMenuItem[] = [
     capabilitiesColumns: 2,
     capabilities: [
       {
-        title: '"You" Default + Up to 10 Free Profiles',
+        title: '"You" Default + Up to 20 Saved Charts (Free)',
         description:
-          'Mark your own chart as "You" and save up to nine partners, family members or friends with quick-recognition short names.',
+          'Mark your own chart as "You" and save up to nineteen partners, family members or friends for free with quick-recognition short names.',
         icon: 'users',
       },
       {
-        title: 'Unlimited Free Birth Chart Activations',
+        title: '$5.00 One-Time Chart Activation',
         description:
-          'Generate and revisit complete multi-system birth charts without per-chart activation surcharges across every membership tier.',
+          'Pay once per chart to permanently unlock full Chart Intelligence, divisional charts, timing layers, and all 21 interactive tools—no recurring activation fee.',
         icon: 'sparkles',
       },
       {

@@ -2,7 +2,6 @@ import crypto from 'crypto';
 import express, { Router, type Request, type Response } from 'express';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
-import { sendPaymentReceiptEmail } from '../services/email';
 import { rewardReferralIfEligible } from '../services/referralReward';
 import { formatFixedUsd, getFundingPackSavings } from '../../lib/currency';
 import { getPricingConfig } from '../services/platformSettings';
@@ -83,42 +82,42 @@ export const MEMBERSHIP_TIERS: MembershipTierItem[] = [
   {
     slug: 'personal',
     name: 'Personal Plan',
-    profileLimit: 5,
-    activationCostCredits: 0,
+    profileLimit: 20,
+    activationCostCredits: 5000,
     includedMonthlyCredits: 0,
     prices: { INR: 0, USD: 0, AED: 0, EUR: 0 },
     features: [
-      'Up to 5 saved birth charts',
+      'Up to 20 saved birth charts (free)',
       '$0.50 welcome balance on signup',
-      'Unlimited free birth chart activations',
-      'Full access to all platform features',
+      '$5.00 one-time activation per chart',
+      'Full Chart Intelligence unlocked per activated chart',
     ],
   },
   {
     slug: 'pro',
     name: 'Professional Plan',
-    profileLimit: 5,
-    activationCostCredits: 0,
+    profileLimit: 20,
+    activationCostCredits: 5000,
     includedMonthlyCredits: 25000,
     prices: { INR: 1599, USD: 19, AED: 70, EUR: 18 },
     features: [
-      'Up to 5 saved birth charts',
+      'Up to 20 saved birth charts (free)',
       '$25.00 monthly wallet value included',
-      'Unlimited free birth chart activations',
-      'Full access to all platform features',
+      '$5.00 one-time activation per chart',
+      'Paid consultations & reports billed from wallet',
     ],
   },
   {
     slug: 'guru',
     name: 'Guru Plan',
-    profileLimit: 5,
-    activationCostCredits: 0,
+    profileLimit: 20,
+    activationCostCredits: 5000,
     includedMonthlyCredits: 80000,
     prices: { INR: 6999, USD: 79, AED: 290, EUR: 74 },
     features: [
-      'Up to 5 saved birth charts',
+      'Up to 20 saved birth charts (free)',
       '$80.00 monthly wallet value included',
-      'Unlimited free birth chart activations',
+      '$5.00 one-time activation per chart',
       'Built for practicing astrologers & family archives',
     ],
   },
@@ -713,24 +712,31 @@ export const dodoWebhookHandler = async (req: Request, res: Response): Promise<v
       // Trigger payment-gated referral reward only if enabled in Admin settings
       await rewardReferralIfEligible(userId);
 
-      // Send Resend receipt email (best-effort)
+      // Emit lifecycle event for online top-up (inbox + Resend email receipt, error-isolated)
       const { data: userRow } = await supabaseAdmin
         .from('users')
         .select('email, full_name')
         .eq('id', userId)
         .maybeSingle();
 
-      if (userRow?.email) {
-        void sendPaymentReceiptEmail({
-          to: userRow.email,
-          name: userRow.full_name,
-          amountPaid,
-          currency,
-          creditsGranted: creditsToGrant,
+      const { emitLifecycleEvent } = await import('../services/notifications');
+      void emitLifecycleEvent({
+        eventKey: 'wallet.topup.online',
+        userId,
+        recipientEmail: userRow?.email || null,
+        dedupeKey: `wallet.topup.online:${grantReferenceId}`,
+        actionUrl: '/app/billing',
+        vars: {
+          userName: userRow?.full_name || 'Seeker',
           packageLabel: packageSlug,
+          amountFormatted: `$${(creditsToGrant / 1000).toFixed(2)}`,
+          creditsAmount: creditsToGrant.toLocaleString(),
+          currency,
+          amountPaid: Number(amountPaid || 0).toLocaleString(),
           orderId: grantReferenceId,
-        });
-      }
+        },
+        metadata: { grantReferenceId, packageSlug, creditsToGrant },
+      });
 
       res.json({ received: true, processed: true });
     } catch (err) {

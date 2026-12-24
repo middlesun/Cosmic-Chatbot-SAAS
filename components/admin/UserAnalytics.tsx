@@ -20,6 +20,13 @@ import {
   X,
 } from 'lucide-react';
 import CustomSelect from '../app/CustomSelect';
+import {
+  ADMIN_CREDIT_CLASSIFICATION_OPTIONS,
+  MANUAL_PAYMENT_METHOD_OPTIONS,
+  formatLedgerTxLabel,
+  type AdminCreditClassification,
+  type ManualPaymentMethod,
+} from '../../lib/ledgerClassification';
 
 export interface AdminUserRow {
   id: string;
@@ -153,7 +160,13 @@ interface UserEconomicsPayload {
   credits: {
     current_balance: number;
     lifetime_purchased: number;
+    lifetime_online_purchased?: number;
+    lifetime_manual_topup?: number;
     lifetime_granted: number;
+    external_payments?: number;
+    complimentary_credits?: number;
+    refunds?: number;
+    adjustments_net?: number;
     lifetime_purchased_or_granted: number;
     lifetime_spent: number;
     lifetime_refunded: number;
@@ -248,10 +261,8 @@ function formatCurrencyAmount(amount: number | null | undefined, currency: strin
   }
 }
 
-function formatTxType(txType: string): string {
-  return txType
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+function formatTxType(txType: string, description?: string | null): string {
+  return formatLedgerTxLabel(txType, description);
 }
 
 function statusToneClass(status: string | null | undefined): string {
@@ -282,7 +293,11 @@ const UserAnalytics: React.FC<UserAnalyticsProps> = ({
 }) => {
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [creditDelta, setCreditDelta] = useState<string>('5000');
-  const [adjustmentNote, setAdjustmentNote] = useState<string>('Admin courtesy credit adjustment');
+  const [creditClassification, setCreditClassification] =
+    useState<AdminCreditClassification>('manual_topup');
+  const [paymentMethod, setPaymentMethod] = useState<ManualPaymentMethod>('PayPal');
+  const [referenceNote, setReferenceNote] = useState<string>('');
+  const [adjustmentNote, setAdjustmentNote] = useState<string>('');
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [showFlaggedOnly, setShowFlaggedOnly] = useState(false);
@@ -307,7 +322,11 @@ const UserAnalytics: React.FC<UserAnalyticsProps> = ({
 
   // Manage tab local feedback & adjustment inputs
   const [drawerDelta, setDrawerDelta] = useState<string>('5000');
-  const [drawerNote, setDrawerNote] = useState<string>('Admin courtesy credit adjustment');
+  const [drawerClassification, setDrawerClassification] =
+    useState<AdminCreditClassification>('manual_topup');
+  const [drawerPaymentMethod, setDrawerPaymentMethod] = useState<ManualPaymentMethod>('PayPal');
+  const [drawerReferenceNote, setDrawerReferenceNote] = useState<string>('');
+  const [drawerNote, setDrawerNote] = useState<string>('');
   const [drawerFeedback, setDrawerFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const isFlaggedAccount = (u: AdminUserRow) =>
@@ -757,51 +776,118 @@ const UserAnalytics: React.FC<UserAnalyticsProps> = ({
                   {editingUserId === u.id && (
                     <tr className="bg-[#F1ECE3]/65">
                       <td colSpan={7} className="px-5 py-4">
-                        <div className="flex flex-wrap items-center gap-3">
-                          <label className="text-[11px] font-bold text-[#3D3830]">
-                            Credit Delta
-                          </label>
-                          <input
-                            type="number"
-                            value={creditDelta}
-                            onChange={(e) => setCreditDelta(e.target.value)}
-                            placeholder="+5000 or -1000"
-                            className="w-36 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 text-xs font-mono tabular-nums text-[#3D3830]"
-                          />
-                          <label className="text-[11px] font-bold text-[#3D3830]">
-                            Note
-                          </label>
-                          <input
-                            type="text"
-                            value={adjustmentNote}
-                            onChange={(e) => setAdjustmentNote(e.target.value)}
-                            placeholder="Ledger description"
-                            className="flex-1 min-w-[200px] rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 text-xs text-[#3D3830]"
-                          />
-                          <button
-                            type="button"
-                            disabled={busyUserId === u.id}
-                            onClick={() =>
-                              void patchUser(
-                                u.id,
-                                {
-                                  creditAdjustment: Number(creditDelta),
-                                  adjustmentNote,
-                                },
-                                `Adjusted ${u.email} by ${Number(creditDelta).toLocaleString()} credits.`
-                              )
-                            }
-                            className="rounded-full bg-[#4A453D] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E]"
-                          >
-                            Apply Credit Delta
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingUserId(null)}
-                            className="text-xs text-[#8B8275] hover:text-[#3D3830]"
-                          >
-                            Cancel
-                          </button>
+                        <div className="space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-bold text-[#3D3830]">
+                                Fund Classification
+                              </label>
+                              <CustomSelect
+                                value={creditClassification}
+                                onChange={(val) =>
+                                  setCreditClassification(val as AdminCreditClassification)
+                                }
+                                ariaLabel="Fund classification"
+                                size="sm"
+                                surface="canvas"
+                                className="w-full"
+                                options={ADMIN_CREDIT_CLASSIFICATION_OPTIONS.map((o) => ({
+                                  value: o.value,
+                                  label: o.label,
+                                  hint: o.hint,
+                                }))}
+                              />
+                            </div>
+                            {creditClassification === 'manual_topup' && (
+                              <div className="space-y-1">
+                                <label className="block text-[11px] font-bold text-[#3D3830]">
+                                  Payment Method
+                                </label>
+                                <CustomSelect
+                                  value={paymentMethod}
+                                  onChange={(val) =>
+                                    setPaymentMethod(val as ManualPaymentMethod)
+                                  }
+                                  ariaLabel="Payment method"
+                                  size="sm"
+                                  surface="canvas"
+                                  className="w-full"
+                                  options={MANUAL_PAYMENT_METHOD_OPTIONS}
+                                />
+                              </div>
+                            )}
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-bold text-[#3D3830]">
+                                Credit Delta
+                              </label>
+                              <input
+                                type="number"
+                                value={creditDelta}
+                                onChange={(e) => setCreditDelta(e.target.value)}
+                                placeholder="+5000 or -1000"
+                                className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 text-xs font-mono tabular-nums text-[#3D3830]"
+                              />
+                            </div>
+                            {creditClassification === 'manual_topup' && (
+                              <div className="space-y-1">
+                                <label className="block text-[11px] font-bold text-[#3D3830]">
+                                  Reference ID (Optional)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={referenceNote}
+                                  onChange={(e) => setReferenceNote(e.target.value)}
+                                  placeholder="PayPal / wire ref"
+                                  className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 text-xs text-[#3D3830]"
+                                />
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <input
+                              type="text"
+                              value={adjustmentNote}
+                              onChange={(e) => setAdjustmentNote(e.target.value)}
+                              placeholder="Optional note / ledger description"
+                              className="flex-1 min-w-[200px] rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 text-xs text-[#3D3830]"
+                            />
+                            <button
+                              type="button"
+                              disabled={busyUserId === u.id}
+                              onClick={() =>
+                                void patchUser(
+                                  u.id,
+                                  {
+                                    creditAdjustment: Number(creditDelta),
+                                    creditClassification,
+                                    ...(creditClassification === 'manual_topup'
+                                      ? {
+                                          paymentMethod,
+                                          referenceNote: referenceNote.trim() || undefined,
+                                        }
+                                      : {}),
+                                    adjustmentNote,
+                                  },
+                                  `Recorded ${formatTxType(
+                                    creditClassification,
+                                    creditClassification === 'manual_topup'
+                                      ? `Manual top-up · ${paymentMethod}`
+                                      : undefined
+                                  )} (${Number(creditDelta).toLocaleString()} units) for ${u.email}.`
+                                )
+                              }
+                              className="rounded-full bg-[#4A453D] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E]"
+                            >
+                              Apply Entry
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingUserId(null)}
+                              className="text-xs text-[#8B8275] hover:text-[#3D3830]"
+                            >
+                              Cancel
+                            </button>
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -933,28 +1019,29 @@ const UserAnalytics: React.FC<UserAnalyticsProps> = ({
                           </div>
                           <div className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/8 p-3">
                             <p className="text-[10px] font-bold uppercase tracking-wide text-[#8B8275]">
-                              Purchased / Granted
+                              External Payments
                             </p>
                             <p className="mt-1 text-xl font-bold font-mono tabular-nums text-[#2D6A4F]">
-                              {economics.credits.lifetime_purchased_or_granted.toLocaleString()}
+                              {(
+                                economics.credits.external_payments ??
+                                economics.credits.lifetime_purchased
+                              ).toLocaleString()}
                             </p>
-                            {(economics.credits.lifetime_refunded > 0 ||
-                              economics.credits.admin_adjustment_net !== 0) && (
-                              <p className="mt-0.5 text-[10px] font-mono tabular-nums text-[#8B8275]">
-                                {economics.credits.lifetime_refunded > 0
-                                  ? `Ref: +${economics.credits.lifetime_refunded.toLocaleString()}`
-                                  : ''}
-                                {economics.credits.lifetime_refunded > 0 &&
-                                economics.credits.admin_adjustment_net !== 0
-                                  ? ' · '
-                                  : ''}
-                                {economics.credits.admin_adjustment_net !== 0
-                                  ? `Adj: ${
-                                      economics.credits.admin_adjustment_net > 0 ? '+' : ''
-                                    }${economics.credits.admin_adjustment_net.toLocaleString()}`
-                                  : ''}
-                              </p>
-                            )}
+                            <p className="mt-0.5 text-[10px] font-mono tabular-nums text-[#8B8275]">
+                              Bonus:{' '}
+                              {(
+                                economics.credits.complimentary_credits ??
+                                economics.credits.lifetime_granted
+                              ).toLocaleString()}
+                              {(economics.credits.admin_adjustment_net ?? 0) !== 0
+                                ? ` · Adj: ${
+                                    (economics.credits.admin_adjustment_net ?? 0) > 0 ? '+' : ''
+                                  }${economics.credits.admin_adjustment_net.toLocaleString()}`
+                                : ''}
+                              {(economics.credits.lifetime_refunded ?? 0) > 0
+                                ? ` · Ref: +${economics.credits.lifetime_refunded.toLocaleString()}`
+                                : ''}
+                            </p>
                           </div>
                           <div className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/8 p-3">
                             <p className="text-[10px] font-bold uppercase tracking-wide text-[#8B8275]">
@@ -1906,7 +1993,45 @@ const UserAnalytics: React.FC<UserAnalyticsProps> = ({
                             </span>
                           </p>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-bold text-[#3D3830]">
+                              Fund Classification
+                            </label>
+                            <CustomSelect
+                              value={drawerClassification}
+                              onChange={(val) =>
+                                setDrawerClassification(val as AdminCreditClassification)
+                              }
+                              ariaLabel="Drawer fund classification"
+                              size="sm"
+                              surface="canvas"
+                              className="w-full"
+                              options={ADMIN_CREDIT_CLASSIFICATION_OPTIONS.map((o) => ({
+                                value: o.value,
+                                label: o.label,
+                                hint: o.hint,
+                              }))}
+                            />
+                          </div>
+                          {drawerClassification === 'manual_topup' && (
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-bold text-[#3D3830]">
+                                Payment Method
+                              </label>
+                              <CustomSelect
+                                value={drawerPaymentMethod}
+                                onChange={(val) =>
+                                  setDrawerPaymentMethod(val as ManualPaymentMethod)
+                                }
+                                ariaLabel="Drawer payment method"
+                                size="sm"
+                                surface="canvas"
+                                className="w-full"
+                                options={MANUAL_PAYMENT_METHOD_OPTIONS}
+                              />
+                            </div>
+                          )}
                           <div className="space-y-1">
                             <label
                               htmlFor="drawer-credit-delta"
@@ -1923,6 +2048,24 @@ const UserAnalytics: React.FC<UserAnalyticsProps> = ({
                               className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 text-xs font-mono tabular-nums text-[#3D3830] focus:outline-none focus:border-[#3D3830]/40"
                             />
                           </div>
+                          {drawerClassification === 'manual_topup' && (
+                            <div className="space-y-1">
+                              <label
+                                htmlFor="drawer-credit-ref"
+                                className="block text-[11px] font-bold text-[#3D3830]"
+                              >
+                                Reference ID (Optional)
+                              </label>
+                              <input
+                                id="drawer-credit-ref"
+                                type="text"
+                                value={drawerReferenceNote}
+                                onChange={(e) => setDrawerReferenceNote(e.target.value)}
+                                placeholder="PayPal / bank transfer ref"
+                                className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 text-xs text-[#3D3830] focus:outline-none focus:border-[#3D3830]/40"
+                              />
+                            </div>
+                          )}
                           <div className="sm:col-span-2 space-y-1">
                             <label
                               htmlFor="drawer-credit-note"
@@ -1935,7 +2078,7 @@ const UserAnalytics: React.FC<UserAnalyticsProps> = ({
                               type="text"
                               value={drawerNote}
                               onChange={(e) => setDrawerNote(e.target.value)}
-                              placeholder="Reason for adjustment"
+                              placeholder="Optional note or reason"
                               className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 text-xs text-[#3D3830] focus:outline-none focus:border-[#3D3830]/40"
                             />
                           </div>
@@ -1953,11 +2096,23 @@ const UserAnalytics: React.FC<UserAnalyticsProps> = ({
                                 economics.account.id,
                                 {
                                   creditAdjustment: Number(drawerDelta),
+                                  creditClassification: drawerClassification,
+                                  ...(drawerClassification === 'manual_topup'
+                                    ? {
+                                        paymentMethod: drawerPaymentMethod,
+                                        referenceNote: drawerReferenceNote.trim() || undefined,
+                                      }
+                                    : {}),
                                   adjustmentNote: drawerNote,
                                 },
-                                `Adjusted ${economics.account.email} by ${Number(
-                                  drawerDelta
-                                ).toLocaleString()} credits.`,
+                                `Recorded ${formatTxType(
+                                  drawerClassification,
+                                  drawerClassification === 'manual_topup'
+                                    ? `Manual top-up · ${drawerPaymentMethod}`
+                                    : undefined
+                                )} (${Number(drawerDelta).toLocaleString()} units) for ${
+                                  economics.account.email
+                                }.`,
                                 true
                               )
                             }
@@ -1966,7 +2121,7 @@ const UserAnalytics: React.FC<UserAnalyticsProps> = ({
                             {busyUserId === economics.account.id && (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             )}
-                            <span>Apply Credit Delta</span>
+                            <span>Apply Classified Entry</span>
                           </button>
                         </div>
                       </div>

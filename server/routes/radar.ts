@@ -208,14 +208,11 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
               timezone_offset: compiled.location.timezoneOffset,
               chart_json: compiled.chartJson,
               chart_text_context: compiled.chartTextContext,
-              is_activated: true,
-              activated_at: new Date().toISOString(),
               updated_at: new Date().toISOString(),
             })
             .eq('id', targetMetaRow.id)
             .eq('user_id', req.appUser!.id);
           resolvedChartJson = compiled.chartJson;
-          targetMetaRow.is_activated = true;
           lazyCompiled = true;
           compilationSource = 'live_lazy_compiled';
         } catch {

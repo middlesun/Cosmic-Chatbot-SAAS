@@ -877,6 +877,26 @@ export interface ReportWorkerPersistenceAdapter {
     reportTitle: string;
     profileName: string;
     appUrl: string;
+    orderId?: string | null;
+    userId?: string | null;
+    astrologyMode?: string | null;
+    traditionLabel?: string | null;
+    category?: string | null;
+  }): Promise<void>;
+  sendFailedEmail?(params: {
+    to: string;
+    name?: string | null;
+    reportTitle: string;
+    profileName: string;
+    appUrl: string;
+    orderId?: string | null;
+    userId?: string | null;
+    astrologyMode?: string | null;
+    traditionLabel?: string | null;
+    category?: string | null;
+    refundConfirmed: boolean;
+    creditsRefunded?: number | null;
+    reason?: string | null;
   }): Promise<void>;
   saveOrderTrace?(trace: ReportOrderTrace): Promise<void>;
 }
@@ -2359,9 +2379,126 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       return String(convo.id);
     },
 
-    async sendReadyEmail({ to, name, reportTitle, profileName, appUrl }) {
-      const { sendReportReadyEmail } = await import('../services/email');
-      void sendReportReadyEmail({ to, name, reportTitle, profileName, appUrl });
+    async sendReadyEmail({
+      to,
+      name,
+      reportTitle,
+      profileName,
+      appUrl,
+      orderId,
+      userId,
+      astrologyMode,
+      traditionLabel,
+      category,
+    }) {
+      const [{ emitLifecycleEvent }, { resolveConsultationTraditionLabel }] = await Promise.all([
+        import('../services/notifications'),
+        import('../../lib/notifications'),
+      ]);
+      const resolvedTradition = resolveConsultationTraditionLabel({
+        astrologyMode,
+        traditionLabel,
+        category,
+      });
+      await emitLifecycleEvent({
+        eventKey: 'consultation.published',
+        userId: userId || null,
+        recipientEmail: to,
+        dedupeKey: orderId ? `consultation.published:${orderId}` : `consultation.published:${to}:${reportTitle}`,
+        appUrl,
+        actionUrl: orderId ? `/app/reports/${orderId}` : '/app/reports',
+        vars: {
+          userName: name || 'Seeker',
+          reportTitle,
+          profileName,
+          traditionLabel: resolvedTradition,
+          category: category || resolvedTradition,
+          orderId: orderId || '',
+        },
+        metadata: {
+          orderId: orderId || null,
+          astrologyMode: astrologyMode || null,
+          traditionLabel: resolvedTradition,
+        },
+      });
+    },
+
+    async sendFailedEmail({
+      to,
+      name,
+      reportTitle,
+      profileName,
+      appUrl,
+      orderId,
+      userId,
+      astrologyMode,
+      traditionLabel,
+      category,
+      refundConfirmed,
+      creditsRefunded,
+      reason,
+    }) {
+      const [{ emitLifecycleEvent }, { resolveConsultationTraditionLabel }] = await Promise.all([
+        import('../services/notifications'),
+        import('../../lib/notifications'),
+      ]);
+      const resolvedTradition = resolveConsultationTraditionLabel({
+        astrologyMode,
+        traditionLabel,
+        category,
+      });
+      const usdAmount =
+        typeof creditsRefunded === 'number' && creditsRefunded > 0
+          ? `$${(creditsRefunded / 1000).toFixed(2)}`
+          : null;
+      const refundStatusText = refundConfirmed
+        ? usdAmount
+          ? `${usdAmount} has been refunded to your CosmicCouncil wallet balance automatically.`
+          : 'Your order balance has been refunded to your CosmicCouncil wallet automatically.'
+        : 'A refund has not yet been confirmed. Our team is reviewing this order so your balance is handled accurately.';
+
+      await emitLifecycleEvent({
+        eventKey: 'consultation.failed',
+        userId: userId || null,
+        recipientEmail: to,
+        dedupeKey: orderId ? `consultation.failed:${orderId}` : `consultation.failed:${to}:${reportTitle}`,
+        appUrl,
+        actionUrl: orderId ? `/app/reports/${orderId}` : '/app/reports',
+        vars: {
+          userName: name || 'Seeker',
+          reportTitle,
+          profileName,
+          traditionLabel: resolvedTradition,
+          orderId: orderId || '',
+          refundStatusText,
+          amountFormatted: usdAmount || '',
+          reason: reason || 'Processing could not be completed.',
+        },
+        metadata: {
+          orderId: orderId || null,
+          refundConfirmed: Boolean(refundConfirmed),
+          creditsRefunded: creditsRefunded ?? 0,
+        },
+      });
+
+      if (refundConfirmed && typeof creditsRefunded === 'number' && creditsRefunded > 0) {
+        await emitLifecycleEvent({
+          eventKey: 'refund.completed',
+          userId: userId || null,
+          recipientEmail: to,
+          dedupeKey: orderId ? `refund.completed:${orderId}` : `refund.completed:${to}:${creditsRefunded}`,
+          appUrl,
+          actionUrl: '/app/billing',
+          vars: {
+            userName: name || 'Seeker',
+            amountFormatted: usdAmount || '',
+            creditsAmount: creditsRefunded.toLocaleString(),
+            reason: `Refund for incomplete consultation: ${reportTitle}`,
+            referenceId: orderId || '',
+          },
+          metadata: { orderId: orderId || null },
+        });
+      }
     },
 
     async saveOrderTrace(trace) {
@@ -3106,6 +3243,44 @@ export async function processReportOrderWithDeps(
   };
 
   // Idempotent atomic failure refund guard (prefers Migration 053 refund_report_order_atomic)
+  let failureNoticeContext: {
+    to?: string | null;
+    name?: string | null;
+    reportTitle?: string;
+    profileName?: string;
+    category?: string | null;
+  } = {};
+
+  const notifyOrderFailureNonBlocking = async (params: {
+    reason: string;
+    refundConfirmed: boolean;
+    creditsRefunded: number;
+  }) => {
+    if (!deps.sendFailedEmail || !failureNoticeContext.to) return;
+    try {
+      await deps.sendFailedEmail({
+        to: failureNoticeContext.to,
+        name: failureNoticeContext.name,
+        reportTitle: failureNoticeContext.reportTitle || 'Consultation',
+        profileName: failureNoticeContext.profileName || 'your profile',
+        appUrl: appOrigin || 'https://app.cosmiccouncil.pro',
+        orderId,
+        userId: order.user_id,
+        astrologyMode: mode,
+        traditionLabel: mode === 'western' ? 'Western Astrology' : 'Vedic Astrology',
+        category: failureNoticeContext.category || null,
+        refundConfirmed: params.refundConfirmed,
+        creditsRefunded: params.creditsRefunded,
+        reason: params.reason,
+      });
+    } catch (emailErr) {
+      logger.warn('[reportWorker] Failure notification non-fatal error', {
+        orderId,
+        error: emailErr instanceof Error ? emailErr.message : String(emailErr),
+      });
+    }
+  };
+
   const refundOrderOnFailure = async (reason: string) => {
     const refundedAtIso = new Date().toISOString();
 
@@ -3119,6 +3294,7 @@ export async function processReportOrderWithDeps(
         lease_token: null,
         cost_is_partial: false,
       });
+      await notifyOrderFailureNonBlocking({ reason, refundConfirmed: false, creditsRefunded: 0 });
       return;
     }
 
@@ -3130,6 +3306,7 @@ export async function processReportOrderWithDeps(
         refundedAtIso,
         allowCompleted: false,
       });
+      const refundConfirmed = Boolean(refundRes.ok && refundRes.outcome === 'refunded');
       if (!refundRes.ok && refundRes.outcome !== 'already_refunded' && refundRes.outcome !== 'test_order_blocked') {
         logger.error('[reportWorker] Atomic failure refund failed (no fallback)', {
           orderId,
@@ -3137,11 +3314,17 @@ export async function processReportOrderWithDeps(
           error: refundRes.error,
         });
       }
+      await notifyOrderFailureNonBlocking({
+        reason,
+        refundConfirmed,
+        creditsRefunded: refundConfirmed ? Number(order.credits_charged || 0) : 0,
+      });
       return;
     }
 
     // Legacy mock-adapter fallback strictly when refundOrderAtomic is omitted
     let shouldRefund = false;
+    let refundConfirmed = false;
     if (deps.tryMarkRefunded) {
       shouldRefund = await deps.tryMarkRefunded(orderId, reason, refundedAtIso);
     } else if (!order.refunded_at) {
@@ -3158,12 +3341,26 @@ export async function processReportOrderWithDeps(
     }
 
     if (shouldRefund && order.credits_charged > 0) {
-      await deps.refundCredits({
-        userId: order.user_id,
-        amount: order.credits_charged,
-        orderId,
-      });
+      try {
+        await deps.refundCredits({
+          userId: order.user_id,
+          amount: order.credits_charged,
+          orderId,
+        });
+        refundConfirmed = true;
+      } catch (refundErr) {
+        logger.error('[reportWorker] Refund credit step failed; email will NOT claim refunded', {
+          orderId,
+          error: refundErr instanceof Error ? refundErr.message : String(refundErr),
+        });
+      }
     }
+
+    await notifyOrderFailureNonBlocking({
+      reason,
+      refundConfirmed,
+      creditsRefunded: refundConfirmed ? Number(order.credits_charged || 0) : 0,
+    });
   };
 
   if (!(await deps.isLlmConfigured())) {
@@ -3226,6 +3423,14 @@ export async function processReportOrderWithDeps(
       deps.getCatalogItem(order.report_catalog_id),
       deps.getUser(order.user_id),
     ]);
+
+    failureNoticeContext = {
+      to: userRow?.email ?? null,
+      name: userRow?.full_name ?? null,
+      reportTitle: catalogItem?.name || 'Consultation',
+      profileName: liveProfile?.name || 'your profile',
+      category: catalogItem?.category || null,
+    };
 
     if (!liveProfile || !liveProfile.is_activated || (!liveProfile.chart_json && !liveProfile.chart_text_context)) {
       const reason = 'Target birth profile is missing or not yet activated.';
@@ -4763,14 +4968,27 @@ ${transitsText ? `\n${transitsText}` : ''}`;
       completed_at: checkpointState.updatedAt,
     });
 
+    // Email dispatch is completely decoupled from publication — errors never revert `completed` status.
     if (userRow?.email) {
-      await deps.sendReadyEmail({
-        to: userRow.email,
-        name: userRow.full_name,
-        reportTitle: catalogItem.name,
-        profileName: profile.name,
-        appUrl: appOrigin || 'https://app.cosmiccouncil.pro',
-      });
+      try {
+        await deps.sendReadyEmail({
+          to: userRow.email,
+          name: userRow.full_name,
+          reportTitle: catalogItem.name,
+          profileName: partnerProfile ? `${profile.name} & ${partnerProfile.name}` : profile.name,
+          appUrl: appOrigin || 'https://app.cosmiccouncil.pro',
+          orderId,
+          userId: order.user_id,
+          astrologyMode: mode,
+          traditionLabel: mode === 'western' ? 'Western Astrology' : 'Vedic Astrology',
+          category: catalogItem.category,
+        });
+      } catch (emailErr) {
+        logger.warn('[reportWorker] Ready email failed (published order remains completed)', {
+          orderId,
+          error: emailErr instanceof Error ? emailErr.message : String(emailErr),
+        });
+      }
     }
 
     // Asynchronous PDF generation — NEVER holds back web delivery or marks a verified report failed!

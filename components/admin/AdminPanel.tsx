@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowLeft,
   ArrowUpRight,
+  Bell,
   BookOpen,
   Coins,
   Compass,
@@ -45,6 +46,7 @@ import KnowledgeLibraryManager from './KnowledgeLibraryManager';
 import AdminLifePortraitManager from './AdminLifePortraitManager';
 import AdminWorkingNotesManager from './AdminWorkingNotesManager';
 import AdminStoreManager from './AdminStoreManager';
+import AdminNotificationCentre from './AdminNotificationCentre';
 import { DEFAULT_OPENROUTER_MODEL, isRetiredOpenRouterModel } from '../../lib/modelDefaults';
 
 type AdminSectionKey =
@@ -63,6 +65,7 @@ type AdminSectionKey =
   | 'birth-chart'
   | 'pricing'
   | 'store'
+  | 'notifications'
   | 'support'
   | 'platform';
 
@@ -214,6 +217,13 @@ const PRIMARY_ADMIN_NAV: SidebarNavItem[] = [
     icon: ShoppingBag,
   },
   {
+    key: 'notifications',
+    label: 'Notifications',
+    path: '/app/admin/notifications',
+    description: 'Lifecycle event rules, Resend email templates, delivery logs, and brand sender settings.',
+    icon: Bell,
+  },
+  {
     key: 'support',
     label: 'Support',
     path: '/app/admin/support',
@@ -266,6 +276,8 @@ function resolveSectionFromPath(pathname: string): AdminSectionKey {
       return 'pricing';
     case 'store':
       return 'store';
+    case 'notifications':
+      return 'notifications';
     case 'support':
       return 'support';
     case 'platform':
@@ -1051,6 +1063,11 @@ const AdminPanel: React.FC = () => {
           {/* SECTION 7B: Store Merchandising */}
           {activeSection === 'store' && (
             <AdminStoreManager getAccessToken={getAccessToken} />
+          )}
+
+          {/* SECTION 7C: Notification Centre */}
+          {activeSection === 'notifications' && (
+            <AdminNotificationCentre getAccessToken={getAccessToken} />
           )}
 
           {/* SECTION 8: Support */}

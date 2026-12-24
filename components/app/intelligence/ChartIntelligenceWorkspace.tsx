@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Clock, MessageSquare, RefreshCw, X } from 'lucide-react';
 import type { VedicTabId } from '../ChartViewer';
+import ChartActivationShowcase from '../ChartActivationShowcase';
 import BirthChartFullView from './BirthChartFullView';
 import ContextualAnalyticalInspector from './ContextualAnalyticalInspector';
 import { IntelligenceProvider, useIntelligence } from './IntelligenceContext';
@@ -88,6 +89,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     profilesError,
     summaryError,
     preparingState,
+    entitlementRequiredState,
     hasBootstrappedCurrentConfig,
     setActiveViewSliceKey,
     getSliceError,
@@ -1099,7 +1101,27 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
             </div>
           )}
 
-          {isPreparingSnapshot && !viewFatalError ? (
+          {entitlementRequiredState?.active && !isPreviewMode ? (
+            <div className="py-2 sm:py-4">
+              <ChartActivationShowcase
+                profile={
+                  entitlementRequiredState.profile ||
+                  activeProfileMeta || {
+                    id: entitlementRequiredState.profileId || activeProfileId,
+                    name: 'Selected Birth Chart',
+                  }
+                }
+                activationCostCredits={entitlementRequiredState.activationCostCredits}
+                creditsBalance={entitlementRequiredState.creditsBalance}
+                isAdminExempt={entitlementRequiredState.isAdminExempt}
+                mode="inline"
+                onActivated={async () => {
+                  await retryProfiles();
+                  await retrySummary();
+                }}
+              />
+            </div>
+          ) : isPreparingSnapshot && !viewFatalError ? (
             <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-6 sm:p-8 shadow-sm">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex items-start gap-3.5 max-w-2xl">

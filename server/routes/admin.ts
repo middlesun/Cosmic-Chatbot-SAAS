@@ -8,7 +8,15 @@ import {
 import crypto from 'crypto';
 import { Router } from 'express';
 import { normalizeChatBillingWeights } from '../../lib/chatBilling';
-import { unitsToUsd } from '../../lib/currency';
+import { unitsToUsd, formatFixedUsd } from '../../lib/currency';
+import {
+  buildManualTopupDescription,
+  classifyLedgerRevenueBucket,
+  formatLedgerTxLabel,
+  isAdminCreditClassification,
+  isManualPaymentMethod,
+} from '../../lib/ledgerClassification';
+import { emitLifecycleEvent } from '../services/notifications';
 import { getSupabaseAdmin, isSupabaseServerConfigured } from '../lib/supabaseAdmin';
 import { logger } from '../lib/logger';
 import {
@@ -32,7 +40,9 @@ import {
   renewV2DiagnosticRunLock,
 } from '../services/astrologyProviders/freeAstroApiRateLimiter';
 import { runFreeAstroApiPocBenchmark } from '../services/freeAstroApiPocRunner';
-import { checkRateLimit } from '../services/abuseGuard';
+import { checkRateLimit, computeChartFingerprint } from '../services/abuseGuard';
+import { dispatchPreparationQueueWakeupNonBlocking } from '../lib/prepQueueDispatch';
+import { invalidateProfileChartIntelligenceCache } from '../services/chartIntelligence';
 import {
   acquireV2NatalBundle,
   BirthInstantTimezoneError,
@@ -193,9 +203,11 @@ import {
   buildBirthChartMethodologyExportBundle,
   createMethodologySnapshotEntry,
   DEFAULT_BIRTH_CHART_CONVERSION_CONFIG,
+  DEFAULT_CHART_ACTIVATION_CREDITS,
   DEFAULT_CONVERSATIONAL_RULES,
   DEFAULT_DEEPER_ANALYSIS_RULES,
   DEFAULT_FOLLOWUPS_RULES,
+  DEFAULT_MAX_PROFILES_PER_ACCOUNT,
   DEFAULT_MINI_APPS_CONFIG,
   DEFAULT_SUGGESTIONS_CONFIG,
   didBirthChartMethodologyChange,
@@ -255,6 +267,7 @@ import {
   type AdaptiveCiHistoryTurn,
 } from '../services/intentRouter';
 import {
+  compileBirthChart,
   compileBirthChartLocalDeterministicFallback,
   enrichCompiledChart,
   type CompiledChartData,
@@ -964,8 +977,10 @@ router.get('/users/:id/economics', async (req: AuthenticatedRequest, res) => {
   const convoIds = convoRows.map((c) => String((c as { id?: string }).id || '')).filter(Boolean);
 
   // Aggregate User Credits Summary (strictly separate from AI Tokens & Provider Cost)
+  // Phase 07: separate external payments vs complimentary credits vs refunds vs adjustments
   let creditsPurchased = 0;
-  let creditsGranted = 0;
+  let creditsManualTopup = 0;
+  let creditsComplimentary = 0;
   let creditsSpent = 0;
   let creditsRefunded = 0;
   let creditsAdminAdjustmentNet = 0;
@@ -975,15 +990,22 @@ router.get('/users/:id/economics', async (req: AuthenticatedRequest, res) => {
   for (const rawTx of creditAllRows as Array<{ amount?: number; tx_type?: string; description?: string | null }>) {
     const amt = Number(rawTx.amount || 0);
     const txType = String(rawTx.tx_type || '');
+    const bucket = classifyLedgerRevenueBucket(txType);
     const mod = inferCreditModule(txType, rawTx.description || null);
 
-    if (txType === 'purchase' || txType === 'subscription_grant') {
-      if (amt > 0) creditsPurchased += amt;
-    } else if (txType === 'welcome_bonus' || txType === 'referral_bonus') {
-      if (amt > 0) creditsGranted += amt;
-    } else if (txType === 'refund') {
+    if (bucket === 'external_revenue') {
+      if (amt > 0) {
+        if (txType === 'manual_topup') {
+          creditsManualTopup += amt;
+        } else {
+          creditsPurchased += amt;
+        }
+      }
+    } else if (bucket === 'complimentary') {
+      if (amt > 0) creditsComplimentary += amt;
+    } else if (bucket === 'refund') {
       if (amt > 0) creditsRefunded += amt;
-    } else if (txType === 'admin_adjustment') {
+    } else if (bucket === 'adjustment') {
       creditsAdminAdjustmentNet += amt;
     } else if (amt < 0) {
       creditsSpent += Math.abs(amt);
@@ -999,6 +1021,8 @@ router.get('/users/:id/economics', async (req: AuthenticatedRequest, res) => {
     }
   }
 
+  const creditsExternalPayments = creditsPurchased + creditsManualTopup;
+
   const creditLedgerRows = (Array.isArray(creditPageRes.data) ? creditPageRes.data : []).map((r) => {
     const tx = r as {
       id: string;
@@ -1013,6 +1037,8 @@ router.get('/users/:id/economics', async (req: AuthenticatedRequest, res) => {
       id: tx.id,
       created_at: tx.created_at,
       tx_type: tx.tx_type,
+      customer_label: formatLedgerTxLabel(tx.tx_type, tx.description || null),
+      revenue_bucket: classifyLedgerRevenueBucket(tx.tx_type),
       module: inferCreditModule(tx.tx_type, tx.description || null),
       description: tx.description || null,
       reference_id: tx.reference_id || null,
@@ -1336,9 +1362,15 @@ router.get('/users/:id/economics', async (req: AuthenticatedRequest, res) => {
     },
     credits: {
       current_balance: Number(userRow.credits_balance || 0),
-      lifetime_purchased: creditsPurchased,
-      lifetime_granted: creditsGranted,
-      lifetime_purchased_or_granted: creditsPurchased + creditsGranted,
+      lifetime_purchased: creditsExternalPayments,
+      lifetime_online_purchased: creditsPurchased,
+      lifetime_manual_topup: creditsManualTopup,
+      lifetime_granted: creditsComplimentary,
+      external_payments: creditsExternalPayments,
+      complimentary_credits: creditsComplimentary,
+      refunds: creditsRefunded,
+      adjustments_net: creditsAdminAdjustmentNet,
+      lifetime_purchased_or_granted: creditsExternalPayments + creditsComplimentary,
       lifetime_spent: creditsSpent,
       lifetime_refunded: creditsRefunded,
       admin_adjustment_net: creditsAdminAdjustmentNet,
@@ -1408,8 +1440,16 @@ router.patch('/users/:id', async (req: AuthenticatedRequest, res) => {
   }
 
   const targetUserId = req.params.id;
-  const { tier, account_status, is_admin, creditAdjustment, adjustmentNote } =
-    req.body || {};
+  const {
+    tier,
+    account_status,
+    is_admin,
+    creditAdjustment,
+    adjustmentNote,
+    creditClassification,
+    paymentMethod,
+    referenceNote,
+  } = req.body || {};
 
   if (is_admin === false || account_status === 'suspended') {
     const { data: targetRow } = await supabaseAdmin
@@ -1419,6 +1459,37 @@ router.patch('/users/:id', async (req: AuthenticatedRequest, res) => {
       .maybeSingle();
     if (isPrimaryAdminEmail(targetRow?.email)) {
       res.status(400).json({ error: 'Primary admin account cannot be demoted or suspended.' });
+      return;
+    }
+  }
+
+  const delta = Number(creditAdjustment) || 0;
+  if (delta !== 0) {
+    if (!isAdminCreditClassification(creditClassification)) {
+      res.status(400).json({
+        error:
+          'Explicit creditClassification is required (manual_topup, admin_bonus, or account_adjustment).',
+      });
+      return;
+    }
+    if (creditClassification === 'manual_topup') {
+      if (delta < 0) {
+        res.status(400).json({
+          error: 'Manual top-up must be a positive amount. Use account_adjustment for deductions.',
+        });
+        return;
+      }
+      if (!isManualPaymentMethod(paymentMethod)) {
+        res.status(400).json({
+          error: 'paymentMethod is required for manual_topup (PayPal, Bank transfer, or Other).',
+        });
+        return;
+      }
+    }
+    if (creditClassification === 'admin_bonus' && delta < 0) {
+      res.status(400).json({
+        error: 'Bonus grants must be positive. Use account_adjustment for deductions.',
+      });
       return;
     }
   }
@@ -1445,32 +1516,93 @@ router.patch('/users/:id', async (req: AuthenticatedRequest, res) => {
     }
   }
 
-  const delta = Number(creditAdjustment) || 0;
-  if (delta !== 0) {
-    const note =
+  let appliedTxType: string | null = null;
+  let appliedNote: string | null = null;
+  if (delta !== 0 && isAdminCreditClassification(creditClassification)) {
+    const roundedDelta = Math.round(delta);
+    const cleanNote =
       typeof adjustmentNote === 'string' && adjustmentNote.trim()
-        ? adjustmentNote.trim()
-        : `Admin credit adjustment by ${req.appUser.email}`;
+        ? adjustmentNote.trim().slice(0, 240)
+        : '';
+    const cleanRefNote =
+      typeof referenceNote === 'string' && referenceNote.trim()
+        ? referenceNote.trim().slice(0, 80)
+        : '';
 
-    if (delta > 0) {
+    appliedTxType = creditClassification;
+    appliedNote =
+      creditClassification === 'manual_topup' && isManualPaymentMethod(paymentMethod)
+        ? buildManualTopupDescription({
+            paymentMethod,
+            referenceNote: cleanRefNote || null,
+            note: cleanNote || null,
+            adminEmail: req.appUser.email,
+          })
+        : creditClassification === 'admin_bonus'
+        ? cleanNote || `Complimentary bonus by ${req.appUser.email}`
+        : cleanNote || `Account adjustment by ${req.appUser.email}`;
+
+    const refId = cleanRefNote || req.appUser.id;
+
+    if (roundedDelta > 0) {
       const { error: rpcErr } = await supabaseAdmin.rpc('grant_user_credits', {
         p_user_id: targetUserId,
-        p_amount: Math.round(delta),
-        p_tx_type: 'admin_adjustment',
-        p_reference_id: req.appUser.id,
-        p_description: note,
+        p_amount: roundedDelta,
+        p_tx_type: appliedTxType,
+        p_reference_id: refId,
+        p_description: appliedNote,
       });
       if (rpcErr) {
         res.status(400).json({ error: rpcErr.message });
         return;
       }
+
+      // Phase 06 lifecycle event emission (non-blocking & isolated)
+      const dedupeSuffix = `${targetUserId}:${appliedTxType}:${roundedDelta}:${Date.now()}`;
+      if (creditClassification === 'manual_topup') {
+        void emitLifecycleEvent({
+          eventKey: 'wallet.topup.manual',
+          userId: targetUserId,
+          dedupeKey: `wallet.topup.manual:${dedupeSuffix}`,
+          vars: {
+            amountFormatted: formatFixedUsd(unitsToUsd(roundedDelta)),
+            creditsAmount: roundedDelta.toLocaleString('en-US'),
+            reason: appliedNote,
+            referenceId: refId,
+          },
+          actionUrl: '/app/account?tab=funds',
+          metadata: {
+            txType: appliedTxType,
+            paymentMethod,
+            referenceNote: cleanRefNote || null,
+            adminUserId: req.appUser.id,
+          },
+        });
+      } else if (creditClassification === 'admin_bonus') {
+        void emitLifecycleEvent({
+          eventKey: 'wallet.bonus.granted',
+          userId: targetUserId,
+          dedupeKey: `wallet.bonus.granted:${dedupeSuffix}`,
+          vars: {
+            amountFormatted: formatFixedUsd(unitsToUsd(roundedDelta)),
+            creditsAmount: roundedDelta.toLocaleString('en-US'),
+            reason: appliedNote,
+            referenceId: refId,
+          },
+          actionUrl: '/app/account?tab=funds',
+          metadata: {
+            txType: appliedTxType,
+            adminUserId: req.appUser.id,
+          },
+        });
+      }
     } else {
       const { error: rpcErr } = await supabaseAdmin.rpc('deduct_user_credits', {
         p_user_id: targetUserId,
-        p_amount: Math.abs(Math.round(delta)),
-        p_tx_type: 'admin_adjustment',
-        p_reference_id: req.appUser.id,
-        p_description: note,
+        p_amount: Math.abs(roundedDelta),
+        p_tx_type: appliedTxType,
+        p_reference_id: refId,
+        p_description: appliedNote,
       });
       if (rpcErr) {
         res.status(400).json({ error: rpcErr.message });
@@ -1485,7 +1617,19 @@ router.patch('/users/:id', async (req: AuthenticatedRequest, res) => {
     .eq('id', targetUserId)
     .maybeSingle();
 
-  res.json({ user: refreshed });
+  res.json({
+    user: refreshed,
+    ...(appliedTxType
+      ? {
+          appliedAdjustment: {
+            tx_type: appliedTxType,
+            customer_label: formatLedgerTxLabel(appliedTxType, appliedNote),
+            revenue_bucket: classifyLedgerRevenueBucket(appliedTxType),
+            description: appliedNote,
+          },
+        }
+      : {}),
+  });
 });
 
 // 4. Modular System Prompts Management (with Version History + Rollback + Sandbox)
@@ -6103,6 +6247,222 @@ router.get('/v2-diagnostics/profiles', async (req: AuthenticatedRequest, res) =>
   }
 });
 
+// Phase 05: Admin-only birth-detail correction for activated charts (preserves activation, zero charge)
+router.patch('/profiles/:id/correct-birth-details', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend database is not configured.' });
+    return;
+  }
+
+  const profileId = String(req.params.id || '').trim();
+  if (!profileId) {
+    res.status(400).json({ error: 'Profile ID is required.' });
+    return;
+  }
+
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
+  if (!reason) {
+    res.status(400).json({
+      error: 'A correction reason is required for audit logging.',
+    });
+    return;
+  }
+
+  try {
+    const { data: existing, error: fetchErr } = await supabaseAdmin
+      .from('profiles')
+      .select(
+        'id, user_id, name, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, is_activated, activated_at'
+      )
+      .eq('id', profileId)
+      .maybeSingle();
+
+    if (fetchErr) {
+      res.status(500).json({ error: 'Failed to load profile for correction.' });
+      return;
+    }
+    if (!existing) {
+      res.status(404).json({ error: 'Profile not found.' });
+      return;
+    }
+
+    const nextBirthDate =
+      typeof body.birth_date === 'string' && body.birth_date.trim()
+        ? body.birth_date.trim()
+        : String(existing.birth_date);
+    const nextBirthTime =
+      typeof body.birth_time === 'string' && body.birth_time.trim()
+        ? body.birth_time.trim()
+        : String(existing.birth_time);
+    const nextBirthCity =
+      typeof body.birth_city === 'string' && body.birth_city.trim()
+        ? body.birth_city.trim()
+        : String(existing.birth_city);
+    const nextBirthState =
+      body.birth_state !== undefined
+        ? body.birth_state
+          ? String(body.birth_state).trim()
+          : null
+        : (existing.birth_state as string | null) ?? null;
+    const nextBirthCountry =
+      typeof body.birth_country === 'string' && body.birth_country.trim()
+        ? body.birth_country.trim()
+        : String(existing.birth_country);
+    const nextLat =
+      body.latitude !== undefined ? Number(body.latitude) : Number(existing.latitude);
+    const nextLon =
+      body.longitude !== undefined ? Number(body.longitude) : Number(existing.longitude);
+    const nextTz =
+      body.timezone_offset !== undefined
+        ? Number(body.timezone_offset)
+        : Number(existing.timezone_offset);
+
+    if (
+      !Number.isFinite(nextLat) ||
+      nextLat < -90 ||
+      nextLat > 90 ||
+      !Number.isFinite(nextLon) ||
+      nextLon < -180 ||
+      nextLon > 180 ||
+      !Number.isFinite(nextTz) ||
+      nextTz < -14 ||
+      nextTz > 14
+    ) {
+      res.status(400).json({ error: 'Invalid latitude, longitude, or timezone_offset.' });
+      return;
+    }
+
+    const compiled = await compileBirthChart({
+      name: String(existing.name || 'Profile'),
+      birthDate: nextBirthDate,
+      birthTime: nextBirthTime,
+      birthCity: nextBirthCity,
+      birthState: nextBirthState,
+      birthCountry: nextBirthCountry,
+      latitude: nextLat,
+      longitude: nextLon,
+      timezoneOffset: nextTz,
+    });
+
+    const enriched = enrichCompiledChart(compiled.chartJson);
+    const nextFingerprint = computeChartFingerprint({
+      birthDate: nextBirthDate,
+      birthTime: nextBirthTime,
+      birthCity: nextBirthCity,
+      birthCountry: nextBirthCountry,
+      latitude: nextLat,
+      longitude: nextLon,
+    });
+
+    const correctedAt = new Date().toISOString();
+    const updatePayload: Record<string, unknown> = {
+      birth_date: nextBirthDate,
+      birth_time: nextBirthTime,
+      birth_city: nextBirthCity,
+      birth_state: nextBirthState,
+      birth_country: nextBirthCountry,
+      latitude: nextLat,
+      longitude: nextLon,
+      timezone_offset: nextTz,
+      chart_json: enriched,
+      chart_text_context: compiled.chartTextContext,
+      chart_fingerprint: nextFingerprint,
+      canonical_layer_a_json: null,
+      updated_at: correctedAt,
+      analytical_updated_at: correctedAt,
+      // Explicitly preserve existing commercial entitlement without re-charging
+      is_activated: Boolean(existing.is_activated),
+      activated_at: existing.activated_at ?? null,
+    };
+
+    let { data: updated, error: updateErr } = await supabaseAdmin
+      .from('profiles')
+      .update(updatePayload)
+      .eq('id', profileId)
+      .select(
+        'id, user_id, name, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, is_activated, activated_at, updated_at'
+      )
+      .single();
+
+    if (updateErr && isMissingColumnError(updateErr)) {
+      delete updatePayload.canonical_layer_a_json;
+      delete updatePayload.analytical_updated_at;
+      const retry = await supabaseAdmin
+        .from('profiles')
+        .update(updatePayload)
+        .eq('id', profileId)
+        .select(
+          'id, user_id, name, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, is_activated, activated_at, updated_at'
+        )
+        .single();
+      updated = retry.data;
+      updateErr = retry.error;
+    }
+
+    if (updateErr || !updated) {
+      res.status(500).json({ error: 'Failed to save corrected birth details.' });
+      return;
+    }
+
+    const auditRecord = {
+      action: 'admin_birth_detail_correction',
+      profileId,
+      ownerUserId: String(existing.user_id),
+      adminUserId: req.appUser.id,
+      adminEmail: req.appUser.email || null,
+      reason,
+      correctedAt,
+      preservedActivation: Boolean(existing.is_activated),
+      creditsCharged: 0,
+      previousBirthDetails: {
+        birth_date: existing.birth_date,
+        birth_time: existing.birth_time,
+        birth_city: existing.birth_city,
+        birth_state: existing.birth_state ?? null,
+        birth_country: existing.birth_country,
+        latitude: Number(existing.latitude),
+        longitude: Number(existing.longitude),
+        timezone_offset: Number(existing.timezone_offset),
+      },
+      correctedBirthDetails: {
+        birth_date: nextBirthDate,
+        birth_time: nextBirthTime,
+        birth_city: nextBirthCity,
+        birth_state: nextBirthState,
+        birth_country: nextBirthCountry,
+        latitude: nextLat,
+        longitude: nextLon,
+        timezone_offset: nextTz,
+      },
+    };
+
+    logger.info('[admin] Birth details corrected with activation preserved', auditRecord);
+
+    invalidateProfileChartIntelligenceCache(profileId);
+    if (existing.is_activated) {
+      dispatchPreparationQueueWakeupNonBlocking({
+        profileId,
+        reason: 'profile_birth_updated',
+        forceReset: true,
+      });
+    }
+
+    res.json({
+      corrected: true,
+      profile: updated,
+      auditRecord,
+      creditsCharged: 0,
+    });
+  } catch (err) {
+    logger.error('[admin] Birth detail correction failed', { profileId, error: err });
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to correct birth details.',
+    });
+  }
+});
+
 async function resolveV2DiagnosticInstantForProfile(params: {
   profile: Record<string, unknown>;
   ianaTimezoneOverride?: string | null;
@@ -10584,8 +10944,15 @@ router.put('/settings/pricing', async (req: AuthenticatedRequest, res) => {
           return {
             slug,
             name: String(t.name || slug).trim(),
-            profileLimit: Math.max(1, Math.round(Number(t.profileLimit) || 10)),
-            activationCostCredits: Math.max(0, Math.round(Number(t.activationCostCredits) || 0)),
+            profileLimit: Math.max(1, Math.round(Number(t.profileLimit) || DEFAULT_MAX_PROFILES_PER_ACCOUNT)),
+            activationCostCredits: Math.max(
+              0,
+              Math.round(
+                t.activationCostCredits === undefined || t.activationCostCredits === null
+                  ? DEFAULT_CHART_ACTIVATION_CREDITS
+                  : Number(t.activationCostCredits) || 0
+              )
+            ),
             includedMonthlyCredits: Math.max(0, Math.round(Number(t.includedMonthlyCredits) || 0)),
             dodo_product_id:
               typeof t.dodo_product_id === 'string' && t.dodo_product_id.trim()
@@ -12684,6 +13051,290 @@ router.post('/reports/recover-stale', async (req: AuthenticatedRequest, res) => 
   } catch (err) {
     res.status(500).json({
       error: err instanceof Error ? err.message : 'Failed to recover stale report orders',
+    });
+  }
+});
+
+// ============================================================================
+// Phase 06 — Admin Notification Centre (strictly behind requireAuth + requireAdmin)
+// ============================================================================
+
+router.get('/notifications/status', async (_req: AuthenticatedRequest, res) => {
+  try {
+    const [
+      { getNotificationBrandSettings, isNotificationEmailAvailable, listNotificationTemplates },
+      { getDefaultFromEmail },
+    ] = await Promise.all([
+      import('../services/notifications'),
+      import('../services/email'),
+    ]);
+    const [{ migrationApplied }, brand] = await Promise.all([
+      listNotificationTemplates(),
+      getNotificationBrandSettings(),
+    ]);
+    res.json({
+      resendConfigured: isNotificationEmailAvailable(),
+      senderFrom: getDefaultFromEmail(),
+      migrationApplied,
+      brand,
+      idempotencyNote:
+        'Resend Idempotency-Key deduplicates retries within Resend’s retention window. Durable delivery state is tracked in notification_delivery_logs; this does not guarantee external exactly-once inbox delivery.',
+      supabaseAuthNote:
+        'Supabase Auth emails (magic links, password resets, OAuth confirmation) remain inside Supabase Auth. Coordinate branding and sender domain settings in the Supabase dashboard.',
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to load notification status',
+    });
+  }
+});
+
+router.get('/notifications/templates', async (_req: AuthenticatedRequest, res) => {
+  try {
+    const { isNotificationEmailAvailable, listNotificationTemplates } = await import(
+      '../services/notifications'
+    );
+    const out = await listNotificationTemplates();
+    res.json({
+      ...out,
+      resendConfigured: isNotificationEmailAvailable(),
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to load notification templates',
+    });
+  }
+});
+
+router.put('/notifications/templates/:eventKey', async (req: AuthenticatedRequest, res) => {
+  try {
+    const { isLifecycleEventKey } = await import('../../lib/notifications');
+    const eventKey = String(req.params.eventKey || '').trim();
+    if (!isLifecycleEventKey(eventKey)) {
+      res.status(400).json({ error: `Unknown lifecycle event key: ${eventKey}` });
+      return;
+    }
+
+    const { updateNotificationTemplate } = await import('../services/notifications');
+    const body = (req.body || {}) as Record<string, unknown>;
+    const out = await updateNotificationTemplate({
+      eventKey,
+      updatedBy: req.appUser!.id,
+      patch: {
+        ...(typeof body.subject_template === 'string'
+          ? { subject_template: body.subject_template }
+          : {}),
+        ...(typeof body.body_html_template === 'string'
+          ? { body_html_template: body.body_html_template }
+          : {}),
+        ...(typeof body.body_text_template === 'string'
+          ? { body_text_template: body.body_text_template }
+          : {}),
+        ...(body.cta_label === null || typeof body.cta_label === 'string'
+          ? { cta_label: body.cta_label as string | null }
+          : {}),
+        ...(body.cta_route_template === null || typeof body.cta_route_template === 'string'
+          ? { cta_route_template: body.cta_route_template as string | null }
+          : {}),
+        ...(body.sender_name_override === null || typeof body.sender_name_override === 'string'
+          ? { sender_name_override: body.sender_name_override as string | null }
+          : {}),
+        ...(body.sender_email_override === null || typeof body.sender_email_override === 'string'
+          ? { sender_email_override: body.sender_email_override as string | null }
+          : {}),
+        ...(body.reply_to_override === null || typeof body.reply_to_override === 'string'
+          ? { reply_to_override: body.reply_to_override as string | null }
+          : {}),
+        ...(typeof body.is_enabled === 'boolean' ? { is_enabled: body.is_enabled } : {}),
+        ...(typeof body.email_enabled === 'boolean' ? { email_enabled: body.email_enabled } : {}),
+        ...(typeof body.inbox_enabled === 'boolean' ? { inbox_enabled: body.inbox_enabled } : {}),
+        ...(typeof body.moment_enabled === 'boolean'
+          ? { moment_enabled: body.moment_enabled }
+          : {}),
+      },
+    });
+
+    if (!out.ok) {
+      res.status(400).json({ error: out.error || 'Failed to update notification template' });
+      return;
+    }
+
+    res.json({ ok: true, template: out.template });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to update notification template',
+    });
+  }
+});
+
+router.post('/notifications/templates/:eventKey/preview', async (req: AuthenticatedRequest, res) => {
+  try {
+    const { isLifecycleEventKey } = await import('../../lib/notifications');
+    const eventKey = String(req.params.eventKey || '').trim();
+    if (!isLifecycleEventKey(eventKey)) {
+      res.status(400).json({ error: `Unknown lifecycle event key: ${eventKey}` });
+      return;
+    }
+
+    const {
+      getNotificationBrandSettings,
+      getNotificationTemplate,
+      renderNotificationPreview,
+    } = await import('../services/notifications');
+    const [template, brand] = await Promise.all([
+      getNotificationTemplate(eventKey),
+      getNotificationBrandSettings(),
+    ]);
+
+    const body = (req.body || {}) as {
+      vars?: Record<string, string | number | boolean | null | undefined>;
+      draft?: {
+        subject_template?: string;
+        body_html_template?: string;
+        body_text_template?: string;
+        cta_label?: string | null;
+        cta_route_template?: string | null;
+      };
+    };
+
+    const effectiveTemplate = {
+      ...template,
+      ...(typeof body.draft?.subject_template === 'string'
+        ? { subject_template: body.draft.subject_template }
+        : {}),
+      ...(typeof body.draft?.body_html_template === 'string'
+        ? { body_html_template: body.draft.body_html_template }
+        : {}),
+      ...(typeof body.draft?.body_text_template === 'string'
+        ? { body_text_template: body.draft.body_text_template }
+        : {}),
+      ...(body.draft?.cta_label !== undefined ? { cta_label: body.draft.cta_label } : {}),
+      ...(body.draft?.cta_route_template !== undefined
+        ? { cta_route_template: body.draft.cta_route_template }
+        : {}),
+    };
+
+    const preview = renderNotificationPreview({
+      template: effectiveTemplate,
+      brand,
+      vars: {
+        userName: req.appUser?.full_name || 'Admin Reviewer',
+        profileName: 'Sample Birth Chart',
+        reportTitle: 'Sample Consultation',
+        traditionLabel: 'Western Astrology',
+        category: 'Guidance',
+        orderId: 'preview-order-id',
+        referenceId: 'preview-ref-id',
+        amountFormatted: '$5.00',
+        creditsAmount: '5,000',
+        activationPrice: '$5.00',
+        packageLabel: 'Sample Pack',
+        currency: 'USD',
+        amountPaid: '10.00',
+        refundStatusText: 'Preview notice — no balance was modified.',
+        reason: 'Sample operator preview.',
+        supportEmail: brand.support_email,
+        ...(body.vars || {}),
+      },
+      appUrl: `${req.protocol}://${req.get('host') || 'app.cosmiccouncil.pro'}`,
+    });
+
+    res.json({ ok: true, preview });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to render template preview',
+    });
+  }
+});
+
+router.post('/notifications/templates/:eventKey/test-send', async (req: AuthenticatedRequest, res) => {
+  try {
+    const { isLifecycleEventKey } = await import('../../lib/notifications');
+    const eventKey = String(req.params.eventKey || '').trim();
+    if (!isLifecycleEventKey(eventKey)) {
+      res.status(400).json({ error: `Unknown lifecycle event key: ${eventKey}` });
+      return;
+    }
+
+    const adminEmail = req.appUser?.email?.trim();
+    if (!adminEmail) {
+      res.status(400).json({ error: 'Authenticated admin account has no email address.' });
+      return;
+    }
+
+    const { sendAdminTemplateTestEmail } = await import('../services/notifications');
+    // Security guarantee: strictly sends ONLY to req.appUser.email (ignores any body.to override).
+    const out = await sendAdminTemplateTestEmail({
+      eventKey,
+      adminUserId: req.appUser!.id,
+      adminEmail,
+      adminName: req.appUser?.full_name || null,
+      appUrl: `${req.protocol}://${req.get('host') || 'app.cosmiccouncil.pro'}`,
+    });
+
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to send test email',
+    });
+  }
+});
+
+router.get('/notifications/logs', async (req: AuthenticatedRequest, res) => {
+  try {
+    const { listNotificationDeliveryLogs } = await import('../services/notifications');
+    const out = await listNotificationDeliveryLogs({
+      status: typeof req.query.status === 'string' ? req.query.status : undefined,
+      eventKey: typeof req.query.eventKey === 'string' ? req.query.eventKey : undefined,
+      fromDate: typeof req.query.fromDate === 'string' ? req.query.fromDate : undefined,
+      toDate: typeof req.query.toDate === 'string' ? req.query.toDate : undefined,
+      limit: Number(req.query.limit) || 50,
+    });
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to load delivery logs',
+    });
+  }
+});
+
+router.get('/notifications/brand-settings', async (_req: AuthenticatedRequest, res) => {
+  try {
+    const { getNotificationBrandSettings, isNotificationEmailAvailable } = await import(
+      '../services/notifications'
+    );
+    const settings = await getNotificationBrandSettings();
+    res.json({ settings, resendConfigured: isNotificationEmailAvailable() });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to load brand settings',
+    });
+  }
+});
+
+router.put('/notifications/brand-settings', async (req: AuthenticatedRequest, res) => {
+  try {
+    const { updateNotificationBrandSettings } = await import('../services/notifications');
+    const body = (req.body || {}) as Record<string, unknown>;
+    const out = await updateNotificationBrandSettings({
+      sender_name: typeof body.sender_name === 'string' ? body.sender_name : undefined,
+      sender_email: typeof body.sender_email === 'string' ? body.sender_email : undefined,
+      reply_to_email:
+        body.reply_to_email === null || typeof body.reply_to_email === 'string'
+          ? (body.reply_to_email as string | null)
+          : undefined,
+      support_email: typeof body.support_email === 'string' ? body.support_email : undefined,
+      footer_text: typeof body.footer_text === 'string' ? body.footer_text : undefined,
+      updatedBy: req.appUser!.id,
+    });
+    if (!out.ok) {
+      res.status(400).json({ error: out.error || 'Failed to save brand settings' });
+      return;
+    }
+    res.json({ ok: true, settings: out.settings });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to save brand settings',
     });
   }
 });
