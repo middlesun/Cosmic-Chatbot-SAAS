@@ -186,6 +186,22 @@ export type InstantClarityReasoningEffort = 'none' | 'low' | 'medium' | 'high' |
 
 export type InstantClarityOverflowStrategy = 'multi_pass_section_preserving' | 'fail_overflow';
 
+export type InstantClarityVerificationMode =
+  | 'deterministic_only'
+  | 'full_llm_verify_autocorrect';
+
+export function normalizeInstantClarityVerificationMode(
+  raw: unknown,
+  fallback: InstantClarityVerificationMode = 'deterministic_only'
+): InstantClarityVerificationMode {
+  if (typeof raw === 'string') {
+    const normalized = raw.trim().toLowerCase();
+    if (normalized === 'full_llm_verify_autocorrect') return 'full_llm_verify_autocorrect';
+    if (normalized === 'deterministic_only') return 'deterministic_only';
+  }
+  return fallback;
+}
+
 export type InstantClarityConfigSource = 'locked_inherited' | 'global' | 'override';
 
 export interface ConsultationGenerationOverrides {
@@ -259,6 +275,7 @@ export interface InstantClarityGlobalSettings {
   editorial_synthesis_max_output_tokens?: number;
   default_target_report_length_words: number;
   // Verification & AutoCorrect Defaults
+  verification_mode: InstantClarityVerificationMode;
   verification_model: string | null;
   verification_temperature: number;
   verification_reasoning_effort: InstantClarityReasoningEffort;
@@ -399,6 +416,7 @@ export const DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS: InstantClarityGlobalSettin
   comprehensive_max_output_tokens: DEFAULT_COMPREHENSIVE_SYNTHESIS_MAX_TOKENS,
   editorial_synthesis_max_output_tokens: DEFAULT_EDITORIAL_SYNTHESIS_MAX_TOKENS,
   default_target_report_length_words: 2200,
+  verification_mode: 'deterministic_only',
   verification_model: null,
   verification_temperature: 0.1,
   verification_reasoning_effort: 'none',
@@ -949,6 +967,11 @@ export function sanitizeInstantClarityGlobalSettings(
       ? overflowRaw
       : fallback.verifier_overflow_strategy;
 
+  const verificationMode: InstantClarityVerificationMode =
+    'verification_mode' in src
+      ? normalizeInstantClarityVerificationMode(src.verification_mode, 'deterministic_only')
+      : normalizeInstantClarityVerificationMode(fallback.verification_mode, 'deterministic_only');
+
   return {
     master_prompt_slug:
       'master_prompt_slug' in src
@@ -1007,6 +1030,7 @@ export function sanitizeInstantClarityGlobalSettings(
     default_target_report_length_words:
       sanitizeOptionalPositiveInt(src.default_target_report_length_words, 200, 20000) ??
       fallback.default_target_report_length_words,
+    verification_mode: verificationMode,
     verification_model:
       'verification_model' in src
         ? sanitizeOptionalModelId(src.verification_model)
@@ -1077,6 +1101,7 @@ export interface EffectiveInstantClarityConfig {
     targetReportLengthWords: number;
   };
   verification: {
+    mode?: InstantClarityVerificationMode;
     promptSlug: string | null;
     modelId: string | null;
     temperature: number;
@@ -1114,6 +1139,7 @@ export interface EffectiveInstantClarityConfigSources {
   generationComprehensiveMaxOutputTokens?: 'global' | 'override';
   generationEditorialMaxOutputTokens?: 'global' | 'override';
   generationTargetReportLengthWords: 'global' | 'override';
+  verificationMode?: 'global' | 'env_override';
   verificationPromptSlug: 'global' | 'override';
   verificationModelId: 'global' | 'override';
   verificationTemperature: 'global' | 'override';
@@ -1230,6 +1256,7 @@ export function resolveEffectiveInstantClarityConfig(
           genOv?.targetReportLengthWords ?? g.default_target_report_length_words,
       },
       verification: {
+        mode: g.verification_mode,
         promptSlug: prodVerifyPrompt ?? g.verification_prompt_slug,
         modelId: prodVerifyModel ?? g.verification_model ?? prodModelId ?? g.default_generation_model,
         temperature: verOv?.temperature ?? g.verification_temperature,
@@ -1288,6 +1315,7 @@ export function resolveEffectiveInstantClarityConfig(
         genOv?.targetReportLengthWords !== undefined && genOv.targetReportLengthWords !== null
           ? 'override'
           : 'global',
+      verificationMode: 'global',
       verificationPromptSlug: prodVerifyPrompt ? 'override' : 'global',
       verificationModelId: prodVerifyModel ? 'override' : 'global',
       verificationTemperature:
@@ -1493,20 +1521,28 @@ export function validateTopicInput(raw: Partial<InstantClarityTopic>): Validatio
 }
 
 /**
- * Enforces mandatory verification & AutoCorrect on every paid product.
- * Prevents silently turning off integrity checks via Admin or seed overrides.
+ * Enforces mandatory integrity checks on every paid product.
+ * Always forces deterministic safety/integrity invariants ON.
+ * When `verificationMode === 'deterministic_only'`, does NOT force LLM AutoCorrect
+ * execution while keeping all deterministic integrity invariants active.
  */
 export function enforceMandatoryVerification(
   isActive: boolean,
   priceCredits: number,
-  raw?: Partial<VerificationConfig> | null
+  raw?: Partial<VerificationConfig> | null,
+  verificationMode?: InstantClarityVerificationMode | null
 ): VerificationConfig {
   const base = defaultVerificationConfig();
   const isPaidActive = isActive && priceCredits > 0;
+  const isDeterministicOnly = verificationMode === 'deterministic_only';
   return {
     enabled: isPaidActive ? true : raw?.enabled !== false,
     requireDeliverableCoverage: isPaidActive ? true : raw?.requireDeliverableCoverage !== false,
-    autoCorrectEnabled: isPaidActive ? true : raw?.autoCorrectEnabled !== false,
+    autoCorrectEnabled: isDeterministicOnly
+      ? false
+      : isPaidActive
+        ? true
+        : raw?.autoCorrectEnabled !== false,
     maxAutoCorrectPasses: Math.max(1, Math.min(2, Number(raw?.maxAutoCorrectPasses || base.maxAutoCorrectPasses))),
     blockFabricatedProbabilities: true,
     blockCompositeScores: true,
@@ -1615,6 +1651,7 @@ export type ReportOrderLifecycleState =
 export type ReportOrderCostDisplayState = 'final' | 'partial' | 'not_recorded';
 
 export type ReportOrderVerificationState =
+  | 'deterministic_only'
   | 'executed'
   | 'skipped'
   | 'unnecessary'
@@ -2022,6 +2059,9 @@ export interface ReportOrderTrace {
   costIsPartial?: boolean;
   costDisplayState?: ReportOrderCostDisplayState;
   verificationState?: ReportOrderVerificationState;
+  verificationMode?: InstantClarityVerificationMode;
+  independentLlmVerificationPerformed?: boolean;
+  deterministicWarnings?: ReportOrderTraceDefectItem[];
   checkpointInventory?: ReportOrderCheckpointInventory | null;
   reconciliation?: ReportOrderReconciliationSummary | null;
   integritySummary?: ReportOrderIntegritySummary | null;
@@ -2624,9 +2664,13 @@ export interface ReportOrderDiagnosticSummary {
   stages: ReportOrderDiagnosticStageSummary[];
   verification: {
     state: string;
+    mode?: InstantClarityVerificationMode | null;
+    independentLlmVerificationPerformed?: boolean;
     verifierRan: boolean;
     verifierAttempted?: boolean;
     verifierParsed?: boolean;
+    warningsCount?: number;
+    warningCodes?: string[];
     failureClassification: string | null;
     errorCode: string | null;
     errorMessagePreview: string | null;
@@ -3168,6 +3212,14 @@ export function buildReportOrderDiagnosticSummary(
           : finalStatus === 'processing' || finalStatus === 'queued'
             ? 'pending'
             : 'skipped'),
+      mode: t.verificationMode ?? eff?.verification?.mode ?? null,
+      independentLlmVerificationPerformed:
+        typeof t.independentLlmVerificationPerformed === 'boolean'
+          ? t.independentLlmVerificationPerformed
+          : (t.verificationState === 'deterministic_only' ||
+              t.verificationMode === 'deterministic_only')
+            ? false
+            : Boolean(t.verifierRan),
       verifierRan: Boolean(t.verifierRan),
       verifierAttempted:
         typeof t.verifierAttempted === 'boolean'
@@ -3175,6 +3227,16 @@ export function buildReportOrderDiagnosticSummary(
           : Boolean(t.verifierRan || stageVerifyCount > 0 || stageAdjCount > 0),
       verifierParsed:
         typeof t.verifierParsed === 'boolean' ? t.verifierParsed : undefined,
+      warningsCount: Array.isArray(t.deterministicWarnings) ? t.deterministicWarnings.length : 0,
+      warningCodes: Array.isArray(t.deterministicWarnings)
+        ? Array.from(
+            new Set(
+              t.deterministicWarnings
+                .map((w) => String(w?.code || '').trim())
+                .filter(Boolean)
+            )
+          ).slice(0, 20)
+        : [],
       failureClassification,
       errorCode: t.errorCode ?? options?.metadata?.error_code ?? null,
       errorMessagePreview: truncatePreview(t.errorMessage, 280),

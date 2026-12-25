@@ -318,6 +318,7 @@ function createWorkerHarness(opts: {
 
   const settings: InstantClarityGlobalSettings = {
     ...DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
+    verification_mode: 'full_llm_verify_autocorrect',
     default_output_format_slug: 'aci_format_editorial',
     default_temperature: 0.41,
     default_reasoning_effort: 'low',

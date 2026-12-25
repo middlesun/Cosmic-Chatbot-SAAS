@@ -73,6 +73,7 @@ import {
   DEFAULT_POST_CORRECTION_VERIFICATION_MAX_TOKENS,
   DEFAULT_PRIMARY_SYNTHESIS_MAX_TOKENS,
   DEFAULT_VERIFICATION_MAX_TOKENS,
+  normalizeInstantClarityVerificationMode,
   resolveEffectiveInstantClarityConfig,
   scrubReportOrderTraceSecrets,
   SYNTHESIS_ADAPTIVE_CEILING,
@@ -84,6 +85,7 @@ import {
   type EffectiveInstantClarityConfigSources,
   type InstantClarityGlobalSettings,
   type InstantClarityReasoningEffort,
+  type InstantClarityVerificationMode,
   type PromptComponentResolutionEntry,
   type PromptComponentResolutionStatus,
   type ReportOrderCheckpointInventory,
@@ -110,9 +112,11 @@ import {
 } from '../services/instantClarityMandate';
 import type { ConsultationProfileRecord } from '../services/geminiOrchestrator';
 import {
+  buildFallbackReportSummaryCapsule,
   computeEscalatedSynthesisMaxTokens,
   formatDeliverablesDirectiveBlock,
   isFinishReasonTruncated,
+  runDeterministicVerificationChecks,
   VerificationPipelineError,
   verifyAndAutoCorrectConsultation,
   type AutoCorrectOriginalMethodology,
@@ -451,6 +455,9 @@ export interface ReportCheckpointState {
   }>;
   lastAutoCorrectedMarkdown?: string | null;
   autoCorrectPasses?: number;
+  recoveryAttemptsUsed?: number;
+  verificationMode?: InstantClarityVerificationMode;
+  verificationModeSource?: 'env_override' | 'checkpoint' | 'global';
   customSpecialistRouting?: {
     selectedSlugs: string[];
     routingSummary: CustomSpecialistRoutingSummary;
@@ -562,6 +569,128 @@ export function parseReportRecoveryConfig(
   }
 
   return { mode, cronEnabled, excludedOrderIds, minCreatedAtIso };
+}
+
+export const DETERMINISTIC_BLOCKING_DEFECT_CODES = new Set<string>([
+  'fabricated_probability',
+  'composite_score',
+  'rahu_ketu_isolation',
+  'safety_non_fatalism',
+  'nakshatra_lord_error',
+  'dasha_chronology_error',
+]);
+
+/**
+ * Resolves Instant Clarity verification mode once per order.
+ * Precedence:
+ *  1. `INSTANT_CLARITY_VERIFICATION_MODE` env var (when explicitly valid)
+ *  2. Previously persisted order checkpoint mode (so mid-flight Admin toggles never mutate an active order)
+ *  3. Global settings `verification_mode`
+ *  4. Safe default `'deterministic_only'`
+ */
+export function resolveEffectiveVerificationMode(
+  globalSettings: Partial<InstantClarityGlobalSettings> | null | undefined,
+  env: Record<string, string | undefined> = typeof process !== 'undefined' && process.env
+    ? process.env
+    : {},
+  checkpointMode?: InstantClarityVerificationMode | null
+): {
+  mode: InstantClarityVerificationMode;
+  source: 'env_override' | 'checkpoint' | 'global';
+} {
+  const rawEnv = typeof env.INSTANT_CLARITY_VERIFICATION_MODE === 'string'
+    ? env.INSTANT_CLARITY_VERIFICATION_MODE.trim().toLowerCase()
+    : '';
+  if (rawEnv === 'deterministic_only' || rawEnv === 'full_llm_verify_autocorrect') {
+    return { mode: rawEnv, source: 'env_override' };
+  }
+  if (checkpointMode === 'deterministic_only' || checkpointMode === 'full_llm_verify_autocorrect') {
+    return { mode: checkpointMode, source: 'checkpoint' };
+  }
+  return {
+    mode: normalizeInstantClarityVerificationMode(
+      globalSettings?.verification_mode,
+      'deterministic_only'
+    ),
+    source: 'global',
+  };
+}
+
+/**
+ * Classifies deterministic check output into objective blocking defects vs
+ * non-blocking warnings so valid reports are never discarded by fuzzy heuristics.
+ */
+export function classifyDeterministicIntegrityDefects(params: {
+  markdown: string;
+  deterministic: DeterministicVerificationResult;
+  deliverables: ConsultationDeliverable[];
+  finishReason?: string | null;
+  minContentChars?: number;
+}): {
+  blockingDefects: VerificationDefect[];
+  warnings: VerificationDefect[];
+  retryHintDefects: VerificationDefect[];
+  isEmptyOrTruncated: boolean;
+  zeroRequiredDeliverablesMatched: boolean;
+} {
+  const minChars = params.minContentChars ?? 40;
+  const trimmed = String(params.markdown || '').trim();
+  const isTruncated = isFinishReasonTruncated(params.finishReason);
+  const isEmpty = trimmed.length < minChars;
+  const isEmptyOrTruncated = isEmpty || isTruncated;
+
+  const blockingDefects: VerificationDefect[] = [];
+  const warnings: VerificationDefect[] = [];
+  const retryHintDefects: VerificationDefect[] = [];
+
+  if (isEmpty) {
+    blockingDefects.push({
+      code: 'coverage_gap',
+      severity: 'critical',
+      message: `Synthesis output is empty or too short (${trimmed.length} chars < ${minChars} min).`,
+    });
+  } else if (isTruncated) {
+    blockingDefects.push({
+      code: 'coverage_gap',
+      severity: 'critical',
+      message: `Synthesis output terminated early due to output limit (finish_reason=${params.finishReason}).`,
+    });
+  }
+
+  const requiredDeliverables = (params.deliverables || []).filter(
+    (d) => d && d.required_for_verifier !== false
+  );
+  const requiredIds = new Set(requiredDeliverables.map((d) => d.id));
+  const coveredRequiredCount = (params.deterministic.deliverablesCovered || []).filter((id) =>
+    requiredIds.has(id)
+  ).length;
+  const zeroRequiredDeliverablesMatched =
+    requiredDeliverables.length > 0 && coveredRequiredCount === 0;
+
+  for (const defect of params.deterministic.defectsFound || []) {
+    if (DETERMINISTIC_BLOCKING_DEFECT_CODES.has(defect.code)) {
+      blockingDefects.push(defect);
+    } else if (defect.code === 'missing_deliverable' && zeroRequiredDeliverablesMatched) {
+      blockingDefects.push({
+        ...defect,
+        severity: 'critical',
+        message: `${defect.message} (Zero required deliverables matched.)`,
+      });
+    } else {
+      warnings.push(defect);
+      if (defect.code === 'missing_deliverable' || defect.code === 'temporal_depth_gap') {
+        retryHintDefects.push(defect);
+      }
+    }
+  }
+
+  return {
+    blockingDefects,
+    warnings,
+    retryHintDefects,
+    isEmptyOrTruncated,
+    zeroRequiredDeliverablesMatched,
+  };
 }
 
 /**
@@ -4239,6 +4368,17 @@ export async function processReportOrderWithDeps(
         legacyModelId: catalogItem.model_id,
       });
 
+    // Resolve effective verification mode ONCE per order (env > persisted checkpoint > global > deterministic_only)
+    const resolvedVerificationMode = resolveEffectiveVerificationMode(
+      globalSettings,
+      typeof process !== 'undefined' && process.env ? process.env : {},
+      order.checkpoint_json?.verificationMode ?? null
+    );
+    const effectiveVerificationMode = resolvedVerificationMode.mode;
+    effectiveConfig.verification.mode = effectiveVerificationMode;
+    effectiveConfigSources.verificationMode =
+      resolvedVerificationMode.source === 'env_override' ? 'env_override' : 'global';
+
     const effectiveCiConfig: Partial<ConsultationCiConfig> = {
       ...(ciConfig || {}),
       sheetMode: effectiveConfig.sheetMode,
@@ -4712,6 +4852,12 @@ export async function processReportOrderWithDeps(
         : [],
       lastAutoCorrectedMarkdown: order.checkpoint_json?.lastAutoCorrectedMarkdown ?? null,
       autoCorrectPasses: order.checkpoint_json?.autoCorrectPasses ?? 0,
+      recoveryAttemptsUsed:
+        typeof order.checkpoint_json?.recoveryAttemptsUsed === 'number'
+          ? Math.max(0, Math.floor(order.checkpoint_json.recoveryAttemptsUsed))
+          : 0,
+      verificationMode: effectiveVerificationMode,
+      verificationModeSource: resolvedVerificationMode.source,
       customSpecialistRouting: pendingCustomSpecialistRouting,
       lastStageTelemetry: order.checkpoint_json?.lastStageTelemetry,
       costState: {
@@ -4722,8 +4868,8 @@ export async function processReportOrderWithDeps(
       },
     };
     if (
-      pendingCustomSpecialistRouting &&
-      !order.checkpoint_json?.customSpecialistRouting
+      (pendingCustomSpecialistRouting && !order.checkpoint_json?.customSpecialistRouting) ||
+      order.checkpoint_json?.verificationMode !== effectiveVerificationMode
     ) {
       await writeFenced({
         checkpoint_json: { ...checkpointState },
@@ -4850,6 +4996,9 @@ export async function processReportOrderWithDeps(
       verifierRan: boolean;
       verifierAttempted?: boolean;
       verifierParsed?: boolean;
+      verificationMode?: InstantClarityVerificationMode;
+      independentLlmVerificationPerformed?: boolean;
+      deterministicWarnings?: VerificationDefect[];
       finalMarkdown: string | null;
       reportSummaryCapsule: string | null;
       legacyPinnedDirectiveText: string | null;
@@ -4925,6 +5074,16 @@ export async function processReportOrderWithDeps(
         costIsPartial,
         costDisplayState,
         verificationState: derivedVerificationState,
+        verificationMode: traceInput.verificationMode ?? effectiveVerificationMode,
+        independentLlmVerificationPerformed:
+          typeof traceInput.independentLlmVerificationPerformed === 'boolean'
+            ? traceInput.independentLlmVerificationPerformed
+            : derivedVerificationState === 'deterministic_only'
+              ? false
+              : traceInput.verifierRan,
+        ...(Array.isArray(traceInput.deterministicWarnings)
+          ? { deterministicWarnings: traceInput.deterministicWarnings }
+          : {}),
         checkpointInventory: buildCheckpointInventory(),
         errorCode: traceInput.errorCode,
         errorMessage: traceInput.errorMessage,
@@ -5234,7 +5393,7 @@ export async function processReportOrderWithDeps(
           comprehensiveConsultationModifier,
           effectiveConfig.comprehensiveModifierSlug,
           'comprehensive_modifier',
-          false
+          Boolean(effectiveConfig.comprehensiveModifierSlug?.trim())
         ),
         inspectPromptRecord(
           temporalModifier,
@@ -5295,7 +5454,10 @@ export async function processReportOrderWithDeps(
         !hasLegacyAdaptiveFallbackIntent &&
         resolutionEntries.some(
           (e) =>
-            (e.role === 'master_prompt' || e.role === 'general_modifier' || e.role === 'temporal_modifier') &&
+            (e.role === 'master_prompt' ||
+              e.role === 'general_modifier' ||
+              e.role === 'comprehensive_modifier' ||
+              e.role === 'temporal_modifier') &&
             e.required &&
             !e.delivered
         );
@@ -5625,6 +5787,17 @@ export async function processReportOrderWithDeps(
 
     let accumulatedContext = stepOutputs.map((s) => `### ${s.title}\n${s.content}`).join('\n\n');
     let lastPrimaryCompletionTokens: number | null = null;
+    let lastPrimaryFinishReason: string | null = null;
+    let recoveryAttemptsUsed = checkpointState.recoveryAttemptsUsed ?? 0;
+    let lastPrimaryStepContext: {
+      model: string;
+      maxTokens: number;
+      ceiling: number;
+      systemPrompt: string;
+      userPrompt: string;
+      title: string;
+      stepNumber: number;
+    } | null = null;
 
     for (let i = resumeStartIndex; i < steps.length; i++) {
       await renewLease();
@@ -5833,7 +6006,10 @@ ${transitsText ? `\n${transitsText}` : ''}`;
           ? computeEscalatedSynthesisMaxTokens(attemptMaxTokens, stepCeiling)
           : attemptMaxTokens;
         const willRetryTruncated =
-          passTruncated && synthAttempt === 1 && escalatedMaxTokens > attemptMaxTokens;
+          passTruncated &&
+          synthAttempt === 1 &&
+          escalatedMaxTokens > attemptMaxTokens &&
+          recoveryAttemptsUsed < 1;
 
         const passNormalizedCode = passTruncated
           ? 'SYNTHESIS_OUTPUT_TRUNCATED'
@@ -5894,6 +6070,8 @@ ${transitsText ? `\n${transitsText}` : ''}`;
         }
 
         if (willRetryTruncated) {
+          recoveryAttemptsUsed += 1;
+          checkpointState.recoveryAttemptsUsed = recoveryAttemptsUsed;
           currentStepMaxTokens = escalatedMaxTokens;
           await persistIncrementalCheckpoint({
             stageKey: `primary_pass_${i + 1}_truncated_retrying`,
@@ -5965,6 +6143,16 @@ ${transitsText ? `\n${transitsText}` : ''}`;
 
       lastPrimaryCompletionTokens =
         completedPassCompletionTokens > 0 ? completedPassCompletionTokens : lastPrimaryCompletionTokens;
+      lastPrimaryFinishReason = completedPassOut.finishReason ?? null;
+      lastPrimaryStepContext = {
+        model: completedPassOut.model ?? stepModel,
+        maxTokens: currentStepMaxTokens,
+        ceiling: stepCeiling,
+        systemPrompt: systemPromptForPass,
+        userPrompt: prompt,
+        title: step.title,
+        stepNumber: step.stepNumber || i + 1,
+      };
 
       stepOutputs.push({
         stepNumber: step.stepNumber || i + 1,
@@ -6005,13 +6193,16 @@ ${transitsText ? `\n${transitsText}` : ''}`;
       accumulatedContext = stepOutputs.map((s) => `### ${s.title}\n${s.content}`).join('\n\n');
     }
 
-    // Mandatory Verification & AutoCorrect Pass (NEVER gated as premium!)
+    // Mandatory Essential Integrity Gate (deterministic_only default) OR full LLM Verify & AutoCorrect
     await renewLease();
     await writeFenced({
-      stage_key: 'verify_initial',
+      stage_key: effectiveVerificationMode === 'deterministic_only' ? 'verify_deterministic' : 'verify_initial',
       stage_started_at: new Date().toISOString(),
       last_progress_at: new Date().toISOString(),
-      progress_step: 'Verifying factual grounding, deliverables & epistemic safety',
+      progress_step:
+        effectiveVerificationMode === 'deterministic_only'
+          ? 'Checking essential factual safety & integrity invariants'
+          : 'Verifying factual grounding, deliverables & epistemic safety',
       step_outputs_json: stepOutputs,
     });
 
@@ -6031,7 +6222,8 @@ ${transitsText ? `\n${transitsText}` : ''}`;
         ? autoCorrectPromptRecord.promptBody
         : null;
 
-    let verifyResult;
+    let verifyResult: Awaited<ReturnType<typeof verifyAndAutoCorrectConsultation>>;
+    let deterministicWarningsForTrace: VerificationDefect[] = [];
     const preVerifyTokens = { ...tokenTotals };
     const preVerifyCostUsd = costRef.usd;
     const preVerifyAnyCostMissing = anyCostMissing;
@@ -6059,6 +6251,305 @@ ${transitsText ? `\n${transitsText}` : ''}`;
       : true;
     const allRequiredTemporalAvailable = effectiveTemporalDelivered && hasBothPartnerTemporal;
     try {
+      if (effectiveVerificationMode === 'deterministic_only') {
+        // Bypass LLM verifier/adjudicator/AutoCorrect completely (0 calls).
+        const primaryDraft =
+          checkpointState.lastAutoCorrectedMarkdown && checkpointState.lastAutoCorrectedMarkdown.trim()
+            ? checkpointState.lastAutoCorrectedMarkdown
+            : stepOutputs[stepOutputs.length - 1]?.content ?? '';
+        let currentDraft = primaryDraft;
+        let currentFinishReason = lastPrimaryFinishReason;
+
+        const initialDet = runDeterministicVerificationChecks({
+          markdown: currentDraft,
+          deliverables,
+          config: catalogItem.verification_config_json,
+          groundedEvidenceBrief: combinedEvidenceBrief,
+          targetDateIso,
+          temporalRequired: temporalRequiredForConsultation,
+          temporalEvidenceAvailable: allRequiredTemporalAvailable,
+        });
+        let classification = classifyDeterministicIntegrityDefects({
+          markdown: currentDraft,
+          deterministic: initialDet,
+          deliverables,
+          finishReason: currentFinishReason,
+        });
+        let finalDet = initialDet;
+
+        // At most 1 additional recovery attempt beyond planned synthesis passes,
+        // shared between truncation recovery and blocking deterministic integrity correction.
+        if (
+          classification.blockingDefects.length > 0 &&
+          recoveryAttemptsUsed < 1 &&
+          lastPrimaryStepContext
+        ) {
+          recoveryAttemptsUsed += 1;
+          checkpointState.recoveryAttemptsUsed = recoveryAttemptsUsed;
+          const retryItems = [
+            ...classification.blockingDefects.map(
+              (d) => `- [BLOCKING ${d.code}] ${d.message}${d.excerpt ? ` (excerpt: "${d.excerpt.slice(0, 140)}")` : ''}`
+            ),
+            ...classification.retryHintDefects
+              .slice(0, 4)
+              .map((d) => `- [HINT ${d.code}] ${d.message}`),
+          ].join('\n');
+          const retryPrompt = `${lastPrimaryStepContext.userPrompt}\n\n[INTEGRITY CORRECTION PASS — FIX ONLY THE FOLLOWING DEFECTS AND RETURN THE COMPLETE REPORT]\n${retryItems}\n\nEnsure zero fabricated probability percentages, zero 0–100 or scalar composite scores, Rahu/Ketu Shadbala/Ashtakavarga isolated as null/not applicable, zero fatalism/medical/legal/guaranteed-return claims, accurate classical Nakshatra lordships and Dasha chronology, and all required deliverable sections addressed clearly.`;
+          const retryMaxTokens = isFinishReasonTruncated(currentFinishReason)
+            ? computeEscalatedSynthesisMaxTokens(
+                lastPrimaryStepContext.maxTokens,
+                lastPrimaryStepContext.ceiling
+              )
+            : lastPrimaryStepContext.maxTokens;
+          const retryStartedMs = Date.now();
+          const retryStartedAt = new Date().toISOString();
+          const retryStageName = `primary_pass_${lastPrimaryStepContext.stepNumber}_integrity_retry`;
+
+          await renewLease();
+          await writeFenced({
+            stage_key: 'primary_integrity_retry',
+            stage_started_at: retryStartedAt,
+            last_progress_at: retryStartedAt,
+            progress_step: 'Correcting essential integrity issues (single bounded retry)',
+            checkpoint_json: { ...checkpointState },
+          });
+
+          let retryOut: ReportLlmCompletionOutput | null = null;
+          let retryErrMsg: string | null = null;
+          try {
+            retryOut = await invokeLlm({
+              model: lastPrimaryStepContext.model,
+              maxTokens: retryMaxTokens,
+              temperature: primaryTemperature,
+              reasoningEffort: primaryReasoning.reasoningEffort,
+              disableReasoning: primaryReasoning.disableReasoning,
+              purpose: 'synthesis',
+              system: lastPrimaryStepContext.systemPrompt,
+              prompt: retryPrompt,
+            });
+          } catch (rErr) {
+            retryErrMsg = rErr instanceof Error ? rErr.message : String(rErr);
+          }
+
+          const retryDurationMs = retryOut?.durationMs ?? Math.max(0, Date.now() - retryStartedMs);
+          const retryPromptTokens = Number.isFinite(retryOut?.promptTokens)
+            ? Math.max(0, Math.round(retryOut!.promptTokens!))
+            : 0;
+          const retryCompletionTokens = Number.isFinite(retryOut?.completionTokens)
+            ? Math.max(0, Math.round(retryOut!.completionTokens!))
+            : 0;
+          const retryTotalTokens = Number.isFinite(retryOut?.totalTokens)
+            ? Math.max(0, Math.round(retryOut!.totalTokens!))
+            : retryPromptTokens + retryCompletionTokens;
+          const retryCostUsd =
+            typeof retryOut?.costUsd === 'number' && Number.isFinite(retryOut.costUsd)
+              ? retryOut.costUsd
+              : null;
+
+          upsertStageRecord(capturedPrimaryStages, {
+            stage: retryStageName,
+            purpose: 'synthesis',
+            attempt: currentAttemptNumber,
+            chunkIndex: null,
+            totalChunks: null,
+            requestParams: {
+              model: retryOut?.model ?? lastPrimaryStepContext.model,
+              temperature: primaryTemperature ?? null,
+              reasoningEffort: effectiveConfig.generation.reasoningEffort ?? null,
+              disableReasoning: primaryReasoning.disableReasoning ?? null,
+              maxTokens: retryMaxTokens,
+              jsonMode: false,
+              provider: 'openrouter',
+            },
+            systemPrompt: lastPrimaryStepContext.systemPrompt,
+            userPrompt: retryPrompt,
+            rawResponse: retryOut?.text ?? '',
+            parsedJson: null,
+            durationMs: retryDurationMs,
+            promptTokens: retryPromptTokens,
+            completionTokens: retryCompletionTokens,
+            totalTokens: retryTotalTokens,
+            costUsd: retryCostUsd,
+            error: retryErrMsg,
+            startedAt: retryStartedAt,
+            completedAt: new Date().toISOString(),
+            status: retryErrMsg || !retryOut?.text?.trim() ? 'failed' : 'completed',
+            provider: 'openrouter',
+            cachedTokens: retryOut?.cachedTokens ?? null,
+            reasoningTokens: retryOut?.reasoningTokens ?? null,
+            upstreamRequestId: retryOut?.upstreamRequestId ?? null,
+            finishReason: retryOut?.finishReason ?? null,
+            retryCount: retryOut?.retryCount ?? 0,
+            timedOut: Boolean(retryOut?.timedOut),
+            normalizedErrorCode: retryOut?.normalizedErrorCode ?? null,
+            failureKind: retryOut && isFinishReasonTruncated(retryOut.finishReason) ? 'output_truncated' : null,
+          });
+
+          if (retryOut) {
+            accumulateTokenUsage(tokenTotals, costRef, retryOut, 'synthesis');
+            if (retryOut.costUsd === null || retryOut.costUsd === undefined) {
+              anyCostMissing = true;
+            }
+            if (retryOut.text && retryOut.text.trim()) {
+              currentDraft = retryOut.text;
+              currentFinishReason = retryOut.finishReason ?? null;
+              const lastIdx = stepOutputs.length - 1;
+              if (lastIdx >= 0) {
+                stepOutputs[lastIdx] = {
+                  ...stepOutputs[lastIdx],
+                  content: currentDraft,
+                  completedAt: new Date().toISOString(),
+                };
+              }
+            }
+          }
+
+          await persistIncrementalCheckpoint({
+            stageKey: retryErrMsg ? 'primary_integrity_retry_error' : 'primary_integrity_retry_done',
+            stepOutputs,
+            telemetry: {
+              stage: retryStageName,
+              purpose: 'synthesis',
+              model: retryOut?.model ?? lastPrimaryStepContext.model,
+              promptTokens: retryPromptTokens,
+              completionTokens: retryCompletionTokens,
+              totalTokens: retryTotalTokens,
+              costUsd: retryCostUsd,
+              finishReason: retryOut?.finishReason ?? null,
+              retryCount: retryOut?.retryCount ?? 0,
+              timedOut: Boolean(retryOut?.timedOut),
+              normalizedErrorCode: retryOut?.normalizedErrorCode ?? null,
+              durationMs: retryDurationMs,
+              completedAt: new Date().toISOString(),
+            },
+          });
+
+          finalDet = runDeterministicVerificationChecks({
+            markdown: currentDraft,
+            deliverables,
+            config: catalogItem.verification_config_json,
+            groundedEvidenceBrief: combinedEvidenceBrief,
+            targetDateIso,
+            temporalRequired: temporalRequiredForConsultation,
+            temporalEvidenceAvailable: allRequiredTemporalAvailable,
+          });
+          classification = classifyDeterministicIntegrityDefects({
+            markdown: currentDraft,
+            deterministic: finalDet,
+            deliverables,
+            finishReason: currentFinishReason,
+          });
+        }
+
+        // Update preVerify baselines so post-branch token arithmetic stays exact (0 verifier calls added).
+        preVerifyTokens.promptTokens = tokenTotals.promptTokens;
+        preVerifyTokens.completionTokens = tokenTotals.completionTokens;
+        preVerifyTokens.totalTokens = tokenTotals.totalTokens;
+        preVerifyTokens.synthesisPasses = tokenTotals.synthesisPasses;
+        preVerifyTokens.verificationCalls = tokenTotals.verificationCalls;
+        preVerifyTokens.verifierCalls = tokenTotals.verifierCalls;
+        preVerifyTokens.adjudicationCalls = tokenTotals.adjudicationCalls;
+        preVerifyTokens.autoCorrectCalls = tokenTotals.autoCorrectCalls;
+
+        deterministicWarningsForTrace = classification.warnings;
+
+        if (classification.blockingDefects.length > 0) {
+          const blockerCodes = Array.from(
+            new Set(classification.blockingDefects.map((d) => d.code))
+          ).join(', ');
+          const failMessage = `DETERMINISTIC_INTEGRITY_BLOCKED: Objective integrity check failed after bounded retry (${blockerCodes}).`;
+          await persistIncrementalCheckpoint({
+            stageKey: 'verify_deterministic_failed',
+            costIsPartial: false,
+          }).catch(() => {});
+          const failedTrace = await buildAndPersistOrderTrace({
+            finalStatus: 'failed',
+            isFinal: true,
+            costIsPartial: false,
+            verificationState: 'failed',
+            verificationMode: 'deterministic_only',
+            independentLlmVerificationPerformed: false,
+            deterministicWarnings: classification.warnings,
+            errorCode: 'DETERMINISTIC_INTEGRITY_BLOCKED',
+            errorMessage: failMessage,
+            verificationStages: [],
+            overflowLogs: [],
+            initialDeterministic: initialDet,
+            finalDeterministic: finalDet,
+            defectsFound: initialDet.defectsFound,
+            remainingDefects: classification.blockingDefects,
+            autoCorrected: false,
+            autoCorrectPasses: 0,
+            verifierRan: false,
+            verifierAttempted: false,
+            verifierParsed: false,
+            finalMarkdown: null,
+            reportSummaryCapsule: null,
+            legacyPinnedDirectiveText: legacyPinnedDirectiveText || null,
+            failureClassification: 'deterministic_integrity_blocked',
+          });
+          await refundOrderOnFailure(failMessage);
+          return {
+            ok: false,
+            errorCode: 'DETERMINISTIC_INTEGRITY_BLOCKED',
+            error: failMessage,
+            trace: failedTrace,
+          };
+        }
+
+        const reportSummaryCapsule = buildFallbackReportSummaryCapsule({
+          reportTitle: catalogItem.name,
+          astrologyMode: mode,
+          chartVersion: partnerDossier
+            ? `A:${dossier.chartVersion}|B:${partnerDossier.chartVersion}`
+            : dossier.chartVersion,
+          finalMarkdown: currentDraft,
+          provenanceNotices: combinedNotices,
+          deliverablesCovered: finalDet.deliverablesCovered,
+        });
+
+        verifyResult = {
+          finalMarkdown: currentDraft,
+          reportSummaryCapsule,
+          verificationJson: {
+            passed: true,
+            checksRun: finalDet.checksRun,
+            defectsFound: initialDet.defectsFound,
+            warnings: classification.warnings,
+            autoCorrected: false,
+            autoCorrectPasses: 0,
+            deliverablesCovered: finalDet.deliverablesCovered,
+            deliverablesMissing: finalDet.deliverablesMissing,
+            verifierRan: false,
+            verifierAttempted: false,
+            verifierParsed: false,
+            verificationMode: 'deterministic_only',
+            independentLlmVerificationPerformed: false,
+            remainingDefects: [],
+            verifiedAt: new Date().toISOString(),
+          },
+          usage: {
+            promptTokens: 0,
+            completionTokens: 0,
+            totalTokens: 0,
+            costUsd: null,
+            calls: 0,
+            verifierCalls: 0,
+            adjudicationCalls: 0,
+            autoCorrectCalls: 0,
+          },
+          traceStages: [],
+          overflowLogs: [],
+          initialDeterministic: initialDet,
+          finalDeterministic: finalDet,
+          autoCorrectMethodologyDelivered: false,
+          autoCorrectMethodologyKeys: [],
+          autoCorrectMethodologyTruncated: false,
+          autoCorrectMethodologyTruncatedKeys: [],
+          autoCorrectMethodologyRawChars: 0,
+          autoCorrectMethodologyRenderedChars: 0,
+        };
+      } else {
       verifyResult = await verifyAndAutoCorrectConsultation({
         draftMarkdown:
           checkpointState.lastAutoCorrectedMarkdown && checkpointState.lastAutoCorrectedMarkdown.trim()
@@ -6332,6 +6823,7 @@ ${transitsText ? `\n${transitsText}` : ''}`;
           };
         },
       });
+      }
     } catch (verifyErr) {
       if (verifyErr instanceof LeaseLostError) {
         throw verifyErr;
@@ -6458,7 +6950,8 @@ ${transitsText ? `\n${transitsText}` : ''}`;
         ((preVerifyCostUsd ?? 0) + verifyResult.usage.costUsd + (customRoutingCostUsd ?? 0)).toFixed(6)
       );
     } else if (lastLiveVerifyUsage.calls === 0) {
-      costRef.usd = preVerifyCostUsd;
+      costRef.usd =
+        effectiveVerificationMode === 'deterministic_only' ? costRef.usd : preVerifyCostUsd;
     }
 
     // Automatic Report-to-Chat (idempotent & retry-safe) preserving chartVersion + EntityRef[] citations + requested consultant + customer context
@@ -6512,6 +7005,11 @@ ${transitsText ? `\n${transitsText}` : ''}`;
             compositeAuthorized: false,
             verifiedAt: verifyResult.verificationJson.verifiedAt,
             autoCorrected: verifyResult.verificationJson.autoCorrected,
+            verificationMode: effectiveVerificationMode,
+            independentLlmVerificationPerformed:
+              effectiveVerificationMode === 'deterministic_only'
+                ? false
+                : Boolean(verifyResult.verificationJson.verifierRan),
             specialistSelectionSource,
             selectedSpecialistSlugs,
             ...(customerQuestionsTextCombined || Object.keys(sanitizedCustomerIntake).length > 0
@@ -6628,11 +7126,23 @@ ${transitsText ? `\n${transitsText}` : ''}`;
       scheduleWebSafeBackground(runPdfTask);
     }
 
+    const completedVerificationState: ReportOrderVerificationState =
+      effectiveVerificationMode === 'deterministic_only'
+        ? 'deterministic_only'
+        : verifyResult.verificationJson.verifierRan
+          ? 'executed'
+          : 'unnecessary';
     const completedTrace = await buildAndPersistOrderTrace({
       finalStatus: 'completed',
       isFinal: true,
       costIsPartial: false,
-      verificationState: verifyResult.verificationJson.verifierRan ? 'executed' : 'unnecessary',
+      verificationState: completedVerificationState,
+      verificationMode: effectiveVerificationMode,
+      independentLlmVerificationPerformed:
+        effectiveVerificationMode === 'deterministic_only'
+          ? false
+          : Boolean(verifyResult.verificationJson.verifierRan),
+      deterministicWarnings: deterministicWarningsForTrace,
       errorCode: null,
       errorMessage: null,
       verificationStages: verifyResult.traceStages,

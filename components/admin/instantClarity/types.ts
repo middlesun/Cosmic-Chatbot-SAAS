@@ -31,6 +31,30 @@ export interface AdminInstantClarityTopic {
   active_product_count?: number;
 }
 
+export interface PromptReadinessComponentSummary {
+  role:
+    | 'master_prompt'
+    | 'general_modifier'
+    | 'comprehensive_modifier'
+    | 'temporal_modifier'
+    | 'output_format'
+    | 'specialist_modifier';
+  slug: string;
+  required: boolean;
+  status: 'found' | 'missing' | 'empty' | 'unavailable';
+  charCount: number;
+}
+
+export interface PromptReadinessSummary {
+  ready: boolean;
+  checkedAt: string;
+  missingSlugs: string[];
+  emptySlugs: string[];
+  unavailableSlugs: string[];
+  components: PromptReadinessComponentSummary[];
+  auditUnavailable?: boolean;
+}
+
 export interface AdminInstantClarityProduct extends AdminReportRecord {
   topic_id?: string | null;
   customer_question?: string | null;
@@ -52,6 +76,7 @@ export interface AdminInstantClarityProduct extends AdminReportRecord {
   delivery_copy?: string | null;
   estimated_duration_label?: string | null;
   prompt_chain_json: ReportStepDraft[];
+  promptReadiness?: PromptReadinessSummary | null;
 }
 
 export interface PlaybookStarterMeta {

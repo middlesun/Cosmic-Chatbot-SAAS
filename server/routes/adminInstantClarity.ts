@@ -33,9 +33,13 @@ import {
 import { resolveConsultationRef } from '../../lib/instantClarityLifecycle';
 import { buildProfilePiiContextFromRecord } from '../services/consultationInspector';
 import {
+  auditVedicReportCatalogReadiness,
   buildOrderProfileSnapshot,
+  checkVedicReportPromptReadiness,
+  PROMPT_READINESS_DISCLAIMER,
   validateIntakeAnswers,
   type CheckoutProfileRow,
+  type VedicPromptReadinessResult,
 } from '../services/instantClarityCheckout';
 import {
   buildReportOrderDiagnosticSummary,
@@ -562,7 +566,65 @@ router.get('/products', async (_req: AuthenticatedRequest, res) => {
       prices: p.prices || {},
     }));
 
-  res.json({ products: rows || [], creditPacks });
+  const productRows = (rows || []) as Array<Record<string, unknown>>;
+  let readinessById = new Map<string, VedicPromptReadinessResult>();
+  let auditErrorMsg: string | null = null;
+  if (productRows.length > 0) {
+    try {
+      const globalSettings = await getInstantClarityGlobalSettings();
+      readinessById = await auditVedicReportCatalogReadiness({
+        items: productRows.map((row) => ({
+          id: String(row.id || ''),
+          ci_config_json: row.ci_config_json,
+          is_custom_order_template: Boolean(row.is_custom_order_template),
+        })),
+        globalSettings,
+      });
+    } catch (err) {
+      auditErrorMsg = err instanceof Error ? err.message : String(err);
+      logger.warn('[adminInstantClarity] Prompt readiness audit unavailable on GET /products', {
+        error: auditErrorMsg,
+      });
+    }
+  }
+
+  const checkedFallbackAt = new Date().toISOString();
+  const enrichedProducts = productRows.map((row) => {
+    if (isWesternReportCatalogConfig(row.ci_config_json)) {
+      return row;
+    }
+    const readiness = readinessById.get(String(row.id || ''));
+    if (readiness) {
+      return {
+        ...row,
+        promptReadiness: {
+          ...readiness,
+          auditUnavailable: readiness.unavailableSlugs.length > 0,
+        },
+      };
+    }
+    if (auditErrorMsg) {
+      return {
+        ...row,
+        promptReadiness: {
+          ready: false,
+          checkedAt: checkedFallbackAt,
+          missingSlugs: [],
+          emptySlugs: [],
+          unavailableSlugs: [],
+          components: [],
+          auditUnavailable: true,
+        },
+      };
+    }
+    return row;
+  });
+
+  res.json({
+    products: enrichedProducts,
+    creditPacks,
+    promptReadinessDisclaimer: PROMPT_READINESS_DISCLAIMER,
+  });
 });
 
 // ─── b2) Portable Individual & Bulk JSON Export / Import + Duplicate ─────────
@@ -1504,7 +1566,7 @@ router.post('/products/:id/test-order', async (req: AuthenticatedRequest, res) =
 
   const { data: catalogItem, error: catErr } = await supabaseAdmin
     .from('report_catalog')
-    .select('id, slug, name, requires_synastry, intake_schema_json, is_active, ci_config_json')
+    .select('id, slug, name, requires_synastry, is_custom_order_template, intake_schema_json, is_active, ci_config_json')
     .eq('id', productId)
     .maybeSingle();
 
@@ -1518,6 +1580,46 @@ router.post('/products/:id/test-order', async (req: AuthenticatedRequest, res) =
       code: 'VEDIC_ONLY_REPORT',
       error:
         'Instant Clarity consultations and reports are currently offered exclusively in Vedic Astrology (Jyotisha / Sidereal).',
+    });
+    return;
+  }
+
+  // Pre-queue Vedic prompt readiness gate (exact parity with customer checkout)
+  try {
+    const globalSettings = await getInstantClarityGlobalSettings();
+    const readiness = await checkVedicReportPromptReadiness({
+      globalSettings,
+      ciConfig: (catalogItem as { ci_config_json?: Record<string, unknown> | null }).ci_config_json,
+      isCustomOrderTemplate: Boolean(
+        (catalogItem as { is_custom_order_template?: boolean | null }).is_custom_order_template
+      ),
+    });
+    if (!readiness.ready) {
+      const missingList = [
+        ...readiness.missingSlugs.map((s) => `${s} (missing)`),
+        ...readiness.emptySlugs.map((s) => `${s} (empty)`),
+        ...readiness.unavailableSlugs.map((s) => `${s} (unavailable)`),
+      ];
+      res.status(400).json({
+        code: 'REQUIRED_PROMPT_MISSING',
+        error: `Cannot queue test order: required prompt component(s) unavailable — ${missingList.join(', ')}.`,
+        promptReadiness: {
+          ...readiness,
+          auditUnavailable: readiness.unavailableSlugs.length > 0,
+        },
+        disclaimer: PROMPT_READINESS_DISCLAIMER,
+      });
+      return;
+    }
+  } catch (readinessErr) {
+    logger.warn('[adminInstantClarity] Prompt readiness check failed on POST /test-order', {
+      productId,
+      error: readinessErr instanceof Error ? readinessErr.message : String(readinessErr),
+    });
+    res.status(400).json({
+      code: 'REQUIRED_PROMPT_MISSING',
+      error: 'Cannot queue test order: unable to verify required prompt components right now.',
+      disclaimer: PROMPT_READINESS_DISCLAIMER,
     });
     return;
   }
@@ -2183,13 +2285,22 @@ export function buildLiveOrFallbackOrderTrace(
     row.verification_json && typeof row.verification_json === 'object'
       ? (row.verification_json as Record<string, unknown>)
       : null;
+  const verificationModeFromJson =
+    verif?.verificationMode === 'deterministic_only' ||
+    verif?.verificationMode === 'full_llm_verify_autocorrect'
+      ? verif.verificationMode
+      : undefined;
   const verificationState: ReportOrderTrace['verificationState'] = verif
-    ? verif.verifierRan === false &&
-      Number(tokensObj.verificationCalls || tokensObj.verifierCalls || 0) === 0
-      ? 'skipped'
-      : verif.passed === false
+    ? verificationModeFromJson === 'deterministic_only'
+      ? verif.passed === false
         ? 'failed'
-        : 'executed'
+        : 'deterministic_only'
+      : verif.verifierRan === false &&
+          Number(tokensObj.verificationCalls || tokensObj.verifierCalls || 0) === 0
+        ? 'skipped'
+        : verif.passed === false
+          ? 'failed'
+          : 'executed'
     : finalStatus === 'queued' || finalStatus === 'processing'
       ? 'pending'
       : Number(tokensObj.verificationCalls || tokensObj.verifierCalls || tokensObj.adjudicationCalls || 0) > 0
@@ -2228,6 +2339,15 @@ export function buildLiveOrFallbackOrderTrace(
     costIsPartial: lifecycle.costDisplayState === 'partial',
     costDisplayState: lifecycle.costDisplayState,
     verificationState,
+    ...(verificationModeFromJson ? { verificationMode: verificationModeFromJson } : {}),
+    ...(typeof verif?.independentLlmVerificationPerformed === 'boolean'
+      ? { independentLlmVerificationPerformed: verif.independentLlmVerificationPerformed }
+      : verificationState === 'deterministic_only'
+        ? { independentLlmVerificationPerformed: false }
+        : {}),
+    ...(Array.isArray(verif?.warnings)
+      ? { deterministicWarnings: verif!.warnings as ReportOrderTrace['deterministicWarnings'] }
+      : {}),
     checkpointInventory,
     reconciliation: opts.reconciliation ?? null,
     integritySummary: buildIntegritySummaryFromOrder(row, null, isLegacyFallback, fallbackNotice),
@@ -3572,6 +3692,7 @@ router.put('/settings', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
+  invalidateInstantClarityCatalogCache();
   const resolvedPrompts = await resolveGlobalSettingsPromptRefs(result.settings);
   res.json({
     ok: true,

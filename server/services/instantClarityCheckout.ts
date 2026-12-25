@@ -22,11 +22,16 @@ import {
   getPricingConfig,
 } from './platformSettings';
 import {
+  DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
   isWesternReportCatalogConfig,
+  resolveEffectiveInstantClarityConfig,
   sanitizeFunnelEventPayload,
+  type ConsultationCiConfig,
+  type InstantClarityGlobalSettings,
   type IntakeFieldSpec,
 } from '../../lib/instantClaritySchema';
 import { resolveConsultationRef } from '../../lib/instantClarityLifecycle';
+import type { ResolvedMasterPromptRecord } from './directCiConsultation';
 
 export type CheckoutDispatchOutcome = 'sent' | 'sent_ack_uncertain' | 'failed' | 'local_fallback';
 
@@ -223,12 +228,319 @@ export interface CheckoutPersistenceAdapter {
     productSlug?: string | null;
     metadata?: Record<string, string | number | boolean | null>;
   }): Promise<void>;
+  getGlobalSettings?(): Promise<InstantClarityGlobalSettings | null>;
+  resolveMasterPrompt?(slug: string): Promise<ResolvedMasterPromptRecord>;
   enqueueOrder(orderId: string, appOrigin: string, astrologyMode: 'vedic' | 'western'): void;
   enqueueOrderAsync?(
     orderId: string,
     appOrigin: string,
     astrologyMode: 'vedic' | 'western'
   ): Promise<CheckoutDispatchOutcome>;
+}
+
+export type PromptReadinessComponentStatus = 'found' | 'missing' | 'empty' | 'unavailable';
+
+export interface PromptReadinessComponent {
+  role:
+    | 'master_prompt'
+    | 'general_modifier'
+    | 'comprehensive_modifier'
+    | 'temporal_modifier'
+    | 'output_format'
+    | 'specialist_modifier';
+  slug: string;
+  required: boolean;
+  status: PromptReadinessComponentStatus;
+  charCount: number;
+}
+
+export interface VedicPromptReadinessResult {
+  ready: boolean;
+  checkedAt: string;
+  missingSlugs: string[];
+  emptySlugs: string[];
+  unavailableSlugs: string[];
+  components: PromptReadinessComponent[];
+  auditUnavailable?: boolean;
+  disclaimer?: string;
+}
+
+export type PromptReadinessResolver = (slug: string) => Promise<ResolvedMasterPromptRecord>;
+
+export const PROMPT_READINESS_DISCLAIMER =
+  'Prompt readiness verifies configuration completeness only — not guaranteed end-to-end execution or commercial QA approval.';
+
+export const REQUIRED_PROMPT_MISSING_CUSTOMER_MESSAGE =
+  'This consultation configuration is temporarily unavailable. No credits were charged. Please choose another consultation or try again later.';
+
+const PROMPT_READINESS_CACHE_TTL_MS = 30_000;
+const promptReadinessCache = new Map<
+  string,
+  { record: ResolvedMasterPromptRecord; expiresAt: number }
+>();
+
+export function invalidatePromptReadinessCache(): void {
+  promptReadinessCache.clear();
+}
+
+function createCachedPromptReadinessResolver(
+  baseResolver: PromptReadinessResolver,
+  options?: { useGlobalCache?: boolean; skipCache?: boolean }
+): PromptReadinessResolver {
+  const inflight = new Map<string, Promise<ResolvedMasterPromptRecord>>();
+  const localMemo = new Map<string, ResolvedMasterPromptRecord>();
+  const useGlobal = Boolean(options?.useGlobalCache) && !options?.skipCache;
+
+  return (slug: string): Promise<ResolvedMasterPromptRecord> => {
+    const clean = slug.trim();
+    const key = clean.toLowerCase();
+
+    if (localMemo.has(key)) {
+      return Promise.resolve(localMemo.get(key)!);
+    }
+    if (useGlobal) {
+      const hit = promptReadinessCache.get(key);
+      if (hit && hit.expiresAt > Date.now()) {
+        localMemo.set(key, hit.record);
+        return Promise.resolve(hit.record);
+      }
+    }
+    const existing = inflight.get(key);
+    if (existing) return existing;
+
+    const promise = Promise.resolve()
+      .then(() => baseResolver(clean))
+      .then((rec): ResolvedMasterPromptRecord => {
+        localMemo.set(key, rec);
+        if (useGlobal && rec.status !== 'error') {
+          promptReadinessCache.set(key, {
+            record: rec,
+            expiresAt: Date.now() + PROMPT_READINESS_CACHE_TTL_MS,
+          });
+        }
+        inflight.delete(key);
+        return rec;
+      })
+      .catch((err): ResolvedMasterPromptRecord => {
+        inflight.delete(key);
+        const unavailableRec: ResolvedMasterPromptRecord = {
+          status: 'error',
+          slug: clean,
+          category: null,
+          displayName: null,
+          version: null,
+          updatedAt: null,
+          modelId: null,
+          promptBody: null,
+          charCount: 0,
+          contentHash: null,
+          source: 'error',
+          errorMessage: err instanceof Error ? err.message : String(err),
+        };
+        localMemo.set(key, unavailableRec);
+        return unavailableRec;
+      });
+
+    inflight.set(key, promise);
+    return promise;
+  };
+}
+
+function classifyResolvedPromptRecord(rec: ResolvedMasterPromptRecord | null | undefined): {
+  status: PromptReadinessComponentStatus;
+  charCount: number;
+} {
+  if (!rec || rec.status === 'missing') {
+    return { status: 'missing', charCount: 0 };
+  }
+  const statusStr = String(rec.status || '');
+  if (statusStr === 'error' || statusStr === 'unavailable') {
+    return { status: 'unavailable', charCount: 0 };
+  }
+  const body = typeof rec.promptBody === 'string' ? rec.promptBody.trim() : '';
+  if (statusStr === 'found' && body.length > 0) {
+    return { status: 'found', charCount: body.length };
+  }
+  return { status: 'empty', charCount: 0 };
+}
+
+/**
+ * Validates all mandatory analytical prompt components for a Vedic Instant Clarity package
+ * reusing `resolveEffectiveInstantClarityConfig` and `resolveMasterPromptFromDb`.
+ *
+ * Custom templates (`specialistModifiers: []`) route dynamically via JEV at runtime and
+ * are NEVER blocked for having an empty specialist list — only their mandatory core Vedic
+ * prompts are checked.
+ */
+export async function checkVedicReportPromptReadiness(params: {
+  globalSettings?: InstantClarityGlobalSettings | null;
+  ciConfig?: Partial<ConsultationCiConfig> | Record<string, unknown> | null;
+  isCustomOrderTemplate?: boolean;
+  resolver?: PromptReadinessResolver;
+  skipCache?: boolean;
+}): Promise<VedicPromptReadinessResult> {
+  const checkedAt = new Date().toISOString();
+  const ciCfg =
+    params.ciConfig && typeof params.ciConfig === 'object'
+      ? (params.ciConfig as Partial<ConsultationCiConfig>)
+      : null;
+
+  const { effective } = resolveEffectiveInstantClarityConfig(
+    params.globalSettings || DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
+    ciCfg
+  );
+
+  const specs: Array<{ role: PromptReadinessComponent['role']; slug: string; required: boolean }> = [
+    { role: 'master_prompt', slug: String(effective.masterPromptSlug || '').trim(), required: true },
+    { role: 'general_modifier', slug: String(effective.generalModifierSlug || '').trim(), required: true },
+  ];
+
+  const comprehensiveSlug = String(effective.comprehensiveModifierSlug || '').trim();
+  if (comprehensiveSlug) {
+    specs.push({ role: 'comprehensive_modifier', slug: comprehensiveSlug, required: true });
+  }
+
+  if (effective.includeTemporal) {
+    specs.push({
+      role: 'temporal_modifier',
+      slug: String(effective.temporalModifierSlug || '').trim(),
+      required: true,
+    });
+  }
+
+  const outputFormatSlug = String(effective.outputFormatSlug || '').trim();
+  if (outputFormatSlug) {
+    specs.push({ role: 'output_format', slug: outputFormatSlug, required: false });
+  }
+
+  const specialistSlugs = params.isCustomOrderTemplate
+    ? []
+    : Array.from(
+        new Set(
+          (effective.specialistModifiers || [])
+            .map((s) => String(s || '').trim())
+            .filter(Boolean)
+        )
+      );
+  for (const slug of specialistSlugs) {
+    specs.push({ role: 'specialist_modifier', slug, required: true });
+  }
+
+  const useGlobalCache = !params.resolver;
+  const baseResolver: PromptReadinessResolver = params.resolver
+    ? params.resolver
+    : async (slug: string) => {
+        const { resolveMasterPromptFromDb } = await import('./adaptiveCiConsultation');
+        return resolveMasterPromptFromDb(slug, { skipCache: params.skipCache });
+      };
+  const resolver = createCachedPromptReadinessResolver(baseResolver, {
+    useGlobalCache,
+    skipCache: params.skipCache,
+  });
+
+  const uniqueSlugs = Array.from(new Set(specs.map((s) => s.slug).filter(Boolean)));
+  const resolvedBySlug = new Map<string, ResolvedMasterPromptRecord>();
+  await Promise.all(
+    uniqueSlugs.map(async (slug) => {
+      const rec = await resolver(slug);
+      resolvedBySlug.set(slug.toLowerCase(), rec);
+    })
+  );
+
+  const components: PromptReadinessComponent[] = specs.map((spec) => {
+    if (!spec.slug) {
+      return {
+        role: spec.role,
+        slug: '',
+        required: spec.required,
+        status: 'missing',
+        charCount: 0,
+      };
+    }
+    const rec = resolvedBySlug.get(spec.slug.toLowerCase());
+    const classified = classifyResolvedPromptRecord(rec);
+    return {
+      role: spec.role,
+      slug: spec.slug,
+      required: spec.required,
+      status: classified.status,
+      charCount: classified.charCount,
+    };
+  });
+
+  const missingSlugs = Array.from(
+    new Set(
+      components
+        .filter((c) => c.required && c.status === 'missing')
+        .map((c) => c.slug || `[missing:${c.role}]`)
+    )
+  );
+  const emptySlugs = Array.from(
+    new Set(components.filter((c) => c.required && c.status === 'empty').map((c) => c.slug))
+  );
+  const unavailableSlugs = Array.from(
+    new Set(components.filter((c) => c.required && c.status === 'unavailable').map((c) => c.slug))
+  );
+
+  const ready =
+    missingSlugs.length === 0 && emptySlugs.length === 0 && unavailableSlugs.length === 0;
+
+  return {
+    ready,
+    checkedAt,
+    missingSlugs,
+    emptySlugs,
+    unavailableSlugs,
+    components,
+  };
+}
+
+/**
+ * Batch-audits prompt readiness across multiple catalog packages using a single
+ * deduplicated resolver so shared slugs are queried at most once per audit run.
+ */
+export async function auditVedicReportCatalogReadiness<
+  T extends {
+    id: string;
+    ci_config_json?: unknown;
+    is_custom_order_template?: boolean | null;
+  },
+>(params: {
+  items: T[];
+  globalSettings?: InstantClarityGlobalSettings | null;
+  resolver?: PromptReadinessResolver;
+  skipCache?: boolean;
+}): Promise<Map<string, VedicPromptReadinessResult>> {
+  const useGlobalCache = !params.resolver;
+  const baseResolver: PromptReadinessResolver = params.resolver
+    ? params.resolver
+    : async (slug: string) => {
+        const { resolveMasterPromptFromDb } = await import('./adaptiveCiConsultation');
+        return resolveMasterPromptFromDb(slug, { skipCache: params.skipCache });
+      };
+  const sharedResolver = createCachedPromptReadinessResolver(baseResolver, {
+    useGlobalCache,
+    skipCache: params.skipCache,
+  });
+
+  const results = new Map<string, VedicPromptReadinessResult>();
+  await Promise.all(
+    params.items.map(async (item) => {
+      if (isWesternReportCatalogConfig(item.ci_config_json)) return;
+      const res = await checkVedicReportPromptReadiness({
+        globalSettings: params.globalSettings,
+        ciConfig:
+          item.ci_config_json && typeof item.ci_config_json === 'object'
+            ? (item.ci_config_json as Partial<ConsultationCiConfig>)
+            : null,
+        isCustomOrderTemplate: Boolean(item.is_custom_order_template),
+        resolver: sharedResolver,
+        skipCache: params.skipCache,
+      });
+      results.set(item.id, res);
+    })
+  );
+  return results;
 }
 
 export interface CheckoutActor {
@@ -373,6 +685,12 @@ async function prepareOrderItems(params: {
   const prepared: PreparedOrderItem[] = [];
   const profileCache = new Map<string, CheckoutProfileRow | null>();
   const catalogCache = new Map<string, CheckoutCatalogRow | null>();
+  let cachedGlobalSettings: InstantClarityGlobalSettings | null | undefined;
+  const scopedPromptResolver = params.deps.resolveMasterPrompt
+    ? createCachedPromptReadinessResolver(params.deps.resolveMasterPrompt, {
+        useGlobalCache: false,
+      })
+    : null;
 
   const loadProfileOwned = async (
     profileId: string,
@@ -606,6 +924,44 @@ async function prepareOrderItems(params: {
       const partnerRes = await loadProfileOwned(rawPartnerId, 'partner');
       if (partnerRes.ok === false) return { ok: false, result: partnerRes.result };
       partnerProfile = partnerRes.profile;
+    }
+
+    // Pre-purchase Vedic prompt readiness gate: verify all mandatory prompt components
+    // BEFORE profile activation, credit debit, or DB order insert.
+    if (scopedPromptResolver) {
+      if (cachedGlobalSettings === undefined) {
+        cachedGlobalSettings = params.deps.getGlobalSettings
+          ? await params.deps.getGlobalSettings()
+          : DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS;
+      }
+      const readiness = await checkVedicReportPromptReadiness({
+        globalSettings: cachedGlobalSettings,
+        ciConfig:
+          catalogItem.ci_config_json && typeof catalogItem.ci_config_json === 'object'
+            ? (catalogItem.ci_config_json as Partial<ConsultationCiConfig>)
+            : null,
+        isCustomOrderTemplate: isCustomOrder,
+        resolver: scopedPromptResolver,
+      });
+      if (!readiness.ready) {
+        logger.warn('[instantClarityCheckout] Pre-purchase prompt readiness gate rejected order', {
+          catalogId: catalogItem.id,
+          catalogSlug: catalogItem.slug || null,
+          isCustomOrder,
+          missingSlugs: readiness.missingSlugs,
+          emptySlugs: readiness.emptySlugs,
+          unavailableSlugs: readiness.unavailableSlugs,
+        });
+        return {
+          ok: false,
+          result: {
+            ok: false,
+            httpStatus: 400,
+            code: 'REQUIRED_PROMPT_MISSING',
+            error: REQUIRED_PROMPT_MISSING_CUSTOMER_MESSAGE,
+          },
+        };
+      }
     }
 
     // Strictly server-authoritative pricing: NEVER trust client-supplied agreedPriceCredits!
@@ -1527,6 +1883,16 @@ export function createSupabaseCheckoutAdapter(
       } catch (err) {
         logger.warn('[instantClarityCheckout] Non-fatal funnel event insert error', { error: err });
       }
+    },
+
+    async getGlobalSettings() {
+      const { getInstantClarityGlobalSettings } = await import('./platformSettings');
+      return getInstantClarityGlobalSettings();
+    },
+
+    async resolveMasterPrompt(slug) {
+      const { resolveMasterPromptFromDb } = await import('./adaptiveCiConsultation');
+      return resolveMasterPromptFromDb(slug);
     },
 
     enqueueOrder,

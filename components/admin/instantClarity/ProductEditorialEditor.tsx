@@ -68,6 +68,7 @@ interface ProductEditorialEditorProps {
   creditPacks: CreditPackLike[];
   globalSettings: InstantClarityGlobalSettings;
   resolvedPrompts: Record<string, ResolvedPromptRef>;
+  promptReadinessDisclaimer?: string;
   getAccessToken: () => Promise<string | null>;
   onSaved: (product: AdminInstantClarityProduct, isNew: boolean) => void;
   onDeleted: (productId: string) => void;
@@ -319,6 +320,7 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
   creditPacks,
   globalSettings,
   resolvedPrompts,
+  promptReadinessDisclaimer = 'Prompt readiness verifies configuration completeness only — not guaranteed end-to-end execution or commercial QA approval.',
   getAccessToken,
   onSaved,
   onDeleted,
@@ -1402,78 +1404,146 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
   );
 
   // Shared Verification & AutoCorrect Summary/Controls card
-  const renderVerificationLockCard = () => (
-    <div className="rounded-2xl border border-[#2D6A4F]/25 bg-[#2D6A4F]/6 p-4 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-[#2D6A4F]" />
-          <span className="text-xs font-semibold text-[#1F4B37]">
-            Mandatory Verification &amp; AutoCorrect
-          </span>
+  const renderVerificationLockCard = () => {
+    const isDeterministicMode =
+      (globalSettings.verification_mode ?? 'deterministic_only') === 'deterministic_only';
+    return (
+      <div
+        className={`rounded-2xl border p-4 space-y-3 ${
+          isDeterministicMode
+            ? 'border-[#8B7355]/30 bg-[#F7F1E5]/70'
+            : 'border-[#2D6A4F]/25 bg-[#2D6A4F]/6'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldCheck
+              className={`h-4 w-4 ${isDeterministicMode ? 'text-[#7A5E2B]' : 'text-[#2D6A4F]'}`}
+            />
+            <span
+              className={`text-xs font-semibold ${
+                isDeterministicMode ? 'text-[#3D3830]' : 'text-[#1F4B37]'
+              }`}
+            >
+              {isDeterministicMode
+                ? 'Essential Integrity Gate Active (LLM Verification Inactive)'
+                : 'Mandatory Verification & AutoCorrect'}
+            </span>
+          </div>
+          {isPaidActive && (
+            <span
+              className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                isDeterministicMode ? 'text-[#7A5E2B]' : 'text-[#2D6A4F]'
+              }`}
+            >
+              <Lock className="h-3 w-3" />
+              {isDeterministicMode
+                ? 'Global policy: deterministic_only'
+                : 'Locked ON for paid active consultations'}
+            </span>
+          )}
         </div>
-        {isPaidActive && (
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2D6A4F]">
-            <Lock className="h-3 w-3" />
-            Locked ON for paid active consultations
-          </span>
+        {isDeterministicMode ? (
+          <div className="space-y-2 text-[11.5px] text-[#5C5449] leading-relaxed">
+            <p>
+              <strong>Effective policy:</strong> Essential Integrity (deterministic checks + at most 1 bounded recovery attempt beyond planned synthesis passes). Independent LLM verification and AutoCorrect are <strong>currently inactive</strong> under global setting{' '}
+              <code className="text-[11px] bg-[#EAE3D7]/70 px-1 py-0.5 rounded">
+                deterministic_only
+              </code>
+              .
+            </p>
+            <p className="text-[11px] text-[#6E665B]">
+              Stored per-product verification &amp; AutoCorrect settings remain preserved below for when{' '}
+              <code className="text-[10.5px] bg-[#EAE3D7]/70 px-1 py-0.5 rounded">
+                full_llm_verify_autocorrect
+              </code>{' '}
+              is reactivated in Global Settings.
+            </p>
+          </div>
+        ) : (
+          <p className="text-[11.5px] text-[#3A4A3E] leading-relaxed">
+            Audits deliverable coverage, blocks fabricated probabilities, composite scores, and fatalistic/medical claims, and runs bounded AutoCorrect + re-verification before publication.
+          </p>
+        )}
+        {isVedic && isPaidActive ? (
+          <div
+            className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] ${
+              isDeterministicMode ? 'text-[#5C5449]' : 'text-[#1F4B37]'
+            }`}
+          >
+            <span>
+              {isDeterministicMode
+                ? 'Stored verifier: Enabled (inactive)'
+                : 'Verifier: Enabled'}
+            </span>
+            <span>·</span>
+            <span>
+              {isDeterministicMode
+                ? 'Deliverables check: Essential Integrity'
+                : 'Deliverables check: Required'}
+            </span>
+            <span>·</span>
+            <span>
+              {isDeterministicMode
+                ? `Stored AutoCorrect: Enabled (inactive · max ${globalSettings.max_autocorrect_passes} ${globalSettings.max_autocorrect_passes === 1 ? 'pass' : 'passes'})`
+                : `AutoCorrect: Enabled (max ${globalSettings.max_autocorrect_passes} ${globalSettings.max_autocorrect_passes === 1 ? 'pass' : 'passes'})`}
+            </span>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <label
+              className={`inline-flex items-center gap-2 ${
+                isDeterministicMode ? 'text-[#5C5449]' : 'text-[#1F4B37]'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={isPaidActive ? true : verifEnabled}
+                disabled={isPaidActive}
+                onChange={(e) => setVerifEnabled(e.target.checked)}
+                className="accent-[#2D6A4F]"
+              />
+              Verification enabled
+            </label>
+            <label
+              className={`inline-flex items-center gap-2 ${
+                isDeterministicMode ? 'text-[#5C5449]' : 'text-[#1F4B37]'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={isPaidActive ? true : verifRequireCoverage}
+                disabled={isPaidActive}
+                onChange={(e) => setVerifRequireCoverage(e.target.checked)}
+                className="accent-[#2D6A4F]"
+              />
+              Require deliverables
+            </label>
+            <label
+              className={`inline-flex items-center gap-2 ${
+                isDeterministicMode ? 'text-[#5C5449]' : 'text-[#1F4B37]'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={isPaidActive ? true : verifAutoCorrect}
+                disabled={isPaidActive}
+                onChange={(e) => setVerifAutoCorrect(e.target.checked)}
+                className="accent-[#2D6A4F]"
+              />
+              AutoCorrect enabled
+            </label>
+            <CustomSelect
+              value={verifMaxPasses}
+              onChange={setVerifMaxPasses}
+              options={AUTOCORRECT_PASS_OPTIONS}
+              size="sm"
+            />
+          </div>
         )}
       </div>
-      <p className="text-[11.5px] text-[#3A4A3E] leading-relaxed">
-        Audits deliverable coverage, blocks fabricated probabilities, composite scores, and fatalistic/medical claims, and runs bounded AutoCorrect + re-verification before publication.
-      </p>
-      {isVedic && isPaidActive ? (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-[#1F4B37]">
-          <span>Verifier: Enabled</span>
-          <span>·</span>
-          <span>Deliverables check: Required</span>
-          <span>·</span>
-          <span>
-            AutoCorrect: Enabled (max {globalSettings.max_autocorrect_passes}{' '}
-            {globalSettings.max_autocorrect_passes === 1 ? 'pass' : 'passes'})
-          </span>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-          <label className="inline-flex items-center gap-2 text-[#1F4B37]">
-            <input
-              type="checkbox"
-              checked={isPaidActive ? true : verifEnabled}
-              disabled={isPaidActive}
-              onChange={(e) => setVerifEnabled(e.target.checked)}
-              className="accent-[#2D6A4F]"
-            />
-            Verification enabled
-          </label>
-          <label className="inline-flex items-center gap-2 text-[#1F4B37]">
-            <input
-              type="checkbox"
-              checked={isPaidActive ? true : verifRequireCoverage}
-              disabled={isPaidActive}
-              onChange={(e) => setVerifRequireCoverage(e.target.checked)}
-              className="accent-[#2D6A4F]"
-            />
-            Require deliverables
-          </label>
-          <label className="inline-flex items-center gap-2 text-[#1F4B37]">
-            <input
-              type="checkbox"
-              checked={isPaidActive ? true : verifAutoCorrect}
-              disabled={isPaidActive}
-              onChange={(e) => setVerifAutoCorrect(e.target.checked)}
-              className="accent-[#2D6A4F]"
-            />
-            AutoCorrect enabled
-          </label>
-          <CustomSelect
-            value={verifMaxPasses}
-            onChange={setVerifMaxPasses}
-            options={AUTOCORRECT_PASS_OPTIONS}
-            size="sm"
-          />
-        </div>
-      )}
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="flex flex-col min-w-0">
@@ -1512,6 +1582,30 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
               <span>·</span>
               <span className="font-mono tabular-nums">{formatFixedUsd(priceCredits)}</span>
               <span className="font-mono tabular-nums text-[#8B8275]">({priceCredits.toLocaleString()} units)</span>
+              {!isCreating && product?.promptReadiness && (
+                <>
+                  <span>·</span>
+                  <span
+                    className={
+                      product.promptReadiness.ready
+                        ? 'font-medium text-[#2D6A4F]'
+                        : product.promptReadiness.missingSlugs.length > 0 ||
+                            product.promptReadiness.emptySlugs.length > 0
+                          ? 'font-medium text-[#A94438]'
+                          : 'font-medium text-[#8B8275]'
+                    }
+                    title={promptReadinessDisclaimer}
+                  >
+                    {product.promptReadiness.ready
+                      ? 'Ready'
+                      : product.promptReadiness.missingSlugs.length > 0
+                        ? `Missing prompt: ${product.promptReadiness.missingSlugs.join(', ')}`
+                        : product.promptReadiness.emptySlugs.length > 0
+                          ? `Empty prompt: ${product.promptReadiness.emptySlugs.join(', ')}`
+                          : 'Audit unavailable'}
+                  </span>
+                </>
+              )}
             </p>
           </div>
 

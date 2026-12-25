@@ -14,10 +14,12 @@ import {
 import CustomSelect from '../../app/CustomSelect';
 import {
   DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
+  normalizeInstantClarityVerificationMode,
   type ConsultationSheetMode,
   type InstantClarityGlobalSettings,
   type InstantClarityOverflowStrategy,
   type InstantClarityReasoningEffort,
+  type InstantClarityVerificationMode,
 } from '../../../lib/instantClaritySchema';
 import type { ModelChoiceOption, SystemPromptRecord } from '../PromptLibraryManager';
 import type { InstantClaritySettingsPayload, ResolvedPromptRef } from './types';
@@ -58,6 +60,19 @@ const OVERFLOW_STRATEGY_OPTIONS = [
   },
 ];
 
+const VERIFICATION_MODE_OPTIONS = [
+  {
+    value: 'deterministic_only',
+    label: 'Essential Integrity (Default — Fast, Deterministic Only)',
+    hint: 'Enforces objective safety & accuracy invariants with at most 1 bounded retry. Bypasses LLM verifier, adjudicator, and AutoCorrect.',
+  },
+  {
+    value: 'full_llm_verify_autocorrect',
+    label: 'Experimental Verification & AutoCorrect (Full LLM Pipeline)',
+    hint: 'Runs the full multi-stage LLM verification, adjudication, and AutoCorrect pipeline on newly started orders.',
+  },
+];
+
 const MAX_RETRIES_OPTIONS = [
   { value: '0', label: '0 retries (1 attempt total)' },
   { value: '1', label: '1 retry (2 attempts total)' },
@@ -76,6 +91,10 @@ function cloneSettings(src?: Partial<InstantClarityGlobalSettings> | null): Inst
   return {
     ...DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
     ...(src || {}),
+    verification_mode: normalizeInstantClarityVerificationMode(
+      src?.verification_mode,
+      'deterministic_only'
+    ),
   };
 }
 
@@ -774,6 +793,29 @@ const GlobalSettingsTab: React.FC<GlobalSettingsTabProps> = ({
                   Independent auditing and bounded repair configuration applied to every active paid consultation. Never skips verification silently.
                 </p>
               </div>
+            </div>
+
+            {/* Vedic Report Verification Mode Switch */}
+            <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 sm:p-5 space-y-2.5">
+              <div className="max-w-xl">
+                <FieldHeader
+                  label="Vedic Report Verification Mode"
+                  description="Choose whether newly started orders run Essential Integrity deterministic checks only, or the full experimental LLM verification & AutoCorrect pipeline."
+                />
+                <CustomSelect
+                  value={draft.verification_mode}
+                  onChange={(val) =>
+                    updateField(
+                      'verification_mode',
+                      val as InstantClarityVerificationMode
+                    )
+                  }
+                  options={VERIFICATION_MODE_OPTIONS}
+                />
+              </div>
+              <p className="text-[11px] text-[#6E665B]">
+                When set, the <span className="font-mono">INSTANT_CLARITY_VERIFICATION_MODE</span> environment variable overrides this setting. Changes apply only to newly started orders; in-flight orders keep the mode resolved when execution began.
+              </p>
             </div>
 
             {/* Verifier Sub-group */}

@@ -717,13 +717,23 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
 
   const effectiveVerificationState =
     trace?.verificationState ??
-    (trace?.verifierRan
-      ? trace.remainingDefects.length > 0 && trace.finalStatus === 'failed'
+    (trace?.verificationMode === 'deterministic_only'
+      ? trace.finalStatus === 'failed'
         ? 'failed'
-        : 'executed'
-      : trace?.finalStatus === 'processing' || trace?.finalStatus === 'queued'
-        ? 'pending'
-        : 'skipped');
+        : 'deterministic_only'
+      : trace?.verifierRan
+        ? trace.remainingDefects.length > 0 && trace.finalStatus === 'failed'
+          ? 'failed'
+          : 'executed'
+        : trace?.finalStatus === 'processing' || trace?.finalStatus === 'queued'
+          ? 'pending'
+          : 'skipped');
+
+  const isDeterministicOnlyState = effectiveVerificationState === 'deterministic_only';
+  const verificationStateLabel =
+    effectiveVerificationState === 'deterministic_only'
+      ? 'Essential Integrity (deterministic only — LLM verification/AutoCorrect bypassed)'
+      : effectiveVerificationState;
 
   return (
     <div
@@ -1893,17 +1903,29 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                       Verification Pipeline State
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
-                        effectiveVerificationState === 'executed'
+                      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        effectiveVerificationState === 'executed' || isDeterministicOnlyState
                           ? 'border-[#2D6A4F]/30 bg-[#2D6A4F]/10 text-[#2D6A4F]'
                           : effectiveVerificationState === 'failed'
                             ? 'border-[#7A3E36]/30 bg-[#7A3E36]/10 text-[#7A3E36]'
                             : 'border-[#B8965A]/40 bg-[#F5EFE3] text-[#5E4A24]'
-                      }`}
+                      } ${isDeterministicOnlyState ? '' : 'uppercase tracking-wide'}`}
                     >
-                      {effectiveVerificationState}
+                      {verificationStateLabel}
                     </span>
                   </div>
+                  {(isDeterministicOnlyState || trace.verificationMode === 'deterministic_only') && (
+                    <div className="rounded-2xl border border-[#B8965A]/30 bg-[#F7F1E5]/70 px-4 py-2.5 text-[11.5px] text-[#5C5449]">
+                      Independent LLM verification, adjudication, and AutoCorrect were bypassed for this order (Essential Integrity deterministic mode). Deterministic checks ran with at most one bounded synthesis retry.
+                      {Array.isArray(trace.deterministicWarnings) &&
+                        trace.deterministicWarnings.length > 0 && (
+                          <span className="ml-1 font-medium text-[#5E4A24]">
+                            {trace.deterministicWarnings.length} non-blocking warning
+                            {trace.deterministicWarnings.length === 1 ? '' : 's'} recorded.
+                          </span>
+                        )}
+                    </div>
+                  )}
 
                   {/* Deterministic Checks */}
                   <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
@@ -1930,7 +1952,9 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                     </h4>
                     {stageStats.initialVerifyStages.length === 0 ? (
                       <p className="text-[11.5px] text-[#8B8275]">
-                        No initial verifier LLM stages recorded.
+                        {isDeterministicOnlyState || trace.verificationMode === 'deterministic_only'
+                          ? 'Bypassed — Essential Integrity deterministic mode did not run independent LLM verifier stages.'
+                          : 'No initial verifier LLM stages recorded.'}
                       </p>
                     ) : (
                       <div className="space-y-2.5">

@@ -18,6 +18,7 @@ import {
   type ReportQueueMessage,
 } from '../server/lib/prepQueueProducer';
 import { createInMemoryToolkitRepository } from '../server/services/analyticalToolkit';
+import { DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS } from '../lib/instantClaritySchema';
 import {
   enqueueReportOrderAsync,
   handleReportDlqMessage,
@@ -124,6 +125,10 @@ function makeBaseAdapter(
     getRuntimeConfig: async () => ({
       consultationModel: 'test/model',
       reportPassMaxTokens: 2048,
+    }),
+    getGlobalSettings: async () => ({
+      ...DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
+      verification_mode: 'full_llm_verify_autocorrect',
     }),
     resolveRecipe: async () => null,
     resolvePromptBodies: async () => ({}),

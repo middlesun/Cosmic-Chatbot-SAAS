@@ -506,6 +506,7 @@ async function main() {
       }),
       getGlobalSettings: async () => ({
         ...DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
+        verification_mode: 'full_llm_verify_autocorrect',
         trace_retention_days: 90,
         verifier_context_budget_chars: 9_000,
         verification_max_output_tokens: 8_192,

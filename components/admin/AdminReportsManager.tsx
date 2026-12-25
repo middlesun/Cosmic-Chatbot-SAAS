@@ -123,6 +123,9 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
     DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS
   );
   const [resolvedPrompts, setResolvedPrompts] = useState<Record<string, ResolvedPromptRef>>({});
+  const [promptReadinessDisclaimer, setPromptReadinessDisclaimer] = useState<string>(
+    'Prompt readiness verifies configuration completeness only — not guaranteed end-to-end execution or commercial QA approval.'
+  );
   const [loadingStudio, setLoadingStudio] = useState(true);
   const [studioNotice, setStudioNotice] = useState<string | null>(null);
   const [studioError, setStudioError] = useState<string | null>(null);
@@ -168,6 +171,9 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
         const data = await productsRes.json();
         if (Array.isArray(data.products)) setProducts(data.products);
         if (Array.isArray(data.creditPacks)) setCreditPacks(data.creditPacks);
+        if (typeof data.promptReadinessDisclaimer === 'string' && data.promptReadinessDisclaimer.trim()) {
+          setPromptReadinessDisclaimer(data.promptReadinessDisclaimer.trim());
+        }
       }
 
       if (recipesRes && recipesRes.ok) {
@@ -603,6 +609,27 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
                               )}
                             </span>
                           </div>
+
+                          {item.promptReadiness && (
+                            <div
+                              className="mt-1 pl-4 text-[10.5px] leading-snug"
+                              title={promptReadinessDisclaimer}
+                            >
+                              {item.promptReadiness.ready ? (
+                                <span className="text-[#2D6A4F]">Ready</span>
+                              ) : item.promptReadiness.missingSlugs.length > 0 ? (
+                                <span className="text-[#A94438]">
+                                  Missing prompt: {item.promptReadiness.missingSlugs.join(', ')}
+                                </span>
+                              ) : item.promptReadiness.emptySlugs.length > 0 ? (
+                                <span className="text-[#A94438]">
+                                  Empty prompt: {item.promptReadiness.emptySlugs.join(', ')}
+                                </span>
+                              ) : (
+                                <span className="text-[#8B8275]">Audit unavailable</span>
+                              )}
+                            </div>
+                          )}
                         </button>
 
                         <div className="mt-2 flex items-center gap-1.5 pl-4">
@@ -646,6 +673,7 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
                 creditPacks={creditPacks}
                 globalSettings={globalSettings}
                 resolvedPrompts={resolvedPrompts}
+                promptReadinessDisclaimer={promptReadinessDisclaimer}
                 getAccessToken={getAccessToken}
                 onSaved={handleSaved}
                 onDeleted={handleDeleted}

@@ -23,6 +23,7 @@
  */
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
   buildReportOrderDiagnosticSummary,
@@ -32,6 +33,8 @@ import {
   type ReportOrderTrace,
 } from '../lib/instantClaritySchema';
 import {
+  checkVedicReportPromptReadiness,
+  invalidatePromptReadinessCache,
   placeBatchOrdersWithDeps,
   placeSingleOrderWithDeps,
   type CheckoutPersistenceAdapter,
@@ -212,6 +215,12 @@ function createWorkerHarness(opts: {
   routeFn?: (input: AdaptiveCiRoutingInput) => Promise<AdaptiveCiRoutingResult>;
   onAutoCorrectPrompt?: (prompt: string, system: string) => void;
   forceAutoCorrectOnce?: boolean;
+  verificationMode?: 'deterministic_only' | 'full_llm_verify_autocorrect';
+  evidenceMarkdown?: string;
+  synthesisHandler?: (callIndex: number, prompt: string) => {
+    text: string;
+    finishReason?: string | null;
+  };
 }) {
   const savedTraces: ReportOrderTrace[] = [];
   const refunded: number[] = [];
@@ -219,6 +228,9 @@ function createWorkerHarness(opts: {
   const routingInputs: AdaptiveCiRoutingInput[] = [];
   let followUpPayload: Record<string, unknown> | null = null;
   let verifyCount = 0;
+  let synthesisCount = 0;
+  let adjudicationCount = 0;
+  let autoCorrectCount = 0;
 
   const profileA = mkProfile('prof_a', 'Ananya');
   const profileB = mkProfile('prof_b', 'Rohan');
@@ -240,7 +252,7 @@ function createWorkerHarness(opts: {
     loadReportMarkdownSheet: async () => ({
       mode: 'domain',
       domain: 'career',
-      markdown: MULTI_SECTION_EVIDENCE,
+      markdown: opts.evidenceMarkdown ?? MULTI_SECTION_EVIDENCE,
       natalMarkdown: '## D1 Chart\nSun Aries 10 deg; Jupiter Cancer 15 deg.',
       temporalMarkdown: '## Temporal Stack\nActive 2026-2028 Jupiter MD / Saturn AD.',
       bundleHash: 'bundle_hash_comp',
@@ -249,6 +261,7 @@ function createWorkerHarness(opts: {
     }),
     getGlobalSettings: async () => ({
       ...DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
+      verification_mode: opts.verificationMode ?? 'full_llm_verify_autocorrect',
       trace_retention_days: 90,
       verifier_context_budget_chars: 120_000,
     }),
@@ -269,18 +282,22 @@ function createWorkerHarness(opts: {
     completeLlmPass: async () => CLEAN_DRAFT,
     completeLlmPassWithUsage: async ({ purpose, system, prompt }) => {
       if (purpose === 'synthesis') {
+        synthesisCount += 1;
         synthesisSystems.push(system);
+        const custom = opts.synthesisHandler?.(synthesisCount, prompt);
         return {
-          text: CLEAN_DRAFT,
+          text: custom?.text ?? CLEAN_DRAFT,
           model: 'test/main-model',
           durationMs: 110,
           promptTokens: 1_500,
           completionTokens: 450,
           totalTokens: 1_950,
           costUsd: 0.003,
+          finishReason: custom?.finishReason ?? 'stop',
         };
       }
       if (purpose === 'autocorrect') {
+        autoCorrectCount += 1;
         opts.onAutoCorrectPrompt?.(prompt, system);
         return {
           text: CLEAN_DRAFT,
@@ -291,6 +308,9 @@ function createWorkerHarness(opts: {
           totalTokens: 1_620,
           costUsd: 0.0025,
         };
+      }
+      if (purpose === 'adjudication') {
+        adjudicationCount += 1;
       }
       verifyCount += 1;
       if (opts.forceAutoCorrectOnce && verifyCount === 1) {
@@ -344,6 +364,12 @@ function createWorkerHarness(opts: {
     synthesisSystems,
     routingInputs,
     getFollowUpPayload: () => followUpPayload,
+    getCallCounts: () => ({
+      synthesisCount,
+      verifyCount,
+      adjudicationCount,
+      autoCorrectCount,
+    }),
   };
 }
 
@@ -1092,6 +1118,705 @@ async function main() {
     assert.equal(fullCfg.sheetMode, 'full');
     assert.equal(fullCfg.includeTemporal, true);
     assert.equal(fullCfg.executionStrategy, 'multi_pass');
+  });
+
+  // 17. Phase 4 — deterministic_only default publishes with 0 verifier/adjudication/AutoCorrect calls & honest summary
+  await test('17. deterministic_only default publishes valid Vedic report with 0 LLM verify/adj/AutoCorrect calls and honest Diagnostic Summary', async () => {
+    const prevEnv = process.env.INSTANT_CLARITY_VERIFICATION_MODE;
+    delete process.env.INSTANT_CLARITY_VERIFICATION_MODE;
+    try {
+      assert.equal(DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS.verification_mode, 'deterministic_only');
+      const order: ReportOrderRecord = {
+        id: 'ord_det_default_1',
+        user_id: 'usr_comp',
+        profile_id: 'prof_a',
+        report_catalog_id: 'cat_det_1',
+        status: 'queued',
+        credits_charged: 15000,
+        astrology_mode: 'vedic',
+        user_questions: 'When should I evaluate marriage readiness?',
+      };
+      const catalogItem: ReportCatalogRecord = {
+        id: 'cat_det_1',
+        slug: 'marriage-prospects-timing',
+        name: 'Marriage Prospects & Timing',
+        category: 'Marriage',
+        price_credits: 15000,
+        is_active: true,
+        deliverables_json: DELIVERABLES,
+        ci_config_json: {
+          sheetMode: 'domain',
+          domain: 'marriage',
+          includeTemporal: true,
+          executionStrategy: 'unified',
+          specialistModifiers: ['aci_marriage'],
+        },
+      };
+      const h = createWorkerHarness({
+        order,
+        catalogItem,
+        promptBodies: basePromptBodies(),
+        verificationMode: DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS.verification_mode,
+      });
+      const res = await processReportOrderWithDeps(order.id, h.adapter);
+      assert.equal(res.ok, true);
+      assert.deepEqual(h.getCallCounts(), {
+        synthesisCount: 1,
+        verifyCount: 0,
+        adjudicationCount: 0,
+        autoCorrectCount: 0,
+      });
+      assert.deepEqual(h.refunded, []);
+      const trace = h.savedTraces[h.savedTraces.length - 1];
+      assert.equal(trace.verificationState, 'deterministic_only');
+      assert.equal(trace.verificationMode, 'deterministic_only');
+      assert.equal(trace.independentLlmVerificationPerformed, false);
+      const summary = buildReportOrderDiagnosticSummary(trace);
+      assert.equal(summary.verification.state, 'deterministic_only');
+      assert.equal(summary.verification.mode, 'deterministic_only');
+      assert.equal(summary.verification.independentLlmVerificationPerformed, false);
+      assert.equal(summary.verification.verifierRan, false);
+      assert.equal(summary.verification.verifierAttempted, false);
+      assert.equal(summary.verification.verifierParsed, false);
+      assert.equal(summary.tokenTotals.verifierCalls ?? 0, 0);
+      assert.equal(summary.tokenTotals.adjudicationCalls ?? 0, 0);
+      assert.equal(summary.tokenTotals.autoCorrectCalls ?? 0, 0);
+    } finally {
+      if (prevEnv === undefined) delete process.env.INSTANT_CLARITY_VERIFICATION_MODE;
+      else process.env.INSTANT_CLARITY_VERIFICATION_MODE = prevEnv;
+    }
+  });
+
+  // 18. Phase 4 — deterministic_only recoverable objective blocker (fabricated_probability + truncation) triggers max 1 retry
+  await test('18. deterministic_only retries recoverable objective blockers (fabricated_probability & truncation) at most once and publishes', async () => {
+    const scenarios = [
+      {
+        id: 'ord_det_retry_prob',
+        firstText: `${CLEAN_DRAFT}\nThere is a 78% probability of marriage occurring in 2027.\n`,
+        firstFinish: 'stop',
+      },
+      {
+        id: 'ord_det_retry_trunc',
+        firstText: `${CLEAN_DRAFT}\n## Trailing incomplete note\nThis paragraph cuts off mid`,
+        firstFinish: 'length',
+      },
+    ];
+    for (const sc of scenarios) {
+      const order: ReportOrderRecord = {
+        id: sc.id,
+        user_id: 'usr_comp',
+        profile_id: 'prof_a',
+        report_catalog_id: 'cat_det_retry',
+        status: 'queued',
+        credits_charged: 15000,
+        astrology_mode: 'vedic',
+        user_questions: 'Evaluate career transition timing.',
+      };
+      const catalogItem: ReportCatalogRecord = {
+        id: 'cat_det_retry',
+        slug: 'career-timing-retry',
+        name: 'Career Timing',
+        category: 'Career',
+        price_credits: 15000,
+        is_active: true,
+        deliverables_json: DELIVERABLES,
+        ci_config_json: {
+          sheetMode: 'domain',
+          domain: 'career',
+          includeTemporal: true,
+          executionStrategy: 'unified',
+          specialistModifiers: ['aci_career'],
+        },
+      };
+      const h = createWorkerHarness({
+        order,
+        catalogItem,
+        promptBodies: basePromptBodies(),
+        verificationMode: 'deterministic_only',
+        synthesisHandler: (callIdx) =>
+          callIdx === 1
+            ? { text: sc.firstText, finishReason: sc.firstFinish }
+            : { text: CLEAN_DRAFT, finishReason: 'stop' },
+      });
+      const res = await processReportOrderWithDeps(order.id, h.adapter);
+      assert.equal(res.ok, true, `Expected retry recovery for ${sc.id}`);
+      assert.deepEqual(h.getCallCounts(), {
+        synthesisCount: 2,
+        verifyCount: 0,
+        adjudicationCount: 0,
+        autoCorrectCount: 0,
+      });
+      assert.deepEqual(h.refunded, []);
+      const trace = h.savedTraces[h.savedTraces.length - 1];
+      assert.equal(trace.verificationState, 'deterministic_only');
+      assert.equal(trace.independentLlmVerificationPerformed, false);
+    }
+  });
+
+  // 19. Phase 4 — deterministic_only persistent genuine blocker after retry refunds atomically & persists failed trace
+  await test('19. deterministic_only refunds atomically and persists failed trace when blocker persists after 1 bounded retry', async () => {
+    const order: ReportOrderRecord = {
+      id: 'ord_det_persist_fail',
+      user_id: 'usr_comp',
+      profile_id: 'prof_a',
+      report_catalog_id: 'cat_det_fail',
+      status: 'queued',
+      credits_charged: 15000,
+      astrology_mode: 'vedic',
+      user_questions: 'Will I get promoted?',
+    };
+    const catalogItem: ReportCatalogRecord = {
+      id: 'cat_det_fail',
+      slug: 'career-fail',
+      name: 'Career Fail',
+      category: 'Career',
+      price_credits: 15000,
+      is_active: true,
+      deliverables_json: DELIVERABLES,
+      ci_config_json: {
+        sheetMode: 'domain',
+        domain: 'career',
+        includeTemporal: true,
+        executionStrategy: 'unified',
+        specialistModifiers: ['aci_career'],
+      },
+    };
+    const h = createWorkerHarness({
+      order,
+      catalogItem,
+      promptBodies: basePromptBodies(),
+      verificationMode: 'deterministic_only',
+      synthesisHandler: () => ({
+        text: `${CLEAN_DRAFT}\nThere is a 92% probability of promotion within six months.\n`,
+        finishReason: 'stop',
+      }),
+    });
+    const res = await processReportOrderWithDeps(order.id, h.adapter);
+    assert.equal(res.ok, false);
+    assert.equal(res.errorCode, 'DETERMINISTIC_INTEGRITY_BLOCKED');
+    assert.deepEqual(h.getCallCounts(), {
+      synthesisCount: 2,
+      verifyCount: 0,
+      adjudicationCount: 0,
+      autoCorrectCount: 0,
+    });
+    assert.deepEqual(h.refunded, [15000]);
+    const trace = h.savedTraces[h.savedTraces.length - 1];
+    assert.equal(trace.verificationState, 'failed');
+    assert.equal(trace.verificationMode, 'deterministic_only');
+    assert.equal(trace.independentLlmVerificationPerformed, false);
+    assert.equal(trace.errorCode, 'DETERMINISTIC_INTEGRITY_BLOCKED');
+  });
+
+  // 20. Phase 4 — non-blocking warnings do NOT trigger refund or retry when objective checks pass
+  await test('20. Non-blocking warnings (internal_identifier_leak, temporal_depth_gap, partial missing_deliverable) do NOT trigger refund', async () => {
+    const order: ReportOrderRecord = {
+      id: 'ord_det_warn_only',
+      user_id: 'usr_comp',
+      profile_id: 'prof_a',
+      report_catalog_id: 'cat_det_warn',
+      status: 'queued',
+      credits_charged: 15000,
+      astrology_mode: 'vedic',
+      user_questions: 'When are my timing windows for 2027?',
+    };
+    const catalogItem: ReportCatalogRecord = {
+      id: 'cat_det_warn',
+      slug: 'career-timing-warn',
+      name: 'Career Timing',
+      category: 'Career',
+      price_credits: 15000,
+      is_active: true,
+      deliverables_json: [
+        { id: 'core_analysis', title: 'Core Analysis', description: 'Primary chart assessment', required_for_verifier: true },
+        { id: 'relocation_strategy', title: 'Relocation Execution Matrix', description: 'Detailed cross-border logistics', required_for_verifier: true },
+      ],
+      ci_config_json: {
+        sheetMode: 'domain',
+        domain: 'career',
+        includeTemporal: true,
+        executionStrategy: 'unified',
+        specialistModifiers: ['aci_career'],
+      },
+    };
+    // Triggers: internal_identifier_leak (`PAC`), temporal_depth_gap (evidence has PD, draft omits PD), partial missing_deliverable (core_analysis matched, relocation_strategy missing)
+    const warningDraft = `# Personal Strategic Consultation (Vedic Sidereal)\n\n## Core Analysis\nChart A shows balanced 10th-house indicators (internal tag \`PAC\` note).\n\n## Personal Question Response\nDuring 2026-2028 Jupiter MD / Saturn AD, focus on measured steps.\n`;
+    const h = createWorkerHarness({
+      order,
+      catalogItem,
+      promptBodies: basePromptBodies(),
+      verificationMode: 'deterministic_only',
+      evidenceMarkdown: `${MULTI_SECTION_EVIDENCE}\n\nPratyantardasha: Jupiter MD / Saturn AD / Venus PD [2027-01-01, 2027-05-01).`,
+      synthesisHandler: () => ({ text: warningDraft, finishReason: 'stop' }),
+    });
+    const res = await processReportOrderWithDeps(order.id, h.adapter);
+    assert.equal(res.ok, true, 'Non-blocking heuristic warnings must NOT fail or refund valid report');
+    assert.deepEqual(h.getCallCounts(), {
+      synthesisCount: 1,
+      verifyCount: 0,
+      adjudicationCount: 0,
+      autoCorrectCount: 0,
+    });
+    assert.deepEqual(h.refunded, []);
+    const trace = h.savedTraces[h.savedTraces.length - 1];
+    const summary = buildReportOrderDiagnosticSummary(trace);
+    const warnCodes = new Set(summary.verification.warningCodes || []);
+    assert.ok(warnCodes.has('internal_identifier_leak'), `Expected internal_identifier_leak warning, got ${[...warnCodes]}`);
+    assert.ok(warnCodes.has('temporal_depth_gap'), `Expected temporal_depth_gap warning, got ${[...warnCodes]}`);
+    assert.ok(warnCodes.has('missing_deliverable'), `Expected partial missing_deliverable warning, got ${[...warnCodes]}`);
+  });
+
+  // 21. Phase 4 — preserved full_llm_verify_autocorrect executes cleanly offline via env override
+  await test('21. INSTANT_CLARITY_VERIFICATION_MODE=full_llm_verify_autocorrect still runs full preserved verify/AutoCorrect pipeline offline', async () => {
+    const prevEnv = process.env.INSTANT_CLARITY_VERIFICATION_MODE;
+    process.env.INSTANT_CLARITY_VERIFICATION_MODE = 'full_llm_verify_autocorrect';
+    try {
+      const order: ReportOrderRecord = {
+        id: 'ord_full_env_1',
+        user_id: 'usr_comp',
+        profile_id: 'prof_a',
+        report_catalog_id: 'cat_full_env',
+        status: 'queued',
+        credits_charged: 15000,
+        astrology_mode: 'vedic',
+        user_questions: 'Review career direction.',
+      };
+      const catalogItem: ReportCatalogRecord = {
+        id: 'cat_full_env',
+        slug: 'career-full-env',
+        name: 'Career Blueprint',
+        category: 'Career',
+        price_credits: 15000,
+        is_active: true,
+        deliverables_json: DELIVERABLES,
+        ci_config_json: {
+          sheetMode: 'domain',
+          domain: 'career',
+          includeTemporal: true,
+          executionStrategy: 'unified',
+          specialistModifiers: ['aci_career'],
+        },
+      };
+      const h = createWorkerHarness({
+        order,
+        catalogItem,
+        promptBodies: basePromptBodies(),
+        verificationMode: 'deterministic_only', // env override MUST take precedence
+        forceAutoCorrectOnce: true,
+      });
+      const res = await processReportOrderWithDeps(order.id, h.adapter);
+      assert.equal(res.ok, true);
+      const counts = h.getCallCounts();
+      assert.equal(counts.synthesisCount, 1);
+      assert.ok(counts.verifyCount >= 2, `Expected initial + post-correction verify calls, got ${counts.verifyCount}`);
+      assert.equal(counts.autoCorrectCount, 1);
+      const trace = h.savedTraces[h.savedTraces.length - 1];
+      assert.equal(trace.verificationMode, 'full_llm_verify_autocorrect');
+      assert.equal(trace.independentLlmVerificationPerformed, true);
+    } finally {
+      if (prevEnv === undefined) delete process.env.INSTANT_CLARITY_VERIFICATION_MODE;
+      else process.env.INSTANT_CLARITY_VERIFICATION_MODE = prevEnv;
+    }
+  });
+
+  // 22. Phase 4 — Phase 2 pre-purchase readiness gate rejects missing mandatory prompts BEFORE activation/debit/insert
+  await test('22. Pre-purchase readiness gate blocks Packages missing any mandatory prompt before activation/debit/insert while allowing Custom empty specialistModifiers', async () => {
+    const missingCases: Array<{ label: string; omitSlug: string; ciConfig: Record<string, unknown> }> = [
+      { label: 'masterPromptSlug', omitSlug: 'jyotish_intelligence_ai_master_prompt', ciConfig: { traditionMode: 'vedic', includeTemporal: true, specialistModifiers: ['aci_career'] } },
+      { label: 'generalModifierSlug', omitSlug: 'aci_general', ciConfig: { traditionMode: 'vedic', includeTemporal: true, specialistModifiers: ['aci_career'] } },
+      { label: 'temporalModifierSlug', omitSlug: 'aci_temporal', ciConfig: { traditionMode: 'vedic', includeTemporal: true, specialistModifiers: ['aci_career'] } },
+      { label: 'comprehensiveModifierSlug', omitSlug: 'aci_comprehensive_consultation', ciConfig: { traditionMode: 'vedic', includeTemporal: true, comprehensiveModifierSlug: 'aci_comprehensive_consultation', specialistModifiers: ['aci_career'] } },
+      { label: 'specialistModifiers', omitSlug: 'aci_emotional', ciConfig: { traditionMode: 'vedic', includeTemporal: true, specialistModifiers: ['aci_emotional'] } },
+    ];
+
+    for (const mc of missingCases) {
+      let debitCalls = 0;
+      let activateCalls = 0;
+      let insertCalls = 0;
+      const prompts = basePromptBodies();
+      delete prompts[mc.omitSlug];
+      const deps: CheckoutPersistenceAdapter = {
+        isLlmConfigured: async () => true,
+        isAstrologyApiConfigured: () => true,
+        findOrdersByIdempotencyKeys: async () => [],
+        getGlobalSettings: async () => ({ ...DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS }),
+        resolveMasterPrompt: async (slug) => prompts[slug] ?? mkMissingPrompt(slug),
+        getCatalogItem: async (id) => ({
+          id,
+          slug: 'pkg-readiness-test',
+          name: 'Readiness Test Package',
+          price_credits: 15000,
+          is_active: true,
+          is_custom_order_template: false,
+          ci_config_json: mc.ciConfig,
+        }),
+        getProfileById: async (id) => ({
+          id,
+          user_id: 'u_ready',
+          name: 'Test User',
+          is_activated: false,
+          birth_date: '1990-01-01',
+          birth_time: '10:00',
+          birth_city: 'Mumbai',
+          birth_country: 'India',
+        }),
+        compileAndActivateProfile: async () => { activateCalls += 1; },
+        deductCredits: async () => { debitCalls += 1; return { ok: true }; },
+        refundCredits: async () => ({ ok: true }),
+        insertOrder: async () => { insertCalls += 1; return { data: { id: 'ord_should_not_exist' } }; },
+        recordFunnelEvent: async () => {},
+        enqueueOrder: () => {},
+      };
+      const out = await placeSingleOrderWithDeps(
+        {
+          item: { reportCatalogId: 'cat_pkg_miss', profileId: 'p1', astrologyMode: 'vedic' },
+          actor: { id: 'u_ready', creditsBalance: 50000 },
+          appOrigin: 'https://test.local',
+        },
+        deps
+      );
+      assert.equal(out.ok, false, `Expected rejection when ${mc.label} missing`);
+      assert.equal(out.httpStatus, 400, `Expected HTTP 400 for missing ${mc.label}`);
+      assert.equal(out.code, 'REQUIRED_PROMPT_MISSING', `Expected REQUIRED_PROMPT_MISSING for ${mc.label}`);
+      assert.equal(debitCalls, 0, `Debit must NOT happen when ${mc.label} missing`);
+      assert.equal(activateCalls, 0, `Activation must NOT happen when ${mc.label} missing`);
+      assert.equal(insertCalls, 0, `Insert must NOT happen when ${mc.label} missing`);
+    }
+
+    // Custom consultation with specialistModifiers: [] and valid core prompts MUST pass
+    let customInserts = 0;
+    const validPrompts = basePromptBodies();
+    const customDeps: CheckoutPersistenceAdapter = {
+      isLlmConfigured: async () => true,
+      isAstrologyApiConfigured: () => true,
+      findOrdersByIdempotencyKeys: async () => [],
+      getGlobalSettings: async () => ({ ...DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS }),
+      resolveMasterPrompt: async (slug) => validPrompts[slug] ?? mkMissingPrompt(slug),
+      getCatalogItem: async (id) => ({
+        id,
+        slug: 'custom-consultation-template',
+        name: 'Custom Consultation',
+        price_credits: 5000,
+        is_active: true,
+        is_custom_order_template: true,
+        ci_config_json: { traditionMode: 'vedic', includeTemporal: true, specialistModifiers: [] },
+      }),
+      getProfileById: async (id) => ({
+        id,
+        user_id: 'u_ready',
+        name: 'Test User',
+        is_activated: true,
+        birth_date: '1990-01-01',
+        birth_time: '10:00',
+        birth_city: 'Mumbai',
+        birth_country: 'India',
+      }),
+      compileAndActivateProfile: async () => {},
+      deductCredits: async () => ({ ok: true }),
+      refundCredits: async () => ({ ok: true }),
+      insertOrder: async (payload) => {
+        customInserts += 1;
+        return {
+          data: {
+            id: `ord_cust_ok_${customInserts}`,
+            user_id: String(payload.user_id),
+            profile_id: String(payload.profile_id),
+            report_catalog_id: String(payload.report_catalog_id),
+            astrology_mode: String(payload.astrology_mode),
+            credits_charged: Number(payload.credits_charged),
+            status: 'queued',
+          },
+        };
+      },
+      recordFunnelEvent: async () => {},
+      enqueueOrder: () => {},
+    };
+    const customOut = await placeSingleOrderWithDeps(
+      {
+        item: { reportCatalogId: 'cat_custom_ok', profileId: 'p1', astrologyMode: 'vedic', userQuestions: 'Career direction?' },
+        actor: { id: 'u_ready', creditsBalance: 50000 },
+        appOrigin: 'https://test.local',
+      },
+      customDeps
+    );
+    assert.equal(customOut.ok, true, 'Custom template with empty specialistModifiers and valid core prompts must pass');
+    assert.equal(customInserts, 1);
+  });
+
+  // 23. Final Audit — worker comprehensive_modifier requiredness matches checkout
+  await test('23. Worker fails closed with REQUIRED_PROMPT_MISSING and atomic refund when configured comprehensive_modifier is missing or empty', async () => {
+    for (const mode of ['missing', 'empty'] as const) {
+      const order: ReportOrderRecord = {
+        id: `ord_comp_req_${mode}`,
+        user_id: 'usr_comp',
+        profile_id: 'prof_a',
+        report_catalog_id: `cat_comp_req_${mode}`,
+        status: 'queued',
+        credits_charged: 15000,
+        astrology_mode: 'vedic',
+        user_questions: 'Career outlook?',
+      };
+      const catalogItem: ReportCatalogRecord = {
+        id: `cat_comp_req_${mode}`,
+        slug: `career-comp-${mode}`,
+        name: 'Career Comprehensive Parity',
+        category: 'Career',
+        price_credits: 15000,
+        is_active: true,
+        deliverables_json: DELIVERABLES,
+        ci_config_json: {
+          sheetMode: 'domain',
+          domain: 'career',
+          includeTemporal: true,
+          executionStrategy: 'unified',
+          comprehensiveModifierSlug: 'aci_comprehensive_consultation',
+          specialistModifiers: ['aci_career'],
+        },
+      };
+      const prompts = basePromptBodies();
+      if (mode === 'missing') {
+        delete prompts.aci_comprehensive_consultation;
+      } else {
+        prompts.aci_comprehensive_consultation = {
+          ...prompts.aci_comprehensive_consultation,
+          promptBody: '   ',
+          charCount: 0,
+        };
+      }
+      const h = createWorkerHarness({
+        order,
+        catalogItem,
+        promptBodies: prompts,
+        verificationMode: 'deterministic_only',
+      });
+      const res = await processReportOrderWithDeps(order.id, h.adapter);
+      assert.equal(res.ok, false, `Expected failure for ${mode} comprehensive_modifier`);
+      assert.equal(res.errorCode, 'REQUIRED_PROMPT_MISSING');
+      assert.deepEqual(h.refunded, [15000]);
+      assert.equal(h.getCallCounts().synthesisCount, 0);
+      const trace = h.savedTraces[h.savedTraces.length - 1];
+      const compEntry = trace.promptResolution?.components.find(
+        (c) => c.role === 'comprehensive_modifier'
+      );
+      assert.ok(compEntry, 'Expected comprehensive_modifier entry in promptResolution');
+      assert.equal(compEntry!.required, true);
+      assert.equal(compEntry!.delivered, false);
+    }
+  });
+
+  // 24. Final Audit — multi_pass / investigation_and_synthesis completing 2 planned passes still gets 1 additional recovery attempt (final pass only)
+  await test('24. Multi-pass report completing 2 planned passes gets 1 recovery attempt regenerating only final synthesis pass', async () => {
+    const order: ReportOrderRecord = {
+      id: 'ord_multipass_recovery',
+      user_id: 'usr_comp',
+      profile_id: 'prof_a',
+      report_catalog_id: 'cat_multipass_rec',
+      status: 'queued',
+      credits_charged: 15000,
+      astrology_mode: 'vedic',
+      user_questions: 'Deep career investigation?',
+    };
+    const catalogItem: ReportCatalogRecord = {
+      id: 'cat_multipass_rec',
+      slug: 'career-multipass',
+      name: 'Career Investigation + Synthesis',
+      category: 'Career',
+      price_credits: 15000,
+      is_active: true,
+      deliverables_json: DELIVERABLES,
+      prompt_chain_json: [
+        { stepNumber: 1, title: 'Pass 1 Investigation', instruction: 'INVESTIGATION_MARKER_ONLY' },
+        { stepNumber: 2, title: 'Pass 2 Final Synthesis', instruction: 'FINAL_SYNTHESIS_MARKER' },
+      ],
+      ci_config_json: {
+        sheetMode: 'domain',
+        domain: 'career',
+        includeTemporal: true,
+        executionStrategy: 'investigation_and_synthesis',
+        specialistModifiers: ['aci_career'],
+      },
+    };
+    const seenPrompts: string[] = [];
+    const h = createWorkerHarness({
+      order,
+      catalogItem,
+      promptBodies: basePromptBodies(),
+      verificationMode: 'deterministic_only',
+      synthesisHandler: (callIndex, prompt) => {
+        seenPrompts.push(prompt);
+        if (callIndex === 1) {
+          return { text: '### Investigation Notes\nChart A 10th house analysis.', finishReason: 'stop' };
+        }
+        if (callIndex === 2) {
+          // Final synthesis pass contains a blocking probability claim
+          return {
+            text: `${CLEAN_DRAFT}\nThere is a 91% probability of a job offer next quarter.\n`,
+            finishReason: 'stop',
+          };
+        }
+        // Recovery attempt cleans the final synthesis output
+        return { text: CLEAN_DRAFT, finishReason: 'stop' };
+      },
+    });
+    const res = await processReportOrderWithDeps(order.id, h.adapter);
+    assert.equal(res.ok, true, 'Multi-pass report should recover with 1 additional attempt beyond 2 planned passes');
+    assert.deepEqual(h.getCallCounts(), {
+      synthesisCount: 3,
+      verifyCount: 0,
+      adjudicationCount: 0,
+      autoCorrectCount: 0,
+    });
+    assert.deepEqual(h.refunded, []);
+    assert.ok(seenPrompts[0].includes('INVESTIGATION_MARKER_ONLY'));
+    assert.ok(seenPrompts[1].includes('FINAL_SYNTHESIS_MARKER'));
+    assert.ok(
+      seenPrompts[2].includes('FINAL_SYNTHESIS_MARKER'),
+      'Recovery attempt must regenerate ONLY the final synthesis pass'
+    );
+    assert.ok(
+      seenPrompts[2].includes('INTEGRITY CORRECTION PASS'),
+      'Recovery attempt must include integrity correction directive'
+    );
+    assert.equal(order.checkpoint_json?.recoveryAttemptsUsed, 1);
+  });
+
+  // 25. Final Audit — truncation recovery shares the single recovery allowance with deterministic integrity correction
+  await test('25. Truncation recovery consumes the 1 shared recovery attempt so blocking integrity defect does NOT trigger a 3rd synthesis call', async () => {
+    const order: ReportOrderRecord = {
+      id: 'ord_shared_recovery_cap',
+      user_id: 'usr_comp',
+      profile_id: 'prof_a',
+      report_catalog_id: 'cat_shared_cap',
+      status: 'queued',
+      credits_charged: 15000,
+      astrology_mode: 'vedic',
+      user_questions: 'Career trajectory?',
+    };
+    const catalogItem: ReportCatalogRecord = {
+      id: 'cat_shared_cap',
+      slug: 'career-shared-cap',
+      name: 'Career Unified Cap',
+      category: 'Career',
+      price_credits: 15000,
+      is_active: true,
+      deliverables_json: DELIVERABLES,
+      ci_config_json: {
+        sheetMode: 'domain',
+        domain: 'career',
+        includeTemporal: true,
+        executionStrategy: 'unified',
+        specialistModifiers: ['aci_career'],
+      },
+    };
+    const h = createWorkerHarness({
+      order,
+      catalogItem,
+      promptBodies: basePromptBodies(),
+      verificationMode: 'deterministic_only',
+      synthesisHandler: (callIndex) => {
+        if (callIndex === 1) {
+          // Truncates -> consumes the 1 shared recovery attempt
+          return { text: `${CLEAN_DRAFT}\n[cut off`, finishReason: 'length' };
+        }
+        // Retry finishes cleanly, but has blocking probability defect -> MUST NOT trigger a 3rd call
+        return {
+          text: `${CLEAN_DRAFT}\nThere is an 88% probability of promotion.\n`,
+          finishReason: 'stop',
+        };
+      },
+    });
+    const res = await processReportOrderWithDeps(order.id, h.adapter);
+    assert.equal(res.ok, false);
+    assert.equal(res.errorCode, 'DETERMINISTIC_INTEGRITY_BLOCKED');
+    assert.deepEqual(h.getCallCounts(), {
+      synthesisCount: 2,
+      verifyCount: 0,
+      adjudicationCount: 0,
+      autoCorrectCount: 0,
+    });
+    assert.deepEqual(h.refunded, [15000]);
+    assert.equal(order.checkpoint_json?.recoveryAttemptsUsed, 1);
+  });
+
+  // 26. Final Audit — prompt readiness cache invalidation & admin route mutation wiring
+  await test('26. Prompt readiness cache invalidation & admin Prompt Library + IC settings route wiring', async () => {
+    invalidatePromptReadinessCache();
+    let resolverCalls = 0;
+    const prompts = basePromptBodies();
+    const resolvePrompt = async (slug: string): Promise<ResolvedMasterPromptRecord> => {
+      resolverCalls += 1;
+      return prompts[slug] ?? mkMissingPrompt(slug);
+    };
+    const ciCfg = {
+      traditionMode: 'vedic',
+      includeTemporal: true,
+      comprehensiveModifierSlug: 'aci_comprehensive_consultation',
+      specialistModifiers: ['aci_career'],
+    };
+
+    // Custom injected resolvers bypass the global cache (`useGlobalCache = !params.resolver`)
+    // so test resolvers never pollute global state, while deduplicating slugs per call.
+    const r1 = await checkVedicReportPromptReadiness({
+      ciConfig: ciCfg,
+      globalSettings: DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
+      resolver: resolvePrompt,
+    });
+    assert.equal(r1.ready, true);
+    assert.equal(resolverCalls, 5, 'Expected 5 unique required Vedic slugs resolved once');
+
+    delete prompts.aci_career;
+    invalidatePromptReadinessCache();
+    const r2 = await checkVedicReportPromptReadiness({
+      ciConfig: ciCfg,
+      globalSettings: DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
+      resolver: resolvePrompt,
+    });
+    assert.equal(r2.ready, false);
+    assert.ok(r2.missingSlugs.includes('aci_career'));
+    invalidatePromptReadinessCache();
+
+    // Static cache + route wiring checks
+    const checkoutSrc = fs.readFileSync('server/services/instantClarityCheckout.ts', 'utf8');
+    assert.ok(
+      checkoutSrc.includes('const useGlobalCache = !params.resolver;'),
+      'Default resolver must use global readiness cache'
+    );
+    assert.ok(
+      checkoutSrc.includes('promptReadinessCache.clear();'),
+      'invalidatePromptReadinessCache must clear promptReadinessCache'
+    );
+    const icRouteSrc = fs.readFileSync('server/routes/instantClarity.ts', 'utf8');
+    assert.ok(
+      /export function invalidateInstantClarityCatalogCache\(\): void \{[\s\S]*?invalidatePromptReadinessCache\(\);/.test(
+        icRouteSrc
+      ),
+      'invalidateInstantClarityCatalogCache must call invalidatePromptReadinessCache'
+    );
+    const adminSrc = fs.readFileSync('server/routes/admin.ts', 'utf8');
+    const adminPromptInvalidations = (
+      adminSrc.match(/invalidatePromptCache\(\);\s*\n\s*invalidateInstantClarityCatalogCache\(\);/g) || []
+    ).length;
+    assert.ok(
+      adminPromptInvalidations >= 5,
+      `Expected >= 5 Prompt Library mutations calling invalidateInstantClarityCatalogCache(), found ${adminPromptInvalidations}`
+    );
+    const icAdminSrc = fs.readFileSync('server/routes/adminInstantClarity.ts', 'utf8');
+    assert.ok(
+      /router\.put\('\/settings'[\s\S]*?invalidateInstantClarityCatalogCache\(\);/.test(icAdminSrc),
+      'PUT /settings in adminInstantClarity.ts must call invalidateInstantClarityCatalogCache()'
+    );
+  });
+
+  // 27. Final Audit — Admin ProductEditorialEditor reflects global verification_mode honestly
+  await test('27. ProductEditorialEditor reflects deterministic_only honestly without removing stored settings', async () => {
+    const editorSrc = fs.readFileSync(
+      'components/admin/instantClarity/ProductEditorialEditor.tsx',
+      'utf8'
+    );
+    assert.ok(editorSrc.includes("globalSettings.verification_mode ?? 'deterministic_only'"));
+    assert.ok(editorSrc.includes('Essential Integrity Gate Active (LLM Verification Inactive)'));
+    assert.ok(editorSrc.includes('Stored per-product verification &amp; AutoCorrect settings remain preserved'));
+    assert.ok(editorSrc.includes('Locked ON for paid active consultations'));
   });
 
   console.log(`\nInstant Clarity completion regression complete: ${passed} passed, ${failed} failed.`);

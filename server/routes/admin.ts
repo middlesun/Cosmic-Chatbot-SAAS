@@ -1894,6 +1894,7 @@ router.post('/prompts', async (req: AuthenticatedRequest, res) => {
   }
 
   invalidatePromptCache();
+  invalidateInstantClarityCatalogCache();
   res.status(201).json({
     prompt: usedFallbackOverride
       ? { ...insertRes.data, category }
@@ -2079,6 +2080,7 @@ router.patch('/prompts/:id', async (req: AuthenticatedRequest, res) => {
   }
 
   invalidatePromptCache();
+  invalidateInstantClarityCatalogCache();
   res.json({ prompt: resolvedPrompt });
 });
 
@@ -2101,6 +2103,7 @@ router.delete('/prompts/:id', async (req: AuthenticatedRequest, res) => {
 
   await writePromptCategoryOverride(supabaseAdmin, String(req.params.id), null);
   invalidatePromptCache();
+  invalidateInstantClarityCatalogCache();
   res.json({ deleted: true });
 });
 
@@ -2164,6 +2167,7 @@ router.post('/prompts/:id/rollback', async (req: AuthenticatedRequest, res) => {
   }
 
   invalidatePromptCache();
+  invalidateInstantClarityCatalogCache();
   res.json({ prompt: updated });
 });
 
@@ -2484,6 +2488,7 @@ router.post('/prompts/import', async (req: AuthenticatedRequest, res) => {
 
   if (created.length > 0 || updated.length > 0) {
     invalidatePromptCache();
+    invalidateInstantClarityCatalogCache();
   }
 
   res.json({ created, updated, skipped, errors });

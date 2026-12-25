@@ -21,6 +21,7 @@ import { checkRateLimit, getClientIpHash } from '../services/abuseGuard';
 import {
   DEFAULT_CUSTOM_DUAL_CHART_CREDITS,
   DEFAULT_CUSTOM_SINGLE_CHART_CREDITS,
+  getInstantClarityGlobalSettings,
   getPricingConfig,
 } from '../services/platformSettings';
 import {
@@ -28,7 +29,11 @@ import {
   DEFAULT_PILOT_INSTANT_CLARITY_PRODUCTS,
   ensureInstantClaritySeeded,
 } from '../services/instantClarityDefaults';
-import { recordInstantClarityFunnelEvent } from '../services/instantClarityCheckout';
+import {
+  auditVedicReportCatalogReadiness,
+  invalidatePromptReadinessCache,
+  recordInstantClarityFunnelEvent,
+} from '../services/instantClarityCheckout';
 import {
   isWesternReportCatalogConfig,
   normalizeSlug,
@@ -106,6 +111,7 @@ let catalogCache: {
  */
 export function invalidateInstantClarityCatalogCache(): void {
   catalogCache = null;
+  invalidatePromptReadinessCache();
 }
 
 /**
@@ -303,9 +309,57 @@ async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPa
 
   // Instant Clarity is Vedic-exclusive: filter out Western-only templates server-side
   // before DTO conversion (which strips internal `ci_config_json` completely).
-  const rawProducts = ((productsRes.data || []) as unknown as Record<string, unknown>[]).filter(
+  let rawProducts = ((productsRes.data || []) as unknown as Record<string, unknown>[]).filter(
     (row) => !isWesternReportCatalogConfig(row.ci_config_json)
   );
+
+  // Pre-purchase readiness filter: hide active Vedic packages whose mandatory prompts are
+  // definitively missing or empty (leaving DB rows untouched and never exposing config/bodies).
+  // Transient lookup errors fail safely so the catalog stays available while checkout still guards.
+  if (rawProducts.length > 0) {
+    try {
+      const globalSettings = await getInstantClarityGlobalSettings();
+      const readinessMap = await auditVedicReportCatalogReadiness({
+        items: rawProducts.map((row) => ({
+          id: String(row.id || ''),
+          ci_config_json: row.ci_config_json,
+          is_custom_order_template: Boolean(row.is_custom_order_template),
+        })),
+        globalSettings,
+      });
+      const unavailableProductIds = new Set<string>();
+      for (const row of rawProducts) {
+        const id = String(row.id || '');
+        const readiness = readinessMap.get(id);
+        if (!readiness || readiness.ready) continue;
+        const hasDeterministicGap =
+          readiness.missingSlugs.length > 0 || readiness.emptySlugs.length > 0;
+        if (hasDeterministicGap) {
+          unavailableProductIds.add(id);
+          logger.warn('[instantClarity] Hiding catalog package with missing/empty required prompt(s)', {
+            catalogId: id,
+            catalogSlug: typeof row.slug === 'string' ? row.slug : null,
+            missingSlugs: readiness.missingSlugs,
+            emptySlugs: readiness.emptySlugs,
+          });
+        } else if (readiness.unavailableSlugs.length > 0) {
+          logger.warn('[instantClarity] Prompt readiness lookup transiently unavailable for catalog package', {
+            catalogId: id,
+            catalogSlug: typeof row.slug === 'string' ? row.slug : null,
+            unavailableSlugs: readiness.unavailableSlugs,
+          });
+        }
+      }
+      if (unavailableProductIds.size > 0) {
+        rawProducts = rawProducts.filter((row) => !unavailableProductIds.has(String(row.id || '')));
+      }
+    } catch (readinessErr) {
+      logger.warn('[instantClarity] Non-fatal prompt readiness audit error while loading public catalog', {
+        error: readinessErr instanceof Error ? readinessErr.message : String(readinessErr),
+      });
+    }
+  }
+
   const products = rawProducts.map((row) => toPublicInstantClarityProductDTO(row, topicLookupById));
   const populatedTopicSlugs = new Set(
     products

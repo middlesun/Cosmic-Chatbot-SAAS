@@ -467,4 +467,74 @@ Wait for founder authorization, then execute **§06 Controlled Deployment & Live
 - `ProductEditorialEditor.tsx` retains legacy tradition display so historical Western DB rows remain readable/editable; `PackageDetailSheet.tsx` keeps existing optional props to avoid caller churn.
 - External launch gates remain open: CI `tsc --noEmit`, `COM-003`, `OPS-002`, `OPS-003`, `UX-001`, isolated PG concurrency tests, duplicate-refund reconciliation, and held orders (`9b7c4cbf-...`, `14ce9d8f-...`) with `REPORT_RECOVERY_MODE=dry_run` and `REPORT_CRON_RECOVERY_ENABLED=false`.
 
+---
+
+## 12 — Central Vedic Intelligence Reliability Register & Current Policy (`2026-12-25`)
+
+> **Pointer Only — Historical Sections 1–11 Preserved Intact.**
+
+- **Authoritative Register:** All analytical reliability tracking, `AC01–AC12` (verification, AutoCorrect, prompt-readiness, Vimshottari `AC09`, and modifier-registry `AC12` issues), the AutoCorrect research trail, remediation hierarchy, and post-launch optimisation roadmap are consolidated in **[`/docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md`](/docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md)**.
+- **Current Instant Clarity Posture (`IMPLEMENTED_VERIFIED_OFFLINE` / `UNVERIFIED_LIVE`):**
+  - Default verification mode is temporarily **`deterministic_only`** (Essential Integrity Gate + bounded 1-retry synthesis) — **not** comprehensive factual verification.
+  - **`full_llm_verify_autocorrect`** (`server/services/instantClarityVerification.ts`) remains **100% preserved and executable** (inactive by default pending saved-draft benchmark sign-off).
+  - Phase 2 **pre-purchase prompt readiness gate** (`400 REQUIRED_PROMPT_MISSING` before activation/debit/insert) and concise Admin readiness badges are implemented offline (`UNVERIFIED_LIVE` until deployed and live `public.system_prompts` rows are audited).
+- **Original 76-Entry Register Preserved (`76/76` Verbatim):** `/public/assets/aistudio/CosmicCouncil_Recurring_Error_Register_d4d905fd_d4d905fd.md` is inserted verbatim into Section 3 of `/docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md` (`T01–T23` [23], `P01–P11` [11], `I01–I15` [15], `D01–D11` [11], `C01–C09` [9], `E01–E07` [7], Shadbala reconciliation table, and Sections 7–9), alongside `AC01–AC12` (`12/12`).
+- **Phase 4 Offline Verification Summary (`2026-12-25`):**
+  - **12/12 regression suites PASS:** `verifyInstantClarityCompletion` (`19/19`, incl. Scenarios `17–22`), `EndToEnd` (`10/10`), `CompactVerification` (`6/6`), `Corrective` (`17/17`), `VerificationAndTrace` (`10/10`, fixture opt-in to `full_llm_verify_autocorrect`), `VerifierFixes` (`12/12`), `Stabilisation` (`17/17`), `Phase01` (`10/10`), `Phase02` (`10/10`, fixture opt-in to `full_llm_verify_autocorrect`), `Phase03` (`7/7`), `Phase07` (`10/10`), `AdaptiveCi` (`18/18`).
+  - **Infra, build, web-purity & bundle checks:** `cf:validate` `OK (target=all)`; `npm run build` **`PASS` (`3,086` modules, `36.64s`)**; `esbuild` `worker.ts` `10.09 MiB` raw / `2.74 MiB` gz, `worker.prep.ts` `5.49 MiB` raw / `1.50 MiB` gz; web-purity `0` matches in `instantClaritySchema.ts`, `instantClarityVerification.ts`, `reportWorker.ts` (`1` pre-existing `import crypto from 'node:crypto'` in `instantClarityCheckout.ts:15`).
+  - **CI gate:** `NODE_OPTIONS="--max-old-space-size=4096" npm run lint` (`tsc --noEmit`) remains `OUTSTANDING_FOR_CI` (4 GB container).
+
+---
+
+## 13 — Final Audit Corrections & Closure (`2026-12-25`)
+
+> **Status:** **`READY_FOR_CONTROLLED_DEPLOYMENT_PREPARATION`** *(offline verified only — `UNVERIFIED_LIVE`).*  
+> **Scope:** Narrow corrective pass closing all accepted audit items without reopening architecture, introducing new subsystems, or modifying protected files/prompts/DB.
+
+### 13.1 Corrections Implemented
+1. **Comprehensive Consultation Modifier Requiredness Parity (`server/workers/reportWorker.ts`):** `comprehensive_modifier` is now `required: Boolean(effectiveConfig.comprehensiveModifierSlug?.trim())` and included in `hasFailedRequiredCore`, matching `instantClarityCheckout.ts`. Default remains `aci_comprehensive_consultation`. Not extended to ChatBot, Companions, or other products.
+2. **Bounded Synthesis Recovery (`server/workers/reportWorker.ts`):** Added `recoveryAttemptsUsed?: number` to `ReportCheckpointState` (initialized & persisted in `checkpoint_json`). Planned synthesis passes are distinct from recovery attempts: permits **at most `1` additional recovery attempt beyond the planned execution strategy**, shared between truncation recovery and blocking deterministic integrity correction. Unified retains max `2` synthesis calls total; `investigation_and_synthesis` / `multi_pass` regenerate **only** the final affected synthesis pass (`lastPrimaryStepContext`). Persistent blocking defects fail cleanly with atomic refund; non-blocking warnings never retry or refund.
+3. **Prompt Readiness Cache Invalidation (`server/routes/admin.ts`, `server/routes/adminInstantClarity.ts`):** Wired `invalidateInstantClarityCatalogCache()` (which calls `invalidatePromptReadinessCache()`) into all 5 successful Prompt Library mutations (`POST /prompts`, `PATCH /prompts/:id`, `DELETE /prompts/:id`, `POST /prompts/:id/rollback`, `POST /prompts/import`) and `PUT /api/admin/instant-clarity/settings`. Short 30s TTL fallback retained; no distributed cache added.
+4. **Reliability Register Fidelity (`docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md`):** Restored exact Section 1 Layer `01–04` terminology and exact `AC01–AC12` numbering/descriptions. Kept **Section 3 (`76/76` original entries) byte-for-byte verbatim** (`VERBATIM_EXACT_MATCH: true`). Placed additional audit findings separately as `AU01–AU04`.
+5. **Admin Verification Mode Truthfulness (`components/admin/instantClarity/ProductEditorialEditor.tsx`):** `renderVerificationLockCard` now reflects effective `globalSettings.verification_mode`: under `deterministic_only`, clearly states Essential Integrity is active and independent LLM verification & AutoCorrect are inactive while preserving stored settings/controls.
+6. **Read-Only Legacy Override Inspection (`AU04` — Zero Edits):**
+   - `ciConfig.domain`: **ACTIVE** in Vedic execution (`reportWorker.ts:1380–1390`, `1468–1472`).
+   - `ciConfig.pinnedModifiers`: **FALLBACK ONLY** (skipped when `vedicAdaptiveCiPrompt` is present at `reportWorker.ts:5667–5684`; schema fallback only when `specialistModifiers` absent).
+   - `requiredVargas`, `requiredHouses`, `requiredKpCusps`, `requiredKarakas`, `source_playbook_ids_json`: **SCHEMA / ADMIN METADATA ONLY** (not read during standard Unified Vedic worker execution).
+7. **Live Configuration Clarification Recorded (Zero Mutations):** Live Admin Specialist Catalogue has **`34` entries**, **`27` Ready for JEV**, **`7` disabled**, **`0` draft/empty**, **`0` missing DB**. Emotional & Psychological Wellbeing Master Modifier uses **`aci_psychology`**, **not** `aci_emotional`. Comprehensive Consultation Modifier exists in live Prompt Library and inherited Vedic config. Historical 8 migration `049` package slugs are catalogue assignments, not the complete library. No aliases, replacement modifiers, or package reassignments were created.
+
+### 13.2 Final Verification Results (`2026-12-25`)
+- **Offline Regression Suites (`12/12` PASS, `151/151` checks):**
+  - `verifyInstantClarityCompletion.ts`: **`24/24 PASS`** *(added Scenarios `23–27`: comprehensive parity, multi-pass final-pass-only recovery, shared truncation+integrity recovery cap, cache invalidation + route wiring, `ProductEditorialEditor` truthfulness)*
+  - `verifyInstantClarityEndToEnd.ts`: **`10/10 PASS`**
+  - `verifyInstantClarityCompactVerification.ts`: **`6/6 PASS`**
+  - `verifyInstantClarityCorrective.ts`: **`17/17 PASS`**
+  - `verifyInstantClarityVerificationAndTrace.ts`: **`10/10 PASS`**
+  - `verifyInstantClarityVerifierFixes.ts`: **`12/12 PASS`**
+  - `verifyInstantClarityStabilisation.ts`: **`17/17 PASS`**
+  - `verifyPhase01AtomicFinance.ts`: **`10/10 PASS`**
+  - `verifyPhase02DurableExecution.ts`: **`10/10 PASS`**
+  - `verifyPhase03Inspector.ts`: **`7/7 PASS`**
+  - `verifyPhase07AccountCentre.ts`: **`10/10 PASS`**
+  - `verifyAdaptiveCi.ts`: **`18/18 PASS`**
+- **Infra, Build & Register Verification:**
+  - `node scripts/validateCloudflareInfra.mjs`: **`[cf:validate] OK (target=all)`**
+  - `NODE_OPTIONS="--max-old-space-size=2560" timeout 120 npm run build`: **`PASS`** (`3,086` modules, `37.07s`)
+  - Register check: `VERBATIM_EXACT_MATCH: true`, `NO_PLACEHOLDER: true`, `AC_IDS: true` (`12/12`), `AU_IDS: true` (`4/4`)
+  - Full `NODE_OPTIONS="--max-old-space-size=4096" npm run lint` (`tsc --noEmit`): **`OUTSTANDING_FOR_CI`** (4 GB container).
+
+### 13.3 Changed-File Manifest (Final Audit Corrections Pass)
+- **Modified code files (4):**
+  - `server/workers/reportWorker.ts`
+  - `server/routes/admin.ts`
+  - `server/routes/adminInstantClarity.ts`
+  - `components/admin/instantClarity/ProductEditorialEditor.tsx`
+- **Modified test file (1):**
+  - `scripts/verifyInstantClarityCompletion.ts`
+- **Updated documentation (4):**
+  - `docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md`
+  - `docs/PROJECT_STATUS.md`
+  - `docs/INSTANT_CLARITY_CLOSURE_AND_HANDOVER.md`
+  - `docs/SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md`
+- **Protected / untouched:** `wrangler.jsonc`, `wrangler.prep.jsonc`, `worker.ts`, `worker.prep.ts`, `adaptiveCiConsultation.ts`, `companionDirectCi.ts`, `supabase/migrations/`, Master Prompts/Modifiers, `server/services/instantClarityCheckout.ts:15` (`node:crypto`), secondary `enforceMandatoryVerification` callers, held orders (`9b7c4cbf-...`, `14ce9d8f-...`), `REPORT_RECOVERY_MODE=dry_run`, `REPORT_CRON_RECOVERY_ENABLED=false`.
 

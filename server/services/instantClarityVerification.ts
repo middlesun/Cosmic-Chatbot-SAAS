@@ -25,6 +25,7 @@ import {
   VERIFIER_ADAPTIVE_CEILING,
   type ConsultationDeliverable,
   type InstantClarityOverflowStrategy,
+  type InstantClarityVerificationMode,
   type ReportOrderTraceOverflowChunk,
   type ReportOrderTraceOverflowLog,
   type ReportOrderTraceStage,
@@ -86,6 +87,9 @@ export interface VerificationJson {
   verifierRan: boolean;
   verifierAttempted?: boolean;
   verifierParsed?: boolean;
+  verificationMode?: InstantClarityVerificationMode;
+  independentLlmVerificationPerformed?: boolean;
+  warnings?: VerificationDefect[];
   remainingDefects: VerificationDefect[];
   verifiedAt: string;
 }

@@ -258,4 +258,20 @@ The following four files are **deployment-critical** and must never be accidenta
 - Never store real API keys, tokens, or secrets in `wrangler.jsonc`, `wrangler.prep.jsonc`, or documentation.
 - Keep `npm run cf:validate` (`scripts/validateCloudflareInfra.mjs`) passing on every build/deploy; reference `/docs/CLOUDFLARE_DEPLOYMENT_AND_RECOVERY.md` for recovery and deployment steps.
 
+---
 
+## 8. Preservation-First Development Principle
+
+- **Never delete, dismantle, rename, or silently weaken working or intentional modules** (analytical kernels, verification engines, prompt resolvers, AutoCorrect pipelines, historical Western records, or Admin controls) to work around a short-term latency, cost, or deployment bottleneck.
+- Prefer **reversible configuration switches**, additive safeguards, and honest status/telemetry labels while preserving full rollback paths and inactive reference implementations.
+- **Zero-fabrication & honest status discipline:** Missing historical files or unverified live DB rows must be reported explicitly as missing/unverified — never reconstructed from memory or silently substituted. Distinguish `PROPOSED`, `IMPLEMENTED_VERIFIED_OFFLINE`, and `UNVERIFIED_LIVE` accurately.
+- Fix confirmed analytical defects at the **highest authoritative source layer** first (calculation/rendering -> snapshot/registry contracts -> Master Prompts/Modifiers -> deterministic Level 1 checks -> bounded LLM Level 2 checks), and record unresolved issues rather than hiding them.
+
+---
+
+## 9. Foundational Shared Vedic Intelligence Architecture
+
+- **Single Shared Backbone:** CosmicCouncil's **Chart Intelligence** (Layer 01), **Temporal Intelligence** (Layer 02), **Adaptive CI & JEV Orchestration** (Layer 03), and **Master Prompts / Master Modifiers** (Layer 04) form the single authoritative Vedic Intelligence backbone shared across **ChatBot**, **Consultants (Companions)**, **Instant Clarity**, **Life Portrait**, **Chart Insights**, **Time Tracker**, **Apps**, and future Vedic products.
+- **No parallel authorities:** Products must reuse shared deterministic engines, snapshot stores, `resolveMasterPromptFromDb`, and `buildAdaptiveCiSystemPrompt` while keeping Vedic Sidereal strictly isolated from Western Tropical, Hellenistic, Tarot, Numerology, and Clarity.
+- **Central Reliability Register:** The authoritative living record of this architecture, preserved recurring errors, `AC01–AC12` verification/readiness/temporal issues, AutoCorrect research trail, remediation hierarchy, and `"Resume Here — Post-Launch Vedic Intelligence Optimisation"` guide lives at **`/docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md`**.
+- **Temporary Instant Clarity Verification Policy (`2026-12-25`, `IMPLEMENTED_VERIFIED_OFFLINE` / `UNVERIFIED_LIVE`):** Paid Instant Clarity defaults temporarily to **`deterministic_only`** (Essential Integrity Gate + bounded 1-retry synthesis + Phase 2 pre-purchase prompt readiness gate) to restore dependable delivery. This is a deliberate release decision, **not** comprehensive factual verification and **not** an abandonment of analytical accuracy. The full LLM pipeline (`full_llm_verify_autocorrect` / `verifyAndAutoCorrectConsultation()` in `server/services/instantClarityVerification.ts`) remains **100% preserved and executable**, inactive by default pending post-launch remediation and saved-draft benchmark sign-off per `/docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md` §7.

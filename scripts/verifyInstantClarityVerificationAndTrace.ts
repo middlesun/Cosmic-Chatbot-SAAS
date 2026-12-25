@@ -646,6 +646,7 @@ There is an 88% probability of promotion and an overall score of 82/100.
         }),
         getGlobalSettings: async () => ({
           ...DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
+          verification_mode: 'full_llm_verify_autocorrect',
           trace_retention_days: 90,
         }),
         resolveMasterPrompt: async (slug) => {
@@ -788,6 +789,7 @@ There is an 88% probability of promotion and an overall score of 82/100.
       getToolkitRepository: () => createInMemoryToolkitRepository([]),
       getGlobalSettings: async () => ({
         ...DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
+        verification_mode: 'full_llm_verify_autocorrect',
         max_verifier_retries: 1,
       }),
       resolveMasterPrompt: async (slug) => makeFoundPrompt(slug || 'default', 'body'),
