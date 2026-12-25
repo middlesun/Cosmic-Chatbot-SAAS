@@ -1901,6 +1901,8 @@ export interface ReportOrderTrace {
   autoCorrected: boolean;
   autoCorrectPasses: number;
   verifierRan: boolean;
+  verifierAttempted?: boolean;
+  verifierParsed?: boolean;
   finalMarkdown: string | null;
   reportSummaryCapsule: string | null;
   metrics: {
@@ -2535,6 +2537,8 @@ export interface ReportOrderDiagnosticSummary {
   verification: {
     state: string;
     verifierRan: boolean;
+    verifierAttempted?: boolean;
+    verifierParsed?: boolean;
     failureClassification: string | null;
     errorCode: string | null;
     errorMessagePreview: string | null;
@@ -3017,6 +3021,12 @@ export function buildReportOrderDiagnosticSummary(
             ? 'pending'
             : 'skipped'),
       verifierRan: Boolean(t.verifierRan),
+      verifierAttempted:
+        typeof t.verifierAttempted === 'boolean'
+          ? t.verifierAttempted
+          : Boolean(t.verifierRan || stageVerifyCount > 0 || stageAdjCount > 0),
+      verifierParsed:
+        typeof t.verifierParsed === 'boolean' ? t.verifierParsed : undefined,
       failureClassification,
       errorCode: t.errorCode ?? options?.metadata?.error_code ?? null,
       errorMessagePreview: truncatePreview(t.errorMessage, 280),

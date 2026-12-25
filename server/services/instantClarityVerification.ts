@@ -84,6 +84,8 @@ export interface VerificationJson {
   deliverablesCovered: string[];
   deliverablesMissing: string[];
   verifierRan: boolean;
+  verifierAttempted?: boolean;
+  verifierParsed?: boolean;
   remainingDefects: VerificationDefect[];
   verifiedAt: string;
 }
@@ -110,6 +112,8 @@ export interface VerificationErrorDetails {
   autoCorrected: boolean;
   autoCorrectPasses: number;
   verifierRan: boolean;
+  verifierAttempted?: boolean;
+  verifierParsed?: boolean;
   usage: VerificationUsageTotals;
   failureClassification?: VerificationFailureKind | null;
 }
@@ -1650,23 +1654,48 @@ OUTPUT DISCIPLINE (CRITICAL — prevent truncation):
 - When "passed" is true: set "correctiveInstructions" to "" and provide a concise 120-220 word grounded "reportSummaryCapsule" stating key chart drivers, timing windows discussed, core conclusions, chartVersion (${chartVersion}), and honest limitations.`;
 }
 
+export const PARTITION_DEFECT_TARGET = 15;
+export const PARTITION_CROSS_DEP_TARGET = 20;
+export const PARTITION_CONFIRM_ANCHOR_TARGET = 10;
+export const ADJUDICATION_RESOLVED_PREVIEW_CAP = 20;
+
+function serializeCompactFindings(items: unknown[]): string {
+  return items.length > 0 ? JSON.stringify(items) : 'None';
+}
+
 function buildPartitionVerifierSystemPrompt(chartVersion: string): string {
   return `You are a PARTITION-SCOPED Epistemic Evidence Auditor for CosmicCouncil (multi-chunk verification).
 Your competence is STRICTLY limited to the evidence contained in THIS partition alongside the Partition Manifest.
+Investigate ALL material claims thoroughly, then report using EXCEPTION-BASED, COMPACT JSON only.
 RULES (CRITICAL):
-1. Verify ONLY claims whose evidence SHOULD live in this partition. If a draft claim depends on evidence located in another chunk (per the Partition Manifest), do NOT flag it as a factual error or missing deliverable — record it in "claimAttributions" with status "cross_partition_dependent".
-2. Do NOT certify or reject whole-report completeness or emit "missing_deliverable" solely because another chunk's evidence is absent here. Only flag factual contradictions PROVEN by THIS partition's evidence, safety/mathematical violations, nakshatra-lord errors, Dasha chronology errors, internal identifier leaks, or missing answers to personalised customer questions visible in the draft.
-3. Explicitly classify important checked claims in "claimAttributions" as "confirmed" (directly supported by THIS partition), "contradicted" (directly refuted by THIS partition), "unresolved" (insufficient evidence within this partition and not clearly assigned elsewhere), or "cross_partition_dependent" (belongs to another partition).
-4. Keep "passed" reflecting ONLY whether THIS partition found zero confirmed contradictions or invariant violations — NEVER set passed=false solely because other chunks are not yet merged.
-Respond strictly as valid, compact JSON:
+1. Verify ONLY claims whose evidence SHOULD live in this partition. If a claim depends on evidence in another chunk (per the Partition Manifest), do NOT flag it as a factual error or missing deliverable — record a concise entry in "claimAttributions" with status "cross_partition_dependent".
+2. Global mandatory-deliverable completeness and whole-report personalised-question coverage are adjudicated at the global level. Here, emit ONLY: confirmed factual contradictions proven by THIS partition, material unresolved claims lacking proof here, necessary cross-partition dependencies, safety/mathematical violations, nakshatra-lord errors, Dasha chronology errors, internal identifier leaks, and clear personalisation errors visible in the draft.
+3. EXCEPTION-BASED "claimAttributions" (NO routine enumeration):
+   - Do NOT enumerate routine "confirmed" claims.
+   - Emit ALL genuine "contradicted" claims proven by THIS partition (mandatory, never omit).
+   - Emit material "unresolved" claims lacking proof in THIS partition.
+   - Emit distinct "cross_partition_dependent" claims belonging to another chunk (target <= ${PARTITION_CROSS_DEP_TARGET}; concise canonical keys preserving chart identity Chart A/B, planet/house/relation, temporal period, deliverableId if applicable, and evidenceSection).
+   - Emit "confirmed" ONLY as essential reconciliation anchors (critical dasha, nakshatra lord, temporal window, or cross-partition key; target <= ${PARTITION_CONFIRM_ANCHOR_TARGET}).
+   - Omitted claims are NOT treated as confirmed.
+4. Keep "passed" reflecting ONLY whether THIS partition found zero confirmed contradictions, zero unresolved coverage overflow, and zero invariant violations — NEVER set passed=false solely because other chunks are not yet merged.
+5. OVERFLOW / INCOMPLETE COVERAGE (FAIL-CLOSED):
+   - NEVER omit, drop, or suppress genuine material defects, contradictions, or unresolved claims merely to satisfy a target count (${PARTITION_DEFECT_TARGET} defects / ${PARTITION_CROSS_DEP_TARGET} cross-partition deps).
+   - If additional material defects, contradictions, or unresolved claims exist beyond what fits compactly, set "coverageIncomplete": true and "overflowCount": <positive integer> so publication is held pending fuller verification.
+Respond strictly as valid, compact single-line JSON (no markdown fences):
 {
   "passed": boolean,
   "defectsFound": [{ "code": "fabricated_probability|composite_score|rahu_ketu_isolation|safety_non_fatalism|missing_deliverable|factual_grounding|coverage_gap|tone_violation|nakshatra_lord_error|dasha_chronology_error|temporal_depth_gap|internal_identifier_leak|personalisation_gap", "severity": "critical|major|minor", "message": string, "excerpt"?: string, "deliverableId"?: string }],
-  "claimAttributions": [{ "claim": string, "status": "confirmed|contradicted|unresolved|cross_partition_dependent", "evidenceSection"?: string, "rationale"?: string }],
+  "claimAttributions": [{ "claim": string, "status": "contradicted|unresolved|cross_partition_dependent|confirmed", "evidenceSection"?: string }],
+  "coverageIncomplete"?: boolean,
+  "overflowCount"?: number,
   "correctiveInstructions": string,
-  "reportSummaryCapsule": string
+  "reportSummaryCapsule": ""
 }
-Keep messages crisp (1-2 sentences), excerpts <= 180 chars, and reportSummaryCapsule "" when defects exist (otherwise brief <= 120 words mentioning chartVersion ${chartVersion}).`;
+OUTPUT DISCIPLINE (CRITICAL — prevent truncation):
+- Do NOT include "rationale", copied evidence tables, or long draft quotes.
+- Targets: "message" <= 160 chars (1 sentence), "excerpt" <= 120 chars, "claim" <= 120 chars (keep Chart A/B, planet/house, temporal period precise), "evidenceSection" <= 60 chars.
+- ALWAYS set "reportSummaryCapsule" to "" on multi-chunk partition calls (only global adjudication writes the summary capsule).
+- When "passed" is true: set "correctiveInstructions" to "". When "passed" is false: keep "correctiveInstructions" <= 400 chars (chartVersion: ${chartVersion}).`;
 }
 
 function buildGlobalAdjudicatorSystemPrompt(chartVersion: string): string {
@@ -1680,18 +1709,22 @@ You receive:
 
 ADJUDICATION RULES (FAIL-CLOSED, NO WEAKENING):
 1. Do NOT rubber-stamp publication. Any genuine contradiction proven by any partition remains a publication blocker until resolved — confirmation in another partition does NOT automatically erase a contradiction.
-2. Clear ONLY false positives that were flagged solely because evidence resided in a different partition AND that are actually confirmed (with zero contradiction) in the owning partition.
-3. Verify EVERY REQUIRED deliverable AND EVERY personalised customer question/intake field is genuinely, substantively addressed (not generic boilerplate).
-4. Unresolved material claims, missing deliverables, nakshatra lord errors, Dasha chronology errors, temporal precision gaps, safety violations, and internal identifier leaks MUST remain in "remainingDefects".
-5. Set "passed": true ONLY when zero critical/major defects, zero unresolved material claims, and zero unrefuted contradictions remain.
-Respond strictly as valid, compact JSON:
+2. Clear ONLY false positives that were flagged solely because evidence resided in a different partition AND that are actually confirmed (with zero contradiction) in the owning partition or directly in the authoritative evidence below.
+3. Omitted claims from partition audits are NOT confirmed — verify material cross-partition dependencies directly against the authoritative evidence or retain them as unresolved defects.
+4. Verify EVERY REQUIRED deliverable AND EVERY personalised customer question/intake field is genuinely, substantively addressed (not generic boilerplate).
+5. Unresolved material claims, missing deliverables, nakshatra lord errors, Dasha chronology errors, temporal precision gaps, safety violations, and internal identifier leaks MUST remain in "defectsFound".
+6. NEVER drop genuine material defects merely to fit a target count (${PARTITION_DEFECT_TARGET}); if more material defects exist, set "coverageIncomplete": true and "overflowCount": <positive integer>.
+7. Set "passed": true ONLY when zero critical/major defects, zero unresolved material claims, zero unrefuted contradictions, and coverageIncomplete is not true.
+Respond strictly as valid, compact single-line JSON:
 {
   "passed": boolean,
   "defectsFound": [{ "code": "fabricated_probability|composite_score|rahu_ketu_isolation|safety_non_fatalism|missing_deliverable|factual_grounding|coverage_gap|tone_violation|nakshatra_lord_error|dasha_chronology_error|temporal_depth_gap|internal_identifier_leak|personalisation_gap", "severity": "critical|major|minor", "message": string, "excerpt"?: string, "deliverableId"?: string }],
+  "coverageIncomplete"?: boolean,
+  "overflowCount"?: number,
   "correctiveInstructions": string,
   "reportSummaryCapsule": string
 }
-Keep defect messages crisp (1-2 sentences), excerpts <= 180 chars, and when "passed" is true provide a concise 120-220 word grounded "reportSummaryCapsule" including chartVersion (${chartVersion}) and honest limitations.`;
+OUTPUT DISCIPLINE: Keep defect "message" <= 160 chars (1 sentence) and "excerpt" <= 120 chars. When "passed" is false: keep "correctiveInstructions" <= 600 chars and set "reportSummaryCapsule" to "". When "passed" is true: set "correctiveInstructions" to "" and provide a concise 120-220 word grounded "reportSummaryCapsule" including chartVersion (${chartVersion}) and honest limitations.`;
 }
 
 function buildDefaultAutoCorrectSystemPrompt(): string {
@@ -1947,6 +1980,8 @@ export async function verifyAndAutoCorrectConsultation(
   let latestDet = initialDet;
   let allDefects: VerificationDefect[] = [...initialDet.defectsFound];
   let verifierRan = false;
+  let verifierAttempted = false;
+  let verifierParsed = false;
   let autoCorrected = false;
   let autoCorrectPasses = 0;
 
@@ -1963,6 +1998,8 @@ export async function verifyAndAutoCorrectConsultation(
     autoCorrected,
     autoCorrectPasses,
     verifierRan,
+    verifierAttempted,
+    verifierParsed,
     usage,
     failureClassification: failureClassification ?? null,
   });
@@ -2100,7 +2137,7 @@ export async function verifyAndAutoCorrectConsultation(
         targetDateIso: params.targetDateIso ?? null,
         ...(isMultiChunk
           ? {
-              chunkNote: `PARTITION-SCOPED AUDIT — CHUNK ${chunk.chunkIndex} OF ${chunks.length} (${chunk.label}). Audit ONLY claims within THIS partition's evidential competence. Mark claims whose evidence resides in another chunk as "cross_partition_dependent" in claimAttributions — do NOT certify global completeness or emit missing_deliverable solely for out-of-partition evidence.`,
+              chunkNote: `EXCEPTION-BASED PARTITION AUDIT — CHUNK ${chunk.chunkIndex} OF ${chunks.length} (${chunk.label}). Audit ALL material claims within THIS partition's competence, but do NOT enumerate routine confirmed claims. Emit claimAttributions ONLY for contradicted, unresolved, necessary cross_partition_dependent claims (<= ${PARTITION_CROSS_DEP_TARGET} target), and essential high-risk confirmation anchors (<= ${PARTITION_CONFIRM_ANCHOR_TARGET} target). Keep reportSummaryCapsule "" ALWAYS. Never suppress genuine defects — set coverageIncomplete=true and overflowCount if material findings exceed compact bounds.`,
             }
           : {}),
       });
@@ -2157,6 +2194,8 @@ export async function verifyAndAutoCorrectConsultation(
         let nextRetryReminder = '';
 
         try {
+          verifierAttempted = true;
+          verifierRan = true;
           const res = await params.completeLlm({
             purpose: 'verify',
             stage: stageName,
@@ -2195,7 +2234,9 @@ export async function verifyAndAutoCorrectConsultation(
             const escalated = computeEscalatedVerifierMaxTokens(attemptMaxTokens, chunkVerifyCeiling);
             if (escalated > attemptMaxTokens) {
               nextMaxTokensForRetry = escalated;
-              nextRetryReminder = `RETRY NOTE (OUTPUT TRUNCATION RECOVERY): Your previous JSON audit was truncated at finish_reason=${finishReason} with maxTokens=${attemptMaxTokens}. Output compact, complete valid JSON only. Keep defect messages crisp (1-2 sentences) and excerpts <= 180 chars. Set "reportSummaryCapsule" to "" if "passed" is false; if "passed" is true, keep it 120-200 words.`;
+              nextRetryReminder = isMultiChunk
+                ? `RETRY NOTE (PARTITION TRUNCATION RECOVERY): Your previous partition JSON truncated at finish_reason=${finishReason} with maxTokens=${attemptMaxTokens}. Return strictly compact valid JSON only. Omit ALL routine "confirmed" entries; emit "claimAttributions" ONLY for "contradicted", "unresolved", and concise grouped "cross_partition_dependent" items (<= 12 target; NEVER drop genuine contradictions — if more exist, set "coverageIncomplete": true and "overflowCount": N). Omit "rationale". ALWAYS set "reportSummaryCapsule": "". Set "correctiveInstructions": "" if no critical/major defect (else <= 300 chars). Keep "message" <= 140 chars, "excerpt" <= 100 chars, and "claim" <= 100 chars.`
+                : `RETRY NOTE (OUTPUT TRUNCATION RECOVERY): Your previous JSON audit was truncated at finish_reason=${finishReason} with maxTokens=${attemptMaxTokens}. Output compact, complete valid JSON only. Keep defect messages crisp (1-2 sentences) and excerpts <= 180 chars. Set "reportSummaryCapsule" to "" if "passed" is false; if "passed" is true, keep it 120-200 words.`;
             } else {
               stopRetrying = true;
             }
@@ -2219,7 +2260,9 @@ export async function verifyAndAutoCorrectConsultation(
               failureKind = 'output_truncated';
               normalizedErrorCode = 'VERIFIER_OUTPUT_TRUNCATED';
               nextMaxTokensForRetry = escalated;
-              nextRetryReminder = `RETRY NOTE (INCOMPLETE JSON RECOVERY): Your previous response ended mid-JSON at maxTokens=${attemptMaxTokens}. Output compact, complete valid JSON only. Keep defect messages crisp and set "reportSummaryCapsule" to "" when "passed" is false.`;
+              nextRetryReminder = isMultiChunk
+                ? `RETRY NOTE (PARTITION INCOMPLETE JSON RECOVERY): Previous response ended mid-JSON at maxTokens=${attemptMaxTokens}. Omit ALL routine "confirmed" claims; emit ONLY "contradicted", "unresolved", and concise "cross_partition_dependent" items (<= 12 target; set "coverageIncomplete": true and "overflowCount": N if more material findings exist). Omit "rationale" and ALWAYS set "reportSummaryCapsule": "".`
+                : `RETRY NOTE (INCOMPLETE JSON RECOVERY): Your previous response ended mid-JSON at maxTokens=${attemptMaxTokens}. Output compact, complete valid JSON only. Keep defect messages crisp and set "reportSummaryCapsule" to "" when "passed" is false.`;
             } else {
               failureKind = 'malformed_response';
               normalizedErrorCode = normalizedErrorCode || 'VERIFIER_MALFORMED_JSON';
@@ -2231,7 +2274,7 @@ export async function verifyAndAutoCorrectConsultation(
             );
           }
           parsedChunk = parsed;
-          verifierRan = true;
+          verifierParsed = true;
         } catch (err) {
           durationMs = durationMs || Math.max(0, Date.now() - startedMs);
           stageErr = err instanceof Error ? err.message : String(err);
@@ -2345,6 +2388,18 @@ export async function verifyAndAutoCorrectConsultation(
       const reported = normalizeLlmDefectList(parsedChunk.defectsFound, chunk.chunkIndex);
       if (isMultiChunk) {
         allClaimAttributions.push(...normalizeClaimAttributions(parsedChunk.claimAttributions, chunk.chunkIndex));
+        const chunkOverflowCount =
+          typeof parsedChunk.overflowCount === 'number' && Number.isFinite(parsedChunk.overflowCount)
+            ? Math.max(0, Math.round(parsedChunk.overflowCount))
+            : 0;
+        if (parsedChunk.coverageIncomplete === true || chunkOverflowCount > 0) {
+          reported.push({
+            code: 'coverage_gap',
+            severity: 'major',
+            sourceChunk: chunk.chunkIndex,
+            message: `Incomplete verification coverage on ${chunk.label}: ${chunkOverflowCount > 0 ? `${chunkOverflowCount} additional material finding(s)/claim(s)` : 'additional material findings'} exceeded compact output bounds; publication held pending fuller verification.`,
+          });
+        }
       }
       const instr =
         typeof parsedChunk.correctiveInstructions === 'string'
@@ -2353,7 +2408,7 @@ export async function verifyAndAutoCorrectConsultation(
       if (instr && (!isMultiChunk || !isPartitionScopeCaveatOnly(instr))) {
         instructionParts.push(isMultiChunk ? `[${chunk.label}] ${instr}` : instr);
       }
-      if (typeof parsedChunk.reportSummaryCapsule === 'string') {
+      if (!isMultiChunk && typeof parsedChunk.reportSummaryCapsule === 'string') {
         const cand = parsedChunk.reportSummaryCapsule.trim();
         if (cand.length > bestCapsule.length) {
           bestCapsule = cand;
@@ -2404,6 +2459,12 @@ export async function verifyAndAutoCorrectConsultation(
         : 'adjudicate_global';
     checksRun.add(adjudicateStageName);
 
+    const resolvedPreview = reconciled.resolvedCrossPartitionClaims.slice(0, ADJUDICATION_RESOLVED_PREVIEW_CAP);
+    const resolvedOmitted = Math.max(
+      0,
+      reconciled.resolvedCrossPartitionClaims.length - resolvedPreview.length
+    );
+
     const adjPromptBase = [
       `REPORT: ${params.reportTitle} (${params.astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Sidereal'})`,
       `CHART VERSION: ${params.chartVersion}`,
@@ -2411,11 +2472,11 @@ export async function verifyAndAutoCorrectConsultation(
       partitionManifestText || '',
       mandateBlock,
       deliverablesBlock,
-      `STEP A DETERMINISTIC FINDINGS (${opts.deterministic.passed ? 'PASSED' : 'DEFECTS FOUND'}):\n${opts.deterministic.defectsFound.length > 0 ? JSON.stringify(opts.deterministic.defectsFound, null, 2) : 'None'}`,
-      `RECONCILED PARTITION DEFECTS (${reconciled.defects.length}):\n${reconciled.defects.length > 0 ? JSON.stringify(reconciled.defects, null, 2) : 'None'}`,
-      `CONTESTED CROSS-PARTITION CONTRADICTIONS (${reconciled.contradictedClaims.length} — confirmation elsewhere does NOT erase these):\n${reconciled.contradictedClaims.length > 0 ? JSON.stringify(reconciled.contradictedClaims, null, 2) : 'None'}`,
-      `UNRESOLVED MATERIAL CLAIMS (${reconciled.unresolvedClaims.length + reconciled.unresolvedCrossPartitionClaims.length}):\n${JSON.stringify([...reconciled.unresolvedClaims, ...reconciled.unresolvedCrossPartitionClaims], null, 2)}`,
-      `CROSS-PARTITION CONFIRMED CLAIMS CLEARED (${reconciled.resolvedCrossPartitionClaims.length}):\n${reconciled.resolvedCrossPartitionClaims.length > 0 ? JSON.stringify(reconciled.resolvedCrossPartitionClaims, null, 2) : 'None'}`,
+      `STEP A DETERMINISTIC FINDINGS (${opts.deterministic.passed ? 'PASSED' : 'DEFECTS FOUND'}):\n${serializeCompactFindings(opts.deterministic.defectsFound)}`,
+      `RECONCILED PARTITION DEFECTS (${reconciled.defects.length}):\n${serializeCompactFindings(reconciled.defects)}`,
+      `CONTESTED CROSS-PARTITION CONTRADICTIONS (${reconciled.contradictedClaims.length} — confirmation elsewhere does NOT erase these):\n${serializeCompactFindings(reconciled.contradictedClaims)}`,
+      `UNRESOLVED MATERIAL CLAIMS (${reconciled.unresolvedClaims.length + reconciled.unresolvedCrossPartitionClaims.length} — omitted claims are NOT confirmed):\n${serializeCompactFindings([...reconciled.unresolvedClaims, ...reconciled.unresolvedCrossPartitionClaims])}`,
+      `CROSS-PARTITION CONFIRMED ANCHORS (${reconciled.resolvedCrossPartitionClaims.length}):\n${resolvedPreview.length > 0 ? `${JSON.stringify(resolvedPreview)}${resolvedOmitted > 0 ? ` (+${resolvedOmitted} additional confirmed anchor(s))` : ''}` : 'None'}`,
       reconciled.partitionCaveatsFiltered.length > 0
         ? `FILTERED PARTITION-SCOPE CAVEATS (NOT defects on their own):\n- ${reconciled.partitionCaveatsFiltered.join('\n- ')}`
         : '',
@@ -2480,6 +2541,8 @@ export async function verifyAndAutoCorrectConsultation(
       let nextReminder = '';
 
       try {
+        verifierAttempted = true;
+        verifierRan = true;
         const res = await params.completeLlm({
           purpose: 'adjudicate',
           stage: adjudicateStageName,
@@ -2517,7 +2580,7 @@ export async function verifyAndAutoCorrectConsultation(
           const escalated = computeEscalatedVerifierMaxTokens(attemptMaxTokens, adaptiveAdj.adaptiveCeiling);
           if (escalated > attemptMaxTokens) {
             nextMaxTokens = escalated;
-            nextReminder = `RETRY NOTE: Previous adjudication JSON truncated at finish_reason=${finishReason} with maxTokens=${attemptMaxTokens}. Output compact valid JSON only.`;
+            nextReminder = `RETRY NOTE (ADJUDICATION TRUNCATION RECOVERY): Previous adjudication JSON truncated at finish_reason=${finishReason} with maxTokens=${attemptMaxTokens}. Return strictly compact valid JSON. Keep defect "message" <= 160 chars, "excerpt" <= 120 chars, "correctiveInstructions" <= 400 chars (or "" when passed=true), and "reportSummaryCapsule": "" when passed=false. NEVER omit genuine contradictions/defects — set "coverageIncomplete": true and "overflowCount": N if more remain.`;
           } else {
             stopRetrying = true;
           }
@@ -2536,7 +2599,7 @@ export async function verifyAndAutoCorrectConsultation(
             failureKind = 'output_truncated';
             normalizedErrorCode = 'ADJUDICATION_OUTPUT_TRUNCATED';
             nextMaxTokens = escalated;
-            nextReminder = `RETRY NOTE: Previous adjudication JSON ended mid-object. Return strictly ONE compact valid JSON object.`;
+            nextReminder = `RETRY NOTE (ADJUDICATION INCOMPLETE JSON RECOVERY): Previous adjudication JSON ended mid-object. Return strictly compact valid JSON; keep messages <= 160 chars, excerpts <= 120 chars, and "reportSummaryCapsule": "" when passed=false. Set "coverageIncomplete": true and "overflowCount": N rather than dropping genuine defects.`;
           } else {
             failureKind = 'malformed_response';
             normalizedErrorCode = normalizedErrorCode || 'ADJUDICATION_MALFORMED_JSON';
@@ -2548,6 +2611,7 @@ export async function verifyAndAutoCorrectConsultation(
           );
         }
         parsedAdj = parsed;
+        verifierParsed = true;
       } catch (err) {
         durationMs = durationMs || Math.max(0, Date.now() - startedMs);
         stageErr = err instanceof Error ? err.message : String(err);
@@ -2653,7 +2717,7 @@ export async function verifyAndAutoCorrectConsultation(
         ? parsedAdj.reportSummaryCapsule.trim()
         : bestCapsule;
 
-    // Safeguard: unrefuted contradictions or unresolved material claims remain publication blockers even if adjudicator omits them.
+    // Safeguard: unrefuted contradictions, unresolved material claims, and incomplete coverage remain publication blockers even if adjudicator omits them.
     const forcedBlockers: VerificationDefect[] = [];
     for (const c of reconciled.contradictedClaims) {
       const alreadyListed = adjDefects.some((d) => tokenJaccard(d.message, c.claim) >= 0.45);
@@ -2666,6 +2730,28 @@ export async function verifyAndAutoCorrectConsultation(
         });
       }
     }
+    const chunkCoverageGaps = reconciled.defects.filter(
+      (d) => d.code === 'coverage_gap' && /incomplete verification coverage/i.test(d.message)
+    );
+    for (const gap of chunkCoverageGaps) {
+      const alreadyListed = adjDefects.some((d) => tokenJaccard(d.message, gap.message) >= 0.45);
+      if (!alreadyListed) {
+        forcedBlockers.push(gap);
+      }
+    }
+    const adjOverflowCount =
+      typeof parsedAdj.overflowCount === 'number' && Number.isFinite(parsedAdj.overflowCount)
+        ? Math.max(0, Math.round(parsedAdj.overflowCount))
+        : 0;
+    const adjCoverageIncomplete = parsedAdj.coverageIncomplete === true || adjOverflowCount > 0;
+    if (adjCoverageIncomplete) {
+      forcedBlockers.push({
+        code: 'coverage_gap',
+        severity: 'major',
+        message: `Incomplete verification coverage on ${adjudicateStageName}: ${adjOverflowCount > 0 ? `${adjOverflowCount} additional material finding(s)` : 'additional material findings'} exceeded compact output bounds; publication held pending fuller verification.`,
+      });
+    }
+    const hasAnyCoverageIncomplete = chunkCoverageGaps.length > 0 || adjCoverageIncomplete;
     const finalAdjDefects = deduplicateDefects([...adjDefects, ...forcedBlockers]);
     if (parsedAdj.passed === false && finalAdjDefects.length === 0) {
       finalAdjDefects.push({
@@ -2679,7 +2765,8 @@ export async function verifyAndAutoCorrectConsultation(
     const adjPassed =
       parsedAdj.passed === true &&
       !hasMaterialDefects(finalAdjDefects) &&
-      reconciled.contradictedClaims.length === 0;
+      reconciled.contradictedClaims.length === 0 &&
+      !hasAnyCoverageIncomplete;
 
     return {
       defectsFound: finalAdjDefects,
@@ -3048,6 +3135,8 @@ ${currentMarkdown}`;
     deliverablesCovered: latestDet.deliverablesCovered,
     deliverablesMissing: latestDet.deliverablesMissing,
     verifierRan,
+    verifierAttempted,
+    verifierParsed,
     remainingDefects,
     verifiedAt: nowIso(),
   };

@@ -4580,6 +4580,8 @@ export async function processReportOrderWithDeps(
       autoCorrected: boolean;
       autoCorrectPasses: number;
       verifierRan: boolean;
+      verifierAttempted?: boolean;
+      verifierParsed?: boolean;
       finalMarkdown: string | null;
       reportSummaryCapsule: string | null;
       legacyPinnedDirectiveText: string | null;
@@ -4616,8 +4618,8 @@ export async function processReportOrderWithDeps(
       );
       const derivedVerificationState: ReportOrderVerificationState =
         traceInput.verificationState ??
-        (traceInput.verifierRan
-          ? traceInput.remainingDefects.length > 0 && traceInput.finalStatus === 'failed'
+        (traceInput.verifierRan || traceInput.verifierAttempted
+          ? traceInput.remainingDefects.length > 0 || traceInput.finalStatus === 'failed'
             ? 'failed'
             : 'executed'
           : traceInput.finalStatus === 'processing' || traceInput.finalStatus === 'queued'
@@ -4734,6 +4736,12 @@ export async function processReportOrderWithDeps(
         autoCorrected: traceInput.autoCorrected,
         autoCorrectPasses: traceInput.autoCorrectPasses,
         verifierRan: traceInput.verifierRan,
+        ...(typeof traceInput.verifierAttempted === 'boolean'
+          ? { verifierAttempted: traceInput.verifierAttempted }
+          : {}),
+        ...(typeof traceInput.verifierParsed === 'boolean'
+          ? { verifierParsed: traceInput.verifierParsed }
+          : {}),
         finalMarkdown: traceInput.finalMarkdown,
         reportSummaryCapsule: traceInput.reportSummaryCapsule,
         metrics: {
@@ -4819,7 +4827,9 @@ export async function processReportOrderWithDeps(
           remainingDefects: [],
           autoCorrected: Boolean(checkpointState.lastAutoCorrectedMarkdown),
           autoCorrectPasses: checkpointState.autoCorrectPasses ?? 0,
-          verifierRan: liveVerificationStages.some((s) => s.purpose === 'verify'),
+          verifierRan: liveVerificationStages.some((s) => s.purpose === 'verify' || s.purpose === 'adjudicate'),
+          verifierAttempted: liveVerificationStages.some((s) => s.purpose === 'verify' || s.purpose === 'adjudicate'),
+          verifierParsed: liveVerificationStages.some((s) => (s.purpose === 'verify' || s.purpose === 'adjudicate') && s.status === 'completed' && !s.error),
           finalMarkdown: null,
           reportSummaryCapsule: null,
           legacyPinnedDirectiveText: legacyPinnedDirectiveText || null,
@@ -5847,11 +5857,14 @@ ${transitsText ? `\n${transitsText}` : ''}`;
           stageKey: 'verify_failed',
           costIsPartial: false,
         }).catch(() => {});
+        const wasVerifierAttempted = Boolean(
+          d.verifierAttempted || d.verifierRan || d.traceStages.some((s) => s.purpose === 'verify' || s.purpose === 'adjudicate')
+        );
         const failedTrace = await buildAndPersistOrderTrace({
           finalStatus: 'failed',
           isFinal: true,
           costIsPartial: false,
-          verificationState: d.verifierRan ? 'failed' : 'skipped',
+          verificationState: wasVerifierAttempted ? 'failed' : 'skipped',
           errorCode: verifyErr.code,
           errorMessage: verifyErr.message,
           verificationStages: d.traceStages,
@@ -5862,7 +5875,9 @@ ${transitsText ? `\n${transitsText}` : ''}`;
           remainingDefects: d.remainingDefects,
           autoCorrected: d.autoCorrected,
           autoCorrectPasses: d.autoCorrectPasses,
-          verifierRan: d.verifierRan,
+          verifierRan: wasVerifierAttempted,
+          verifierAttempted: wasVerifierAttempted,
+          verifierParsed: Boolean(d.verifierParsed),
           finalMarkdown: null,
           reportSummaryCapsule: null,
           legacyPinnedDirectiveText: legacyPinnedDirectiveText || null,
@@ -6078,6 +6093,12 @@ ${transitsText ? `\n${transitsText}` : ''}`;
       autoCorrected: verifyResult.verificationJson.autoCorrected,
       autoCorrectPasses: verifyResult.verificationJson.autoCorrectPasses,
       verifierRan: verifyResult.verificationJson.verifierRan,
+      verifierAttempted: Boolean(
+        verifyResult.verificationJson.verifierAttempted ?? verifyResult.verificationJson.verifierRan
+      ),
+      verifierParsed: Boolean(
+        verifyResult.verificationJson.verifierParsed ?? verifyResult.verificationJson.verifierRan
+      ),
       finalMarkdown,
       reportSummaryCapsule: verifyResult.reportSummaryCapsule,
       legacyPinnedDirectiveText: legacyPinnedDirectiveText || null,

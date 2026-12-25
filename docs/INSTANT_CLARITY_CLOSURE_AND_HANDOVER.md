@@ -273,3 +273,51 @@ Wait for founder authorization, then execute **§06 Controlled Deployment & Live
   - `docs/INSTANT_CLARITY_CLOSURE_AND_HANDOVER.md`
   - `docs/PROJECT_STATUS.md`
 - **Deleted:** **None (`0` files).**
+
+---
+
+## 09 — Compact Exception-Based Verification Correction Addendum (`2026-12-25`)
+
+> **Scope:** Minimal compact verification & telemetry fix prompted by Package order `CC-9AA6FB5F6EC3` (`9aa6fb5f-6ec3-446b-8a0b-78e087d50c72`, *Parenthood & Family Expansion*). Zero token-budget increases, zero analytical calculation changes, zero DB migrations, zero production SQL, zero paid API calls, zero deployments, and zero GitHub pushes. Protected infra (`wrangler.jsonc`, `wrangler.prep.jsonc`, `worker.ts`, `worker.prep.ts`) and §05 visual backlog untouched.
+
+### 9.1 Incident Evidence & Limitation (`CC-9AA6FB5F6EC3`)
+- Diagnostic Summary confirmed: `reasoningEffort: none`, `disableReasoning: true`, `reasoningTokens: 0`, `completionTokens: 10,240` (attempt 1) and `16,384` (attempt 2), `finishReason: length`, `VERIFIER_EXECUTION_FAILED` / `output_truncated`, full automatic `$15` refund reconciled.
+- **Limitation:** Retained raw truncated verifier responses are **absent**, so exhaustive claim enumeration vs provider repetition loop remains unconfirmed from raw output alone.
+
+### 9.2 Implemented Fixes (`IC-COMPACT-001`, `IMPLEMENTED_VERIFIED_OFFLINE`)
+1. **Exception-based partition verifier prompt** (`server/services/instantClarityVerification.ts`): Forbids routine `confirmed` enumeration and `rationale`, ALWAYS forces `reportSummaryCapsule: ""` on multi-chunk partition calls, clarifies partition vs global responsibility, preserves Chart A/B + temporal precision, keeps single-partition fast path intact, and states omitted claims are **NOT** confirmed.
+2. **Fail-closed overflow bounds without analytical loss:** Added `PARTITION_DEFECT_TARGET = 15`, `PARTITION_CROSS_DEP_TARGET = 20`, `PARTITION_CONFIRM_ANCHOR_TARGET = 10`, `ADJUDICATION_RESOLVED_PREVIEW_CAP = 20`, plus `coverageIncomplete` / `overflowCount` handling that synthesizes a `coverage_gap` **`major`** publication blocker across initial chunks, post-correction chunks, and global adjudication (cannot be overridden by `passed: true`).
+3. **Partition-aware truncation retries & compact adjudication serialization:** Added `PARTITION TRUNCATION RECOVERY` / `PARTITION INCOMPLETE JSON RECOVERY` (drops routine `confirmed`, omits `rationale`, forces `reportSummaryCapsule: ""`, removes conflicting `"120-200 words"`), `ADJUDICATION TRUNCATION RECOVERY` / `ADJUDICATION INCOMPLETE JSON RECOVERY`, compact `serializeCompactFindings()` (no `null, 2` pretty-printing bloat), `resolvedCrossPartitionClaims` preview cap of `20` with `(+N additional confirmed anchor(s))` count while preserving 100% of `contradictedClaims`, `unresolvedClaims`, and `defects`, and compact adjudication `OUTPUT DISCIPLINE`.
+4. **Verification telemetry accuracy** (`lib/instantClaritySchema.ts`, `server/workers/reportWorker.ts`, `server/routes/adminInstantClarity.ts`): Added `verifierAttempted?: boolean` and `verifierParsed?: boolean`; two truncated verifier calls now report `verificationState: 'failed'`, `verifierRan: true`, `verifierAttempted: true`, `verifierParsed: false` (never `'skipped'`).
+
+### 9.3 Read-Only Prompt Assembly Audit Findings (NOT Modified)
+- **Specialist Modifier (`aci_children`):** *Parenthood & Family Expansion* (`049_curated_catalogue_20_replacement.sql:552`) statically configures `"specialistModifiers":["aci_children"]` (no Jev routing runs in `reportWorker.ts`). Missing Specialist provenance in Diagnostic Summary is a **telemetry-only omission** in `EffectiveInstantClarityConfigSources` (`lib/instantClaritySchema.ts:1089–1115`), **not** a prompt-assembly omission. Live `system_prompts` DB row presence for `aci_children` cannot be verified from sandbox (check `report_order_traces.promptComponents` key `'aci_specialist_aci_children'`).
+- **AutoCorrect methodology prompts:** AutoCorrect receives editorial rules, mandate, deliverables, customer questions, intake, defects, corrective instructions, full evidence, and draft — it does **not** receive original synthesis methodology prompts (`masterPrompt`, `aci_general`, `aci_children`, `aci_temporal`, `comprehensiveConsultationModifier`, `outputFormatPrompt`). Unchanged pending separate founder decision.
+
+### 9.4 Verification & Build Results (`2026-12-25`)
+- `npx tsx scripts/verifyInstantClarityCompactVerification.ts`: **`6/6 PASS`**
+- `npx tsx scripts/verifyInstantClarityCorrective.ts`: **`17/17 PASS`**
+- `npx tsx scripts/verifyInstantClarityVerificationAndTrace.ts`: **`10/10 PASS`**
+- `npx tsx scripts/verifyInstantClarityVerifierFixes.ts`: **`12/12 PASS`**
+- `NODE_OPTIONS="--max-old-space-size=2560" timeout 120 npm run build`: **`PASS`** (`validateCloudflareInfra.mjs OK (target=all)`, `vite build` `3,086` modules, `40.60s`, `dist/assets/index-BKBPo0lf.js` `12,376.12 kB` raw / `2,361.49 kB` gz)
+- Full `npx tsc --noEmit`: **`OUTSTANDING_FOR_CI`** (`4 GB` / `0` swap container — run `NODE_OPTIONS="--max-old-space-size=4096" npm run lint` in CI/local before deploy).
+
+### 9.5 Compact Verification File Manifest
+- **Modified code files (4):**
+  - `server/services/instantClarityVerification.ts`
+  - `lib/instantClaritySchema.ts`
+  - `server/workers/reportWorker.ts`
+  - `server/routes/adminInstantClarity.ts`
+- **Created regression suite (1):**
+  - `scripts/verifyInstantClarityCompactVerification.ts` *(`6/6 PASS`)*
+- **Updated documentation (3):**
+  - `docs/SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md`
+  - `docs/INSTANT_CLARITY_CLOSURE_AND_HANDOVER.md`
+  - `docs/PROJECT_STATUS.md`
+- **Deleted:** **None (`0` files).**
+
+### 9.6 Controlled Deployment Prerequisites
+1. Run `NODE_OPTIONS="--max-old-space-size=4096" npm run lint` (`tsc --noEmit`) in CI/local and confirm zero errors.
+2. Reconcile exact manifest against canonical GitHub tracked files and deploy **both** Workers (`cosmiccouncil-prep` first, then `cosmic-chatbot-saas`) keeping `REPORT_RECOVERY_MODE=dry_run` and `REPORT_CRON_RECOVERY_ENABLED=false`.
+3. Execute controlled **Package** (*Parenthood & Family Expansion*) and **Custom** smoke tests; verify Diagnostic Summaries show clean completion (no `output_truncated`), accurate `verificationState`/`verifierAttempted`/`verifierParsed` telemetry, and `aci_specialist_aci_children` inside `report_order_traces.promptComponents`.
+

@@ -2165,14 +2165,17 @@ export function buildLiveOrFallbackOrderTrace(
       ? (row.verification_json as Record<string, unknown>)
       : null;
   const verificationState: ReportOrderTrace['verificationState'] = verif
-    ? verif.verifierRan === false
+    ? verif.verifierRan === false &&
+      Number(tokensObj.verificationCalls || tokensObj.verifierCalls || 0) === 0
       ? 'skipped'
       : verif.passed === false
         ? 'failed'
         : 'executed'
     : finalStatus === 'queued' || finalStatus === 'processing'
       ? 'pending'
-      : 'skipped';
+      : Number(tokensObj.verificationCalls || tokensObj.verifierCalls || tokensObj.adjudicationCalls || 0) > 0
+        ? 'failed'
+        : 'skipped';
 
   const hasRecordedTokens =
     Object.keys(tokensObj).length > 0 &&
