@@ -44,9 +44,12 @@ export interface UserStats {
   successfulReferrals: number;
 }
 
+export type AccountLoadState = 'loading' | 'ready' | 'stale' | 'unavailable';
+
 export interface AuthContextValue {
   isConfigured: boolean;
   isLoading: boolean;
+  accountLoadState: AccountLoadState;
   isPreviewMode: boolean;
   session: Session | null;
   authUser: SupabaseAuthUser | null;
@@ -96,6 +99,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
   const [session, setSession] = useState<Session | null>(null);
   const [appUser, setAppUser] = useState<AppUser | null>(null);
+  const [accountLoadState, setAccountLoadState] = useState<AccountLoadState>('loading');
   const [stats, setStats] = useState<UserStats>({ savedProfiles: 0, successfulReferrals: 0 });
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -107,6 +111,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const inFlightFetchRef = useRef<{ token: string; promise: Promise<void> } | null>(null);
   const inFlightSessionRef = useRef<Promise<Session | null> | null>(null);
   const lastResolvedFetchRef = useRef<{ token: string; userId: string; at: number } | null>(null);
+  const activeAuthUserIdRef = useRef<string | null>(null);
+  const appUserRef = useRef<AppUser | null>(null);
+  appUserRef.current = appUser;
   const isPreviewMode = previewRequested && !session;
 
   const setAstrologyMode = useCallback((mode: AstrologyMode) => {
@@ -144,10 +151,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!accessToken) {
       inFlightFetchRef.current = null;
       lastResolvedFetchRef.current = null;
+      activeAuthUserIdRef.current = null;
       setAppUser(null);
       setStats({ savedProfiles: 0, successfulReferrals: 0 });
+      setAccountLoadState('unavailable');
+      setError(null);
       setIsLoading(false);
       return;
+    }
+
+    // Account switch isolation: never show prior account's profile/balance during transition
+    const switchingAccounts =
+      Boolean(activeAuthUserIdRef.current && authUserId && activeAuthUserIdRef.current !== authUserId) ||
+      Boolean(appUserRef.current?.id && authUserId && appUserRef.current.id !== authUserId);
+    if (switchingAccounts) {
+      lastResolvedFetchRef.current = null;
+      inFlightFetchRef.current = null;
+      setAppUser(null);
+      setStats({ savedProfiles: 0, successfulReferrals: 0 });
+      setAccountLoadState('loading');
+    }
+    if (authUserId) {
+      activeAuthUserIdRef.current = authUserId;
     }
 
     if (!force && inFlightFetchRef.current?.token === accessToken) {
@@ -156,13 +181,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (
       !force &&
+      !switchingAccounts &&
       lastResolvedFetchRef.current &&
       lastResolvedFetchRef.current.token === accessToken &&
       lastResolvedFetchRef.current.userId === authUserId &&
       Date.now() - lastResolvedFetchRef.current.at < 3000
     ) {
+      setAccountLoadState('ready');
       setIsLoading(false);
       return;
+    }
+
+    const canPreserveCurrentUser =
+      !switchingAccounts &&
+      Boolean(authUserId) &&
+      appUserRef.current?.id === authUserId &&
+      lastResolvedFetchRef.current?.userId === authUserId;
+    if (!canPreserveCurrentUser) {
+      setAccountLoadState('loading');
     }
 
     const promise = (async () => {
@@ -180,19 +216,57 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           clearPendingReferral();
         }
 
-        const res = await fetch('/api/app/me', {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-          },
-        });
+        const retryDelaysMs = [0, 800, 1800];
+        let lastErrorMessage: string | null = null;
+        let resolvedRes: Response | null = null;
+        let authRejected = false;
 
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          setError(body.error || 'Unable to load account profile');
-          setAppUser(null);
-          lastResolvedFetchRef.current = null;
+        for (let attempt = 0; attempt < retryDelaysMs.length; attempt++) {
+          if (retryDelaysMs[attempt] > 0) {
+            await new Promise((r) => setTimeout(r, retryDelaysMs[attempt]));
+          }
+          // Abort retry if user signed out or switched accounts mid-flight
+          if (activeAuthUserIdRef.current !== (authUserId || null)) {
+            return;
+          }
+          try {
+            const res = await fetch('/api/app/me', {
+              headers: {
+                Authorization: `Bearer ${accessToken}`,
+              },
+            });
+            if (res.ok) {
+              resolvedRes = res;
+              break;
+            }
+            const body = await res.json().catch(() => ({}));
+            lastErrorMessage = body.error || 'Unable to load account profile';
+            if (res.status === 401 || res.status === 403 || res.status === 404) {
+              authRejected = res.status === 401 || res.status === 403;
+              break;
+            }
+          } catch {
+            lastErrorMessage = 'Network error while connecting to Cosmic Council backend.';
+          }
+        }
+
+        if (activeAuthUserIdRef.current !== (authUserId || null)) {
+          return;
+        }
+
+        if (!resolvedRes) {
+          setError(lastErrorMessage || 'Unable to load account profile');
+          if (authRejected || !canPreserveCurrentUser) {
+            setAppUser(null);
+            setStats({ savedProfiles: 0, successfulReferrals: 0 });
+            lastResolvedFetchRef.current = null;
+            setAccountLoadState('unavailable');
+          } else {
+            // Preserve last known account-scoped data during transient outages
+            setAccountLoadState('stale');
+          }
         } else {
-          const data = await res.json();
+          const data = await resolvedRes.json();
           const hydratedUser = data.user
             ? {
                 ...data.user,
@@ -202,6 +276,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setAppUser(hydratedUser);
           setStats(data.stats || { savedProfiles: 0, successfulReferrals: 0 });
           setError(null);
+          setAccountLoadState(hydratedUser ? 'ready' : 'unavailable');
           lastResolvedFetchRef.current = {
             token: accessToken,
             userId: hydratedUser?.id || authUserId,
@@ -213,6 +288,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       } catch {
         setError('Network error while connecting to Cosmic Council backend.');
+        if (canPreserveCurrentUser) {
+          setAccountLoadState('stale');
+        } else {
+          setAccountLoadState('unavailable');
+        }
       } finally {
         if (inFlightFetchRef.current?.token === accessToken) {
           inFlightFetchRef.current = null;
@@ -260,6 +340,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           clearAllAccountConsultationDrafts(lastResolvedFetchRef.current?.userId || null);
           lastResolvedFetchRef.current = null;
           inFlightFetchRef.current = null;
+          activeAuthUserIdRef.current = null;
+          setAppUser(null);
+          setStats({ savedProfiles: 0, successfulReferrals: 0 });
+          setAccountLoadState('unavailable');
         }
         if (nextSession && window.location.hash.includes('access_token=')) {
           window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -319,11 +403,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     inFlightFetchRef.current = null;
     inFlightSessionRef.current = null;
     lastResolvedFetchRef.current = null;
+    activeAuthUserIdRef.current = null;
     sessionStorage.removeItem(PREVIEW_STORAGE_KEY);
     sessionStorage.removeItem(ASTROLOGY_MODE_STORAGE_KEY);
     setPreviewRequested(false);
     setSession(null);
     setAppUser(null);
+    setStats({ savedProfiles: 0, successfulReferrals: 0 });
+    setAccountLoadState('unavailable');
     setIsPasswordRecovery(false);
   }, [appUser?.id]);
 
@@ -337,11 +424,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ? { savedProfiles: 1, successfulReferrals: 2 }
     : stats;
 
+  const effectiveAccountLoadState: AccountLoadState = isPreviewMode
+    ? 'ready'
+    : accountLoadState;
+
   return (
     <AuthContext.Provider
       value={{
         isConfigured,
         isLoading,
+        accountLoadState: effectiveAccountLoadState,
         isPreviewMode,
         session,
         authUser: session?.user ?? null,

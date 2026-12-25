@@ -302,6 +302,7 @@ export interface BuildAdaptiveCiSystemPromptParams {
   natalBundleHash?: string | null;
   natalBundleVersion?: string | null;
   temporalMarkdown?: string | null;
+  includeTemporalRequested?: boolean;
   consultationInstantDashaNote?: string | null;
   gocharFeedText?: string | null;
   partnerSupplementText?: string | null;
@@ -564,6 +565,11 @@ export function buildAdaptiveCiSystemPrompt(
     }
     temporalParts.push(
       `### Temporal Chart Intelligence Sheet (Target Date: ${params.targetDateIso})\n\n${params.temporalMarkdown.trim()}`
+    );
+  } else if (params.includeTemporalRequested === false) {
+    temporalParts.push(
+      `### Temporal Chart Intelligence Notice (Target Date: ${params.targetDateIso})\n\n` +
+        `Temporal Chart Intelligence was not requested for this consultation mode. Focus on structural natal evidence and avoid inventing active dasha sub-periods from the static §1.8 timeline.`
     );
   } else {
     temporalParts.push(

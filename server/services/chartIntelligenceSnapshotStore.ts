@@ -1404,7 +1404,13 @@ export interface SelectiveTemporalMarkdownResult {
 export interface SelectiveDomainMarkdownResult {
   domain: HybridMdDomainId;
   markdown: string;
+  natalMarkdown?: string;
+  temporalMarkdown?: string | null;
   includesTemporal: boolean;
+  temporalSource?: SelectiveTemporalMarkdownResult['source'] | null;
+  temporalRegenerated?: boolean;
+  temporalUnavailableReason?: string | null;
+  temporalDedup?: TemporalDedupDocument | null;
   header: SnapshotMetaHeader;
   cacheTier: SnapshotCacheTier;
 }
@@ -1417,6 +1423,8 @@ export interface ConsultationMarkdownBundleResult {
   combinedMarkdown: string;
   includesTemporal: boolean;
   temporalSource?: SelectiveTemporalMarkdownResult['source'] | null;
+  temporalRegenerated?: boolean;
+  temporalUnavailableReason?: string | null;
   temporalDedup?: TemporalDedupDocument | null;
   temporalTransitVariantKey?: string | null;
   header: SnapshotMetaHeader;
@@ -1666,6 +1674,12 @@ export async function loadDomainMarkdownSelectively(params: {
   includeTemporal?: boolean;
   transitVariantKey?: string;
   profileLabel?: string;
+  regenerateTemporalIfMissing?: boolean;
+  suppliedDailyPlanets?: readonly PlanetPosition[] | null;
+  suppliedTransitDateIso?: string | null;
+  suppliedProviderSource?: string | null;
+  suppliedTransitSource?: 'provider_api' | 'deterministic_fallback' | null;
+  suppliedReferenceUtcIso?: string | null;
 }): Promise<SelectiveDomainMarkdownResult | null> {
   if (!isHybridMdDomainId(params.domain)) {
     return null;
@@ -1680,7 +1694,15 @@ export async function loadDomainMarkdownSelectively(params: {
   }
 
   let temporalDedup: TemporalDedupDocument | null = null;
-  if (params.includeTemporal !== false && params.targetDateIso) {
+  let temporalMarkdown: string | null = null;
+  let temporalSource: SelectiveTemporalMarkdownResult['source'] | null = null;
+  let temporalRegenerated = false;
+  let temporalUnavailableReason: string | null = null;
+
+  const temporalRequested = params.includeTemporal !== false;
+  if (temporalRequested && !params.targetDateIso) {
+    temporalUnavailableReason = 'missing_target_date';
+  } else if (temporalRequested && params.targetDateIso) {
     try {
       const tRow = await loadTemporalSnapshotColumns({
         profileId: params.profileId,
@@ -1692,28 +1714,100 @@ export async function loadDomainMarkdownSelectively(params: {
         transitVariantKey: params.transitVariantKey,
         selectTemporalDedup: true,
       });
-      if (
-        tRow?.temporalDedup &&
-        tRow.temporalDedup.epistemicAndNatalReference?.schemaVersion === 'full_temporal_intelligence.v1'
-      ) {
-        temporalDedup = tRow.temporalDedup;
+      const candidate = tRow?.temporalDedup ?? null;
+      const schemaOk =
+        candidate?.epistemicAndNatalReference?.schemaVersion === 'full_temporal_intelligence.v1';
+      const dateOk =
+        candidate?.epistemicAndNatalReference?.targetDateIso === params.targetDateIso;
+      const natalRefHash =
+        candidate?.epistemicAndNatalReference?.natalReference?.natalCacheIdentityHash;
+      const chartOk =
+        !natalRefHash || natalRefHash === dedupRes.header.natalCacheIdentityHash;
+
+      if (candidate && schemaOk && dateOk && chartOk) {
+        temporalDedup = candidate;
+        temporalSource = 'temporal_dedup_rendered';
+      } else if (candidate && !schemaOk) {
+        temporalUnavailableReason = 'stale_temporal_schema_version';
+      } else if (candidate && !dateOk) {
+        temporalUnavailableReason = 'temporal_target_date_mismatch';
+      } else if (candidate && !chartOk) {
+        temporalUnavailableReason = 'temporal_natal_hash_mismatch';
+      } else {
+        temporalUnavailableReason = 'temporal_snapshot_missing';
       }
     } catch {
       temporalDedup = null;
+      temporalUnavailableReason = 'temporal_snapshot_load_error';
+    }
+
+    if (!temporalDedup && params.regenerateTemporalIfMissing) {
+      const regenRes = await regenerateAndPersistTemporalMarkdown({
+        profileId: params.profileId,
+        userId: params.userId,
+        freshnessExpectation: params.freshnessExpectation,
+        natalCacheIdentityHash: dedupRes.header.natalCacheIdentityHash,
+        targetDateIso: params.targetDateIso,
+        houseFrame: params.houseFrame,
+        mode: 'domain',
+        domain: params.domain,
+        profileLabel: params.profileLabel,
+        suppliedDailyPlanets: params.suppliedDailyPlanets,
+        suppliedTransitDateIso: params.suppliedTransitDateIso,
+        suppliedProviderSource: params.suppliedProviderSource,
+        suppliedTransitSource: params.suppliedTransitSource,
+        suppliedReferenceUtcIso: params.suppliedReferenceUtcIso,
+      });
+      if (regenRes?.markdown) {
+        temporalMarkdown = regenRes.markdown;
+        temporalDedup = regenRes.temporalDedup ?? null;
+        temporalSource = regenRes.source;
+        temporalRegenerated = true;
+        temporalUnavailableReason = null;
+      } else {
+        temporalUnavailableReason = temporalUnavailableReason
+          ? `${temporalUnavailableReason}_regen_failed`
+          : 'temporal_regeneration_failed';
+      }
     }
   }
 
   try {
-    const rendered = renderHybridMarkdown(dedupRes.dedup, temporalDedup, {
+    // Render pure natal domain markdown (without duplicating §4 inline) plus standalone temporal markdown.
+    const natalRendered = renderHybridMarkdown(dedupRes.dedup, null, {
       mode: 'domain',
       domain: params.domain,
       profileLabel: params.profileLabel,
     });
-    if (!rendered.markdown.length) return null;
+    if (!natalRendered.markdown.length) return null;
+
+    if (!temporalMarkdown && temporalDedup) {
+      const tempRendered = renderTemporalHybridMarkdown(temporalDedup, {
+        mode: 'domain',
+        domain: params.domain,
+        profileLabel: params.profileLabel,
+      });
+      if (tempRendered.markdown.length) {
+        temporalMarkdown = tempRendered.markdown;
+      } else {
+        temporalUnavailableReason = 'temporal_markdown_render_empty';
+      }
+    }
+
+    const combinedMarkdown = temporalMarkdown
+      ? `${natalRendered.markdown.trimEnd()}\n\n---\n\n${temporalMarkdown.trimStart()}`
+      : natalRendered.markdown;
+
     return {
       domain: params.domain,
-      markdown: rendered.markdown,
-      includesTemporal: rendered.includesTemporal,
+      markdown: combinedMarkdown,
+      natalMarkdown: natalRendered.markdown,
+      temporalMarkdown,
+      includesTemporal: Boolean(temporalMarkdown),
+      temporalSource,
+      temporalRegenerated,
+      temporalUnavailableReason: temporalMarkdown ? null : temporalUnavailableReason,
+      temporalDedup,
       header: dedupRes.header,
       cacheTier: dedupRes.cacheTier,
     };
@@ -1768,16 +1862,29 @@ export async function loadConsultationMarkdownBundle(params: {
       includeTemporal: params.includeTemporal,
       transitVariantKey: params.transitVariantKey,
       profileLabel: params.profileLabel,
+      regenerateTemporalIfMissing: params.regenerateTemporalIfMissing,
+      suppliedDailyPlanets: params.suppliedDailyPlanets,
+      suppliedTransitDateIso: params.suppliedTransitDateIso,
+      suppliedProviderSource: params.suppliedProviderSource,
+      suppliedTransitSource: params.suppliedTransitSource,
+      suppliedReferenceUtcIso: params.suppliedReferenceUtcIso,
     });
     if (!domainRes) return null;
+    const pureNatal = domainRes.natalMarkdown ?? domainRes.markdown;
+    const separateTemporal = domainRes.temporalMarkdown ?? null;
     return {
       mode: 'domain',
       domain: domainRes.domain,
-      natalMarkdown: domainRes.markdown,
-      temporalMarkdown: null,
+      natalMarkdown: pureNatal,
+      temporalMarkdown: separateTemporal,
       combinedMarkdown: domainRes.markdown,
-      includesTemporal: domainRes.includesTemporal,
-      temporalSource: null,
+      includesTemporal: Boolean(separateTemporal),
+      temporalSource: domainRes.temporalSource ?? null,
+      temporalRegenerated: Boolean(domainRes.temporalRegenerated),
+      temporalUnavailableReason: separateTemporal
+        ? null
+        : domainRes.temporalUnavailableReason ?? null,
+      temporalDedup: domainRes.temporalDedup ?? null,
       header: domainRes.header,
       cacheTier: domainRes.cacheTier,
     };
@@ -1796,6 +1903,8 @@ export async function loadConsultationMarkdownBundle(params: {
   let temporalMarkdown: string | null = null;
   let temporalSource: SelectiveTemporalMarkdownResult['source'] | null = null;
   let temporalDedup: TemporalDedupDocument | null = null;
+  let temporalRegenerated = false;
+  let temporalUnavailableReason: string | null = null;
   const preferProviderVariant = Boolean(
     params.suppliedTransitSource === 'provider_api' &&
       params.suppliedDailyPlanets &&
@@ -1834,10 +1943,19 @@ export async function loadConsultationMarkdownBundle(params: {
         suppliedTransitSource: params.suppliedTransitSource,
         suppliedReferenceUtcIso: params.suppliedReferenceUtcIso,
       });
+      if (tempRes?.markdown) {
+        temporalRegenerated = true;
+      } else {
+        temporalUnavailableReason = 'temporal_snapshot_missing_regen_failed';
+      }
+    } else if (!tempRes?.markdown) {
+      temporalUnavailableReason = 'temporal_snapshot_missing';
     }
     temporalMarkdown = tempRes?.markdown ?? null;
     temporalSource = tempRes?.source ?? null;
     temporalDedup = tempRes?.temporalDedup ?? null;
+  } else if (params.includeTemporal !== false && !params.targetDateIso) {
+    temporalUnavailableReason = 'missing_target_date';
   }
 
   return {
@@ -1850,6 +1968,8 @@ export async function loadConsultationMarkdownBundle(params: {
       : natalRes.markdown,
     includesTemporal: Boolean(temporalMarkdown),
     temporalSource,
+    temporalRegenerated,
+    temporalUnavailableReason: temporalMarkdown ? null : temporalUnavailableReason,
     temporalDedup,
     header: natalRes.header,
     cacheTier: natalRes.cacheTier,

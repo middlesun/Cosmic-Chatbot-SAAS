@@ -16,7 +16,7 @@
 | **Implemented & Verified Offline (`IMPLEMENTED_VERIFIED_OFFLINE`)** | Queue dispatch fix (`IC-DISP-001`); lifecycle & `/verif/` regex fix (`IC-LIFE-001`); canonical Custom template config (`IC-CAT-001`); immutable collision-safe `consultation_ref` (`IC-REF-001`); verified-debit cancel & 9-arg fenced/auditable refund RPCs (`COM-007`); direct Admin Inspector button & honest unstarted telemetry (`IC-INSP-001`); concise verifier JSON contract, truncation detection & bounded escalation (`IC-VERIF-001`); stage-specific token budgets (`16,384`/`24,576`/`16,384`/`8,192`/`8,192`/`16,384`), adaptive scaling, model-cap clamping, synthesis truncation protection (`SYNTHESIS_OUTPUT_TRUNCATED`), `platformSettings.ts` `report_pass: 16384` fallback, Admin UI clamp updates (`64,000`/`32,768`) & new budget controls; compact PII-free Diagnostic Summary, `Published (Immutable)` vs terminal badges & trailing-period coordinate redaction (`IC-DIAG-001`). | **Offline verified** *(`0` live deploy of updated Workers yet)* |
 | **Awaiting Controlled Production Verification (`AWAITING_CONTROLLED_PRODUCTION_VERIFICATION`)** | Both Workers (`worker.ts` + `worker.prep.ts`) deployed with latest Instant Clarity fixes; Admin Global Settings saved with approved budgets; live `REPORT_QUEUE` ingestion/Cron smoke test; controlled Custom consultation end-to-end delivery; controlled Package consultation end-to-end delivery; Diagnostic Summary live inspection; PDF & linked follow-up conversation; dual-chart separation; cancellation & refund live flow; live `128 MB` `workerd` memory check (`OPS-003`); `deepseek/deepseek-v4.1-flash-1017` active OpenRouter provider max completion limit; `UX-001` chat font-size persistence; `SEC-001`–`SEC-004` negative client REST/RPC tests; `COM-002` fresh referral signup test; `MOD-P05-P12` live smoke checks. | **Pending operator rollout (§6)** |
 | **Deferred Improvements (`DEFERRED_IMPROVEMENTS`)** | Instant Clarity UI/UX tactical software redesign backlog (§05 — **NOT implemented**); mid-call lease heartbeat timer + `REPORT_LEASE_SECONDS` env override (`IC-OPS-HEARTBEAT`); dynamic OpenRouter `/api/v1/models` cap hydration with TTL caching; optional `clampedByModel` boolean & dynamic ceiling display inside `Diagnostic Summary` `effectiveTokenLimits`; `COM-004` 5-profile cap DB trigger; `SEC-007` `must_change_password` `app_metadata` move; `OPS-001` 3 remaining sync `isAstrologyApiConfigured()` checks; `QA-001` analytical quality tuning; Chart Intelligence operationalisation (`C3`–`C9`, paused strategically). | **Deferred — approved backlog / review required** |
-| **Outstanding Defects & External Verification (`OUTSTANDING_DEFECTS_AND_UNVERIFIED_EXTERNAL`)** | Duplicate-refund reconciliation across wallet ledger & `report_orders`; independent telemetry confirmation for Package order `CC-18FE5FFD0900` (`verify_initial_chunk_2`); original 2 historical stuck orders (`9b7c4cbf-01ba-484a-908c-be9ef4db3934` & `14ce9d8f-3d71-4dc9-905d-b72d83c2c04b`) unresolved & untouched; full `tsc --noEmit` in adequately resourced CI/local (`4 GB`/0 swap container OOMs); genuine isolated PostgreSQL transaction/concurrency testing (`COM-006`/`COM-007`); `COM-003` non-atomic payment settlement (mandatory launch blocker before real payments); `OPS-002` missing 7 `/assets/aistudio/*.png` + `/favicon.png`; `OPS-004-IMG` Supabase Storage image migration check; `CI-MUT-001` paused CI `dedupBuilder` mutation & `tatkalika`/`panchadha` parity gap; stale pre-Phase-03/12 test assertions (`verifyInstantClarityVerificationAndTrace.ts` 5a/5b, `verifyInstantClarityPhase3.ts:110`, `verifyOperationalFixes.ts:1717`). | **Open / unverified external** |
+| **Outstanding Defects & External Verification (`OUTSTANDING_DEFECTS_AND_UNVERIFIED_EXTERNAL`)** | Duplicate-refund reconciliation across wallet ledger & `report_orders`; independent telemetry confirmation for Package order `CC-18FE5FFD0900` (`verify_initial_chunk_2`); exact classification of the 11 remaining defects on failed Package order `CC-63A555C1BF46` (no live trace JSON on disk — do not assume all false positives); original 2 historical stuck orders (`9b7c4cbf-01ba-484a-908c-be9ef4db3934` & `14ce9d8f-3d71-4dc9-905d-b72d83c2c04b`) unresolved & untouched; full `tsc --noEmit` in adequately resourced CI/local (`4 GB`/0 swap container previously hung/timed out); genuine isolated PostgreSQL transaction/concurrency testing (`COM-006`/`COM-007`); `COM-003` non-atomic payment settlement (mandatory launch blocker before real payments); `OPS-002` missing 7 `/assets/aistudio/*.png` + `/favicon.png`; `OPS-004-IMG` Supabase Storage image migration check; `CI-MUT-001` paused CI `dedupBuilder` mutation & `tatkalika`/`panchadha` parity gap; remaining stale test assertions (`verifyInstantClarityPhase3.ts:110`, `verifyOperationalFixes.ts:1717`; note `verifyInstantClarityVerificationAndTrace.ts` updated & passing `10/10`). | **Open / unverified external** |
 
 ---
 
@@ -201,4 +201,75 @@ Also inspect **every active product in Product Editorial Editor** for persisted 
 - **`bun.lock`** present on disk (`package-lock.json` absent); `wrangler` CLI not pinned in `package.json`.
 
 ### Exact Next Action for Incoming Agent / Operator
-Wait for founder authorization, then execute **§06 Controlled Deployment & Live Verification Runbook** starting at **Step 1 (CI/local full `tsc --noEmit` + GitHub reconciliation)** — do **not** start the Instant Clarity visual redesign (§05), modify historical stuck orders, or allocate Migration `058`.
+Wait for founder authorization, then execute **§06 Controlled Deployment & Live Verification Runbook** (supplemented by §08 controlled production checks) starting at **Step 1 (CI/local full `NODE_OPTIONS="--max-old-space-size=4096" npm run lint` + GitHub reconciliation)** — do **not** start the Instant Clarity visual redesign (§05), modify historical stuck orders, or allocate Migration `058`.
+
+---
+
+## 08 — Final Corrective Closure Addendum (`2026-12-25`)
+
+> **Scope:** Closes the corrective implementation prompted by Package consultation `CC-63A555C1BF46`, Temporal Intelligence restoration, Account Centre Worker routing/resilience, and legacy regression test alignment. Zero architectural expansion, zero DB migrations, zero production SQL, zero paid API calls, zero deployments, and zero GitHub pushes. Protected infra (`wrangler.jsonc`, `wrangler.prep.jsonc`, `worker.ts`, `worker.prep.ts`), `IC-VERIF-001` token budgets, and the §05 visual backlog remain untouched.
+
+### 8.1 Completed Corrections (`IMPLEMENTED_VERIFIED_OFFLINE`)
+1. **Multi-Chunk Verification & Global Adjudication (`IC-MULTI-001`):**
+   - Partition-scoped verifier instructions, evidence manifest, context/table-header-preserving section splits, claim attribution (`confirmed | contradicted | unresolved | cross_partition_dependent`), cross-partition reconciliation (contradictions never erased by confirmations elsewhere), semantic Jaccard deduplication (`>= 0.62`, preserving max severity), and bounded fail-closed `adjudicate_global` / `adjudicate_post_correction` pass while retaining the single-partition fast path.
+   - Added `chunkIndex?: number | null`, customer context delivery to AutoCorrect, contextual guards covering all 27 classical Nakshatras (skipping explicit sign-lord mentions), compound Dasha chronology (`currently in Jupiter MD / Ketu AD`), `<Planet> PD` temporal depth recognition, and internal identifier leak detection.
+   - Paid policy `autoCorrectEnabled: true` preserved.
+2. **Temporal Intelligence Restoration (`IC-TEMP-001`):**
+   - Separated pure natal vs standalone temporal markdown in `domain` mode without duplication or dropping (`chartIntelligenceSnapshotStore.ts`); validates `schemaVersion === 'full_temporal_intelligence.v1'`, `targetDateIso`, and `natalCacheIdentityHash`; live regeneration via `regenerateAndPersistTemporalMarkdown`; explicit `temporalSource`, `temporalRegenerated`, and `temporalUnavailableReason`.
+   - Added optional `includeTemporalRequested` in `adaptiveCiConsultation.ts` (Chat/Companions compatible) to distinguish intentionally disabled vs genuinely unavailable temporal snapshots; wired `temporalRequired` (mapping `deliverables` to strings in `reportWorker.ts`), dual-chart independent temporal contexts, and predictive consultation blocking when required Temporal Intelligence is unavailable.
+3. **Diagnostic Telemetry & AutoCorrect / Personalisation Continuity (`IC-DIAG-001` update):**
+   - Added `'adjudicate'` stage purpose, `adjudicationUsd`, separated `verifierCalls` / `adjudicationCalls` / `autoCorrectCalls`, temporal requested/delivered/regenerated/source telemetry, sanitized `customerContext` in follow-up conversation `orchestration_meta`, and `consultationRef` backfill on `enrichedTrace` and Diagnostic Summary exports.
+4. **Account Centre Routing, Table Alignment & Resilient Loading (`ACC-001`):**
+   - Registered `'/api/notifications'` and `'/api/account'` in `server/lib/apiRoutesManifest.ts` (fixes Cloudflare Worker `404`s; local `/api/account/summary` now returns `503` without preview Supabase env rather than `404`).
+   - Fixed `profile_preparation_jobs` → `profile_preparation_queue` in `server/routes/account.ts:515` (verified against Migrations `030`, `031`, `037`, `038`, `039`).
+   - Added explicit `loading | ready | stale | unavailable` states, account-scoped state preservation during transient errors, immediate clearing on sign-out/account switch, bounded retries (max 2 at `800ms`/`1800ms` on transient 5xx/network errors; never on `401`/`403`/`404`), `summaryRef` loop guard in `AccountCentrePage.tsx`, and `'—'` placeholders instead of fabricated `$0.00`/`0` values.
+
+### 8.2 Legacy Regression Alignment & Latest Verified Results (`2026-12-25`)
+- **Updated Regression Suite (`scripts/verifyInstantClarityVerificationAndTrace.ts` — `10/10 PASS`):**
+  - **Test `4b`:** Renamed to cover Chart A/B header preservation and non-discard adjudication guarantees; Parts 2 & 3 explicitly prove **neither** `adjudicate_global` **nor** `adjudicate_post_correction` can silently discard a genuine `contradicted` claim or a missing required deliverable (`VERIFICATION_DEFECTS_UNRESOLVED`) while keeping paid `autoCorrectEnabled: true` intact.
+  - **Tests `5a` & `5b`:** Aligned with incremental live trace persistence (`savedTraces.length >= 1`, exactly one final `isFinal === true` trace at the end, all intermediate traces `isFinal === false`, `consultationRef` starting with `'CC-'`), retaining full secret-redaction (`OPENROUTER_API_KEY` + `Bearer`), untruncated verbatim capture, retention, and failure-refund (`[5000]`) assertions.
+- **Additional Verified Offline Suites:**
+  - `npx tsx scripts/verifyInstantClarityCorrective.ts`: **`17/17 PASS`**
+  - `npx tsx scripts/verifyInstantClarityVerifierFixes.ts`: **`12/12 PASS`**
+  - `npx tsx scripts/verifyPhase07AccountCentre.ts`: **`10/10 PASS`**
+  - `npx tsx scripts/verifyAdaptiveCi.ts`: **`18/18 PASS`**
+  - `node scripts/validateCloudflareInfra.mjs`: **`OK (target=all)`**
+  - `esbuild` syntax check (all 11 modified `.ts`/`.tsx` files): **`11/11 SYNTAX_OK`**
+- **Build & TypeScript Status:**
+  - `NODE_OPTIONS="--max-old-space-size=2560" timeout 120 npm run build` (`validateCloudflareInfra.mjs && vite build`): **`PASS`** (`3,086` modules, `32.87s`, `dist/assets/index-Del25hwm.js` `12,375.94 kB` raw / `2,361.44 kB` gz).
+  - Full `npx tsc --noEmit`: **`OUTSTANDING_FOR_CI`** (not re-run inside this `4 GB` / `0` swap container to avoid repeating the prior 15-minute deadline / filesystem hang; run `NODE_OPTIONS="--max-old-space-size=4096" npm run lint` in CI/local before deploy).
+- **Local Dev Server Check:** Port `3000` healthy (`/` → `200`, `/api/health` → `200`, `/api/account/summary` → `503` expected without preview Supabase env).
+
+### 8.3 Remaining Limitations & Explicit Caveats
+- **Package order `CC-63A555C1BF46` (`63a555c1-bf46-4f71-bd5d-8e1800557e50`, *Understanding Your Child & Parenting Journey*, 29 initial / 11 remaining defects, `$15` refund reconciled):** exact 11 remaining defects remain **individually unclassified** (no retained live trace JSON on disk) — do **not** assume all 11 were partition-induced false positives.
+- **Package regression history (`NO_GIT_HISTORY`):** Sandbox lacks `.git` history; exact commit dates for Package regressions cannot be reconstructed beyond repo docs (`CC-18FE5FFD0900`, `CC-0E751145BFC5`, `IC-VERIF-001`).
+- **Environment:** `4,096 MB` RAM / `0` swap (no `tsc --noEmit` re-run), no PostgreSQL/Docker binaries (isolated PG TX/concurrency tests remain `UNVERIFIED_EXTERNAL`).
+- **Pre-existing items untouched:** `CC-18FE5FFD0900` `verify_initial_chunk_2` telemetry confirmation, duplicate-refund audit, held orders `9b7c4cbf-...` and `14ce9d8f-...`, `COM-003` payment settlement atomicity, `OPS-002`/`OPS-004-IMG`, `IC-OPS-HEARTBEAT`, and §05 visual backlog.
+
+### 8.4 Controlled Production Verification Additions (Supplement to §06)
+1. Deploy **both** Workers (`cosmiccouncil-prep` and `cosmic-chatbot-saas`) with zero unrelated workstream merges after CI `tsc --noEmit` passes.
+2. Run **1 Custom**, **1 chunking-eligible Package**, and **1 dual-chart synastry** consultation smoke test; inspect Diagnostic Summaries for `adjudicate_global` / `adjudicate_post_correction` telemetry, `verifierCalls`/`adjudicationCalls`/`autoCorrectCalls`/`adjudicationUsd`, `consultationRef`, and temporal requested/delivered/regenerated/source fields.
+3. Verify **Account Centre** & **Notifications** live (HTTP `200`, no `404` on `/api/account` or `/api/notifications`, `profile_preparation_queue` query healthy, `'—'` fallback only on real upstream failure).
+4. Complete read-only **duplicate-refund audit** and record/archive any accessible traces for `CC-63A555C1BF46` and `CC-18FE5FFD0900` before resolving historical held orders (`9b7c4cbf-...`, `14ce9d8f-...`).
+
+### 8.5 Corrective Closure Cumulative File Manifest
+- **Modified code files (11):**
+  - `server/services/instantClarityVerification.ts`
+  - `server/services/chartIntelligenceSnapshotStore.ts`
+  - `server/services/adaptiveCiConsultation.ts`
+  - `server/workers/reportWorker.ts`
+  - `lib/instantClaritySchema.ts`
+  - `server/routes/adminInstantClarity.ts`
+  - `server/lib/apiRoutesManifest.ts`
+  - `server/routes/account.ts`
+  - `components/app/AuthContext.tsx`
+  - `components/app/AppLayout.tsx`
+  - `components/app/AccountCentrePage.tsx`
+- **Created / Updated verification suites (2):**
+  - `scripts/verifyInstantClarityCorrective.ts` *(created — `17/17 PASS`)*
+  - `scripts/verifyInstantClarityVerificationAndTrace.ts` *(updated Tests `4b`, `5a`, `5b` — `10/10 PASS`)*
+- **Updated documentation (3):**
+  - `docs/SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md`
+  - `docs/INSTANT_CLARITY_CLOSURE_AND_HANDOVER.md`
+  - `docs/PROJECT_STATUS.md`
+- **Deleted:** **None (`0` files).**

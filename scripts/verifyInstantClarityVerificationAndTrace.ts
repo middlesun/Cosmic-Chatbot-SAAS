@@ -350,8 +350,8 @@ There is an 88% probability of promotion and an overall score of 82/100.
     assert.equal(res.overflowLogs[0].totalChunks, 1);
   });
 
-  // 4b. Over budget with multi_pass_section_preserving -> chunks keep Chart A/B headers + aggregate defects
-  await test('4b. Over-budget evidence partitions by section, preserving Chart A/B headers and aggregating defects', async () => {
+  // 4b. Over budget with multi_pass_section_preserving -> chunks keep Chart A/B headers, adjudicator receives findings, and cannot silently discard contradictions or missing deliverables
+  await test('4b. Over-budget evidence partitions by section, preserving Chart A/B headers and preventing silent adjudication discard', async () => {
     const lateMarker = 'CHART_B_LATE_MARKER_T08_PRECISION';
     const chartEvidence = [
       '=== CHART A (PRIMARY PROFILE: Ananya) ===',
@@ -366,8 +366,9 @@ There is an 88% probability of promotion and an overall score of 82/100.
       `${lateMarker}\n` + 'Chart B T08 temporal convergence line.\n'.repeat(30),
     ].join('\n\n');
 
+    // Part 1: Chunk findings reach adjudicate_global; resolved non-contradicted partition findings pass cleanly
     const chunkPrompts: string[] = [];
-    const chunkStages: string[] = [];
+    let adjudicationPromptSeen = '';
     const res = await verifyAndAutoCorrectConsultation({
       draftMarkdown: CLEAN_DRAFT,
       groundedEvidenceBrief: chartEvidence,
@@ -380,7 +381,6 @@ There is an 88% probability of promotion and an overall score of 82/100.
       completeLlm: async (p) => {
         if (p.stage?.startsWith('verify_initial_chunk_')) {
           chunkPrompts.push(p.prompt);
-          chunkStages.push(p.stage);
           const idx = p.chunkIndex || 1;
           return {
             text: JSON.stringify({
@@ -394,6 +394,17 @@ There is an 88% probability of promotion and an overall score of 82/100.
               correctiveInstructions: idx === 1 ? 'Fix chunk 1 defect.' : '',
             }),
             totalTokens: 120,
+          };
+        }
+        if (p.purpose === 'adjudicate') {
+          adjudicationPromptSeen = p.prompt;
+          return {
+            text: JSON.stringify({
+              passed: true,
+              defectsFound: [],
+              reportSummaryCapsule: CLEAN_CAPSULE,
+            }),
+            totalTokens: 140,
           };
         }
         if (p.purpose === 'autocorrect') {
@@ -422,9 +433,112 @@ There is an 88% probability of promotion and an overall score of 82/100.
     );
     assert.ok(res.overflowLogs[0].overflowed, 'Overflow log must record overflowed=true');
     assert.equal(res.overflowLogs[0].totalChunks, chunkPrompts.length);
-    const messages = res.verificationJson.defectsFound.map((d) => d.message);
-    assert.ok(messages.some((m) => m.includes('chunk 1')), 'Defects from chunk 1 must be aggregated');
-    assert.ok(messages.some((m) => m.includes('chunk 2')), 'Defects from chunk 2 must be aggregated');
+    assert.ok(adjudicationPromptSeen.includes('chunk 1'), 'Global adjudicator must receive chunk 1 finding');
+    assert.ok(adjudicationPromptSeen.includes('chunk 2'), 'Global adjudicator must receive chunk 2 finding');
+
+    // Part 2: Global adjudicator (initial & post-correction) CANNOT silently discard a genuine material contradiction
+    let contradictionAdjudicated = false;
+    let contradictionPostAdjudicated = false;
+    let contradictionErr: unknown = null;
+    try {
+      await verifyAndAutoCorrectConsultation({
+        draftMarkdown: CLEAN_DRAFT,
+        groundedEvidenceBrief: chartEvidence,
+        deliverables: DEFAULT_DELIVERABLES,
+        reportTitle: 'Synastry Relationship Audit',
+        astrologyMode: 'vedic',
+        chartVersion: 'A:v2|B:v2',
+        contextBudgetChars: 7_500,
+        overflowStrategy: 'multi_pass_section_preserving',
+        maxAutoCorrectPasses: 1,
+        completeLlm: async (p) => {
+          if (p.stage?.includes('_chunk_')) {
+            const idx = p.chunkIndex || 1;
+            return {
+              text: JSON.stringify({
+                passed: idx !== 1,
+                defectsFound: [],
+                claimAttributions:
+                  idx === 1
+                    ? [{ claim: 'Chart A D9 lordship placement contradicts D1 evidence', status: 'contradicted', evidenceSection: 'Chart A D9', rationale: 'Direct contradiction' }]
+                    : [{ claim: 'Chart A D9 lordship placement contradicts D1 evidence', status: 'confirmed', evidenceSection: 'Chart B', rationale: 'Cannot erase contradiction' }],
+              }),
+              totalTokens: 100,
+            };
+          }
+          if (p.stage?.startsWith('autocorrect_pass_')) {
+            return { text: CLEAN_DRAFT, totalTokens: 100 };
+          }
+          if (p.stage === 'adjudicate_global') {
+            contradictionAdjudicated = true;
+          }
+          if (p.stage === 'adjudicate_post_correction') {
+            contradictionPostAdjudicated = true;
+          }
+          // Intentionally misleading adjudicator attempt to approve despite contradiction
+          return {
+            text: JSON.stringify({
+              passed: true,
+              defectsFound: [],
+              reportSummaryCapsule: CLEAN_CAPSULE,
+            }),
+            totalTokens: 100,
+          };
+        },
+      });
+    } catch (err) {
+      contradictionErr = err;
+    }
+    assert.ok(contradictionAdjudicated, 'Part 2 must actually invoke adjudicate_global');
+    assert.ok(contradictionPostAdjudicated, 'Part 2 must actually invoke adjudicate_post_correction');
+    assert.ok(contradictionErr instanceof VerificationPipelineError, 'Genuine contradiction must fail publication');
+    assert.equal(contradictionErr.code, 'VERIFICATION_DEFECTS_UNRESOLVED');
+    assert.ok(
+      contradictionErr.details.remainingDefects.some((d) => /contradiction/i.test(d.message)),
+      'Forced contradiction blocker must remain in remainingDefects'
+    );
+
+    // Part 3: Global adjudicator (initial & post-correction) CANNOT silently discard a genuinely missing required deliverable
+    let missingDelivAdjudicated = false;
+    let missingDelivErr: unknown = null;
+    try {
+      await verifyAndAutoCorrectConsultation({
+        draftMarkdown: '# Brief Note\n\nGeneral reflection without the required sections.',
+        groundedEvidenceBrief: chartEvidence,
+        deliverables: DEFAULT_DELIVERABLES,
+        reportTitle: 'Synastry Relationship Audit',
+        astrologyMode: 'vedic',
+        chartVersion: 'A:v2|B:v2',
+        contextBudgetChars: 7_500,
+        overflowStrategy: 'multi_pass_section_preserving',
+        maxAutoCorrectPasses: 1,
+        completeLlm: async (p) => {
+          if (p.stage?.startsWith('autocorrect_pass_')) {
+            return { text: '# Brief Note\n\nStill missing all required sections.', totalTokens: 100 };
+          }
+          if (p.stage === 'adjudicate_global') {
+            missingDelivAdjudicated = true;
+          }
+          return {
+            text: JSON.stringify({
+              passed: true,
+              defectsFound: [],
+              reportSummaryCapsule: CLEAN_CAPSULE,
+            }),
+            totalTokens: 100,
+          };
+        },
+      });
+    } catch (err) {
+      missingDelivErr = err;
+    }
+    assert.ok(missingDelivAdjudicated, 'Part 3 must actually invoke adjudicate_global');
+    assert.ok(missingDelivErr instanceof VerificationPipelineError, 'Missing required deliverable must fail publication even if adjudicator returns passed: true');
+    assert.equal(missingDelivErr.code, 'VERIFICATION_DEFECTS_UNRESOLVED');
+    assert.ok(
+      missingDelivErr.details.remainingDefects.some((d) => d.code === 'missing_deliverable'),
+      'Deterministic missing_deliverable blocker must remain in remainingDefects'
+    );
   });
 
   // 4c. Over budget with fail_overflow -> throws VERIFIER_CONTEXT_OVERFLOW
@@ -586,11 +700,23 @@ There is an 88% probability of promotion and an overall score of 82/100.
       const runRes = await processReportOrderWithDeps('ord_trace_full', adapter);
       assert.equal(runRes.ok, true);
       assert.equal(refunds.length, 0);
-      assert.equal(savedTraces.length, 1, 'saveOrderTrace must be called once');
+      assert.ok(savedTraces.length >= 1, 'At least one trace snapshot must be saved');
+      const finalTraces = savedTraces.filter((t) => t.isFinal === true);
+      assert.equal(finalTraces.length, 1, 'Exactly one terminal final trace (isFinal=true) must be persisted');
+      const intermediateTraces = savedTraces.slice(0, -1);
+      for (const it of intermediateTraces) {
+        assert.equal(it.isFinal, false, 'Incremental live traces must remain non-final');
+        assert.notEqual(it.finalStatus, 'completed', 'Intermediate trace must not mark completed prematurely');
+        const itSerialized = JSON.stringify(it);
+        assert.ok(!itSerialized.includes(fakeSecret), 'Intermediate live traces must redact OPENROUTER_API_KEY');
+        assert.ok(!itSerialized.includes('eyFakeTokenValue12345'), 'Intermediate live traces must redact Bearer token');
+      }
 
-      const trace = savedTraces[0];
+      const trace = savedTraces[savedTraces.length - 1];
+      assert.equal(trace.isFinal, true, 'Last saved trace must be the terminal final trace');
       assert.equal(trace.schemaVersion, 'ic_order_trace.1.0');
       assert.equal(trace.finalStatus, 'completed');
+      assert.ok(typeof trace.consultationRef === 'string' && trace.consultationRef.startsWith('CC-'), 'Final trace must propagate consultationRef');
       assert.equal(trace.profileSnapshots.chartA.name, 'Ananya Rao');
       assert.equal(trace.profileSnapshots.chartB?.name, 'Rohan Mehta');
       assert.ok(trace.evidencePayload.combinedMarkdown.includes(hugeNatalMarker), 'Evidence must NOT be truncated in trace');
@@ -689,10 +815,18 @@ There is an 88% probability of promotion and an overall score of 82/100.
     assert.equal(runRes.ok, false);
     assert.equal(runRes.errorCode, 'VERIFIER_EXECUTION_FAILED');
     assert.deepEqual(refunds, [5000], 'Credits must be refunded when verification fails');
-    assert.equal(savedTraces.length, 1, 'Failed trace must be persisted');
-    assert.equal(savedTraces[0].finalStatus, 'failed');
-    assert.equal(savedTraces[0].errorCode, 'VERIFIER_EXECUTION_FAILED');
-    assert.equal(savedTraces[0].stages.length, 3, '1 primary pass + 2 failed verify attempts');
+    assert.ok(savedTraces.length >= 1, 'Failed trace must be persisted');
+    const finalFailTraces = savedTraces.filter((t) => t.isFinal === true);
+    assert.equal(finalFailTraces.length, 1, 'Exactly one terminal failed trace (isFinal=true) must be persisted');
+    for (const it of savedTraces.slice(0, -1)) {
+      assert.equal(it.isFinal, false, 'Incremental live traces must remain non-final');
+    }
+    const finalFailTrace = savedTraces[savedTraces.length - 1];
+    assert.equal(finalFailTrace.isFinal, true, 'Last saved trace must be the terminal failed trace');
+    assert.equal(finalFailTrace.finalStatus, 'failed');
+    assert.equal(finalFailTrace.errorCode, 'VERIFIER_EXECUTION_FAILED');
+    assert.ok(typeof finalFailTrace.consultationRef === 'string' && finalFailTrace.consultationRef.startsWith('CC-'), 'Failed trace must propagate consultationRef');
+    assert.equal(finalFailTrace.stages.length, 3, '1 primary pass + 2 failed verify attempts');
   });
 
   // 6. Customer-facing isolation & Admin route hardening checks

@@ -1744,7 +1744,7 @@ export interface ReportOrderTraceStageRequestParams {
 
 export interface ReportOrderTraceStage {
   stage: string;
-  purpose: 'synthesis' | 'verify' | 'autocorrect';
+  purpose: 'synthesis' | 'verify' | 'adjudicate' | 'autocorrect';
   attempt: number;
   chunkIndex: number | null;
   totalChunks: number | null;
@@ -1870,6 +1870,11 @@ export interface ReportOrderTrace {
     sheetMode: string | null;
     sheetSource: string | null;
     includeTemporal: boolean;
+    includeTemporalRequested?: boolean;
+    includeTemporalDelivered?: boolean;
+    temporalRegenerated?: boolean;
+    temporalSource?: string | null;
+    temporalUnavailableReason?: string | null;
     chartVersion: string;
     partnerChartVersion: string | null;
     k10Hash: string | null;
@@ -1904,6 +1909,9 @@ export interface ReportOrderTrace {
     totalTokens: number;
     synthesisPasses: number;
     verificationCalls: number;
+    verifierCalls?: number;
+    adjudicationCalls?: number;
+    autoCorrectCalls?: number;
     costUsd: number | null;
     totalDurationMs: number;
     cachedTokens?: number | null;
@@ -2389,7 +2397,7 @@ export function sanitizeReportOrderTracePrivacySafe<T>(
 
 export interface ReportOrderDiagnosticStageSummary {
   stage: string;
-  purpose: 'synthesis' | 'verify' | 'autocorrect';
+  purpose: 'synthesis' | 'verify' | 'adjudicate' | 'autocorrect';
   attempt: number;
   chunkIndex: number | null;
   totalChunks: number | null;
@@ -2498,6 +2506,11 @@ export interface ReportOrderDiagnosticSummary {
     sourcePipeline: string | null;
     sheetMode: string | null;
     includeTemporal: boolean | null;
+    includeTemporalRequested?: boolean | null;
+    includeTemporalDelivered?: boolean | null;
+    temporalRegenerated?: boolean | null;
+    temporalSource?: string | null;
+    temporalUnavailableReason?: string | null;
     chartVersion: string | null;
     partnerChartVersion: string | null;
     natalChars: number;
@@ -2514,6 +2527,9 @@ export interface ReportOrderDiagnosticSummary {
     reasoningTokens: number | null;
     synthesisPasses: number;
     verificationCalls: number;
+    verifierCalls?: number;
+    adjudicationCalls?: number;
+    autoCorrectCalls?: number;
   };
   stages: ReportOrderDiagnosticStageSummary[];
   verification: {
@@ -2554,6 +2570,7 @@ export interface ReportOrderDiagnosticSummary {
     byPurpose: {
       synthesisUsd: number | null;
       verifyUsd: number | null;
+      adjudicationUsd?: number | null;
       autocorrectUsd: number | null;
     };
   };
@@ -2691,12 +2708,21 @@ export function buildReportOrderDiagnosticSummary(
   let synthSeen = false;
   let verifySum = 0;
   let verifySeen = false;
+  let adjSum = 0;
+  let adjSeen = false;
   let acSum = 0;
   let acSeen = false;
+  let stageVerifyCount = 0;
+  let stageAdjCount = 0;
+  let stageAcCount = 0;
   let unknownCostStageCount = 0;
 
   const compactStages: ReportOrderDiagnosticStageSummary[] = stages.map((s) => {
     const cost = typeof s.costUsd === 'number' && Number.isFinite(s.costUsd) ? s.costUsd : null;
+    if (s.purpose === 'verify') stageVerifyCount += 1;
+    else if (s.purpose === 'adjudicate') stageAdjCount += 1;
+    else if (s.purpose === 'autocorrect') stageAcCount += 1;
+
     if (cost === null) {
       unknownCostStageCount += 1;
     } else if (s.purpose === 'synthesis') {
@@ -2705,6 +2731,9 @@ export function buildReportOrderDiagnosticSummary(
     } else if (s.purpose === 'verify') {
       verifySum += cost;
       verifySeen = true;
+    } else if (s.purpose === 'adjudicate') {
+      adjSum += cost;
+      adjSeen = true;
     } else if (s.purpose === 'autocorrect') {
       acSum += cost;
       acSeen = true;
@@ -2753,7 +2782,9 @@ export function buildReportOrderDiagnosticSummary(
   const detFinal = t.deterministicFindings?.final ?? null;
   const detInit = t.deterministicFindings?.initial ?? null;
   const reVerificationRan = stages.some(
-    (s) => s.purpose === 'verify' && /post_correction|re_?verif/i.test(String(s.stage || ''))
+    (s) =>
+      (s.purpose === 'verify' || s.purpose === 'adjudicate') &&
+      /post_correction|re_?verif/i.test(String(s.stage || ''))
   );
 
   // Infer concise failureClassification if not explicitly recorded on trace
@@ -2788,10 +2819,21 @@ export function buildReportOrderDiagnosticSummary(
     t.costDisplayState ??
     (effectiveCostUsd === null ? 'not_recorded' : t.costIsPartial ? 'partial' : 'final');
 
+  const fallbackRef = (() => {
+    if (typeof t.consultationRef === 'string' && t.consultationRef.trim()) {
+      return t.consultationRef.trim();
+    }
+    const cleaned = String(t.orderId || '')
+      .replace(/[^a-fA-F0-9]/g, '')
+      .slice(0, 12)
+      .toUpperCase();
+    return cleaned ? `CC-${cleaned}` : null;
+  })();
+
   const summary: ReportOrderDiagnosticSummary = {
     schemaVersion: 'ic_diagnostic_summary.1.0',
     exportedAt: options?.exportedAt || new Date().toISOString(),
-    consultationRef: t.consultationRef ?? null,
+    consultationRef: fallbackRef,
     orderId: t.orderId,
     productId: t.productId,
     productSlug: t.productSlug ?? null,
@@ -2888,9 +2930,29 @@ export function buildReportOrderDiagnosticSummary(
       sourcePipeline: t.evidencePayload?.sourcePipeline ?? null,
       sheetMode: t.evidencePayload?.sheetMode ?? null,
       includeTemporal:
-        typeof t.evidencePayload?.includeTemporal === 'boolean'
-          ? t.evidencePayload.includeTemporal
+        typeof t.evidencePayload?.includeTemporalDelivered === 'boolean'
+          ? t.evidencePayload.includeTemporalDelivered
+          : typeof t.evidencePayload?.includeTemporal === 'boolean'
+            ? t.evidencePayload.includeTemporal
+            : null,
+      includeTemporalRequested:
+        typeof t.evidencePayload?.includeTemporalRequested === 'boolean'
+          ? t.evidencePayload.includeTemporalRequested
+          : typeof t.evidencePayload?.includeTemporal === 'boolean'
+            ? t.evidencePayload.includeTemporal
+            : null,
+      includeTemporalDelivered:
+        typeof t.evidencePayload?.includeTemporalDelivered === 'boolean'
+          ? t.evidencePayload.includeTemporalDelivered
+          : Number.isFinite(t.evidencePayload?.temporalChars)
+            ? t.evidencePayload.temporalChars > 0
+            : null,
+      temporalRegenerated:
+        typeof t.evidencePayload?.temporalRegenerated === 'boolean'
+          ? t.evidencePayload.temporalRegenerated
           : null,
+      temporalSource: t.evidencePayload?.temporalSource ?? null,
+      temporalUnavailableReason: t.evidencePayload?.temporalUnavailableReason ?? null,
       chartVersion: t.evidencePayload?.chartVersion ?? null,
       partnerChartVersion: t.evidencePayload?.partnerChartVersion ?? null,
       natalChars: Number.isFinite(t.evidencePayload?.natalChars) ? t.evidencePayload.natalChars : 0,
@@ -2922,9 +2984,26 @@ export function buildReportOrderDiagnosticSummary(
           ? Math.max(0, Math.round(t.metrics.reasoningTokens))
           : null,
       synthesisPasses: Number.isFinite(t.metrics?.synthesisPasses) ? t.metrics.synthesisPasses : 0,
-      verificationCalls: Number.isFinite(t.metrics?.verificationCalls)
-        ? t.metrics.verificationCalls
-        : 0,
+      verificationCalls:
+        Number.isFinite(t.metrics?.verifierCalls)
+          ? Math.max(0, Math.round(t.metrics.verifierCalls!))
+          : stageVerifyCount > 0 || stageAdjCount > 0 || stageAcCount > 0
+            ? stageVerifyCount
+            : Number.isFinite(t.metrics?.verificationCalls)
+              ? t.metrics.verificationCalls
+              : 0,
+      verifierCalls:
+        Number.isFinite(t.metrics?.verifierCalls)
+          ? Math.max(0, Math.round(t.metrics.verifierCalls!))
+          : stageVerifyCount,
+      adjudicationCalls:
+        Number.isFinite(t.metrics?.adjudicationCalls)
+          ? Math.max(0, Math.round(t.metrics.adjudicationCalls!))
+          : stageAdjCount,
+      autoCorrectCalls:
+        Number.isFinite(t.metrics?.autoCorrectCalls)
+          ? Math.max(0, Math.round(t.metrics.autoCorrectCalls!))
+          : stageAcCount,
     },
     stages: compactStages,
     verification: {
@@ -2975,6 +3054,7 @@ export function buildReportOrderDiagnosticSummary(
       byPurpose: {
         synthesisUsd: roundUsdOrNull(synthSum, synthSeen),
         verifyUsd: roundUsdOrNull(verifySum, verifySeen),
+        adjudicationUsd: roundUsdOrNull(adjSum, adjSeen),
         autocorrectUsd: roundUsdOrNull(acSum, acSeen),
       },
     },

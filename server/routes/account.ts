@@ -512,7 +512,7 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
         .order('created_at', { ascending: false })
         .limit(100),
       supabaseAdmin
-        .from('profile_preparation_jobs')
+        .from('profile_preparation_queue')
         .select('profile_id, status')
         .eq('user_id', userId)
         .in('status', ['queued', 'processing', 'pending', 'running']),

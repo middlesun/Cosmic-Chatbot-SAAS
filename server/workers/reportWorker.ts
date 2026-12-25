@@ -443,6 +443,9 @@ export interface ReportCheckpointState {
     totalTokens: number;
     synthesisPasses: number;
     verificationCalls: number;
+    verifierCalls?: number;
+    adjudicationCalls?: number;
+    autoCorrectCalls?: number;
     costUsd: number | null;
     anyCostMissing: boolean;
     costIsPartial: boolean;
@@ -484,19 +487,19 @@ function scheduleWebSafeBackground(task: () => Promise<void>): void {
 }
 
 export function resolveReportStageTimeoutMs(
-  purpose: 'synthesis' | 'verify' | 'autocorrect' = 'synthesis',
+  purpose: 'synthesis' | 'verify' | 'adjudicate' | 'autocorrect' = 'synthesis',
   env: Record<string, string | undefined> = typeof process !== 'undefined' && process.env
     ? process.env
     : {}
 ): number {
   const stageKey =
-    purpose === 'verify'
+    purpose === 'verify' || purpose === 'adjudicate'
       ? 'REPORT_VERIFY_TIMEOUT_MS'
       : purpose === 'autocorrect'
         ? 'REPORT_AUTOCORRECT_TIMEOUT_MS'
         : 'REPORT_SYNTHESIS_TIMEOUT_MS';
   const fallback =
-    purpose === 'verify'
+    purpose === 'verify' || purpose === 'adjudicate'
       ? DEFAULT_REPORT_VERIFY_TIMEOUT_MS
       : purpose === 'autocorrect'
         ? DEFAULT_REPORT_AUTOCORRECT_TIMEOUT_MS
@@ -745,6 +748,9 @@ export interface ReportTokenUsageTotals {
   totalTokens: number;
   synthesisPasses: number;
   verificationCalls: number;
+  verifierCalls?: number;
+  adjudicationCalls?: number;
+  autoCorrectCalls?: number;
 }
 
 export interface ReportLlmCompletionOutput {
@@ -781,6 +787,9 @@ export interface ReportAnalyticalDossierContext {
   markdownSheetSource?: 'snapshot_044' | null;
   natalMarkdown?: string | null;
   temporalMarkdown?: string | null;
+  temporalSource?: string | null;
+  temporalRegenerated?: boolean;
+  temporalUnavailableReason?: string | null;
   natalBundleHash?: string | null;
   natalBundleVersion?: string | null;
   lightweightProvenanceOnly?: boolean;
@@ -795,7 +804,7 @@ export interface ReportLlmPassParams {
   reasoningEffort?: OpenRouterReasoningEffort;
   disableReasoning?: boolean;
   jsonMode?: boolean;
-  purpose?: 'synthesis' | 'verify' | 'autocorrect';
+  purpose?: 'synthesis' | 'verify' | 'adjudicate' | 'autocorrect';
   timeoutMs?: number;
   abortSignal?: AbortSignal;
 }
@@ -864,6 +873,9 @@ export interface ReportWorkerPersistenceAdapter {
     markdown: string;
     natalMarkdown?: string;
     temporalMarkdown?: string | null;
+    temporalSource?: string | null;
+    temporalRegenerated?: boolean;
+    temporalUnavailableReason?: string | null;
     bundleHash?: string | null;
     bundleVersion?: string | null;
     includesTemporal: boolean;
@@ -1419,6 +1431,9 @@ export async function buildReportAnalyticalDossierContext(params: {
       markdownSheetSource: 'snapshot_044',
       natalMarkdown: (loadedSheet.natalMarkdown || loadedSheet.markdown).trim(),
       temporalMarkdown: loadedSheet.temporalMarkdown ?? null,
+      temporalSource: loadedSheet.temporalSource ?? null,
+      temporalRegenerated: Boolean(loadedSheet.temporalRegenerated),
+      temporalUnavailableReason: loadedSheet.temporalUnavailableReason ?? null,
       natalBundleHash: loadedSheet.bundleHash ?? null,
       natalBundleVersion: loadedSheet.bundleVersion ?? null,
       lightweightProvenanceOnly: true,
@@ -2339,6 +2354,7 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
     async loadReportMarkdownSheet({ profile, userId, mode, sheetMode, domain, includesTemporal, targetDateIso }) {
       if (mode !== 'vedic') return null;
       const desiredMode: MarkdownRenderMode = sheetMode || (domain ? 'domain' : 'full');
+      const wantTemporal = includesTemporal !== false;
       const bundle = await loadConsultationMarkdownBundle({
         profileId: profile.id,
         userId,
@@ -2350,7 +2366,8 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
         domain: domain ?? undefined,
         targetDateIso,
         houseFrame: 'whole_sign',
-        includeTemporal: includesTemporal !== false,
+        includeTemporal: wantTemporal,
+        regenerateTemporalIfMissing: wantTemporal,
         profileLabel: profile.short_name || profile.name,
       });
       if (!bundle?.combinedMarkdown) return null;
@@ -2360,6 +2377,9 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
         markdown: bundle.combinedMarkdown,
         natalMarkdown: bundle.natalMarkdown,
         temporalMarkdown: bundle.temporalMarkdown,
+        temporalSource: bundle.temporalSource ?? null,
+        temporalRegenerated: Boolean(bundle.temporalRegenerated),
+        temporalUnavailableReason: bundle.temporalUnavailableReason ?? null,
         bundleHash: bundle.header?.natalCacheIdentityHash ?? null,
         bundleVersion: bundle.header?.engineBundleVersion ?? null,
         includesTemporal: bundle.includesTemporal,
@@ -3551,6 +3571,37 @@ function formatIntakeAnswersForPrompt(answers: Record<string, unknown> | null | 
   ].join('\n');
 }
 
+function sanitizeIntakeAnswersForMeta(
+  answers: Record<string, unknown> | null | undefined
+): Record<string, unknown> {
+  if (!answers || typeof answers !== 'object') return {};
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(answers)) {
+    if (k.startsWith('_') || v === undefined || v === null || String(v).trim() === '') continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+function inferConsultationRequiresTemporal(params: {
+  includeTemporalRequested: boolean;
+  reportTitle: string;
+  reportCategory?: string | null;
+  customerQuestionsText?: string | null;
+  deliverables?: string[];
+}): boolean {
+  if (!params.includeTemporalRequested) return false;
+  const hay = [
+    params.reportTitle,
+    params.reportCategory ?? '',
+    params.customerQuestionsText ?? '',
+    ...(params.deliverables ?? []),
+  ].join(' ');
+  return /\b(timing|window|forecast|predict(?:ive|ion)?|timeline|upcoming|next\s+\d+\s*(?:month|year|week|day)|this\s+year|20\d{2}|dasha|mahadasha|antardasha|pratyantardasha|transit|gochar|future|when\s+(?:will|should|is|might|can)|horizon|outlook)\b/i.test(
+    hay
+  );
+}
+
 function mapInstantClarityReasoningToOpenRouter(
   effort: InstantClarityReasoningEffort | null | undefined
 ): { reasoningEffort?: OpenRouterReasoningEffort; disableReasoning?: boolean } {
@@ -4364,6 +4415,21 @@ export async function processReportOrderWithDeps(
         Number.isFinite(priorTokens.verificationCalls)
           ? Math.max(0, Math.round(priorTokens.verificationCalls))
           : 0,
+      verifierCalls:
+        typeof priorTokens?.verifierCalls === 'number' &&
+        Number.isFinite(priorTokens.verifierCalls)
+          ? Math.max(0, Math.round(priorTokens.verifierCalls))
+          : 0,
+      adjudicationCalls:
+        typeof priorTokens?.adjudicationCalls === 'number' &&
+        Number.isFinite(priorTokens.adjudicationCalls)
+          ? Math.max(0, Math.round(priorTokens.adjudicationCalls))
+          : 0,
+      autoCorrectCalls:
+        typeof priorTokens?.autoCorrectCalls === 'number' &&
+        Number.isFinite(priorTokens.autoCorrectCalls)
+          ? Math.max(0, Math.round(priorTokens.autoCorrectCalls))
+          : 0,
     };
     const priorCostUsd =
       typeof order.generation_cost_usd === 'number' && Number.isFinite(order.generation_cost_usd)
@@ -4571,6 +4637,7 @@ export async function processReportOrderWithDeps(
       const rawTrace: ReportOrderTrace = {
         schemaVersion: 'ic_order_trace.1.0',
         orderId,
+        consultationRef: resolveConsultationRef(order),
         userId: order.user_id,
         productId: catalogItem.id,
         productSlug: catalogItem.slug ?? null,
@@ -4630,7 +4697,15 @@ export async function processReportOrderWithDeps(
           domain: dossier.markdownSheetDomain ?? dossier.targetDomain ?? null,
           sheetMode: dossier.markdownSheetMode ?? effectiveConfig.sheetMode ?? null,
           sheetSource: dossier.markdownSheetSource ?? null,
-          includeTemporal: effectiveConfig.includeTemporal,
+          includeTemporal: Boolean(temporalMd),
+          includeTemporalRequested: effectiveConfig.includeTemporal,
+          includeTemporalDelivered: Boolean(temporalMd),
+          temporalRegenerated: Boolean(dossier.temporalRegenerated || partnerDossier?.temporalRegenerated),
+          temporalSource: dossier.temporalSource ?? null,
+          temporalUnavailableReason:
+            effectiveConfig.includeTemporal && !temporalMd
+              ? dossier.temporalUnavailableReason ?? 'temporal_snapshot_unavailable'
+              : null,
           chartVersion: partnerDossier
             ? `A:${dossier.chartVersion}|B:${partnerDossier.chartVersion}`
             : dossier.chartVersion,
@@ -4667,6 +4742,9 @@ export async function processReportOrderWithDeps(
           totalTokens: tokenTotals.totalTokens,
           synthesisPasses: tokenTotals.synthesisPasses,
           verificationCalls: tokenTotals.verificationCalls,
+          verifierCalls: tokenTotals.verifierCalls ?? 0,
+          adjudicationCalls: tokenTotals.adjudicationCalls ?? 0,
+          autoCorrectCalls: tokenTotals.autoCorrectCalls ?? 0,
           costUsd: costRef.usd,
           totalDurationMs: Math.max(0, Date.now() - runStartedMs),
           cachedTokens: totalCachedTokens > 0 ? totalCachedTokens : null,
@@ -4864,6 +4942,7 @@ export async function processReportOrderWithDeps(
           natalBundleHash: dossier.natalBundleHash ?? null,
           natalBundleVersion: dossier.natalBundleVersion ?? null,
           temporalMarkdown: effectiveTemporalMd,
+          includeTemporalRequested: effectiveConfig.includeTemporal,
           gocharFeedText: transitsText || null,
           partnerSupplementText:
             partnerSupplementParts.length > 0 ? partnerSupplementParts.join('\n\n') : null,
@@ -5453,6 +5532,22 @@ ${transitsText ? `\n${transitsText}` : ''}`;
       costUsd: null as number | null,
       calls: 0,
     };
+    const customerQuestionsTextCombined = [order.user_questions, order.custom_question_text]
+      .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      .join('\n\n')
+      .trim();
+    const effectiveTemporalDelivered = effectiveConfig.includeTemporal && Boolean(dossier.temporalMarkdown?.trim());
+    const temporalRequiredForConsultation = inferConsultationRequiresTemporal({
+      includeTemporalRequested: effectiveConfig.includeTemporal,
+      reportTitle: catalogItem.name,
+      reportCategory: catalogItem.category,
+      customerQuestionsText: customerQuestionsTextCombined || null,
+      deliverables: deliverables.map((d) => `${d.title} ${d.description || ''}`),
+    });
+    const hasBothPartnerTemporal = partnerDossier
+      ? !effectiveConfig.includeTemporal || Boolean(partnerDossier.temporalMarkdown?.trim())
+      : true;
+    const allRequiredTemporalAvailable = effectiveTemporalDelivered && hasBothPartnerTemporal;
     try {
       verifyResult = await verifyAndAutoCorrectConsultation({
         draftMarkdown:
@@ -5488,6 +5583,11 @@ ${transitsText ? `\n${transitsText}` : ''}`;
         maxAutoCorrectPasses: effectiveConfig.autoCorrect.maxPasses,
         contextBudgetChars: effectiveConfig.verification.contextBudgetChars,
         overflowStrategy: effectiveConfig.verification.overflowStrategy,
+        targetDateIso,
+        temporalRequired: temporalRequiredForConsultation,
+        temporalEvidenceAvailable: allRequiredTemporalAvailable,
+        customerQuestionsText: customerQuestionsTextCombined || null,
+        intakeSummaryText: intakeContextBlock || null,
         onStageComplete: async (stageInfo) => {
           lastLiveVerifyUsage = stageInfo.totalUsage;
           tokenTotals.promptTokens = preVerifyTokens.promptTokens + stageInfo.totalUsage.promptTokens;
@@ -5496,6 +5596,12 @@ ${transitsText ? `\n${transitsText}` : ''}`;
           tokenTotals.totalTokens = preVerifyTokens.totalTokens + stageInfo.totalUsage.totalTokens;
           tokenTotals.verificationCalls =
             preVerifyTokens.verificationCalls + stageInfo.totalUsage.calls;
+          tokenTotals.verifierCalls =
+            (preVerifyTokens.verifierCalls ?? 0) + (stageInfo.totalUsage.verifierCalls ?? 0);
+          tokenTotals.adjudicationCalls =
+            (preVerifyTokens.adjudicationCalls ?? 0) + (stageInfo.totalUsage.adjudicationCalls ?? 0);
+          tokenTotals.autoCorrectCalls =
+            (preVerifyTokens.autoCorrectCalls ?? 0) + (stageInfo.totalUsage.autoCorrectCalls ?? 0);
           if (typeof stageInfo.totalUsage.costUsd === 'number' && Number.isFinite(stageInfo.totalUsage.costUsd)) {
             costRef.usd = Number(
               ((preVerifyCostUsd ?? 0) + stageInfo.totalUsage.costUsd).toFixed(6)
@@ -5544,6 +5650,12 @@ ${transitsText ? `\n${transitsText}` : ''}`;
         completeLlm: async (vParams) => {
           await renewLease();
           const isAutoCorrect = vParams.purpose === 'autocorrect';
+          const isAdjudicate = vParams.purpose === 'adjudicate';
+          const stagePurpose: 'verify' | 'adjudicate' | 'autocorrect' = isAutoCorrect
+            ? 'autocorrect'
+            : isAdjudicate
+              ? 'adjudicate'
+              : 'verify';
           const vModel = vParams.model || (isAutoCorrect ? autoCorrectModel : verifyModel);
           const vMaxTok = vParams.maxTokens || (isAutoCorrect ? autoCorrectMaxTokens : verifyMaxTokens);
           const vTemp =
@@ -5555,16 +5667,20 @@ ${transitsText ? `\n${transitsText}` : ''}`;
             ? autoCorrectReasoning.disableReasoning
             : verifyReasoning.disableReasoning;
           const callIdx = liveVerificationStages.length + 1;
-          const vStageName = isAutoCorrect ? `autocorrect_call_${callIdx}` : `verify_call_${callIdx}`;
+          const vStageName = isAutoCorrect
+            ? `autocorrect_call_${callIdx}`
+            : isAdjudicate
+              ? `adjudicate_call_${callIdx}`
+              : `verify_call_${callIdx}`;
           const vStartedMs = Date.now();
           const vStartedAt = new Date().toISOString();
 
           upsertStageRecord(liveVerificationStages, {
             stage: vStageName,
-            purpose: isAutoCorrect ? 'autocorrect' : 'verify',
+            purpose: stagePurpose,
             attempt: currentAttemptNumber,
-            chunkIndex: null,
-            totalChunks: null,
+            chunkIndex: vParams.chunkIndex ?? null,
+            totalChunks: vParams.totalChunks ?? null,
             requestParams: {
               model: vModel,
               temperature: vTemp ?? null,
@@ -5602,16 +5718,16 @@ ${transitsText ? `\n${transitsText}` : ''}`;
               system: vParams.system,
               prompt: vParams.prompt,
               jsonMode: vParams.jsonMode,
-              purpose: vParams.purpose,
+              purpose: stagePurpose,
             });
           } catch (vErr) {
             const vErrObj = vErr && typeof vErr === 'object' ? (vErr as Record<string, unknown>) : null;
             upsertStageRecord(liveVerificationStages, {
               stage: vStageName,
-              purpose: isAutoCorrect ? 'autocorrect' : 'verify',
+              purpose: stagePurpose,
               attempt: currentAttemptNumber,
-              chunkIndex: null,
-              totalChunks: null,
+              chunkIndex: vParams.chunkIndex ?? null,
+              totalChunks: vParams.totalChunks ?? null,
               requestParams: {
                 model: vModel,
                 temperature: vTemp ?? null,
@@ -5646,10 +5762,10 @@ ${transitsText ? `\n${transitsText}` : ''}`;
 
           upsertStageRecord(liveVerificationStages, {
             stage: vStageName,
-            purpose: isAutoCorrect ? 'autocorrect' : 'verify',
+            purpose: stagePurpose,
             attempt: currentAttemptNumber,
-            chunkIndex: null,
-            totalChunks: null,
+            chunkIndex: vParams.chunkIndex ?? null,
+            totalChunks: vParams.totalChunks ?? null,
             requestParams: {
               model: out.model ?? vModel,
               temperature: vTemp ?? null,
@@ -5715,6 +5831,12 @@ ${transitsText ? `\n${transitsText}` : ''}`;
         tokenTotals.completionTokens = preVerifyTokens.completionTokens + d.usage.completionTokens;
         tokenTotals.totalTokens = preVerifyTokens.totalTokens + d.usage.totalTokens;
         tokenTotals.verificationCalls = preVerifyTokens.verificationCalls + d.usage.calls;
+        tokenTotals.verifierCalls =
+          (preVerifyTokens.verifierCalls ?? 0) + (d.usage.verifierCalls ?? 0);
+        tokenTotals.adjudicationCalls =
+          (preVerifyTokens.adjudicationCalls ?? 0) + (d.usage.adjudicationCalls ?? 0);
+        tokenTotals.autoCorrectCalls =
+          (preVerifyTokens.autoCorrectCalls ?? 0) + (d.usage.autoCorrectCalls ?? 0);
         if (typeof d.usage.costUsd === 'number') {
           costRef.usd = Number(((preVerifyCostUsd ?? 0) + d.usage.costUsd).toFixed(6));
         } else {
@@ -5763,13 +5885,19 @@ ${transitsText ? `\n${transitsText}` : ''}`;
       preVerifyTokens.completionTokens + verifyResult.usage.completionTokens;
     tokenTotals.totalTokens = preVerifyTokens.totalTokens + verifyResult.usage.totalTokens;
     tokenTotals.verificationCalls = preVerifyTokens.verificationCalls + verifyResult.usage.calls;
+    tokenTotals.verifierCalls =
+      (preVerifyTokens.verifierCalls ?? 0) + (verifyResult.usage.verifierCalls ?? 0);
+    tokenTotals.adjudicationCalls =
+      (preVerifyTokens.adjudicationCalls ?? 0) + (verifyResult.usage.adjudicationCalls ?? 0);
+    tokenTotals.autoCorrectCalls =
+      (preVerifyTokens.autoCorrectCalls ?? 0) + (verifyResult.usage.autoCorrectCalls ?? 0);
     if (typeof verifyResult.usage.costUsd === 'number') {
       costRef.usd = Number(((preVerifyCostUsd ?? 0) + verifyResult.usage.costUsd).toFixed(6));
     } else if (lastLiveVerifyUsage.calls === 0) {
       costRef.usd = preVerifyCostUsd;
     }
 
-    // Automatic Report-to-Chat (idempotent & retry-safe) preserving chartVersion + EntityRef[] citations + requested consultant
+    // Automatic Report-to-Chat (idempotent & retry-safe) preserving chartVersion + EntityRef[] citations + requested consultant + customer context
     let linkedConversationId: string | null = order.linked_conversation_id || null;
     try {
       const introExcerpt = finalMarkdown.slice(0, 12000);
@@ -5781,6 +5909,7 @@ ${transitsText ? `\n${transitsText}` : ''}`;
         order.intake_answers_json._requested_consultant_slug.trim()
           ? order.intake_answers_json._requested_consultant_slug.trim()
           : null;
+      const sanitizedCustomerIntake = sanitizeIntakeAnswersForMeta(order.intake_answers_json);
 
       const linkRes = await ensureReportFollowupConversationWithDeps({
         orderId,
@@ -5794,8 +5923,7 @@ ${transitsText ? `\n${transitsText}` : ''}`;
           requestedConsultant || (mode === 'western' ? 'western_astrologer' : 'vedic_astrologer'),
         languageUsed: languagePref,
         userQuestionForFollowups:
-          order.user_questions ||
-          order.custom_question_text ||
+          customerQuestionsTextCombined ||
           `Discuss key findings and timing windows in ${catalogItem.name}`,
         assistantAnswerExcerpt: introExcerpt,
         buildSuggestionsPayload: (followups) => ({
@@ -5820,6 +5948,19 @@ ${transitsText ? `\n${transitsText}` : ''}`;
             compositeAuthorized: false,
             verifiedAt: verifyResult.verificationJson.verifiedAt,
             autoCorrected: verifyResult.verificationJson.autoCorrected,
+            ...(customerQuestionsTextCombined || Object.keys(sanitizedCustomerIntake).length > 0
+              ? {
+                  customerContext: {
+                    ...(order.user_questions ? { userQuestions: order.user_questions } : {}),
+                    ...(order.custom_question_text
+                      ? { customQuestionText: order.custom_question_text }
+                      : {}),
+                    ...(Object.keys(sanitizedCustomerIntake).length > 0
+                      ? { intakeAnswers: sanitizedCustomerIntake }
+                      : {}),
+                  },
+                }
+              : {}),
           },
         }),
         deps,

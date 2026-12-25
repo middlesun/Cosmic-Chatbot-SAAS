@@ -169,11 +169,15 @@ const AppLayout: React.FC = () => {
     navigate('/app/login');
   };
 
+  const hasNumericBalance = typeof appUser?.credits_balance === 'number' && Number.isFinite(appUser.credits_balance);
+  const displayBalanceLabel = hasNumericBalance
+    ? formatBalanceUsd(appUser!.credits_balance)
+    : '—';
   const lowCreditsThreshold =
     appUser?.tier === 'guru' ? 8000 : appUser?.tier === 'pro' ? 2500 : 500;
   const isLowCredits =
-    typeof appUser?.credits_balance === 'number' &&
-    appUser.credits_balance < lowCreditsThreshold;
+    hasNumericBalance &&
+    appUser!.credits_balance < lowCreditsThreshold;
 
   const desktopActionBtnClass = `group w-full flex items-center ${
     isDesktopSidebarOpen ? 'gap-3 px-3' : 'justify-center px-0'
@@ -359,7 +363,7 @@ const AppLayout: React.FC = () => {
                         }`}
                       >
                         {isLowCredits ? 'Low · ' : ''}
-                        <AnimatedBalanceText value={formatBalanceUsd(appUser?.credits_balance ?? 0)} />
+                        <AnimatedBalanceText value={displayBalanceLabel} />
                       </span>
                     </div>
                   )}
@@ -480,7 +484,7 @@ const AppLayout: React.FC = () => {
                   />
                   <span>
                     {isLowCredits ? 'Low · ' : ''}
-                    <AnimatedBalanceText value={formatBalanceUsd(appUser?.credits_balance ?? 0)} />
+                    <AnimatedBalanceText value={displayBalanceLabel} />
                   </span>
                 </Link>
 
@@ -517,7 +521,7 @@ const AppLayout: React.FC = () => {
                 />
                 <span>
                   {isLowCredits ? 'Low · ' : ''}
-                  <AnimatedBalanceText value={formatBalanceUsd(appUser?.credits_balance ?? 0)} />
+                  <AnimatedBalanceText value={displayBalanceLabel} />
                 </span>
               </Link>
               <NotificationBell placement="header" />
@@ -611,7 +615,7 @@ const AppLayout: React.FC = () => {
                           }`}
                         >
                           {isLowCredits ? 'Low · ' : ''}
-                          <AnimatedBalanceText value={formatBalanceUsd(appUser?.credits_balance ?? 0)} />
+                          <AnimatedBalanceText value={displayBalanceLabel} />
                         </span>
                       </NavLink>
 

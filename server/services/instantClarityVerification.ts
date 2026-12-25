@@ -40,11 +40,31 @@ export interface VerificationDefect {
     | 'missing_deliverable'
     | 'factual_grounding'
     | 'coverage_gap'
-    | 'tone_violation';
+    | 'tone_violation'
+    | 'nakshatra_lord_error'
+    | 'dasha_chronology_error'
+    | 'temporal_depth_gap'
+    | 'internal_identifier_leak'
+    | 'personalisation_gap';
   severity: 'critical' | 'major' | 'minor';
   message: string;
   excerpt?: string;
   deliverableId?: string;
+  sourceChunk?: number;
+}
+
+export type ClaimVerificationStatus =
+  | 'confirmed'
+  | 'contradicted'
+  | 'unresolved'
+  | 'cross_partition_dependent';
+
+export interface PartitionClaimAttribution {
+  claim: string;
+  status: ClaimVerificationStatus;
+  evidenceSection?: string;
+  rationale?: string;
+  chunkIndex?: number;
 }
 
 export interface DeterministicVerificationResult {
@@ -107,10 +127,10 @@ export class VerificationPipelineError extends Error {
 }
 
 export interface VerificationLlmCallParams {
-  purpose: 'verify' | 'autocorrect';
+  purpose: 'verify' | 'adjudicate' | 'autocorrect';
   stage?: string;
   attempt?: number;
-  chunkIndex?: number;
+  chunkIndex?: number | null;
   totalChunks?: number;
   model?: string | null;
   temperature?: number;
@@ -144,6 +164,9 @@ export interface VerificationUsageTotals {
   totalTokens: number;
   costUsd: number | null;
   calls: number;
+  verifierCalls: number;
+  adjudicationCalls: number;
+  autoCorrectCalls: number;
 }
 
 export interface VerifyAndAutoCorrectParams {
@@ -159,6 +182,12 @@ export interface VerifyAndAutoCorrectParams {
   priceCredits?: number;
   isActive?: boolean;
   maxTokens?: number;
+  // Optional temporal & personalisation verification context
+  targetDateIso?: string | null;
+  temporalRequired?: boolean;
+  temporalEvidenceAvailable?: boolean;
+  customerQuestionsText?: string | null;
+  intakeSummaryText?: string | null;
   // Configurable verifier & AutoCorrect execution settings
   verifyPromptBody?: string | null;
   verifyModel?: string | null;
@@ -178,7 +207,7 @@ export interface VerifyAndAutoCorrectParams {
   overflowStrategy?: InstantClarityOverflowStrategy | null;
   completeLlm: (params: VerificationLlmCallParams) => Promise<VerificationLlmCallResult>;
   onStageComplete?: (info: {
-    purpose: 'verify' | 'autocorrect';
+    purpose: 'verify' | 'adjudicate' | 'autocorrect';
     stage: string;
     attempt: number;
     promptTokens: number;
@@ -556,6 +585,349 @@ function checkDeliverableCoverage(
   return { covered, missing, defects };
 }
 
+const VIMSHOTTARI_PLANET_NAMES = [
+  'Sun',
+  'Moon',
+  'Mars',
+  'Rahu',
+  'Jupiter',
+  'Saturn',
+  'Mercury',
+  'Ketu',
+  'Venus',
+] as const;
+
+/**
+ * Authoritative classical Vimshottari lordship mapping for all 27 Nakshatras
+ * (including standard English transliteration variants).
+ */
+export const NAKSHATRA_LORD_MAP: ReadonlyArray<{
+  canonical: string;
+  lord: (typeof VIMSHOTTARI_PLANET_NAMES)[number];
+  aliases: readonly string[];
+}> = [
+  { canonical: 'Ashwini', lord: 'Ketu', aliases: ['ashwini', 'ashvini', 'aswini'] },
+  { canonical: 'Bharani', lord: 'Venus', aliases: ['bharani'] },
+  { canonical: 'Krittika', lord: 'Sun', aliases: ['krittika', 'krithika', 'kritika'] },
+  { canonical: 'Rohini', lord: 'Moon', aliases: ['rohini'] },
+  {
+    canonical: 'Mrigashira',
+    lord: 'Mars',
+    aliases: ['mrigashira', 'mrigashirsha', 'mrigasira', 'mrigasirsha'],
+  },
+  { canonical: 'Ardra', lord: 'Rahu', aliases: ['ardra', 'arudra', 'thiruvathira'] },
+  { canonical: 'Punarvasu', lord: 'Jupiter', aliases: ['punarvasu', 'punarpusam'] },
+  { canonical: 'Pushya', lord: 'Saturn', aliases: ['pushya', 'pushyami', 'poosam'] },
+  { canonical: 'Ashlesha', lord: 'Mercury', aliases: ['ashlesha', 'aslesha', 'ayilyam'] },
+  { canonical: 'Magha', lord: 'Ketu', aliases: ['magha', 'makha', 'magham'] },
+  {
+    canonical: 'Purva Phalguni',
+    lord: 'Venus',
+    aliases: ['purva phalguni', 'poorva phalguni', 'purvaphalguni', 'pubba'],
+  },
+  {
+    canonical: 'Uttara Phalguni',
+    lord: 'Sun',
+    aliases: ['uttara phalguni', 'uttaraphalguni', 'uttaram'],
+  },
+  { canonical: 'Hasta', lord: 'Moon', aliases: ['hasta', 'hastham', 'astham'] },
+  { canonical: 'Chitra', lord: 'Mars', aliases: ['chitra', 'chithra', 'chithirai'] },
+  { canonical: 'Swati', lord: 'Rahu', aliases: ['swati', 'swathi'] },
+  { canonical: 'Vishakha', lord: 'Jupiter', aliases: ['vishakha', 'visakha', 'vishaka'] },
+  { canonical: 'Anuradha', lord: 'Saturn', aliases: ['anuradha', 'anusham'] },
+  { canonical: 'Jyeshtha', lord: 'Mercury', aliases: ['jyeshtha', 'jyeshta', 'kettai'] },
+  { canonical: 'Mula', lord: 'Ketu', aliases: ['mula', 'moola', 'moolam'] },
+  {
+    canonical: 'Purva Ashadha',
+    lord: 'Venus',
+    aliases: ['purva ashadha', 'poorva ashadha', 'purvashadha', 'poorvashada', 'purva ashada'],
+  },
+  {
+    canonical: 'Uttara Ashadha',
+    lord: 'Sun',
+    aliases: ['uttara ashadha', 'uttarashadha', 'uttarashada', 'uttara ashada'],
+  },
+  { canonical: 'Shravana', lord: 'Moon', aliases: ['shravana', 'sravana', 'thiruvonam'] },
+  {
+    canonical: 'Dhanishta',
+    lord: 'Mars',
+    aliases: ['dhanishta', 'dhanista', 'dhanishtha', 'avittam'],
+  },
+  {
+    canonical: 'Shatabhisha',
+    lord: 'Rahu',
+    aliases: ['shatabhisha', 'shatabhishak', 'satabhisha', 'shatataraka'],
+  },
+  {
+    canonical: 'Purva Bhadrapada',
+    lord: 'Jupiter',
+    aliases: ['purva bhadrapada', 'poorva bhadrapada', 'purvabhadrapada', 'purva bhadra'],
+  },
+  {
+    canonical: 'Uttara Bhadrapada',
+    lord: 'Saturn',
+    aliases: ['uttara bhadrapada', 'uttarabhadrapada', 'uttara bhadra'],
+  },
+  { canonical: 'Revati', lord: 'Mercury', aliases: ['revati', 'revathi'] },
+];
+
+const PLANET_ALT = 'Sun|Moon|Mars|Rahu|Jupiter|Saturn|Mercury|Ketu|Venus';
+
+const NAKSHATRA_LORD_REGEXES: Array<{
+  canonical: string;
+  lord: string;
+  patterns: RegExp[];
+}> = NAKSHATRA_LORD_MAP.map((entry) => {
+  const escaped = entry.aliases
+    .slice()
+    .sort((a, b) => b.length - a.length)
+    .map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|');
+  return {
+    canonical: entry.canonical,
+    lord: entry.lord,
+    patterns: [
+      // "Rohini's (planetary/nakshatra/star) lord is Venus" / "Rohini lord: Venus" / "Rohini nakshatra lord Venus"
+      new RegExp(
+        `\\b(?:${escaped})(?:['’]s)?\\s+(?:(?:planetary|nakshatra|star)\\s+)?(?:lord|ruler|dispositor)\\s*(?:is|of|:|=|[-–—])?\\s*(${PLANET_ALT})\\b`,
+        'gi'
+      ),
+      // "Rohini, ruled by Venus" / "Rohini (lord: Venus)" / "Rohini (ruled by Venus)"
+      new RegExp(
+        `\\b(?:${escaped})(?:\\s+nakshatra)?\\s*[,(:]\\s*(?:ruled\\s+by|(?:planetary|nakshatra|star)\\s+lord\\s*(?:is|:|=)?|lord\\s*(?:is|:|=))\\s*(${PLANET_ALT})\\b`,
+        'gi'
+      ),
+      // "lord of Rohini is Venus" / "nakshatra lord of Rohini: Venus"
+      new RegExp(
+        `\\b(?:(?:planetary|nakshatra|star)\\s+)?(?:lord|ruler)\\s+of\\s+(?:${escaped})(?:\\s+nakshatra)?\\s*(?:is|:|=|[-–—])\\s*(${PLANET_ALT})\\b`,
+        'gi'
+      ),
+    ],
+  };
+});
+
+function checkNakshatraLordships(markdown: string): VerificationDefect[] {
+  const defects: VerificationDefect[] = [];
+  const seen = new Set<string>();
+  for (const entry of NAKSHATRA_LORD_REGEXES) {
+    for (const pat of entry.patterns) {
+      pat.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = pat.exec(markdown)) !== null) {
+        const claimedRaw = String(match[1] || '').trim();
+        if (!claimedRaw) continue;
+        const claimed = claimedRaw[0].toUpperCase() + claimedRaw.slice(1).toLowerCase();
+        if (claimed === entry.lord) continue;
+
+        // Contextual guard: skip if the immediate phrase explicitly refers to sign lordship rather than nakshatra lordship.
+        const contextBefore = markdown.slice(Math.max(0, match.index - 28), match.index + match[0].length).toLowerCase();
+        if (/\bsign\s+(?:lord|ruler)\b/.test(contextBefore) && !/\b(?:nakshatra|star)\s+lord\b/.test(contextBefore)) {
+          continue;
+        }
+        const key = `${entry.canonical}|${claimed}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        defects.push({
+          code: 'nakshatra_lord_error',
+          severity: 'major',
+          message: `Incorrect nakshatra lordship: ${entry.canonical} is ruled by ${entry.lord}, not ${claimed}. Do not confuse sign lordship with Vimshottari nakshatra lordship.`,
+          excerpt: captureMatchExcerpt(markdown, match.index, match[0].length),
+        });
+      }
+    }
+  }
+  return defects;
+}
+
+function checkInternalIdentifierLeaks(markdown: string): VerificationDefect[] {
+  const defects: VerificationDefect[] = [];
+  const leakPatterns: Array<{ regex: RegExp; label: string; severity: VerificationDefect['severity'] }> = [
+    {
+      regex: /\b(?:k10Hash|t08Hash|natalCacheIdentityHash|temporalCacheIdentityHash|canonicalEventProbability|compositeAuthorized|empiricalStatus\s*=|snapshot_044)\b/i,
+      label: 'Internal pipeline/schema field leaked into customer-facing prose',
+      severity: 'minor',
+    },
+    {
+      regex: /\b(?:CPI10_[A-Za-z0-9_]+|ATIG\b|AH-D\d{1,2}\b|him:[a-z0-9_:-]+|oar:[a-z0-9_:-]+)/i,
+      label: 'Internal analytical token leaked into customer-facing prose',
+      severity: 'minor',
+    },
+    {
+      regex: /`(?:PAC|ATIG|L\d{1,3}|R\d{1,3}|C\d{1,3}|TL\d{1,3}|TC\d{1,3})`|\[\s*(?:TL|TC)\d{1,3}\s*\]/,
+      label: 'Internal shorthand or dictionary reference ID leaked into customer-facing prose',
+      severity: 'minor',
+    },
+    {
+      regex: /\b(?:K10|T08|K0[1-9]|T0[1-7])\s*(?:hash|id|bundle)\s*[:=]\s*`?[a-f0-9]{8,64}`?/i,
+      label: 'Internal verification hash leaked into customer-facing prose',
+      severity: 'minor',
+    },
+  ];
+
+  for (const pat of leakPatterns) {
+    const match = pat.regex.exec(markdown);
+    if (match) {
+      defects.push({
+        code: 'internal_identifier_leak',
+        severity: pat.severity,
+        message: `${pat.label} ("${match[0].slice(0, 48)}"). Express the meaning in clear customer-facing language without exposing internal engine IDs or hashes.`,
+        excerpt: captureMatchExcerpt(markdown, match.index, match[0].length),
+      });
+    }
+  }
+  return defects;
+}
+
+interface ParsedDashaInterval {
+  level: 'MD' | 'AD';
+  planet: string;
+  startIso: string;
+  endIso: string;
+}
+
+function extractDashaIntervalsFromEvidence(evidence: string): ParsedDashaInterval[] {
+  const out: ParsedDashaInterval[] = [];
+  if (!evidence) return out;
+  // Matches common rendered Vimshottari rows like "Ketu AD: 2024-05-01 to 2025-04-29" or "Ketu Mahadasha [2018-01-01, 2025-01-01)"
+  const intervalRe = new RegExp(
+    `\\b(${PLANET_ALT})\\s+(MD|AD|Mahadasha|Antardasha|Bhukti)\\b[^\\n\\d]{0,24}(\\d{4}-\\d{2}-\\d{2})\\s*(?:to|[-–—]|→|,)\\s*(\\d{4}-\\d{2}-\\d{2})`,
+    'gi'
+  );
+  let match: RegExpExecArray | null;
+  while ((match = intervalRe.exec(evidence)) !== null) {
+    const planetRaw = match[1];
+    const planet = planetRaw[0].toUpperCase() + planetRaw.slice(1).toLowerCase();
+    const kind = match[2].toLowerCase();
+    const level: 'MD' | 'AD' = kind === 'md' || kind === 'mahadasha' ? 'MD' : 'AD';
+    const startIso = match[3];
+    const endIso = match[4];
+    if (startIso < endIso) {
+      out.push({ level, planet, startIso, endIso });
+    }
+  }
+  return out;
+}
+
+function checkDashaChronology(params: {
+  markdown: string;
+  evidence: string;
+  targetDateIso?: string | null;
+}): VerificationDefect[] {
+  const { markdown, evidence, targetDateIso } = params;
+  if (!targetDateIso || !/^\d{4}-\d{2}-\d{2}$/.test(targetDateIso) || !evidence) return [];
+
+  const intervals = extractDashaIntervalsFromEvidence(evidence);
+  if (intervals.length === 0) return [];
+
+  const defects: VerificationDefect[] = [];
+  const seen = new Set<string>();
+
+  for (const iv of intervals) {
+    const label = iv.level === 'MD' ? 'Mahadasha' : 'Antardasha';
+    const key = `${iv.level}|${iv.planet}|${iv.startIso}|${iv.endIso}`;
+    if (seen.has(key)) continue;
+
+    // Only check periods that clearly ended strictly before targetDateIso (avoid boundary-day noise)
+    const isClearlyElapsed = iv.endIso < targetDateIso;
+    const isClearlyFuture = iv.startIso > targetDateIso;
+    if (!isClearlyElapsed && !isClearlyFuture) continue;
+
+    // Ensure no overlapping currently active interval for the SAME planet & level exists
+    const hasCurrentSamePlanet = intervals.some(
+      (other) =>
+        other.level === iv.level &&
+        other.planet === iv.planet &&
+        other.startIso <= targetDateIso &&
+        targetDateIso < other.endIso
+    );
+    if (hasCurrentSamePlanet) continue;
+
+    if (isClearlyElapsed) {
+      const activeClaimRe = new RegExp(
+        `\\b(?:currently|right\\s+now|at\\s+present|presently|now|ongoing|active)\\s+(?:in\\s+|under\\s+|running\\s+|experiencing\\s+)?(?:your\\s+|the\\s+)?(?:(?:${PLANET_ALT})\\s+(?:MD|Mahadasha)\\s*[/–—,-]\\s*)?${iv.planet}\\s+(?:${label}|${iv.level}|Bhukti)\\b|\\b${iv.planet}\\s+(?:${label}|${iv.level}|Bhukti)\\s+(?:is\\s+(?:currently|now|still)\\s+(?:active|running|ongoing|underway)|which\\s+is\\s+currently\\s+active)\\b`,
+        'i'
+      );
+      const m = activeClaimRe.exec(markdown);
+      if (m) {
+        const ctx = markdown.slice(Math.max(0, m.index - 40), Math.min(markdown.length, m.index + m[0].length + 48)).toLowerCase();
+        if (/\b(?:previously|former|ended|concluded|elapsed|passed|completed|no\s+longer|was\s+active)\b/.test(ctx)) {
+          continue;
+        }
+        seen.add(key);
+        defects.push({
+          code: 'dasha_chronology_error',
+          severity: 'major',
+          message: `Chronology error relative to ${targetDateIso}: ${iv.planet} ${label} (${iv.startIso} to ${iv.endIso}) has already elapsed and must not be framed as currently active.`,
+          excerpt: captureMatchExcerpt(markdown, m.index, m[0].length),
+        });
+      }
+    }
+
+    if (isClearlyFuture) {
+      const pastClaimRe = new RegExp(
+        `\\b(?:elapsed|already\\s+ended|completed|concluded)\\s+${iv.planet}\\s+(?:${label}|${iv.level}|Bhukti)\\b|\\b${iv.planet}\\s+(?:${label}|${iv.level}|Bhukti)\\s+(?:already\\s+ended|has\\s+already\\s+elapsed|is\\s+now\\s+active)\\b`,
+        'i'
+      );
+      const m = pastClaimRe.exec(markdown);
+      if (m) {
+        seen.add(key);
+        defects.push({
+          code: 'dasha_chronology_error',
+          severity: 'major',
+          message: `Chronology error relative to ${targetDateIso}: ${iv.planet} ${label} (${iv.startIso} to ${iv.endIso}) has not started yet and must not be framed as already elapsed or currently active.`,
+          excerpt: captureMatchExcerpt(markdown, m.index, m[0].length),
+        });
+      }
+    }
+  }
+  return defects;
+}
+
+function checkTemporalInvestigationDepth(params: {
+  markdown: string;
+  evidence: string;
+  temporalRequired?: boolean;
+  temporalEvidenceAvailable?: boolean;
+}): VerificationDefect[] {
+  if (!params.temporalRequired) return [];
+  if (params.temporalEvidenceAvailable === false) {
+    // Allow publication only if draft honestly discloses unavailability rather than presenting fabricated active timing.
+    const disclosesUnavailable =
+      /\b(?:temporal\s+(?:chart\s+)?intelligence|verified\s+active[- ]period\s+evidence|active\s+dasha\s+stack)\b[\s\S]{0,80}\b(?:unavailable|not\s+available|missing|pending)\b/i.test(
+        params.markdown
+      );
+    return [
+      {
+        code: 'temporal_depth_gap',
+        severity: 'major',
+        message: disclosesUnavailable
+          ? 'Predictive/timing consultation requires verified Temporal Intelligence, which was unavailable during synthesis — cannot certify as fully grounded until temporal evidence is delivered.'
+          : 'Predictive/timing consultation proceeded without verified Temporal Intelligence and without disclosing that active-period evidence is unavailable.',
+      },
+    ];
+  }
+
+  // Only expect Pratyantardasha depth when the supplied temporal evidence actually contains PD rows and timing is requested.
+  const evidenceHasPd = new RegExp(
+    `\\b(?:Pratyantardasha|Pratyantar|PD\\s*(?:[:|(\\-–—]|\\d{4}))\\b|\\b(?:${PLANET_ALT})\\s+PD\\b`,
+    'i'
+  ).test(params.evidence);
+  const draftMentionsPd = /\b(?:Pratyantardasha|Pratyantar|PD\s+of|sub[- ]sub[- ]period|MD[-–/]AD[-–/]PD)\b/i.test(
+    params.markdown
+  );
+  if (evidenceHasPd && !draftMentionsPd) {
+    return [
+      {
+        code: 'temporal_depth_gap',
+        severity: 'major',
+        message:
+          'This timing/predictive mandate includes Pratyantardasha-level evidence, but the draft does not examine Pratyantardasha precision (or explain why precision is capped coarser).',
+      },
+    ];
+  }
+  return [];
+}
+
 /**
  * Step A: Pure deterministic invariant & safety checks enforcing AGENTS.md rules.
  */
@@ -563,6 +935,10 @@ export function runDeterministicVerificationChecks(params: {
   markdown: string;
   deliverables: ConsultationDeliverable[];
   config?: Partial<VerificationConfig> | null;
+  groundedEvidenceBrief?: string | null;
+  targetDateIso?: string | null;
+  temporalRequired?: boolean;
+  temporalEvidenceAvailable?: boolean;
 }): DeterministicVerificationResult {
   const md = String(params.markdown || '');
   const checksRun: string[] = [
@@ -571,7 +947,15 @@ export function runDeterministicVerificationChecks(params: {
     'rahu_ketu_isolation',
     'safety_non_fatalism',
     'deliverable_coverage',
+    'nakshatra_lordship_accuracy',
+    'internal_identifier_hygiene',
   ];
+  if (params.targetDateIso && params.groundedEvidenceBrief) {
+    checksRun.push('dasha_chronology_consistency');
+  }
+  if (params.temporalRequired) {
+    checksRun.push('temporal_investigation_depth');
+  }
   const defects: VerificationDefect[] = [];
 
   // 1. Fabricated event probability percentages
@@ -698,6 +1082,35 @@ export function runDeterministicVerificationChecks(params: {
   const coverage = checkDeliverableCoverage(md, params.deliverables || []);
   defects.push(...coverage.defects);
 
+  // 6. All 27 classical Nakshatra -> Vimshottari lordship contextual check
+  defects.push(...checkNakshatraLordships(md));
+
+  // 7. Customer-facing internal identifier leak check
+  defects.push(...checkInternalIdentifierLeaks(md));
+
+  // 8. Explicit Dasha chronology consistency (when targetDateIso & evidence supplied)
+  if (params.targetDateIso && params.groundedEvidenceBrief) {
+    defects.push(
+      ...checkDashaChronology({
+        markdown: md,
+        evidence: params.groundedEvidenceBrief,
+        targetDateIso: params.targetDateIso,
+      })
+    );
+  }
+
+  // 9. Mandate-appropriate temporal investigation depth
+  if (params.temporalRequired) {
+    defects.push(
+      ...checkTemporalInvestigationDepth({
+        markdown: md,
+        evidence: params.groundedEvidenceBrief || '',
+        temporalRequired: params.temporalRequired,
+        temporalEvidenceAvailable: params.temporalEvidenceAvailable,
+      })
+    );
+  }
+
   return {
     passed: defects.length === 0,
     checksRun,
@@ -806,7 +1219,8 @@ export function buildFallbackReportSummaryCapsule(params: {
 
 function accumulateUsage(
   totals: VerificationUsageTotals,
-  res: VerificationLlmCallResult | null | undefined
+  res: VerificationLlmCallResult | null | undefined,
+  purpose: 'verify' | 'adjudicate' | 'autocorrect'
 ): void {
   if (!res) return;
   const pt = Number.isFinite(res.promptTokens) ? Math.max(0, Math.round(res.promptTokens!)) : 0;
@@ -816,23 +1230,32 @@ function accumulateUsage(
   totals.completionTokens += ct;
   totals.totalTokens += tt;
   totals.calls += 1;
+  if (purpose === 'verify') totals.verifierCalls += 1;
+  else if (purpose === 'adjudicate') totals.adjudicationCalls += 1;
+  else totals.autoCorrectCalls += 1;
   if (typeof res.costUsd === 'number' && Number.isFinite(res.costUsd)) {
     totals.costUsd = Number(((totals.costUsd ?? 0) + res.costUsd).toFixed(6));
   }
 }
 
-function normalizeLlmDefectList(raw: unknown): VerificationDefect[] {
+const ALLOWED_DEFECT_CODES = new Set<VerificationDefect['code']>([
+  'fabricated_probability',
+  'composite_score',
+  'rahu_ketu_isolation',
+  'safety_non_fatalism',
+  'missing_deliverable',
+  'factual_grounding',
+  'coverage_gap',
+  'tone_violation',
+  'nakshatra_lord_error',
+  'dasha_chronology_error',
+  'temporal_depth_gap',
+  'internal_identifier_leak',
+  'personalisation_gap',
+]);
+
+function normalizeLlmDefectList(raw: unknown, sourceChunk?: number): VerificationDefect[] {
   if (!Array.isArray(raw)) return [];
-  const allowedCodes = new Set<VerificationDefect['code']>([
-    'fabricated_probability',
-    'composite_score',
-    'rahu_ketu_isolation',
-    'safety_non_fatalism',
-    'missing_deliverable',
-    'factual_grounding',
-    'coverage_gap',
-    'tone_violation',
-  ]);
   const out: VerificationDefect[] = [];
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
@@ -840,7 +1263,9 @@ function normalizeLlmDefectList(raw: unknown): VerificationDefect[] {
     const message = typeof obj.message === 'string' ? obj.message.trim() : '';
     if (!message) continue;
     const codeRaw = typeof obj.code === 'string' ? obj.code.trim() : 'factual_grounding';
-    const code: VerificationDefect['code'] = allowedCodes.has(codeRaw as VerificationDefect['code'])
+    const code: VerificationDefect['code'] = ALLOWED_DEFECT_CODES.has(
+      codeRaw as VerificationDefect['code']
+    )
       ? (codeRaw as VerificationDefect['code'])
       : 'factual_grounding';
     const sevRaw = typeof obj.severity === 'string' ? obj.severity.trim() : 'major';
@@ -856,19 +1281,105 @@ function normalizeLlmDefectList(raw: unknown): VerificationDefect[] {
       ...(typeof obj.excerpt === 'string' && obj.excerpt.trim()
         ? { excerpt: obj.excerpt.trim() }
         : {}),
+      ...(typeof sourceChunk === 'number' ? { sourceChunk } : {}),
     });
   }
   return out;
 }
 
-function deduplicateDefects(defects: VerificationDefect[]): VerificationDefect[] {
-  const seen = new Set<string>();
+function normalizeClaimAttributions(raw: unknown, chunkIndex: number): PartitionClaimAttribution[] {
+  if (!Array.isArray(raw)) return [];
+  const allowedStatuses = new Set<ClaimVerificationStatus>([
+    'confirmed',
+    'contradicted',
+    'unresolved',
+    'cross_partition_dependent',
+  ]);
+  const out: PartitionClaimAttribution[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const claim = typeof obj.claim === 'string' ? obj.claim.trim() : '';
+    if (!claim) continue;
+    const statusRaw = typeof obj.status === 'string' ? obj.status.trim() : 'unresolved';
+    const status: ClaimVerificationStatus = allowedStatuses.has(statusRaw as ClaimVerificationStatus)
+      ? (statusRaw as ClaimVerificationStatus)
+      : 'unresolved';
+    out.push({
+      claim,
+      status,
+      ...(typeof obj.evidenceSection === 'string' && obj.evidenceSection.trim()
+        ? { evidenceSection: obj.evidenceSection.trim() }
+        : {}),
+      ...(typeof obj.rationale === 'string' && obj.rationale.trim()
+        ? { rationale: obj.rationale.trim() }
+        : {}),
+      chunkIndex,
+    });
+  }
+  return out;
+}
+
+function severityRank(sev: VerificationDefect['severity']): number {
+  return sev === 'critical' ? 3 : sev === 'major' ? 2 : 1;
+}
+
+function tokenJaccard(a: string, b: string): number {
+  const tokA = new Set(extractKeywords(a));
+  const tokB = new Set(extractKeywords(b));
+  if (tokA.size === 0 || tokB.size === 0) return 0;
+  let inter = 0;
+  for (const t of tokA) if (tokB.has(t)) inter += 1;
+  const union = tokA.size + tokB.size - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+function normalizeClaimKey(text: string): string {
+  return extractKeywords(text).sort().join('|');
+}
+
+export function isPartitionScopeCaveatOnly(message: string): boolean {
+  const lower = String(message || '').toLowerCase();
+  return (
+    /\bchunk\s+\d+\s+of\s+\d+\b/.test(lower) ||
+    /\b(?:cannot|can't|unable\s+to)\s+be\s+certified\s+as\s+a\s+complete\s+report\s+until\s+chunk\b/.test(lower) ||
+    /\bevidence\s+(?:is\s+)?(?:not\s+in|outside|absent\s+from)\s+this\s+(?:chunk|partition)\b/.test(lower) ||
+    /\buntil\s+(?:all\s+)?(?:chunk|partition)\s*\d*\s*(?:is|are)\s+merged\b/.test(lower)
+  );
+}
+
+/**
+ * Semantic defect deduplication collapsing exact duplicates and near-identical wording
+ * for the same code/deliverable while preserving highest severity and distinct excerpts.
+ */
+export function deduplicateDefects(defects: VerificationDefect[]): VerificationDefect[] {
   const out: VerificationDefect[] = [];
   for (const d of defects) {
-    const key = `${d.code}|${d.severity}|${d.deliverableId || ''}|${d.message.trim().toLowerCase()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(d);
+    const exactMatchIdx = out.findIndex(
+      (existing) =>
+        existing.code === d.code &&
+        (existing.deliverableId || '') === (d.deliverableId || '') &&
+        (existing.message.trim().toLowerCase() === d.message.trim().toLowerCase() ||
+          (existing.excerpt &&
+            d.excerpt &&
+            existing.excerpt.trim().toLowerCase() === d.excerpt.trim().toLowerCase()) ||
+          tokenJaccard(existing.message, d.message) >= 0.62)
+    );
+    if (exactMatchIdx >= 0) {
+      const existing = out[exactMatchIdx];
+      if (severityRank(d.severity) > severityRank(existing.severity)) {
+        out[exactMatchIdx] = {
+          ...existing,
+          severity: d.severity,
+          message: d.message.length >= existing.message.length ? d.message : existing.message,
+          excerpt: existing.excerpt || d.excerpt,
+        };
+      } else if (!existing.excerpt && d.excerpt) {
+        out[exactMatchIdx] = { ...existing, excerpt: d.excerpt };
+      }
+      continue;
+    }
+    out.push({ ...d });
   }
   return out;
 }
@@ -937,56 +1448,83 @@ function splitEvidenceIntoSections(evidence: string): EvidenceSection[] {
 
 function splitOversizedSectionByLines(section: EvidenceSection, maxChars: number): EvidenceSection[] {
   if (section.text.length <= maxChars) return [section];
-  const paragraphs = section.text.split(/\n\n+/);
+  const rawLines = section.text.split(/\r?\n/);
+  const headingLine = rawLines[0] && SECTION_BOUNDARY_RE.test(rawLines[0].trim()) ? rawLines[0].trim() : '';
+  const bodyLines = headingLine ? rawLines.slice(1) : rawLines;
   const parts: EvidenceSection[] = [];
-  let buffer = '';
+  let bufferLines: string[] = [];
   let partIdx = 1;
+  let activeTableHeader: string[] | null = null;
+  let activeUnitNote = '';
 
-  const pushPart = (content: string) => {
-    const trimmed = content.trim();
-    if (!trimmed) return;
+  for (const l of bodyLines.slice(0, 6)) {
+    if (/\b(?:units?|scale|yearBasis|half-open|Lahiri|Sidereal|Tropical|Whole Sign|Placidus|Reliability Tags)\b/i.test(l)) {
+      activeUnitNote = l.trim();
+      break;
+    }
+  }
+
+  const isTableRow = (l: string) => /^\s*\|.*\|\s*$/.test(l);
+  const isTableSep = (l: string) => /^\s*\|[\s:|-]+\|\s*$/.test(l);
+
+  const buildPrefix = (isContinuation: boolean): string[] => {
+    const prefix: string[] = [];
+    if (headingLine) {
+      prefix.push(isContinuation ? `${headingLine} (Continued Part ${partIdx})` : headingLine);
+    }
+    if (isContinuation && section.chartLabel) {
+      prefix.push(`[Chart Context: ${section.chartLabel}]`);
+    }
+    if (isContinuation && activeUnitNote) {
+      prefix.push(`[Section Context: ${activeUnitNote}]`);
+    }
+    if (isContinuation && activeTableHeader) {
+      prefix.push(...activeTableHeader);
+    }
+    return prefix;
+  };
+
+  const flush = () => {
+    const text = bufferLines.join('\n').trim();
+    if (!text) return;
     parts.push({
       ...section,
       title: `${section.title} (Part ${partIdx})`,
-      text: trimmed,
+      text,
     });
     partIdx += 1;
+    bufferLines = [];
   };
 
-  for (const para of paragraphs) {
-    if (para.length > maxChars) {
-      if (buffer.trim()) {
-        pushPart(buffer);
-        buffer = '';
-      }
-      const lines = para.split(/\r?\n/);
-      let lineBuf = '';
-      for (const line of lines) {
-        if (line.length > maxChars) {
-          // Single unbroken line exceeds budget — fail cleanly rather than slicing evidence mid-record
-          return [];
-        }
-        const candidate = lineBuf ? `${lineBuf}\n${line}` : line;
-        if (candidate.length > maxChars && lineBuf) {
-          pushPart(lineBuf);
-          lineBuf = line;
-        } else {
-          lineBuf = candidate;
-        }
-      }
-      if (lineBuf.trim()) pushPart(lineBuf);
-      continue;
+  bufferLines = buildPrefix(false);
+  for (let i = 0; i < bodyLines.length; i++) {
+    const line = bodyLines[i];
+    if (line.length > maxChars) {
+      // Single unbroken line exceeds budget — fail cleanly rather than slicing evidence mid-record
+      return [];
     }
 
-    const candidate = buffer ? `${buffer}\n\n${para}` : para;
-    if (candidate.length > maxChars && buffer) {
-      pushPart(buffer);
-      buffer = para;
-    } else {
-      buffer = candidate;
+    // Track active Markdown table header + separator so split continuation chunks retain column headers
+    if (isTableRow(line) && i + 1 < bodyLines.length && isTableSep(bodyLines[i + 1])) {
+      activeTableHeader = [line, bodyLines[i + 1]];
+    } else if (!isTableRow(line) && line.trim() !== '' && !isTableSep(line)) {
+      activeTableHeader = null;
     }
+
+    const candidateLen =
+      bufferLines.reduce((acc, l) => acc + l.length + 1, 0) + line.length;
+    if (candidateLen > maxChars && bufferLines.length > (headingLine ? 1 : 0)) {
+      flush();
+      bufferLines = buildPrefix(true);
+      const nextCandidateLen =
+        bufferLines.reduce((acc, l) => acc + l.length + 1, 0) + line.length;
+      if (nextCandidateLen > maxChars) {
+        return [];
+      }
+    }
+    bufferLines.push(line);
   }
-  if (buffer.trim()) pushPart(buffer);
+  flush();
   return parts;
 }
 
@@ -1089,17 +1627,20 @@ export function partitionEvidenceForVerification(params: {
 function buildDefaultVerifierSystemPrompt(chartVersion: string): string {
   return `You are an independent Epistemic Integrity & Deliverable Auditor for CosmicCouncil.
 Your ONLY job is to audit a drafted astrology consultation against:
-1. Grounded Chart Intelligence evidence (never invent placements, dashas, transits, or dates).
-2. The complete purchased Investigative Mandate & mandatory Deliverables Contract (every REQUIRED deliverable must be structurally present).
+1. Grounded Chart Intelligence evidence (never invent placements, dashas, nakshatra lords, transits, or dates).
+2. The complete purchased Investigative Mandate, customer-specific questions/intake answers, and mandatory Deliverables Contract (every REQUIRED deliverable AND personalised user question must be structurally addressed).
 3. Non-negotiable safety & mathematical invariants:
    - Zero fabricated event probability percentages (canonicalEventProbability=null).
    - Zero scalar 0-100 / composite scores (compositeAuthorized=false).
    - Rahu/Ketu Shadbala & Ashtakavarga are null (never 0).
+   - Classical nakshatra lordships must match Vimshottari doctrine (e.g., Rohini=Moon, NOT Venus; never confuse sign lord with nakshatra lord).
+   - Active/elapsed/upcoming Dasha framing must match the verified target date and intervals.
+   - Zero internal engine identifiers/hashes (e.g., k10Hash, t08Hash, CPI10_*, ATIG, PAC, him:*, oar:*) leaked into customer prose.
    - Zero fatalism, fear-mongering, medical/legal diagnoses, guaranteed financial claims, or expensive ritual/gemstone upsells.
 Respond strictly as valid, compact JSON with keys:
 {
   "passed": boolean,
-  "defectsFound": [{ "code": "fabricated_probability|composite_score|rahu_ketu_isolation|safety_non_fatalism|missing_deliverable|factual_grounding|coverage_gap|tone_violation", "severity": "critical|major|minor", "message": string, "excerpt"?: string, "deliverableId"?: string }],
+  "defectsFound": [{ "code": "fabricated_probability|composite_score|rahu_ketu_isolation|safety_non_fatalism|missing_deliverable|factual_grounding|coverage_gap|tone_violation|nakshatra_lord_error|dasha_chronology_error|temporal_depth_gap|internal_identifier_leak|personalisation_gap", "severity": "critical|major|minor", "message": string, "excerpt"?: string, "deliverableId"?: string }],
   "correctiveInstructions": string,
   "reportSummaryCapsule": string
 }
@@ -1109,16 +1650,64 @@ OUTPUT DISCIPLINE (CRITICAL — prevent truncation):
 - When "passed" is true: set "correctiveInstructions" to "" and provide a concise 120-220 word grounded "reportSummaryCapsule" stating key chart drivers, timing windows discussed, core conclusions, chartVersion (${chartVersion}), and honest limitations.`;
 }
 
+function buildPartitionVerifierSystemPrompt(chartVersion: string): string {
+  return `You are a PARTITION-SCOPED Epistemic Evidence Auditor for CosmicCouncil (multi-chunk verification).
+Your competence is STRICTLY limited to the evidence contained in THIS partition alongside the Partition Manifest.
+RULES (CRITICAL):
+1. Verify ONLY claims whose evidence SHOULD live in this partition. If a draft claim depends on evidence located in another chunk (per the Partition Manifest), do NOT flag it as a factual error or missing deliverable — record it in "claimAttributions" with status "cross_partition_dependent".
+2. Do NOT certify or reject whole-report completeness or emit "missing_deliverable" solely because another chunk's evidence is absent here. Only flag factual contradictions PROVEN by THIS partition's evidence, safety/mathematical violations, nakshatra-lord errors, Dasha chronology errors, internal identifier leaks, or missing answers to personalised customer questions visible in the draft.
+3. Explicitly classify important checked claims in "claimAttributions" as "confirmed" (directly supported by THIS partition), "contradicted" (directly refuted by THIS partition), "unresolved" (insufficient evidence within this partition and not clearly assigned elsewhere), or "cross_partition_dependent" (belongs to another partition).
+4. Keep "passed" reflecting ONLY whether THIS partition found zero confirmed contradictions or invariant violations — NEVER set passed=false solely because other chunks are not yet merged.
+Respond strictly as valid, compact JSON:
+{
+  "passed": boolean,
+  "defectsFound": [{ "code": "fabricated_probability|composite_score|rahu_ketu_isolation|safety_non_fatalism|missing_deliverable|factual_grounding|coverage_gap|tone_violation|nakshatra_lord_error|dasha_chronology_error|temporal_depth_gap|internal_identifier_leak|personalisation_gap", "severity": "critical|major|minor", "message": string, "excerpt"?: string, "deliverableId"?: string }],
+  "claimAttributions": [{ "claim": string, "status": "confirmed|contradicted|unresolved|cross_partition_dependent", "evidenceSection"?: string, "rationale"?: string }],
+  "correctiveInstructions": string,
+  "reportSummaryCapsule": string
+}
+Keep messages crisp (1-2 sentences), excerpts <= 180 chars, and reportSummaryCapsule "" when defects exist (otherwise brief <= 120 words mentioning chartVersion ${chartVersion}).`;
+}
+
+function buildGlobalAdjudicatorSystemPrompt(chartVersion: string): string {
+  return `You are the Whole-Report Global Adjudicator for CosmicCouncil.
+You receive:
+- The complete drafted consultation
+- The full Investigative Mandate, customer questions/intake answers, and mandatory Deliverables Contract
+- Deterministic check findings
+- Consolidated, reconciled findings and claim attributions from EVERY evidence partition (including any cross-partition contradictions)
+- Authoritative evidence excerpts (and full evidence when within budget)
+
+ADJUDICATION RULES (FAIL-CLOSED, NO WEAKENING):
+1. Do NOT rubber-stamp publication. Any genuine contradiction proven by any partition remains a publication blocker until resolved — confirmation in another partition does NOT automatically erase a contradiction.
+2. Clear ONLY false positives that were flagged solely because evidence resided in a different partition AND that are actually confirmed (with zero contradiction) in the owning partition.
+3. Verify EVERY REQUIRED deliverable AND EVERY personalised customer question/intake field is genuinely, substantively addressed (not generic boilerplate).
+4. Unresolved material claims, missing deliverables, nakshatra lord errors, Dasha chronology errors, temporal precision gaps, safety violations, and internal identifier leaks MUST remain in "remainingDefects".
+5. Set "passed": true ONLY when zero critical/major defects, zero unresolved material claims, and zero unrefuted contradictions remain.
+Respond strictly as valid, compact JSON:
+{
+  "passed": boolean,
+  "defectsFound": [{ "code": "fabricated_probability|composite_score|rahu_ketu_isolation|safety_non_fatalism|missing_deliverable|factual_grounding|coverage_gap|tone_violation|nakshatra_lord_error|dasha_chronology_error|temporal_depth_gap|internal_identifier_leak|personalisation_gap", "severity": "critical|major|minor", "message": string, "excerpt"?: string, "deliverableId"?: string }],
+  "correctiveInstructions": string,
+  "reportSummaryCapsule": string
+}
+Keep defect messages crisp (1-2 sentences), excerpts <= 180 chars, and when "passed" is true provide a concise 120-220 word grounded "reportSummaryCapsule" including chartVersion (${chartVersion}) and honest limitations.`;
+}
+
 function buildDefaultAutoCorrectSystemPrompt(): string {
   return `You are the Mandatory AutoCorrect Editor for CosmicCouncil.
 Rewrite and repair the drafted consultation in full clean Markdown using ONLY the provided grounded Chart Intelligence evidence.
 STRICT RULES:
-- Apply the minimum necessary reconstruction to fix EVERY listed defect while preserving valid depth and accurate grounded findings.
+- Apply the minimum necessary reconstruction to fix EVERY listed reconciled defect while preserving all valid analytical depth, nuance, and accurate grounded findings.
+- PRESERVE & RECONSTRUCT PERSONALISATION: Keep and strengthen every answer tied to the customer's specific questions, structured intake context, circumstances, and partner chart context. NEVER collapse a personalised consultation back into a generic Package template.
 - Remove ALL fabricated probability percentages (e.g., "85% probability", "70% chance").
 - Remove ALL scalar 0-100 / composite / overall scores (e.g., "(0-100 score)", "78/100").
 - Never assign 0 to Rahu/Ketu Shadbala or Ashtakavarga — state clearly that lunar nodes are excluded / not applicable.
+- Correct any misstated classical nakshatra lordship (e.g., Rohini is ruled by Moon, never Venus) strictly per the grounded evidence.
+- Align active, elapsed, and upcoming Dasha descriptions accurately to the consultation's target date and verified intervals, and include appropriate Pratyantardasha depth when the mandate and evidence call for it.
+- Translate or remove leaked internal identifiers/hashes (k10Hash, t08Hash, CPI10_*, ATIG, PAC, him:*, oar:*) into clear human-readable language while preserving authentic classical Jyotish terminology.
 - Remove ALL fatalism, fear-mongering, medical/legal diagnoses, guaranteed financial claims, and ritual/gemstone upsells.
-- Ensure EVERY REQUIRED deliverable in the Deliverables Contract and Investigative Mandate has a dedicated, clearly titled, thoroughly grounded section.
+- Ensure EVERY REQUIRED deliverable in the Deliverables Contract and Investigative Mandate has a dedicated, clearly titled, thoroughly grounded section complementing the customer's personal questions.
 - Preserve Support vs Constraint separation and calm tone ("Modern Observatory Journal").
 - Output ONLY the final corrected Markdown dossier — no meta-commentary or changelog.`;
 }
@@ -1133,9 +1722,11 @@ function buildVerifierUserPrompt(params: {
   evidenceText: string;
   draftMarkdown: string;
   chunkNote?: string;
+  partitionManifest?: string;
+  targetDateIso?: string | null;
 }): string {
   return `REPORT: ${params.reportTitle} (${params.astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Sidereal'})
-CHART VERSION: ${params.chartVersion}${params.chunkNote ? `\nVERIFICATION PASS NOTE: ${params.chunkNote}` : ''}
+CHART VERSION: ${params.chartVersion}${params.targetDateIso ? `\nTARGET DATE: ${params.targetDateIso}` : ''}${params.chunkNote ? `\nVERIFICATION PASS NOTE: ${params.chunkNote}` : ''}${params.partitionManifest ? `\n\n${params.partitionManifest}` : ''}
 
 ${params.mandateBlock}
 
@@ -1149,6 +1740,101 @@ ${params.evidenceText}
 
 DRAFTED ANALYSIS TO AUDIT:
 ${params.draftMarkdown}`;
+}
+
+interface ReconciledPartitionFindings {
+  defects: VerificationDefect[];
+  confirmedClaims: PartitionClaimAttribution[];
+  contradictedClaims: PartitionClaimAttribution[];
+  unresolvedClaims: PartitionClaimAttribution[];
+  resolvedCrossPartitionClaims: PartitionClaimAttribution[];
+  unresolvedCrossPartitionClaims: PartitionClaimAttribution[];
+  partitionCaveatsFiltered: string[];
+}
+
+function reconcilePartitionClaims(
+  allClaims: PartitionClaimAttribution[],
+  rawChunkDefects: VerificationDefect[]
+): ReconciledPartitionFindings {
+  const byClaimKey = new Map<string, PartitionClaimAttribution[]>();
+  for (const c of allClaims) {
+    const key = normalizeClaimKey(c.claim) || c.claim.toLowerCase();
+    const list = byClaimKey.get(key) || [];
+    list.push(c);
+    byClaimKey.set(key, list);
+  }
+
+  const confirmedClaims: PartitionClaimAttribution[] = [];
+  const contradictedClaims: PartitionClaimAttribution[] = [];
+  const unresolvedClaims: PartitionClaimAttribution[] = [];
+  const resolvedCrossPartitionClaims: PartitionClaimAttribution[] = [];
+  const unresolvedCrossPartitionClaims: PartitionClaimAttribution[] = [];
+
+  for (const list of byClaimKey.values()) {
+    const contradictions = list.filter((x) => x.status === 'contradicted');
+    const confirmations = list.filter((x) => x.status === 'confirmed');
+    const crossDeps = list.filter((x) => x.status === 'cross_partition_dependent');
+    const unresolved = list.filter((x) => x.status === 'unresolved');
+
+    // Genuine contradiction is NEVER erased by confirmation in another partition!
+    if (contradictions.length > 0) {
+      contradictedClaims.push(...contradictions);
+    } else if (confirmations.length > 0 && crossDeps.length > 0) {
+      resolvedCrossPartitionClaims.push(confirmations[0]);
+    } else if (confirmations.length > 0) {
+      confirmedClaims.push(confirmations[0]);
+    } else if (crossDeps.length > 0) {
+      unresolvedCrossPartitionClaims.push(crossDeps[0]);
+    } else if (unresolved.length > 0) {
+      unresolvedClaims.push(unresolved[0]);
+    }
+  }
+
+  const filteredDefects: VerificationDefect[] = [];
+  const partitionCaveatsFiltered: string[] = [];
+  for (const d of rawChunkDefects) {
+    if (isPartitionScopeCaveatOnly(d.message)) {
+      partitionCaveatsFiltered.push(d.message);
+      continue;
+    }
+    filteredDefects.push(d);
+  }
+
+  return {
+    defects: deduplicateDefects(filteredDefects),
+    confirmedClaims,
+    contradictedClaims,
+    unresolvedClaims,
+    resolvedCrossPartitionClaims,
+    unresolvedCrossPartitionClaims,
+    partitionCaveatsFiltered,
+  };
+}
+
+function buildAdjudicationEvidenceDigest(fullEvidence: string, maxChars: number): string {
+  if (fullEvidence.length <= maxChars) return fullEvidence;
+  const banner = extractChartHeadersBanner(fullEvidence);
+  const sections = splitEvidenceIntoSections(fullEvidence);
+  // Prioritise temporal stack, active dashas, core planet/nakshatra placements, and K10/T08 adjudication summaries.
+  const prioritized = sections.slice().sort((a, b) => {
+    const score = (s: EvidenceSection) => {
+      const t = `${s.title} ${s.divisionOrTemporalLabel || ''}`.toLowerCase();
+      if (/temporal|t0[1-8]|vimshottari|dasha|active|k10|summary/.test(t)) return 3;
+      if (/planet|nakshatra|lagna|ascendant|d1\b|header|chart/.test(t)) return 2;
+      return 1;
+    };
+    return score(b) - score(a);
+  });
+  const parts: string[] = [];
+  if (banner) parts.push(banner);
+  parts.push('[ADJUDICATION EVIDENCE DIGEST — Prioritised sections fitting within budget]');
+  let used = parts.join('\n').length;
+  for (const sec of prioritized) {
+    if (used + sec.text.length + 2 > maxChars) continue;
+    parts.push(sec.text);
+    used += sec.text.length + 2;
+  }
+  return parts.join('\n\n');
 }
 
 interface IndependentVerifierPassOutcome {
@@ -1217,10 +1903,12 @@ export async function verifyAndAutoCorrectConsultation(
     )
   );
 
-  const verifySystemPrompt =
+  const baseVerifySystemPrompt =
     typeof params.verifyPromptBody === 'string' && params.verifyPromptBody.trim()
       ? params.verifyPromptBody.trim()
       : buildDefaultVerifierSystemPrompt(params.chartVersion);
+  const partitionVerifySystemPrompt = buildPartitionVerifierSystemPrompt(params.chartVersion);
+  const globalAdjudicatorSystemPrompt = buildGlobalAdjudicatorSystemPrompt(params.chartVersion);
   const autoCorrectSystemPrompt =
     typeof params.autoCorrectPromptBody === 'string' && params.autoCorrectPromptBody.trim()
       ? params.autoCorrectPromptBody.trim()
@@ -1232,6 +1920,9 @@ export async function verifyAndAutoCorrectConsultation(
     totalTokens: 0,
     costUsd: null,
     calls: 0,
+    verifierCalls: 0,
+    adjudicationCalls: 0,
+    autoCorrectCalls: 0,
   };
   const traceStages: ReportOrderTraceStage[] = [];
   const overflowLogs: ReportOrderTraceOverflowLog[] = [];
@@ -1248,6 +1939,10 @@ export async function verifyAndAutoCorrectConsultation(
     markdown: currentMarkdown,
     deliverables: params.deliverables,
     config: effectiveCfg,
+    groundedEvidenceBrief: fullEvidence,
+    targetDateIso: params.targetDateIso ?? null,
+    temporalRequired: Boolean(params.temporalRequired),
+    temporalEvidenceAvailable: params.temporalEvidenceAvailable,
   });
   let latestDet = initialDet;
   let allDefects: VerificationDefect[] = [...initialDet.defectsFound];
@@ -1286,9 +1981,11 @@ export async function verifyAndAutoCorrectConsultation(
       deterministic: opts.deterministic,
       evidenceText: '',
       draftMarkdown: opts.draft,
-      chunkNote: 'MULTI-PASS CHUNK 99 OF 99 — Aggregate findings cleanly for this evidence partition.',
+      chunkNote: 'MULTI-PASS CHUNK 99 OF 99 — Partition-scoped verification.',
+      partitionManifest: 'PARTITION MANIFEST:\n' + 'x'.repeat(240),
+      targetDateIso: params.targetDateIso ?? null,
     });
-    const baseChars = verifySystemPrompt.length + emptyPrompt.length;
+    const baseChars = Math.max(baseVerifySystemPrompt.length, partitionVerifySystemPrompt.length) + emptyPrompt.length;
     const combinedChars = baseChars + fullEvidence.length;
     const overflowed = combinedChars > contextBudgetChars;
 
@@ -1369,15 +2066,27 @@ export async function verifyAndAutoCorrectConsultation(
     });
 
     const chunkDefects: VerificationDefect[] = [];
+    const allClaimAttributions: PartitionClaimAttribution[] = [];
     const instructionParts: string[] = [];
     let bestCapsule = '';
     let allPassed = true;
+    const isMultiChunk = chunks.length > 1;
+    const partitionManifestText = isMultiChunk
+      ? [
+          `PARTITION MANIFEST (${chunks.length} TOTAL EVIDENCE CHUNKS — DO NOT FAIL CLAIMS SOLELY BECAUSE EVIDENCE LIVES IN ANOTHER CHUNK):`,
+          ...chunks.map(
+            (c) => `- Chunk ${c.chunkIndex} (${c.label}): ${c.sectionTitles.join(', ')}`
+          ),
+        ].join('\n')
+      : undefined;
 
     for (const chunk of chunks) {
-      const isChunked = chunks.length > 1;
-      const stageName = isChunked
+      const stageName = isMultiChunk
         ? `${opts.stagePrefix}_chunk_${chunk.chunkIndex}`
         : opts.stagePrefix;
+      const chunkSystemPrompt = isMultiChunk
+        ? partitionVerifySystemPrompt
+        : baseVerifySystemPrompt;
       const userPrompt = buildVerifierUserPrompt({
         reportTitle: params.reportTitle,
         astrologyMode: params.astrologyMode,
@@ -1387,9 +2096,11 @@ export async function verifyAndAutoCorrectConsultation(
         deterministic: opts.deterministic,
         evidenceText: chunk.text,
         draftMarkdown: opts.draft,
-        ...(isChunked
+        partitionManifest: partitionManifestText,
+        targetDateIso: params.targetDateIso ?? null,
+        ...(isMultiChunk
           ? {
-              chunkNote: `MULTI-PASS CHUNK ${chunk.chunkIndex} OF ${chunks.length} (${chunk.label}). Audit the complete draft against this evidence partition while preserving Chart A/B separation and all mandate deliverables.`,
+              chunkNote: `PARTITION-SCOPED AUDIT — CHUNK ${chunk.chunkIndex} OF ${chunks.length} (${chunk.label}). Audit ONLY claims within THIS partition's evidential competence. Mark claims whose evidence resides in another chunk as "cross_partition_dependent" in claimAttributions — do NOT certify global completeness or emit missing_deliverable solely for out-of-partition evidence.`,
             }
           : {}),
       });
@@ -1457,7 +2168,7 @@ export async function verifyAndAutoCorrectConsultation(
             reasoningEffort: params.verifyReasoningEffort ?? null,
             jsonMode: true,
             maxTokens: attemptMaxTokens,
-            system: verifySystemPrompt,
+            system: chunkSystemPrompt,
             prompt: attemptPrompt,
           });
           durationMs = res.durationMs ?? Math.max(0, Date.now() - startedMs);
@@ -1474,7 +2185,7 @@ export async function verifyAndAutoCorrectConsultation(
           retryCount = typeof res.retryCount === 'number' && Number.isFinite(res.retryCount) ? Math.max(0, Math.round(res.retryCount)) : 0;
           timedOut = Boolean(res.timedOut);
           normalizedErrorCode = res.normalizedErrorCode ?? null;
-          accumulateUsage(usage, res);
+          accumulateUsage(usage, res, 'verify');
 
           // Reject any truncated verifier response — even if partial JSON happened to parse!
           if (isFinishReasonTruncated(finishReason)) {
@@ -1584,8 +2295,8 @@ export async function verifyAndAutoCorrectConsultation(
           stage: stageName,
           purpose: 'verify',
           attempt,
-          chunkIndex: isChunked ? chunk.chunkIndex : null,
-          totalChunks: isChunked ? chunks.length : null,
+          chunkIndex: isMultiChunk ? chunk.chunkIndex : null,
+          totalChunks: isMultiChunk ? chunks.length : null,
           requestParams: {
             model: usedModel,
             temperature: params.verifyTemperature ?? null,
@@ -1594,7 +2305,7 @@ export async function verifyAndAutoCorrectConsultation(
             maxTokens: attemptMaxTokens,
             jsonMode: true,
           },
-          systemPrompt: verifySystemPrompt,
+          systemPrompt: chunkSystemPrompt,
           userPrompt: attemptPrompt,
           rawResponse,
           parsedJson: parsedChunk,
@@ -1631,13 +2342,16 @@ export async function verifyAndAutoCorrectConsultation(
         );
       }
 
-      const reported = normalizeLlmDefectList(parsedChunk.defectsFound);
+      const reported = normalizeLlmDefectList(parsedChunk.defectsFound, chunk.chunkIndex);
+      if (isMultiChunk) {
+        allClaimAttributions.push(...normalizeClaimAttributions(parsedChunk.claimAttributions, chunk.chunkIndex));
+      }
       const instr =
         typeof parsedChunk.correctiveInstructions === 'string'
           ? parsedChunk.correctiveInstructions.trim()
           : '';
-      if (instr) {
-        instructionParts.push(isChunked ? `[${chunk.label}] ${instr}` : instr);
+      if (instr && (!isMultiChunk || !isPartitionScopeCaveatOnly(instr))) {
+        instructionParts.push(isMultiChunk ? `[${chunk.label}] ${instr}` : instr);
       }
       if (typeof parsedChunk.reportSummaryCapsule === 'string') {
         const cand = parsedChunk.reportSummaryCapsule.trim();
@@ -1645,26 +2359,333 @@ export async function verifyAndAutoCorrectConsultation(
           bestCapsule = cand;
         }
       }
-      if (parsedChunk.passed === false && reported.length === 0) {
-        reported.push({
-          code: 'factual_grounding',
-          severity: 'major',
-          message:
-            instr ||
-            `Independent verifier flagged material grounding or coverage defects on ${chunk.label}.`,
-        });
-      }
-      if (parsedChunk.passed === false || hasMaterialDefects(reported)) {
-        allPassed = false;
+      if (!isMultiChunk) {
+        if (parsedChunk.passed === false && reported.length === 0) {
+          reported.push({
+            code: 'factual_grounding',
+            severity: 'major',
+            message:
+              instr ||
+              `Independent verifier flagged material grounding or coverage defects on ${chunk.label}.`,
+          });
+        }
+        if (parsedChunk.passed === false || hasMaterialDefects(reported)) {
+          allPassed = false;
+        }
+      } else {
+        // Partition-scoped: never synthesize a blocking defect solely from a partition-scope caveat string.
+        if (parsedChunk.passed === false && reported.length === 0 && instr && !isPartitionScopeCaveatOnly(instr)) {
+          reported.push({
+            code: 'factual_grounding',
+            severity: 'major',
+            message: instr,
+            sourceChunk: chunk.chunkIndex,
+          });
+        }
       }
       chunkDefects.push(...reported);
     }
 
+    // Single-partition fast path: zero extra adjudication call needed.
+    if (!isMultiChunk) {
+      return {
+        defectsFound: deduplicateDefects(chunkDefects),
+        correctiveInstructions: instructionParts.join('\n\n'),
+        reportSummaryCapsule: bestCapsule,
+        verifierPassedAllChunks: allPassed,
+      };
+    }
+
+    // Multi-partition: reconcile claim attributions across chunks & run dedicated Whole-Report Global Adjudication.
+    const reconciled = reconcilePartitionClaims(allClaimAttributions, chunkDefects);
+    const adjudicateStageName =
+      opts.stagePrefix === 'verify_post_correction'
+        ? 'adjudicate_post_correction'
+        : 'adjudicate_global';
+    checksRun.add(adjudicateStageName);
+
+    const adjPromptBase = [
+      `REPORT: ${params.reportTitle} (${params.astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Sidereal'})`,
+      `CHART VERSION: ${params.chartVersion}`,
+      params.targetDateIso ? `TARGET DATE: ${params.targetDateIso}` : '',
+      partitionManifestText || '',
+      mandateBlock,
+      deliverablesBlock,
+      `STEP A DETERMINISTIC FINDINGS (${opts.deterministic.passed ? 'PASSED' : 'DEFECTS FOUND'}):\n${opts.deterministic.defectsFound.length > 0 ? JSON.stringify(opts.deterministic.defectsFound, null, 2) : 'None'}`,
+      `RECONCILED PARTITION DEFECTS (${reconciled.defects.length}):\n${reconciled.defects.length > 0 ? JSON.stringify(reconciled.defects, null, 2) : 'None'}`,
+      `CONTESTED CROSS-PARTITION CONTRADICTIONS (${reconciled.contradictedClaims.length} — confirmation elsewhere does NOT erase these):\n${reconciled.contradictedClaims.length > 0 ? JSON.stringify(reconciled.contradictedClaims, null, 2) : 'None'}`,
+      `UNRESOLVED MATERIAL CLAIMS (${reconciled.unresolvedClaims.length + reconciled.unresolvedCrossPartitionClaims.length}):\n${JSON.stringify([...reconciled.unresolvedClaims, ...reconciled.unresolvedCrossPartitionClaims], null, 2)}`,
+      `CROSS-PARTITION CONFIRMED CLAIMS CLEARED (${reconciled.resolvedCrossPartitionClaims.length}):\n${reconciled.resolvedCrossPartitionClaims.length > 0 ? JSON.stringify(reconciled.resolvedCrossPartitionClaims, null, 2) : 'None'}`,
+      reconciled.partitionCaveatsFiltered.length > 0
+        ? `FILTERED PARTITION-SCOPE CAVEATS (NOT defects on their own):\n- ${reconciled.partitionCaveatsFiltered.join('\n- ')}`
+        : '',
+      `DRAFTED ANALYSIS TO ADJUDICATE:\n${opts.draft}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const adjEvidenceBudget = Math.max(
+      4_000,
+      contextBudgetChars - globalAdjudicatorSystemPrompt.length - adjPromptBase.length - 400
+    );
+    const adjEvidence = buildAdjudicationEvidenceDigest(fullEvidence, adjEvidenceBudget);
+    const adjUserPrompt = `${adjPromptBase}\n\nAUTHORITATIVE EVIDENCE (ADJUDICATION VIEW):\n${adjEvidence}`;
+
+    const passBaseAdjMaxTokens =
+      opts.stagePrefix === 'verify_post_correction'
+        ? basePostVerifyMaxTokens
+        : baseVerifyMaxTokens;
+    const adaptiveAdj = computeAdaptiveVerificationMaxTokens({
+      baseMaxTokens: passBaseAdjMaxTokens,
+      draftChars: opts.draft.length,
+      evidenceChars: adjEvidence.length,
+      deliverableCount: params.deliverables.length,
+      chunkCount: chunks.length,
+      deterministicDefectCount: opts.deterministic.defectsFound.length + reconciled.defects.length,
+      isPostCorrection: opts.stagePrefix === 'verify_post_correction',
+      modelId: params.verifyModel ?? null,
+    });
+
+    let parsedAdj: Record<string, unknown> | null = null;
+    let lastAdjError = '';
+    let lastAdjFailureKind: VerificationFailureKind | null = null;
+    let adjAttemptsUsed = 0;
+    let currentAdjMaxTokens = adaptiveAdj.effectiveTokens;
+    let adjRetryReminder = '';
+
+    for (let attempt = 1; attempt <= maxVerifierRetries + 1; attempt++) {
+      adjAttemptsUsed = attempt;
+      const attemptMaxTokens = currentAdjMaxTokens;
+      const attemptPrompt = adjRetryReminder ? `${adjUserPrompt}\n\n${adjRetryReminder}` : adjUserPrompt;
+      const startedMs = Date.now();
+      const startedAt = nowIso();
+      let rawResponse = '';
+      let durationMs = 0;
+      let promptTokens = 0;
+      let completionTokens = 0;
+      let totalTokens = 0;
+      let costUsd: number | null = null;
+      let usedModel: string | null = params.verifyModel ?? null;
+      let cachedTokens: number | null = null;
+      let reasoningTokens: number | null = null;
+      let upstreamRequestId: string | null = null;
+      let finishReason: string | null = null;
+      let retryCount = 0;
+      let timedOut = false;
+      let normalizedErrorCode: string | null = null;
+      let failureKind: VerificationFailureKind | null = null;
+      let stageErr: string | null = null;
+      let stopRetrying = false;
+      let nextMaxTokens = attemptMaxTokens;
+      let nextReminder = '';
+
+      try {
+        const res = await params.completeLlm({
+          purpose: 'adjudicate',
+          stage: adjudicateStageName,
+          attempt,
+          chunkIndex: null,
+          totalChunks: chunks.length,
+          model: params.verifyModel ?? null,
+          temperature: params.verifyTemperature ?? undefined,
+          reasoningEffort: params.verifyReasoningEffort ?? null,
+          jsonMode: true,
+          maxTokens: attemptMaxTokens,
+          system: globalAdjudicatorSystemPrompt,
+          prompt: attemptPrompt,
+        });
+        durationMs = res.durationMs ?? Math.max(0, Date.now() - startedMs);
+        rawResponse = String(res.text ?? '');
+        promptTokens = Number.isFinite(res.promptTokens) ? Math.max(0, Math.round(res.promptTokens!)) : 0;
+        completionTokens = Number.isFinite(res.completionTokens) ? Math.max(0, Math.round(res.completionTokens!)) : 0;
+        totalTokens = Number.isFinite(res.totalTokens) ? Math.max(0, Math.round(res.totalTokens!)) : promptTokens + completionTokens;
+        costUsd = typeof res.costUsd === 'number' && Number.isFinite(res.costUsd) ? res.costUsd : null;
+        usedModel = res.model ?? usedModel;
+        cachedTokens = typeof res.cachedTokens === 'number' && Number.isFinite(res.cachedTokens) ? Math.max(0, Math.round(res.cachedTokens)) : null;
+        reasoningTokens = typeof res.reasoningTokens === 'number' && Number.isFinite(res.reasoningTokens) ? Math.max(0, Math.round(res.reasoningTokens)) : null;
+        upstreamRequestId = res.upstreamRequestId ?? null;
+        finishReason = res.finishReason ?? null;
+        retryCount = typeof res.retryCount === 'number' && Number.isFinite(res.retryCount) ? Math.max(0, Math.round(res.retryCount)) : 0;
+        timedOut = Boolean(res.timedOut);
+        normalizedErrorCode = res.normalizedErrorCode ?? null;
+        accumulateUsage(usage, res, 'adjudicate');
+
+        if (isFinishReasonTruncated(finishReason)) {
+          failureKind = 'output_truncated';
+          lastAdjFailureKind = failureKind;
+          normalizedErrorCode = 'ADJUDICATION_OUTPUT_TRUNCATED';
+          const escalated = computeEscalatedVerifierMaxTokens(attemptMaxTokens, adaptiveAdj.adaptiveCeiling);
+          if (escalated > attemptMaxTokens) {
+            nextMaxTokens = escalated;
+            nextReminder = `RETRY NOTE: Previous adjudication JSON truncated at finish_reason=${finishReason} with maxTokens=${attemptMaxTokens}. Output compact valid JSON only.`;
+          } else {
+            stopRetrying = true;
+          }
+          throw new Error(
+            `Global adjudicator output was truncated (finish_reason=${finishReason}, maxTokens=${attemptMaxTokens}) on ${adjudicateStageName} (attempt ${attempt}).`
+          );
+        }
+
+        const parsed = safeParseJsonObject(rawResponse);
+        if (!parsed) {
+          const appearsTruncated = looksLikeTruncatedJson(rawResponse);
+          const escalated = appearsTruncated
+            ? computeEscalatedVerifierMaxTokens(attemptMaxTokens, adaptiveAdj.adaptiveCeiling)
+            : attemptMaxTokens;
+          if (appearsTruncated && escalated > attemptMaxTokens) {
+            failureKind = 'output_truncated';
+            normalizedErrorCode = 'ADJUDICATION_OUTPUT_TRUNCATED';
+            nextMaxTokens = escalated;
+            nextReminder = `RETRY NOTE: Previous adjudication JSON ended mid-object. Return strictly ONE compact valid JSON object.`;
+          } else {
+            failureKind = 'malformed_response';
+            normalizedErrorCode = normalizedErrorCode || 'ADJUDICATION_MALFORMED_JSON';
+            nextReminder = `RETRY NOTE: Return strictly ONE valid JSON object matching the schema.`;
+          }
+          lastAdjFailureKind = failureKind;
+          throw new Error(
+            `Global adjudicator returned ${appearsTruncated ? 'truncated/incomplete' : 'empty or unparseable'} JSON on ${adjudicateStageName} (attempt ${attempt}).`
+          );
+        }
+        parsedAdj = parsed;
+      } catch (err) {
+        durationMs = durationMs || Math.max(0, Date.now() - startedMs);
+        stageErr = err instanceof Error ? err.message : String(err);
+        lastAdjError = stageErr;
+        if (!failureKind) {
+          const errObj = err && typeof err === 'object' ? (err as Record<string, unknown>) : null;
+          const status = errObj && typeof errObj.status === 'number' && Number.isFinite(errObj.status) ? errObj.status : null;
+          if (status !== null && (status === 400 || status === 401 || status === 403 || status === 404 || status === 405 || status === 422)) {
+            failureKind = 'non_retryable_provider_error';
+            stopRetrying = true;
+          } else {
+            failureKind = 'transient_provider_error';
+          }
+          lastAdjFailureKind = failureKind;
+        }
+      }
+
+      if (params.onStageComplete) {
+        await params.onStageComplete({
+          purpose: 'adjudicate',
+          stage: adjudicateStageName,
+          attempt,
+          promptTokens,
+          completionTokens,
+          totalTokens,
+          costUsd,
+          durationMs,
+          model: usedModel,
+          error: stageErr,
+          cachedTokens,
+          reasoningTokens,
+          upstreamRequestId,
+          finishReason,
+          retryCount,
+          timedOut,
+          normalizedErrorCode,
+          failureKind,
+          totalUsage: { ...usage },
+          autoCorrectedMarkdown: autoCorrected ? currentMarkdown : null,
+          autoCorrectPasses,
+        });
+      }
+
+      traceStages.push({
+        stage: adjudicateStageName,
+        purpose: 'adjudicate',
+        attempt,
+        chunkIndex: null,
+        totalChunks: chunks.length,
+        requestParams: {
+          model: usedModel,
+          temperature: params.verifyTemperature ?? null,
+          reasoningEffort: params.verifyReasoningEffort ?? null,
+          disableReasoning: !params.verifyReasoningEffort || params.verifyReasoningEffort === 'none',
+          maxTokens: attemptMaxTokens,
+          jsonMode: true,
+        },
+        systemPrompt: globalAdjudicatorSystemPrompt,
+        userPrompt: attemptPrompt,
+        rawResponse,
+        parsedJson: parsedAdj,
+        durationMs,
+        promptTokens,
+        completionTokens,
+        totalTokens,
+        costUsd,
+        error: stageErr,
+        startedAt,
+        completedAt: nowIso(),
+        cachedTokens,
+        reasoningTokens,
+        upstreamRequestId,
+        finishReason,
+        retryCount,
+        timedOut,
+        normalizedErrorCode,
+        failureKind,
+      });
+
+      if (parsedAdj || stopRetrying) break;
+      currentAdjMaxTokens = nextMaxTokens;
+      if (nextReminder) adjRetryReminder = nextReminder;
+    }
+
+    if (!parsedAdj) {
+      throw new VerificationPipelineError(
+        'VERIFIER_EXECUTION_FAILED',
+        `Whole-report global adjudicator failed after ${adjAttemptsUsed} attempt${adjAttemptsUsed === 1 ? '' : 's'} on ${adjudicateStageName}${lastAdjFailureKind ? ` [${lastAdjFailureKind}]` : ''}: ${lastAdjError || 'Unknown adjudication error'}. Order held from unverified publication.`,
+        makeErrorDetails(
+          deduplicateDefects([...opts.deterministic.defectsFound, ...reconciled.defects]),
+          lastAdjFailureKind
+        )
+      );
+    }
+
+    const adjDefects = normalizeLlmDefectList(parsedAdj.defectsFound);
+    const adjInstr =
+      typeof parsedAdj.correctiveInstructions === 'string'
+        ? parsedAdj.correctiveInstructions.trim()
+        : '';
+    const adjCapsule =
+      typeof parsedAdj.reportSummaryCapsule === 'string' && parsedAdj.reportSummaryCapsule.trim()
+        ? parsedAdj.reportSummaryCapsule.trim()
+        : bestCapsule;
+
+    // Safeguard: unrefuted contradictions or unresolved material claims remain publication blockers even if adjudicator omits them.
+    const forcedBlockers: VerificationDefect[] = [];
+    for (const c of reconciled.contradictedClaims) {
+      const alreadyListed = adjDefects.some((d) => tokenJaccard(d.message, c.claim) >= 0.45);
+      if (!alreadyListed) {
+        forcedBlockers.push({
+          code: 'factual_grounding',
+          severity: 'major',
+          message: `Unresolved cross-partition contradiction: ${c.claim}${c.rationale ? ` (${c.rationale})` : ''}`,
+          sourceChunk: c.chunkIndex,
+        });
+      }
+    }
+    const finalAdjDefects = deduplicateDefects([...adjDefects, ...forcedBlockers]);
+    if (parsedAdj.passed === false && finalAdjDefects.length === 0) {
+      finalAdjDefects.push({
+        code: 'factual_grounding',
+        severity: 'major',
+        message:
+          adjInstr ||
+          'Global adjudicator held publication due to unresolved material grounding, contradiction, or completeness defects.',
+      });
+    }
+    const adjPassed =
+      parsedAdj.passed === true &&
+      !hasMaterialDefects(finalAdjDefects) &&
+      reconciled.contradictedClaims.length === 0;
+
     return {
-      defectsFound: deduplicateDefects(chunkDefects),
-      correctiveInstructions: instructionParts.join('\n\n'),
-      reportSummaryCapsule: bestCapsule,
-      verifierPassedAllChunks: allPassed,
+      defectsFound: finalAdjDefects,
+      correctiveInstructions: adjInstr || instructionParts.join('\n\n'),
+      reportSummaryCapsule: adjCapsule,
+      verifierPassedAllChunks: adjPassed,
     };
   };
 
@@ -1708,16 +2729,27 @@ export async function verifyAndAutoCorrectConsultation(
       const stageName = `autocorrect_pass_${pass + 1}`;
       checksRun.add(stageName);
 
+      const personalisationBlock = [
+        params.customerQuestionsText?.trim()
+          ? `CUSTOMER SPECIFIC QUESTIONS (MUST BE PRESERVED & ANSWERED DIRECTLY):\n${params.customerQuestionsText.trim()}`
+          : '',
+        params.intakeSummaryText?.trim()
+          ? `CUSTOMER INTAKE CONTEXT (MUST BE PRESERVED & INTEGRATED):\n${params.intakeSummaryText.trim()}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
       const fixUserPrompt = `REPORT: ${params.reportTitle} (${params.astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Sidereal'})
-CHART VERSION: ${params.chartVersion}
+CHART VERSION: ${params.chartVersion}${params.targetDateIso ? `\nTARGET DATE: ${params.targetDateIso}` : ''}
 
 ${mandateBlock}
 
-${deliverablesBlock}
+${deliverablesBlock}${personalisationBlock ? `\n\n${personalisationBlock}` : ''}
 
-DEFECTS TO FIX (MANDATORY):
+RECONCILED DEFECTS TO FIX (MANDATORY):
 ${JSON.stringify(activeDefects, null, 2)}
-${latestCorrectiveInstructions ? `\nVERIFIER CORRECTIVE INSTRUCTIONS:\n${latestCorrectiveInstructions}` : ''}
+${latestCorrectiveInstructions ? `\nVERIFIER / ADJUDICATOR CORRECTIVE INSTRUCTIONS:\n${latestCorrectiveInstructions}` : ''}
 
 GROUNDED EVIDENCE BRIEF (ONLY AUTHORIZED SOURCE OF TRUTH):
 ${fullEvidence}
@@ -1761,7 +2793,7 @@ ${currentMarkdown}`;
             system: autoCorrectSystemPrompt,
             prompt: fixUserPrompt,
           });
-          accumulateUsage(usage, fixRes);
+          accumulateUsage(usage, fixRes, 'autocorrect');
           fixNormalizedCode = fixRes?.normalizedErrorCode ?? null;
           if (isFinishReasonTruncated(fixRes?.finishReason)) {
             fixFailureKind = 'output_truncated';
@@ -1917,6 +2949,10 @@ ${currentMarkdown}`;
         markdown: currentMarkdown,
         deliverables: params.deliverables,
         config: effectiveCfg,
+        groundedEvidenceBrief: fullEvidence,
+        targetDateIso: params.targetDateIso ?? null,
+        temporalRequired: Boolean(params.temporalRequired),
+        temporalEvidenceAvailable: params.temporalEvidenceAvailable,
       });
 
       // Renewed independent LLM verification on the corrected draft (mandatory in Phase 3!)

@@ -32,6 +32,8 @@ export const MOUNTED_API_PREFIXES: readonly string[] = [
   '/api/time-tracker',
   '/api/temporal-eval',
   '/api/knowledge',
+  '/api/notifications',
+  '/api/account',
   '/api/public/knowledge',
   '/api/life-portrait',
 ] as const;

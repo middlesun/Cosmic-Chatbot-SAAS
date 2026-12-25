@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -209,7 +209,7 @@ interface AccountCentrePageProps {
 }
 
 const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'overview' }) => {
-  const { appUser, isPreviewMode, getAccessToken, signOut } = useAuth();
+  const { appUser, isPreviewMode, accountLoadState, getAccessToken, signOut } = useAuth();
   const {
     notifications,
     unreadCount,
@@ -229,8 +229,12 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
   );
 
   const [summary, setSummary] = useState<AccountSummaryPayload | null>(null);
+  const [summaryState, setSummaryState] = useState<'loading' | 'ready' | 'stale' | 'unavailable'>('loading');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const summaryOwnerIdRef = useRef<string | null>(null);
+  const summaryRef = useRef<AccountSummaryPayload | null>(null);
+  summaryRef.current = summary;
   const [receiptBusyKey, setReceiptBusyKey] = useState<string | null>(null);
   const [receiptNotice, setReceiptNotice] = useState<string | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
@@ -303,28 +307,95 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
         activeConsultationsCount: 0,
         dodoConfigured: false,
       });
+      setSummaryState('ready');
+      setErrorMsg(null);
       setLoading(false);
       return;
     }
 
+    const currentUserId = appUser?.id ?? null;
+    if (summaryOwnerIdRef.current && summaryOwnerIdRef.current !== currentUserId) {
+      setSummary(null);
+      summaryOwnerIdRef.current = null;
+    }
+    const canPreserveCurrentSummary =
+      Boolean(currentUserId) &&
+      summaryOwnerIdRef.current === currentUserId &&
+      Boolean(summaryRef.current);
+
     setLoading(true);
     setErrorMsg(null);
+    if (!canPreserveCurrentSummary) {
+      setSummaryState('loading');
+    }
+
     try {
       const token = await getAccessToken();
-      const res = await fetch('/api/account/summary', {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || 'Unable to load account summary.');
+      if (!token && !isPreviewMode) {
+        setSummary(null);
+        summaryOwnerIdRef.current = null;
+        setSummaryState('unavailable');
+        setErrorMsg('Please sign in to view your account summary.');
+        return;
       }
-      setSummary(data as AccountSummaryPayload);
+
+      const retryDelaysMs = [0, 800, 1800];
+      let resolvedData: AccountSummaryPayload | null = null;
+      let lastError: string | null = null;
+      let nonRetryable = false;
+
+      for (let attempt = 0; attempt < retryDelaysMs.length; attempt++) {
+        if (retryDelaysMs[attempt] > 0) {
+          await new Promise((r) => setTimeout(r, retryDelaysMs[attempt]));
+        }
+        try {
+          const res = await fetch('/api/account/summary', {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) {
+            resolvedData = data as AccountSummaryPayload;
+            break;
+          }
+          lastError = data.error || 'Unable to load account summary.';
+          if (res.status === 401 || res.status === 403 || res.status === 404) {
+            nonRetryable = true;
+            break;
+          }
+        } catch (err) {
+          lastError = err instanceof Error ? err.message : 'Unable to load account summary.';
+        }
+      }
+
+      if (!resolvedData) {
+        setErrorMsg(lastError || 'Unable to load account summary.');
+        if (!nonRetryable && canPreserveCurrentSummary) {
+          setSummaryState('stale');
+        } else {
+          setSummary(null);
+          summaryOwnerIdRef.current = null;
+          setSummaryState('unavailable');
+        }
+        return;
+      }
+
+      summaryOwnerIdRef.current = currentUserId || '__authenticated__';
+      setSummary(resolvedData);
+      setSummaryState('ready');
+      setErrorMsg(null);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to load account summary.');
+      if (canPreserveCurrentSummary) {
+        setSummaryState('stale');
+      } else {
+        setSummary(null);
+        summaryOwnerIdRef.current = null;
+        setSummaryState('unavailable');
+      }
     } finally {
       setLoading(false);
     }
-  }, [isPreviewMode, getAccessToken, appUser?.credits_balance, appUser?.referral_code]);
+  }, [isPreviewMode, getAccessToken, appUser?.id, appUser?.credits_balance, appUser?.referral_code]);
 
   useEffect(() => {
     void loadSummary();
@@ -427,12 +498,22 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
     }
   };
 
-  const balanceCredits = summary?.balance.credits ?? Number(appUser?.credits_balance || 0);
-  const formattedBalance = formatBalanceUsd(balanceCredits);
-  const displayName = appUser?.full_name || 'Member';
+  const hasVerifiedBalance =
+    typeof summary?.balance.credits === 'number' && Number.isFinite(summary.balance.credits)
+      ? true
+      : typeof appUser?.credits_balance === 'number' && Number.isFinite(appUser.credits_balance);
+  const balanceCredits =
+    typeof summary?.balance.credits === 'number' && Number.isFinite(summary.balance.credits)
+      ? summary.balance.credits
+      : typeof appUser?.credits_balance === 'number' && Number.isFinite(appUser.credits_balance)
+        ? appUser.credits_balance
+        : null;
+  const formattedBalance = hasVerifiedBalance && balanceCredits !== null ? formatBalanceUsd(balanceCredits) : '—';
+  const displayName = appUser?.full_name || (accountLoadState === 'loading' ? 'Loading account…' : appUser?.email ? 'Member' : 'Account unavailable');
   const email = appUser?.email || '';
-  const initials = getInitials(displayName, email);
+  const initials = getInitials(appUser?.full_name || 'Member', email);
   const activeConsultationsCount = summary?.activeConsultationsCount ?? 0;
+  const isSummaryAvailable = Boolean(summary);
 
   return (
     <div className="min-h-full bg-[#FAF7F2] px-4 sm:px-6 lg:px-10 py-6 sm:py-8">
@@ -470,7 +551,9 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
                   : 'Personal Plan'}
               </span>
               <span className="inline-flex items-center rounded-full border border-[rgba(61,56,48,0.10)] bg-[#FAF7F2] px-3 py-1 text-[11px] font-medium text-[#5C5449]">
-                {summary?.metrics.savedCharts ?? 0} / {summary?.metrics.maxSavedCharts ?? 20} saved charts
+                {isSummaryAvailable
+                  ? `${summary!.metrics.savedCharts} / ${summary!.metrics.maxSavedCharts} saved charts`
+                  : '— saved charts'}
               </span>
             </div>
           </SurfaceCard>
@@ -536,9 +619,21 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
           />
         </div>
 
-        {errorMsg && (
-          <div className="rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-4 py-3 text-xs font-medium text-[#7A3E36]">
-            {errorMsg}
+        {summaryState === 'stale' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#B8965A]/35 bg-[#F7F1E5] px-4 py-3 text-xs font-medium text-[#5C5449]">
+            <span>Showing last loaded account details while we retry refreshing from the server.</span>
+            <AppButton size="xs" variant="secondary" onClick={() => void loadSummary()} leadingIcon={<RefreshCw className="h-3 w-3" />}>
+              Retry
+            </AppButton>
+          </div>
+        )}
+
+        {errorMsg && summaryState !== 'stale' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-4 py-3 text-xs font-medium text-[#7A3E36]">
+            <span>{errorMsg}</span>
+            <AppButton size="xs" variant="secondary" onClick={() => void loadSummary()} leadingIcon={<RefreshCw className="h-3 w-3" />}>
+              Retry
+            </AppButton>
           </div>
         )}
 
@@ -582,10 +677,10 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
                   <SurfaceCard level="elevated" radius="lg" padding="md">
                     <p className="text-xs font-medium text-[#6E665B]">Saved Charts</p>
                     <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#3D3830]">
-                      {summary?.metrics.savedCharts ?? 0}
+                      {isSummaryAvailable ? summary!.metrics.savedCharts : '—'}
                       <span className="text-sm font-medium text-[#6E665B]">
                         {' '}
-                        / {summary?.metrics.maxSavedCharts ?? 20}
+                        / {isSummaryAvailable ? summary!.metrics.maxSavedCharts : '—'}
                       </span>
                     </p>
                     <p className="mt-1 text-[11px] text-[#6E665B]">Free saved slots</p>
@@ -593,25 +688,27 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
                   <SurfaceCard level="elevated" radius="lg" padding="md">
                     <p className="text-xs font-medium text-[#6E665B]">Activated Charts</p>
                     <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#2D6A4F]">
-                      {summary?.metrics.activatedCharts ?? 0}
+                      {isSummaryAvailable ? summary!.metrics.activatedCharts : '—'}
                     </p>
                     <p className="mt-1 text-[11px] text-[#6E665B]">
-                      {summary?.metrics.preparingCharts
-                        ? `${summary.metrics.preparingCharts} preparing`
-                        : 'Permanent access'}
+                      {!isSummaryAvailable
+                        ? 'Currently unavailable'
+                        : summary!.metrics.preparingCharts
+                          ? `${summary!.metrics.preparingCharts} preparing`
+                          : 'Permanent access'}
                     </p>
                   </SurfaceCard>
                   <SurfaceCard level="elevated" radius="lg" padding="md">
                     <p className="text-xs font-medium text-[#6E665B]">Consultations</p>
                     <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#3D3830]">
-                      {summary?.metrics.consultations ?? 0}
+                      {isSummaryAvailable ? summary!.metrics.consultations : '—'}
                     </p>
                     <p className="mt-1 text-[11px] text-[#6E665B]">Instant Clarity orders</p>
                   </SurfaceCard>
                   <SurfaceCard level="elevated" radius="lg" padding="md">
                     <p className="text-xs font-medium text-[#6E665B]">Conversations</p>
                     <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#3D3830]">
-                      {summary?.metrics.conversations ?? 0}
+                      {isSummaryAvailable ? summary!.metrics.conversations : '—'}
                     </p>
                     <p className="mt-1 text-[11px] text-[#6E665B]">Saved chat threads</p>
                   </SurfaceCard>
@@ -784,28 +881,28 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
               <SurfaceCard level="elevated" radius="lg" padding="md">
                 <p className="text-xs font-medium text-[#6E665B]">Paid Top-Ups</p>
                 <p className="mt-1 text-xl font-bold tabular-nums text-[#2D6A4F]">
-                  {formatFixedUsd(summary?.funds.totals.externalPaymentsCredits ?? 0)}
+                  {isSummaryAvailable ? formatFixedUsd(summary!.funds.totals.externalPaymentsCredits) : '—'}
                 </p>
                 <p className="mt-0.5 text-[11px] text-[#6E665B]">Online &amp; manual payments</p>
               </SurfaceCard>
               <SurfaceCard level="elevated" radius="lg" padding="md">
                 <p className="text-xs font-medium text-[#6E665B]">Complimentary Bonuses</p>
                 <p className="mt-1 text-xl font-bold tabular-nums text-[#3D3830]">
-                  {formatFixedUsd(summary?.funds.totals.complimentaryCredits ?? 0)}
+                  {isSummaryAvailable ? formatFixedUsd(summary!.funds.totals.complimentaryCredits) : '—'}
                 </p>
                 <p className="mt-0.5 text-[11px] text-[#6E665B]">Welcome &amp; bonus balance</p>
               </SurfaceCard>
               <SurfaceCard level="elevated" radius="lg" padding="md">
                 <p className="text-xs font-medium text-[#6E665B]">Refunds</p>
                 <p className="mt-1 text-xl font-bold tabular-nums text-[#3D3830]">
-                  {formatFixedUsd(summary?.funds.totals.refundsCredits ?? 0)}
+                  {isSummaryAvailable ? formatFixedUsd(summary!.funds.totals.refundsCredits) : '—'}
                 </p>
                 <p className="mt-0.5 text-[11px] text-[#6E665B]">Returned to wallet</p>
               </SurfaceCard>
               <SurfaceCard level="elevated" radius="lg" padding="md">
                 <p className="text-xs font-medium text-[#6E665B]">Adjustments (Net)</p>
                 <p className="mt-1 text-xl font-bold tabular-nums text-[#3D3830]">
-                  {formatSignedDeltaUsd(summary?.funds.totals.adjustmentsNetCredits ?? 0, true)}
+                  {isSummaryAvailable ? formatSignedDeltaUsd(summary!.funds.totals.adjustmentsNetCredits, true) : '—'}
                 </p>
                 <p className="mt-0.5 text-[11px] text-[#6E665B]">Reconciliations</p>
               </SurfaceCard>
@@ -863,7 +960,9 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
               <div>
                 <h2 className="text-lg font-bold text-[#3D3830]">Saved Birth Charts</h2>
                 <p className="mt-1 text-xs text-[#6E665B]">
-                  {summary?.metrics.savedCharts ?? 0} of {summary?.metrics.maxSavedCharts ?? 20} free chart slots used · {summary?.metrics.activatedCharts ?? 0} activated for Chart Intelligence.
+                  {isSummaryAvailable
+                    ? `${summary!.metrics.savedCharts} of ${summary!.metrics.maxSavedCharts} free chart slots used · ${summary!.metrics.activatedCharts} activated for Chart Intelligence.`
+                    : 'Chart summary is currently unavailable.'}
                 </p>
               </div>
               <Link

@@ -2869,6 +2869,7 @@ async function fetchScrubbedOrderTraceRow(
 
   const enrichedTrace: ReportOrderTrace = {
     ...rawStored,
+    consultationRef: rawStored.consultationRef || resolveConsultationRef(orderRow),
     isFinal: storedIsFinal,
     attemptNumber:
       typeof rowData.attempt_number === 'number'
