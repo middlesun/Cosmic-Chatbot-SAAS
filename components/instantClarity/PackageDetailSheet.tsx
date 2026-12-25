@@ -32,8 +32,8 @@ function formatProfileLabel(p: SimpleProfileOption): string {
   return short && short.toLowerCase() !== p.name.toLowerCase() ? `${short} — ${p.name}` : p.name;
 }
 
-function formatTraditionLabel(mode: 'vedic' | 'western'): string {
-  return mode === 'western' ? 'Western Astrology · Tropical' : 'Vedic Astrology · Lahiri';
+function formatTraditionLabel(_mode?: 'vedic' | 'western'): string {
+  return 'Vedic Astrology · Lahiri';
 }
 
 const SHORT_MONTHS = [
@@ -593,21 +593,9 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
                           searchable={profileOptions.length > 5}
                         />
                       </div>
-                      <div>
-                        <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
-                          Tradition
-                        </label>
-                        <CustomSelect
-                          value={astrologyMode}
-                          onChange={(val) => {
-                            onAstrologyModeChange(val === 'western' ? 'western' : 'vedic');
-                          }}
-                          options={[
-                            { value: 'vedic', label: 'Vedic Astrology · Lahiri' },
-                            { value: 'western', label: 'Western Astrology · Tropical' },
-                          ]}
-                        />
-                      </div>
+                      <p className="text-[11px] text-[#6E665B]">
+                        Tradition: <span className="font-medium text-[#3D3830]">Vedic Astrology · Sidereal (Lahiri)</span>
+                      </p>
                     </div>
                   )}
                 </div>

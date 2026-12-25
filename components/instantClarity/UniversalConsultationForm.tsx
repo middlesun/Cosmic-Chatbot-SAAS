@@ -235,8 +235,8 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
   const [usingFallbackSamples, setUsingFallbackSamples] = useState(false);
   const effectivePreviewMode = previewMode || usingFallbackSamples;
 
-  const defaultAstrologyMode: 'vedic' | 'western' =
-    appUser?.default_astrology_mode === 'western' ? 'western' : 'vedic';
+  // Instant Clarity is Vedic-exclusive (independent of Chat Western preference).
+  const defaultAstrologyMode: 'vedic' = 'vedic';
 
   // Strict draft scope separation: account | guest | preview
   const draftScope: DraftScope = useMemo(() => {
@@ -927,7 +927,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
           sessionId: sessionIdRef.current,
           profileId: customDraft.primaryProfileId,
           partnerProfileId: isDual ? customDraft.partnerProfileId : null,
-          astrologyMode: customDraft.astrologyMode,
+          astrologyMode: 'vedic',
           customQuestionText: trimmedContext || null,
           customQuestions: nonEmptyQuestions,
         }),
@@ -1200,7 +1200,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
               partnerProfileId: entry.product.requiresSynastry ? entry.partnerProfileId : null,
               userQuestions: entry.userContext.trim() || null,
               intakeAnswers: entry.intakeAnswers,
-              astrologyMode: packagesDraft.astrologyMode,
+              astrologyMode: 'vedic',
               sessionId: sessionIdRef.current,
             })),
           }
@@ -1214,7 +1214,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
               : null,
             userQuestions: itemsToOrder[0].userContext.trim() || null,
             intakeAnswers: itemsToOrder[0].intakeAnswers,
-            astrologyMode: packagesDraft.astrologyMode,
+            astrologyMode: 'vedic',
           };
 
       // Flush draft synchronously before network request so transient failures never lose work
@@ -1708,8 +1708,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                 ) : !editingCustomProfile && customProfile ? (
                   <div className="rounded-[12px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] px-3.5 py-3 text-xs text-[#5C5449] leading-relaxed">
                     <strong className="font-bold text-[#3D3830]">{customProfile.name}</strong>
-                    {customProfile.is_default && ' (You)'} ·{' '}
-                    {customDraft.astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Lahiri'} ·{' '}
+                    {customProfile.is_default && ' (You)'} · Vedic Lahiri ·{' '}
                     <span className="tabular-nums">
                       {formatBirthDateDisplay(customProfile.birth_date)}
                     </span>
@@ -1720,50 +1719,30 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                     , {formatBirthPlaceDisplay(customProfile)}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    <div>
-                      <label className="block text-[12px] font-bold text-[#3D3830] mb-1.5">
-                        Birth profile
-                      </label>
-                      <CustomSelect
-                        value={customDraft.primaryProfileId}
-                        onChange={(val) => {
-                          setCustomDraft((prev) => ({
-                            ...prev,
-                            primaryProfileId: val,
-                            partnerProfileId: prev.partnerProfileId === val ? '' : prev.partnerProfileId,
-                          }));
-                          setEditingCustomProfile(false);
-                        }}
-                        options={profileOptions}
-                        placeholder="Select birth profile"
-                        searchable={profileOptions.length > 5}
-                        boldTrigger
-                        surface="elevated"
-                        triggerClassName="border-[rgba(61,56,48,0.18)]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[12px] font-bold text-[#3D3830] mb-1.5">
-                        Tradition
-                      </label>
-                      <CustomSelect
-                        value={customDraft.astrologyMode}
-                        onChange={(val) =>
-                          setCustomDraft((prev) => ({
-                            ...prev,
-                            astrologyMode: val === 'western' ? 'western' : 'vedic',
-                          }))
-                        }
-                        options={[
-                          { value: 'vedic', label: 'Vedic Astrology · Lahiri' },
-                          { value: 'western', label: 'Western Astrology · Tropical' },
-                        ]}
-                        boldTrigger
-                        surface="elevated"
-                        triggerClassName="border-[rgba(61,56,48,0.18)]"
-                      />
-                    </div>
+                  <div className="pt-1 max-w-md">
+                    <label className="block text-[12px] font-bold text-[#3D3830] mb-1.5">
+                      Birth profile
+                    </label>
+                    <CustomSelect
+                      value={customDraft.primaryProfileId}
+                      onChange={(val) => {
+                        setCustomDraft((prev) => ({
+                          ...prev,
+                          primaryProfileId: val,
+                          partnerProfileId: prev.partnerProfileId === val ? '' : prev.partnerProfileId,
+                        }));
+                        setEditingCustomProfile(false);
+                      }}
+                      options={profileOptions}
+                      placeholder="Select birth profile"
+                      searchable={profileOptions.length > 5}
+                      boldTrigger
+                      surface="elevated"
+                      triggerClassName="border-[rgba(61,56,48,0.18)]"
+                    />
+                    <p className="mt-1.5 text-[11px] text-[#6E665B]">
+                      Vedic Astrology · Sidereal (Lahiri)
+                    </p>
                   </div>
                 )
               ) : (
@@ -2091,11 +2070,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                             <strong className="font-bold text-[#3D3830]">
                               {packageProfile.name}
                             </strong>
-                            {packageProfile.is_default && ' (You)'} ·{' '}
-                            {packagesDraft.astrologyMode === 'western'
-                              ? 'Western Tropical'
-                              : 'Vedic Lahiri'}{' '}
-                            ·{' '}
+                            {packageProfile.is_default && ' (You)'} · Vedic Lahiri ·{' '}
                             <span className="tabular-nums">
                               {formatBirthDateDisplay(packageProfile.birth_date)}
                             </span>
@@ -2106,46 +2081,26 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                             , {formatBirthPlaceDisplay(packageProfile)}
                           </div>
                         ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                            <div>
-                              <label className="block text-[12px] font-bold text-[#3D3830] mb-1.5">
-                                Primary birth profile
-                              </label>
-                              <CustomSelect
-                                value={packagesDraft.primaryProfileId}
-                                onChange={(val) => {
-                                  setPackagesDraft((prev) => ({ ...prev, primaryProfileId: val }));
-                                  setEditingSharedProfile(false);
-                                }}
-                                options={profileOptions}
-                                placeholder="Select birth profile"
-                                searchable={profileOptions.length > 5}
-                                boldTrigger
-                                surface="elevated"
-                                triggerClassName="border-[rgba(61,56,48,0.18)]"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[12px] font-bold text-[#3D3830] mb-1.5">
-                                Tradition
-                              </label>
-                              <CustomSelect
-                                value={packagesDraft.astrologyMode}
-                                onChange={(val) =>
-                                  setPackagesDraft((prev) => ({
-                                    ...prev,
-                                    astrologyMode: val === 'western' ? 'western' : 'vedic',
-                                  }))
-                                }
-                                options={[
-                                  { value: 'vedic', label: 'Vedic Astrology · Lahiri' },
-                                  { value: 'western', label: 'Western Astrology · Tropical' },
-                                ]}
-                                boldTrigger
-                                surface="elevated"
-                                triggerClassName="border-[rgba(61,56,48,0.18)]"
-                              />
-                            </div>
+                          <div className="pt-1 max-w-md">
+                            <label className="block text-[12px] font-bold text-[#3D3830] mb-1.5">
+                              Primary birth profile
+                            </label>
+                            <CustomSelect
+                              value={packagesDraft.primaryProfileId}
+                              onChange={(val) => {
+                                setPackagesDraft((prev) => ({ ...prev, primaryProfileId: val }));
+                                setEditingSharedProfile(false);
+                              }}
+                              options={profileOptions}
+                              placeholder="Select birth profile"
+                              searchable={profileOptions.length > 5}
+                              boldTrigger
+                              surface="elevated"
+                              triggerClassName="border-[rgba(61,56,48,0.18)]"
+                            />
+                            <p className="mt-1.5 text-[11px] text-[#6E665B]">
+                              Vedic Astrology · Sidereal (Lahiri)
+                            </p>
                           </div>
                         )
                       ) : (

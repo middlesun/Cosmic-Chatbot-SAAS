@@ -15,6 +15,7 @@ import {
   recordInstantClarityFunnelEvent,
   type CheckoutOrderItemInput,
 } from '../services/instantClarityCheckout';
+import { isWesternReportCatalogConfig } from '../../lib/instantClaritySchema';
 import {
   buildCustomerLifecycleView,
   resolveConsultationRef,
@@ -286,7 +287,7 @@ router.get('/catalog', requireAuth, async (req: AuthenticatedRequest, res) => {
   let [catRes, profResV5, ordersResV8, favRes] = await Promise.all([
     supabaseAdmin
       .from('report_catalog')
-      .select('id, slug, name, category, short_description, long_description, price_credits, prompt_chain_json, sort_order')
+      .select('id, slug, name, category, short_description, long_description, price_credits, prompt_chain_json, sort_order, ci_config_json')
       .eq('is_active', true)
       .order('sort_order', { ascending: true }),
     supabaseAdmin
@@ -317,7 +318,7 @@ router.get('/catalog', requireAuth, async (req: AuthenticatedRequest, res) => {
     await ensureReportCatalogSeeded();
     catRes = await supabaseAdmin
       .from('report_catalog')
-      .select('id, slug, name, category, short_description, long_description, price_credits, prompt_chain_json, sort_order')
+      .select('id, slug, name, category, short_description, long_description, price_credits, prompt_chain_json, sort_order, ci_config_json')
       .eq('is_active', true)
       .order('sort_order', { ascending: true });
     if (catRes.error) {
@@ -361,7 +362,9 @@ router.get('/catalog', requireAuth, async (req: AuthenticatedRequest, res) => {
       ? favRes.data.map((r) => String(r.report_catalog_id))
       : [];
 
-  const catalogRows = catRes.data || [];
+  const catalogRows = (catRes.data || []).filter(
+    (row) => !isWesternReportCatalogConfig((row as { ci_config_json?: unknown }).ci_config_json)
+  );
 
   // Strip internal prompt instructions; expose only safe step titles/count to client
   const safeCatalog = catalogRows.map((row) => ({

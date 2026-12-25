@@ -116,6 +116,12 @@ export interface VerificationErrorDetails {
   verifierParsed?: boolean;
   usage: VerificationUsageTotals;
   failureClassification?: VerificationFailureKind | null;
+  autoCorrectMethodologyDelivered?: boolean;
+  autoCorrectMethodologyKeys?: string[];
+  autoCorrectMethodologyTruncated?: boolean;
+  autoCorrectMethodologyTruncatedKeys?: string[];
+  autoCorrectMethodologyRawChars?: number;
+  autoCorrectMethodologyRenderedChars?: number;
 }
 
 export class VerificationPipelineError extends Error {
@@ -192,6 +198,10 @@ export interface VerifyAndAutoCorrectParams {
   temporalEvidenceAvailable?: boolean;
   customerQuestionsText?: string | null;
   intakeSummaryText?: string | null;
+  /** Optional originally resolved synthesis methodology passed to AutoCorrect as a subordinate preservation framework (§11). */
+  originalMethodology?: AutoCorrectOriginalMethodology | null;
+  /** Optional wall-clock execution deadline (epoch ms) so bounded overflow recovery respects lease/timeout limits. */
+  deadlineAtMs?: number | null;
   // Configurable verifier & AutoCorrect execution settings
   verifyPromptBody?: string | null;
   verifyModel?: string | null;
@@ -236,6 +246,15 @@ export interface VerifyAndAutoCorrectParams {
   nowIso?: () => string;
 }
 
+export interface AutoCorrectOriginalMethodology {
+  masterPrompt?: string | null;
+  generalModifier?: string | null;
+  temporalModifier?: string | null;
+  specialistModifiers?: Array<{ slug: string; label?: string | null; body: string }>;
+  comprehensiveModifier?: string | null;
+  outputFormat?: string | null;
+}
+
 export interface VerifyAndAutoCorrectResult {
   finalMarkdown: string;
   verificationJson: VerificationJson;
@@ -245,6 +264,12 @@ export interface VerifyAndAutoCorrectResult {
   overflowLogs: ReportOrderTraceOverflowLog[];
   initialDeterministic: DeterministicVerificationResult;
   finalDeterministic: DeterministicVerificationResult;
+  autoCorrectMethodologyDelivered?: boolean;
+  autoCorrectMethodologyKeys?: string[];
+  autoCorrectMethodologyTruncated?: boolean;
+  autoCorrectMethodologyTruncatedKeys?: string[];
+  autoCorrectMethodologyRawChars?: number;
+  autoCorrectMethodologyRenderedChars?: number;
 }
 
 export const DEFAULT_VERIFIER_CONTEXT_BUDGET_CHARS = 120_000;
@@ -254,6 +279,11 @@ export const DEFAULT_POST_VERIFY_MAX_OUTPUT_TOKENS = DEFAULT_POST_CORRECTION_VER
 export const DEFAULT_AUTOCORRECT_MAX_OUTPUT_TOKENS = DEFAULT_AUTOCORRECT_MAX_TOKENS;
 export const VERIFIER_ESCALATION_HARD_CAP = VERIFIER_ADAPTIVE_CEILING;
 export const AUTOCORRECT_ESCALATION_HARD_CAP = AUTOCORRECT_ADAPTIVE_CEILING;
+export const MAX_OVERFLOW_CONTINUATIONS_PER_CHUNK = 1;
+export const MAX_OVERFLOW_CONTINUATIONS_PER_ADJ = 1;
+export const MAX_PARTITION_SUBSPLIT_DEPTH = 1;
+export const MAX_TOTAL_SUBCHUNKS_PER_PASS = 8;
+export const MAX_AUTOCORRECT_METHODOLOGY_CHARS = 96_000;
 const MIN_EVIDENCE_CHUNK_CHARS = 1_000;
 
 const TRUNCATED_FINISH_REASONS = new Set([
@@ -1729,9 +1759,11 @@ OUTPUT DISCIPLINE: Keep defect "message" <= 160 chars (1 sentence) and "excerpt"
 
 function buildDefaultAutoCorrectSystemPrompt(): string {
   return `You are the Mandatory AutoCorrect Editor for CosmicCouncil.
+Preserve valid discovery, interpretative depth, editorial quality and intended scope. Perform minimum necessary intervention with complete corrective reconstruction.
 Rewrite and repair the drafted consultation in full clean Markdown using ONLY the provided grounded Chart Intelligence evidence.
 STRICT RULES:
 - Apply the minimum necessary reconstruction to fix EVERY listed reconciled defect while preserving all valid analytical depth, nuance, and accurate grounded findings.
+- When an ORIGINAL SYNTHESIS METHODOLOGY block is provided, treat it strictly as a SUBORDINATE preservation framework for analytical craft, tradition voice, structural discipline, and scope — it must NEVER override the authoritative evidence, deterministic invariants, or independent verification findings.
 - PRESERVE & RECONSTRUCT PERSONALISATION: Keep and strengthen every answer tied to the customer's specific questions, structured intake context, circumstances, and partner chart context. NEVER collapse a personalised consultation back into a generic Package template.
 - Remove ALL fabricated probability percentages (e.g., "85% probability", "70% chance").
 - Remove ALL scalar 0-100 / composite / overall scores (e.g., "(0-100 score)", "78/100").
@@ -1743,6 +1775,173 @@ STRICT RULES:
 - Ensure EVERY REQUIRED deliverable in the Deliverables Contract and Investigative Mandate has a dedicated, clearly titled, thoroughly grounded section complementing the customer's personal questions.
 - Preserve Support vs Constraint separation and calm tone ("Modern Observatory Journal").
 - Output ONLY the final corrected Markdown dossier — no meta-commentary or changelog.`;
+}
+
+function isPastExecutionDeadline(deadlineAtMs: number | null | undefined): boolean {
+  return typeof deadlineAtMs === 'number' && Number.isFinite(deadlineAtMs) && Date.now() >= deadlineAtMs;
+}
+
+function formatCompactAlreadyReportedKeys(
+  defects: VerificationDefect[],
+  claims: PartitionClaimAttribution[]
+): string {
+  const defectKeys = defects
+    .slice(0, 30)
+    .map((d) => `[${d.code}/${d.severity}] ${d.message.slice(0, 100)}`);
+  const claimKeys = claims
+    .slice(0, 30)
+    .map((c) => `[${c.status}] ${c.claim.slice(0, 100)}`);
+  const lines: string[] = [];
+  if (defectKeys.length > 0) {
+    lines.push(`ALREADY REPORTED DEFECTS (${defects.length}, do NOT repeat):\n- ${defectKeys.join('\n- ')}`);
+  }
+  if (claimKeys.length > 0) {
+    lines.push(`ALREADY REPORTED CLAIMS (${claims.length}, do NOT repeat):\n- ${claimKeys.join('\n- ')}`);
+  }
+  return lines.join('\n\n') || 'None';
+}
+
+export interface AutoCorrectMethodologyPreservationResult {
+  block: string;
+  keys: string[];
+  totalRawChars: number;
+  totalRenderedChars: number;
+  truncated: boolean;
+  truncatedKeys: string[];
+}
+
+export function buildAutoCorrectMethodologyPreservationBlock(
+  methodology: AutoCorrectOriginalMethodology | null | undefined,
+  maxChars: number = MAX_AUTOCORRECT_METHODOLOGY_CHARS
+): AutoCorrectMethodologyPreservationResult {
+  if (!methodology) {
+    return {
+      block: '',
+      keys: [],
+      totalRawChars: 0,
+      totalRenderedChars: 0,
+      truncated: false,
+      truncatedKeys: [],
+    };
+  }
+
+  const rawSections: Array<{ key: string; title: string; body: string; priority: number }> = [];
+  const push = (
+    key: string,
+    title: string,
+    value: string | null | undefined,
+    priority: number
+  ) => {
+    const cleaned = typeof value === 'string' ? value.trim() : '';
+    if (cleaned) rawSections.push({ key, title, body: cleaned, priority });
+  };
+
+  // Lower priority number = preserved first if total raw doctrine exceeds maxChars
+  push('master_prompt', 'Master System Prompt', methodology.masterPrompt, 1);
+  push('general_modifier', 'General / Universal Master Modifier', methodology.generalModifier, 1);
+  if (Array.isArray(methodology.specialistModifiers)) {
+    for (const sp of methodology.specialistModifiers) {
+      if (sp && typeof sp.body === 'string' && sp.body.trim()) {
+        push(
+          `specialist:${sp.slug}`,
+          `Specialist Master Modifier (${sp.label?.trim() || sp.slug})`,
+          sp.body,
+          1
+        );
+      }
+    }
+  }
+  push('temporal_modifier', 'Temporal Master Modifier', methodology.temporalModifier, 2);
+  push(
+    'comprehensive_modifier',
+    'Comprehensive Consultation Modifier',
+    methodology.comprehensiveModifier,
+    3
+  );
+  push('output_format', 'Output Format Guidelines', methodology.outputFormat, 4);
+
+  if (rawSections.length === 0) {
+    return {
+      block: '',
+      keys: [],
+      totalRawChars: 0,
+      totalRenderedChars: 0,
+      truncated: false,
+      truncatedKeys: [],
+    };
+  }
+
+  const headerLines = [
+    'ORIGINAL SYNTHESIS METHODOLOGY (SUBORDINATE PRESERVATION FRAMEWORK — DO NOT OVERRIDE EVIDENCE OR VERIFICATION FINDINGS):',
+    'Use the originally resolved consultation methodology below solely to preserve valid discovery, interpretative depth, editorial quality, tradition voice, and intended scope while performing the minimum necessary intervention with complete corrective reconstruction.',
+  ];
+  const baseHeader = headerLines.join('\n');
+  const totalRawChars = rawSections.reduce((acc, s) => acc + s.body.length, 0);
+  const overheadEstimate = baseHeader.length + rawSections.length * 96 + 320;
+  const availableBodyBudget = Math.max(1_200 * rawSections.length, maxChars - overheadEstimate);
+
+  // Priority-aware water-filling: small sections keep full length; only oversized
+  // sections are condensed (highest priority doctrine preserved first).
+  const allocated = new Map<string, number>();
+  if (totalRawChars <= availableBodyBudget) {
+    for (const sec of rawSections) allocated.set(sec.key, sec.body.length);
+  } else {
+    let remaining = availableBodyBudget;
+    const minShare = Math.min(2_000, Math.floor(availableBodyBudget / rawSections.length));
+    const unresolved = [...rawSections];
+    for (const tier of [1, 2, 3, 4]) {
+      const tierSecs = unresolved.filter((s) => s.priority === tier);
+      if (tierSecs.length === 0) continue;
+      const tierReserveLater = unresolved
+        .filter((s) => s.priority > tier)
+        .reduce((acc, s) => acc + Math.min(s.body.length, minShare), 0);
+      let tierBudget = Math.max(
+        tierSecs.reduce((acc, s) => acc + Math.min(s.body.length, minShare), 0),
+        remaining - tierReserveLater
+      );
+      const pending = [...tierSecs].sort((a, b) => a.body.length - b.body.length);
+      for (let i = 0; i < pending.length; i++) {
+        const sec = pending[i];
+        const leftCount = pending.length - i;
+        const fairShare = Math.floor(tierBudget / leftCount);
+        const take = Math.min(sec.body.length, Math.max(minShare, fairShare));
+        allocated.set(sec.key, take);
+        tierBudget -= take;
+        remaining -= take;
+      }
+    }
+  }
+
+  const keys: string[] = [];
+  const truncatedKeys: string[] = [];
+  const renderedSections: string[] = [];
+  let totalRenderedChars = 0;
+
+  for (const sec of rawSections) {
+    keys.push(sec.key);
+    const limit = allocated.get(sec.key) ?? sec.body.length;
+    const isTrunc = sec.body.length > limit;
+    if (isTrunc) truncatedKeys.push(sec.key);
+    const bodyOut = isTrunc
+      ? `${sec.body.slice(0, limit).trim()}\n[...TRUNCATED AT ${limit.toLocaleString()} OF ${sec.body.length.toLocaleString()} CHARS — DO NOT INFER OMITTED DOCTRINE; PRESERVE ORIGINAL DRAFT SCOPE & EVIDENCE...]`
+      : sec.body;
+    totalRenderedChars += isTrunc ? limit : sec.body.length;
+    renderedSections.push(`### ${sec.title}\n${bodyOut}`);
+  }
+
+  const truncated = truncatedKeys.length > 0;
+  const finalHeader = truncated
+    ? `${baseHeader}\n[METHODOLOGY BUDGET NOTICE: ${truncatedKeys.length} section(s) condensed to fit ${maxChars.toLocaleString()} chars (${truncatedKeys.join(', ')}). Preserve existing draft coverage for any condensed section.]`
+    : baseHeader;
+
+  return {
+    block: [finalHeader, ...renderedSections].join('\n\n'),
+    keys,
+    totalRawChars,
+    totalRenderedChars,
+    truncated,
+    truncatedKeys,
+  };
 }
 
 function buildVerifierUserPrompt(params: {
@@ -1984,6 +2183,12 @@ export async function verifyAndAutoCorrectConsultation(
   let verifierParsed = false;
   let autoCorrected = false;
   let autoCorrectPasses = 0;
+  let autoCorrectMethodologyDelivered = false;
+  let autoCorrectMethodologyKeys: string[] = [];
+  let autoCorrectMethodologyTruncated = false;
+  let autoCorrectMethodologyTruncatedKeys: string[] = [];
+  let autoCorrectMethodologyRawChars = 0;
+  let autoCorrectMethodologyRenderedChars = 0;
 
   const makeErrorDetails = (
     remaining: VerificationDefect[],
@@ -2002,6 +2207,12 @@ export async function verifyAndAutoCorrectConsultation(
     verifierParsed,
     usage,
     failureClassification: failureClassification ?? null,
+    autoCorrectMethodologyDelivered,
+    autoCorrectMethodologyKeys,
+    autoCorrectMethodologyTruncated,
+    autoCorrectMethodologyTruncatedKeys,
+    autoCorrectMethodologyRawChars,
+    autoCorrectMethodologyRenderedChars,
   });
 
   const runIndependentVerifierPass = async (opts: {
@@ -2090,7 +2301,7 @@ export async function verifyAndAutoCorrectConsultation(
       chars: c.text.length,
       sectionTitles: c.sectionTitles,
     }));
-    overflowLogs.push({
+    const overflowLogEntry: ReportOrderTraceOverflowLog = {
       stagePrefix: opts.stagePrefix,
       overflowed,
       strategy: overflowStrategy,
@@ -2100,7 +2311,8 @@ export async function verifyAndAutoCorrectConsultation(
       combinedChars,
       totalChunks: chunks.length,
       chunks: overflowChunksMeta,
-    });
+    };
+    overflowLogs.push(overflowLogEntry);
 
     const chunkDefects: VerificationDefect[] = [];
     const allClaimAttributions: PartitionClaimAttribution[] = [];
@@ -2117,10 +2329,24 @@ export async function verifyAndAutoCorrectConsultation(
         ].join('\n')
       : undefined;
 
-    for (const chunk of chunks) {
+    interface QueuedChunk {
+      chunk: EvidenceChunkPlan;
+      subsplitDepth: number;
+      stageSuffix: string;
+    }
+    const workQueue: QueuedChunk[] = chunks.map((c) => ({
+      chunk: c,
+      subsplitDepth: 0,
+      stageSuffix: '',
+    }));
+    let totalSubchunksScheduled = chunks.length;
+
+    while (workQueue.length > 0) {
+      const queued = workQueue.shift()!;
+      const { chunk, subsplitDepth, stageSuffix } = queued;
       const stageName = isMultiChunk
-        ? `${opts.stagePrefix}_chunk_${chunk.chunkIndex}`
-        : opts.stagePrefix;
+        ? `${opts.stagePrefix}_chunk_${chunk.chunkIndex}${stageSuffix}`
+        : `${opts.stagePrefix}${stageSuffix}`;
       const chunkSystemPrompt = isMultiChunk
         ? partitionVerifySystemPrompt
         : baseVerifySystemPrompt;
@@ -2378,6 +2604,56 @@ export async function verifyAndAutoCorrectConsultation(
       }
 
       if (!parsedChunk) {
+        // Bounded narrower repartitioning on unrecovered output truncation when multiple analytical sections exist (§07).
+        const analyticalSectionCount = chunk.sectionTitles.filter(
+          (t) => !/^(?:===\s*)?CHART\s+[AB]\b/i.test(t.trim())
+        ).length;
+        const canAttemptSubsplit =
+          isMultiChunk &&
+          lastFailureKind === 'output_truncated' &&
+          subsplitDepth < MAX_PARTITION_SUBSPLIT_DEPTH &&
+          analyticalSectionCount >= 2 &&
+          !isPastExecutionDeadline(params.deadlineAtMs) &&
+          totalSubchunksScheduled < MAX_TOTAL_SUBCHUNKS_PER_PASS;
+        if (canAttemptSubsplit) {
+          const targetSubBudget = Math.max(
+            MIN_EVIDENCE_CHUNK_CHARS,
+            Math.floor(chunk.text.length * 0.55)
+          );
+          const subRes = partitionEvidenceForVerification({
+            evidence: chunk.text,
+            availableEvidenceChars: targetSubBudget,
+          });
+          if (
+            subRes.ok &&
+            subRes.chunks.length >= 2 &&
+            subRes.chunks.every((sc) => sc.text.length < chunk.text.length) &&
+            totalSubchunksScheduled + subRes.chunks.length <= MAX_TOTAL_SUBCHUNKS_PER_PASS
+          ) {
+            totalSubchunksScheduled += subRes.chunks.length;
+            const subQueueItems: QueuedChunk[] = subRes.chunks.map((sc, idx) => {
+              const subPlan: EvidenceChunkPlan = {
+                ...sc,
+                chunkIndex: chunk.chunkIndex,
+                label: `${chunk.label} · Sub-partition ${idx + 1}/${subRes.chunks.length}`,
+              };
+              overflowLogEntry.chunks.push({
+                chunkIndex: subPlan.chunkIndex,
+                label: subPlan.label,
+                chars: subPlan.text.length,
+                sectionTitles: subPlan.sectionTitles,
+              });
+              return {
+                chunk: subPlan,
+                subsplitDepth: subsplitDepth + 1,
+                stageSuffix: `${stageSuffix}_sub_${idx + 1}`,
+              };
+            });
+            overflowLogEntry.totalChunks = totalSubchunksScheduled;
+            workQueue.unshift(...subQueueItems);
+            continue;
+          }
+        }
         throw new VerificationPipelineError(
           'VERIFIER_EXECUTION_FAILED',
           `Independent LLM verifier failed after ${attemptsUsed} attempt${attemptsUsed === 1 ? '' : 's'} on ${stageName}${lastFailureKind ? ` [${lastFailureKind}]` : ''}: ${lastErrorMessage || 'Unknown verifier error'}. Order held from unverified publication.`,
@@ -2387,12 +2663,189 @@ export async function verifyAndAutoCorrectConsultation(
 
       const reported = normalizeLlmDefectList(parsedChunk.defectsFound, chunk.chunkIndex);
       if (isMultiChunk) {
-        allClaimAttributions.push(...normalizeClaimAttributions(parsedChunk.claimAttributions, chunk.chunkIndex));
-        const chunkOverflowCount =
+        const initialClaims = normalizeClaimAttributions(parsedChunk.claimAttributions, chunk.chunkIndex);
+        allClaimAttributions.push(...initialClaims);
+        let chunkOverflowCount =
           typeof parsedChunk.overflowCount === 'number' && Number.isFinite(parsedChunk.overflowCount)
             ? Math.max(0, Math.round(parsedChunk.overflowCount))
             : 0;
-        if (parsedChunk.coverageIncomplete === true || chunkOverflowCount > 0) {
+        let stillIncomplete = parsedChunk.coverageIncomplete === true || chunkOverflowCount > 0;
+
+        // Bounded overflow continuation (§07): attempt at most 1 continuation pass preserving all prior findings.
+        // Clear coverageIncomplete ONLY when continuation explicitly returns coverageIncomplete===false & overflowCount===0.
+        if (stillIncomplete && MAX_OVERFLOW_CONTINUATIONS_PER_CHUNK > 0 && !isPastExecutionDeadline(params.deadlineAtMs)) {
+          const contStageName = `${stageName}_cont_1`;
+          const contPrompt = buildVerifierUserPrompt({
+            reportTitle: params.reportTitle,
+            astrologyMode: params.astrologyMode,
+            chartVersion: params.chartVersion,
+            mandateBlock,
+            deliverablesBlock,
+            deterministic: opts.deterministic,
+            evidenceText: chunk.text,
+            draftMarkdown: opts.draft,
+            partitionManifest: partitionManifestText,
+            targetDateIso: params.targetDateIso ?? null,
+            chunkNote: `BOUNDED OVERFLOW CONTINUATION (1 OF 1) — ${chunk.label}. Earlier pass reported coverageIncomplete=true${chunkOverflowCount > 0 ? ` (overflowCount=${chunkOverflowCount})` : ''}. Emit ONLY remaining unreported material defects, contradictions, or unresolved claims. Do NOT repeat already-reported items below. Do NOT enumerate routine confirmed claims. ALWAYS set "reportSummaryCapsule": "". Set "coverageIncomplete": false and "overflowCount": 0 ONLY if all remaining material findings are now completely reported.\n\n${formatCompactAlreadyReportedKeys(reported, initialClaims)}`,
+          });
+          const contMaxTokens = adaptiveVerify.effectiveTokens;
+          const contStartedMs = Date.now();
+          const contStartedAt = nowIso();
+          let contRaw = '';
+          let contParsed: Record<string, unknown> | null = null;
+          let contErr: string | null = null;
+          let contFinishReason: string | null = null;
+          let contPromptTokens = 0;
+          let contCompletionTokens = 0;
+          let contTotalTokens = 0;
+          let contCostUsd: number | null = null;
+          let contUsedModel: string | null = params.verifyModel ?? null;
+          let contDurationMs = 0;
+          let contCachedTokens: number | null = null;
+          let contReasoningTokens: number | null = null;
+          let contUpstreamRequestId: string | null = null;
+          let contRetryCount = 0;
+          let contTimedOut = false;
+          let contNormalizedCode: string | null = null;
+          let contFailureKind: VerificationFailureKind | null = null;
+
+          try {
+            verifierAttempted = true;
+            verifierRan = true;
+            const contRes = await params.completeLlm({
+              purpose: 'verify',
+              stage: contStageName,
+              attempt: 1,
+              chunkIndex: chunk.chunkIndex,
+              totalChunks: chunks.length,
+              model: params.verifyModel ?? null,
+              temperature: params.verifyTemperature ?? undefined,
+              reasoningEffort: params.verifyReasoningEffort ?? null,
+              jsonMode: true,
+              maxTokens: contMaxTokens,
+              system: chunkSystemPrompt,
+              prompt: contPrompt,
+            });
+            contDurationMs = contRes.durationMs ?? Math.max(0, Date.now() - contStartedMs);
+            contRaw = String(contRes.text ?? '');
+            contPromptTokens = Number.isFinite(contRes.promptTokens) ? Math.max(0, Math.round(contRes.promptTokens!)) : 0;
+            contCompletionTokens = Number.isFinite(contRes.completionTokens) ? Math.max(0, Math.round(contRes.completionTokens!)) : 0;
+            contTotalTokens = Number.isFinite(contRes.totalTokens) ? Math.max(0, Math.round(contRes.totalTokens!)) : contPromptTokens + contCompletionTokens;
+            contCostUsd = typeof contRes.costUsd === 'number' && Number.isFinite(contRes.costUsd) ? contRes.costUsd : null;
+            contUsedModel = contRes.model ?? contUsedModel;
+            contCachedTokens = typeof contRes.cachedTokens === 'number' && Number.isFinite(contRes.cachedTokens) ? Math.max(0, Math.round(contRes.cachedTokens)) : null;
+            contReasoningTokens = typeof contRes.reasoningTokens === 'number' && Number.isFinite(contRes.reasoningTokens) ? Math.max(0, Math.round(contRes.reasoningTokens)) : null;
+            contUpstreamRequestId = contRes.upstreamRequestId ?? null;
+            contFinishReason = contRes.finishReason ?? null;
+            contRetryCount = typeof contRes.retryCount === 'number' && Number.isFinite(contRes.retryCount) ? Math.max(0, Math.round(contRes.retryCount)) : 0;
+            contTimedOut = Boolean(contRes.timedOut);
+            contNormalizedCode = contRes.normalizedErrorCode ?? null;
+            accumulateUsage(usage, contRes, 'verify');
+
+            if (isFinishReasonTruncated(contFinishReason)) {
+              contFailureKind = 'output_truncated';
+              contNormalizedCode = 'VERIFIER_OUTPUT_TRUNCATED';
+              contErr = `Continuation output truncated (finish_reason=${contFinishReason}) on ${contStageName}.`;
+            } else {
+              const p = safeParseJsonObject(contRaw);
+              if (!p) {
+                contFailureKind = looksLikeTruncatedJson(contRaw) ? 'output_truncated' : 'malformed_response';
+                contNormalizedCode = contFailureKind === 'output_truncated' ? 'VERIFIER_OUTPUT_TRUNCATED' : 'VERIFIER_MALFORMED_JSON';
+                contErr = `Continuation returned unparseable JSON on ${contStageName}.`;
+              } else {
+                contParsed = p;
+                const contDefects = normalizeLlmDefectList(p.defectsFound, chunk.chunkIndex);
+                const contClaims = normalizeClaimAttributions(p.claimAttributions, chunk.chunkIndex);
+                reported.push(...contDefects);
+                allClaimAttributions.push(...contClaims);
+                const contInstr = typeof p.correctiveInstructions === 'string' ? p.correctiveInstructions.trim() : '';
+                if (contInstr && !isPartitionScopeCaveatOnly(contInstr)) {
+                  instructionParts.push(`[${chunk.label} · continuation] ${contInstr}`);
+                }
+                const nextOverflowCount =
+                  typeof p.overflowCount === 'number' && Number.isFinite(p.overflowCount)
+                    ? Math.max(0, Math.round(p.overflowCount))
+                    : 0;
+                // Fail-closed: clear overflow ONLY when continuation explicitly declares coverageIncomplete===false and overflowCount===0.
+                if (p.coverageIncomplete === false && nextOverflowCount === 0) {
+                  stillIncomplete = false;
+                  chunkOverflowCount = 0;
+                } else {
+                  stillIncomplete = true;
+                  if (nextOverflowCount > 0) chunkOverflowCount = nextOverflowCount;
+                }
+              }
+            }
+          } catch (err) {
+            contDurationMs = contDurationMs || Math.max(0, Date.now() - contStartedMs);
+            contErr = err instanceof Error ? err.message : String(err);
+            contFailureKind = 'transient_provider_error';
+          }
+
+          if (params.onStageComplete) {
+            await params.onStageComplete({
+              purpose: 'verify',
+              stage: contStageName,
+              attempt: 1,
+              promptTokens: contPromptTokens,
+              completionTokens: contCompletionTokens,
+              totalTokens: contTotalTokens,
+              costUsd: contCostUsd,
+              durationMs: contDurationMs,
+              model: contUsedModel,
+              error: contErr,
+              cachedTokens: contCachedTokens,
+              reasoningTokens: contReasoningTokens,
+              upstreamRequestId: contUpstreamRequestId,
+              finishReason: contFinishReason,
+              retryCount: contRetryCount,
+              timedOut: contTimedOut,
+              normalizedErrorCode: contNormalizedCode,
+              failureKind: contFailureKind,
+              totalUsage: { ...usage },
+              autoCorrectedMarkdown: autoCorrected ? currentMarkdown : null,
+              autoCorrectPasses,
+            });
+          }
+
+          traceStages.push({
+            stage: contStageName,
+            purpose: 'verify',
+            attempt: 1,
+            chunkIndex: chunk.chunkIndex,
+            totalChunks: chunks.length,
+            requestParams: {
+              model: contUsedModel,
+              temperature: params.verifyTemperature ?? null,
+              reasoningEffort: params.verifyReasoningEffort ?? null,
+              disableReasoning: !params.verifyReasoningEffort || params.verifyReasoningEffort === 'none',
+              maxTokens: contMaxTokens,
+              jsonMode: true,
+            },
+            systemPrompt: chunkSystemPrompt,
+            userPrompt: contPrompt,
+            rawResponse: contRaw,
+            parsedJson: contParsed,
+            durationMs: contDurationMs,
+            promptTokens: contPromptTokens,
+            completionTokens: contCompletionTokens,
+            totalTokens: contTotalTokens,
+            costUsd: contCostUsd,
+            error: contErr,
+            startedAt: contStartedAt,
+            completedAt: nowIso(),
+            cachedTokens: contCachedTokens,
+            reasoningTokens: contReasoningTokens,
+            upstreamRequestId: contUpstreamRequestId,
+            finishReason: contFinishReason,
+            retryCount: contRetryCount,
+            timedOut: contTimedOut,
+            normalizedErrorCode: contNormalizedCode,
+            failureKind: contFailureKind,
+          });
+        }
+
+        if (stillIncomplete) {
           reported.push({
             code: 'coverage_gap',
             severity: 'major',
@@ -2739,11 +3192,163 @@ export async function verifyAndAutoCorrectConsultation(
         forcedBlockers.push(gap);
       }
     }
-    const adjOverflowCount =
+    let adjOverflowCount =
       typeof parsedAdj.overflowCount === 'number' && Number.isFinite(parsedAdj.overflowCount)
         ? Math.max(0, Math.round(parsedAdj.overflowCount))
         : 0;
-    const adjCoverageIncomplete = parsedAdj.coverageIncomplete === true || adjOverflowCount > 0;
+    let adjCoverageIncomplete = parsedAdj.coverageIncomplete === true || adjOverflowCount > 0;
+
+    // Bounded adjudication continuation (§07) — preserves all defects/contradictions and clears ONLY when explicitly complete.
+    if (adjCoverageIncomplete && MAX_OVERFLOW_CONTINUATIONS_PER_ADJ > 0 && !isPastExecutionDeadline(params.deadlineAtMs)) {
+      const adjContStageName = `${adjudicateStageName}_cont_1`;
+      const adjContPrompt = `${adjUserPrompt}\n\nBOUNDED ADJUDICATION CONTINUATION (1 OF 1): Earlier adjudication reported coverageIncomplete=true${adjOverflowCount > 0 ? ` (overflowCount=${adjOverflowCount})` : ''}. Emit ONLY remaining unreported material defects or contradictions. Do NOT repeat already-reported defects below. ALWAYS set "reportSummaryCapsule": "". Set "coverageIncomplete": false and "overflowCount": 0 ONLY if every remaining material finding is completely reported.\n\n${formatCompactAlreadyReportedKeys(adjDefects, reconciled.contradictedClaims)}`;
+      const contStartedMs = Date.now();
+      const contStartedAt = nowIso();
+      let contRaw = '';
+      let contParsed: Record<string, unknown> | null = null;
+      let contErr: string | null = null;
+      let contFinishReason: string | null = null;
+      let contPromptTokens = 0;
+      let contCompletionTokens = 0;
+      let contTotalTokens = 0;
+      let contCostUsd: number | null = null;
+      let contUsedModel: string | null = params.verifyModel ?? null;
+      let contDurationMs = 0;
+      let contCachedTokens: number | null = null;
+      let contReasoningTokens: number | null = null;
+      let contUpstreamRequestId: string | null = null;
+      let contRetryCount = 0;
+      let contTimedOut = false;
+      let contNormalizedCode: string | null = null;
+      let contFailureKind: VerificationFailureKind | null = null;
+      try {
+        verifierAttempted = true;
+        verifierRan = true;
+        const contRes = await params.completeLlm({
+          purpose: 'adjudicate',
+          stage: adjContStageName,
+          attempt: 1,
+          chunkIndex: null,
+          totalChunks: chunks.length,
+          model: params.verifyModel ?? null,
+          temperature: params.verifyTemperature ?? undefined,
+          reasoningEffort: params.verifyReasoningEffort ?? null,
+          jsonMode: true,
+          maxTokens: adaptiveAdj.effectiveTokens,
+          system: globalAdjudicatorSystemPrompt,
+          prompt: adjContPrompt,
+        });
+        contDurationMs = contRes.durationMs ?? Math.max(0, Date.now() - contStartedMs);
+        contRaw = String(contRes.text ?? '');
+        contPromptTokens = Number.isFinite(contRes.promptTokens) ? Math.max(0, Math.round(contRes.promptTokens!)) : 0;
+        contCompletionTokens = Number.isFinite(contRes.completionTokens) ? Math.max(0, Math.round(contRes.completionTokens!)) : 0;
+        contTotalTokens = Number.isFinite(contRes.totalTokens) ? Math.max(0, Math.round(contRes.totalTokens!)) : contPromptTokens + contCompletionTokens;
+        contCostUsd = typeof contRes.costUsd === 'number' && Number.isFinite(contRes.costUsd) ? contRes.costUsd : null;
+        contUsedModel = contRes.model ?? contUsedModel;
+        contCachedTokens = typeof contRes.cachedTokens === 'number' && Number.isFinite(contRes.cachedTokens) ? Math.max(0, Math.round(contRes.cachedTokens)) : null;
+        contReasoningTokens = typeof contRes.reasoningTokens === 'number' && Number.isFinite(contRes.reasoningTokens) ? Math.max(0, Math.round(contRes.reasoningTokens)) : null;
+        contUpstreamRequestId = contRes.upstreamRequestId ?? null;
+        contFinishReason = contRes.finishReason ?? null;
+        contRetryCount = typeof contRes.retryCount === 'number' && Number.isFinite(contRes.retryCount) ? Math.max(0, Math.round(contRes.retryCount)) : 0;
+        contTimedOut = Boolean(contRes.timedOut);
+        contNormalizedCode = contRes.normalizedErrorCode ?? null;
+        accumulateUsage(usage, contRes, 'adjudicate');
+
+        if (isFinishReasonTruncated(contFinishReason)) {
+          contFailureKind = 'output_truncated';
+          contNormalizedCode = 'ADJUDICATION_OUTPUT_TRUNCATED';
+          contErr = `Adjudication continuation truncated (finish_reason=${contFinishReason}).`;
+        } else {
+          const p = safeParseJsonObject(contRaw);
+          if (!p) {
+            contFailureKind = looksLikeTruncatedJson(contRaw) ? 'output_truncated' : 'malformed_response';
+            contNormalizedCode = contFailureKind === 'output_truncated' ? 'ADJUDICATION_OUTPUT_TRUNCATED' : 'ADJUDICATION_MALFORMED_JSON';
+            contErr = `Adjudication continuation returned unparseable JSON.`;
+          } else {
+            contParsed = p;
+            adjDefects.push(...normalizeLlmDefectList(p.defectsFound));
+            const nextOverflow =
+              typeof p.overflowCount === 'number' && Number.isFinite(p.overflowCount)
+                ? Math.max(0, Math.round(p.overflowCount))
+                : 0;
+            if (p.coverageIncomplete === false && nextOverflow === 0) {
+              adjCoverageIncomplete = false;
+              adjOverflowCount = 0;
+            } else {
+              adjCoverageIncomplete = true;
+              if (nextOverflow > 0) adjOverflowCount = nextOverflow;
+            }
+          }
+        }
+      } catch (err) {
+        contDurationMs = contDurationMs || Math.max(0, Date.now() - contStartedMs);
+        contErr = err instanceof Error ? err.message : String(err);
+        contFailureKind = 'transient_provider_error';
+      }
+
+      if (params.onStageComplete) {
+        await params.onStageComplete({
+          purpose: 'adjudicate',
+          stage: adjContStageName,
+          attempt: 1,
+          promptTokens: contPromptTokens,
+          completionTokens: contCompletionTokens,
+          totalTokens: contTotalTokens,
+          costUsd: contCostUsd,
+          durationMs: contDurationMs,
+          model: contUsedModel,
+          error: contErr,
+          cachedTokens: contCachedTokens,
+          reasoningTokens: contReasoningTokens,
+          upstreamRequestId: contUpstreamRequestId,
+          finishReason: contFinishReason,
+          retryCount: contRetryCount,
+          timedOut: contTimedOut,
+          normalizedErrorCode: contNormalizedCode,
+          failureKind: contFailureKind,
+          totalUsage: { ...usage },
+          autoCorrectedMarkdown: autoCorrected ? currentMarkdown : null,
+          autoCorrectPasses,
+        });
+      }
+
+      traceStages.push({
+        stage: adjContStageName,
+        purpose: 'adjudicate',
+        attempt: 1,
+        chunkIndex: null,
+        totalChunks: chunks.length,
+        requestParams: {
+          model: contUsedModel,
+          temperature: params.verifyTemperature ?? null,
+          reasoningEffort: params.verifyReasoningEffort ?? null,
+          disableReasoning: !params.verifyReasoningEffort || params.verifyReasoningEffort === 'none',
+          maxTokens: adaptiveAdj.effectiveTokens,
+          jsonMode: true,
+        },
+        systemPrompt: globalAdjudicatorSystemPrompt,
+        userPrompt: adjContPrompt,
+        rawResponse: contRaw,
+        parsedJson: contParsed,
+        durationMs: contDurationMs,
+        promptTokens: contPromptTokens,
+        completionTokens: contCompletionTokens,
+        totalTokens: contTotalTokens,
+        costUsd: contCostUsd,
+        error: contErr,
+        startedAt: contStartedAt,
+        completedAt: nowIso(),
+        cachedTokens: contCachedTokens,
+        reasoningTokens: contReasoningTokens,
+        upstreamRequestId: contUpstreamRequestId,
+        finishReason: contFinishReason,
+        retryCount: contRetryCount,
+        timedOut: contTimedOut,
+        normalizedErrorCode: contNormalizedCode,
+        failureKind: contFailureKind,
+      });
+    }
+
     if (adjCoverageIncomplete) {
       forcedBlockers.push({
         code: 'coverage_gap',
@@ -2827,12 +3432,24 @@ export async function verifyAndAutoCorrectConsultation(
         .filter(Boolean)
         .join('\n\n');
 
+      const methodologyPreservation = buildAutoCorrectMethodologyPreservationBlock(
+        params.originalMethodology
+      );
+      if (methodologyPreservation.block) {
+        autoCorrectMethodologyDelivered = true;
+        autoCorrectMethodologyKeys = methodologyPreservation.keys;
+        autoCorrectMethodologyTruncated = methodologyPreservation.truncated;
+        autoCorrectMethodologyTruncatedKeys = methodologyPreservation.truncatedKeys;
+        autoCorrectMethodologyRawChars = methodologyPreservation.totalRawChars;
+        autoCorrectMethodologyRenderedChars = methodologyPreservation.totalRenderedChars;
+      }
+
       const fixUserPrompt = `REPORT: ${params.reportTitle} (${params.astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Sidereal'})
 CHART VERSION: ${params.chartVersion}${params.targetDateIso ? `\nTARGET DATE: ${params.targetDateIso}` : ''}
 
 ${mandateBlock}
 
-${deliverablesBlock}${personalisationBlock ? `\n\n${personalisationBlock}` : ''}
+${deliverablesBlock}${personalisationBlock ? `\n\n${personalisationBlock}` : ''}${methodologyPreservation.block ? `\n\n${methodologyPreservation.block}` : ''}
 
 RECONCILED DEFECTS TO FIX (MANDATORY):
 ${JSON.stringify(activeDefects, null, 2)}
@@ -3150,5 +3767,11 @@ ${currentMarkdown}`;
     overflowLogs,
     initialDeterministic: initialDet,
     finalDeterministic: latestDet,
+    autoCorrectMethodologyDelivered,
+    autoCorrectMethodologyKeys,
+    autoCorrectMethodologyTruncated,
+    autoCorrectMethodologyTruncatedKeys,
+    autoCorrectMethodologyRawChars,
+    autoCorrectMethodologyRenderedChars,
   };
 }

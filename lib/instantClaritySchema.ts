@@ -165,6 +165,18 @@ export interface IntakeFieldSpec {
 
 export type ConsultationTraditionMode = 'dual' | 'vedic' | 'western';
 
+/**
+ * Returns true when a report catalog item's `ci_config_json` explicitly targets
+ * Western-only reports (excluded from Instant Clarity's Vedic-exclusive offering).
+ */
+export function isWesternReportCatalogConfig(ciConfigRaw: unknown): boolean {
+  if (!ciConfigRaw || typeof ciConfigRaw !== 'object' || Array.isArray(ciConfigRaw)) {
+    return false;
+  }
+  const raw = (ciConfigRaw as Record<string, unknown>).traditionMode;
+  return typeof raw === 'string' && raw.trim().toLowerCase() === 'western';
+}
+
 export type ConsultationExecutionStrategy =
   | 'unified'
   | 'investigation_and_synthesis'
@@ -1091,6 +1103,7 @@ export interface EffectiveInstantClarityConfigSources {
   generalModifierSlug: 'locked_inherited';
   comprehensiveModifierSlug: 'locked_inherited';
   temporalModifierSlug: 'locked_inherited' | 'global';
+  specialistModifiers?: 'override' | 'custom_routing' | 'none';
   sheetMode: 'global' | 'override';
   includeTemporal: 'global' | 'override';
   outputFormatSlug: 'global' | 'override';
@@ -1247,6 +1260,7 @@ export function resolveEffectiveInstantClarityConfig(
       generalModifierSlug: 'locked_inherited',
       comprehensiveModifierSlug: 'locked_inherited',
       temporalModifierSlug: includeTemporal ? 'locked_inherited' : 'global',
+      specialistModifiers: specialistModifiers.length > 0 ? 'override' : 'none',
       sheetMode: hasSheetOverride ? 'override' : 'global',
       includeTemporal: hasTemporalOverride ? 'override' : 'global',
       outputFormatSlug: prodOutputFormat ? 'override' : 'global',
@@ -1822,6 +1836,78 @@ export interface ReportOrderTraceDeterministicSnapshot {
   deliverablesMissing: string[];
 }
 
+export type PromptComponentResolutionStatus =
+  | 'delivered'
+  | 'missing'
+  | 'empty'
+  | 'unavailable'
+  | 'not_requested';
+
+export type SpecialistSelectionSource = 'package_config' | 'custom_routing' | 'none';
+
+export interface PromptComponentResolutionEntry {
+  role:
+    | 'master_prompt'
+    | 'general_modifier'
+    | 'specialist_modifier'
+    | 'temporal_modifier'
+    | 'comprehensive_modifier'
+    | 'output_format';
+  slug: string | null;
+  status: PromptComponentResolutionStatus;
+  delivered: boolean;
+  required: boolean;
+  versionOrHash: string | null;
+  charCount: number;
+}
+
+export interface CustomSpecialistRoutingSummary {
+  source: string;
+  jevAttempted: boolean;
+  model: string | null;
+  catalogueVersion: string | null;
+  eligibleSlugs: string[];
+  rawClassifiedSlugs: string[];
+  selectedSpecialistSlugs: string[];
+  excludedByLimitSlugs: string[];
+  intent: string | null;
+  legacyIntent: string | null;
+  fluency: string | null;
+  nativeConfidence: {
+    primarySpecialist: number | null;
+    secondarySpecialist: number | null;
+    intent: number | null;
+    fluency: number | null;
+  } | null;
+  latencyMs: number;
+  routingCallsCount: number;
+  estimatedCostUsd: number | null;
+  costBasis: 'reported' | 'unavailable';
+  fallbackUsed: boolean;
+  fallbackReason: string | null;
+  error: string | null;
+  reusedFromCheckpoint?: boolean;
+}
+
+export interface ReportOrderPromptResolution {
+  selectionSource: SpecialistSelectionSource;
+  isCustomConsultation: boolean;
+  requestedSlugs: string[];
+  selectedSlugs: string[];
+  missingRequiredSlugs: string[];
+  emptyRequiredSlugs: string[];
+  unavailableRequiredSlugs: string[];
+  components: PromptComponentResolutionEntry[];
+  routingSummary: CustomSpecialistRoutingSummary | null;
+  autoCorrectMethodologyDelivered?: boolean;
+  autoCorrectMethodologyKeys?: string[];
+  autoCorrectMethodologyTruncated?: boolean;
+  autoCorrectMethodologyTruncatedKeys?: string[];
+  autoCorrectMethodologyRawChars?: number;
+  autoCorrectMethodologyRenderedChars?: number;
+  temporalRequestedButUnavailable?: boolean;
+}
+
 export interface ReportOrderTrace {
   schemaVersion: 'ic_order_trace.1.0';
   orderId: string;
@@ -1863,6 +1949,7 @@ export interface ReportOrderTrace {
     reportOnlyModifiers: Array<{ slug: string; body: string; charCount: number }>;
     legacyPinnedDirectiveText: string | null;
   };
+  promptResolution?: ReportOrderPromptResolution | null;
   evidencePayload: {
     sourcePipeline: string;
     mode: 'vedic' | 'western';
@@ -2504,6 +2591,7 @@ export interface ReportOrderDiagnosticSummary {
     };
   };
   configurationProvenance: EffectiveInstantClarityConfigSources | null;
+  promptResolution?: ReportOrderPromptResolution | null;
   evidenceMetrics: {
     sourcePipeline: string | null;
     sheetMode: string | null;
@@ -2576,6 +2664,7 @@ export interface ReportOrderDiagnosticSummary {
       verifyUsd: number | null;
       adjudicationUsd?: number | null;
       autocorrectUsd: number | null;
+      routingUsd?: number | null;
     };
   };
   reconciliation: {
@@ -2930,6 +3019,65 @@ export function buildReportOrderDiagnosticSummary(
       })(),
     },
     configurationProvenance: t.resolvedConfig?.sources ?? null,
+    promptResolution: t.promptResolution
+      ? {
+          selectionSource: t.promptResolution.selectionSource,
+          isCustomConsultation: Boolean(t.promptResolution.isCustomConsultation),
+          requestedSlugs: [...(t.promptResolution.requestedSlugs || [])],
+          selectedSlugs: [...(t.promptResolution.selectedSlugs || [])],
+          missingRequiredSlugs: [...(t.promptResolution.missingRequiredSlugs || [])],
+          emptyRequiredSlugs: [...(t.promptResolution.emptyRequiredSlugs || [])],
+          unavailableRequiredSlugs: [...(t.promptResolution.unavailableRequiredSlugs || [])],
+          components: (t.promptResolution.components || []).map((c) => ({
+            role: c.role,
+            slug: c.slug ?? null,
+            status: c.status,
+            delivered: Boolean(c.delivered),
+            required: Boolean(c.required),
+            versionOrHash: c.versionOrHash ?? null,
+            charCount: Number.isFinite(c.charCount) ? Math.max(0, Math.round(c.charCount)) : 0,
+          })),
+          routingSummary: t.promptResolution.routingSummary
+            ? {
+                ...t.promptResolution.routingSummary,
+                eligibleSlugs: [...(t.promptResolution.routingSummary.eligibleSlugs || [])],
+                rawClassifiedSlugs: [...(t.promptResolution.routingSummary.rawClassifiedSlugs || [])],
+                selectedSpecialistSlugs: [
+                  ...(t.promptResolution.routingSummary.selectedSpecialistSlugs || []),
+                ],
+                excludedByLimitSlugs: [
+                  ...(t.promptResolution.routingSummary.excludedByLimitSlugs || []),
+                ],
+                error: truncatePreview(t.promptResolution.routingSummary.error, 200),
+              }
+            : null,
+          autoCorrectMethodologyDelivered:
+            typeof t.promptResolution.autoCorrectMethodologyDelivered === 'boolean'
+              ? t.promptResolution.autoCorrectMethodologyDelivered
+              : undefined,
+          autoCorrectMethodologyKeys: Array.isArray(t.promptResolution.autoCorrectMethodologyKeys)
+            ? [...t.promptResolution.autoCorrectMethodologyKeys]
+            : undefined,
+          autoCorrectMethodologyTruncated:
+            typeof t.promptResolution.autoCorrectMethodologyTruncated === 'boolean'
+              ? t.promptResolution.autoCorrectMethodologyTruncated
+              : undefined,
+          autoCorrectMethodologyTruncatedKeys: Array.isArray(
+            t.promptResolution.autoCorrectMethodologyTruncatedKeys
+          )
+            ? [...t.promptResolution.autoCorrectMethodologyTruncatedKeys]
+            : undefined,
+          autoCorrectMethodologyRawChars:
+            typeof t.promptResolution.autoCorrectMethodologyRawChars === 'number'
+              ? t.promptResolution.autoCorrectMethodologyRawChars
+              : undefined,
+          autoCorrectMethodologyRenderedChars:
+            typeof t.promptResolution.autoCorrectMethodologyRenderedChars === 'number'
+              ? t.promptResolution.autoCorrectMethodologyRenderedChars
+              : undefined,
+          temporalRequestedButUnavailable: Boolean(t.promptResolution.temporalRequestedButUnavailable),
+        }
+      : null,
     evidenceMetrics: {
       sourcePipeline: t.evidencePayload?.sourcePipeline ?? null,
       sheetMode: t.evidencePayload?.sheetMode ?? null,
@@ -3066,6 +3214,11 @@ export function buildReportOrderDiagnosticSummary(
         verifyUsd: roundUsdOrNull(verifySum, verifySeen),
         adjudicationUsd: roundUsdOrNull(adjSum, adjSeen),
         autocorrectUsd: roundUsdOrNull(acSum, acSeen),
+        routingUsd:
+          typeof t.promptResolution?.routingSummary?.estimatedCostUsd === 'number' &&
+          Number.isFinite(t.promptResolution.routingSummary.estimatedCostUsd)
+            ? Number(t.promptResolution.routingSummary.estimatedCostUsd.toFixed(6))
+            : null,
       },
     },
     reconciliation: recon

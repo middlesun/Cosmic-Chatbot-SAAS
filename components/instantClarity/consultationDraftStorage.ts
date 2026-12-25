@@ -76,7 +76,7 @@ export function getDraftStorageKey(scope: DraftScope): string {
 }
 
 export function createEmptyCustomDraft(
-  defaultAstrologyMode: 'vedic' | 'western' = 'vedic'
+  _defaultAstrologyMode: 'vedic' | 'western' = 'vedic'
 ): CustomConsultationDraft {
   return {
     questions: [''],
@@ -84,28 +84,28 @@ export function createEmptyCustomDraft(
     primaryProfileId: '',
     chartScope: 'single',
     partnerProfileId: '',
-    astrologyMode: defaultAstrologyMode,
+    astrologyMode: 'vedic',
   };
 }
 
 export function createEmptyPackagesDraft(
-  defaultAstrologyMode: 'vedic' | 'western' = 'vedic'
+  _defaultAstrologyMode: 'vedic' | 'western' = 'vedic'
 ): PackagesConsultationDraft {
   return {
     slots: [],
     primaryProfileId: '',
-    astrologyMode: defaultAstrologyMode,
+    astrologyMode: 'vedic',
   };
 }
 
 export function createEmptyDraftEnvelope(
-  defaultAstrologyMode: 'vedic' | 'western' = 'vedic'
+  _defaultAstrologyMode: 'vedic' | 'western' = 'vedic'
 ): ConsultationDraftEnvelope {
   return {
     version: DRAFT_STORAGE_VERSION,
     updatedAt: new Date().toISOString(),
-    custom: createEmptyCustomDraft(defaultAstrologyMode),
-    packages: createEmptyPackagesDraft(defaultAstrologyMode),
+    custom: createEmptyCustomDraft('vedic'),
+    packages: createEmptyPackagesDraft('vedic'),
   };
 }
 
@@ -169,7 +169,7 @@ function sanitizeEnvelope(raw: unknown): ConsultationDraftEnvelope | null {
     chartScope: rawCustom.chartScope === 'dual' ? 'dual' : 'single',
     partnerProfileId:
       typeof rawCustom.partnerProfileId === 'string' ? rawCustom.partnerProfileId : '',
-    astrologyMode: rawCustom.astrologyMode === 'western' ? 'western' : 'vedic',
+    astrologyMode: 'vedic',
   };
 
   const rawPackages =
@@ -208,7 +208,7 @@ function sanitizeEnvelope(raw: unknown): ConsultationDraftEnvelope | null {
     slots,
     primaryProfileId:
       typeof rawPackages.primaryProfileId === 'string' ? rawPackages.primaryProfileId : '',
-    astrologyMode: rawPackages.astrologyMode === 'western' ? 'western' : 'vedic',
+    astrologyMode: 'vedic',
   };
 
   return {

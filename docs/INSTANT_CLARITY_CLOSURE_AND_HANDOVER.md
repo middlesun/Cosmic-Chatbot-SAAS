@@ -321,3 +321,150 @@ Wait for founder authorization, then execute **§06 Controlled Deployment & Live
 2. Reconcile exact manifest against canonical GitHub tracked files and deploy **both** Workers (`cosmiccouncil-prep` first, then `cosmic-chatbot-saas`) keeping `REPORT_RECOVERY_MODE=dry_run` and `REPORT_CRON_RECOVERY_ENABLED=false`.
 3. Execute controlled **Package** (*Parenthood & Family Expansion*) and **Custom** smoke tests; verify Diagnostic Summaries show clean completion (no `output_truncated`), accurate `verificationState`/`verifierAttempted`/`verifierParsed` telemetry, and `aci_specialist_aci_children` inside `report_order_traces.promptComponents`.
 
+---
+
+## 10 — Final Stabilisation & Completion Addendum (`2026-12-25`)
+
+> **Status:** **`READY_FOR_CONTROLLED_DEPLOYMENT_PREPARATION`** *(offline verified only — NOT live/production confirmed).*  
+> **Boundaries Preserved:** Zero DB migrations (`057` applied live; `058` reserved for ChatBot), zero prod SQL, zero prod order mutations (held orders `9b7c4cbf-01ba-484a-908c-be9ef4db3934` and `14ce9d8f-3d71-4dc9-905d-b72d83c2c04b` untouched), zero paid API calls, zero GitHub pushes, zero deployments, zero new npm dependencies. Protected infra files (`wrangler.jsonc`, `wrangler.prep.jsonc`, `worker.ts`, `worker.prep.ts`) untouched. Recovery flags remain `REPORT_RECOVERY_MODE=dry_run` and `REPORT_CRON_RECOVERY_ENABLED=false`. Approved token budgets (`16,384`/`24,576`/`16,384`/`32,768` synthesis; `8,192`/`8,192`/`16,384` verify; `16,384`/`32,768` AutoCorrect; `maxPasses: 1`; `120,000` char budget; `2,200` words target) preserved.
+
+### 10.1 Four Completed Authorisation Areas (§07, §09, §10, §11)
+1. **§07 — Verification Completion & Bounded Overflow Recovery (`server/services/instantClarityVerification.ts`):**
+   - Added bounded continuation constants (`MAX_OVERFLOW_CONTINUATIONS_PER_CHUNK = 1`, `MAX_OVERFLOW_CONTINUATIONS_PER_ADJ = 1`, `MAX_PARTITION_SUBSPLIT_DEPTH = 1`, `MAX_TOTAL_SUBCHUNKS_PER_PASS = 8`) and `deadlineAtMs` guard (`isPastExecutionDeadline`).
+   - Added narrower section-preserving sub-partition repartitioning (`workQueue`) when a multi-section chunk (`>= 2` analytical sections excluding `CHART A/B` banners) suffers unrecovered `output_truncated`.
+   - Added one bounded continuation (`${stageName}_cont_1` / `${adjudicateStageName}_cont_1`) when `coverageIncomplete || overflowCount > 0`, preserving all previously reported findings and contradictions; clears overflow **fail-closed ONLY** when the continuation explicitly returns `coverageIncomplete === false && overflowCount === 0`. Parity enforced across `verify_initial`, `verify_post_correction`, and adjudication.
+2. **§09 — Intelligent Specialist Master Modifier Selection for Custom Vedic Consultations (`server/workers/reportWorker.ts`):**
+   - Reuses `classifyAdaptiveCiRouting` (`server/services/intentRouter.ts`) strictly when `mode === 'vedic' && (catalogItem.is_custom_order_template === true || catalogItem.slug === 'custom-consultation-template') && effectiveConfig.specialistModifiers.length === 0`. Package modifiers are untouched.
+   - Added optional `getAdaptiveCiConfig?()` and `routeCustomSpecialists?()` persistence adapter hooks (wired in default Supabase adapter) plus `life_context_json` projection fallback (`REPORT_PROFILE_COLUMNS_NO_LIFE_CONTEXT`) and `is_custom_order_template` on `REPORT_CATALOG_COLUMNS_P2`.
+   - Persists/reuses `order.checkpoint_json.customSpecialistRouting` across retries/AutoCorrect and passes `specialistSelectionSource` + `selectedSpecialistSlugs` into follow-up `orchestration_meta`. Tracked internally (`cost.byPurpose.routingUsd`) at **`$0` extra customer debit**.
+   - Sets `legacyIntent` using `customRoutingSummary?.legacyIntent === 'TIMING' || effectiveConfig.includeTemporal`.
+3. **§10 — Specialist Prompt Resolution Integrity & Diagnostic Summary Provenance (`lib/instantClaritySchema.ts`, `server/workers/reportWorker.ts`):**
+   - Added `specialistModifiers?: 'override' | 'custom_routing' | 'none'` to `EffectiveInstantClarityConfigSources`, plus exported `PromptComponentResolutionStatus`, `SpecialistSelectionSource`, `PromptComponentResolutionEntry`, `CustomSpecialistRoutingSummary`, and `ReportOrderPromptResolution`.
+   - Recorded compact prompt-body-free `promptResolution` and `cost.byPurpose.routingUsd` on `ReportOrderTrace` and `ReportOrderDiagnosticSummary` (`exclusions` retains `'full_prompts_and_prompt_components'`).
+   - Added `inspectPromptRecord` + `shortPromptFingerprint` (preserving legacy `{ found: true, body }` mock compatibility). Fails closed with `REQUIRED_PROMPT_MISSING` (atomic refund + persisted trace, zero generic substitution) whenever a required Specialist or core Vedic prompt is missing, empty, or unavailable. Hoisted `stepOutputs` above `checkpointState` for TDZ-safe failure trace persistence.
+4. **§11 — AutoCorrect Analytical Methodology Preservation (`server/services/instantClarityVerification.ts`, `server/workers/reportWorker.ts`):**
+   - Passes originally resolved synthesis methodology (`masterPrompt`, `generalModifier`, `specialistModifiers`, `temporalModifier`, `comprehensiveModifier`, `outputFormat`) into `verifyAndAutoCorrectConsultation()` framed explicitly as a **SUBORDINATE PRESERVATION FRAMEWORK** under the independent AutoCorrect mandate.
+   - Capped at `MAX_AUTOCORRECT_METHODOLOGY_CHARS = 32_000` (`buildAutoCorrectMethodologyPreservationBlock`). Records `autoCorrectMethodologyDelivered` and `autoCorrectMethodologyKeys` on trace and Diagnostic Summary (zero prompt bodies leaked).
+
+### 10.2 Verification, Build & Bundle Results (`2026-12-25`)
+- **Passed Instant Clarity & Platform Suites:**
+  - `npx tsx scripts/verifyInstantClarityCompletion.ts`: **`10/10 PASS`** *(§15 scenarios: Package untouched, Custom single/multi-domain + checkpoint reuse, missing/empty specialist fail-closed + refund, AutoCorrect methodology preservation + zero prompt leaks, overflow continuation recovery, fail-closed omitted `coverageIncomplete`, bounded sub-partitioning, adjudication continuation + contradiction preservation, methodology capping)*
+  - `npx tsx scripts/verifyInstantClarityCompactVerification.ts`: **`6/6 PASS`** *(Test 6 updated `verifierCalls` `2`→`4` + asserts `verify_initial_chunk_1_sub_1` ran, reflecting legitimate §07 sub-split of multi-section `chunk_1` containing `D1 + D7` before failing closed & refunding `$15`)*
+  - `npx tsx scripts/verifyInstantClarityCorrective.ts`: **`17/17 PASS`**
+  - `npx tsx scripts/verifyInstantClarityVerificationAndTrace.ts`: **`10/10 PASS`**
+  - `npx tsx scripts/verifyInstantClarityVerifierFixes.ts`: **`12/12 PASS`**
+  - `npx tsx scripts/verifyInstantClarityStabilisation.ts`: **`17/17 PASS`**
+  - `npx tsx scripts/verifyPhase01AtomicFinance.ts`: **`10/10 PASS`**
+  - `npx tsx scripts/verifyPhase03Inspector.ts`: **`7/7 PASS`**
+  - `npx tsx scripts/verifyPhase07AccountCentre.ts`: **`10/10 PASS`**
+  - `npx tsx scripts/verifyAdaptiveCi.ts`: **`18/18 PASS`**
+- **Pre-Existing Unrelated Test Failures Observed (NOT caused by §07–§11 changes; NOT masked):**
+  - `scripts/verifyInstantClarityEndToEnd.ts` Scenario 4 (Western isolation): failed with `temporal_depth_gap` major defect on Western fixture (`with044Sheet: true` with `timing_windows` deliverable lacking temporal evidence). Scenarios 1–3 passed.
+  - `scripts/verifyPhase02DurableExecution.ts` Test 3: `deepStrictEqual` mismatch on `generation_tokens_json` expecting legacy shape without `adjudicationCalls`/`autoCorrectCalls`/`verifierCalls` alongside `verificationCalls`. Tests 1–2 passed.
+- **Static Checks, Build & Read-Only Worker Bundles:**
+  - Web-purity grep (`lib/instantClaritySchema.ts`, `server/services/instantClarityVerification.ts`, `server/workers/reportWorker.ts`): **`0 node:*` imports OK**
+  - `node scripts/validateCloudflareInfra.mjs`: **`[cf:validate] OK (target=all)`**
+  - `NODE_OPTIONS="--max-old-space-size=2560" timeout 120 npm run build`: **`PASS`** (`3,086` modules, `38.83s`, `dist/assets/index-DAZYFQNk.js` `12,378.01 kB` raw / `2,362.15 kB` gz)
+  - Read-only `esbuild` (`--platform=node --target=es2022 --format=esm --conditions=workerd --external:cloudflare:* --external:node:* --minify`, outputs deleted from `/tmp`): `worker.ts` **`10.07 MiB` raw / `2.73 MiB` gz**; `worker.prep.ts` **`5.48 MiB` raw / `1.49 MiB` gz**.
+  - Full `NODE_OPTIONS="--max-old-space-size=4096" npm run lint` (`tsc --noEmit`): **`OUTSTANDING_FOR_CI`** (container has `4.0Gi` RAM / `0B` swap).
+
+### 10.3 Cumulative File Manifest (This Assignment)
+- **Modified code/test files (4):**
+  - `lib/instantClaritySchema.ts`
+  - `server/services/instantClarityVerification.ts`
+  - `server/workers/reportWorker.ts`
+  - `scripts/verifyInstantClarityCompactVerification.ts`
+- **Created test file (1):**
+  - `scripts/verifyInstantClarityCompletion.ts` *(`10/10 PASS`)*
+- **Updated documentation (3):**
+  - `docs/INSTANT_CLARITY_CLOSURE_AND_HANDOVER.md`
+  - `docs/PROJECT_STATUS.md`
+  - `docs/SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md`
+- **Deleted:** **None (`0` files).**
+- **Protected files untouched:** `wrangler.jsonc`, `wrangler.prep.jsonc`, `worker.ts`, `worker.prep.ts`.
+
+### 10.4 Known Incident Limitations & Controlled Deployment Prerequisites
+- `CC-9AA6FB5F6EC3`: raw truncated verifier responses absent; `CC-63A555C1BF46`: 11 remaining defects unclassified (no live trace JSON on disk).
+- Run `NODE_OPTIONS="--max-old-space-size=4096" npm run lint` (`tsc --noEmit`) in CI/local prior to deploy (`0` errors required).
+- Reconcile manifest against canonical GitHub tracked files; execute isolated PG transaction tests, deploy **both** Workers (`cosmiccouncil-prep` then `cosmic-chatbot-saas`) with `REPORT_RECOVERY_MODE=dry_run` and `REPORT_CRON_RECOVERY_ENABLED=false`, keep held orders (`9b7c4cbf-...`, `14ce9d8f-...`) untouched, and run Package + Custom smoke tests confirming `promptResolution`, `customSpecialistRouting`, `autoCorrectMethodologyDelivered`, clean verifier completion, and zero prompt leakage in Diagnostic Summary.
+
+---
+
+## 11 — Vedic-Exclusive Product Scope & Final Release Closure Addendum (`2026-12-25`)
+
+> **Status:** **`READY_FOR_CONTROLLED_DEPLOYMENT_PREPARATION`** *(offline verified only — NOT live/production confirmed).*  
+> **Permanent Product Decision:** **Instant Clarity is exclusively a Vedic / Jyotisha (Sidereal / Lahiri) analytical consultation and report service.** Western astrology remains fully supported in unrelated CosmicCouncil modules (Chat, AI Companions, Dashboard, ChartViewer, BirthChartPage, Apps).  
+> **Boundaries Preserved:** Zero DB migrations (`057` applied live; `058` reserved for ChatBot; `0` new migrations), zero prod SQL, zero prod order mutations (held orders `9b7c4cbf-01ba-484a-908c-be9ef4db3934` and `14ce9d8f-3d71-4dc9-905d-b72d83c2c04b` untouched), zero paid API calls, zero GitHub pushes, zero deployments, zero new npm dependencies. Protected infra (`wrangler.jsonc`, `wrangler.prep.jsonc`, `worker.ts`, `worker.prep.ts`) untouched. Recovery flags remain `REPORT_RECOVERY_MODE=dry_run` and `REPORT_CRON_RECOVERY_ENABLED=false`. Approved token budgets (`16,384`/`24,576`/`16,384`/`32,768` synthesis; `8,192`/`8,192`/`16,384` verify; `16,384`/`32,768` AutoCorrect; `maxPasses: 1`; `120,000` char budget; `2,200` words target) preserved.
+
+### 11.1 §01 — Vedic-Exclusive Enforcement Across UI, Catalogue & Server
+- **Shared helper (`lib/instantClaritySchema.ts`):** Exported `isWesternReportCatalogConfig(ciConfigRaw)` to identify Western-only catalogue templates (`ci_config_json.traditionMode === 'western'`).
+- **Catalogue filtering (`server/routes/instantClarity.ts`, `server/routes/reports.ts`):** Filters Western-only templates out of `GET /api/instant-clarity/catalog`, preview samples, and `GET /api/reports/catalog` (primary & post-seed) **before** DTO serialization (`ci_config_json` remains stripped). Database rows are preserved intact.
+- **Checkout & Batch rejection before debit (`server/services/instantClarityCheckout.ts`):** `resolveAstrologyMode` always defaults omitted mode to `'vedic'` (never inherits `actor.defaultAstrologyMode === 'western'`). Both explicit `'western'` requests and Western `ci_config_json` templates fail closed in `prepareOrderItems` with `400 VEDIC_ONLY_REPORT` **before** profile activation, credit debit, or DB insert (applies to single and batch orders).
+- **Admin test-order & retry enforcement (`server/routes/adminInstantClarity.ts`):** Rejects `'western'` requests and Western templates on `POST /test-orders` (before activation/insert) and rejects retrying historical `'western'` orders on `POST /orders/:id/retry` (`400 VEDIC_ONLY_REPORT`). Historical inspection/list/trace routes remain intact.
+- **Queue & Worker rejection (`server/workers/reportWorker.ts`):** Unfinalized `'western'` orders invoke `processReportOrderWithDeps(..., 'western')`, reject **before** evidence loading or any LLM call (`errorCode: 'VEDIC_ONLY_REPORT'`, atomic refund via `refundOrderOnFailure`), and `ack` with `reason: 'vedic_only_rejected'` (never retry).
+- **Customer & Admin UI updates:** Removed Vedic/Western tradition selectors from `UniversalConsultationForm.tsx` (Custom & Package flows), `PackageDetailSheet.tsx`, `ReportsStore.tsx` (header + modal), and forced `astrologyMode: 'vedic'` in `consultationDraftStorage.ts` and submit payloads; restricted new Admin test-order Tradition dropdown in `OrdersDiagnosticsTab.tsx` to `Vedic · Lahiri`. **Preserved** historical `modeTag` on `My Reports` order cards, follow-up chats, PDFs, and financial records.
+- **Shared Western capabilities preserved outside Instant Clarity:** Verified intact across `ChatWorkspace.tsx`, `AppDashboardHome.tsx`, `ChartViewer.tsx`, `BirthChartPage.tsx`, `CompanionSetupView.tsx`, `ChatSettingsModal.tsx`, `AppsHub.tsx`, `AccountSettingsModal.tsx`, and `MiniAppRunner.tsx`.
+
+### 11.2 §02 — Advanced Analytical Configurability Preserved
+- `ProductEditorialEditor.tsx` kept untouched (retains legacy tradition display for historical DB rows).
+- Verified via `verifyInstantClarityCompletion.ts` Test 16 that `resolveEffectiveInstantClarityConfig` preserves `sheetMode` (`micro` / `domain` / `full`), `includeTemporal` (conditional/mandatory), single & dual-chart intelligence, locked inherited `masterPromptSlug` / `generalModifierSlug` / `comprehensiveModifierSlug` / `temporalModifierSlug`, single/multi `specialistModifiers`, `outputFormatSlug`, `executionStrategy` (`unified`, `investigation_and_synthesis`, `multi_pass`), `investigativeInstructions`, deliverables, model/temperature/reasoning/token overrides, and independent verification + AutoCorrect (`autoCorrect.maxOutputTokens`).
+
+### 11.3 §03 — Final Release Check Resolutions
+1. **`verifyPhase02DurableExecution.ts` Test 3 (Resolved):** Conclusive root cause was solely an outdated 5-key `deepEqual` assertion on `generation_tokens_json`. Updated expected object to include `verifierCalls: 0, adjudicationCalls: 0, autoCorrectCalls: 0` → **`10/10 PASS`**.
+2. **AutoCorrect `32,000`-char methodology cap (Defect Fixed):** Uniform division truncated realistic ~40k–65k stacks silently while reporting `autoCorrectMethodologyDelivered: true`. Raised `MAX_AUTOCORRECT_METHODOLOGY_CHARS` from `32_000` to **`96_000`** with **priority-aware water-filling** (`master_prompt`, `general_modifier`, `specialist:*` tier 1; `temporal_modifier` tier 2; `comprehensive_modifier` tier 3; `output_format` tier 4) and explicit non-silent truncation telemetry (`autoCorrectMethodologyTruncated`, `autoCorrectMethodologyTruncatedKeys`, `autoCorrectMethodologyRawChars`, `autoCorrectMethodologyRenderedChars`) propagated through block header, trace, and Diagnostic Summary (`lib/instantClaritySchema.ts`, `server/services/instantClarityVerification.ts`, `server/workers/reportWorker.ts`).
+3. **`verifyInstantClarityEndToEnd.ts` Scenario 4 (Replaced):** Replaced obsolete Western report execution scenario with Vedic-exclusive rejection (`VEDIC_ONLY_REPORT`, `0` sheet loads, `0` prompts, `0` LLM calls) plus preservation check for `western_astrologer` / `AstrologyModeToggle` outside Instant Clarity → **`10/10 PASS`**.
+4. **Bounded overflow continuation parity:** Confirmed across `verifyInstantClarityCompletion.ts` (Tests 9–12), `CompactVerification` (`6/6`), and `Corrective` (`17/17`).
+
+### 11.4 Verification, Build & Bundle Results (`2026-12-25`)
+- **Offline Regression Suites:**
+  - `npx tsx scripts/verifyInstantClarityCompletion.ts`: **`13/13 PASS`** *(includes Test 13 non-silent `96_000` budget + ~55k no-truncation, Test 14 checkout rejection/default, Test 15 queue/worker rejection+refund, Test 16 Admin configurability matrix)*
+  - `npx tsx scripts/verifyInstantClarityEndToEnd.ts`: **`10/10 PASS`**
+  - `npx tsx scripts/verifyPhase02DurableExecution.ts`: **`10/10 PASS`**
+  - `npx tsx scripts/verifyInstantClarityCompactVerification.ts`: **`6/6 PASS`**
+  - `npx tsx scripts/verifyInstantClarityCorrective.ts`: **`17/17 PASS`**
+  - `npx tsx scripts/verifyInstantClarityVerificationAndTrace.ts`: **`10/10 PASS`**
+  - `npx tsx scripts/verifyInstantClarityVerifierFixes.ts`: **`12/12 PASS`**
+  - `npx tsx scripts/verifyInstantClarityStabilisation.ts`: **`17/17 PASS`**
+  - `npx tsx scripts/verifyPhase01AtomicFinance.ts`: **`10/10 PASS`**
+  - `npx tsx scripts/verifyPhase03Inspector.ts`: **`7/7 PASS`**
+  - `npx tsx scripts/verifyPhase07AccountCentre.ts`: **`10/10 PASS`**
+  - `npx tsx scripts/verifyAdaptiveCi.ts`: **`18/18 PASS`**
+- **Static Checks, Build & Read-Only Worker Bundles:**
+  - Web-purity grep (`lib/instantClaritySchema.ts`, `server/services/instantClarityVerification.ts`, `server/workers/reportWorker.ts`): **`0 node:*` imports OK**
+  - `node scripts/validateCloudflareInfra.mjs`: **`[cf:validate] OK (target=all)`**
+  - `NODE_OPTIONS="--max-old-space-size=2560" timeout 120 npm run build`: **`PASS`** (`3,086` modules, `40.31s`, `dist/assets/index-DADnuPLU.js` `12,376.77 kB` raw / `2,361.99 kB` gz)
+  - Read-only `esbuild` (`--platform=node --target=es2022 --format=esm --conditions=workerd --external:cloudflare:* --external:node:* --minify`, outputs deleted): `worker.ts` **`10.08 MiB` raw / `2.73 MiB` gz**; `worker.prep.ts` **`5.48 MiB` raw / `1.49 MiB` gz**
+  - Full `NODE_OPTIONS="--max-old-space-size=4096" npm run lint` (`tsc --noEmit`): **`OUTSTANDING_FOR_CI`** (container `4.0Gi` RAM / `0B` swap).
+
+### 11.5 Cumulative File Manifest (§11 Assignment)
+- **Modified code files (12):**
+  - `lib/instantClaritySchema.ts`
+  - `server/services/instantClarityCheckout.ts`
+  - `server/routes/instantClarity.ts`
+  - `server/routes/reports.ts`
+  - `server/routes/adminInstantClarity.ts`
+  - `server/services/instantClarityVerification.ts`
+  - `server/workers/reportWorker.ts`
+  - `components/instantClarity/consultationDraftStorage.ts`
+  - `components/instantClarity/UniversalConsultationForm.tsx`
+  - `components/instantClarity/PackageDetailSheet.tsx`
+  - `components/app/ReportsStore.tsx`
+  - `components/admin/instantClarity/OrdersDiagnosticsTab.tsx`
+- **Modified test files (3):**
+  - `scripts/verifyPhase02DurableExecution.ts`
+  - `scripts/verifyInstantClarityEndToEnd.ts`
+  - `scripts/verifyInstantClarityCompletion.ts`
+- **Updated documentation (3):**
+  - `docs/INSTANT_CLARITY_CLOSURE_AND_HANDOVER.md`
+  - `docs/PROJECT_STATUS.md`
+  - `docs/SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md`
+- **Created / Deleted:** **`0` created, `0` deleted.**
+- **Protected files untouched:** `wrangler.jsonc`, `wrangler.prep.jsonc`, `worker.ts`, `worker.prep.ts`.
+
+### 11.6 Known Limitations & Controlled Deployment Prerequisites
+- `CC-9AA6FB5F6EC3` raw truncated verifier responses absent; `CC-63A555C1BF46` 11 remaining defects unclassified; live `system_prompts` rows and model caps unverified offline.
+- Historical migration `053` SQL retains legacy `western` branch (not modified — applied historical migration); app-layer enforcement blocks any `'western'` payload from reaching the RPC.
+- `ProductEditorialEditor.tsx` retains legacy tradition display so historical Western DB rows remain readable/editable; `PackageDetailSheet.tsx` keeps existing optional props to avoid caller churn.
+- External launch gates remain open: CI `tsc --noEmit`, `COM-003`, `OPS-002`, `OPS-003`, `UX-001`, isolated PG concurrency tests, duplicate-refund reconciliation, and held orders (`9b7c4cbf-...`, `14ce9d8f-...`) with `REPORT_RECOVERY_MODE=dry_run` and `REPORT_CRON_RECOVERY_ENABLED=false`.
+
+

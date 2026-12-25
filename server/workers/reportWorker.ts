@@ -43,9 +43,18 @@ import { createSupabaseToolkitRepository } from '../services/orchestration/supab
 import {
   DEFAULT_ADAPTIVE_CI_CONFIG,
   getActiveRecipeBySlug,
+  getChatbotConfig,
   getInstantClarityGlobalSettings,
   getResolvedOpenRouterRuntime,
+  type AdaptiveCiConfig,
 } from '../services/platformSettings';
+import {
+  classifyAdaptiveCiRouting,
+  type AdaptiveCiEligibleCartridge,
+  type AdaptiveCiRoutingInput,
+  type AdaptiveCiRoutingResult,
+  type LifeContextData,
+} from '../services/intentRouter';
 import { CORE_COUNCIL_CONSTITUTION, resolvePromptModules } from '../services/promptDefaults';
 import type { ReportPromptStep } from '../services/reportDefaults';
 import {
@@ -70,18 +79,23 @@ import {
   VERIFIER_ADAPTIVE_CEILING,
   type ConsultationCiConfig,
   type ConsultationDeliverable,
+  type CustomSpecialistRoutingSummary,
   type EffectiveInstantClarityConfig,
   type EffectiveInstantClarityConfigSources,
   type InstantClarityGlobalSettings,
   type InstantClarityReasoningEffort,
+  type PromptComponentResolutionEntry,
+  type PromptComponentResolutionStatus,
   type ReportOrderCheckpointInventory,
   type ReportOrderCostDisplayState,
   type ReportOrderLifecycleState,
+  type ReportOrderPromptResolution,
   type ReportOrderTrace,
   type ReportOrderTraceProfileSnapshot,
   type ReportOrderTracePromptComponent,
   type ReportOrderTraceStage,
   type ReportOrderVerificationState,
+  type SpecialistSelectionSource,
   type VerificationConfig,
 } from '../../lib/instantClaritySchema';
 import {
@@ -101,6 +115,7 @@ import {
   isFinishReasonTruncated,
   VerificationPipelineError,
   verifyAndAutoCorrectConsultation,
+  type AutoCorrectOriginalMethodology,
   type DeterministicVerificationResult,
   type VerificationDefect,
   type VerificationErrorDetails,
@@ -436,6 +451,11 @@ export interface ReportCheckpointState {
   }>;
   lastAutoCorrectedMarkdown?: string | null;
   autoCorrectPasses?: number;
+  customSpecialistRouting?: {
+    selectedSlugs: string[];
+    routingSummary: CustomSpecialistRoutingSummary;
+    resolvedAt: string;
+  } | null;
   lastStageTelemetry?: ReportStageTelemetrySummary;
   costState?: {
     promptTokens: number;
@@ -717,6 +737,7 @@ export interface ReportProfileRecord {
   chart_json?: Record<string, unknown> | null;
   canonical_layer_a_json?: Record<string, unknown> | null;
   chart_text_context?: string | null;
+  life_context_json?: LifeContextData | null;
 }
 
 export interface ReportCatalogRecord {
@@ -726,6 +747,7 @@ export interface ReportCatalogRecord {
   category: string;
   price_credits?: number | null;
   is_active?: boolean | null;
+  is_custom_order_template?: boolean | null;
   customer_question?: string | null;
   prompt_chain_json?: unknown;
   model_id?: string | null;
@@ -882,6 +904,8 @@ export interface ReportWorkerPersistenceAdapter {
   } | null>;
   getGlobalSettings?(): Promise<InstantClarityGlobalSettings>;
   resolveMasterPrompt?(slug: string | null | undefined): Promise<ResolvedMasterPromptRecord>;
+  getAdaptiveCiConfig?(): Promise<AdaptiveCiConfig | null>;
+  routeCustomSpecialists?(input: AdaptiveCiRoutingInput): Promise<AdaptiveCiRoutingResult>;
   getTransitsText(mode: 'vedic' | 'western'): Promise<string>;
   getRuntimeConfig(): Promise<{ consultationModel: string; reportPassMaxTokens: number }>;
   resolveRecipe(slug: string): Promise<{
@@ -969,9 +993,10 @@ const REPORT_PROFILE_COLUMNS_LEGACY =
   'id, user_id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, is_activated, updated_at, chart_json';
 const REPORT_PROFILE_COLUMNS_WITH_ANALYTICAL_TS = `${REPORT_PROFILE_COLUMNS_LEGACY}, analytical_updated_at`;
 const REPORT_PROFILE_COLUMNS_WITH_CANONICAL_ONLY = `${REPORT_PROFILE_COLUMNS_LEGACY}, canonical_layer_a_json`;
-const REPORT_PROFILE_COLUMNS = `${REPORT_PROFILE_COLUMNS_LEGACY}, analytical_updated_at, canonical_layer_a_json`;
+const REPORT_PROFILE_COLUMNS = `${REPORT_PROFILE_COLUMNS_LEGACY}, analytical_updated_at, canonical_layer_a_json, life_context_json`;
+const REPORT_PROFILE_COLUMNS_NO_LIFE_CONTEXT = `${REPORT_PROFILE_COLUMNS_LEGACY}, analytical_updated_at, canonical_layer_a_json`;
 const REPORT_CATALOG_COLUMNS_P2 =
-  'id, slug, name, category, price_credits, is_active, customer_question, prompt_chain_json, model_id, deliverables_json, ci_config_json, verification_config_json, internal_profile_tier';
+  'id, slug, name, category, price_credits, is_active, is_custom_order_template, customer_question, prompt_chain_json, model_id, deliverables_json, ci_config_json, verification_config_json, internal_profile_tier';
 const REPORT_CATALOG_COLUMNS = 'id, name, category, prompt_chain_json, model_id';
 
 let cachedProcessWorkerPrefix: string | null = null;
@@ -1818,12 +1843,15 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
         const msg = String(error.message || '');
         const missingTs = /analytical_updated_at/i.test(msg);
         const missingCan = /canonical_layer_a_json/i.test(msg);
+        const missingLife = /life_context_json/i.test(msg);
         const retryCols =
-          missingTs && !missingCan
-            ? REPORT_PROFILE_COLUMNS_WITH_CANONICAL_ONLY
-            : missingCan && !missingTs
-              ? REPORT_PROFILE_COLUMNS_WITH_ANALYTICAL_TS
-              : REPORT_PROFILE_COLUMNS_LEGACY;
+          missingLife && !missingTs && !missingCan
+            ? REPORT_PROFILE_COLUMNS_NO_LIFE_CONTEXT
+            : missingTs && !missingCan
+              ? REPORT_PROFILE_COLUMNS_WITH_CANONICAL_ONLY
+              : missingCan && !missingTs
+                ? REPORT_PROFILE_COLUMNS_WITH_ANALYTICAL_TS
+                : REPORT_PROFILE_COLUMNS_LEGACY;
         const retry = await supabaseAdmin
           .from('profiles')
           .select(retryCols)
@@ -2392,6 +2420,15 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
 
     resolveMasterPrompt(slug) {
       return resolveMasterPromptFromDb(slug);
+    },
+
+    async getAdaptiveCiConfig() {
+      const cfg = await getChatbotConfig();
+      return cfg.adaptive_ci_config ?? null;
+    },
+
+    routeCustomSpecialists(input) {
+      return classifyAdaptiveCiRouting(input);
     },
 
     async getTransitsText(mode) {
@@ -3425,10 +3462,16 @@ export async function handleReportQueueMessage(
     return { action: 'ack', reason: 'already_finalized' };
   }
 
-  const mode: 'vedic' | 'western' =
-    existing.astrology_mode === 'western' || msg.body?.astrologyMode === 'western'
-      ? 'western'
-      : 'vedic';
+  if (existing.astrology_mode === 'western' || msg.body?.astrologyMode === 'western') {
+    const result = await processReportOrderWithDeps(orderId, deps, msg.body?.appOrigin, 'western', {
+      workerId: options?.workerId,
+    });
+    return {
+      action: 'ack',
+      reason: result.errorCode === 'VEDIC_ONLY_REPORT' ? 'vedic_only_rejected' : 'completed',
+    };
+  }
+  const mode: 'vedic' | 'western' = 'vedic';
   const result = await processReportOrderWithDeps(orderId, deps, msg.body?.appOrigin, mode, {
     workerId: options?.workerId,
   });
@@ -4062,6 +4105,18 @@ export async function processReportOrderWithDeps(
     });
   };
 
+  // Enforce Vedic-exclusive Instant Clarity execution eligibility BEFORE any evidence load or LLM call!
+  if (mode === 'western') {
+    const reason =
+      'Instant Clarity consultations and reports are currently offered exclusively in Vedic Astrology (Jyotisha / Sidereal). This unsupported Western request was not executed and any unrefunded charge has been reversed.';
+    await refundOrderOnFailure(reason);
+    return {
+      ok: false,
+      error: reason,
+      errorCode: 'VEDIC_ONLY_REPORT',
+    };
+  }
+
   if (!(await deps.isLlmConfigured())) {
     const reason = 'OPENROUTER_API_KEY is not configured on the server.';
     await refundOrderOnFailure(reason);
@@ -4233,6 +4288,194 @@ export async function processReportOrderWithDeps(
           )
         : [];
 
+    const intakeContextBlockEarly = formatIntakeAnswersForPrompt(order.intake_answers_json);
+    const isCustomConsultation =
+      catalogItem.is_custom_order_template === true ||
+      catalogItem.slug === 'custom-consultation-template';
+    const isCustomVedicRoutingEligible =
+      mode === 'vedic' &&
+      isCustomConsultation &&
+      effectiveConfig.specialistModifiers.length === 0;
+
+    // §09: Intelligent Specialist Master Modifier Selection strictly for Custom Vedic consultations
+    // with empty configured specialistModifiers. Package-configured modifiers are NEVER overridden.
+    let specialistSelectionSource: SpecialistSelectionSource =
+      effectiveConfig.specialistModifiers.length > 0 ? 'package_config' : 'none';
+    let selectedSpecialistSlugs: string[] = [...effectiveConfig.specialistModifiers];
+    let customRoutingSummary: CustomSpecialistRoutingSummary | null = null;
+    let customRoutingCostUsd: number | null = null;
+
+    let pendingCustomSpecialistRouting: ReportCheckpointState['customSpecialistRouting'] =
+      order.checkpoint_json?.customSpecialistRouting ?? null;
+
+    if (isCustomVedicRoutingEligible) {
+      const priorRouted = order.checkpoint_json?.customSpecialistRouting;
+      if (
+        priorRouted &&
+        Array.isArray(priorRouted.selectedSlugs) &&
+        priorRouted.routingSummary
+      ) {
+        // Reuse exact routed methodology across retries/checkpoints/AutoCorrect/follow-up.
+        selectedSpecialistSlugs = [...priorRouted.selectedSlugs];
+        specialistSelectionSource = 'custom_routing';
+        customRoutingSummary = {
+          ...priorRouted.routingSummary,
+          reusedFromCheckpoint: true,
+        };
+      } else {
+        try {
+          const adaptiveCfg =
+            (deps.getAdaptiveCiConfig
+              ? await deps.getAdaptiveCiConfig()
+              : (await getChatbotConfig()).adaptive_ci_config) || DEFAULT_ADAPTIVE_CI_CONFIG;
+          const temporalSlugLower = (effectiveConfig.temporalModifierSlug || '').trim().toLowerCase();
+          const candidateCartridges = [...(adaptiveCfg.cartridges || [])]
+            .filter(
+              (c) =>
+                !c.mandatory &&
+                c.enabled !== false &&
+                c.published !== false &&
+                Boolean(c.slug?.trim()) &&
+                (!temporalSlugLower || c.slug.trim().toLowerCase() !== temporalSlugLower)
+            )
+            .sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug));
+
+          // Check real prompt body availability via memoized resolver so selected slugs aren't fetched twice.
+          const resolvedCandidates = await Promise.all(
+            candidateCartridges.map(async (entry) => {
+              try {
+                const rec = await resolvePromptFn(entry.slug);
+                const charCount =
+                  rec && rec.status === 'found' && rec.promptBody?.trim()
+                    ? rec.promptBody.trim().length
+                    : 0;
+                return { entry, charCount };
+              } catch {
+                return { entry, charCount: 0 };
+              }
+            })
+          );
+
+          const eligibleCartridges: AdaptiveCiEligibleCartridge[] = resolvedCandidates.map(
+            ({ entry, charCount }) => ({
+              slug: entry.slug,
+              label: entry.label,
+              routingDescription: entry.routingDescription,
+              mandatory: false,
+              enabled: entry.enabled !== false,
+              published: entry.published !== false,
+              charCount,
+            })
+          );
+
+          const routingPromptParts = [
+            `Consultation objective: ${catalogItem.name}${catalogItem.category ? ` (${catalogItem.category})` : ''}`,
+            order.user_questions?.trim() ? `Specific customer questions:\n${order.user_questions.trim()}` : '',
+            order.custom_question_text?.trim()
+              ? `Customer situation & custom question:\n${order.custom_question_text.trim()}`
+              : '',
+            intakeContextBlockEarly ? `Customer intake context:\n${intakeContextBlockEarly}` : '',
+            partnerProfile
+              ? 'Relationship context: Dual-chart / partner synastry consultation involving Chart A and Chart B.'
+              : '',
+          ].filter(Boolean);
+
+          const routingInput: AdaptiveCiRoutingInput = {
+            userPrompt: routingPromptParts.join('\n\n') || catalogItem.name,
+            lifeContext: profile.life_context_json ?? null,
+            cartridges: eligibleCartridges,
+            maxSpecialists: Math.max(1, Math.min(4, adaptiveCfg.max_specialists || 2)),
+            timeoutMs: adaptiveCfg.jev_timeout_ms,
+            model: adaptiveCfg.jev_model || undefined,
+            jevEnabled: adaptiveCfg.jev_enabled !== false,
+            modeSlug: 'vedic',
+          };
+
+          const routingResult = deps.routeCustomSpecialists
+            ? await deps.routeCustomSpecialists(routingInput)
+            : await classifyAdaptiveCiRouting(routingInput);
+
+          selectedSpecialistSlugs = Array.from(
+            new Set(
+              (routingResult.selectedSpecialistSlugs || [])
+                .map((s) => String(s || '').trim())
+                .filter(Boolean)
+            )
+          );
+          specialistSelectionSource = 'custom_routing';
+          customRoutingSummary = {
+            source: routingResult.source,
+            jevAttempted: Boolean(routingResult.jevAttempted),
+            model: routingResult.model ?? null,
+            catalogueVersion: routingResult.catalogueVersion ?? null,
+            eligibleSlugs: [...(routingResult.eligibleSlugs || [])],
+            rawClassifiedSlugs: [...(routingResult.rawClassifiedSlugs || [])],
+            selectedSpecialistSlugs: [...selectedSpecialistSlugs],
+            excludedByLimitSlugs: [...(routingResult.excludedByLimitSlugs || [])],
+            intent: routingResult.intent ?? null,
+            legacyIntent: routingResult.legacyIntent ?? null,
+            fluency: routingResult.fluency ?? null,
+            nativeConfidence: routingResult.nativeConfidence
+              ? { ...routingResult.nativeConfidence }
+              : null,
+            latencyMs: Number.isFinite(routingResult.latencyMs)
+              ? Math.max(0, Math.round(routingResult.latencyMs))
+              : 0,
+            routingCallsCount: Number.isFinite(routingResult.routingCallsCount)
+              ? Math.max(0, Math.round(routingResult.routingCallsCount))
+              : 0,
+            estimatedCostUsd:
+              typeof routingResult.estimatedCostUsd === 'number' &&
+              Number.isFinite(routingResult.estimatedCostUsd)
+                ? routingResult.estimatedCostUsd
+                : null,
+            costBasis: routingResult.costBasis,
+            fallbackUsed: Boolean(routingResult.fallbackUsed),
+            fallbackReason: routingResult.fallbackReason ?? null,
+            error: routingResult.error ?? null,
+            reusedFromCheckpoint: false,
+          };
+          customRoutingCostUsd = customRoutingSummary.estimatedCostUsd;
+
+          // Hold routed methodology until checkpointState is initialized (persisted right below).
+          pendingCustomSpecialistRouting = {
+            selectedSlugs: [...selectedSpecialistSlugs],
+            routingSummary: { ...customRoutingSummary },
+            resolvedAt: new Date().toISOString(),
+          };
+        } catch (routeErr) {
+          specialistSelectionSource = 'custom_routing';
+          customRoutingSummary = {
+            source: 'fallback_error',
+            jevAttempted: false,
+            model: null,
+            catalogueVersion: null,
+            eligibleSlugs: [],
+            rawClassifiedSlugs: [],
+            selectedSpecialistSlugs: [],
+            excludedByLimitSlugs: [],
+            intent: null,
+            legacyIntent: null,
+            fluency: null,
+            nativeConfidence: null,
+            latencyMs: 0,
+            routingCallsCount: 0,
+            estimatedCostUsd: null,
+            costBasis: 'unavailable',
+            fallbackUsed: true,
+            fallbackReason: 'custom_routing_exception',
+            error: routeErr instanceof Error ? routeErr.message : String(routeErr),
+            reusedFromCheckpoint: false,
+          };
+        }
+      }
+      effectiveConfigSources.specialistModifiers = 'custom_routing';
+    } else if (effectiveConfig.specialistModifiers.length > 0) {
+      effectiveConfigSources.specialistModifiers = 'override';
+    } else {
+      effectiveConfigSources.specialistModifiers = 'none';
+    }
+
     // Wave 3: Run Chart A dossier, Chart B dossier (strictly isolated repos), verifier/autocorrect prompts,
     // and Vedic Adaptive CI prompts + report-only modifiers concurrently.
     const toolkitRepo = deps.getToolkitRepository(profile);
@@ -4287,7 +4530,7 @@ export async function processReportOrderWithDeps(
             effectiveConfig.outputFormatSlug
               ? resolvePromptFn(effectiveConfig.outputFormatSlug)
               : Promise.resolve(null),
-            ...effectiveConfig.specialistModifiers.map((slug) => resolvePromptFn(slug)),
+            ...selectedSpecialistSlugs.map((slug) => resolvePromptFn(slug)),
           ])
         : Promise.resolve(null),
       reportOnlySlugs.length > 0 ? resolvePromptBodiesMemo(reportOnlySlugs) : Promise.resolve(null),
@@ -4384,6 +4627,21 @@ export async function processReportOrderWithDeps(
     // mode === 'western' stays 100% isolated on its existing path with zero Vedic prompts or 044 sheets.
     let vedicAdaptiveCiPrompt: AdaptiveCiBuiltPrompt | null = null;
     let reportDirectiveText = '';
+    let originalSynthesisMethodology: AutoCorrectOriginalMethodology | null = null;
+    let promptResolution: ReportOrderPromptResolution = {
+      selectionSource: specialistSelectionSource,
+      isCustomConsultation,
+      requestedSlugs: [...effectiveConfig.specialistModifiers],
+      selectedSlugs: [...selectedSpecialistSlugs],
+      missingRequiredSlugs: [],
+      emptyRequiredSlugs: [],
+      unavailableRequiredSlugs: [],
+      components: [],
+      routingSummary: customRoutingSummary,
+      autoCorrectMethodologyDelivered: false,
+      autoCorrectMethodologyKeys: [],
+      temporalRequestedButUnavailable: false,
+    };
     const capturedPromptComponents: ReportOrderTracePromptComponent[] = [];
     const capturedReportOnlyModifiers: Array<{ slug: string; body: string; charCount: number }> = [];
     const capturedPrimaryStages: ReportOrderTraceStage[] = [];
@@ -4440,6 +4698,7 @@ export async function processReportOrderWithDeps(
     const costRef: { usd: number | null } = { usd: priorCostUsd };
     let anyCostMissing = Boolean(priorCostState?.anyCostMissing);
 
+    let stepOutputs: StepOutputRecord[] = [];
     const checkpointState: ReportCheckpointState = {
       version: 1,
       stageKey: order.checkpoint_json?.stageKey || 'prep',
@@ -4453,6 +4712,7 @@ export async function processReportOrderWithDeps(
         : [],
       lastAutoCorrectedMarkdown: order.checkpoint_json?.lastAutoCorrectedMarkdown ?? null,
       autoCorrectPasses: order.checkpoint_json?.autoCorrectPasses ?? 0,
+      customSpecialistRouting: pendingCustomSpecialistRouting,
       lastStageTelemetry: order.checkpoint_json?.lastStageTelemetry,
       costState: {
         ...tokenTotals,
@@ -4461,6 +4721,14 @@ export async function processReportOrderWithDeps(
         costIsPartial: true,
       },
     };
+    if (
+      pendingCustomSpecialistRouting &&
+      !order.checkpoint_json?.customSpecialistRouting
+    ) {
+      await writeFenced({
+        checkpoint_json: { ...checkpointState },
+      }).catch(() => {});
+    }
 
     const persistIncrementalCheckpoint = async (params: {
       stageKey: string;
@@ -4693,6 +4961,7 @@ export async function processReportOrderWithDeps(
           reportOnlyModifiers: capturedReportOnlyModifiers,
           legacyPinnedDirectiveText: traceInput.legacyPinnedDirectiveText,
         },
+        promptResolution,
         evidencePayload: {
           sourcePipeline: dossier.sourcePipeline,
           mode,
@@ -4864,6 +5133,210 @@ export async function processReportOrderWithDeps(
           .join('\n\n---\n\n');
       }
 
+      // §10: Evaluate resolution status & safe fingerprint for every mandatory & specialist prompt component.
+      const shortPromptFingerprint = (body: string | null | undefined, explicit: string | null | undefined): string | null => {
+        if (explicit && String(explicit).trim()) return String(explicit).trim();
+        const text = typeof body === 'string' ? body.trim() : '';
+        if (!text) return null;
+        let h = 2166136261;
+        for (let i = 0; i < text.length; i += 1) {
+          h ^= text.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return `fnv1a_${(h >>> 0).toString(16)}`;
+      };
+      const inspectPromptRecord = (
+        rec: ResolvedMasterPromptRecord | null | undefined,
+        slug: string | null | undefined,
+        role: PromptComponentResolutionEntry['role'],
+        required: boolean
+      ): PromptComponentResolutionEntry => {
+        const cleanSlug = slug && String(slug).trim() ? String(slug).trim() : null;
+        if (!cleanSlug) {
+          return {
+            role,
+            slug: null,
+            status: 'not_requested',
+            delivered: false,
+            required: false,
+            versionOrHash: null,
+            charCount: 0,
+          };
+        }
+        const recAny = rec as unknown as Record<string, unknown> | null | undefined;
+        // Preserve compatibility with legacy mock shape { slug, found: true, body: '...' }
+        if (recAny && recAny.found === true && typeof recAny.body === 'string' && !('status' in recAny)) {
+          const legacyBody = recAny.body.trim();
+          const st: PromptComponentResolutionStatus = legacyBody ? 'delivered' : 'empty';
+          return {
+            role,
+            slug: cleanSlug,
+            status: st,
+            delivered: st === 'delivered',
+            required,
+            versionOrHash: shortPromptFingerprint(legacyBody, null),
+            charCount: legacyBody.length,
+          };
+        }
+        if (!rec || rec.status === 'missing') {
+          return {
+            role,
+            slug: cleanSlug,
+            status: 'missing',
+            delivered: false,
+            required,
+            versionOrHash: null,
+            charCount: 0,
+          };
+        }
+        const statusStr = String(rec.status || '');
+        if (statusStr === 'error' || statusStr === 'unavailable') {
+          return {
+            role,
+            slug: cleanSlug,
+            status: 'unavailable',
+            delivered: false,
+            required,
+            versionOrHash: null,
+            charCount: 0,
+          };
+        }
+        const body = typeof rec.promptBody === 'string' ? rec.promptBody : '';
+        if (!body.trim()) {
+          return {
+            role,
+            slug: cleanSlug,
+            status: 'empty',
+            delivered: false,
+            required,
+            versionOrHash: shortPromptFingerprint(body, rec.contentHash ?? (rec.version != null ? `v${rec.version}` : null)),
+            charCount: 0,
+          };
+        }
+        return {
+          role,
+          slug: cleanSlug,
+          status: 'delivered',
+          delivered: true,
+          required,
+          versionOrHash: shortPromptFingerprint(
+            body,
+            rec.contentHash ?? (rec.version != null ? `v${rec.version}` : null)
+          ),
+          charCount: body.length,
+        };
+      };
+
+      const resolutionEntries: PromptComponentResolutionEntry[] = [
+        inspectPromptRecord(masterPrompt, effectiveConfig.masterPromptSlug, 'master_prompt', true),
+        inspectPromptRecord(generalCartridge, effectiveConfig.generalModifierSlug, 'general_modifier', true),
+        inspectPromptRecord(
+          comprehensiveConsultationModifier,
+          effectiveConfig.comprehensiveModifierSlug,
+          'comprehensive_modifier',
+          false
+        ),
+        inspectPromptRecord(
+          temporalModifier,
+          effectiveConfig.includeTemporal ? effectiveConfig.temporalModifierSlug : null,
+          'temporal_modifier',
+          Boolean(effectiveConfig.includeTemporal && effectiveConfig.temporalModifierSlug)
+        ),
+        inspectPromptRecord(
+          outputFormatPrompt,
+          effectiveConfig.outputFormatSlug,
+          'output_format',
+          false
+        ),
+        ...selectedSpecialistSlugs.map((slug, idx) =>
+          inspectPromptRecord(specialistCartridges[idx], slug, 'specialist_modifier', true)
+        ),
+      ];
+
+      const missingRequired = resolutionEntries
+        .filter((e) => e.required && e.status === 'missing' && e.slug)
+        .map((e) => e.slug as string);
+      const emptyRequired = resolutionEntries
+        .filter((e) => e.required && e.status === 'empty' && e.slug)
+        .map((e) => e.slug as string);
+      const unavailableRequired = resolutionEntries
+        .filter((e) => e.required && e.status === 'unavailable' && e.slug)
+        .map((e) => e.slug as string);
+
+      promptResolution = {
+        selectionSource: specialistSelectionSource,
+        isCustomConsultation,
+        requestedSlugs: [...effectiveConfig.specialistModifiers],
+        selectedSlugs: [...selectedSpecialistSlugs],
+        missingRequiredSlugs: missingRequired,
+        emptyRequiredSlugs: emptyRequired,
+        unavailableRequiredSlugs: unavailableRequired,
+        components: resolutionEntries,
+        routingSummary: customRoutingSummary,
+        autoCorrectMethodologyDelivered: false,
+        autoCorrectMethodologyKeys: [],
+        temporalRequestedButUnavailable: Boolean(
+          effectiveConfig.includeTemporal && !dossier.temporalMarkdown?.trim()
+        ),
+      };
+
+      // Fail-safe (§10): Never silently substitute generic astrology when an explicitly required
+      // Specialist Modifier (or required Master/General/Temporal prompt) is missing, empty, or unavailable.
+      const hasLegacyAdaptiveFallbackIntent =
+        !masterPrompt?.promptBody?.trim() &&
+        !generalCartridge?.promptBody?.trim() &&
+        (selectedSpecialistSlugs.length === 0) &&
+        !((masterPrompt as unknown as Record<string, unknown> | null)?.found === true);
+
+      const hasFailedRequiredSpecialist = resolutionEntries.some(
+        (e) => e.role === 'specialist_modifier' && e.required && !e.delivered
+      );
+      const hasFailedRequiredCore =
+        !hasLegacyAdaptiveFallbackIntent &&
+        resolutionEntries.some(
+          (e) =>
+            (e.role === 'master_prompt' || e.role === 'general_modifier' || e.role === 'temporal_modifier') &&
+            e.required &&
+            !e.delivered
+        );
+
+      if (hasFailedRequiredSpecialist || hasFailedRequiredCore) {
+        const failedDescriptions = resolutionEntries
+          .filter((e) => e.required && !e.delivered && e.slug)
+          .map((e) => `${e.role}:${e.slug} (${e.status})`);
+        const errMessage = `Required Vedic analytical prompt component(s) failed integrity check: ${failedDescriptions.join(', ')}. Refusing to substitute generic astrology.`;
+        const failedTrace = await buildAndPersistOrderTrace({
+          finalStatus: 'failed',
+          isFinal: true,
+          costIsPartial: false,
+          verificationState: 'skipped',
+          errorCode: 'REQUIRED_PROMPT_MISSING',
+          errorMessage: errMessage,
+          verificationStages: [],
+          overflowLogs: [],
+          initialDeterministic: null,
+          finalDeterministic: null,
+          defectsFound: [],
+          remainingDefects: [],
+          autoCorrected: false,
+          autoCorrectPasses: 0,
+          verifierRan: false,
+          verifierAttempted: false,
+          verifierParsed: false,
+          finalMarkdown: null,
+          reportSummaryCapsule: null,
+          legacyPinnedDirectiveText: null,
+          failureClassification: 'required_prompt_missing',
+        });
+        await refundOrderOnFailure(errMessage);
+        return {
+          ok: false,
+          errorCode: 'REQUIRED_PROMPT_MISSING',
+          error: errMessage,
+          trace: failedTrace,
+        };
+      }
+
       const hasAdaptiveMasterOrGeneral =
         (masterPrompt.status === 'found' && Boolean(masterPrompt.promptBody?.trim())) ||
         (generalCartridge.status === 'found' && Boolean(generalCartridge.promptBody?.trim()));
@@ -4920,6 +5393,33 @@ export async function processReportOrderWithDeps(
             ? outputFormatPrompt
             : emptyMissingPromptRecordLocal(effectiveConfig.outputFormatSlug);
 
+        const deliveredSpecialistRecords = specialistCartridges.filter(
+          (s): s is ResolvedMasterPromptRecord =>
+            Boolean(s && s.status === 'found' && s.promptBody?.trim())
+        );
+
+        // §11: Capture exact originally resolved synthesis methodology for AutoCorrect preservation.
+        originalSynthesisMethodology = {
+          masterPrompt: masterPrompt.status === 'found' ? masterPrompt.promptBody : null,
+          generalModifier: generalCartridge.status === 'found' ? generalCartridge.promptBody : null,
+          temporalModifier:
+            temporalModifier && temporalModifier.status === 'found'
+              ? temporalModifier.promptBody
+              : null,
+          specialistModifiers: deliveredSpecialistRecords.map((sc) => ({
+            slug: sc.slug || 'specialist',
+            label: sc.displayName ?? sc.slug ?? null,
+            body: sc.promptBody || '',
+          })),
+          comprehensiveModifier:
+            comprehensiveConsultationModifier &&
+            comprehensiveConsultationModifier.status === 'found'
+              ? comprehensiveConsultationModifier.promptBody
+              : null,
+          outputFormat:
+            resolvedOutputFormat.status === 'found' ? resolvedOutputFormat.promptBody : null,
+        };
+
         vedicAdaptiveCiPrompt = buildAdaptiveCiSystemPrompt({
           adaptiveConfig: {
             ...DEFAULT_ADAPTIVE_CI_CONFIG,
@@ -4932,10 +5432,7 @@ export async function processReportOrderWithDeps(
           generalCartridge,
           temporalModifier:
             temporalModifier && temporalModifier.status === 'found' ? temporalModifier : null,
-          specialistCartridges: specialistCartridges.filter(
-            (s): s is ResolvedMasterPromptRecord =>
-              Boolean(s && s.status === 'found' && s.promptBody?.trim())
-          ),
+          specialistCartridges: deliveredSpecialistRecords,
           comprehensiveConsultationModifier:
             comprehensiveConsultationModifier &&
             comprehensiveConsultationModifier.status === 'found'
@@ -4962,7 +5459,10 @@ export async function processReportOrderWithDeps(
           responseLength: 'detailed',
           toneMode: 'friendly',
           effectiveFluency: 'guided_bridge',
-          legacyIntent: effectiveConfig.includeTemporal ? 'TIMING' : 'SOFT_HORIZON',
+          legacyIntent:
+            customRoutingSummary?.legacyIntent === 'TIMING' || effectiveConfig.includeTemporal
+              ? 'TIMING'
+              : 'SOFT_HORIZON',
           targetDateIso,
           turnCount: 1,
         });
@@ -5061,7 +5561,7 @@ export async function processReportOrderWithDeps(
       steps.length
     );
 
-    let stepOutputs: StepOutputRecord[] = [];
+    stepOutputs = [];
     let resumeStartIndex = 0;
 
     if (existingCheckpoint.status === 'complete') {
@@ -5598,6 +6098,7 @@ ${transitsText ? `\n${transitsText}` : ''}`;
         temporalEvidenceAvailable: allRequiredTemporalAvailable,
         customerQuestionsText: customerQuestionsTextCombined || null,
         intakeSummaryText: intakeContextBlock || null,
+        originalMethodology: originalSynthesisMethodology,
         onStageComplete: async (stageInfo) => {
           lastLiveVerifyUsage = stageInfo.totalUsage;
           tokenTotals.promptTokens = preVerifyTokens.promptTokens + stageInfo.totalUsage.promptTokens;
@@ -5837,6 +6338,26 @@ ${transitsText ? `\n${transitsText}` : ''}`;
       }
       if (verifyErr instanceof VerificationPipelineError) {
         const d: VerificationErrorDetails = verifyErr.details;
+        promptResolution.autoCorrectMethodologyDelivered = Boolean(d.autoCorrectMethodologyDelivered);
+        promptResolution.autoCorrectMethodologyKeys = Array.isArray(d.autoCorrectMethodologyKeys)
+          ? [...d.autoCorrectMethodologyKeys]
+          : [];
+        promptResolution.autoCorrectMethodologyTruncated = Boolean(
+          d.autoCorrectMethodologyTruncated
+        );
+        promptResolution.autoCorrectMethodologyTruncatedKeys = Array.isArray(
+          d.autoCorrectMethodologyTruncatedKeys
+        )
+          ? [...d.autoCorrectMethodologyTruncatedKeys]
+          : [];
+        promptResolution.autoCorrectMethodologyRawChars =
+          typeof d.autoCorrectMethodologyRawChars === 'number'
+            ? d.autoCorrectMethodologyRawChars
+            : 0;
+        promptResolution.autoCorrectMethodologyRenderedChars =
+          typeof d.autoCorrectMethodologyRenderedChars === 'number'
+            ? d.autoCorrectMethodologyRenderedChars
+            : 0;
         tokenTotals.promptTokens = preVerifyTokens.promptTokens + d.usage.promptTokens;
         tokenTotals.completionTokens = preVerifyTokens.completionTokens + d.usage.completionTokens;
         tokenTotals.totalTokens = preVerifyTokens.totalTokens + d.usage.totalTokens;
@@ -5848,7 +6369,9 @@ ${transitsText ? `\n${transitsText}` : ''}`;
         tokenTotals.autoCorrectCalls =
           (preVerifyTokens.autoCorrectCalls ?? 0) + (d.usage.autoCorrectCalls ?? 0);
         if (typeof d.usage.costUsd === 'number') {
-          costRef.usd = Number(((preVerifyCostUsd ?? 0) + d.usage.costUsd).toFixed(6));
+          costRef.usd = Number(
+            ((preVerifyCostUsd ?? 0) + d.usage.costUsd + (customRoutingCostUsd ?? 0)).toFixed(6)
+          );
         } else {
           costRef.usd = preVerifyCostUsd;
         }
@@ -5895,6 +6418,30 @@ ${transitsText ? `\n${transitsText}` : ''}`;
     }
 
     const finalMarkdown = verifyResult.finalMarkdown;
+    promptResolution.autoCorrectMethodologyDelivered = Boolean(
+      verifyResult.autoCorrectMethodologyDelivered
+    );
+    promptResolution.autoCorrectMethodologyKeys = Array.isArray(
+      verifyResult.autoCorrectMethodologyKeys
+    )
+      ? [...verifyResult.autoCorrectMethodologyKeys]
+      : [];
+    promptResolution.autoCorrectMethodologyTruncated = Boolean(
+      verifyResult.autoCorrectMethodologyTruncated
+    );
+    promptResolution.autoCorrectMethodologyTruncatedKeys = Array.isArray(
+      verifyResult.autoCorrectMethodologyTruncatedKeys
+    )
+      ? [...verifyResult.autoCorrectMethodologyTruncatedKeys]
+      : [];
+    promptResolution.autoCorrectMethodologyRawChars =
+      typeof verifyResult.autoCorrectMethodologyRawChars === 'number'
+        ? verifyResult.autoCorrectMethodologyRawChars
+        : 0;
+    promptResolution.autoCorrectMethodologyRenderedChars =
+      typeof verifyResult.autoCorrectMethodologyRenderedChars === 'number'
+        ? verifyResult.autoCorrectMethodologyRenderedChars
+        : 0;
     tokenTotals.promptTokens = preVerifyTokens.promptTokens + verifyResult.usage.promptTokens;
     tokenTotals.completionTokens =
       preVerifyTokens.completionTokens + verifyResult.usage.completionTokens;
@@ -5907,7 +6454,9 @@ ${transitsText ? `\n${transitsText}` : ''}`;
     tokenTotals.autoCorrectCalls =
       (preVerifyTokens.autoCorrectCalls ?? 0) + (verifyResult.usage.autoCorrectCalls ?? 0);
     if (typeof verifyResult.usage.costUsd === 'number') {
-      costRef.usd = Number(((preVerifyCostUsd ?? 0) + verifyResult.usage.costUsd).toFixed(6));
+      costRef.usd = Number(
+        ((preVerifyCostUsd ?? 0) + verifyResult.usage.costUsd + (customRoutingCostUsd ?? 0)).toFixed(6)
+      );
     } else if (lastLiveVerifyUsage.calls === 0) {
       costRef.usd = preVerifyCostUsd;
     }
@@ -5963,6 +6512,8 @@ ${transitsText ? `\n${transitsText}` : ''}`;
             compositeAuthorized: false,
             verifiedAt: verifyResult.verificationJson.verifiedAt,
             autoCorrected: verifyResult.verificationJson.autoCorrected,
+            specialistSelectionSource,
+            selectedSpecialistSlugs,
             ...(customerQuestionsTextCombined || Object.keys(sanitizedCustomerIntake).length > 0
               ? {
                   customerContext: {

@@ -41,6 +41,7 @@ import {
   buildReportOrderDiagnosticSummary,
   DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
   enforceMandatoryVerification,
+  isWesternReportCatalogConfig,
   normalizeSlug,
   sanitizeConsultationCiConfig,
   sanitizeReportOrderTracePrivacySafe,
@@ -1481,6 +1482,15 @@ router.post('/products/:id/test-order', async (req: AuthenticatedRequest, res) =
   const astrologyMode: 'vedic' | 'western' =
     body.astrologyMode === 'western' || body.astrology_mode === 'western' ? 'western' : 'vedic';
 
+  if (astrologyMode === 'western') {
+    res.status(400).json({
+      code: 'VEDIC_ONLY_REPORT',
+      error:
+        'Instant Clarity consultations and reports are currently offered exclusively in Vedic Astrology (Jyotisha / Sidereal). Western astrology remains available in Chat, AI Companions, and chart insights.',
+    });
+    return;
+  }
+
   if (!profileId) {
     res.status(400).json({ error: 'Please select a primary birth profile for the test run.' });
     return;
@@ -1494,12 +1504,21 @@ router.post('/products/:id/test-order', async (req: AuthenticatedRequest, res) =
 
   const { data: catalogItem, error: catErr } = await supabaseAdmin
     .from('report_catalog')
-    .select('id, slug, name, requires_synastry, intake_schema_json, is_active')
+    .select('id, slug, name, requires_synastry, intake_schema_json, is_active, ci_config_json')
     .eq('id', productId)
     .maybeSingle();
 
   if (catErr || !catalogItem) {
     res.status(404).json({ error: 'Consultation product not found.' });
+    return;
+  }
+
+  if (isWesternReportCatalogConfig((catalogItem as { ci_config_json?: unknown }).ci_config_json)) {
+    res.status(400).json({
+      code: 'VEDIC_ONLY_REPORT',
+      error:
+        'Instant Clarity consultations and reports are currently offered exclusively in Vedic Astrology (Jyotisha / Sidereal).',
+    });
     return;
   }
 
@@ -3017,6 +3036,15 @@ router.post('/orders/:id/retry', async (req: AuthenticatedRequest, res) => {
 
   if (!order) {
     res.status(404).json({ error: 'Order not found.' });
+    return;
+  }
+
+  if (String(order.astrology_mode || '').toLowerCase() === 'western') {
+    res.status(400).json({
+      code: 'VEDIC_ONLY_REPORT',
+      error:
+        'Historical Western orders are preserved for inspection and follow-up chat, but new execution or retry is disabled under Instant Clarity Vedic-exclusive policy.',
+    });
     return;
   }
 

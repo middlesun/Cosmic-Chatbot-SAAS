@@ -22,6 +22,7 @@ import {
   getPricingConfig,
 } from './platformSettings';
 import {
+  isWesternReportCatalogConfig,
   sanitizeFunnelEventPayload,
   type IntakeFieldSpec,
 } from '../../lib/instantClaritySchema';
@@ -68,6 +69,7 @@ export interface CheckoutCatalogRow {
   is_custom_order_template?: boolean | null;
   intake_schema_json?: IntakeFieldSpec[] | null;
   internal_profile_tier?: string | null;
+  ci_config_json?: unknown;
 }
 
 export interface CheckoutProfileRow {
@@ -329,13 +331,20 @@ function isIsoTimestamp(raw: unknown): raw is string {
   return Number.isFinite(parsed);
 }
 
+export const VEDIC_ONLY_REPORT_ERROR_MESSAGE =
+  'Instant Clarity consultations and reports are currently offered exclusively in Vedic Astrology (Jyotisha / Sidereal). Western astrology remains available in Chat, AI Companions, and chart insights.';
+
+function isWesternRequestedMode(rawMode: unknown): boolean {
+  return typeof rawMode === 'string' && rawMode.trim().toLowerCase() === 'western';
+}
+
 function resolveAstrologyMode(
   rawMode: unknown,
-  defaultMode?: string | null
+  _defaultMode?: string | null
 ): 'vedic' | 'western' {
-  if (rawMode === 'western') return 'western';
-  if (rawMode === 'vedic') return 'vedic';
-  return defaultMode === 'western' ? 'western' : 'vedic';
+  // Instant Clarity is Vedic-exclusive; omitted mode always resolves to 'vedic'
+  // rather than inheriting a user's Western preference from Chat/workspace.
+  return isWesternRequestedMode(rawMode) ? 'western' : 'vedic';
 }
 
 interface PreparedOrderItem {
@@ -410,6 +419,19 @@ async function prepareOrderItems(params: {
           httpStatus: 400,
           error: 'Please select a birth profile for every consultation.',
           code: 'MISSING_PROFILE',
+        },
+      };
+    }
+
+    // Enforce Vedic-exclusive Instant Clarity product boundary BEFORE any activation or debit!
+    if (isWesternRequestedMode(raw.astrologyMode)) {
+      return {
+        ok: false,
+        result: {
+          ok: false,
+          httpStatus: 400,
+          code: 'VEDIC_ONLY_REPORT',
+          error: VEDIC_ONLY_REPORT_ERROR_MESSAGE,
         },
       };
     }
@@ -513,6 +535,19 @@ async function prepareOrderItems(params: {
           httpStatus: 404,
           error: 'Selected report was not found.',
           code: 'CATALOG_NOT_FOUND',
+        },
+      };
+    }
+
+    // Reject Western-only report templates before profile activation or debit
+    if (isWesternReportCatalogConfig(catalogItem.ci_config_json)) {
+      return {
+        ok: false,
+        result: {
+          ok: false,
+          httpStatus: 400,
+          code: 'VEDIC_ONLY_REPORT',
+          error: VEDIC_ONLY_REPORT_ERROR_MESSAGE,
         },
       };
     }
@@ -1233,7 +1268,7 @@ export function createSupabaseCheckoutAdapter(
       const res = await supabaseAdmin
         .from('report_catalog')
         .select(
-          'id, slug, name, category, price_credits, is_active, topic_id, requires_synastry, is_custom_order_template, intake_schema_json, internal_profile_tier'
+          'id, slug, name, category, price_credits, is_active, topic_id, requires_synastry, is_custom_order_template, intake_schema_json, internal_profile_tier, ci_config_json'
         )
         .eq('id', catalogId)
         .maybeSingle();
@@ -1267,7 +1302,7 @@ export function createSupabaseCheckoutAdapter(
       const res = await supabaseAdmin
         .from('report_catalog')
         .select(
-          'id, slug, name, category, price_credits, is_active, topic_id, requires_synastry, is_custom_order_template, intake_schema_json, internal_profile_tier'
+          'id, slug, name, category, price_credits, is_active, topic_id, requires_synastry, is_custom_order_template, intake_schema_json, internal_profile_tier, ci_config_json'
         )
         .eq('is_custom_order_template', true)
         .eq('is_active', true)

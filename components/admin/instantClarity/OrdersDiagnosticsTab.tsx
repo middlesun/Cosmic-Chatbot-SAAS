@@ -1110,12 +1110,9 @@ const OrdersDiagnosticsTab: React.FC<OrdersDiagnosticsTabProps> = ({ getAccessTo
                       Tradition
                     </label>
                     <CustomSelect
-                      value={testMode}
-                      onChange={(v) => setTestMode(v === 'western' ? 'western' : 'vedic')}
-                      options={[
-                        { value: 'vedic', label: 'Vedic · Lahiri' },
-                        { value: 'western', label: 'Western · Tropical' },
-                      ]}
+                      value="vedic"
+                      onChange={() => setTestMode('vedic')}
+                      options={[{ value: 'vedic', label: 'Vedic · Lahiri' }]}
                     />
                   </div>
                 </div>

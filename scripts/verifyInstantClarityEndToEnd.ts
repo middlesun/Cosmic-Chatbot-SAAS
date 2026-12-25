@@ -10,7 +10,8 @@
  *  2. Temporal Vedic run: includes aci_temporal + temporal CI bundle.
  *  3. Dual-chart synastry Vedic run: keeps Chart A and Chart B separated in prompts,
  *     evidence, verifier, and immutable checkout profile snapshots.
- *  4. Western isolation: zero Vedic aci_* prompts and zero Vedic Migration 044 Markdown sheets.
+ *  4. Vedic-exclusive boundary: rejects Western Instant Clarity execution (VEDIC_ONLY_REPORT,
+ *     zero LLM calls, zero 044 sheet loads, refunded) while Western remains intact in Chat/Charts.
  *  5. Product overrides vs inherited global defaults (exact provenance tracking).
  *  6. Verifier failure recovery: retries up to maxVerifierRetries and fails controlled
  *     (refund issued once, never silently publishes unverified consultation).
@@ -775,10 +776,10 @@ async function main() {
     }
   );
 
-  // ── 4. Western isolation ──
+  // ── 4. Vedic-exclusive product boundary (replaces obsolete Western report execution test) ──
   await scenario(
     4,
-    'Western run excludes all Vedic aci_* prompts and Migration 044 Markdown sheets',
+    'Vedic-exclusive boundary rejects Western report execution while preserving Western in Chat/Charts',
     async () => {
       const wh = createWorkerHarness({
         mode: 'western',
@@ -791,23 +792,26 @@ async function main() {
           is_active: true,
           deliverables_json: STANDARD_DELIVERABLES,
           ci_config_json: {
-            traditionMode: 'vedic', // must NOT leak into Western execution
+            traditionMode: 'western',
             specialistModifiers: ['aci_marriage', 'aci_career'],
             pinnedModifiers: ['aci_general', 'aci_temporal'],
           },
         },
       });
       const res = await processReportOrderWithDeps('ord_e2e_worker_1', wh.deps, undefined, 'western');
-      assert.equal(res.ok, true);
+      assert.equal(res.ok, false);
+      assert.equal(res.errorCode, 'VEDIC_ONLY_REPORT');
       assert.equal(wh.getSheetLoadCalls(), 0);
       assert.equal(wh.resolvedPromptSlugs.length, 0);
-      const synth = wh.llmCalls.find((c) => c.purpose === 'synthesis')!;
-      assert.ok(!synth.system.includes('E2E_MASTER_PROMPT_VERBATIM'));
-      assert.ok(!synth.system.includes('E2E_GENERAL_MODIFIER_VERBATIM'));
-      assert.ok(!synth.system.includes('E2E_SPECIALIST_MARRIAGE_VERBATIM'));
-      assert.ok(!synth.system.includes('NATAL_044_'));
-      assert.match(synth.system, /Western Tropical/);
-      return `sheetCalls=0, vedicPromptsResolved=0`;
+      assert.equal(wh.llmCalls.length, 0, 'Must never execute LLM calls for rejected Western report');
+
+      // Confirm Western astrology remains intact outside Instant Clarity (Chat / Companions / Charts)
+      const chatSrc = fs.readFileSync(path.resolve('components/app/ChatWorkspace.tsx'), 'utf8');
+      const dashboardSrc = fs.readFileSync(path.resolve('components/app/AppDashboardHome.tsx'), 'utf8');
+      assert.ok(chatSrc.includes('western_astrologer'), 'Western Astrologer must stay in ChatWorkspace');
+      assert.ok(chatSrc.includes('AstrologyModeToggle'), 'AstrologyModeToggle must stay in ChatWorkspace');
+      assert.ok(dashboardSrc.includes('western_astrologer'), 'Western Astrologer must stay in Dashboard');
+      return `rejected=VEDIC_ONLY_REPORT, llmCalls=0, westernChatIntact=true`;
     }
   );
 

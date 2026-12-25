@@ -30,6 +30,7 @@ import {
 } from '../services/instantClarityDefaults';
 import { recordInstantClarityFunnelEvent } from '../services/instantClarityCheckout';
 import {
+  isWesternReportCatalogConfig,
   normalizeSlug,
   sanitizeFunnelEventPayload,
 } from '../../lib/instantClaritySchema';
@@ -56,7 +57,7 @@ const PUBLIC_TOPIC_COLUMNS =
   'id, slug, name, short_description, color_token, accent_hex, tint_bg_hex, sort_order, is_active, is_default, default_product_slug, max_visible_questions';
 
 const PUBLIC_PRODUCT_COLUMNS =
-  'id, slug, name, category, topic_id, short_description, price_credits, sort_order, is_active, customer_question, alt_questions_json, is_featured, is_custom_order_template, requires_synastry, about_markdown, deliverables_json, methodology_markdown, artwork_url, intake_schema_json, important_note_markdown, complementary_slugs_json, delivery_copy, estimated_duration_label';
+  'id, slug, name, category, topic_id, short_description, price_credits, sort_order, is_active, customer_question, alt_questions_json, is_featured, is_custom_order_template, requires_synastry, about_markdown, deliverables_json, methodology_markdown, artwork_url, intake_schema_json, important_note_markdown, complementary_slugs_json, delivery_copy, estimated_duration_label, ci_config_json';
 
 const MY_ORDERS_LIGHT_COLUMNS_P4 =
   'id, consultation_ref, batch_id, report_catalog_id, profile_id, partner_profile_id, status, pdf_status, progress_step, stage_key, recovery_hold, dispatched_at, dispatch_state, lease_expires_at, last_heartbeat_at, last_progress_at, attempt_count, max_attempts, credits_charged, charge_tx_id, charge_reference_id, refunded_at, cancelled_at, cancellation_reason, refund_request_status, queued_at, created_at, completed_at, linked_conversation_id, custom_question_text';
@@ -300,7 +301,11 @@ async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPa
     throw new Error(productsRes.error.message || 'Failed to load Instant Clarity catalog');
   }
 
-  const rawProducts = (productsRes.data || []) as unknown as Record<string, unknown>[];
+  // Instant Clarity is Vedic-exclusive: filter out Western-only templates server-side
+  // before DTO conversion (which strips internal `ci_config_json` completely).
+  const rawProducts = ((productsRes.data || []) as unknown as Record<string, unknown>[]).filter(
+    (row) => !isWesternReportCatalogConfig(row.ci_config_json)
+  );
   const products = rawProducts.map((row) => toPublicInstantClarityProductDTO(row, topicLookupById));
   const populatedTopicSlugs = new Set(
     products
@@ -355,7 +360,9 @@ async function buildPreviewCatalog(): Promise<PublicInstantClarityCatalogPayload
     }
   }
 
-  const products = DEFAULT_PILOT_INSTANT_CLARITY_PRODUCTS.map((p, idx) => {
+  const products = DEFAULT_PILOT_INSTANT_CLARITY_PRODUCTS.filter(
+    (p) => !isWesternReportCatalogConfig((p as { ci_config_json?: unknown }).ci_config_json)
+  ).map((p, idx) => {
     const topicSlug = p.topic_slug || '';
     return toPublicInstantClarityProductDTO(
       {

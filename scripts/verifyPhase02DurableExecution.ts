@@ -355,6 +355,9 @@ async function main() {
       totalTokens: 4000,
       synthesisPasses: 1,
       verificationCalls: 0,
+      verifierCalls: 0,
+      adjudicationCalls: 0,
+      autoCorrectCalls: 0,
     });
   });
 

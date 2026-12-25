@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
-import AstrologyModeToggle from './AstrologyModeToggle';
 import CustomSelect from './CustomSelect';
 import { formatBalanceUsd, formatFixedUsd } from '../../lib/currency';
 
@@ -60,7 +59,7 @@ interface ReportOrderSummary {
 type ReportsSortOption = 'newest' | 'oldest' | 'profile_name';
 
 const ReportsStore: React.FC = () => {
-  const { appUser, getAccessToken, refreshUser, astrologyMode, setAstrologyMode } = useAuth();
+  const { appUser, getAccessToken, refreshUser } = useAuth();
   const activeProfileCtx = useOptionalActiveProfile();
   const sharedActiveProfileId = activeProfileCtx?.activeProfileId || '';
   const navigate = useNavigate();
@@ -77,7 +76,6 @@ const ReportsStore: React.FC = () => {
   // Order Modal state
   const [selectedReport, setSelectedReport] = useState<ReportCatalogItem | null>(null);
   const [selectedProfileId, setSelectedProfileId] = useState<string>(sharedActiveProfileId);
-  const [modalMode, setModalMode] = useState<'vedic' | 'western'>(astrologyMode);
   const [userQuestions, setUserQuestions] = useState<string>('');
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
@@ -201,7 +199,6 @@ const ReportsStore: React.FC = () => {
     setSelectedReport(report);
     setOrderError(null);
     setUserQuestions('');
-    setModalMode(astrologyMode);
     if (sharedActiveProfileId && profiles.some((p) => p.id === sharedActiveProfileId)) {
       setSelectedProfileId(sharedActiveProfileId);
     } else if (!selectedProfileId && profiles.length > 0) {
@@ -233,7 +230,7 @@ const ReportsStore: React.FC = () => {
         body: JSON.stringify({
           reportCatalogId: selectedReport.id,
           profileId: selectedProfileId,
-          astrologyMode: modalMode,
+          astrologyMode: 'vedic',
           userQuestions: userQuestions.trim() || undefined,
         }),
       });
@@ -273,11 +270,6 @@ const ReportsStore: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <AstrologyModeToggle
-            value={astrologyMode}
-            onChange={(next) => void setAstrologyMode(next)}
-            size="sm"
-          />
           <Link
             to="/app/profiles"
             className="inline-flex items-center gap-2 rounded-full border border-[#3D3830]/20 bg-[#FDFBF7] px-5 py-2.5 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] whitespace-nowrap shrink-0"
@@ -506,20 +498,11 @@ const ReportsStore: React.FC = () => {
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/10 px-4 py-3">
-                <div>
-                  <p className="text-xs font-medium text-[#3D3830]">Astrology System</p>
-                  <p className="text-[11px] text-[#8B8275]">
-                    {modalMode === 'western'
-                      ? 'Western Tropical Zodiac & Placidus Houses'
-                      : 'Vedic Sidereal Zodiac, KP, Jaimini & Dasha'}
-                  </p>
-                </div>
-                <AstrologyModeToggle
-                  value={modalMode}
-                  onChange={setModalMode}
-                  size="sm"
-                />
+              <div className="rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/10 px-4 py-3">
+                <p className="text-xs font-medium text-[#3D3830]">Astrology System</p>
+                <p className="text-[11px] text-[#8B8275]">
+                  Vedic Sidereal Zodiac (Lahiri), KP, Jaimini &amp; Dasha
+                </p>
               </div>
 
               <div>

@@ -570,7 +570,15 @@ async function main() {
     assert.equal(finalTrace.verifierRan, true);
     assert.equal(finalTrace.verifierAttempted, true);
     assert.equal(finalTrace.verifierParsed, false);
-    assert.equal(finalTrace.metrics.verifierCalls, 2);
+    assert.equal(
+      finalTrace.metrics.verifierCalls,
+      4,
+      'Expected 2 attempts on multi-section chunk_1 + 2 bounded attempts on sub_1 before failing closed'
+    );
+    assert.ok(
+      finalTrace.stages.some((s) => s.stage === 'verify_initial_chunk_1_sub_1'),
+      'Expected §07 bounded narrower sub-partitioning on multi-section chunk_1'
+    );
 
     const summary = buildReportOrderDiagnosticSummary(finalTrace, { order });
     assert.equal(summary.verification.state, 'failed');
