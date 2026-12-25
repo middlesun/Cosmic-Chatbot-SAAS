@@ -181,6 +181,8 @@ export interface ConsultationGenerationOverrides {
   temperature?: number | null;
   reasoningEffort?: InstantClarityReasoningEffort | null;
   maxOutputTokens?: number | null;
+  comprehensiveMaxOutputTokens?: number | null;
+  editorialMaxOutputTokens?: number | null;
   targetReportLengthWords?: number | null;
 }
 
@@ -190,6 +192,7 @@ export interface ConsultationVerificationOverrides {
   temperature?: number | null;
   reasoningEffort?: InstantClarityReasoningEffort | null;
   maxOutputTokens?: number | null;
+  postCorrectionMaxOutputTokens?: number | null;
   autoCorrectPromptSlug?: string | null;
   autoCorrectModelId?: string | null;
   autoCorrectTemperature?: number | null;
@@ -240,12 +243,15 @@ export interface InstantClarityGlobalSettings {
   default_temperature: number;
   default_reasoning_effort: InstantClarityReasoningEffort;
   default_max_output_tokens: number;
+  comprehensive_max_output_tokens?: number;
+  editorial_synthesis_max_output_tokens?: number;
   default_target_report_length_words: number;
   // Verification & AutoCorrect Defaults
   verification_model: string | null;
   verification_temperature: number;
   verification_reasoning_effort: InstantClarityReasoningEffort;
   verification_max_output_tokens: number;
+  post_correction_verification_max_output_tokens?: number;
   autocorrect_model: string | null;
   autocorrect_temperature: number;
   autocorrect_reasoning_effort: InstantClarityReasoningEffort;
@@ -256,6 +262,112 @@ export interface InstantClarityGlobalSettings {
   verifier_overflow_strategy: InstantClarityOverflowStrategy;
   // Trace retention (applies only to full diagnostic payloads; permanent order records unaffected)
   trace_retention_days: number;
+}
+
+// Approved Instant Clarity analytical token budgets (capacity != target prose length)
+export const DEFAULT_PRIMARY_SYNTHESIS_MAX_TOKENS = 16_384;
+export const DEFAULT_COMPREHENSIVE_SYNTHESIS_MAX_TOKENS = 24_576;
+export const DEFAULT_EDITORIAL_SYNTHESIS_MAX_TOKENS = 16_384;
+export const DEFAULT_VERIFICATION_MAX_TOKENS = 8_192;
+export const DEFAULT_POST_CORRECTION_VERIFICATION_MAX_TOKENS = 8_192;
+export const DEFAULT_AUTOCORRECT_MAX_TOKENS = 16_384;
+
+export const SYNTHESIS_ADAPTIVE_CEILING = 32_768;
+export const VERIFIER_ADAPTIVE_CEILING = 16_384;
+export const AUTOCORRECT_ADAPTIVE_CEILING = 32_768;
+
+export interface ModelOutputTokenLimitInfo {
+  modelId: string | null;
+  maxOutputTokens: number | null;
+  source: 'known_model_cap' | 'unknown_model_unclamped';
+  note: string | null;
+}
+
+/**
+ * Conservative known max completion token limits for models referenced in CosmicCouncil.
+ * Provider routing on OpenRouter may occasionally enforce tighter limits; truncation-aware
+ * escalation handles those safely at runtime without introducing unsupported request fields.
+ */
+const KNOWN_MODEL_MAX_OUTPUT_LIMITS: ReadonlyArray<{
+  match: RegExp;
+  maxOutputTokens: number;
+  note: string;
+}> = [
+  { match: /^openai\/gpt-4o-mini\b/i, maxOutputTokens: 16_384, note: 'GPT-4o Mini max output 16,384' },
+  { match: /^openai\/gpt-4o\b/i, maxOutputTokens: 16_384, note: 'GPT-4o max output 16,384' },
+  { match: /^openai\/gpt-4\.1\b/i, maxOutputTokens: 32_768, note: 'GPT-4.1 family max output 32,768' },
+  { match: /^anthropic\/claude-3[.-]5-sonnet\b/i, maxOutputTokens: 8_192, note: 'Claude 3.5 Sonnet max output 8,192' },
+  { match: /^anthropic\/claude-3[.-]7-sonnet\b/i, maxOutputTokens: 64_000, note: 'Claude 3.7 Sonnet supports up to 64,000' },
+  { match: /^anthropic\/claude-(?:sonnet|opus)-4\b/i, maxOutputTokens: 64_000, note: 'Claude 4 family supports up to 64,000' },
+  { match: /^google\/gemini-2\.0-flash\b/i, maxOutputTokens: 8_192, note: 'Gemini 2.0 Flash max output 8,192' },
+  { match: /^google\/gemini-2\.5-(?:pro|flash)\b/i, maxOutputTokens: 65_536, note: 'Gemini 2.5 family supports up to 65,536' },
+  { match: /^deepseek\/deepseek-chat-v3\b/i, maxOutputTokens: 16_384, note: 'DeepSeek V3 conservative provider cap 16,384' },
+  { match: /^deepseek\/deepseek-chat\b/i, maxOutputTokens: 16_384, note: 'DeepSeek Chat conservative provider cap 16,384' },
+  { match: /^deepseek\/deepseek-(?:v4|r1)\b/i, maxOutputTokens: 32_768, note: 'DeepSeek V4/R1 conservative provider cap 32,768' },
+];
+
+export function resolveModelOutputTokenLimit(
+  modelId: string | null | undefined
+): ModelOutputTokenLimitInfo {
+  const cleaned = typeof modelId === 'string' && modelId.trim() ? modelId.trim() : null;
+  if (!cleaned) {
+    return {
+      modelId: null,
+      maxOutputTokens: null,
+      source: 'unknown_model_unclamped',
+      note: 'No model ID specified; bounded by adaptive stage ceiling only.',
+    };
+  }
+  for (const entry of KNOWN_MODEL_MAX_OUTPUT_LIMITS) {
+    if (entry.match.test(cleaned)) {
+      return {
+        modelId: cleaned,
+        maxOutputTokens: entry.maxOutputTokens,
+        source: 'known_model_cap',
+        note: entry.note,
+      };
+    }
+  }
+  return {
+    modelId: cleaned,
+    maxOutputTokens: null,
+    source: 'unknown_model_unclamped',
+    note: 'Model max output not locally cataloged; bounded by adaptive stage ceiling.',
+  };
+}
+
+export function clampTokenBudgetToModel(
+  requestedTokens: number,
+  modelId: string | null | undefined,
+  adaptiveCeiling?: number
+): {
+  effectiveTokens: number;
+  clampedByModel: boolean;
+  clampedByStageCeiling: boolean;
+  modelMaxOutputTokens: number | null;
+  modelCapSource: ModelOutputTokenLimitInfo['source'];
+} {
+  const modelLimit = resolveModelOutputTokenLimit(modelId);
+  const safeRequested = Math.max(400, Math.round(requestedTokens));
+  let effective = safeRequested;
+  let clampedByStageCeiling = false;
+  let clampedByModel = false;
+
+  if (typeof adaptiveCeiling === 'number' && Number.isFinite(adaptiveCeiling) && effective > adaptiveCeiling) {
+    effective = Math.round(adaptiveCeiling);
+    clampedByStageCeiling = true;
+  }
+  if (modelLimit.maxOutputTokens !== null && effective > modelLimit.maxOutputTokens) {
+    effective = modelLimit.maxOutputTokens;
+    clampedByModel = true;
+  }
+  return {
+    effectiveTokens: effective,
+    clampedByModel,
+    clampedByStageCeiling,
+    modelMaxOutputTokens: modelLimit.maxOutputTokens,
+    modelCapSource: modelLimit.source,
+  };
 }
 
 export const DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS: InstantClarityGlobalSettings = {
@@ -271,16 +383,19 @@ export const DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS: InstantClarityGlobalSettin
   default_generation_model: null,
   default_temperature: 0.4,
   default_reasoning_effort: 'none',
-  default_max_output_tokens: 4800,
+  default_max_output_tokens: DEFAULT_PRIMARY_SYNTHESIS_MAX_TOKENS,
+  comprehensive_max_output_tokens: DEFAULT_COMPREHENSIVE_SYNTHESIS_MAX_TOKENS,
+  editorial_synthesis_max_output_tokens: DEFAULT_EDITORIAL_SYNTHESIS_MAX_TOKENS,
   default_target_report_length_words: 2200,
   verification_model: null,
   verification_temperature: 0.1,
   verification_reasoning_effort: 'none',
-  verification_max_output_tokens: 2400,
+  verification_max_output_tokens: DEFAULT_VERIFICATION_MAX_TOKENS,
+  post_correction_verification_max_output_tokens: DEFAULT_POST_CORRECTION_VERIFICATION_MAX_TOKENS,
   autocorrect_model: null,
   autocorrect_temperature: 0.3,
   autocorrect_reasoning_effort: 'none',
-  autocorrect_max_output_tokens: 4800,
+  autocorrect_max_output_tokens: DEFAULT_AUTOCORRECT_MAX_TOKENS,
   max_verifier_retries: 2,
   max_autocorrect_passes: 1,
   verifier_context_budget_chars: 120000,
@@ -630,6 +745,20 @@ export function sanitizeGenerationOverrides(
   if ('maxOutputTokens' in obj) {
     out.maxOutputTokens = sanitizeOptionalPositiveInt(obj.maxOutputTokens, 400, 64000);
   }
+  if ('comprehensiveMaxOutputTokens' in obj) {
+    out.comprehensiveMaxOutputTokens = sanitizeOptionalPositiveInt(
+      obj.comprehensiveMaxOutputTokens,
+      400,
+      64000
+    );
+  }
+  if ('editorialMaxOutputTokens' in obj) {
+    out.editorialMaxOutputTokens = sanitizeOptionalPositiveInt(
+      obj.editorialMaxOutputTokens,
+      400,
+      64000
+    );
+  }
   if ('targetReportLengthWords' in obj) {
     out.targetReportLengthWords = sanitizeOptionalPositiveInt(
       obj.targetReportLengthWords,
@@ -654,6 +783,13 @@ export function sanitizeVerificationOverrides(
   }
   if ('maxOutputTokens' in obj) {
     out.maxOutputTokens = sanitizeOptionalPositiveInt(obj.maxOutputTokens, 400, 64000);
+  }
+  if ('postCorrectionMaxOutputTokens' in obj) {
+    out.postCorrectionMaxOutputTokens = sanitizeOptionalPositiveInt(
+      obj.postCorrectionMaxOutputTokens,
+      400,
+      64000
+    );
   }
   if ('autoCorrectPromptSlug' in obj) {
     out.autoCorrectPromptSlug = sanitizeOptionalSlugRef(obj.autoCorrectPromptSlug);
@@ -848,6 +984,14 @@ export function sanitizeInstantClarityGlobalSettings(
     default_max_output_tokens:
       sanitizeOptionalPositiveInt(src.default_max_output_tokens, 400, 64000) ??
       fallback.default_max_output_tokens,
+    comprehensive_max_output_tokens:
+      sanitizeOptionalPositiveInt(src.comprehensive_max_output_tokens, 400, 64000) ??
+      fallback.comprehensive_max_output_tokens ??
+      DEFAULT_COMPREHENSIVE_SYNTHESIS_MAX_TOKENS,
+    editorial_synthesis_max_output_tokens:
+      sanitizeOptionalPositiveInt(src.editorial_synthesis_max_output_tokens, 400, 64000) ??
+      fallback.editorial_synthesis_max_output_tokens ??
+      DEFAULT_EDITORIAL_SYNTHESIS_MAX_TOKENS,
     default_target_report_length_words:
       sanitizeOptionalPositiveInt(src.default_target_report_length_words, 200, 20000) ??
       fallback.default_target_report_length_words,
@@ -864,6 +1008,14 @@ export function sanitizeInstantClarityGlobalSettings(
     verification_max_output_tokens:
       sanitizeOptionalPositiveInt(src.verification_max_output_tokens, 400, 64000) ??
       fallback.verification_max_output_tokens,
+    post_correction_verification_max_output_tokens:
+      sanitizeOptionalPositiveInt(
+        src.post_correction_verification_max_output_tokens,
+        400,
+        64000
+      ) ??
+      fallback.post_correction_verification_max_output_tokens ??
+      DEFAULT_POST_CORRECTION_VERIFICATION_MAX_TOKENS,
     autocorrect_model:
       'autocorrect_model' in src
         ? sanitizeOptionalModelId(src.autocorrect_model)
@@ -908,6 +1060,8 @@ export interface EffectiveInstantClarityConfig {
     temperature: number;
     reasoningEffort: InstantClarityReasoningEffort;
     maxOutputTokens: number;
+    comprehensiveMaxOutputTokens?: number;
+    editorialMaxOutputTokens?: number;
     targetReportLengthWords: number;
   };
   verification: {
@@ -916,6 +1070,7 @@ export interface EffectiveInstantClarityConfig {
     temperature: number;
     reasoningEffort: InstantClarityReasoningEffort;
     maxOutputTokens: number;
+    postCorrectionMaxOutputTokens?: number;
     maxRetries: number;
     contextBudgetChars: number;
     overflowStrategy: InstantClarityOverflowStrategy;
@@ -943,12 +1098,15 @@ export interface EffectiveInstantClarityConfigSources {
   generationTemperature: 'global' | 'override';
   generationReasoningEffort: 'global' | 'override';
   generationMaxOutputTokens: 'global' | 'override';
+  generationComprehensiveMaxOutputTokens?: 'global' | 'override';
+  generationEditorialMaxOutputTokens?: 'global' | 'override';
   generationTargetReportLengthWords: 'global' | 'override';
   verificationPromptSlug: 'global' | 'override';
   verificationModelId: 'global' | 'override';
   verificationTemperature: 'global' | 'override';
   verificationReasoningEffort: 'global' | 'override';
   verificationMaxOutputTokens: 'global' | 'override';
+  verificationPostCorrectionMaxOutputTokens?: 'global' | 'override';
   autoCorrectPromptSlug: 'global' | 'override';
   autoCorrectModelId: 'global' | 'override';
   autoCorrectTemperature: 'global' | 'override';
@@ -1047,6 +1205,14 @@ export function resolveEffectiveInstantClarityConfig(
         temperature: genOv?.temperature ?? g.default_temperature,
         reasoningEffort: genOv?.reasoningEffort ?? g.default_reasoning_effort,
         maxOutputTokens: genOv?.maxOutputTokens ?? g.default_max_output_tokens,
+        comprehensiveMaxOutputTokens:
+          genOv?.comprehensiveMaxOutputTokens ??
+          g.comprehensive_max_output_tokens ??
+          DEFAULT_COMPREHENSIVE_SYNTHESIS_MAX_TOKENS,
+        editorialMaxOutputTokens:
+          genOv?.editorialMaxOutputTokens ??
+          g.editorial_synthesis_max_output_tokens ??
+          DEFAULT_EDITORIAL_SYNTHESIS_MAX_TOKENS,
         targetReportLengthWords:
           genOv?.targetReportLengthWords ?? g.default_target_report_length_words,
       },
@@ -1056,6 +1222,11 @@ export function resolveEffectiveInstantClarityConfig(
         temperature: verOv?.temperature ?? g.verification_temperature,
         reasoningEffort: verOv?.reasoningEffort ?? g.verification_reasoning_effort,
         maxOutputTokens: verOv?.maxOutputTokens ?? g.verification_max_output_tokens,
+        postCorrectionMaxOutputTokens:
+          verOv?.postCorrectionMaxOutputTokens ??
+          verOv?.maxOutputTokens ??
+          g.post_correction_verification_max_output_tokens ??
+          g.verification_max_output_tokens,
         maxRetries: g.max_verifier_retries,
         contextBudgetChars: g.verifier_context_budget_chars,
         overflowStrategy: g.verifier_overflow_strategy,
@@ -1090,6 +1261,15 @@ export function resolveEffectiveInstantClarityConfig(
         genOv?.maxOutputTokens !== undefined && genOv.maxOutputTokens !== null
           ? 'override'
           : 'global',
+      generationComprehensiveMaxOutputTokens:
+        genOv?.comprehensiveMaxOutputTokens !== undefined &&
+        genOv.comprehensiveMaxOutputTokens !== null
+          ? 'override'
+          : 'global',
+      generationEditorialMaxOutputTokens:
+        genOv?.editorialMaxOutputTokens !== undefined && genOv.editorialMaxOutputTokens !== null
+          ? 'override'
+          : 'global',
       generationTargetReportLengthWords:
         genOv?.targetReportLengthWords !== undefined && genOv.targetReportLengthWords !== null
           ? 'override'
@@ -1106,6 +1286,13 @@ export function resolveEffectiveInstantClarityConfig(
         verOv?.maxOutputTokens !== undefined && verOv.maxOutputTokens !== null
           ? 'override'
           : 'global',
+      verificationPostCorrectionMaxOutputTokens:
+        verOv?.postCorrectionMaxOutputTokens !== undefined &&
+        verOv.postCorrectionMaxOutputTokens !== null
+          ? 'override'
+          : verOv?.maxOutputTokens !== undefined && verOv.maxOutputTokens !== null
+            ? 'override'
+            : 'global',
       autoCorrectPromptSlug: prodAutoPrompt ? 'override' : 'global',
       autoCorrectModelId: prodAutoModel ? 'override' : 'global',
       autoCorrectTemperature:
@@ -1585,6 +1772,7 @@ export interface ReportOrderTraceStage {
   retryCount?: number | null;
   timedOut?: boolean;
   normalizedErrorCode?: string | null;
+  failureKind?: string | null;
   reasoningFallbackApplied?: boolean;
   reasoningFallbackReason?: string | null;
 }
@@ -1747,6 +1935,7 @@ export interface ReportOrderTrace {
   dispatchState?: string | null;
   dispatchAttempts?: number | null;
   dispatchLastError?: string | null;
+  failureClassification?: string | null;
   telemetryRecorded?: boolean;
   earlyCheckpoints?: Array<{
     event: string;
@@ -1867,7 +2056,7 @@ const PRIVACY_INLINE_AUTH_RE =
 const PRIVACY_LABELED_COORD_RE =
   /\b(latitude|longitude|lat|lon|lng|coords?|coordinates?)\s*[:=]\s*[-+]?\d{1,3}\.\d{2,}(?:\s*[,;/]\s*[-+]?\d{1,3}\.\d{2,})?/gi;
 const PRIVACY_COORD_PAIR_RE =
-  /(?<![A-Za-z0-9_.])[-+]?(?:[1-8]?\d|90)\.\d{3,}\s*,\s*[-+]?(?:1[0-7]\d|[1-9]?\d|180)\.\d{3,}(?![A-Za-z0-9_.])/g;
+  /(?<![A-Za-z0-9_.])[-+]?(?:[1-8]?\d|90)\.\d{3,}\s*,\s*[-+]?(?:1[0-7]\d|[1-9]?\d|180)\.\d{3,}(?![A-Za-z0-9_]|\.\d)/g;
 
 const PRIVACY_REDACTED_KEY_MAP: Array<{ pattern: RegExp; placeholder: string }> = [
   { pattern: /^(user_?id|owner_?id)$/i, placeholder: '[REDACTED_USER_ID]' },
@@ -2196,4 +2385,628 @@ export function sanitizeReportOrderTracePrivacySafe<T>(
   return walk(value) as T;
 }
 
+// ─── Compact Diagnostic Summary Export (no prompts, reports, CI payloads, or PII) ─
 
+export interface ReportOrderDiagnosticStageSummary {
+  stage: string;
+  purpose: 'synthesis' | 'verify' | 'autocorrect';
+  attempt: number;
+  chunkIndex: number | null;
+  totalChunks: number | null;
+  status: 'pending' | 'running' | 'completed' | 'failed' | null;
+  model: string | null;
+  temperature: number | null;
+  reasoningEffort: string | null;
+  disableReasoning: boolean | null;
+  maxTokens: number | null;
+  jsonMode: boolean;
+  durationMs: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  cachedTokens: number | null;
+  reasoningTokens: number | null;
+  finishReason: string | null;
+  retryCount: number;
+  timedOut: boolean;
+  normalizedErrorCode: string | null;
+  failureKind: string | null;
+  costUsd: number | null;
+  hasError: boolean;
+  errorPreview: string | null;
+}
+
+export interface ReportOrderDiagnosticSummary {
+  schemaVersion: 'ic_diagnostic_summary.1.0';
+  exportedAt: string;
+  consultationRef: string | null;
+  orderId: string;
+  productId: string;
+  productSlug: string | null;
+  productName: string;
+  astrologyMode: 'vedic' | 'western';
+  lifecycleState: string;
+  finalStatus: string;
+  isFinal: boolean;
+  isImmutablePublishedReport: boolean;
+  isTerminalRefunded: boolean;
+  isTerminalFailed: boolean;
+  isTerminalCancelled: boolean;
+  terminalStateLabel: string;
+  dispatch: {
+    state: string | null;
+    attempts: number | null;
+    dispatchedAt: string | null;
+    lastErrorPreview: string | null;
+  };
+  execution: {
+    attemptNumber: number;
+    maxAttempts: number;
+    stageKey: string | null;
+    progressStep: string | null;
+    queuedAt: string | null;
+    startedAt: string | null;
+    completedAt: string | null;
+    lastHeartbeatAt: string | null;
+    lastProgressAt: string | null;
+    totalDurationMs: number;
+    stale: boolean;
+    staleReason: string | null;
+    recoveryHold: boolean;
+    recoveryHoldReasonPreview: string | null;
+    isTestOrder: boolean;
+    isLegacyFallback: boolean;
+    telemetryRecorded: boolean;
+  };
+  modelConfiguration: {
+    baseModel: string | null;
+    verifyModel: string | null;
+    autoCorrectModel: string | null;
+    generationTemperature: number | null;
+    generationReasoningEffort: string | null;
+    verifyTemperature: number | null;
+    verifyReasoningEffort: string | null;
+    autoCorrectTemperature: number | null;
+    autoCorrectReasoningEffort: number | null;
+  };
+  effectiveTokenLimits: {
+    generationMaxOutputTokens: number | null;
+    comprehensiveMaxOutputTokens: number | null;
+    editorialMaxOutputTokens: number | null;
+    synthesisAdaptiveCeiling: number;
+    targetReportLengthWords: number | null;
+    verificationMaxOutputTokens: number | null;
+    postCorrectionVerificationMaxOutputTokens: number | null;
+    verificationAdaptiveCeiling: number;
+    verificationMaxRetries: number | null;
+    verifierContextBudgetChars: number | null;
+    verifierOverflowStrategy: string | null;
+    autoCorrectMaxOutputTokens: number | null;
+    autoCorrectAdaptiveCeiling: number;
+    autoCorrectMaxPasses: number | null;
+    modelOutputCaps: {
+      baseModelMaxOutputTokens: number | null;
+      baseModelCapSource: ModelOutputTokenLimitInfo['source'];
+      verifyModelMaxOutputTokens: number | null;
+      verifyModelCapSource: ModelOutputTokenLimitInfo['source'];
+      autoCorrectModelMaxOutputTokens: number | null;
+      autoCorrectModelCapSource: ModelOutputTokenLimitInfo['source'];
+    };
+  };
+  configurationProvenance: EffectiveInstantClarityConfigSources | null;
+  evidenceMetrics: {
+    sourcePipeline: string | null;
+    sheetMode: string | null;
+    includeTemporal: boolean | null;
+    chartVersion: string | null;
+    partnerChartVersion: string | null;
+    natalChars: number;
+    temporalChars: number;
+    combinedChars: number;
+    overflowedAny: boolean;
+    maxChunks: number;
+  };
+  tokenTotals: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+    cachedTokens: number | null;
+    reasoningTokens: number | null;
+    synthesisPasses: number;
+    verificationCalls: number;
+  };
+  stages: ReportOrderDiagnosticStageSummary[];
+  verification: {
+    state: string;
+    verifierRan: boolean;
+    failureClassification: string | null;
+    errorCode: string | null;
+    errorMessagePreview: string | null;
+    initialDeterministicPassed: boolean | null;
+    finalDeterministicPassed: boolean | null;
+    defectsFoundCount: number;
+    remainingDefectsCount: number;
+    defectCodes: string[];
+    deliverablesCoveredCount: number;
+    deliverablesMissingCount: number;
+    deliverablesMissing: string[];
+    autoCorrected: boolean;
+    autoCorrectPasses: number;
+    reVerificationRan: boolean;
+    overflowPassCount: number;
+  };
+  checkpoints: {
+    hasStepOutputs: boolean;
+    stepOutputsCount: number;
+    stepOutputsByteSize: number;
+    checkpointType: string;
+    primaryStepsValid: boolean | null;
+    primaryCompletedCount: number | null;
+    expectedPrimarySteps: number | null;
+    hasAutoCorrectedDraft: boolean;
+    autoCorrectPasses: number;
+  } | null;
+  cost: {
+    totalUsd: number | null;
+    displayState: string;
+    isPartial: boolean;
+    unknownCostStageCount: number;
+    byPurpose: {
+      synthesisUsd: number | null;
+      verifyUsd: number | null;
+      autocorrectUsd: number | null;
+    };
+  };
+  reconciliation: {
+    status: string;
+    chargeMatchConfidence: string;
+    refundMatchConfidence: string | null;
+    creditsCharged: number;
+    expectedNetCredits: number;
+    matchedChargeAmount: number | null;
+    matchedRefundAmount: number | null;
+    refundedAt: string | null;
+    hasChargeTxId: boolean;
+    hasRefundTxId: boolean;
+    batchIdPresent: boolean;
+    batchSiblingCount: number | null;
+    ambiguousCandidateCount: number;
+  } | null;
+  exclusions: string[];
+}
+
+function truncatePreview(raw: unknown, maxLen = 220): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return null;
+  // Redact emails, IPs, and obvious coordinate pairs from short diagnostic previews
+  const safe = cleaned
+    .replace(PRIVACY_EMAIL_RE, '[REDACTED_EMAIL]')
+    .replace(PRIVACY_PHONE_RE, '[REDACTED_PHONE]')
+    .replace(PRIVACY_IPV4_RE, '[REDACTED_IP]')
+    .replace(PRIVACY_IPV6_RE, '[REDACTED_IP]')
+    .replace(PRIVACY_LABELED_COORD_RE, '$1: [REDACTED_COORD]')
+    .replace(PRIVACY_COORD_PAIR_RE, '[REDACTED_COORD]');
+  return safe.length > maxLen ? `${safe.slice(0, maxLen - 1)}…` : safe;
+}
+
+function roundUsdOrNull(sum: number, seenAny: boolean): number | null {
+  if (!seenAny) return null;
+  return Number(sum.toFixed(6));
+}
+
+function deriveDiagnosticTerminalLabel(params: {
+  lifecycleState: string;
+  finalStatus: string;
+  isFinal: boolean;
+  isLegacyFallback: boolean;
+  refundedAt: string | null;
+  reconciliationStatus: string | null;
+}): {
+  isImmutablePublishedReport: boolean;
+  isTerminalRefunded: boolean;
+  isTerminalFailed: boolean;
+  isTerminalCancelled: boolean;
+  label: string;
+} {
+  const ls = String(params.lifecycleState || '').toLowerCase();
+  const fs = String(params.finalStatus || '').toLowerCase();
+  const isTerminalRefunded =
+    ls === 'refunded' || Boolean(params.refundedAt) || params.reconciliationStatus === 'refunded';
+  const isTerminalCancelled = !isTerminalRefunded && (ls === 'cancelled' || fs === 'cancelled');
+  const isTerminalFailed = !isTerminalRefunded && !isTerminalCancelled && (ls === 'failed' || fs === 'failed');
+  const isImmutablePublishedReport =
+    params.isFinal &&
+    !params.isLegacyFallback &&
+    !isTerminalRefunded &&
+    !isTerminalCancelled &&
+    !isTerminalFailed &&
+    (ls === 'completed' || fs === 'completed');
+
+  let label = 'Live / Non-final';
+  if (params.isLegacyFallback) {
+    label = 'Fallback Snapshot';
+  } else if (isImmutablePublishedReport) {
+    label = 'Published (Immutable)';
+  } else if (isTerminalRefunded) {
+    label = 'Terminal · Refunded';
+  } else if (isTerminalCancelled) {
+    label = 'Terminal · Cancelled';
+  } else if (isTerminalFailed) {
+    label = 'Terminal · Failed';
+  } else if (params.isFinal) {
+    label = 'Terminal';
+  }
+
+  return {
+    isImmutablePublishedReport,
+    isTerminalRefunded,
+    isTerminalFailed,
+    isTerminalCancelled,
+    label,
+  };
+}
+
+/**
+ * Produces a compact (~2–6 KB) diagnostic JSON summary for troubleshooting Instant Clarity
+ * orders without exporting full prompts, full reports, CI/TI evidence payloads, birth details,
+ * coordinates, emails, user/profile IDs, or operational secrets.
+ */
+export function buildReportOrderDiagnosticSummary(
+  trace: ReportOrderTrace,
+  options?: {
+    exportedAt?: string;
+    metadata?: {
+      is_final?: boolean;
+      error_code?: string | null;
+    } | null;
+    extraSecrets?: Array<{ name?: string; value: string }>;
+  }
+): ReportOrderDiagnosticSummary {
+  const t = trace;
+  const eff = t.resolvedConfig?.effective ?? null;
+  const runtimeModels = t.resolvedConfig?.runtimeModels ?? null;
+  const orderMeta = t.orderMeta ?? null;
+  const recon = t.reconciliation ?? null;
+  const stages = Array.isArray(t.stages) ? t.stages : [];
+  const overflowLogs = Array.isArray(t.evidencePayload?.overflowLog)
+    ? t.evidencePayload.overflowLog
+    : [];
+
+  const lifecycleState = String(t.lifecycleState || t.finalStatus || 'unknown');
+  const finalStatus = String(t.finalStatus || 'unknown');
+  const isFinal = t.isFinal === true || options?.metadata?.is_final === true;
+  const isLegacyFallback = Boolean(t.isLegacyFallback);
+
+  const terminalInfo = deriveDiagnosticTerminalLabel({
+    lifecycleState,
+    finalStatus,
+    isFinal,
+    isLegacyFallback,
+    refundedAt: orderMeta?.refundedAt ?? null,
+    reconciliationStatus: recon?.status ?? null,
+  });
+
+  let synthSum = 0;
+  let synthSeen = false;
+  let verifySum = 0;
+  let verifySeen = false;
+  let acSum = 0;
+  let acSeen = false;
+  let unknownCostStageCount = 0;
+
+  const compactStages: ReportOrderDiagnosticStageSummary[] = stages.map((s) => {
+    const cost = typeof s.costUsd === 'number' && Number.isFinite(s.costUsd) ? s.costUsd : null;
+    if (cost === null) {
+      unknownCostStageCount += 1;
+    } else if (s.purpose === 'synthesis') {
+      synthSum += cost;
+      synthSeen = true;
+    } else if (s.purpose === 'verify') {
+      verifySum += cost;
+      verifySeen = true;
+    } else if (s.purpose === 'autocorrect') {
+      acSum += cost;
+      acSeen = true;
+    }
+
+    return {
+      stage: String(s.stage || ''),
+      purpose: s.purpose,
+      attempt: Number.isFinite(s.attempt) ? s.attempt : 1,
+      chunkIndex: typeof s.chunkIndex === 'number' ? s.chunkIndex : null,
+      totalChunks: typeof s.totalChunks === 'number' ? s.totalChunks : null,
+      status: s.status ?? null,
+      model: s.requestParams?.model ?? null,
+      temperature: typeof s.requestParams?.temperature === 'number' ? s.requestParams.temperature : null,
+      reasoningEffort: s.requestParams?.reasoningEffort ?? null,
+      disableReasoning: typeof s.requestParams?.disableReasoning === 'boolean' ? s.requestParams.disableReasoning : null,
+      maxTokens: typeof s.requestParams?.maxTokens === 'number' ? s.requestParams.maxTokens : null,
+      jsonMode: Boolean(s.requestParams?.jsonMode),
+      durationMs: Number.isFinite(s.durationMs) ? Math.max(0, Math.round(s.durationMs)) : 0,
+      promptTokens: Number.isFinite(s.promptTokens) ? Math.max(0, Math.round(s.promptTokens)) : 0,
+      completionTokens: Number.isFinite(s.completionTokens) ? Math.max(0, Math.round(s.completionTokens)) : 0,
+      totalTokens: Number.isFinite(s.totalTokens) ? Math.max(0, Math.round(s.totalTokens)) : 0,
+      cachedTokens: typeof s.cachedTokens === 'number' ? Math.max(0, Math.round(s.cachedTokens)) : null,
+      reasoningTokens: typeof s.reasoningTokens === 'number' ? Math.max(0, Math.round(s.reasoningTokens)) : null,
+      finishReason: s.finishReason ?? null,
+      retryCount: typeof s.retryCount === 'number' ? Math.max(0, Math.round(s.retryCount)) : 0,
+      timedOut: Boolean(s.timedOut),
+      normalizedErrorCode: s.normalizedErrorCode ?? null,
+      failureKind: s.failureKind ?? null,
+      costUsd: cost,
+      hasError: Boolean(s.error),
+      errorPreview: truncatePreview(s.error, 200),
+    };
+  });
+
+  const defectsFound = Array.isArray(t.defectsFound) ? t.defectsFound : [];
+  const remainingDefects = Array.isArray(t.remainingDefects) ? t.remainingDefects : [];
+  const defectCodes = Array.from(
+    new Set(
+      [...defectsFound, ...remainingDefects]
+        .map((d) => String(d?.code || '').trim())
+        .filter(Boolean)
+    )
+  ).slice(0, 20);
+
+  const detFinal = t.deterministicFindings?.final ?? null;
+  const detInit = t.deterministicFindings?.initial ?? null;
+  const reVerificationRan = stages.some(
+    (s) => s.purpose === 'verify' && /post_correction|re_?verif/i.test(String(s.stage || ''))
+  );
+
+  // Infer concise failureClassification if not explicitly recorded on trace
+  let failureClassification = t.failureClassification ?? null;
+  if (!failureClassification && (terminalInfo.isTerminalFailed || terminalInfo.isTerminalRefunded)) {
+    const stageWithKind = [...compactStages].reverse().find((s) => s.failureKind);
+    if (stageWithKind?.failureKind) {
+      failureClassification = stageWithKind.failureKind;
+    } else if (
+      compactStages.some(
+        (s) =>
+          s.purpose !== 'synthesis' &&
+          (s.finishReason === 'length' ||
+            s.finishReason === 'max_tokens' ||
+            s.finishReason === 'max_output_tokens' ||
+            s.normalizedErrorCode === 'VERIFIER_OUTPUT_TRUNCATED' ||
+            s.normalizedErrorCode === 'AUTOCORRECT_OUTPUT_TRUNCATED')
+      )
+    ) {
+      failureClassification = 'output_truncated';
+    }
+  }
+
+  const maxChunks = overflowLogs.reduce((m, l) => Math.max(m, l.totalChunks || 0), 0);
+  const overflowedAny = overflowLogs.some((l) => Boolean(l.overflowed));
+
+  const effectiveCostUsd =
+    typeof t.metrics?.costUsd === 'number' && Number.isFinite(t.metrics.costUsd)
+      ? t.metrics.costUsd
+      : null;
+  const costDisplayState =
+    t.costDisplayState ??
+    (effectiveCostUsd === null ? 'not_recorded' : t.costIsPartial ? 'partial' : 'final');
+
+  const summary: ReportOrderDiagnosticSummary = {
+    schemaVersion: 'ic_diagnostic_summary.1.0',
+    exportedAt: options?.exportedAt || new Date().toISOString(),
+    consultationRef: t.consultationRef ?? null,
+    orderId: t.orderId,
+    productId: t.productId,
+    productSlug: t.productSlug ?? null,
+    productName: t.productName,
+    astrologyMode: t.astrologyMode,
+    lifecycleState,
+    finalStatus,
+    isFinal,
+    isImmutablePublishedReport: terminalInfo.isImmutablePublishedReport,
+    isTerminalRefunded: terminalInfo.isTerminalRefunded,
+    isTerminalFailed: terminalInfo.isTerminalFailed,
+    isTerminalCancelled: terminalInfo.isTerminalCancelled,
+    terminalStateLabel: terminalInfo.label,
+    dispatch: {
+      state: t.dispatchState ?? (orderMeta?.dispatchedAt ? 'sent' : null),
+      attempts: typeof t.dispatchAttempts === 'number' ? t.dispatchAttempts : null,
+      dispatchedAt: orderMeta?.dispatchedAt ?? null,
+      lastErrorPreview: truncatePreview(t.dispatchLastError, 200),
+    },
+    execution: {
+      attemptNumber: t.attemptNumber ?? orderMeta?.attemptCount ?? 1,
+      maxAttempts: orderMeta?.maxAttempts ?? 3,
+      stageKey: orderMeta?.stageKey ?? null,
+      progressStep: orderMeta?.progressStep ?? null,
+      queuedAt: orderMeta?.queuedAt ?? null,
+      startedAt: orderMeta?.stageStartedAt ?? orderMeta?.createdAt ?? null,
+      completedAt: orderMeta?.completedAt ?? null,
+      lastHeartbeatAt: orderMeta?.lastHeartbeatAt ?? null,
+      lastProgressAt: t.lastPersistedProgressAt ?? orderMeta?.lastProgressAt ?? null,
+      totalDurationMs: Number.isFinite(t.metrics?.totalDurationMs)
+        ? Math.max(0, Math.round(t.metrics.totalDurationMs))
+        : 0,
+      stale: Boolean(t.stale),
+      staleReason: truncatePreview(t.staleReason, 160),
+      recoveryHold: Boolean(orderMeta?.recoveryHold),
+      recoveryHoldReasonPreview: truncatePreview(orderMeta?.recoveryHoldReason, 180),
+      isTestOrder: Boolean(orderMeta?.isTestOrder),
+      isLegacyFallback,
+      telemetryRecorded: t.telemetryRecorded !== false,
+    },
+    modelConfiguration: {
+      baseModel: runtimeModels?.baseModel ?? eff?.generation?.modelId ?? null,
+      verifyModel: runtimeModels?.verifyModel ?? eff?.verification?.modelId ?? null,
+      autoCorrectModel: runtimeModels?.autoCorrectModel ?? eff?.autoCorrect?.modelId ?? null,
+      generationTemperature: eff?.generation?.temperature ?? null,
+      generationReasoningEffort: eff?.generation?.reasoningEffort ?? null,
+      verifyTemperature: eff?.verification?.temperature ?? null,
+      verifyReasoningEffort: eff?.verification?.reasoningEffort ?? null,
+      autoCorrectTemperature: eff?.autoCorrect?.temperature ?? null,
+      autoCorrectReasoningEffort: eff?.autoCorrect?.reasoningEffort ?? null,
+    },
+    effectiveTokenLimits: {
+      generationMaxOutputTokens: eff?.generation?.maxOutputTokens ?? null,
+      comprehensiveMaxOutputTokens:
+        eff?.generation?.comprehensiveMaxOutputTokens ?? DEFAULT_COMPREHENSIVE_SYNTHESIS_MAX_TOKENS,
+      editorialMaxOutputTokens:
+        eff?.generation?.editorialMaxOutputTokens ?? DEFAULT_EDITORIAL_SYNTHESIS_MAX_TOKENS,
+      synthesisAdaptiveCeiling: SYNTHESIS_ADAPTIVE_CEILING,
+      targetReportLengthWords: eff?.generation?.targetReportLengthWords ?? null,
+      verificationMaxOutputTokens: eff?.verification?.maxOutputTokens ?? null,
+      postCorrectionVerificationMaxOutputTokens:
+        eff?.verification?.postCorrectionMaxOutputTokens ??
+        eff?.verification?.maxOutputTokens ??
+        null,
+      verificationAdaptiveCeiling: VERIFIER_ADAPTIVE_CEILING,
+      verificationMaxRetries: eff?.verification?.maxRetries ?? null,
+      verifierContextBudgetChars: eff?.verification?.contextBudgetChars ?? null,
+      verifierOverflowStrategy: eff?.verification?.overflowStrategy ?? null,
+      autoCorrectMaxOutputTokens: eff?.autoCorrect?.maxOutputTokens ?? null,
+      autoCorrectAdaptiveCeiling: AUTOCORRECT_ADAPTIVE_CEILING,
+      autoCorrectMaxPasses: eff?.autoCorrect?.maxPasses ?? null,
+      modelOutputCaps: (() => {
+        const baseCap = resolveModelOutputTokenLimit(
+          runtimeModels?.baseModel ?? eff?.generation?.modelId ?? null
+        );
+        const verifyCap = resolveModelOutputTokenLimit(
+          runtimeModels?.verifyModel ?? eff?.verification?.modelId ?? null
+        );
+        const acCap = resolveModelOutputTokenLimit(
+          runtimeModels?.autoCorrectModel ?? eff?.autoCorrect?.modelId ?? null
+        );
+        return {
+          baseModelMaxOutputTokens: baseCap.maxOutputTokens,
+          baseModelCapSource: baseCap.source,
+          verifyModelMaxOutputTokens: verifyCap.maxOutputTokens,
+          verifyModelCapSource: verifyCap.source,
+          autoCorrectModelMaxOutputTokens: acCap.maxOutputTokens,
+          autoCorrectModelCapSource: acCap.source,
+        };
+      })(),
+    },
+    configurationProvenance: t.resolvedConfig?.sources ?? null,
+    evidenceMetrics: {
+      sourcePipeline: t.evidencePayload?.sourcePipeline ?? null,
+      sheetMode: t.evidencePayload?.sheetMode ?? null,
+      includeTemporal:
+        typeof t.evidencePayload?.includeTemporal === 'boolean'
+          ? t.evidencePayload.includeTemporal
+          : null,
+      chartVersion: t.evidencePayload?.chartVersion ?? null,
+      partnerChartVersion: t.evidencePayload?.partnerChartVersion ?? null,
+      natalChars: Number.isFinite(t.evidencePayload?.natalChars) ? t.evidencePayload.natalChars : 0,
+      temporalChars: Number.isFinite(t.evidencePayload?.temporalChars)
+        ? t.evidencePayload.temporalChars
+        : 0,
+      combinedChars: Number.isFinite(t.evidencePayload?.combinedChars)
+        ? t.evidencePayload.combinedChars
+        : 0,
+      overflowedAny,
+      maxChunks,
+    },
+    tokenTotals: {
+      promptTokens: Number.isFinite(t.metrics?.promptTokens)
+        ? Math.max(0, Math.round(t.metrics.promptTokens))
+        : 0,
+      completionTokens: Number.isFinite(t.metrics?.completionTokens)
+        ? Math.max(0, Math.round(t.metrics.completionTokens))
+        : 0,
+      totalTokens: Number.isFinite(t.metrics?.totalTokens)
+        ? Math.max(0, Math.round(t.metrics.totalTokens))
+        : 0,
+      cachedTokens:
+        typeof t.metrics?.cachedTokens === 'number'
+          ? Math.max(0, Math.round(t.metrics.cachedTokens))
+          : null,
+      reasoningTokens:
+        typeof t.metrics?.reasoningTokens === 'number'
+          ? Math.max(0, Math.round(t.metrics.reasoningTokens))
+          : null,
+      synthesisPasses: Number.isFinite(t.metrics?.synthesisPasses) ? t.metrics.synthesisPasses : 0,
+      verificationCalls: Number.isFinite(t.metrics?.verificationCalls)
+        ? t.metrics.verificationCalls
+        : 0,
+    },
+    stages: compactStages,
+    verification: {
+      state:
+        t.verificationState ??
+        (t.verifierRan
+          ? remainingDefects.length > 0 && finalStatus === 'failed'
+            ? 'failed'
+            : 'executed'
+          : finalStatus === 'processing' || finalStatus === 'queued'
+            ? 'pending'
+            : 'skipped'),
+      verifierRan: Boolean(t.verifierRan),
+      failureClassification,
+      errorCode: t.errorCode ?? options?.metadata?.error_code ?? null,
+      errorMessagePreview: truncatePreview(t.errorMessage, 280),
+      initialDeterministicPassed: detInit ? Boolean(detInit.passed) : null,
+      finalDeterministicPassed: detFinal ? Boolean(detFinal.passed) : null,
+      defectsFoundCount: defectsFound.length,
+      remainingDefectsCount: remainingDefects.length,
+      defectCodes,
+      deliverablesCoveredCount: detFinal?.deliverablesCovered?.length ?? 0,
+      deliverablesMissingCount: detFinal?.deliverablesMissing?.length ?? 0,
+      deliverablesMissing: (detFinal?.deliverablesMissing ?? []).slice(0, 20),
+      autoCorrected: Boolean(t.autoCorrected),
+      autoCorrectPasses: Number.isFinite(t.autoCorrectPasses) ? t.autoCorrectPasses : 0,
+      reVerificationRan,
+      overflowPassCount: overflowLogs.length,
+    },
+    checkpoints: t.checkpointInventory
+      ? {
+          hasStepOutputs: Boolean(t.checkpointInventory.hasStepOutputs),
+          stepOutputsCount: t.checkpointInventory.stepOutputsCount,
+          stepOutputsByteSize: t.checkpointInventory.stepOutputsByteSize,
+          checkpointType: t.checkpointInventory.checkpointType,
+          primaryStepsValid: t.checkpointInventory.primaryStepsValid,
+          primaryCompletedCount: t.checkpointInventory.primaryCompletedCount,
+          expectedPrimarySteps: t.checkpointInventory.expectedPrimarySteps,
+          hasAutoCorrectedDraft: Boolean(t.checkpointInventory.hasAutoCorrectedDraft),
+          autoCorrectPasses: t.checkpointInventory.autoCorrectPasses,
+        }
+      : null,
+    cost: {
+      totalUsd: effectiveCostUsd,
+      displayState: costDisplayState,
+      isPartial: Boolean(t.costIsPartial),
+      unknownCostStageCount,
+      byPurpose: {
+        synthesisUsd: roundUsdOrNull(synthSum, synthSeen),
+        verifyUsd: roundUsdOrNull(verifySum, verifySeen),
+        autocorrectUsd: roundUsdOrNull(acSum, acSeen),
+      },
+    },
+    reconciliation: recon
+      ? {
+          status: recon.status,
+          chargeMatchConfidence: recon.chargeMatchConfidence,
+          refundMatchConfidence: recon.refundMatchConfidence,
+          creditsCharged: recon.creditsCharged,
+          expectedNetCredits: recon.expectedNetCredits,
+          matchedChargeAmount: recon.matchedChargeAmount,
+          matchedRefundAmount: recon.matchedRefundAmount,
+          refundedAt: orderMeta?.refundedAt ?? null,
+          hasChargeTxId: Boolean(recon.chargeTxId || orderMeta?.chargeTxId),
+          hasRefundTxId: Boolean(recon.refundTxId || orderMeta?.refundTxId),
+          batchIdPresent: Boolean(recon.batchId || orderMeta?.batchId),
+          batchSiblingCount: recon.batchSiblingCount,
+          ambiguousCandidateCount: recon.ambiguousCandidateCount,
+        }
+      : null,
+    exclusions: [
+      'full_prompts_and_prompt_components',
+      'full_ci_ti_evidence_payloads',
+      'full_generated_and_corrected_reports',
+      'stage_raw_responses_and_parsed_json',
+      'birth_details_and_locations',
+      'coordinates_and_timezones',
+      'names_emails_phones_and_ip_addresses',
+      'user_and_profile_identifiers',
+      'credentials_and_operational_secrets',
+    ],
+  };
+
+  return scrubReportOrderTraceSecrets(summary, options?.extraSecrets);
+}

@@ -38,6 +38,7 @@ import {
   type CheckoutProfileRow,
 } from '../services/instantClarityCheckout';
 import {
+  buildReportOrderDiagnosticSummary,
   DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
   enforceMandatoryVerification,
   normalizeSlug,
@@ -2934,7 +2935,13 @@ router.get('/orders/:id/trace', async (req: AuthenticatedRequest, res) => {
 router.get('/orders/:id/trace/download', async (req: AuthenticatedRequest, res) => {
   const orderId = String(req.params.id || '');
   const modeParam = String(req.query.mode || 'full').trim().toLowerCase();
-  const isPrivacySafe = modeParam === 'privacy-safe' || modeParam === 'privacy_safe';
+  const isDiagnosticSummary =
+    modeParam === 'diagnostic-summary' ||
+    modeParam === 'diagnostic_summary' ||
+    modeParam === 'summary';
+  const isPrivacySafe =
+    !isDiagnosticSummary &&
+    (modeParam === 'privacy-safe' || modeParam === 'privacy_safe');
 
   const result = await fetchScrubbedOrderTraceRow(orderId);
   if (result.ok === false) {
@@ -2942,16 +2949,26 @@ router.get('/orders/:id/trace/download', async (req: AuthenticatedRequest, res) 
     return;
   }
   const safeFileId = orderId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80) || 'order';
-  const payload = isPrivacySafe
-    ? sanitizeReportOrderTracePrivacySafe(
-        result.trace,
-        result.piiContext,
-        getOperationalSecretValues()
-      )
-    : result.trace;
-  const filename = isPrivacySafe
-    ? `order-trace-${safeFileId}-privacy-safe.json`
-    : `order-trace-${safeFileId}.json`;
+  const payload = isDiagnosticSummary
+    ? buildReportOrderDiagnosticSummary(result.trace, {
+        metadata: {
+          is_final: result.metadata.is_final,
+          error_code: result.metadata.error_code,
+        },
+        extraSecrets: getOperationalSecretValues(),
+      })
+    : isPrivacySafe
+      ? sanitizeReportOrderTracePrivacySafe(
+          result.trace,
+          result.piiContext,
+          getOperationalSecretValues()
+        )
+      : result.trace;
+  const filename = isDiagnosticSummary
+    ? `order-trace-${safeFileId}-diagnostic-summary.json`
+    : isPrivacySafe
+      ? `order-trace-${safeFileId}-privacy-safe.json`
+      : `order-trace-${safeFileId}.json`;
 
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

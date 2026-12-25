@@ -56,8 +56,18 @@ import { isHybridMdDomainId } from '../services/chartIntelligence/domainMapping'
 import type { HybridMdDomainId, MarkdownRenderMode } from '../services/chartIntelligence/dedupTypes';
 import { buildNativeLanguageEditorialDoctrine } from '../../lib/languageCatalog';
 import {
+  AUTOCORRECT_ADAPTIVE_CEILING,
+  clampTokenBudgetToModel,
+  DEFAULT_AUTOCORRECT_MAX_TOKENS,
+  DEFAULT_COMPREHENSIVE_SYNTHESIS_MAX_TOKENS,
+  DEFAULT_EDITORIAL_SYNTHESIS_MAX_TOKENS,
+  DEFAULT_POST_CORRECTION_VERIFICATION_MAX_TOKENS,
+  DEFAULT_PRIMARY_SYNTHESIS_MAX_TOKENS,
+  DEFAULT_VERIFICATION_MAX_TOKENS,
   resolveEffectiveInstantClarityConfig,
   scrubReportOrderTraceSecrets,
+  SYNTHESIS_ADAPTIVE_CEILING,
+  VERIFIER_ADAPTIVE_CEILING,
   type ConsultationCiConfig,
   type ConsultationDeliverable,
   type EffectiveInstantClarityConfig,
@@ -86,7 +96,9 @@ import {
 } from '../services/instantClarityMandate';
 import type { ConsultationProfileRecord } from '../services/geminiOrchestrator';
 import {
+  computeEscalatedSynthesisMaxTokens,
   formatDeliverablesDirectiveBlock,
+  isFinishReasonTruncated,
   VerificationPipelineError,
   verifyAndAutoCorrectConsultation,
   type DeterministicVerificationResult,
@@ -4241,8 +4253,26 @@ export async function processReportOrderWithDeps(
 
     const baseModel =
       effectiveConfig.generation.modelId?.trim() || runtime.consultationModel;
-    const primaryMaxTokens =
-      effectiveConfig.generation.maxOutputTokens || runtime.reportPassMaxTokens;
+    const isComprehensiveScope =
+      catalogItem.internal_profile_tier === 'comprehensive' ||
+      ciConfig?.executionStrategy === 'multi_pass' ||
+      Boolean(partnerProfile);
+    const standardPrimaryMaxTokens =
+      effectiveConfig.generation.maxOutputTokens || DEFAULT_PRIMARY_SYNTHESIS_MAX_TOKENS;
+    const comprehensivePrimaryMaxTokens =
+      effectiveConfig.generation.comprehensiveMaxOutputTokens ||
+      DEFAULT_COMPREHENSIVE_SYNTHESIS_MAX_TOKENS;
+    const editorialPrimaryMaxTokens =
+      effectiveConfig.generation.editorialMaxOutputTokens ||
+      DEFAULT_EDITORIAL_SYNTHESIS_MAX_TOKENS;
+    const basePrimaryMaxTokens = isComprehensiveScope
+      ? comprehensivePrimaryMaxTokens
+      : standardPrimaryMaxTokens;
+    const primaryMaxTokens = clampTokenBudgetToModel(
+      basePrimaryMaxTokens,
+      baseModel,
+      Math.max(SYNTHESIS_ADAPTIVE_CEILING, basePrimaryMaxTokens)
+    ).effectiveTokens;
     const primaryTemperature = effectiveConfig.generation.temperature;
     const primaryReasoning = mapInstantClarityReasoningToOpenRouter(
       effectiveConfig.generation.reasoningEffort
@@ -4252,15 +4282,34 @@ export async function processReportOrderWithDeps(
     const verifyReasoning = mapInstantClarityReasoningToOpenRouter(
       effectiveConfig.verification.reasoningEffort
     );
-    const verifyMaxTokens =
-      effectiveConfig.verification.maxOutputTokens || runtime.reportPassMaxTokens;
+    const rawVerifyMaxTokens =
+      effectiveConfig.verification.maxOutputTokens || DEFAULT_VERIFICATION_MAX_TOKENS;
+    const verifyMaxTokens = clampTokenBudgetToModel(
+      rawVerifyMaxTokens,
+      verifyModel,
+      Math.max(VERIFIER_ADAPTIVE_CEILING, rawVerifyMaxTokens)
+    ).effectiveTokens;
+    const rawPostVerifyMaxTokens =
+      effectiveConfig.verification.postCorrectionMaxOutputTokens ||
+      effectiveConfig.verification.maxOutputTokens ||
+      DEFAULT_POST_CORRECTION_VERIFICATION_MAX_TOKENS;
+    const postVerifyMaxTokens = clampTokenBudgetToModel(
+      rawPostVerifyMaxTokens,
+      verifyModel,
+      Math.max(VERIFIER_ADAPTIVE_CEILING, rawPostVerifyMaxTokens)
+    ).effectiveTokens;
     const autoCorrectModel = effectiveConfig.autoCorrect.modelId?.trim() || baseModel;
     const autoCorrectTemperature = effectiveConfig.autoCorrect.temperature;
     const autoCorrectReasoning = mapInstantClarityReasoningToOpenRouter(
       effectiveConfig.autoCorrect.reasoningEffort
     );
-    const autoCorrectMaxTokens =
-      effectiveConfig.autoCorrect.maxOutputTokens || runtime.reportPassMaxTokens;
+    const rawAutoCorrectMaxTokens =
+      effectiveConfig.autoCorrect.maxOutputTokens || DEFAULT_AUTOCORRECT_MAX_TOKENS;
+    const autoCorrectMaxTokens = clampTokenBudgetToModel(
+      rawAutoCorrectMaxTokens,
+      autoCorrectModel,
+      Math.max(AUTOCORRECT_ADAPTIVE_CEILING, rawAutoCorrectMaxTokens)
+    ).effectiveTokens;
 
     // Deterministic unified Investigative Mandate (shared with Phase 3 verifier & Inspector)
     const builtMandate = buildInvestigativeMandate({
@@ -4468,6 +4517,7 @@ export async function processReportOrderWithDeps(
       finalMarkdown: string | null;
       reportSummaryCapsule: string | null;
       legacyPinnedDirectiveText: string | null;
+      failureClassification?: string | null;
     }): Promise<ReportOrderTrace> => {
       const capturedAt = new Date().toISOString();
       const retentionDays = Math.max(1, Math.round(effectiveConfig.traceRetentionDays || 90));
@@ -4541,6 +4591,7 @@ export async function processReportOrderWithDeps(
         checkpointInventory: buildCheckpointInventory(),
         errorCode: traceInput.errorCode,
         errorMessage: traceInput.errorMessage,
+        failureClassification: traceInput.failureClassification ?? null,
         investigativeMandate: {
           structured: builtMandate.structured as unknown as Record<string, unknown>,
           text: builtMandate.text,
@@ -4984,6 +5035,7 @@ export async function processReportOrderWithDeps(
     }
 
     let accumulatedContext = stepOutputs.map((s) => `### ${s.title}\n${s.content}`).join('\n\n');
+    let lastPrimaryCompletionTokens: number | null = null;
 
     for (let i = resumeStartIndex; i < steps.length; i++) {
       await renewLease();
@@ -5086,154 +5138,249 @@ ${transitsText ? `\n${transitsText}` : ''}`;
       lastAssembledSystemPrompt = systemPromptForPass;
       lastAssembledUserPrompt = prompt;
 
-      const passStartedMs = Date.now();
-      const passStartedAt = new Date().toISOString();
-      const passStageName = `primary_pass_${i + 1}`;
-      upsertStageRecord(capturedPrimaryStages, {
-        stage: passStageName,
-        purpose: 'synthesis',
-        attempt: currentAttemptNumber,
-        chunkIndex: null,
-        totalChunks: null,
-        requestParams: {
-          model: stepModel,
-          temperature: primaryTemperature ?? null,
-          reasoningEffort: effectiveConfig.generation.reasoningEffort ?? null,
-          disableReasoning: primaryReasoning.disableReasoning ?? null,
-          maxTokens: primaryMaxTokens,
-          jsonMode: false,
-          provider: 'openrouter',
-        },
-        systemPrompt: systemPromptForPass,
-        userPrompt: prompt,
-        rawResponse: '',
-        parsedJson: null,
-        durationMs: 0,
-        promptTokens: 0,
-        completionTokens: 0,
-        totalTokens: 0,
-        costUsd: null,
-        error: null,
-        startedAt: passStartedAt,
-        completedAt: passStartedAt,
-        status: 'running',
-        provider: 'openrouter',
-      });
-      await persistLiveTraceBestEffort();
+      // Stage-specific analytical output capacity clamped to the step model's supported limit.
+      const rawStepBaseMaxTokens =
+        isFinalPass && steps.length > 1
+          ? editorialPrimaryMaxTokens
+          : isComprehensiveScope
+            ? comprehensivePrimaryMaxTokens
+            : standardPrimaryMaxTokens;
+      const stepMaxAllowed = Math.max(SYNTHESIS_ADAPTIVE_CEILING, rawStepBaseMaxTokens);
+      const stepBaseClamp = clampTokenBudgetToModel(
+        rawStepBaseMaxTokens,
+        stepModel,
+        stepMaxAllowed
+      );
+      const stepCeilingClamp = clampTokenBudgetToModel(stepMaxAllowed, stepModel, stepMaxAllowed);
+      let currentStepMaxTokens = stepBaseClamp.effectiveTokens;
+      const stepCeiling = stepCeilingClamp.effectiveTokens;
 
-      let passOut: ReportLlmCompletionOutput | null = null;
-      let passErrMsg: string | null = null;
-      try {
-        passOut = await invokeLlm({
-          model: stepModel,
-          maxTokens: primaryMaxTokens,
-          temperature: primaryTemperature,
-          reasoningEffort: primaryReasoning.reasoningEffort,
-          disableReasoning: primaryReasoning.disableReasoning,
+      let completedPassOut: ReportLlmCompletionOutput | null = null;
+      let completedPassStageName = `primary_pass_${i + 1}`;
+      let completedPassDurationMs = 0;
+      let completedPassPromptTokens = 0;
+      let completedPassCompletionTokens = 0;
+      let completedPassTotalTokens = 0;
+      let completedPassCostUsd: number | null = null;
+
+      // Bounded truncation-aware synthesis loop: NEVER silently accept a truncated report.
+      for (let synthAttempt = 1; synthAttempt <= 2; synthAttempt++) {
+        const attemptMaxTokens = currentStepMaxTokens;
+        const passStartedMs = Date.now();
+        const passStartedAt = new Date().toISOString();
+        const passStageName =
+          synthAttempt === 1 ? `primary_pass_${i + 1}` : `primary_pass_${i + 1}_retry_${synthAttempt}`;
+        const attemptPrompt =
+          synthAttempt === 1
+            ? prompt
+            : `${prompt}\n\n[CAPACITY RECOVERY NOTE: The previous generation pass terminated early due to output limit (maxTokens=${stepBaseClamp.effectiveTokens}). Complete every required analytical section cleanly within the expanded capacity (${attemptMaxTokens} tokens) without padding, repetition, or omitting core evidence.]`;
+
+        upsertStageRecord(capturedPrimaryStages, {
+          stage: passStageName,
           purpose: 'synthesis',
-          system: systemPromptForPass,
-          prompt,
-        });
-      } catch (pErr) {
-        passErrMsg = pErr instanceof Error ? pErr.message : String(pErr);
-      }
-
-      const passDurationMs = passOut?.durationMs ?? Math.max(0, Date.now() - passStartedMs);
-      const passPromptTokens = Number.isFinite(passOut?.promptTokens)
-        ? Math.max(0, Math.round(passOut!.promptTokens!))
-        : 0;
-      const passCompletionTokens = Number.isFinite(passOut?.completionTokens)
-        ? Math.max(0, Math.round(passOut!.completionTokens!))
-        : 0;
-      const passTotalTokens = Number.isFinite(passOut?.totalTokens)
-        ? Math.max(0, Math.round(passOut!.totalTokens!))
-        : passPromptTokens + passCompletionTokens;
-      const passCostUsd =
-        typeof passOut?.costUsd === 'number' && Number.isFinite(passOut.costUsd)
-          ? passOut.costUsd
-          : null;
-
-      upsertStageRecord(capturedPrimaryStages, {
-        stage: passStageName,
-        purpose: 'synthesis',
-        attempt: currentAttemptNumber,
-        chunkIndex: null,
-        totalChunks: null,
-        requestParams: {
-          model: passOut?.model ?? stepModel,
-          temperature: primaryTemperature ?? null,
-          reasoningEffort: effectiveConfig.generation.reasoningEffort ?? null,
-          disableReasoning: primaryReasoning.disableReasoning ?? null,
-          maxTokens: primaryMaxTokens,
-          jsonMode: false,
+          attempt: currentAttemptNumber,
+          chunkIndex: null,
+          totalChunks: null,
+          requestParams: {
+            model: stepModel,
+            temperature: primaryTemperature ?? null,
+            reasoningEffort: effectiveConfig.generation.reasoningEffort ?? null,
+            disableReasoning: primaryReasoning.disableReasoning ?? null,
+            maxTokens: attemptMaxTokens,
+            jsonMode: false,
+            provider: 'openrouter',
+          },
+          systemPrompt: systemPromptForPass,
+          userPrompt: attemptPrompt,
+          rawResponse: '',
+          parsedJson: null,
+          durationMs: 0,
+          promptTokens: 0,
+          completionTokens: 0,
+          totalTokens: 0,
+          costUsd: null,
+          error: null,
+          startedAt: passStartedAt,
+          completedAt: passStartedAt,
+          status: 'running',
           provider: 'openrouter',
-        },
-        systemPrompt: systemPromptForPass,
-        userPrompt: prompt,
-        rawResponse: passOut?.text ?? '',
-        parsedJson: null,
-        durationMs: passDurationMs,
-        promptTokens: passPromptTokens,
-        completionTokens: passCompletionTokens,
-        totalTokens: passTotalTokens,
-        costUsd: passCostUsd,
-        error: passErrMsg || (!passOut?.text ? `Empty response on ${step.title}` : null),
-        startedAt: passStartedAt,
-        completedAt: new Date().toISOString(),
-        status: passErrMsg || !passOut?.text ? 'failed' : 'completed',
-        provider: 'openrouter',
-        cachedTokens: passOut?.cachedTokens ?? null,
-        reasoningTokens: passOut?.reasoningTokens ?? null,
-        upstreamRequestId: passOut?.upstreamRequestId ?? null,
-        finishReason: passOut?.finishReason ?? null,
-        retryCount: passOut?.retryCount ?? 0,
-        timedOut: Boolean(passOut?.timedOut),
-        normalizedErrorCode: passOut?.normalizedErrorCode ?? null,
-      });
+        });
+        await persistLiveTraceBestEffort();
 
-      if (passErrMsg) {
+        let passOut: ReportLlmCompletionOutput | null = null;
+        let passErrMsg: string | null = null;
+        try {
+          passOut = await invokeLlm({
+            model: stepModel,
+            maxTokens: attemptMaxTokens,
+            temperature: primaryTemperature,
+            reasoningEffort: primaryReasoning.reasoningEffort,
+            disableReasoning: primaryReasoning.disableReasoning,
+            purpose: 'synthesis',
+            system: systemPromptForPass,
+            prompt: attemptPrompt,
+          });
+        } catch (pErr) {
+          passErrMsg = pErr instanceof Error ? pErr.message : String(pErr);
+        }
+
+        const passDurationMs = passOut?.durationMs ?? Math.max(0, Date.now() - passStartedMs);
+        const passPromptTokens = Number.isFinite(passOut?.promptTokens)
+          ? Math.max(0, Math.round(passOut!.promptTokens!))
+          : 0;
+        const passCompletionTokens = Number.isFinite(passOut?.completionTokens)
+          ? Math.max(0, Math.round(passOut!.completionTokens!))
+          : 0;
+        const passTotalTokens = Number.isFinite(passOut?.totalTokens)
+          ? Math.max(0, Math.round(passOut!.totalTokens!))
+          : passPromptTokens + passCompletionTokens;
+        const passCostUsd =
+          typeof passOut?.costUsd === 'number' && Number.isFinite(passOut.costUsd)
+            ? passOut.costUsd
+            : null;
+        const passTruncated =
+          !passErrMsg && Boolean(passOut) && isFinishReasonTruncated(passOut?.finishReason);
+        const escalatedMaxTokens = passTruncated
+          ? computeEscalatedSynthesisMaxTokens(attemptMaxTokens, stepCeiling)
+          : attemptMaxTokens;
+        const willRetryTruncated =
+          passTruncated && synthAttempt === 1 && escalatedMaxTokens > attemptMaxTokens;
+
+        const passNormalizedCode = passTruncated
+          ? 'SYNTHESIS_OUTPUT_TRUNCATED'
+          : passOut?.normalizedErrorCode ?? null;
+        const passFailureKind = passTruncated ? 'output_truncated' : null;
+        const effectivePassErr =
+          passErrMsg ||
+          (!passOut?.text
+            ? `Empty response on ${step.title}`
+            : passTruncated
+              ? `SYNTHESIS_OUTPUT_TRUNCATED: ${step.title} stopped at finish_reason=${passOut?.finishReason} with maxTokens=${attemptMaxTokens}${willRetryTruncated ? `; escalating to ${escalatedMaxTokens}` : ` (ceiling ${stepCeiling})`}.`
+              : null);
+
+        upsertStageRecord(capturedPrimaryStages, {
+          stage: passStageName,
+          purpose: 'synthesis',
+          attempt: currentAttemptNumber,
+          chunkIndex: null,
+          totalChunks: null,
+          requestParams: {
+            model: passOut?.model ?? stepModel,
+            temperature: primaryTemperature ?? null,
+            reasoningEffort: effectiveConfig.generation.reasoningEffort ?? null,
+            disableReasoning: primaryReasoning.disableReasoning ?? null,
+            maxTokens: attemptMaxTokens,
+            jsonMode: false,
+            provider: 'openrouter',
+          },
+          systemPrompt: systemPromptForPass,
+          userPrompt: attemptPrompt,
+          rawResponse: passOut?.text ?? '',
+          parsedJson: null,
+          durationMs: passDurationMs,
+          promptTokens: passPromptTokens,
+          completionTokens: passCompletionTokens,
+          totalTokens: passTotalTokens,
+          costUsd: passCostUsd,
+          error: effectivePassErr,
+          startedAt: passStartedAt,
+          completedAt: new Date().toISOString(),
+          status: effectivePassErr ? 'failed' : 'completed',
+          provider: 'openrouter',
+          cachedTokens: passOut?.cachedTokens ?? null,
+          reasoningTokens: passOut?.reasoningTokens ?? null,
+          upstreamRequestId: passOut?.upstreamRequestId ?? null,
+          finishReason: passOut?.finishReason ?? null,
+          retryCount: passOut?.retryCount ?? 0,
+          timedOut: Boolean(passOut?.timedOut),
+          normalizedErrorCode: passNormalizedCode,
+          failureKind: passFailureKind,
+        });
+
         if (passOut) {
           accumulateTokenUsage(tokenTotals, costRef, passOut, 'synthesis');
           if (passOut.costUsd === null || passOut.costUsd === undefined) {
             anyCostMissing = true;
           }
+        }
+
+        if (willRetryTruncated) {
+          currentStepMaxTokens = escalatedMaxTokens;
           await persistIncrementalCheckpoint({
-            stageKey: `primary_pass_${i + 1}_error`,
+            stageKey: `primary_pass_${i + 1}_truncated_retrying`,
             telemetry: {
-              stage: `primary_pass_${i + 1}`,
+              stage: passStageName,
               purpose: 'synthesis',
-              model: passOut.model ?? stepModel,
+              model: passOut?.model ?? stepModel,
               promptTokens: passPromptTokens,
               completionTokens: passCompletionTokens,
               totalTokens: passTotalTokens,
               costUsd: passCostUsd,
-              cachedTokens: passOut.cachedTokens ?? null,
-              reasoningTokens: passOut.reasoningTokens ?? null,
-              upstreamRequestId: passOut.upstreamRequestId ?? null,
-              finishReason: passOut.finishReason ?? null,
-              retryCount: passOut.retryCount ?? 0,
-              timedOut: Boolean(passOut.timedOut),
-              normalizedErrorCode: passOut.normalizedErrorCode ?? null,
+              cachedTokens: passOut?.cachedTokens ?? null,
+              reasoningTokens: passOut?.reasoningTokens ?? null,
+              upstreamRequestId: passOut?.upstreamRequestId ?? null,
+              finishReason: passOut?.finishReason ?? null,
+              retryCount: passOut?.retryCount ?? 0,
+              timedOut: Boolean(passOut?.timedOut),
+              normalizedErrorCode: passNormalizedCode,
               durationMs: passDurationMs,
               completedAt: new Date().toISOString(),
             },
           });
+          await persistLiveTraceBestEffort();
+          await renewLease();
+          continue;
         }
-        throw new Error(passErrMsg);
+
+        if (passErrMsg || passTruncated || !passOut || !passOut.text) {
+          if (passOut) {
+            await persistIncrementalCheckpoint({
+              stageKey: `primary_pass_${i + 1}_error`,
+              telemetry: {
+                stage: passStageName,
+                purpose: 'synthesis',
+                model: passOut.model ?? stepModel,
+                promptTokens: passPromptTokens,
+                completionTokens: passCompletionTokens,
+                totalTokens: passTotalTokens,
+                costUsd: passCostUsd,
+                cachedTokens: passOut.cachedTokens ?? null,
+                reasoningTokens: passOut.reasoningTokens ?? null,
+                upstreamRequestId: passOut.upstreamRequestId ?? null,
+                finishReason: passOut.finishReason ?? null,
+                retryCount: passOut.retryCount ?? 0,
+                timedOut: Boolean(passOut.timedOut),
+                normalizedErrorCode: passNormalizedCode,
+                durationMs: passDurationMs,
+                completedAt: new Date().toISOString(),
+              },
+            });
+            await persistLiveTraceBestEffort();
+          }
+          throw new Error(effectivePassErr || `Empty response on ${step.title}`);
+        }
+
+        completedPassOut = passOut;
+        completedPassStageName = passStageName;
+        completedPassDurationMs = passDurationMs;
+        completedPassPromptTokens = passPromptTokens;
+        completedPassCompletionTokens = passCompletionTokens;
+        completedPassTotalTokens = passTotalTokens;
+        completedPassCostUsd = passCostUsd;
+        break;
       }
-      if (!passOut || !passOut.text) {
+
+      if (!completedPassOut || !completedPassOut.text) {
         throw new Error(`Empty response on ${step.title}`);
       }
 
-      accumulateTokenUsage(tokenTotals, costRef, passOut, 'synthesis');
-      if (passOut.costUsd === null || passOut.costUsd === undefined) {
-        anyCostMissing = true;
-      }
+      lastPrimaryCompletionTokens =
+        completedPassCompletionTokens > 0 ? completedPassCompletionTokens : lastPrimaryCompletionTokens;
 
       stepOutputs.push({
         stepNumber: step.stepNumber || i + 1,
         title: step.title,
-        content: passOut.text,
+        content: completedPassOut.text,
         completedAt: new Date().toISOString(),
       });
 
@@ -5246,21 +5393,21 @@ ${transitsText ? `\n${transitsText}` : ''}`;
         stageKey: `primary_pass_${i + 1}_done`,
         stepOutputs,
         telemetry: {
-          stage: `primary_pass_${i + 1}`,
+          stage: completedPassStageName,
           purpose: 'synthesis',
-          model: passOut.model ?? stepModel,
-          promptTokens: passPromptTokens,
-          completionTokens: passCompletionTokens,
-          totalTokens: passTotalTokens,
-          costUsd: passCostUsd,
-          cachedTokens: passOut.cachedTokens ?? null,
-          reasoningTokens: passOut.reasoningTokens ?? null,
-          upstreamRequestId: passOut.upstreamRequestId ?? null,
-          finishReason: passOut.finishReason ?? null,
-          retryCount: passOut.retryCount ?? 0,
-          timedOut: Boolean(passOut.timedOut),
-          normalizedErrorCode: passOut.normalizedErrorCode ?? null,
-          durationMs: passDurationMs,
+          model: completedPassOut.model ?? stepModel,
+          promptTokens: completedPassPromptTokens,
+          completionTokens: completedPassCompletionTokens,
+          totalTokens: completedPassTotalTokens,
+          costUsd: completedPassCostUsd,
+          cachedTokens: completedPassOut.cachedTokens ?? null,
+          reasoningTokens: completedPassOut.reasoningTokens ?? null,
+          upstreamRequestId: completedPassOut.upstreamRequestId ?? null,
+          finishReason: completedPassOut.finishReason ?? null,
+          retryCount: completedPassOut.retryCount ?? 0,
+          timedOut: Boolean(completedPassOut.timedOut),
+          normalizedErrorCode: completedPassOut.normalizedErrorCode ?? null,
+          durationMs: completedPassDurationMs,
           completedAt: new Date().toISOString(),
         },
       });
@@ -5330,6 +5477,8 @@ ${transitsText ? `\n${transitsText}` : ''}`;
         verifyTemperature,
         verifyReasoningEffort: effectiveConfig.verification.reasoningEffort,
         verifyMaxTokens,
+        postVerifyMaxTokens,
+        draftCompletionTokens: lastPrimaryCompletionTokens,
         autoCorrectPromptBody,
         autoCorrectModel,
         autoCorrectTemperature,
@@ -5595,6 +5744,7 @@ ${transitsText ? `\n${transitsText}` : ''}`;
           finalMarkdown: null,
           reportSummaryCapsule: null,
           legacyPinnedDirectiveText: legacyPinnedDirectiveText || null,
+          failureClassification: d.failureClassification ?? null,
         });
         await refundOrderOnFailure(verifyErr.message);
         return {

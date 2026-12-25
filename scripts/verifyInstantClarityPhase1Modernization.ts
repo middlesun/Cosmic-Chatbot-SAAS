@@ -148,7 +148,7 @@ check('resolveEffectiveInstantClarityConfig returns exact provenance flags and f
   assert.equal(legacyRes.effective.executionStrategy, 'unified');
   assert.deepEqual(legacyRes.effective.specialistModifiers, ['aci_career_specialist']);
   assert.equal(legacyRes.effective.generation.modelId, 'google/gemini-2.5-pro');
-  assert.equal(legacyRes.effective.generation.maxOutputTokens, 4800);
+  assert.equal(legacyRes.effective.generation.maxOutputTokens, 16384);
   assert.equal(legacyRes.effective.generation.targetReportLengthWords, 2200);
 
   // Explicit Vedic product with includeTemporal=false and distinct overrides

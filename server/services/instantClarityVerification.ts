@@ -15,7 +15,14 @@
  */
 
 import {
+  AUTOCORRECT_ADAPTIVE_CEILING,
+  clampTokenBudgetToModel,
+  DEFAULT_AUTOCORRECT_MAX_TOKENS,
+  DEFAULT_POST_CORRECTION_VERIFICATION_MAX_TOKENS,
+  DEFAULT_VERIFICATION_MAX_TOKENS,
   enforceMandatoryVerification,
+  SYNTHESIS_ADAPTIVE_CEILING,
+  VERIFIER_ADAPTIVE_CEILING,
   type ConsultationDeliverable,
   type InstantClarityOverflowStrategy,
   type ReportOrderTraceOverflowChunk,
@@ -66,6 +73,13 @@ export type VerificationErrorCode =
   | 'VERIFIER_EXECUTION_FAILED'
   | 'VERIFICATION_DEFECTS_UNRESOLVED';
 
+export type VerificationFailureKind =
+  | 'output_truncated'
+  | 'malformed_response'
+  | 'transient_provider_error'
+  | 'non_retryable_provider_error'
+  | 'substantive_defects';
+
 export interface VerificationErrorDetails {
   traceStages: ReportOrderTraceStage[];
   overflowLogs: ReportOrderTraceOverflowLog[];
@@ -77,6 +91,7 @@ export interface VerificationErrorDetails {
   autoCorrectPasses: number;
   verifierRan: boolean;
   usage: VerificationUsageTotals;
+  failureClassification?: VerificationFailureKind | null;
 }
 
 export class VerificationPipelineError extends Error {
@@ -150,6 +165,8 @@ export interface VerifyAndAutoCorrectParams {
   verifyTemperature?: number | null;
   verifyReasoningEffort?: string | null;
   verifyMaxTokens?: number | null;
+  postVerifyMaxTokens?: number | null;
+  draftCompletionTokens?: number | null;
   autoCorrectPromptBody?: string | null;
   autoCorrectModel?: string | null;
   autoCorrectTemperature?: number | null;
@@ -178,6 +195,7 @@ export interface VerifyAndAutoCorrectParams {
     retryCount?: number | null;
     timedOut?: boolean;
     normalizedErrorCode?: string | null;
+    failureKind?: VerificationFailureKind | null;
     totalUsage: VerificationUsageTotals;
     autoCorrectedMarkdown?: string | null;
     autoCorrectPasses?: number;
@@ -198,7 +216,231 @@ export interface VerifyAndAutoCorrectResult {
 
 export const DEFAULT_VERIFIER_CONTEXT_BUDGET_CHARS = 120_000;
 export const DEFAULT_MAX_VERIFIER_RETRIES = 2;
+export const DEFAULT_VERIFY_MAX_OUTPUT_TOKENS = DEFAULT_VERIFICATION_MAX_TOKENS;
+export const DEFAULT_POST_VERIFY_MAX_OUTPUT_TOKENS = DEFAULT_POST_CORRECTION_VERIFICATION_MAX_TOKENS;
+export const DEFAULT_AUTOCORRECT_MAX_OUTPUT_TOKENS = DEFAULT_AUTOCORRECT_MAX_TOKENS;
+export const VERIFIER_ESCALATION_HARD_CAP = VERIFIER_ADAPTIVE_CEILING;
+export const AUTOCORRECT_ESCALATION_HARD_CAP = AUTOCORRECT_ADAPTIVE_CEILING;
 const MIN_EVIDENCE_CHUNK_CHARS = 1_000;
+
+const TRUNCATED_FINISH_REASONS = new Set([
+  'length',
+  'max_tokens',
+  'max_output_tokens',
+  'incomplete',
+]);
+
+export function isFinishReasonTruncated(finishReason: string | null | undefined): boolean {
+  if (!finishReason) return false;
+  return TRUNCATED_FINISH_REASONS.has(String(finishReason).trim().toLowerCase());
+}
+
+export function looksLikeTruncatedJson(raw: string): boolean {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return false;
+  const unfenced = trimmed
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  if (!unfenced.startsWith('{')) return false;
+  // Balanced-brace check ignoring escaped characters inside strings
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < unfenced.length; i++) {
+    const ch = unfenced[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{' || ch === '[') {
+      depth += 1;
+    } else if (ch === '}' || ch === ']') {
+      depth -= 1;
+    }
+  }
+  return inString || depth > 0;
+}
+
+export function computeEscalatedSynthesisMaxTokens(
+  currentMaxTokens: number,
+  ceiling: number = SYNTHESIS_ADAPTIVE_CEILING
+): number {
+  const safeCeiling = Math.max(512, Math.round(ceiling));
+  const safeCurrent = Math.max(512, Math.round(currentMaxTokens));
+  if (safeCurrent >= safeCeiling) return safeCurrent;
+  return Math.min(safeCeiling, Math.max(safeCurrent + 4_096, Math.round(safeCurrent * 1.5)));
+}
+
+export function computeEscalatedVerifierMaxTokens(
+  currentMaxTokens: number,
+  ceiling: number = VERIFIER_ESCALATION_HARD_CAP
+): number {
+  const safeCeiling = Math.max(600, Math.round(ceiling));
+  const safeCurrent = Math.max(600, Math.round(currentMaxTokens));
+  if (safeCurrent >= safeCeiling) return safeCurrent;
+  return Math.min(safeCeiling, Math.max(safeCurrent + 4_096, Math.round(safeCurrent * 2)));
+}
+
+export function computeEscalatedAutoCorrectMaxTokens(
+  currentMaxTokens: number,
+  ceiling: number = AUTOCORRECT_ESCALATION_HARD_CAP
+): number {
+  const safeCeiling = Math.max(1_200, Math.round(ceiling));
+  const safeCurrent = Math.max(1_200, Math.round(currentMaxTokens));
+  if (safeCurrent >= safeCeiling) return safeCurrent;
+  return Math.min(safeCeiling, Math.max(safeCurrent + 8_192, Math.round(safeCurrent * 1.5)));
+}
+
+export interface AdaptiveTokenBudgetResult {
+  effectiveTokens: number;
+  adaptiveCeiling: number;
+  upliftReasons: string[];
+  clampedByModel: boolean;
+  modelMaxOutputTokens: number | null;
+}
+
+/**
+ * Computes starting verifier output capacity based on draft size, evidence size,
+ * deliverable count, chunking, and deterministic defects. Capacity != target prose length.
+ */
+export function computeAdaptiveVerificationMaxTokens(params: {
+  baseMaxTokens: number;
+  draftChars: number;
+  evidenceChars: number;
+  deliverableCount: number;
+  chunkCount: number;
+  deterministicDefectCount: number;
+  isPostCorrection: boolean;
+  modelId?: string | null;
+}): AdaptiveTokenBudgetResult {
+  const base = Math.max(600, Math.round(params.baseMaxTokens));
+  const maxAllowedByStage = Math.max(VERIFIER_ADAPTIVE_CEILING, base);
+  const estDraftTokens = Math.ceil(Math.max(0, params.draftChars) / 3.8);
+  const upliftReasons: string[] = [];
+  let target = base;
+
+  if (estDraftTokens >= 14_000) {
+    target = Math.max(target, 16_384);
+    upliftReasons.push('very_long_draft');
+  } else if (estDraftTokens >= 8_000) {
+    target = Math.max(target, 12_288);
+    upliftReasons.push('long_draft');
+  }
+
+  if (params.deliverableCount >= 10) {
+    target = Math.max(target, 14_336);
+    upliftReasons.push('high_deliverable_count');
+  } else if (params.deliverableCount >= 6) {
+    target = Math.max(target, 10_240);
+    upliftReasons.push('moderate_deliverable_count');
+  }
+
+  if (params.chunkCount > 1) {
+    target = Math.max(target, 10_240);
+    upliftReasons.push('chunked_evidence_verification');
+  }
+
+  if (params.deterministicDefectCount >= 6) {
+    target = Math.max(target, Math.min(VERIFIER_ADAPTIVE_CEILING, base + 4_096));
+    upliftReasons.push('high_defect_volume');
+  } else if (params.deterministicDefectCount >= 3) {
+    target = Math.max(target, Math.min(VERIFIER_ADAPTIVE_CEILING, base + 2_048));
+    upliftReasons.push('multiple_defects');
+  }
+
+  if (params.evidenceChars >= 80_000) {
+    target = Math.max(target, 10_240);
+    upliftReasons.push('large_evidence_brief');
+  }
+
+  if (params.isPostCorrection && params.deterministicDefectCount > 0) {
+    target = Math.max(target, 10_240);
+    upliftReasons.push('post_correction_residual_defects');
+  }
+
+  const ceilingClamp = clampTokenBudgetToModel(
+    maxAllowedByStage,
+    params.modelId,
+    maxAllowedByStage
+  );
+  const cappedTarget = Math.min(maxAllowedByStage, target);
+  const targetClamp = clampTokenBudgetToModel(cappedTarget, params.modelId, maxAllowedByStage);
+
+  return {
+    effectiveTokens: targetClamp.effectiveTokens,
+    adaptiveCeiling: ceilingClamp.effectiveTokens,
+    upliftReasons,
+    clampedByModel: targetClamp.clampedByModel,
+    modelMaxOutputTokens: targetClamp.modelMaxOutputTokens,
+  };
+}
+
+/**
+ * Scales AutoCorrect output capacity with actual source report length plus reconstruction
+ * headroom so corrective rewrites do not truncate long analytical consultations.
+ */
+export function computeAdaptiveAutoCorrectMaxTokens(params: {
+  baseMaxTokens: number;
+  draftChars: number;
+  actualDraftCompletionTokens?: number | null;
+  defectCount: number;
+  modelId?: string | null;
+}): AdaptiveTokenBudgetResult & { estimatedSourceTokens: number } {
+  const base = Math.max(1_200, Math.round(params.baseMaxTokens));
+  const maxAllowedByStage = Math.max(AUTOCORRECT_ADAPTIVE_CEILING, base);
+  const charEstTokens = Math.ceil(Math.max(0, params.draftChars) / 3.8);
+  const actualTokens =
+    typeof params.actualDraftCompletionTokens === 'number' &&
+    Number.isFinite(params.actualDraftCompletionTokens) &&
+    params.actualDraftCompletionTokens > 0
+      ? Math.round(params.actualDraftCompletionTokens)
+      : 0;
+  const estimatedSourceTokens = Math.max(actualTokens, charEstTokens);
+  const upliftReasons: string[] = [];
+  let target = base;
+
+  if (estimatedSourceTokens > 0) {
+    const reconstructionNeeded = Math.max(
+      Math.ceil(estimatedSourceTokens * 1.35) + 2_048,
+      estimatedSourceTokens + 4_096
+    );
+    if (reconstructionNeeded > target) {
+      target = reconstructionNeeded;
+      upliftReasons.push('source_report_reconstruction_headroom');
+    }
+  }
+
+  if (params.defectCount >= 4 && target < maxAllowedByStage) {
+    target = Math.min(maxAllowedByStage, target + 1_024);
+    upliftReasons.push('multi_defect_repair_headroom');
+  }
+
+  const ceilingClamp = clampTokenBudgetToModel(
+    maxAllowedByStage,
+    params.modelId,
+    maxAllowedByStage
+  );
+  const cappedTarget = Math.min(maxAllowedByStage, target);
+  const targetClamp = clampTokenBudgetToModel(cappedTarget, params.modelId, maxAllowedByStage);
+
+  return {
+    effectiveTokens: targetClamp.effectiveTokens,
+    adaptiveCeiling: ceilingClamp.effectiveTokens,
+    estimatedSourceTokens,
+    upliftReasons,
+    clampedByModel: targetClamp.clampedByModel,
+    modelMaxOutputTokens: targetClamp.modelMaxOutputTokens,
+  };
+}
 
 const STOP_WORDS = new Set([
   'the',
@@ -854,14 +1096,17 @@ Your ONLY job is to audit a drafted astrology consultation against:
    - Zero scalar 0-100 / composite scores (compositeAuthorized=false).
    - Rahu/Ketu Shadbala & Ashtakavarga are null (never 0).
    - Zero fatalism, fear-mongering, medical/legal diagnoses, guaranteed financial claims, or expensive ritual/gemstone upsells.
-Respond strictly as valid JSON with keys:
+Respond strictly as valid, compact JSON with keys:
 {
   "passed": boolean,
-  "defectsFound": [{ "code": "fabricated_probability|composite_score|rahu_ketu_isolation|safety_non_fatalism|missing_deliverable|factual_grounding|coverage_gap|tone_violation", "severity": "critical|major|minor", "message": string, "deliverableId"?: string }],
+  "defectsFound": [{ "code": "fabricated_probability|composite_score|rahu_ketu_isolation|safety_non_fatalism|missing_deliverable|factual_grounding|coverage_gap|tone_violation", "severity": "critical|major|minor", "message": string, "excerpt"?: string, "deliverableId"?: string }],
   "correctiveInstructions": string,
   "reportSummaryCapsule": string
 }
-The "reportSummaryCapsule" MUST be a plain, grounded 300-500 word summary stating: key chart drivers, timing windows discussed, core conclusions, chartVersion (${chartVersion}), and honest limitations.`;
+OUTPUT DISCIPLINE (CRITICAL — prevent truncation):
+- Keep every defect "message" crisp and specific (1-2 sentences) and any "excerpt" <= 180 characters. Do NOT quote long paragraphs from the draft.
+- When "passed" is false: provide focused, actionable "correctiveInstructions" and set "reportSummaryCapsule" to "".
+- When "passed" is true: set "correctiveInstructions" to "" and provide a concise 120-220 word grounded "reportSummaryCapsule" stating key chart drivers, timing windows discussed, core conclusions, chartVersion (${chartVersion}), and honest limitations.`;
 }
 
 function buildDefaultAutoCorrectSystemPrompt(): string {
@@ -943,13 +1188,33 @@ export async function verifyAndAutoCorrectConsultation(
   const overflowStrategy: InstantClarityOverflowStrategy =
     params.overflowStrategy === 'fail_overflow' ? 'fail_overflow' : 'multi_pass_section_preserving';
 
-  const verifyMaxTokens = Math.max(
+  const baseVerifyMaxTokens = Math.max(
     600,
-    Math.round(params.verifyMaxTokens ?? Math.min(2400, params.maxTokens ?? 4096))
+    Math.round(
+      params.verifyMaxTokens ??
+        Math.max(
+          DEFAULT_VERIFY_MAX_OUTPUT_TOKENS,
+          params.maxTokens ?? DEFAULT_VERIFY_MAX_OUTPUT_TOKENS
+        )
+    )
   );
-  const autoCorrectMaxTokens = Math.max(
-    1200,
-    Math.round(params.autoCorrectMaxTokens ?? params.maxTokens ?? 4096)
+  const basePostVerifyMaxTokens = Math.max(
+    600,
+    Math.round(
+      params.postVerifyMaxTokens ??
+        params.verifyMaxTokens ??
+        DEFAULT_POST_VERIFY_MAX_OUTPUT_TOKENS
+    )
+  );
+  const baseAutoCorrectMaxTokens = Math.max(
+    1_200,
+    Math.round(
+      params.autoCorrectMaxTokens ??
+        Math.max(
+          DEFAULT_AUTOCORRECT_MAX_OUTPUT_TOKENS,
+          Math.round((params.maxTokens ?? 16_384) * 1.25)
+        )
+    )
   );
 
   const verifySystemPrompt =
@@ -990,7 +1255,10 @@ export async function verifyAndAutoCorrectConsultation(
   let autoCorrected = false;
   let autoCorrectPasses = 0;
 
-  const makeErrorDetails = (remaining: VerificationDefect[]): VerificationErrorDetails => ({
+  const makeErrorDetails = (
+    remaining: VerificationDefect[],
+    failureClassification?: VerificationFailureKind | null
+  ): VerificationErrorDetails => ({
     traceStages,
     overflowLogs,
     initialDeterministic: initialDet,
@@ -1001,6 +1269,7 @@ export async function verifyAndAutoCorrectConsultation(
     autoCorrectPasses,
     verifierRan,
     usage,
+    failureClassification: failureClassification ?? null,
   });
 
   const runIndependentVerifierPass = async (opts: {
@@ -1125,12 +1394,35 @@ export async function verifyAndAutoCorrectConsultation(
           : {}),
       });
 
+      const passBaseVerifyMaxTokens =
+        opts.stagePrefix === 'verify_post_correction'
+          ? basePostVerifyMaxTokens
+          : baseVerifyMaxTokens;
+      const adaptiveVerify = computeAdaptiveVerificationMaxTokens({
+        baseMaxTokens: passBaseVerifyMaxTokens,
+        draftChars: opts.draft.length,
+        evidenceChars: chunk.text.length,
+        deliverableCount: params.deliverables.length,
+        chunkCount: chunks.length,
+        deterministicDefectCount: opts.deterministic.defectsFound.length,
+        isPostCorrection: opts.stagePrefix === 'verify_post_correction',
+        modelId: params.verifyModel ?? null,
+      });
+
       let parsedChunk: Record<string, unknown> | null = null;
       let lastErrorMessage = '';
+      let lastFailureKind: VerificationFailureKind | null = null;
       let attemptsUsed = 0;
+      let currentMaxTokens = adaptiveVerify.effectiveTokens;
+      const chunkVerifyCeiling = adaptiveVerify.adaptiveCeiling;
+      let retryReminder = '';
 
       for (let attempt = 1; attempt <= maxVerifierRetries + 1; attempt++) {
         attemptsUsed = attempt;
+        const attemptMaxTokens = currentMaxTokens;
+        const attemptPrompt = retryReminder
+          ? `${userPrompt}\n\n${retryReminder}`
+          : userPrompt;
         const startedMs = Date.now();
         const startedAt = nowIso();
         let rawResponse = '';
@@ -1147,8 +1439,11 @@ export async function verifyAndAutoCorrectConsultation(
         let retryCount: number = 0;
         let timedOut = false;
         let normalizedErrorCode: string | null = null;
+        let failureKind: VerificationFailureKind | null = null;
         let stageErr: string | null = null;
-        let nonRetryableError = false;
+        let stopRetrying = false;
+        let nextMaxTokensForRetry = attemptMaxTokens;
+        let nextRetryReminder = '';
 
         try {
           const res = await params.completeLlm({
@@ -1161,9 +1456,9 @@ export async function verifyAndAutoCorrectConsultation(
             temperature: params.verifyTemperature ?? undefined,
             reasoningEffort: params.verifyReasoningEffort ?? null,
             jsonMode: true,
-            maxTokens: verifyMaxTokens,
+            maxTokens: attemptMaxTokens,
             system: verifySystemPrompt,
-            prompt: userPrompt,
+            prompt: attemptPrompt,
           });
           durationMs = res.durationMs ?? Math.max(0, Date.now() - startedMs);
           rawResponse = String(res.text ?? '');
@@ -1181,9 +1476,48 @@ export async function verifyAndAutoCorrectConsultation(
           normalizedErrorCode = res.normalizedErrorCode ?? null;
           accumulateUsage(usage, res);
 
+          // Reject any truncated verifier response — even if partial JSON happened to parse!
+          if (isFinishReasonTruncated(finishReason)) {
+            failureKind = 'output_truncated';
+            lastFailureKind = failureKind;
+            normalizedErrorCode = 'VERIFIER_OUTPUT_TRUNCATED';
+            const escalated = computeEscalatedVerifierMaxTokens(attemptMaxTokens, chunkVerifyCeiling);
+            if (escalated > attemptMaxTokens) {
+              nextMaxTokensForRetry = escalated;
+              nextRetryReminder = `RETRY NOTE (OUTPUT TRUNCATION RECOVERY): Your previous JSON audit was truncated at finish_reason=${finishReason} with maxTokens=${attemptMaxTokens}. Output compact, complete valid JSON only. Keep defect messages crisp (1-2 sentences) and excerpts <= 180 chars. Set "reportSummaryCapsule" to "" if "passed" is false; if "passed" is true, keep it 120-200 words.`;
+            } else {
+              stopRetrying = true;
+            }
+            const capNote = stopRetrying
+              ? adaptiveVerify.modelMaxOutputTokens && chunkVerifyCeiling >= adaptiveVerify.modelMaxOutputTokens
+                ? ` at model output cap (${adaptiveVerify.modelMaxOutputTokens})`
+                : ` at maximum output cap (${chunkVerifyCeiling})`
+              : '';
+            throw new Error(
+              `Independent verifier output was truncated (finish_reason=${finishReason}, maxTokens=${attemptMaxTokens}) on ${stageName} (attempt ${attempt})${capNote}.`
+            );
+          }
+
           const parsed = safeParseJsonObject(rawResponse);
           if (!parsed) {
-            throw new Error(`Independent verifier returned empty or unparseable JSON on ${stageName} (attempt ${attempt}).`);
+            const appearsTruncated = looksLikeTruncatedJson(rawResponse);
+            const escalated = appearsTruncated
+              ? computeEscalatedVerifierMaxTokens(attemptMaxTokens, chunkVerifyCeiling)
+              : attemptMaxTokens;
+            if (appearsTruncated && escalated > attemptMaxTokens) {
+              failureKind = 'output_truncated';
+              normalizedErrorCode = 'VERIFIER_OUTPUT_TRUNCATED';
+              nextMaxTokensForRetry = escalated;
+              nextRetryReminder = `RETRY NOTE (INCOMPLETE JSON RECOVERY): Your previous response ended mid-JSON at maxTokens=${attemptMaxTokens}. Output compact, complete valid JSON only. Keep defect messages crisp and set "reportSummaryCapsule" to "" when "passed" is false.`;
+            } else {
+              failureKind = 'malformed_response';
+              normalizedErrorCode = normalizedErrorCode || 'VERIFIER_MALFORMED_JSON';
+              nextRetryReminder = `RETRY NOTE: Your previous response could not be parsed as valid JSON. Return strictly ONE valid JSON object matching the schema with no markdown fences or extra prose.`;
+            }
+            lastFailureKind = failureKind;
+            throw new Error(
+              `Independent verifier returned ${appearsTruncated ? 'truncated/incomplete' : 'empty or unparseable'} JSON on ${stageName} (attempt ${attempt}).`
+            );
           }
           parsedChunk = parsed;
           verifierRan = true;
@@ -1191,24 +1525,32 @@ export async function verifyAndAutoCorrectConsultation(
           durationMs = durationMs || Math.max(0, Date.now() - startedMs);
           stageErr = err instanceof Error ? err.message : String(err);
           lastErrorMessage = stageErr;
-          const errObj = err && typeof err === 'object' ? (err as Record<string, unknown>) : null;
-          if (errObj) {
-            if (typeof errObj.retryCount === 'number' && Number.isFinite(errObj.retryCount)) {
-              retryCount = Math.max(retryCount, Math.round(errObj.retryCount));
+          if (!failureKind) {
+            const errObj = err && typeof err === 'object' ? (err as Record<string, unknown>) : null;
+            if (errObj) {
+              if (typeof errObj.retryCount === 'number' && Number.isFinite(errObj.retryCount)) {
+                retryCount = Math.max(retryCount, Math.round(errObj.retryCount));
+              }
+              if (typeof errObj.timedOut === 'boolean') {
+                timedOut = timedOut || errObj.timedOut;
+              }
+              if (typeof errObj.normalizedErrorCode === 'string' && !normalizedErrorCode) {
+                normalizedErrorCode = errObj.normalizedErrorCode;
+              }
+              if (typeof errObj.upstreamRequestId === 'string' && !upstreamRequestId) {
+                upstreamRequestId = errObj.upstreamRequestId;
+              }
+              const status = typeof errObj.status === 'number' && Number.isFinite(errObj.status) ? errObj.status : null;
+              if (status !== null && (status === 400 || status === 401 || status === 403 || status === 404 || status === 405 || status === 422)) {
+                failureKind = 'non_retryable_provider_error';
+                stopRetrying = true;
+              } else {
+                failureKind = 'transient_provider_error';
+              }
+            } else {
+              failureKind = 'transient_provider_error';
             }
-            if (typeof errObj.timedOut === 'boolean') {
-              timedOut = timedOut || errObj.timedOut;
-            }
-            if (typeof errObj.normalizedErrorCode === 'string' && !normalizedErrorCode) {
-              normalizedErrorCode = errObj.normalizedErrorCode;
-            }
-            if (typeof errObj.upstreamRequestId === 'string' && !upstreamRequestId) {
-              upstreamRequestId = errObj.upstreamRequestId;
-            }
-            const status = typeof errObj.status === 'number' && Number.isFinite(errObj.status) ? errObj.status : null;
-            if (status !== null && (status === 400 || status === 401 || status === 403 || status === 404 || status === 405 || status === 422)) {
-              nonRetryableError = true;
-            }
+            lastFailureKind = failureKind;
           }
         }
 
@@ -1231,6 +1573,7 @@ export async function verifyAndAutoCorrectConsultation(
             retryCount,
             timedOut,
             normalizedErrorCode,
+            failureKind,
             totalUsage: { ...usage },
             autoCorrectedMarkdown: autoCorrected ? currentMarkdown : null,
             autoCorrectPasses,
@@ -1248,11 +1591,11 @@ export async function verifyAndAutoCorrectConsultation(
             temperature: params.verifyTemperature ?? null,
             reasoningEffort: params.verifyReasoningEffort ?? null,
             disableReasoning: !params.verifyReasoningEffort || params.verifyReasoningEffort === 'none',
-            maxTokens: verifyMaxTokens,
+            maxTokens: attemptMaxTokens,
             jsonMode: true,
           },
           systemPrompt: verifySystemPrompt,
-          userPrompt,
+          userPrompt: attemptPrompt,
           rawResponse,
           parsedJson: parsedChunk,
           durationMs,
@@ -1270,16 +1613,21 @@ export async function verifyAndAutoCorrectConsultation(
           retryCount,
           timedOut,
           normalizedErrorCode,
+          failureKind,
         });
 
-        if (parsedChunk || nonRetryableError) break;
+        if (parsedChunk || stopRetrying) break;
+        currentMaxTokens = nextMaxTokensForRetry;
+        if (nextRetryReminder) {
+          retryReminder = nextRetryReminder;
+        }
       }
 
       if (!parsedChunk) {
         throw new VerificationPipelineError(
           'VERIFIER_EXECUTION_FAILED',
-          `Independent LLM verifier failed after ${attemptsUsed} attempt${attemptsUsed === 1 ? '' : 's'} on ${stageName}: ${lastErrorMessage || 'Unknown verifier error'}. Order held from unverified publication.`,
-          makeErrorDetails(opts.deterministic.defectsFound)
+          `Independent LLM verifier failed after ${attemptsUsed} attempt${attemptsUsed === 1 ? '' : 's'} on ${stageName}${lastFailureKind ? ` [${lastFailureKind}]` : ''}: ${lastErrorMessage || 'Unknown verifier error'}. Order held from unverified publication.`,
+          makeErrorDetails(opts.deterministic.defectsFound, lastFailureKind)
         );
       }
 
@@ -1347,7 +1695,7 @@ export async function verifyAndAutoCorrectConsultation(
       throw new VerificationPipelineError(
         'VERIFICATION_DEFECTS_UNRESOLVED',
         `Verification found ${remaining.length} material defect(s) and AutoCorrect is disabled.`,
-        makeErrorDetails(remaining)
+        makeErrorDetails(remaining, 'substantive_defects')
       );
     }
 
@@ -1377,145 +1725,192 @@ ${fullEvidence}
 DRAFTED MARKDOWN TO REPAIR:
 ${currentMarkdown}`;
 
-      const startedMs = Date.now();
-      const startedAt = nowIso();
-      let fixRes: VerificationLlmCallResult | null = null;
-      let fixError: string | null = null;
-      try {
-        fixRes = await params.completeLlm({
-          purpose: 'autocorrect',
-          stage: stageName,
-          attempt: 1,
-          model: params.autoCorrectModel ?? null,
-          temperature: params.autoCorrectTemperature ?? undefined,
-          reasoningEffort: params.autoCorrectReasoningEffort ?? null,
-          maxTokens: autoCorrectMaxTokens,
-          system: autoCorrectSystemPrompt,
-          prompt: fixUserPrompt,
-        });
-        accumulateUsage(usage, fixRes);
-      } catch (err) {
-        fixError = err instanceof Error ? err.message : String(err);
-      }
+      const adaptiveAc = computeAdaptiveAutoCorrectMaxTokens({
+        baseMaxTokens: baseAutoCorrectMaxTokens,
+        draftChars: currentMarkdown.length,
+        actualDraftCompletionTokens: pass === 0 ? params.draftCompletionTokens ?? null : null,
+        defectCount: activeDefects.length,
+        modelId: params.autoCorrectModel ?? null,
+      });
+      let currentAutoCorrectMaxTokens = adaptiveAc.effectiveTokens;
+      const passAcCeiling = adaptiveAc.adaptiveCeiling;
+      let repairedDraft: string | null = null;
+      let lastAcError: string | null = null;
+      let lastAcFailureKind: VerificationFailureKind | null = null;
 
-      const durationMs = fixRes?.durationMs ?? Math.max(0, Date.now() - startedMs);
-      const rawFixText = fixRes ? String(fixRes.text || '') : '';
-      traceStages.push({
-        stage: stageName,
-        purpose: 'autocorrect',
-        attempt: 1,
-        chunkIndex: null,
-        totalChunks: null,
-        requestParams: {
-          model: fixRes?.model ?? params.autoCorrectModel ?? null,
-          temperature: params.autoCorrectTemperature ?? null,
-          reasoningEffort: params.autoCorrectReasoningEffort ?? null,
-          disableReasoning:
-            !params.autoCorrectReasoningEffort || params.autoCorrectReasoningEffort === 'none',
-          maxTokens: autoCorrectMaxTokens,
-          jsonMode: false,
-        },
-        systemPrompt: autoCorrectSystemPrompt,
-        userPrompt: fixUserPrompt,
-        rawResponse: rawFixText,
-        parsedJson: null,
-        durationMs,
-        promptTokens: Number.isFinite(fixRes?.promptTokens)
+      // Allow at most 1 bounded escalation retry strictly when AutoCorrect output truncates.
+      for (let acAttempt = 1; acAttempt <= 2; acAttempt++) {
+        const attemptMaxTokens = currentAutoCorrectMaxTokens;
+        const startedMs = Date.now();
+        const startedAt = nowIso();
+        let fixRes: VerificationLlmCallResult | null = null;
+        let fixError: string | null = null;
+        let fixNormalizedCode: string | null = null;
+        let fixFailureKind: VerificationFailureKind | null = null;
+        let shouldRetryWithEscalation = false;
+
+        try {
+          fixRes = await params.completeLlm({
+            purpose: 'autocorrect',
+            stage: stageName,
+            attempt: acAttempt,
+            model: params.autoCorrectModel ?? null,
+            temperature: params.autoCorrectTemperature ?? undefined,
+            reasoningEffort: params.autoCorrectReasoningEffort ?? null,
+            maxTokens: attemptMaxTokens,
+            system: autoCorrectSystemPrompt,
+            prompt: fixUserPrompt,
+          });
+          accumulateUsage(usage, fixRes);
+          fixNormalizedCode = fixRes?.normalizedErrorCode ?? null;
+          if (isFinishReasonTruncated(fixRes?.finishReason)) {
+            fixFailureKind = 'output_truncated';
+            fixNormalizedCode = 'AUTOCORRECT_OUTPUT_TRUNCATED';
+            const escalated = computeEscalatedAutoCorrectMaxTokens(attemptMaxTokens, passAcCeiling);
+            if (acAttempt === 1 && escalated > attemptMaxTokens) {
+              shouldRetryWithEscalation = true;
+              currentAutoCorrectMaxTokens = escalated;
+            }
+            const capNote = !shouldRetryWithEscalation
+              ? adaptiveAc.modelMaxOutputTokens && passAcCeiling >= adaptiveAc.modelMaxOutputTokens
+                ? ` at model output cap (${adaptiveAc.modelMaxOutputTokens})`
+                : ` at maximum output cap (${passAcCeiling})`
+              : '; escalating token limit for retry';
+            fixError = `AutoCorrect pass ${pass + 1} (attempt ${acAttempt}) output was truncated (finish_reason=${fixRes?.finishReason}, maxTokens=${attemptMaxTokens})${capNote}.`;
+          } else if (!String(fixRes?.text || '').trim()) {
+            fixFailureKind = 'malformed_response';
+            fixNormalizedCode = fixNormalizedCode || 'AUTOCORRECT_EMPTY_OUTPUT';
+            fixError = `AutoCorrect pass ${pass + 1} returned empty output.`;
+          } else {
+            repairedDraft = String(fixRes.text).trim();
+          }
+        } catch (err) {
+          fixError = err instanceof Error ? err.message : String(err);
+          const errObj = err && typeof err === 'object' ? (err as Record<string, unknown>) : null;
+          const status = errObj && typeof errObj.status === 'number' && Number.isFinite(errObj.status) ? errObj.status : null;
+          if (status !== null && (status === 400 || status === 401 || status === 403 || status === 404 || status === 405 || status === 422)) {
+            fixFailureKind = 'non_retryable_provider_error';
+          } else {
+            fixFailureKind = 'transient_provider_error';
+          }
+          if (errObj && typeof errObj.normalizedErrorCode === 'string') {
+            fixNormalizedCode = errObj.normalizedErrorCode;
+          }
+        }
+
+        if (fixFailureKind) {
+          lastAcFailureKind = fixFailureKind;
+        }
+        if (fixError) {
+          lastAcError = fixError;
+        }
+
+        const durationMs = fixRes?.durationMs ?? Math.max(0, Date.now() - startedMs);
+        const rawFixText = fixRes ? String(fixRes.text || '') : '';
+        const promptTokens = Number.isFinite(fixRes?.promptTokens)
           ? Math.max(0, Math.round(fixRes!.promptTokens!))
-          : 0,
-        completionTokens: Number.isFinite(fixRes?.completionTokens)
+          : 0;
+        const completionTokens = Number.isFinite(fixRes?.completionTokens)
           ? Math.max(0, Math.round(fixRes!.completionTokens!))
-          : 0,
-        totalTokens: Number.isFinite(fixRes?.totalTokens)
+          : 0;
+        const totalTokens = Number.isFinite(fixRes?.totalTokens)
           ? Math.max(0, Math.round(fixRes!.totalTokens!))
-          : (fixRes?.promptTokens || 0) + (fixRes?.completionTokens || 0),
-        costUsd:
+          : promptTokens + completionTokens;
+        const costUsd =
           typeof fixRes?.costUsd === 'number' && Number.isFinite(fixRes.costUsd)
             ? fixRes.costUsd
-            : null,
-        error: fixError,
-        startedAt,
-        completedAt: nowIso(),
-        cachedTokens:
+            : null;
+        const cachedTokens =
           typeof fixRes?.cachedTokens === 'number' && Number.isFinite(fixRes.cachedTokens)
             ? Math.max(0, Math.round(fixRes.cachedTokens))
-            : null,
-        reasoningTokens:
+            : null;
+        const reasoningTokens =
           typeof fixRes?.reasoningTokens === 'number' && Number.isFinite(fixRes.reasoningTokens)
             ? Math.max(0, Math.round(fixRes.reasoningTokens))
-            : null,
-        upstreamRequestId: fixRes?.upstreamRequestId ?? null,
-        finishReason: fixRes?.finishReason ?? null,
-        retryCount:
+            : null;
+        const retryCount =
           typeof fixRes?.retryCount === 'number' && Number.isFinite(fixRes.retryCount)
             ? Math.max(0, Math.round(fixRes.retryCount))
-            : 0,
-        timedOut: Boolean(fixRes?.timedOut),
-        normalizedErrorCode: fixRes?.normalizedErrorCode ?? null,
-      });
+            : 0;
 
-      if (fixError) {
-        throw new VerificationPipelineError(
-          'VERIFICATION_DEFECTS_UNRESOLVED',
-          `AutoCorrect pass ${pass + 1} failed: ${fixError}`,
-          makeErrorDetails(activeDefects)
-        );
-      }
-
-      const repaired = rawFixText.trim();
-      if (!repaired) {
-        throw new VerificationPipelineError(
-          'VERIFICATION_DEFECTS_UNRESOLVED',
-          `AutoCorrect pass ${pass + 1} returned empty output.`,
-          makeErrorDetails(activeDefects)
-        );
-      }
-
-      currentMarkdown = repaired;
-      autoCorrected = true;
-      autoCorrectPasses += 1;
-
-      if (params.onStageComplete) {
-        await params.onStageComplete({
-          purpose: 'autocorrect',
+        traceStages.push({
           stage: stageName,
-          attempt: 1,
-          promptTokens: Number.isFinite(fixRes?.promptTokens)
-            ? Math.max(0, Math.round(fixRes!.promptTokens!))
-            : 0,
-          completionTokens: Number.isFinite(fixRes?.completionTokens)
-            ? Math.max(0, Math.round(fixRes!.completionTokens!))
-            : 0,
-          totalTokens: Number.isFinite(fixRes?.totalTokens)
-            ? Math.max(0, Math.round(fixRes!.totalTokens!))
-            : (fixRes?.promptTokens || 0) + (fixRes?.completionTokens || 0),
-          costUsd:
-            typeof fixRes?.costUsd === 'number' && Number.isFinite(fixRes.costUsd)
-              ? fixRes.costUsd
-              : null,
+          purpose: 'autocorrect',
+          attempt: acAttempt,
+          chunkIndex: null,
+          totalChunks: null,
+          requestParams: {
+            model: fixRes?.model ?? params.autoCorrectModel ?? null,
+            temperature: params.autoCorrectTemperature ?? null,
+            reasoningEffort: params.autoCorrectReasoningEffort ?? null,
+            disableReasoning:
+              !params.autoCorrectReasoningEffort || params.autoCorrectReasoningEffort === 'none',
+            maxTokens: attemptMaxTokens,
+            jsonMode: false,
+          },
+          systemPrompt: autoCorrectSystemPrompt,
+          userPrompt: fixUserPrompt,
+          rawResponse: rawFixText,
+          parsedJson: null,
           durationMs,
-          model: fixRes?.model ?? params.autoCorrectModel ?? null,
+          promptTokens,
+          completionTokens,
+          totalTokens,
+          costUsd,
           error: fixError,
-          cachedTokens:
-            typeof fixRes?.cachedTokens === 'number' && Number.isFinite(fixRes.cachedTokens)
-              ? Math.max(0, Math.round(fixRes.cachedTokens))
-              : null,
-          reasoningTokens:
-            typeof fixRes?.reasoningTokens === 'number' && Number.isFinite(fixRes.reasoningTokens)
-              ? Math.max(0, Math.round(fixRes.reasoningTokens))
-              : null,
+          startedAt,
+          completedAt: nowIso(),
+          cachedTokens,
+          reasoningTokens,
           upstreamRequestId: fixRes?.upstreamRequestId ?? null,
           finishReason: fixRes?.finishReason ?? null,
-          retryCount:
-            typeof fixRes?.retryCount === 'number' && Number.isFinite(fixRes.retryCount)
-              ? Math.max(0, Math.round(fixRes.retryCount))
-              : 0,
+          retryCount,
           timedOut: Boolean(fixRes?.timedOut),
-          normalizedErrorCode: fixRes?.normalizedErrorCode ?? null,
-          totalUsage: { ...usage },
-          autoCorrectedMarkdown: currentMarkdown,
-          autoCorrectPasses,
+          normalizedErrorCode: fixNormalizedCode,
+          failureKind: fixFailureKind,
         });
+
+        if (repairedDraft) {
+          currentMarkdown = repairedDraft;
+          autoCorrected = true;
+          autoCorrectPasses += 1;
+        }
+
+        if (params.onStageComplete) {
+          await params.onStageComplete({
+            purpose: 'autocorrect',
+            stage: stageName,
+            attempt: acAttempt,
+            promptTokens,
+            completionTokens,
+            totalTokens,
+            costUsd,
+            durationMs,
+            model: fixRes?.model ?? params.autoCorrectModel ?? null,
+            error: fixError,
+            cachedTokens,
+            reasoningTokens,
+            upstreamRequestId: fixRes?.upstreamRequestId ?? null,
+            finishReason: fixRes?.finishReason ?? null,
+            retryCount,
+            timedOut: Boolean(fixRes?.timedOut),
+            normalizedErrorCode: fixNormalizedCode,
+            failureKind: fixFailureKind,
+            totalUsage: { ...usage },
+            autoCorrectedMarkdown: repairedDraft ? currentMarkdown : null,
+            autoCorrectPasses,
+          });
+        }
+
+        if (repairedDraft || !shouldRetryWithEscalation) break;
+      }
+
+      if (!repairedDraft) {
+        throw new VerificationPipelineError(
+          'VERIFICATION_DEFECTS_UNRESOLVED',
+          lastAcError || `AutoCorrect pass ${pass + 1} failed to produce a complete repaired draft.`,
+          makeErrorDetails(activeDefects, lastAcFailureKind)
+        );
       }
 
       latestDet = runDeterministicVerificationChecks({
@@ -1560,7 +1955,7 @@ ${currentMarkdown}`;
       throw new VerificationPipelineError(
         'VERIFICATION_DEFECTS_UNRESOLVED',
         `Unresolved critical/major defect(s) remain after ${autoCorrectPasses} AutoCorrect pass(es): ${unresolvedCriticalOrMajor.map((d) => `${d.code}: ${d.message}`).join(' | ')}`,
-        makeErrorDetails(unresolvedCriticalOrMajor)
+        makeErrorDetails(unresolvedCriticalOrMajor, 'substantive_defects')
       );
     }
   }

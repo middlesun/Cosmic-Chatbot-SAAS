@@ -542,7 +542,7 @@ export const DEFAULT_AI_SETTINGS: AiSettingsConfig = {
     chat_short: 800,
     chat_detailed: 4800,
     companion_detailed: 3200,
-    report_pass: 4800,
+    report_pass: 16384,
     utility: 800,
     max_history_turns: 24,
   },

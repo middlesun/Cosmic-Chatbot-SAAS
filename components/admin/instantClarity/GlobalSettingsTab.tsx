@@ -632,15 +632,15 @@ const GlobalSettingsTab: React.FC<GlobalSettingsTabProps> = ({
 
               <div>
                 <FieldHeader
-                  label="Max Output Tokens (Hard Ceiling)"
-                  description="Technical completion limit sent to the model provider (512–32,000)."
+                  label="Primary Synthesis Max Output Tokens"
+                  description="Starting output capacity for standard synthesis passes (512–64,000; default 16,384; scales adaptively to 32,768)."
                   htmlFor="ic-global-max-tokens"
                 />
                 <input
                   id="ic-global-max-tokens"
                   type="number"
                   min={512}
-                  max={32000}
+                  max={64000}
                   step={100}
                   value={draft.default_max_output_tokens}
                   onChange={(e) =>
@@ -650,8 +650,78 @@ const GlobalSettingsTab: React.FC<GlobalSettingsTabProps> = ({
                         clampNumber(
                           e.target.value,
                           512,
-                          32000,
+                          64000,
                           DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS.default_max_output_tokens
+                        )
+                      )
+                    )
+                  }
+                  className={monoInputClass}
+                />
+              </div>
+
+              <div>
+                <FieldHeader
+                  label="Comprehensive Synthesis Max Tokens"
+                  description="Starting capacity for comprehensive, multi-pass & synastry consultations (512–64,000; default 24,576)."
+                  htmlFor="ic-global-comp-max-tokens"
+                />
+                <input
+                  id="ic-global-comp-max-tokens"
+                  type="number"
+                  min={512}
+                  max={64000}
+                  step={100}
+                  value={
+                    draft.comprehensive_max_output_tokens ??
+                    DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS.comprehensive_max_output_tokens ??
+                    24576
+                  }
+                  onChange={(e) =>
+                    updateField(
+                      'comprehensive_max_output_tokens',
+                      Math.round(
+                        clampNumber(
+                          e.target.value,
+                          512,
+                          64000,
+                          DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS.comprehensive_max_output_tokens ??
+                            24576
+                        )
+                      )
+                    )
+                  }
+                  className={monoInputClass}
+                />
+              </div>
+
+              <div>
+                <FieldHeader
+                  label="Editorial Synthesis Max Tokens"
+                  description="Starting capacity for final multi-pass editorial synthesis passes (512–64,000; default 16,384)."
+                  htmlFor="ic-global-editorial-max-tokens"
+                />
+                <input
+                  id="ic-global-editorial-max-tokens"
+                  type="number"
+                  min={512}
+                  max={64000}
+                  step={100}
+                  value={
+                    draft.editorial_synthesis_max_output_tokens ??
+                    DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS.editorial_synthesis_max_output_tokens ??
+                    16384
+                  }
+                  onChange={(e) =>
+                    updateField(
+                      'editorial_synthesis_max_output_tokens',
+                      Math.round(
+                        clampNumber(
+                          e.target.value,
+                          512,
+                          64000,
+                          DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS.editorial_synthesis_max_output_tokens ??
+                            16384
                         )
                       )
                     )
@@ -791,14 +861,14 @@ const GlobalSettingsTab: React.FC<GlobalSettingsTabProps> = ({
                 <div>
                   <FieldHeader
                     label="Verifier Max Output Tokens"
-                    description="Token ceiling for structured defect reports (512–16,000)."
+                    description="Starting output capacity for independent verification passes (512–32,768; default 8,192; scales adaptively to 16,384)."
                     htmlFor="ic-verif-max-tokens"
                   />
                   <input
                     id="ic-verif-max-tokens"
                     type="number"
                     min={512}
-                    max={16000}
+                    max={32768}
                     step={100}
                     value={draft.verification_max_output_tokens}
                     onChange={(e) =>
@@ -808,8 +878,43 @@ const GlobalSettingsTab: React.FC<GlobalSettingsTabProps> = ({
                           clampNumber(
                             e.target.value,
                             512,
-                            16000,
+                            32768,
                             DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS.verification_max_output_tokens
+                          )
+                        )
+                      )
+                    }
+                    className={monoInputClass}
+                  />
+                </div>
+
+                <div>
+                  <FieldHeader
+                    label="Post-Correction Verifier Max Tokens"
+                    description="Starting capacity for post-AutoCorrect re-verification (512–32,768; default 8,192; scales adaptively to 16,384)."
+                    htmlFor="ic-post-verif-max-tokens"
+                  />
+                  <input
+                    id="ic-post-verif-max-tokens"
+                    type="number"
+                    min={512}
+                    max={32768}
+                    step={100}
+                    value={
+                      draft.post_correction_verification_max_output_tokens ??
+                      DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS.post_correction_verification_max_output_tokens ??
+                      8192
+                    }
+                    onChange={(e) =>
+                      updateField(
+                        'post_correction_verification_max_output_tokens',
+                        Math.round(
+                          clampNumber(
+                            e.target.value,
+                            512,
+                            32768,
+                            DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS.post_correction_verification_max_output_tokens ??
+                              8192
                           )
                         )
                       )
@@ -905,14 +1010,14 @@ const GlobalSettingsTab: React.FC<GlobalSettingsTabProps> = ({
                 <div>
                   <FieldHeader
                     label="AutoCorrect Max Output Tokens"
-                    description="Token ceiling for corrected consultation drafts (512–32,000)."
+                    description="Starting capacity for corrected drafts; scales adaptively with source length up to 32,768 (512–64,000; default 16,384)."
                     htmlFor="ic-ac-max-tokens"
                   />
                   <input
                     id="ic-ac-max-tokens"
                     type="number"
                     min={512}
-                    max={32000}
+                    max={64000}
                     step={100}
                     value={draft.autocorrect_max_output_tokens}
                     onChange={(e) =>
@@ -922,7 +1027,7 @@ const GlobalSettingsTab: React.FC<GlobalSettingsTabProps> = ({
                           clampNumber(
                             e.target.value,
                             512,
-                            32000,
+                            64000,
                             DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS.autocorrect_max_output_tokens
                           )
                         )

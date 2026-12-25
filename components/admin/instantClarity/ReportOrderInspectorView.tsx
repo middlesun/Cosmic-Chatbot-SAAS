@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  buildReportOrderDiagnosticSummary,
   sanitizeReportOrderTracePrivacySafe,
   scrubReportOrderTraceSecrets,
   type ReportLedgerMatchConfidence,
@@ -438,7 +439,9 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
 
   const [activeTab, setActiveTab] = useState<InspectorTabId>('overview');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [downloadingMode, setDownloadingMode] = useState<'full' | 'privacy-safe' | null>(null);
+  const [downloadingMode, setDownloadingMode] = useState<
+    'diagnostic-summary' | 'full' | 'privacy-safe' | null
+  >(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   // Expandable states
@@ -512,15 +515,36 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
     }
   }, []);
 
-  const handleDownloadJson = async (mode: 'full' | 'privacy-safe') => {
+  const handleDownloadJson = async (
+    mode: 'diagnostic-summary' | 'full' | 'privacy-safe'
+  ) => {
     setDownloadingMode(mode);
     setDownloadError(null);
     const safeId = orderId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80) || 'order';
+    const isSummary = mode === 'diagnostic-summary';
     const isSafe = mode === 'privacy-safe';
-    const filename = isSafe
-      ? `order-trace-${safeId}-privacy-safe.json`
-      : `order-trace-${safeId}.json`;
-    const query = isSafe ? '?mode=privacy-safe' : '?mode=full';
+    const filename = isSummary
+      ? `order-trace-${safeId}-diagnostic-summary.json`
+      : isSafe
+        ? `order-trace-${safeId}-privacy-safe.json`
+        : `order-trace-${safeId}.json`;
+    const query = isSummary
+      ? '?mode=diagnostic-summary'
+      : isSafe
+        ? '?mode=privacy-safe'
+        : '?mode=full';
+
+    const buildFallbackPayload = (source: ReportOrderTrace) =>
+      isSummary
+        ? buildReportOrderDiagnosticSummary(source, {
+            metadata: {
+              is_final: traceMeta?.is_final,
+              error_code: traceMeta?.error_code ?? null,
+            },
+          })
+        : isSafe
+          ? sanitizeReportOrderTracePrivacySafe(source)
+          : scrubReportOrderTraceSecrets(source);
 
     try {
       const token = await getAccessToken();
@@ -535,9 +559,11 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
         try {
           const parsed = JSON.parse(text);
           const safeJson = JSON.stringify(
-            isSafe
-              ? sanitizeReportOrderTracePrivacySafe(parsed)
-              : scrubReportOrderTraceSecrets(parsed),
+            isSummary
+              ? scrubReportOrderTraceSecrets(parsed)
+              : isSafe
+                ? sanitizeReportOrderTracePrivacySafe(parsed)
+                : scrubReportOrderTraceSecrets(parsed),
             null,
             2
           );
@@ -549,14 +575,7 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
       }
 
       if (trace) {
-        const safeJson = JSON.stringify(
-          isSafe
-            ? sanitizeReportOrderTracePrivacySafe(trace)
-            : scrubReportOrderTraceSecrets(trace),
-          null,
-          2
-        );
-        triggerClientDownload(filename, safeJson, 'application/json');
+        triggerClientDownload(filename, JSON.stringify(buildFallbackPayload(trace), null, 2), 'application/json');
         return;
       }
 
@@ -564,14 +583,7 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
       throw new Error(data?.error || 'Could not download execution trace.');
     } catch (err) {
       if (trace) {
-        const safeJson = JSON.stringify(
-          isSafe
-            ? sanitizeReportOrderTracePrivacySafe(trace)
-            : scrubReportOrderTraceSecrets(trace),
-          null,
-          2
-        );
-        triggerClientDownload(filename, safeJson, 'application/json');
+        triggerClientDownload(filename, JSON.stringify(buildFallbackPayload(trace), null, 2), 'application/json');
       } else {
         setDownloadError(err instanceof Error ? err.message : 'Download failed.');
       }
@@ -642,6 +654,67 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
     orderSummary?.cost_display_state ??
     (effectiveCostUsd === null ? 'not_recorded' : trace?.costIsPartial ? 'partial' : 'final');
   const isImmutableFinal = trace?.isFinal === true || traceMeta?.is_final === true;
+  const isTerminalRefunded =
+    String(effectiveStatus).toLowerCase() === 'refunded' ||
+    Boolean(trace?.orderMeta?.refundedAt || orderSummary?.refunded_at) ||
+    trace?.reconciliation?.status === 'refunded';
+  const isTerminalCancelled =
+    !isTerminalRefunded &&
+    (String(effectiveStatus).toLowerCase() === 'cancelled' || trace?.finalStatus === 'cancelled');
+  const isTerminalFailed =
+    !isTerminalRefunded &&
+    !isTerminalCancelled &&
+    (String(effectiveStatus).toLowerCase() === 'failed' || trace?.finalStatus === 'failed');
+  const isPublishedImmutable =
+    isImmutableFinal &&
+    !trace?.isLegacyFallback &&
+    !isTerminalRefunded &&
+    !isTerminalCancelled &&
+    !isTerminalFailed &&
+    (String(effectiveStatus).toLowerCase() === 'completed' || trace?.finalStatus === 'completed');
+
+  const headerFinalityBadge = trace?.isLegacyFallback
+    ? {
+        label: 'Fallback Snapshot',
+        classes: 'border-[#B8965A]/40 bg-[#F5EFE3] text-[#5E4A24]',
+        icon: 'clock' as const,
+      }
+    : isPublishedImmutable
+      ? {
+          label: 'Published (Immutable)',
+          classes: 'border-[#2D6A4F]/30 bg-[#2D6A4F]/10 text-[#2D6A4F]',
+          icon: 'lock' as const,
+        }
+      : isTerminalRefunded
+        ? {
+            label: 'Terminal · Refunded',
+            classes: 'border-[#7A3E36]/30 bg-[#7A3E36]/10 text-[#7A3E36]',
+            icon: 'alert' as const,
+          }
+        : isTerminalCancelled
+          ? {
+              label: 'Terminal · Cancelled',
+              classes: 'border-[#3D3830]/20 bg-[#EAE3D7] text-[#5C5449]',
+              icon: 'lock' as const,
+            }
+          : isTerminalFailed
+            ? {
+                label: 'Terminal · Failed',
+                classes: 'border-[#7A3E36]/35 bg-[#7A3E36]/12 text-[#7A3E36]',
+                icon: 'alert' as const,
+              }
+            : isImmutableFinal
+              ? {
+                  label: 'Terminal',
+                  classes: 'border-[#3D3830]/20 bg-[#EAE3D7] text-[#5C5449]',
+                  icon: 'lock' as const,
+                }
+              : {
+                  label: 'Live / Non-final',
+                  classes: 'border-[#B8965A]/40 bg-[#F5EFE3] text-[#5E4A24]',
+                  icon: 'clock' as const,
+                };
+
   const effectiveVerificationState =
     trace?.verificationState ??
     (trace?.verifierRan
@@ -677,23 +750,16 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                   {effectiveStatus}
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium ${
-                    isImmutableFinal
-                      ? 'border-[#2D6A4F]/30 bg-[#2D6A4F]/10 text-[#2D6A4F]'
-                      : 'border-[#B8965A]/40 bg-[#F5EFE3] text-[#5E4A24]'
-                  }`}
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium ${headerFinalityBadge.classes}`}
                 >
-                  {isImmutableFinal ? (
-                    <>
-                      <Lock className="h-2.5 w-2.5" />
-                      <span>Final (Immutable)</span>
-                    </>
+                  {headerFinalityBadge.icon === 'lock' ? (
+                    <Lock className="h-2.5 w-2.5" />
+                  ) : headerFinalityBadge.icon === 'alert' ? (
+                    <AlertTriangle className="h-2.5 w-2.5" />
                   ) : (
-                    <>
-                      <Clock className="h-2.5 w-2.5" />
-                      <span>{trace?.isLegacyFallback ? 'Fallback Snapshot' : 'Live / Non-final'}</span>
-                    </>
+                    <Clock className="h-2.5 w-2.5" />
                   )}
+                  <span>{headerFinalityBadge.label}</span>
                 </span>
                 <span className="rounded-md border border-[#3D3830]/12 bg-[#FAF7F2] px-2 py-0.5 font-mono text-[10px] uppercase text-[#5C5449]">
                   {effectiveTradition}
@@ -786,6 +852,17 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                   <span className="hidden sm:inline">Controls</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                disabled={downloadingMode !== null || (!trace && Boolean(notFoundReason))}
+                onClick={() => void handleDownloadJson('diagnostic-summary')}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#B8965A]/45 bg-[#FBF6EB] px-3.5 py-1.5 text-xs font-medium text-[#5E4A24] hover:bg-[#F1E6CE] disabled:opacity-45 cursor-pointer"
+                title="Download compact diagnostic summary (~2–6 KB; excludes prompts, reports, CI/TI payloads, birth details, coordinates, IDs, and secrets)"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                <span>{downloadingMode === 'diagnostic-summary' ? 'Summarizing…' : 'Diagnostic Summary'}</span>
+              </button>
 
               <button
                 type="button"

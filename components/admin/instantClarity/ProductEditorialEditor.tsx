@@ -2723,13 +2723,13 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
 
                     <div>
                       <FieldHeader
-                        label="Max Output Tokens (Hard Ceiling)"
-                        description="Provider completion cap."
+                        label="Primary Max Output Tokens"
+                        description="Starting capacity for standard synthesis (512–64,000)."
                       />
                       <input
                         type="number"
                         min={512}
-                        max={32000}
+                        max={64000}
                         step={100}
                         value={
                           generationOverrides.maxOutputTokens !== undefined &&
@@ -2742,7 +2742,7 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
                             'maxOutputTokens',
                             e.target.value === ''
                               ? null
-                              : Math.min(32000, Math.max(512, Math.round(Number(e.target.value) || 512)))
+                              : Math.min(64000, Math.max(512, Math.round(Number(e.target.value) || 512)))
                           )
                         }
                         placeholder={`Global: ${globalSettings.default_max_output_tokens}`}
@@ -2755,6 +2755,80 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
                         }
                         globalLabel={globalSettings.default_max_output_tokens.toLocaleString()}
                         onReset={() => setGenOverride('maxOutputTokens', null)}
+                      />
+                    </div>
+
+                    <div>
+                      <FieldHeader
+                        label="Comprehensive Max Tokens"
+                        description="Comprehensive / multi-pass / synastry starting capacity (512–64,000)."
+                      />
+                      <input
+                        type="number"
+                        min={512}
+                        max={64000}
+                        step={100}
+                        value={
+                          generationOverrides.comprehensiveMaxOutputTokens !== undefined &&
+                          generationOverrides.comprehensiveMaxOutputTokens !== null
+                            ? generationOverrides.comprehensiveMaxOutputTokens
+                            : ''
+                        }
+                        onChange={(e) =>
+                          setGenOverride(
+                            'comprehensiveMaxOutputTokens',
+                            e.target.value === ''
+                              ? null
+                              : Math.min(64000, Math.max(512, Math.round(Number(e.target.value) || 512)))
+                          )
+                        }
+                        placeholder={`Global: ${globalSettings.comprehensive_max_output_tokens ?? 24576}`}
+                        className="w-full rounded-xl border border-[#3D3830]/14 bg-[#FDFBF7] px-3 py-2 font-mono text-xs tabular-nums text-[#3D3830] placeholder:text-[#8B8275]"
+                      />
+                      <SourceControlMeta
+                        isOverridden={
+                          generationOverrides.comprehensiveMaxOutputTokens !== undefined &&
+                          generationOverrides.comprehensiveMaxOutputTokens !== null
+                        }
+                        globalLabel={(globalSettings.comprehensive_max_output_tokens ?? 24576).toLocaleString()}
+                        onReset={() => setGenOverride('comprehensiveMaxOutputTokens', null)}
+                      />
+                    </div>
+
+                    <div>
+                      <FieldHeader
+                        label="Editorial Synthesis Max Tokens"
+                        description="Final multi-pass editorial pass starting capacity (512–64,000)."
+                      />
+                      <input
+                        type="number"
+                        min={512}
+                        max={64000}
+                        step={100}
+                        value={
+                          generationOverrides.editorialMaxOutputTokens !== undefined &&
+                          generationOverrides.editorialMaxOutputTokens !== null
+                            ? generationOverrides.editorialMaxOutputTokens
+                            : ''
+                        }
+                        onChange={(e) =>
+                          setGenOverride(
+                            'editorialMaxOutputTokens',
+                            e.target.value === ''
+                              ? null
+                              : Math.min(64000, Math.max(512, Math.round(Number(e.target.value) || 512)))
+                          )
+                        }
+                        placeholder={`Global: ${globalSettings.editorial_synthesis_max_output_tokens ?? 16384}`}
+                        className="w-full rounded-xl border border-[#3D3830]/14 bg-[#FDFBF7] px-3 py-2 font-mono text-xs tabular-nums text-[#3D3830] placeholder:text-[#8B8275]"
+                      />
+                      <SourceControlMeta
+                        isOverridden={
+                          generationOverrides.editorialMaxOutputTokens !== undefined &&
+                          generationOverrides.editorialMaxOutputTokens !== null
+                        }
+                        globalLabel={(globalSettings.editorial_synthesis_max_output_tokens ?? 16384).toLocaleString()}
+                        onReset={() => setGenOverride('editorialMaxOutputTokens', null)}
                       />
                     </div>
 
@@ -3042,7 +3116,7 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
                             <input
                               type="number"
                               min={512}
-                              max={16000}
+                              max={32768}
                               step={100}
                               value={
                                 verificationOverrides.maxOutputTokens !== undefined &&
@@ -3055,7 +3129,7 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
                                   'maxOutputTokens',
                                   e.target.value === ''
                                     ? null
-                                    : Math.min(16000, Math.max(512, Math.round(Number(e.target.value) || 512)))
+                                    : Math.min(32768, Math.max(512, Math.round(Number(e.target.value) || 512)))
                                 )
                               }
                               placeholder={`Global: ${globalSettings.verification_max_output_tokens}`}
@@ -3068,6 +3142,39 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
                               }
                               globalLabel={globalSettings.verification_max_output_tokens.toLocaleString()}
                               onReset={() => setVerifOverride('maxOutputTokens', null)}
+                            />
+                          </div>
+                          <div>
+                            <FieldHeader label="Post-Correction Verifier Max Tokens" />
+                            <input
+                              type="number"
+                              min={512}
+                              max={32768}
+                              step={100}
+                              value={
+                                verificationOverrides.postCorrectionMaxOutputTokens !== undefined &&
+                                verificationOverrides.postCorrectionMaxOutputTokens !== null
+                                  ? verificationOverrides.postCorrectionMaxOutputTokens
+                                  : ''
+                              }
+                              onChange={(e) =>
+                                setVerifOverride(
+                                  'postCorrectionMaxOutputTokens',
+                                  e.target.value === ''
+                                    ? null
+                                    : Math.min(32768, Math.max(512, Math.round(Number(e.target.value) || 512)))
+                                )
+                              }
+                              placeholder={`Global: ${globalSettings.post_correction_verification_max_output_tokens ?? 8192}`}
+                              className={monoInputClass}
+                            />
+                            <SourceControlMeta
+                              isOverridden={
+                                verificationOverrides.postCorrectionMaxOutputTokens !== undefined &&
+                                verificationOverrides.postCorrectionMaxOutputTokens !== null
+                              }
+                              globalLabel={(globalSettings.post_correction_verification_max_output_tokens ?? 8192).toLocaleString()}
+                              onReset={() => setVerifOverride('postCorrectionMaxOutputTokens', null)}
                             />
                           </div>
                           <div>
@@ -3101,6 +3208,39 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
                               isOverridden={Boolean(verificationOverrides.autoCorrectModelId)}
                               globalLabel={globalSettings.autocorrect_model || 'inherit generation'}
                               onReset={() => setVerifOverride('autoCorrectModelId', null)}
+                            />
+                          </div>
+                          <div>
+                            <FieldHeader label="AutoCorrect Max Output Tokens" />
+                            <input
+                              type="number"
+                              min={512}
+                              max={64000}
+                              step={100}
+                              value={
+                                verificationOverrides.autoCorrectMaxOutputTokens !== undefined &&
+                                verificationOverrides.autoCorrectMaxOutputTokens !== null
+                                  ? verificationOverrides.autoCorrectMaxOutputTokens
+                                  : ''
+                              }
+                              onChange={(e) =>
+                                setVerifOverride(
+                                  'autoCorrectMaxOutputTokens',
+                                  e.target.value === ''
+                                    ? null
+                                    : Math.min(64000, Math.max(512, Math.round(Number(e.target.value) || 512)))
+                                )
+                              }
+                              placeholder={`Global: ${globalSettings.autocorrect_max_output_tokens}`}
+                              className={monoInputClass}
+                            />
+                            <SourceControlMeta
+                              isOverridden={
+                                verificationOverrides.autoCorrectMaxOutputTokens !== undefined &&
+                                verificationOverrides.autoCorrectMaxOutputTokens !== null
+                              }
+                              globalLabel={globalSettings.autocorrect_max_output_tokens.toLocaleString()}
+                              onReset={() => setVerifOverride('autoCorrectMaxOutputTokens', null)}
                             />
                           </div>
                         </div>

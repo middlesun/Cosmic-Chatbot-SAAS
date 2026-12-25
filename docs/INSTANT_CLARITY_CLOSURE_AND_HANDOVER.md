@@ -1,0 +1,204 @@
+# Instant Clarity — Final Development Closure & Continuity Handover
+
+> **Status:** `READY_FOR_CONTROLLED_DEPLOYMENT_PREPARATION` *(NOT deployed; awaiting operator execution of §6)*  
+> **Closed At:** `2026-12-25`  
+> **Repository / Baseline:** `middlesun/Cosmic-Chatbot-SAAS` — **Primary integration baseline** for independently developed **Landing**, **Companions**, **ChatBot**, and **Chart Intelligence** workstreams *(do NOT merge/import those workstreams during this closure)*.  
+> **Strict Evidentiary Rule:** Offline verification NEVER establishes production resolution. Every item below is explicitly classified.  
+> **Zero Unauthorized Actions:** No new features, no refactoring, no new migrations, no edits to Migration `057`, no production SQL, no paid API calls, no GitHub pushes, and no Worker deployments were performed during closure.
+
+---
+
+## 01 — Consolidated Development Status Matrix
+
+| Category | Items | Status |
+| :--- | :--- | :--- |
+| **Verified in Production (`VERIFIED_PRODUCTION`)** | Migrations **`053`–`056`** applied live (per founder); Migration **`057`** applied live (all 7 post-migration DB checks passed per founder); `FREE_ASTRO_API_KEY` live on both Workers (`OPS-001`); `COM-001` signup balance (`500` credits); `COM-005` Chat pricing (`0.0015` in / `0.025` out); `CC-0E751145BFC5` (`$5.00`) & `CC-18FE5FFD0900` (`$15.00`) full linked debit reversals with matching ownership and zero net wallet deduction *(per founder production reconciliation)*. | **Confirmed live** *(see duplicate-refund & Package telemetry caveats below)* |
+| **Implemented & Verified Offline (`IMPLEMENTED_VERIFIED_OFFLINE`)** | Queue dispatch fix (`IC-DISP-001`); lifecycle & `/verif/` regex fix (`IC-LIFE-001`); canonical Custom template config (`IC-CAT-001`); immutable collision-safe `consultation_ref` (`IC-REF-001`); verified-debit cancel & 9-arg fenced/auditable refund RPCs (`COM-007`); direct Admin Inspector button & honest unstarted telemetry (`IC-INSP-001`); concise verifier JSON contract, truncation detection & bounded escalation (`IC-VERIF-001`); stage-specific token budgets (`16,384`/`24,576`/`16,384`/`8,192`/`8,192`/`16,384`), adaptive scaling, model-cap clamping, synthesis truncation protection (`SYNTHESIS_OUTPUT_TRUNCATED`), `platformSettings.ts` `report_pass: 16384` fallback, Admin UI clamp updates (`64,000`/`32,768`) & new budget controls; compact PII-free Diagnostic Summary, `Published (Immutable)` vs terminal badges & trailing-period coordinate redaction (`IC-DIAG-001`). | **Offline verified** *(`0` live deploy of updated Workers yet)* |
+| **Awaiting Controlled Production Verification (`AWAITING_CONTROLLED_PRODUCTION_VERIFICATION`)** | Both Workers (`worker.ts` + `worker.prep.ts`) deployed with latest Instant Clarity fixes; Admin Global Settings saved with approved budgets; live `REPORT_QUEUE` ingestion/Cron smoke test; controlled Custom consultation end-to-end delivery; controlled Package consultation end-to-end delivery; Diagnostic Summary live inspection; PDF & linked follow-up conversation; dual-chart separation; cancellation & refund live flow; live `128 MB` `workerd` memory check (`OPS-003`); `deepseek/deepseek-v4.1-flash-1017` active OpenRouter provider max completion limit; `UX-001` chat font-size persistence; `SEC-001`–`SEC-004` negative client REST/RPC tests; `COM-002` fresh referral signup test; `MOD-P05-P12` live smoke checks. | **Pending operator rollout (§6)** |
+| **Deferred Improvements (`DEFERRED_IMPROVEMENTS`)** | Instant Clarity UI/UX tactical software redesign backlog (§05 — **NOT implemented**); mid-call lease heartbeat timer + `REPORT_LEASE_SECONDS` env override (`IC-OPS-HEARTBEAT`); dynamic OpenRouter `/api/v1/models` cap hydration with TTL caching; optional `clampedByModel` boolean & dynamic ceiling display inside `Diagnostic Summary` `effectiveTokenLimits`; `COM-004` 5-profile cap DB trigger; `SEC-007` `must_change_password` `app_metadata` move; `OPS-001` 3 remaining sync `isAstrologyApiConfigured()` checks; `QA-001` analytical quality tuning; Chart Intelligence operationalisation (`C3`–`C9`, paused strategically). | **Deferred — approved backlog / review required** |
+| **Outstanding Defects & External Verification (`OUTSTANDING_DEFECTS_AND_UNVERIFIED_EXTERNAL`)** | Duplicate-refund reconciliation across wallet ledger & `report_orders`; independent telemetry confirmation for Package order `CC-18FE5FFD0900` (`verify_initial_chunk_2`); original 2 historical stuck orders (`9b7c4cbf-01ba-484a-908c-be9ef4db3934` & `14ce9d8f-3d71-4dc9-905d-b72d83c2c04b`) unresolved & untouched; full `tsc --noEmit` in adequately resourced CI/local (`4 GB`/0 swap container OOMs); genuine isolated PostgreSQL transaction/concurrency testing (`COM-006`/`COM-007`); `COM-003` non-atomic payment settlement (mandatory launch blocker before real payments); `OPS-002` missing 7 `/assets/aistudio/*.png` + `/favicon.png`; `OPS-004-IMG` Supabase Storage image migration check; `CI-MUT-001` paused CI `dedupBuilder` mutation & `tatkalika`/`panchadha` parity gap; stale pre-Phase-03/12 test assertions (`verifyInstantClarityVerificationAndTrace.ts` 5a/5b, `verifyInstantClarityPhase3.ts:110`, `verifyOperationalFixes.ts:1717`). | **Open / unverified external** |
+
+---
+
+## 02 — Authoritative Production Baseline (`2026-12-25`)
+
+- **Database Migrations:**
+  - `053`–`056`: **Applied live in production** (per founder).
+  - **`057` (`057_instant_clarity_operational_stabilisation.sql`):** **Applied live in production**; all 7 post-migration DB checks passed (per founder).
+  - **`058`:** **Reserved exclusively for the separate ChatBot workstream** — do NOT allocate `058` for Instant Clarity.
+  - **Current Instant Clarity fixes require ZERO new migrations** and zero edits to Migration `057`.
+- **Recent Failed Consultations (Reconciled Live):**
+  - **Custom — `CC-0E751145BFC5` (`$5.00`):** Verified full linked debit reversal, matching ownership, zero net wallet deduction. **Root cause established:** repeated verifier truncation at `2,400` tokens (`verify_initial`, `finish_reason = length`, `31,184 in / 2,400 out`).
+  - **Package — `CC-18FE5FFD0900` (`$15.00`, *Understanding Your Child & Parenting Journey*):** Verified full linked debit reversal, matching ownership, zero net wallet deduction. **Failure stage confirmed:** `verify_initial_chunk_2`. **Precise truncation telemetry remains to be independently confirmed** from trace/logs.
+  - **Duplicate-refund reconciliation:** **Still outstanding** (verify zero duplicate credit reversals across `credit_transactions` and `report_orders` before declaring financial integrity closed).
+- **Original Historical Stuck Consultations (UNRESOLVED — Do NOT Auto-Recover or Modify):**
+  - `9b7c4cbf-01ba-484a-908c-be9ef4db3934`: `queued`, `$12` (`12,000` units), verified `charge_tx_id: fd35fa1c-71d4-4c4b-aa65-9fce7c10f91f`, `dispatched_at: null`, `recovery_hold: false`.
+  - `14ce9d8f-3d71-4dc9-905d-b72d83c2c04b`: `processing`, `$15` (`15,000` units), legacy `charge_tx_id: null`, `recovery_hold: true`, expired lease Dec 24, 2026.
+- **Preserved Safety Posture:**
+  - Keep `REPORT_RECOVERY_MODE=dry_run` (default) and `REPORT_CRON_RECOVERY_ENABLED=false` (unset/false — note: codebase consumes `REPORT_CRON_RECOVERY_ENABLED`, **not** `REPORT_RECOVERY_ENABLED`).
+  - Keep `REPORT_RECOVERY_EXCLUDED_ORDER_IDS` protecting `14ce9d8f-3d71-4dc9-905d-b72d83c2c04b` and existing `recovery_hold` flags intact.
+
+---
+
+## 03 — Final Analytical Execution Architecture
+
+### 3.1 Stage-Specific Output Budgets, Ceilings & Exact Retry Bounds
+*(Output token allowances = available analytical capacity, NOT prescribed response length. `targetReportLengthWords` remains strictly separate.)*
+
+| Stage / Scope | Default Start | Adaptive Ceiling | Max Total Calls on Truncation | Exact Default Progression |
+| :--- | ---: | ---: | :---: | :--- |
+| **Standard Primary Synthesis** (`unified`, single-chart Vedic or Western) | **`16,384`** | **`32,768`** | **2** *(1 initial + 1 retry)* | `16,384 → 24,576` *(fails `SYNTHESIS_OUTPUT_TRUNCATED` if still truncated; never accepts truncated output)* |
+| **Comprehensive / `multi_pass` / Dual-Chart Synastry Synthesis** | **`24,576`** | **`32,768`** | **2** *(1 initial + 1 retry)* | `24,576 → 32,768` *(fails `SYNTHESIS_OUTPUT_TRUNCATED`)* |
+| **Editorial Final Synthesis** (`steps.length > 1`) | **`16,384`** | **`32,768`** | **2** *(1 initial + 1 retry)* | `16,384 → 24,576` *(fails `SYNTHESIS_OUTPUT_TRUNCATED`)* |
+| **Independent Verification** (`verify_initial` / `verify_initial_chunk_*`) | **`8,192`** | **`16,384`** | **2 on truncation** *(up to 3 for transient/malformed)* | `8,192 → 16,384` (or `≥10,240 → 16,384` if chunked/long; **1 call** on `8,192`-capped models; zero identical truncation retries) |
+| **AutoCorrect** (`autocorrect_pass_*`) | **`16,384`** | **`32,768`** | **2** *(1 initial + 1 retry)* | `16,384 → 24,576` (or `24,576+ → 32,768` when scaled for long reports; rejects double truncation before re-verification) |
+| **Post-Correction Verification** (`verify_post_correction*`) | **`8,192`** | **`16,384`** | **2 on truncation** *(up to 3 for transient/malformed)* | `8,192 → 16,384` (zero identical truncation retries) |
+
+- **Adaptive Scaling:**
+  - `computeAdaptiveVerificationMaxTokens()`: uplifts starting verifier allowance (never lowers explicit Admin config) for draft size (`≥8k`/`≥14k` est. tokens), deliverable count (`≥6`/`≥10`), chunking (`chunkCount > 1` → `≥10,240`), large evidence (`≥80k` chars), and defects (`≥3`/`≥6`).
+  - `computeAdaptiveAutoCorrectMaxTokens()`: scales from `max(actualDraftCompletionTokens, ceil(draftChars/3.8))` with `max(ceil(src*1.35)+2048, src+4096)` reconstruction headroom (+`1,024` if `defectCount ≥ 4`).
+- **Configuration Precedence:** Product override (`generationOverrides.*` / `verificationOverrides.*`) > Global Admin setting (`platform_settings.instant_clarity_global_settings`) > Schema defaults. Explicit Admin values above default adaptive ceilings are honored via `Math.max(STAGE_ADAPTIVE_CEILING, base)`. `postCorrectionMaxOutputTokens` falls back through `verOv.postCorrectionMaxOutputTokens ?? verOv.maxOutputTokens ?? g.post_correction_verification_max_output_tokens ?? g.verification_max_output_tokens`.
+- **Model-Cap Enforcement (`clampTokenBudgetToModel`):** Applied last to both start and escalation ceiling. Request uses OpenRouter `max_tokens` **only** (never `max_completion_tokens`).
+  - **Catalogue source & limitations:** `KNOWN_MODEL_MAX_OUTPUT_LIMITS` (`lib/instantClaritySchema.ts:291–307`) is a **static, conservative in-repo regex catalogue** (`source: 'known_model_cap'`), **not** dynamically fetched from OpenRouter. Active provider caps (especially `deepseek/deepseek-v4.1-flash-1017` at `32,768`) are **not** verified live. Unknown models return `source: 'unknown_model_unclamped'` and rely on adaptive ceilings + truncation detection.
+  - **Diagnostic Summary distinction:** `effectiveTokenLimits` reports **configured (pre-model-clamp)** Admin values alongside `modelOutputCaps`, while each stage's `requestParams.maxTokens` records the **exact clamped value actually sent**. (`clampedByModel` boolean & dynamic ceiling display above `32,768`/`16,384` are not yet surfaced in `effectiveTokenLimits`.)
+- **Checkpoint Reuse, Verification, AutoCorrect & Immutability:**
+  - Truncated `primary_pass_*` outputs are **never** pushed into `step_outputs_json` (cannot corrupt checkpoints or leak into verification).
+  - Valid completed Pass 1 checkpoints still resume straight at verification.
+  - Every paid consultation runs deterministic checks + independent LLM verifier; AutoCorrect runs conditionally and **always** triggers renewed independent LLM post-correction verification.
+  - `report_order_traces` refuses overwrites once `is_final = true`. `completed`/`cancelled` order guards remain enforced in DB RPCs.
+- **Isolation of `report_pass`:** `DEFAULT_AI_SETTINGS.token_limits.report_pass = 16384` is read **only** by `reportWorker.ts:2391` as a bypassed legacy fallback; zero Chat, Companions, Life Portrait, or Utility code paths consume it.
+
+### 3.2 Required Post-Deployment Admin Global Settings
+Immediately after deploying both Workers, open **Admin → Instant Clarity → Global Settings** and verify/save (replacing any persisted `2,400` / `4,800` / `8,192` values):
+- **Primary Synthesis Max Output Tokens:** `16384`
+- **Comprehensive Synthesis Max Tokens:** `24576`
+- **Editorial Synthesis Max Tokens:** `16384`
+- **Verifier Max Output Tokens:** `8192`
+- **Post-Correction Verifier Max Tokens:** `8192`
+- **AutoCorrect Max Output Tokens:** `16384`
+
+Also inspect **every active product in Product Editorial Editor** for persisted product-level overrides (`generationOverrides.maxOutputTokens`, `comprehensiveMaxOutputTokens`, `editorialMaxOutputTokens`, `verificationOverrides.maxOutputTokens`, `postCorrectionMaxOutputTokens`, `autoCorrectMaxOutputTokens`) that would supersede these global settings.
+
+---
+
+## 04 — Deferred Operational Improvements & Open Blockers
+
+1. **Mid-call lease heartbeat renewal & safe configurable execution deadlines (`IC-OPS-HEARTBEAT` — NOT implemented):** `DEFAULT_REPORT_LEASE_SECONDS = 180` has no env override and `renewLease()` only fires *between* LLM calls. Keep stage timeouts at defaults (`120s` synthesis, `90s` verify, `120s` AutoCorrect); do **not** raise any timeout above `150,000 ms` until a `REPORT_LEASE_SECONDS` env override or mid-call heartbeat interval is implemented.
+2. **Full TypeScript validation (`npm run lint` / `tsc --noEmit`):** Run in CI/local with `NODE_OPTIONS="--max-old-space-size=4096"` (sandbox 4 GB RAM / 0 swap OOMs `tsc`).
+3. **Genuine isolated PostgreSQL transaction/concurrency testing:** Verify `create_report_orders_atomic`, `cancel_report_order_atomic`, `refund_report_order_atomic`, `verify_report_order_debit`, lock ordering, `recovery_hold`, stale-worker fencing, and `anon`/`authenticated` RPC rejection (`COM-006` / `COM-007`).
+4. **Live Worker resource & model capacity verification:** Confirm `cosmiccouncil-prep` (`5.41 MiB` raw / `1.47 MiB` gz, `2` `node:*` imports via `nodejs_compat`) runs cleanly inside `128 MB` `workerd` (`OPS-003`) and verify real OpenRouter provider completion limit on `deepseek/deepseek-v4.1-flash-1017` (or chosen model).
+5. **Duplicate-refund reconciliation:** Audit `credit_transactions` and `report_orders` for any duplicate reversal rows before declaring commercial reconciliation closed.
+6. **Independent Package failure telemetry confirmation:** Inspect exact trace/logs for `CC-18FE5FFD0900` (`verify_initial_chunk_2`) to confirm exact `finish_reason`, `maxTokens`, and token usage.
+7. **Safe resolution of the 2 historical stuck consultations:** Operator-approved decision required for `9b7c4cbf-01ba-484a-908c-be9ef4db3934` and `14ce9d8f-3d71-4dc9-905d-b72d83c2c04b` (no automatic recovery or mutation).
+8. **Pre-existing launch blockers in `SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md`:** `COM-003` (mandatory before real payments), `SEC-001`–`SEC-004` negative client tests, `SEC-007`, `COM-002` referral test, `OPS-001` (3 sync checks), `OPS-002` (7 PNGs + `/favicon.png`), `OPS-004-IMG`, `UX-001`, `QA-001`, `CI-MUT-001`.
+
+---
+
+## 05 — Preserved Instant Clarity Design Backlog *(NOT Implemented)*
+
+> Distinguish **approved direction** from **proposals awaiting founder review**. Do NOT start visual redesign until live functional verification (§6) passes and founder authorizes Phase 04/UI work.
+
+- **Approved Product / Experience Requirements:**
+  1. **Package & Custom consultation architecture:** Clear dual-entry architecture separating curated Package consultations from open-ended Custom consultations (`custom-consultation-template`).
+  2. **Premium order confirmation experience:** Calm, transparent confirmation showing **actual amount charged**, **updated wallet balance**, immutable copyable **`consultation_ref`**, and clear expectations without technical clutter.
+  3. **Active consultation tracking & meaningful execution stages:** Truthful 14-phase lifecycle (`lib/instantClarityLifecycle.ts`), clear stage progression with zero fake spinners on undispatched/held orders, and support for **multiple simultaneous consultations**.
+  4. **Cancellation, refund & terminal-state experiences:** Clear, reassuring customer-facing states for cancelled, refunded, and failed orders showing refund reference, ledger reassurance, calm recovery/retry guidance, and consistent `consultation_ref` placement.
+  5. **Completed consultation reading, PDF access & linked follow-up conversations:** Clean dossier reader, reliable PDF access, and seamless continuation into the linked Chat conversation preserving `chartVersion` and citations.
+- **Proposals Awaiting Founder Visual Review:**
+  6. **Premium tactical software interface design direction:** Tightened editorial precision aligned with Phase 04 Contemporary Dimensional Minimalism (`#FAF7F2` / `#EFEAE0` / `#FFFFFF` / `#25221E`, warm umber borders, tabular numerals — zero pure `#000000`).
+  7. **Compact, searchable package catalogue & contextual inspection:** High-density scannable grid/list with search/category filtering and contextual slide-over/inline detail inspection before checkout.
+  8. **Mobile package exploration & bottom-sheet interactions:** Thumb-friendly bottom-sheet package details & configuration designed for >95% mobile usage with zero horizontal overflow at `375px`.
+  9. **Refined consultation configuration & checkout:** Streamlined profile/partner selection, clear pricing summary, explicit Custom/Package scope disclosure, and calm CTA hierarchy.
+  10. **`Your Analyses` navigation & organisation:** Clear separation of Active, Completed, and Refunded/Cancelled consultations with fast filtering, search by `consultation_ref`, and status badges.
+  11. **Responsive desktop & mobile refinement:** Cohesive layout polish across `375px`, tablet, and desktop viewports.
+
+---
+
+## 06 — Controlled Deployment & Live Verification Runbook
+
+> **Operator-only checklist. Do NOT execute automatically.** Keep `REPORT_RECOVERY_MODE=dry_run` and `REPORT_CRON_RECOVERY_ENABLED=false` throughout initial rollout.
+
+1. **Pre-Deployment Validation:** Run `NODE_OPTIONS="--max-old-space-size=4096" npm run lint` (`tsc --noEmit`), `npm run build`, `node scripts/validateCloudflareInfra.mjs`, and `npx tsx scripts/verifyInstantClarityVerifierFixes.ts` in CI/local.  
+   *Stop condition:* Any TypeScript error, build failure, infra validation failure, or test failure → **do not push or deploy**.
+2. **GitHub Integration:** Reconcile & commit the exact 12 modified files (§7) + this doc on the approved branch/main with zero unrelated workstream merges (Landing, Companions, ChatBot, Chart Intelligence stay separate). Verify `wrangler.jsonc`, `wrangler.prep.jsonc`, `worker.ts`, and `worker.prep.ts` are intact.
+3. **Deploy Both Workers:** Deploy **`cosmiccouncil-prep`** (`npx wrangler deploy --config wrangler.prep.jsonc`) **first**, then **`cosmic-chatbot-saas`** (`npm run build && npx wrangler deploy --config wrangler.jsonc`). Confirm `REPORT_QUEUE` and `PREP_QUEUE` bindings, `keep_vars: true`, `REPORT_RECOVERY_MODE=dry_run`, `REPORT_CRON_RECOVERY_ENABLED=false`, and `REPORT_RECOVERY_EXCLUDED_ORDER_IDS` containing `14ce9d8f-3d71-4dc9-905d-b72d83c2c04b`.
+   *Stop condition:* Missing binding, cleared runtime variables, or deploy error → **stop and restore vars / roll back version**.
+4. **Health & Deployment Verification:** Run `node scripts/verifyDeploymentHealth.mjs https://<site-url>` (all 7 flags `true`) and verify `cosmiccouncil-prep` `/health`. Note: `/api/health` checks env presence only, not upstream API acceptance.
+5. **Admin Global Settings & Product Overrides:** Open **Admin → Instant Clarity → Global Settings** and save the 6 values from §3.2 (`16384`, `24576`, `16384`, `8192`, `8192`, `16384`). Open every active product in **Product Editorial Editor** and confirm no unintended legacy override (`2400`/`4800`/`8192`) overrides the new defaults.
+6. **Read-Only Financial & Failure-Trace Reconciliation:** Run read-only SQL to: (a) check for **duplicate refunds** across `credit_transactions` and `report_orders`; (b) confirm zero unintended changes to `9b7c4cbf-...` and `14ce9d8f-...`; (c) capture/archive `verify_initial_chunk_2` telemetry for `CC-18FE5FFD0900` if still retained.  
+   *Stop condition:* Any duplicate refund detected → **halt live consultation testing and reconcile ledger first**.
+7. **Controlled Custom Consultation Test:** Purchase one low-cost Custom consultation (`$5.00`) on a ready prepared profile. Confirm immediate `consultation_ref`, `dispatch_state = 'sent'`, truthful active stage updates, and completion.
+   *Stop condition:* Stuck `queued`, `SYNTHESIS_OUTPUT_TRUNCATED`, `VERIFIER_EXECUTION_FAILED`, or `1102` memory crash → **stop, download Diagnostic Summary, verify auto-refund, roll back if severe**.
+8. **Controlled Package Consultation Test:** Purchase one curated Package consultation (prefer a chunking-eligible comprehensive package) and confirm completion through `verify_initial*` without truncation failure.
+9. **Diagnostic Summary Inspection:** For both test orders, download **Diagnostic Summary** in Admin Inspector and verify: (a) `effectiveTokenLimits` matches §3.2; (b) `modelOutputCaps` matches active model; (c) actual `requestParams.maxTokens` sent per stage; (d) `Published (Immutable)` badge; (e) zero PII/prompt/coordinate leaks; (f) `worker.prep.ts` CPU/memory telemetry clean in Cloudflare dashboard.
+10. **Publication, Wallet, PDF & Linked Chat Verification:** Verify single exact debit matching charged amount, accurate updated wallet balance, complete Markdown rendering, valid PDF download, and linked follow-up conversation preserving `chartVersion` & citations.
+11. **Dual-Chart, Cancellation & Refund Verification:** On staging/test orders: verify one dual-chart synastry consultation maintains strict Chart A / Chart B separation; verify one undispatched/eligible cancellation performs exact single atomic refund; confirm repeated cancel/refund calls are idempotent (zero duplicate credits).
+12. **Safe Resolution of Historical Stuck Orders:** Separately (only after steps 1–11 succeed and with explicit founder sign-off), inspect `9b7c4cbf-01ba-484a-908c-be9ef4db3934` and `14ce9d8f-3d71-4dc9-905d-b72d83c2c04b` and apply the founder-approved individual resolution (manual refund or explicit audited admin action) without enabling blind Cron recovery over legacy rows.
+
+**Rollback / Recovery Guidance:** If any live deployment defect occurs, roll back `cosmic-chatbot-saas` and/or `cosmiccouncil-prep` via **Cloudflare Dashboard → Deployments → Version History → Rollback**. Keep `REPORT_CRON_RECOVERY_ENABLED=false` and `REPORT_RECOVERY_MODE=dry_run`. Note `keep_vars: true` inherits from the *latest uploaded version*, so re-verify variables before pushing any fix.
+
+---
+
+## 07 — Agent Continuity & Integration Manifest
+
+### Authoritative Pre-Read Order for Incoming Agent
+1. `/AGENTS.md`
+2. `/docs/INSTANT_CLARITY_CLOSURE_AND_HANDOVER.md` *(this file)*
+3. `/docs/PROJECT_STATUS.md`
+4. `/docs/SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md`
+5. `/docs/CLOUDFLARE_DEPLOYMENT_AND_RECOVERY.md`
+6. `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md` *(and `/Chart Intelligence Plan/README.md` if touching CI)*
+
+### Exact Cumulative File Manifest *(Production Failure Correction + Analytical Token Capacity Refinement + Closure)*
+
+- **Created (1 doc):**
+  - `docs/INSTANT_CLARITY_CLOSURE_AND_HANDOVER.md`
+- **Modified (13 files):**
+  - `lib/instantClaritySchema.ts`
+  - `server/services/instantClarityVerification.ts`
+  - `server/workers/reportWorker.ts`
+  - `server/services/platformSettings.ts`
+  - `server/routes/adminInstantClarity.ts`
+  - `components/admin/instantClarity/GlobalSettingsTab.tsx`
+  - `components/admin/instantClarity/ProductEditorialEditor.tsx`
+  - `components/admin/instantClarity/ReportOrderInspectorView.tsx`
+  - `scripts/verifyInstantClarityVerifierFixes.ts`
+  - `scripts/verifyInstantClarityPhase1Modernization.ts`
+  - `docs/PROJECT_STATUS.md`
+  - `docs/SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md`
+  - `docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md` *(cross-reference pointer only)*
+- **Deleted:** **None (`0` files).**
+
+*(Earlier Instant Clarity Operational Stabilisation files including `supabase/migrations/057_instant_clarity_operational_stabilisation.sql`, `lib/instantClarityLifecycle.ts`, `server/routes/reports.ts`, `server/services/instantClarityCheckout.ts`, `worker.prep.ts`, and `scripts/verifyInstantClarityStabilisation.ts` remain intact from the prior verified turn.)*
+
+### Shared-File Dependencies & Parallel-Workstream Conflict Risks
+- **ChatBot workstream (Migration `058` reserved):** May touch `server/services/platformSettings.ts` (coordinate around `DEFAULT_AI_SETTINGS.token_limits.report_pass: 16384`), `server/routes/admin.ts`, `server/workers/reportWorker.ts`, and `server/routes/chat.ts`.
+- **Companions / Landing workstreams:** Low overlap with `components/admin/instantClarity/*`; keep `lib/instantClaritySchema.ts` & `server/routes/adminInstantClarity.ts` untouched during UI merges.
+- **Chart Intelligence workstream (PAUSED):** Shares `server/workers/reportWorker.ts` (via `loadConsultationMarkdownBundle` / `AnalyticalToolkitGateway`) and `worker.prep.ts` (hosts both `PREP_QUEUE` and `REPORT_QUEUE` consumers).
+- **Protected Infrastructure Files (NEVER delete/truncate/break `keep_vars: true`):** `wrangler.jsonc`, `wrangler.prep.jsonc`, `worker.ts`, `worker.prep.ts`.
+- **Migration Numbering:** `001–047`, `049–057` present (`draft_048` in `drafts/`); **`053–057` applied live**; **`058` reserved for ChatBot**. Next Instant Clarity migration (if ever needed) would be **`059+`**.
+
+### Latest Verified Offline Test & Build Results (`2026-12-25`)
+- `verifyInstantClarityVerifierFixes.ts`: **12/12 PASS**
+- `verifyInstantClarityPhase1Modernization.ts`: **6/6 PASS**
+- `verifyInstantClarityPhase2Modernization.ts`: **5/5 PASS**
+- `verifyInstantClarityStabilisation.ts`: **17/17 PASS**
+- `verifyInstantClarityEndToEnd.ts`: **10/10 PASS**
+- `verifyPhase01AtomicFinance.ts`: **10/10 PASS**
+- `verifyPhase02DurableExecution.ts`: **10/10 PASS**
+- `verifyPhase03Inspector.ts`: **7/7 PASS**
+- `verifyPhase07AccountCentre.ts`: **10/10 PASS**
+- `node scripts/validateCloudflareInfra.mjs`: **OK**
+- `compile_applet` (`vite build`): **Build succeeded**
+- Minified `esbuild` (`--platform=node --external:node:* --external:cloudflare:*`):
+  - `worker.ts`: **10.01 MiB raw / 2.71 MiB gz**
+  - `worker.prep.ts`: **5.41 MiB raw / 1.47 MiB gz**
+
+### Environmental Limitations
+- AI Studio container has **`4 GB` RAM / `0` swap** (full `tsc --noEmit` OOMs with `EXIT 134` — must run `NODE_OPTIONS="--max-old-space-size=4096" npm run lint` in CI/local).
+- **No `.git` metadata** inside imported workspace (reconcile against canonical GitHub `middlesun/Cosmic-Chatbot-SAAS` tracked file list before committing).
+- **No PostgreSQL/Docker binaries** in container (isolated PG TX/concurrency tests remain `UNVERIFIED_EXTERNAL`).
+- **`bun.lock`** present on disk (`package-lock.json` absent); `wrangler` CLI not pinned in `package.json`.
+
+### Exact Next Action for Incoming Agent / Operator
+Wait for founder authorization, then execute **§06 Controlled Deployment & Live Verification Runbook** starting at **Step 1 (CI/local full `tsc --noEmit` + GitHub reconciliation)** — do **not** start the Instant Clarity visual redesign (§05), modify historical stuck orders, or allocate Migration `058`.
