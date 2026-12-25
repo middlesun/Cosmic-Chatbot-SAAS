@@ -163,6 +163,7 @@ export function resetWorkerStateForTests(): void {
   syncedEnvRef = null;
   nodeHandlerPromise = null;
   setPrepQueueBinding(null);
+  setReportQueueBinding(null);
 }
 
 export default {

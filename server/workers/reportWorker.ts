@@ -14,12 +14,14 @@
  *  - Clean dependency-injection support (`processReportOrderWithDeps`) for offline tests
  */
 
+import { scheduleBackgroundTask } from '../lib/backgroundTask';
 import { getOperationalSecretValues, logger } from '../lib/logger';
 import {
   enqueueReportOrderSignal,
   getReportQueueBinding,
   type ReportQueueWakeupReason,
 } from '../lib/prepQueueProducer';
+import { resolveConsultationRef } from '../../lib/instantClarityLifecycle';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { K08_DOMAIN_IDS, type K08DomainId } from '../services/analyticalKernel';
 import {
@@ -131,11 +133,13 @@ export function deriveOrderLifecycleState(
   order: {
     status?: string | null;
     refunded_at?: string | null;
+    cancelled_at?: string | null;
     recovery_hold?: boolean | null;
     lease_expires_at?: string | null;
     last_heartbeat_at?: string | null;
     last_progress_at?: string | null;
     dispatched_at?: string | null;
+    dispatch_state?: string | null;
     queued_at?: string | null;
     created_at?: string | null;
     attempt_count?: number | null;
@@ -161,6 +165,14 @@ export function deriveOrderLifecycleState(
         ? 'partial'
         : 'final';
 
+  if (status === 'cancelled') {
+    return {
+      lifecycleState: order.refunded_at ? 'refunded' : 'cancelled',
+      isStale: false,
+      staleReason: null,
+      costDisplayState,
+    };
+  }
   if (order.recovery_hold === true && status !== 'completed') {
     return {
       lifecycleState: 'held',
@@ -217,13 +229,24 @@ export function deriveOrderLifecycleState(
   }
 
   // Queued state
+  const dispatchState = String(order.dispatch_state || '').toLowerCase();
+  if (dispatchState === 'failed') {
+    return {
+      lifecycleState: 'stalled',
+      isStale: true,
+      staleReason: 'Initial queue dispatch failed; order awaits safe retry or cancellation.',
+      costDisplayState,
+    };
+  }
   const queueAnchorRaw = order.queued_at || order.dispatched_at || order.created_at;
   const queueAnchorMs = queueAnchorRaw ? Date.parse(queueAnchorRaw) : NaN;
   if (Number.isFinite(queueAnchorMs) && nowMs - queueAnchorMs > staleQueueMs) {
     return {
       lifecycleState: attemptCount > 0 ? 'stalled' : 'queued',
       isStale: true,
-      staleReason: `Order has remained queued for ${Math.round((nowMs - queueAnchorMs) / 60_000)}m without active lease.`,
+      staleReason: order.dispatched_at
+        ? `Order has remained queued for ${Math.round((nowMs - queueAnchorMs) / 60_000)}m without active lease.`
+        : `Order has remained undispatched for ${Math.round((nowMs - queueAnchorMs) / 60_000)}m without active lease.`,
       costDisplayState,
     };
   }
@@ -437,18 +460,14 @@ function safeRandomUuid(): string {
 }
 
 function scheduleWebSafeBackground(task: () => Promise<void>): void {
-  const enqueue =
-    typeof queueMicrotask === 'function'
-      ? queueMicrotask
-      : (cb: () => void) => {
-          void Promise.resolve().then(cb);
-        };
-  enqueue(() => {
-    void task().catch((err) => {
+  scheduleBackgroundTask(async () => {
+    try {
+      await task();
+    } catch (err) {
       logger.warn('[reportWorker] Background task rejected (non-fatal)', {
         error: err instanceof Error ? err.message : String(err),
       });
-    });
+    }
   });
 }
 
@@ -644,6 +663,13 @@ export interface ReportOrderRecord {
   refund_tx_id?: string | null;
   queued_at?: string | null;
   dispatched_at?: string | null;
+  dispatch_state?: string | null;
+  dispatch_attempts?: number | null;
+  dispatch_last_attempt_at?: string | null;
+  dispatch_last_error?: string | null;
+  consultation_ref?: string | null;
+  cancelled_at?: string | null;
+  cancellation_reason?: string | null;
   last_progress_at?: string | null;
   stage_key?: string | null;
   stage_started_at?: string | null;
@@ -783,6 +809,8 @@ export interface ReportWorkerPersistenceAdapter {
     progressStep?: string;
     refundedAtIso?: string;
     allowCompleted?: boolean;
+    expectedLeaseToken?: string | null;
+    expectedAttemptCount?: number | null;
   }): Promise<{
     ok: boolean;
     outcome: string;
@@ -906,7 +934,9 @@ const REPORT_ORDER_COLUMNS_P2_NO_SNAPSHOT =
 const REPORT_ORDER_COLUMNS_P2 =
   'id, user_id, profile_id, partner_profile_id, profile_snapshot_json, partner_profile_snapshot_json, report_catalog_id, astrology_mode, user_questions, intake_answers_json, custom_question_text, custom_scope_accepted_at, batch_id, credits_charged, status, progress_step, linked_conversation_id, lease_owner, lease_expires_at, attempt_count, max_attempts, last_heartbeat_at, pdf_status, refunded_at, created_at';
 const REPORT_ORDER_COLUMNS_P3 = `${REPORT_ORDER_COLUMNS_P2}, is_test_order, recovery_hold, recovery_hold_reason, recovery_hold_at, charge_tx_id, charge_reference_id, refund_tx_id, queued_at, dispatched_at, last_progress_at, stage_key, stage_started_at, lease_token, cost_is_partial`;
+const REPORT_ORDER_COLUMNS_P4 = `${REPORT_ORDER_COLUMNS_P3}, consultation_ref, dispatch_state, dispatch_attempts, dispatch_last_attempt_at, dispatch_last_error, cancelled_at, cancellation_reason`;
 const REPORT_ORDER_EXECUTION_COLUMNS_P3 = `${REPORT_ORDER_COLUMNS_P3}, step_outputs_json, checkpoint_json, generation_tokens_json, generation_cost_usd`;
+const REPORT_ORDER_EXECUTION_COLUMNS_P4 = `${REPORT_ORDER_COLUMNS_P4}, step_outputs_json, checkpoint_json, generation_tokens_json, generation_cost_usd`;
 const REPORT_ORDER_COLUMNS =
   'id, user_id, profile_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, linked_conversation_id, created_at';
 const REPORT_ORDER_COLUMNS_LEGACY =
@@ -952,50 +982,191 @@ function isMissingColumnError(err: { code?: string; message?: string } | null | 
  *    If send fails, leaves `status='queued'` with null dispatch/lease for Cron recovery.
  *  - When `REPORT_QUEUE` is unavailable (Node.js dev / Express), falls back cleanly to in-process execution.
  */
+export type ReportDispatchOutcome = 'sent' | 'sent_ack_uncertain' | 'failed' | 'local_fallback';
+
+export interface ReportDispatchResult {
+  outcome: ReportDispatchOutcome;
+  attempts: number;
+  error?: string | null;
+}
+
+function isMissingDispatchColumnError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  return isMissingColumnError(err);
+}
+
+/**
+ * Reliable, awaited queue dispatch for Instant Clarity orders.
+ * - Persists durable dispatch_state / dispatch_attempts metadata (gracefully tolerates pre-057 schema).
+ * - Performs one bounded retry on transient queue send failure.
+ * - If queue delivery succeeds but DB acknowledgement fails, returns 'sent_ack_uncertain'
+ *   (NEVER triggers an automatic refund on uncertain dispatch!).
+ * - When no REPORT_QUEUE binding is present (local Node dev), attaches background execution
+ *   through `scheduleBackgroundTask` (`ctx.waitUntil` in Workers).
+ */
 export async function enqueueReportOrderAsync(
   orderId: string,
   appOrigin?: string,
   astrologyMode?: 'vedic' | 'western',
-  reason: ReportQueueWakeupReason = 'order_created'
-): Promise<'sent' | 'failed' | 'local_fallback'> {
-  if (getReportQueueBinding()) {
-    const signalOutcome = await enqueueReportOrderSignal({
-      orderId,
-      appOrigin,
-      astrologyMode,
-      reason,
-    });
-    if (signalOutcome === 'sent') {
-      const supabaseAdmin = getSupabaseAdmin();
-      if (supabaseAdmin) {
-        const dispatchedAtIso = new Date().toISOString();
-        const upd = await supabaseAdmin
+  reason: ReportQueueWakeupReason = 'order_created',
+  options?: {
+    sendSignal?: typeof enqueueReportOrderSignal;
+    hasQueueBinding?: () => boolean;
+    onPersistDispatchState?: (patch: {
+      dispatch_state: 'sending' | 'sent' | 'failed' | 'local_fallback';
+      dispatch_attempts?: number;
+      dispatch_last_attempt_at?: string;
+      dispatch_last_error?: string | null;
+      dispatched_at?: string;
+    }) => Promise<{ ok: boolean; error?: string | null }>;
+    maxSendAttempts?: number;
+    retryDelayMs?: number;
+    initialDispatchAttempts?: number;
+    localFallbackRunner?: () => Promise<void>;
+  }
+): Promise<ReportDispatchOutcome> {
+  const hasBinding = options?.hasQueueBinding ?? (() => Boolean(getReportQueueBinding()));
+  const sendSignal = options?.sendSignal ?? enqueueReportOrderSignal;
+  const maxSendAttempts = Math.max(1, Math.min(3, options?.maxSendAttempts ?? 2));
+  const retryDelayMs = Math.max(0, Math.min(1000, options?.retryDelayMs ?? 120));
+  const baseAttempts = Math.max(
+    0,
+    Math.floor(
+      typeof options?.initialDispatchAttempts === 'number' &&
+        Number.isFinite(options.initialDispatchAttempts)
+        ? options.initialDispatchAttempts
+        : 0
+    )
+  );
+
+  const persistState = async (patch: {
+    dispatch_state: 'sending' | 'sent' | 'failed' | 'local_fallback';
+    dispatch_attempts?: number;
+    dispatch_last_attempt_at?: string;
+    dispatch_last_error?: string | null;
+    dispatched_at?: string;
+  }): Promise<{ ok: boolean; error?: string | null }> => {
+    if (options?.onPersistDispatchState) {
+      return options.onPersistDispatchState(patch);
+    }
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) return { ok: true };
+    const upd = await supabaseAdmin
+      .from('report_orders')
+      .update(patch)
+      .eq('id', orderId)
+      .eq('status', 'queued');
+    if (upd.error) {
+      if (isMissingDispatchColumnError(upd.error) && patch.dispatched_at) {
+        // Pre-057 schema fallback: stamp dispatched_at only
+        const legacyUpd = await supabaseAdmin
           .from('report_orders')
-          .update({ dispatched_at: dispatchedAtIso })
+          .update({ dispatched_at: patch.dispatched_at })
           .eq('id', orderId)
           .eq('status', 'queued');
-        if (upd.error && !isMissingColumnError(upd.error)) {
-          logger.warn('[reportWorker] Non-fatal dispatched_at stamp error after REPORT_QUEUE send', {
-            orderId,
-            error: upd.error.message,
-          });
+        if (legacyUpd.error && !isMissingColumnError(legacyUpd.error)) {
+          return { ok: false, error: legacyUpd.error.message };
         }
+        return { ok: true };
       }
-      return 'sent';
+      if (isMissingDispatchColumnError(upd.error)) {
+        return { ok: true };
+      }
+      return { ok: false, error: upd.error.message };
     }
+    return { ok: true };
+  };
+
+  if (hasBinding()) {
+    let lastError: string | null = null;
+    for (let attempt = 1; attempt <= maxSendAttempts; attempt++) {
+      const totalAttempt = baseAttempts + attempt;
+      const attemptIso = new Date().toISOString();
+      await persistState({
+        dispatch_state: 'sending',
+        dispatch_attempts: totalAttempt,
+        dispatch_last_attempt_at: attemptIso,
+      }).catch(() => ({ ok: false, error: 'persist_sending_failed' }));
+
+      let signalOutcome: 'sent' | 'unavailable' | 'failed' = 'failed';
+      try {
+        signalOutcome = await sendSignal({
+          orderId,
+          appOrigin,
+          astrologyMode,
+          reason,
+          attemptHint: totalAttempt,
+        });
+      } catch (sendErr) {
+        lastError = sendErr instanceof Error ? sendErr.message : String(sendErr);
+        signalOutcome = 'failed';
+      }
+
+      if (signalOutcome === 'sent') {
+        const ackIso = new Date().toISOString();
+        const ackRes = await persistState({
+          dispatch_state: 'sent',
+          dispatch_attempts: totalAttempt,
+          dispatch_last_attempt_at: ackIso,
+          dispatch_last_error: null,
+          dispatched_at: ackIso,
+        }).catch((err) => ({
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        }));
+        if (!ackRes.ok) {
+          logger.warn(
+            '[reportWorker] REPORT_QUEUE send succeeded but dispatched_at acknowledgement failed (order NOT refunded)',
+            { orderId, reason, attempt, error: ackRes.error }
+          );
+          return 'sent_ack_uncertain';
+        }
+        return 'sent';
+      }
+
+      if (signalOutcome === 'unavailable') {
+        lastError = 'REPORT_QUEUE binding unavailable during dispatch';
+        break;
+      }
+
+      lastError = lastError || 'REPORT_QUEUE.send returned failed';
+      if (attempt < maxSendAttempts && retryDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs * attempt));
+      }
+    }
+
+    await persistState({
+      dispatch_state: 'failed',
+      dispatch_last_attempt_at: new Date().toISOString(),
+      dispatch_last_error: (lastError || 'Queue send failed').slice(0, 300),
+    }).catch(() => ({ ok: false }));
+
+    logger.error(
+      '[reportWorker] REPORT_QUEUE dispatch failed after bounded retries; order remains queued for reconciliation (NOT refunded)',
+      { orderId, reason, maxSendAttempts, error: lastError }
+    );
     return 'failed';
   }
 
-  scheduleWebSafeBackground(async () => {
-    await processReportOrder(orderId, appOrigin, astrologyMode);
-  });
+  // Local Node dev / non-Queue environment: run via waitUntil-aware background scheduler
+  await persistState({
+    dispatch_state: 'local_fallback',
+    dispatch_last_attempt_at: new Date().toISOString(),
+  }).catch(() => ({ ok: false }));
+
+  const runner =
+    options?.localFallbackRunner ??
+    (async () => {
+      await processReportOrder(orderId, appOrigin, astrologyMode);
+    });
+  scheduleWebSafeBackground(runner);
   return 'local_fallback';
 }
 
 /**
- * Backward-compatible fire-and-forget wrapper around `enqueueReportOrderAsync`.
- * Concurrency safety is enforced by DB-backed durable lease claiming inside
- * `processReportOrderWithDeps` rather than fragile in-memory sets.
+ * WaitUntil-safe wrapper around `enqueueReportOrderAsync`.
+ * Callers on critical fulfilment paths (checkout, retry, admin test, recovery)
+ * MUST await `enqueueReportOrderAsync` directly instead of calling this wrapper.
  */
 export function enqueueReportOrder(
   orderId: string,
@@ -1003,11 +1174,15 @@ export function enqueueReportOrder(
   astrologyMode?: 'vedic' | 'western',
   reason: ReportQueueWakeupReason = 'order_created'
 ): void {
-  void enqueueReportOrderAsync(orderId, appOrigin, astrologyMode, reason).catch((err) => {
-    logger.warn('[reportWorker] Enqueue dispatch error (order remains queued for recovery)', {
-      orderId,
-      error: err instanceof Error ? err.message : String(err),
-    });
+  scheduleWebSafeBackground(async () => {
+    try {
+      await enqueueReportOrderAsync(orderId, appOrigin, astrologyMode, reason);
+    } catch (err) {
+      logger.warn('[reportWorker] Enqueue dispatch error (order remains queued for recovery)', {
+        orderId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   });
 }
 
@@ -1546,36 +1721,45 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
     isLlmConfigured: () => isOpenRouterConfiguredAsync(),
 
     async getOrder(orderId) {
-      const execRes = await supabaseAdmin
+      const execP4Res = await supabaseAdmin
         .from('report_orders')
-        .select(REPORT_ORDER_EXECUTION_COLUMNS_P3)
+        .select(REPORT_ORDER_EXECUTION_COLUMNS_P4)
         .eq('id', orderId)
         .maybeSingle();
-      if (!execRes.error) return (execRes.data as unknown as ReportOrderRecord | null) ?? null;
+      if (!execP4Res.error) return (execP4Res.data as unknown as ReportOrderRecord | null) ?? null;
 
-      if (isMissingColumnError(execRes.error)) {
-        const p3Res = await supabaseAdmin
+      if (isMissingColumnError(execP4Res.error)) {
+        const execRes = await supabaseAdmin
           .from('report_orders')
-          .select(REPORT_ORDER_COLUMNS_P3)
+          .select(REPORT_ORDER_EXECUTION_COLUMNS_P3)
           .eq('id', orderId)
           .maybeSingle();
-        if (!p3Res.error) return (p3Res.data as unknown as ReportOrderRecord | null) ?? null;
-        if (isMissingColumnError(p3Res.error)) {
-          const p2Res = await supabaseAdmin
+        if (!execRes.error) return (execRes.data as unknown as ReportOrderRecord | null) ?? null;
+
+        if (isMissingColumnError(execRes.error)) {
+          const p3Res = await supabaseAdmin
             .from('report_orders')
-            .select(REPORT_ORDER_COLUMNS_P2)
+            .select(REPORT_ORDER_COLUMNS_P3)
             .eq('id', orderId)
             .maybeSingle();
-          if (!p2Res.error) return (p2Res.data as unknown as ReportOrderRecord | null) ?? null;
-
-          if (isMissingColumnError(p2Res.error)) {
-            const p2NoSnapRes = await supabaseAdmin
+          if (!p3Res.error) return (p3Res.data as unknown as ReportOrderRecord | null) ?? null;
+          if (isMissingColumnError(p3Res.error)) {
+            const p2Res = await supabaseAdmin
               .from('report_orders')
-              .select(REPORT_ORDER_COLUMNS_P2_NO_SNAPSHOT)
+              .select(REPORT_ORDER_COLUMNS_P2)
               .eq('id', orderId)
               .maybeSingle();
-            if (!p2NoSnapRes.error) {
-              return (p2NoSnapRes.data as unknown as ReportOrderRecord | null) ?? null;
+            if (!p2Res.error) return (p2Res.data as unknown as ReportOrderRecord | null) ?? null;
+
+            if (isMissingColumnError(p2Res.error)) {
+              const p2NoSnapRes = await supabaseAdmin
+                .from('report_orders')
+                .select(REPORT_ORDER_COLUMNS_P2_NO_SNAPSHOT)
+                .eq('id', orderId)
+                .maybeSingle();
+              if (!p2NoSnapRes.error) {
+                return (p2NoSnapRes.data as unknown as ReportOrderRecord | null) ?? null;
+              }
             }
           }
         }
@@ -1698,7 +1882,11 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
     },
 
     async updateOrderFenced(orderId, fields, fence) {
-      let query = supabaseAdmin.from('report_orders').update(fields).eq('id', orderId);
+      let query = supabaseAdmin
+        .from('report_orders')
+        .update(fields)
+        .eq('id', orderId)
+        .not('status', 'in', '(completed,failed,cancelled)');
       if (fence.leaseToken) {
         query = query.eq('lease_token', fence.leaseToken);
       } else if (fence.workerId) {
@@ -1792,13 +1980,28 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       return Boolean(res.data?.id);
     },
 
-    async refundOrderAtomic({ orderId, reason, progressStep, refundedAtIso, allowCompleted }) {
+    async refundOrderAtomic({
+      orderId,
+      reason,
+      progressStep,
+      refundedAtIso,
+      allowCompleted,
+      expectedLeaseToken,
+      expectedAttemptCount,
+    }) {
       const { data, error } = await supabaseAdmin.rpc('refund_report_order_atomic', {
         p_order_id: orderId,
         p_reason: reason,
         p_progress_step: progressStep ?? 'Failed — credits refunded automatically',
         p_refunded_at: refundedAtIso ?? new Date().toISOString(),
         p_allow_completed: allowCompleted === true,
+        p_expected_lease_token: expectedLeaseToken ?? null,
+        p_expected_attempt_count:
+          typeof expectedAttemptCount === 'number' && Number.isFinite(expectedAttemptCount)
+            ? expectedAttemptCount
+            : null,
+        p_is_admin_override: false,
+        p_actor_id: null,
       });
 
       if (error || !data || typeof data !== 'object') {
@@ -1845,13 +2048,22 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       const nowIso = new Date(nowMs).toISOString();
       const leaseExpiresIso = new Date(nowMs + Math.max(30, leaseSeconds) * 1000).toISOString();
 
-      let orderSelectColumns = REPORT_ORDER_EXECUTION_COLUMNS_P3;
+      let orderSelectColumns = REPORT_ORDER_EXECUTION_COLUMNS_P4;
       let hasRecoveryHoldColumn = true;
       let curRes = await supabaseAdmin
         .from('report_orders')
         .select(orderSelectColumns)
         .eq('id', orderId)
         .maybeSingle();
+
+      if (curRes.error && isMissingColumnError(curRes.error)) {
+        orderSelectColumns = REPORT_ORDER_EXECUTION_COLUMNS_P3;
+        curRes = await supabaseAdmin
+          .from('report_orders')
+          .select(orderSelectColumns)
+          .eq('id', orderId)
+          .maybeSingle();
+      }
 
       if (curRes.error && isMissingColumnError(curRes.error)) {
         orderSelectColumns = REPORT_ORDER_COLUMNS_P3;
@@ -1981,14 +2193,27 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       const seen = new Set<string>();
       const combined: ReportOrderRecord[] = [];
 
-      const expiredRes = await supabaseAdmin
+      let expiredRes = await supabaseAdmin
         .from('report_orders')
-        .select(REPORT_ORDER_COLUMNS_P3)
+        .select(REPORT_ORDER_COLUMNS_P4)
         .in('status', ['queued', 'processing'])
         .eq('recovery_hold', false)
+        .is('refunded_at', null)
         .lt('lease_expires_at', nowIso)
         .order('lease_expires_at', { ascending: true })
         .limit(limit);
+
+      if (expiredRes.error && isMissingColumnError(expiredRes.error)) {
+        expiredRes = await supabaseAdmin
+          .from('report_orders')
+          .select(REPORT_ORDER_COLUMNS_P3)
+          .in('status', ['queued', 'processing'])
+          .eq('recovery_hold', false)
+          .is('refunded_at', null)
+          .lt('lease_expires_at', nowIso)
+          .order('lease_expires_at', { ascending: true })
+          .limit(limit);
+      }
 
       if (expiredRes.error) {
         if (isMissingColumnError(expiredRes.error)) {
@@ -2003,7 +2228,15 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
       }
 
       for (const row of (expiredRes.data || []) as unknown as ReportOrderRecord[]) {
-        if (row.recovery_hold === true || seen.has(row.id)) continue;
+        if (
+          row.recovery_hold === true ||
+          row.status === 'cancelled' ||
+          row.status === 'completed' ||
+          Boolean(row.refunded_at) ||
+          seen.has(row.id)
+        ) {
+          continue;
+        }
         seen.add(row.id);
         combined.push(row);
       }
@@ -2014,20 +2247,43 @@ function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapt
         new Date(Date.parse(nowIso) - DEFAULT_REPORT_DISPATCH_GRACE_SECONDS * 1000).toISOString();
       if (combined.length < limit) {
         const remaining = limit - combined.length;
-        const strandedRes = await supabaseAdmin
+        let strandedRes = await supabaseAdmin
           .from('report_orders')
-          .select(REPORT_ORDER_COLUMNS_P3)
+          .select(REPORT_ORDER_COLUMNS_P4)
           .eq('status', 'queued')
           .eq('recovery_hold', false)
+          .is('refunded_at', null)
           .is('lease_expires_at', null)
           .or(`dispatched_at.is.null,dispatched_at.lt.${strandedCutoffIso}`)
           .lt('created_at', strandedCutoffIso)
           .order('created_at', { ascending: true })
           .limit(remaining);
 
+        if (strandedRes.error && isMissingColumnError(strandedRes.error)) {
+          strandedRes = await supabaseAdmin
+            .from('report_orders')
+            .select(REPORT_ORDER_COLUMNS_P3)
+            .eq('status', 'queued')
+            .eq('recovery_hold', false)
+            .is('refunded_at', null)
+            .is('lease_expires_at', null)
+            .or(`dispatched_at.is.null,dispatched_at.lt.${strandedCutoffIso}`)
+            .lt('created_at', strandedCutoffIso)
+            .order('created_at', { ascending: true })
+            .limit(remaining);
+        }
+
         if (!strandedRes.error && Array.isArray(strandedRes.data)) {
           for (const row of strandedRes.data as unknown as ReportOrderRecord[]) {
-            if (row.recovery_hold === true || seen.has(row.id)) continue;
+            if (
+              row.recovery_hold === true ||
+              row.status === 'cancelled' ||
+              row.status === 'completed' ||
+              Boolean(row.refunded_at) ||
+              seen.has(row.id)
+            ) {
+              continue;
+            }
             seen.add(row.id);
             combined.push(row);
           }
@@ -2600,7 +2856,8 @@ export async function recoverStaleReportOrdersWithDeps(
     nowIso?: string;
     limit?: number;
     recoveryConfig?: ReportRecoveryConfig;
-    onRequeue?: (order: ReportOrderRecord) => void;
+    skipUndispatchedQueued?: boolean;
+    onRequeue?: (order: ReportOrderRecord) => void | Promise<void>;
   }
 ): Promise<{
   scanned: number;
@@ -2644,6 +2901,23 @@ export async function recoverStaleReportOrdersWithDeps(
   const staleOrders = await deps.listExpiredLeaseOrders(nowIso, options?.limit ?? 25);
 
   for (const order of staleOrders) {
+    // Hard operator safeguard #0: NEVER touch cancelled, refunded, or completed orders
+    if (order.status === 'cancelled' || order.status === 'completed' || order.refunded_at) {
+      alreadyFinalized.push(order.id);
+      continue;
+    }
+
+    // When scheduled recovery runs reconcileUndispatchedReportOrders alongside stale-lease recovery,
+    // leave undispatched queued rows strictly to reconcileUndispatchedReportOrders to avoid double sends.
+    if (
+      options?.skipUndispatchedQueued === true &&
+      order.status === 'queued' &&
+      !order.dispatched_at &&
+      !order.lease_expires_at
+    ) {
+      continue;
+    }
+
     // Hard operator safeguard #1: NEVER auto-requeue or auto-refund a held order
     if (order.recovery_hold === true) {
       heldSkipped.push(order.id);
@@ -2688,7 +2962,7 @@ export async function recoverStaleReportOrdersWithDeps(
       );
       if (ok) {
         requeued.push(order.id);
-        options?.onRequeue?.(order);
+        await options?.onRequeue?.(order);
       } else {
         alreadyFinalized.push(order.id);
       }
@@ -2713,7 +2987,7 @@ export async function recoverStaleReportOrdersWithDeps(
 
     const reason = `Report synthesis stopped after ${attempts}/${maxAttempts} attempts (expired worker lease). Credits refunded automatically.`;
 
-    // Preferred atomic PostgreSQL transaction path (Migration 053 refund_report_order_atomic)
+    // Preferred atomic PostgreSQL transaction path (Migration 057 fenced refund_report_order_atomic)
     if (deps.refundOrderAtomic) {
       const refundRes = await deps.refundOrderAtomic({
         orderId: order.id,
@@ -2721,12 +2995,18 @@ export async function recoverStaleReportOrdersWithDeps(
         progressStep: 'Failed — credits refunded automatically',
         refundedAtIso: nowIso,
         allowCompleted: false,
+        expectedLeaseToken: order.lease_token ?? null,
+        expectedAttemptCount:
+          typeof order.attempt_count === 'number' && Number.isFinite(order.attempt_count)
+            ? order.attempt_count
+            : null,
       });
       if (refundRes.ok) {
         refunded.push(order.id);
       } else if (
         refundRes.outcome === 'already_refunded' ||
         refundRes.outcome === 'already_completed' ||
+        refundRes.outcome === 'already_cancelled' ||
         refundRes.outcome === 'test_order_blocked' ||
         refundRes.outcome === 'not_found'
       ) {
@@ -2788,6 +3068,7 @@ export async function recoverStaleReportOrdersWithDeps(
 export async function recoverStaleReportOrders(options?: {
   limit?: number;
   autoEnqueue?: boolean;
+  skipUndispatchedQueued?: boolean;
   recoveryConfig?: ReportRecoveryConfig;
 }): Promise<{
   scanned: number;
@@ -2815,14 +3096,213 @@ export async function recoverStaleReportOrders(options?: {
   return recoverStaleReportOrdersWithDeps(deps, {
     limit: options?.limit ?? 25,
     recoveryConfig: options?.recoveryConfig ?? parseReportRecoveryConfig(),
+    skipUndispatchedQueued: options?.skipUndispatchedQueued === true,
     onRequeue: options?.autoEnqueue
-      ? (order) => {
+      ? async (order) => {
           const mode: 'vedic' | 'western' =
             order.astrology_mode === 'western' ? 'western' : 'vedic';
-          enqueueReportOrder(order.id, undefined, mode, 'cron_recovery');
+          await enqueueReportOrderAsync(order.id, undefined, mode, 'cron_recovery', {
+            initialDispatchAttempts: Number(order.dispatch_attempts ?? 0),
+          });
         }
       : undefined,
   });
+}
+
+export interface UndispatchedReconciliationResult {
+  scanned: number;
+  dispatched: string[];
+  uncertainAck: string[];
+  failedDispatch: string[];
+  heldSkipped: string[];
+  excludedSkipped: string[];
+  preCutoverSkipped: string[];
+  dryRunOrderIds: string[];
+  alreadyClaimedOrFinalized: string[];
+}
+
+/**
+ * Bounded, idempotent reconciliation for charged `queued` orders whose initial dispatch
+ * never completed (e.g. Worker termination right after atomic debit, or transient queue outage).
+ * Strictly reuses existing `report_orders` durable columns — zero parallel job architecture.
+ * Never auto-refunds on uncertain or failed dispatch.
+ */
+export async function reconcileUndispatchedReportOrdersWithDeps(
+  orders: ReportOrderRecord[],
+  options: {
+    nowIso?: string;
+    graceSeconds?: number;
+    maxDispatchAttempts?: number;
+    recoveryConfig?: ReportRecoveryConfig;
+    dispatch: (order: ReportOrderRecord) => Promise<ReportDispatchOutcome>;
+  }
+): Promise<UndispatchedReconciliationResult> {
+  const nowIso = options.nowIso ?? new Date().toISOString();
+  const nowMs = Date.parse(nowIso);
+  const graceMs = Math.max(0, (options.graceSeconds ?? DEFAULT_REPORT_DISPATCH_GRACE_SECONDS) * 1000);
+  const maxDispatchAttempts = Math.max(1, Math.min(10, options.maxDispatchAttempts ?? 5));
+  const recoveryConfig = options.recoveryConfig ?? parseReportRecoveryConfig();
+  const cutoverMs = recoveryConfig.minCreatedAtIso
+    ? Date.parse(recoveryConfig.minCreatedAtIso)
+    : null;
+
+  const result: UndispatchedReconciliationResult = {
+    scanned: orders.length,
+    dispatched: [],
+    uncertainAck: [],
+    failedDispatch: [],
+    heldSkipped: [],
+    excludedSkipped: [],
+    preCutoverSkipped: [],
+    dryRunOrderIds: [],
+    alreadyClaimedOrFinalized: [],
+  };
+
+  if (recoveryConfig.mode === 'off') {
+    return result;
+  }
+
+  for (const order of orders) {
+    if (
+      order.status !== 'queued' ||
+      Boolean(order.refunded_at) ||
+      Boolean(order.cancelled_at) ||
+      Boolean(order.lease_expires_at) ||
+      Boolean(order.dispatched_at)
+    ) {
+      result.alreadyClaimedOrFinalized.push(order.id);
+      continue;
+    }
+
+    if (order.recovery_hold === true) {
+      result.heldSkipped.push(order.id);
+      continue;
+    }
+
+    if (recoveryConfig.excludedOrderIds.has(String(order.id || '').trim().toLowerCase())) {
+      result.excludedSkipped.push(order.id);
+      continue;
+    }
+
+    if (cutoverMs !== null && Number.isFinite(cutoverMs)) {
+      const createdMs = order.created_at ? Date.parse(order.created_at) : NaN;
+      if (!Number.isFinite(createdMs) || createdMs < cutoverMs) {
+        result.preCutoverSkipped.push(order.id);
+        continue;
+      }
+    }
+
+    const createdMs = order.created_at ? Date.parse(order.created_at) : NaN;
+    if (Number.isFinite(createdMs) && Number.isFinite(nowMs) && nowMs - createdMs < graceMs) {
+      result.alreadyClaimedOrFinalized.push(order.id);
+      continue;
+    }
+
+    const dispatchAttempts = Number(order.dispatch_attempts ?? 0);
+    if (dispatchAttempts >= maxDispatchAttempts) {
+      result.failedDispatch.push(order.id);
+      continue;
+    }
+
+    if (recoveryConfig.mode === 'dry_run') {
+      result.dryRunOrderIds.push(order.id);
+      continue;
+    }
+
+    const outcome = await options.dispatch(order);
+    if (outcome === 'sent' || outcome === 'local_fallback') {
+      result.dispatched.push(order.id);
+    } else if (outcome === 'sent_ack_uncertain') {
+      result.uncertainAck.push(order.id);
+    } else {
+      result.failedDispatch.push(order.id);
+    }
+  }
+
+  return result;
+}
+
+export async function reconcileUndispatchedReportOrders(options?: {
+  limit?: number;
+  graceSeconds?: number;
+  recoveryConfig?: ReportRecoveryConfig;
+}): Promise<UndispatchedReconciliationResult> {
+  const supabaseAdmin = getSupabaseAdmin();
+  const recoveryConfig = options?.recoveryConfig ?? parseReportRecoveryConfig();
+  if (!supabaseAdmin || recoveryConfig.mode === 'off') {
+    return {
+      scanned: 0,
+      dispatched: [],
+      uncertainAck: [],
+      failedDispatch: [],
+      heldSkipped: [],
+      excludedSkipped: [],
+      preCutoverSkipped: [],
+      dryRunOrderIds: [],
+      alreadyClaimedOrFinalized: [],
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const graceSeconds = options?.graceSeconds ?? DEFAULT_REPORT_DISPATCH_GRACE_SECONDS;
+  const cutoffIso = new Date(Date.parse(nowIso) - graceSeconds * 1000).toISOString();
+  const limit = Math.max(1, Math.min(50, options?.limit ?? 20));
+
+  let res = await supabaseAdmin
+    .from('report_orders')
+    .select(REPORT_ORDER_COLUMNS_P4)
+    .eq('status', 'queued')
+    .eq('recovery_hold', false)
+    .is('refunded_at', null)
+    .is('lease_expires_at', null)
+    .is('dispatched_at', null)
+    .lt('created_at', cutoffIso)
+    .order('created_at', { ascending: true })
+    .limit(limit);
+
+  if (res.error && isMissingColumnError(res.error)) {
+    res = await supabaseAdmin
+      .from('report_orders')
+      .select(REPORT_ORDER_COLUMNS_P3)
+      .eq('status', 'queued')
+      .eq('recovery_hold', false)
+      .is('refunded_at', null)
+      .is('lease_expires_at', null)
+      .is('dispatched_at', null)
+      .lt('created_at', cutoffIso)
+      .order('created_at', { ascending: true })
+      .limit(limit);
+  }
+
+  if (res.error || !Array.isArray(res.data)) {
+    return {
+      scanned: 0,
+      dispatched: [],
+      uncertainAck: [],
+      failedDispatch: [],
+      heldSkipped: [],
+      excludedSkipped: [],
+      preCutoverSkipped: [],
+      dryRunOrderIds: [],
+      alreadyClaimedOrFinalized: [],
+    };
+  }
+
+  return reconcileUndispatchedReportOrdersWithDeps(
+    res.data as unknown as ReportOrderRecord[],
+    {
+      nowIso,
+      graceSeconds,
+      recoveryConfig,
+      dispatch: async (order) => {
+        const mode: 'vedic' | 'western' =
+          order.astrology_mode === 'western' ? 'western' : 'vedic';
+        return enqueueReportOrderAsync(order.id, undefined, mode, 'cron_recovery', {
+          initialDispatchAttempts: Number(order.dispatch_attempts ?? 0),
+        });
+      },
+    }
+  );
 }
 
 /**
@@ -2833,14 +3313,28 @@ export function startReportRecoveryInterval(
   intervalMs = DEFAULT_REPORT_RECOVERY_INTERVAL_MS
 ): void {
   if (recoveryIntervalHandle) return;
+  const runSweep = async (label: string) => {
+    try {
+      await recoverStaleReportOrders({
+        limit: 20,
+        autoEnqueue: true,
+        skipUndispatchedQueued: true,
+      });
+    } catch (err) {
+      logger.warn(`[reportWorker] ${label} stale-lease recovery sweep failed`, { error: err });
+    }
+    try {
+      await reconcileUndispatchedReportOrders({ limit: 20 });
+    } catch (err) {
+      logger.warn(`[reportWorker] ${label} undispatched-order reconciliation failed`, {
+        error: err,
+      });
+    }
+  };
   // Run one safe recovery sweep shortly after startup (respecting REPORT_RECOVERY_MODE, default dry_run)
-  void recoverStaleReportOrders({ limit: 20, autoEnqueue: true }).catch((err) => {
-    logger.warn('[reportWorker] Initial stale-lease recovery sweep failed', { error: err });
-  });
+  void runSweep('Initial');
   recoveryIntervalHandle = setInterval(() => {
-    void recoverStaleReportOrders({ limit: 20, autoEnqueue: true }).catch((err) => {
-      logger.warn('[reportWorker] Periodic stale-lease recovery sweep failed', { error: err });
-    });
+    void runSweep('Periodic');
   }, Math.max(60_000, intervalMs));
   if (typeof recoveryIntervalHandle.unref === 'function') {
     recoveryIntervalHandle.unref();
@@ -2895,7 +3389,7 @@ export async function handleReportQueueMessage(
   if (existing.recovery_hold === true) {
     return { action: 'ack', reason: 'recovery_hold' };
   }
-  if (existing.status === 'completed' || existing.status === 'failed') {
+  if (existing.status === 'completed' || existing.status === 'failed' || existing.status === 'cancelled' || existing.refunded_at) {
     return { action: 'ack', reason: 'already_finalized' };
   }
 
@@ -2974,7 +3468,7 @@ export async function handleReportDlqMessage(
       return { action: 'ack', reason: 'pre_cutover_protected' };
     }
   }
-  if (order.status === 'completed' || order.status === 'failed' || order.refunded_at) {
+  if (order.status === 'completed' || order.status === 'failed' || order.status === 'cancelled' || order.refunded_at) {
     return { action: 'ack', reason: 'already_finalized' };
   }
 
@@ -3215,14 +3709,147 @@ export async function processReportOrderWithDeps(
     ? await deps.claimOrderLease(orderId, workerId, leaseSeconds)
     : await deps.getOrder(orderId);
 
-  if (!order || order.status === 'completed' || order.status === 'failed' || order.recovery_hold === true) {
+  if (
+    !order ||
+    order.status === 'completed' ||
+    order.status === 'failed' ||
+    order.status === 'cancelled' ||
+    order.refunded_at ||
+    order.recovery_hold === true
+  ) {
     return {
       ok: false,
       error:
         order?.recovery_hold === true
           ? 'Order is on operator recovery hold'
-          : 'Order already finalized, lease held, or missing',
+          : order?.status === 'cancelled'
+            ? 'Order was cancelled'
+            : 'Order already finalized, lease held, or missing',
     };
+  }
+
+  // Persist lightweight early-stage diagnostic checkpoint immediately after lease claim
+  // so Admin Inspector shows real execution telemetry even before Primary Pass 1 LLM call.
+  if (deps.saveOrderTrace) {
+    const claimedAtIso = new Date().toISOString();
+    const earlyRetentionIso = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
+    const earlyTrace: ReportOrderTrace = {
+      schemaVersion: 'ic_order_trace.1.0',
+      orderId,
+      userId: order.user_id,
+      productId: order.report_catalog_id,
+      productSlug: null,
+      productName: 'Consultation (Preparing)',
+      astrologyMode: order.astrology_mode === 'western' || passedMode === 'western' ? 'western' : 'vedic',
+      capturedAt: claimedAtIso,
+      retentionExpiresAt: earlyRetentionIso,
+      finalStatus: 'processing',
+      errorCode: null,
+      errorMessage: null,
+      investigativeMandate: { structured: {}, text: '' },
+      profileSnapshots: {
+        chartA: {
+          id: order.profile_id,
+          name: order.profile_snapshot_json?.name || 'Primary Profile',
+          shortName: null,
+          birthDate: order.profile_snapshot_json?.birthDate || '',
+          birthTime: order.profile_snapshot_json?.birthTime || '',
+          birthCity: order.profile_snapshot_json?.birthCity || '',
+          birthState: order.profile_snapshot_json?.birthState ?? null,
+          birthCountry: order.profile_snapshot_json?.birthCountry || '',
+          latitude: order.profile_snapshot_json?.latitude ?? null,
+          longitude: order.profile_snapshot_json?.longitude ?? null,
+          timezoneOffset: order.profile_snapshot_json?.timezoneOffset ?? null,
+          astrologyMode: order.astrology_mode === 'western' || passedMode === 'western' ? 'western' : 'vedic',
+          snapshotSource: order.profile_snapshot_json ? 'order_snapshot' : 'live_profile',
+          snapshotCapturedAt: order.profile_snapshot_json?.snapshotCapturedAt ?? null,
+        },
+        chartB: null,
+      },
+      resolvedConfig: {
+        globalDefaults: {} as InstantClarityGlobalSettings,
+        productOverrides: null,
+        effective: {} as EffectiveInstantClarityConfig,
+        sources: {} as EffectiveInstantClarityConfigSources,
+        runtimeModels: { baseModel: '', verifyModel: '', autoCorrectModel: '' },
+      },
+      promptAssembly: {
+        totalChars: 0,
+        totalApproxTokens: 0,
+        assembledSystemPrompt: '',
+        assembledUserPrompt: '',
+        components: [],
+        reportOnlyModifiers: [],
+        legacyPinnedDirectiveText: null,
+      },
+      evidencePayload: {
+        sourcePipeline: 'preparing',
+        mode: order.astrology_mode === 'western' || passedMode === 'western' ? 'western' : 'vedic',
+        domain: null,
+        sheetMode: null,
+        sheetSource: null,
+        includeTemporal: true,
+        chartVersion: '',
+        partnerChartVersion: null,
+        k10Hash: null,
+        t08Hash: null,
+        partnerK10Hash: null,
+        partnerT08Hash: null,
+        natalChars: 0,
+        temporalChars: 0,
+        combinedChars: 0,
+        combinedMarkdown: '',
+        natalMarkdown: null,
+        temporalMarkdown: null,
+        partnerMarkdown: null,
+        transitsText: null,
+        overflowLog: [],
+      },
+      stages: [],
+      deterministicFindings: { initial: null, final: null },
+      defectsFound: [],
+      remainingDefects: [],
+      autoCorrected: false,
+      autoCorrectPasses: 0,
+      verifierRan: false,
+      finalMarkdown: null,
+      reportSummaryCapsule: null,
+      metrics: {
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        synthesisPasses: 0,
+        verificationCalls: 0,
+        costUsd: null,
+        totalDurationMs: 0,
+      },
+      privacyMetadata: {
+        exportMode: 'full_admin',
+        redactedCategories: [],
+        secretRedactionApplied: true,
+        containsSensitiveConsultationData: false,
+      },
+      isFinal: false,
+      attemptNumber: Number(order.attempt_count || 1),
+      lifecycleState: 'active',
+      lastPersistedProgressAt: claimedAtIso,
+      costIsPartial: true,
+      costDisplayState: 'not_recorded',
+      verificationState: 'pending',
+      consultationRef: resolveConsultationRef(order),
+      dispatchState: order.dispatch_state ?? null,
+      dispatchAttempts: typeof order.dispatch_attempts === 'number' ? order.dispatch_attempts : null,
+      dispatchLastError: order.dispatch_last_error ?? null,
+      telemetryRecorded: false,
+      earlyCheckpoints: [
+        { event: 'order_created', at: order.created_at || claimedAtIso, detail: null },
+        ...(order.dispatched_at
+          ? [{ event: 'queue_dispatched', at: order.dispatched_at, detail: order.dispatch_state || 'sent' }]
+          : []),
+        { event: 'lease_claimed', at: claimedAtIso, detail: `attempt_${Number(order.attempt_count || 1)}` },
+      ],
+    };
+    await deps.saveOrderTrace(earlyTrace).catch(() => {});
   }
 
   const mode: 'vedic' | 'western' =
@@ -3312,6 +3939,8 @@ export async function processReportOrderWithDeps(
         progressStep: 'Failed — credits refunded automatically',
         refundedAtIso,
         allowCompleted: false,
+        expectedLeaseToken: activeFence.leaseToken,
+        expectedAttemptCount: activeFence.attemptCount,
       });
       const refundConfirmed = Boolean(refundRes.ok && refundRes.outcome === 'refunded');
       if (!refundRes.ok && refundRes.outcome !== 'already_refunded' && refundRes.outcome !== 'test_order_blocked') {

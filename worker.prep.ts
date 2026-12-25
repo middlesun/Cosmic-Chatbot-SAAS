@@ -34,6 +34,7 @@ import {
   handleReportDlqMessage,
   handleReportQueueMessage,
   parseReportRecoveryConfig,
+  reconcileUndispatchedReportOrders,
   recoverStaleReportOrders,
 } from './server/workers/reportWorker';
 
@@ -408,6 +409,7 @@ export default {
         const reportSummary = await recoverStaleReportOrders({
           limit: 10,
           autoEnqueue: reportRecoveryConfig.mode === 'active' && Boolean(env.REPORT_QUEUE),
+          skipUndispatchedQueued: true,
           recoveryConfig: reportRecoveryConfig,
         });
         if (
@@ -431,6 +433,38 @@ export default {
         logger.warn('[PrepWorker] Non-fatal report recovery sweep error', {
           error: err instanceof Error ? err.message : String(err),
         });
+      }
+
+      if (reportRecoveryConfig.mode === 'dry_run' || Boolean(env.REPORT_QUEUE)) {
+        try {
+          const dispatchSummary = await reconcileUndispatchedReportOrders({
+            limit: 10,
+            recoveryConfig: reportRecoveryConfig,
+          });
+          if (
+            dispatchSummary.scanned > 0 ||
+            dispatchSummary.dispatched.length > 0 ||
+            dispatchSummary.uncertainAck.length > 0 ||
+            dispatchSummary.failedDispatch.length > 0 ||
+            dispatchSummary.dryRunOrderIds.length > 0
+          ) {
+            console.info('[PrepWorker] Report undispatched reconciliation summary', {
+              mode: reportRecoveryConfig.mode,
+              scanned: dispatchSummary.scanned,
+              dispatched: dispatchSummary.dispatched.length,
+              uncertainAck: dispatchSummary.uncertainAck.length,
+              failedDispatch: dispatchSummary.failedDispatch.length,
+              heldSkipped: dispatchSummary.heldSkipped.length,
+              excludedSkipped: dispatchSummary.excludedSkipped.length,
+              preCutoverSkipped: dispatchSummary.preCutoverSkipped.length,
+              dryRunCount: dispatchSummary.dryRunOrderIds.length,
+            });
+          }
+        } catch (err) {
+          logger.warn('[PrepWorker] Non-fatal report undispatched reconciliation error', {
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
       }
     }
   },

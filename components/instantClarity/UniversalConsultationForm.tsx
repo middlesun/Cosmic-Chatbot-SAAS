@@ -712,6 +712,13 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
     [catalog?.customPricing]
   );
 
+  const customTemplateUnavailable = useMemo(() => {
+    if (!catalog || effectivePreviewMode) return false;
+    if (catalog.customTemplateAvailable === false) return true;
+    if (catalog.customTemplateAvailable === true) return false;
+    return !(catalog.products || []).some((p) => p.isCustomOrderTemplate);
+  }, [catalog, effectivePreviewMode]);
+
   const customPriceCredits =
     customDraft.chartScope === 'dual'
       ? customPricing.dualChartCredits
@@ -1922,22 +1929,39 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
               </div>
             )}
 
+            {customTemplateUnavailable && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-[12px] border border-[#8B7355]/25 bg-[#F7F1E5] px-3.5 py-2.5 text-xs text-[#5C5449]">
+                <span>
+                  Custom consultations are temporarily unavailable right now. You can still browse our curated packages in the meantime.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMode('package')}
+                  className="shrink-0 rounded-[10px] border border-[#3D3830]/18 bg-[#FFFFFF] px-3 py-1.5 text-xs font-bold text-[#3D3830] hover:bg-[#FAF7F2] cursor-pointer cc-focus-ring"
+                >
+                  Browse packages
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
               <button
                 type="button"
-                disabled={customSubmitting}
+                disabled={customSubmitting || customTemplateUnavailable}
                 onClick={
                   isAuthenticated || effectivePreviewMode
                     ? () => void handleRequestCustomAnalysis()
                     : handleGoToLogin
                 }
-                className="flex-1 min-h-[50px] inline-flex items-center justify-center gap-2 rounded-[14px] bg-[#4A453D] hover:bg-[#38342E] px-6 text-[15px] font-bold text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_-1px_rgba(61,56,48,0.22)] transition-colors disabled:opacity-55 cursor-pointer cc-focus-ring"
+                className="flex-1 min-h-[50px] inline-flex items-center justify-center gap-2 rounded-[14px] bg-[#4A453D] hover:bg-[#38342E] px-6 text-[15px] font-bold text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_-1px_rgba(61,56,48,0.22)] transition-colors disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer cc-focus-ring"
               >
                 {customSubmitting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
                     <span>Starting your analysis…</span>
                   </>
+                ) : customTemplateUnavailable ? (
+                  <span>Temporarily unavailable</span>
                 ) : isAuthenticated || effectivePreviewMode ? (
                   <>
                     <span>Continue · {customPriceUsd}</span>

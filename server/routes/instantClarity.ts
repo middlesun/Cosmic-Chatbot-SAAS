@@ -34,6 +34,10 @@ import {
   sanitizeFunnelEventPayload,
 } from '../../lib/instantClaritySchema';
 import {
+  buildCustomerLifecycleView,
+  resolveConsultationRef,
+} from '../../lib/instantClarityLifecycle';
+import {
   DEFAULT_CUSTOM_POLICY_NOTE,
   extractSanitizedIntentTag,
   matchCommercialProducts,
@@ -54,8 +58,11 @@ const PUBLIC_TOPIC_COLUMNS =
 const PUBLIC_PRODUCT_COLUMNS =
   'id, slug, name, category, topic_id, short_description, price_credits, sort_order, is_active, customer_question, alt_questions_json, is_featured, is_custom_order_template, requires_synastry, about_markdown, deliverables_json, methodology_markdown, artwork_url, intake_schema_json, important_note_markdown, complementary_slugs_json, delivery_copy, estimated_duration_label';
 
+const MY_ORDERS_LIGHT_COLUMNS_P4 =
+  'id, consultation_ref, batch_id, report_catalog_id, profile_id, partner_profile_id, status, pdf_status, progress_step, stage_key, recovery_hold, dispatched_at, dispatch_state, lease_expires_at, last_heartbeat_at, last_progress_at, attempt_count, max_attempts, credits_charged, charge_tx_id, charge_reference_id, refunded_at, cancelled_at, cancellation_reason, refund_request_status, queued_at, created_at, completed_at, linked_conversation_id, custom_question_text';
+
 const MY_ORDERS_LIGHT_COLUMNS =
-  'id, batch_id, report_catalog_id, profile_id, partner_profile_id, status, pdf_status, progress_step, credits_charged, refunded_at, created_at, completed_at, linked_conversation_id, custom_question_text';
+  'id, batch_id, report_catalog_id, profile_id, partner_profile_id, status, pdf_status, progress_step, stage_key, recovery_hold, dispatched_at, lease_expires_at, last_heartbeat_at, last_progress_at, attempt_count, max_attempts, credits_charged, refunded_at, queued_at, created_at, completed_at, linked_conversation_id, custom_question_text';
 
 const MY_ORDERS_LEGACY_COLUMNS =
   'id, report_catalog_id, profile_id, status, progress_step, credits_charged, created_at, completed_at, linked_conversation_id';
@@ -83,6 +90,7 @@ export interface PublicInstantClarityCatalogPayload {
   products: PublicCatalogProduct[];
   creditPacksSummary: PublicCreditPackSummary[];
   customPricing: PublicCustomPricingSummary;
+  customTemplateAvailable: boolean;
   fetchedAt: string;
 }
 
@@ -218,6 +226,7 @@ async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPa
       products: [],
       creditPacksSummary,
       customPricing,
+      customTemplateAvailable: false,
       fetchedAt: new Date().toISOString(),
     };
   }
@@ -247,6 +256,7 @@ async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPa
         products: [],
         creditPacksSummary,
         customPricing,
+        customTemplateAvailable: false,
         fetchedAt: new Date().toISOString(),
       };
     }
@@ -283,6 +293,7 @@ async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPa
         products: [],
         creditPacksSummary,
         customPricing,
+        customTemplateAvailable: false,
         fetchedAt: new Date().toISOString(),
       };
     }
@@ -305,6 +316,7 @@ async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPa
     products,
     creditPacksSummary,
     customPricing,
+    customTemplateAvailable: products.some((p) => p.isCustomOrderTemplate),
     fetchedAt: new Date().toISOString(),
   };
 }
@@ -388,6 +400,7 @@ async function buildPreviewCatalog(): Promise<PublicInstantClarityCatalogPayload
     products,
     creditPacksSummary,
     customPricing,
+    customTemplateAvailable: products.some((p) => p.isCustomOrderTemplate),
     fetchedAt: new Date().toISOString(),
   };
 }
@@ -688,10 +701,19 @@ router.get('/my-orders', requireAuth, async (req: AuthenticatedRequest, res) => 
   try {
     let ordersRes = await supabaseAdmin
       .from('report_orders')
-      .select(MY_ORDERS_LIGHT_COLUMNS)
+      .select(MY_ORDERS_LIGHT_COLUMNS_P4)
       .eq('user_id', req.appUser.id)
       .order('created_at', { ascending: false })
       .limit(limit);
+
+    if (ordersRes.error && isMissingRelationOrColumnError(ordersRes.error)) {
+      ordersRes = (await supabaseAdmin
+        .from('report_orders')
+        .select(MY_ORDERS_LIGHT_COLUMNS)
+        .eq('user_id', req.appUser.id)
+        .order('created_at', { ascending: false })
+        .limit(limit)) as unknown as typeof ordersRes;
+    }
 
     if (ordersRes.error && isMissingRelationOrColumnError(ordersRes.error)) {
       const legacyRes = await supabaseAdmin
@@ -747,11 +769,59 @@ router.get('/my-orders', requireAuth, async (req: AuthenticatedRequest, res) => 
       profMap.set(p.id, p.short_name?.trim() || p.name);
     }
 
+    const nowEvalMs = Date.now();
     const enriched = rawRows.map((r) => {
       const cat = catMap.get(String(r.report_catalog_id || ''));
       const partnerId = typeof r.partner_profile_id === 'string' ? r.partner_profile_id : null;
+      const consultationRef = resolveConsultationRef({
+        id: String(r.id || ''),
+        consultation_ref: typeof r.consultation_ref === 'string' ? r.consultation_ref : null,
+      });
+      const leaseExpMs =
+        typeof r.lease_expires_at === 'string' && r.lease_expires_at
+          ? Date.parse(r.lease_expires_at)
+          : NaN;
+      const hasActiveLease = Number.isFinite(leaseExpMs) && leaseExpMs > nowEvalMs;
+      const customerLifecycle = buildCustomerLifecycleView(
+        {
+          id: String(r.id || ''),
+          consultation_ref: consultationRef,
+          status: typeof r.status === 'string' ? r.status : 'queued',
+          stage_key: typeof r.stage_key === 'string' ? r.stage_key : null,
+          progress_step: typeof r.progress_step === 'string' ? r.progress_step : null,
+          recovery_hold: r.recovery_hold === true,
+          dispatched_at: typeof r.dispatched_at === 'string' ? r.dispatched_at : null,
+          dispatch_state: typeof r.dispatch_state === 'string' ? r.dispatch_state : null,
+          lease_expires_at: typeof r.lease_expires_at === 'string' ? r.lease_expires_at : null,
+          has_active_lease: hasActiveLease,
+          last_heartbeat_at: typeof r.last_heartbeat_at === 'string' ? r.last_heartbeat_at : null,
+          last_progress_at: typeof r.last_progress_at === 'string' ? r.last_progress_at : null,
+          attempt_count: typeof r.attempt_count === 'number' ? r.attempt_count : null,
+          max_attempts: typeof r.max_attempts === 'number' ? r.max_attempts : null,
+          credits_charged: Number(r.credits_charged || 0),
+          charge_tx_id: typeof r.charge_tx_id === 'string' ? r.charge_tx_id : null,
+          charge_reference_id:
+            typeof r.charge_reference_id === 'string' ? r.charge_reference_id : null,
+          refunded_at: typeof r.refunded_at === 'string' ? r.refunded_at : null,
+          cancelled_at: typeof r.cancelled_at === 'string' ? r.cancelled_at : null,
+          cancellation_reason:
+            typeof r.cancellation_reason === 'string' ? r.cancellation_reason : null,
+          queued_at: typeof r.queued_at === 'string' ? r.queued_at : null,
+          created_at: typeof r.created_at === 'string' ? r.created_at : null,
+          completed_at: typeof r.completed_at === 'string' ? r.completed_at : null,
+          refund_request_status:
+            typeof r.refund_request_status === 'string' ? r.refund_request_status : null,
+        },
+        nowEvalMs
+      );
       return {
         ...r,
+        consultation_ref: consultationRef,
+        has_active_lease: hasActiveLease,
+        is_stale:
+          customerLifecycle.phase === 'interrupted_or_stalled' ||
+          customerLifecycle.phase === 'awaiting_processing',
+        customerLifecycle,
         product_slug: cat?.slug || null,
         product_name: cat?.name || 'Consultation',
         profile_name: profMap.get(String(r.profile_id || '')) || 'Profile',

@@ -97,11 +97,13 @@ interface AccountChartRow {
 
 interface AccountPurchaseRow {
   id: string;
+  consultation_ref?: string;
   kind: 'order' | 'tx';
   category: 'consultation' | 'chart_activation' | 'portable_pack' | 'other';
   title: string;
   subtitle: string;
   status: string;
+  status_label?: string;
   amount_credits: number;
   created_at: string;
   href: string | null;
@@ -723,8 +725,13 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
                             item.status
                           )}`}
                         >
-                          {item.status.replace(/_/g, ' ')}
+                          {item.status_label || item.status.replace(/_/g, ' ')}
                         </span>
+                        {item.consultation_ref && (
+                          <span className="font-mono text-[10.5px] font-semibold text-[#6E665B] bg-[#FAF7F2] border border-[#3D3830]/12 rounded-md px-1.5 py-0.5 tabular-nums">
+                            {item.consultation_ref}
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-[#6E665B]">
                         {item.subtitle} · {formatDateShort(item.created_at)}

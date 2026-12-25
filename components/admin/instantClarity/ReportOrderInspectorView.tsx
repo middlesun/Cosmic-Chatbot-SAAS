@@ -726,7 +726,24 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
               </h3>
 
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono tabular-nums text-[11px] text-[#8B8275]">
+                {trace?.consultationRef && (
+                  <>
+                    <span className="font-semibold text-[#3D3830]">{trace.consultationRef}</span>
+                    <span>·</span>
+                  </>
+                )}
                 <span>Order {orderId}</span>
+                <span>·</span>
+                <span>
+                  Dispatch:{' '}
+                  <span className="text-[#3D3830]">
+                    {trace?.dispatchState
+                      ? `${trace.dispatchState}${typeof trace.dispatchAttempts === 'number' ? ` (${trace.dispatchAttempts})` : ''}`
+                      : trace?.orderMeta?.dispatchedAt
+                        ? 'sent'
+                        : 'not recorded'}
+                  </span>
+                </span>
                 <span>·</span>
                 <span>
                   Attempt:{' '}
@@ -739,17 +756,19 @@ const ReportOrderInspectorView: React.FC<ReportOrderInspectorViewProps> = ({
                 <span>
                   Tokens:{' '}
                   <span className="text-[#3D3830]">
-                    {trace
-                      ? `${trace.metrics.promptTokens.toLocaleString()}in / ${trace.metrics.completionTokens.toLocaleString()}out (${trace.metrics.totalTokens.toLocaleString()})`
-                      : orderSummary?.generation_tokens_json?.totalTokens?.toLocaleString() || '—'}
+                    {trace && trace.telemetryRecorded === false
+                      ? 'Not yet recorded'
+                      : trace
+                        ? `${trace.metrics.promptTokens.toLocaleString()}in / ${trace.metrics.completionTokens.toLocaleString()}out (${trace.metrics.totalTokens.toLocaleString()})`
+                        : orderSummary?.generation_tokens_json?.totalTokens?.toLocaleString() || 'Not recorded'}
                   </span>
                 </span>
                 <span>·</span>
                 <span>
                   Cost:{' '}
                   <span className="text-[#3D3830]">
-                    {effectiveCostState === 'not_recorded'
-                      ? 'Not recorded'
+                    {effectiveCostState === 'not_recorded' || (trace && trace.telemetryRecorded === false && !effectiveCostUsd)
+                      ? 'Not yet recorded'
                       : `${formatUsd(effectiveCostUsd)} (${effectiveCostState === 'partial' ? 'Partial' : 'Final'})`}
                   </span>
                 </span>

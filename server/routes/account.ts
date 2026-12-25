@@ -22,6 +22,10 @@ import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { DEFAULT_MAX_PROFILES_PER_ACCOUNT, getPricingConfig } from '../services/platformSettings';
 import { emitLifecycleEvent } from '../services/notifications';
+import {
+  buildCustomerLifecycleView,
+  resolveConsultationRef,
+} from '../../lib/instantClarityLifecycle';
 import { logger } from '../lib/logger';
 
 export const ACTIVE_CONSULTATION_STATUSES = [
@@ -481,7 +485,9 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
         .eq('user_id', userId),
       supabaseAdmin
         .from('report_orders')
-        .select('id, profile_id, report_slug, status, credits_charged, created_at, completed_at')
+        .select(
+          'id, consultation_ref, profile_id, report_slug, status, credits_charged, refunded_at, cancelled_at, recovery_hold, lease_expires_at, created_at, completed_at'
+        )
         .eq('user_id', userId)
         .order('created_at', { ascending: false })
         .limit(100),
@@ -547,21 +553,50 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
     const activatedChartsCount = charts.filter((c) => c.is_activated).length;
     const preparingChartsCount = charts.filter((c) => c.is_preparing).length;
 
-    const reportRows = (reportsRes.data || []) as Array<{
+    let reportRows: Array<{
       id: string;
+      consultation_ref?: string | null;
       profile_id?: string | null;
       report_slug?: string | null;
       status: string;
       credits_charged?: number | null;
+      refunded_at?: string | null;
+      cancelled_at?: string | null;
+      recovery_hold?: boolean | null;
+      lease_expires_at?: string | null;
       created_at: string;
       completed_at?: string | null;
-    }>;
+    }> = [];
 
-    const activeConsultationsCount = reportRows.filter((r) =>
-      (ACTIVE_CONSULTATION_STATUSES as readonly string[]).includes(
+    if (reportsRes.error) {
+      // Pre-057 / legacy schema fallback so Account Centre never fails to load
+      const fallbackReports = await supabaseAdmin
+        .from('report_orders')
+        .select('id, profile_id, report_slug, status, credits_charged, refunded_at, recovery_hold, created_at, completed_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (!fallbackReports.error) {
+        reportRows = (fallbackReports.data || []) as unknown as typeof reportRows;
+      } else {
+        const legacyReports = await supabaseAdmin
+          .from('report_orders')
+          .select('id, profile_id, report_slug, status, credits_charged, created_at, completed_at')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false })
+          .limit(100);
+        reportRows = (legacyReports.data || []) as unknown as typeof reportRows;
+      }
+    } else {
+      reportRows = (reportsRes.data || []) as unknown as typeof reportRows;
+    }
+
+    const activeConsultationsCount = reportRows.filter((r) => {
+      if (r.refunded_at || r.cancelled_at || r.recovery_hold === true) return false;
+      return (ACTIVE_CONSULTATION_STATUSES as readonly string[]).includes(
         String(r.status || '').toLowerCase()
-      )
-    ).length;
+      );
+    }).length;
 
     const txRows = (txRes.data || []) as Array<{
       id: string;
@@ -614,11 +649,13 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
     const chartNameMap = new Map(charts.map((c) => [c.id, c.name]));
     const purchases: Array<{
       id: string;
+      consultation_ref?: string;
       kind: 'order' | 'tx';
       category: 'consultation' | 'chart_activation' | 'portable_pack' | 'other';
       title: string;
       subtitle: string;
       status: string;
+      status_label?: string;
       amount_credits: number;
       created_at: string;
       href: string | null;
@@ -632,13 +669,32 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
             .replace(/[-_]+/g, ' ')
             .replace(/\b\w/g, (c) => c.toUpperCase())
         : 'Consultation';
+      const ref = resolveConsultationRef(r);
+      const view = buildCustomerLifecycleView({
+        status: r.status,
+        recovery_hold: r.recovery_hold === true,
+        lease_expires_at: r.lease_expires_at ?? null,
+        refunded_at: r.refunded_at ?? null,
+        cancelled_at: r.cancelled_at ?? null,
+        created_at: r.created_at,
+      });
+      const derivedStatus =
+        view.phase === 'refunded'
+          ? 'refunded'
+          : view.phase === 'cancelled'
+            ? 'cancelled'
+            : view.phase === 'interrupted_or_stalled'
+              ? 'paused'
+              : r.status || 'completed';
       purchases.push({
         id: r.id,
+        consultation_ref: ref,
         kind: 'order',
         category: 'consultation',
         title,
         subtitle: profileName,
-        status: r.status || 'completed',
+        status: derivedStatus,
+        status_label: view.shortLabel,
         amount_credits: Math.abs(Number(r.credits_charged || 0)),
         created_at: r.created_at,
         href: `/app/reports/${r.id}`,
@@ -848,12 +904,25 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
         paymentMethodNote: 'Online checkout',
       };
     } else {
-      const { data, error } = await supabaseAdmin
+      let orderRes = await supabaseAdmin
         .from('report_orders')
-        .select('id, user_id, report_slug, status, credits_charged, created_at, completed_at')
+        .select(
+          'id, consultation_ref, user_id, report_slug, status, credits_charged, refunded_at, cancelled_at, recovery_hold, created_at, completed_at'
+        )
         .eq('id', recordId)
         .eq('user_id', req.appUser.id)
         .maybeSingle();
+
+      if (orderRes.error) {
+        orderRes = await supabaseAdmin
+          .from('report_orders')
+          .select('id, user_id, report_slug, status, credits_charged, created_at, completed_at')
+          .eq('id', recordId)
+          .eq('user_id', req.appUser.id)
+          .maybeSingle();
+      }
+
+      const { data, error } = orderRes;
 
       if (error || !data) {
         res.status(404).json({ error: 'Consultation receipt not found.' });
@@ -862,30 +931,46 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
 
       const row = data as {
         id: string;
+        consultation_ref?: string | null;
         report_slug?: string | null;
         status?: string | null;
         credits_charged?: number | null;
+        refunded_at?: string | null;
+        cancelled_at?: string | null;
+        recovery_hold?: boolean | null;
         created_at: string;
+        completed_at?: string | null;
       };
       const title = row.report_slug
         ? row.report_slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
         : 'Consultation';
       const usdVal = Math.abs(unitsToUsd(Number(row.credits_charged || 0)));
+      const ref = resolveConsultationRef(row);
+      const view = buildCustomerLifecycleView({
+        status: row.status,
+        recovery_hold: row.recovery_hold === true,
+        refunded_at: row.refunded_at ?? null,
+        cancelled_at: row.cancelled_at ?? null,
+        created_at: row.created_at,
+      });
 
       receipt = {
         kind: 'order',
-        receiptNumber: `CC-ORD-${shortId}`,
+        receiptNumber: ref,
         issuedAt: nowIso,
         transactionDate: row.created_at,
         itemTitle: title,
         customerLabel: 'Consultation',
-        status: row.status ? row.status.replace(/_/g, ' ') : 'Recorded',
-        referenceId: row.id,
+        status: view.shortLabel || (row.status ? row.status.replace(/_/g, ' ') : 'Recorded'),
+        referenceId: ref,
         accountEmail: req.appUser.email,
         accountName: req.appUser.full_name || 'CosmicCouncil Member',
         amountDisplay: formatFixedUsd(usdVal),
-        amountSubline: 'Paid from wallet balance',
-        description: 'Instant Clarity consultation purchase',
+        amountSubline:
+          view.phase === 'refunded'
+            ? 'Refunded to wallet balance'
+            : 'Paid from wallet balance',
+        description: `Instant Clarity consultation (${ref})`,
         paymentMethodNote: null,
       };
     }

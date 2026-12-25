@@ -27,9 +27,10 @@ import { ensureInstantClaritySeeded } from '../services/instantClarityDefaults';
 import {
   computeUtf8ByteSize,
   deriveOrderLifecycleState,
-  enqueueReportOrder,
+  enqueueReportOrderAsync,
   recoverStaleReportOrders,
 } from '../workers/reportWorker';
+import { resolveConsultationRef } from '../../lib/instantClarityLifecycle';
 import { buildProfilePiiContextFromRecord } from '../services/consultationInspector';
 import {
   buildOrderProfileSnapshot,
@@ -73,10 +74,12 @@ const ADMIN_ORDER_LIST_COLUMNS_BASE =
 const ADMIN_ORDER_LIST_COLUMNS_P50 = `${ADMIN_ORDER_LIST_COLUMNS_BASE}, is_test_order`;
 
 const ADMIN_ORDER_LIST_COLUMNS = `${ADMIN_ORDER_LIST_COLUMNS_P50}, recovery_hold, recovery_hold_reason, recovery_hold_at, charge_tx_id, charge_reference_id, refund_tx_id, queued_at, dispatched_at, last_progress_at, stage_key, stage_started_at, cost_is_partial`;
+const ADMIN_ORDER_LIST_COLUMNS_P57 = `${ADMIN_ORDER_LIST_COLUMNS}, consultation_ref, dispatch_state, dispatch_attempts, dispatch_last_attempt_at, dispatch_last_error, cancelled_at, cancellation_reason, refund_request_status, refund_requested_at, refund_request_reason`;
 
 const ADMIN_ORDER_DETAIL_COLUMNS_BASE = `${ADMIN_ORDER_LIST_COLUMNS_BASE}, step_outputs_json, intake_answers_json`;
 const ADMIN_ORDER_DETAIL_COLUMNS_P50 = `${ADMIN_ORDER_LIST_COLUMNS_P50}, step_outputs_json, intake_answers_json`;
 const ADMIN_ORDER_DETAIL_COLUMNS = `${ADMIN_ORDER_LIST_COLUMNS}, step_outputs_json, checkpoint_json, intake_answers_json`;
+const ADMIN_ORDER_DETAIL_COLUMNS_P57 = `${ADMIN_ORDER_LIST_COLUMNS_P57}, step_outputs_json, checkpoint_json, intake_answers_json`;
 
 function isMissingColOrTableError(
   err: { code?: string; message?: string } | null | undefined
@@ -1661,15 +1664,20 @@ router.post('/products/:id/test-order', async (req: AuthenticatedRequest, res) =
   }
 
   const appOrigin = `${req.protocol}://${req.get('host')}`;
+  const insertedId = String((inserted as { id: string }).id);
   // Exact production pipeline — records generation_cost_usd, tokens, verification & Inspector trace;
   // skips deduct_user_credits and commercial funnel events.
-  enqueueReportOrder(String((inserted as { id: string }).id), appOrigin, astrologyMode);
+  const dispatchOutcome = await enqueueReportOrderAsync(insertedId, appOrigin, astrologyMode, 'admin_retry');
 
   res.status(201).json({
     ok: true,
-    order: inserted,
+    order: {
+      ...(inserted as Record<string, unknown>),
+      consultation_ref: resolveConsultationRef({ id: insertedId }),
+    },
     creditsCharged: 0,
     isTestOrder: true,
+    dispatchOutcome,
   });
 });
 
@@ -2032,6 +2040,19 @@ export function buildOrderMetaFromRow(row: Record<string, unknown>) {
     stageStartedAt: row.stage_started_at ? String(row.stage_started_at) : null,
     progressStep: row.progress_step ? String(row.progress_step) : null,
     linkedConversationId: row.linked_conversation_id ? String(row.linked_conversation_id) : null,
+    consultationRef: resolveConsultationRef({
+      id: String(row.id || ''),
+      consultation_ref: typeof row.consultation_ref === 'string' ? row.consultation_ref : null,
+    }),
+    dispatchState: row.dispatch_state ? String(row.dispatch_state) : null,
+    dispatchAttempts:
+      typeof row.dispatch_attempts === 'number' ? row.dispatch_attempts : null,
+    dispatchLastAttemptAt: row.dispatch_last_attempt_at
+      ? String(row.dispatch_last_attempt_at)
+      : null,
+    dispatchLastError: row.dispatch_last_error ? String(row.dispatch_last_error) : null,
+    cancelledAt: row.cancelled_at ? String(row.cancelled_at) : null,
+    cancellationReason: row.cancellation_reason ? String(row.cancellation_reason) : null,
     createdAt: row.created_at ? String(row.created_at) : null,
     completedAt: row.completed_at ? String(row.completed_at) : null,
   };
@@ -2093,7 +2114,10 @@ export function buildLiveOrFallbackOrderTrace(
   const orderMeta = buildOrderMetaFromRow(row);
   const statusRaw = String(row.status || 'queued').toLowerCase();
   const finalStatus: ReportOrderTrace['finalStatus'] =
-    statusRaw === 'completed' || statusRaw === 'failed' || statusRaw === 'processing'
+    statusRaw === 'completed' ||
+    statusRaw === 'failed' ||
+    statusRaw === 'processing' ||
+    statusRaw === 'cancelled'
       ? statusRaw
       : 'queued';
   const tokensObj =
@@ -2149,9 +2173,21 @@ export function buildLiveOrFallbackOrderTrace(
       ? 'pending'
       : 'skipped';
 
+  const hasRecordedTokens =
+    Object.keys(tokensObj).length > 0 &&
+    (Number(tokensObj.totalTokens || 0) > 0 ||
+      Number(tokensObj.synthesisPasses || 0) > 0 ||
+      Number(tokensObj.verificationCalls || 0) > 0);
+  const telemetryRecorded = hasRecordedTokens || costVal !== null;
+
   return {
     schemaVersion: 'ic_order_trace.1.0',
     orderId: String(row.id || ''),
+    consultationRef: orderMeta.consultationRef,
+    dispatchState: orderMeta.dispatchState,
+    dispatchAttempts: orderMeta.dispatchAttempts,
+    dispatchLastError: orderMeta.dispatchLastError,
+    telemetryRecorded,
     userId: String(row.user_id || ''),
     productId: String(row.report_catalog_id || ''),
     productSlug: opts.productSlug ?? null,
@@ -2360,7 +2396,7 @@ router.get('/orders', async (req: AuthenticatedRequest, res) => {
       .order('created_at', { ascending: false })
       .limit(limit);
 
-    if (statusFilter && ['queued', 'processing', 'completed', 'failed'].includes(statusFilter)) {
+    if (statusFilter && ['queued', 'processing', 'completed', 'failed', 'cancelled'].includes(statusFilter)) {
       q = q.eq('status', statusFilter);
     }
     if (pdfStatusFilter && ['pending', 'generating', 'ready', 'failed'].includes(pdfStatusFilter)) {
@@ -2377,7 +2413,10 @@ router.get('/orders', async (req: AuthenticatedRequest, res) => {
     return q;
   };
 
-  let { data: orderRows, error } = await runOrdersQuery(ADMIN_ORDER_LIST_COLUMNS, true);
+  let { data: orderRows, error } = await runOrdersQuery(ADMIN_ORDER_LIST_COLUMNS_P57, true);
+  if (error && isMissingColOrTableError(error)) {
+    ({ data: orderRows, error } = await runOrdersQuery(ADMIN_ORDER_LIST_COLUMNS, true));
+  }
   if (error && isMissingColOrTableError(error)) {
     ({ data: orderRows, error } = await runOrdersQuery(ADMIN_ORDER_LIST_COLUMNS_P50, true));
   }
@@ -2442,6 +2481,10 @@ router.get('/orders', async (req: AuthenticatedRequest, res) => {
     );
     return {
       id: r.id,
+      consultation_ref: resolveConsultationRef({
+        id: String(r.id || ''),
+        consultation_ref: typeof r.consultation_ref === 'string' ? r.consultation_ref : null,
+      }),
       user_id: r.user_id,
       batch_id: r.batch_id ?? null,
       report_catalog_id: r.report_catalog_id,
@@ -2462,6 +2505,11 @@ router.get('/orders', async (req: AuthenticatedRequest, res) => {
       cost_is_partial: lifecycle.costDisplayState === 'partial',
       recovery_hold: r.recovery_hold === true,
       recovery_hold_reason: r.recovery_hold_reason ?? null,
+      dispatch_state: r.dispatch_state ?? null,
+      dispatch_attempts: typeof r.dispatch_attempts === 'number' ? r.dispatch_attempts : null,
+      dispatch_last_error: r.dispatch_last_error ?? null,
+      cancelled_at: r.cancelled_at ?? null,
+      refund_request_status: r.refund_request_status ?? null,
       charge_tx_id: r.charge_tx_id ?? null,
       refund_tx_id: r.refund_tx_id ?? null,
       stage_key: r.stage_key ?? null,
@@ -2508,9 +2556,17 @@ async function loadOrderDetailRow(
 ): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message?: string } | null }> {
   let res = await supabaseAdmin
     .from('report_orders')
-    .select(ADMIN_ORDER_DETAIL_COLUMNS)
+    .select(ADMIN_ORDER_DETAIL_COLUMNS_P57)
     .eq('id', orderId)
     .maybeSingle();
+
+  if (res.error && isMissingColOrTableError(res.error)) {
+    res = (await supabaseAdmin
+      .from('report_orders')
+      .select(ADMIN_ORDER_DETAIL_COLUMNS)
+      .eq('id', orderId)
+      .maybeSingle()) as typeof res;
+  }
 
   if (res.error && isMissingColOrTableError(res.error)) {
     res = (await supabaseAdmin
@@ -2991,15 +3047,30 @@ router.post('/orders/:id/retry', async (req: AuthenticatedRequest, res) => {
 
   const appOrigin = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
   const mode = order.astrology_mode === 'western' ? 'western' : 'vedic';
-  enqueueReportOrder(String(order.id), appOrigin, mode);
+  const dispatchOutcome = await enqueueReportOrderAsync(String(order.id), appOrigin, mode, 'admin_retry');
 
-  res.json({ ok: true, orderId: order.id, status: 'queued' });
+  res.json({
+    ok: true,
+    orderId: order.id,
+    consultationRef: resolveConsultationRef({ id: String(order.id) }),
+    status: 'queued',
+    dispatchOutcome,
+  });
 });
 
 router.post('/orders/:id/refund', async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) {
     res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const actorId = typeof req.appUser?.id === 'string' && req.appUser.id.trim() ? req.appUser.id.trim() : null;
+  if (!actorId) {
+    res.status(401).json({
+      code: 'ADMIN_ACTOR_REQUIRED',
+      error: 'Authenticated administrator identity is required to issue a refund.',
+    });
     return;
   }
 
@@ -3015,18 +3086,23 @@ router.post('/orders/:id/refund', async (req: AuthenticatedRequest, res) => {
     p_progress_step: 'Refunded by administrator',
     p_refunded_at: nowIso,
     p_allow_completed: true,
+    p_expected_lease_token: null,
+    p_expected_attempt_count: null,
+    p_is_admin_override: true,
+    p_actor_id: actorId,
   });
 
   if (rpcErr || !rpcData || typeof rpcData !== 'object') {
     logger.error('[adminInstantClarity] Atomic refund RPC failed (no fallback)', {
       orderId: req.params.id,
+      actorId,
       code: rpcErr?.code,
       error: rpcErr?.message,
     });
     res.status(500).json({
       error:
         rpcErr?.code === '42883'
-          ? 'Atomic refund database function is unavailable. Apply Migration 053 before issuing refunds.'
+          ? 'Atomic refund database function is unavailable. Apply Migration 057 before issuing refunds.'
           : 'Atomic refund failed — no credits were granted and no refund was recorded. Please retry.',
     });
     return;
@@ -3038,6 +3114,13 @@ router.post('/orders/:id/refund', async (req: AuthenticatedRequest, res) => {
   if (result.ok !== true) {
     if (outcome === 'not_found') {
       res.status(404).json({ error: 'Order not found.' });
+      return;
+    }
+    if (outcome === 'admin_actor_required') {
+      res.status(401).json({
+        code: 'ADMIN_ACTOR_REQUIRED',
+        error: String(result.error || 'Authenticated administrator identity is required.'),
+      });
       return;
     }
     if (outcome === 'test_order_blocked') {
@@ -3056,6 +3139,22 @@ router.post('/orders/:id/refund', async (req: AuthenticatedRequest, res) => {
       });
       return;
     }
+    if (
+      outcome === 'recovery_hold_active' ||
+      outcome === 'currently_processing' ||
+      outcome === 'already_cancelled' ||
+      outcome === 'already_completed' ||
+      outcome === 'debit_unverified' ||
+      outcome === 'debit_cap_exceeded' ||
+      outcome === 'stale_lease_token' ||
+      outcome === 'stale_attempt_count'
+    ) {
+      res.status(409).json({
+        code: outcome.toUpperCase(),
+        error: String(result.error || 'Order cannot be refunded in its current state.'),
+      });
+      return;
+    }
     res.status(500).json({
       code: outcome ? outcome.toUpperCase() : 'REFUND_FAILED',
       error: String(result.error || 'Refund failed — no credits were granted.'),
@@ -3071,6 +3170,7 @@ router.post('/orders/:id/refund', async (req: AuthenticatedRequest, res) => {
     creditsRefunded: Number(result.credits_refunded ?? 0),
     balanceAfter: typeof result.balance_after === 'number' ? result.balance_after : null,
     refundedAt: result.refunded_at ?? nowIso,
+    actorId,
   });
 });
 

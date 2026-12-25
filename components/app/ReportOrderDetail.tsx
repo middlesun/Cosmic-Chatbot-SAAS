@@ -14,11 +14,20 @@ import {
   MessageSquare,
   AlertCircle,
   RefreshCw,
+  ShieldCheck,
+  XCircle,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import CustomSelect from './CustomSelect';
+import ConsultationRefBadge from '../instantClarity/ConsultationRefBadge';
+import ReportOrderInspectorView from '../admin/instantClarity/ReportOrderInspectorView';
 import type { OrderEtaDTO } from '../instantClarity/types';
 import { formatFixedUsd } from '../../lib/currency';
+import {
+  buildCustomerLifecycleView,
+  resolveConsultationRef,
+  type CustomerLifecycleView,
+} from '../../lib/instantClarityLifecycle';
 import {
   LANGUAGE_CATALOG,
   resolveLanguageMeta,
@@ -38,12 +47,28 @@ interface StepOutputRecord {
 
 interface ReportOrderFull {
   id: string;
+  consultation_ref?: string | null;
   astrology_mode?: 'vedic' | 'western';
   partner_profile_id?: string | null;
   batch_id?: string | null;
-  status: 'queued' | 'processing' | 'generating_pdf' | 'completed' | 'failed';
+  status: 'queued' | 'processing' | 'generating_pdf' | 'completed' | 'failed' | 'cancelled';
   pdf_status?: 'pending' | 'generating' | 'ready' | 'failed' | null;
+  recovery_hold?: boolean | null;
+  dispatch_state?: string | null;
+  dispatched_at?: string | null;
+  lease_expires_at?: string | null;
+  has_active_lease?: boolean;
+  last_heartbeat_at?: string | null;
+  last_progress_at?: string | null;
+  attempt_count?: number | null;
+  max_attempts?: number | null;
+  charge_tx_id?: string | null;
+  charge_reference_id?: string | null;
   refunded_at?: string | null;
+  cancelled_at?: string | null;
+  cancellation_reason?: string | null;
+  refund_request_status?: string | null;
+  refund_requested_at?: string | null;
   progress_step: string | null;
   stage_key?: string | null;
   user_questions: string | null;
@@ -58,6 +83,8 @@ interface ReportOrderFull {
   queued_at?: string | null;
   created_at: string;
   completed_at: string | null;
+  lifecycle_state?: string | null;
+  is_stale?: boolean;
 }
 
 interface ReportMeta {
@@ -79,6 +106,7 @@ interface ProfileMeta {
 
 interface BatchSiblingItem {
   id: string;
+  consultation_ref?: string | null;
   product_name: string;
   status: string;
   pdf_status: string;
@@ -162,12 +190,14 @@ function formatSiblingStatus(status: string): string {
   switch (status) {
     case 'completed':
       return 'Ready';
+    case 'cancelled':
+      return 'Cancelled';
     case 'failed':
-      return 'Refunded';
+      return 'Failed';
     case 'generating_pdf':
       return 'Finalising';
     case 'processing':
-      return 'Preparing';
+      return 'In progress';
     default:
       return 'Queued';
   }
@@ -193,9 +223,11 @@ const COUNCIL_CONSULTANTS: ConsultantChoice[] = [
 const ReportOrderDetail: React.FC = () => {
   const { orderId } = useParams<{ orderId: string }>();
   const navigate = useNavigate();
-  const { getAccessToken, refreshUser } = useAuth();
+  const { appUser, isPreviewMode, getAccessToken, refreshUser } = useAuth();
+  const canInspectAdmin = Boolean(appUser?.is_admin && !isPreviewMode);
 
   const [order, setOrder] = useState<ReportOrderFull | null>(null);
+  const [serverLifecycleView, setServerLifecycleView] = useState<CustomerLifecycleView | null>(null);
   const [reportMeta, setReportMeta] = useState<ReportMeta | null>(null);
   const [profile, setProfile] = useState<ProfileMeta | null>(null);
   const [partnerProfile, setPartnerProfile] = useState<ProfileMeta | null>(null);
@@ -213,6 +245,20 @@ const ReportOrderDetail: React.FC = () => {
   const [savingToNotes, setSavingToNotes] = useState(false);
   const [savedToNotes, setSavedToNotes] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Admin Inspector modal state
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+
+  // Customer cancellation & support review state
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancelSuccessMsg, setCancelSuccessMsg] = useState<string | null>(null);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [supportReason, setSupportReason] = useState('');
+  const [supportBusy, setSupportBusy] = useState(false);
+  const [supportMessage, setSupportMessage] = useState<string | null>(null);
+  const [supportError, setSupportError] = useState<string | null>(null);
 
   // Continue in Chat consultant picker state
   const [companions, setCompanions] = useState<ConsultantChoice[]>([]);
@@ -273,6 +319,7 @@ const ReportOrderDetail: React.FC = () => {
       }
 
       setOrder(data.order);
+      setServerLifecycleView(data.customerLifecycle || null);
       setReportMeta(data.reportMeta);
       setProfile(data.profile);
       setPartnerProfile(data.partnerProfile || null);
@@ -297,7 +344,7 @@ const ReportOrderDetail: React.FC = () => {
           : Boolean(data.eta?.isExtendedProcessing ?? false)
       );
 
-      if (data.order?.status === 'failed') {
+      if (data.order?.status === 'failed' || data.order?.status === 'cancelled') {
         void refreshUser();
       }
     } catch (err) {
@@ -313,6 +360,14 @@ const ReportOrderDetail: React.FC = () => {
     setChatError(null);
     setActiveEditionCode('original');
     setSavedToNotes(false);
+    setCancelConfirmOpen(false);
+    setCancelError(null);
+    setCancelSuccessMsg(null);
+    setSupportOpen(false);
+    setSupportReason('');
+    setSupportMessage(null);
+    setSupportError(null);
+    setServerLifecycleView(null);
     void fetchOrder(false);
     // Reset only when navigating between distinct orders
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -512,7 +567,17 @@ const ReportOrderDetail: React.FC = () => {
       return;
     }
 
-    const isAnalysisRunning = order.status !== 'completed';
+    const phase = serverLifecycleView?.phase;
+    const isTerminal =
+      order.status === 'completed' ||
+      order.status === 'failed' ||
+      order.status === 'cancelled' ||
+      Boolean(order.refunded_at);
+    const isPausedOrHeld =
+      order.recovery_hold === true || phase === 'interrupted_or_stalled';
+    const isWaitingSlowly =
+      phase === 'awaiting_processing' || phase === 'recovery_pending';
+    const isAnalysisRunning = !isTerminal && !isPausedOrHeld;
     const isPdfPreparing =
       order.status === 'completed' &&
       (order.pdf_status === 'pending' || order.pdf_status === 'generating') &&
@@ -522,7 +587,7 @@ const ReportOrderDetail: React.FC = () => {
       return;
     }
 
-    const intervalMs = isAnalysisRunning ? 3500 : 5000;
+    const intervalMs = isWaitingSlowly ? 12_000 : isAnalysisRunning ? 3500 : 5000;
     const runPoll = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
         return;
@@ -547,11 +612,20 @@ const ReportOrderDetail: React.FC = () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [order, fetchOrder]);
+  }, [order, serverLifecycleView?.phase, fetchOrder]);
 
-  // Gentle 1s tick ONLY for displaying real elapsed time while active & tab visible (never a fake countdown)
+  // Gentle 1s tick ONLY for displaying real elapsed time while genuinely active & tab visible
   useEffect(() => {
-    if (!order || order.status === 'completed' || order.status === 'failed') return;
+    const isRunning = Boolean(
+      order &&
+        order.status !== 'completed' &&
+        order.status !== 'failed' &&
+        order.status !== 'cancelled' &&
+        !order.refunded_at &&
+        order.recovery_hold !== true &&
+        serverLifecycleView?.phase !== 'interrupted_or_stalled'
+    );
+    if (!isRunning) return;
     setNowTickMs(Date.now());
     const tick = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
@@ -569,7 +643,81 @@ const ReportOrderDetail: React.FC = () => {
       window.clearInterval(tick);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [order?.id, order?.status]);
+  }, [order?.id, order?.status, order?.recovery_hold, order?.refunded_at, serverLifecycleView?.phase]);
+
+  const handleCancelOrder = async () => {
+    if (!order) return;
+    setCancelBusy(true);
+    setCancelError(null);
+    setCancelSuccessMsg(null);
+    try {
+      const token = await getAccessToken();
+      if (!token) throw new Error('Authentication required');
+      const res = await fetch(`/api/reports/orders/${order.id}/cancel`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ reason: 'Cancelled by customer from consultation detail view' }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(body.error || 'Could not cancel this consultation automatically.');
+      }
+      setCancelConfirmOpen(false);
+      setCancelSuccessMsg(
+        Number(body.refundedCredits || 0) > 0
+          ? `Consultation cancelled. ${formatFixedUsd(Number(body.refundedCredits))} has been refunded to your wallet.`
+          : 'Consultation cancelled.'
+      );
+      await Promise.all([fetchOrder(false), refreshUser()]);
+    } catch (err) {
+      setCancelError(
+        err instanceof Error ? err.message : 'Unable to cancel this consultation right now.'
+      );
+    } finally {
+      setCancelBusy(false);
+    }
+  };
+
+  const handleSubmitSupportReview = async () => {
+    if (!order) return;
+    const trimmed = supportReason.trim();
+    if (trimmed.length < 6) {
+      setSupportError('Please share a brief note (at least a few words) so our team can help.');
+      return;
+    }
+    setSupportBusy(true);
+    setSupportError(null);
+    setSupportMessage(null);
+    try {
+      const token = await getAccessToken();
+      if (!token) throw new Error('Authentication required');
+      const res = await fetch(`/api/reports/orders/${order.id}/refund-request`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ reason: trimmed }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(body.error || 'Unable to submit your request right now.');
+      }
+      setSupportOpen(false);
+      setSupportReason('');
+      setSupportMessage(body.message || 'Your review request has been logged.');
+      await fetchOrder(false);
+    } catch (err) {
+      setSupportError(
+        err instanceof Error ? err.message : 'Unable to submit your request right now.'
+      );
+    } finally {
+      setSupportBusy(false);
+    }
+  };
 
   const handleDownloadPdf = async () => {
     if (!order) return;
@@ -719,27 +867,47 @@ const ReportOrderDetail: React.FC = () => {
   }
 
   const modeTag = order.astrology_mode === 'western' ? 'Western' : 'Vedic';
-  const activeStageIdx = deriveProgressStageIndex(order);
-  const isActiveOrder = order.status !== 'completed' && order.status !== 'failed';
+  const consultationRef = resolveConsultationRef(order);
+  const lifecycleView: CustomerLifecycleView =
+    serverLifecycleView || buildCustomerLifecycleView(order, nowTickMs);
+  const isCompletedView = lifecycleView.phase === 'completed';
+  const isActiveProgressCard =
+    lifecycleView.isActivelyRunning ||
+    lifecycleView.phase === 'confirmed' ||
+    lifecycleView.phase === 'awaiting_processing' ||
+    lifecycleView.phase === 'recovery_pending';
+  const isNonCompletedCard = !isCompletedView;
+  const activeStageIdx =
+    lifecycleView.stageIndex !== null ? lifecycleView.stageIndex : -1;
   const liveElapsedMs = (() => {
     if (serverElapsedMs !== null) {
-      return Math.max(0, serverElapsedMs + (isActiveOrder ? Math.max(0, nowTickMs - etaFetchedAtMs) : 0));
+      return Math.max(
+        0,
+        serverElapsedMs +
+          (lifecycleView.isActivelyRunning ? Math.max(0, nowTickMs - etaFetchedAtMs) : 0)
+      );
     }
     const startMs = Date.parse(order.queued_at || order.created_at);
     return Number.isFinite(startMs) ? Math.max(0, nowTickMs - startMs) : 0;
   })();
   const extendedBeyondThreshold =
-    isExtendedProcessing ||
-    Boolean(eta?.extendedThresholdMs && isActiveOrder && liveElapsedMs > eta.extendedThresholdMs);
+    lifecycleView.isActivelyRunning &&
+    (isExtendedProcessing ||
+      Boolean(eta?.extendedThresholdMs && liveElapsedMs > eta.extendedThresholdMs));
   const pdfStatus = order.pdf_status ?? (order.pdf_url ? 'ready' : null);
   const isPdfPreparing =
     order.status === 'completed' &&
     (pdfStatus === 'pending' || pdfStatus === 'generating');
   const isPdfFailed = order.status === 'completed' && pdfStatus === 'failed';
+  const canShowCancelAction = lifecycleView.canCancel;
+  const canShowSupportReview =
+    !order.refund_request_status &&
+    (lifecycleView.canRequestSupportRefund ||
+      lifecycleView.phase === 'awaiting_processing');
 
   return (
-    <div className={`${isActiveOrder || order.status === 'failed' ? 'max-w-[680px] mx-auto' : 'max-w-4xl'} space-y-5 sm:space-y-6 pb-12 min-w-0`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className={`${isNonCompletedCard ? 'max-w-[680px] mx-auto' : 'max-w-4xl'} space-y-5 sm:space-y-6 pb-12 min-w-0`}>
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <Link
           to="/app/reports"
           className="inline-flex items-center gap-1.5 min-h-[40px] text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] transition-colors cc-focus-ring rounded-lg px-1 -ml-1"
@@ -748,10 +916,36 @@ const ReportOrderDetail: React.FC = () => {
           <span>Back to Your Analyses</span>
         </Link>
 
-        <span className="text-xs font-mono tabular-nums text-[#6E665B]">
-          Order {order.id.slice(0, 8)} · {modeTag} · {formatFixedUsd(order.credits_charged)}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <ConsultationRefBadge reference={consultationRef} label="Ref" />
+          <span className="text-xs font-mono tabular-nums text-[#6E665B]">
+            {modeTag} · {formatFixedUsd(order.credits_charged)}
+          </span>
+          {canInspectAdmin && (
+            <button
+              type="button"
+              onClick={() => setInspectorOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#2D6A4F]/30 bg-[#2D6A4F]/10 px-2.5 py-1 text-[11.5px] font-semibold text-[#2D6A4F] hover:bg-[#2D6A4F]/16 transition-colors cursor-pointer cc-focus-ring"
+              title="Open Admin Consultation Inspector"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>Open Inspector</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Inline cancellation / support feedback banners */}
+      {cancelSuccessMsg && (
+        <div className="rounded-2xl border border-[#2D6A4F]/30 bg-[#2D6A4F]/8 px-4 py-3 text-xs text-[#2D6A4F]">
+          {cancelSuccessMsg}
+        </div>
+      )}
+      {supportMessage && (
+        <div className="rounded-2xl border border-[#2D6A4F]/30 bg-[#2D6A4F]/8 px-4 py-3 text-xs text-[#2D6A4F]">
+          {supportMessage}
+        </div>
+      )}
 
       {/* Batch sibling navigation strip when order belongs to a multi-consultation batch */}
       {batchSiblings.length > 1 && (
@@ -760,24 +954,26 @@ const ReportOrderDetail: React.FC = () => {
           className="rounded-2xl border border-[#3D3830]/12 bg-[#F1ECE3]/75 px-4 py-3 space-y-2.5"
         >
           <p className="text-[11px] font-medium text-[#8B8275]">
-            Other consultations in this order ({batchSiblings.length})
+            Consultations in this group ({batchSiblings.length})
           </p>
           <div className="flex flex-wrap gap-2">
             {batchSiblings.map((sib) => {
               const isCurrent = sib.id === order.id;
               const statusText = formatSiblingStatus(sib.status);
+              const sibRef = resolveConsultationRef(sib);
               return (
                 <Link
                   key={sib.id}
                   to={`/app/reports/${sib.id}`}
                   aria-current={isCurrent ? 'page' : undefined}
-                  className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
+                  className={`inline-flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
                     isCurrent
                       ? 'border-[#B8965A]/60 bg-[#FDFBF7] text-[#3D3830] font-medium'
                       : 'border-[#3D3830]/10 bg-[#FDFBF7]/65 text-[#5C5449] hover:bg-[#FDFBF7] hover:text-[#3D3830]'
                   }`}
                 >
-                  <span className="truncate max-w-[220px]">{sib.product_name}</span>
+                  <span className="truncate max-w-[200px]">{sib.product_name}</span>
+                  <span className="font-mono text-[10.5px] text-[#6E665B]">{sibRef}</span>
                   <span className="text-[11px] tabular-nums text-[#8B8275]">
                     {statusText}
                   </span>
@@ -788,29 +984,32 @@ const ReportOrderDetail: React.FC = () => {
         </section>
       )}
 
-      {/* Warm Obsidian Confirmation & Connected 4-Stage Progress Card (active orders) */}
-      {isActiveOrder ? (
+      {/* Warm Obsidian Confirmation & Authoritative 4-Stage Progress Card */}
+      {isActiveProgressCard ? (
         <div className="space-y-4">
           <section
-            aria-label="Consultation confirmation and progress"
+            aria-label="Consultation status and progress"
             className="rounded-[24px] border border-[#B8965A]/28 bg-gradient-to-br from-[#25221E] to-[#2F2B26] p-5 sm:p-8 text-[#F4EFE6] shadow-[inset_0_1px_0_rgba(244,239,230,0.10),0_18px_40px_-14px_rgba(37,34,30,0.45)] space-y-6"
           >
-            {/* Orbital brass checkmark ring + confirmation headline */}
             <div className="flex flex-col items-center text-center space-y-3.5">
               <div className="relative flex h-16 w-16 items-center justify-center" aria-hidden="true">
                 <span className="absolute inset-0 rounded-full border border-[#B8965A]/25" />
                 <span className="absolute inset-1.5 rounded-full border border-[#B8965A]/45" />
                 <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#B8965A]/18 border border-[#B8965A]/75 text-[#DFC592]">
-                  <Check className="h-5 w-5" strokeWidth={2.5} />
+                  {lifecycleView.isActivelyRunning ? (
+                    <Check className="h-5 w-5" strokeWidth={2.5} />
+                  ) : (
+                    <Clock className="h-5 w-5" strokeWidth={2.2} />
+                  )}
                 </span>
               </div>
 
               <div className="space-y-1.5 max-w-lg">
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#B8965A]">
-                  Your consultation has been confirmed
+                  {lifecycleView.shortLabel}
                 </p>
                 <h1 className="font-cc-display text-2xl sm:text-[32px] font-bold tracking-[-0.025em] text-[#F4EFE6] leading-tight text-balance">
-                  Your journey to clarity begins.
+                  {lifecycleView.label}
                 </h1>
                 <p className="text-[15px] sm:text-base font-semibold text-[#F4EFE6]/92 pt-1 break-words">
                   {reportMeta?.name || `${modeTag} Analysis`}
@@ -820,27 +1019,33 @@ const ReportOrderDetail: React.FC = () => {
                   {partnerProfile ? ` + ${partnerProfile.name}` : ''}
                   {` · ${modeTag}`}
                 </p>
+                <div className="pt-1 flex justify-center">
+                  <ConsultationRefBadge reference={consultationRef} label="Reference" variant="dark" compact />
+                </div>
               </div>
             </div>
 
-            {/* Stage header + 4 segmented brass progress lines */}
+            {/* Stage header + 4 segmented brass progress lines (only animate when lease is genuinely active) */}
             <div className="space-y-3 pt-4 border-t border-[#F4EFE6]/12">
               <div className="flex items-center justify-between gap-3 text-xs sm:text-[13px]">
                 <span className="font-semibold text-[#F4EFE6]">
-                  Your analysis is underway
+                  {lifecycleView.isActivelyRunning
+                    ? 'Your analysis is underway'
+                    : 'Waiting for processing to start'}
                 </span>
                 <span
                   aria-live="polite"
                   className="font-mono tabular-nums font-bold text-[#DFC592] shrink-0"
                 >
-                  Stage {activeStageIdx + 1} of 4
+                  {activeStageIdx >= 0 ? `Stage ${activeStageIdx + 1} of 4` : 'Queued'}
                 </span>
               </div>
 
               <div className="grid grid-cols-4 gap-2" aria-hidden="true">
                 {PROGRESS_STAGES.map((st, idx) => {
-                  const isDone = idx < activeStageIdx;
-                  const isActive = idx === activeStageIdx;
+                  const isDone = activeStageIdx >= 0 && idx < activeStageIdx;
+                  const isActive =
+                    lifecycleView.isActivelyRunning && idx === activeStageIdx;
                   return (
                     <div
                       key={st.title}
@@ -848,8 +1053,8 @@ const ReportOrderDetail: React.FC = () => {
                         isDone
                           ? 'bg-[#B8965A]'
                           : isActive
-                          ? 'bg-[#DFC592]/75 animate-pulse motion-reduce:animate-none'
-                          : 'bg-[#F4EFE6]/14'
+                            ? 'bg-[#DFC592]/75 animate-pulse motion-reduce:animate-none'
+                            : 'bg-[#F4EFE6]/14'
                       }`}
                     />
                   );
@@ -860,12 +1065,12 @@ const ReportOrderDetail: React.FC = () => {
             {/* Connected vertical 4-stage list */}
             <ol className="relative space-y-0" aria-label="Analysis stages">
               {PROGRESS_STAGES.map((stage, idx) => {
-                const isDone = idx < activeStageIdx;
-                const isActive = idx === activeStageIdx;
+                const isDone = activeStageIdx >= 0 && idx < activeStageIdx;
+                const isActive =
+                  lifecycleView.isActivelyRunning && idx === activeStageIdx;
                 const isLast = idx === PROGRESS_STAGES.length - 1;
                 return (
                   <li key={stage.title} className="relative flex gap-3.5 pb-5 last:pb-0">
-                    {/* Vertical connector line */}
                     {!isLast && (
                       <span
                         aria-hidden="true"
@@ -874,28 +1079,24 @@ const ReportOrderDetail: React.FC = () => {
                         }`}
                       />
                     )}
-
-                    {/* Stage node indicator */}
                     <span
                       aria-hidden="true"
                       className={`relative z-10 mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors ${
                         isDone
                           ? 'border-[#B8965A] bg-[#B8965A]/22 text-[#DFC592]'
                           : isActive
-                          ? 'border-[#DFC592] bg-[#B8965A]/14 text-[#DFC592]'
-                          : 'border-[#F4EFE6]/20 bg-[#25221E] text-[#C8C0B4]/55'
+                            ? 'border-[#DFC592] bg-[#B8965A]/14 text-[#DFC592]'
+                            : 'border-[#F4EFE6]/20 bg-[#25221E] text-[#C8C0B4]/55'
                       }`}
                     >
                       {isDone ? (
                         <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
-                      ) : isActive ? (
+                      ) : isActive && lifecycleView.showIndeterminateAnimation ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
                       ) : (
                         <span className="h-2 w-2 rounded-full bg-[#F4EFE6]/25" />
                       )}
                     </span>
-
-                    {/* Stage text */}
                     <div className="min-w-0 flex-1 pt-0.5 space-y-0.5">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <p
@@ -926,14 +1127,20 @@ const ReportOrderDetail: React.FC = () => {
               })}
             </ol>
 
-            {/* Footer ETA & elapsed box */}
+            {/* Footer ETA & truthful status description */}
             <div className="rounded-[18px] border border-[#F4EFE6]/12 bg-[#1E1B17]/70 p-4 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                 <div className="flex items-start gap-2.5 min-w-0">
                   <Clock className="h-4 w-4 text-[#B8965A] shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="min-w-0 space-y-0.5">
-                    <p className="text-xs font-bold text-[#F4EFE6]">Estimated completion</p>
-                    {extendedBeyondThreshold ? (
+                    <p className="text-xs font-bold text-[#F4EFE6]">
+                      {lifecycleView.isActivelyRunning ? 'Estimated completion' : 'Current status'}
+                    </p>
+                    {!lifecycleView.isActivelyRunning ? (
+                      <p className="text-xs text-[#DFC592] leading-relaxed">
+                        {lifecycleView.description}
+                      </p>
+                    ) : extendedBeyondThreshold ? (
                       <p className="text-xs text-[#DFC592] leading-relaxed">
                         Your consultation is taking a little longer than expected. We are continuing carefully — there is no need to reorder.
                       </p>
@@ -944,20 +1151,71 @@ const ReportOrderDetail: React.FC = () => {
                     )}
                   </div>
                 </div>
-                <div className="sm:text-right shrink-0 pl-6 sm:pl-0">
-                  <p className="text-[11px] text-[#C8C0B4]/80">Elapsed</p>
-                  <p className="font-mono tabular-nums text-xs font-bold text-[#F4EFE6]">
-                    {formatElapsedDuration(liveElapsedMs)}
-                  </p>
-                </div>
+                {lifecycleView.isActivelyRunning && (
+                  <div className="sm:text-right shrink-0 pl-6 sm:pl-0">
+                    <p className="text-[11px] text-[#C8C0B4]/80">Elapsed</p>
+                    <p className="font-mono tabular-nums text-xs font-bold text-[#F4EFE6]">
+                      {formatElapsedDuration(liveElapsedMs)}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <p className="pt-2.5 border-t border-[#F4EFE6]/10 text-xs text-[#C8C0B4] leading-relaxed">
                 You don&apos;t need to keep this page open. Your consultation will be saved to Your Analyses.
-                {notificationAvailable && ' We will also notify you by email when it is ready.'}
+                {notificationAvailable && lifecycleView.isActivelyRunning
+                  ? ' We will also notify you by email when it is ready.'
+                  : ''}
               </p>
             </div>
           </section>
+
+          {/* Actions: cancel (when eligible), support review, history */}
+          {canShowCancelAction && (
+            <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] p-4 space-y-3">
+              {!cancelConfirmOpen ? (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p className="text-xs text-[#5C5449]">
+                    Changed your mind before processing begins? You can cancel for a full wallet refund.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setCancelConfirmOpen(true)}
+                    className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#7A3E36]/30 bg-[#7A3E36]/6 px-3.5 py-2 text-xs font-semibold text-[#7A3E36] hover:bg-[#7A3E36]/12 cursor-pointer cc-focus-ring"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    <span>Cancel &amp; refund</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-xs font-semibold text-[#3D3830]">
+                    Cancel {consultationRef} and refund {formatFixedUsd(order.credits_charged)} to your wallet?
+                  </p>
+                  {cancelError && <p className="text-xs text-[#7A3E36]">{cancelError}</p>}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={cancelBusy}
+                      onClick={() => void handleCancelOrder()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#7A3E36] px-4 py-2 text-xs font-bold text-[#FAF7F2] hover:bg-[#64322B] disabled:opacity-55 cursor-pointer"
+                    >
+                      {cancelBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      <span>Confirm cancellation</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={cancelBusy}
+                      onClick={() => setCancelConfirmOpen(false)}
+                      className="rounded-xl border border-[#3D3830]/16 px-4 py-2 text-xs font-semibold text-[#5C5449] hover:bg-[#FAF7F2] cursor-pointer"
+                    >
+                      Keep consultation
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <Link
             to="/app/reports?tab=history"
@@ -967,38 +1225,145 @@ const ReportOrderDetail: React.FC = () => {
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
-      ) : order.status === 'failed' ? (
+      ) : !isCompletedView ? (
+        /* Paused / Interrupted / Failed / Cancelled / Refunded Honest Status Card — zero active spinners */
         <div className="space-y-4">
           <section
-            aria-label="Consultation could not be completed"
-            className="rounded-[24px] border border-[#7A3E36]/45 bg-gradient-to-br from-[#25221E] to-[#2F2B26] p-5 sm:p-8 text-[#F4EFE6] shadow-[inset_0_1px_0_rgba(244,239,230,0.10),0_18px_40px_-14px_rgba(37,34,30,0.45)] space-y-5"
+            aria-label={lifecycleView.label}
+            className="rounded-[24px] border border-[#7A3E36]/40 bg-gradient-to-br from-[#25221E] to-[#2F2B26] p-5 sm:p-8 text-[#F4EFE6] shadow-[inset_0_1px_0_rgba(244,239,230,0.10),0_18px_40px_-14px_rgba(37,34,30,0.45)] space-y-5"
           >
             <div className="flex flex-col items-center text-center space-y-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[#E8A59D]/40 bg-[#7A3E36]/30 text-[#E8A59D]">
-                <AlertCircle className="h-6 w-6" aria-hidden="true" />
+              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[#DFC592]/35 bg-[#F4EFE6]/8 text-[#DFC592]">
+                {lifecycleView.phase === 'refunded' ? (
+                  <Check className="h-6 w-6 text-[#A3D9B1]" aria-hidden="true" />
+                ) : lifecycleView.phase === 'cancelled' ? (
+                  <XCircle className="h-6 w-6 text-[#C8C0B4]" aria-hidden="true" />
+                ) : (
+                  <AlertCircle className="h-6 w-6 text-[#E8A59D]" aria-hidden="true" />
+                )}
               </div>
               <div className="space-y-1.5 max-w-md">
-                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#E8A59D]">
-                  {order.refunded_at ? 'Balance refunded automatically' : 'Refund pending confirmation'}
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#DFC592]">
+                  {lifecycleView.shortLabel}
                 </p>
                 <h1 className="font-cc-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-[#F4EFE6]">
-                  We couldn&apos;t complete this consultation
+                  {lifecycleView.label}
                 </h1>
                 <p className="text-sm text-[#C8C0B4] leading-relaxed">
                   {reportMeta?.name || `${modeTag} Analysis`}
                 </p>
+                <div className="pt-1 flex justify-center">
+                  <ConsultationRefBadge reference={consultationRef} label="Reference" variant="dark" compact />
+                </div>
               </div>
             </div>
 
-            <div className="rounded-[16px] border border-[#7A3E36]/40 bg-[#7A3E36]/22 p-4 text-xs sm:text-[13px] text-[#F4EFE6]/90 leading-relaxed">
-              {order.error_message ||
-                (order.refunded_at
-                  ? `An unexpected interruption occurred before your analysis could finish. ${formatFixedUsd(
-                      order.credits_charged
-                    )} has been refunded to your wallet automatically, so you can try again anytime.`
-                  : 'An unexpected interruption occurred before your analysis could finish. Your refund is pending confirmation — please contact support if your balance does not update shortly.')}
+            <div className="rounded-[16px] border border-[#F4EFE6]/12 bg-[#1E1B17]/65 p-4 text-xs sm:text-[13px] text-[#F4EFE6]/90 leading-relaxed space-y-2">
+              <p>{lifecycleView.description}</p>
+              {order.refund_request_status && (
+                <p className="text-[#DFC592] text-xs font-medium pt-1">
+                  Support review status: {order.refund_request_status.replace(/_/g, ' ')}
+                </p>
+              )}
             </div>
           </section>
+
+          {canShowCancelAction && (
+            <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] p-4 space-y-3">
+              {!cancelConfirmOpen ? (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p className="text-xs text-[#5C5449]">
+                    You can cancel this paused consultation for a full refund of {formatFixedUsd(order.credits_charged)}.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setCancelConfirmOpen(true)}
+                    className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#7A3E36] px-4 py-2 text-xs font-bold text-[#FAF7F2] hover:bg-[#64322B] cursor-pointer cc-focus-ring"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    <span>Cancel &amp; refund</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-xs font-semibold text-[#3D3830]">
+                    Confirm cancellation and refund for {consultationRef}?
+                  </p>
+                  {cancelError && <p className="text-xs text-[#7A3E36]">{cancelError}</p>}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={cancelBusy}
+                      onClick={() => void handleCancelOrder()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#7A3E36] px-4 py-2 text-xs font-bold text-[#FAF7F2] disabled:opacity-55 cursor-pointer"
+                    >
+                      {cancelBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      <span>Confirm cancellation</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={cancelBusy}
+                      onClick={() => setCancelConfirmOpen(false)}
+                      className="rounded-xl border border-[#3D3830]/16 px-4 py-2 text-xs font-semibold text-[#5C5449] cursor-pointer"
+                    >
+                      Keep waiting
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {canShowSupportReview && (
+            <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] p-4 space-y-3">
+              {!supportOpen ? (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p className="text-xs text-[#5C5449]">
+                    Need help resolving this consultation or requesting a manual refund review?
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setSupportOpen(true)}
+                    className="shrink-0 rounded-xl border border-[#3D3830]/18 bg-[#FAF7F2] px-3.5 py-2 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer cc-focus-ring"
+                  >
+                    Request support review
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <label className="block text-xs font-semibold text-[#3D3830]">
+                    Note for support regarding {consultationRef}
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={supportReason}
+                    onChange={(e) => setSupportReason(e.target.value)}
+                    placeholder="Share what happened or how you would like us to help…"
+                    className="w-full rounded-xl border border-[#3D3830]/16 bg-[#FAF7F2] px-3 py-2 text-xs text-[#3D3830] focus:outline-none focus:border-[#8B7355]"
+                  />
+                  {supportError && <p className="text-xs text-[#7A3E36]">{supportError}</p>}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={supportBusy}
+                      onClick={() => void handleSubmitSupportReview()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A453D] px-4 py-2 text-xs font-bold text-[#FAF7F2] disabled:opacity-55 cursor-pointer"
+                    >
+                      {supportBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      <span>Submit request</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSupportOpen(false)}
+                      className="rounded-xl border border-[#3D3830]/16 px-4 py-2 text-xs font-semibold text-[#5C5449] cursor-pointer"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <Link
             to="/app/reports?tab=history"
@@ -1022,6 +1387,9 @@ const ReportOrderDetail: React.FC = () => {
               <h1 className="font-cc-display text-2xl sm:text-3xl md:text-4xl font-semibold tracking-[-0.025em] text-[#F4EFE6] text-balance">
                 {reportMeta?.name || `${modeTag} Analysis`}
               </h1>
+              <div className="mt-2.5">
+                <ConsultationRefBadge reference={consultationRef} label="Reference" variant="dark" compact />
+              </div>
               {profile && (
                 <p className="mt-2 text-xs text-[#F4EFE6]/70">
                   {profile.name}: {profile.birth_date} {profile.birth_time} · {profile.birth_city},{' '}
@@ -1375,6 +1743,15 @@ const ReportOrderDetail: React.FC = () => {
           </div>
         );
       })()}
+
+      {/* Admin-only Direct Consultation Inspector Modal (never rendered for standard customers) */}
+      {canInspectAdmin && inspectorOpen && order && (
+        <ReportOrderInspectorView
+          orderId={order.id}
+          getAccessToken={getAccessToken}
+          onClose={() => setInspectorOpen(false)}
+        />
+      )}
     </div>
   );
 };

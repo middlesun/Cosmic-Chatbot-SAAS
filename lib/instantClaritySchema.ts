@@ -1407,6 +1407,7 @@ export type ReportOrderLifecycleState =
   | 'recovering'
   | 'held'
   | 'failed'
+  | 'cancelled'
   | 'refunded'
   | 'completed';
 
@@ -1643,7 +1644,7 @@ export interface ReportOrderTrace {
   astrologyMode: 'vedic' | 'western';
   capturedAt: string;
   retentionExpiresAt: string;
-  finalStatus: 'queued' | 'processing' | 'completed' | 'failed';
+  finalStatus: 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled';
   errorCode: string | null;
   errorMessage: string | null;
   investigativeMandate: {
@@ -1742,6 +1743,16 @@ export interface ReportOrderTrace {
   isLegacyFallback?: boolean;
   fallbackNotice?: string | null;
   orderMeta?: ReportOrderTraceOrderMeta | null;
+  consultationRef?: string | null;
+  dispatchState?: string | null;
+  dispatchAttempts?: number | null;
+  dispatchLastError?: string | null;
+  telemetryRecorded?: boolean;
+  earlyCheckpoints?: Array<{
+    event: string;
+    at: string;
+    detail?: string | null;
+  }>;
 }
 
 export interface ReportOrderTracePiiContext {

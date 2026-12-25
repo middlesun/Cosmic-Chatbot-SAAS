@@ -3,7 +3,11 @@ import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { isOpenRouterConfiguredAsync } from '../services/openrouter';
 import { ensureReportCatalogSeeded } from '../services/reportDefaults';
-import { enqueueReportOrder } from '../workers/reportWorker';
+import {
+  deriveOrderLifecycleState,
+  enqueueReportOrder,
+  enqueueReportOrderAsync,
+} from '../workers/reportWorker';
 import {
   createSupabaseCheckoutAdapter,
   placeBatchOrdersWithDeps,
@@ -11,6 +15,10 @@ import {
   recordInstantClarityFunnelEvent,
   type CheckoutOrderItemInput,
 } from '../services/instantClarityCheckout';
+import {
+  buildCustomerLifecycleView,
+  resolveConsultationRef,
+} from '../../lib/instantClarityLifecycle';
 import { resolveLanguageMeta } from '../../lib/languageCatalog';
 import { translateReportMarkdown } from '../services/reportTranslation';
 import { getCompanionBySlug, normalizeCompanionSlug } from '../services/companionPresets';
@@ -118,18 +126,22 @@ export function computeOrderEta(params: {
   historyRows: EtaHistoryRow[];
   catalogStrategyMap: Map<string, CatalogStrategyMeta>;
   nowMs?: number;
+  isActivelyRunning?: boolean;
 }): ComputedOrderEta {
   const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
   const serverTime = new Date(nowMs).toISOString();
   const startMs = params.startIso ? Date.parse(params.startIso) : NaN;
-  const isTerminal = params.orderStatus === 'completed' || params.orderStatus === 'failed';
+  const isTerminal =
+    params.orderStatus === 'completed' ||
+    params.orderStatus === 'failed' ||
+    params.orderStatus === 'cancelled';
   const endMs = isTerminal && params.completedIso ? Date.parse(params.completedIso) : nowMs;
   const elapsedMs =
     Number.isFinite(startMs) && Number.isFinite(endMs)
       ? Math.max(0, endMs - startMs)
       : 0;
 
-  if (isTerminal) {
+  if (isTerminal || params.isActivelyRunning === false) {
     return {
       elapsedMs,
       estimatedRemainingMs: null,
@@ -507,7 +519,7 @@ router.post('/orders', requireAuth, async (req: AuthenticatedRequest, res) => {
   };
 
   const origin = `${req.protocol}://${req.get('host')}`;
-  const deps = createSupabaseCheckoutAdapter(enqueueReportOrder);
+  const deps = createSupabaseCheckoutAdapter(enqueueReportOrder, enqueueReportOrderAsync);
   const result = await placeSingleOrderWithDeps(
     {
       item,
@@ -536,6 +548,7 @@ router.post('/orders', requireAuth, async (req: AuthenticatedRequest, res) => {
     idempotentReplay: Boolean(result.idempotentReplay),
     chargeTxId: result.chargeTxId ?? result.orders?.[0]?.charge_tx_id ?? null,
     chargeReferenceId: result.chargeReferenceId ?? result.orders?.[0]?.charge_reference_id ?? null,
+    ...(result.dispatchOutcomes ? { dispatchOutcomes: result.dispatchOutcomes } : {}),
   });
 });
 
@@ -632,7 +645,7 @@ router.post('/orders/batch', requireAuth, async (req: AuthenticatedRequest, res)
   });
 
   const origin = `${req.protocol}://${req.get('host')}`;
-  const deps = createSupabaseCheckoutAdapter(enqueueReportOrder);
+  const deps = createSupabaseCheckoutAdapter(enqueueReportOrder, enqueueReportOrderAsync);
   const result = await placeBatchOrdersWithDeps(
     {
       items,
@@ -663,6 +676,7 @@ router.post('/orders/batch', requireAuth, async (req: AuthenticatedRequest, res)
     chargeReferenceId: result.chargeReferenceId ?? null,
     orders: result.orders || [],
     idempotentReplay: Boolean(result.idempotentReplay),
+    ...(result.dispatchOutcomes ? { dispatchOutcomes: result.dispatchOutcomes } : {}),
   });
 });
 
@@ -675,23 +689,42 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
   }
 
   const isPollMode = req.query.mode === 'poll';
+  const POLL_COLUMNS_P4 =
+    'id, consultation_ref, profile_id, partner_profile_id, batch_id, report_catalog_id, astrology_mode, user_questions, credits_charged, charge_tx_id, charge_reference_id, status, progress_step, stage_key, stage_started_at, dispatched_at, dispatch_state, dispatch_attempts, dispatch_last_error, lease_expires_at, last_heartbeat_at, last_progress_at, attempt_count, max_attempts, recovery_hold, pdf_status, pdf_url, audio_url, linked_conversation_id, error_message, refunded_at, cancelled_at, cancellation_reason, refund_request_status, refund_requested_at, queued_at, created_at, completed_at';
+  const DETAIL_COLUMNS_P4 =
+    'id, consultation_ref, user_id, profile_id, partner_profile_id, batch_id, report_catalog_id, astrology_mode, user_questions, credits_charged, charge_tx_id, charge_reference_id, status, progress_step, stage_key, stage_started_at, dispatched_at, dispatch_state, dispatch_attempts, dispatch_last_error, lease_expires_at, last_heartbeat_at, last_progress_at, attempt_count, max_attempts, recovery_hold, step_outputs_json, final_markdown, verification_json, pdf_status, pdf_url, audio_url, linked_conversation_id, error_message, refunded_at, cancelled_at, cancellation_reason, refund_request_status, refund_requested_at, queued_at, created_at, completed_at';
+  const POLL_COLUMNS_P3 =
+    'id, profile_id, partner_profile_id, batch_id, report_catalog_id, astrology_mode, user_questions, credits_charged, charge_tx_id, charge_reference_id, status, progress_step, stage_key, stage_started_at, dispatched_at, lease_expires_at, last_heartbeat_at, last_progress_at, attempt_count, max_attempts, recovery_hold, pdf_status, pdf_url, audio_url, linked_conversation_id, error_message, refunded_at, queued_at, created_at, completed_at';
+  const DETAIL_COLUMNS_P3 =
+    'id, user_id, profile_id, partner_profile_id, batch_id, report_catalog_id, astrology_mode, user_questions, credits_charged, charge_tx_id, charge_reference_id, status, progress_step, stage_key, stage_started_at, dispatched_at, lease_expires_at, last_heartbeat_at, last_progress_at, attempt_count, max_attempts, recovery_hold, step_outputs_json, final_markdown, verification_json, pdf_status, pdf_url, audio_url, linked_conversation_id, error_message, refunded_at, queued_at, created_at, completed_at';
   const POLL_COLUMNS =
     'id, profile_id, partner_profile_id, batch_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, stage_key, pdf_status, pdf_url, audio_url, linked_conversation_id, error_message, refunded_at, queued_at, created_at, completed_at';
   const DETAIL_COLUMNS =
     'id, user_id, profile_id, partner_profile_id, batch_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, stage_key, step_outputs_json, final_markdown, verification_json, pdf_status, pdf_url, audio_url, linked_conversation_id, error_message, refunded_at, queued_at, created_at, completed_at';
-  const orderRes = isPollMode
-    ? await supabaseAdmin
-        .from('report_orders')
-        .select(POLL_COLUMNS)
-        .eq('id', req.params.id)
-        .eq('user_id', req.appUser.id)
-        .maybeSingle()
-    : await supabaseAdmin
-        .from('report_orders')
-        .select(DETAIL_COLUMNS)
-        .eq('id', req.params.id)
-        .eq('user_id', req.appUser.id)
-        .maybeSingle();
+
+  let orderRes = await supabaseAdmin
+    .from('report_orders')
+    .select(isPollMode ? POLL_COLUMNS_P4 : DETAIL_COLUMNS_P4)
+    .eq('id', req.params.id)
+    .eq('user_id', req.appUser.id)
+    .maybeSingle();
+
+  if (orderRes.error) {
+    orderRes = await supabaseAdmin
+      .from('report_orders')
+      .select(isPollMode ? POLL_COLUMNS_P3 : DETAIL_COLUMNS_P3)
+      .eq('id', req.params.id)
+      .eq('user_id', req.appUser.id)
+      .maybeSingle();
+  }
+  if (orderRes.error) {
+    orderRes = await supabaseAdmin
+      .from('report_orders')
+      .select(isPollMode ? POLL_COLUMNS : DETAIL_COLUMNS)
+      .eq('id', req.params.id)
+      .eq('user_id', req.appUser.id)
+      .maybeSingle();
+  }
 
   let order: Record<string, unknown> | null =
     (orderRes.data as unknown as Record<string, unknown> | null) || null;
@@ -772,6 +805,7 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
 
   let batchSiblings: Array<{
     id: string;
+    consultation_ref: string;
     product_name: string;
     status: string;
     pdf_status: string;
@@ -792,6 +826,10 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
     }
     batchSiblings = siblingRows.map((s) => ({
       id: String(s.id),
+      consultation_ref: resolveConsultationRef({
+        id: String(s.id),
+        consultation_ref: typeof s.consultation_ref === 'string' ? s.consultation_ref : null,
+      }),
       product_name: sibCatMap.get(String(s.report_catalog_id || '')) || 'Consultation',
       status: String(s.status || 'queued'),
       pdf_status: String(s.pdf_status || 'pending'),
@@ -824,8 +862,57 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
   }
 
   const normalizedMode = orderRecord.astrology_mode === 'western' ? 'western' : 'vedic';
-  const isOrderActive =
-    orderRecord.status !== 'completed' && orderRecord.status !== 'failed';
+  const nowEvalMs = Date.now();
+  const rawLeaseExpMs =
+    typeof order.lease_expires_at === 'string' && order.lease_expires_at
+      ? Date.parse(order.lease_expires_at)
+      : NaN;
+  const hasActiveLease = Number.isFinite(rawLeaseExpMs) && rawLeaseExpMs > nowEvalMs;
+  const serverLifecycle = deriveOrderLifecycleState(
+    order as unknown as Parameters<typeof deriveOrderLifecycleState>[0],
+    nowEvalMs
+  );
+  const consultationRef = resolveConsultationRef({
+    id: orderRecord.id,
+    consultation_ref: typeof order.consultation_ref === 'string' ? order.consultation_ref : null,
+  });
+  const customerLifecycle = buildCustomerLifecycleView(
+    {
+      id: orderRecord.id,
+      consultation_ref: consultationRef,
+      status: orderRecord.status,
+      stage_key: typeof order.stage_key === 'string' ? order.stage_key : null,
+      progress_step: orderRecord.progress_step,
+      recovery_hold: order.recovery_hold === true,
+      dispatched_at: typeof order.dispatched_at === 'string' ? order.dispatched_at : null,
+      dispatch_state: typeof order.dispatch_state === 'string' ? order.dispatch_state : null,
+      dispatch_attempts: typeof order.dispatch_attempts === 'number' ? order.dispatch_attempts : null,
+      lease_expires_at: typeof order.lease_expires_at === 'string' ? order.lease_expires_at : null,
+      has_active_lease: hasActiveLease,
+      last_heartbeat_at: typeof order.last_heartbeat_at === 'string' ? order.last_heartbeat_at : null,
+      last_progress_at: typeof order.last_progress_at === 'string' ? order.last_progress_at : null,
+      attempt_count: typeof order.attempt_count === 'number' ? order.attempt_count : null,
+      max_attempts: typeof order.max_attempts === 'number' ? order.max_attempts : null,
+      credits_charged: Number(order.credits_charged || 0),
+      charge_tx_id: typeof order.charge_tx_id === 'string' ? order.charge_tx_id : null,
+      charge_reference_id:
+        typeof order.charge_reference_id === 'string' ? order.charge_reference_id : null,
+      refunded_at: typeof order.refunded_at === 'string' ? order.refunded_at : null,
+      cancelled_at: typeof order.cancelled_at === 'string' ? order.cancelled_at : null,
+      cancellation_reason:
+        typeof order.cancellation_reason === 'string' ? order.cancellation_reason : null,
+      error_message: typeof order.error_message === 'string' ? order.error_message : null,
+      queued_at: typeof order.queued_at === 'string' ? order.queued_at : null,
+      created_at: typeof order.created_at === 'string' ? order.created_at : null,
+      completed_at: typeof order.completed_at === 'string' ? order.completed_at : null,
+      refund_request_status:
+        typeof order.refund_request_status === 'string' ? order.refund_request_status : null,
+      lifecycle_state: serverLifecycle.lifecycleState,
+      is_stale: serverLifecycle.isStale,
+    },
+    nowEvalMs
+  );
+  const isOrderActive = customerLifecycle.isActivelyRunning;
   const orderStartIso =
     (typeof order.queued_at === 'string' && order.queued_at) ||
     (typeof order.created_at === 'string' && order.created_at) ||
@@ -915,6 +1002,7 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
     completedIso: orderCompletedIso,
     historyRows: etaHistoryRows,
     catalogStrategyMap,
+    isActivelyRunning: customerLifecycle.isActivelyRunning,
   });
 
   const notificationAvailable = isNotificationEmailAvailable();
@@ -922,12 +1010,22 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
     ? null
     : await getOrderNotificationDeliveryStatus(orderRecord.id);
 
+  // Never expose internal worker IDs or fencing tokens to customer clients
+  const safeOrderPayload: Record<string, unknown> = {
+    ...(order as unknown as Record<string, unknown>),
+    consultation_ref: consultationRef,
+    astrology_mode: normalizedMode,
+    completed_passes: completedPasses,
+    has_active_lease: hasActiveLease,
+    lifecycle_state: serverLifecycle.lifecycleState,
+    is_stale: serverLifecycle.isStale,
+  };
+  delete safeOrderPayload.lease_owner;
+  delete safeOrderPayload.lease_token;
+  delete safeOrderPayload.dispatch_last_error;
+
   res.json({
-    order: {
-      ...(order as unknown as Record<string, unknown>),
-      astrology_mode: normalizedMode,
-      completed_passes: completedPasses,
-    },
+    order: safeOrderPayload,
     reportMeta: catalogItem
       ? {
           id: catalogItem.id,
@@ -947,6 +1045,160 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
     isPreliminary: eta.isPreliminary,
     isExtendedProcessing: eta.isExtendedProcessing,
     eta,
+    customerLifecycle,
+  });
+});
+
+// 3b. Customer-safe Atomic Cancellation & Verified Refund
+router.post('/orders/:id/cancel', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const orderId = String(req.params.id || '').trim();
+  if (!orderId) {
+    res.status(400).json({ error: 'Order ID is required.' });
+    return;
+  }
+
+  const body = (req.body || {}) as Record<string, unknown>;
+  const reason =
+    typeof body.reason === 'string' && body.reason.trim()
+      ? body.reason.trim().slice(0, 240)
+      : 'Cancelled by customer before completion';
+
+  const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc('cancel_report_order_atomic', {
+    p_order_id: orderId,
+    p_user_id: req.appUser.id,
+    p_reason: reason,
+    p_cancelled_at: new Date().toISOString(),
+    p_is_admin: false,
+  });
+
+  if (rpcErr || !rpcData || typeof rpcData !== 'object') {
+    if (rpcErr?.code === '42883') {
+      res.status(503).json({
+        code: 'CANCEL_RPC_UNAVAILABLE',
+        error:
+          'Automated cancellation is temporarily unavailable while a database update is pending. Please contact support to cancel this consultation.',
+      });
+      return;
+    }
+    res.status(500).json({
+      error: rpcErr?.message || 'Unable to cancel this consultation right now.',
+    });
+    return;
+  }
+
+  const payload = rpcData as Record<string, unknown>;
+  const outcome = String(payload.outcome || 'cancel_failed');
+  if (payload.ok === true) {
+    res.json({
+      ok: true,
+      outcome,
+      orderId: String(payload.order_id || orderId),
+      consultationRef: resolveConsultationRef({
+        id: String(payload.order_id || orderId),
+        consultation_ref:
+          typeof payload.consultation_ref === 'string' ? payload.consultation_ref : null,
+      }),
+      refundedCredits: Number(payload.refunded_credits ?? 0),
+      idempotentReplay: payload.idempotent_replay === true,
+      refundTxId: typeof payload.refund_tx_id === 'string' ? payload.refund_tx_id : null,
+    });
+    return;
+  }
+
+  const statusCode =
+    outcome === 'not_found'
+      ? 404
+      : outcome === 'forbidden'
+        ? 403
+        : outcome === 'active_processing' ||
+            outcome === 'recovery_hold' ||
+            outcome === 'debit_unverified' ||
+            outcome === 'already_completed' ||
+            outcome === 'already_refunded'
+          ? 409
+          : 400;
+
+  res.status(statusCode).json({
+    ok: false,
+    code: outcome.toUpperCase(),
+    outcome,
+    error: String(payload.error || 'This consultation cannot be cancelled automatically.'),
+  });
+});
+
+// 3c. Customer Support / Refund Review Request (for completed, held, or unverified-debit orders)
+router.post('/orders/:id/refund-request', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const orderId = String(req.params.id || '').trim();
+  const body = (req.body || {}) as Record<string, unknown>;
+  const reason =
+    typeof body.reason === 'string' && body.reason.trim()
+      ? body.reason.trim().slice(0, 600)
+      : '';
+
+  if (!reason || reason.length < 6) {
+    res.status(400).json({ error: 'Please share a brief note describing your request.' });
+    return;
+  }
+
+  const { data: orderRow, error: orderErr } = await supabaseAdmin
+    .from('report_orders')
+    .select('id, user_id, status, refunded_at, credits_charged')
+    .eq('id', orderId)
+    .eq('user_id', req.appUser.id)
+    .maybeSingle();
+
+  if (orderErr || !orderRow) {
+    res.status(404).json({ error: 'Consultation not found.' });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const consultationRef = resolveConsultationRef({ id: orderId });
+
+  const updRes = await supabaseAdmin
+    .from('report_orders')
+    .update({
+      refund_request_status: 'requested',
+      refund_requested_at: nowIso,
+      refund_request_reason: reason,
+    })
+    .eq('id', orderId)
+    .eq('user_id', req.appUser.id);
+
+  if (updRes.error) {
+    // Gracefully handle pre-057 schema without pretending the DB saved the column
+    const supportFallback = await supabaseAdmin.from('support_tickets').insert({
+      user_id: req.appUser.id,
+      subject: `Consultation review request: ${consultationRef}`,
+      message: `Consultation ${consultationRef} (${orderId})\n\n${reason}`,
+      status: 'open',
+    });
+    if (supportFallback.error) {
+      res.status(503).json({
+        error: `Please email support@cosmiccouncil.pro referencing ${consultationRef} so our team can assist you.`,
+      });
+      return;
+    }
+  }
+
+  res.status(201).json({
+    ok: true,
+    orderId,
+    consultationRef,
+    refundRequestStatus: 'requested',
+    message: `Your review request has been logged for ${consultationRef}. Our support team will follow up carefully.`,
   });
 });
 

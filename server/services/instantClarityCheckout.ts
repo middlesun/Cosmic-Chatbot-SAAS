@@ -25,6 +25,9 @@ import {
   sanitizeFunnelEventPayload,
   type IntakeFieldSpec,
 } from '../../lib/instantClaritySchema';
+import { resolveConsultationRef } from '../../lib/instantClarityLifecycle';
+
+export type CheckoutDispatchOutcome = 'sent' | 'sent_ack_uncertain' | 'failed' | 'local_fallback';
 
 export const CUSTOM_CONTEXT_MAX_CHARS = 50_000;
 export const MAX_CUSTOM_SPECIFIC_QUESTIONS = 5;
@@ -136,6 +139,11 @@ export interface CheckoutOrderRecord {
   progress_step?: string | null;
   pdf_status?: string | null;
   queued_at?: string | null;
+  consultation_ref?: string | null;
+  dispatch_state?: string | null;
+  dispatch_attempts?: number | null;
+  dispatch_last_error?: string | null;
+  cancelled_at?: string | null;
   created_at?: string;
 }
 
@@ -148,6 +156,11 @@ export interface CheckoutResult {
   chargeTxId?: string | null;
   chargeReferenceId?: string | null;
   orders?: CheckoutOrderRecord[];
+  dispatchOutcomes?: Array<{
+    orderId: string;
+    consultationRef: string;
+    outcome: CheckoutDispatchOutcome;
+  }>;
   error?: string;
   code?: string;
   details?: Record<string, unknown>;
@@ -209,6 +222,11 @@ export interface CheckoutPersistenceAdapter {
     metadata?: Record<string, string | number | boolean | null>;
   }): Promise<void>;
   enqueueOrder(orderId: string, appOrigin: string, astrologyMode: 'vedic' | 'western'): void;
+  enqueueOrderAsync?(
+    orderId: string,
+    appOrigin: string,
+    astrologyMode: 'vedic' | 'western'
+  ): Promise<CheckoutDispatchOutcome>;
 }
 
 export interface CheckoutActor {
@@ -216,6 +234,9 @@ export interface CheckoutActor {
   creditsBalance: number;
   defaultAstrologyMode?: string | null;
 }
+
+const SAFE_ORDER_RETURN_COLUMNS_P4 =
+  'id, user_id, profile_id, partner_profile_id, profile_snapshot_json, partner_profile_snapshot_json, report_catalog_id, astrology_mode, user_questions, intake_answers_json, custom_question_text, custom_scope_accepted_at, idempotency_key, batch_id, charge_tx_id, charge_reference_id, refund_tx_id, credits_charged, status, progress_step, pdf_status, queued_at, consultation_ref, dispatch_state, dispatch_attempts, dispatch_last_error, cancelled_at, created_at';
 
 const SAFE_ORDER_RETURN_COLUMNS_P3 =
   'id, user_id, profile_id, partner_profile_id, profile_snapshot_json, partner_profile_snapshot_json, report_catalog_id, astrology_mode, user_questions, intake_answers_json, custom_question_text, custom_scope_accepted_at, idempotency_key, batch_id, charge_tx_id, charge_reference_id, refund_tx_id, credits_charged, status, progress_step, pdf_status, queued_at, created_at';
@@ -842,13 +863,44 @@ async function executeCheckoutWithDeps(params: {
       };
     }
 
+    const dispatchOutcomes: Array<{
+      orderId: string;
+      consultationRef: string;
+      outcome: CheckoutDispatchOutcome;
+    }> = [];
+
+    const normalizedOrders = atomicRes.orders.map((order) => ({
+      ...order,
+      consultation_ref: resolveConsultationRef(order),
+    }));
+
     if (!atomicRes.idempotentReplay) {
-      for (let i = 0; i < atomicRes.orders.length; i++) {
-        const order = atomicRes.orders[i];
+      for (let i = 0; i < normalizedOrders.length; i++) {
+        const order = normalizedOrders[i];
         const item = prepared[i];
         const mode: 'vedic' | 'western' =
           order.astrology_mode === 'western' ? 'western' : item?.astrologyMode || 'vedic';
-        params.deps.enqueueOrder(order.id, params.appOrigin, mode);
+
+        let outcome: CheckoutDispatchOutcome = 'local_fallback';
+        if (params.deps.enqueueOrderAsync) {
+          try {
+            outcome = await params.deps.enqueueOrderAsync(order.id, params.appOrigin, mode);
+          } catch (err) {
+            logger.error(
+              '[instantClarityCheckout] Awaited queue dispatch threw after atomic debit (order remains queued for reconciliation)',
+              { orderId: order.id, error: err instanceof Error ? err.message : String(err) }
+            );
+            outcome = 'failed';
+          }
+        } else {
+          params.deps.enqueueOrder(order.id, params.appOrigin, mode);
+        }
+
+        dispatchOutcomes.push({
+          orderId: order.id,
+          consultationRef: order.consultation_ref,
+          outcome,
+        });
 
         if (item) {
           await params.deps
@@ -878,7 +930,19 @@ async function executeCheckoutWithDeps(params: {
       totalCreditsCharged: atomicRes.totalCreditsCharged,
       chargeTxId: atomicRes.chargeTxId,
       chargeReferenceId: atomicRes.chargeReferenceId,
-      orders: atomicRes.orders,
+      orders: normalizedOrders.map((order) => {
+        const match = dispatchOutcomes.find((d) => d.orderId === order.id);
+        return match
+          ? {
+              ...order,
+              dispatch_state:
+                match.outcome === 'sent_ack_uncertain'
+                  ? order.dispatch_state || 'sending'
+                  : match.outcome,
+            }
+          : order;
+      }),
+      ...(dispatchOutcomes.length > 0 ? { dispatchOutcomes } : {}),
     };
   }
 
@@ -980,10 +1044,43 @@ async function executeCheckoutWithDeps(params: {
   }
 
   // 6. Enqueue each order independently + emit privacy-safe 'purchased' funnel events
+  const dispatchOutcomes: Array<{
+    orderId: string;
+    consultationRef: string;
+    outcome: CheckoutDispatchOutcome;
+  }> = [];
+
   for (let i = 0; i < insertedOrders.length; i++) {
     const order = insertedOrders[i];
     const item = prepared[i];
-    params.deps.enqueueOrder(order.id, params.appOrigin, item.astrologyMode);
+    const consultationRef = resolveConsultationRef(order);
+    let outcome: CheckoutDispatchOutcome = 'local_fallback';
+
+    if (params.deps.enqueueOrderAsync) {
+      try {
+        outcome = await params.deps.enqueueOrderAsync(order.id, params.appOrigin, item.astrologyMode);
+      } catch (err) {
+        logger.error(
+          '[instantClarityCheckout] Awaited queue dispatch threw in legacy checkout path (order remains queued)',
+          { orderId: order.id, error: err instanceof Error ? err.message : String(err) }
+        );
+        outcome = 'failed';
+      }
+    } else {
+      params.deps.enqueueOrder(order.id, params.appOrigin, item.astrologyMode);
+    }
+
+    dispatchOutcomes.push({
+      orderId: order.id,
+      consultationRef,
+      outcome,
+    });
+    insertedOrders[i] = {
+      ...order,
+      consultation_ref: consultationRef,
+      dispatch_state:
+        outcome === 'sent_ack_uncertain' ? order.dispatch_state || 'sending' : outcome,
+    };
 
     await params.deps
       .recordFunnelEvent({
@@ -1011,6 +1108,7 @@ async function executeCheckoutWithDeps(params: {
     chargeTxId: insertedOrders[0]?.charge_tx_id ?? null,
     chargeReferenceId: chargeRefId,
     orders: insertedOrders,
+    dispatchOutcomes,
   };
 }
 
@@ -1064,7 +1162,12 @@ function isMissingColumnErr(err: { code?: string; message?: string } | null | un
 }
 
 export function createSupabaseCheckoutAdapter(
-  enqueueOrder: (orderId: string, appOrigin: string, astrologyMode: 'vedic' | 'western') => void
+  enqueueOrder: (orderId: string, appOrigin: string, astrologyMode: 'vedic' | 'western') => void,
+  enqueueOrderAsync?: (
+    orderId: string,
+    appOrigin: string,
+    astrologyMode: 'vedic' | 'western'
+  ) => Promise<CheckoutDispatchOutcome>
 ): CheckoutPersistenceAdapter {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) {
@@ -1081,34 +1184,45 @@ export function createSupabaseCheckoutAdapter(
 
     async findOrdersByIdempotencyKeys(userId, keys) {
       if (keys.length === 0) return [];
-      const p3Res = await supabaseAdmin
+      const p4Res = await supabaseAdmin
         .from('report_orders')
-        .select(SAFE_ORDER_RETURN_COLUMNS_P3)
+        .select(SAFE_ORDER_RETURN_COLUMNS_P4)
         .eq('user_id', userId)
         .in('idempotency_key', keys)
         .order('created_at', { ascending: true });
-      if (!p3Res.error) {
-        return (p3Res.data || []) as unknown as CheckoutOrderRecord[];
+      if (!p4Res.error) {
+        return (p4Res.data || []) as unknown as CheckoutOrderRecord[];
       }
-      if (isMissingColumnErr(p3Res.error)) {
-        const res = await supabaseAdmin
+      if (isMissingColumnErr(p4Res.error)) {
+        const p3Res = await supabaseAdmin
           .from('report_orders')
-          .select(SAFE_ORDER_RETURN_COLUMNS)
+          .select(SAFE_ORDER_RETURN_COLUMNS_P3)
           .eq('user_id', userId)
           .in('idempotency_key', keys)
           .order('created_at', { ascending: true });
-        if (!res.error) {
-          return (res.data || []) as unknown as CheckoutOrderRecord[];
+        if (!p3Res.error) {
+          return (p3Res.data || []) as unknown as CheckoutOrderRecord[];
         }
-        if (isMissingColumnErr(res.error)) {
-          const fallbackRes = await supabaseAdmin
+        if (isMissingColumnErr(p3Res.error)) {
+          const res = await supabaseAdmin
             .from('report_orders')
-            .select(SAFE_ORDER_RETURN_COLUMNS_NO_SNAPSHOT)
+            .select(SAFE_ORDER_RETURN_COLUMNS)
             .eq('user_id', userId)
             .in('idempotency_key', keys)
             .order('created_at', { ascending: true });
-          if (!fallbackRes.error) {
-            return (fallbackRes.data || []) as unknown as CheckoutOrderRecord[];
+          if (!res.error) {
+            return (res.data || []) as unknown as CheckoutOrderRecord[];
+          }
+          if (isMissingColumnErr(res.error)) {
+            const fallbackRes = await supabaseAdmin
+              .from('report_orders')
+              .select(SAFE_ORDER_RETURN_COLUMNS_NO_SNAPSHOT)
+              .eq('user_id', userId)
+              .in('idempotency_key', keys)
+              .order('created_at', { ascending: true });
+            if (!fallbackRes.error) {
+              return (fallbackRes.data || []) as unknown as CheckoutOrderRecord[];
+            }
           }
         }
       }
@@ -1381,6 +1495,7 @@ export function createSupabaseCheckoutAdapter(
     },
 
     enqueueOrder,
+    ...(enqueueOrderAsync ? { enqueueOrderAsync } : {}),
   };
 }
 

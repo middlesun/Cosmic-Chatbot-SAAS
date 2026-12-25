@@ -62,6 +62,7 @@ export interface InstantClarityCatalogResponse {
   products: InstantClarityProductDTO[];
   creditPacksSummary: CreditPackPricingLike[];
   customPricing?: InstantClarityCustomPricingDTO;
+  customTemplateAvailable?: boolean;
   fetchedAt: string;
 }
 
@@ -92,6 +93,7 @@ export interface OrderEtaDTO {
 
 export interface UserOrderLightDTO {
   id: string;
+  consultation_ref?: string | null;
   batch_id?: string | null;
   report_catalog_id: string;
   product_slug?: string | null;
@@ -101,14 +103,32 @@ export interface UserOrderLightDTO {
   partner_profile_id?: string | null;
   partner_profile_name?: string | null;
   status: string;
+  stage_key?: string | null;
   pdf_status?: string | null;
   progress_step?: string | null;
+  recovery_hold?: boolean | null;
+  dispatch_state?: string | null;
+  dispatched_at?: string | null;
+  lease_expires_at?: string | null;
+  has_active_lease?: boolean;
+  last_heartbeat_at?: string | null;
+  last_progress_at?: string | null;
+  attempt_count?: number | null;
+  max_attempts?: number | null;
+  is_stale?: boolean;
   credits_charged: number;
+  charge_tx_id?: string | null;
+  charge_reference_id?: string | null;
   refunded_at?: string | null;
+  cancelled_at?: string | null;
+  cancellation_reason?: string | null;
+  refund_request_status?: string | null;
+  queued_at?: string | null;
   created_at: string;
   completed_at?: string | null;
   linked_conversation_id?: string | null;
   custom_question_text?: string | null;
+  customerLifecycle?: import('../../lib/instantClarityLifecycle').CustomerLifecycleView;
 }
 
 export interface ConsultationTrayItem {
