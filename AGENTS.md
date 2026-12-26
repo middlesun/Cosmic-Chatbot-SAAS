@@ -198,6 +198,8 @@ Avoid duplicate or conflicting sources of truth. Update affected documents **in 
 | **`/docs/AUTONOMOUS_PREPARATION_SERVICE.md`** | Preparation queue/worker service architecture & runner operational guide |
 | **`/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md`** | Numerical parity & astronomical convention discrepancies (`Issues #1–#8`, `OAR-01`–`OAR-10`) |
 | **`/docs/DOCS_INDEX.md`** | Master redirect index, task-based lookup guide, and reconstruction contract for consolidated `/docs/volumes/VOL_01..06_*.md` archive documents |
+| **`/scripts/SCRIPTS_ARCHIVE_INDEX.md`** | Redirect index for archived one-time utilities, legacy benchmarks, and superseded sub-phase scripts stored outside AI Studio (`archive/scripts/`) |
+| **`/supabase/MIGRATIONS_ARCHIVE_INDEX.md`** | Redirect index & doc-recorded status log for archived historical confirmed-applied migrations (`001–024`, `033–035`) stored outside AI Studio (`archive/supabase/`) |
 | **`/ROADMAP.md`** | Preserved historical record of initial Phases 1–6 SaaS buildout; defers active product/engineering direction to `/docs/DEVELOPMENT_PLAN.md` |
 
 Rules when updating documentation:
@@ -205,6 +207,68 @@ Rules when updating documentation:
 - Preserve stable `OPS-001`–`OPS-016` and `ADR` IDs; mark superseded decisions explicitly rather than erasing history.
 - Record branch/commit, applied migrations vs. disk migrations, deployment state, remaining blockers, and next approval required.
 - **Never commit real API keys, secret tokens, passwords, personal profile UUIDs, personal emails, birth dates/times/coordinates, or raw private consultation traces into any Markdown file.**
+
+### 5.4 Consolidated Workspace File Tree (`docs/`, `scripts/`, `supabase/`)
+
+Post-integration layout after applying both the **Documentation Consolidation (`64 → 38`)** and **Scripts & Migrations Optimisation (`192 → 141`)** packages (combined reduction: **`−77` files**):
+
+```text
+docs/                                                       (38 files | −26 net; redirect hub: DOCS_INDEX.md)
+├── DOCS_INDEX.md                                           (central lookup & original-path redirect table)
+├── PROJECT_STATUS.md                                       (living state & active gate)
+├── DEVELOPMENT_PLAN.md                                     (product & engineering roadmap 03C–05)
+├── CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md    (controlling CI plan & mandate)
+├── CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md      (append-only CI changelog)
+├── OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md          (OPS-001–016, ADRs, budgets, runbooks)
+├── SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md               (security, commercial & ChatBot D registry)
+├── VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md              (shared Vedic backbone, AC01–AC12, 76-error register)
+├── SHADBALA_BHAVABALA_ISSUE_REGISTER.md                    (Shadbala/Bhavabala register; 7 code refs)
+├── FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md                  (frozen P0–P8 ledger)
+├── INSTANT_CLARITY_CLOSURE_AND_HANDOVER.md                 (Instant Clarity closure & handover)
+├── AUTONOMOUS_PREPARATION_SERVICE.md                       (prep queue/worker ops guide)
+├── CLOUDFLARE_DEPLOYMENT_AND_RECOVERY.md                   (Cloudflare deploy & recovery guide)
+├── ANALYTICAL_KERNEL_K07.md                                (script-read: auditVerificationReport.ts)
+├── DEV07_K08_K09_CHECKPOINT.md                             (script-read: auditVerificationReport.ts)
+├── QUANTITATIVE_KERNEL_Q01.md                              (script-read: auditVerificationReport.ts)
+├── QUANTITATIVE_KERNEL_Q02.md                              (script-read: auditVerificationReport.ts)
+├── QUANTITATIVE_KERNEL_Q05_Q06.md                          (script-read: verifyQ05Q06Acceptance.ts + audit)
+├── QUANTITATIVE_KERNEL_Q07_Q08.md                          (script-read: verifyQ07Q08Acceptance.ts)
+├── UPCOMING_ENGINE_ARCHITECTURE.md                         (script-read: auditVerificationReport.ts)
+├── volumes/                                                (6 verbatim archive volumes | 33 source docs)
+│   ├── VOL_01_ANALYTICAL_KERNELS_K01_K06.md                (6 docs | K01–K06)
+│   ├── VOL_02_KERNEL_SPECS_K05_K09_AND_DIRECTIVE.md        (6 docs | Approval Directive + K05–K09 specs)
+│   ├── VOL_03_QUANTITATIVE_AND_DEV_CHECKPOINTS.md          (5 docs | Q03–Q04, DEV08–10, V2 Layer C)
+│   ├── VOL_04_PHASED_IMPLEMENTATION_PLANS_ARCHIVE.md       (5 docs | P0–P8, DEV06, DEV07, Pkg 05, Q02)
+│   ├── VOL_05_ASTROLOGY_ENGINE_LIBRARIES_AND_SCHEMAS.md    (8 docs | Vedic/Western libs, DKP/JEV, SUTRA)
+│   └── VOL_06_PROJECT_HISTORY_CONFIG_AND_IDEAS.md          (3 docs | KT, Phase 2 guide, Ideas)
+├── specs/
+│   └── CosmicCouncil_Final_Foundational_Development_Master_v1.0_7643de8c.md  (standalone 531 KB spec)
+├── catalogue/
+│   └── instant_clarity_curated_20_import.json              (1 file | script-read)
+├── phase2-exports/                                         (6 JSON files | A–C script-read, D templates)
+└── v2-templates/                                           (4 JSON files | retained untouched)
+
+scripts/                                                    (107 files | −25 net; 26 Group B archived externally)
+├── SCRIPTS_ARCHIVE_INDEX.md                                (redirect index for archived scripts)
+├── lib/                                                    (2 files: cliEnv.ts, snapshotArtifactBuilder.ts)
+├── fixtures/                                               (7 files: 3 charts/ + 3 JSONs + freeastroapiExportAdapter.ts)
+├── validateCloudflareInfra.mjs / verifyDeploymentHealth.mjs (package.json build & cf:* scripts)
+├── runPreparationWorker.ts / backfillSnapshots.ts          (operational CLIs)
+├── auditVerificationReport.ts / auditKnowledgeCatalogReconciliation.ts  (cross-script deps)
+├── verifyOperationalFixes.ts / verifyCloudflareOptimizations.ts / verifyProductionBudgets.ts /
+│   verifyAnalyticalEquivalence.ts / verifyPhase2SnapshotIsolation.ts    (package.json verify:i2)
+└── [86 retained verification & regression suites]          (77 Group A + 9 Group C conditional retained)
+
+supabase/                                                   (34 files | −26 net; 27 Group B archived externally)
+├── MIGRATIONS_ARCHIVE_INDEX.md                             (redirect index & doc-recorded migration log)
+└── migrations/                                             (29 numbered SQL files + 4 drafts)
+    ├── 025–032, 036–038                                    (11 confirmed-applied, script-read)
+    ├── 039–047, 049–050                                    (11 Group D: unapplied/pending/uncertain — retained)
+    ├── 051–057                                             (7 recent confirmed-applied security/finance/IC)
+    └── drafts/                                             (4 unapplied drafts: draft_048, draft_058, 2 unnumbered)
+```
+
+*External archives (kept outside the AI Studio workspace): `docs/` original 64 files in `CosmicCouncil_Consolidated_Documentation.zip` (`rollback/`); `scripts/` 26 Group B files and `supabase/` 27 Group B files (`001–024`, `033–035`) in `CosmicCouncil_Scripts_And_Migrations_Optimisation.zip` (`archive/`).*
 
 ---
 
