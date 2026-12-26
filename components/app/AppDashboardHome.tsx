@@ -80,7 +80,7 @@ const formatRelativeDate = (iso: string): string => {
 const AppDashboardHome: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { appUser, stats, isPreviewMode, getAccessToken, astrologyMode, setAstrologyMode } = useAuth();
+  const { appUser, stats, isPreviewMode, isForcedDemoMode, getAccessToken, astrologyMode, setAstrologyMode } = useAuth();
   const activeProfileCtx = useOptionalActiveProfile();
   const activeCtxProfile = activeProfileCtx?.activeProfile || null;
   const [summary, setSummary] = useState<HomeSummaryResponse | null>(() =>
@@ -156,6 +156,9 @@ const AppDashboardHome: React.FC = () => {
       setCatalogApps(CLIENT_MINI_APPS);
       setFavoriteSlugs(PREVIEW_HOME_SUMMARY.favoriteAppSlugs);
       setSummaryLoading(false);
+      if (isForcedDemoMode) {
+        return;
+      }
       fetch('/api/public/apps')
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
@@ -202,7 +205,7 @@ const AppDashboardHome: React.FC = () => {
     } finally {
       setSummaryLoading(false);
     }
-  }, [getAccessToken, isPreviewMode]);
+  }, [getAccessToken, isForcedDemoMode, isPreviewMode]);
 
   useEffect(() => {
     void loadHomeSummary();

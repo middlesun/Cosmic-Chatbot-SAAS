@@ -2,14 +2,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   BookOpen,
+  BookmarkCheck,
+  BookmarkPlus,
   Check,
   ChevronDown,
   ChevronUp,
   Compass,
-  FileText,
   HeartHandshake,
   Lightbulb,
   ListOrdered,
+  Loader2,
   Menu,
   MessageSquarePlus,
   PanelLeftOpen,
@@ -55,27 +57,44 @@ import CouncilToCompanionModal, {
 import SharedReadingNotesModal from './SharedReadingNotesModal';
 import ChatBirthChartDrawer from './ChatBirthChartDrawer';
 import QuickLanguagePopover from './QuickLanguagePopover';
+import { ChatTypographyPopover } from './ChatTypographyPopover';
+import { ReadingModeButton } from './ui/ReadingModeButton';
+import {
+  createUniqueTabId,
+  normalizeAndDedupeTabs,
+  resolveExclusiveActiveTabId,
+} from './chatTabUtils';
 import EmbeddedChartExplorer from './intelligence/EmbeddedChartExplorer';
 import type { ChartIntelligenceSliceKey } from './intelligence/intelligenceTypes';
 import ConsultationInspectorView from '../admin/ConsultationInspectorView';
 import type { ConsultationInspectorTrace } from '../../lib/consultationInspectorTypes';
 import { getUserProfileDisplayLabel, isAffirmativeReply } from './chatUtilities';
+import { resolveLanguageMeta } from '../../lib/languageCatalog';
+import {
+  AUTO_LANGUAGE_SLUG,
+  isAutoLanguageValue,
+} from '../../lib/languageDetection';
 import {
   CHAT_NUMERIC_FONT_OPTIONS,
   COMPANION_LABEL_PLURAL,
   COMPANION_LABEL_SINGULAR,
   DEFAULT_COUNCIL_EXPERT_SLUG,
   isConsultantCatalogEntryAllowed,
+  makeChatTranslationKey,
   normalizeCouncilSlug,
+  readAccountReadingFont,
+  writeAccountReadingFont,
   type ActiveChatTab,
   type AskLaterItem,
   type AuthorizedEntityCitationClient,
   type ChatAttachmentInput,
   type ChatCatalog,
   type ChatMessageRecord,
+  type ChatMessageTranslationRecord,
   type ChatNumericFont,
   type ChatPillar,
   type ChatProfile,
+  type ChatReadingFont,
   type ChatResponseLength,
   type ChatStyle,
   type ChatToneMode,
@@ -372,7 +391,8 @@ function loadInitialTabs(isPreview: boolean): ActiveChatTab[] {
       }))
       .slice(0, MAX_ACTIVE_TABS);
 
-    return sanitized.length > 0 ? sanitized : DEFAULT_CORE_TABS;
+    const normalized = normalizeAndDedupeTabs(sanitized, MAX_ACTIVE_TABS);
+    return normalized.length > 0 ? normalized : DEFAULT_CORE_TABS;
   } catch {
     return DEFAULT_CORE_TABS;
   }
@@ -383,9 +403,7 @@ function loadInitialActiveTabId(initialTabs: ActiveChatTab[], isPreview: boolean
   if (isPreview) return fallback;
   try {
     const saved = localStorage.getItem(ACTIVE_TAB_ID_STORAGE_KEY)?.trim();
-    if (saved && initialTabs.some((t) => t.tabId === saved)) {
-      return saved;
-    }
+    return resolveExclusiveActiveTabId(initialTabs, saved) || fallback;
   } catch {
     // Ignore storage access errors
   }
@@ -457,7 +475,13 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   const [expertSlug, setExpertSlug] = useState(
     normalizeCouncilSlug(appUser?.default_expert)
   );
-  const [languageSlug, setLanguageSlug] = useState(appUser?.default_language || 'English');
+  const [languageSlug, setLanguageSlug] = useState<string>(() => {
+    const saved = appUser?.default_language;
+    if (saved && !isAutoLanguageValue(saved) && saved.trim().toLowerCase() !== 'english') {
+      return saved;
+    }
+    return AUTO_LANGUAGE_SLUG;
+  });
   const [toneMode, setToneMode] = useState<ChatToneMode>('technical');
   const [responseLength, setResponseLength] = useState<ChatResponseLength>('detailed');
   const [defaultReadingMode, setDefaultReadingMode] = useState<'simple' | 'detailed'>(() => {
@@ -532,6 +556,135 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     }
   }, [appUser?.chat_numeric_font]);
 
+  useEffect(() => {
+    if (appUser?.chat_font_size) {
+      setChatFontSize(appUser.chat_font_size);
+    }
+  }, [appUser?.chat_font_size]);
+
+  const [readingFont, setReadingFont] = useState<ChatReadingFont>(() =>
+    isPreviewMode || embeddedPreview ? 'default' : readAccountReadingFont(appUser?.id)
+  );
+  useEffect(() => {
+    if (isPreviewMode || embeddedPreview) {
+      setReadingFont('default');
+      return;
+    }
+    setReadingFont(readAccountReadingFont(appUser?.id));
+  }, [appUser?.id, embeddedPreview, isPreviewMode]);
+
+  const handleChangeReadingFont = useCallback(
+    (nextFont: ChatReadingFont) => {
+      setReadingFont(nextFont);
+      if (isPreviewMode || embeddedPreview) return;
+      writeAccountReadingFont(appUser?.id, nextFont);
+    },
+    [appUser?.id, embeddedPreview, isPreviewMode]
+  );
+
+  const handleChangeChatFontSize = useCallback(
+    (nextSize: ChatFontSize) => {
+      setChatFontSize(nextSize);
+      if (isPreviewMode || embeddedPreview) return;
+      void (async () => {
+        try {
+          const token = await getAccessToken();
+          if (!token) return;
+          await fetch('/api/app/me/preferences', {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ chat_font_size: nextSize }),
+          });
+        } catch {
+          // Keep live preference applied
+        }
+      })();
+    },
+    [embeddedPreview, getAccessToken, isPreviewMode]
+  );
+
+  const handleChangeChatNumericFont = useCallback(
+    (nextNumeric: ChatNumericFont) => {
+      setUserNumericFont(nextNumeric);
+      if (isPreviewMode || embeddedPreview) return;
+      try {
+        localStorage.setItem(CHAT_NUMERIC_FONT_STORAGE_KEY, nextNumeric);
+      } catch {
+        // Ignore storage quota errors
+      }
+      void (async () => {
+        try {
+          const token = await getAccessToken();
+          if (!token) return;
+          await fetch('/api/app/me/preferences', {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ chat_numeric_font: nextNumeric }),
+          });
+        } catch {
+          // Keep live preference applied
+        }
+      })();
+    },
+    [embeddedPreview, getAccessToken, isPreviewMode]
+  );
+
+  // Persisted Save Chat snapshot revisions keyed by conversationId
+  const [savedTranscriptRevisions, setSavedTranscriptRevisions] = useState<
+    Record<string, { messageCount: number; lastMessageId: string | null; noteId: string; savedAt: string }>
+  >({});
+
+  const loadSavedTranscriptRevisions = useCallback(async () => {
+    if (isPreviewMode || embeddedPreview) return;
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      const res = await fetch('/api/notes?noteType=conversation', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      const notes = Array.isArray(data.notes) ? data.notes : [];
+      const nextMap: Record<
+        string,
+        { messageCount: number; lastMessageId: string | null; noteId: string; savedAt: string }
+      > = {};
+      for (const note of notes) {
+        const refId = typeof note?.source_ref_id === 'string' ? note.source_ref_id : '';
+        if (!refId.startsWith('conv:')) continue;
+        const convId = refId.slice(5);
+        if (!convId || nextMap[convId]) continue; // list is DESC by created_at; keep latest
+        const snap = note?.transcript_json;
+        const msgs = Array.isArray(snap?.messages) ? snap.messages : [];
+        const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+        nextMap[convId] = {
+          messageCount: typeof snap?.messageCount === 'number' ? snap.messageCount : msgs.length,
+          lastMessageId: typeof lastMsg?.id === 'string' ? lastMsg.id : null,
+          noteId: String(note.id || ''),
+          savedAt: String(snap?.savedAt || note.created_at || ''),
+        };
+      }
+      setSavedTranscriptRevisions(nextMap);
+    } catch {
+      // Non-blocking UI hint
+    }
+  }, [embeddedPreview, getAccessToken, isPreviewMode]);
+
+  useEffect(() => {
+    void loadSavedTranscriptRevisions();
+  }, [loadSavedTranscriptRevisions]);
+
+  const savedConversationIds = useMemo(
+    () => new Set(Object.keys(savedTranscriptRevisions)),
+    [savedTranscriptRevisions]
+  );
+
   const [draftText, setDraftText] = useState<string>(() => {
     if (isPreviewMode || embeddedPreview || typeof window === 'undefined') return '';
     const initialTabs = loadInitialTabs(false);
@@ -561,9 +714,169 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [failedTurn, setFailedTurn] = useState<FailedTurnState | null>(null);
 
-  // Phase 2: Multi-Thread Tabs (Closable; at least 1 tab stays open)
+  // Phase B: Unified zero-credit message translation state (Council, Consultants, Clarity follow-ups)
+  const [messageTranslations, setMessageTranslations] = useState<
+    Record<string, ChatMessageTranslationRecord>
+  >({});
+  const messageTranslationsRef = useRef<Record<string, ChatMessageTranslationRecord>>({});
+  const [translatingMsgKeys, setTranslatingMsgKeys] = useState<Set<string>>(() => new Set());
+  const translatingMsgKeysRef = useRef<Set<string>>(new Set());
+  const [translationErrors, setTranslationErrors] = useState<Record<string, string>>({});
+  const [activeLangOverrideByMsg, setActiveLangOverrideByMsg] = useState<
+    Record<string, string | null>
+  >({});
+
+  const handleShowOriginalMessage = useCallback((messageId: string) => {
+    setActiveLangOverrideByMsg((prev) => ({ ...prev, [messageId]: null }));
+  }, []);
+
+  const handleTranslateMessage = useCallback(
+    async (
+      msg: ChatMessageRecord,
+      readingMode: 'simple' | 'detailed',
+      targetLangSlug: string
+    ) => {
+      if (isPreviewMode || embeddedPreview) {
+        setErrorBanner('This is a preview — log in to translate replies.');
+        return;
+      }
+      if (!targetLangSlug || isAutoLanguageValue(targetLangSlug)) return;
+      const targetMeta = resolveLanguageMeta(targetLangSlug);
+      if (!targetMeta) return;
+
+      const effectiveMode: 'simple' | 'detailed' =
+        readingMode === 'simple' && msg.simple_content?.trim() ? 'simple' : 'detailed';
+      const key = makeChatTranslationKey(msg.id, effectiveMode, targetMeta.code);
+
+      // Clear any previous error for this key
+      setTranslationErrors((prev) => {
+        if (!prev[key]) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+
+      // Instant switch if already cached in client state (zero API calls, zero credits)
+      const existing = messageTranslationsRef.current[key];
+      if (existing) {
+        setActiveLangOverrideByMsg((prev) => ({
+          ...prev,
+          [msg.id]: existing.sameAsOriginal ? null : existing.languageSlug,
+        }));
+        return;
+      }
+
+      // Deduplicate in-flight requests for the same (msg, mode, language)
+      if (translatingMsgKeysRef.current.has(key)) return;
+      translatingMsgKeysRef.current.add(key);
+      setTranslatingMsgKeys(new Set(translatingMsgKeysRef.current));
+
+      try {
+        const token = await getAccessToken();
+        const res = await fetch(
+          `/api/chat/messages/${encodeURIComponent(msg.id)}/translate`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              targetLanguage: targetMeta.slug,
+              readingMode: effectiveMode,
+            }),
+          }
+        );
+
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.translation) {
+          throw new Error(
+            (data && typeof data.error === 'string' && data.error) ||
+              'Could not translate this message right now.'
+          );
+        }
+
+        const record = data.translation as ChatMessageTranslationRecord;
+        const storedMode = record.effectiveReadingMode || record.readingMode || effectiveMode;
+        const storedKey = makeChatTranslationKey(msg.id, storedMode, record.languageCode);
+
+        const nextMap = {
+          ...messageTranslationsRef.current,
+          [key]: record,
+          [storedKey]: record,
+        };
+        messageTranslationsRef.current = nextMap;
+        setMessageTranslations(nextMap);
+
+        setActiveLangOverrideByMsg((prev) => ({
+          ...prev,
+          [msg.id]: record.sameAsOriginal ? null : record.languageSlug,
+        }));
+      } catch (err) {
+        const errMsg =
+          err instanceof Error && err.message
+            ? err.message
+            : 'Could not translate this message right now.';
+        setTranslationErrors((prev) => ({ ...prev, [key]: errMsg }));
+      } finally {
+        translatingMsgKeysRef.current.delete(key);
+        setTranslatingMsgKeys(new Set(translatingMsgKeysRef.current));
+      }
+    },
+    [embeddedPreview, getAccessToken, isPreviewMode]
+  );
+
+  // Manual language switch: auto-translate ONLY the LATEST assistant reply in its displayed mode.
+  // Older replies stay untouched (users can translate any older reply on demand).
+  const handleQuickLanguageChange = useCallback(
+    (nextLangSlug: string) => {
+      setLanguageSlug(nextLangSlug);
+      if (isAutoLanguageValue(nextLangSlug)) {
+        return;
+      }
+      const targetMeta = resolveLanguageMeta(nextLangSlug);
+      if (!targetMeta) return;
+
+      let latestAssistant: ChatMessageRecord | null = null;
+      for (let i = messages.length - 1; i >= 0; i -= 1) {
+        if (messages[i]?.role === 'assistant') {
+          latestAssistant = messages[i];
+          break;
+        }
+      }
+      if (!latestAssistant) return;
+
+      const originalMeta = resolveLanguageMeta(latestAssistant.language_used || 'English');
+      if (originalMeta && originalMeta.code.toLowerCase() === targetMeta.code.toLowerCase()) {
+        setActiveLangOverrideByMsg((prev) => ({ ...prev, [latestAssistant!.id]: null }));
+        return;
+      }
+
+      if (isPreviewMode || embeddedPreview) {
+        return;
+      }
+
+      const displayMode: 'simple' | 'detailed' =
+        defaultReadingMode === 'simple' && latestAssistant.simple_content?.trim()
+          ? 'simple'
+          : 'detailed';
+      void handleTranslateMessage(latestAssistant, displayMode, targetMeta.slug);
+    },
+    [defaultReadingMode, embeddedPreview, handleTranslateMessage, isPreviewMode, messages]
+  );
+
+  // Phase 2: Multi-Thread Tabs (Closable; structurally deduped by tabId & conversationId)
   const [initialTabsOnce] = useState<ActiveChatTab[]>(() => loadInitialTabs(isPreviewMode));
-  const [tabs, setTabs] = useState<ActiveChatTab[]>(initialTabsOnce);
+  const [tabs, setRawTabs] = useState<ActiveChatTab[]>(initialTabsOnce);
+  const setTabs = useCallback(
+    (updater: React.SetStateAction<ActiveChatTab[]>) => {
+      setRawTabs((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        return normalizeAndDedupeTabs(next, MAX_ACTIVE_TABS);
+      });
+    },
+    []
+  );
   const [activeTabId, setActiveTabId] = useState<string>(() =>
     loadInitialActiveTabId(initialTabsOnce, isPreviewMode)
   );
@@ -756,8 +1069,9 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     if (pendingSavedTabIdRef.current && !didHydrateDbTabsRef.current) {
       return;
     }
-    if (tabs.length > 0 && !tabs.some((t) => t.tabId === activeTabId)) {
-      setActiveTabId(tabs[0].tabId);
+    const exclusiveId = resolveExclusiveActiveTabId(tabs, activeTabId);
+    if (exclusiveId && exclusiveId !== activeTabId) {
+      setActiveTabId(exclusiveId);
       return;
     }
     try {
@@ -790,7 +1104,14 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   useEffect(() => {
     if (appUser) {
       setExpertSlug((prev) => prev || normalizeCouncilSlug(appUser.default_expert));
-      setLanguageSlug((prev) => prev || appUser.default_language || 'English');
+      setLanguageSlug((prev) => {
+        if (prev) return prev;
+        const saved = appUser.default_language;
+        if (saved && !isAutoLanguageValue(saved) && saved.trim().toLowerCase() !== 'english') {
+          return saved;
+        }
+        return AUTO_LANGUAGE_SLUG;
+      });
       if (
         appUser.chat_font_size === 'sm' ||
         appUser.chat_font_size === 'base' ||
@@ -1009,13 +1330,18 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         setResponseLength('detailed');
         if (embeddedPreview) {
           if (uiCfg.default_expert) setExpertSlug(uiCfg.default_expert);
-          if (uiCfg.default_language) setLanguageSlug(uiCfg.default_language);
         } else {
           if (!appUser?.default_expert && uiCfg.default_expert) {
             setExpertSlug(uiCfg.default_expert);
           }
-          if (!appUser?.default_language && uiCfg.default_language) {
-            setLanguageSlug(uiCfg.default_language);
+          if (
+            appUser?.default_language &&
+            !isAutoLanguageValue(appUser.default_language) &&
+            appUser.default_language.trim().toLowerCase() !== 'english'
+          ) {
+            setLanguageSlug((prev) =>
+              isAutoLanguageValue(prev) ? appUser.default_language! : prev
+            );
           }
         }
       }
@@ -1161,7 +1487,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                 nextTabs = [
                   ...nextTabs,
                   {
-                    tabId: `tab-${pinned.id}`,
+                    tabId: createUniqueTabId(`pinned-${pinned.id.slice(0, 8)}`),
                     pillar: p,
                     conversationId: pinned.id,
                     label: deriveTabLabelForConversation(pinned, loadedProfiles),
@@ -1510,7 +1836,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           }
           if (prev.length < MAX_ACTIVE_TABS) {
             const newTab: ActiveChatTab = {
-              tabId: `tab-${loaded.id}`,
+              tabId: createUniqueTabId(`conv-${loaded.id.slice(0, 8)}`),
               pillar: convPillar,
               conversationId: loaded.id,
               companionSlug: convSlug,
@@ -1600,7 +1926,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         activateTab(compTab, { skipSnapshot: true });
       } else {
         const newCompTab: ActiveChatTab = {
-          tabId: `tab-companion-${Date.now()}`,
+          tabId: createUniqueTabId('companion'),
           pillar: 'companion',
           conversationId: null,
           label: COMPANION_LABEL_SINGULAR,
@@ -1615,7 +1941,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         activateTab(clarityTab, { skipSnapshot: true });
       } else {
         const newClarityTab: ActiveChatTab = {
-          tabId: `tab-clarity-${Date.now()}`,
+          tabId: createUniqueTabId('clarity'),
           pillar: 'clarity',
           conversationId: null,
           label: 'Clarity',
@@ -1670,7 +1996,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       } else {
         // Never clobber an existing active conversation — spawn a new council tab instead
         const newCouncilTab: ActiveChatTab = {
-          tabId: `tab-council-${Date.now()}`,
+          tabId: createUniqueTabId('council'),
           pillar: 'council',
           conversationId: null,
           label: defaultLabel,
@@ -2312,7 +2638,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       targetTradition === 'western' ? 'Western Astrologer' : 'Vedic Astrologer';
 
     const newTab: ActiveChatTab = {
-      tabId: `tab-council-${Date.now()}`,
+      tabId: createUniqueTabId('council'),
       pillar: 'council',
       conversationId: null,
       label: nextLabel,
@@ -2498,7 +2824,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     // Otherwise open a fresh Companion tab if under cap, else repurpose first companion tab
     if (tabs.length < MAX_ACTIVE_TABS) {
       const newTab: ActiveChatTab = {
-        tabId: `tab-companion-${Date.now()}`,
+        tabId: createUniqueTabId('companion'),
         pillar: 'companion',
         conversationId: null,
         label: COMPANION_LABEL_SINGULAR,
@@ -2553,7 +2879,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       return;
     }
     const newClarity: ActiveChatTab = {
-      tabId: `tab-clarity-${Date.now()}`,
+      tabId: createUniqueTabId('clarity'),
       pillar: 'clarity',
       conversationId: null,
       label: 'Clarity',
@@ -2621,15 +2947,18 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     }
 
     const newTab: ActiveChatTab = {
-      tabId: `tab-${enriched.id}`,
+      tabId: createUniqueTabId(`conv-${enriched.id.slice(0, 8)}`),
       pillar,
       conversationId: enriched.id,
       label: nextLabel,
       isCore: false,
     };
     snapshotActiveTabState(activeTabId);
-    setTabs((prev) => [...prev, newTab]);
-    void syncTabPinBackend(enriched.id, true, tabs.length);
+    setTabs((prev) => {
+      const next = [...prev, newTab];
+      void syncTabPinBackend(enriched.id, true, prev.length);
+      return next;
+    });
     activateTab(newTab, { skipSnapshot: true, forceReload: true });
   };
 
@@ -2694,7 +3023,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       activateTab(updatedTab, { skipSnapshot: true, forceReload: true });
     } else if (tabs.length < MAX_ACTIVE_TABS) {
       const newTab: ActiveChatTab = {
-        tabId: `tab-${convId}`,
+        tabId: createUniqueTabId(`conv-${convId.slice(0, 8)}`),
         pillar,
         conversationId: convId,
         label: nextLabel,
@@ -2782,7 +3111,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
 
   const handleStartWithCompanion = async (
     persona: CompanionPersona,
-    options?: { forceNew?: boolean }
+    options?: { forceNew?: boolean; profileId?: string | null }
   ) => {
     setErrorBanner(null);
 
@@ -2792,7 +3121,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       const previewConv: ConversationRecord = {
         id: previewId,
         user_id: 'preview-user',
-        profile_id: null,
+        profile_id: options?.profileId ?? null,
         linked_report_id: null,
         title: `${persona.name} · ${persona.role_label}`,
         mode_type: 'reading',
@@ -2854,6 +3183,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         companionSlug: persona.slug || undefined,
         persona,
         forceNew: options?.forceNew,
+        profileId: options?.profileId ?? undefined,
         clientLocalHour: new Date().getHours(),
         pinAsTab: true,
       }),
@@ -3171,7 +3501,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   const handleStartCustomBySlug = async (
     slug: string,
     persona: CompanionPersona,
-    options?: { forceNew?: boolean }
+    options?: { forceNew?: boolean; profileId?: string | null }
   ) => {
     setErrorBanner(null);
 
@@ -3198,6 +3528,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         companionSlug: slug,
         persona: { ...persona, slug },
         forceNew: options?.forceNew,
+        profileId: options?.profileId ?? undefined,
         clientLocalHour: new Date().getHours(),
         pinAsTab: true,
       }),
@@ -3257,32 +3588,69 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     setShowCompanionChartMenu(false);
     if ((activeConversation.profile_id || null) === nextProfileId) return;
 
-    const targetId = activeConversation.id;
-    setActiveConversation((prev) =>
-      prev && prev.id === targetId ? { ...prev, profile_id: nextProfileId } : prev
-    );
-    setConversations((prev) =>
-      prev.map((c) => (c.id === targetId ? { ...c, profile_id: nextProfileId } : c))
-    );
-    const cached = tabCacheRef.current[activeTabId];
-    if (cached?.conversation && cached.conversation.id === targetId) {
-      tabCacheRef.current[activeTabId] = {
-        ...cached,
-        conversation: { ...cached.conversation, profile_id: nextProfileId },
-      };
+    const isEstablished =
+      messages.length > 0 ||
+      isStreaming ||
+      Boolean(activeConversation.linked_report_id) ||
+      activeConversation.mode_type === 'report_followup' ||
+      Number(activeConversation.total_word_count || 0) > 0;
+
+    // Never silently mutate an established conversation's chart context —
+    // open a separate conversation with the same companion and chosen chart.
+    const startFreshWithChart = async () => {
+      if (activeCompanionCard) {
+        await handleStartPresetCompanion(activeCompanionCard, {
+          forceNew: true,
+          profileId: nextProfileId,
+        });
+        return;
+      }
+      if (activeCompanionPersona?.slug) {
+        await handleStartCustomBySlug(activeCompanionPersona.slug, activeCompanionPersona, {
+          forceNew: true,
+          profileId: nextProfileId,
+        });
+        return;
+      }
+      if (activeCompanionPersona) {
+        await handleStartWithCompanion(activeCompanionPersona, {
+          forceNew: true,
+          profileId: nextProfileId,
+        });
+      }
+    };
+
+    if (isEstablished) {
+      await startFreshWithChart();
+      return;
     }
 
+    const targetId = activeConversation.id;
     if (isPreviewMode) {
+      setActiveConversation((prev) =>
+        prev && prev.id === targetId ? { ...prev, profile_id: nextProfileId } : prev
+      );
+      setConversations((prev) =>
+        prev.map((c) => (c.id === targetId ? { ...c, profile_id: nextProfileId } : c))
+      );
+      const cached = tabCacheRef.current[activeTabId];
+      if (cached?.conversation && cached.conversation.id === targetId) {
+        tabCacheRef.current[activeTabId] = {
+          ...cached,
+          conversation: { ...cached.conversation, profile_id: nextProfileId },
+        };
+      }
       const stored = previewConvStoreRef.current[targetId];
       if (stored) {
         previewConvStoreRef.current[targetId] = { ...stored, profile_id: nextProfileId };
       }
       return;
     }
+
     try {
       const token = await getAccessToken();
       if (!token) return;
-      await fetch(`/api/chat/conversations/${targetId}`, {
+      const res = await fetch(`/api/chat/conversations/${targetId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -3290,8 +3658,30 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         },
         body: JSON.stringify({ profile_id: nextProfileId }),
       });
+
+      if (res.status === 409) {
+        // Server enforces chart immutability (e.g. race with first message); preserve original and open a new chat
+        await startFreshWithChart();
+        return;
+      }
+
+      if (res.ok) {
+        setActiveConversation((prev) =>
+          prev && prev.id === targetId ? { ...prev, profile_id: nextProfileId } : prev
+        );
+        setConversations((prev) =>
+          prev.map((c) => (c.id === targetId ? { ...c, profile_id: nextProfileId } : c))
+        );
+        const cached = tabCacheRef.current[activeTabId];
+        if (cached?.conversation && cached.conversation.id === targetId) {
+          tabCacheRef.current[activeTabId] = {
+            ...cached,
+            conversation: { ...cached.conversation, profile_id: nextProfileId },
+          };
+        }
+      }
     } catch {
-      // Keep optimistic profile focus
+      setErrorBanner('Could not switch chart right now. Please try again.');
     }
   };
 
@@ -3470,7 +3860,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         tabs.find((t) => t.pillar === 'companion')?.tabId;
       if (!destTabId && tabs.length < MAX_ACTIVE_TABS) {
         const newCompTab: ActiveChatTab = {
-          tabId: `tab-companion-${Date.now()}`,
+          tabId: createUniqueTabId('companion'),
           pillar: 'companion',
           conversationId: null,
           companionSlug: payload.card.slug,
@@ -3512,7 +3902,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       activateTab(existingComp, { skipSnapshot: true });
     } else if (tabs.length < MAX_ACTIVE_TABS) {
       const newTab: ActiveChatTab = {
-        tabId: `tab-companion-${Date.now()}`,
+        tabId: createUniqueTabId('companion'),
         pillar: 'companion',
         conversationId: null,
         label: incomingPersona.name || COMPANION_LABEL_SINGULAR,
@@ -3940,7 +4330,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     setIsStreaming(true);
     setStreamingTabId(sendTabId);
     setStreamingText('');
-    setStreamingStatus(sendPillar === 'council' ? 'Consulting your chart…' : null);
+    setStreamingStatus(null);
     setStreamingTimingWidgets([]);
     setStreamingTarotSpread(null);
 
@@ -5226,6 +5616,17 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         return;
       }
 
+      const lastMsgId = threadMessages[threadMessages.length - 1]?.id || null;
+      const existingRev = savedTranscriptRevisions[targetConv.id];
+      if (
+        existingRev &&
+        existingRev.messageCount === threadMessages.length &&
+        existingRev.lastMessageId === lastMsgId
+      ) {
+        showTranscriptNotice('Already saved to Notes');
+        return;
+      }
+
       const isComp = targetConv.pillar === 'companion' || Boolean(targetConv.companion_persona_json);
       const isClar = targetConv.pillar === 'clarity';
       const sourceType = isComp ? 'companion' : isClar ? 'personal' : 'council';
@@ -5344,7 +5745,19 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       });
 
       if (res.ok) {
-        showTranscriptNotice('Conversation saved to Notes');
+        const savedData = await res.json().catch(() => ({}));
+        setSavedTranscriptRevisions((prev) => ({
+          ...prev,
+          [targetConv.id]: {
+            messageCount: threadMessages.length,
+            lastMessageId: lastMsgId,
+            noteId: String(savedData?.note?.id || ''),
+            savedAt,
+          },
+        }));
+        showTranscriptNotice(
+          savedData?.unchanged ? 'Already saved to Notes' : 'Conversation saved to Notes'
+        );
       } else {
         const errData = await res.json().catch(() => ({}));
         setErrorBanner(errData.error || 'Could not save conversation to Notes.');
@@ -5446,7 +5859,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           expertSlug: target.slug,
         };
         setTabs((prev) => {
-          if (tabs.length < MAX_ACTIVE_TABS) {
+          if (prev.length < MAX_ACTIVE_TABS) {
             return [...prev, newTab];
           }
           return prev.map((t) => (t.tabId === activeTabId ? newTab : t));
@@ -5529,7 +5942,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           companionPersona: personaForMeta,
         };
         setTabs((prev) => {
-          if (tabs.length < MAX_ACTIVE_TABS) {
+          if (prev.length < MAX_ACTIVE_TABS) {
             return [...prev, newTab];
           }
           return prev.map((t) => (t.tabId === activeTabId ? newTab : t));
@@ -5625,7 +6038,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
 
       if (!destTabId && tabs.length < MAX_ACTIVE_TABS) {
         const newCompTab: ActiveChatTab = {
-          tabId: `tab-companion-${Date.now()}`,
+          tabId: createUniqueTabId('companion'),
           pillar: 'companion',
           conversationId: null,
           companionSlug: payload.card.slug,
@@ -6138,6 +6551,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         onToggleBookmark={handleToggleBookmark}
         onRenameConversation={handleRenameConversation}
         onSaveConversationToNotes={(conv) => void handleSaveConversationToNotes(conv)}
+        savedConversationIds={savedConversationIds}
         onDeleteConversation={handleDeleteConversation}
         onLoadFavorites={loadFavorites}
       />
@@ -6205,7 +6619,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                     />
                     <div className="min-w-0 flex items-center gap-2">
                       <h1 className="font-cc-display text-[15px] sm:text-base font-medium text-[#3D3830] truncate">
-                        <span className="font-semibold text-[#3D3830] group-hover:underline underline-offset-2">
+                        <span className="font-bold text-[#3D3830] group-hover:underline underline-offset-2">
                           {activeCompanionPersona.name}
                         </span>{' '}
                         <span className="text-[#5C5449]">
@@ -6228,7 +6642,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                   <div className="flex items-center gap-2 min-w-0">
                     <HeartHandshake className="h-4 w-4 text-[#8B7355] shrink-0" />
                     <h1 className="font-cc-display text-[15px] sm:text-base font-medium text-[#3D3830] truncate">
-                      <span className="font-semibold text-[#3D3830]">{COMPANION_LABEL_PLURAL}</span>{' '}
+                      <span className="font-bold text-[#3D3830]">{COMPANION_LABEL_PLURAL}</span>{' '}
                       <span className="text-[#5C5449]">· Choose someone to talk to</span>
                     </h1>
                   </div>
@@ -6238,7 +6652,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
               <div className="flex items-center gap-2 min-w-0 flex-1">
                 <Lightbulb className="h-4 w-4 text-[#B8965A] shrink-0" />
                 <h1 className="font-cc-display text-[15px] sm:text-base font-medium text-[#3D3830] truncate">
-                  <span className="font-semibold text-[#3D3830]">Clarity</span>{' '}
+                  <span className="font-bold text-[#3D3830]">Clarity</span>{' '}
                   <span className="text-[#5C5449]">(Off-record sidekick)</span>
                 </h1>
               </div>
@@ -6272,13 +6686,13 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                       if (parenMatch) {
                         return (
                           <>
-                            <span className="font-semibold text-[#3D3830]">{parenMatch[1]}</span>
+                            <span className="font-bold text-[#3D3830]">{parenMatch[1]}</span>
                             <span className="hidden sm:inline text-[#5C5449]"> {parenMatch[2]}</span>
                           </>
                         );
                       }
                       return (
-                        <span className="font-semibold text-[#3D3830]">{fullHeaderTitle}</span>
+                        <span className="font-bold text-[#3D3830]">{fullHeaderTitle}</span>
                       );
                     })()}
                   </h1>
@@ -6323,7 +6737,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                               }`}
                             >
                               <div className="min-w-0 flex-1">
-                                <p className="text-xs font-medium text-[#3D3830] truncate">
+                                <p className="text-xs font-bold text-[#3D3830] truncate">
                                   {conv.title}
                                 </p>
                                 <p className="text-[10px] text-[#8B8275] font-mono">
@@ -6340,21 +6754,41 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                     </div>
 
                     <div className="border-t border-[#3D3830]/10 p-1.5 bg-[#FAF7F2] space-y-0.5">
-                      {activeConversation && messages.length > 0 && (
-                        <button
-                          type="button"
-                          disabled={savingTranscriptConvId === activeConversation.id}
-                          onClick={() => void handleSaveConversationToNotes(activeConversation)}
-                          className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7]/70 disabled:opacity-50 transition-colors cursor-pointer"
-                        >
-                          <FileText className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
-                          <span className="truncate">
-                            {savingTranscriptConvId === activeConversation.id
-                              ? 'Saving chat…'
-                              : 'Save chat to Notes'}
-                          </span>
-                        </button>
-                      )}
+                      {activeConversation && messages.length > 0 && (() => {
+                        const rev = savedTranscriptRevisions[activeConversation.id];
+                        const latestMsgId = messages[messages.length - 1]?.id || null;
+                        const isSavedCurrent = Boolean(
+                          rev &&
+                            rev.messageCount === messages.length &&
+                            rev.lastMessageId === latestMsgId
+                        );
+                        const isSavingThis = savingTranscriptConvId === activeConversation.id;
+                        return (
+                          <button
+                            type="button"
+                            disabled={isSavingThis}
+                            onClick={() => void handleSaveConversationToNotes(activeConversation)}
+                            className={`w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold hover:bg-[#EAE3D7]/70 disabled:opacity-50 transition-colors cursor-pointer ${
+                              isSavedCurrent ? 'text-[#2D6A4F]' : 'text-[#3D3830]'
+                            }`}
+                          >
+                            {isSavingThis ? (
+                              <Loader2 className="h-3.5 w-3.5 text-[#8B7355] animate-spin shrink-0" />
+                            ) : isSavedCurrent ? (
+                              <BookmarkCheck className="h-3.5 w-3.5 text-[#2D6A4F] shrink-0" />
+                            ) : (
+                              <BookmarkPlus className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
+                            )}
+                            <span className="truncate">
+                              {isSavingThis
+                                ? 'Saving chat…'
+                                : isSavedCurrent
+                                  ? 'Saved to Notes'
+                                  : 'Save chat to Notes'}
+                            </span>
+                          </button>
+                        );
+                      })()}
                       <button
                         type="button"
                         onClick={() => {
@@ -6388,29 +6822,30 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
 
             {activePillar === 'companion' && activeConversation && profiles.length > 0 && (
               <div ref={companionChartMenuRef} className="relative shrink-0">
-                <Tooltip content="Chart in focus for this companion" placement="bottom">
+                <Tooltip
+                  content={
+                    messages.length > 0
+                      ? 'Charts — selecting another chart starts a new chat'
+                      : 'Charts — choose chart for this conversation'
+                  }
+                  placement="bottom"
+                >
                   <button
                     type="button"
                     aria-expanded={showCompanionChartMenu}
                     aria-haspopup="listbox"
                     onClick={() => setShowCompanionChartMenu((v) => !v)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2 sm:px-2.5 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2 sm:px-2.5 py-1.5 text-[11px] font-semibold text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                   >
                     <UserCheck className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
                     <span className="hidden sm:inline truncate max-w-[125px]">
-                      Chart:{' '}
+                      Charts
                       {companionFocusedProfile
-                        ? companionFocusedProfile.short_name?.trim() ||
-                          companionFocusedProfile.name
-                        : 'You'}
+                        ? `: ${companionFocusedProfile.short_name?.trim() || companionFocusedProfile.name}`
+                        : ''}
                     </span>
                     <span className="sm:hidden truncate max-w-[54px]">
-                      {companionFocusedProfile
-                        ? (
-                            companionFocusedProfile.short_name?.trim() ||
-                            companionFocusedProfile.name
-                          ).split(' ')[0]
-                        : 'You'}
+                      Charts
                     </span>
                     <ChevronDown
                       className={`h-3 w-3 text-[#8B8275] shrink-0 transition-transform duration-150 ${
@@ -6423,12 +6858,17 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                 {showCompanionChartMenu && (
                   <div
                     role="listbox"
-                    aria-label="Chart in focus"
+                    aria-label="Charts"
                     className="animate-cc-dropdown-down absolute right-0 top-full mt-1.5 z-40 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-xl overflow-hidden"
                   >
                     <div className="px-3.5 py-2 bg-[#F1ECE3]/80 border-b border-[#3D3830]/10">
-                      <p className="text-[11px] font-medium text-[#5C5449] truncate">
-                        Chart in focus for {activeCompanionPersona?.name || 'companion'}
+                      <p className="text-[11px] font-bold text-[#3D3830] truncate">
+                        Charts
+                      </p>
+                      <p className="text-[10.5px] text-[#6E665B]">
+                        {messages.length > 0
+                          ? `Selecting another chart starts a new chat with ${activeCompanionPersona?.name || 'this consultant'}.`
+                          : `Choose a chart for ${activeCompanionPersona?.name || 'this consultant'}.`}
                       </p>
                     </div>
                     <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
@@ -6578,38 +7018,13 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
               </span>
             )}
 
-            {/* Phase 09: Prominent global Simple | Detailed segmented reading control (instant, free switch) */}
+            {/* Compact stateful global ReadingModeButton (Essence / Analysis — 0 API calls, 0 credits) */}
             {activePillar === 'council' && (
-              <div
-                role="group"
-                aria-label="Reading mode"
-                className="inline-flex items-center rounded-xl border border-[#3D3830]/12 bg-[#EFEAE0] p-0.5 shrink-0"
-              >
-                <button
-                  type="button"
-                  onClick={() => handleChangeResponseMode('simple')}
-                  aria-pressed={responseMode === 'simple'}
-                  className={`min-h-[28px] px-2.5 py-1 rounded-[9px] text-[11px] leading-none transition-all duration-150 whitespace-nowrap cursor-pointer ${
-                    responseMode === 'simple'
-                      ? 'bg-[#FFFFFF] text-[#3D3830] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.10)] border border-[#3D3830]/10'
-                      : 'text-[#5C5449] font-semibold border border-transparent hover:text-[#3D3830]'
-                  }`}
-                >
-                  Simple
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleChangeResponseMode('detailed')}
-                  aria-pressed={responseMode === 'detailed'}
-                  className={`min-h-[28px] px-2.5 py-1 rounded-[9px] text-[11px] leading-none transition-all duration-150 whitespace-nowrap cursor-pointer ${
-                    responseMode === 'detailed'
-                      ? 'bg-[#FFFFFF] text-[#3D3830] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.10)] border border-[#3D3830]/10'
-                      : 'text-[#5C5449] font-semibold border border-transparent hover:text-[#3D3830]'
-                  }`}
-                >
-                  Detailed
-                </button>
-              </div>
+              <ReadingModeButton
+                variant="toolbar"
+                effectiveMode={responseMode}
+                onToggle={handleChangeResponseMode}
+              />
             )}
 
             {activePillar === 'council' && (
@@ -6662,38 +7077,80 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                     });
                     setBirthChartOpen(true);
                   }}
-                  aria-label="Explore Chart"
-                  className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[11px] font-medium whitespace-nowrap shrink-0 transition-all active:scale-[0.96] cursor-pointer ${
+                  aria-label="Chart"
+                  className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold whitespace-nowrap shrink-0 transition-all active:scale-[0.96] cursor-pointer ${
                     birthChartOpen
                       ? 'border-[#B8965A] bg-[#F1ECE3] text-[#3D3830]'
                       : 'border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3]'
                   }`}
                 >
                   <Compass className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
-                  <span className="hidden sm:inline">Explore Chart</span>
+                  <span className="hidden sm:inline">Chart</span>
                 </button>
               </Tooltip>
             )}
+
+            <ChatTypographyPopover
+              readingFont={readingFont}
+              onChangeReadingFont={handleChangeReadingFont}
+              fontSize={chatFontSize}
+              onChangeFontSize={handleChangeChatFontSize}
+              numericFont={
+                userNumericFont === 'default'
+                  ? chatbotConfig?.chat_numeric_font || 'dm_sans'
+                  : userNumericFont
+              }
+              onChangeNumericFont={handleChangeChatNumericFont}
+            />
 
             <QuickLanguagePopover
               value={languageSlug}
               availableLanguages={catalog?.languages}
-              onChange={setLanguageSlug}
+              onChange={handleQuickLanguageChange}
             />
 
-            {activePillar === 'companion' && activeConversation && messages.length > 0 && (
-              <Tooltip content="Save chat to Notes" placement="bottom">
-                <button
-                  type="button"
-                  disabled={savingTranscriptConvId === activeConversation.id}
-                  onClick={() => void handleSaveConversationToNotes(activeConversation)}
-                  aria-label="Save chat to Notes"
-                  className="p-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] disabled:opacity-50 active:scale-[0.96] transition-all cursor-pointer"
+            {activePillar === 'companion' && activeConversation && messages.length > 0 && (() => {
+              const rev = savedTranscriptRevisions[activeConversation.id];
+              const latestMsgId = messages[messages.length - 1]?.id || null;
+              const isSavedCurrent = Boolean(
+                rev &&
+                  rev.messageCount === messages.length &&
+                  rev.lastMessageId === latestMsgId
+              );
+              const isSavingThis = savingTranscriptConvId === activeConversation.id;
+              return (
+                <Tooltip
+                  content={
+                    isSavingThis
+                      ? 'Saving chat…'
+                      : isSavedCurrent
+                        ? 'Saved to Notes'
+                        : 'Save chat to Notes'
+                  }
+                  placement="bottom"
                 >
-                  <FileText className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                </button>
-              </Tooltip>
-            )}
+                  <button
+                    type="button"
+                    disabled={isSavingThis}
+                    onClick={() => void handleSaveConversationToNotes(activeConversation)}
+                    aria-label={isSavedCurrent ? 'Saved to Notes' : 'Save chat to Notes'}
+                    className={`p-1.5 rounded-xl border transition-all disabled:opacity-50 active:scale-[0.96] cursor-pointer ${
+                      isSavedCurrent
+                        ? 'border-[rgba(45,106,79,0.32)] bg-[#F2F7F4] text-[#2D6A4F]'
+                        : 'border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3]'
+                    }`}
+                  >
+                    {isSavingThis ? (
+                      <Loader2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 animate-spin" />
+                    ) : isSavedCurrent ? (
+                      <BookmarkCheck className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                    ) : (
+                      <BookmarkPlus className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                    )}
+                  </button>
+                </Tooltip>
+              );
+            })()}
 
             {!isCompanionSetupMode && userQuestions.length >= 2 && (
               <div ref={questionIndexRef} className="relative shrink-0">
@@ -6989,6 +7446,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             isStreaming={isStreaming}
             catalog={catalog}
             fontSize={chatFontSize}
+            readingFont={readingFont}
             numericFont={
               userNumericFont === 'default'
                 ? chatbotConfig?.chat_numeric_font || 'dm_sans'
@@ -6996,6 +7454,14 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             }
             languageSlug={languageSlug}
             responseMode={responseMode}
+            translationsByKey={messageTranslations}
+            translatingMsgKeys={translatingMsgKeys}
+            translationErrors={translationErrors}
+            activeLangOverrideByMsg={activeLangOverrideByMsg}
+            onTranslateMessage={(msg, mode, targetLang) =>
+              void handleTranslateMessage(msg, mode, targetLang)
+            }
+            onShowOriginalMessage={handleShowOriginalMessage}
             searchQuery={inChatQuery}
             activeMatchMessageId={activeMatchMessageId}
             pendingProfileConfirm={pendingProfileConfirm}

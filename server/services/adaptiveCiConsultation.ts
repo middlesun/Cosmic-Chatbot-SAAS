@@ -322,6 +322,8 @@ export interface BuildAdaptiveCiSystemPromptParams {
   timingWidgets?: TimingProgressWidget[];
   targetDateIso: string;
   turnCount: number;
+  /** Opt-out for callers (e.g., Instant Clarity Signature Dossier) that must not emit ChatBot's `<<<SIMPLE_READING>>>` block. Default false. */
+  disableDualReading?: boolean;
 }
 
 /**
@@ -793,21 +795,27 @@ export function buildAdaptiveCiSystemPrompt(
 
   // Phase 09: Single-investigation dual output (Detailed + companion Simple reading).
   // Always coordinates cleanly with enable_fluency_instructions — zero contradiction, zero second LLM call.
-  const dualReadingInstruction = buildDualReadingPromptInstruction({
-    fluencyInstructionsEnabled: Boolean(toggles.enable_fluency_instructions),
-    languageSlug: params.languageSlug,
-  });
-  pushComponent({
-    source: 'code_default',
-    inspectorSource: 'code_default',
-    key: 'aci_dual_reading_layer',
-    label: 'Phase 09: Dual Reading Output Layer (Detailed + Simple)',
-    slug: null,
-    versionOrHash: 'phase09_dual_v1',
-    role: 'core',
-    heading: 'DUAL READING PRESENTATION CONTRACT',
-    body: dualReadingInstruction,
-  });
+  // Callers using their own structured two-layer presentation (e.g. Instant Clarity Signature Dossier)
+  // pass `disableDualReading: true`; ChatBot and Companions keep the default (enabled).
+  if (!params.disableDualReading) {
+    const dualReadingInstruction = buildDualReadingPromptInstruction({
+      fluencyInstructionsEnabled: Boolean(toggles.enable_fluency_instructions),
+      languageSlug: params.languageSlug,
+    });
+    pushComponent({
+      source: 'code_default',
+      inspectorSource: 'code_default',
+      key: 'aci_dual_reading_layer',
+      label: 'Phase 09: Dual Reading Output Layer (Detailed + Simple)',
+      slug: null,
+      versionOrHash: 'phase09_dual_v1',
+      role: 'core',
+      heading: 'DUAL READING PRESENTATION CONTRACT',
+      body: dualReadingInstruction,
+    });
+  } else {
+    disabledOrBypassedModules.push('aci_dual_reading_layer (disabled for caller)');
+  }
 
   if (toggles.enable_legacy_format_contracts) {
     const legacyFormatText = buildVoiceAndFormatInstructions({

@@ -590,10 +590,10 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                         }
                         className={`ci-cq-metric-box min-w-0 text-left rounded-xl border px-3 py-2 transition-colors cursor-pointer ${
                           isSelected
-                            ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
+                            ? 'border-[#3D3830]/25 bg-gradient-to-b from-[#E6DCCB] to-[#DED2BD] text-[#2F2A22] shadow-[inset_0_1px_0_rgba(255,255,255,0.5)]'
                             : count > 0
-                            ? 'border-[#DED6C8] bg-[#FAF7F2] text-[#3D3830] hover:border-[#B8965A]'
-                            : 'border-[#DED6C8]/65 bg-[#FAF7F2]/55 text-[#8B8275] hover:border-[#DED6C8]'
+                            ? 'border-[#DED6C8] bg-[#FFFFFF] text-[#3D3830] hover:border-[#B8965A]'
+                            : 'border-[#DED6C8]/65 bg-[#FFFFFF]/60 text-[#6E665B] hover:border-[#DED6C8]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1.5">
@@ -601,8 +601,8 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                             {isLabMode ? fam.familyId : fam.name}
                           </span>
                           <span
-                            className={`ci-num tabular-nums text-[10.5px] font-bold shrink-0 ${
-                              isSelected ? 'text-[#B8965A]' : 'text-[#5C5449]'
+                            className={`ci-num tabular-nums text-[11px] font-bold shrink-0 ${
+                              isSelected ? 'text-[#4C4337]' : 'text-[#5C5449]'
                             }`}
                           >
                             {count}
@@ -610,8 +610,8 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                         </div>
                         {isLabMode && (
                           <div
-                            className={`text-[10px] truncate mt-0.5 ${
-                              isSelected ? 'text-[#F4EFE6]/75' : 'text-[#8B8275]'
+                            className={`text-[10.5px] font-medium truncate mt-0.5 ${
+                              isSelected ? 'text-[#3D3830]/80' : 'text-[#6E665B]'
                             }`}
                           >
                             {fam.name}

@@ -14,6 +14,7 @@ import {
   EyeOff,
   Heart,
   HeartHandshake,
+  Languages,
   Layers,
   Lightbulb,
   Loader2,
@@ -32,20 +33,30 @@ import {
   ensureScriptFontForLanguage,
   getContentTypographyProps,
 } from '../../lib/scriptFonts';
+import {
+  LANGUAGE_CATALOG,
+  resolveLanguageMeta,
+  sortLanguagesEnglishFirst,
+} from '../../lib/languageCatalog';
+import { isAutoLanguageValue } from '../../lib/languageDetection';
 import { formatBalanceUsd } from '../../lib/currency';
 import { resolveDisplayedReading } from '../../lib/dualReading';
 import {
   CHAT_NUMERIC_FONT_CLASSES,
   COMPANION_LABEL_SINGULAR,
   DEFAULT_COUNCIL_EXPERT_SLUG,
+  makeChatTranslationKey,
   normalizeCouncilSlug,
+  resolveProseReadingFontFamily,
   type AskLaterItem,
   type AuthorizedEntityCitationClient,
   type ChatCatalog,
   type ChatMessageRecord,
+  type ChatMessageTranslationRecord,
   type ChatNumericFont,
   type ChatPillar,
   type ChatProfile,
+  type ChatReadingFont,
   type ChatStyle,
   type ClarificationChip,
   type CompanionPersona,
@@ -59,6 +70,8 @@ import {
   type DrawnTarotSpread,
 } from './chatTypes';
 import type { ChatFontSize } from './ChatSettingsModal';
+import { WaitingDots } from './ui/WaitingDots';
+import { ReadingModeButton } from './ui/ReadingModeButton';
 import CompanionAvatar from './CompanionAvatar';
 import AstrologerAvatar, { resolveCouncilExpertAvatarUrl } from './AstrologerAvatar';
 import {
@@ -138,6 +151,7 @@ interface MessageThreadProps {
   isStreaming: boolean;
   catalog: ChatCatalog | null;
   fontSize?: ChatFontSize;
+  readingFont?: ChatReadingFont;
   numericFont?: ChatNumericFont;
   languageSlug?: string;
   responseMode?: 'simple' | 'detailed';
@@ -201,6 +215,16 @@ interface MessageThreadProps {
   onInspectFailedTurn?: (failedTurn: FailedTurnState) => void;
   onAskAnotherAstrologer?: (message: ChatMessageRecord) => void;
   highlightedMsgId?: string | null;
+  translationsByKey?: Record<string, ChatMessageTranslationRecord>;
+  translatingMsgKeys?: Set<string>;
+  translationErrors?: Record<string, string>;
+  activeLangOverrideByMsg?: Record<string, string | null>;
+  onTranslateMessage?: (
+    message: ChatMessageRecord,
+    readingMode: 'simple' | 'detailed',
+    targetLangSlug: string
+  ) => void;
+  onShowOriginalMessage?: (messageId: string) => void;
 }
 
 
@@ -540,6 +564,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
   isStreaming,
   catalog,
   fontSize = 'base',
+  readingFont = 'default',
   numericFont = 'dm_sans',
   languageSlug = 'English',
   responseMode = 'detailed',
@@ -593,6 +618,12 @@ const MessageThread: React.FC<MessageThreadProps> = ({
   onInspectFailedTurn,
   onAskAnotherAstrologer,
   highlightedMsgId = null,
+  translationsByKey,
+  translatingMsgKeys,
+  translationErrors,
+  activeLangOverrideByMsg,
+  onTranslateMessage,
+  onShowOriginalMessage,
 }) => {
   const normalizedExpertSlug = normalizeCouncilSlug(expertSlug);
   const isWesternSystem =
@@ -614,6 +645,21 @@ const MessageThread: React.FC<MessageThreadProps> = ({
     Record<string, 'simple' | 'detailed'>
   >({});
   const [expandedDetailedIds, setExpandedDetailedIds] = useState<Record<string, boolean>>({});
+  const [openTranslatePickerMsgId, setOpenTranslatePickerMsgId] = useState<string | null>(null);
+
+  const sortedTranslateLanguages = useMemo(
+    () =>
+      sortLanguagesEnglishFirst(
+        LANGUAGE_CATALOG.map((entry) => ({
+          slug: entry.slug,
+          englishName: entry.englishName,
+          nativeName: entry.nativeName,
+          code: entry.code,
+          dir: entry.dir,
+        }))
+      ),
+    []
+  );
 
   const [canScrollUp, setCanScrollUp] = useState(false);
   const [canScrollDown, setCanScrollDown] = useState(false);
@@ -639,6 +685,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
     setSpeakingMsgId(null);
     setOpenEmptyDropdown(null);
     setActiveUserMsgId(null);
+    setOpenTranslatePickerMsgId(null);
   }, [conversation?.id]);
 
   // Dismiss New Chat dropdowns on outside pointerdown or Escape
@@ -661,6 +708,25 @@ const MessageThread: React.FC<MessageThreadProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [openEmptyDropdown]);
+
+  // Dismiss per-message translate picker on outside pointerdown or Escape
+  useEffect(() => {
+    if (!openTranslatePickerMsgId) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      if (target?.closest('[data-translate-picker-root="true"]')) return;
+      setOpenTranslatePickerMsgId(null);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenTranslatePickerMsgId(null);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openTranslatePickerMsgId]);
 
   useEffect(() => {
     return () => {
@@ -732,13 +798,19 @@ const MessageThread: React.FC<MessageThreadProps> = ({
   }, [isStreaming, isBubbleThread, streamingText, revealedBubbleCount]);
 
   useEffect(() => {
-    ensureScriptFontForLanguage(languageSlug);
+    if (!isAutoLanguageValue(languageSlug)) {
+      ensureScriptFontForLanguage(languageSlug);
+    }
     for (const m of messages) {
       if (m.language_used) {
         ensureScriptFontForLanguage(m.language_used);
       }
+      const override = activeLangOverrideByMsg?.[m.id];
+      if (override) {
+        ensureScriptFontForLanguage(override);
+      }
     }
-  }, [languageSlug, messages]);
+  }, [languageSlug, messages, activeLangOverrideByMsg]);
 
   const companionCatalogBySlug = useMemo(() => {
     const map = new Map<string, PublicCompanionCard>();
@@ -749,20 +821,21 @@ const MessageThread: React.FC<MessageThreadProps> = ({
   }, [companionCatalog]);
 
   const handleToggleListen = useCallback(
-    (msg: ChatMessageRecord) => {
+    (msg: ChatMessageRecord, textOverride?: string, langOverride?: string) => {
       if (speakingMsgId === msg.id) {
         stopSpeaking();
         setSpeakingMsgId(null);
         return;
       }
-      const cleanText = cleanCompanionMarkupText(stripTimingBarTokens(msg.content));
+      const rawText = typeof textOverride === 'string' ? textOverride : msg.content;
+      const cleanText = cleanCompanionMarkupText(stripTimingBarTokens(rawText));
       const companionGender =
         activePillar === 'companion'
           ? activeCompanionCard?.sex || activeCompanionPersona?.gender
           : undefined;
       const started = speakMessageText(
         cleanText,
-        msg.language_used || languageSlug,
+        langOverride || msg.language_used || languageSlug,
         {
           rate: activePillar === 'companion' ? companionVoiceProfile?.rate : undefined,
           pitch: activePillar === 'companion' ? companionVoiceProfile?.pitch : undefined,
@@ -1693,8 +1766,75 @@ const MessageThread: React.FC<MessageThreadProps> = ({
 
             const isBubbleMsg =
               activePillar !== 'clarity' && msgRenderStyle === 'chat_bubbles';
+            const requestedMsgMode = messageReadingModes[msg.id] ?? responseMode;
+            const readingView =
+              activePillar === 'council' && msg.role === 'assistant'
+                ? resolveDisplayedReading({
+                    detailedContent: msg.content,
+                    simpleContent: msg.simple_content,
+                    requestedMode: requestedMsgMode,
+                  })
+                : {
+                    effectiveMode: 'detailed' as const,
+                    text: msg.content,
+                    hasSimpleReading: false,
+                    showUnavailableNotice: false,
+                  };
+            const visibleReadingMode = readingView.effectiveMode;
+            const originalLangSlug = msg.language_used || 'English';
+            const originalLangMeta = resolveLanguageMeta(originalLangSlug);
+            const activeLangOverride = activeLangOverrideByMsg?.[msg.id] || null;
+            const activeOverrideMeta = activeLangOverride
+              ? resolveLanguageMeta(activeLangOverride)
+              : null;
+            const activeTranslationKey = activeOverrideMeta
+              ? makeChatTranslationKey(msg.id, visibleReadingMode, activeOverrideMeta.code)
+              : null;
+            const activeTranslation =
+              activeTranslationKey && translationsByKey
+                ? translationsByKey[activeTranslationKey] || null
+                : null;
+            const isViewingTranslation = Boolean(
+              activeTranslation && !activeTranslation.sameAsOriginal
+            );
+            const displayedText = activeTranslation
+              ? activeTranslation.translatedContent
+              : readingView.text;
+            const displayedLang = activeTranslation
+              ? activeTranslation.languageSlug
+              : originalLangSlug;
+            const displayedLangMeta = resolveLanguageMeta(displayedLang);
+
+            // Preferred 1-tap target language when Translate button is clicked.
+            const preferredHeaderMeta = !isAutoLanguageValue(languageSlug)
+              ? resolveLanguageMeta(languageSlug)
+              : null;
+            const isHeaderLangDifferent = Boolean(
+              preferredHeaderMeta &&
+                (!originalLangMeta ||
+                  preferredHeaderMeta.code.toLowerCase() !== originalLangMeta.code.toLowerCase())
+            );
+            const quickTranslateSlug = isHeaderLangDifferent
+              ? preferredHeaderMeta!.slug
+              : null;
+            const quickTranslateMeta = quickTranslateSlug
+              ? resolveLanguageMeta(quickTranslateSlug)
+              : null;
+            const pendingTranslateKey = activeTranslationKey
+              ? activeTranslationKey
+              : quickTranslateMeta
+              ? makeChatTranslationKey(msg.id, visibleReadingMode, quickTranslateMeta.code)
+              : null;
+            const isTranslatingThisMsg = Boolean(
+              pendingTranslateKey && translatingMsgKeys?.has(pendingTranslateKey)
+            );
+            const msgTranslationError =
+              (activeTranslationKey && translationErrors?.[activeTranslationKey]) ||
+              (pendingTranslateKey && translationErrors?.[pendingTranslateKey]) ||
+              null;
+
             const cleanShareText = cleanCompanionMarkupText(
-              stripTimingBarTokens(msg.content)
+              stripTimingBarTokens(displayedText)
             );
             const hasFeltReaction = msg.reaction === 'heart' || msg.reaction === 'felt';
 
@@ -1758,7 +1898,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                   >
                     <button
                       type="button"
-                      onClick={() => handleToggleListen(msg)}
+                      onClick={() => handleToggleListen(msg, displayedText, displayedLang)}
                       aria-label={isSpeaking ? 'Stop reading aloud' : 'Listen to response'}
                       className={`inline-flex h-7 w-7 items-center justify-center rounded-full hover:bg-[#F1ECE3] transition-colors cursor-pointer ${
                         isSpeaking
@@ -1773,6 +1913,113 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                       )}
                     </button>
                   </Tooltip>
+                )}
+
+                {msg.role === 'assistant' && onTranslateMessage && (
+                  <div
+                    data-translate-picker-root="true"
+                    className="relative inline-flex items-center"
+                  >
+                    {isViewingTranslation && onShowOriginalMessage ? (
+                      <Tooltip
+                        content={`Showing ${displayedLangMeta?.nativeName || displayedLang} · Tap for original`}
+                        placement="top"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onShowOriginalMessage(msg.id)}
+                          aria-label="Show original message language"
+                          className="inline-flex h-7 items-center gap-1 rounded-full border border-[#B8965A]/40 bg-[#F7F1E5] px-2 text-[10.5px] font-semibold text-[#3D3830] hover:bg-[#EFE4CF] transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <RotateCcw className="h-3 w-3 text-[#8B7355]" aria-hidden="true" />
+                          <span>Original</span>
+                        </button>
+                      </Tooltip>
+                    ) : (
+                      <Tooltip
+                        content={
+                          isTranslatingThisMsg
+                            ? 'Translating…'
+                            : quickTranslateMeta
+                            ? `Translate to ${quickTranslateMeta.nativeName}`
+                            : 'Translate reply'
+                        }
+                        placement="top"
+                      >
+                        <button
+                          type="button"
+                          disabled={isTranslatingThisMsg}
+                          onClick={() => {
+                            if (quickTranslateSlug) {
+                              onTranslateMessage(msg, visibleReadingMode, quickTranslateSlug);
+                            } else {
+                              setOpenTranslatePickerMsgId((prev) =>
+                                prev === msg.id ? null : msg.id
+                              );
+                            }
+                          }}
+                          aria-label={
+                            quickTranslateMeta
+                              ? `Translate reply to ${quickTranslateMeta.englishName}`
+                              : 'Choose language to translate reply'
+                          }
+                          aria-expanded={openTranslatePickerMsgId === msg.id}
+                          className={`inline-flex h-7 items-center gap-1 rounded-full px-2 text-[10.5px] font-medium transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap ${
+                            isTranslatingThisMsg || openTranslatePickerMsgId === msg.id
+                              ? 'bg-[#F1ECE3] text-[#3D3830]'
+                              : 'hover:bg-[#F1ECE3] hover:text-[#3D3830]'
+                          }`}
+                        >
+                          {isTranslatingThisMsg ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#B8965A]" />
+                          ) : (
+                            <Languages className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          <span className="hidden sm:inline">
+                            {isTranslatingThisMsg ? 'Translating…' : 'Translate'}
+                          </span>
+                        </button>
+                      </Tooltip>
+                    )}
+
+                    {openTranslatePickerMsgId === msg.id && (
+                      <div
+                        role="listbox"
+                        aria-label="Translate this reply into"
+                        className="absolute bottom-full right-0 z-40 mb-1.5 w-48 max-h-56 overflow-y-auto rounded-xl border border-[#3D3830]/15 bg-[#FFFFFF] p-1 shadow-[0_14px_32px_-12px_rgba(61,56,48,0.28)]"
+                      >
+                        <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8B8275]">
+                          Translate to
+                        </p>
+                        {sortedTranslateLanguages
+                          .filter(
+                            (lang) =>
+                              !originalLangMeta ||
+                              lang.code.toLowerCase() !== originalLangMeta.code.toLowerCase()
+                          )
+                          .map((lang) => (
+                            <button
+                              key={lang.slug}
+                              type="button"
+                              role="option"
+                              aria-selected={false}
+                              onClick={() => {
+                                setOpenTranslatePickerMsgId(null);
+                                onTranslateMessage(msg, visibleReadingMode, lang.slug);
+                              }}
+                              className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                            >
+                              <span dir={lang.dir} className="truncate font-medium">
+                                {lang.nativeName}
+                              </span>
+                              <span className="shrink-0 text-[10px] uppercase text-[#8B8275]">
+                                {lang.code.split('-')[0]}
+                              </span>
+                            </button>
+                          ))}
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 {enableWhatsappShare && (
@@ -1946,20 +2193,6 @@ const MessageThread: React.FC<MessageThreadProps> = ({
             const referredCard = referralPayload?.slug
               ? companionCatalogBySlug.get(referralPayload.slug) || null
               : null;
-            const requestedMsgMode = messageReadingModes[msg.id] ?? responseMode;
-            const readingView =
-              activePillar === 'council' && msg.role === 'assistant'
-                ? resolveDisplayedReading({
-                    detailedContent: msg.content,
-                    simpleContent: msg.simple_content,
-                    requestedMode: requestedMsgMode,
-                  })
-                : {
-                    effectiveMode: 'detailed' as const,
-                    text: msg.content,
-                    hasSimpleReading: false,
-                    showUnavailableNotice: false,
-                  };
             const isDetailedPeekOpen = Boolean(expandedDetailedIds[msg.id]);
 
             return (
@@ -1998,7 +2231,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                         size="xs"
                         shape="circle"
                       />
-                      <span className="text-[11px] font-semibold text-[#5C5449]">
+                      <span className="text-[11.5px] font-bold text-[#3D3830]">
                         {activeCompanionPersona.name}
                       </span>
                     </button>
@@ -2030,7 +2263,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                             avatarUrl={resolveCouncilExpertAvatarUrl(msg.expert_used, catalog)}
                             size="2xs"
                           />
-                          <p className="text-[11px] font-medium text-[#8B8275]">
+                          <p className="text-[11.5px] font-bold text-[#3D3830]">
                             {msg.expert_used === 'parashari'
                               ? 'Parashari Jyotish (Parashari)'
                               : msg.expert_used === 'kp_precision'
@@ -2087,61 +2320,102 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                         </Tooltip>
                       )}
 
-                      {/* Phase 09: Compact instant per-message Simple | Detailed toggle (0 API calls, 0 credits) */}
-                      <div
-                        role="group"
-                        aria-label="Message reading mode"
-                        className="ml-auto inline-flex items-center rounded-lg border border-[#3D3830]/12 bg-[#EFEAE0] p-0.5 shrink-0"
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setMessageReadingModes((prev) => ({ ...prev, [msg.id]: 'simple' }))
+                      {/* Compact stateful per-message ReadingModeButton (0 API calls, 0 credits) */}
+                      <div className="ml-auto shrink-0">
+                        <ReadingModeButton
+                          variant="compact"
+                          effectiveMode={readingView.effectiveMode}
+                          unavailableReason={
+                            !readingView.hasSimpleReading
+                              ? 'Essence view is unavailable for this earlier response — showing full Analysis.'
+                              : null
                           }
-                          aria-pressed={requestedMsgMode === 'simple'}
-                          className={`min-h-[24px] px-2 py-0.5 rounded-[6px] text-[10.5px] leading-none transition-all cursor-pointer ${
-                            requestedMsgMode === 'simple'
-                              ? 'bg-[#FFFFFF] text-[#3D3830] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.10)] border border-[#3D3830]/10'
-                              : 'text-[#5C5449] font-semibold border border-transparent hover:text-[#3D3830]'
-                          }`}
-                        >
-                          Simple
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setMessageReadingModes((prev) => ({ ...prev, [msg.id]: 'detailed' }))
-                          }
-                          aria-pressed={requestedMsgMode === 'detailed'}
-                          className={`min-h-[24px] px-2 py-0.5 rounded-[6px] text-[10.5px] leading-none transition-all cursor-pointer ${
-                            requestedMsgMode === 'detailed'
-                              ? 'bg-[#FFFFFF] text-[#3D3830] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.10)] border border-[#3D3830]/10'
-                              : 'text-[#5C5449] font-semibold border border-transparent hover:text-[#3D3830]'
-                          }`}
-                        >
-                          Detailed
-                        </button>
+                          onToggle={(nextMode) => {
+                            setMessageReadingModes((prev) => ({ ...prev, [msg.id]: nextMode }));
+                            if (activeLangOverride && activeOverrideMeta && onTranslateMessage) {
+                              const nextKey = makeChatTranslationKey(
+                                msg.id,
+                                nextMode,
+                                activeOverrideMeta.code
+                              );
+                              if (!translationsByKey?.[nextKey]) {
+                                onTranslateMessage(msg, nextMode, activeLangOverride);
+                              }
+                            }
+                          }}
+                        />
                       </div>
                     </div>
                   );
                 })()}
 
-                {/* Phase 09: Honest notice when a historical/fallback message lacks a stored Simple reading */}
+                {/* Quiet translation state strip when showing a translated edition or translating */}
+                {msg.role === 'assistant' &&
+                  (isViewingTranslation || isTranslatingThisMsg || msgTranslationError) && (
+                    <div className="flex flex-wrap items-center gap-2 px-0.5 text-[11px] text-[#6E665B]">
+                      {isTranslatingThisMsg && (
+                        <span className="inline-flex items-center gap-1.5 font-medium text-[#5C5449]">
+                          <Loader2 className="h-3 w-3 animate-spin text-[#B8965A]" />
+                          Translating…
+                        </span>
+                      )}
+                      {!isTranslatingThisMsg && isViewingTranslation && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="font-medium text-[#5C5449]">
+                            Translated · {displayedLangMeta?.nativeName || displayedLang}
+                          </span>
+                          {onShowOriginalMessage && (
+                            <button
+                              type="button"
+                              onClick={() => onShowOriginalMessage(msg.id)}
+                              className="font-semibold text-[#8B7355] hover:text-[#3D3830] hover:underline cursor-pointer"
+                            >
+                              Show Original
+                            </button>
+                          )}
+                        </span>
+                      )}
+                      {!isTranslatingThisMsg && msgTranslationError && (
+                        <span className="inline-flex items-center gap-1.5 text-[#7A3E36]">
+                          <span>{msgTranslationError}</span>
+                          {onTranslateMessage && (activeLangOverride || quickTranslateSlug) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onTranslateMessage(
+                                  msg,
+                                  visibleReadingMode,
+                                  activeLangOverride || quickTranslateSlug!
+                                )
+                              }
+                              className="font-semibold underline hover:text-[#3D3830] cursor-pointer"
+                            >
+                              Retry
+                            </button>
+                          )}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                {/* Honest notice when a historical/fallback message lacks a stored Essence reading */}
                 {activePillar === 'council' && readingView.showUnavailableNotice && (
                   <p className="text-[11px] text-[#6E665B] italic px-0.5">
-                    Simple view unavailable for earlier responses — showing the full Detailed reading.
+                    Essence view unavailable for earlier responses — showing full Analysis.
                   </p>
                 )}
 
                 {/* 5-Style Adaptive Message Body Renderer */}
                 {(() => {
                   const hasTechBreakdown = Boolean(msg.suggestions_json?.tech_breakdown);
-                  const cleanText = cleanCompanionMarkupText(readingView.text);
-                  const msgTypography = getContentTypographyProps(
-                    msg.language_used || languageSlug
+                  const cleanText = cleanCompanionMarkupText(displayedText);
+                  const msgTypography = getContentTypographyProps(displayedLang);
+                  const effectiveMsgFontFamily = resolveProseReadingFontFamily(
+                    readingFont,
+                    msgTypography.fontFamily
                   );
-                  const msgProseStyle = msgTypography.fontFamily
-                    ? { fontFamily: msgTypography.fontFamily }
+                  const msgProseStyle = effectiveMsgFontFamily
+                    ? { fontFamily: effectiveMsgFontFamily }
                     : undefined;
                   const msgDirClass = msgTypography.dir === 'rtl' ? 'text-right' : '';
                   const msgTarotSpread =
@@ -2153,8 +2427,8 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                   const tarotStartRevealed = !freshTarotMsgIds?.has(msg.id);
 
                   if (isBubbleMsg) {
-                    const bubbles = splitCompanionBubbles(readingView.text);
-                    const bubbleList = bubbles.length > 0 ? bubbles : [cleanText || readingView.text];
+                    const bubbles = splitCompanionBubbles(displayedText);
+                    const bubbleList = bubbles.length > 0 ? bubbles : [cleanText || displayedText];
                     const bubbleWidgetMap = new Map<string, TimingProgressWidget>();
                     if (Array.isArray(msg.suggestions_json?.timing_widgets)) {
                       for (const w of msg.suggestions_json.timing_widgets) {
@@ -2200,7 +2474,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                           </div>
                         )}
                         <div className="flex flex-col items-start gap-1.5 min-w-0 flex-1">
-                          <span className="px-1 text-[11px] font-medium text-[#8B8275]">
+                          <span className="px-1 text-[11.5px] font-bold text-[#3D3830]">
                             {bubbleSpeakerName}
                           </span>
                           {msgTarotSpread && (
@@ -2447,21 +2721,77 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                         </span>
                       </button>
 
-                      {isDetailedPeekOpen && (
-                        <div className="mt-2.5 rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] px-4 py-3.5 space-y-2 shadow-[0_1px_4px_rgba(61,56,48,0.05)]">
-                          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6E665B]">
-                            Full Detailed Analysis &amp; Grounding
-                          </p>
-                          <div className={`space-y-2.5 ${sizeTokens.body} text-[#3D3830]`}>
-                            <ReactMarkdown
-                              remarkPlugins={[remarkGfm]}
-                              components={markdownComponents}
+                      {isDetailedPeekOpen && (() => {
+                        const detailedTransKey = activeOverrideMeta
+                          ? makeChatTranslationKey(msg.id, 'detailed', activeOverrideMeta.code)
+                          : null;
+                        const detailedTrans =
+                          detailedTransKey && translationsByKey
+                            ? translationsByKey[detailedTransKey] || null
+                            : null;
+                        const isDetailedTranslating = Boolean(
+                          detailedTransKey && translatingMsgKeys?.has(detailedTransKey)
+                        );
+                        const peekText = detailedTrans
+                          ? detailedTrans.translatedContent
+                          : msg.content;
+                        const peekLang = detailedTrans
+                          ? detailedTrans.languageSlug
+                          : originalLangSlug;
+                        const peekTypo = getContentTypographyProps(peekLang);
+                        const peekFontFamily = resolveProseReadingFontFamily(
+                          readingFont,
+                          peekTypo.fontFamily
+                        );
+
+                        return (
+                          <div className="mt-2.5 rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] px-4 py-3.5 space-y-2 shadow-[0_1px_4px_rgba(61,56,48,0.05)]">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6E665B]">
+                                Full Analysis &amp; Grounding
+                              </p>
+                              {activeLangOverride &&
+                                !detailedTrans &&
+                                onTranslateMessage && (
+                                  <button
+                                    type="button"
+                                    disabled={isDetailedTranslating}
+                                    onClick={() =>
+                                      onTranslateMessage(msg, 'detailed', activeLangOverride)
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-full border border-[#3D3830]/14 bg-[#FAF7F2] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer disabled:opacity-60"
+                                  >
+                                    {isDetailedTranslating ? (
+                                      <Loader2 className="h-3 w-3 animate-spin text-[#B8965A]" />
+                                    ) : (
+                                      <Languages className="h-3 w-3 text-[#B8965A]" />
+                                    )}
+                                    <span>
+                                      {isDetailedTranslating
+                                        ? 'Translating…'
+                                        : `Translate to ${activeOverrideMeta?.nativeName || activeLangOverride}`}
+                                    </span>
+                                  </button>
+                                )}
+                            </div>
+                            <div
+                              dir={peekTypo.dir}
+                              lang={peekTypo.lang}
+                              style={peekFontFamily ? { fontFamily: peekFontFamily } : undefined}
+                              className={`space-y-2.5 ${sizeTokens.body} text-[#3D3830] ${
+                                peekTypo.dir === 'rtl' ? 'text-right' : ''
+                              }`}
                             >
-                              {cleanCompanionMarkupText(msg.content)}
-                            </ReactMarkdown>
+                              <ReactMarkdown
+                                remarkPlugins={[remarkGfm]}
+                                components={markdownComponents}
+                              >
+                                {cleanCompanionMarkupText(peekText)}
+                              </ReactMarkdown>
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   )}
 
@@ -2935,7 +3265,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                         size="xs"
                         shape="circle"
                       />
-                      <span className="text-[11px] font-semibold text-[#5C5449]">
+                      <span className="text-[11.5px] font-bold text-[#3D3830]">
                         {activeCompanionPersona.name}
                       </span>
                     </div>
@@ -2951,8 +3281,12 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                   )}
                   {streamingText ? (() => {
                     const streamTypo = getContentTypographyProps(languageSlug);
-                    const streamStyle = streamTypo.fontFamily
-                      ? { fontFamily: streamTypo.fontFamily }
+                    const effectiveStreamFontFamily = resolveProseReadingFontFamily(
+                      readingFont,
+                      streamTypo.fontFamily
+                    );
+                    const streamStyle = effectiveStreamFontFamily
+                      ? { fontFamily: effectiveStreamFontFamily }
                       : undefined;
                     const streamDirClass = streamTypo.dir === 'rtl' ? 'text-right' : '';
                     return activeThreadChatStyle === 'dialogue' ? (
@@ -2999,30 +3333,23 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                       </div>
                     );
                   })() : (
-                    <div className="flex items-center gap-2 text-xs text-[#8B8275]">
-                      {streamingStatus ? (
+                    <div className="flex items-center gap-2 text-xs text-[#6E665B]">
+                      {streamingStatus &&
+                      !/^(consulting|analysing|analyzing)\s+your\s+chart/i.test(streamingStatus.trim()) ? (
                         <>
-                          <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#B8965A] animate-pulse shrink-0" />
+                          <WaitingDots size="sm" label={streamingStatus} />
                           <span>{streamingStatus}</span>
                         </>
-                      ) : activePillar === 'companion' || activePillar === 'clarity' ? (
-                        <span
-                          className="inline-flex items-center gap-1 py-0.5"
-                          aria-label={
-                            activePillar === 'companion'
-                              ? `${activeCompanionPersona?.name || COMPANION_LABEL_SINGULAR} is typing`
-                              : 'Thinking'
-                          }
-                        >
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#8B8275]/75 animate-bounce [animation-delay:-0.3s]" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#8B8275]/75 animate-bounce [animation-delay:-0.15s]" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#8B8275]/75 animate-bounce" />
-                        </span>
                       ) : (
-                        <>
-                          <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#B8965A] animate-pulse shrink-0" />
-                          <span>Analysing your chart…</span>
-                        </>
+                        <WaitingDots
+                          label={
+                            activePillar === 'companion'
+                              ? `${activeCompanionPersona?.name || COMPANION_LABEL_SINGULAR} is preparing a reply`
+                              : activePillar === 'clarity'
+                                ? 'Thinking through your question'
+                                : 'Preparing your reading'
+                          }
+                        />
                       )}
                     </div>
                   )}

@@ -342,6 +342,7 @@ interface PlatformShowcaseSectionProps {
   embeddedInContainer?: boolean;
   hideSectionHeader?: boolean;
   sectionId?: string | null;
+  scrollTargetId?: string | null;
   excludeComparisonItems?: boolean;
   onCrossModeJump?: (itemId: string) => void;
   personalOverviewContent?: React.ReactNode;
@@ -355,6 +356,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
   embeddedInContainer = false,
   hideSectionHeader = false,
   sectionId = 'platform-showcase',
+  scrollTargetId = null,
   excludeComparisonItems = false,
   onCrossModeJump,
   personalOverviewContent,
@@ -494,14 +496,15 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
     setMobileSheetOpen(false);
     if (typeof window !== 'undefined') {
       window.requestAnimationFrame(() => {
-        const anchorEl = sectionId
-          ? document.getElementById(sectionId)
+        const targetId = scrollTargetId || sectionId;
+        const anchorEl = targetId
+          ? document.getElementById(targetId)
           : showcaseTopRef.current;
         anchorEl?.scrollIntoView({ behavior: 'smooth' });
         scrollSidebarItemIntoView(resolvedId);
       });
     }
-  }, [jumpRequest, leadingIds, scopedBaseItems, sectionId]);
+  }, [jumpRequest, leadingIds, scopedBaseItems, sectionId, scrollTargetId]);
 
   useEffect(() => {
     if (!mobileSheetOpen || typeof window === 'undefined') return;
@@ -762,9 +765,9 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
   ];
 
   const activeGroupHeadingLabel = isPersonalOnly
-    ? 'Daily Guidance'
+    ? 'The Experience'
     : isProfessionalOnly
-      ? 'Advanced Intelligence'
+      ? 'The Intelligence'
       : activeTierGroup === 'CHART INTELLIGENCE'
         ? 'Chart Intelligence'
         : activeTierGroup === 'PERSONAL GUIDANCE'

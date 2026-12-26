@@ -1,0 +1,228 @@
+import React from 'react';
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, RotateCcw, Clock } from 'lucide-react';
+import CustomDatePicker from '../CustomDatePicker';
+import {
+  type TimeStepUnit,
+  formatDateOnlyInTz,
+  formatTimeHHmmInTz,
+  getTimezoneShortLabel,
+  localPartsToUtcDate,
+} from './transitHelpers';
+
+interface TransitDateBarProps {
+  referenceDate: Date;
+  timezone: string;
+  isLivePresent: boolean;
+  isRealTime: boolean;
+  isLoading: boolean;
+  onStep: (unit: TimeStepUnit, delta: number) => void;
+  onSetDate: (nextUtcDate: Date) => void;
+  onResetNow: () => void;
+}
+
+const STEP_BTN_CLS =
+  'inline-flex h-9 min-w-[34px] items-center justify-center rounded-lg border border-white/[0.12] bg-white/[0.05] px-2 text-[#FAF7F2]/85 hover:bg-white/[0.12] hover:border-white/[0.22] hover:text-[#FAF7F2] transition-colors duration-150';
+
+export const TransitDateBar: React.FC<TransitDateBarProps> = ({
+  referenceDate,
+  timezone,
+  isLivePresent,
+  isRealTime,
+  isLoading,
+  onStep,
+  onSetDate,
+  onResetNow,
+}) => {
+  const dateIso = formatDateOnlyInTz(referenceDate, timezone);
+  const timeHHmm = formatTimeHHmmInTz(referenceDate, timezone);
+  const tzShort = getTimezoneShortLabel(referenceDate, timezone);
+
+  const handleDatePick = (nextDateIso: string) => {
+    if (!nextDateIso) return;
+    const resolved = localPartsToUtcDate(nextDateIso, timeHHmm, timezone);
+    if (resolved) onSetDate(resolved);
+  };
+
+  const handleTimeChange = (nextHHmm: string) => {
+    const resolved = localPartsToUtcDate(dateIso, nextHHmm, timezone);
+    if (resolved) onSetDate(resolved);
+  };
+
+  const statusText = isRealTime && isLivePresent
+    ? 'Live Real Time'
+    : isLivePresent
+    ? 'Present Moment'
+    : referenceDate.getTime() < Date.now()
+    ? 'Historical Reference'
+    : 'Future Reference';
+
+  return (
+    <div className="rounded-2xl border border-white/[0.13] bg-[#161124]/72 px-3 py-2.5 sm:px-4 backdrop-blur-md space-y-2">
+      <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-1.5 sm:gap-2">
+        {/* Backward steps */}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onStep('month', -1)}
+            title="Previous month"
+            aria-label="Step back one month"
+            className={STEP_BTN_CLS}
+          >
+            <ChevronsLeft className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden xl:inline ml-0.5 text-[10.5px] font-semibold">1M</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onStep('week', -1)}
+            title="Previous week"
+            aria-label="Step back one week"
+            className={STEP_BTN_CLS}
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            <span className="text-[10.5px] font-semibold">7d</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onStep('day', -1)}
+            title="Previous day"
+            aria-label="Step back one day"
+            className={STEP_BTN_CLS}
+          >
+            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="text-[10.5px] font-semibold">1d</span>
+          </button>
+        </div>
+
+        {/* Center date & time controls */}
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-1.5">
+          <div className="w-[148px] shrink-0">
+            <CustomDatePicker
+              value={dateIso}
+              onChange={handleDatePick}
+              tone="obsidian"
+              size="sm"
+              minYear={1900}
+              maxYear={2100}
+              showClear={false}
+              ariaLabel="Select transit reference date"
+              usePortal
+            />
+          </div>
+
+          <div className="inline-flex items-center gap-1 rounded-lg border border-white/[0.14] bg-[#25221E] px-1.5 py-1">
+            <button
+              type="button"
+              onClick={() => onStep('hour', -1)}
+              aria-label="Step back one hour"
+              title="-1 hour"
+              className="rounded px-1.5 py-0.5 text-[10.5px] font-bold text-[#C8C0B4] hover:bg-white/[0.08] hover:text-[#FAF7F2]"
+            >
+              −1h
+            </button>
+            <div className="flex items-center gap-1.5 px-1">
+              <Clock className="h-3.5 w-3.5 text-[#E0BF7A] shrink-0" aria-hidden="true" />
+              <input
+                type="time"
+                value={timeHHmm}
+                onChange={(e) => handleTimeChange(e.target.value)}
+                aria-label="Select transit reference time"
+                className="w-[54px] bg-transparent text-[12px] font-semibold tabular-nums text-[#FAF7F2] focus:outline-none [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => onStep('hour', 1)}
+              aria-label="Step forward one hour"
+              title="+1 hour"
+              className="rounded px-1.5 py-0.5 text-[10.5px] font-bold text-[#C8C0B4] hover:bg-white/[0.08] hover:text-[#FAF7F2]"
+            >
+              +1h
+            </button>
+          </div>
+        </div>
+
+        {/* Forward steps + Reset */}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onStep('day', 1)}
+            title="Next day"
+            aria-label="Step forward one day"
+            className={STEP_BTN_CLS}
+          >
+            <span className="text-[10.5px] font-semibold">1d</span>
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onStep('week', 1)}
+            title="Next week"
+            aria-label="Step forward one week"
+            className={STEP_BTN_CLS}
+          >
+            <span className="text-[10.5px] font-semibold">7d</span>
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onStep('month', 1)}
+            title="Next month"
+            aria-label="Step forward one month"
+            className={STEP_BTN_CLS}
+          >
+            <span className="hidden xl:inline mr-0.5 text-[10.5px] font-semibold">1M</span>
+            <ChevronsRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onResetNow}
+            title="Jump to current moment"
+            className="ml-0.5 inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#F3D79B]/50 bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-2.5 text-[11px] font-bold text-[#231B11] shadow-[inset_0_1px_0_rgba(255,250,235,0.65)] hover:brightness-105 transition-all"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Now</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Reference-moment provenance row */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#C8C0B4] pt-1 border-t border-white/[0.08]">
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            className={`h-2 w-2 rounded-full shrink-0 ${
+              isRealTime && isLivePresent
+                ? 'bg-[#6EE7B7] animate-pulse'
+                : isLivePresent
+                ? 'bg-[#E0BF7A]'
+                : 'bg-[#A78BFA]'
+            }`}
+          />
+          <span className="font-semibold text-[#FAF7F2]/90">{statusText}</span>
+          <span aria-hidden="true">·</span>
+          <span className="tabular-nums truncate">{timezone} ({tzShort})</span>
+        </div>
+
+        <div className="flex items-center gap-3 tabular-nums">
+          <button
+            type="button"
+            onClick={() => onStep('year', -1)}
+            className="text-[10.5px] font-semibold text-[#C8C0B4] hover:text-[#FBE4B4] transition-colors"
+          >
+            −1y
+          </button>
+          <button
+            type="button"
+            onClick={() => onStep('year', 1)}
+            className="text-[10.5px] font-semibold text-[#C8C0B4] hover:text-[#FBE4B4] transition-colors"
+          >
+            +1y
+          </button>
+          {isLoading && (
+            <span className="text-[10.5px] font-semibold text-[#FBE4B4]">Updating…</span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

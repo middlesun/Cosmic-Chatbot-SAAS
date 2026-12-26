@@ -37,11 +37,15 @@ import type { Category, Currency, Product } from '../types';
 import type { SanityArticleItem } from '../lib/sanity';
 import FloatingScrollControls from './FloatingScrollControls';
 import LandingBirthChartCard from './LandingBirthChartCard';
+import HeroInstantClarityCard from './landing/HeroInstantClarityCard';
 import ChartViewer from './app/ChartViewer';
 import PricingSection from './landing/PricingSection';
+import HeroGuidanceCardsSection from './landing/HeroGuidanceCardsSection';
+import InteractiveDashboardSection from './landing/InteractiveDashboardSection';
 import PlatformShowcaseSection, { renderShowcaseIcon } from './landing/PlatformShowcaseSection';
 import SegmentedPlatformShowcase, {
   type ComparisonSidebarId,
+  type SegmentedShowcaseJumpRequest,
   type SegmentedShowcaseTab,
 } from './landing/SegmentedPlatformShowcase';
 import {
@@ -77,7 +81,8 @@ interface Home22CopyLandingPageProps {
 }
 
 type HeroVariant = 'split_with_form' | 'centered_editorial';
-const ACTIVE_HERO_VARIANT: HeroVariant = 'centered_editorial';
+const ACTIVE_HERO_VARIANT = 'split_with_form' as HeroVariant;
+const ACTIVE_HERO_RIGHT_PANEL: 'instant_clarity' | 'birth_chart' = 'instant_clarity';
 const SHOW_COMBINED_PLATFORM_SHOWCASE = false;
 
 type RevealDirection = 'up' | 'down' | 'left' | 'right' | 'fade';
@@ -865,12 +870,43 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
   const [activeComparisonTab, setActiveComparisonTab] =
     useState<ObjectionComparisonTabId>('human');
   const [activeComparisonSidebarId, setActiveComparisonSidebarId] =
-    useState<ComparisonSidebarId>('human');
-  const [showcaseJump, setShowcaseJump] = useState<{ itemId: string; nonce: number } | null>(
+    useState<ComparisonSidebarId>('conventional');
+  const [showcaseJump, setShowcaseJump] = useState<SegmentedShowcaseJumpRequest | null>(
     null
   );
   const navRef = useRef<HTMLElement>(null);
   const closeDropdownTimerRef = useRef<number | null>(null);
+  const heroDescScrollRef = useRef<HTMLDivElement>(null);
+  const [showHeroDescFade, setShowHeroDescFade] = useState(false);
+
+  useEffect(() => {
+    const el = heroDescScrollRef.current;
+    if (!el) return;
+
+    const updateFade = () => {
+      const remaining = el.scrollHeight - el.scrollTop - el.clientHeight;
+      setShowHeroDescFade(remaining > 6);
+    };
+
+    updateFade();
+    el.addEventListener('scroll', updateFade, { passive: true });
+    window.addEventListener('resize', updateFade);
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(updateFade);
+      resizeObserver.observe(el);
+      if (el.firstElementChild) {
+        resizeObserver.observe(el.firstElementChild);
+      }
+    }
+
+    return () => {
+      el.removeEventListener('scroll', updateFade);
+      window.removeEventListener('resize', updateFade);
+      resizeObserver?.disconnect();
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -930,21 +966,90 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  const PERSONAL_LEADING_IDS = new Set([
+    'life_portrait',
+    'time_tracker',
+    'strengths',
+    'videos',
+    'perspectives',
+  ]);
+
   const jumpToShowcaseItem = (itemId: string) => {
     setMobileMenuOpen(false);
     setMobileOpenAccordion(null);
     setOpenNavDropdown(null);
-    setShowcaseJump({ itemId, nonce: Date.now() });
+
+    if (itemId === 'vs_chatgpt_claude') {
+      setShowcaseJump(null);
+      setActiveComparisonTab('ai');
+      setActiveComparisonSidebarId('ai');
+      setActiveSegmentedTab('comparison');
+      window.requestAnimationFrame(() => {
+        document.getElementById('segmented-showcase')?.scrollIntoView({ behavior: 'smooth' });
+      });
+      return;
+    }
+
+    if (itemId === 'vs_professional_software') {
+      setShowcaseJump(null);
+      setActiveComparisonTab('apps');
+      setActiveComparisonSidebarId('apps');
+      setActiveSegmentedTab('comparison');
+      window.requestAnimationFrame(() => {
+        document.getElementById('segmented-showcase')?.scrollIntoView({ behavior: 'smooth' });
+      });
+      return;
+    }
+
+    if (itemId === 'professional_use') {
+      setActiveSegmentedTab('professional');
+      setShowcaseJump({ itemId: 'overview', targetTab: 'professional', nonce: Date.now() });
+      window.requestAnimationFrame(() => {
+        document.getElementById('segmented-showcase')?.scrollIntoView({ behavior: 'smooth' });
+      });
+      return;
+    }
+
+    const matchedItem = PLATFORM_SHOWCASE_ITEMS.find((item) => item.id === itemId);
+    const targetTab: 'personal' | 'professional' =
+      matchedItem?.menuGroup === 'CHART INTELLIGENCE'
+        ? 'professional'
+        : PERSONAL_LEADING_IDS.has(itemId) ||
+            matchedItem?.menuGroup === 'PERSONAL GUIDANCE' ||
+            itemId === 'overview'
+          ? 'personal'
+          : 'personal';
+
+    setActiveSegmentedTab(targetTab);
+    setShowcaseJump({ itemId, targetTab, nonce: Date.now() });
+    window.requestAnimationFrame(() => {
+      document.getElementById('segmented-showcase')?.scrollIntoView({ behavior: 'smooth' });
+    });
+  };
+
+  const handleSelectAboutComparison = () => {
+    setShowcaseJump(null);
+    setActiveComparisonSidebarId('conventional');
+    setActiveSegmentedTab('comparison');
+    setOpenNavDropdown(null);
+    setMobileOpenAccordion(null);
+    setMobileMenuOpen(false);
+    window.requestAnimationFrame(() => {
+      document.getElementById('segmented-showcase')?.scrollIntoView({ behavior: 'smooth' });
+    });
   };
 
   const handleSelectComparisonOption = (tabId: ObjectionComparisonTabId) => {
+    setShowcaseJump(null);
     setActiveComparisonTab(tabId);
     setActiveComparisonSidebarId(tabId);
     setActiveSegmentedTab('comparison');
     setOpenNavDropdown(null);
     setMobileOpenAccordion(null);
     setMobileMenuOpen(false);
-    document.getElementById('segmented-showcase')?.scrollIntoView({ behavior: 'smooth' });
+    window.requestAnimationFrame(() => {
+      document.getElementById('segmented-showcase')?.scrollIntoView({ behavior: 'smooth' });
+    });
   };
 
   return (
@@ -956,7 +1061,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
           <Link
             to="/"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="font-cc-recoleta text-xl sm:text-[22px] font-semibold tracking-[-0.015em] text-[#1F2229] whitespace-nowrap shrink-0 transition-opacity duration-200 hover:opacity-80"
+            className="font-['Plus_Jakarta_Sans',sans-serif] text-xl sm:text-[22px] font-semibold tracking-[-0.022em] text-[#1F2229] whitespace-nowrap shrink-0 transition-opacity duration-200 hover:opacity-80"
           >
             CosmicCouncil
           </Link>
@@ -1268,14 +1373,27 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
                     <button
                       type="button"
                       role="menuitem"
-                      onClick={() => scrollToSection('comparison-section')}
-                      className="w-full text-left rounded-xl px-3.5 py-2.5 text-xs font-bold text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830] transition-colors cursor-pointer flex items-center gap-2.5"
+                      onClick={handleSelectAboutComparison}
+                      className={`w-full text-left rounded-xl px-3.5 py-2.5 text-xs font-bold transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                        activeSegmentedTab === 'comparison' &&
+                        activeComparisonSidebarId === 'conventional'
+                          ? 'bg-[#EAE3D7] text-[#3D3830]'
+                          : 'text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830]'
+                      }`}
                     >
-                      {renderShowcaseIcon('scale', 'h-3.5 w-3.5 shrink-0 text-[#8B7355]')}
-                      <span>Conventional Astrology</span>
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        {renderShowcaseIcon('scale', 'h-3.5 w-3.5 shrink-0 text-[#8B7355]')}
+                        <span>Conventional Astrology</span>
+                      </span>
+                      {activeSegmentedTab === 'comparison' &&
+                        activeComparisonSidebarId === 'conventional' && (
+                          <Check className="h-3.5 w-3.5 shrink-0 text-[#8B7355]" aria-hidden="true" />
+                        )}
                     </button>
                     {OBJECTION_COMPARISON_TABS.map((option) => {
-                      const isSelected = activeComparisonTab === option.id;
+                      const isSelected =
+                        activeSegmentedTab === 'comparison' &&
+                        activeComparisonSidebarId === option.id;
                       return (
                         <button
                           key={option.id}
@@ -1542,35 +1660,51 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
                 <div className="col-span-2 rounded-xl border border-[#3D3830]/10 bg-[#F1ECE3]/70 p-2 space-y-1">
                   <button
                     type="button"
-                    onClick={() => scrollToSection('comparison-section')}
-                    className="w-full text-left rounded-lg px-3 py-2 text-xs font-bold text-[#5C5449] hover:bg-[#FDFBF7]/70 hover:text-[#3D3830] transition-colors flex items-center gap-2.5"
+                    onClick={handleSelectAboutComparison}
+                    className={`w-full text-left rounded-lg px-3 py-2 text-xs font-bold transition-colors flex items-center justify-between gap-2 ${
+                      activeSegmentedTab === 'comparison' &&
+                      activeComparisonSidebarId === 'conventional'
+                        ? 'bg-[#FDFBF7] text-[#3D3830]'
+                        : 'text-[#5C5449] hover:bg-[#FDFBF7]/70 hover:text-[#3D3830]'
+                    }`}
                   >
-                    {renderShowcaseIcon('scale', 'h-3.5 w-3.5 shrink-0 text-[#8B7355]')}
-                    <span>Conventional Astrology</span>
-                  </button>
-                  {OBJECTION_COMPARISON_TABS.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      onClick={() => handleSelectComparisonOption(option.id)}
-                      className={`w-full text-left rounded-lg px-3 py-2 text-xs font-bold transition-colors flex items-center justify-between gap-2 ${
-                        activeComparisonTab === option.id
-                          ? 'bg-[#FDFBF7] text-[#3D3830]'
-                          : 'text-[#5C5449] hover:bg-[#FDFBF7]/70 hover:text-[#3D3830]'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        {renderShowcaseIcon(
-                          COMPARISON_MENU_ICONS[option.id],
-                          'h-3.5 w-3.5 shrink-0 text-[#8B7355]'
-                        )}
-                        <span>{option.menuLabel}</span>
-                      </span>
-                      {activeComparisonTab === option.id && (
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      {renderShowcaseIcon('scale', 'h-3.5 w-3.5 shrink-0 text-[#8B7355]')}
+                      <span>Conventional Astrology</span>
+                    </span>
+                    {activeSegmentedTab === 'comparison' &&
+                      activeComparisonSidebarId === 'conventional' && (
                         <Check className="h-3.5 w-3.5 shrink-0 text-[#8B7355]" aria-hidden="true" />
                       )}
-                    </button>
-                  ))}
+                  </button>
+                  {OBJECTION_COMPARISON_TABS.map((option) => {
+                    const isSelected =
+                      activeSegmentedTab === 'comparison' &&
+                      activeComparisonSidebarId === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        onClick={() => handleSelectComparisonOption(option.id)}
+                        className={`w-full text-left rounded-lg px-3 py-2 text-xs font-bold transition-colors flex items-center justify-between gap-2 ${
+                          isSelected
+                            ? 'bg-[#FDFBF7] text-[#3D3830]'
+                            : 'text-[#5C5449] hover:bg-[#FDFBF7]/70 hover:text-[#3D3830]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          {renderShowcaseIcon(
+                            COMPARISON_MENU_ICONS[option.id],
+                            'h-3.5 w-3.5 shrink-0 text-[#8B7355]'
+                          )}
+                          <span>{option.menuLabel}</span>
+                        </span>
+                        {isSelected && (
+                          <Check className="h-3.5 w-3.5 shrink-0 text-[#8B7355]" aria-hidden="true" />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
@@ -1928,91 +2062,143 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
             </svg>
           </div>
 
-          <div className="relative z-10 mx-auto max-w-7xl px-5 sm:px-6 pt-36 pb-16 sm:pt-40 md:pt-44 md:pb-24">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-              {/* LEFT COLUMN: Exact User Headline, Description & Animated Line Cards */}
-              <div className="lg:col-span-7 space-y-6">
-                <div className="space-y-3.5 animate-cc-slide-up" style={{ animationDelay: '40ms' }}>
-                  <p className="text-xs sm:text-[13px] font-medium uppercase tracking-[0.14em] text-[#8B7355]">
-                    ANCIENT WISDOM. MODERN INTELLIGENCE.
-                  </p>
-
-                  <h1
-                    className="font-cc-recoleta text-4xl sm:text-5xl md:text-[54px] font-semibold text-[#3D3830] tracking-[-0.018em] leading-[1.08]"
-                    style={{ textWrap: 'balance' }}
+          <div className="relative z-10 mx-auto max-w-7xl px-5 sm:px-6 pt-28 pb-12 sm:pt-32 md:pt-36 md:pb-16">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start lg:items-stretch">
+              {/* LEFT COLUMN: Dynamically height-matched to right-column form on desktop */}
+              <div className="lg:col-span-7 min-w-0 lg:relative lg:min-h-0">
+                <div className="flex flex-col gap-5 sm:gap-6 min-w-0 lg:absolute lg:inset-0">
+                  <div
+                    className="shrink-0 space-y-3 px-6 sm:px-8 lg:px-9 animate-cc-slide-up"
+                    style={{ animationDelay: '40ms' }}
                   >
-                    Your Personal AI Astrologer, Birth Chart Analyser
-                  </h1>
+                    <p className="text-xs sm:text-[13px] font-medium uppercase tracking-[0.14em] text-[#8B7355]">
+                      ANCIENT WISDOM. MODERN INTELLIGENCE.
+                    </p>
 
-                  <p className="max-w-xl text-base sm:text-lg font-bold leading-[1.55] text-[#3D3830]">
-                    Get the clarity &amp; guidance you need for life&apos;s most critical phases.
-                  </p>
-
-                  {/* Mobile quick-jump to form */}
-                  <div className="pt-1 lg:hidden">
-                    <button
-                      type="button"
-                      onClick={() => scrollToSection('hero-chart-form-card')}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3D3830] underline underline-offset-4 cursor-pointer"
+                    <h1
+                      className="font-['Plus_Jakarta_Sans',sans-serif] text-[1.75rem] sm:text-[2.15rem] lg:text-[2.45rem] font-semibold text-[#3D3830] tracking-[-0.025em] leading-[1.16] max-w-[24ch]"
+                      style={{ textWrap: 'balance' }}
                     >
-                      <span>Enter your birth details</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
+                      The Most Advanced Astrology System for Everyday Use
+                    </h1>
+
+                    {/* Mobile quick-jump to form */}
+                    <div className="pt-0.5 lg:hidden">
+                      <button
+                        type="button"
+                        onClick={() => scrollToSection('hero-chart-form-card')}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3D3830] underline underline-offset-4 cursor-pointer"
+                      >
+                        <span>
+                          {ACTIVE_HERO_RIGHT_PANEL === 'instant_clarity'
+                            ? 'Ask a question'
+                            : 'Enter your birth details'}
+                        </span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Flexible Scrollable White Rounded Description Card */}
+                  <div
+                    className="relative flex-1 min-h-0 rounded-3xl border border-[#3D3830]/10 bg-white shadow-[0_12px_36px_-28px_rgba(61,56,48,0.18)] overflow-hidden animate-cc-slide-up"
+                    style={{ animationDelay: '100ms' }}
+                  >
+                    <div
+                      ref={heroDescScrollRef}
+                      tabIndex={0}
+                      role="region"
+                      aria-label="About CosmicCouncil"
+                      className="no-scrollbar max-h-[260px] sm:max-h-[300px] lg:max-h-none lg:h-full overflow-y-auto overscroll-contain rounded-3xl px-6 py-7 sm:px-8 sm:py-8 lg:px-9 lg:py-9 text-[15.5px] sm:text-[16.5px] leading-[1.72] text-[#4E473D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#B8965A]"
+                    >
+                      <div className="space-y-4 sm:space-y-5">
+                        <p>
+                          Take the guesswork out of life&apos;s uncertainties and let the ancient wisdom of astrology guide you in a way that was never possible before. Unlike hundreds of AI astrology apps that rely on generic AI-generated responses and charge excessively, we&apos;ve built an exceptionally sophisticated{' '}
+                          <a
+                            href="#segmented-showcase"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              jumpToShowcaseItem('natal_architecture');
+                            }}
+                            className="font-medium text-[#7A5D33] underline decoration-[#B8965A]/60 decoration-[1.25px] underline-offset-[4px] transition-colors duration-200 hover:text-[#3D3830] hover:decoration-[#3D3830] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:rounded-sm"
+                          >
+                            Vedic Astrological Intelligence
+                          </a>{' '}
+                          system that takes into consideration thousands of astrological indicators, interplanetary relationships and influences before arriving at a conclusion. Our approach is fundamentally different from conventional AI astrology systems. You can explore a{' '}
+                          <Link
+                            to="/app/intelligence?preview=1"
+                            className="font-medium text-[#7A5D33] underline decoration-[#B8965A]/60 decoration-[1.25px] underline-offset-[4px] transition-colors duration-200 hover:text-[#3D3830] hover:decoration-[#3D3830] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:rounded-sm"
+                          >
+                            sample of our Chart Intelligence
+                          </Link>{' '}
+                          here.
+                        </p>
+
+                        <p>
+                          Every question is answered through rigorous astrological analysis, with your personal circumstances and life story in context. Seek different perspectives from specialised astrologers, ask as many follow-up questions as you wish, receive strategic guidance based on your birth chart, and explore personalised remedies when relevant to your situation.
+                        </p>
+
+                        <p>
+                          CosmicCouncil also helps you keep track of your ongoing planetary periods, identify favourable timing windows and discover yourself through personalised videos and detailed chart breakdowns. And if you&apos;re on your own journey of learning or practising Vedic astrology, you must explore our{' '}
+                          <a
+                            href="#segmented-showcase"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              jumpToShowcaseItem('professional_use');
+                            }}
+                            className="font-medium text-[#7A5D33] underline decoration-[#B8965A]/60 decoration-[1.25px] underline-offset-[4px] transition-colors duration-200 hover:text-[#3D3830] hover:decoration-[#3D3830] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:rounded-sm"
+                          >
+                            Chart Intelligence
+                          </a>{' '}
+                          — a remarkably comprehensive way to investigate and understand a birth chart.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Subtle bottom fade cue indicating more text below; hides automatically at end */}
+                    <div
+                      aria-hidden="true"
+                      className={`pointer-events-none block absolute inset-x-0 bottom-0 h-16 rounded-b-3xl bg-gradient-to-t from-white via-white/80 to-transparent transition-opacity duration-300 ${
+                        showHeroDescFade ? 'opacity-100' : 'opacity-0'
+                      }`}
+                    />
+                  </div>
+
+                  <div className="shrink-0">
+                    <Reveal direction="up" delay={180}>
+                      <div className="pt-1 grid grid-cols-2 sm:flex sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3.5">
+                        <Link
+                          to="/app/login"
+                          className="group inline-flex min-h-[48px] sm:min-h-[52px] items-center justify-center gap-2 sm:gap-3 rounded-full border border-[#3D3830]/25 bg-gradient-to-b from-[#EDE6DA] to-[#DFD5C5] px-4 py-3 sm:px-8 sm:py-3.5 text-sm sm:text-[15px] font-medium text-[#3D3830] shadow-[0_10px_26px_-14px_rgba(61,56,48,0.28),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/80 hover:from-[#E7DFD1] hover:to-[#D6C9B5] hover:shadow-[0_14px_32px_-12px_rgba(61,56,48,0.32)] active:translate-y-0 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] whitespace-nowrap"
+                        >
+                          <span>Login</span>
+                          <ArrowRight className="h-4 w-4 shrink-0 text-[#7A6245] transition-transform duration-300 group-hover:translate-x-0.5" />
+                        </Link>
+
+                        <Link
+                          to="/app/home?preview=1"
+                          className="group inline-flex min-h-[48px] sm:min-h-[52px] items-center justify-center gap-2 sm:gap-3 rounded-full border border-[#3D3830]/25 bg-gradient-to-b from-[#EDE6DA] to-[#DFD5C5] px-4 py-3 sm:px-8 sm:py-3.5 text-sm sm:text-[15px] font-medium text-[#3D3830] shadow-[0_10px_26px_-14px_rgba(61,56,48,0.28),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/80 hover:from-[#E7DFD1] hover:to-[#D6C9B5] hover:shadow-[0_14px_32px_-12px_rgba(61,56,48,0.32)] active:translate-y-0 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] whitespace-nowrap"
+                        >
+                          <span>Preview</span>
+                          <ArrowRight className="h-4 w-4 shrink-0 text-[#7A6245] transition-transform duration-300 group-hover:translate-x-0.5" />
+                        </Link>
+                      </div>
+                    </Reveal>
                   </div>
                 </div>
-
-                {/* 4 Prominent Value-Prop Cards with Soft Sliding Animations */}
-                <ul className="space-y-3 pt-1">
-                  {HERO_BULLET_POINTS.map((point, idx) => {
-                    const BulletIcon = HERO_BULLET_ICONS[idx] || Orbit;
-                    return (
-                      <li key={point}>
-                        <Reveal direction="left" delay={70 + idx * 45}>
-                          <div className="group inline-flex w-fit max-w-full items-center gap-4 rounded-2xl border border-[#3D3830]/20 bg-[#FDFBF7] px-5 py-3.5 sm:px-6 sm:py-4 shadow-[0_8px_22px_-12px_rgba(61,56,48,0.22)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:translate-x-1.5 hover:border-[#B8965A]/75 hover:shadow-[0_12px_28px_-12px_rgba(61,56,48,0.28)]">
-                            <span
-                              aria-hidden="true"
-                              className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full bg-[#EAE3D7] text-[#7A6245] transition-colors duration-300 group-hover:bg-[#4A453D] group-hover:text-[#FAF7F2]"
-                            >
-                              <BulletIcon className="h-4 w-4 sm:h-[18px] sm:w-[18px] stroke-[2.25]" />
-                            </span>
-                            <span className="text-[16px] sm:text-[18px] md:text-[19px] font-bold tracking-[-0.01em] text-[#3D3830] leading-snug">
-                              {point}
-                            </span>
-                          </div>
-                        </Reveal>
-                      </li>
-                    );
-                  })}
-                </ul>
-
-                <Reveal direction="up" delay={440}>
-                  <div className="pt-2 grid grid-cols-2 sm:flex sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3.5">
-                    <Link
-                      to="/app/login"
-                      className="group inline-flex min-h-[48px] sm:min-h-[54px] items-center justify-center gap-2 sm:gap-3 rounded-full border border-[#3D3830]/25 bg-gradient-to-b from-[#EDE6DA] to-[#DFD5C5] px-4 py-3 sm:px-8 sm:py-3.5 text-sm sm:text-[15px] font-medium text-[#3D3830] shadow-[0_10px_26px_-14px_rgba(61,56,48,0.28),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/80 hover:from-[#E7DFD1] hover:to-[#D6C9B5] hover:shadow-[0_14px_32px_-12px_rgba(61,56,48,0.32)] active:translate-y-0 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] whitespace-nowrap"
-                    >
-                      <span>Login</span>
-                      <ArrowRight className="h-4 w-4 shrink-0 text-[#7A6245] transition-transform duration-300 group-hover:translate-x-0.5" />
-                    </Link>
-
-                    <Link
-                      to="/app/home?preview=1"
-                      className="group inline-flex min-h-[48px] sm:min-h-[54px] items-center justify-center gap-2 sm:gap-3 rounded-full border border-[#3D3830]/25 bg-gradient-to-b from-[#EDE6DA] to-[#DFD5C5] px-4 py-3 sm:px-8 sm:py-3.5 text-sm sm:text-[15px] font-medium text-[#3D3830] shadow-[0_10px_26px_-14px_rgba(61,56,48,0.28),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/80 hover:from-[#E7DFD1] hover:to-[#D6C9B5] hover:shadow-[0_14px_32px_-12px_rgba(61,56,48,0.32)] active:translate-y-0 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] whitespace-nowrap"
-                    >
-                      <span>Preview</span>
-                      <ArrowRight className="h-4 w-4 shrink-0 text-[#7A6245] transition-transform duration-300 group-hover:translate-x-0.5" />
-                    </Link>
-                  </div>
-                </Reveal>
               </div>
 
-              {/* RIGHT COLUMN: Single-Page Birth Chart Form -> Inline Gmail Handoff + Live Preview */}
+              {/* RIGHT COLUMN: Instant Clarity Form (flip ACTIVE_HERO_RIGHT_PANEL to 'birth_chart' to reinstate LandingBirthChartCard) */}
               <div
                 id="hero-chart-form-card"
                 className="lg:col-span-5 lg:sticky lg:top-24 space-y-4 animate-cc-slide-up"
                 style={{ animationDelay: '160ms' }}
               >
-                <LandingBirthChartCard variant="hero" />
+                {ACTIVE_HERO_RIGHT_PANEL === 'instant_clarity' ? (
+                  <HeroInstantClarityCard />
+                ) : (
+                  <LandingBirthChartCard variant="hero" />
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-3 px-2">
                   <Link
@@ -2037,19 +2223,31 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
         </section>
         )}
 
-        {/* 1.1 SEGMENTED SHOWCASE: ABOUT | PERSONAL USE | PROFESSIONAL USE | COMPARISON */}
+        {/* 1.02 INTERACTIVE LIVE DASHBOARD EXPERIENCE (auto-loaded desktop iframe; compact mobile showcase) */}
+        <InteractiveDashboardSection />
+
+        {/* 1.05 HERO QUICK GUIDANCE CARDS (single dark-slate row: 2 cols mobile, 4 cols desktop) */}
+        <HeroGuidanceCardsSection />
+
+        {/* 1.1 SEGMENTED SHOWCASE: THE EXPERIENCE | THE INTELLIGENCE | COMPARISON */}
         <SegmentedPlatformShowcase
           activeTab={activeSegmentedTab}
-          onTabChange={setActiveSegmentedTab}
+          onTabChange={(tab) => {
+            setShowcaseJump(null);
+            setActiveSegmentedTab(tab);
+          }}
           activeComparisonId={activeComparisonSidebarId}
           onComparisonIdChange={(id) => {
             setActiveComparisonSidebarId(id);
-            setActiveComparisonTab(id);
+            if (id !== 'conventional') {
+              setActiveComparisonTab(id);
+            }
           }}
           comparisonMetrics={COMPARISON_METRICS}
           comparisonRows={COMPARISON_ROWS}
           objectionTabs={OBJECTION_COMPARISON_TABS}
           onJumpToCombinedShowcase={jumpToShowcaseItem}
+          showcaseJump={showcaseJump}
           hideTopBorder={ACTIVE_HERO_VARIANT === 'centered_editorial'}
           personalOverviewContent={
             <div className="p-6 sm:p-8 lg:p-10 space-y-8">

@@ -25,6 +25,7 @@ import RankedBenchmarkStrip, {
 } from '../RankedBenchmarkStrip';
 import { AdaptiveSplitHeader } from '../ui/AdaptiveSplitHeader';
 import { ModuleTabBar } from '../ui/ModuleTabBar';
+import { CI_SELECTION } from '../intelligenceDesignTokens';
 import {
   formatShortSign,
   resolvePillarAndView,
@@ -1361,13 +1362,14 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       {inlineFrameControl}
       {birthChartCrossLinkBar}
 
-      {/* ══ BAND 1: MODULAR BENTO HERO (WARM OBSIDIAN ANCHOR + INTERACTIVE KUNDLI SURFACE) ══ */}
-      <div className="ci-cq-grid-2-asym gap-4 items-stretch">
-        {/* Left: Warm Obsidian Observational Anchor */}
-        <section className="min-w-0 rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] ci-cq-card-pad text-[#F4EFE6] border border-[#3D3830]/25 flex flex-col justify-between gap-4">
-          <div className="space-y-4 min-w-0">
+      {/* ══ BAND 1: PROPORTIONATE TACTICAL HERO (OBSIDIAN ANCHOR + SUMMARY RAIL | INTERACTIVE KUNDLI) ══ */}
+      <div className="ci-cq-grid-2-asym gap-3.5 items-start">
+        {/* Left Column: Compact Warm Obsidian Anchor + Structural Profile Summary */}
+        <div className="min-w-0 space-y-3.5">
+        <section className="relative overflow-hidden min-w-0 rounded-2xl bg-gradient-to-br from-[#25221E] via-[#2A2622] to-[#2F2B26] p-4 sm:p-5 text-[#F4EFE6] border border-[#3D3830]/30 shadow-[inset_0_1px_0_rgba(244,239,230,0.10),0_6px_18px_-10px_rgba(37,34,30,0.36)] before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-[#C5A357]/75 before:to-transparent flex flex-col gap-3.5">
+          <div className="space-y-3.5 min-w-0">
             {/* Top Ascendant Identity Row */}
-            <div className="ci-cq-split-header border-b border-[#F4EFE6]/10 pb-3.5" data-align="start">
+            <div className="ci-cq-split-header border-b border-[#F4EFE6]/12 pb-3" data-align="start">
               <button
                 type="button"
                 onClick={() => onInspectEntity('ascendant:Ascendant')}
@@ -1537,85 +1539,205 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
           </div>
 
           {/* Bottom 4 Dense Clickable KPI Readouts */}
-          <div className="ci-cq-grid-western-big4 gap-px bg-[#F4EFE6]/10 rounded-2xl border border-[#F4EFE6]/10 overflow-hidden">
+          <div className="ci-cq-grid-western-big4 gap-px bg-[#F4EFE6]/12 rounded-xl border border-[#F4EFE6]/12 overflow-hidden">
             <button
               type="button"
               onClick={() => onNavigateView('yogas-doshas', 'qualified-yoga-inventory')}
-              className="min-h-[54px] bg-[#2A2622] px-3 py-2.5 text-left hover:bg-[#332E29] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
+              className="min-h-[54px] bg-[#2C2723] px-3 py-2.5 text-left hover:bg-[#36302B] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
             >
-              <div>
-                <p className="text-[9.5px] font-semibold uppercase tracking-wider text-[#F4EFE6]/60">
-                  Qualified Yogas
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-[0.04em] text-[#C8C0B4] truncate">
+                  Yogas
                 </p>
-                <p className="ci-num text-lg font-bold text-[#82A58A]">
+                <p className="ci-num text-[17px] font-bold text-[#7BC4A2]">
                   {counts.qualifiedYogasCount != null ? String(counts.qualifiedYogasCount) : '—'}
                 </p>
               </div>
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/40 shrink-0" />
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/45 shrink-0" />
             </button>
 
             <button
               type="button"
               onClick={() => onNavigateView('yogas-doshas', 'dosha-inventory')}
-              className="min-h-[54px] bg-[#2A2622] px-3 py-2.5 text-left hover:bg-[#332E29] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
+              className="min-h-[54px] bg-[#2C2723] px-3 py-2.5 text-left hover:bg-[#36302B] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
             >
               <div className="min-w-0">
-                <p className="text-[9.5px] font-semibold uppercase tracking-wider text-[#F4EFE6]/60 truncate">
+                <p className="text-[11px] font-bold uppercase tracking-[0.04em] text-[#C8C0B4] truncate">
                   Dosha / Friction
                 </p>
-                <p className="ci-num text-lg font-bold text-[#C47C6E]">
+                <p className="ci-num text-[17px] font-bold text-[#E39A8F]">
                   {counts.qualifiedDoshasCount != null ? String(counts.qualifiedDoshasCount) : '—'}
                 </p>
               </div>
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/40 shrink-0" />
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/45 shrink-0" />
             </button>
 
             <button
               type="button"
               onClick={() => onNavigateView('houses', 'house-overview')}
-              className="min-h-[54px] bg-[#2A2622] px-3 py-2.5 text-left hover:bg-[#332E29] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
+              className="min-h-[54px] bg-[#2C2723] px-3 py-2.5 text-left hover:bg-[#36302B] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
             >
               <div className="min-w-0">
-                <p className="text-[9.5px] font-semibold uppercase tracking-wider text-[#F4EFE6]/60 truncate">
-                  Peak SAV · Robust
+                <p className="text-[11px] font-bold uppercase tracking-[0.04em] text-[#C8C0B4] truncate">
+                  Peak SAV
                 </p>
-                <p className="ci-num text-lg font-bold text-[#F4EFE6] truncate">
+                <p className="ci-num text-[16px] font-bold text-[#F4EFE6] truncate">
                   {strongestSavHouse.houseNumber != null
                     ? `H${String(strongestSavHouse.houseNumber)} · ${String(strongestSavHouse.savBindus ?? '—')}p`
                     : `${String(robustCounts.robustFindingsCount ?? '—')} Core`}
                 </p>
               </div>
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/40 shrink-0" />
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/45 shrink-0" />
             </button>
 
             <button
               type="button"
               onClick={() => onNavigateView('planets', 'planet-by-planet-explorer')}
-              className="min-h-[54px] bg-[#2A2622] px-3 py-2.5 text-left hover:bg-[#332E29] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-2 min-w-0"
+              className="min-h-[54px] bg-[#2C2723] px-3 py-2.5 text-left hover:bg-[#36302B] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-2 min-w-0"
             >
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
                 {topCapacityItem && normalizePlanetaryBody(topCapacityItem.label) && (
                   <PlanetaryVisualAsset
                     planetName={topCapacityItem.label}
                     variant="thumbnail"
-                    className="h-7 w-7 rounded-full"
+                    className="h-6 w-6 rounded-full shrink-0"
                   />
                 )}
                 <div className="min-w-0">
-                  <p className="text-[9.5px] font-semibold uppercase tracking-wider text-[#F4EFE6]/60 truncate">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.04em] text-[#C8C0B4] truncate">
                     Top Capacity
                   </p>
-                  <p className="ci-num text-[15px] font-bold text-[#B8965A] truncate">
+                  <p className="ci-num text-[14.5px] font-bold text-[#DFC178] truncate">
                     {topCapacityItem
                       ? `${topCapacityItem.label} ${topCapacityItem.formattedValue}`
                       : 'Explore'}
                   </p>
                 </div>
               </div>
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/40 shrink-0" />
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/45 shrink-0" />
             </button>
           </div>
         </section>
+
+        {/* Relocated Structural Profile Summary: fills left column beside Kundli with high-signal chart metadata */}
+        {Object.keys(structProfile).length > 0 && (
+          <div className="min-w-0 overflow-hidden rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)] divide-y divide-[#3D3830]/10">
+            <button
+              type="button"
+              onClick={() => setActiveTab('structural-signature')}
+              className="w-full min-w-0 px-4 py-3 text-left hover:bg-[#F7F3EC] transition-[background-color] duration-150 cursor-pointer space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-[0.07em] text-[#3D3830]">
+                  Elements &amp; Modalities
+                </span>
+                <span className="text-[11.5px] font-bold text-[#8B6D34]">
+                  Signature →
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {(['fire', 'earth', 'air', 'water'] as const).map((el) => {
+                  const rec = asRec(elementsRec[el]);
+                  const count = asNum(rec.count) ?? 0;
+                  return (
+                    <div
+                      key={el}
+                      className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] px-2.5 py-1.5"
+                    >
+                      <span className="block capitalize text-[11px] font-semibold text-[#5C5449]">
+                        {el}
+                      </span>
+                      <span className="ci-num tabular-nums text-[15px] font-bold text-[#3D3830]">
+                        {count}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="ci-num tabular-nums text-[12px] font-semibold text-[#5C5449]">
+                Movable <strong className="font-bold text-[#3D3830]">{asNum(asRec(modalitiesRec.movable).count) ?? 0}</strong>{' '}
+                · Fixed <strong className="font-bold text-[#3D3830]">{asNum(asRec(modalitiesRec.fixed).count) ?? 0}</strong>{' '}
+                · Dual <strong className="font-bold text-[#3D3830]">{asNum(asRec(modalitiesRec.dual).count) ?? 0}</strong>
+              </p>
+            </button>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#3D3830]/10">
+              <button
+                type="button"
+                onClick={() => setActiveTab('structural-signature')}
+                className="min-w-0 px-4 py-3 text-left hover:bg-[#F7F3EC] transition-[background-color] duration-150 cursor-pointer space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.07em] text-[#3D3830]">
+                    Hemisphere &amp; Sect
+                  </span>
+                  <span className="text-[11.5px] font-bold text-[#8B6D34]">
+                    Balance →
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[12.5px]">
+                  <span>
+                    <span className="font-semibold text-[#5C5449]">Sect: </span>
+                    <strong className="capitalize font-bold text-[#3D3830]">
+                      {humanize(sectRec.chartSect || 'day')}
+                    </strong>
+                  </span>
+                  <span>
+                    <span className="font-semibold text-[#5C5449]">Lagna: </span>
+                    <strong className="capitalize font-bold text-[#3D3830]">
+                      {humanize(structProfile.lagnaElement || '—')} ·{' '}
+                      {humanize(structProfile.lagnaModality || '—')}
+                    </strong>
+                  </span>
+                </div>
+                <p className="ci-num tabular-nums text-[12px] font-semibold text-[#5C5449]">
+                  E <strong className="font-bold text-[#3D3830]">{asNum(asRec(hemispheresRec.easternH10ToH3).count) ?? asNum(hemispheresRec.easternH10ToH3) ?? 0}</strong>
+                  /W <strong className="font-bold text-[#3D3830]">{asNum(asRec(hemispheresRec.westernH4ToH9).count) ?? asNum(hemispheresRec.westernH4ToH9) ?? 0}</strong>
+                  {' · '}U <strong className="font-bold text-[#3D3830]">{asNum(asRec(hemispheresRec.upperHorizonH7ToH12).count) ?? asNum(hemispheresRec.upperHorizonH7ToH12) ?? 0}</strong>
+                  /L <strong className="font-bold text-[#3D3830]">{asNum(asRec(hemispheresRec.lowerHorizonH1ToH6).count) ?? asNum(hemispheresRec.lowerHorizonH1ToH6) ?? 0}</strong>
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('reliability')}
+                className="min-w-0 px-4 py-3 text-left hover:bg-[#F7F3EC] transition-[background-color] duration-150 cursor-pointer space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.07em] text-[#3D3830]">
+                    Robustness Standing
+                  </span>
+                  <span className="text-[11.5px] font-bold text-[#8B6D34]">
+                    Reliability →
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[12.5px]">
+                  <span>
+                    <strong className="ci-num tabular-nums font-bold text-[#245A42]">
+                      {String(
+                        robustMultiCounts.robustFindingsCount ??
+                          robustCounts.robustFindingsCount ??
+                          '—'
+                      )}
+                    </strong>{' '}
+                    <span className="font-semibold text-[#5C5449]">robust</span>
+                  </span>
+                  <span>
+                    <strong className="ci-num tabular-nums font-bold text-[#3D3830]">
+                      {String(multiFactorRobust.redundancyPathwaysCount ?? 0)}
+                    </strong>{' '}
+                    <span className="font-semibold text-[#5C5449]">pathways</span>
+                  </span>
+                </div>
+                <p className="ci-num tabular-nums text-[12px] font-semibold text-[#5C5449]">
+                  Emergent <strong className="font-bold text-[#3D3830]">{String(multiFactorRobust.emergentPatternsCount ?? 0)}</strong>
+                  {' · '}Shifts <strong className="font-bold text-[#3D3830]">{String(multiFactorRobust.sensitivityChangesCount ?? 0)}</strong>
+                </p>
+              </button>
+            </div>
+          </div>
+        )}
+        </div>
 
         {/* Right: Synchronized 10-Lens Analytical Kundli Surface */}
         <AnalyticalKundliPanel
@@ -1723,10 +1845,11 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       </section>
 
       {/* ══ BAND 3: STRUCTURAL FOOTPRINT & BALANCE ══ */}
-      <section className="space-y-3 min-w-0">
-        {footprintRows.length > 0 && (
-          <div className="min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad">
+      {footprintRows.length > 0 && (
+        <section className="space-y-3 min-w-0">
+          <div className="min-w-0 rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)] ci-cq-card-pad">
             <DiscreteHeatMatrix
+              appearance="tactical"
               title="9 × 12 Planetary Influence Footprint"
               subtitle="Simultaneous occupancy (O), Bhavesha governance (G), and Parashari Drishti (A) across the 12-house frame"
               cornerLabel="Graha"
@@ -1739,119 +1862,8 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               }
             />
           </div>
-        )}
-
-        {Object.keys(structProfile).length > 0 && (
-          <div className="ci-cq-grid-3 gap-px bg-[#DED6C8] rounded-3xl border border-[#DED6C8] overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setActiveTab('structural-signature')}
-              className="min-w-0 bg-[#FDFBF7] p-4 text-left hover:bg-[#F7F4EE] transition-[background-color] duration-150 cursor-pointer space-y-2"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#3D3830]">
-                  Elements &amp; Modalities
-                </span>
-                <span className="text-[11px] font-bold text-[#8B6D34]">
-                  Signature →
-                </span>
-              </div>
-              <div className="grid grid-cols-4 gap-1.5 text-[11px]">
-                {(['fire', 'earth', 'air', 'water'] as const).map((el) => {
-                  const rec = asRec(elementsRec[el]);
-                  const count = asNum(rec.count) ?? 0;
-                  return (
-                    <div key={el} className="border-t border-[#DED6C8] pt-1">
-                      <span className="block capitalize text-[10px] text-[#716B60]">{el}</span>
-                      <span className="ci-num font-bold text-[#3D3830]">
-                        {count}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-              <p className="ci-num text-[10.5px] text-[#716B60]">
-                Movable {asNum(asRec(modalitiesRec.movable).count) ?? 0} · Fixed{' '}
-                {asNum(asRec(modalitiesRec.fixed).count) ?? 0} · Dual{' '}
-                {asNum(asRec(modalitiesRec.dual).count) ?? 0}
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('structural-signature')}
-              className="min-w-0 bg-[#FDFBF7] p-4 text-left hover:bg-[#F7F4EE] transition-[background-color] duration-150 cursor-pointer space-y-2"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#3D3830]">
-                  Hemisphere &amp; Sect
-                </span>
-                <span className="text-[11px] font-bold text-[#8B6D34]">
-                  Balance →
-                </span>
-              </div>
-              <div className="ci-cq-grid-2-compact gap-2 text-[11px]">
-                <div>
-                  <span className="text-[#716B60]">Chart Sect: </span>
-                  <strong className="capitalize text-[#3D3830]">
-                    {humanize(sectRec.chartSect || 'day')}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-[#716B60]">Lagna: </span>
-                  <strong className="capitalize text-[#3D3830]">
-                    {humanize(structProfile.lagnaElement || '—')} ·{' '}
-                    {humanize(structProfile.lagnaModality || '—')}
-                  </strong>
-                </div>
-              </div>
-              <p className="ci-num text-[10.5px] text-[#716B60]">
-                East {asNum(asRec(hemispheresRec.easternH10ToH3).count) ?? asNum(hemispheresRec.easternH10ToH3) ?? 0} / West{' '}
-                {asNum(asRec(hemispheresRec.westernH4ToH9).count) ?? asNum(hemispheresRec.westernH4ToH9) ?? 0} · Upper{' '}
-                {asNum(asRec(hemispheresRec.upperHorizonH7ToH12).count) ?? asNum(hemispheresRec.upperHorizonH7ToH12) ?? 0} / Lower{' '}
-                {asNum(asRec(hemispheresRec.lowerHorizonH1ToH6).count) ?? asNum(hemispheresRec.lowerHorizonH1ToH6) ?? 0}
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('reliability')}
-              className="min-w-0 bg-[#FDFBF7] p-4 text-left hover:bg-[#F7F4EE] transition-[background-color] duration-150 cursor-pointer space-y-2"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#3D3830]">
-                  Robustness Standing
-                </span>
-                <span className="text-[11px] font-bold text-[#8B6D34]">
-                  Reliability →
-                </span>
-              </div>
-              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs">
-                <span>
-                  <strong className="ci-num text-[#2D6A4F]">
-                    {String(
-                      robustMultiCounts.robustFindingsCount ??
-                        robustCounts.robustFindingsCount ??
-                        '—'
-                    )}
-                  </strong>{' '}
-                  <span className="text-[11px] text-[#716B60]">robust signals</span>
-                </span>
-                <span>
-                  <strong className="ci-num text-[#3D3830]">
-                    {String(multiFactorRobust.redundancyPathwaysCount ?? 0)}
-                  </strong>{' '}
-                  <span className="text-[11px] text-[#716B60]">redundancy pathways</span>
-                </span>
-              </div>
-              <p className="ci-num text-[10.5px] text-[#716B60]">
-                Emergent {String(multiFactorRobust.emergentPatternsCount ?? 0)} · Sensitivity shifts{' '}
-                {String(multiFactorRobust.sensitivityChangesCount ?? 0)}
-              </p>
-            </button>
-          </div>
-        )}
-      </section>
+        </section>
+      )}
 
       {/* ══ BAND 4: CHART-SPECIFIC RANKED ANALYTICAL DISCOVERIES ══ */}
       <section className="min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-3">
@@ -1955,10 +1967,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => onNavigateView(resolvedDest.pillar.id, resolvedDest.view.id)}
-                      className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-[#25221E] px-2.5 py-1.5 text-[11px] font-extrabold text-[#FAF7F2] hover:bg-[#332E28] transition-[background-color] duration-150 cursor-pointer whitespace-nowrap"
+                      className={`min-h-[36px] inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] transition-colors cursor-pointer whitespace-nowrap ${CI_SELECTION.primaryNavCls} ${CI_SELECTION.primaryNavHoverCls}`}
                     >
                       <span>Open View</span>
-                      <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                      <ArrowUpRight className="h-3 w-3 text-[#C5A357]" />
                     </button>
                   </div>
                 </div>

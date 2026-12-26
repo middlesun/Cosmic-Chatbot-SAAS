@@ -1521,20 +1521,20 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         {inlineFrameControl}
 
         {/* Level-1 Observatory Strip */}
-        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad ci-cq-grid-4-kpi gap-3">
-          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
-            <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#25221E] via-[#2A2622] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/30 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-[#C5A357]/75 before:to-transparent p-3.5 sm:p-4 grid ci-cq-grid-4-kpi gap-2.5">
+          <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/75 px-3.5 py-2.5 space-y-0.5">
+            <p className="ci-num tabular-nums text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">
               Bottlenecks (▲)
             </p>
-            <p className="ci-num tabular-nums text-[24px] font-semibold text-[#E28A7E]">
+            <p className="ci-num tabular-nums text-[22px] font-bold text-[#E39A8F]">
               {bottlenecks.length}
             </p>
           </div>
-          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
-            <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+          <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/75 px-3.5 py-2.5 space-y-0.5">
+            <p className="ci-num tabular-nums text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">
               Criticality Probes
             </p>
-            <p className="ci-num tabular-nums text-[24px] font-semibold text-[#F4EFE6]">
+            <p className="ci-num tabular-nums text-[22px] font-bold text-[#F4EFE6]">
               {criticalityProfile.length}
             </p>
           </div>
@@ -2165,6 +2165,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         </div>
 
         <DiscreteHeatMatrix
+          appearance="tactical"
           title={
             planetMatrixLayer === 'all'
               ? 'All Planetary Interactions (Simultaneous Multi-Layer)'
@@ -2655,22 +2656,22 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
         <RelationalTopologyArchetype
           summaryStrip={
-            <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad ci-cq-grid-4-kpi gap-3">
-              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
-                <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+            <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#25221E] via-[#2A2622] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/30 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-[#C5A357]/75 before:to-transparent p-3.5 sm:p-4 grid ci-cq-grid-4-kpi gap-2.5">
+              <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/75 px-3.5 py-2.5 space-y-0.5">
+                <p className="ci-num tabular-nums text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">
                   Final <JyotishTerm term="Dispositor">Dispositor</JyotishTerm> Basin
                 </p>
-                <p className="ci-display text-[21px] font-semibold text-[#F4EFE6] leading-tight">
+                <p className="ci-display text-[19px] font-bold text-[#F4EFE6] leading-tight">
                   {activeFrameObj.hasSingleFinalDispositor
                     ? cleanEntityLabel(activeFrameObj.singleFinalDispositorEntityId || 'Single')
                     : 'Distributed'}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
-                <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+              <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/75 px-3.5 py-2.5 space-y-0.5">
+                <p className="ci-num tabular-nums text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">
                   <JyotishTerm term="Parivartana">Parivartana</JyotishTerm> Pairs
                 </p>
-                <p className="ci-num tabular-nums text-[22px] font-semibold text-[#B8965A]">
+                <p className="ci-num tabular-nums text-[20px] font-bold text-[#DFC178]">
                   {parivartana.length}
                 </p>
               </div>
@@ -3013,6 +3014,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             )}
 
             <DiscreteHeatMatrix
+              appearance="tactical"
               title={
                 isLabMode
                   ? '12×12 Directional House Interconnection Matrix (HIM)'
@@ -3056,6 +3058,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
       {/* 9×12 Planet × House Structural Footprint Matrix */}
       <div className="space-y-4 pt-2 border-t border-[#DED6C8]">
         <DiscreteHeatMatrix
+          appearance="tactical"
           title="Planet × House Structural Footprint Matrix (9×12)"
           subtitle="Simultaneous Occupied (O), Governed (G), and Aspected (A) mechanisms per house — click any cell to inspect."
           cornerLabel="Graha ↓ / House →"

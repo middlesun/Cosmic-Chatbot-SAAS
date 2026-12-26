@@ -8,6 +8,7 @@ export const CI_SURFACES = {
   canvas: '#FAF7F2',
   secondary: '#F1ECE3',
   elevated: '#FDFBF7',
+  working: '#FFFFFF',
   recessed: '#F7F4EE',
   hairlineBorder: 'rgba(61, 56, 48, 0.12)',
   hairlineHex: '#DED6C8',
@@ -32,6 +33,36 @@ export const CI_OBSIDIAN = {
   activePillCls: 'bg-[#25221E] text-[#FAF7F2]',
   pillButtonCls:
     'bg-[#25221E] hover:bg-[#332E28] text-[#FAF7F2] border border-[#25221E]',
+} as const;
+
+/**
+ * Functional selection & tactical surface hierarchy for Chart Intelligence.
+ * Keeps Warm Obsidian reserved for purposeful analytical anchor bands while giving
+ * navigation, contextual rows, active tabs/lenses, and special actions distinct weight.
+ */
+export const CI_SELECTION = {
+  /** Deep Umber (#4C4337) — primary navigation & strong selected states */
+  primaryNavCls:
+    'bg-gradient-to-b from-[#554B3E] to-[#4C4337] text-[#FAF7F2] border border-[#3E372D] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_1px_2px_rgba(37,34,30,0.14)] font-bold',
+  primaryNavHoverCls: 'hover:from-[#4C4337] hover:to-[#41392F]',
+  /** Warm Taupe (#DED2BD) — contextual selection & selected rows/items */
+  contextualRowCls:
+    'bg-[#DED2BD]/75 text-[#3D3830] border border-[#3D3830]/18 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]',
+  contextualActiveCls:
+    'bg-gradient-to-b from-[#E6DCCB] to-[#DED2BD] text-[#3D3830] border border-[#3D3830]/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] font-bold',
+  /** Champagne Stone (#CFC0A5) — active tabs, lenses & analytical selectors */
+  activeTabCls:
+    'bg-gradient-to-b from-[#D8CBB3] to-[#CFC0A5] text-[#2F2A22] border border-[#8B7355]/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_1px_2px_rgba(61,56,48,0.08)] font-bold',
+  inactiveTabCls:
+    'bg-[#FFFFFF]/80 text-[#5C5449] border border-[#3D3830]/12 hover:bg-[#F3EDE2] hover:text-[#3D3830] font-semibold',
+  /** Aged Brass (#C5A357) — premium emphasis & special actions */
+  specialActionCls:
+    'bg-gradient-to-b from-[#CFAF66] to-[#C5A357] text-[#25221E] border border-[#9E7D36]/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_1px_3px_rgba(61,56,48,0.16)] hover:from-[#D6B874] hover:to-[#C8A65C] font-bold',
+  specialOutlineObsidianCls:
+    'bg-[#332E28]/90 text-[#F4EFE6] border border-[#C5A357]/60 shadow-[inset_0_1px_0_rgba(244,239,230,0.10)] hover:border-[#C5A357] hover:bg-[#3A342D] font-bold',
+  /** Pure White (#FFFFFF) — primary analytical working surface */
+  workingSurfaceCls:
+    'bg-[#FFFFFF] border border-[#3D3830]/12 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)]',
 } as const;
 
 export const CI_SEMANTIC_PILLS = {
@@ -60,10 +91,16 @@ export const CI_BAR_TOKENS = {
 export const CI_BENTO_GRID = {
   sectionStack: 'space-y-4 min-w-0',
   twoColBalanced: 'ci-cq-grid-2 gap-4 items-stretch',
+  twoColBalancedStart: 'ci-cq-grid-2 gap-3.5 items-start',
   twoColAsymmetric: 'ci-cq-grid-2-asym gap-4 items-stretch',
+  twoColAsymmetricStart: 'ci-cq-grid-2-asym gap-3.5 items-start',
   threeColSummary: 'ci-cq-grid-3 gap-4 items-stretch',
+  threeColStart: 'ci-cq-grid-3 gap-3.5 items-start',
   kpiStrip: 'ci-cq-grid-kpi gap-3 items-stretch',
+  kpiStripStart: 'grid ci-cq-grid-4-kpi gap-2.5 items-stretch',
   cardBase: 'min-w-0 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] ci-cq-card-pad',
+  cardWorking:
+    'min-w-0 rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)]',
   cardHero: 'min-w-0 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5',
 } as const;
 
@@ -88,6 +125,13 @@ export const CI_TYPE = {
   microLabel: 'text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#8B8275]',
   bodyCopy: 'text-[13px] leading-relaxed text-[#5C5449]',
   numeric: 'ci-num tabular-nums',
+  /** Bold-first tactical analytical hierarchy */
+  entityName: 'text-[13px] font-bold tracking-[-0.01em] text-[#3D3830]',
+  metricValue: 'ci-num tabular-nums text-[15px] font-bold leading-tight text-[#3D3830]',
+  metricLabel: 'text-[11px] font-bold uppercase tracking-[0.06em] text-[#5C5449]',
+  tableHeader: 'text-[11px] font-semibold uppercase tracking-[0.06em] text-[#3D3830]',
+  sectionStripLabel: 'text-[11px] font-bold uppercase tracking-[0.07em] text-[#5C5449]',
+  proseCopy: 'text-[13px] font-normal leading-relaxed text-[#5C5449]',
 } as const;
 
 export const CI_CHART_TOKENS = {

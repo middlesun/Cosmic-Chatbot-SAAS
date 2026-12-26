@@ -743,6 +743,8 @@ export function createExpressApp(): Express {
     res.json({ sanityConfigured: isSanityConfigured(), posts });
   });
 
+  app.use('/api/transits', lazyRouter(() => import('./routes/transits')));
+
   app.get('/api/transits/today', lazyRequireAuth, async (_req, res) => {
     try {
       const { getOrFetchDailyTransits, isDailyTransitProviderConfigured } = await import(

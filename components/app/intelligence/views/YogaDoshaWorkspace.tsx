@@ -1105,6 +1105,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
 
     return (
       <DiscreteHeatMatrix
+        appearance="tactical"
         title="Planet-Participation Overlap Matrix (Yogas × 9 Grahas)"
         subtitle="Exposes shared planetary drivers across evaluated Yogas so overlapping combinations never double-count strength."
         cornerLabel="Yoga ↓ / Graha →"
@@ -1286,19 +1287,19 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         {panelContextBar}
 
         {/* Level-1 Warm Obsidian Observatory Dosha Residual Summary Band */}
-        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad space-y-4">
+        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#25221E] via-[#2A2622] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/30 shadow-[inset_0_1px_0_rgba(244,239,230,0.10)] before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-[#C5A357]/75 before:to-transparent p-4 sm:p-5 space-y-3.5">
           <AdaptiveSplitHeader
             align="start"
-            className="border-b border-[#F4EFE6]/12 pb-4"
+            className="border-b border-[#F4EFE6]/12 pb-3"
             eyebrow={
-              <span className="ci-num tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
+              <span className="ci-num tabular-nums text-[11px] font-bold uppercase tracking-[0.10em] text-[#C5A357]">
                 {lab
                   ? 'Three-Valued Dosha Ledger · Pre-Modification Baseline Preserved'
                   : 'Dosha Severity, Mitigation & Reconciled Residuals'}
               </span>
             }
             title={
-              <h2 className="ci-display ci-cq-text-hero font-semibold text-[#F4EFE6]">
+              <h2 className="ci-display ci-cq-text-hero font-bold text-[#F4EFE6]">
                 {lab
                   ? '01 Original Condition → I05 / I06 Mitigation → 02 Reconciled Residual'
                   : 'Baseline Severity → Mitigation & Support → Reconciled Residual'}
@@ -1310,16 +1311,16 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => onInspectEntity(String(primaryDosha.entityRef))}
-                    className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/25 px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/25 px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#C5A357] cursor-pointer"
                   >
                     <span>Evidence Lineage</span>
-                    <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+                    <ArrowUpRight className="h-3.5 w-3.5 text-[#C5A357]" />
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => onNavigateView('reliability', 'conflict-reconciliation')}
-                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#B8965A] px-3.5 py-1.5 text-xs font-extrabold text-[#25221E] hover:bg-[#C9A86B] cursor-pointer"
+                  className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-b from-[#CFAF66] to-[#C5A357] border border-[#9E7D36]/55 px-3 py-1.5 text-xs font-bold text-[#25221E] hover:from-[#D6B874] hover:to-[#C8A65C] cursor-pointer"
                 >
                   <span>Unresolved Conditions ({totalUnresolvedCount})</span>
                   <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1328,20 +1329,20 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             }
           />
 
-          <div className="ci-cq-grid-4-kpi gap-3">
-            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
-              <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+          <div className="grid ci-cq-grid-4-kpi gap-2.5">
+            <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/75 px-3.5 py-2.5 space-y-0.5">
+              <p className="ci-num tabular-nums text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">
                 Doshas Evaluated
               </p>
-              <p className="ci-num tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
+              <p className="ci-num tabular-nums text-[20px] font-bold text-[#F4EFE6]">
                 {doshas.length}
               </p>
             </div>
-            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
-              <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+            <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/75 px-3.5 py-2.5 space-y-0.5">
+              <p className="ci-num tabular-nums text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">
                 Baseline Qualified
               </p>
-              <p className="ci-num tabular-nums text-[22px] font-semibold text-[#E28A7E]">
+              <p className="ci-num tabular-nums text-[20px] font-bold text-[#E39A8F]">
                 {qualifiedDoshaCount}
               </p>
             </div>

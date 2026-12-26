@@ -53,6 +53,8 @@ export interface DiscreteHeatMatrixProps {
   onLayerChange?: (layerId: string) => void;
   /** Controlled or uncontrolled cell highlight key (`${rowKey}::${colKey}`) */
   selectedCellKey?: string | null;
+  /** Opt-in visual variant; Landing callers default to 'default' unchanged */
+  appearance?: 'default' | 'tactical';
 }
 
 const DEFAULT_LAYER_OPTIONS: HeatMatrixLayerOption[] = [
@@ -121,7 +123,9 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
   activeLayer: controlledLayer,
   onLayerChange,
   selectedCellKey: controlledSelectedKey,
+  appearance = 'default',
 }) => {
+  const isTactical = appearance === 'tactical';
   const { ref: containerRef, width: containerWidth } = useContainerBreakpoint<HTMLDivElement>(
     undefined,
     { trackWidth: true }
@@ -333,7 +337,11 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                       }
                       className={`shrink-0 min-h-[40px] rounded-xl border px-3 py-1.5 text-xs cursor-pointer transition-colors ${
                         isFocused
-                          ? 'bg-[#25221E] border-[#25221E] font-extrabold text-[#FAF7F2]'
+                          ? isTactical
+                            ? 'bg-gradient-to-b from-[#D8CBB3] to-[#CFC0A5] border-[#8B7355]/40 font-bold text-[#2F2A22] shadow-[inset_0_1px_0_rgba(255,255,255,0.55)]'
+                            : 'bg-[#25221E] border-[#25221E] font-extrabold text-[#FAF7F2]'
+                          : isTactical
+                          ? 'bg-[#FFFFFF] border-[#3D3830]/14 font-bold text-[#3D3830] hover:border-[#C5A357]'
                           : 'bg-[#FAF7F2] border-[#3D3830]/14 font-bold text-[#3D3830] hover:border-[#B8965A]'
                       }`}
                     >
@@ -432,15 +440,27 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
 
       {/* Full Responsive Matrix Grid (Always visible >=580px, 1-tap toggleable <580px) */}
       {effectiveViewMode === 'grid' && (
-        <div className="ci-cq-table-scroll rounded-xl border border-[#DED6C8]">
+        <div
+          className={`ci-cq-table-scroll rounded-xl border ${
+            isTactical ? 'border-[#3D3830]/14 bg-[#FFFFFF]' : 'border-[#DED6C8]'
+          }`}
+        >
           <div
-            className="inline-grid gap-px bg-[#DED6C8] min-w-full"
+            className={`inline-grid gap-px min-w-full ${
+              isTactical ? 'bg-[#3D3830]/10' : 'bg-[#DED6C8]'
+            }`}
             style={{
               gridTemplateColumns: `minmax(108px, auto) repeat(${colHeaders.length}, minmax(${minColWidth}px, 1fr))`,
             }}
           >
             {/* Corner cell */}
-            <div className="bg-[#F7F4EE] px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wider text-[#716B60] sticky left-0 z-20 ci-cq-sticky-col-edge">
+            <div
+              className={`px-2.5 py-2 uppercase sticky left-0 z-20 ci-cq-sticky-col-edge ${
+                isTactical
+                  ? 'bg-[#F5F1E9] text-[11px] font-bold tracking-[0.06em] text-[#5C5449]'
+                  : 'bg-[#F7F4EE] text-[10px] font-semibold tracking-wider text-[#716B60]'
+              }`}
+            >
               {cornerLabel}
             </div>
             {colHeaders.map((col) => {
@@ -448,8 +468,14 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
               return (
                 <div
                   key={col.key}
-                  className={`px-1.5 py-2 text-center ci-num tabular-nums text-[10px] font-semibold truncate transition-colors ${
-                    colActive ? 'bg-[#F1ECE3] text-[#3D3830]' : 'bg-[#F7F4EE] text-[#5C5449]'
+                  className={`px-1.5 py-2 text-center ci-num tabular-nums truncate transition-colors ${
+                    isTactical
+                      ? `text-[11px] font-bold tracking-wide ${
+                          colActive ? 'bg-[#DED2BD]/70 text-[#2F2A22]' : 'bg-[#F5F1E9] text-[#3D3830]'
+                        }`
+                      : `text-[10px] font-semibold ${
+                          colActive ? 'bg-[#F1ECE3] text-[#3D3830]' : 'bg-[#F7F4EE] text-[#5C5449]'
+                        }`
                   }`}
                 >
                   {col.label}
@@ -462,8 +488,14 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
               return (
                 <React.Fragment key={row.key}>
                   <div
-                    className={`px-2.5 py-2 text-xs font-medium sticky left-0 z-10 flex items-center truncate transition-colors ci-cq-sticky-col-edge ${
-                      rowActive ? 'bg-[#E9DDC7] text-[#302E29]' : 'bg-[#FDFBF7] text-[#302E29]'
+                    className={`px-2.5 py-2 sticky left-0 z-10 flex items-center truncate transition-colors ci-cq-sticky-col-edge ${
+                      isTactical
+                        ? `text-[12.5px] font-bold ${
+                            rowActive ? 'bg-[#DED2BD]/75 text-[#2F2A22]' : 'bg-[#FFFFFF] text-[#3D3830]'
+                          }`
+                        : `text-xs font-medium ${
+                            rowActive ? 'bg-[#E9DDC7] text-[#302E29]' : 'bg-[#FDFBF7] text-[#302E29]'
+                          }`
                     }`}
                   >
                     {row.label}
@@ -528,13 +560,17 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                         onMouseEnter={() => setHovered({ rowKey: row.key, colKey: col.key })}
                         onMouseLeave={() => setHovered(null)}
                         onClick={() => handleCellActivate(cell)}
-                        className={`w-full min-h-[38px] px-1 py-1 text-center ci-num tabular-nums text-[11px] font-semibold transition-[colors,box-shadow] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] flex items-center justify-center gap-0.5 flex-wrap ${tone} ${
+                        className={`w-full min-h-[38px] px-1 py-1 text-center ci-num tabular-nums text-[11px] font-semibold transition-[colors,box-shadow] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A357] flex items-center justify-center gap-0.5 flex-wrap ${tone} ${
                           isSelected
-                            ? 'ring-2 ring-inset ring-[#25221E] bg-[#F1ECE3]/75'
+                            ? isTactical
+                              ? 'ring-2 ring-inset ring-[#C5A357] bg-[#DED2BD]/70'
+                              : 'ring-2 ring-inset ring-[#25221E] bg-[#F1ECE3]/75'
                             : isExactCell
-                            ? 'ring-2 ring-inset ring-[#B8965A]'
+                            ? 'ring-2 ring-inset ring-[#C5A357]'
                             : isCrosshair
-                            ? 'brightness-[0.96]'
+                            ? isTactical
+                              ? 'bg-[#DED2BD]/28'
+                              : 'brightness-[0.96]'
                             : ''
                         } ${onCellClick ? 'cursor-pointer' : 'cursor-default'}`}
                       >

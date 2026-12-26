@@ -1261,12 +1261,109 @@ router.get('/orders/:id/pdf', requireAuth, async (req: AuthenticatedRequest, res
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
 
+  const requestedLangRaw = String(req.query.lang || '').trim();
+  const requestedLangMeta =
+    requestedLangRaw &&
+    requestedLangRaw.toLowerCase() !== 'en' &&
+    requestedLangRaw.toLowerCase() !== 'original'
+      ? resolveLanguageMeta(requestedLangRaw)
+      : null;
+
+  if (
+    requestedLangRaw &&
+    requestedLangRaw.toLowerCase() !== 'en' &&
+    requestedLangRaw.toLowerCase() !== 'original' &&
+    !requestedLangMeta
+  ) {
+    res.status(400).json({ error: 'Unsupported target language for PDF download.' });
+    return;
+  }
+
   const modeLabel =
     (order as { astrology_mode?: string }).astrology_mode === 'western'
-      ? 'Western Astrology (Tropical)'
-      : 'Vedic Astrology (Sidereal)';
+      ? 'Western Astrology · Tropical Zodiac'
+      : 'Vedic Astrology · Sidereal Zodiac';
 
-  // Try Supabase Storage cached binary first
+  const partnerProfile = partnerRes.data;
+  const birthSummary = partnerProfile
+    ? `Chart A: ${profile?.name || 'Primary'} (${profile?.birth_date || ''} ${profile?.birth_time || ''} · ${profile?.birth_city || ''}, ${profile?.birth_country || ''}) | Chart B: ${partnerProfile.name} (${partnerProfile.birth_date} ${partnerProfile.birth_time} · ${partnerProfile.birth_city}, ${partnerProfile.birth_country})`
+    : profile
+    ? `${profile.birth_date} ${profile.birth_time} · ${profile.birth_city}, ${profile.birth_country}`
+    : '';
+
+  const buildPdfFilename = (langSuffix?: string) =>
+    langSuffix ? `${safeFileSlug}-${langSuffix}.pdf` : `${safeFileSlug}.pdf`;
+
+  // Translated PDF path: never mutate the English Storage cache; fail explicitly for non-Latin scripts
+  if (requestedLangMeta) {
+    const { data: cachedTranslation, error: transErr } = await supabaseAdmin
+      .from('report_order_translations')
+      .select('language_code, language_name, translated_markdown')
+      .eq('report_order_id', order.id)
+      .eq('user_id', req.appUser.id)
+      .eq('language_code', requestedLangMeta.code)
+      .maybeSingle();
+
+    if (transErr || !cachedTranslation?.translated_markdown) {
+      res.status(404).json({
+        error: `Please open the ${requestedLangMeta.englishName} web edition first so it is prepared for PDF export.`,
+      });
+      return;
+    }
+
+    const {
+      detectUnsupportedPdfScript,
+      generateReportPdfBuffer,
+      PdfUnsupportedScriptError,
+    } = await import('../services/pdfGenerator');
+
+    const scriptCheck = detectUnsupportedPdfScript(cachedTranslation.translated_markdown);
+    if (!scriptCheck.supported) {
+      res.status(422).json({
+        error: scriptCheck.message,
+        code: 'PDF_SCRIPT_UNSUPPORTED',
+        detectedScripts: scriptCheck.detectedScripts,
+      });
+      return;
+    }
+
+    try {
+      const translatedPdf = await generateReportPdfBuffer({
+        orderId: order.id,
+        reportTitle: catalogItem?.name || 'CosmicCouncil Signature Dossier',
+        category: catalogItem?.category || 'Signature Dossier',
+        traditionLabel: modeLabel,
+        profileName: partnerProfile
+          ? `${profile?.name || 'Seeker'} & ${partnerProfile.name}`
+          : profile?.name || 'Seeker',
+        birthSummary,
+        generatedAt: order.completed_at || order.created_at,
+        finalMarkdown: cachedTranslation.translated_markdown,
+        languageCode: cachedTranslation.language_code,
+        languageName: requestedLangMeta.englishName,
+      });
+
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${buildPdfFilename(cachedTranslation.language_code)}"`
+      );
+      res.send(translatedPdf);
+      return;
+    } catch (err) {
+      if (err instanceof PdfUnsupportedScriptError) {
+        res.status(422).json({
+          error: err.message,
+          code: err.code,
+          detectedScripts: err.detectedScripts,
+        });
+        return;
+      }
+      throw err;
+    }
+  }
+
+  // English / Original path: try Supabase Storage cached binary first
   const storagePath = `${req.appUser.id}/${order.id}.pdf`;
   const { data: fileBlob } = await supabaseAdmin.storage
     .from('reports')
@@ -1277,25 +1374,34 @@ router.get('/orders/:id/pdf', requireAuth, async (req: AuthenticatedRequest, res
     const arr = await fileBlob.arrayBuffer();
     pdfBuffer = Buffer.from(arr);
   } else {
-    const partnerProfile = partnerRes.data;
-    const birthSummary = partnerProfile
-      ? `Chart A: ${profile?.name || 'Primary'} (${profile?.birth_date || ''} ${profile?.birth_time || ''} · ${profile?.birth_city || ''}, ${profile?.birth_country || ''}) | Chart B: ${partnerProfile.name} (${partnerProfile.birth_date} ${partnerProfile.birth_time} · ${partnerProfile.birth_city}, ${partnerProfile.birth_country})`
-      : profile
-      ? `${profile.birth_date} ${profile.birth_time} · ${profile.birth_city}, ${profile.birth_country}`
-      : '';
-
-    const { generateReportPdfBuffer } = await import('../services/pdfGenerator');
-    pdfBuffer = await generateReportPdfBuffer({
-      orderId: order.id,
-      reportTitle: catalogItem?.name || 'Cosmic Council Deep Research Dossier',
-      category: `${catalogItem?.category || 'Dossier'} · ${modeLabel}`,
-      profileName: partnerProfile
-        ? `${profile?.name || 'Seeker'} & ${partnerProfile.name}`
-        : profile?.name || 'Seeker',
-      birthSummary,
-      generatedAt: order.completed_at || order.created_at,
-      finalMarkdown: order.final_markdown,
-    });
+    const {
+      generateReportPdfBuffer,
+      PdfUnsupportedScriptError,
+    } = await import('../services/pdfGenerator');
+    try {
+      pdfBuffer = await generateReportPdfBuffer({
+        orderId: order.id,
+        reportTitle: catalogItem?.name || 'CosmicCouncil Signature Dossier',
+        category: catalogItem?.category || 'Signature Dossier',
+        traditionLabel: modeLabel,
+        profileName: partnerProfile
+          ? `${profile?.name || 'Seeker'} & ${partnerProfile.name}`
+          : profile?.name || 'Seeker',
+        birthSummary,
+        generatedAt: order.completed_at || order.created_at,
+        finalMarkdown: order.final_markdown,
+      });
+    } catch (err) {
+      if (err instanceof PdfUnsupportedScriptError) {
+        res.status(422).json({
+          error: err.message,
+          code: err.code,
+          detectedScripts: err.detectedScripts,
+        });
+        return;
+      }
+      throw err;
+    }
 
     // Persist generated PDF back to Storage and flip pdf_status='ready' best-effort
     void (async () => {
@@ -1324,7 +1430,7 @@ router.get('/orders/:id/pdf', requireAuth, async (req: AuthenticatedRequest, res
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader(
     'Content-Disposition',
-    `attachment; filename="${safeFileSlug}.pdf"`
+    `attachment; filename="${buildPdfFilename()}"`
   );
   res.send(pdfBuffer);
 });

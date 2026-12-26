@@ -510,21 +510,21 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
           <strong className="text-[#3D3830]">Sign-Frame Canonical:</strong> Divisional charts (D1–D60), Vargottama alignment, and Pushkara Navamsha zones follow sidereal Rashi longitudes and remain invariant under {humanize(houseFrame)} house cusps.
         </div>
       )}
-      <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830] ci-cq-card-pad text-[#F4EFE6]">
-      <div className="ci-cq-split-header border-b border-[#F4EFE6]/10 pb-4">
+      <section className="rounded-2xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830] border-t-[#C5A357]/70 ci-cq-card-pad text-[#F4EFE6]">
+      <div className="ci-cq-split-header border-b border-[#F4EFE6]/10 pb-3.5">
         <div className="ci-cq-split-header-main space-y-1">
-          <p className="ci-num tabular-nums text-[11px] uppercase tracking-wider text-[#B8965A]">
+          <p className="ci-num tabular-nums text-[11px] font-bold uppercase tracking-wider text-[#B8965A]">
             {isLabMode ? 'Cross-Divisional Varga Matrix · Zero Equal-Weight Voting' : 'Divisional Harmonics · D1 × D9 × D10'}
           </p>
-          <h2 className="ci-serif-display ci-cq-text-hero font-semibold tracking-tight text-[#F4EFE6]">
+          <h2 className="ci-serif-display ci-cq-text-hero font-bold tracking-tight text-[#F4EFE6]">
             Natal Promise vs. Navamsa &amp; Dashamsa Resilience
           </h2>
-          <p className="text-xs text-[#F4EFE6]/75 max-w-2xl leading-relaxed">
+          <p className="text-xs text-[#F4EFE6]/78 max-w-2xl leading-relaxed">
             Divisional frames refine inner commitment (D9) and public execution (D10) independently. D9 strength illuminates resilience without erasing D1 constraints.
           </p>
         </div>
 
-        <div className="ci-cq-grid-6-auto ci-cq-div-stats gap-2.5">
+        <div className="ci-cq-grid-6-auto ci-cq-div-stats gap-2">
           {[
             { label: 'Vargas', val: `${returnedCount}/16`, tone: 'text-[#F4EFE6]' },
             { label: 'Vargottama', val: String(vargottamaList.length), tone: 'text-[#82A58A]' },
@@ -535,12 +535,12 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
           ].map((stat) => (
             <div
               key={stat.label}
-              className="rounded-2xl border border-[#F4EFE6]/12 bg-[#1A1815]/60 px-3 py-2.5 text-left"
+              className="rounded-xl border border-[#F4EFE6]/12 bg-[#1A1815]/60 px-3 py-2 text-left"
             >
-              <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60 whitespace-nowrap">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#F4EFE6]/75 whitespace-nowrap">
                 {stat.label}
               </p>
-              <p className={`mt-0.5 ci-num tabular-nums text-lg font-semibold ${stat.tone}`}>
+              <p className={`mt-0.5 ci-num tabular-nums text-lg font-bold ${stat.tone}`}>
                 {stat.val}
               </p>
             </div>
@@ -1094,6 +1094,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
 
         {/* 9-Planet × Divisional DiscreteHeatMatrix */}
         <DiscreteHeatMatrix
+          appearance="tactical"
           title={`9-Planet × Divisional Matrix (${
             activeVargasFilter ? activeVargasFilter.join(' × ') : 'D1 | D9 | D10 & Available Vargas'
           })`}

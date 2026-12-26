@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Bookmark,
+  BookmarkCheck,
+  BookmarkPlus,
   ChevronDown,
   ChevronRight,
-  FileText,
   FolderOpen,
   HeartHandshake,
   Layers,
@@ -63,6 +64,7 @@ interface ChatSidebarProps {
   onToggleBookmark: (conversation: ConversationRecord) => void;
   onRenameConversation?: (conversationId: string, nextTitle: string) => void;
   onSaveConversationToNotes?: (conversation: ConversationRecord) => void;
+  savedConversationIds?: Set<string>;
   onDeleteConversation: (conversationId: string) => void;
   onLoadFavorites: (profileId?: string) => void;
   onOpenAddChartModal?: () => void;
@@ -103,6 +105,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
   onToggleBookmark,
   onRenameConversation,
   onSaveConversationToNotes,
+  savedConversationIds,
   onDeleteConversation,
   onLoadFavorites,
   onOpenAddChartModal,
@@ -370,7 +373,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 {conv.is_bookmarked && (
                   <Bookmark className="h-3 w-3 shrink-0 fill-[#8B7355] text-[#8B7355]" />
                 )}
-                <span className="truncate text-xs font-medium text-[#3D3830]">
+                <span className="truncate text-xs font-bold text-[#3D3830]">
                   {displayTitle}
                 </span>
               </div>
@@ -446,21 +449,39 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     </button>
                   </Tooltip>
                 )}
-                {onSaveConversationToNotes && (
-                  <Tooltip content="Save chat to Notes" placement="top">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSaveConversationToNotes(conv);
-                      }}
-                      aria-label={`Save ${displayTitle} to Notes`}
-                      className="p-1 rounded hover:bg-[#3D3830]/10 text-[#8B8275] hover:text-[#3D3830] transition-colors cursor-pointer"
+                {onSaveConversationToNotes && (() => {
+                  const isSaved = Boolean(savedConversationIds?.has(conv.id));
+                  return (
+                    <Tooltip
+                      content={isSaved ? 'Saved to Notes' : 'Save chat to Notes'}
+                      placement="top"
                     >
-                      <FileText className="h-3 w-3" />
-                    </button>
-                  </Tooltip>
-                )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSaveConversationToNotes(conv);
+                        }}
+                        aria-label={
+                          isSaved
+                            ? `${displayTitle} saved to Notes`
+                            : `Save ${displayTitle} to Notes`
+                        }
+                        className={`p-1 rounded hover:bg-[#3D3830]/10 transition-colors cursor-pointer ${
+                          isSaved
+                            ? 'text-[#2D6A4F]'
+                            : 'text-[#8B8275] hover:text-[#3D3830]'
+                        }`}
+                      >
+                        {isSaved ? (
+                          <BookmarkCheck className="h-3 w-3" />
+                        ) : (
+                          <BookmarkPlus className="h-3 w-3" />
+                        )}
+                      </button>
+                    </Tooltip>
+                  );
+                })()}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -775,7 +796,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleFolder('companions')}
-                    className="flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-semibold text-[#3D3830] hover:text-[#5C5449] cursor-pointer"
+                    className="flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold text-[#3D3830] hover:text-[#5C5449] cursor-pointer"
                   >
                     {isFolderOpen('companions') ? (
                       <ChevronDown className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />
@@ -901,7 +922,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                                   shape="circle"
                                 />
                                 <div className="min-w-0 flex items-center gap-1.5">
-                                  <span className="truncate text-[11px] font-semibold text-[#3D3830]">
+                                  <span className="truncate text-[11px] font-bold text-[#3D3830]">
                                     {group.name}
                                   </span>
                                   {group.items.length > 1 ? (
@@ -1005,7 +1026,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleFolder(profile.id)}
-                          className="flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-semibold text-[#3D3830] hover:text-[#5C5449] cursor-pointer"
+                          className="flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold text-[#3D3830] hover:text-[#5C5449] cursor-pointer"
                         >
                           {open ? (
                             <ChevronDown className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />
@@ -1051,7 +1072,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     <button
                       type="button"
                       onClick={() => toggleFolder('general')}
-                      className="flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-semibold text-[#3D3830] hover:text-[#5C5449] cursor-pointer"
+                      className="flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold text-[#3D3830] hover:text-[#5C5449] cursor-pointer"
                     >
                       {isFolderOpen('general') ? (
                         <ChevronDown className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />

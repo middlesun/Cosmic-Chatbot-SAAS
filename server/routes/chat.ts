@@ -146,10 +146,162 @@ import {
   type UserFluencyTier,
   type VedicSynthesisMeta,
 } from '../../lib/vedicTypes';
+import {
+  isAutoLanguageValue,
+  resolveEffectiveLanguageSlug,
+} from '../../lib/languageDetection';
+import { resolveLanguageMeta } from '../../lib/languageCatalog';
+import { translateChatMessageContent } from '../services/chatTranslation';
 
 const router = Router();
 
 const MAX_ACTIVE_TABS = 10;
+
+// Track in-flight message generation per conversation to close the first-consultation race
+// before the first message row is committed to Postgres.
+const activeGenerationConversationIds = new Map<string, number>();
+
+// Bounded in-memory fallback cache used ONLY when draft Migration 058
+// (`public.message_translations`) has not yet been applied in Supabase.
+interface StoredChatTranslationRecord {
+  id?: string;
+  messageId: string;
+  conversationId: string;
+  userId: string;
+  readingMode: 'detailed' | 'simple';
+  effectiveReadingMode: 'detailed' | 'simple';
+  languageSlug: string;
+  languageCode: string;
+  languageName: string;
+  dir: 'ltr' | 'rtl';
+  sourceLanguageCode: string | null;
+  translatedContent: string;
+  modelUsed: string | null;
+  sameAsOriginal?: boolean;
+  createdAt: string;
+}
+
+const MAX_MEMORY_TRANSLATIONS = 500;
+const memoryMessageTranslations = new Map<string, StoredChatTranslationRecord>();
+const inFlightTranslations = new Map<string, Promise<StoredChatTranslationRecord>>();
+
+function makeTranslationCacheKey(
+  messageId: string,
+  readingMode: 'detailed' | 'simple',
+  languageCode: string
+): string {
+  return `${messageId}:${readingMode}:${languageCode.toLowerCase()}`;
+}
+
+function setMemoryTranslation(key: string, value: StoredChatTranslationRecord): void {
+  if (memoryMessageTranslations.has(key)) {
+    memoryMessageTranslations.delete(key);
+  }
+  memoryMessageTranslations.set(key, value);
+  while (memoryMessageTranslations.size > MAX_MEMORY_TRANSLATIONS) {
+    const oldestKey = memoryMessageTranslations.keys().next().value;
+    if (!oldestKey) break;
+    memoryMessageTranslations.delete(oldestKey);
+  }
+}
+
+function isMissingMessageTranslationsTableError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const record = err as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown };
+  const code = typeof record.code === 'string' ? record.code : '';
+  if (code === '42P01' || code === 'PGRST205') return true;
+  const combined = `${String(record.message || '')} ${String(record.details || '')} ${String(record.hint || '')}`.toLowerCase();
+  return (
+    combined.includes('message_translations') &&
+    (combined.includes('does not exist') ||
+      combined.includes('could not find the table') ||
+      combined.includes('schema cache'))
+  );
+}
+
+function mapDbTranslationRow(row: Record<string, unknown>): StoredChatTranslationRecord {
+  const mode = row.reading_mode === 'simple' ? 'simple' : 'detailed';
+  return {
+    id: typeof row.id === 'string' ? row.id : undefined,
+    messageId: String(row.message_id || ''),
+    conversationId: String(row.conversation_id || ''),
+    userId: String(row.user_id || ''),
+    readingMode: mode,
+    effectiveReadingMode: mode,
+    languageSlug: String(row.language_slug || 'English'),
+    languageCode: String(row.language_code || 'en'),
+    languageName: String(row.language_name || 'English'),
+    dir: row.dir === 'rtl' ? 'rtl' : 'ltr',
+    sourceLanguageCode:
+      typeof row.source_language_code === 'string' ? row.source_language_code : null,
+    translatedContent: String(row.translated_content || ''),
+    modelUsed: typeof row.model_used === 'string' ? row.model_used : null,
+    createdAt:
+      typeof row.created_at === 'string' ? row.created_at : new Date().toISOString(),
+  };
+}
+
+function markConversationGenerationActive(conversationId: string): () => void {
+  const prev = activeGenerationConversationIds.get(conversationId) || 0;
+  activeGenerationConversationIds.set(conversationId, prev + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const current = activeGenerationConversationIds.get(conversationId) || 0;
+    if (current <= 1) {
+      activeGenerationConversationIds.delete(conversationId);
+    } else {
+      activeGenerationConversationIds.set(conversationId, current - 1);
+    }
+  };
+}
+
+function isConversationGenerationActive(conversationId: string): boolean {
+  return (activeGenerationConversationIds.get(conversationId) || 0) > 0;
+}
+
+async function isConversationChartLocked(
+  supabaseAdmin: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  convRow: Record<string, unknown>
+): Promise<{ locked: boolean; reason: string | null }> {
+  const convId = typeof convRow.id === 'string' ? convRow.id : '';
+  if (!convId) return { locked: false, reason: null };
+
+  if (isConversationGenerationActive(convId)) {
+    return { locked: true, reason: 'active_generation' };
+  }
+  if (convRow.linked_report_id) {
+    return { locked: true, reason: 'linked_report' };
+  }
+  if (convRow.mode_type === 'report_followup') {
+    return { locked: true, reason: 'report_followup' };
+  }
+  if (Number(convRow.total_word_count || 0) > 0) {
+    return { locked: true, reason: 'established_word_count' };
+  }
+  if (
+    Number(convRow.thread_memory_msg_count || 0) > 0 ||
+    (typeof convRow.thread_memory_summary === 'string' && convRow.thread_memory_summary.trim().length > 0)
+  ) {
+    return { locked: true, reason: 'established_memory' };
+  }
+  if (Array.isArray(convRow.extra_profile_ids) && convRow.extra_profile_ids.length > 0) {
+    return { locked: true, reason: 'multi_chart_context' };
+  }
+
+  const msgRes = await supabaseAdmin
+    .from('messages')
+    .select('id')
+    .eq('conversation_id', convId)
+    .limit(1);
+
+  if (!msgRes.error && Array.isArray(msgRes.data) && msgRes.data.length > 0) {
+    return { locked: true, reason: 'has_messages' };
+  }
+
+  return { locked: false, reason: null };
+}
 
 const CONVERSATION_LIST_COLUMNS_BASE =
   'id, user_id, profile_id, linked_report_id, title, mode_type, is_bookmarked, total_word_count, use_full_profile_memory, updated_at, created_at';
@@ -865,6 +1017,9 @@ router.patch('/conversations/:id', requireAuth, async (req: AuthenticatedRequest
     title,
     is_bookmarked,
     profile_id,
+    extra_profile_ids,
+    extraProfileIds,
+    linked_report_id,
     use_full_profile_memory,
     mode_type,
     is_active_tab,
@@ -873,6 +1028,59 @@ router.patch('/conversations/:id', requireAuth, async (req: AuthenticatedRequest
     companion_persona_json,
     companion_chat_mode,
   } = req.body || {};
+
+  const touchesChartAssociation =
+    profile_id !== undefined ||
+    extra_profile_ids !== undefined ||
+    extraProfileIds !== undefined ||
+    linked_report_id !== undefined;
+
+  let existingConvForGuard: Record<string, unknown> | null = null;
+  if (touchesChartAssociation || mode_type !== undefined) {
+    const loadGuardV8 = await supabaseAdmin
+      .from('conversations')
+      .select(CONVERSATION_TURN_COLUMNS_V8)
+      .eq('id', req.params.id)
+      .eq('user_id', req.appUser.id)
+      .maybeSingle();
+    if (!loadGuardV8.error && loadGuardV8.data) {
+      existingConvForGuard = loadGuardV8.data as unknown as Record<string, unknown>;
+    } else {
+      const loadGuardBase = await supabaseAdmin
+        .from('conversations')
+        .select(CONVERSATION_LIST_COLUMNS_BASE)
+        .eq('id', req.params.id)
+        .eq('user_id', req.appUser.id)
+        .maybeSingle();
+      if (!loadGuardBase.error && loadGuardBase.data) {
+        existingConvForGuard = loadGuardBase.data as unknown as Record<string, unknown>;
+      }
+    }
+    if (!existingConvForGuard) {
+      res.status(404).json({ error: 'Conversation not found' });
+      return;
+    }
+  }
+
+  // Reject alternate secondary-chart or linked-report mutation on established conversations
+  if (
+    existingConvForGuard &&
+    (extra_profile_ids !== undefined ||
+      extraProfileIds !== undefined ||
+      (linked_report_id !== undefined &&
+        (linked_report_id || null) !== (existingConvForGuard.linked_report_id || null)))
+  ) {
+    const lockState = await isConversationChartLocked(supabaseAdmin, existingConvForGuard);
+    if (lockState.locked) {
+      res.status(409).json({
+        error:
+          'This conversation has already started and its chart context is locked. Start a new conversation to consult another chart.',
+        code: 'CONVERSATION_CHART_LOCKED',
+        reason: lockState.reason,
+      });
+      return;
+    }
+  }
 
   const baseUpdates: Record<string, unknown> = {};
   const v6Updates: Record<string, unknown> = {};
@@ -888,24 +1096,59 @@ router.patch('/conversations/:id', requireAuth, async (req: AuthenticatedRequest
     baseUpdates.use_full_profile_memory = use_full_profile_memory;
   }
   if (mode_type === 'reading' || mode_type === 'learn_astrology' || mode_type === 'report_followup') {
+    // Prevent stripping report_followup association once established
+    if (
+      existingConvForGuard &&
+      existingConvForGuard.mode_type === 'report_followup' &&
+      mode_type !== 'report_followup'
+    ) {
+      res.status(409).json({
+        error: 'Report follow-up context cannot be changed after creation.',
+        code: 'CONVERSATION_CHART_LOCKED',
+        reason: 'report_followup',
+      });
+      return;
+    }
     baseUpdates.mode_type = mode_type;
   }
   if (profile_id !== undefined) {
-    if (profile_id === null || profile_id === '') {
-      baseUpdates.profile_id = null;
-    } else {
-      const { data: ownedProfile } = await supabaseAdmin
-        .from('profiles')
-        .select('id')
-        .eq('id', profile_id)
-        .eq('user_id', req.appUser.id)
-        .maybeSingle();
+    const requestedProfileId =
+      profile_id === null || profile_id === '' ? null : String(profile_id);
+    const currentProfileId =
+      existingConvForGuard && typeof existingConvForGuard.profile_id === 'string'
+        ? existingConvForGuard.profile_id
+        : null;
 
-      if (!ownedProfile) {
-        res.status(404).json({ error: 'Profile not found' });
-        return;
+    if (requestedProfileId !== currentProfileId) {
+      if (existingConvForGuard) {
+        const lockState = await isConversationChartLocked(supabaseAdmin, existingConvForGuard);
+        if (lockState.locked) {
+          res.status(409).json({
+            error:
+              'This conversation has already started and its chart context is locked. Start a new conversation to consult another chart.',
+            code: 'CONVERSATION_CHART_LOCKED',
+            reason: lockState.reason,
+          });
+          return;
+        }
       }
-      baseUpdates.profile_id = profile_id;
+
+      if (requestedProfileId === null) {
+        baseUpdates.profile_id = null;
+      } else {
+        const { data: ownedProfile } = await supabaseAdmin
+          .from('profiles')
+          .select('id')
+          .eq('id', requestedProfileId)
+          .eq('user_id', req.appUser.id)
+          .maybeSingle();
+
+        if (!ownedProfile) {
+          res.status(404).json({ error: 'Profile not found' });
+          return;
+        }
+        baseUpdates.profile_id = requestedProfileId;
+      }
     }
   }
 
@@ -1635,13 +1878,16 @@ router.post('/companions/start', requireAuth, async (req: AuthenticatedRequest, 
           verifiedCompanionProfileId &&
           existingConv.profile_id !== verifiedCompanionProfileId
         ) {
-          await supabaseAdmin
-            .from('conversations')
-            .update({ profile_id: verifiedCompanionProfileId })
-            .eq('id', String(existingConv.id))
-            .eq('user_id', req.appUser.id)
-            .then(() => undefined, () => undefined);
-          existingConv.profile_id = verifiedCompanionProfileId;
+          const lockState = await isConversationChartLocked(supabaseAdmin, existingConv);
+          if (!lockState.locked) {
+            await supabaseAdmin
+              .from('conversations')
+              .update({ profile_id: verifiedCompanionProfileId })
+              .eq('id', String(existingConv.id))
+              .eq('user_id', req.appUser.id)
+              .then(() => undefined, () => undefined);
+            existingConv.profile_id = verifiedCompanionProfileId;
+          }
         }
         if (
           explicitRequestedChatMode &&
@@ -2888,6 +3134,12 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     return;
   }
 
+  // Register active generation lock before any async turn logic to prevent
+  // chart-context mutation races during the first consultation.
+  const releaseGenerationLock = markConversationGenerationActive(conversation.id);
+  res.once('close', releaseGenerationLock);
+  res.once('finish', releaseGenerationLock);
+
   const convRecord = conversation as unknown as Record<string, unknown>;
   const activePillar: ChatPillar = isValidPillar(convRecord.pillar)
     ? (convRecord.pillar as ChatPillar)
@@ -3074,10 +3326,12 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
         ? 'short'
         : 'detailed'
       : presetCompanion?.chat_style || activeCompanionPersona?.chat_style || 'conversational';
-  const languageSlug =
-    typeof language === 'string' && language
-      ? language
-      : req.appUser.default_language || 'English';
+  const resolvedLanguage = resolveEffectiveLanguageSlug({
+    requestedSlug: typeof language === 'string' && language ? language : null,
+    userText: promptText,
+    userDefaultLanguage: req.appUser.default_language || 'English',
+  });
+  const languageSlug = resolvedLanguage.slug;
 
   const isWesternCouncilTurn =
     activePillar === 'council' &&
@@ -6205,6 +6459,371 @@ router.patch('/messages/:id/reaction', requireAuth, async (req: AuthenticatedReq
     reaction: nextReaction,
     persisted: true,
   });
+});
+
+// 9a. List cached translations for an assistant message (zero-credit)
+router.get('/messages/:id/translations', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const messageId = String(req.params.id || '').trim();
+  if (!messageId) {
+    res.status(400).json({ error: 'Message ID is required' });
+    return;
+  }
+
+  const { data: msg } = await supabaseAdmin
+    .from('messages')
+    .select('id, conversation_id')
+    .eq('id', messageId)
+    .maybeSingle();
+
+  if (!msg) {
+    res.status(404).json({ error: 'Message not found' });
+    return;
+  }
+
+  const { data: conv } = await supabaseAdmin
+    .from('conversations')
+    .select('id, user_id')
+    .eq('id', msg.conversation_id)
+    .eq('user_id', req.appUser.id)
+    .maybeSingle();
+
+  if (!conv) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+
+  let migrationPending = false;
+  let translations: StoredChatTranslationRecord[] = [];
+
+  const dbRes = await supabaseAdmin
+    .from('message_translations')
+    .select(
+      'id, message_id, conversation_id, user_id, reading_mode, language_slug, language_code, language_name, dir, source_language_code, translated_content, model_used, created_at'
+    )
+    .eq('message_id', messageId)
+    .eq('user_id', req.appUser.id)
+    .order('created_at', { ascending: false });
+
+  if (dbRes.error) {
+    if (isMissingMessageTranslationsTableError(dbRes.error)) {
+      migrationPending = true;
+      translations = Array.from(memoryMessageTranslations.values()).filter(
+        (entry) => entry.messageId === messageId && entry.userId === req.appUser!.id
+      );
+    } else {
+      logger.warn('Failed to fetch message translations', {
+        messageId,
+        error: dbRes.error.message,
+      });
+      res.status(500).json({ error: 'Could not load cached translations' });
+      return;
+    }
+  } else {
+    translations = (dbRes.data || []).map((row) =>
+      mapDbTranslationRow(row as unknown as Record<string, unknown>)
+    );
+  }
+
+  res.json({
+    messageId,
+    translations,
+    migrationPending,
+  });
+});
+
+// 9a-2. Pure zero-credit message translation (Council, Consultants, and Instant Clarity follow-ups)
+// Zero JEV router, zero CI/TI engine, zero consultation pipeline, zero credit deduction.
+router.post('/messages/:id/translate', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const rate = checkRateLimit(`chat_translate:${req.appUser.id}`, 30, 2 * 60 * 1000);
+  if (!rate.allowed) {
+    res.status(429).json({
+      error: 'Too many translation requests. Please wait a moment and try again.',
+    });
+    return;
+  }
+
+  const messageId = String(req.params.id || '').trim();
+  if (!messageId) {
+    res.status(400).json({ error: 'Message ID is required' });
+    return;
+  }
+
+  const rawTargetLanguage =
+    typeof req.body?.targetLanguage === 'string' ? req.body.targetLanguage.trim() : '';
+  if (!rawTargetLanguage || isAutoLanguageValue(rawTargetLanguage)) {
+    res.status(400).json({ error: 'Please select a specific target language.' });
+    return;
+  }
+
+  const targetMeta = resolveLanguageMeta(rawTargetLanguage);
+  if (!targetMeta) {
+    res.status(400).json({ error: 'Unsupported target language.' });
+    return;
+  }
+
+  const requestedReadingMode: 'detailed' | 'simple' =
+    req.body?.readingMode === 'simple' ? 'simple' : 'detailed';
+
+  const msgPrimary = await supabaseAdmin
+    .from('messages')
+    .select('id, conversation_id, role, content, language_used, simple_content')
+    .eq('id', messageId)
+    .maybeSingle();
+
+  let msgRow: Record<string, unknown> | null = null;
+  if (msgPrimary.error) {
+    const msgFallback = await supabaseAdmin
+      .from('messages')
+      .select('id, conversation_id, role, content, language_used')
+      .eq('id', messageId)
+      .maybeSingle();
+    if (msgFallback.data) {
+      msgRow = {
+        ...(msgFallback.data as unknown as Record<string, unknown>),
+        simple_content: null,
+      };
+    }
+  } else if (msgPrimary.data) {
+    msgRow = msgPrimary.data as unknown as Record<string, unknown>;
+  }
+
+  if (!msgRow) {
+    res.status(404).json({ error: 'Message not found' });
+    return;
+  }
+
+  const conversationId = String(msgRow.conversation_id || '');
+  const { data: conv } = await supabaseAdmin
+    .from('conversations')
+    .select('id, user_id')
+    .eq('id', conversationId)
+    .eq('user_id', req.appUser.id)
+    .maybeSingle();
+
+  if (!conv) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+
+  if (msgRow.role !== 'assistant') {
+    res.status(400).json({ error: 'Only assistant replies can be translated.' });
+    return;
+  }
+
+  const simpleContent =
+    typeof msgRow.simple_content === 'string' && msgRow.simple_content.trim()
+      ? msgRow.simple_content
+      : null;
+  const detailedContent = typeof msgRow.content === 'string' ? msgRow.content : '';
+  const effectiveReadingMode: 'detailed' | 'simple' =
+    requestedReadingMode === 'simple' && simpleContent ? 'simple' : 'detailed';
+  const sourceText = effectiveReadingMode === 'simple' && simpleContent ? simpleContent : detailedContent;
+
+  if (!sourceText.trim()) {
+    res.status(400).json({ error: 'This reply has no text to translate.' });
+    return;
+  }
+
+  const sourceLanguageRaw =
+    typeof msgRow.language_used === 'string' && msgRow.language_used.trim()
+      ? msgRow.language_used.trim()
+      : 'English';
+  const sourceMeta = resolveLanguageMeta(sourceLanguageRaw);
+  const sourceLanguageCode = sourceMeta?.code || null;
+
+  // Same language as original — return directly without calling OpenRouter.
+  if (sourceMeta && sourceMeta.code.toLowerCase() === targetMeta.code.toLowerCase()) {
+    res.json({
+      translation: {
+        messageId,
+        conversationId,
+        userId: req.appUser.id,
+        readingMode: effectiveReadingMode,
+        effectiveReadingMode,
+        languageSlug: targetMeta.slug,
+        languageCode: targetMeta.code,
+        languageName: targetMeta.englishName,
+        dir: targetMeta.dir,
+        sourceLanguageCode,
+        translatedContent: sourceText,
+        modelUsed: null,
+        sameAsOriginal: true,
+        createdAt: new Date().toISOString(),
+      } satisfies StoredChatTranslationRecord,
+      cached: true,
+      migrationPending: false,
+    });
+    return;
+  }
+
+  const cacheKey = makeTranslationCacheKey(messageId, effectiveReadingMode, targetMeta.code);
+  let migrationPending = false;
+
+  // 1. Check persistent cache in Supabase (`message_translations` — draft Migration 058).
+  const cachedRes = await supabaseAdmin
+    .from('message_translations')
+    .select(
+      'id, message_id, conversation_id, user_id, reading_mode, language_slug, language_code, language_name, dir, source_language_code, translated_content, model_used, created_at'
+    )
+    .eq('message_id', messageId)
+    .eq('reading_mode', effectiveReadingMode)
+    .eq('language_code', targetMeta.code)
+    .eq('user_id', req.appUser.id)
+    .maybeSingle();
+
+  if (cachedRes.error) {
+    if (isMissingMessageTranslationsTableError(cachedRes.error)) {
+      migrationPending = true;
+      const memHit = memoryMessageTranslations.get(cacheKey);
+      if (memHit && memHit.userId === req.appUser.id) {
+        res.json({
+          translation: memHit,
+          cached: true,
+          migrationPending: true,
+        });
+        return;
+      }
+    } else {
+      logger.warn('Message translation cache lookup failed', {
+        messageId,
+        error: cachedRes.error.message,
+      });
+    }
+  } else if (cachedRes.data) {
+    const mapped = mapDbTranslationRow(cachedRes.data as unknown as Record<string, unknown>);
+    res.json({
+      translation: mapped,
+      cached: true,
+      migrationPending: false,
+    });
+    return;
+  }
+
+  if (!(await isOpenRouterConfiguredAsync())) {
+    res.status(503).json({ error: 'Translation service is not configured on the server.' });
+    return;
+  }
+
+  // 2. Deduplicate concurrent identical requests.
+  const existingFlight = inFlightTranslations.get(cacheKey);
+  if (existingFlight) {
+    try {
+      const result = await existingFlight;
+      res.json({ translation: result, cached: true, migrationPending });
+      return;
+    } catch {
+      // Fall through to retry below only if prior flight rejected.
+    }
+  }
+
+  const userId = req.appUser.id;
+  const translationPromise = (async (): Promise<StoredChatTranslationRecord> => {
+    const result = await translateChatMessageContent({
+      sourceContent: sourceText,
+      targetLanguageSlugOrCode: targetMeta.slug,
+      sourceLanguageSlugOrCode: sourceLanguageRaw,
+    });
+
+    const record: StoredChatTranslationRecord = {
+      messageId,
+      conversationId,
+      userId,
+      readingMode: effectiveReadingMode,
+      effectiveReadingMode,
+      languageSlug: result.languageSlug,
+      languageCode: result.languageCode,
+      languageName: result.languageName,
+      dir: result.dir,
+      sourceLanguageCode,
+      translatedContent: result.translatedContent,
+      modelUsed: result.modelUsed,
+      createdAt: new Date().toISOString(),
+    };
+
+    if (!migrationPending) {
+      const upsertRes = await supabaseAdmin
+        .from('message_translations')
+        .upsert(
+          {
+            message_id: messageId,
+            conversation_id: conversationId,
+            user_id: userId,
+            reading_mode: effectiveReadingMode,
+            language_slug: result.languageSlug,
+            language_code: result.languageCode,
+            language_name: result.languageName,
+            dir: result.dir,
+            source_language_code: sourceLanguageCode,
+            translated_content: result.translatedContent,
+            model_used: result.modelUsed,
+            tokens_in: result.usage.promptTokens || null,
+            tokens_out: result.usage.completionTokens || null,
+            actual_cost_usd: result.usage.actualCostUsd,
+            latency_ms: result.usage.latencyMs || null,
+          },
+          { onConflict: 'message_id,language_code,reading_mode' }
+        )
+        .select('id, created_at')
+        .maybeSingle();
+
+      if (upsertRes.error) {
+        if (isMissingMessageTranslationsTableError(upsertRes.error)) {
+          migrationPending = true;
+          setMemoryTranslation(cacheKey, record);
+        } else {
+          logger.warn('Failed to persist message translation', {
+            messageId,
+            error: upsertRes.error.message,
+          });
+        }
+      } else if (upsertRes.data) {
+        record.id = typeof upsertRes.data.id === 'string' ? upsertRes.data.id : undefined;
+        record.createdAt =
+          typeof upsertRes.data.created_at === 'string'
+            ? upsertRes.data.created_at
+            : record.createdAt;
+      }
+    } else {
+      setMemoryTranslation(cacheKey, record);
+    }
+
+    return record;
+  })();
+
+  inFlightTranslations.set(cacheKey, translationPromise);
+  try {
+    const translation = await translationPromise;
+    res.json({
+      translation,
+      cached: false,
+      migrationPending,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Translation failed. Please try again.';
+    logger.warn('Chat message translation failed', {
+      messageId,
+      targetLanguage: targetMeta.slug,
+      readingMode: effectiveReadingMode,
+      error: message,
+    });
+    res.status(502).json({
+      error: 'Could not translate this message right now. Please try again.',
+    });
+  } finally {
+    inFlightTranslations.delete(cacheKey);
+  }
 });
 
 // 9b. Generate 8 More Followup / Deeper Analysis Suggestions for an assistant message

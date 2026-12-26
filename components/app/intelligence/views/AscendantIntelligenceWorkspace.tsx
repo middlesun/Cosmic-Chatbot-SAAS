@@ -15,7 +15,9 @@ import MultiaxisRadarChart, {
 } from '../MultiaxisRadarChart';
 import { AdaptiveSplitHeader } from '../ui/AdaptiveSplitHeader';
 import { BentoAccordion } from '../ui/BentoAccordion';
+import { CompactMetricRail, TacticalHeroBand } from '../ui/CiTacticalPrimitives';
 import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
+import { CI_SELECTION } from '../intelligenceDesignTokens';
 import VectorAxisStrip, { type VectorAxisItem } from '../VectorAxisStrip';
 import { AHI_AXIS_META } from '../canonicalAxes';
 import {
@@ -536,131 +538,138 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     lagneshCtx.wholeSignHouse ?? asRec(lagneshFull?.positions).d1House ?? '—';
 
   const heroAndGlanceBento = (
-    <div className="ci-cq-grid-2-asym gap-4 items-stretch">
-      <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] ci-cq-card-pad text-[#F4EFE6] flex flex-col justify-between gap-4 border border-[#3D3830]">
-        <AdaptiveSplitHeader
-          align="start"
-          eyebrow={
-            <span className="text-[11px] uppercase tracking-wider text-[#B8965A] font-semibold">
-              <JyotishTerm term="Lagna">Lagna</JyotishTerm> Foundation · Horizon Anchor
+    <div className="ci-cq-grid-2-asym gap-3.5 items-start">
+      <TacticalHeroBand
+        brassEdge
+        eyebrow={
+          <span className="text-[11px] uppercase tracking-[0.08em] text-[#C5A357] font-bold">
+            <JyotishTerm term="Lagna">Lagna</JyotishTerm> Foundation · Horizon Anchor
+          </span>
+        }
+        title={
+          <h2 className="ci-serif-display tracking-tight ci-cq-text-hero font-bold leading-tight text-[#F4EFE6]">
+            {ascSign} Ascendant
+          </h2>
+        }
+        subtitle={
+          <span className="ci-num tabular-nums text-[12.5px] font-medium text-[#F4EFE6]/82">
+            {ascDms} · <strong className="font-bold text-[#F4EFE6]">{ascNakshatra}</strong> Pada {String(ascPada)} ·{' '}
+            <span className="font-sans text-[#F4EFE6]">
+              <JyotishTerm term="Lagnesh">Lagnesh</JyotishTerm>:{' '}
+              <strong className="font-bold text-[#F4EFE6]">{lagneshName}</strong>
             </span>
-          }
-          title={
-            <h2 className="ci-serif-display tracking-tight ci-cq-text-hero font-semibold leading-tight text-[#F4EFE6]">
-              {ascSign} Ascendant
-            </h2>
-          }
-          subtitle={
-            <span className="ci-num tabular-nums text-xs text-[#F4EFE6]/80">
-              {ascDms} · {ascNakshatra} Pada {String(ascPada)} ·{' '}
-              <span className="font-sans text-[#F4EFE6]">
-                <JyotishTerm term="Lagnesh">Lagnesh</JyotishTerm>: {lagneshName}
-              </span>
-            </span>
-          }
-          actions={
-            <>
-              {lagneshName !== '—' && (
-                <button
-                  type="button"
-                  onClick={() => onInspectEntity(`planet:${lagneshName}`)}
-                  className="whitespace-nowrap shrink-0 min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A]/60 transition-[border-color,background-color] duration-150 cursor-pointer"
-                >
-                  <span>Inspect {lagneshName}</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
-                </button>
-              )}
+          </span>
+        }
+        actions={
+          <>
+            {lagneshName !== '—' && (
               <button
                 type="button"
-                onClick={() => onInspectEntity('ascendant:Ascendant')}
-                className="whitespace-nowrap shrink-0 min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#B8965A]/15 px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:bg-[#B8965A]/25 transition-[border-color,background-color] duration-150 cursor-pointer"
+                onClick={() => onInspectEntity(`planet:${lagneshName}`)}
+                className="whitespace-nowrap shrink-0 min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/8 px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#C5A357]/70 hover:bg-white/12 transition-[border-color,background-color] duration-150 cursor-pointer"
               >
-                <span>Lineage</span>
-                <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+                <span>Inspect {lagneshName}</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-[#C5A357]" />
               </button>
-            </>
-          }
+            )}
+            <button
+              type="button"
+              onClick={() => onInspectEntity('ascendant:Ascendant')}
+              className={`whitespace-nowrap shrink-0 min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs transition-[border-color,background-color] duration-150 cursor-pointer ${CI_SELECTION.specialOutlineObsidianCls}`}
+            >
+              <span>Lineage</span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#C5A357]" />
+            </button>
+          </>
+        }
+      >
+        <CompactMetricRail
+          surface="obsidian"
+          items={[
+            {
+              id: 'element-modality',
+              label: 'Element & Modality',
+              value: signMeta ? `${signMeta.element} · ${signMeta.modality}` : '—',
+            },
+            {
+              id: 'nakshatra-lord',
+              label: 'Nakshatra Lord',
+              value: ascNakshatraLord,
+            },
+            {
+              id: 'kp-sub-lord',
+              label: 'KP Sub-Lord',
+              value: ascSubLord,
+              tone: 'brass',
+            },
+            {
+              id: 'active-frame',
+              label: 'Active Frame',
+              value: (
+                <span className="capitalize">{humanize(effectiveHouseFrame)}</span>
+              ),
+            },
+          ]}
         />
-
-        <div className="ci-cq-grid-4-kpi gap-3 text-xs border-t border-white/10 pt-3.5">
-          <div>
-            <p className="text-[#F4EFE6]/60 text-[11px]">Element &amp; Modality</p>
-            <p className="font-medium text-[#F4EFE6] mt-0.5 capitalize">
-              {signMeta ? `${signMeta.element} · ${signMeta.modality}` : '—'}
-            </p>
-          </div>
-          <div>
-            <p className="text-[#F4EFE6]/60 text-[11px]">Nakshatra Lord</p>
-            <p className="font-medium text-[#F4EFE6] mt-0.5">{ascNakshatraLord}</p>
-          </div>
-          <div>
-            <p className="text-[#F4EFE6]/60 text-[11px]">KP Sub-Lord</p>
-            <p className="font-medium text-[#B8965A] mt-0.5">{ascSubLord}</p>
-          </div>
-          <div>
-            <p className="text-[#F4EFE6]/60 text-[11px]">Active Frame</p>
-            <p className="font-medium text-[#F4EFE6] mt-0.5 capitalize">{humanize(effectiveHouseFrame)}</p>
-          </div>
-        </div>
-      </section>
+      </TacticalHeroBand>
 
       {/* Side-by-Side Ascendant at a Glance Summary KPI Bento */}
-      <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 flex flex-col justify-between gap-3">
-        <div className="flex items-center justify-between gap-2 border-b border-[#DED6C8]/80 pb-2.5">
+      <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)] p-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2 border-b border-[#3D3830]/10 pb-2">
           <div>
-            <p className="text-[10.5px] uppercase tracking-wider font-semibold text-[#8B8275]">
+            <p className="text-[11px] uppercase tracking-[0.07em] font-bold text-[#5C5449]">
               Rising Architecture Snapshot
             </p>
-            <h3 className="ci-display text-lg font-semibold text-[#3D3830]">
+            <h3 className="ci-display text-[17px] font-bold text-[#3D3830]">
               Ascendant at a Glance
             </h3>
           </div>
-          <span className="ci-num text-[11px] font-medium text-[#5C5449]">
+          <span className="ci-num text-[11.5px] font-bold text-[#3D3830] rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] px-2 py-0.5">
             H1 · {formatShortSign(ascSign)}
           </span>
         </div>
 
-        <div className="ci-cq-grid-kpi gap-2.5 text-xs">
-          <div className="rounded-2xl bg-[#F7F4EE] border border-[#DED6C8]/60 p-3">
-            <p className="text-[10.5px] text-[#716B60]">Lagna Sign &amp; Deg</p>
-            <p className="ci-num tabular-nums font-semibold text-[#3D3830] mt-0.5">
+        <div className="ci-cq-grid-kpi gap-2 text-xs">
+          <div className="rounded-xl bg-[#FAF7F2] border border-[#3D3830]/10 px-3 py-2">
+            <p className="text-[11px] font-semibold text-[#5C5449]">Lagna Sign &amp; Deg</p>
+            <p className="ci-num tabular-nums text-[13.5px] font-bold text-[#3D3830] mt-0.5">
               {formatShortSign(ascSign)} · {ascDms}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#F7F4EE] border border-[#DED6C8]/60 p-3">
-            <p className="text-[10.5px] text-[#716B60]">Lagnesh Placement</p>
-            <p className="ci-num tabular-nums font-semibold text-[#3D3830] mt-0.5">
+          <div className="rounded-xl bg-[#FAF7F2] border border-[#3D3830]/10 px-3 py-2">
+            <p className="text-[11px] font-semibold text-[#5C5449]">Lagnesh Placement</p>
+            <p className="ci-num tabular-nums text-[13.5px] font-bold text-[#3D3830] mt-0.5">
               {lagneshName} · H{String(lagneshHouseDisplay)}
               {lagneshRatio != null ? ` (${lagneshRatio.toFixed(2)}×)` : ''}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#F7F4EE] border border-[#DED6C8]/60 p-3">
-            <p className="text-[10.5px] text-[#716B60]">1H Bhavabala</p>
-            <p className="ci-num tabular-nums font-semibold text-[#3D3830] mt-0.5">
+          <div className="rounded-xl bg-[#FAF7F2] border border-[#3D3830]/10 px-3 py-2">
+            <p className="text-[11px] font-semibold text-[#5C5449]">1H Bhavabala</p>
+            <p className="ci-num tabular-nums text-[13.5px] font-bold text-[#3D3830] mt-0.5">
               {h1Bhavabala.totalVirupas != null
                 ? `${Math.round(Number(h1Bhavabala.totalVirupas))} v`
                 : '—'}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#F7F4EE] border border-[#DED6C8]/60 p-3">
-            <p className="text-[10.5px] text-[#716B60]">1H SAV Bindus</p>
+          <div className="rounded-xl bg-[#FAF7F2] border border-[#3D3830]/10 px-3 py-2">
+            <p className="text-[11px] font-semibold text-[#5C5449]">1H SAV Bindus</p>
             <p
-              className={`ci-num tabular-nums font-semibold mt-0.5 ${
+              className={`ci-num tabular-nums text-[13.5px] font-bold mt-0.5 ${
                 h1Ashtakavarga.savBindus != null && Number(h1Ashtakavarga.savBindus) >= 28
-                  ? 'text-[#2D6A4F]'
+                  ? 'text-[#245A42]'
                   : 'text-[#8B6D34]'
               }`}
             >
               {h1Ashtakavarga.savBindus != null ? `${String(h1Ashtakavarga.savBindus)} pt` : '—'}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#F7F4EE] border border-[#DED6C8]/60 p-3">
-            <p className="text-[10.5px] text-[#716B60]">KP Sub-Lord</p>
-            <p className="font-semibold text-[#8B6D34] mt-0.5">{ascSubLord}</p>
+          <div className="rounded-xl bg-[#FAF7F2] border border-[#3D3830]/10 px-3 py-2">
+            <p className="text-[11px] font-semibold text-[#5C5449]">KP Sub-Lord</p>
+            <p className="text-[13.5px] font-bold text-[#8B6D34] mt-0.5">{ascSubLord}</p>
           </div>
-          <div className="rounded-2xl bg-[#F7F4EE] border border-[#DED6C8]/60 p-3">
-            <p className="text-[10.5px] text-[#716B60]">Active House Frame</p>
-            <p className="font-semibold text-[#3D3830] mt-0.5 capitalize">
+          <div className="rounded-xl bg-[#FAF7F2] border border-[#3D3830]/10 px-3 py-2">
+            <p className="text-[11px] font-semibold text-[#5C5449]">Active House Frame</p>
+            <p className="text-[13.5px] font-bold text-[#3D3830] mt-0.5 capitalize">
               {humanize(effectiveHouseFrame)}
             </p>
           </div>
@@ -1071,27 +1080,27 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 key={hNum}
                 type="button"
                 onClick={() => selectPillarHouseGuarded(hNum)}
-                className={`rounded-2xl border p-3.5 text-left transition-[border-color,background-color,color] duration-150 cursor-pointer space-y-1.5 ${
+                className={`rounded-2xl p-3.5 text-left transition-[border-color,background-color,color,box-shadow] duration-150 cursor-pointer space-y-1.5 ${
                   selected
-                    ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
-                    : 'border-[#DED6C8] bg-[#FDFBF7] hover:border-[#B8965A]'
+                    ? CI_SELECTION.contextualActiveCls
+                    : 'border border-[#3D3830]/12 bg-[#FFFFFF] hover:border-[#C5A357]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className={`ci-num tabular-nums text-xs text-[#B8965A] ${selected ? 'font-extrabold' : 'font-bold'}`}>
+                  <span className={`ci-num tabular-nums text-xs ${selected ? 'font-bold text-[#6E5320]' : 'font-bold text-[#8B6D34]'}`}>
                     H{hNum}
                   </span>
-                  <span className={`text-[10px] font-semibold ${selected ? 'text-[#F4EFE6]/75' : 'text-[#716B60]'}`}>
+                  <span className={`text-[11px] font-semibold ${selected ? 'text-[#4C4337]' : 'text-[#5C5449]'}`}>
                     {hNum === 1 ? 'K·T (1×)' : [4, 7, 10].includes(hNum) ? 'Kendra' : 'Trikona'}
                   </span>
                 </div>
-                <p className={`ci-display text-[15px] ${selected ? 'font-extrabold text-[#F4EFE6]' : 'font-bold text-[#3D3830]'}`}>
+                <p className="ci-display text-[15px] font-bold text-[#3D3830]">
                   Lord: {String(p.lord || '—')}
                 </p>
-                <p className={`ci-num tabular-nums text-[11px] ${selected ? 'text-[#F4EFE6]/80' : 'text-[#716B60]'}`}>
+                <p className={`ci-num tabular-nums text-[11.5px] font-semibold ${selected ? 'text-[#3D3830]' : 'text-[#5C5449]'}`}>
                   {p.bhavabalaTotalVirupas != null ? `${Math.round(Number(p.bhavabalaTotalVirupas))}v` : '—'} ·{' '}
-                  <span className={selected ? 'text-[#82A58A]' : 'text-[#2D6A4F]'}>+{supCount}</span> /{' '}
-                  <span className={selected ? 'text-[#E39A8E]' : 'text-[#9E4438]'}>−{conCount}</span>
+                  <span className="text-[#245A42] font-bold">+{supCount}</span> /{' '}
+                  <span className="text-[#8C392E] font-bold">−{conCount}</span>
                 </p>
               </button>
             );
@@ -1271,93 +1280,96 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
         {inlineFrameControl}
 
         {/* Warm Obsidian Health Telemetry Anchor */}
-        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] ci-cq-card-pad text-[#F4EFE6] space-y-4 border border-[#3D3830]">
-          <AdaptiveSplitHeader
-            align="start"
-            eyebrow={
-              <span className="ci-num tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
-                {isLabMode
-                  ? '8D Ascendant Health Index (AHI) · Non-Collapsed Resilience Vector'
-                  : 'Ascendant Health · 8-Axis Structural Resilience'}
-              </span>
-            }
-            title={
-              <h2 className="ci-serif-display tracking-tight ci-cq-text-hero font-semibold">
-                {ascSign} Lagna — Health &amp; Vulnerability Audit
-              </h2>
-            }
-            subtitle={
-              <span className="text-xs text-[#F4EFE6]/75">
-                Structural coherence across 8 independent dimensions ·{' '}
-                <span className="text-[#E39A8E]">
-                  {isLabMode ? 'AH-D05 Affliction Exposure' : 'Affliction Exposure'}
-                </span>{' '}
-                preserved in constraint polarity
-              </span>
-            }
-            actions={
-              <>
-                {lagneshName !== '—' && (
-                  <button
-                    type="button"
-                    onClick={() => onInspectEntity(`planet:${lagneshName}`)}
-                    className="min-h-[38px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A]/55 cursor-pointer"
-                  >
-                    <span>Inspect Lagnesh ({lagneshName})</span>
-                    <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
-                  </button>
-                )}
+        <TacticalHeroBand
+          compact
+          brassEdge
+          eyebrow={
+            <span className="ci-num tabular-nums text-[11px] uppercase tracking-[0.07em] text-[#C5A357] font-bold">
+              {isLabMode
+                ? '8D Ascendant Health Index (AHI) · Non-Collapsed Resilience Vector'
+                : 'Ascendant Health · 8-Axis Structural Resilience'}
+            </span>
+          }
+          title={
+            <h2 className="ci-serif-display tracking-tight ci-cq-text-hero font-bold text-[#F4EFE6]">
+              {ascSign} Lagna — Health &amp; Vulnerability Audit
+            </h2>
+          }
+          subtitle={
+            <span className="text-[12.5px] text-[#F4EFE6]/78">
+              Structural coherence across 8 independent dimensions ·{' '}
+              <span className="font-semibold text-[#E39A8E]">
+                {isLabMode ? 'AH-D05 Affliction Exposure' : 'Affliction Exposure'}
+              </span>{' '}
+              preserved in constraint polarity
+            </span>
+          }
+          actions={
+            <>
+              {lagneshName !== '—' && (
                 <button
                   type="button"
-                  onClick={() => onInspectEntity('house:1')}
-                  className="min-h-[38px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#B8965A]/15 px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer"
+                  onClick={() => onInspectEntity(`planet:${lagneshName}`)}
+                  className="min-h-[36px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/8 px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#C5A357]/70 hover:bg-white/12 transition-colors cursor-pointer"
                 >
-                  <span>Inspect House 1</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+                  <span>Inspect Lagnesh ({lagneshName})</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-[#C5A357]" />
                 </button>
-              </>
-            }
-          />
-
-          <div className="ci-cq-grid-4-kpi gap-3 text-xs border-t border-white/10 pt-4">
-            <div>
-              <p className="text-[#F4EFE6]/60">1H Bhavabala</p>
-              <p className="ci-num tabular-nums text-base font-semibold mt-0.5">
-                {h1Bhavabala.totalVirupas != null ? `${Math.round(Number(h1Bhavabala.totalVirupas))} v` : '—'}
-              </p>
-            </div>
-            <div>
-              <p className="text-[#F4EFE6]/60">1H SAV Bindus</p>
-              <p className="ci-num tabular-nums text-base font-semibold text-[#82A58A] mt-0.5">
-                {h1Ashtakavarga.savBindus != null ? `${String(h1Ashtakavarga.savBindus)} pt` : '—'}
-              </p>
-            </div>
-            <div>
-              <p className="text-[#F4EFE6]/60">
-                {isLabMode ? 'Affliction Exposure (AH-D05)' : 'Affliction Exposure'}
-              </p>
-              <p
-                className={`ci-num tabular-nums text-base font-semibold mt-0.5 ${
-                  exposureAxis?.value != null && exposureAxis.value >= 0.55
-                    ? 'text-[#E39A8E]'
-                    : 'text-[#82A58A]'
-                }`}
-              >
-                {exposureAxis?.value != null ? exposureAxis.value.toFixed(2) : exposureAxis?.displayValue || '—'}
-              </p>
-            </div>
-            <div>
-              <p className="text-[#F4EFE6]/60">Structure View</p>
+              )}
               <button
                 type="button"
-                onClick={() => onNavigateView('foundations', 'ascendant-profile')}
-                className="text-xs font-bold text-[#B8965A] hover:underline mt-1 cursor-pointer"
+                onClick={() => onInspectEntity('house:1')}
+                className={`min-h-[36px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs transition-colors cursor-pointer ${CI_SELECTION.specialOutlineObsidianCls}`}
               >
-                Open Ascendant Profile →
+                <span>Inspect House 1</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-[#C5A357]" />
               </button>
-            </div>
-          </div>
-        </section>
+            </>
+          }
+        >
+          <CompactMetricRail
+            surface="obsidian"
+            items={[
+              {
+                id: 'h1-bhavabala',
+                label: '1H Bhavabala',
+                value:
+                  h1Bhavabala.totalVirupas != null
+                    ? `${Math.round(Number(h1Bhavabala.totalVirupas))} v`
+                    : '—',
+              },
+              {
+                id: 'h1-sav',
+                label: '1H SAV Bindus',
+                value:
+                  h1Ashtakavarga.savBindus != null
+                    ? `${String(h1Ashtakavarga.savBindus)} pt`
+                    : '—',
+                tone: 'supportive',
+              },
+              {
+                id: 'affliction-exposure',
+                label: isLabMode ? 'Affliction Exposure (AH-D05)' : 'Affliction Exposure',
+                value:
+                  exposureAxis?.value != null
+                    ? exposureAxis.value.toFixed(2)
+                    : exposureAxis?.displayValue || '—',
+                tone:
+                  exposureAxis?.value != null && exposureAxis.value >= 0.55
+                    ? 'constrained'
+                    : 'supportive',
+              },
+              {
+                id: 'structure-view',
+                label: 'Structure View',
+                value: 'Open Profile →',
+                tone: 'brass',
+                onClick: () => onNavigateView('foundations', 'ascendant-profile'),
+                ariaLabel: 'Open Ascendant Profile',
+              },
+            ]}
+          />
+        </TacticalHeroBand>
 
         {/* Centered 8-Axis Radar + Non-Truncated 8-Axis Readout Strip */}
         <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-5">
@@ -1753,27 +1765,27 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                       key={hNum}
                       type="button"
                       onClick={() => selectPillarHouseGuarded(hNum)}
-                      className={`rounded-2xl border p-3 text-left transition-[border-color,background-color,color] duration-150 cursor-pointer space-y-1 ${
+                      className={`rounded-2xl p-3 text-left transition-[border-color,background-color,color,box-shadow] duration-150 cursor-pointer space-y-1 ${
                         selected
-                          ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
-                          : 'border-[#DED6C8] bg-[#FAF7F2] hover:border-[#B8965A]'
+                          ? CI_SELECTION.contextualActiveCls
+                          : 'border border-[#3D3830]/12 bg-[#FFFFFF] hover:border-[#C5A357]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className={`ci-num tabular-nums text-[11px] text-[#B8965A] ${selected ? 'font-extrabold' : 'font-bold'}`}>
+                        <span className={`ci-num tabular-nums text-[11px] font-bold ${selected ? 'text-[#6E5320]' : 'text-[#8B6D34]'}`}>
                           H{hNum}
                         </span>
-                        <span className={`text-[10px] font-semibold ${selected ? 'text-[#F4EFE6]/75' : 'text-[#716B60]'}`}>
+                        <span className={`text-[11px] font-semibold ${selected ? 'text-[#4C4337]' : 'text-[#5C5449]'}`}>
                           {hNum === 1 ? 'K·T (1×)' : [4, 7, 10].includes(hNum) ? 'Kendra' : 'Trikona'}
                         </span>
                       </div>
-                      <p className={`truncate ${selected ? 'font-extrabold text-[#F4EFE6]' : 'font-bold text-[#3D3830]'}`}>
+                      <p className="truncate font-bold text-[#3D3830]">
                         {String(p.lord || '—')}
                       </p>
-                      <p className={`ci-num tabular-nums text-[10.5px] ${selected ? 'text-[#F4EFE6]/80' : 'text-[#716B60]'}`}>
+                      <p className={`ci-num tabular-nums text-[11.5px] font-semibold ${selected ? 'text-[#3D3830]' : 'text-[#5C5449]'}`}>
                         {p.bhavabalaTotalVirupas != null ? `${Math.round(Number(p.bhavabalaTotalVirupas))}v` : '—'} ·{' '}
-                        <span className={selected ? 'text-[#82A58A]' : 'text-[#2D6A4F]'}>+{supCount}</span>/
-                        <span className={selected ? 'text-[#E39A8E]' : 'text-[#9E4438]'}>−{conCount}</span>
+                        <span className="text-[#245A42] font-bold">+{supCount}</span>/
+                        <span className="text-[#8C392E] font-bold">−{conCount}</span>
                       </p>
                     </button>
                   );
@@ -1854,8 +1866,8 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
 
             <div className="ci-cq-grid-3 gap-4">
               {/* Angular / Succedent / Cadent */}
-              <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-3">
-                <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-semibold">
+              <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] p-4 space-y-3">
+                <p className="text-[11px] uppercase tracking-[0.07em] text-[#8B6D34] font-bold">
                   Angular / Succedent / Cadent
                 </p>
                 {[
@@ -1866,9 +1878,9 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   const pct = Math.round((bucket.count / totalChartBodies) * 100);
                   return (
                     <div key={bucket.label} className="space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-[#302E29]">{bucket.label}</span>
-                        <span className="ci-num tabular-nums font-semibold text-[#302E29]">
+                      <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                        <span className="font-bold text-[#302E29]">{bucket.label}</span>
+                        <span className="ci-num tabular-nums font-bold text-[#302E29]">
                           {bucket.count}
                         </span>
                       </div>
@@ -1882,7 +1894,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                               key={pl}
                               type="button"
                               onClick={() => onInspectEntity(`planet:${pl}`)}
-                              className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-1.5 py-0.5 text-[10.5px] font-bold text-[#5C5449] hover:border-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                              className="rounded-md border border-[#DED6C8] bg-[#FAF7F2] px-1.5 py-0.5 text-[11px] font-bold text-[#3D3830] hover:border-[#C5A357] cursor-pointer"
                             >
                               {pl}
                             </button>
@@ -1895,31 +1907,31 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               </div>
 
               {/* Hemisphere Balance */}
-              <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-3">
-                <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-semibold">
+              <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] p-4 space-y-3">
+                <p className="text-[11px] uppercase tracking-[0.07em] text-[#8B6D34] font-bold">
                   Hemisphere Balance (E/W &amp; N/S)
                 </p>
                 <div className="space-y-2.5">
-                  <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-1.5">
-                    <div className="flex items-center justify-between font-medium text-[#302E29]">
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3 space-y-1.5">
+                    <div className="flex items-center justify-between text-[12.5px] font-bold text-[#302E29]">
                       <span>Eastern (H10–H3) vs Western (H4–H9)</span>
                       <span className="ci-num tabular-nums">
                         {structureSummary.eastern.count} : {structureSummary.western.count}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#716B60]">
+                    <p className="text-[11.5px] text-[#5C5449]">
                       Self-directed agency ({structureSummary.eastern.planets.join(', ') || 'None'}) vs relational reciprocity ({structureSummary.western.planets.join(', ') || 'None'}).
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-1.5">
-                    <div className="flex items-center justify-between font-medium text-[#302E29]">
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3 space-y-1.5">
+                    <div className="flex items-center justify-between text-[12.5px] font-bold text-[#302E29]">
                       <span>Lower (H1–H6) vs Upper (H7–H12)</span>
                       <span className="ci-num tabular-nums">
                         {structureSummary.lower.count} : {structureSummary.upper.count}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#716B60]">
+                    <p className="text-[11.5px] text-[#5C5449]">
                       Subjective / personal sphere ({structureSummary.lower.planets.join(', ') || 'None'}) vs objective / public sphere ({structureSummary.upper.planets.join(', ') || 'None'}).
                     </p>
                   </div>
@@ -1927,34 +1939,34 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               </div>
 
               {/* Planetary Sect Balance */}
-              <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-3">
-                <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-semibold">
+              <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] p-4 space-y-3">
+                <p className="text-[11px] uppercase tracking-[0.07em] text-[#8B6D34] font-bold">
                   Planetary Sect Balance
                 </p>
-                <div className="flex items-baseline justify-between gap-2 border-b border-[#DED6C8] pb-2">
-                  <span className="ci-display text-[20px] font-semibold text-[#302E29] capitalize">
+                <div className="flex items-baseline justify-between gap-2 border-b border-[#3D3830]/10 pb-2">
+                  <span className="ci-display text-[19px] font-bold text-[#302E29] capitalize">
                     {humanize(structureSummary.chartSect)} Chart
                   </span>
-                  <span className="ci-num tabular-nums text-[11px] text-[#716B60]">
+                  <span className="ci-num tabular-nums text-[11.5px] font-bold text-[#5C5449]">
                     Sun in H{structureSummary.sunHouse ?? '—'}
                   </span>
                 </div>
-                <div className="space-y-2 text-[11px]">
+                <div className="space-y-2 text-[11.5px]">
                   <div>
-                    <p className="font-medium text-[#302E29]">
+                    <p className="font-bold text-[#302E29]">
                       Diurnal Camp ({structureSummary.diurnalPlanets.join(', ')})
                     </p>
-                    <p className="text-[#716B60]">
+                    <p className="text-[#5C5449]">
                       {structureSummary.chartSect === 'diurnal'
                         ? 'In-sect planetary team (above horizon Sun).'
                         : 'Cross-sect diurnal planets bring deliberate visibility.'}
                     </p>
                   </div>
                   <div>
-                    <p className="font-medium text-[#302E29]">
+                    <p className="font-bold text-[#302E29]">
                       Nocturnal Camp ({structureSummary.nocturnalPlanets.join(', ')})
                     </p>
-                    <p className="text-[#716B60]">
+                    <p className="text-[#5C5449]">
                       {structureSummary.chartSect === 'nocturnal'
                         ? 'In-sect planetary team (below horizon Sun).'
                         : 'Cross-sect nocturnal planets moderate solar expression.'}
@@ -1967,38 +1979,38 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
 
           {/* Lagnesh Placement & Alignment */}
           <div className="ci-cq-grid-2 gap-4">
-            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+            <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)] p-4 sm:p-5 space-y-3 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                <h3 className="ci-display text-[17px] font-bold text-[#302E29]">
                   Lagnesh Placement &amp; Capacity ({lagneshName})
                 </h3>
                 {lagneshName !== '—' && (
                   <button
                     type="button"
                     onClick={() => onInspectEntity(`planet:${lagneshName}`)}
-                    className="text-xs font-bold text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                    className="text-xs font-bold text-[#8B6D34] hover:text-[#302E29] cursor-pointer"
                   >
                     Inspect {lagneshName} →
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                  <p className="text-[11px] text-[#716B60]">Sign &amp; Dignity</p>
-                  <p className="font-medium text-[#302E29] mt-0.5">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3">
+                  <p className="text-[11px] font-semibold text-[#5C5449]">Sign &amp; Dignity</p>
+                  <p className="text-[13.5px] font-bold text-[#302E29] mt-0.5">
                     {String(lagneshCtx.sign || asRec(lagneshFull?.positions).sign || '—')} ·{' '}
                     {String(lagneshCtx.dignityLabel || asRec(lagneshFull?.positions).d1Dignity || 'Baseline')}
                   </p>
                 </div>
-                <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                  <p className="text-[11px] text-[#716B60]">Whole-Sign / Bhava Chalit</p>
-                  <p className="ci-num tabular-nums font-medium text-[#302E29] mt-0.5">
+                <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3">
+                  <p className="text-[11px] font-semibold text-[#5C5449]">Whole-Sign / Bhava Chalit</p>
+                  <p className="ci-num tabular-nums text-[13.5px] font-bold text-[#302E29] mt-0.5">
                     H{String(lagneshCtx.wholeSignHouse ?? '—')} / H{String(lagneshCtx.bhavaChalitHouse ?? '—')}
                   </p>
                 </div>
-                <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                  <p className="text-[11px] text-[#716B60]">Shadbala vs BPHS Min</p>
-                  <p className="ci-num tabular-nums font-medium text-[#302E29] mt-0.5">
+                <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3">
+                  <p className="text-[11px] font-semibold text-[#5C5449]">Shadbala vs BPHS Min</p>
+                  <p className="ci-num tabular-nums text-[13.5px] font-bold text-[#302E29] mt-0.5">
                     {lagneshTotalRupas != null
                       ? `${lagneshTotalRupas.toFixed(2)}R`
                       : lagneshRatio != null
@@ -2007,18 +2019,18 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                     {lagneshSurplus != null ? ` (${lagneshSurplus >= 0 ? '+' : ''}${lagneshSurplus.toFixed(2)}R)` : ''}
                   </p>
                 </div>
-                <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                  <p className="text-[11px] text-[#716B60]">Dispositor &amp; Lordship</p>
-                  <p className="font-medium text-[#302E29] mt-0.5">
+                <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3">
+                  <p className="text-[11px] font-semibold text-[#5C5449]">Dispositor &amp; Lordship</p>
+                  <p className="text-[13.5px] font-bold text-[#302E29] mt-0.5">
                     {String(lagneshCtx.dispositor || '—')}
                     {lagneshOtherHouses.length > 0 ? ` · H${lagneshOtherHouses.join(', H')}` : ''}
                   </p>
                 </div>
               </div>
               {lagneshClasses.length > 0 && (
-                <div className="flex flex-wrap gap-2 pt-1 text-[11px] text-[#302E29]">
+                <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-bold text-[#302E29]">
                   {lagneshClasses.slice(0, 3).map((cl, idx) => (
-                    <span key={idx} className="rounded-lg bg-[#F7F4EE] px-2.5 py-1 capitalize">
+                    <span key={idx} className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] px-2.5 py-1 capitalize">
                       ◆ {humanize(cl)}
                     </span>
                   ))}

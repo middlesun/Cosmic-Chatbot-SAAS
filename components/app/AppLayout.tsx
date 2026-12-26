@@ -18,6 +18,7 @@ import SetPasswordModal from './SetPasswordModal';
 import SupportModal from './SupportModal';
 import BackupModal from './BackupModal';
 import AccountSettingsModal from './AccountSettingsModal';
+import { navigateTopLevelAuth } from '../../lib/demoMode';
 import FloatingScrollControls from '../FloatingScrollControls';
 import Tooltip from './Tooltip';
 import UserAvatar from './UserAvatar';
@@ -88,7 +89,7 @@ const SidebarSettingsAccordion: React.FC<{
 };
 
 const AppLayout: React.FC = () => {
-  const { appUser, isPasswordRecovery, isPreviewMode, exitPreviewMode, signOut } = useAuth();
+  const { appUser, isPasswordRecovery, isPreviewMode, isForcedDemoMode, exitPreviewMode, signOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const isChatRoute = location.pathname.startsWith('/app/chat');
@@ -161,6 +162,10 @@ const AppLayout: React.FC = () => {
   };
 
   const handleSignOut = async () => {
+    if (isForcedDemoMode) {
+      navigateTopLevelAuth('/app/login');
+      return;
+    }
     if (isPreviewMode) {
       exitPreviewMode();
     } else {

@@ -10,7 +10,7 @@ import {
 import { Category, Currency, Product } from './types';
 import MetaTags from './components/MetaTags';
 import type { SanityArticleItem } from './lib/sanity';
-import AppRoutes from './components/app/AppRoutes';
+const AppRoutes = React.lazy(() => import('./components/app/AppRoutes'));
 import FlagshipHomePage from './components/landing/FlagshipHomePage';
 import HomeLandingPage from './components/landing/HomeLandingPage';
 import Home22CopyLandingPage from './components/Home22CopyLandingPage';
@@ -157,9 +157,20 @@ const App: React.FC = () => {
 
   if (location.pathname.startsWith('/app')) {
     return (
-      <Routes>
-        <Route path="/app/*" element={<AppRoutes />} />
-      </Routes>
+      <React.Suspense
+        fallback={
+          <div className="min-h-screen bg-[#FAF7F2] flex flex-col items-center justify-center gap-1.5 px-6 text-center font-sans">
+            <p className="font-cc-display text-2xl font-semibold tracking-[-0.02em] text-[#3D3830]">
+              Loading Cosmic Council...
+            </p>
+            <p className="text-xs text-[#8B8275]">Your personal AI astrologer</p>
+          </div>
+        }
+      >
+        <Routes>
+          <Route path="/app/*" element={<AppRoutes />} />
+        </Routes>
+      </React.Suspense>
     );
   }
 

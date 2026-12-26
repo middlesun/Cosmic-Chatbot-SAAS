@@ -271,7 +271,7 @@ const InstantClarityPage: React.FC = () => {
           fullWidth
           size="md"
           options={[
-            { value: 'ask', label: 'Ask Question' },
+            { value: 'ask', label: 'Custom' },
             { value: 'packages', label: 'Packages' },
             { value: 'chat', label: 'Chat' },
           ]}

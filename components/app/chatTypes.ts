@@ -938,6 +938,32 @@ export interface ChatMessageRecord {
   created_at: string;
 }
 
+export interface ChatMessageTranslationRecord {
+  id?: string;
+  messageId: string;
+  conversationId?: string;
+  readingMode: 'detailed' | 'simple';
+  effectiveReadingMode?: 'detailed' | 'simple';
+  languageSlug: string;
+  languageCode: string;
+  languageName: string;
+  dir: 'ltr' | 'rtl';
+  sourceLanguageCode?: string | null;
+  translatedContent: string;
+  modelUsed?: string | null;
+  sameAsOriginal?: boolean;
+  cached?: boolean;
+  createdAt?: string;
+}
+
+export function makeChatTranslationKey(
+  messageId: string,
+  readingMode: 'detailed' | 'simple',
+  languageCode: string
+): string {
+  return `${messageId}:${readingMode}:${String(languageCode || '').toLowerCase()}`;
+}
+
 export interface CustomPromptRecord {
   id: string;
   user_id: string;
@@ -1032,7 +1058,7 @@ export const CHAT_NUMERIC_FONT_CLASSES: Record<ChatNumericFont, string> = {
   plus_jakarta: "font-['Plus_Jakarta_Sans',sans-serif] tabular-nums",
   roboto: "font-['Roboto',sans-serif] tabular-nums text-[1.03em]",
   cormorant: "font-['Cormorant_Garamond',serif] tabular-nums text-[1.08em]",
-  jetbrains_mono: "font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[1.02em]",
+  jetbrains_mono: "font-['JetBrains_Mono',monospace] tabular-nums text-[0.95em]",
 };
 
 export const CHAT_NUMERIC_FONT_OPTIONS: Array<{
@@ -1045,8 +1071,200 @@ export const CHAT_NUMERIC_FONT_OPTIONS: Array<{
   { value: 'inter', label: 'Inter — Crisp Modern Sans', description: 'Balanced modern UI digits' },
   { value: 'roboto', label: 'Roboto — Classic Geometric', description: 'Clean technical clarity' },
   { value: 'cormorant', label: 'Cormorant Garamond — Editorial Serif', description: 'Journal serif figures' },
-  { value: 'jetbrains_mono', label: 'Clean Sans Tabular — Legacy Telemetry', description: 'Clean non-dotted tabular digits' },
+  { value: 'jetbrains_mono', label: 'JetBrains Mono — Technical Telemetry', description: 'Precision monospaced tabular digits' },
 ];
+
+export type ChatReadingFont =
+  | 'default'
+  | 'plus_jakarta_sans'
+  | 'dm_sans'
+  | 'inter'
+  | 'manrope'
+  | 'newsreader'
+  | 'cormorant_garamond'
+  | 'fraunces';
+
+export interface ChatReadingFontOption {
+  value: ChatReadingFont;
+  label: string;
+  shortLabel: string;
+  familyKey: string;
+  previewFontFamily: string;
+  isSerif?: boolean;
+}
+
+/**
+ * Curated reading prose typefaces — strictly limited to webfonts already loaded in /index.html.
+ * No additional external font requests are introduced.
+ */
+export const CHAT_READING_FONT_BASE_OPTIONS: ChatReadingFontOption[] = [
+  {
+    value: 'plus_jakarta_sans',
+    label: 'Plus Jakarta Sans',
+    shortLabel: 'Jakarta',
+    familyKey: 'plus jakarta sans',
+    previewFontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+  },
+  {
+    value: 'dm_sans',
+    label: 'DM Sans',
+    shortLabel: 'DM Sans',
+    familyKey: 'dm sans',
+    previewFontFamily: "'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+  },
+  {
+    value: 'inter',
+    label: 'Inter',
+    shortLabel: 'Inter',
+    familyKey: 'inter',
+    previewFontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+  },
+  {
+    value: 'manrope',
+    label: 'Manrope',
+    shortLabel: 'Manrope',
+    familyKey: 'manrope',
+    previewFontFamily: "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif",
+  },
+  {
+    value: 'newsreader',
+    label: 'Newsreader',
+    shortLabel: 'Newsreader',
+    familyKey: 'newsreader',
+    previewFontFamily: "'Newsreader', Georgia, serif",
+    isSerif: true,
+  },
+  {
+    value: 'cormorant_garamond',
+    label: 'Cormorant Garamond',
+    shortLabel: 'Cormorant',
+    familyKey: 'cormorant garamond',
+    previewFontFamily: "'Cormorant Garamond', Georgia, serif",
+    isSerif: true,
+  },
+  {
+    value: 'fraunces',
+    label: 'Fraunces',
+    shortLabel: 'Fraunces',
+    familyKey: 'fraunces',
+    previewFontFamily: "'Fraunces', Georgia, serif",
+    isSerif: true,
+  },
+];
+
+export const CHAT_READING_FONT_STACKS: Record<Exclude<ChatReadingFont, 'default'>, string> = {
+  plus_jakarta_sans: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+  dm_sans: "'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+  inter: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+  manrope: "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif",
+  newsreader: "'Newsreader', Georgia, serif",
+  cormorant_garamond: "'Cormorant Garamond', Georgia, serif",
+  fraunces: "'Fraunces', Georgia, serif",
+};
+
+export function resolveCurrentDefaultBodyFontFamily(): string {
+  if (typeof window === 'undefined') {
+    return "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
+  }
+  const cssVar = window
+    .getComputedStyle(document.documentElement)
+    .getPropertyValue('--cc-font-body')
+    .trim();
+  return cssVar || "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
+}
+
+function extractPrimaryFamilyName(stack: string): string {
+  const first = (stack.split(',')[0] || '').trim().replace(/^['"]+|['"]+$/g, '');
+  return first;
+}
+
+/**
+ * Returns the curated Reading Font options with `Default` first and no duplicate
+ * entry matching the active platform default reading typeface.
+ */
+export function getChatReadingFontOptions(defaultStack?: string): ChatReadingFontOption[] {
+  const resolvedDefault = defaultStack || resolveCurrentDefaultBodyFontFamily();
+  const primaryName = extractPrimaryFamilyName(resolvedDefault);
+  const primaryKey = primaryName.toLowerCase();
+
+  const defaultOption: ChatReadingFontOption = {
+    value: 'default',
+    label: primaryName ? `Default (${primaryName})` : 'Default',
+    shortLabel: 'Default',
+    familyKey: primaryKey,
+    previewFontFamily: resolvedDefault,
+  };
+
+  const remaining = CHAT_READING_FONT_BASE_OPTIONS.filter(
+    (opt) => opt.familyKey !== primaryKey
+  );
+
+  return [defaultOption, ...remaining];
+}
+
+export function isValidChatReadingFont(value: unknown): value is ChatReadingFont {
+  return (
+    value === 'default' ||
+    value === 'plus_jakarta_sans' ||
+    value === 'dm_sans' ||
+    value === 'inter' ||
+    value === 'manrope' ||
+    value === 'newsreader' ||
+    value === 'cormorant_garamond' ||
+    value === 'fraunces'
+  );
+}
+
+/**
+ * Computes the effective CSS font-family stack for astrologer response prose,
+ * preserving any script-specific fallback (e.g. Devanagari, Arabic, Tamil, CJK)
+ * from lib/scriptFonts.ts.
+ */
+export function resolveProseReadingFontFamily(
+  readingFont: ChatReadingFont | undefined,
+  scriptFontFamily?: string | null
+): string | undefined {
+  const hasLatinOverride = Boolean(readingFont && readingFont !== 'default');
+  if (!hasLatinOverride && !scriptFontFamily) return undefined;
+  const latinStack =
+    hasLatinOverride && readingFont && readingFont !== 'default'
+      ? CHAT_READING_FONT_STACKS[readingFont]
+      : null;
+  if (latinStack && scriptFontFamily) {
+    // Keep chosen Latin typeface for English/numerals/terms while letting the script font render non-Latin glyphs
+    return `${latinStack}, ${scriptFontFamily}`;
+  }
+  if (scriptFontFamily) return scriptFontFamily;
+  return latinStack || undefined;
+}
+
+export function getReadingFontStorageKey(userId: string | null | undefined): string {
+  const scope = userId && userId.trim() ? userId.trim() : 'anon';
+  return `cc_chat_reading_font_v1:${scope}`;
+}
+
+export function readAccountReadingFont(userId: string | null | undefined): ChatReadingFont {
+  if (typeof window === 'undefined') return 'default';
+  try {
+    const raw = window.localStorage.getItem(getReadingFontStorageKey(userId));
+    return isValidChatReadingFont(raw) ? raw : 'default';
+  } catch {
+    return 'default';
+  }
+}
+
+export function writeAccountReadingFont(
+  userId: string | null | undefined,
+  font: ChatReadingFont
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(getReadingFontStorageKey(userId), font);
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
 
 export interface PublicChatbotUiConfig {
   welcome_title: string;

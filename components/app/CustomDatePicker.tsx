@@ -220,7 +220,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
 
   const toneClasses =
     tone === 'obsidian'
-      ? 'border-[#F4EFE6]/16 bg-[#25221E]/95 text-[#F4EFE6] cc-focus-ring-dark shadow-[inset_0_1px_0_rgba(244,239,230,0.08)] hover:border-[#B8965A]/60'
+      ? 'border-[rgba(244,239,230,0.12)] bg-[#25221E]/95 text-[#F4EFE6] cc-focus-ring-dark shadow-[inset_0_1px_0_rgba(244,239,230,0.06)] hover:border-[#B8965A]/60'
       : surface === 'elevated'
       ? 'border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] text-[#3D3830] cc-focus-ring shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_1px_2px_rgba(61,56,48,0.05)] hover:border-[rgba(61,56,48,0.28)] hover:bg-[#FDFBF7]'
       : 'border-[rgba(61,56,48,0.14)] bg-[#FAF7F2] text-[#3D3830] cc-focus-ring hover:border-[rgba(61,56,48,0.28)]';

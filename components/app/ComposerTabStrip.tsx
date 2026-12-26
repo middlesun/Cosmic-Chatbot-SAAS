@@ -1139,8 +1139,8 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                     : 'min-w-[128px] max-w-[196px] shrink-0'
                 } ${
                   isActive
-                    ? 'bg-[#FFFFFF] text-[#3D3830] font-semibold border border-b-0 border-[#3D3830]/12 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_-1px_4px_rgba(61,56,48,0.06)]'
-                    : 'bg-transparent text-[#5C5449] font-medium hover:bg-[#FAF7F2]/70 hover:text-[#3D3830]'
+                    ? 'z-10 bg-[#FFFFFF] text-[#3D3830] font-bold border border-b-0 border-[rgba(61,56,48,0.18)] shadow-[inset_0_2px_0_#B8965A,0_-2px_6px_rgba(61,56,48,0.08)]'
+                    : 'bg-transparent text-[#5C5449] font-semibold border border-transparent hover:bg-[#FAF7F2]/75 hover:text-[#3D3830]'
                 } ${isBeingDragged ? 'opacity-45' : ''} ${
                   isDropTarget ? 'ring-1 ring-inset ring-[#B8965A] bg-[#FAF7F2]' : ''
                 } ${

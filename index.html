@@ -88,6 +88,26 @@
         .font-cc-display {
             font-family: var(--cc-font-display);
         }
+        @keyframes cc-waiting-dot {
+            0%, 72%, 100% {
+                opacity: 0.34;
+                transform: translateY(0) scale(0.92);
+            }
+            36% {
+                opacity: 0.96;
+                transform: translateY(-2.5px) scale(1);
+            }
+        }
+        .cc-waiting-dot {
+            animation: cc-waiting-dot 1.45s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .cc-waiting-dot {
+                animation: none !important;
+                opacity: 0.72 !important;
+                transform: none !important;
+            }
+        }
         .font-cc-editorial {
             font-family: 'Cormorant Garamond', Georgia, serif;
             font-optical-sizing: auto;
@@ -725,6 +745,7 @@
         /* Phase P6: Analytical Pillar Container-Query Helpers (@container ci-panel) */
         .ci-cq-grid-12-bhava,
         .ci-cq-grid-5-kpi,
+        .ci-cq-grid-4-kpi,
         .ci-cq-grid-2-list,
         .ci-cq-boundary-row {
             display: grid;
@@ -733,6 +754,7 @@
         }
         .ci-cq-grid-12-bhava > *,
         .ci-cq-grid-5-kpi > *,
+        .ci-cq-grid-4-kpi > *,
         .ci-cq-grid-2-list > *,
         .ci-cq-boundary-row > * {
             min-width: 0;

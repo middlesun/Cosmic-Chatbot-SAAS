@@ -538,3 +538,75 @@ Wait for founder authorization, then execute **§06 Controlled Deployment & Live
   - `docs/SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md`
 - **Protected / untouched:** `wrangler.jsonc`, `wrangler.prep.jsonc`, `worker.ts`, `worker.prep.ts`, `adaptiveCiConsultation.ts`, `companionDirectCi.ts`, `supabase/migrations/`, Master Prompts/Modifiers, `server/services/instantClarityCheckout.ts:15` (`node:crypto`), secondary `enforceMandatoryVerification` callers, held orders (`9b7c4cbf-...`, `14ce9d8f-...`), `REPORT_RECOVERY_MODE=dry_run`, `REPORT_CRON_RECOVERY_ENABLED=false`.
 
+---
+
+## 14 — Signature Dossier Acceptance, Final Form UX Corrections & Closure (`2026-12-25`)
+
+> **Status:** **`FEATURE_COMPLETE`** *(accepted at the implementation level by founder; subject to GitHub integration, CI `tsc --noEmit`, deployment, and final live product acceptance testing).*  
+> **Scope:** Closure only — **no** reopening of the accepted Signature Dossier architecture, **no** DB migrations, **no** catalogue/pricing changes, **no** prompt/intelligence edits, **no** AutoCorrect changes, **no** financial/execution pipeline edits, **no** new npm dependencies, **no** paid API calls, **no** GitHub pushes, and **no** deployments.
+
+### 14.1 Accepted Signature Dossier Upgrade (Phases 1–5 — Implementation Complete)
+- **Phase 1:** Semantic dossier contract (`lib/signatureDossier.ts`, `0 node:*`), Instant Clarity `disableDualReading: true` (`server/services/adaptiveCiConsultation.ts`, `server/workers/reportWorker.ts`), fence-aware translation preserving structure and ISO dates (`server/services/reportTranslation.ts`), and `MR01–MR09` appended to `docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md` §8 (`verifySignatureDossier.ts`: `9/9 PASS`).
+- **Phase 2:** Signature Dossier Web Reader (`components/app/ReportOrderDetail.tsx`, `components/app/reports/SignatureDossierReader.tsx`, `components/app/reports/dossierArtwork.ts`, restrained history thumbnails in `components/app/ReportsStore.tsx`), including Warm Obsidian cover header with desaturated Life Portrait fade, clickable Index, graphical timing bars (`dir="ltr"` track), hairline reading progress indicator, adjustable reading typography, `?lang=` translated PDF download handling, single streamlined `Continue conversation` follow-up card, and duplicate leading `# Report Title` stripping (`stripDuplicateLeadingTitle`).
+- **Phase 3:** Signature Dossier PDF upgrade (`server/services/pdfGenerator.ts`, `0 node:*`) and `?lang=` translated PDF route with `422 PDF_SCRIPT_UNSUPPORTED` script safety (`server/routes/reports.ts`; `verifySignatureDossierPdf.ts`: `10/10 PASS`).
+- **Phase 4 (Read-Only):** Jaimini foundational intelligence availability & convention audit completed with zero code edits (deferred item D below).
+- **Phase 5 & Pre-Push Audit:** Offline QA suites, `validateCloudflareInfra.mjs`, `npm run build`, and `esbuild` worker bundle checks verified; duplicate leading H1 title bug caught and fixed prior to closure.
+
+### 14.2 Final Shared Form UX Corrections Implemented (`IMPLEMENTED_VERIFIED_OFFLINE`)
+> **Single Mounted Instance Note:** `components/instantClarity/UniversalConsultationForm.tsx` is the sole shared consultation form mounted in the repository (`/app/reports` via `components/instantClarity/InstantClarityPage.tsx`). It retains `previewMode` / `embedded` props for future landing embedding; no separate landing-page consultation form exists in the current app routes.
+
+1. **A. Consultation Dropdown Clipping Fixed (Portal Pattern):**
+   - Upgraded both **`components/instantClarity/PackageDropdown.tsx`** and **`components/instantClarity/TopicDropdown.tsx`** to render menus via `createPortal(..., document.body)` with `position: fixed`, `zIndex: 240`, dynamic viewport collision flipping (`up`/`down`), bounded internal scrolling (`overscroll-contain`), capture-phase scroll/resize repositioning, outside-click/`Escape`/`Tab` dismissal, and full keyboard navigation (`ArrowUp`/`ArrowDown`/`Home`/`End`/`Enter`), matching `components/app/CustomSelect.tsx`.
+   - Removed `overflow-hidden` on `SurfaceCard` inside `UniversalConsultationForm.tsx` (retaining `rounded-t-[24px]` header and `rounded-b-[24px]` footer) so neither dropdowns nor sticky footers clip.
+2. **B. Persistent Birth Chart Selector & Purchase Footer:**
+   - Removed `{selectedSlots.length > 0 && (...)}` gating around both the **Select your birth chart** block and the **Consultation total** purchase footer in Packages mode. Both now remain persistently visible in the default unexpanded state before any package is selected (authenticated users see their selected/default profile with `Change`; guests see the existing `Sign in to select your birth profile` intake link).
+   - Footer uses `sticky bottom-0 z-20` beneath natural scrollable content (avoiding nested mobile scroll traps at `375px`), displaying neutral placeholder **`—`** (never `$0.00`, never implies free), selected count (`0 selected consultations`), authenticated wallet balance where available, and a disabled **`Continue`** button until required selections are complete (`packagesContinueState` / `customContinueState`). Applied the same sticky footer and disabled readiness pattern to **Custom / Ask Question** mode with quiet helper text explaining what is missing. All pricing, currency, entitlement, validation, profile-selection, and checkout logic remain unchanged.
+3. **C. Restored Coloured Consultation Package Icons:**
+   - Passed `topics` from `components/instantClarity/InlinePackageCard.tsx` into `PackageDropdown.tsx`.
+   - Each package row (and the selected package trigger) renders the compact, muted, brand-compatible `<DimensionalIconBadge size="sm" />` reusing `components/instantClarity/topicVisuals.tsx` (resolving via parent `topic.colorToken`, with slug fallback to category theme/icon — zero new DB fields, scannable rows, right-aligned monospace prices).
+
+### 14.3 Outstanding Issues, Accepted Limitations & Deferred Enhancements (Items A–J)
+
+| Ref | Item | Classification | Authoritative Record / Notes |
+| :--- | :--- | :--- | :--- |
+| **A** | **Previously cached English PDFs** (`${userId}/${orderId}.pdf` in Supabase Storage) continue to serve the older pre-Phase-3 cached layout if already persisted. No bulk deletion or regeneration executed. | **Accepted Limitation** *(Deferred: PDF versioning / on-demand regen)* | `server/routes/reports.ts` (`GET /orders/:id/pdf`). |
+| **B** | **Full `tsc --noEmit` validation** (`NODE_OPTIONS="--max-old-space-size=4096" npm run lint`) not executed on this `4 GB` RAM / `0` swap container. Do **not** equate `vite build` or `validateCloudflareInfra.mjs` with `tsc`. | **`OUTSTANDING_FOR_CI`** | Run on CI/local machine before push & deploy. |
+| **C** | **Four pre-existing test script discrepancies** (intentionally **not** modified to force passes): (1) `scripts/verifyInstantClarityPhase1.ts:183` expects legacy `'marriage-timing'` vs curated-20 `'marriage-prospects-timing'`; (2) `scripts/verifyInstantClarityPhase2.ts:629` expects `CUSTOM_SCOPE_NOT_ACCEPTED` while current `instantClarityCheckout.ts` permits template-less custom checkouts; (3) `scripts/verifyInstantClarityPhase3.ts:110` expects legacy `'marriage-delays'` vs `'marriage-prospects-timing'`; (4) `scripts/verifyInstantClarityPhase2Modernization.ts:380` expects `verifyCalls.length >= 1` (superseded by `deterministic_only` Essential Integrity default). | **Pre-Existing Test Discrepancy** | Left untouched for deliberate future test-suite maintenance. |
+| **D** | **Jaimini foundational intelligence** (shared Vedic Intelligence backbone, **not** Instant Clarity-only): provider endpoints live in `TIER_3_PRIORITY_IDS` (`astrowayEval.ts:950–960`), `sliceProjector.ts` drops all Jaimini fields from the persisted 16-slice export, `natalDigestExtractor.ts:1875,1878` treats empty wrappers as `available: true` and ignores `charaKarakas`, `retrievalAdapters.ts:4629–4654` computes **7-karaka** locally while `markdownRenderer.ts:1792,1825,1829` hardcodes **8-karaka** Rahu-reversed canon text, and local Arudha exception (`1st/7th -> +10th`), Scorpio/Aquarius dual-lordship, tie-breaking, and UL/Karakamsha derivation are absent. | **Deferred — Shared Foundational Intelligence** | Awaiting founder convention decisions: 7 vs 8 karaka, tie-breaking rule, Arudha/Upapada exceptions, dual-lordship rule, True vs Mean Node caveat, and shared CI/slice parity (`localJaimini.ts` proposed, not implemented). |
+| **E** | **Non-Latin PDF export support limitation:** non-Latin scripts return `422 PDF_SCRIPT_UNSUPPORTED` (web editions remain fully available with clear message). | **Accepted Limitation** *(Deferred: multilingual font embedding)* | `server/services/pdfGenerator.ts` (`detectUnsupportedPdfScript` / `PdfUnsupportedScriptError`), `server/routes/reports.ts`. |
+| **F** | **PDF typography:** uses `StandardFonts` editorial pairing (`TimesRomanBold`/`TimesRomanItalic` + `Helvetica`, `10.5pt`/`15.5pt` leading). No local licensed subsetted Recoleta `.ttf`/`.otf` (`public/fonts/` absent) and no `@pdf-lib/fontkit` in repo. | **Accepted Limitation** *(Deferred: Recoleta embedding)* | `server/services/pdfGenerator.ts:7,30,737–741`. |
+| **G** | **Domain consistency:** PDF footer hyperlink retains `https://cosmiccouncil.chat` (`PDF_FOOTER_LINK_URL`); canonical codebase config also references `cosmiccouncil.pro` (`package.json`, `wrangler.jsonc`, `AGENTS.md`, `support@cosmiccouncil.pro`, `server/workers/reportWorker.ts:4139,7117`). Zero config/migration edits performed. | **Accepted Pending Founder Consolidation** | `server/services/pdfGenerator.ts:42,2051`; `AGENTS.md:10`. |
+| **H** | **Reliability register confirmation:** `MR01–MR09` appended as §8 of `docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md` (lines `354–362`); original **`76/76` verbatim archive** in §3 (`VERBATIM_SOURCE_START` line `68` to `VERBATIM_SOURCE_END` line `224`) preserved intact. Unresolved analytical issues (`MR01–MR08`, `AC01–AC12`, `T/P/I/D/C/E`) are **NOT** marked resolved merely because internal engineering codes are hidden (`MR09`). | **Confirmed & Preserved** | `docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md` §3, §4, §8. |
+| **I** | **Final live product acceptance test** remains pending post-deployment (zero paid generations run during closure). Required live checks: (1) one fresh Package + one Custom Vedic Signature Dossier end-to-end (two-layer prose, zero duplicate H1, zero `<<<SIMPLE_READING>>>` or `K08`/`T01`/`LOCO`/`LOMO` leaks, Warm Obsidian cover + Index + timing bars + follow-up chat draft prefill); (2) translated web edition (`?lang=`) + translated Latin PDF + non-Latin `422` graceful web-only notice; (3) desktop & `375px` mobile form verification (unclipped portaled dropdowns, persistent chart selector + sticky footer with `—` neutral total, coloured package icons); (4) `cosmiccouncil-prep` & `cosmic-chatbot-saas` deployment health, single debit/refund reconciliation, and held orders untouched. | **Pending Live Acceptance** | Execute only after CI `tsc --noEmit`, GitHub reconciliation, and controlled Worker deploys (§06). |
+| **J** | **Deferred product enhancements backlog:** (1) inline astrological glossary; (2) reading-position memory; (3) audio report editions; (4) dedicated commissioned report artwork; (5) further advanced Jaimini intelligence (linked to item D); (6) future independent AutoCorrect development and saved-draft benchmark validation (`docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md` §7.4). | **Deferred Enhancement** | Not scheduled; zero implementation started. |
+
+### 14.4 Offline Validation & Build Results (`2026-12-25`)
+- **Regression & Verification Suites (run after final form edits):**
+  - `npx tsx scripts/verifySignatureDossier.ts`: **`9 passed, 0 failed`** (`EXIT=0`)
+  - `npx tsx scripts/verifySignatureDossierPdf.ts`: **`10 passed, 0 failed`** (`EXIT=0`)
+  - `npx tsx scripts/verifyInstantClarityRefinement.ts`: **`PASS`** (`EXIT=0`)
+  - `npx tsx scripts/verifyCuratedCatalogue20.ts`: **`PASS`** (`EXIT=0`)
+  - `npx tsx scripts/verifyInstantClarityCompletion.ts`: **`24 passed, 0 failed`** (`EXIT=0`)
+- **Static & SSR Render Checks:**
+  - Zero raw `<select>` and zero `#000`/`#000000` across `PackageDropdown.tsx`, `TopicDropdown.tsx`, `InlinePackageCard.tsx`, `UniversalConsultationForm.tsx` (`CLEAN_SELECT_AND_BLACK_CHECK`).
+  - `renderToStaticMarkup` checks: `SSR_PKG_CLOSED_OK: true`, `SSR_PKG_SELECTED_ICON_OK: true`, `SSR_TOPIC_OK: true`, `FALLBACK_CAREER_THEME_OK: true`.
+  - Reliability register integrity confirmed: `VERBATIM_SOURCE_START` (`68`) to `VERBATIM_SOURCE_END` (`224`) untouched, `MR01–MR09` present (`354–362`).
+- **Infrastructure & Production Build:**
+  - `node scripts/validateCloudflareInfra.mjs`: **`[cf:validate] OK (target=all)`**
+  - `NODE_OPTIONS="--max-old-space-size=2560" timeout 120 npm run build`: **`PASS`** (`3089 modules transformed`, `52.32s`, `dist/assets/index-BW3OF03b.js` `12,433.41 kB` raw / `2,375.24 kB` gz)
+- **Browser Visual / Interactive Check:** **Unavailable** in this container (no Playwright/Chromium binary installed). Desktop and `375px` mobile interactive verification (portal positioning, sticky footer scrolling, coloured icon contrast) remains part of item **I** live acceptance testing.
+- **Full `tsc --noEmit`:** **`OUTSTANDING_FOR_CI`** (item **B**).
+
+### 14.5 Changed-File Manifest (Final Form UX Corrections & Closure)
+- **Modified code files (4):**
+  - `components/instantClarity/PackageDropdown.tsx`
+  - `components/instantClarity/TopicDropdown.tsx`
+  - `components/instantClarity/InlinePackageCard.tsx`
+  - `components/instantClarity/UniversalConsultationForm.tsx`
+- **Updated documentation (3):**
+  - `docs/INSTANT_CLARITY_CLOSURE_AND_HANDOVER.md` *(this §14 addendum)*
+  - `docs/PROJECT_STATUS.md` *(concise `FEATURE_COMPLETE` pointer)*
+  - `docs/SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md` *(concise `IC-SD-CLOSURE-001` pointer)*
+- **Protected / untouched:** `wrangler.jsonc`, `wrangler.prep.jsonc`, `worker.ts`, `worker.prep.ts`, `supabase/migrations/`, `lib/dualReading.ts`, `server/services/instantClarityCheckout.ts`, `companionDirectCi.ts`, `lib/signatureDossier.ts`, `server/services/pdfGenerator.ts`, `server/workers/reportWorker.ts`, `server/services/reportTranslation.ts`, `docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md` (verified untouched this pass), the 4 pre-existing failing scripts, held orders (`9b7c4cbf-...`, `14ce9d8f-...`), `REPORT_RECOVERY_MODE=dry_run`, and `REPORT_CRON_RECOVERY_ENABLED=false`.
+
+

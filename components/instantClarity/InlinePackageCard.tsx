@@ -256,6 +256,7 @@ const InlinePackageCard: React.FC<InlinePackageCardProps> = ({
           />
           <PackageDropdown
             products={products}
+            topics={topics}
             activeTopicSlug={slot.topicSlug}
             value={slot.productSlug}
             onChange={(selected) => onSelectProduct(slot.localId, selected)}

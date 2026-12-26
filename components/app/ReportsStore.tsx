@@ -15,6 +15,7 @@ import {
 import { useAuth } from './AuthContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import CustomSelect from './CustomSelect';
+import { getDossierCoverArtwork } from './reports/dossierArtwork';
 import { formatBalanceUsd, formatFixedUsd } from '../../lib/currency';
 
 interface ReportCatalogItem {
@@ -320,27 +321,47 @@ const ReportsStore: React.FC = () => {
               const cat = catalogById.get(ord.report_catalog_id);
               const prof = profileById.get(ord.profile_id);
               const modeTag = ord.astrology_mode === 'western' ? 'Western' : 'Vedic';
+              const artwork = getDossierCoverArtwork({
+                category: cat?.category,
+                reportName: cat?.name,
+                seed: ord.id,
+              });
               return (
                 <Link
                   key={ord.id}
                   to={`/app/reports/${ord.id}`}
-                  className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 hover:bg-[#F1ECE3]/70 transition-colors flex flex-col justify-between gap-4"
+                  className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 hover:bg-[#F1ECE3]/70 transition-colors flex flex-col justify-between gap-4 min-w-0"
                 >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-[#8B8275]">
-                      <span>
-                        {formatProfileLabel(prof)} · ({modeTag})
-                      </span>
-                      <span className="font-mono tabular-nums">
-                        {new Date(ord.created_at).toLocaleDateString()}
-                      </span>
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    <div
+                      aria-hidden="true"
+                      className="relative h-14 w-11 shrink-0 overflow-hidden rounded-xl border border-[#3D3830]/12 bg-[#25221E]"
+                    >
+                      <img
+                        src={artwork.url}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover object-center grayscale contrast-[1.06] sepia-[0.42] brightness-[0.72] opacity-80"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#25221E]/45 via-transparent to-[#B8965A]/15" />
                     </div>
-                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
-                      {cat?.name || 'Research Dossier'}
-                    </h3>
-                    <p className="text-xs text-[#5C5449]">
-                      {ord.progress_step || ord.status}
-                    </p>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-[#8B8275]">
+                        <span className="truncate">
+                          {formatProfileLabel(prof)} · ({modeTag})
+                        </span>
+                        <span className="font-mono tabular-nums shrink-0">
+                          {new Date(ord.created_at).toLocaleDateString()}
+                        </span>
+                      </div>
+                      <h3 className="font-cc-recoleta text-xl font-medium text-[#3D3830] leading-snug break-words">
+                        {cat?.name || 'Research Dossier'}
+                      </h3>
+                      <p className="text-xs text-[#5C5449] truncate">
+                        {ord.progress_step || ord.status}
+                      </p>
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-between pt-3 border-t border-[#3D3830]/8 text-xs">

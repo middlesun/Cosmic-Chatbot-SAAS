@@ -1018,10 +1018,10 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
           {/* Compact Active View Heading */}
           {!isWorkstationMode && (
             <AdaptiveSplitHeader
-              align="end"
-              className="border-b border-[#3D3830]/12 pb-3"
+              align="center"
+              className="border-b border-[#3D3830]/12 pb-2.5"
               eyebrow={
-                isBirthChartView
+                isBirthChartView || activeView.id === 'chart-intelligence-overview'
                   ? undefined
                   : `${getPillarLabel(activePillar, effectiveLabMode)} / ${getViewLabel(
                       activeView,
@@ -1029,12 +1029,12 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
                     )}`
               }
               title={
-                <h1 className="ci-serif-display text-[25px] sm:text-[30px] font-semibold tracking-tight text-[#3D3830] leading-tight [text-wrap:balance]">
+                <h1 className="ci-serif-display text-[24px] sm:text-[28px] font-bold tracking-tight text-[#3D3830] leading-tight [text-wrap:balance]">
                   {getViewTitle(activeView, effectiveLabMode)}
                 </h1>
               }
               subtitle={
-                isBirthChartView ? undefined : (
+                isBirthChartView || activeView.id === 'chart-intelligence-overview' ? undefined : (
                   <p className="text-[12.5px] text-[#5C5449] leading-snug max-w-3xl">
                     {getViewPlainEnglish(activeView, effectiveLabMode)}
                   </p>
@@ -1071,9 +1071,9 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
                         }
                         navigate(`/app/chat?${query.toString()}`);
                       }}
-                      className="min-h-[34px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-extrabold text-[#3D3830] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                      className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/16 bg-[#FFFFFF] px-3 py-1.5 text-[11.5px] font-bold text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.05)] hover:border-[#C5A357] hover:bg-[#F7F2E8] transition-colors cursor-pointer"
                     >
-                      <MessageSquare className="h-3.5 w-3.5 text-[#B8965A]" />
+                      <MessageSquare className="h-3.5 w-3.5 text-[#C5A357]" />
                       <span>Ask in Chat</span>
                     </button>
                   )}

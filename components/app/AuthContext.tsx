@@ -9,6 +9,7 @@ import { normalizeCouncilSlug } from '../../lib/vedicTypes';
 import type { UserContextPreferences } from '../../lib/lifeContextSchema';
 import { PREVIEW_APP_USER } from './previewFixtures';
 import { clearAllAccountConsultationDrafts } from '../instantClarity/consultationDraftStorage';
+import { readInitialDemoFlags } from '../../lib/demoMode';
 
 export type AstrologyMode = 'vedic' | 'western';
 
@@ -51,6 +52,8 @@ export interface AuthContextValue {
   isLoading: boolean;
   accountLoadState: AccountLoadState;
   isPreviewMode: boolean;
+  isForcedDemoMode?: boolean;
+  isEmbeddedDemoMode?: boolean;
   session: Session | null;
   authUser: SupabaseAuthUser | null;
   appUser: AppUser | null;
@@ -87,9 +90,16 @@ export const clearPendingReferral = () => {
 };
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [isConfigured, setIsConfigured] = useState<boolean>(() => isSupabaseClientConfigured());
-  const [isLoading, setIsLoading] = useState(true);
+  const [initialDemoFlags] = useState(() => readInitialDemoFlags());
+  const isForcedDemoMode = initialDemoFlags.isForcedDemoMode;
+  const isEmbeddedDemoMode = initialDemoFlags.isEmbeddedDemoMode;
+
+  const [isConfigured, setIsConfigured] = useState<boolean>(() =>
+    isForcedDemoMode ? false : isSupabaseClientConfigured()
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(() => !isForcedDemoMode);
   const [previewRequested, setPreviewRequested] = useState<boolean>(() => {
+    if (isForcedDemoMode) return true;
     const params = new URLSearchParams(window.location.search);
     if (params.get('preview') === '1') {
       sessionStorage.setItem(PREVIEW_STORAGE_KEY, '1');
@@ -104,6 +114,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [astrologyModeState, setAstrologyModeState] = useState<AstrologyMode>(() => {
+    if (isForcedDemoMode) return 'vedic';
     const saved = sessionStorage.getItem(ASTROLOGY_MODE_STORAGE_KEY);
     return saved === 'western' ? 'western' : 'vedic';
   });
@@ -114,24 +125,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const activeAuthUserIdRef = useRef<string | null>(null);
   const appUserRef = useRef<AppUser | null>(null);
   appUserRef.current = appUser;
-  const isPreviewMode = previewRequested && !session;
+  const isPreviewMode = isForcedDemoMode || (previewRequested && !session);
 
-  const setAstrologyMode = useCallback((mode: AstrologyMode) => {
-    setAstrologyModeState(mode);
-    sessionStorage.setItem(ASTROLOGY_MODE_STORAGE_KEY, mode);
-  }, []);
+  const setAstrologyMode = useCallback(
+    (mode: AstrologyMode) => {
+      setAstrologyModeState(mode);
+      if (!isForcedDemoMode) {
+        sessionStorage.setItem(ASTROLOGY_MODE_STORAGE_KEY, mode);
+      }
+    },
+    [isForcedDemoMode]
+  );
 
   const enterPreviewMode = useCallback(() => {
+    if (isForcedDemoMode) return;
     sessionStorage.setItem(PREVIEW_STORAGE_KEY, '1');
     setPreviewRequested(true);
-  }, []);
+  }, [isForcedDemoMode]);
 
   const exitPreviewMode = useCallback(() => {
+    if (isForcedDemoMode) return;
     sessionStorage.removeItem(PREVIEW_STORAGE_KEY);
     setPreviewRequested(false);
-  }, []);
+  }, [isForcedDemoMode]);
 
   const readSessionCoalesced = useCallback(async (): Promise<Session | null> => {
+    if (isForcedDemoMode) return null;
     const supabase = getSupabaseClient();
     if (!supabase) return null;
     if (!inFlightSessionRef.current) {
@@ -143,9 +162,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
     }
     return inFlightSessionRef.current;
-  }, []);
+  }, [isForcedDemoMode]);
 
   const fetchAppUser = useCallback(async (activeSession: Session | null, force = false) => {
+    if (isForcedDemoMode) {
+      setIsLoading(false);
+      return;
+    }
     const accessToken = activeSession?.access_token;
     const authUserId = activeSession?.user?.id || '';
     if (!accessToken) {
@@ -303,9 +326,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     inFlightFetchRef.current = { token: accessToken, promise };
     return promise;
-  }, []);
+  }, [isForcedDemoMode]);
 
   useEffect(() => {
+    if (isForcedDemoMode) {
+      return;
+    }
     // Capture ?ref=CODE whenever user visits any /app/* route
     const params = new URLSearchParams(window.location.search);
     const refParam = params.get('ref');
@@ -385,15 +411,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       mounted = false;
       unsubscribe?.();
     };
-  }, [fetchAppUser, readSessionCoalesced]);
+  }, [fetchAppUser, isForcedDemoMode, readSessionCoalesced]);
 
   const refreshUser = useCallback(async () => {
+    if (isForcedDemoMode) return;
     const activeSession = await readSessionCoalesced();
     setSession(activeSession);
     await fetchAppUser(activeSession, true);
-  }, [fetchAppUser, readSessionCoalesced]);
+  }, [fetchAppUser, isForcedDemoMode, readSessionCoalesced]);
 
   const signOut = useCallback(async () => {
+    if (isForcedDemoMode) return;
     const signingOutUserId = lastResolvedFetchRef.current?.userId || appUser?.id || null;
     clearAllAccountConsultationDrafts(signingOutUserId);
     const supabase = getSupabaseClient();
@@ -412,12 +440,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setStats({ savedProfiles: 0, successfulReferrals: 0 });
     setAccountLoadState('unavailable');
     setIsPasswordRecovery(false);
-  }, [appUser?.id]);
+  }, [appUser?.id, isForcedDemoMode]);
 
   const getAccessToken = useCallback(async (): Promise<string | null> => {
+    if (isForcedDemoMode) return null;
     const activeSession = await readSessionCoalesced();
     return activeSession?.access_token || null;
-  }, [readSessionCoalesced]);
+  }, [isForcedDemoMode, readSessionCoalesced]);
 
   const effectiveAppUser = isPreviewMode ? PREVIEW_APP_USER : appUser;
   const effectiveStats = isPreviewMode
@@ -435,13 +464,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         accountLoadState: effectiveAccountLoadState,
         isPreviewMode,
-        session,
-        authUser: session?.user ?? null,
+        isForcedDemoMode,
+        isEmbeddedDemoMode,
+        session: isForcedDemoMode ? null : session,
+        authUser: isForcedDemoMode ? null : session?.user ?? null,
         appUser: effectiveAppUser,
         stats: effectiveStats,
         astrologyMode: astrologyModeState,
         setAstrologyMode,
-        isPasswordRecovery,
+        isPasswordRecovery: isForcedDemoMode ? false : isPasswordRecovery,
         error,
         refreshUser,
         clearPasswordRecovery: () => setIsPasswordRecovery(false),

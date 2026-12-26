@@ -6,6 +6,10 @@ import {
   resolveLanguageMeta,
   sortLanguagesEnglishFirst,
 } from '../../lib/languageCatalog';
+import {
+  AUTO_LANGUAGE_SLUG,
+  isAutoLanguageValue,
+} from '../../lib/languageDetection';
 
 export interface QuickLanguageItem {
   slug: string;
@@ -20,6 +24,7 @@ export interface QuickLanguagePopoverProps {
 }
 
 function getShortBadgeCode(slug: string): string {
+  if (isAutoLanguageValue(slug)) return 'AUTO';
   const normalized = (slug || 'English').trim();
   if (normalized.toLowerCase() === 'hinglish') return 'HG';
   const meta = resolveLanguageMeta(normalized);
@@ -49,28 +54,53 @@ export const QuickLanguagePopover: React.FC<QuickLanguagePopoverProps> = ({
             displayName: entry.englishName,
           }));
 
-    const sorted = sortLanguagesEnglishFirst(source);
-    return sorted.map((item) => {
-      const meta = resolveLanguageMeta(item.slug);
-      return {
-        slug: item.slug,
-        englishName: meta?.englishName || item.displayName || item.slug,
-        nativeName: meta?.nativeName || item.displayName || item.slug,
-        code: getShortBadgeCode(item.slug),
-        dir: meta?.dir || 'ltr',
-        searchKey: `${item.slug} ${item.displayName || ''} ${meta?.englishName || ''} ${meta?.nativeName || ''} ${meta?.code || ''}`.toLowerCase(),
-      };
-    });
+    const autoOption = {
+      slug: AUTO_LANGUAGE_SLUG,
+      englishName: 'Match my message',
+      nativeName: 'Auto',
+      code: 'AUTO',
+      dir: 'ltr' as const,
+      isAuto: true,
+      searchKey: 'auto automatic detect match my message default',
+    };
+
+    const sorted = sortLanguagesEnglishFirst(
+      source.filter((item) => !isAutoLanguageValue(item.slug))
+    );
+    return [
+      autoOption,
+      ...sorted.map((item) => {
+        const meta = resolveLanguageMeta(item.slug);
+        return {
+          slug: item.slug,
+          englishName: meta?.englishName || item.displayName || item.slug,
+          nativeName: meta?.nativeName || item.displayName || item.slug,
+          code: getShortBadgeCode(item.slug),
+          dir: meta?.dir || 'ltr',
+          isAuto: false,
+          searchKey: `${item.slug} ${item.displayName || ''} ${meta?.englishName || ''} ${meta?.nativeName || ''} ${meta?.code || ''}`.toLowerCase(),
+        };
+      }),
+    ];
   }, [availableLanguages]);
 
+  const activeIsAuto = isAutoLanguageValue(value);
+
   const activeMeta = useMemo(() => {
+    if (activeIsAuto) {
+      return {
+        shortCode: 'AUTO',
+        englishName: 'Auto (Match my message)',
+        nativeName: 'Auto · Match message',
+      };
+    }
     const meta = resolveLanguageMeta(value);
     return {
       shortCode: getShortBadgeCode(value),
       englishName: meta?.englishName || value || 'English',
       nativeName: meta?.nativeName || value || 'English',
     };
-  }, [value]);
+  }, [value, activeIsAuto]);
 
   const filteredOptions = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -113,7 +143,7 @@ export const QuickLanguagePopover: React.FC<QuickLanguagePopoverProps> = ({
     };
   }, [isOpen]);
 
-  const isNonEnglish = activeMeta.englishName.toLowerCase() !== 'english';
+  const isNonEnglish = !activeIsAuto && activeMeta.englishName.toLowerCase() !== 'english';
 
   return (
     <div ref={containerRef} className={`relative shrink-0 ${className}`}>
@@ -187,7 +217,7 @@ export const QuickLanguagePopover: React.FC<QuickLanguagePopoverProps> = ({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={`Search ${options.length} languages…`}
+                placeholder={`Search ${Math.max(options.length - 1, 0)} languages…`}
                 className="w-full bg-transparent text-[12.5px] text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none"
               />
               {query && (
@@ -215,8 +245,10 @@ export const QuickLanguagePopover: React.FC<QuickLanguagePopoverProps> = ({
               </p>
             ) : (
               filteredOptions.map((opt) => {
-                const isSelected =
-                  opt.slug.toLowerCase() === (value || 'English').trim().toLowerCase();
+                const isSelected = opt.isAuto
+                  ? activeIsAuto
+                  : !activeIsAuto &&
+                    opt.slug.toLowerCase() === (value || '').trim().toLowerCase();
                 return (
                   <button
                     key={opt.slug}
@@ -229,8 +261,10 @@ export const QuickLanguagePopover: React.FC<QuickLanguagePopoverProps> = ({
                       setQuery('');
                     }}
                     className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                      opt.isAuto ? 'mb-1 border-b border-[#3D3830]/10 rounded-b-lg' : ''
+                    } ${
                       isSelected
-                        ? 'bg-[#EAE3D7] text-[#3D3830]'
+                        ? 'bg-[#EAE3D7] text-[#3D3830] font-semibold'
                         : 'text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830]'
                     }`}
                   >

@@ -485,6 +485,14 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
               activeMatchPaths: ['/app/timing/dasha-tracker'],
               implemented: true,
             },
+            {
+              kind: 'link',
+              id: 'timing-transit-tracker',
+              label: 'Transit Tracker',
+              to: '/app/timing/transit-tracker',
+              activeMatchPaths: ['/app/timing/transit-tracker'],
+              implemented: true,
+            },
             { kind: 'link', id: 'timing-radar', label: 'Timing Radar', to: '/app/home#timing-radar' },
             {
               kind: 'link',

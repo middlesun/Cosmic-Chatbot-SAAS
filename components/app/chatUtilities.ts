@@ -2,6 +2,8 @@
  * Shared client utilities for Cosmic Council identity labels,
  * zero-cost browser Speech Synthesis (One-Tap Listen), and brand-clean WhatsApp sharing.
  */
+import { getLanguageSpeechLocale } from '../../lib/languageCatalog';
+import { isAutoLanguageValue } from '../../lib/languageDetection';
 
 export interface UserIdentityLike {
   full_name?: string | null;
@@ -107,13 +109,27 @@ const LANGUAGE_TO_BCP47: Record<string, string[]> = {
   Punjabi: ['pa-IN', 'hi-IN', 'en-IN'],
 };
 
+function resolvePreferredSpeechLangs(languageSlug?: string | null): string[] {
+  if (!languageSlug || isAutoLanguageValue(languageSlug)) {
+    return LANGUAGE_TO_BCP47.English;
+  }
+  const direct = LANGUAGE_TO_BCP47[languageSlug];
+  if (direct) return direct;
+  const catalogLocale = getLanguageSpeechLocale(languageSlug);
+  if (catalogLocale) {
+    return catalogLocale.toLowerCase() === 'en-in'
+      ? ['en-IN', 'en-GB', 'en-US']
+      : [catalogLocale, 'en-IN'];
+  }
+  return LANGUAGE_TO_BCP47.English;
+}
+
 function pickBestSpeechVoice(
   voices: SpeechSynthesisVoice[],
   languageSlug?: string | null,
   preferredGender?: CompanionSex
 ): { voice: SpeechSynthesisVoice | null; lang: string } {
-  const preferredLangs =
-    (languageSlug && LANGUAGE_TO_BCP47[languageSlug]) || LANGUAGE_TO_BCP47.English;
+  const preferredLangs = resolvePreferredSpeechLangs(languageSlug);
   const primaryLang = preferredLangs[0] || 'en-IN';
 
   if (!voices.length) {

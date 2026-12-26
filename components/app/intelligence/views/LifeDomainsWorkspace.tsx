@@ -403,10 +403,10 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
     return (
       <section className="min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-5">
         {/* Wealth-Matrix Inspired Modular Bento Header: Left Warm Obsidian Hero + Right Authorized KPI Grid */}
-        <div className="ci-cq-grid-2-asym gap-4 items-stretch">
+        <div className="ci-cq-grid-2-asym gap-3.5 items-start">
           {/* Left Warm Obsidian Domain Hero */}
           <div
-            className={`min-w-0 rounded-2xl ${CI_OBSIDIAN.gradientCls} border border-[#3D3830]/20 ci-cq-card-pad text-[#F4EFE6] flex flex-col justify-between gap-4`}
+            className={`min-w-0 rounded-2xl ${CI_OBSIDIAN.gradientCls} border border-[#3D3830]/20 border-t-[#C5A357]/70 ci-cq-card-pad text-[#F4EFE6] flex flex-col gap-3.5`}
           >
             <div className="space-y-2.5 min-w-0">
               <div className="ci-cq-split-header" data-align="start">
@@ -1148,6 +1148,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
           <div className="space-y-5">
             {planetHeatMatrix.cells.length > 0 && domainPlanetMatrix.length > 0 && (
               <DiscreteHeatMatrix
+                appearance="tactical"
                 title="9-Planet × 9 Life Domains Responsibility Matrix"
                 subtitle="S = Supportive carrier · M = Mixed dual-role · C = Constraining pressure — Click any cell to inspect planetary lineage."
                 cornerLabel="Graha"
@@ -1161,6 +1162,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
 
             {orderedDomains.length > 0 && (
               <DiscreteHeatMatrix
+                appearance="tactical"
                 title={
                   isLabMode
                     ? '9 Life Domains × Dual Channel Signal Density (+D_S vs −D_C)'

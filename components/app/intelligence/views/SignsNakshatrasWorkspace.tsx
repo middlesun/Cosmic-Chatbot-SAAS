@@ -4,9 +4,10 @@ import AnalyticalDataGrid, { type AnalyticalGridColumn } from '../AnalyticalData
 import AnalyticalKundliPanel from '../AnalyticalKundliPanel';
 import AvailabilityStateBadge from '../AvailabilityStateBadge';
 import { useIntelligence } from '../IntelligenceContext';
-import { CI_BAR_TOKENS, CI_SEMANTIC_PILLS } from '../intelligenceDesignTokens';
+import { CI_BAR_TOKENS, CI_SELECTION, CI_SEMANTIC_PILLS } from '../intelligenceDesignTokens';
 import { ComparativeMatrixArchetype } from '../PageArchetypeShells';
 import { AdaptiveSplitHeader } from '../ui/AdaptiveSplitHeader';
+import { CompactMetricRail, TacticalHeroBand } from '../ui/CiTacticalPrimitives';
 import { ModuleTabBar } from '../ui/ModuleTabBar';
 import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import {
@@ -766,7 +767,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         sticky: true,
         sortValue: (r) => String(r.name),
         render: (r) => (
-          <span className="font-medium text-[#3D3830]">
+          <span className="font-bold text-[#3D3830]">
             {GRAHA_SYMBOLS[String(r.shortName)] || ''} {String(r.name)}
           </span>
         ),
@@ -776,7 +777,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         label: 'Rashi & Degree',
         sortValue: (r) => asNum(r.degreeInSign),
         render: (r) => (
-          <span className="ci-num tabular-nums text-[#3D3830]">
+          <span className="ci-num tabular-nums font-semibold text-[#3D3830]">
             {formatShortSign(r.sign)} {String(r.dms)}
           </span>
         ),
@@ -1071,7 +1072,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         sticky: true,
         sortValue: (r) => String(r.name),
         render: (r) => (
-          <span className="font-medium text-[#3D3830]">
+          <span className="font-bold text-[#3D3830]">
             {GRAHA_SYMBOLS[String(r.shortName)] || ''} {String(r.name)}
           </span>
         ),
@@ -1081,7 +1082,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         label: 'Nakshatra',
         sortValue: (r) => String(r.nakshatra),
         render: (r) => (
-          <span className="font-medium text-[#3D3830]">{String(r.nakshatra || '—')}</span>
+          <span className="font-bold text-[#3D3830]">{String(r.nakshatra || '—')}</span>
         ),
       },
       {
@@ -1090,25 +1091,25 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         align: 'right',
         numeric: true,
         sortValue: (r) => Number(r.pada ?? 0),
-        render: (r) => <span className="ci-num tabular-nums">P{String(r.pada ?? '—')}</span>,
+        render: (r) => <span className="ci-num tabular-nums font-bold text-[#3D3830]">P{String(r.pada ?? '—')}</span>,
       },
       {
         key: 'nakLord',
         label: 'Nakshatra Lord',
         sortValue: (r) => String(r.nakshatraLord),
-        render: (r) => String(r.nakshatraLord || '—'),
+        render: (r) => <span className="font-semibold text-[#3D3830]">{String(r.nakshatraLord || '—')}</span>,
       },
       {
         key: 'kpSub',
         label: 'KP Sub-Lord',
         sortValue: (r) => String(r.kpSubLord),
-        render: (r) => String(r.kpSubLord || '—'),
+        render: (r) => <span className="font-semibold text-[#8B6D34]">{String(r.kpSubLord || '—')}</span>,
       },
       {
         key: 'signHouse',
         label: 'Rashi & House',
         render: (r) => (
-          <span className="ci-num tabular-nums text-[#8B8275]">
+          <span className="ci-num tabular-nums font-semibold text-[#5C5449]">
             {formatShortSign(r.sign)} · H{String(r.house ?? '—')} ({String(r.dms)})
           </span>
         ),
@@ -1122,69 +1123,66 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         {panelContextBar}
 
         {moonRow && (
-          <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 ci-cq-card-pad text-[#F4EFE6] space-y-4">
-            <AdaptiveSplitHeader
-              align="start"
-              eyebrow={
-                <span className="text-[11px] uppercase tracking-[0.09em] text-[#B8965A] font-semibold">
-                  <JyotishTerm term="Nakshatra">Janma Nakshatra</JyotishTerm> · Lunar Mansion &amp;
-                  Vimshottari Anchor
-                </span>
-              }
-              title={
-                <h2 className="ci-display ci-cq-text-hero font-semibold leading-tight text-[#F4EFE6]">
-                  {String(moonRow.nakshatra)} · Pada {String(moonRow.pada)}
-                </h2>
-              }
-              subtitle={
-                <span className="ci-num tabular-nums text-xs text-[#F4EFE6]/75">
-                  Moon in {String(moonRow.sign)} ({String(moonRow.dms)})
-                  {moonNakshatraIdx >= 0 ? ` · Mansion #${moonNakshatraIdx + 1} of 27` : ''}
-                </span>
-              }
-              actions={
-                <button
-                  type="button"
-                  onClick={() => onInspectEntity('planet:Moon')}
-                  className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#332E28]/80 px-3.5 py-2 text-xs font-bold text-[#F4EFE6] hover:bg-[#332E28] hover:border-[#B8965A] transition-colors cursor-pointer"
-                >
-                  <span>Inspect Moon Lineage</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
-                </button>
-              }
+          <TacticalHeroBand
+            compact
+            brassEdge
+            eyebrow={
+              <span className="text-[11px] uppercase tracking-[0.08em] text-[#C5A357] font-bold">
+                <JyotishTerm term="Nakshatra">Janma Nakshatra</JyotishTerm> · Lunar Mansion &amp;
+                Vimshottari Anchor
+              </span>
+            }
+            title={
+              <h2 className="ci-display ci-cq-text-hero font-bold leading-tight text-[#F4EFE6]">
+                {String(moonRow.nakshatra)} · Pada {String(moonRow.pada)}
+              </h2>
+            }
+            subtitle={
+              <span className="ci-num tabular-nums text-[12.5px] font-medium text-[#F4EFE6]/80">
+                Moon in <strong className="font-bold text-[#F4EFE6]">{String(moonRow.sign)}</strong> ({String(moonRow.dms)})
+                {moonNakshatraIdx >= 0 ? ` · Mansion #${moonNakshatraIdx + 1} of 27` : ''}
+              </span>
+            }
+            actions={
+              <button
+                type="button"
+                onClick={() => onInspectEntity('planet:Moon')}
+                className={`whitespace-nowrap shrink-0 min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs transition-colors cursor-pointer ${CI_SELECTION.specialOutlineObsidianCls}`}
+              >
+                <span>Inspect Moon Lineage</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-[#C5A357]" />
+              </button>
+            }
+          >
+            <CompactMetricRail
+              surface="obsidian"
+              items={[
+                {
+                  id: 'star-lord',
+                  label: 'Star Lord',
+                  value: `${GRAHA_SYMBOLS[String(moonRow.nakshatraLord)] || ''} ${String(moonRow.nakshatraLord)}`.trim(),
+                },
+                {
+                  id: 'kp-sub-lord',
+                  label: 'KP Sub-Lord',
+                  value: `${GRAHA_SYMBOLS[String(moonRow.kpSubLord)] || ''} ${String(moonRow.kpSubLord)}`.trim(),
+                  tone: 'brass',
+                },
+                {
+                  id: 'supportive-taras',
+                  label: 'Supportive Taras',
+                  value: `${supportiveTaraCount} bodies`,
+                  tone: 'supportive',
+                },
+                {
+                  id: 'caution-taras',
+                  label: 'Caution Taras',
+                  value: `${cautionTaraCount} bodies`,
+                  tone: 'constrained',
+                },
+              ]}
             />
-
-            <div className="ci-cq-grid-4-kpi gap-2.5 text-xs">
-              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">Star Lord</p>
-                <p className="mt-0.5 font-semibold text-[#F4EFE6]">
-                  {GRAHA_SYMBOLS[String(moonRow.nakshatraLord)] || ''} {String(moonRow.nakshatraLord)}
-                </p>
-              </div>
-              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">KP Sub-Lord</p>
-                <p className="mt-0.5 font-semibold text-[#F4EFE6]">
-                  {GRAHA_SYMBOLS[String(moonRow.kpSubLord)] || ''} {String(moonRow.kpSubLord)}
-                </p>
-              </div>
-              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">
-                  Supportive Taras
-                </p>
-                <p className="mt-0.5 font-semibold ci-num tabular-nums text-[#8FD1AE]">
-                  {supportiveTaraCount} bodies
-                </p>
-              </div>
-              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">
-                  Caution Taras
-                </p>
-                <p className="mt-0.5 font-semibold ci-num tabular-nums text-[#E6A49B]">
-                  {cautionTaraCount} bodies
-                </p>
-              </div>
-            </div>
-          </section>
+          </TacticalHeroBand>
         )}
 
         {/* Navatara / Tarabala Cycle relative to Moon */}
@@ -1566,84 +1564,88 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
       {panelContextBar}
 
       {/* Warm Obsidian Signs & Temperament Hero */}
-      <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 ci-cq-card-pad text-[#F4EFE6] space-y-4">
-        <AdaptiveSplitHeader
-          align="start"
-          eyebrow={
-            <span className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#B8965A]">
-              Rashi Architecture · Elements, Modalities &amp; Governance
-            </span>
-          }
-          title={
-            <h2 className="ci-display ci-cq-text-hero font-semibold text-[#F4EFE6] leading-tight">
-              Sidereal Sign &amp; Temperament Distribution
-            </h2>
-          }
-          subtitle={
-            <span className="text-xs text-[#F4EFE6]/75">
-              Evaluates natal emphasis across the four Tattvas, three Gunas, Purushartha triplicities, angularity quadrants, and twelve Rashi lordships.
-            </span>
-          }
-          actions={
-            <button
-              type="button"
-              onClick={() => setShowSignKundli((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#332E28]/80 px-3.5 py-2 text-xs font-bold text-[#F4EFE6] hover:bg-[#332E28] hover:border-[#B8965A] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-            >
-              {showSignKundli ? (
+      <TacticalHeroBand
+        compact
+        brassEdge
+        eyebrow={
+          <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#C5A357]">
+            Rashi Architecture · Elements, Modalities &amp; Governance
+          </span>
+        }
+        title={
+          <h2 className="ci-display ci-cq-text-hero font-bold text-[#F4EFE6] leading-tight">
+            Sidereal Sign &amp; Temperament Distribution
+          </h2>
+        }
+        subtitle={
+          <span className="text-[12.5px] text-[#F4EFE6]/78">
+            Evaluates natal emphasis across the four Tattvas, three Gunas, Purushartha triplicities, angularity quadrants, and twelve Rashi lordships.
+          </span>
+        }
+        actions={
+          <button
+            type="button"
+            onClick={() => setShowSignKundli((v) => !v)}
+            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs transition-colors cursor-pointer shrink-0 whitespace-nowrap ${CI_SELECTION.specialOutlineObsidianCls}`}
+          >
+            {showSignKundli ? (
+              <>
+                <EyeOff className="h-3.5 w-3.5 text-[#C5A357]" />
+                <span>Hide Chart Reference</span>
+              </>
+            ) : (
+              <>
+                <Eye className="h-3.5 w-3.5 text-[#C5A357]" />
+                <span>Show Chart Reference</span>
+              </>
+            )}
+          </button>
+        }
+      >
+        <CompactMetricRail
+          surface="obsidian"
+          items={[
+            {
+              id: 'dominant-tattva',
+              label: 'Dominant Tattva',
+              value: (
                 <>
-                  <EyeOff className="h-3.5 w-3.5 text-[#B8965A]" />
-                  <span>Hide Chart Reference</span>
+                  {dominantElement ? dominantElement.label : '—'}{' '}
+                  <span className="text-[#DFC178]">({dominantElement?.members.length ?? 0})</span>
                 </>
-              ) : (
+              ),
+            },
+            {
+              id: 'dominant-modality',
+              label: 'Dominant Modality',
+              value: (
                 <>
-                  <Eye className="h-3.5 w-3.5 text-[#B8965A]" />
-                  <span>Show Chart Reference</span>
+                  {dominantModality ? dominantModality.label : '—'}{' '}
+                  <span className="text-[#DFC178]">({dominantModality?.members.length ?? 0})</span>
                 </>
-              )}
-            </button>
-          }
+              ),
+            },
+            {
+              id: 'chart-sect',
+              label: 'Chart Sect',
+              value: (
+                <span className="capitalize">
+                  {String(computedSect).includes('diurnal')
+                    ? 'Diurnal (Day)'
+                    : String(computedSect).includes('nocturnal')
+                    ? 'Nocturnal (Night)'
+                    : humanize(computedSect)}
+                </span>
+              ),
+            },
+            {
+              id: 'edge-flags',
+              label: 'Edge Flags',
+              value: `${sensitiveBoundaryCount} / ${placementRows.length}`,
+            },
+          ]}
         />
-
-        <div className="ci-cq-grid-4-kpi gap-2.5 text-xs">
-          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
-            <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">Dominant Tattva</p>
-            <p className="mt-0.5 font-semibold text-[#F4EFE6]">
-              {dominantElement ? dominantElement.label : '—'}{' '}
-              <span className="ci-num tabular-nums text-[#B8965A]">
-                ({dominantElement?.members.length ?? 0})
-              </span>
-            </p>
-          </div>
-          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
-            <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">
-              Dominant Modality
-            </p>
-            <p className="mt-0.5 font-semibold text-[#F4EFE6]">
-              {dominantModality ? dominantModality.label : '—'}{' '}
-              <span className="ci-num tabular-nums text-[#B8965A]">
-                ({dominantModality?.members.length ?? 0})
-              </span>
-            </p>
-          </div>
-          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
-            <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">Chart Sect</p>
-            <p className="mt-0.5 font-semibold text-[#F4EFE6] capitalize">
-              {String(computedSect).includes('diurnal')
-                ? 'Diurnal (Day)'
-                : String(computedSect).includes('nocturnal')
-                ? 'Nocturnal (Night)'
-                : humanize(computedSect)}
-            </p>
-          </div>
-          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
-            <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">Edge Flags</p>
-            <p className="mt-0.5 font-semibold ci-num tabular-nums text-[#F4EFE6]">
-              {sensitiveBoundaryCount} / {placementRows.length}
-            </p>
-          </div>
-        </div>
-      </section>
+      </TacticalHeroBand>
 
       {houseFrame !== 'whole_sign' && (
         <div className="rounded-2xl border border-[#DED6C8] bg-[#F1ECE3]/70 px-4 py-2.5 text-xs text-[#5C5449]">

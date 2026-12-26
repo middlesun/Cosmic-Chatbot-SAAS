@@ -330,7 +330,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
     ? `border text-[#F4EFE6] cc-focus-ring-dark ${
         isOpen
           ? 'border-[#B8965A]/75 bg-[#25221E] ring-2 ring-[#B8965A]/22'
-          : 'border-[#F4EFE6]/16 bg-[#25221E]/95 shadow-[inset_0_1px_0_rgba(244,239,230,0.08)] hover:border-[#B8965A]/45 hover:bg-[#2F2B26]'
+          : 'border-[rgba(244,239,230,0.12)] bg-[#25221E]/95 shadow-[inset_0_1px_0_rgba(244,239,230,0.06)] hover:border-[#B8965A]/45 hover:bg-[#2F2B26]'
       }`
     : `border text-[#3D3830] cc-focus-ring ${
         surface === 'canvas'

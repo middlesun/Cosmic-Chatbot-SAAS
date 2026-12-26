@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,15 +8,23 @@ import {
   Clock,
   Download,
   Languages,
+  List,
   Loader2,
   MessageSquare,
   AlertCircle,
   RefreshCw,
   ShieldCheck,
+  X,
   XCircle,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import CustomSelect from './CustomSelect';
+import type { ChatFontSize } from './ChatSettingsModal';
+import { getDossierCoverArtwork } from './reports/dossierArtwork';
+import SignatureDossierReader, {
+  buildChapterFollowupPrompt,
+  type DossierViewMode,
+} from './reports/SignatureDossierReader';
 import ConsultationRefBadge from '../instantClarity/ConsultationRefBadge';
 import ReportOrderInspectorView from '../admin/instantClarity/ReportOrderInspectorView';
 import type { OrderEtaDTO } from '../instantClarity/types';
@@ -37,6 +43,51 @@ import {
   ensureScriptFontForLanguage,
   getContentTypographyProps,
 } from '../../lib/scriptFonts';
+import {
+  buildDossierIndex,
+  parseSignatureDossier,
+  type DossierChapter,
+} from '../../lib/signatureDossier';
+
+const DOSSIER_FONT_SIZE_STORAGE_KEY = 'cc_dossier_font_size_v1';
+const DOSSIER_VIEW_MODE_STORAGE_KEY = 'cc_dossier_view_mode_v1';
+const CHAT_DRAFTS_STORAGE_KEY = 'cc_chat_drafts_v1';
+const MAX_PERSISTED_CHAT_DRAFTS = 50;
+
+function writeChatComposerDraft(conversationId: string, text: string): void {
+  if (typeof window === 'undefined' || !conversationId || !text.trim()) return;
+  try {
+    const raw = localStorage.getItem(CHAT_DRAFTS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const drafts: Record<string, string> =
+      parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? { ...parsed } : {};
+    drafts[`conv:${conversationId}`] = text.trim();
+    const keys = Object.keys(drafts);
+    if (keys.length > MAX_PERSISTED_CHAT_DRAFTS) {
+      for (const stale of keys.slice(0, keys.length - MAX_PERSISTED_CHAT_DRAFTS)) {
+        delete drafts[stale];
+      }
+    }
+    localStorage.setItem(CHAT_DRAFTS_STORAGE_KEY, JSON.stringify(drafts));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function formatDossierPreparedDate(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }).format(new Date(ms));
+  } catch {
+    return new Date(ms).toISOString().slice(0, 10);
+  }
+}
 
 interface StepOutputRecord {
   stepNumber: number;
@@ -277,6 +328,46 @@ const ReportOrderDetail: React.FC = () => {
   const [translatingLangName, setTranslatingLangName] = useState<string | null>(null);
   const [translationError, setTranslationError] = useState<string | null>(null);
 
+  // Signature Dossier reader controls (new visits ALWAYS default to Full dossier)
+  const [viewMode, setViewMode] = useState<DossierViewMode>('full');
+  const [readingFontSize, setReadingFontSize] = useState<ChatFontSize>(() => {
+    const userPref = appUser?.chat_font_size;
+    if (userPref === 'sm' || userPref === 'base' || userPref === 'lg') return userPref;
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = localStorage.getItem(DOSSIER_FONT_SIZE_STORAGE_KEY);
+        if (stored === 'sm' || stored === 'base' || stored === 'lg') return stored;
+      } catch {
+        // ignore storage errors
+      }
+    }
+    return 'base';
+  });
+  const [scrollProgressPct, setScrollProgressPct] = useState(0);
+  const [desktopIndexOpen, setDesktopIndexOpen] = useState(true);
+  const [mobileIndexOpen, setMobileIndexOpen] = useState(false);
+  const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
+  const [discussingChapterId, setDiscussingChapterId] = useState<string | null>(null);
+  const readerContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const handleChangeViewMode = (next: DossierViewMode) => {
+    setViewMode(next);
+    try {
+      localStorage.setItem(DOSSIER_VIEW_MODE_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleChangeReadingFontSize = (next: ChatFontSize) => {
+    setReadingFontSize(next);
+    try {
+      localStorage.setItem(DOSSIER_FONT_SIZE_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   const fetchOrder = useCallback(async (pollOnly = false) => {
     if (!orderId) return;
     try {
@@ -490,6 +581,80 @@ const ReportOrderDetail: React.FC = () => {
       ensureScriptFontForLanguage(activeEditionCode);
     }
   }, [activeEditionCode]);
+
+  // Memoize parsed Signature Dossier + dynamic Index across original or translated edition
+  const activeMarkdownRaw =
+    (activeEditionCode !== 'original' ? loadedTranslations[activeEditionCode] : null) ||
+    order?.final_markdown ||
+    '';
+  const parsedDossier = useMemo(
+    () => parseSignatureDossier(activeMarkdownRaw),
+    [activeMarkdownRaw]
+  );
+  const dossierIndex = useMemo(() => buildDossierIndex(parsedDossier), [parsedDossier]);
+  const hasTwoLayerContent = useMemo(
+    () =>
+      parsedDossier.isStructured &&
+      parsedDossier.chapters.some((ch) => Boolean(ch.foundations?.body)),
+    [parsedDossier]
+  );
+
+  // Subtle hairline scroll progress bar across the completed dossier
+  useEffect(() => {
+    if (order?.status !== 'completed' || !order.final_markdown) {
+      setScrollProgressPct(0);
+      return;
+    }
+    const updateProgress = () => {
+      const el = readerContainerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const viewportH = window.innerHeight || 800;
+      const totalScrollable = Math.max(1, el.offsetHeight - viewportH * 0.4);
+      const passed = Math.max(0, -rect.top + viewportH * 0.12);
+      setScrollProgressPct(Math.min(100, Math.max(0, (passed / totalScrollable) * 100)));
+    };
+    updateProgress();
+    window.addEventListener('scroll', updateProgress, { passive: true });
+    window.addEventListener('resize', updateProgress, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', updateProgress);
+      window.removeEventListener('resize', updateProgress);
+    };
+  }, [order?.status, order?.final_markdown, viewMode, activeEditionCode]);
+
+  // Track active chapter for Index highlight
+  useEffect(() => {
+    if (order?.status !== 'completed' || dossierIndex.length === 0) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+    const nodes = dossierIndex
+      .map((entry) => document.getElementById(entry.id))
+      .filter((el): el is HTMLElement => Boolean(el));
+    if (nodes.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]?.target?.id) {
+          setActiveChapterId(visible[0].target.id);
+        }
+      },
+      { rootMargin: '-18% 0px -62% 0px', threshold: [0, 0.25, 0.6] }
+    );
+    for (const node of nodes) observer.observe(node);
+    return () => observer.disconnect();
+  }, [order?.status, dossierIndex, viewMode, activeEditionCode]);
+
+  const scrollToChapter = useCallback((chapterId: string) => {
+    setMobileIndexOpen(false);
+    setActiveChapterId(chapterId);
+    const el = document.getElementById(chapterId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, []);
 
   const handleSelectReaderLanguage = async (nextCode: string) => {
     setTranslationError(null);
@@ -727,27 +892,40 @@ const ReportOrderDetail: React.FC = () => {
       const token = await getAccessToken();
       if (!token) throw new Error('Authentication required');
 
-      const res = await fetch(`/api/reports/orders/${order.id}/pdf`, {
+      const isTranslated = activeEditionCode !== 'original';
+      const pdfEndpoint = isTranslated
+        ? `/api/reports/orders/${order.id}/pdf?lang=${encodeURIComponent(activeEditionCode)}`
+        : `/api/reports/orders/${order.id}/pdf`;
+
+      const res = await fetch(pdfEndpoint, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || 'Could not download PDF');
+        const errMessage = body.error || 'Could not download PDF';
+        if (body.code === 'PDF_SCRIPT_UNSUPPORTED' || isTranslated) {
+          setPdfError(errMessage);
+          return;
+        }
+        throw new Error(errMessage);
       }
 
       const blob = await res.blob();
       const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = blobUrl;
-      a.download = `${(reportMeta?.name || 'cosmic-council-analysis')
+      const baseSlug = (reportMeta?.name || 'cosmic-council-analysis')
         .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')}.pdf`;
+        .replace(/[^a-z0-9]+/g, '-');
+      a.download = isTranslated ? `${baseSlug}-${activeEditionCode}.pdf` : `${baseSlug}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(blobUrl);
 
-      setOrder((prev) => (prev ? { ...prev, pdf_status: 'ready' } : prev));
+      if (!isTranslated) {
+        setOrder((prev) => (prev ? { ...prev, pdf_status: 'ready' } : prev));
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'PDF download failed';
       setPdfError(message);
@@ -757,8 +935,22 @@ const ReportOrderDetail: React.FC = () => {
     }
   };
 
-  const handleStartFollowupChat = async () => {
-    if (!order || startingChat) return;
+  const handleStartFollowupChat = async (prefillPrompt?: string): Promise<string | null> => {
+    if (!order || startingChat) return null;
+    const defaultConsultantForOrder =
+      order.astrology_mode === 'western'
+        ? 'council:western_astrologer'
+        : 'council:vedic_astrologer';
+
+    // If continuing the already-linked default thread, open it straight away.
+    if (order.linked_conversation_id && selectedConsultant === defaultConsultantForOrder) {
+      if (prefillPrompt) {
+        writeChatComposerDraft(order.linked_conversation_id, prefillPrompt);
+      }
+      navigate(`/app/chat/${order.linked_conversation_id}`);
+      return order.linked_conversation_id;
+    }
+
     setStartingChat(true);
     setChatError(null);
     try {
@@ -788,17 +980,37 @@ const ReportOrderDetail: React.FC = () => {
         throw new Error(data.error || 'Could not open follow-up chat.');
       }
 
+      const convId = String(data.conversation.id);
       if (!order.linked_conversation_id) {
         setOrder((prev) =>
-          prev ? { ...prev, linked_conversation_id: String(data.conversation.id) } : prev
+          prev ? { ...prev, linked_conversation_id: convId } : prev
         );
       }
+      if (prefillPrompt) {
+        writeChatComposerDraft(convId, prefillPrompt);
+      }
 
-      navigate(`/app/chat/${data.conversation.id}`);
+      navigate(`/app/chat/${convId}`);
+      return convId;
     } catch (err) {
       setChatError(err instanceof Error ? err.message : 'Could not open follow-up chat.');
+      return null;
     } finally {
       setStartingChat(false);
+    }
+  };
+
+  const handleDiscussChapter = async (chapter: DossierChapter) => {
+    if (!order || discussingChapterId) return;
+    setDiscussingChapterId(chapter.id);
+    try {
+      const prompt = buildChapterFollowupPrompt(
+        reportMeta?.name || `${modeTag} Analysis`,
+        chapter.title
+      );
+      await handleStartFollowupChat(prompt);
+    } finally {
+      setDiscussingChapterId(null);
     }
   };
 
@@ -905,8 +1117,38 @@ const ReportOrderDetail: React.FC = () => {
     (lifecycleView.canRequestSupportRefund ||
       lifecycleView.phase === 'awaiting_processing');
 
+  const defaultConsultantForOrder =
+    order.astrology_mode === 'western'
+      ? 'council:western_astrologer'
+      : 'council:vedic_astrologer';
+  const isSwitchingConsultant = Boolean(
+    order.linked_conversation_id && selectedConsultant !== defaultConsultantForOrder
+  );
+  const coverArtwork = getDossierCoverArtwork({
+    category: reportMeta?.category,
+    reportName: reportMeta?.name,
+    seed: order.id,
+  });
+  const preparedOnLabel = formatDossierPreparedDate(order.completed_at || order.created_at);
+
   return (
-    <div className={`${isNonCompletedCard ? 'max-w-[680px] mx-auto' : 'max-w-4xl'} space-y-5 sm:space-y-6 pb-12 min-w-0`}>
+    <div
+      className={`${
+        isNonCompletedCard ? 'max-w-[680px] mx-auto' : 'max-w-[1160px] mx-auto'
+      } space-y-5 sm:space-y-6 pb-16 min-w-0 overflow-x-clip`}
+    >
+      {/* Hairline Aged Brass reading progress bar */}
+      {isCompletedView && order.final_markdown && (
+        <div
+          aria-hidden="true"
+          className="fixed top-0 left-0 right-0 z-40 h-[2px] bg-[#3D3830]/10 pointer-events-none"
+        >
+          <div
+            className="h-full bg-[#B8965A] transition-[width] duration-150 ease-out"
+            style={{ width: `${scrollProgressPct}%` }}
+          />
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <Link
           to="/app/reports"
@@ -1374,50 +1616,77 @@ const ReportOrderDetail: React.FC = () => {
           </Link>
         </div>
       ) : (
-        /* Completed Header Status / Action Banner */
-        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] p-6 sm:p-8 text-[#F4EFE6] space-y-6">
-          <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
-            <div className="min-w-0">
-              <p className="text-xs text-[#B8965A] mb-1.5">
-                {reportMeta?.category || 'Instant Clarity'}
-                {profile ? ` · ${profile.name}` : ''}
-                {partnerProfile ? ` + ${partnerProfile.name}` : ''}
-                {` · ${modeTag}`}
+        /* Completed Atmospheric Warm Obsidian Publication Cover Header */
+        <section className="relative overflow-hidden rounded-[24px] sm:rounded-[28px] border border-[#B8965A]/22 bg-gradient-to-br from-[#25221E] via-[#2A2621] to-[#2F2B26] px-6 py-7 sm:px-9 sm:py-10 text-[#F4EFE6] shadow-[inset_0_1px_0_rgba(244,239,230,0.08),0_20px_48px_-24px_rgba(37,34,30,0.55)]">
+          {/* Subtle desaturated Life Portrait artwork confined to rightmost 35–45% */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none select-none absolute inset-y-0 right-0 w-[44%] sm:w-[42%] overflow-hidden"
+          >
+            <img
+              src={coverArtwork.url}
+              alt=""
+              loading="eager"
+              decoding="async"
+              className="h-full w-full object-cover object-center grayscale contrast-[1.08] sepia-[0.44] brightness-[0.62] opacity-55"
+            />
+            {/* Warm umber/sepia tint + faint golden glow */}
+            <div className="absolute inset-0 bg-[#3B2E1E]/42 mix-blend-multiply" />
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_78%_38%,rgba(184,150,90,0.22),transparent_62%)]" />
+            {/* Seamless horizontal fade from solid Warm Obsidian on left into artwork on right */}
+            <div className="absolute inset-0 bg-gradient-to-r from-[#25221E] via-[#25221E]/72 to-[#25221E]/18" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#25221E]/55 via-transparent to-[#25221E]/35" />
+          </div>
+
+          <div className="relative z-10 flex flex-col md:flex-row md:items-end justify-between gap-6">
+            <div className="min-w-0 max-w-2xl space-y-3">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D2B47C]">
+                {reportMeta?.category || 'Signature Dossier'}
+                {profile ? ` · ${modeTag}` : ''}
               </p>
-              <h1 className="font-cc-display text-2xl sm:text-3xl md:text-4xl font-semibold tracking-[-0.025em] text-[#F4EFE6] text-balance">
+              <h1 className="font-cc-recoleta text-[30px] sm:text-[38px] lg:text-[42px] font-medium tracking-[-0.015em] text-[#F4EFE6] leading-[1.12] text-balance">
                 {reportMeta?.name || `${modeTag} Analysis`}
               </h1>
-              <div className="mt-2.5">
-                <ConsultationRefBadge reference={consultationRef} label="Reference" variant="dark" compact />
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-[12.5px] text-[#D8CFC0]/90">
+                {profile && (
+                  <span>
+                    Prepared for <strong className="font-semibold text-[#F4EFE6]">{profile.name}</strong>
+                    {partnerProfile ? ` & ${partnerProfile.name}` : ''}
+                  </span>
+                )}
+                {preparedOnLabel && (
+                  <span className="text-[#C8C0B4]">
+                    Prepared on {preparedOnLabel}
+                  </span>
+                )}
+                <ConsultationRefBadge reference={consultationRef} label="Ref" variant="dark" compact />
               </div>
+
               {profile && (
-                <p className="mt-2 text-xs text-[#F4EFE6]/70">
-                  {profile.name}: {profile.birth_date} {profile.birth_time} · {profile.birth_city},{' '}
-                  {profile.birth_country}
-                </p>
-              )}
-              {partnerProfile && (
-                <p className="mt-1 text-xs text-[#F4EFE6]/65">
-                  {partnerProfile.name}: {partnerProfile.birth_date} {partnerProfile.birth_time} ·{' '}
-                  {partnerProfile.birth_city}, {partnerProfile.birth_country}
+                <p className="text-[11.5px] text-[#C8C0B4]/75">
+                  {profile.birth_date} · {profile.birth_time} · {profile.birth_city}, {profile.birth_country}
+                  {partnerProfile
+                    ? `  |  ${partnerProfile.name}: ${partnerProfile.birth_date} · ${partnerProfile.birth_time}`
+                    : ''}
                 </p>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 disabled={savingToNotes}
                 onClick={() => void handleSaveToNotes()}
-                className={`inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-xs font-medium cc-control-transition cc-btn-press cursor-pointer disabled:opacity-55 ${
+                className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium cc-control-transition cc-btn-press cursor-pointer disabled:opacity-55 ${
                   savedToNotes
                     ? 'border-[#B8965A]/60 bg-[#B8965A]/20 text-[#F4EFE6]'
-                    : 'border-[#F4EFE6]/25 bg-[#F4EFE6]/8 text-[#F4EFE6] hover:bg-[#F4EFE6]/16'
+                    : 'border-[#F4EFE6]/22 bg-[#25221E]/55 text-[#F4EFE6] hover:bg-[#F4EFE6]/14'
                 }`}
               >
                 {savedToNotes ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-[#B8965A] animate-cc-check-pop" />
+                    <Check className="h-3.5 w-3.5 text-[#D2B47C]" />
                     <span>Saved to Notes</span>
                   </>
                 ) : (
@@ -1437,59 +1706,33 @@ const ReportOrderDetail: React.FC = () => {
                     ? 'PDF is being prepared in the background — click to generate and download now'
                     : undefined
                 }
-                className="inline-flex items-center gap-2 rounded-full border border-[#F4EFE6]/25 bg-[#F4EFE6]/10 px-4 py-2.5 text-xs font-medium text-[#F4EFE6] hover:bg-[#F4EFE6]/18 transition-colors disabled:opacity-55 cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-full border border-[#B8965A]/45 bg-[#B8965A]/14 px-4 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/24 transition-colors disabled:opacity-55 cursor-pointer"
               >
-                {isDownloadingPdf ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                {isDownloadingPdf || isPdfPreparing ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#D2B47C]" />
                 ) : isPdfFailed ? (
                   <RefreshCw className="h-3.5 w-3.5" />
-                ) : isPdfPreparing ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Download className="h-3.5 w-3.5" />
+                  <Download className="h-3.5 w-3.5 text-[#D2B47C]" />
                 )}
                 <span>
                   {isDownloadingPdf
-                    ? 'Downloading PDF…'
+                    ? 'Downloading…'
                     : isPdfFailed
-                    ? 'Retry PDF download'
+                    ? 'Retry PDF'
                     : isPdfPreparing
                     ? 'Preparing PDF…'
                     : 'Download PDF'}
                 </span>
               </button>
-
-              {order.linked_conversation_id ? (
-                <Link
-                  to={`/app/chat/${order.linked_conversation_id}`}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#B8965A] px-5 py-2.5 text-xs font-semibold text-[#25221E] hover:opacity-90 transition-opacity"
-                >
-                  <MessageSquare className="h-3.5 w-3.5" />
-                  <span>Continue conversation</span>
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  disabled={startingChat}
-                  onClick={() => void handleStartFollowupChat()}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#B8965A] px-5 py-2.5 text-xs font-semibold text-[#25221E] hover:opacity-90 transition-opacity disabled:opacity-55 cursor-pointer"
-                >
-                  {startingChat ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <MessageSquare className="h-3.5 w-3.5" />
-                  )}
-                  <span>{startingChat ? 'Opening chat…' : 'Continue conversation'}</span>
-                </button>
-              )}
             </div>
           </div>
 
           {(pdfError || isPdfFailed) && (
-            <p className="text-xs text-[#F4EFE6]/75 border-t border-[#F4EFE6]/10 pt-3">
+            <p className="relative z-10 mt-4 text-xs text-[#E7DDD0]/85 border-t border-[#F4EFE6]/12 pt-3">
               {pdfError
                 ? `${pdfError} Your web edition is complete below — you can retry the PDF download anytime.`
-                : 'PDF preparation hit a brief snag. Your full web edition is ready below, and you can click Retry PDF download anytime.'}
+                : 'PDF preparation hit a brief snag. Your full web edition is ready below, and you can retry anytime.'}
             </p>
           )}
         </section>
@@ -1502,17 +1745,17 @@ const ReportOrderDetail: React.FC = () => {
       )}
 
       {order.user_questions && (
-        <section className="rounded-3xl bg-[#F1ECE3] border border-[#3D3830]/10 p-6 space-y-1.5">
-          <p className="text-[11px] font-medium text-[#8B8275]">
-            Your Submitted Questions
+        <section className="max-w-[820px] mx-auto rounded-2xl bg-[#F4EFE6]/75 border border-[#3D3830]/10 px-5 py-4 sm:px-6 space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B7355]">
+            Your question
           </p>
-          <p className="text-sm text-[#3D3830] leading-relaxed whitespace-pre-wrap">
+          <p className="text-[14.5px] text-[#3D3830] leading-relaxed whitespace-pre-wrap">
             {order.user_questions}
           </p>
         </section>
       )}
 
-      {/* Completed Dossier Reading View */}
+      {/* Completed Signature Dossier Reading Experience */}
       {order.status === 'completed' && order.final_markdown && (() => {
         const cachedCodeSet = new Set(cachedEditions.map((e) => e.language_code));
         const availableLangs = sortLanguagesEnglishFirst(
@@ -1526,7 +1769,7 @@ const ReportOrderDetail: React.FC = () => {
         );
 
         const languageOptions = [
-          { value: 'original', label: 'Original (English)', hint: 'Source edition · PDF available' },
+          { value: 'original', label: 'English', hint: 'Original · PDF available' },
           ...availableLangs.map((lang) => ({
             value: lang.code,
             label:
@@ -1539,7 +1782,6 @@ const ReportOrderDetail: React.FC = () => {
 
         const activeTranslationText =
           activeEditionCode !== 'original' ? loadedTranslations[activeEditionCode] : null;
-        const displayedMarkdown = activeTranslationText || order.final_markdown;
         const isViewingTranslation = Boolean(activeTranslationText);
         const activeMeta = isViewingTranslation
           ? resolveLanguageMeta(activeEditionCode)
@@ -1549,197 +1791,321 @@ const ReportOrderDetail: React.FC = () => {
         );
 
         return (
-          <div className="space-y-4">
-            {/* Web-Reader Language Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[#3D3830]/12 bg-[#F1ECE3]/80 px-4 py-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Languages className="h-4 w-4 text-[#8B7355] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-[#3D3830]">
-                    Read this report in another language
-                  </p>
-                  <p className="text-[11px] text-[#8B8275]">
-                    {translatingLangName
-                      ? `Preparing ${translatingLangName} edition…`
-                      : isViewingTranslation
-                      ? `Viewing ${activeMeta?.englishName || activeEditionCode} web edition · PDF download remains English for now.`
-                      : 'Free web editions — prepared once and saved for instant reading.'}
-                  </p>
+          <div className="space-y-5">
+            {/* Compact Sticky Reading Toolbar (replaces oversized translation strip) */}
+            <div className="sticky top-0 z-30 -mx-1 px-1 sm:mx-0 sm:px-0 py-2 bg-[#FAF7F2]/92 backdrop-blur-md border-b border-[#3D3830]/12">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {/* Left cluster: Index + View toggle */}
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  {dossierIndex.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (typeof window !== 'undefined' && window.innerWidth >= 1280) {
+                          setDesktopIndexOpen((prev) => !prev);
+                        } else {
+                          setMobileIndexOpen(true);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/14 bg-[#FFFFFF] px-3 py-1.5 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer cc-focus-ring shrink-0"
+                    >
+                      <List className="h-3.5 w-3.5 text-[#8B7355]" aria-hidden="true" />
+                      <span>Index</span>
+                    </button>
+                  )}
+
+                  {hasTwoLayerContent && (
+                    <div
+                      role="group"
+                      aria-label="Reading depth"
+                      className="inline-flex items-center rounded-xl border border-[#3D3830]/12 bg-[#EFEAE0] p-0.5 shrink-0"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={viewMode === 'full'}
+                        onClick={() => handleChangeViewMode('full')}
+                        className={`rounded-[10px] px-2.5 sm:px-3 py-1 text-[11.5px] transition-all cursor-pointer cc-focus-ring whitespace-nowrap ${
+                          viewMode === 'full'
+                            ? 'bg-[#FFFFFF] text-[#3D3830] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.1)]'
+                            : 'text-[#5C5449] font-semibold hover:text-[#3D3830]'
+                        }`}
+                      >
+                        Full dossier
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={viewMode === 'personal'}
+                        onClick={() => handleChangeViewMode('personal')}
+                        className={`rounded-[10px] px-2.5 sm:px-3 py-1 text-[11.5px] transition-all cursor-pointer cc-focus-ring whitespace-nowrap ${
+                          viewMode === 'personal'
+                            ? 'bg-[#FFFFFF] text-[#3D3830] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.1)]'
+                            : 'text-[#5C5449] font-semibold hover:text-[#3D3830]'
+                        }`}
+                      >
+                        Personal reading
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Right cluster: Language + Aa size + PDF */}
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-[138px] max-w-[190px] sm:w-[175px]">
+                    {translatingLangName ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#B8965A] shrink-0" />
+                    ) : (
+                      <Languages className="h-3.5 w-3.5 text-[#8B7355] shrink-0 hidden sm:inline" aria-hidden="true" />
+                    )}
+                    <CustomSelect
+                      value={activeEditionCode}
+                      onChange={(val) => void handleSelectReaderLanguage(val)}
+                      ariaLabel="Reading language"
+                      size="sm"
+                      surface="elevated"
+                      searchable
+                      searchPlaceholder="Search language…"
+                      disabled={Boolean(translatingLangName)}
+                      className="w-full"
+                      options={languageOptions}
+                    />
+                  </div>
+
+                  {/* Aa Reading size selector */}
+                  <div
+                    role="group"
+                    aria-label="Reading text size"
+                    className="inline-flex items-center rounded-xl border border-[#3D3830]/12 bg-[#EFEAE0] p-0.5 shrink-0"
+                    title="Reading text size"
+                  >
+                    {(
+                      [
+                        { value: 'sm', label: 'A−', title: 'Compact text' },
+                        { value: 'base', label: 'Aa', title: 'Normal text' },
+                        { value: 'lg', label: 'A+', title: 'Large text' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        title={opt.title}
+                        aria-label={opt.title}
+                        aria-pressed={readingFontSize === opt.value}
+                        onClick={() => handleChangeReadingFontSize(opt.value)}
+                        className={`rounded-[9px] px-2 py-1 text-[11.5px] transition-all cursor-pointer cc-focus-ring ${
+                          readingFontSize === opt.value
+                            ? 'bg-[#FFFFFF] text-[#3D3830] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.1)]'
+                            : 'text-[#5C5449] font-semibold hover:text-[#3D3830]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isDownloadingPdf}
+                    onClick={() => void handleDownloadPdf()}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/14 bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors disabled:opacity-55 cursor-pointer cc-focus-ring shrink-0"
+                    title="Download PDF edition"
+                  >
+                    {isDownloadingPdf || isPdfPreparing ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#8B7355]" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5 text-[#8B7355]" aria-hidden="true" />
+                    )}
+                    <span>PDF</span>
+                  </button>
                 </div>
               </div>
 
-              <div className="w-full sm:w-64 shrink-0 flex items-center gap-2">
-                {translatingLangName && (
-                  <Loader2 className="h-4 w-4 animate-spin text-[#B8965A] shrink-0" />
-                )}
-                <CustomSelect
-                  value={activeEditionCode}
-                  onChange={(val) => void handleSelectReaderLanguage(val)}
-                  ariaLabel="Read this report in another language"
-                  size="sm"
-                  surface="elevated"
-                  searchable
-                  searchPlaceholder="Search language…"
-                  disabled={Boolean(translatingLangName)}
-                  className="w-full"
-                  options={languageOptions}
-                />
-              </div>
+              {(translatingLangName || isViewingTranslation) && (
+                <p className="mt-1.5 text-[11px] text-[#6E665B]">
+                  {translatingLangName
+                    ? `Preparing ${translatingLangName} edition…`
+                    : `Viewing ${activeMeta?.englishName || activeEditionCode} web edition · PDF download supports Latin-script editions.`}
+                </p>
+              )}
             </div>
 
             {translationError && (
-              <div className="rounded-2xl bg-[#7A3E36]/10 border border-[#7A3E36]/20 px-4 py-2.5 text-xs text-[#7A3E36]">
+              <div className="max-w-[820px] mx-auto rounded-2xl bg-[#7A3E36]/10 border border-[#7A3E36]/20 px-4 py-2.5 text-xs text-[#7A3E36]">
                 {translationError}
               </div>
             )}
 
-            <article
-              dir={typography.dir}
-              lang={typography.lang}
-              style={typography.fontFamily ? { fontFamily: typography.fontFamily } : undefined}
-              className={`rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-7 md:p-10 space-y-4 ${
-                typography.dir === 'rtl' ? 'text-right' : 'text-left'
-              }`}
-            >
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                components={{
-                  h1: ({ children }) => (
-                    <h2 className="font-cc-display text-3xl font-medium text-[#3D3830] pt-3 pb-1 border-b border-[#3D3830]/10">
-                      {children}
-                    </h2>
-                  ),
-              h2: ({ children }) => (
-                <h3 className="font-cc-display text-2xl font-medium text-[#3D3830] pt-4">
-                  {children}
-                </h3>
-              ),
-              h3: ({ children }) => (
-                <h4 className="font-cc-display text-xl font-medium text-[#3D3830] pt-2">
-                  {children}
-                </h4>
-              ),
-              p: ({ children }) => (
-                <p className="text-sm text-[#3D3830] leading-[1.78]">{children}</p>
-              ),
-              ul: ({ children }) => (
-                <ul className="list-disc pl-5 space-y-1.5 text-sm text-[#3D3830]">{children}</ul>
-              ),
-              ol: ({ children }) => (
-                <ol className="list-decimal pl-5 space-y-1.5 text-sm text-[#3D3830]">{children}</ol>
-              ),
-              li: ({ children }) => <li className="leading-[1.7]">{children}</li>,
-              strong: ({ children }) => (
-                <strong className="font-semibold text-[#3D3830]">{children}</strong>
-              ),
-              blockquote: ({ children }) => (
-                <blockquote className="border-l-2 border-[#B8965A] pl-4 py-1 text-sm text-[#5C5449] italic">
-                  {children}
-                </blockquote>
-              ),
-              table: ({ children }) => (
-                <div className="overflow-x-auto my-4 rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2]">
-                  <table className="w-full text-xs text-left border-collapse">
-                    {children}
-                  </table>
-                </div>
-              ),
-              thead: ({ children }) => (
-                <thead className="bg-[#F1ECE3] text-[#3D3830]">{children}</thead>
-              ),
-              th: ({ children }) => (
-                <th className="px-4 py-2.5 font-medium border-b border-[#3D3830]/12">
-                  {children}
-                </th>
-              ),
-              td: ({ children }) => (
-                <td className="px-4 py-2.5 border-b border-[#3D3830]/8 text-[#5C5449]">
-                  {children}
-                </td>
-              ),
-            }}
-          >
-            {displayedMarkdown}
-          </ReactMarkdown>
-            </article>
-
-            {/* Continue in Chat Consultant Picker */}
-            <section
-              aria-label="Continue in Chat"
-              className="rounded-3xl border border-[#3D3830]/12 bg-[#F1ECE3]/85 p-6 sm:p-7 space-y-4"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                <div className="space-y-1 max-w-xl">
-                  <h2 className="font-cc-display text-xl sm:text-2xl font-medium text-[#3D3830]">
-                    Ask follow-up questions
-                  </h2>
-                  <p className="text-sm text-[#5C5449] leading-relaxed">
-                    {order.linked_conversation_id
-                      ? 'Your analysis is saved above and ready inside your linked conversation. Continue there anytime, or open a separate thread with another consultant.'
-                      : 'Carry this analysis straight into a multi-turn conversation to unpack timing windows, test scenarios, or explore practical next steps.'}
-                  </p>
-                </div>
-                {order.linked_conversation_id && (
-                  <Link
-                    to={`/app/chat/${order.linked_conversation_id}`}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] shrink-0 transition-colors"
-                  >
-                    <MessageSquare className="h-3.5 w-3.5" />
-                    <span>Continue conversation</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                )}
-              </div>
-
-              <div className="flex flex-col sm:flex-row sm:items-end gap-3 pt-2 border-t border-[#3D3830]/10">
-                <div className="flex-1 min-w-0 space-y-1.5">
-                  <p className="text-xs font-medium text-[#5C5449]">
-                    {order.linked_conversation_id
-                      ? 'Or ask another consultant'
-                      : 'Choose a consultant'}
-                  </p>
-                  <CustomSelect
-                    value={selectedConsultant}
-                    onChange={setSelectedConsultant}
-                    ariaLabel="Choose a consultant for follow-up chat"
-                    size="md"
-                    surface="elevated"
-                    searchable={consultantOptions.length > 5}
-                    searchPlaceholder="Search consultants…"
-                    className="w-full"
-                    options={consultantOptions}
-                  />
-                </div>
-
-                <button
-                  type="button"
-                  disabled={startingChat}
-                  onClick={() => void handleStartFollowupChat()}
-                  className={`inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-xs font-medium transition-colors disabled:opacity-55 cursor-pointer shrink-0 ${
-                    order.linked_conversation_id && selectedConsultant.startsWith('companion:')
-                      ? 'border border-[#3D3830]/20 bg-[#FDFBF7] text-[#3D3830] hover:bg-[#FAF7F2]'
-                      : 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
-                  }`}
+            {/* Mobile / Tablet Slide-Over Index Sheet */}
+            {mobileIndexOpen && dossierIndex.length > 0 && (
+              <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#25221E]/45 backdrop-blur-[2px] p-0 sm:p-4 xl:hidden">
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Dossier Index"
+                  className="w-full sm:max-w-md max-h-[78vh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#3D3830]/14 bg-[#FAF7F2] shadow-2xl overflow-hidden"
                 >
-                  {startingChat ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <MessageSquare className="h-3.5 w-3.5" />
-                  )}
-                  <span>
-                    {startingChat
-                      ? 'Opening chat…'
-                      : order.linked_conversation_id && selectedConsultant.startsWith('companion:')
-                      ? 'Ask this consultant'
-                      : 'Continue conversation'}
-                  </span>
-                </button>
+                  <div className="flex items-center justify-between px-5 py-4 border-b border-[#3D3830]/10">
+                    <p className="font-cc-recoleta text-xl font-medium text-[#3D3830]">Index</p>
+                    <button
+                      type="button"
+                      onClick={() => setMobileIndexOpen(false)}
+                      aria-label="Close Index"
+                      className="rounded-lg p-1.5 text-[#5C5449] hover:bg-[#EFEAE0] cursor-pointer cc-focus-ring"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <nav className="overflow-y-auto p-3 space-y-1">
+                    {dossierIndex.map((entry) => {
+                      const isActive = activeChapterId === entry.id;
+                      return (
+                        <button
+                          key={entry.id}
+                          type="button"
+                          onClick={() => scrollToChapter(entry.id)}
+                          className={`w-full text-left rounded-xl px-3.5 py-2.5 transition-colors cursor-pointer cc-focus-ring ${
+                            isActive
+                              ? 'bg-[#EFEAE0] text-[#3D3830]'
+                              : 'text-[#5C5449] hover:bg-[#F4EFE6] hover:text-[#3D3830]'
+                          }`}
+                        >
+                          <div className="flex items-baseline gap-2.5">
+                            {entry.number && (
+                              <span className="font-mono text-[11px] tabular-nums text-[#8B7355] shrink-0">
+                                {entry.number}
+                              </span>
+                            )}
+                            <span className={`text-[13.5px] leading-snug ${isActive ? 'font-bold' : 'font-medium'}`}>
+                              {entry.title}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </nav>
+                </div>
               </div>
+            )}
 
-              {chatError && (
-                <p className="text-xs text-[#7A3E36]">{chatError}</p>
+            {/* Main Reading Layout: Discreet Desktop Index Rail + Centered 820px Publication Column */}
+            <div ref={readerContainerRef} className="flex items-start gap-8 pt-2">
+              {desktopIndexOpen && dossierIndex.length > 0 && (
+                <aside
+                  aria-label="Dossier Index"
+                  className="hidden xl:block w-56 shrink-0 sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto pr-2"
+                >
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355] mb-3 px-2">
+                    Index
+                  </p>
+                  <nav className="space-y-1 border-l border-[#3D3830]/10">
+                    {dossierIndex.map((entry) => {
+                      const isActive = activeChapterId === entry.id;
+                      return (
+                        <button
+                          key={entry.id}
+                          type="button"
+                          onClick={() => scrollToChapter(entry.id)}
+                          className={`w-full text-left pl-3 pr-2 py-1.5 -ml-px border-l-2 transition-colors cursor-pointer cc-focus-ring ${
+                            isActive
+                              ? 'border-[#B8965A] text-[#3D3830] font-semibold'
+                              : 'border-transparent text-[#6E665B] hover:text-[#3D3830] hover:border-[#3D3830]/25'
+                          }`}
+                        >
+                          <div className="flex items-baseline gap-2">
+                            {entry.number && (
+                              <span className="font-mono text-[10.5px] tabular-nums text-[#8B7355] shrink-0">
+                                {entry.number}
+                              </span>
+                            )}
+                            <span className="text-[12.5px] leading-snug line-clamp-2">
+                              {entry.title}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </nav>
+                </aside>
               )}
-            </section>
+
+              <div className="flex-1 min-w-0 max-w-[820px] mx-auto space-y-10">
+                <SignatureDossierReader
+                  parsed={parsedDossier}
+                  reportTitle={reportMeta?.name || `${modeTag} Analysis`}
+                  viewMode={hasTwoLayerContent ? viewMode : 'full'}
+                  fontSize={readingFontSize}
+                  dir={typography.dir}
+                  lang={typography.lang}
+                  fontFamily={typography.fontFamily}
+                  onDiscussChapter={handleDiscussChapter}
+                  discussingChapterId={discussingChapterId}
+                />
+
+                {/* Single-Row Continue Your Consultation Follow-Up Card (zero duplicate buttons) */}
+                <section
+                  aria-label="Continue your consultation"
+                  className="rounded-[24px] border border-[#3D3830]/12 bg-[#F4EFE6]/85 px-5 py-5 sm:px-7 sm:py-6 space-y-3"
+                >
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="min-w-0 space-y-0.5">
+                      <h2 className="font-cc-recoleta text-[22px] sm:text-[24px] font-medium text-[#3D3830] leading-tight">
+                        Continue your consultation
+                      </h2>
+                      <p className="text-[13.5px] text-[#5C5449]">
+                        Explore your report in greater depth.{' '}
+                        <span className="text-[12px] text-[#6E665B]">
+                          Follow-up messages use standard chat credits.
+                        </span>
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0 lg:min-w-[380px]">
+                      <div className="flex-1 min-w-0 sm:min-w-[200px]">
+                        <CustomSelect
+                          value={selectedConsultant}
+                          onChange={setSelectedConsultant}
+                          ariaLabel="Choose a consultant for follow-up chat"
+                          size="md"
+                          surface="elevated"
+                          searchable={consultantOptions.length > 5}
+                          searchPlaceholder="Search consultants…"
+                          className="w-full"
+                          options={consultantOptions}
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={startingChat}
+                        onClick={() => void handleStartFollowupChat()}
+                        className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold transition-colors disabled:opacity-55 cursor-pointer shrink-0 whitespace-nowrap cc-focus-ring ${
+                          isSwitchingConsultant
+                            ? 'border border-[#3D3830]/20 bg-[#FDFBF7] text-[#3D3830] hover:bg-[#FAF7F2]'
+                            : 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
+                        }`}
+                      >
+                        {startingChat ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        <span>
+                          {startingChat
+                            ? 'Opening…'
+                            : isSwitchingConsultant
+                            ? 'Ask this consultant'
+                            : 'Continue conversation'}
+                        </span>
+                        {!startingChat && <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {chatError && (
+                    <p className="text-xs text-[#7A3E36]">{chatError}</p>
+                  )}
+                </section>
+              </div>
+            </div>
           </div>
         );
       })()}

@@ -835,16 +835,16 @@ export const FunctionalIntelligenceWorkspace: React.FC<
         actionsClassName="w-full"
         actions={
           <div className="flex flex-col items-stretch gap-2 w-full">
-            <div className="ci-cq-grid-4-kpi gap-2 w-full">
-              <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">9 Grahas</p>
-                <p className="ci-num tabular-nums text-sm font-semibold text-[#F4EFE6]">
+            <div className="grid ci-cq-grid-4-kpi gap-2 w-full">
+              <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/80 px-3 py-2">
+                <p className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">9 Grahas</p>
+                <p className="ci-num tabular-nums text-[14.5px] font-bold text-[#F4EFE6]">
                   {unifiedNineGrahaRows.length} Mapped
                 </p>
               </div>
-              <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">Func. Support</p>
-                <p className="ci-num tabular-nums text-sm font-semibold text-[#82A58A]">
+              <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/80 px-3 py-2">
+                <p className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">Func. Support</p>
+                <p className="ci-num tabular-nums text-[14.5px] font-bold text-[#7BC4A2]">
                   {beneficOrYogakarakaCount} Grahas
                 </p>
               </div>
@@ -1448,21 +1448,21 @@ export const FunctionalIntelligenceWorkspace: React.FC<
 
       <RelationalTopologyArchetype
         summaryStrip={
-          <div className="ci-cq-grid-4-kpi gap-3">
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 flex flex-col justify-between">
-              <p className="text-[11px] uppercase tracking-wider text-[#8B8275]">Expression Pathways</p>
+          <div className="grid ci-cq-grid-4-kpi gap-2.5">
+            <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.03)]">
+              <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#5C5449]">Expression Pathways</p>
               <p className="mt-1 ci-num tabular-nums text-2xl font-bold text-[#3D3830]">
                 {expressionPathways.length}
               </p>
             </div>
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 flex flex-col justify-between">
-              <p className="text-[11px] uppercase tracking-wider text-[#8B8275]">Independent Backups</p>
-              <p className="mt-1 ci-num tabular-nums text-2xl font-bold text-[#2D6A4F]">
+            <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.03)]">
+              <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#5C5449]">Independent Backups</p>
+              <p className="mt-1 ci-num tabular-nums text-2xl font-bold text-[#245A42]">
                 {independentRedundantCount}
-                <span className="text-xs font-normal text-[#8B8275]"> / {pathwayOverlaps.length}</span>
+                <span className="text-xs font-semibold text-[#6E665B]"> / {pathwayOverlaps.length}</span>
               </p>
             </div>
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 flex flex-col justify-between">
+            <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.03)]">
               <p className="text-[11px] uppercase tracking-wider text-[#8B8275]">Shared Bottlenecks</p>
               <p className="mt-1 ci-num tabular-nums text-2xl font-bold text-[#9E4438]">
                 {bottlenecks.length}

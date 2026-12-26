@@ -503,30 +503,30 @@ export const RefinementWorkbenchView: React.FC<{
 
           {providerDiff && (
             <div className="space-y-4">
-              <div className="ci-cq-grid-4-kpi gap-3 text-[11px]">
-                <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3">
-                  <p className="text-[10px] uppercase text-[#8B8275]">Local V2 Canonical</p>
-                  <p className="mt-1 font-semibold text-[#2D6A4F]">
+              <div className="grid ci-cq-grid-4-kpi gap-3 text-[11px]">
+                <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] p-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#6E665B]">Local V2 Canonical</p>
+                  <p className="ci-num tabular-nums mt-1 text-xs font-bold text-[#2D6A4F]">
                     {providerDiff.availableSnapshots.localV2Canonical ? 'Available' : 'Absent'}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3">
-                  <p className="text-[10px] uppercase text-[#8B8275]">Saved Legacy Chart</p>
-                  <p className="mt-1 font-semibold text-[#3D3830]">
+                <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] p-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#6E665B]">Saved Legacy Chart</p>
+                  <p className="ci-num tabular-nums mt-1 text-xs font-bold text-[#3D3830]">
                     {providerDiff.availableSnapshots.savedLegacyChartJson ? 'Present' : 'Absent'}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3">
-                  <p className="text-[10px] uppercase text-[#8B8275]">Cached AstroWay</p>
-                  <p className="mt-1 font-semibold text-[#3D3830]">
+                <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] p-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#6E665B]">Cached AstroWay</p>
+                  <p className="ci-num tabular-nums mt-1 text-xs font-bold text-[#3D3830]">
                     {providerDiff.availableSnapshots.cachedAstroWaySession
                       ? `${providerDiff.availableSnapshots.cachedAstroWaySession.successfulCount} calls`
                       : 'Not Cached'}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3">
-                  <p className="text-[10px] uppercase text-[#8B8275]">FreeAstroAPI Shadbala</p>
-                  <p className="mt-1 font-semibold text-[#3D3830]">
+                <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] p-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#6E665B]">FreeAstroAPI Shadbala</p>
+                  <p className="ci-num tabular-nums mt-1 text-xs font-bold text-[#3D3830]">
                     {providerDiff.availableSnapshots.cachedFreeAstroApiSummary ? 'Present' : 'Not Cached'}
                   </p>
                 </div>

@@ -36,6 +36,7 @@ export const MOUNTED_API_PREFIXES: readonly string[] = [
   '/api/account',
   '/api/public/knowledge',
   '/api/life-portrait',
+  '/api/transits',
 ] as const;
 
 const EXACT_API_SET = new Set<string>(EXACT_API_PATHS);

@@ -19,6 +19,7 @@ import {
 import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 import { TactileSwitch } from './ui/TactileSwitch';
 import { useContainerBreakpoint } from './ui/useContainerBreakpoint';
+import { CI_SELECTION } from './intelligenceDesignTokens';
 import type { ChartIntelligenceHouseFrame } from './intelligenceTypes';
 
 export interface AnalyticalKundliPanelProps {
@@ -50,11 +51,11 @@ const SWATCH_COLOR: Record<KundliOverlayTone, string> = {
 };
 
 const FACT_TONE_CLASS: Record<KundliOverlayTone, string> = {
-  support: 'text-[#23533D] font-semibold',
-  brass: 'text-[#8B6D34] font-semibold',
-  friction: 'text-[#9E4438] font-semibold',
-  neutral: 'text-[#3D3830] font-medium',
-  muted: 'text-[#8B8275]',
+  support: 'text-[#23533D] font-bold',
+  brass: 'text-[#8B6D34] font-bold',
+  friction: 'text-[#9E4438] font-bold',
+  neutral: 'text-[#3D3830] font-bold',
+  muted: 'text-[#6E665B] font-semibold',
 };
 
 const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
@@ -341,31 +342,31 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
     <section
       ref={containerRef}
       aria-label={title}
-      className={`ci-cq min-w-0 rounded-3xl bg-[#FAF7F2] border border-[#3D3830]/14 ci-cq-card-pad space-y-4 ${className}`.trim()}
+      className={`ci-cq min-w-0 rounded-2xl bg-[#FFFFFF] border border-[#3D3830]/14 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_8px_rgba(61,56,48,0.04)] p-4 sm:p-5 space-y-3 ${className}`.trim()}
     >
       {/* Top Header Row: Title + Frame Provenance + Synchronized North/South Switcher */}
       <div className="ci-cq-split-header" data-align="start">
         <div className="ci-cq-split-header-main min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Compass className="h-4 w-4 text-[#B8965A] shrink-0" />
+            <Compass className="h-4 w-4 text-[#C5A357] shrink-0" />
             <h2
-              className={`font-cc-display font-medium text-[#3D3830] tracking-[-0.01em] ${
-                isCompact ? 'text-[17px]' : 'text-xl'
+              className={`font-cc-display font-bold text-[#3D3830] tracking-[-0.015em] ${
+                isCompact ? 'text-[16.5px]' : 'text-[19px]'
               }`}
             >
               {title}
             </h2>
             {isLoadingRequiredSlices && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-[#8B8275]">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6E665B]">
                 <Loader2 className="h-3 w-3 animate-spin" />
                 <span>Syncing lens…</span>
               </span>
             )}
           </div>
-          <p className="text-[11.5px] text-[#5C5449] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-            <span className="font-medium text-[#3D3830]">{activeLensDef.label}</span>
+          <p className="text-[12px] text-[#5C5449] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className="font-bold text-[#3D3830]">{activeLensDef.label}</span>
             <span aria-hidden="true" className="text-[#8B8275]">·</span>
-            <span>{frameDisplayLabel}</span>
+            <span className="font-semibold text-[#5C5449]">{frameDisplayLabel}</span>
             {adapter.frameShifts.length > 0 && activeLensDef.supportsFrameSwitch && (
               <>
                 <span aria-hidden="true" className="text-[#8B8275]">·</span>
@@ -437,10 +438,10 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                   aria-selected={isCurrent}
                   title={`${lensItem.label} — ${lensItem.jyotishTerms}`}
                   onClick={() => setActiveLens(lensItem.id)}
-                  className={`min-h-[34px] min-w-0 rounded-full px-3 py-1 text-[11.5px] border transition-[background-color,color,border-color] duration-150 cursor-pointer truncate text-center ${
+                  className={`min-h-[32px] min-w-0 rounded-full px-3 py-1 text-[11.5px] transition-[background-color,color,border-color,box-shadow] duration-150 cursor-pointer truncate text-center ${
                     isCurrent
-                      ? 'bg-[#25221E] text-[#FAF7F2] border-[#25221E] font-extrabold'
-                      : 'bg-[#FDFBF7] text-[#5C5449] border-[#DED6C8] font-bold hover:border-[#B8965A] hover:text-[#3D3830]'
+                      ? CI_SELECTION.activeTabCls
+                      : CI_SELECTION.inactiveTabCls
                   }`}
                 >
                   {lensItem.shortLabel}
@@ -638,9 +639,9 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
           </div>
         </div>
       ) : (
-        <div className="ci-cq-grid-2-asym gap-4 items-start min-w-0">
+        <div className="ci-cq-grid-2-asym gap-3.5 items-start min-w-0">
           {/* Left: Interactive Kundli SVG + Compact Legend */}
-          <div className="space-y-2.5 min-w-0">
+          <div className="space-y-2 min-w-0">
             <KundliChartCanvas
               chartStyle={chartStyle}
               title={`D1 · ${frameDisplayLabel}`}
@@ -656,8 +657,8 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
               onPlanetClick={(p) => handlePlanetClick(p)}
               overlay={chartOverlayProps}
               enableZoom
-              maxWidthClass={compact ? 'max-w-[350px]' : 'max-w-[420px]'}
-              className="bg-[#FDFBF7] border-[#DED6C8]"
+              maxWidthClass={compact ? 'max-w-[480px] w-full' : 'max-w-[520px] w-full'}
+              className="bg-[#FAF7F2]/65 border-[#DED6C8]"
             />
 
             {adapter.legend.length > 0 && (
@@ -714,10 +715,10 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                         onClick={() => handlePlanetClick(pName)}
                         onMouseEnter={() => setHoveredPlanet(pName)}
                         onMouseLeave={() => setHoveredPlanet(null)}
-                        className={`min-h-[30px] rounded-xl px-2.5 py-1 text-[11.5px] border transition-[background-color,color,border-color] duration-150 cursor-pointer ${
+                        className={`min-h-[30px] rounded-xl px-2.5 py-1 text-[11.5px] transition-[background-color,color,border-color,box-shadow] duration-150 cursor-pointer ${
                           isFocused
-                            ? 'bg-[#3D3830] text-[#FAF7F2] border-[#3D3830] font-extrabold'
-                            : 'bg-[#FAF7F2] text-[#3D3830] border-[#DED6C8] font-bold hover:border-[#B8965A]'
+                            ? CI_SELECTION.contextualActiveCls
+                            : 'bg-[#FFFFFF] text-[#3D3830] border border-[#3D3830]/14 font-bold hover:border-[#C5A357]'
                         }`}
                       >
                         {KUNDLI_PLANET_CODE[pName] || pName.slice(0, 2)} · {pName}
@@ -806,38 +807,40 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
             )}
 
             {/* Contextual Entity Inspector Card */}
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 space-y-3">
+            <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2]/70 p-3.5 space-y-2.5">
               {activePlanetDetail ? (
                 <>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#8B8275]">
+                      <p className="text-[11px] font-bold uppercase tracking-[0.07em] text-[#5C5449]">
                         {hoveredPlanet ? 'Hover Preview' : 'Selected Graha'}
                       </p>
-                      <h3 className="font-cc-display text-lg font-medium text-[#3D3830]">
+                      <h3 className="font-cc-display text-[17px] font-bold text-[#3D3830]">
                         {activePlanetDetail.planet}
                       </h3>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleInspect(activePlanetDetail.entityRef)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer shrink-0"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/16 bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#C5A357] transition-[border-color] duration-150 cursor-pointer shrink-0"
                     >
                       <span>Lineage</span>
-                      <ExternalLink className="h-3 w-3 text-[#8B8275]" />
+                      <ExternalLink className="h-3 w-3 text-[#8B6D34]" />
                     </button>
                   </div>
 
-                  <dl className="divide-y divide-[#DED6C8]/60 text-xs">
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-[12px] border-t border-[#3D3830]/10 pt-2">
                     {activePlanetDetail.facts.map((fact) => (
                       <div
                         key={`${fact.label}-${fact.value}`}
-                        className="py-1.5 flex items-baseline justify-between gap-3"
+                        className="py-1 flex items-baseline justify-between gap-2 border-b border-[#3D3830]/8"
                       >
-                        <dt className="text-[#8B8275] shrink-0">{fact.label}</dt>
+                        <dt className="text-[11.5px] font-semibold text-[#5C5449] shrink-0">
+                          {fact.label}
+                        </dt>
                         <dd
-                          className={`text-right ci-num ${
-                            fact.tone ? FACT_TONE_CLASS[fact.tone] : 'text-[#3D3830] font-medium'
+                          className={`text-right ci-num tabular-nums ${
+                            fact.tone ? FACT_TONE_CLASS[fact.tone] : 'text-[#3D3830] font-bold'
                           }`}
                         >
                           {fact.value}
@@ -847,7 +850,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                   </dl>
 
                   {activePlanetDetail.note && (
-                    <p className="text-[11.5px] text-[#5C5449] leading-relaxed pt-1 border-t border-[#DED6C8]/60">
+                    <p className="text-[12px] text-[#5C5449] leading-relaxed pt-1 border-t border-[#3D3830]/10">
                       {activePlanetDetail.note}
                     </p>
                   )}
@@ -856,42 +859,46 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                 <>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#8B8275]">
+                      <p className="text-[11px] font-bold uppercase tracking-[0.07em] text-[#5C5449]">
                         {hoveredHouse ? 'House Hover' : 'Selected Bhava'}
                       </p>
-                      <h3 className="font-cc-display text-lg font-medium text-[#3D3830]">
+                      <h3 className="font-cc-display text-[17px] font-bold text-[#3D3830]">
                         House {activeHouseDetail.houseNumber} · {activeHouseDetail.signName}
                       </h3>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleInspect(activeHouseDetail.entityRef)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer shrink-0"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/16 bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#C5A357] transition-[border-color] duration-150 cursor-pointer shrink-0"
                     >
                       <span>Lineage</span>
-                      <ExternalLink className="h-3 w-3 text-[#8B8275]" />
+                      <ExternalLink className="h-3 w-3 text-[#8B6D34]" />
                     </button>
                   </div>
 
-                  <dl className="divide-y divide-[#DED6C8]/60 text-xs">
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-[12px] border-t border-[#3D3830]/10 pt-2">
                     {activeHouseDetail.facts.map((fact) => (
                       <div
                         key={`${fact.label}-${fact.value}`}
-                        className="py-1.5 flex items-baseline justify-between gap-3"
+                        className="py-1 flex items-baseline justify-between gap-2 border-b border-[#3D3830]/8"
                       >
-                        <dt className="text-[#8B8275] shrink-0">{fact.label}</dt>
+                        <dt className="text-[11.5px] font-semibold text-[#5C5449] shrink-0">
+                          {fact.label}
+                        </dt>
                         <dd
-                          className={`text-right ci-num ${
-                            fact.tone ? FACT_TONE_CLASS[fact.tone] : 'text-[#3D3830] font-medium'
+                          className={`text-right ci-num tabular-nums ${
+                            fact.tone ? FACT_TONE_CLASS[fact.tone] : 'text-[#3D3830] font-bold'
                           }`}
                         >
                           {fact.value}
                         </dd>
                       </div>
                     ))}
-                    <div className="py-1.5 flex items-baseline justify-between gap-3">
-                      <dt className="text-[#8B8275] shrink-0">Occupants</dt>
-                      <dd className="text-right text-[#3D3830] font-medium">
+                    <div className="py-1 flex items-baseline justify-between gap-2 border-b border-[#3D3830]/8">
+                      <dt className="text-[11.5px] font-semibold text-[#5C5449] shrink-0">
+                        Occupants
+                      </dt>
+                      <dd className="text-right text-[#3D3830] font-bold">
                         {activeHouseDetail.occupants.length > 0
                           ? activeHouseDetail.occupants.join(', ')
                           : 'Empty'}

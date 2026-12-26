@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Compass,
-  Info,
   Scale,
   User,
 } from 'lucide-react';
@@ -20,12 +19,11 @@ import PlatformShowcaseSection, {
 import type { ShowcaseIconKey } from './platformShowcaseData';
 
 export type SegmentedShowcaseTab =
-  | 'about'
   | 'personal'
   | 'professional'
   | 'comparison';
 
-export type ComparisonSidebarId = 'human' | 'ai' | 'apps' | 'paid';
+export type ComparisonSidebarId = 'conventional' | 'human' | 'ai' | 'apps' | 'paid';
 
 export interface ComparisonMetricItem {
   value: string;
@@ -65,6 +63,11 @@ interface ComparisonToggleItem {
 
 const COMPARISON_TOGGLE_ITEMS: readonly ComparisonToggleItem[] = [
   {
+    id: 'conventional',
+    menuLabel: 'Conventional Astrology',
+    menuIcon: 'scale',
+  },
+  {
     id: 'human',
     menuLabel: 'Human astrologers',
     menuIcon: 'users',
@@ -86,6 +89,12 @@ const COMPARISON_TOGGLE_ITEMS: readonly ComparisonToggleItem[] = [
   },
 ];
 
+export interface SegmentedShowcaseJumpRequest {
+  itemId: string;
+  targetTab: 'personal' | 'professional';
+  nonce: number;
+}
+
 export interface SegmentedPlatformShowcaseProps {
   activeTab: SegmentedShowcaseTab;
   onTabChange: (tab: SegmentedShowcaseTab) => void;
@@ -95,6 +104,7 @@ export interface SegmentedPlatformShowcaseProps {
   comparisonRows: ReadonlyArray<ComparisonRowItem>;
   objectionTabs: ReadonlyArray<ObjectionComparisonTabData>;
   onJumpToCombinedShowcase: (itemId: string) => void;
+  showcaseJump?: SegmentedShowcaseJumpRequest | null;
   hideTopBorder?: boolean;
   personalOverviewContent?: React.ReactNode;
 }
@@ -104,9 +114,8 @@ const TOP_TABS: ReadonlyArray<{
   label: string;
   Icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
 }> = [
-  { id: 'about', label: 'About', Icon: Info },
-  { id: 'personal', label: 'Daily Guidance', Icon: User },
-  { id: 'professional', label: 'Advanced Intelligence', Icon: Compass },
+  { id: 'personal', label: 'The Experience', Icon: User },
+  { id: 'professional', label: 'The Intelligence', Icon: Compass },
   { id: 'comparison', label: 'Comparison', Icon: Scale },
 ];
 
@@ -120,6 +129,7 @@ export const SegmentedPlatformShowcase: React.FC<
   comparisonRows,
   objectionTabs,
   onJumpToCombinedShowcase,
+  showcaseJump = null,
   hideTopBorder = false,
   personalOverviewContent,
 }) => {
@@ -214,15 +224,27 @@ export const SegmentedPlatformShowcase: React.FC<
     handleSelectComparisonItem(COMPARISON_TOGGLE_ITEMS[nextIdx].id);
   };
 
+  const scrollToShowcaseAnchor = () => {
+    if (typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        document
+          .getElementById('segmented-showcase')
+          ?.scrollIntoView({ behavior: 'smooth' });
+      });
+    }
+  };
+
   const handleCrossModeJump = (itemId: string) => {
     if (itemId === 'vs_chatgpt_claude') {
       onTabChange('comparison');
       onComparisonIdChange('ai');
+      scrollToShowcaseAnchor();
       return;
     }
     if (itemId === 'vs_professional_software') {
       onTabChange('comparison');
       onComparisonIdChange('apps');
+      scrollToShowcaseAnchor();
       return;
     }
     onJumpToCombinedShowcase(itemId);
@@ -239,12 +261,12 @@ export const SegmentedPlatformShowcase: React.FC<
       }
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-6 sm:space-y-8">
-        {/* Four-Button Segmented Control Directly Below Hero */}
+        {/* Three-Button Segmented Control Directly Below Hero */}
         <div className="flex flex-col items-center justify-center gap-3">
           <div
             role="tablist"
-            aria-label="Choose view: About, Daily Guidance, Advanced Intelligence, or Comparison"
-            className="grid w-full sm:w-auto sm:inline-flex grid-cols-2 sm:items-stretch gap-1 rounded-2xl border border-[#3D3830]/12 bg-[#F1ECE3] p-1 sm:p-1.5 shadow-[0_10px_28px_-20px_rgba(61,56,48,0.28)]"
+            aria-label="Choose view: The Experience, The Intelligence, or Comparison"
+            className="grid w-full sm:w-auto sm:inline-flex grid-cols-3 sm:items-stretch gap-1 rounded-2xl border border-[#3D3830]/12 bg-[#F1ECE3] p-1 sm:p-1.5 shadow-[0_10px_28px_-20px_rgba(61,56,48,0.28)]"
           >
             {TOP_TABS.map(({ id, label, Icon }) => {
               const isActive = activeTab === id;
@@ -274,149 +296,9 @@ export const SegmentedPlatformShowcase: React.FC<
           </div>
         </div>
 
-        {/* Tab 1: About (Full-Width CosmicCouncil Advantage, no sidebar, no stat cards) */}
-        {activeTab === 'about' && (
-          <div role="tabpanel" aria-label="About CosmicCouncil">
-            <div className="rounded-3xl border border-[#3D3830]/15 bg-gradient-to-br from-[#25221E] via-[#2A2621] to-[#2F2B26] text-[#F4EFE6] p-5 sm:p-7 lg:p-10 shadow-[0_24px_56px_-30px_rgba(37,34,30,0.45)] space-y-6 sm:space-y-8 animate-cc-tab-panel">
-              <div className="max-w-3xl space-y-4">
-                <div className="h-px w-12 bg-[#B8965A]" aria-hidden="true" />
-                <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#B8965A]">
-                  THE COSMICCOUNCIL ADVANTAGE
-                </p>
-                <h2
-                  className="font-cc-recoleta text-[clamp(1.85rem,3vw,2.65rem)] font-semibold tracking-[-0.015em] leading-[1.1] text-[#F4EFE6]"
-                  style={{ textWrap: 'balance' }}
-                >
-                  What happens when astrology is no longer limited by human capacity?
-                </h2>
-                <div className="space-y-3 text-sm sm:text-[15px] leading-[1.68] text-[#D2CBC0]">
-                  <p>
-                    A birth chart contains hundreds of interconnected indicators. Examining every planetary placement, combination, cancellation, divisional chart and timing sequence within a conventional consultation is an enormous undertaking.
-                  </p>
-                  <p>
-                    CosmicCouncil brings together dedicated astrological calculations, multiple analytical techniques and AI reasoning to explore your chart with a breadth and depth that would otherwise require considerable time and effort.
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-white/10 bg-[#1B1815]/60 p-3.5 sm:p-5">
-                {/* Desktop Table */}
-                <div className="hidden md:block space-y-1.5">
-                  <div className="grid grid-cols-[minmax(190px,22%)_minmax(0,36%)_minmax(0,42%)] gap-5 px-4 py-3.5 rounded-xl bg-white/[0.05] items-center">
-                    <div className="text-xs font-medium uppercase tracking-[0.12em] text-[#9D9589]">
-                      CAPABILITY
-                    </div>
-                    <div className="text-sm font-semibold text-[#F4EFE6]">
-                      Conventional astrology
-                    </div>
-                    <div className="text-sm font-semibold text-[#C9A769]">
-                      CosmicCouncil
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    {comparisonRows.map((row, idx) => {
-                      const TopicIcon = row.icon;
-                      return (
-                        <div
-                          key={row.capability}
-                          className={`grid grid-cols-[minmax(190px,22%)_minmax(0,36%)_minmax(0,42%)] gap-5 px-4 py-4 rounded-xl items-start transition-colors duration-200 hover:bg-white/[0.045] ${
-                            idx % 2 === 1 ? 'bg-white/[0.02]' : ''
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5 text-[15px] font-medium text-[#F4EFE6] leading-snug">
-                            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#B8965A]/15 border border-[#B8965A]/25 text-[#D6B77D]">
-                              <TopicIcon className="h-4 w-4" aria-hidden={true} />
-                            </span>
-                            <span>{row.capability}</span>
-                          </div>
-                          <div className="flex items-start gap-2.5 text-[15px] text-[#B8B0A4] leading-relaxed pt-0.5">
-                            <AlertCircle
-                              className="h-4 w-4 shrink-0 text-[#D48C70] mt-1"
-                              aria-hidden="true"
-                            />
-                            <span>{row.conventional}</span>
-                          </div>
-                          <div className="flex items-start gap-2.5 text-[15px] text-[#F4EFE6] leading-relaxed pt-0.5">
-                            <Check
-                              className="h-4 w-4 shrink-0 text-[#C9A769] mt-1"
-                              aria-hidden="true"
-                            />
-                            <span>{row.cosmicCouncil}</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Mobile Stacked Cards */}
-                <div className="md:hidden space-y-3">
-                  {comparisonRows.map((row) => {
-                    const TopicIcon = row.icon;
-                    return (
-                      <div
-                        key={row.capability}
-                        className="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-3"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#B8965A]/15 border border-[#B8965A]/25 text-[#D6B77D]">
-                            <TopicIcon className="h-4 w-4" aria-hidden={true} />
-                          </span>
-                          <p className="text-base font-semibold text-[#F4EFE6]">
-                            {row.capability}
-                          </p>
-                        </div>
-                        <div className="space-y-2.5">
-                          <div className="flex items-start gap-2 text-sm text-[#B8B0A4] leading-relaxed">
-                            <AlertCircle
-                              className="h-4 w-4 shrink-0 text-[#D48C70] mt-0.5"
-                              aria-hidden="true"
-                            />
-                            <span>
-                              <span className="font-medium text-[#D2CBC0]">
-                                Conventional astrology:{' '}
-                              </span>
-                              {row.conventional}
-                            </span>
-                          </div>
-                          <div className="flex items-start gap-2 rounded-lg bg-[#B8965A]/[0.1] p-3 text-sm text-[#F4EFE6] leading-relaxed">
-                            <Check
-                              className="h-4 w-4 shrink-0 text-[#C9A769] mt-0.5"
-                              aria-hidden="true"
-                            />
-                            <span>
-                              <span className="font-medium text-[#C9A769]">
-                                CosmicCouncil:{' '}
-                              </span>
-                              {row.cosmicCouncil}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-5 sm:p-6 space-y-2">
-                <h3
-                  className="font-cc-recoleta text-xl sm:text-2xl font-semibold tracking-[-0.015em] text-[#F4EFE6] leading-snug"
-                  style={{ textWrap: 'balance' }}
-                >
-                  More indicators considered. More perspectives explored. More room for questions.
-                </h3>
-                <p className="text-xs sm:text-sm leading-relaxed text-[#9D9589]">
-                  Greater analytical coverage does not guarantee predictive accuracy. Astrology remains an interpretive practice, and no system can predict life&apos;s outcomes with certainty.
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Tab 1: Daily Guidance (Life Portrait + Editorial Highlights + Personal Guidance) */}
+        {/* Tab 1: The Experience (Life Portrait + Editorial Highlights + Personal Guidance) */}
         {activeTab === 'personal' && (
-          <div role="tabpanel" aria-label="Daily Guidance showcase">
+          <div role="tabpanel" aria-label="The Experience showcase">
             <PlatformShowcaseSection
               key="segmented-personal"
               mode="personal"
@@ -424,6 +306,10 @@ export const SegmentedPlatformShowcase: React.FC<
               hideSectionHeader
               excludeComparisonItems
               sectionId={null}
+              scrollTargetId="segmented-showcase"
+              jumpRequest={
+                showcaseJump?.targetTab === 'personal' ? showcaseJump : null
+              }
               leadingGroupLabel="DISCOVER YOURSELF"
               leadingPanelItems={personalLeadingItems}
               onCrossModeJump={handleCrossModeJump}
@@ -432,9 +318,9 @@ export const SegmentedPlatformShowcase: React.FC<
           </div>
         )}
 
-        {/* Tab 2: Advanced Intelligence (Overview followed by Natal Architecture & Chart Intelligence) */}
+        {/* Tab 2: The Intelligence (Overview followed by Natal Architecture & Chart Intelligence) */}
         {activeTab === 'professional' && (
-          <div role="tabpanel" aria-label="Advanced Intelligence showcase">
+          <div role="tabpanel" aria-label="The Intelligence showcase">
             <PlatformShowcaseSection
               key="segmented-professional"
               mode="professional"
@@ -442,23 +328,27 @@ export const SegmentedPlatformShowcase: React.FC<
               hideSectionHeader
               excludeComparisonItems
               sectionId={null}
+              scrollTargetId="segmented-showcase"
+              jumpRequest={
+                showcaseJump?.targetTab === 'professional' ? showcaseJump : null
+              }
               onCrossModeJump={handleCrossModeJump}
             />
           </div>
         )}
 
-        {/* Tab 4: Comparison (Second Row of Toggle Buttons + Full-Width Panel) */}
+        {/* Tab 3: Comparison (Second Row of Lighter Brown Toggle Buttons + Full-Width Panel) */}
         {activeTab === 'comparison' && (
           <div role="tabpanel" aria-label="Comparison showcase">
             <div ref={comparisonTopRef} className="scroll-mt-24 space-y-5 sm:space-y-6">
-              {/* Second Row Toggle Buttons */}
+              {/* Second Row Toggle Buttons — lighter warm taupe-brown active accent */}
               <div className="flex flex-col items-center justify-center">
                 <div
                   role="tablist"
-                  aria-label="Choose comparison: Human astrologers, ChatGPT & Claude, Astrology Apps, or Paid Consultations"
-                  className="grid w-full sm:w-auto sm:inline-grid grid-cols-2 sm:grid-cols-4 items-stretch gap-1 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-1 shadow-[0_8px_24px_-18px_rgba(61,56,48,0.22)]"
+                  aria-label="Choose comparison: Conventional Astrology, Human astrologers, ChatGPT & Claude, Astrology Apps, or Paid Consultations"
+                  className="grid w-full sm:w-auto sm:inline-flex sm:flex-wrap sm:justify-center grid-cols-2 items-stretch gap-1 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-1 shadow-[0_8px_24px_-18px_rgba(61,56,48,0.22)]"
                 >
-                  {COMPARISON_TOGGLE_ITEMS.map((item) => {
+                  {COMPARISON_TOGGLE_ITEMS.map((item, idx) => {
                     const isSelected = item.id === activeComparisonId;
                     return (
                       <button
@@ -467,19 +357,21 @@ export const SegmentedPlatformShowcase: React.FC<
                         role="tab"
                         aria-selected={isSelected}
                         onClick={() => handleSelectComparisonItem(item.id)}
-                        className={`min-h-[44px] sm:min-h-[46px] min-w-0 inline-flex items-center justify-center gap-2 rounded-xl px-3 sm:px-5 py-2 text-[12.5px] sm:text-[13.5px] font-bold leading-tight transition-all duration-150 cursor-pointer text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                        className={`${
+                          idx === 0 ? 'col-span-2 sm:col-span-1' : ''
+                        } min-h-[44px] sm:min-h-[46px] min-w-0 inline-flex items-center justify-center gap-2 rounded-xl px-3 sm:px-4 lg:px-5 py-2 text-[12.5px] sm:text-[13.5px] font-bold leading-tight transition-all duration-150 cursor-pointer text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                           isSelected
-                            ? 'bg-[#4A433A] text-[#FAF7F2] shadow-[0_6px_16px_-10px_rgba(61,56,48,0.4)]'
+                            ? 'bg-[#C8B8A2] text-[#2F2923] ring-1 ring-[#3D3830]/10 shadow-[0_6px_16px_-12px_rgba(61,56,48,0.35)]'
                             : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]/70'
                         }`}
                       >
                         {renderShowcaseIcon(
                           item.menuIcon,
                           `h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 ${
-                            isSelected ? 'text-[#E0C082]' : 'text-[#8B7355]'
+                            isSelected ? 'text-[#5A4834]' : 'text-[#8B7355]'
                           }`
                         )}
-                        <span className="truncate max-w-full">{item.menuLabel}</span>
+                        <span className="sm:whitespace-nowrap truncate max-w-full">{item.menuLabel}</span>
                       </button>
                     );
                   })}
@@ -494,7 +386,142 @@ export const SegmentedPlatformShowcase: React.FC<
                   aria-label={activeComparisonNav.menuLabel}
                   className="rounded-3xl border border-[#3D3830]/15 bg-gradient-to-br from-[#25221E] via-[#2A2621] to-[#2F2B26] text-[#F4EFE6] p-5 sm:p-7 lg:p-10 shadow-[0_24px_56px_-30px_rgba(37,34,30,0.45)] space-y-6 sm:space-y-7 animate-cc-tab-panel"
                 >
-                  {activeObjectionTab && (
+                  {activeComparisonId === 'conventional' ? (
+                    <>
+                      <div className="max-w-3xl space-y-4">
+                        <div className="h-px w-12 bg-[#B8965A]" aria-hidden="true" />
+                        <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#B8965A]">
+                          THE COSMICCOUNCIL ADVANTAGE
+                        </p>
+                        <h2
+                          className="font-cc-recoleta text-[clamp(1.85rem,3vw,2.65rem)] font-semibold tracking-[-0.015em] leading-[1.1] text-[#F4EFE6]"
+                          style={{ textWrap: 'balance' }}
+                        >
+                          What happens when astrology is no longer limited by human capacity?
+                        </h2>
+                        <div className="space-y-3 text-sm sm:text-[15px] leading-[1.68] text-[#D2CBC0]">
+                          <p>
+                            A birth chart contains hundreds of interconnected indicators. Examining every planetary placement, combination, cancellation, divisional chart and timing sequence within a conventional consultation is an enormous undertaking.
+                          </p>
+                          <p>
+                            CosmicCouncil brings together dedicated astrological calculations, multiple analytical techniques and AI reasoning to explore your chart with a breadth and depth that would otherwise require considerable time and effort.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl border border-white/10 bg-[#1B1815]/60 p-3.5 sm:p-5">
+                        {/* Desktop Table */}
+                        <div className="hidden md:block space-y-1.5">
+                          <div className="grid grid-cols-[minmax(190px,22%)_minmax(0,36%)_minmax(0,42%)] gap-5 px-4 py-3.5 rounded-xl bg-white/[0.05] items-center">
+                            <div className="text-xs font-medium uppercase tracking-[0.12em] text-[#9D9589]">
+                              CAPABILITY
+                            </div>
+                            <div className="text-sm font-semibold text-[#F4EFE6]">
+                              Conventional astrology
+                            </div>
+                            <div className="text-sm font-semibold text-[#C9A769]">
+                              CosmicCouncil
+                            </div>
+                          </div>
+
+                          <div className="space-y-1">
+                            {comparisonRows.map((row, idx) => {
+                              const TopicIcon = row.icon;
+                              return (
+                                <div
+                                  key={row.capability}
+                                  className={`grid grid-cols-[minmax(190px,22%)_minmax(0,36%)_minmax(0,42%)] gap-5 px-4 py-4 rounded-xl items-start transition-colors duration-200 hover:bg-white/[0.045] ${
+                                    idx % 2 === 1 ? 'bg-white/[0.02]' : ''
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2.5 text-[15px] font-medium text-[#F4EFE6] leading-snug">
+                                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#B8965A]/15 border border-[#B8965A]/25 text-[#D6B77D]">
+                                      <TopicIcon className="h-4 w-4" aria-hidden={true} />
+                                    </span>
+                                    <span>{row.capability}</span>
+                                  </div>
+                                  <div className="flex items-start gap-2.5 text-[15px] text-[#B8B0A4] leading-relaxed pt-0.5">
+                                    <AlertCircle
+                                      className="h-4 w-4 shrink-0 text-[#D48C70] mt-1"
+                                      aria-hidden="true"
+                                    />
+                                    <span>{row.conventional}</span>
+                                  </div>
+                                  <div className="flex items-start gap-2.5 text-[15px] text-[#F4EFE6] leading-relaxed pt-0.5">
+                                    <Check
+                                      className="h-4 w-4 shrink-0 text-[#C9A769] mt-1"
+                                      aria-hidden="true"
+                                    />
+                                    <span>{row.cosmicCouncil}</span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Mobile Stacked Cards */}
+                        <div className="md:hidden space-y-3">
+                          {comparisonRows.map((row) => {
+                            const TopicIcon = row.icon;
+                            return (
+                              <div
+                                key={row.capability}
+                                className="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-3"
+                              >
+                                <div className="flex items-center gap-2.5">
+                                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#B8965A]/15 border border-[#B8965A]/25 text-[#D6B77D]">
+                                    <TopicIcon className="h-4 w-4" aria-hidden={true} />
+                                  </span>
+                                  <p className="text-base font-semibold text-[#F4EFE6]">
+                                    {row.capability}
+                                  </p>
+                                </div>
+                                <div className="space-y-2.5">
+                                  <div className="flex items-start gap-2 text-sm text-[#B8B0A4] leading-relaxed">
+                                    <AlertCircle
+                                      className="h-4 w-4 shrink-0 text-[#D48C70] mt-0.5"
+                                      aria-hidden="true"
+                                    />
+                                    <span>
+                                      <span className="font-medium text-[#D2CBC0]">
+                                        Conventional astrology:{' '}
+                                      </span>
+                                      {row.conventional}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-start gap-2 rounded-lg bg-[#B8965A]/[0.1] p-3 text-sm text-[#F4EFE6] leading-relaxed">
+                                    <Check
+                                      className="h-4 w-4 shrink-0 text-[#C9A769] mt-0.5"
+                                      aria-hidden="true"
+                                    />
+                                    <span>
+                                      <span className="font-medium text-[#C9A769]">
+                                        CosmicCouncil:{' '}
+                                      </span>
+                                      {row.cosmicCouncil}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-5 sm:p-6 space-y-2">
+                        <h3
+                          className="font-cc-recoleta text-xl sm:text-2xl font-semibold tracking-[-0.015em] text-[#F4EFE6] leading-snug"
+                          style={{ textWrap: 'balance' }}
+                        >
+                          More indicators considered. More perspectives explored. More room for questions.
+                        </h3>
+                        <p className="text-xs sm:text-sm leading-relaxed text-[#9D9589]">
+                          Greater analytical coverage does not guarantee predictive accuracy. Astrology remains an interpretive practice, and no system can predict life&apos;s outcomes with certainty.
+                        </p>
+                      </div>
+                    </>
+                  ) : activeObjectionTab && (
                     <>
                       <div className="max-w-3xl space-y-2.5">
                         <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#B8965A]">

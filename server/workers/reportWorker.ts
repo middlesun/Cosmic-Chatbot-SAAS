@@ -65,6 +65,10 @@ import { isHybridMdDomainId } from '../services/chartIntelligence/domainMapping'
 import type { HybridMdDomainId, MarkdownRenderMode } from '../services/chartIntelligence/dedupTypes';
 import { buildNativeLanguageEditorialDoctrine } from '../../lib/languageCatalog';
 import {
+  shouldApplySignatureDossierFormat,
+  SIGNATURE_DOSSIER_FORMAT_INSTRUCTIONS,
+} from '../../lib/signatureDossier';
+import {
   AUTOCORRECT_ADAPTIVE_CEILING,
   clampTokenBudgetToModel,
   DEFAULT_AUTOCORRECT_MAX_TOKENS,
@@ -5560,6 +5564,39 @@ export async function processReportOrderWithDeps(
             Boolean(s && s.status === 'found' && s.promptBody?.trim())
         );
 
+        const shouldApplySignatureDossier = shouldApplySignatureDossierFormat({
+          outputFormatSlug: effectiveConfig.outputFormatSlug,
+          outputFormatBody:
+            resolvedOutputFormat.status === 'found' ? resolvedOutputFormat.promptBody : null,
+        });
+
+        const outputFormatPromptForSynthesis: ResolvedMasterPromptRecord =
+          shouldApplySignatureDossier
+            ? resolvedOutputFormat.status === 'found' && resolvedOutputFormat.promptBody?.trim()
+              ? {
+                  ...resolvedOutputFormat,
+                  promptBody: `${resolvedOutputFormat.promptBody.trim()}\n\n${SIGNATURE_DOSSIER_FORMAT_INSTRUCTIONS}`,
+                }
+              : {
+                  status: 'found',
+                  slug: effectiveConfig.outputFormatSlug || 'signature_dossier_default',
+                  displayName: 'Signature Dossier Default',
+                  promptBody: SIGNATURE_DOSSIER_FORMAT_INSTRUCTIONS,
+                  source: 'override',
+                  version: 1,
+                  contentHash: 'signature_dossier_v1',
+                }
+            : resolvedOutputFormat;
+
+        const effectiveOutputFormatSource: 'guide_override' | 'global_default' | 'missing' =
+          resolvedOutputFormat.status === 'found'
+            ? ciConfig?.outputFormatSlug
+              ? 'guide_override'
+              : 'global_default'
+            : shouldApplySignatureDossier
+              ? 'global_default'
+              : 'missing';
+
         // §11: Capture exact originally resolved synthesis methodology for AutoCorrect preservation.
         originalSynthesisMethodology = {
           masterPrompt: masterPrompt.status === 'found' ? masterPrompt.promptBody : null,
@@ -5579,7 +5616,9 @@ export async function processReportOrderWithDeps(
               ? comprehensiveConsultationModifier.promptBody
               : null,
           outputFormat:
-            resolvedOutputFormat.status === 'found' ? resolvedOutputFormat.promptBody : null,
+            outputFormatPromptForSynthesis.status === 'found'
+              ? outputFormatPromptForSynthesis.promptBody
+              : null,
         };
 
         vedicAdaptiveCiPrompt = buildAdaptiveCiSystemPrompt({
@@ -5600,13 +5639,8 @@ export async function processReportOrderWithDeps(
             comprehensiveConsultationModifier.status === 'found'
               ? comprehensiveConsultationModifier
               : null,
-          outputFormatPrompt: resolvedOutputFormat,
-          outputFormatSource:
-            resolvedOutputFormat.status === 'found'
-              ? ciConfig?.outputFormatSlug
-                ? 'guide_override'
-                : 'global_default'
-              : 'missing',
+          outputFormatPrompt: outputFormatPromptForSynthesis,
+          outputFormatSource: effectiveOutputFormatSource,
           natalMarkdown: effectiveNatalMd,
           natalBundleHash: dossier.natalBundleHash ?? null,
           natalBundleVersion: dossier.natalBundleVersion ?? null,
@@ -5627,6 +5661,7 @@ export async function processReportOrderWithDeps(
               : 'SOFT_HORIZON',
           targetDateIso,
           turnCount: 1,
+          disableDualReading: true,
         });
 
         // Capture full verbatim bodies for every resolved prompt/modifier component
@@ -5880,7 +5915,13 @@ ${fullStepDirective}
 
 ${
   isFinalPass
-    ? `FINAL EDITORIAL REQUIREMENT: Assemble the definitive, publication-ready complete dossier in rich Markdown (# title including (${modeLabel}), ## major sections matching EVERY REQUIRED deliverable, clear tables where helpful, bulleted action takeaways). Preserve all exact planetary evidence, K08 prerequisite qualifiers, T06 convergence/divergence windows, and K10/T08 precision limits discovered in earlier passes, never invent probability percentages or 0-100 composite scores, isolate Rahu/Ketu Shadbala/Ashtakavarga as null/not applicable, and explicitly answer every user question.`
+    ? vedicAdaptiveCiPrompt &&
+      shouldApplySignatureDossierFormat({
+        outputFormatSlug: effectiveConfig.outputFormatSlug,
+        outputFormatBody: originalSynthesisMethodology?.outputFormat ?? null,
+      })
+      ? `FINAL EDITORIAL REQUIREMENT: Assemble the definitive, publication-ready Signature Dossier using the exact semantic fence structure (\`:::chapter\`, \`:::reading\`, \`:::foundations\`, optional \`:::timing\` only when exact authoritative dates exist, optional \`:::callout\`, and closing tags) specified in the system prompt. Open with \`# title (${modeLabel})\`, give every substantive chapter BOTH a generous, warm, self-contained Personal Interpretation (bespoke subject headline — never "Simple Reading"/"Essence"/"Summary") AND full, uncompromising Astrological Foundations (zero dilution, zero artificial word caps), preserve all verified evidence, competing considerations, precision limits, and Rahu/Ketu Shadbala/Ashtakavarga as null/not applicable, never invent probability percentages, composite scores, dates, or comparative superlatives, never leak internal codes or engineering jargon, NEVER emit \`<<<SIMPLE_READING>>>\`, and explicitly answer every user question.`
+      : `FINAL EDITORIAL REQUIREMENT: Assemble the definitive, publication-ready complete dossier in rich Markdown (# title including (${modeLabel}), ## major sections matching EVERY REQUIRED deliverable, clear tables where helpful, bulleted action takeaways). Preserve all exact planetary evidence, K08 prerequisite qualifiers, T06 convergence/divergence windows, and K10/T08 precision limits discovered in earlier passes, never invent probability percentages or 0-100 composite scores, isolate Rahu/Ketu Shadbala/Ashtakavarga as null/not applicable, and explicitly answer every user question.`
     : mode === 'western'
       ? `Produce a dense, accurate technical & strategic working brief for this pass with exact Tropical signs, Placidus houses, degrees, major aspects, Chiron/Node placements, and transit dates grounded in the Analytical Intelligence Dossier.`
       : `Produce a dense, accurate technical & strategic working brief for this pass with exact planetary signs, houses, degrees, Nakshatras, KP sub-lords, K08 deliverability qualifiers, and K10/T08 timing dates grounded in the Analytical Intelligence Dossier.`

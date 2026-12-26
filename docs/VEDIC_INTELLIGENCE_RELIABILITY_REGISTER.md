@@ -342,3 +342,22 @@ Do **not** switch the production default back from `'deterministic_only'` to `'f
 
 ### 7.5 Saved-Draft Benchmarking Reminder
 Always benchmark verification, prompt, and AutoCorrect iterations against **saved synthesis drafts** and deterministic snapshot fixtures rather than re-running expensive end-to-end paid generations during tuning. Preserve cost, latency, call count, defect precision/recall, and qualitative prose deltas side by side for every experiment.
+
+---
+
+## 8. Newly Observed Marriage-Report Defects (`MR01–MR09`, `2026-12-25` Instant Clarity Audit)
+
+> **Status Note:** Appended separately from Section 3 (`76/76` verbatim archive untouched) and Section 4 (`AC01–AC12` and `AU01–AU04` unrenumbered). Recorded from review of a delivered Vedic Instant Clarity marriage report.
+
+| ID | Defect Observed | Required Technical / Editorial Correction | Related Baseline | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **`MR01`** | **Mula Pada 1** described as Ketu-ruled | Ketu rules **Mula Nakshatra** as a whole; **Pada 1** falls in **Aries Navamsa**, whose Navamsa lord is **Mars**. Distinguish Nakshatra lordship from Pada/Navamsa lordship explicitly. | `T23` / Level 1 | `CONFIRMED_FACTUAL_ERROR` *(pending Level 1 rule / prompt refinement)* |
+| **`MR02`** | **Venus in Sagittarius** called "friendly" without naming friendship convention | State **natural** (Naisargika), **temporary** (Tatkalika), and **compound** (Panchadha) friendship conventions separately — natural Venus–Jupiter is not friendly without specifying which table/basis applies. | `T16` | `CONFIRMED_FACTUAL_ERROR` |
+| **`MR03`** | **Venus at `3°30'` Sagittarius** called **Gandanta** without verifying exact boundary convention | Early Sagittarius is near the Scorpio–Sagittarius water–fire junction; verify exact longitude and stated Gandanta orb convention (`0°–3°20'` vs wider variant) before asserting Gandanta status. | `T17` | `CONFIRMED_FACTUAL_ERROR` |
+| **`MR04`** | **D10 Libra** described as both **9th** and **11th** from Sagittarius D10 Lagna | Inclusive whole-sign count from Sagittarius D10 Lagna places **Libra in the 11th house** (not 9th; Leo is 9th). Reconcile derived-house arithmetic before writing. | `T12` | `CONFIRMED_FACTUAL_ERROR` |
+| **`MR05`** | **Jupiter Mahadasha** described as a **14-year** chapter | Vimshottari **Jupiter Mahadasha** is **16 years** (`2018–2034`). Never misstate canonical Mahadasha duration. | `P02` / `P04` | `CONFIRMED_FACTUAL_ERROR` |
+| **`MR06`** | Shared-root placements counted as **"three independent mechanisms"** | Findings derived from the same placement, lordship, or dependency chain share one root and must **not** be multiplied as independent corroboration. | `I11` | `QUALITATIVE_FINDING` |
+| **`MR07`** | **Venus Antardasha** declared **"most marriage-relevant period of entire adult life"** without comparative temporal investigation | Avoid absolute lifetime superlatives unless the full relevant adult horizon (competing ADs, PDs, and transits) is explicitly compared in authoritative evidence. | `P08` / `P11` | `CONFIRMED_INTERPRETIVE_OVERCLAIM` |
+| **`MR08`** | Unfalsifiable caveat (**"if marriage does not occur by Dec 2028, blame weak Venus"**) | Zero unfalsifiable excuses, blame-shifting, or hindsight-saving caveats. State scope, limits, and competing factors honestly up front. | `I06` / `I12` / `E05` | `CONFIRMED_EDITORIAL_DEFECT` |
+| **`MR09`** | Repeated internal/engineering leakage (`K08`, `LOCO`/`LOMO`, `temporal engine`, `fallback ephemeris`, `Timing headline:`) and inherited `<<<SIMPLE_READING>>>` markers | Prevented via Instant Clarity `disableDualReading: true` + `SIGNATURE_DOSSIER_FORMAT_INSTRUCTIONS` (`lib/signatureDossier.ts`), safely stripped only for raw formatting markers at render time without mutating DB content, and flagged non-destructively via `detectEditorialLeakWarnings()`. | `E01` | `IMPLEMENTED_VERIFIED_OFFLINE` *(prevention + detection added Phase 1; `UNVERIFIED_LIVE`)* |
+

@@ -2501,7 +2501,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
 
       <TemporalConvergenceArchetype
         timeline={
-          <div className="ci-cq-grid-2-asym gap-4 items-stretch">
+          <div className="ci-cq-grid-2-asym gap-3.5 items-start">
             <MultiClockSwimlane
               referenceDateIso={referenceDateIso}
               tracks={tracks}

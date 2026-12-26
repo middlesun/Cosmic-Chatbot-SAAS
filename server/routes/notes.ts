@@ -260,6 +260,8 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
   }
 
   const source = typeof req.query.source === 'string' ? req.query.source.trim() : '';
+  const sourceRefId =
+    typeof req.query.sourceRefId === 'string' ? req.query.sourceRefId.trim().slice(0, 140) : '';
   const noteType = typeof req.query.noteType === 'string' ? req.query.noteType.trim() : '';
   const profileId = typeof req.query.profileId === 'string' ? req.query.profileId.trim() : '';
   const astrologyMode = typeof req.query.astrologyMode === 'string' ? req.query.astrologyMode.trim() : '';
@@ -274,6 +276,9 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
 
     if (source && VALID_SOURCES.has(source)) {
       query = query.eq('source_type', source);
+    }
+    if (sourceRefId) {
+      query = query.eq('source_ref_id', sourceRefId);
     }
     if (includeV46 && noteType && VALID_NOTE_TYPES.has(noteType)) {
       query = query.eq('note_type', noteType);
@@ -303,6 +308,7 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
         const fallbackAll = await readFallbackNotes(supabaseAdmin, req.appUser.id);
         const filtered = fallbackAll.filter((n) => {
           if (source && VALID_SOURCES.has(source) && n.source_type !== source) return false;
+          if (sourceRefId && n.source_ref_id !== sourceRefId) return false;
           if (noteType && VALID_NOTE_TYPES.has(noteType) && n.note_type !== noteType) return false;
           if (profileId && n.profile_id !== profileId) return false;
           if ((astrologyMode === 'vedic' || astrologyMode === 'western') && n.astrology_mode !== astrologyMode) {
@@ -343,6 +349,9 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
       }
     }
 
+    if (sourceRefId) {
+      normalized = normalized.filter((n) => n.source_ref_id === sourceRefId);
+    }
     if (noteType && VALID_NOTE_TYPES.has(noteType)) {
       normalized = normalized.filter((n) => n.note_type === noteType);
     }
@@ -362,7 +371,10 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     res.json({ notes, migrationPending: migration046Pending });
   } catch {
     const fallbackAll = await readFallbackNotes(supabaseAdmin, req.appUser.id);
-    res.json({ notes: fallbackAll, migrationPending: false });
+    const filtered = sourceRefId
+      ? fallbackAll.filter((n) => n.source_ref_id === sourceRefId)
+      : fallbackAll;
+    res.json({ notes: filtered, migrationPending: false });
   }
 });
 
@@ -459,6 +471,52 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
       }
     }
 
+    // For conversation snapshots, avoid creating duplicate rows when nothing changed since the latest saved revision.
+    if (sourceRefId && noteType === 'conversation' && transcriptSnapshot) {
+      const incomingCount = transcriptSnapshot.messageCount;
+      const incomingLastMsgId =
+        transcriptSnapshot.messages[transcriptSnapshot.messages.length - 1]?.id || null;
+
+      const isSameRevision = (candidate: { transcript_json?: NoteTranscriptSnapshot | null } | null | undefined): boolean => {
+        const snap = candidate?.transcript_json;
+        if (!snap || !Array.isArray(snap.messages) || snap.messages.length === 0) return false;
+        const savedLastMsgId = snap.messages[snap.messages.length - 1]?.id || null;
+        return snap.messageCount === incomingCount && savedLastMsgId === incomingLastMsgId;
+      };
+
+      const latestRes = await supabaseAdmin
+        .from('notes')
+        .select(NOTES_V46_COLS)
+        .eq('user_id', req.appUser.id)
+        .eq('source_ref_id', sourceRefId)
+        .eq('note_type', 'conversation')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (!latestRes.error && latestRes.data) {
+        const normalizedLatest = normalizeNoteRow(latestRes.data as unknown as Record<string, unknown>);
+        if (isSameRevision(normalizedLatest)) {
+          res.json({ note: normalizedLatest, alreadySaved: true, unchanged: true });
+          return;
+        }
+      } else if (isMissingNotesV46ColumnsError(latestRes.error) || isMissingNotesTableError(latestRes.error)) {
+        const fallbackList = await readFallbackNotes(supabaseAdmin, req.appUser.id);
+        const latestFallback = fallbackList.find(
+          (n) => n.note_type === 'conversation' && n.source_ref_id === sourceRefId
+        );
+        if (latestFallback && isSameRevision(latestFallback)) {
+          res.json({
+            note: latestFallback,
+            alreadySaved: true,
+            unchanged: true,
+            migrationPending: isMissingNotesV46ColumnsError(latestRes.error),
+          });
+          return;
+        }
+      }
+    }
+
     const baseInsert = {
       user_id: req.appUser.id,
       profile_id: profileId,
@@ -503,7 +561,7 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
             req.appUser.id,
             [created, ...existingList].slice(0, 200)
           );
-          res.status(201).json({ note: created, alreadySaved: false, migrationPending: true });
+          res.status(201).json({ note: created, alreadySaved: false, unchanged: false, migrationPending: true });
           return;
         }
         const baseRes = await supabaseAdmin

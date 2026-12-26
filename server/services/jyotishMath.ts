@@ -5656,7 +5656,7 @@ export function computeSlowPlanetTransitPairs(
 }
 
 // 11. Deterministic Sidereal Lahiri 9-Planet Ephemeris (Fallback when live FreeAstrologyAPI is unavailable)
-function computeDeterministicSidereal9PlanetsAtJD(jd: number): PlanetPosition[] {
+export function computeDeterministicSidereal9PlanetsAtJD(jd: number): PlanetPosition[] {
   const computeAtJD = (j: number): Record<string, number> => {
     const d = j - 2451543.5;
     const toRad = Math.PI / 180;

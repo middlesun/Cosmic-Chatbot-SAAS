@@ -206,7 +206,7 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         categoryId: 'overview',
         label: 'Overview',
         labLabel: 'Chart Intelligence Overview',
-        title: 'Chart Overview & Synthesis',
+        title: 'Chart Intelligence',
         plainEnglish:
           'Foundational chart anchors, planetary capacity rankings, governance hubs, key highlights, and life-domain signals',
         sliceKey: 'overview',
