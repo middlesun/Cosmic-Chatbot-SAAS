@@ -1,400 +1,93 @@
 # AGENTS.md — CosmicCouncil Agent Operating Constitution
 
-> **Audience:** Every AI coding agent, strategic assistant, and engineer working on `middlesun/Cosmic-Chatbot-SAAS` (CosmicCouncil).  
-> **Mandatory Pre-Read Rule:** Read this constitution completely, alongside `/Chart Intelligence Plan/README.md` (for Chart Intelligence resumption/pause posture), `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`, `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, `/docs/PROJECT_STATUS.md`, `/docs/DEVELOPMENT_PLAN.md`, `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`, `/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md`, `/docs/AUTONOMOUS_PREPARATION_SERVICE.md`, and `/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md` before planning or modifying substantial work (especially any Chart Intelligence, preparation worker, analytical kernel, or consultation integration task). Founder owns all product decisions, commercial claims, and infrastructure expenditure.
+> **Repo:** `middlesun/Cosmic-Chatbot-SAAS` (`cosmiccouncil.pro`). **Authority:** Layer 01 constitution. Layer 02 (`/docs/AGENT_OPERATING_REFERENCE.md`) holds detailed specs, history, and verbatim original `AGENTS.md`; subordinate to this file and living docs. **Founder owns all product decisions, commercial claims, live mutations, and spend.**
+> **Mandatory Read:** Explicitly read this full `/AGENTS.md` from disk before substantial work (never rely solely on automatic injection), follow §2, and route task-specific docs via `/docs/DOCS_INDEX.md`.
 
----
+## 1. Stop-Rules, Import Integrity & Protected Infrastructure
 
-## 1. Mission, Voice & Core Philosophy
+### 1.1 Zero Unapproved Live Actions, Spend or Migration Edits
+- Never purchase infra, invoke paid OpenRouter/ephemeris APIs unnecessarily, apply live SQL, run broad backfills, alter live Cloudflare/Supabase configs, commit, push, or deploy without explicit founder approval.
+- Forward-only additive migrations only; never edit applied migrations (`001–038`, `051–057`; check live DB before numbering — `058` is in drafts). Never prune historical snapshots or `PAR` (`027`) data without retention/lineage analysis.
 
-- **Product Identity:** **CosmicCouncil** (`ANCIENT WISDOM. MODERN INTELLIGENCE.`) — canonical codebase domain `cosmiccouncil.pro` (`package.json`, `metadata.json`, `App.tsx`, `wrangler.jsonc`, `support@cosmiccouncil.pro`), with `cosmiccouncil.chat` also referenced in prior docs (`AGENTS.md` / share strings); domain consolidation remains an explicit founder decision.
-- **Dual Product Horizon:**
-  1. Approachable, mobile-first personal guidance workspace for everyday, non-technical users.
-  2. Research-grade multi-system Chart Intelligence observatory for serious practitioners and students.
-- **Council Metaphor:** Build a genuine council of distinct traditions and differentiated AI practitioners — never a generic chatbot with astrology decoration.
-- **Voice ("Modern Observatory Journal"):**
-  - Calm, grounded, empathetic strategic counsel. Analytical depth, epistemic honesty, and human agency matter more than impressive-sounding predictions.
-  - **Zero fear-mongering, zero fatalism, zero superstition exploitation, zero expensive ritual/gemstone upsells, zero medical/legal diagnoses, and zero guaranteed financial claims.**
-  - Practical real-world safety, medical necessity, legal obligations, and hard deadlines always override astrological timing advice.
-  - Pair authentic classical Jyotish terms (`Mahadasha`, `Gochar`, `Navamsa`, `KP Sub-Lord`, `Ashtakavarga`, `Shadbala`) with quiet, plain-English explanations so beginners never feel intimidated while serious students retain exact lineage.
-  - Respect **Desh-Kaal-Patra** (place, time, and individual circumstances via `life_context_json`).
-  - AI practitioners are explicitly AI software operating **without human lived experience** — never misrepresent them as human or claim lived empathy.
-- **Strict Content Preservation:** Never rewrite, invent, paraphrase, or remove existing marketing copy, labels, legal copy, or pricing tiers unless explicitly instructed by the founder.
+### 1.2 AI Studio Import Integrity (GitHub Is Authoritative)
+- Investigate missing files as potential import/archive issues — **never assume intentional deletion** and **never speculate-fix**.
+- Never fabricate/reconstruct missing services or logic, substitute synthetic chart fixtures, add mocks/placeholders, strip functionality/deps to compile, or alter architecture to hide missing files.
+- **Passing `vite build`/`tsc` or local file count never proves completeness or accuracy.** Report exact missing files, callers, and errors; stop affected work and await instructions *(exception: authorised relocations such as Supabase Storage artwork)*.
+- Reconcile imported handovers against a trusted external canonical GitHub tracked-file inventory *(incident log: Layer 02 §6.2)*.
 
----
+### 1.3 Protected Cloudflare Infrastructure Files
+Never delete, empty, truncate, omit, or modify without justified infra need + explicit founder approval:
+- `/wrangler.jsonc` (`cosmic-chatbot-saas`, `./worker.ts`, `assets` `./dist`/`ASSETS`/`single-page-application`/`run_worker_first: ["/api/*"]`, `PREP_QUEUE`/`REPORT_QUEUE` producers)
+- `/wrangler.prep.jsonc` (`cosmiccouncil-prep`, `./worker.prep.ts`, `PREP_QUEUE` consumer `max_batch_size: 1`/`max_concurrency: 1`/DLQ `cosmiccouncil-prep-dlq`, `REPORT_QUEUE` `cosmiccouncil-reports-queue`+DLQ `cosmiccouncil-reports-dlq`, crons `["*/5 * * * *", "5 0 * * *"]`)
+- `/worker.ts` (env sync, `/api/*`, fast paths, producers) & `/worker.prep.ts` (`fetch`/`queue`/`scheduled`; direct file `0 node:*`, transitive `instantClarityCheckout.ts:15` `node:crypto` via `nodejs_compat`)
+- Keep Worker names, entry points, `"keep_vars": true`, `"limits": { "cpu_ms": 30000 }`, queues/DLQs, crons, zero secrets in configs/docs, and `npm run cf:validate` passing.
 
-## 2. Non-Negotiable Analytical & Epistemic Rules
+### 1.4 Preservation-First Development
+- Never delete, dismantle, rename, or weaken working modules (kernels, verifiers, prompt resolvers, AutoCorrect, Western records, Admin controls) for latency/cost/deploy shortcuts.
+- Prefer reversible switches, additive safeguards, honest labels, and rollback paths. Fix analytical defects at the highest authoritative layer first (calculation/rendering -> snapshot/registry -> Master Prompts/Modifiers -> deterministic Level 1 -> bounded LLM Level 2).
 
-1. **Preserve Full Analytical Fidelity:** Never drop calculations, sub-layers, or epistemic qualifiers to satisfy hosting limits without explicit founder approval. Profile identity, tradition, calculation conventions, birth-time precision, and evidence/bundle version must always remain explicit.
-2. **Authoritative Intelligence Hierarchy:**
-   - Deterministic **V2 Chart Engine** (`Layer A/B/C`, `canonicalStrength`, `profileBridge`), **Kernels `K01–K10`** (including `K10` Adjudication & `REFINE`), **Quantitative `Q01–Q08`**, and **Temporal `T01–T08`** are authoritative for Vedic Sidereal truth.
-   - **Analytical Toolkit (`AT01–AT08`, `82` registered interfaces)** retrieves grounded evidence via `AnalyticalToolkitGateway`; **`O01–O12`** orchestrates framing, blind lenses, counter-analysis, `REFINE`, memory, and expression.
-   - **LLMs express grounded evidence — never invent, override, or silently "improve" it.**
-   - **Do NOT revive legacy hybrid Vedic dossiers, obsolete `SUTRA` prompt dumps, or legacy formula cartridges as alternative analytical authorities.** Retain older libraries strictly as historical reference while preserving legitimate intake, life-context calibration, and conversational safeguards.
-3. **Strict Tradition & Method Separation:**
-   - Keep **Vedic Sidereal**, **Western Tropical**, **Hellenistic**, **Tarot**, **Numerology**, and non-astrological **Clarity** strictly isolated.
-   - Never leak Vedic `AT01–AT08` toolkit outputs into Western consultations, and never falsely imply equivalent deterministic `K/Q/T` kernel depth for Western, Hellenistic, or Modern modes where portions remain dossier-backed or prompt-guided.
-   - Tarot and Numerology use only deterministic inputs appropriate to their own methods.
-4. **Prohibited Fabrications & Mathematical Invariants:**
-   - Never fabricate event probability percentages (`canonicalEventProbability: null`, `probabilityAuthorized: false`).
-   - Never fabricate collapsed single scalar "overall chart/life/relationship/career scores" (`canonicalComposite*: null`, `compositeAuthorized: false`).
-   - **Empirical Disclosure:** Deterministic computation is **not** empirical predictive validation. Never claim scientific or predictive accuracy without evidence; keep `empiricalStatus: 'not_validated'` until genuine external prospective validation (`DEV22`) is executed.
-   - **`I01` Non-Subtraction:** Keep Support (`S` / `T_S`) and Constraint (`C` / `T_C`) strictly separate rather than subtracting into a net score.
-   - **Rahu/Ketu `null` Isolation:** Lunar nodes have `null` (not `0`) for classical 7-planet Shadbala / Ashtakavarga properties.
-   - Preserve 3-valued temporal activation (`Strong Kleene`), half-open `[start, end)` intervals, birth-time sensitivity (`Q08`), and explicit True/Mean Node (`OAR-10`) & Dasha year-length conventions (`365.2425` / `365.2422` / `360` / `365.25636`). Never mix conventions silently.
-5. **No Substitute Evidence & No Charging for Failed Work:**
-   - **Missing, pending, stale, or failed snapshots are NOT analytical evidence.** When `snapshotPending` or evidence is unavailable, prior assistant interpretations, memory notes, and legacy text summaries must never impersonate completed `K/Q/T/AT` execution.
-   - Preserve truthful `K10` status and grounded `EntityRef` citations; clearly distinguish *unavailable/pending* from *negative finding*.
-   - Never deduct or retain user credits for failed analytical consultations or failed Deep Research report runs (atomic failure refunds required).
+## 2. Mandatory Task-Specific Reference Navigation
 
----
+Mandatory **before proposing or editing** when relevant — not optional. Never load unrelated historical volumes for minor edits. Use `/docs/DOCS_INDEX.md` for authority labels, reading order, cross-system links, and archive routing.
+- **Discoverability Protocol:** (1) Identify applicable domains during initial investigation. (2) Read required references before planning or editing. (3) Expand scope when cross-domain impacts emerge. (4) Separate binding active rules from historical, superseded, proposed, or unresolved material. (5) Surface conflicting authorities or missing evidence — never silently proceed. (6) Reassess applicable requirements whenever scope materially changes.
 
-## 3. Product, Design & UX Constitution
-
-### 3.1 Mobile-First & Aesthetic System ("Oura Warmth × Observatory Precision")
-- **Mobile-First Imperative:** Assume **>95% mobile usage**. Zero horizontal overflow, generous tap targets, responsive container behavior (`@container ci-panel`), and native-feeling `100dvh` viewport lock inside Chat with slide-over drawers.
-- **Locked Light Canvas & Inks (Never use pure `#000000`):**
-  - App Canvas: `#FAF7F2` (Warm Ivory) | Secondary/Sidebar: `#F1ECE3` (Muted Oat) | Elevated Cards/Inputs: `#FDFBF7` (Soft Parchment)
-  - Frosted Glass Header/Drawer: `rgba(234, 227, 215, 0.75)` (`#EAE3D7`) with `backdrop-blur-md` | Hairline Borders: `rgba(61, 56, 48, 0.10)`–`0.15`
-  - Display/Headings Ink: `#3D3830` (Deep Umber) | Body Ink: `#5C5449` (Warm Earth) | Muted Metadata Ink: `#8B8275` (Sandstone Taupe)
-  - Primary CTA Fill: `#4A453D` (hover `#38342E`) with `#FAF7F2` ink
-  - Semantic Accents: Emerald Support/Success `#2D6A4F`, Terracotta Constraint/Warning `#7A3E36` / `#A94438`, Aged Brass `#B8965A`
-- **Dark Telemetry Surfaces & Typography (Documented `DEV09` Drift — Preserve Pending Founder Consolidation):**
-  - **Original Constitution:** Slate Observatory Night `#1F2229 → #292D36` (`#F4EFE6` ink), `'Cormorant Garamond'` display serif, `'Plus Jakarta Sans'` UI/body, `'JetBrains Mono'` `tabular-nums` numbers.
-  - **Live Code Reality (`DEV09` / `lib/typographyPresets.ts`):** Chart Intelligence dark cards unified onto **Warm Obsidian (`#25221E → #2F2B26`)** (`#F4EFE6` ink, `#B8965A` brass); `lib/typographyPresets.ts` defaults display headings to `plus_jakarta_sans`; CI numbers use `.ci-num` (`'Plus Jakarta Sans'`, `tabular-nums`, `"zero" 0` open oval zeros).
-  - **Rule:** Do not arbitrarily redesign either direction; resolve remaining dark-surface/typography drift only under explicit founder approval.
-- **Bespoke Form, Table & Scroll Controls:**
-  - Never use raw browser `<select>` elements — always use `components/app/CustomSelect.tsx`.
-  - Never use raw OS `<input type="date">` elements — always use `components/app/CustomDatePicker.tsx`.
-  - Maintain warm thin scrollbars (`#EAE3D7` / `#B8B0A4`), progressive disclosure, legible tabular numerals, and quiet bordered cards (`rounded-2xl` / `rounded-3xl`) over noisy pills or badge clutter.
-
-#### 3.1.1 Phase 04 Locked Standard — Contemporary Dimensional Minimalism (`index.html` + `components/app/ui/primitives.tsx`)
-- **Single Source of Truth:** There is **no** `src/index.css`. Global CSS variables, Tailwind CDN config, surface utilities (`.cc-surface-*`), focus ring classes (`.cc-focus-ring*`), and reduced-motion rules live inside **`/index.html`**. Reusable dimensional primitives live inside **`/components/app/ui/primitives.tsx`** (`SurfaceCard`, `AppButton`, `SegmentedControl`, `FilterChip`, `FieldGroup`, `InputSurface`).
-- **5-Level Surface Hierarchy (never pure `#000000`):**
-  | Level | Token | Value | Purpose |
-  | :--- | :--- | :--- | :--- |
-  | `01 Foundation` | `--cc-surface-01-foundation` | `#FAF7F2` | Warm Ivory app canvas |
-  | `02 Structural` | `--cc-surface-02-structural` | `#EFEAE0` (alt `#F1ECE3`) | Sidebar rail, mobile drawer, segmented tracks |
-  | `03 Elevated` | `--cc-surface-03-elevated` | `#FFFFFF` | Cards, form inputs, dropdowns, active nav/segment |
-  | `04 Feature` | `--cc-surface-04-feature` | `#F7F1E5 → #EFE4CF` | Soft Champagne highlights & premium actions |
-  | `05 Immersive` | `--cc-surface-05-immersive` | `#25221E → #2F2B26` | Warm Obsidian (`#F4EFE6` ink, `#C8C0B4` muted, `#B8965A` brass) |
-- **Geometry, Borders, Ambient Shadows & Motion:**
-  - Radii: `--cc-radius-xs: 8px`, `sm: 10px`, `md: 12px`, `lg: 16px`, `xl: 20px`, `2xl: 24px`, `full: 9999px`.
-  - Borders: delicate `1px` warm hairlines (`rgba(61,56,48,0.08)` subtle, `0.12` default, `0.18` strong, `#8B7355` focus, `rgba(184,150,90,0.36)` brass).
-  - Top edge highlights: `--cc-highlight-top` (`inset 0 1px 0 rgba(255,255,255,0.85)`), `--cc-highlight-top-dark` (`inset 0 1px 0 rgba(244,239,230,0.10)`).
-  - Ambient shadows: warm umber diffused (`--cc-shadow-xs`, `--cc-shadow-sm`, `--cc-shadow-md`, `--cc-shadow-float`, `--cc-shadow-immersive`) — never heavy black drop shadows.
-  - Timing: `120–200ms` (`--cc-dur-fast: 120ms`, `base: 160ms`, `slow: 200ms`, `--cc-ease-settle: cubic-bezier(0.16, 1, 0.3, 1)`), strictly honoring `prefers-reduced-motion`.
-  - Focus: keyboard-only `--cc-focus-ring` (`0 0 0 2px #FAF7F2, 0 0 0 4px #B8965A`) and `--cc-focus-ring-dark` (`#25221E` inner ring).
-- **Proportional Confident Typography (never force `700` onto every control):**
-  | Weight | Token | Assigned Roles |
-  | :--- | :--- | :--- |
-  | `700` Bold | `--cc-weight-emphasis` | Primary CTA buttons, active tabs/segments/filter chips, active nav item, section/card titles, product dropdown titles (`boldTrigger`), prominent form labels |
-  | `600` Semibold | `--cc-weight-control` | Secondary/tertiary/destructive buttons, unselected tabs/segments/filter chips, inactive primary sidebar/nav items, dense compact controls |
-  | `400–500` Regular/Medium | `--cc-weight-body` / `-medium` | Editorial reading copy, descriptions, nested secondary nav labels, supporting metadata & hints (`--cc-ink-muted-aa: #6E665B` for WCAG AA text; `--cc-ink-muted: #8B8275` reserved for large/decorative/non-text accents) |
-  - Never use font weights below `400`. Keep font loading lean (no new external font families).
-- **Explicit Exclusions:** No bulky/blocky 3D bevels, no thick bottom or left colored accent borders, no heavy dark drop shadows, no excessive glassmorphism, no flat monochromatic beige layering, no pure `#000000`, and no `375px` mobile horizontal overflow. Global propagation across the remaining 20+ modules awaits Phase 10 after visual approval of the Phase 04 reference checkpoint (`AppLayout.tsx`, `SidebarNavTree.tsx`, `CustomSelect.tsx`, `CustomDatePicker.tsx`).
-
-### 3.2 Critical Product & Workspace Contracts
-1. **Gmail-First Auth & Preview Mode:**
-   - Active landing page (`App.tsx`) is `components/Home22CopyLandingPage.tsx` behind the client-side `ComingSoonPage` preview gate (`components/NewLandingPage.tsx` and archived landing variants remain in repo). Primary login CTA routes to `/app/login` with `Continue with Gmail` spotlighted above collapsed email/password login and `Preview without login`.
-   - `/api/config/public` backs up client Supabase config if `VITE_*` build env vars are missing — never leave Gmail OAuth silently broken.
-   - In Preview mode, sending a chat message prompts login (`"This is a preview, login to start chatting"`) without calling AI endpoints or mutating credits.
-2. **Workspace Navigation & Admin Isolation (Documented Drift Preserved):**
-   - Original constitution specified 5 user nav items (`Overview, Chat, Profiles, Reports, Credits`) with zero Admin menu links; live `components/app/AppLayout.tsx` currently renders 9 primary items (`Home, Chat, Consultants, Notes, Favourites, Profiles, Chart Intelligence, Apps, Reports`), a collapsible `Settings` drawer (`Credits, App settings, Data, Support`), and a conditional `Admin` link visible **only** when `appUser?.is_admin && !isPreviewMode`.
-   - Regardless of nav count, **never** expose developer/backend status cards (e.g., `Platform Environment Readiness`) to ordinary users on Dashboard/Home, and keep `/app/admin` strictly protected by `users.is_admin = true` on client and `requireAdmin` middleware on server. Any consolidation back to 5 links requires founder approval.
-3. **Profiles (`You` Default + `short_name`):**
-   - Users can mark one profile `is_default = true` (`"You"`) and assign `short_name` for quick selection across Dashboard toggles, Chat folders, and Headers. Birth data edits on activated profiles are restricted cleanly.
-4. **Chat & Practitioner Integrity Contracts:**
-   - **Naming:** In-app user workspace uses **Chat** (renamed from *Chat Studio*), **Consultants** (`CONSULTANTS_ONLY_MODE = true` in `lib/companionV2Schema.ts`, mapping to `companions` DB tables), and **Vedic Astrologer** (`vedic_astrologer`, backward-compatible alias `council_synthesis` from migration `014`) as default Council practitioner; default focus/area starts with **General**.
-   - **Context Integrity Lock:** Profile, Practitioner, and Area of Life lock once a conversation starts (changing person or life focus starts a new thread). Only **Output Format** and **Language** remain adjustable mid-chat inside a collapsible control drawer/popover. Composer primary action is **Send**, with **Voice** beside it.
-   - **Persisted User Chat Settings:** Top-right settings modal controls Font Size, Default Astrologer/Practitioner, Default Language, and Personal Name, persisted in `users`. Sidebar omits noisy numeric word counts (`w`).
-   - **Removed Pace Modes:** The obsolete `Natural` / `Just Listen` / `Help Me Think` pace modes were removed and **must not** be silently reintroduced.
-   - **Practitioner Preservation:** Preserve individual consultant identities, voices, nuances, dialogues, specialist rules, group rules, `C5` memory isolation, draft/publish states, version rollback, config import/export, and Admin per-stage/per-item OpenRouter model overrides. **Do not tune personalities, tone, verbosity, or follow-up suggestions while analytical infrastructure / Phase 03C validation is blocked.**
-5. **Dynamic Admin Governance:**
-   - Active experts/consultants, modes, quick tools (`Question Generator`, `Prompt Expander`, `Prompt Optimizer`), reports catalog, prompt chains, and model overrides are managed dynamically via `/app/admin` and invalidate server caches on write.
-
----
-
-## 4. Engineering, Runtime & Security Standards
-
-- **Verify Repo Reality Before Proposing:** Inspect the actual codebase, branches/commits, migrations (`001–031`), and environment configs before proposing changes. Verify project identity (`middlesun/Cosmic-Chatbot-SAAS`) and reject unrelated workspace artifacts. Reuse existing architecture; never build parallel calculation engines, parallel preparation queues, or unnecessary rewrites.
-- **Tech Stack & Runtimes:**
-  - Frontend: React 19, TypeScript, Vite (`vite.config.ts`), React Router DOM (`App.tsx`, `components/app/AppRoutes.tsx`), Tailwind CSS, `lucide-react`, `react-markdown`, `remark-gfm`, `pdf-lib`.
-  - Node Dev / Preview: Express 5 (`server.ts` + `server/app.ts`) on port `3000` (`npm run dev` / `npm start` via `tsx server.ts`).
-  - Production Edge: Cloudflare Workers (`worker.ts` + `wrangler.jsonc` with `"keep_vars": true` and `nodejs_compat`).
-  - Core Analytical Web-Purity: Keep `0 node:*` built-in imports across `server/services/v2Engine/`, `analyticalKernel/`, `chartIntelligence/`, `analyticalToolkit/`, and `orchestration/`. (Keep any CLI-only `node:fs`/`path`/`url` helpers isolated in CLI wrappers outside Worker-bundled builders.)
-- **Persistence, Snapshot Isolation & Zero-Egress Discipline:**
-  - Supabase PostgreSQL + Auth + PostgREST (`lib/supabaseClient.ts`, `server/lib/supabaseAdmin.ts`, `supabase/migrations/001–031`) remains authoritative for profiles, snapshot identity, and preparation queue lifecycle.
-  - Persist reusable compressed natal intelligence (`profile_analytical_snapshots`) separately from date-scoped temporal caches (`profile_temporal_snapshots`) and shared `daily_transits`.
-  - **Never use `select('*')`** on heavy JSON/text columns (`profiles.chart_json`, `chart_text_context`, `natal_truth_dossier_json`, `report_orders.step_outputs_json`, `final_markdown`, `slices_json`) in list, sidebar, middleware, or polling routes. Paginate `messages` and cache read-mostly configs with TTL + Admin write invalidation.
-  - Never recompute expensive natal kernels inline on Cloudflare Workers Free (`10 ms` CPU ceiling). A dedicated slim Cloudflare Workers Paid (`$5/mo`) preparation Worker + Queue + Cron architecture is the **latest proposed direction** — **not yet implemented or proven live**.
-- **Security, IP & Financial Integrity:**
-  - Server-side secrets only (`process.env`, zero client UI for API keys, zero `VITE_` secret exposure). `system_prompts` has zero client RLS read access; enforce `detectPromptExtractionAttempt` + streaming output sanitizer + `server/lib/logger.ts` secret redaction.
-  - Strict RLS, ownership (`403 PROFILE_FORBIDDEN`), admin (`403 ADMIN_LAB_FORBIDDEN`), version (`409 CHART_VERSION_MISMATCH`), sanitized error responses, and **privacy-safe Consultation Inspector exports** (scrubbing nested lat/lon coordinates and identifiers; never exposing raw system prompts, `ISR`, or internal traces to ordinary users).
-  - Read real IP from `cf-connecting-ip` (fallback `x-forwarded-for`), store hashed IP metadata, and enforce fuzzy duplicate-chart abuse checks on free tiers without blocking paying `pro`/`guru` tiers.
-  - Atomic credit mutations (`SELECT ... FOR UPDATE` RPCs `deduct_user_credits`, `grant_user_credits`), HMAC-SHA256 verified idempotent Dodo webhooks, automatic failure refunds, and retry user-message deduplication.
-- **Database & Spending Boundaries:**
-  - Forward-only additive migrations (`032+`); **never edit already-applied historical migrations (`001–031`)**.
-  - Never prune historical snapshots or `PAR` (`027`) data destructively without explicit retention & lineage safety analysis.
-  - **Zero unapproved spend or live mutations:** Never purchase paid infrastructure, call paid OpenRouter/ephemeris APIs unnecessarily, apply live SQL migrations, run broad production backfills, or alter live Cloudflare/Supabase configs without explicit founder approval.
-
----
-
-## 5. Collaboration, Verification & Documentation Continuity Protocol
-
-### 5.1 Required Pre-Work & Approval Gate
-1. **Mandatory Onboarding Read:** Before substantial analysis or code changes, read:
-   - `/AGENTS.md` *(this file)*
-   - `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md` *(binding architectural preservation mandate, `C0–C9` + `I3`/`I4` execution sequence, boundaries, acceptance gates)*
-   - `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md` *(chronological verification ledger, exact changed files, caveats, recoverable references)*
-   - `/docs/PROJECT_STATUS.md` *(concise living state, active operational acceptance gate, exact next action)*
-   - `/docs/DEVELOPMENT_PLAN.md` *(broader product & engineering roadmap `03C–05`, backlog)*
-   - `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md` *(infra limits, budgets, `OPS-001`–`OPS-016`, `ADR` register, runbooks)*
-   - `/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md` *(frozen `P0–P8` analytical & toolkit ledger)*
-   - `/docs/AUTONOMOUS_PREPARATION_SERVICE.md` & `/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md` as relevant.
-   *(If any referenced file appears missing or outdated, verify on disk — never invent status.)*
-   - **Consolidated Archive Index:** Historical kernel specifications, phased implementation plans, `DEV08–DEV10` checkpoints, legacy formula/SUTRA references, and knowledge-transfer docs are consolidated verbatim into `/docs/volumes/VOL_01..06_*.md`. Always consult **`/docs/DOCS_INDEX.md`** to map any original `docs/*.md` filename (including legacy references in code comments) to its volume, section anchor, and exact line range before concluding a doc is missing.
-2. **Analyse First:** Report existing code paths, root causes, options, dependencies, risks, scope, expected acceptance tests, and decisions required before editing when scope, architecture, UX, or spending is non-trivial. Wait for founder approval on scope or expenditure.
-3. **Implementation & Verification:** Implement approved self-contained checkpoints without breaking existing interfaces; run targeted `npx tsx scripts/verify*.ts` regressions alongside `npm run lint` (`tsc --noEmit`) and `npm run build` (`vite build`). Never fabricate tests or claim unverified success.
-4. **AI Studio Import & Repository Integrity Protocol (`2026-12-11` Incident):**
-   - **Observed Evidence:** Initial imported workspace inventory in AI Studio contained **exactly `1,000` files** excluding `bun.lock` (`1,001` files on disk prior to recovery), omitting critical source, configuration, and migration files (`worker.prep.ts`, `worker.ts`, `wrangler.jsonc`, `wrangler.prep.jsonc`, `vite.config.ts`, `tsconfig.json`, `types.ts`, `supabase/migrations/035*`, `supabase/migrations/036*`, `tarot cards.json`, and prior `.aistudio/artifacts/` notes) right after `supabase/migrations/034_knowledge_astrology_curated.sql` when compared against canonical GitHub (`middlesun/Cosmic-Chatbot-SAAS` commit `35289d56ce` at `1,012` files).
-   - **Root-Cause Posture:** AI Studio import truncation is strongly suspected, though the precise underlying platform mechanism remains unconfirmed. Targeted restoration recovered the previous `VERIFIED_OFFLINE` `I2-1` deliverables (`1,008` files on disk; `866/871` `main` files matched byte-for-byte), while `035`, `036`, and `tarot cards.json` remain pending authoritative restoration.
-   - **Mandatory Handover Rule:** Future agent handovers **must** reconcile any imported workspace against a trusted external canonical GitHub tracked-file inventory before beginning implementation. **Missing files must never automatically be treated as intentional deletions**, and a passing `vite build`/`tsc --noEmit` or local file count (such as `1,008`) must **never** be treated as proof of complete repository integrity.
-5. **Mandatory 7-Step Agent Handover Procedure:**
-   Every incoming/outgoing agent handling Chart Intelligence operationalisation must execute all 7 steps in `docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md` §2:
-   1. Verify repository identity (`middlesun/Cosmic-Chatbot-SAAS`), baseline revision, workspace changes, and import completeness before modifying files.
-   2. Read `/AGENTS.md`, `CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`, `CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, `OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`, `PROJECT_STATUS.md`, and `DEVELOPMENT_PLAN.md`.
-   3. Confirm latest founder-accepted checkpoint, recoverable source files, active caveats, and single next permitted assignment.
-   4. Verify migrations, runtime config, and listed dependencies on disk before proposing or writing code.
-   5. Propose small subphases (`C2-A`, `C2-B`, etc.) for non-trivial scope without renumbering `C0–C9`; obtain founder approval first.
-   6. Execute strictly within approved scope and run targeted offline verification (`0` unapproved deploy/DB/API spend).
-   7. Append a complete 14-field entry to `CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, update concise pointers in `CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md` and `PROJECT_STATUS.md` (plus `OPS-*`/`ADR-*` if changed), ensure changed files/manifests are recoverable, and **STOP** awaiting founder review.
-
-### 5.2 Evidentiary Tagging Discipline
-Every technical or status claim in code handoffs and documentation must distinguish reality honestly using these tags:
-- `IMPLEMENTED` — Code, SQL, or config exists on disk.
-- `VERIFIED_OFFLINE` — Executed and passed locally in Node/fixtures (`0` live cloud/paid assumptions).
-- `VERIFIED_PRODUCTION` — Confirmed against live deployed Cloudflare Workers + live cloud Supabase / live vendor logs.
-- `HISTORICAL_REPORT` — Recorded in an earlier checkpoint/log without current re-execution.
-- `ESTIMATE` — Arithmetical or resource projection awaiting live telemetry.
-- `PROPOSED` — Approved or unapproved architectural/design proposal not yet implemented on disk.
-- `UNRESOLVED` / `UNVERIFIED_EXTERNAL` — Open defect, blocker, or external reference comparison (`JHora`/`PyJHora`/`Swiss Ephemeris`) still pending.
-
-Record exact commands, outcomes, environment, caveats, and remaining failures. **Local offline passes are never production proof.**
-
-### 5.3 Documentation Ownership & Update Duty
-Avoid duplicate or conflicting sources of truth. Update affected documents **in the same checkpoint change** whenever approved work or live verification changes state:
-
-| Document | Authoritative Ownership |
+| Domain | Mandatory Pre-Read |
 | :--- | :--- |
-| **`/AGENTS.md`** *(this file)* | Enduring philosophy, analytical invariants, design/UX contracts, security/engineering rules, agent collaboration protocol |
-| **`/Chart Intelligence Plan/README.md`** | Permanent entry point for paused Chart Intelligence development (`STRATEGIC_DECISION.md`, `RESUMPTION_CHECKPOINT.md`, `CHART_INTELLIGENCE_MASTER_HANDOVER.md`, and `/docs/` indexes) |
-| **`/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`** | Controlling Chart Intelligence execution plan: Binding Architectural Preservation Mandate (§0), `C0–C9` + `I3`/`I4` sequence, dependencies, boundaries, release gates, and current checkpoint status *(supersedes proposed `CHART_INTELLIGENCE_DEVELOPMENT_MASTER_PLAN.md`)* |
-| **`/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`** | Permanent append-only chronological ledger of Chart Intelligence checkpoint implementations, verification commands/results, limitations, and recoverable source references (14 mandatory fields per entry) |
-| **`/docs/PROJECT_STATUS.md`** | Concise living summary of current state, verified offline vs. live evidence, Operational Acceptance Gate (§4), and exact next action (referencing Master Plan & Changelog without duplicating lengthy history) |
-| **`/docs/DEVELOPMENT_PLAN.md`** | Canonical product & engineering roadmap: existing capabilities, completed checkpoints, post-gate phases (`03C–05`), future R&D backlog |
-| **`/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`** | Single operational master: infra limits, budgets, caching contracts, `OPS-001`–`OPS-016` register, `ADR` register, SQL audits, runbooks, verification register |
-| **`/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md`** | Frozen `P0–P8` analytical kernels (`K01–K10`, `Q01–Q08`, `T01–T08`, `AT01–AT08`, `O01–O12`) & traceability matrix |
-| **`/docs/AUTONOMOUS_PREPARATION_SERVICE.md`** | Preparation queue/worker service architecture & runner operational guide |
-| **`/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md`** | Numerical parity & astronomical convention discrepancies (`Issues #1–#8`, `OAR-01`–`OAR-10`) |
-| **`/docs/DOCS_INDEX.md`** | Master redirect index, task-based lookup guide, and reconstruction contract for consolidated `/docs/volumes/VOL_01..06_*.md` archive documents |
-| **`/scripts/SCRIPTS_ARCHIVE_INDEX.md`** | Redirect index for archived one-time utilities, legacy benchmarks, and superseded sub-phase scripts stored outside AI Studio (`archive/scripts/`) |
-| **`/supabase/MIGRATIONS_ARCHIVE_INDEX.md`** | Non-executable historical migration reference containing doc-recorded status log **plus complete verbatim SQL of all `27` archived migrations (`001–024`, `033–035`)** — consult actual SQL via `grep -n 'SQL_SOURCE_'` when investigating historical tables, RPCs, triggers, or RLS (cross-check retained `025–057` & live DB) |
-| **`/ROADMAP.md`** | Preserved historical record of initial Phases 1–6 SaaS buildout; defers active product/engineering direction to `/docs/DEVELOPMENT_PLAN.md` |
+| All substantial tasks | Full `/AGENTS.md` (disk) + `/docs/PROJECT_STATUS.md` |
+| UI/UX/typography/design | `/docs/AGENT_OPERATING_REFERENCE.md` §2, `/index.html`, `/components/app/ui/primitives.tsx`, `/DESIGN_CHANGE_REGISTER.md` (as relevant), `DEV09`/`DEV10` (`VOL_03` via `/docs/DOCS_INDEX.md`) |
+| Chart Intelligence, kernels (`V2`,`K/Q/AT/O`), prep worker, consultation integration | **Full preserved mandate:** `/Chart Intelligence Plan/README.md`, `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md`, `/docs/CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md`, `/docs/PROJECT_STATUS.md`, `/docs/DEVELOPMENT_PLAN.md`, `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`, `/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md`, `/docs/AUTONOMOUS_PREPARATION_SERVICE.md`, `/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md` |
+| Temporal (`T01–T08`, transits, dasha) | CI mandate above (kernel edits) + `/docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md` + `K09` via `/docs/DOCS_INDEX.md` |
+| Chat, Consultants, Instant Clarity, shared Vedic | `/docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md` (incl. §7), `/docs/INSTANT_CLARITY_CLOSURE_AND_HANDOVER.md`, `/docs/AGENT_OPERATING_REFERENCE.md` §3 |
+| Auth, security, payments, wallet | `/docs/SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md`, `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`, retained SQL (`051–057`, `draft_058`) |
+| Admin console & operational controls | `/docs/SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md`, `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`, `/docs/AGENT_OPERATING_REFERENCE.md` §3 (`Dynamic Admin Governance`) |
+| Cloudflare, Supabase, deploy, recovery | `/docs/CLOUDFLARE_DEPLOYMENT_AND_RECOVERY.md`, `/docs/AUTONOMOUS_PREPARATION_SERVICE.md`, `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`, `/docs/AGENT_OPERATING_REFERENCE.md` §4 |
+| Verification & archived scripts | `/scripts/SCRIPTS_ARCHIVE_INDEX.md` (before declaring missing/running tests) + relevant `scripts/archive-volumes/VOL_S*.md` |
+| Migrations & historical schema | `/supabase/MIGRATIONS_ARCHIVE_INDEX.md` (non-executable SQL `001–024`, `033–035`) + retained `025–057` & `drafts/` |
+| Docs, roadmap, handovers, file economy | `/docs/DOCS_INDEX.md` (routing hub), `/docs/DEVELOPMENT_PLAN.md`, `/docs/PROJECT_STATUS.md`, `/docs/AGENT_OPERATING_REFERENCE.md` §§5–7, Master Plan §2 |
 
-Rules when updating documentation:
-- Keep the separate parallel UX track (`UX-01` / `DESIGN_CHANGE_REGISTER.md`) independent from primary engineering recovery docs; merge only at agreed checkpoints.
-- Preserve stable `OPS-001`–`OPS-016` and `ADR` IDs; mark superseded decisions explicitly rather than erasing history.
-- Record branch/commit, applied migrations vs. disk migrations, deployment state, remaining blockers, and next approval required.
-- **Never commit real API keys, secret tokens, passwords, personal profile UUIDs, personal emails, birth dates/times/coordinates, or raw private consultation traces into any Markdown file.**
+## 3. Analytical, Epistemic & Shared Vedic Intelligence Invariants
 
-### 5.4 Consolidated Workspace File Tree (`docs/`, `scripts/`, `supabase/`)
+1. **Full Fidelity:** Never drop calculations, sub-layers, or qualifiers for hosting limits without approval. Keep profile identity, tradition, conventions, birth-time precision, and bundle version explicit.
+2. **Authoritative Hierarchy:** Deterministic **V2 Engine** (`Layer A/B/C`, `canonicalStrength`, `profileBridge`), **`K01–K10`** (`REFINE`), **`Q01–Q08`**, and **`T01–T08`** govern Vedic Sidereal truth. **`AT01–AT08`** (`82` interfaces) serve grounded evidence via `AnalyticalToolkitGateway`; **`O01–O12`** orchestrates framing, blind lenses, counter-analysis, `REFINE`, memory, expression. **LLMs express evidence — never invent, override, or silently "improve" it.** Never revive legacy hybrid Vedic dossiers, obsolete `SUTRA` prompt dumps, or legacy formula cartridges as competing authorities.
+3. **Tradition Isolation:** Keep Vedic Sidereal, Western Tropical, Hellenistic, Tarot, Numerology, and Clarity strictly isolated. Never leak Vedic `AT01–AT08` into Western or imply equivalent `K/Q/T` depth for Western/Hellenistic/Modern. Tarot/Numerology use own deterministic inputs only.
+4. **Prohibited Fabrications & Math Invariants:** Never fabricate probabilities (`canonicalEventProbability: null`, `probabilityAuthorized: false`) or scalar composite scores (`canonicalComposite*: null`, `compositeAuthorized: false`). Deterministic math ≠ empirical validation (`empiricalStatus: 'not_validated'` until `DEV22`). **`I01` Non-Subtraction:** keep Support (`S`/`T_S`) and Constraint (`C`/`T_C`) separate. **Rahu/Ketu `null` Isolation** (not `0`) for classical 7-planet Shadbala/Ashtakavarga. Preserve `Strong Kleene` 3-valued activation, half-open `[start, end)` intervals, `Q08` sensitivity, and explicit True/Mean Node (`OAR-10`) & Dasha year-length (`365.2425`/`365.2422`/`360`/`365.25636`).
+5. **No Substitute Evidence & Failure Refunds:** Missing/pending/stale/failed snapshots ≠ evidence; prior interpretations, memory notes, or legacy summaries must never impersonate completed `K/Q/T/AT`. Preserve `K10` status and `EntityRef`; distinguish *unavailable/pending* from *negative finding*. Atomic refunds required for failed consultations and Deep Research runs.
+6. **Shared Vedic Backbone & Active Temporary IC Policy:** Layers `01–04` (Chart Intelligence, Temporal Intelligence, Adaptive CI/JEV, Master Prompts/Modifiers) serve as the single Vedic backbone across ChatBot, Consultants, Instant Clarity, Life Portrait, Chart Insights, Time Tracker, Apps, and future Vedic products (no parallel authorities; reuse `resolveMasterPromptFromDb` / `buildAdaptiveCiSystemPrompt`; register: `/docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md`). **Temporary Policy (`2026-12-25`, `IMPLEMENTED`/`VERIFIED_OFFLINE`/`UNVERIFIED_LIVE`):** Paid Instant Clarity defaults to **`deterministic_only`** (Essential Integrity Gate + 1-retry synthesis + pre-purchase prompt readiness gate) — **not** comprehensive factual verification. `full_llm_verify_autocorrect` (`verifyAndAutoCorrectConsultation()`) stays **100% preserved & executable**, inactive by default pending benchmark sign-off (Register §7).
 
-Post-integration layout after applying both the **Documentation Consolidation (`64 → 38`)** and **Scripts & Migrations Optimisation (`192 → 141`)** packages (combined reduction: **`−77` files**):
+## 4. Security, Privacy, Financial Integrity & Runtime Rules
 
-```text
-docs/                                                       (38 files | −26 net; redirect hub: DOCS_INDEX.md)
-├── DOCS_INDEX.md                                           (central lookup & original-path redirect table)
-├── PROJECT_STATUS.md                                       (living state & active gate)
-├── DEVELOPMENT_PLAN.md                                     (product & engineering roadmap 03C–05)
-├── CHART_INTELLIGENCE_OPERATIONALISATION_MASTER_PLAN.md    (controlling CI plan & mandate)
-├── CHART_INTELLIGENCE_OPERATIONALISATION_CHANGELOG.md      (append-only CI changelog)
-├── OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md          (OPS-001–016, ADRs, budgets, runbooks)
-├── SECURITY_AND_COMMERCIAL_ISSUE_REGISTRY.md               (security, commercial & ChatBot D registry)
-├── VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md              (shared Vedic backbone, AC01–AC12, 76-error register)
-├── SHADBALA_BHAVABALA_ISSUE_REGISTER.md                    (Shadbala/Bhavabala register; 7 code refs)
-├── FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md                  (frozen P0–P8 ledger)
-├── INSTANT_CLARITY_CLOSURE_AND_HANDOVER.md                 (Instant Clarity closure & handover)
-├── AUTONOMOUS_PREPARATION_SERVICE.md                       (prep queue/worker ops guide)
-├── CLOUDFLARE_DEPLOYMENT_AND_RECOVERY.md                   (Cloudflare deploy & recovery guide)
-├── ANALYTICAL_KERNEL_K07.md                                (script-read: auditVerificationReport.ts)
-├── DEV07_K08_K09_CHECKPOINT.md                             (script-read: auditVerificationReport.ts)
-├── QUANTITATIVE_KERNEL_Q01.md                              (script-read: auditVerificationReport.ts)
-├── QUANTITATIVE_KERNEL_Q02.md                              (script-read: auditVerificationReport.ts)
-├── QUANTITATIVE_KERNEL_Q05_Q06.md                          (script-read: verifyQ05Q06Acceptance.ts + audit)
-├── QUANTITATIVE_KERNEL_Q07_Q08.md                          (script-read: verifyQ07Q08Acceptance.ts)
-├── UPCOMING_ENGINE_ARCHITECTURE.md                         (script-read: auditVerificationReport.ts)
-├── volumes/                                                (6 verbatim archive volumes | 33 source docs)
-│   ├── VOL_01_ANALYTICAL_KERNELS_K01_K06.md                (6 docs | K01–K06)
-│   ├── VOL_02_KERNEL_SPECS_K05_K09_AND_DIRECTIVE.md        (6 docs | Approval Directive + K05–K09 specs)
-│   ├── VOL_03_QUANTITATIVE_AND_DEV_CHECKPOINTS.md          (5 docs | Q03–Q04, DEV08–10, V2 Layer C)
-│   ├── VOL_04_PHASED_IMPLEMENTATION_PLANS_ARCHIVE.md       (5 docs | P0–P8, DEV06, DEV07, Pkg 05, Q02)
-│   ├── VOL_05_ASTROLOGY_ENGINE_LIBRARIES_AND_SCHEMAS.md    (8 docs | Vedic/Western libs, DKP/JEV, SUTRA)
-│   └── VOL_06_PROJECT_HISTORY_CONFIG_AND_IDEAS.md          (3 docs | KT, Phase 2 guide, Ideas)
-├── specs/
-│   └── CosmicCouncil_Final_Foundational_Development_Master_v1.0_7643de8c.md  (standalone 531 KB spec)
-├── catalogue/
-│   └── instant_clarity_curated_20_import.json              (1 file | script-read)
-├── phase2-exports/                                         (6 JSON files | A–C script-read, D templates)
-└── v2-templates/                                           (4 JSON files | retained untouched)
+- **Secrets & IP:** Server-side secrets only (`process.env`, zero client key UI, zero `VITE_` secrets). `system_prompts` zero client RLS; keep `detectPromptExtractionAttempt`, streaming sanitizer, and `server/lib/logger.ts` redaction.
+- **Access & Privacy:** Strict RLS, ownership (`403 PROFILE_FORBIDDEN`), admin (`403 ADMIN_LAB_FORBIDDEN`), version (`409 CHART_VERSION_MISMATCH`), sanitized errors, privacy-safe Inspector exports (scrub nested lat/lon & IDs; no raw prompts/`ISR`/traces to users). IP from `cf-connecting-ip` (fallback `x-forwarded-for`), hashed; fuzzy duplicate-chart checks on free tiers without blocking `pro`/`guru`.
+- **Finance:** Atomic RPCs (`SELECT ... FOR UPDATE`: `deduct_user_credits`, `grant_user_credits`), HMAC-SHA256 idempotent Dodo webhooks, automatic failure refunds, retry message deduplication.
+- **Persistence & Purity:** Reuse Supabase snapshots (`profile_analytical_snapshots`, `profile_temporal_snapshots`, `daily_transits`). **Never use `select('*')`** on heavy JSON/text columns in list/sidebar/middleware/polling routes; paginate `messages`; TTL-cache configs + Admin invalidation. Never recompute natal kernels inline on Free `10 ms` CPU. Keep **`0 node:*`** in `server/services/v2Engine/`, `analyticalKernel/`, `chartIntelligence/`, `analyticalToolkit/`, and `orchestration/`. Reuse existing architecture — no parallel engines/queues.
+- **Image Storage:** Supabase Storage holds generated/migrated artwork; do not commit large image collections to GitHub. Upload before integrating (or ask founder for public URL); preserve existing asset refs unless authorised.
 
-scripts/                                                    (107 files | −25 net; 26 Group B archived externally)
-├── SCRIPTS_ARCHIVE_INDEX.md                                (redirect index for archived scripts)
-├── lib/                                                    (2 files: cliEnv.ts, snapshotArtifactBuilder.ts)
-├── fixtures/                                               (7 files: 3 charts/ + 3 JSONs + freeastroapiExportAdapter.ts)
-├── validateCloudflareInfra.mjs / verifyDeploymentHealth.mjs (package.json build & cf:* scripts)
-├── runPreparationWorker.ts / backfillSnapshots.ts          (operational CLIs)
-├── auditVerificationReport.ts / auditKnowledgeCatalogReconciliation.ts  (cross-script deps)
-├── verifyOperationalFixes.ts / verifyCloudflareOptimizations.ts / verifyProductionBudgets.ts /
-│   verifyAnalyticalEquivalence.ts / verifyPhase2SnapshotIsolation.ts    (package.json verify:i2)
-└── [86 retained verification & regression suites]          (77 Group A + 9 Group C conditional retained)
+## 5. Product Voice, UX & Design Guardrails
 
-supabase/                                                   (34 files | −26 net; 27 Group B archived externally)
-├── MIGRATIONS_ARCHIVE_INDEX.md                             (redirect index & doc-recorded migration log)
-└── migrations/                                             (29 numbered SQL files + 4 drafts)
-    ├── 025–032, 036–038                                    (11 confirmed-applied, script-read)
-    ├── 039–047, 049–050                                    (11 Group D: unapplied/pending/uncertain — retained)
-    ├── 051–057                                             (7 recent confirmed-applied security/finance/IC)
-    └── drafts/                                             (4 unapplied drafts: draft_048, draft_058, 2 unnumbered)
-```
+- **Identity & Voice (*Modern Observatory Journal*):** Dual horizon (personal guidance + research observatory); genuine Council metaphor. Calm, grounded, empathetic counsel: **zero fear-mongering, fatalism, superstition exploitation, ritual/gemstone upsells, medical/legal diagnoses, or guaranteed financial claims.** Safety, medical, legal, and hard deadlines override timing advice. Pair Jyotish terms with plain-English notes; respect **Desh-Kaal-Patra** (`life_context_json`). Explicitly identify AI practitioners as software **without human lived experience**. Domain (`.pro` vs `.chat`) remains open.
+- **Strict Content Preservation:** Never rewrite, invent, paraphrase, or remove marketing copy, labels, legal copy, or pricing tiers unless instructed.
+- **Design & Controls:** Mobile-first (`>95%`, zero overflow, `@container ci-panel`, `100dvh` Chat). Canvas `#FAF7F2` — **never pure `#000000`**. Do not alter `DEV09` drift or Phase 04 tokens without approval (Layer 02 §2; source of truth: `/index.html` + `components/app/ui/primitives.tsx`). **Never raw `<select>`/`<input type="date">`** (`CustomSelect.tsx`, `CustomDatePicker.tsx`).
+- **Workspace Contracts:** Gmail-first auth + Preview mode (no AI/debits). Nav drift (`5` vs `9+Settings+Admin`) open; never show dev readiness cards to users; isolate `/app/admin`. Naming: `Chat`, `Consultants`, `Vedic Astrologer`, `General`, `You` (`is_default`) + `short_name`. Context Integrity Lock (only Output Format/Language change mid-chat); persisted user Chat settings; **removed pace modes (`Natural`/`Just Listen`/`Help Me Think`) stay removed**. Preserve consultant identities/rules/`C5` memory/versions/overrides — **do not tune personalities/tone/verbosity/suggestions while CI/`03C` paused/blocked**. Dynamic Admin writes invalidate caches.
 
-*External archives (kept outside the AI Studio workspace): `docs/` original 64 files in `CosmicCouncil_Consolidated_Documentation.zip` (`rollback/`); `scripts/` 26 Group B files and `supabase/` 27 Group B files (`001–024`, `033–035`) in `CosmicCouncil_Scripts_And_Migrations_Optimisation.zip` (`archive/`).*
+## 6. Evidence Tagging, Planning & Handover Protocol
 
----
+- **Tags:** `IMPLEMENTED`, `VERIFIED_OFFLINE`, `VERIFIED_PRODUCTION`, `HISTORICAL_REPORT`, `ESTIMATE`, `PROPOSED`, `UNRESOLVED`/`UNVERIFIED_EXTERNAL`, `UNVERIFIED_LIVE`. Cite exact commands, outcomes, environment, and caveats. **Offline ≠ production proof.**
+- **Analyse First & Verify:** Report paths, root causes, options, deps, risks, scope, tests, and decisions before non-trivial edits; await founder approval. Run targeted offline suites + `npm run build` + `cf:validate` + `npm run lint` (report `OUTSTANDING_FOR_CI` honestly if sandbox OOMs `tsc`; never weaken config). Never fabricate tests.
+- **7-Step Handover (Master Plan §2 / Layer 02 §6):** (1) Verify repo/baseline/imports; (2) Read required docs; (3) Confirm checkpoint/caveats/next task; (4) Verify migrations/configs/deps on disk; (5) Propose small subphases (`C2-A`, etc.) without renumbering `C0–C9`, get approval; (6) Execute in scope + offline verify; (7) Append 14-field changelog entry, update Master Plan, `PROJECT_STATUS.md`, `OPS-*`/`ADR-*`, recoverable manifest, **STOP**.
+- **Doc Hygiene & Impact Check:** Single owner (`AGENT_OPERATING_REFERENCE.md` §5); keep `UX-01`/`DESIGN_CHANGE_REGISTER.md` separate; preserve `OPS-001`–`016`/`ADR` IDs. After substantive changes, check impact on architecture/deps, governing rules, live/offline status, issue/reliability registers, verification obligations, and `DOCS_INDEX.md` — update existing authoritative docs instead of creating redundant records, preserving founder authority over unresolved decisions. **Never commit secrets, tokens, passwords, UUIDs, emails, birth data/coords, or private traces to Markdown.**
 
-## 6. AI Studio Import Integrity & Image Storage Policy
+## 7. Archive Navigation & On-Demand Script Lifecycle
 
-### AI Studio Import Integrity — Critical Instruction
+- **Indexes:** `/docs/DOCS_INDEX.md` (`VOL_01..06`), `/scripts/SCRIPTS_ARCHIVE_INDEX.md` (`33` files: `25` executables + `7` `VOL_S*.md` covering `107` archived scripts + index), `/supabase/MIGRATIONS_ARCHIVE_INDEX.md` (non-executable SQL `001–024`, `033–035`; `025–032`, `036–057` + 4 drafts retained). Distinguish **intentionally archived** from **unexpectedly missing**. Historical SQL stays **non-executable** unless deliberately restored via authorised recovery.
+- **On-Demand Script Lifecycle (Mandatory):** Consult index before declaring missing → read original logic (`grep -n` + windowed `view_file`) before editing covered code → restore complete dependency groups (`q02_audit`, `knowledge_dryrun`) → **never fabricate tests or silently skip verification** → protect modified local files on reconstruction (no overwrite without review/`--force`) → sync legitimate updates into `VOL_S*.md` + SHA-256/bytes/lines/index → verify byte-exact round-trip → hand updated originals to founder for external sync → **never discard unsynchronised edits during cleanup**.
 
-The original GitHub repository is the authoritative source of truth for CosmicCouncil's codebase.
+## 8. Workspace File Economy & Resource Stewardship
 
-If imported source files, services, modules, dependencies, configurations, documentation or chart fixtures appear to be missing:
-
-- First investigate whether the issue is caused by an incomplete GitHub import.
-- Do not reconstruct missing services or analytical logic.
-- Do not substitute chart fixtures with generic or synthetic sample data.
-- Do not create placeholder implementations, mock services or fabricated data to satisfy compilation.
-- Do not remove functionality or dependencies to make the application compile.
-- Do not modify existing architecture to compensate for an incomplete import.
-- Do not assume that a successful Vite build establishes functional or analytical correctness.
-- Report the exact missing files, their referencing modules and the resulting errors.
-- Stop the affected work and await explicit instructions.
-
-Missing files during an import must first be investigated as a potential import integrity issue, rather than assumed to be an application defect.
-
-An incomplete import must never be repaired through speculative code generation.
-
-**Exception:** Explicitly authorised file relocations, such as the migration of image assets to Supabase Storage, may be implemented strictly according to the supplied migration instructions.
-
-### Permanent Image Storage Policy
-
-- Supabase Storage is the designated location for CosmicCouncil's generated artwork and migrated image assets.
-- Do not add large collections of image files to the GitHub repository.
-- New artwork should be uploaded to Supabase Storage before being integrated into the application.
-- If direct upload is unavailable, request that the founder upload the generated artwork and provide its public URL.
-- Preserve existing asset references unless a replacement has been explicitly authorised.
-
----
-
-## 7. Protected Cloudflare Infrastructure Files (Do Not Delete or Break)
-
-The following four files are **deployment-critical** and must never be accidentally deleted, emptied, truncated, omitted from Git/import sync, or modified without a justified infrastructure requirement and explicit founder approval:
-
-- `/wrangler.jsonc` — Main web Worker (`cosmic-chatbot-saas`)
-- `/wrangler.prep.jsonc` — Dedicated preparation Worker (`cosmiccouncil-prep`)
-- `/worker.ts` — Main Worker entry point (env sync, `/api/*` routing, fast paths, `PREP_QUEUE`)
-- `/worker.prep.ts` — Slim preparation Worker entry point (`fetch`, `queue`, `scheduled`; `0 node:*` imports)
-
-### Locked Configuration Invariants
-- Preserve Worker names: `cosmic-chatbot-saas` (main) and `cosmiccouncil-prep` (prep).
-- Preserve entry points: `./worker.ts` and `./worker.prep.ts`.
-- Preserve `"keep_vars": true` and `"limits": { "cpu_ms": 30000 }` on both Workers.
-- Preserve `assets` routing on main (`directory: "./dist"`, `binding: "ASSETS"`, `not_found_handling: "single-page-application"`, `run_worker_first: ["/api/*"]`).
-- Preserve queue bindings (`PREP_QUEUE` producer → `cosmiccouncil-prep-queue`; consumer `max_batch_size: 1`, `max_concurrency: 1`, `dead_letter_queue: "cosmiccouncil-prep-dlq"`) and prep crons (`["*/5 * * * *", "5 0 * * *"]`).
-- Never store real API keys, tokens, or secrets in `wrangler.jsonc`, `wrangler.prep.jsonc`, or documentation.
-- Keep `npm run cf:validate` (`scripts/validateCloudflareInfra.mjs`) passing on every build/deploy; reference `/docs/CLOUDFLARE_DEPLOYMENT_AND_RECOVERY.md` for recovery and deployment steps.
-
----
-
-## 8. Preservation-First Development Principle
-
-- **Never delete, dismantle, rename, or silently weaken working or intentional modules** (analytical kernels, verification engines, prompt resolvers, AutoCorrect pipelines, historical Western records, or Admin controls) to work around a short-term latency, cost, or deployment bottleneck.
-- Prefer **reversible configuration switches**, additive safeguards, and honest status/telemetry labels while preserving full rollback paths and inactive reference implementations.
-- **Zero-fabrication & honest status discipline:** Missing historical files or unverified live DB rows must be reported explicitly as missing/unverified — never reconstructed from memory or silently substituted. Distinguish `PROPOSED`, `IMPLEMENTED_VERIFIED_OFFLINE`, and `UNVERIFIED_LIVE` accurately.
-- Fix confirmed analytical defects at the **highest authoritative source layer** first (calculation/rendering -> snapshot/registry contracts -> Master Prompts/Modifiers -> deterministic Level 1 checks -> bounded LLM Level 2 checks), and record unresolved issues rather than hiding them.
-
----
-
-## 9. Foundational Shared Vedic Intelligence Architecture
-
-- **Single Shared Backbone:** CosmicCouncil's **Chart Intelligence** (Layer 01), **Temporal Intelligence** (Layer 02), **Adaptive CI & JEV Orchestration** (Layer 03), and **Master Prompts / Master Modifiers** (Layer 04) form the single authoritative Vedic Intelligence backbone shared across **ChatBot**, **Consultants (Companions)**, **Instant Clarity**, **Life Portrait**, **Chart Insights**, **Time Tracker**, **Apps**, and future Vedic products.
-- **No parallel authorities:** Products must reuse shared deterministic engines, snapshot stores, `resolveMasterPromptFromDb`, and `buildAdaptiveCiSystemPrompt` while keeping Vedic Sidereal strictly isolated from Western Tropical, Hellenistic, Tarot, Numerology, and Clarity.
-- **Central Reliability Register:** The authoritative living record of this architecture, preserved recurring errors, `AC01–AC12` verification/readiness/temporal issues, AutoCorrect research trail, remediation hierarchy, and `"Resume Here — Post-Launch Vedic Intelligence Optimisation"` guide lives at **`/docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md`**.
-- **Temporary Instant Clarity Verification Policy (`2026-12-25`, `IMPLEMENTED_VERIFIED_OFFLINE` / `UNVERIFIED_LIVE`):** Paid Instant Clarity defaults temporarily to **`deterministic_only`** (Essential Integrity Gate + bounded 1-retry synthesis + Phase 2 pre-purchase prompt readiness gate) to restore dependable delivery. This is a deliberate release decision, **not** comprehensive factual verification and **not** an abandonment of analytical accuracy. The full LLM pipeline (`full_llm_verify_autocorrect` / `verifyAndAutoCorrectConsultation()` in `server/services/instantClarityVerification.ts`) remains **100% preserved and executable**, inactive by default pending post-launch remediation and saved-draft benchmark sign-off per `/docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md` §7.
-
-
-## 10 Workspace File Economy & Resource Stewardship
-
-### Governing Principle
-
-CosmicCouncil operates within a file-constrained development environment. File economy is an important engineering decision factor and must be actively considered during investigation, architectural planning, implementation and ongoing maintenance.
-
-Pursue the most resource-efficient implementation that fully satisfies the intended functionality, customer experience, analytical sophistication, architectural integrity, security, maintainability and verification requirements.
-
-File economy is an optimisation objective, not an architectural restriction. Do not avoid necessary file creation or compromise engineering quality merely to minimise file count.
-
-### Engineering Decision Framework
-
-- **Reuse before creation:** Investigate existing components, services, utilities, analytical infrastructure, shared abstractions and documentation before introducing new resources. Avoid duplicating capabilities already available within the platform.
-
-- **Comparative implementation judgement:** Where multiple technically sound implementation approaches exist, prefer the approach that achieves equivalent functionality, quality, maintainability and extensibility with fewer permanent files and less unnecessary structural proliferation.
-
-- **Conservative file creation:** Treat every new permanent file as a deliberate engineering decision. Establish its purpose and determine whether an appropriate existing module can accommodate the responsibility without compromising cohesion or clarity.
-
-- **Justified architectural separation:** Freely create new files whenever separation meaningfully improves architecture, modularity, maintainability, security, performance, testing, extensibility or functional clarity. Do not impose arbitrary file quotas or require separate approval for technically justified file creation.
-
-- **Balanced module design:** Avoid both unnecessary fragmentation into numerous narrowly scoped files and excessive consolidation into oversized, tightly coupled modules. Determine module boundaries according to meaningful engineering responsibilities.
-
-### Resource Stewardship
-
-- **Documentation stewardship:** Prefer updating existing authoritative documents, registers and indexed reference volumes over proliferating implementation reports, handover documents, planning files and completed-phase checkpoints. Preserve accumulated engineering knowledge without unnecessary physical fragmentation.
-
-- **Verification stewardship:** Extend coherent existing verification suites where appropriate. Preserve independent tests whenever separation serves a meaningful engineering purpose. Use the established on-demand verification archive for resources that do not require permanent executable availability.
-
-- **Temporary resources:** Keep disposable diagnostics, benchmarks, experimental outputs, temporary backups, intermediate reports and packaging artefacts outside the permanent workspace wherever possible.
-
-- **Migration integrity:** Preserve individual migration identity, execution order, complete SQL contents, application status and database reconstruction capability. Never compromise sound database migration practices to reduce file count.
-
-- **Supersession awareness:** When introducing replacements or significantly evolving existing functionality, investigate whether earlier implementations have become genuinely obsolete. Recommend archival only after comprehensive dependency verification and explicit approval.
-
-- **Archive accessibility:** Preserve complete engineering knowledge and recoverability through established archive indexes, reference volumes and restoration protocols. Never silently discard resources, fabricate missing implementations or bypass required verification because a resource has been archived.
-
-### Planning & Accountability
-
-- Consider file-count implications during implementation planning, alongside functionality, architectural quality, complexity, maintainability and development efficiency.
-
-- Identify anticipated new permanent files and their purposes within substantive implementation plans.
-
-- Prefer extending existing resources when doing so is architecturally appropriate, rather than creating separate files by default.
-
-- Report the actual net permanent file-count change upon completion of substantive assignments, distinguishing permanent additions from temporary resources.
-
-- Where meaningful file-count growth is necessary, explain the engineering rationale without reducing the intended implementation scope.
-
-- Do not undertake unrelated consolidation, archival or refactoring merely to offset newly created files.
-
-### Non-Negotiable Safeguard
-
-Functional integrity, customer experience, analytical accuracy, security, architectural quality, maintainability, verification capability and recoverability always take precedence over file-count optimisation.
-
-Build the best appropriate implementation with the fewest reasonably necessary permanent files — not the fewest files at any cost.
+File economy is an **important engineering decision factor — not an architectural restriction**:
+- **Reuse & compare:** Check existing code/utilities/docs before creating files; among equivalent approaches, prefer fewer permanent files.
+- **Deliberate, justified creation:** Fit existing modules where cohesive, and **freely create new files** whenever separation improves architecture, modularity, maintainability, security, performance, testing, or clarity. No arbitrary quotas or per-file approvals.
+- **Balanced modules:** Avoid both unnecessary fragmentation and bloated monoliths.
+- **Doc, test & temp stewardship:** Update existing authoritative docs over proliferating redundant reports; extend coherent suites while keeping independent tests when justified; use the on-demand script archive appropriately; keep temp diagnostics/backups/artefacts outside the permanent workspace.
+- **Migration & archive integrity:** Preserve individual migration identity, execution order, full SQL, status, and recoverability. Recommend archival only after full dependency verification and founder approval. Never silently discard resources or bypass verification.
+- **Planning accountability:** Note anticipated permanent files in substantive plans; **report actual net permanent file-count change** at completion (permanent vs. temporary); explain justified growth; **never refactor/consolidate unrelated code just to offset new files**.
+- **Non-Negotiable Safeguard:** Functional integrity, UX, analytical accuracy, security, architecture, maintainability, verification capability, and recoverability **always take precedence over file-count optimisation**.
