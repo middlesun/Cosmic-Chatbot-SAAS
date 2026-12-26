@@ -199,7 +199,7 @@ Avoid duplicate or conflicting sources of truth. Update affected documents **in 
 | **`/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md`** | Numerical parity & astronomical convention discrepancies (`Issues #1–#8`, `OAR-01`–`OAR-10`) |
 | **`/docs/DOCS_INDEX.md`** | Master redirect index, task-based lookup guide, and reconstruction contract for consolidated `/docs/volumes/VOL_01..06_*.md` archive documents |
 | **`/scripts/SCRIPTS_ARCHIVE_INDEX.md`** | Redirect index for archived one-time utilities, legacy benchmarks, and superseded sub-phase scripts stored outside AI Studio (`archive/scripts/`) |
-| **`/supabase/MIGRATIONS_ARCHIVE_INDEX.md`** | Redirect index & doc-recorded status log for archived historical confirmed-applied migrations (`001–024`, `033–035`) stored outside AI Studio (`archive/supabase/`) |
+| **`/supabase/MIGRATIONS_ARCHIVE_INDEX.md`** | Non-executable historical migration reference containing doc-recorded status log **plus complete verbatim SQL of all `27` archived migrations (`001–024`, `033–035`)** — consult actual SQL via `grep -n 'SQL_SOURCE_'` when investigating historical tables, RPCs, triggers, or RLS (cross-check retained `025–057` & live DB) |
 | **`/ROADMAP.md`** | Preserved historical record of initial Phases 1–6 SaaS buildout; defers active product/engineering direction to `/docs/DEVELOPMENT_PLAN.md` |
 
 Rules when updating documentation:
