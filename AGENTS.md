@@ -341,3 +341,60 @@ The following four files are **deployment-critical** and must never be accidenta
 - **No parallel authorities:** Products must reuse shared deterministic engines, snapshot stores, `resolveMasterPromptFromDb`, and `buildAdaptiveCiSystemPrompt` while keeping Vedic Sidereal strictly isolated from Western Tropical, Hellenistic, Tarot, Numerology, and Clarity.
 - **Central Reliability Register:** The authoritative living record of this architecture, preserved recurring errors, `AC01–AC12` verification/readiness/temporal issues, AutoCorrect research trail, remediation hierarchy, and `"Resume Here — Post-Launch Vedic Intelligence Optimisation"` guide lives at **`/docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md`**.
 - **Temporary Instant Clarity Verification Policy (`2026-12-25`, `IMPLEMENTED_VERIFIED_OFFLINE` / `UNVERIFIED_LIVE`):** Paid Instant Clarity defaults temporarily to **`deterministic_only`** (Essential Integrity Gate + bounded 1-retry synthesis + Phase 2 pre-purchase prompt readiness gate) to restore dependable delivery. This is a deliberate release decision, **not** comprehensive factual verification and **not** an abandonment of analytical accuracy. The full LLM pipeline (`full_llm_verify_autocorrect` / `verifyAndAutoCorrectConsultation()` in `server/services/instantClarityVerification.ts`) remains **100% preserved and executable**, inactive by default pending post-launch remediation and saved-draft benchmark sign-off per `/docs/VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md` §7.
+
+
+## 10 Workspace File Economy & Resource Stewardship
+
+### Governing Principle
+
+CosmicCouncil operates within a file-constrained development environment. File economy is an important engineering decision factor and must be actively considered during investigation, architectural planning, implementation and ongoing maintenance.
+
+Pursue the most resource-efficient implementation that fully satisfies the intended functionality, customer experience, analytical sophistication, architectural integrity, security, maintainability and verification requirements.
+
+File economy is an optimisation objective, not an architectural restriction. Do not avoid necessary file creation or compromise engineering quality merely to minimise file count.
+
+### Engineering Decision Framework
+
+- **Reuse before creation:** Investigate existing components, services, utilities, analytical infrastructure, shared abstractions and documentation before introducing new resources. Avoid duplicating capabilities already available within the platform.
+
+- **Comparative implementation judgement:** Where multiple technically sound implementation approaches exist, prefer the approach that achieves equivalent functionality, quality, maintainability and extensibility with fewer permanent files and less unnecessary structural proliferation.
+
+- **Conservative file creation:** Treat every new permanent file as a deliberate engineering decision. Establish its purpose and determine whether an appropriate existing module can accommodate the responsibility without compromising cohesion or clarity.
+
+- **Justified architectural separation:** Freely create new files whenever separation meaningfully improves architecture, modularity, maintainability, security, performance, testing, extensibility or functional clarity. Do not impose arbitrary file quotas or require separate approval for technically justified file creation.
+
+- **Balanced module design:** Avoid both unnecessary fragmentation into numerous narrowly scoped files and excessive consolidation into oversized, tightly coupled modules. Determine module boundaries according to meaningful engineering responsibilities.
+
+### Resource Stewardship
+
+- **Documentation stewardship:** Prefer updating existing authoritative documents, registers and indexed reference volumes over proliferating implementation reports, handover documents, planning files and completed-phase checkpoints. Preserve accumulated engineering knowledge without unnecessary physical fragmentation.
+
+- **Verification stewardship:** Extend coherent existing verification suites where appropriate. Preserve independent tests whenever separation serves a meaningful engineering purpose. Use the established on-demand verification archive for resources that do not require permanent executable availability.
+
+- **Temporary resources:** Keep disposable diagnostics, benchmarks, experimental outputs, temporary backups, intermediate reports and packaging artefacts outside the permanent workspace wherever possible.
+
+- **Migration integrity:** Preserve individual migration identity, execution order, complete SQL contents, application status and database reconstruction capability. Never compromise sound database migration practices to reduce file count.
+
+- **Supersession awareness:** When introducing replacements or significantly evolving existing functionality, investigate whether earlier implementations have become genuinely obsolete. Recommend archival only after comprehensive dependency verification and explicit approval.
+
+- **Archive accessibility:** Preserve complete engineering knowledge and recoverability through established archive indexes, reference volumes and restoration protocols. Never silently discard resources, fabricate missing implementations or bypass required verification because a resource has been archived.
+
+### Planning & Accountability
+
+- Consider file-count implications during implementation planning, alongside functionality, architectural quality, complexity, maintainability and development efficiency.
+
+- Identify anticipated new permanent files and their purposes within substantive implementation plans.
+
+- Prefer extending existing resources when doing so is architecturally appropriate, rather than creating separate files by default.
+
+- Report the actual net permanent file-count change upon completion of substantive assignments, distinguishing permanent additions from temporary resources.
+
+- Where meaningful file-count growth is necessary, explain the engineering rationale without reducing the intended implementation scope.
+
+- Do not undertake unrelated consolidation, archival or refactoring merely to offset newly created files.
+
+### Non-Negotiable Safeguard
+
+Functional integrity, customer experience, analytical accuracy, security, architectural quality, maintainability, verification capability and recoverability always take precedence over file-count optimisation.
+
+Build the best appropriate implementation with the fewest reasonably necessary permanent files — not the fewest files at any cost.
