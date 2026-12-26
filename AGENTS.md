@@ -153,6 +153,7 @@
    - `/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md` *(frozen `P0–P8` analytical & toolkit ledger)*
    - `/docs/AUTONOMOUS_PREPARATION_SERVICE.md` & `/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md` as relevant.
    *(If any referenced file appears missing or outdated, verify on disk — never invent status.)*
+   - **Consolidated Archive Index:** Historical kernel specifications, phased implementation plans, `DEV08–DEV10` checkpoints, legacy formula/SUTRA references, and knowledge-transfer docs are consolidated verbatim into `/docs/volumes/VOL_01..06_*.md`. Always consult **`/docs/DOCS_INDEX.md`** to map any original `docs/*.md` filename (including legacy references in code comments) to its volume, section anchor, and exact line range before concluding a doc is missing.
 2. **Analyse First:** Report existing code paths, root causes, options, dependencies, risks, scope, expected acceptance tests, and decisions required before editing when scope, architecture, UX, or spending is non-trivial. Wait for founder approval on scope or expenditure.
 3. **Implementation & Verification:** Implement approved self-contained checkpoints without breaking existing interfaces; run targeted `npx tsx scripts/verify*.ts` regressions alongside `npm run lint` (`tsc --noEmit`) and `npm run build` (`vite build`). Never fabricate tests or claim unverified success.
 4. **AI Studio Import & Repository Integrity Protocol (`2026-12-11` Incident):**
@@ -196,6 +197,7 @@ Avoid duplicate or conflicting sources of truth. Update affected documents **in 
 | **`/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md`** | Frozen `P0–P8` analytical kernels (`K01–K10`, `Q01–Q08`, `T01–T08`, `AT01–AT08`, `O01–O12`) & traceability matrix |
 | **`/docs/AUTONOMOUS_PREPARATION_SERVICE.md`** | Preparation queue/worker service architecture & runner operational guide |
 | **`/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md`** | Numerical parity & astronomical convention discrepancies (`Issues #1–#8`, `OAR-01`–`OAR-10`) |
+| **`/docs/DOCS_INDEX.md`** | Master redirect index, task-based lookup guide, and reconstruction contract for consolidated `/docs/volumes/VOL_01..06_*.md` archive documents |
 | **`/ROADMAP.md`** | Preserved historical record of initial Phases 1–6 SaaS buildout; defers active product/engineering direction to `/docs/DEVELOPMENT_PLAN.md` |
 
 Rules when updating documentation:

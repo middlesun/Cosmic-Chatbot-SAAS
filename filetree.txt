@@ -166,7 +166,9 @@ C:.
 |   |   |   ChatComposer.tsx
 |   |   |   ChatSettingsModal.tsx
 |   |   |   ChatSidebar.tsx
+|   |   |   chatTabUtils.ts
 |   |   |   chatTypes.ts
+|   |   |   ChatTypographyPopover.tsx
 |   |   |   chatUtilities.ts
 |   |   |   ChatWorkspace.tsx
 |   |   |   CompanionAvatar.tsx
@@ -188,8 +190,10 @@ C:.
 |   |   |   MiniAppRunner.tsx
 |   |   |   miniAppsClientData.ts
 |   |   |   miniAppsTypes.ts
+|   |   |   MomentsProvider.tsx
 |   |   |   MyPromptsModal.tsx
 |   |   |   NotesPage.tsx
+|   |   |   NotificationBell.tsx
 |   |   |   PendingOnboardingHydrator.tsx
 |   |   |   PhasePlaceholder.tsx
 |   |   |   previewDiscoverChartData.ts
@@ -284,6 +288,7 @@ C:.
 |   |   |   |       AdaptiveSplitHeader.tsx
 |   |   |   |       AnalyticalViewMenuList.tsx
 |   |   |   |       BentoAccordion.tsx
+|   |   |   |       CiTacticalPrimitives.tsx
 |   |   |   |       FloatingPopover.tsx
 |   |   |   |       ModuleTabBar.tsx
 |   |   |   |       SlidingSegmentedControl.tsx
@@ -324,6 +329,10 @@ C:.
 |   |   |       SidebarNavTree.tsx
 |   |   |       SidebarProfileSwitcher.tsx
 |   |   |       
+|   |   +---reports
+|   |   |       dossierArtwork.ts
+|   |   |       SignatureDossierReader.tsx
+|   |   |       
 |   |   +---timetracker
 |   |   |       AlmanacReadingPanels.tsx
 |   |   |       chris4FixtureChart.ts
@@ -334,8 +343,19 @@ C:.
 |   |   |       TodayWeekHeaderAndGlance.tsx
 |   |   |       WarmObsidianTimeline.tsx
 |   |   |       
+|   |   +---transits
+|   |   |       TransitControlsPanel.tsx
+|   |   |       TransitDateBar.tsx
+|   |   |       transitHelpers.ts
+|   |   |       TransitInspectorPanel.tsx
+|   |   |       TransitKundliChart.tsx
+|   |   |       TransitTablesPanel.tsx
+|   |   |       TransitTrackerPage.tsx
+|   |   |       
 |   |   \---ui
 |   |           primitives.tsx
+|   |           ReadingModeButton.tsx
+|   |           WaitingDots.tsx
 |   |           
 |   +---archive
 |   |   |   Home22Archived.tsx
@@ -351,6 +371,7 @@ C:.
 |   +---instantClarity
 |   |       ChatConsultantsPanel.tsx
 |   |       consultationDraftStorage.ts
+|   |       ConsultationRefBadge.tsx
 |   |       InlinePackageCard.tsx
 |   |       InstantClarityPage.tsx
 |   |       PackageDetailSheet.tsx
@@ -369,8 +390,11 @@ C:.
 |       |   EditorialShowcaseSections.tsx
 |       |   FlagshipHomePage.tsx
 |       |   flagshipTranscripts.ts
+|       |   HeroGuidanceCardsSection.tsx
+|       |   HeroInstantClarityCard.tsx
 |       |   HomeLandingPage.tsx
 |       |   ImmersiveCelestialHero.tsx
+|       |   InteractiveDashboardSection.tsx
 |       |   landingData.ts
 |       |   LifePortraitShowcaseSection.tsx
 |       |   ModernLandingPage.tsx
@@ -422,6 +446,7 @@ C:.
 |   |   DEVELOPMENT_PLAN.md
 |   |   FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md
 |   |   IDEAS_UNDER_CONSIDERATION.md
+|   |   INSTANT_CLARITY_CLOSURE_AND_HANDOVER.md
 |   |   OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md
 |   |   PHASE2_COLLABORATIVE_CONFIG_GUIDE.md
 |   |   PROJECT_STATUS.md
@@ -437,6 +462,7 @@ C:.
 |   |   UPCOMING_ENGINE_ARCHITECTURE.md
 |   |   V2_LAYER_C_INTERFACE.md
 |   |   VEDIC_FORMULA_AND_PRIORITY_LIBRARY.md
+|   |   VEDIC_INTELLIGENCE_RELIABILITY_REGISTER.md
 |   |   WESTERN_FORMULA_AND_PRIORITY_LIBRARY.md
 |   |   
 |   +---catalogue
@@ -479,11 +505,14 @@ C:.
 |       companionV2Schema.ts
 |       consultationInspectorTypes.ts
 |       currency.ts
+|       demoMode.ts
 |       dualReading.ts
+|       instantClarityLifecycle.ts
 |       instantClaritySchema.ts
 |       knowledgeDictionary.ts
 |       knowledgeTypes.ts
 |       languageCatalog.ts
+|       languageDetection.ts
 |       ledgerClassification.ts
 |       lifeContextSchema.ts
 |       lifePortraitTypes.ts
@@ -493,10 +522,12 @@ C:.
 |       previewSampleChart.ts
 |       sanity.ts
 |       scriptFonts.ts
+|       signatureDossier.ts
 |       supabaseAssets.ts
 |       supabaseClient.ts
 |       tarotDeck.ts
 |       timeTrackerTypes.ts
+|       transitTrackerTypes.ts
 |       typographyPresets.ts
 |       vedicTypes.ts
 |       vimshottariHelpers.ts
@@ -509,9 +540,6 @@ C:.
 |   |   sitemap.xml
 |   |   
 |   \---assets
-|       +---aistudio
-|       |       Paste_December_24__2026_-_9_43PM_b1634fb9
-|       |       
 |       \---dashboard
 |               about-council.jpg
 |               
@@ -546,6 +574,9 @@ C:.
 |   |   verifyDev17T08AndReports.ts
 |   |   verifyDev18AndFinalConsistency.ts
 |   |   verifyFootprintMatrixRegression.ts
+|   |   verifyInstantClarityCompactVerification.ts
+|   |   verifyInstantClarityCompletion.ts
+|   |   verifyInstantClarityCorrective.ts
 |   |   verifyInstantClarityEndToEnd.ts
 |   |   verifyInstantClarityPhase1.ts
 |   |   verifyInstantClarityPhase1Modernization.ts
@@ -553,7 +584,9 @@ C:.
 |   |   verifyInstantClarityPhase2Modernization.ts
 |   |   verifyInstantClarityPhase3.ts
 |   |   verifyInstantClarityRefinement.ts
+|   |   verifyInstantClarityStabilisation.ts
 |   |   verifyInstantClarityVerificationAndTrace.ts
+|   |   verifyInstantClarityVerifierFixes.ts
 |   |   verifyK10Acceptance.ts
 |   |   verifyKnowledgeAstrologyLibrary.ts
 |   |   verifyKnowledgeCatalogAndRepair.ts
@@ -591,6 +624,9 @@ C:.
 |   |   verifyPhase06Notifications.ts
 |   |   verifyPhase07AccountCentre.ts
 |   |   verifyPhase09DualReading.ts
+|   |   verifyPhase11Moments.ts
+|   |   verifyPhase12Performance.ts
+|   |   verifyPhase13Regression.ts
 |   |   verifyPhase1ConsultationIntelligence.ts
 |   |   verifyPhase2CouncilAndStudio.ts
 |   |   verifyPhase2DedupAndPersistence.ts
@@ -615,6 +651,8 @@ C:.
 |   |   verifyQ04Phase3.ts
 |   |   verifyQ05Q06Acceptance.ts
 |   |   verifyQ07Q08Acceptance.ts
+|   |   verifySignatureDossier.ts
+|   |   verifySignatureDossierPdf.ts
 |   |   verifySubphase32DashboardAndSnapshots.ts
 |   |   verifySubphase33AToolkitSnapshots.ts
 |   |   verifySubphase33BVedicAdvanced.ts
@@ -622,6 +660,7 @@ C:.
 |   |   verifyTimeTrackerPhase2.ts
 |   |   verifyTimeTrackerPhase3.ts
 |   |   verifyToolkitGateway.ts
+|   |   verifyTransitTracker.ts
 |   |   verifyV2Engine.ts
 |   |   verifyWorkingNotesBulkIo.ts
 |   |   verifyWorkingNotesExecutionDiagnostics.ts
@@ -684,6 +723,7 @@ C:.
 |   |       store.ts
 |   |       temporalEvaluation.ts
 |   |       timeTracker.ts
+|   |       transits.ts
 |   |       
 |   +---scripts
 |   |       verifyAstroSage.ts
@@ -700,6 +740,7 @@ C:.
 |   |   |   chartIntelligenceSnapshotStore.ts
 |   |   |   chartLifecycleEvents.ts
 |   |   |   chatbotStudioBundle.ts
+|   |   |   chatTranslation.ts
 |   |   |   companionDirectCi.ts
 |   |   |   companionEngine.ts
 |   |   |   companionPresets.ts
@@ -940,6 +981,9 @@ C:.
 |   |   |       intentLensesCatalog.ts
 |   |   |       intradayAstronomy.ts
 |   |   |       
+|   |   +---transits
+|   |   |       transitSnapshotService.ts
+|   |   |       
 |   |   +---v2Engine
 |   |   |   |   acquisition.ts
 |   |   |   |   astrowayCoordinator.ts
@@ -1069,9 +1113,11 @@ C:.
 |       |   054_lifecycle_events_and_notifications.sql
 |       |   055_fund_classification_tx_types.sql
 |       |   056_chat_dual_reading_modes.sql
+|       |   057_instant_clarity_operational_stabilisation.sql
 |       |   
 |       \---drafts
 |               draft_048_instant_clarity_modernization.sql
+|               draft_058_multilingual_chat_translations.sql
 |               draft_messages_actual_cost_and_pricing_snapshot.sql
 |               draft_unique_report_followup_conversation.sql
 |               
