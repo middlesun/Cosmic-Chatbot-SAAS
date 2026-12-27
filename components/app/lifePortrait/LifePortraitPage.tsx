@@ -1095,7 +1095,7 @@ export const LifePortraitPage: React.FC = () => {
             <p className="text-sm text-[#5C5449] leading-relaxed">
               {isPreviewMode ? (
                 <>
-                  You are browsing Aman&rsquo;s sample Life Portrait, which mapped{' '}
+                  You are browsing Aditya&rsquo;s sample Life Portrait, which mapped{' '}
                   <strong className="text-[#3D3830]">
                     {unlockTargetDomain.discoveryCount} chart-specific topics
                   </strong>{' '}

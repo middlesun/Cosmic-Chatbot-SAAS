@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  ArrowRight,
   Bookmark,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -38,8 +40,8 @@ import {
 } from './previewFixtures';
 import {
   WhatItMeansBlock,
-  getObservatoryActionButtonClass,
-  getObservatoryActionIconClass,
+  getEditorialActionButtonClass,
+  getEditorialActionIconClass,
   useSubjectInterpretationsBatch,
   type WhatItMeansContextValue,
 } from './WhatItMeansBlock';
@@ -1987,7 +1989,11 @@ const DiscoverVideosPage: React.FC = () => {
                         data-active={isActive ? 'true' : undefined}
                         selected={isActive}
                         onClick={() => handleSelectCategory(cat.key)}
-                        className="min-h-[34px] shrink-0 whitespace-nowrap"
+                        className={`min-h-[34px] shrink-0 whitespace-nowrap ${
+                          isActive
+                            ? '!bg-[#7E6549] !border-[#71593F] !text-[#FAF7F2] hover:!bg-[#71593F] !shadow-[inset_0_1px_0_rgba(255,250,242,0.20),0_1px_3px_rgba(113,89,63,0.22)]'
+                            : ''
+                        }`}
                       >
                         {cat.label}
                       </FilterChip>
@@ -2007,7 +2013,11 @@ const DiscoverVideosPage: React.FC = () => {
                       data-active={activeSubcategory === 'all' ? 'true' : undefined}
                       selected={activeSubcategory === 'all'}
                       onClick={() => handleSelectSubcategory('all')}
-                      className="min-h-[32px] shrink-0 whitespace-nowrap"
+                      className={`min-h-[32px] shrink-0 whitespace-nowrap ${
+                        activeSubcategory === 'all'
+                          ? '!bg-[#7E6549] !border-[#71593F] !text-[#FAF7F2] hover:!bg-[#71593F] !shadow-[inset_0_1px_0_rgba(255,250,242,0.20),0_1px_3px_rgba(113,89,63,0.22)]'
+                          : ''
+                      }`}
                     >
                       All {selectedCosmicCategory?.label}
                     </FilterChip>
@@ -2019,7 +2029,11 @@ const DiscoverVideosPage: React.FC = () => {
                           data-active={isActive ? 'true' : undefined}
                           selected={isActive}
                           onClick={() => handleSelectSubcategory(isActive ? 'all' : sub.key)}
-                          className="min-h-[32px] shrink-0 whitespace-nowrap"
+                          className={`min-h-[32px] shrink-0 whitespace-nowrap ${
+                            isActive
+                              ? '!bg-[#7E6549] !border-[#71593F] !text-[#FAF7F2] hover:!bg-[#71593F] !shadow-[inset_0_1px_0_rgba(255,250,242,0.20),0_1px_3px_rgba(113,89,63,0.22)]'
+                              : ''
+                          }`}
                         >
                           {sub.label}
                         </FilterChip>
@@ -2040,7 +2054,11 @@ const DiscoverVideosPage: React.FC = () => {
                       data-active={activeTopicSlug === null ? 'true' : undefined}
                       selected={activeTopicSlug === null}
                       onClick={() => handleSelectTopic(null)}
-                      className="min-h-[32px] shrink-0 whitespace-nowrap"
+                      className={`min-h-[32px] shrink-0 whitespace-nowrap ${
+                        activeTopicSlug === null
+                          ? '!bg-[#7E6549] !border-[#71593F] !text-[#FAF7F2] hover:!bg-[#71593F] !shadow-[inset_0_1px_0_rgba(255,250,242,0.20),0_1px_3px_rgba(113,89,63,0.22)]'
+                          : ''
+                      }`}
                     >
                       {selectedCosmicSubcategory ? `All ${selectedCosmicSubcategory.label}` : 'All Topics'}
                     </FilterChip>
@@ -2052,7 +2070,11 @@ const DiscoverVideosPage: React.FC = () => {
                           data-active={isActive ? 'true' : undefined}
                           selected={isActive}
                           onClick={() => handleSelectTopic(isActive ? null : topic.slug)}
-                          className="min-h-[32px] shrink-0 whitespace-nowrap"
+                          className={`min-h-[32px] shrink-0 whitespace-nowrap ${
+                            isActive
+                              ? '!bg-[#7E6549] !border-[#71593F] !text-[#FAF7F2] hover:!bg-[#71593F] !shadow-[inset_0_1px_0_rgba(255,250,242,0.20),0_1px_3px_rgba(113,89,63,0.22)]'
+                              : ''
+                          }`}
                         >
                           {topic.shortTitle || topic.title}
                         </FilterChip>
@@ -2080,7 +2102,7 @@ const DiscoverVideosPage: React.FC = () => {
               {previewLoginPrompt ||
                 (previewLiveCatalog
                   ? 'Previewing the live video library for our sample Virgo chart. Sign in to personalise discoveries for your own birth chart.'
-                  : "Preview mode displays the full chart-matched video library offline for Aman's Virgo sample chart. Sign in to stream personalised YouTube videos for your own birth chart.")}
+                  : "Preview mode displays the full chart-matched video library offline for Aditya's Virgo sample chart. Sign in to stream personalised YouTube videos for your own birth chart.")}
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -2613,6 +2635,15 @@ const DiscoverVideosPage: React.FC = () => {
                           subjectSummary={sectionMatch.subjectSummary}
                           themeVariant="learning"
                           compact
+                          presentation="sheet"
+                          showTeaser
+                          onAskCouncil={() =>
+                            handleAskCouncil(
+                              section.chartFactLabel
+                                ? `Explain what "${section.title}" (${section.chartFactLabel}) means in my Vedic birth chart, how it interacts with the rest of my chart, and key practical takeaways.`
+                                : `Explain what "${section.title}" means in my Vedic birth chart and how it interacts with the rest of my chart.`
+                            )
+                          }
                           creditCostLabel={sectionCostLabel}
                           creditCost={interpretationContext.policy?.creditCost ?? null}
                           isAdminTestRun={Boolean(interpretationContext.policy?.isAdminTestRun)}
@@ -2633,21 +2664,18 @@ const DiscoverVideosPage: React.FC = () => {
                                     : `Explain what "${section.title}" means in my Vedic birth chart and how it interacts with the rest of my chart.`
                                 )
                               }
-                              className={getObservatoryActionButtonClass({
+                              className={getEditorialActionButtonClass({
                                 role: 'council',
-                                theme: 'learning',
                                 compact: true,
                               })}
                             >
                               <MessageSquare
-                                className={getObservatoryActionIconClass({
+                                className={getEditorialActionIconClass({
                                   role: 'council',
-                                  theme: 'learning',
-                                  compact: true,
                                 })}
                                 aria-hidden="true"
                               />
-                              <span>Ask Council</span>
+                              <span>Ask</span>
                             </button>
                           }
                         />
@@ -3154,7 +3182,10 @@ const ExploreFurtherActionButtons: React.FC<ExploreFurtherActionButtonsProps> = 
   searchKeywords,
   onCopied,
 }) => {
+  const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
   const exploreLinks = useMemo(
     () =>
       buildExploreFurtherLinks({
@@ -3166,7 +3197,26 @@ const ExploreFurtherActionButtons: React.FC<ExploreFurtherActionButtonsProps> = 
 
   useEffect(() => {
     setCopied(false);
+    setOpen(false);
   }, [slug]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [open]);
 
   const handleCopyPhrase = async () => {
     try {
@@ -3181,49 +3231,86 @@ const ExploreFurtherActionButtons: React.FC<ExploreFurtherActionButtonsProps> = 
     } catch {
       onCopied();
     }
+    setOpen(false);
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2 shrink-0">
-      <a
-        href={exploreLinks.googleUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/20 bg-white hover:bg-[#F5F2EC] px-3 py-1.5 text-xs font-semibold text-[#3D3830] whitespace-nowrap shrink-0 transition-colors shadow-2xs"
-      >
-        <Globe className="h-3.5 w-3.5 text-[#3D3830]" />
-        <span>Google</span>
-        <ExternalLink className="h-3 w-3 text-[#8B8275]" />
-      </a>
-
-      <a
-        href={exploreLinks.youtubeUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/20 bg-white hover:bg-[#F5F2EC] px-3 py-1.5 text-xs font-semibold text-[#3D3830] whitespace-nowrap shrink-0 transition-colors shadow-2xs"
-      >
-        <Play className="h-3.5 w-3.5 fill-[#C4302B] text-[#C4302B]" />
-        <span>YouTube</span>
-        <ExternalLink className="h-3 w-3 text-[#8B8275]" />
-      </a>
-
+    <div ref={menuRef} className="relative shrink-0">
       <button
         type="button"
-        onClick={() => void handleCopyPhrase()}
-        className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] hover:bg-[#F1ECE3] px-3 py-1.5 text-xs font-semibold text-[#3D3830] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-label="Search externally or copy phrase"
+        className={`${getEditorialActionButtonClass({ role: 'utility' })} !px-2 sm:!px-3`}
       >
-        {copied ? (
-          <>
-            <Check className="h-3.5 w-3.5 text-[#2D6A4F]" />
-            <span className="text-[#2D6A4F]">Copied</span>
-          </>
-        ) : (
-          <>
-            <Copy className="h-3.5 w-3.5 text-[#8B7355]" />
-            <span>Copy</span>
-          </>
-        )}
+        <Globe className={getEditorialActionIconClass({ role: 'utility' })} aria-hidden="true" />
+        <span className="hidden sm:inline">Search web</span>
+        <ChevronDown
+          className={`h-3 w-3 text-[#8B8275] transition-transform duration-150 ${
+            open ? 'rotate-180' : ''
+          }`}
+          aria-hidden="true"
+        />
       </button>
+
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 top-full mt-1.5 z-40 w-48 rounded-xl border border-[#3D3830]/14 bg-[#FDFBF7] p-1.5 shadow-xl space-y-0.5"
+        >
+          <a
+            role="menuitem"
+            href={exploreLinks.googleUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setOpen(false)}
+            className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Globe className="h-3.5 w-3.5 text-[#8B7355]" aria-hidden="true" />
+              <span>Search Google</span>
+            </span>
+            <ExternalLink className="h-3 w-3 text-[#8B8275]" aria-hidden="true" />
+          </a>
+
+          <a
+            role="menuitem"
+            href={exploreLinks.youtubeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setOpen(false)}
+            className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Play className="h-3.5 w-3.5 fill-[#C4302B] text-[#C4302B]" aria-hidden="true" />
+              <span>Search YouTube</span>
+            </span>
+            <ExternalLink className="h-3 w-3 text-[#8B8275]" aria-hidden="true" />
+          </a>
+
+          <div className="my-1 border-t border-[#3D3830]/8" />
+
+          <button
+            role="menuitem"
+            type="button"
+            onClick={() => void handleCopyPhrase()}
+            className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-[#2D6A4F]" aria-hidden="true" />
+                <span className="text-[#2D6A4F]">Copied phrase</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5 text-[#8B7355]" aria-hidden="true" />
+                <span>Copy search phrase</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
     </div>
   );
 };
@@ -3300,25 +3387,36 @@ const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerPro
     <button
       type="button"
       onClick={handleAskTopicCouncil}
-      className={getObservatoryActionButtonClass({ role: 'council', theme: 'learning' })}
+      className={`${getEditorialActionButtonClass({ role: 'council' })} ${
+        showWhatItMeans ? 'flex-1 sm:flex-none' : ''
+      }`}
     >
       <MessageSquare
-        className={getObservatoryActionIconClass({ role: 'council', theme: 'learning' })}
+        className={getEditorialActionIconClass({ role: 'council' })}
         aria-hidden="true"
       />
-      <span>Ask Council</span>
+      <span>Ask</span>
     </button>
+  );
+
+  const webSearchPopover = (
+    <ExploreFurtherActionButtons
+      slug={section.slug}
+      title={section.title}
+      searchKeywords={section.searchKeywords}
+      onCopied={onCopied}
+    />
   );
 
   return (
     <section
       aria-label={`Gallery header for ${section.title}`}
-      className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-4 sm:px-5 sm:py-4.5 shadow-xs space-y-3 min-w-0"
+      className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] px-4 py-3.5 sm:px-5 sm:py-4 space-y-3 min-w-0"
     >
-      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3.5 min-w-0">
-        <div className="min-w-0 space-y-1">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 min-w-0">
+        <div className="min-w-0 space-y-0.5">
           {contextHeading && (
-            <div className="text-[11px] font-semibold text-[#8B7355] truncate">
+            <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#8B7355] truncate">
               {contextHeading}
             </div>
           )}
@@ -3326,7 +3424,7 @@ const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerPro
             {section.title}
           </h2>
           {explanationText && (
-            <p className="text-xs sm:text-sm text-[#5C5449] leading-relaxed">
+            <p className="text-xs sm:text-[13px] text-[#5C5449] leading-relaxed">
               {explanationText}
             </p>
           )}
@@ -3335,41 +3433,46 @@ const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerPro
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {!showWhatItMeans && askCouncilBtn}
-
-          <ExploreFurtherActionButtons
-            slug={section.slug}
-            title={section.title}
-            searchKeywords={section.searchKeywords}
-            onCopied={onCopied}
-          />
-        </div>
+        {/* Single unified action bar matching height & editorial style */}
+        {!showWhatItMeans && (
+          <div className="flex items-center gap-2 shrink-0">
+            {askCouncilBtn}
+            {webSearchPopover}
+          </div>
+        )}
       </div>
 
       {showWhatItMeans && subjectMatch.matched && interpretationContext && (
-        <div className="pt-1 border-t border-[#3D3830]/8">
-          <WhatItMeansBlock
-            profileId={interpretationContext.profileId}
-            chartVersion={interpretationContext.chartVersion}
-            conventionsHash={interpretationContext.conventionsHash}
-            canonicalSubjectKey={subjectMatch.canonicalSubjectKey}
-            scope="natal"
-            temporalIntervalKey="natal"
-            subjectLabel={subjectMatch.subjectLabel}
-            subjectSummary={subjectMatch.subjectSummary}
-            themeVariant="learning"
-            creditCostLabel={costLabel}
-            creditCost={interpretationContext.policy?.creditCost ?? null}
-            isAdminTestRun={Boolean(interpretationContext.policy?.isAdminTestRun)}
-            isPreviewMode={interpretationContext.isPreviewMode}
-            initialStatus={
-              lookupKey ? interpretationContext.itemsByKey[lookupKey] || null : null
-            }
-            onStatusChange={interpretationContext.onStatusChange}
-            trailingAction={askCouncilBtn}
-          />
-        </div>
+        <WhatItMeansBlock
+          profileId={interpretationContext.profileId}
+          chartVersion={interpretationContext.chartVersion}
+          conventionsHash={interpretationContext.conventionsHash}
+          canonicalSubjectKey={subjectMatch.canonicalSubjectKey}
+          scope="natal"
+          temporalIntervalKey="natal"
+          subjectLabel={subjectMatch.subjectLabel}
+          subjectSummary={subjectMatch.subjectSummary}
+          themeVariant="learning"
+          presentation="sheet"
+          showTeaser
+          stretchActions
+          actionsClassName="flex items-center gap-2 min-w-0"
+          onAskCouncil={handleAskTopicCouncil}
+          creditCostLabel={costLabel}
+          creditCost={interpretationContext.policy?.creditCost ?? null}
+          isAdminTestRun={Boolean(interpretationContext.policy?.isAdminTestRun)}
+          isPreviewMode={interpretationContext.isPreviewMode}
+          initialStatus={
+            lookupKey ? interpretationContext.itemsByKey[lookupKey] || null : null
+          }
+          onStatusChange={interpretationContext.onStatusChange}
+          trailingAction={
+            <>
+              {askCouncilBtn}
+              {webSearchPopover}
+            </>
+          }
+        />
       )}
     </section>
   );
@@ -3404,9 +3507,6 @@ interface TopicLibraryFooterBlockProps {
 const TopicLibraryFooterBlock: React.FC<TopicLibraryFooterBlockProps> = ({
   section,
   profileId,
-  profile,
-  planetProfiles,
-  interpretationContext,
   isAdmin,
   isPreviewMode,
   onOpenVideo,
@@ -3418,31 +3518,7 @@ const TopicLibraryFooterBlock: React.FC<TopicLibraryFooterBlockProps> = ({
 }) => {
   const foundationalVideos = section.foundationalVideos || [];
   const isAstrologyCollection = section.collectionScope === 'astrology';
-
-  const subjectMatch = useMemo(
-    () =>
-      resolveDiscoverSubjectMatch({
-        topic: section,
-        activeProfile: profile,
-        planetProfiles,
-      }),
-    [section, profile, planetProfiles]
-  );
-
-  const showWhatItMeans = Boolean(interpretationContext?.isVisible && subjectMatch.matched);
-  const lookupKey = subjectMatch.matched
-    ? makeSubjectLookupKey({
-        canonicalSubjectKey: subjectMatch.canonicalSubjectKey,
-        scope: 'natal',
-        temporalIntervalKey: 'natal',
-      })
-    : null;
-  const costLabel = interpretationContext
-    ? formatWhatItMeansCostLabel({
-        policy: interpretationContext.policy,
-        isPreviewMode: interpretationContext.isPreviewMode,
-      })
-    : null;
+  const totalRenderedVideos = (section.videos?.length || 0) + foundationalVideos.length;
 
   const handleAskTopicCouncil = () => {
     const prompt = isAstrologyCollection
@@ -3453,19 +3529,9 @@ const TopicLibraryFooterBlock: React.FC<TopicLibraryFooterBlockProps> = ({
     onAskCouncil(prompt);
   };
 
-  const askCouncilBtn = (
-    <button
-      type="button"
-      onClick={handleAskTopicCouncil}
-      className={getObservatoryActionButtonClass({ role: 'council', theme: 'learning' })}
-    >
-      <MessageSquare
-        className={getObservatoryActionIconClass({ role: 'council', theme: 'learning' })}
-        aria-hidden="true"
-      />
-      <span>Ask Council</span>
-    </button>
-  );
+  if (foundationalVideos.length === 0 && totalRenderedVideos < 3) {
+    return null;
+  }
 
   return (
     <div className="space-y-6 pt-2">
@@ -3507,48 +3573,20 @@ const TopicLibraryFooterBlock: React.FC<TopicLibraryFooterBlockProps> = ({
         </section>
       )}
 
-      {/* Explore Further: tactile 3D What it means | Ask Council */}
-      <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-3.5 sm:px-5 sm:py-4 space-y-3 min-w-0">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
-          <div className="min-w-0">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#3D3830]">
-              Explore Further
-            </h3>
-            <p className="mt-0.5 text-xs text-[#5C5449] truncate">
-              {showWhatItMeans
-                ? `Read what ${section.title} means in your chart or explore it with your Council`
-                : `Explore ${section.title} directly with your Council`}
-            </p>
-          </div>
-
-          {!showWhatItMeans && <div className="shrink-0">{askCouncilBtn}</div>}
+      {/* Quiet single-line closing handoff only after scrolling past 3+ videos */}
+      {totalRenderedVideos >= 3 && (
+        <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t border-[#3D3830]/10 pt-4 text-xs text-[#6E665B]">
+          <span>Still curious about {section.title}?</span>
+          <button
+            type="button"
+            onClick={handleAskTopicCouncil}
+            className="inline-flex items-center gap-1 font-semibold text-[#3D3830] underline decoration-[#B8965A]/60 underline-offset-4 hover:text-[#7A634C] transition-colors cursor-pointer"
+          >
+            <span>Ask your Council</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
-
-        {showWhatItMeans && subjectMatch.matched && interpretationContext && (
-          <div className="pt-1 border-t border-[#3D3830]/8">
-            <WhatItMeansBlock
-              profileId={interpretationContext.profileId}
-              chartVersion={interpretationContext.chartVersion}
-              conventionsHash={interpretationContext.conventionsHash}
-              canonicalSubjectKey={subjectMatch.canonicalSubjectKey}
-              scope="natal"
-              temporalIntervalKey="natal"
-              subjectLabel={subjectMatch.subjectLabel}
-              subjectSummary={subjectMatch.subjectSummary}
-              themeVariant="learning"
-              creditCostLabel={costLabel}
-              creditCost={interpretationContext.policy?.creditCost ?? null}
-              isAdminTestRun={Boolean(interpretationContext.policy?.isAdminTestRun)}
-              isPreviewMode={interpretationContext.isPreviewMode}
-              initialStatus={
-                lookupKey ? interpretationContext.itemsByKey[lookupKey] || null : null
-              }
-              onStatusChange={interpretationContext.onStatusChange}
-              trailingAction={askCouncilBtn}
-            />
-          </div>
-        )}
-      </section>
+      )}
     </div>
   );
 };

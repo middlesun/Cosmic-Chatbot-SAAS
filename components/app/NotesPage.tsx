@@ -109,7 +109,7 @@ const PREVIEW_NOTES: NoteRecord[] = [
   {
     id: 'preview-note-1',
     profile_id: 'preview-prof-1',
-    profile_label: 'You (Aman)',
+    profile_label: 'You (Aditya)',
     source_type: 'council',
     source_ref_id: 'preview-msg-2',
     astrology_mode: 'vedic',
@@ -125,7 +125,7 @@ Your **10th House and D10 Dasamsa** strongly favor structured autonomy over rigi
   {
     id: 'preview-note-2',
     profile_id: 'preview-prof-1',
-    profile_label: 'You (Aman)',
+    profile_label: 'You (Aditya)',
     source_type: 'apps',
     source_ref_id: 'preview-app-daily',
     astrology_mode: 'western',
@@ -141,7 +141,7 @@ With transiting Jupiter forming a supportive aspect to your natal Midheaven rule
   {
     id: 'preview-note-3',
     profile_id: 'preview-prof-1',
-    profile_label: 'You (Aman)',
+    profile_label: 'You (Aditya)',
     source_type: 'personal',
     source_ref_id: null,
     astrology_mode: null,
@@ -296,7 +296,7 @@ const NotesPage: React.FC = () => {
     if (isPreviewMode) {
       setNotes(PREVIEW_NOTES);
       setProfiles([
-        { id: 'preview-prof-1', name: 'Aman Mehta (Sample)', short_name: 'Aman', is_default: true },
+        { id: 'preview-prof-1', name: 'Aditya (Sample)', short_name: 'Aditya', is_default: true },
       ]);
       setCompanionCatalog(PREVIEW_PUBLIC_COMPANIONS.filter(isConsultantCatalogEntryAllowed));
       setSelectedNoteId((prev) => prev || PREVIEW_NOTES[0]?.id || null);

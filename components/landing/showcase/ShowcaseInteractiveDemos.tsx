@@ -242,7 +242,7 @@ const RoleBindingSwitcherDemo: React.FC = () => {
             const displayName =
               profile.id === 'preview-prof-2'
                 ? 'Priya Sharma'
-                : profile.short_name || 'Aman';
+                : profile.short_name || 'Aditya';
             return (
               <button
                 key={profile.id}

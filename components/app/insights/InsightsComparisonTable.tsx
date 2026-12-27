@@ -325,7 +325,7 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
   return (
     <div className={`rounded-2xl border overflow-hidden ${surface.wrapper}`}>
       {/* DESKTOP TABLE (md+): Multi-column aligned matrix */}
-      <div className="hidden md:block overflow-x-auto">
+      <div className="relative hidden md:block overflow-x-auto">
         <table className="w-full border-collapse text-left">
           <thead>
             <tr className={`text-xs font-semibold uppercase tracking-[0.1em] ${surface.thead}`}>
@@ -359,7 +359,7 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
                 </th>
               )}
               {anyExpandable && (
-                <th scope="col" className="py-3 pl-2 pr-4 sm:pr-5 w-12 text-right">
+                <th scope="col" className="relative py-3 pl-2 pr-4 sm:pr-5 w-12 text-right">
                   <span className="sr-only">Details</span>
                 </th>
               )}

@@ -114,20 +114,11 @@ export const ExplorationPainterlyCard: React.FC<ExplorationPainterlyCardProps> =
 
   return (
     <div
-      className={`relative h-full w-full overflow-hidden bg-[#181520] select-none ${className}`}
+      className={`relative h-full w-full overflow-hidden bg-black select-none ${className}`}
       style={{ containerType: 'inline-size' }}
     >
-      {/* Solid Smooth Atmospheric Painterly Oil Wash (zero objects/scenery) */}
-      <img
-        src={config.plateSrc}
-        alt=""
-        aria-hidden="true"
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        className={`h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.045] ${
-          config.imgClassName ?? ''
-        }`}
-      />
+      {/* Solid Black Background */}
+      <div aria-hidden="true" className="absolute inset-0 bg-black" />
 
       {/* Subtle Warm Candlelit Hover Shimmer */}
       <div

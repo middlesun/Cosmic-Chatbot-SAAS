@@ -141,7 +141,11 @@ const PortraitGalleryCard: React.FC<{ item: ShowcaseCardItem }> = ({ item }) => 
       to={item.to}
       className="group flex flex-col text-left min-w-0 rounded-[18px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-offset-4 focus-visible:ring-offset-[#FDFBF7]"
     >
-      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[18px] bg-[#221F1A] ring-1 ring-[#3D3830]/10 shadow-[0_2px_10px_-4px_rgba(61,56,48,0.10)] transition-[transform,box-shadow] duration-200 ease-out group-hover:-translate-y-0.5 group-hover:ring-[#B8965A]/60 group-hover:shadow-[0_14px_28px_-12px_rgba(61,56,48,0.22)]">
+      <div
+        className={`relative aspect-[4/3] w-full overflow-hidden rounded-[18px] ${
+          item.explorationKey ? 'bg-black' : 'bg-[#221F1A]'
+        } ring-1 ring-[#3D3830]/10 shadow-[0_2px_10px_-4px_rgba(61,56,48,0.10)] transition-[transform,box-shadow] duration-200 ease-out group-hover:-translate-y-0.5 group-hover:ring-[#B8965A]/60 group-hover:shadow-[0_14px_28px_-12px_rgba(61,56,48,0.22)]`}
+      >
         {item.explorationKey ? (
           <ExplorationPainterlyCard explorationKey={item.explorationKey} />
         ) : !imageFailed ? (

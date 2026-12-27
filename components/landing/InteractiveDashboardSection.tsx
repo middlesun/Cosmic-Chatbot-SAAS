@@ -214,7 +214,7 @@ export const InteractiveDashboardSection: React.FC = () => {
                     Preparing interactive sample workspace
                   </p>
                   <p className="text-xs leading-relaxed text-[#6E665B]">
-                    Loading the live CosmicCouncil interface with Aman Mehta&apos;s sample birth
+                    Loading the live CosmicCouncil interface with Aditya&apos;s sample birth
                     chart — no sign-in required.
                   </p>
                 </div>
@@ -243,7 +243,7 @@ export const InteractiveDashboardSection: React.FC = () => {
                   className="h-2 w-2 rounded-full bg-[#B8965A] shrink-0"
                   aria-hidden={true}
                 />
-                <span>Exploring a sample birth chart · Aman Mehta</span>
+                <span>Exploring a sample birth chart · Aditya</span>
               </div>
 
               <Link

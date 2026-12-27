@@ -227,6 +227,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
   catalogOverride = null,
   onOrderCreated,
   onSelectionChange,
+  embedded = false,
 }) => {
   const navigate = useNavigate();
   const { session, appUser, isPreviewMode, getAccessToken, refreshUser } = useAuth();
@@ -1548,7 +1549,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
   }
 
   return (
-    <div className="w-full space-y-5">
+    <div className={embedded ? 'w-full space-y-3' : 'w-full space-y-5'}>
       {/* Guest-to-account draft transfer prompt (never silently overwrites existing account draft) */}
       {pendingGuestTransfer && (
         <div className="rounded-2xl border border-[#B8965A]/35 bg-[#FBF6EB] p-4 space-y-3">
@@ -1685,8 +1686,16 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
           aria-label="Custom consultation"
         >
           {/* Console Header */}
-          <div className="rounded-t-[24px] p-5 sm:p-6 space-y-1.5 border-b border-[rgba(61,56,48,0.08)]">
-            <h2 className="font-cc-display text-2xl sm:text-[26px] font-bold tracking-[-0.02em] text-[#3D3830] leading-tight">
+          <div
+            className={`rounded-t-[24px] border-b border-[rgba(61,56,48,0.08)] ${
+              embedded ? 'px-4 pt-4 pb-3.5 sm:px-5 sm:pt-5 sm:pb-4 space-y-1' : 'p-5 sm:p-6 space-y-1.5'
+            }`}
+          >
+            <h2
+              className={`font-cc-display font-bold tracking-[-0.02em] text-[#3D3830] leading-tight ${
+                embedded ? 'text-[22px] sm:text-2xl' : 'text-2xl sm:text-[26px]'
+              }`}
+            >
               What&apos;s on your mind?
             </h2>
             <p className="text-[13.5px] leading-relaxed text-[#5C5449]">
@@ -1694,9 +1703,13 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
             </p>
           </div>
 
-          <div className="p-4 sm:p-6 space-y-4">
+          <div className={embedded ? 'p-3.5 sm:p-4 space-y-3' : 'p-4 sm:p-6 space-y-4'}>
             {/* Region 1: Principal Situation & Context */}
-            <div className="rounded-[18px] border border-[rgba(61,56,48,0.10)] bg-[#F5F1E9] p-4 sm:p-5 space-y-2.5">
+            <div
+              className={`rounded-[18px] border border-[rgba(61,56,48,0.10)] bg-[#F5F1E9] ${
+                embedded ? 'p-3.5 sm:p-4 space-y-2' : 'p-4 sm:p-5 space-y-2.5'
+              }`}
+            >
               <label
                 htmlFor="cc-custom-context"
                 className="block text-[13.5px] font-bold tracking-[-0.01em] text-[#3D3830]"
@@ -1705,7 +1718,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
               </label>
               <textarea
                 id="cc-custom-context"
-                rows={7}
+                rows={embedded ? 4 : 7}
                 value={customDraft.contextText}
                 onChange={(e) => {
                   setCustomDraft((prev) => ({ ...prev, contextText: e.target.value }));
@@ -1714,7 +1727,9 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                   if (customInsufficient) setCustomInsufficient(null);
                 }}
                 placeholder="Share your situation, background, timeline, key people involved, and what outcome or clarity you are hoping for…"
-                className="w-full min-h-[190px] rounded-[14px] border border-[rgba(61,56,48,0.18)] bg-[#FFFFFF] px-4 py-3.5 text-[15px] leading-[1.65] text-[#3D3830] placeholder:text-[#6E665B]/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.04)] hover:border-[rgba(61,56,48,0.28)] focus:outline-none focus:border-[#8B7355] focus:ring-2 focus:ring-[#B8965A]/25 transition-colors resize-y"
+                className={`w-full rounded-[14px] border border-[rgba(61,56,48,0.18)] bg-[#FFFFFF] px-3.5 py-3 sm:px-4 sm:py-3.5 text-[15px] leading-[1.6] text-[#3D3830] placeholder:text-[#6E665B]/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.04)] hover:border-[rgba(61,56,48,0.28)] focus:outline-none focus:border-[#8B7355] focus:ring-2 focus:ring-[#B8965A]/25 transition-colors resize-y ${
+                  embedded ? 'min-h-[120px]' : 'min-h-[190px]'
+                }`}
               />
               <p className="text-[12.5px] leading-relaxed text-[#5C5449]">
                 {CUSTOM_CONTEXT_HELPER_VERBATIM}
@@ -1722,7 +1737,11 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
             </div>
 
             {/* Region 2: Optional Specific Questions */}
-            <div className="rounded-[18px] border border-[rgba(61,56,48,0.10)] bg-[#F5F1E9] p-4 sm:p-5 space-y-3">
+            <div
+              className={`rounded-[18px] border border-[rgba(61,56,48,0.10)] bg-[#F5F1E9] ${
+                embedded ? 'p-3.5 sm:p-4 space-y-2.5' : 'p-4 sm:p-5 space-y-3'
+              }`}
+            >
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <label className="text-[13.5px] font-bold tracking-[-0.01em] text-[#3D3830]">
                   Additional context · Specific questions
@@ -1775,7 +1794,11 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
             </div>
 
             {/* Region 3: Select your birth chart + Single / Dual Chart Selection */}
-            <div className="rounded-[18px] border border-[rgba(61,56,48,0.10)] bg-[#F5F1E9] p-4 sm:p-5 space-y-3.5">
+            <div
+              className={`rounded-[18px] border border-[rgba(61,56,48,0.10)] bg-[#F5F1E9] ${
+                embedded ? 'p-3.5 sm:p-4 space-y-3' : 'p-4 sm:p-5 space-y-3.5'
+              }`}
+            >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <User className="h-4 w-4 text-[#8B7355] shrink-0" aria-hidden="true" />
@@ -1871,7 +1894,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                       setCustomFeedback(null);
                       setCustomPreviewNotice(null);
                     }}
-                    className={`min-h-[40px] rounded-[9px] px-2.5 text-xs transition-all cursor-pointer cc-focus-ring ${
+                    className={`min-h-[40px] rounded-[9px] px-2 py-1.5 text-[11.5px] sm:text-xs leading-tight transition-all cursor-pointer cc-focus-ring ${
                       customDraft.chartScope === 'single'
                         ? 'bg-[#FFFFFF] text-[#3D3830] font-bold border border-[rgba(61,56,48,0.10)] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.08)]'
                         : 'text-[#5C5449] font-semibold hover:text-[#3D3830]'
@@ -1886,7 +1909,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                       setCustomFeedback(null);
                       setCustomPreviewNotice(null);
                     }}
-                    className={`min-h-[40px] rounded-[9px] px-2.5 text-xs transition-all cursor-pointer cc-focus-ring ${
+                    className={`min-h-[40px] rounded-[9px] px-2 py-1.5 text-[11.5px] sm:text-xs leading-tight transition-all cursor-pointer cc-focus-ring ${
                       customDraft.chartScope === 'dual'
                         ? 'bg-[#FFFFFF] text-[#3D3830] font-bold border border-[rgba(61,56,48,0.10)] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.08)]'
                         : 'text-[#5C5449] font-semibold hover:text-[#3D3830]'
@@ -1968,8 +1991,8 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
             )}
           </div>
 
-          {/* Compact Persistent Consultation footer — minimized on mobile */}
-          <div className="sticky bottom-0 z-20 rounded-b-[24px] border-t border-[rgba(61,56,48,0.12)] bg-[#FAF7F2]/95 backdrop-blur-sm px-3.5 sm:px-5 py-2.5 sm:py-3.5 space-y-2 shadow-[0_-10px_24px_-18px_rgba(61,56,48,0.22)]">
+          {/* Compact Persistent Consultation footer — opaque background, stacked cleanly when embedded */}
+          <div className="sticky bottom-0 z-20 rounded-b-[24px] border-t border-[rgba(61,56,48,0.12)] bg-[#FAF7F2] px-3.5 sm:px-5 py-3 sm:py-3.5 space-y-2.5 shadow-[0_-10px_24px_-18px_rgba(61,56,48,0.22)]">
             {customLocalShortfall > 0 && !customFeedback && (
               <div className="flex items-center justify-between gap-2 rounded-[10px] border border-[#7A3E36]/20 bg-[#7A3E36]/6 px-3 py-1.5 text-[11.5px] text-[#7A3E36]">
                 <span className="truncate">
@@ -1997,67 +2020,131 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-3">
-              <div className="hidden sm:block min-w-0">
-                <p className="text-[12.5px] font-bold text-[#3D3830] leading-tight">
-                  {customDraft.chartScope === 'dual' ? 'Dual-chart consultation' : 'Single-chart consultation'}
-                </p>
-                {isAuthenticated && !effectivePreviewMode ? (
-                  <p
-                    className={`text-[11px] font-mono tabular-nums mt-0.5 ${
-                      customLocalShortfall > 0 ? 'text-[#7A3E36] font-semibold' : 'text-[#6E665B]'
-                    }`}
-                  >
-                    Balance {formatBalanceUsd(creditsBalance)}
+            {embedded ? (
+              <div className="flex flex-col gap-2.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 min-w-0">
+                  <p className="text-[12.5px] font-bold text-[#3D3830] leading-tight">
+                    {customDraft.chartScope === 'dual' ? 'Dual-chart consultation' : 'Single-chart consultation'}
                   </p>
-                ) : (
-                  <p className="text-[11px] text-[#6E665B] mt-0.5">
-                    Includes verification &amp; follow-up chat
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-1 sm:flex-initial items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMode('package')}
-                  className="hidden sm:inline-flex min-h-[46px] items-center justify-center rounded-[12px] border border-[rgba(61,56,48,0.18)] bg-[#FFFFFF] hover:bg-[#FDFBF7] px-4 text-[13px] font-semibold text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.04)] transition-colors whitespace-nowrap cursor-pointer cc-focus-ring"
-                >
-                  Or browse packages
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    customSubmitting || customTemplateUnavailable || !customContinueState.canContinue
-                  }
-                  onClick={
-                    isAuthenticated || effectivePreviewMode
-                      ? () => void handleRequestCustomAnalysis()
-                      : handleGoToLogin
-                  }
-                  className="flex-1 sm:flex-initial sm:min-w-[196px] min-h-[46px] inline-flex items-center justify-center gap-2 rounded-[12px] bg-[#4A453D] hover:bg-[#38342E] px-5 text-[14.5px] font-bold text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_-1px_rgba(61,56,48,0.22)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer cc-focus-ring whitespace-nowrap"
-                >
-                  {customSubmitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Starting…</span>
-                    </>
-                  ) : customTemplateUnavailable ? (
-                    <span>Unavailable</span>
-                  ) : isAuthenticated || effectivePreviewMode ? (
-                    <>
-                      <span className="tabular-nums">Continue · {customPriceUsd}</span>
-                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    </>
+                  {isAuthenticated && !effectivePreviewMode ? (
+                    <p
+                      className={`text-[11px] font-mono tabular-nums ${
+                        customLocalShortfall > 0 ? 'text-[#7A3E36] font-semibold' : 'text-[#6E665B]'
+                      }`}
+                    >
+                      Balance {formatBalanceUsd(creditsBalance)}
+                    </p>
                   ) : (
-                    <>
-                      <span className="tabular-nums">Sign in · {customPriceUsd}</span>
-                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    </>
+                    <p className="text-[11px] text-[#6E665B] leading-snug">
+                      Includes verification &amp; follow-up chat
+                    </p>
                   )}
-                </button>
+                </div>
+
+                <div className="flex flex-col-reverse min-[420px]:flex-row min-[420px]:flex-wrap items-stretch min-[420px]:items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMode('package')}
+                    className="min-[420px]:flex-1 min-h-[44px] inline-flex items-center justify-center rounded-[12px] border border-[rgba(61,56,48,0.18)] bg-[#FFFFFF] hover:bg-[#FDFBF7] px-2.5 text-[12.5px] font-semibold text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.04)] transition-colors whitespace-nowrap cursor-pointer cc-focus-ring"
+                  >
+                    Or browse packages
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      customSubmitting || customTemplateUnavailable || !customContinueState.canContinue
+                    }
+                    onClick={
+                      isAuthenticated || effectivePreviewMode
+                        ? () => void handleRequestCustomAnalysis()
+                        : handleGoToLogin
+                    }
+                    className="min-[420px]:flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-[12px] bg-[#4A453D] hover:bg-[#38342E] px-3 text-[13px] font-bold text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_-1px_rgba(61,56,48,0.22)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer cc-focus-ring whitespace-nowrap"
+                  >
+                    {customSubmitting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Starting…</span>
+                      </>
+                    ) : customTemplateUnavailable ? (
+                      <span>Unavailable</span>
+                    ) : isAuthenticated || effectivePreviewMode ? (
+                      <>
+                        <span className="tabular-nums">Continue · {customPriceUsd}</span>
+                        <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      </>
+                    ) : (
+                      <>
+                        <span className="tabular-nums">Sign in · {customPriceUsd}</span>
+                        <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 md:gap-3">
+                <div className="hidden sm:block min-w-0">
+                  <p className="text-[12.5px] font-bold text-[#3D3830] leading-tight">
+                    {customDraft.chartScope === 'dual' ? 'Dual-chart consultation' : 'Single-chart consultation'}
+                  </p>
+                  {isAuthenticated && !effectivePreviewMode ? (
+                    <p
+                      className={`text-[11px] font-mono tabular-nums mt-0.5 ${
+                        customLocalShortfall > 0 ? 'text-[#7A3E36] font-semibold' : 'text-[#6E665B]'
+                      }`}
+                    >
+                      Balance {formatBalanceUsd(creditsBalance)}
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-[#6E665B] mt-0.5">
+                      Includes verification &amp; follow-up chat
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-1 md:flex-initial items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMode('package')}
+                    className="hidden sm:inline-flex min-h-[46px] items-center justify-center rounded-[12px] border border-[rgba(61,56,48,0.18)] bg-[#FFFFFF] hover:bg-[#FDFBF7] px-4 text-[13px] font-semibold text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.04)] transition-colors whitespace-nowrap cursor-pointer cc-focus-ring"
+                  >
+                    Or browse packages
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      customSubmitting || customTemplateUnavailable || !customContinueState.canContinue
+                    }
+                    onClick={
+                      isAuthenticated || effectivePreviewMode
+                        ? () => void handleRequestCustomAnalysis()
+                        : handleGoToLogin
+                    }
+                    className="flex-1 md:flex-initial md:min-w-[196px] min-h-[46px] inline-flex items-center justify-center gap-2 rounded-[12px] bg-[#4A453D] hover:bg-[#38342E] px-5 text-[14.5px] font-bold text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_-1px_rgba(61,56,48,0.22)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer cc-focus-ring whitespace-nowrap"
+                  >
+                    {customSubmitting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Starting…</span>
+                      </>
+                    ) : customTemplateUnavailable ? (
+                      <span>Unavailable</span>
+                    ) : isAuthenticated || effectivePreviewMode ? (
+                      <>
+                        <span className="tabular-nums">Continue · {customPriceUsd}</span>
+                        <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      </>
+                    ) : (
+                      <>
+                        <span className="tabular-nums">Sign in · {customPriceUsd}</span>
+                        <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </SurfaceCard>
       )}
@@ -2233,8 +2320,8 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                 )}
               </div>
 
-              {/* Compact Persistent Consultation footer — minimized on mobile */}
-              <div className="sticky bottom-0 z-20 rounded-b-[24px] border-t border-[rgba(61,56,48,0.12)] bg-[#FAF7F2]/95 backdrop-blur-sm px-3.5 sm:px-5 py-2.5 sm:py-3.5 space-y-2 shadow-[0_-10px_24px_-18px_rgba(61,56,48,0.22)]">
+              {/* Compact Persistent Consultation footer — opaque background, stacked cleanly when embedded */}
+              <div className="sticky bottom-0 z-20 rounded-b-[24px] border-t border-[rgba(61,56,48,0.12)] bg-[#FAF7F2] px-3.5 sm:px-5 py-3 sm:py-3.5 space-y-2.5 shadow-[0_-10px_24px_-18px_rgba(61,56,48,0.22)]">
                 {localShortfall > 0 && !submitError && (
                   <div className="flex items-center justify-between gap-2 rounded-[10px] border border-[#7A3E36]/20 bg-[#7A3E36]/6 px-3 py-1.5 text-[11.5px] text-[#7A3E36]">
                     <span className="truncate">
@@ -2249,8 +2336,20 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                   </div>
                 )}
 
-                <div className="flex items-center justify-between gap-3">
-                  <div className="hidden sm:block min-w-0">
+                <div
+                  className={
+                    embedded
+                      ? 'flex flex-col gap-2.5'
+                      : 'flex items-center justify-between gap-3'
+                  }
+                >
+                  <div
+                    className={
+                      embedded
+                        ? 'flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 min-w-0'
+                        : 'hidden sm:block min-w-0'
+                    }
+                  >
                     <p className="text-[12.5px] font-bold text-[#3D3830] leading-tight">
                       {selectedSlots.length === 0
                         ? '0 selected'
@@ -2260,14 +2359,20 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                     </p>
                     {isAuthenticated && !effectivePreviewMode ? (
                       <p
-                        className={`text-[11px] font-mono tabular-nums mt-0.5 ${
+                        className={`text-[11px] font-mono tabular-nums ${
+                          embedded ? '' : 'mt-0.5'
+                        } ${
                           localShortfall > 0 ? 'text-[#7A3E36] font-semibold' : 'text-[#6E665B]'
                         }`}
                       >
                         Balance {formatBalanceUsd(creditsBalance)}
                       </p>
                     ) : (
-                      <p className="text-[11px] font-mono tabular-nums text-[#6E665B] mt-0.5">
+                      <p
+                        className={`text-[11px] font-mono tabular-nums text-[#6E665B] ${
+                          embedded ? '' : 'mt-0.5'
+                        }`}
+                      >
                         {selectedSlots.length === 0 ? '—' : totalPrice.creditsText}
                       </p>
                     )}
@@ -2281,7 +2386,9 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                         ? () => void handlePlaceOrder()
                         : handleGoToLogin
                     }
-                    className="flex-1 sm:flex-initial sm:min-w-[200px] min-h-[46px] inline-flex items-center justify-center gap-2 rounded-[12px] bg-[#4A453D] hover:bg-[#38342E] px-5 text-[14.5px] font-bold text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_-1px_rgba(61,56,48,0.22)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer cc-focus-ring whitespace-nowrap"
+                    className={`${
+                      embedded ? 'w-full min-h-[44px]' : 'flex-1 sm:flex-initial sm:min-w-[200px] min-h-[46px]'
+                    } inline-flex items-center justify-center gap-2 rounded-[12px] bg-[#4A453D] hover:bg-[#38342E] px-5 text-[14px] sm:text-[14.5px] font-bold text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_-1px_rgba(61,56,48,0.22)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer cc-focus-ring whitespace-nowrap`}
                   >
                     {submitting ? (
                       <>

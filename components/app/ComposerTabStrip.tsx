@@ -4,10 +4,8 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  Compass,
   HeartHandshake,
   Lightbulb,
-  MessageSquare,
   Plus,
   Sparkles,
   X,
@@ -509,6 +507,60 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
     return map;
   }, [pastCompanionConversations, recentConversations]);
 
+  const renderConversationAvatar = (conv: ConversationRecord) => {
+    if (conv.pillar === 'companion') {
+      const slug = (conv.companion_slug || conv.companion_persona_json?.slug || '')
+        .trim()
+        .toLowerCase();
+      const card = slug ? companionBySlug.get(slug) : undefined;
+      const name =
+        card?.name ||
+        conv.companion_persona_json?.name ||
+        conv.title.split('·')[0].trim() ||
+        COMPANION_LABEL_SINGULAR;
+      const avatarUrl = card?.avatar_url ?? conv.companion_persona_json?.avatar_url ?? null;
+      const palette =
+        card?.monogram_palette ?? conv.companion_persona_json?.monogram_palette ?? null;
+      return (
+        <CompanionAvatar
+          name={name}
+          avatarUrl={avatarUrl}
+          palette={palette}
+          size="xs"
+          shape="circle"
+        />
+      );
+    }
+    if (conv.pillar === 'clarity') {
+      return (
+        <span
+          className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center bg-[#F1ECE3] text-[#B8965A]"
+          style={{
+            backgroundImage:
+              'linear-gradient(145deg, rgba(255,252,245,0.6) 0%, rgba(61,56,48,0.06) 100%)',
+            boxShadow:
+              '0 2px 5px rgba(61,56,48,0.12), inset 0 1px 0 rgba(255,252,245,0.7), inset 0 0 0 1px rgba(184,150,90,0.28)',
+          }}
+          aria-hidden="true"
+        >
+          <Lightbulb className="h-3.5 w-3.5" />
+        </span>
+      );
+    }
+    const slug = conv.expert_slug || 'vedic_astrologer';
+    const expertName =
+      catalog?.experts?.find((e) => e.slug === slug)?.displayName || 'Astrologer';
+    const avatarUrl = resolveCouncilExpertAvatarUrl(slug, catalog);
+    return (
+      <AstrologerAvatar
+        name={expertName}
+        slug={slug}
+        avatarUrl={avatarUrl}
+        size="xs"
+      />
+    );
+  };
+
   const renderTabIcon = (tab: ActiveChatTab, active: boolean) => {
     if (tab.pillar === 'companion') {
       const conv = tab.conversationId ? conversationById.get(tab.conversationId) : undefined;
@@ -618,9 +670,9 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                           closeCustomizeMenu();
                           if (targetId) onReplaceTabWithConversation(targetId, conv);
                         }}
-                        className="w-full flex items-start gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                        className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-[#F1ECE3] transition-colors cursor-pointer"
                       >
-                        <MessageSquare className="h-3.5 w-3.5 text-[#8B7355] mt-0.5 shrink-0" />
+                        {renderConversationAvatar(conv)}
                         <div className="min-w-0 flex-1">
                           <p className="text-xs font-medium text-[#3D3830] truncate">
                             {conv.title}
@@ -653,10 +705,17 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                         closeCustomizeMenu();
                         if (targetId) onReplaceTabWithCouncil(targetId, guide.slug);
                       }}
-                      className="w-full flex items-start gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                      className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-[#F1ECE3] transition-colors cursor-pointer"
                     >
-                      <Compass className="h-3.5 w-3.5 text-[#8B7355] mt-0.5 shrink-0" />
-                      <div className="min-w-0">
+                      <AstrologerAvatar
+                        name={guide.displayName}
+                        slug={guide.slug}
+                        avatarUrl={
+                          guide.avatar_url ?? resolveCouncilExpertAvatarUrl(guide.slug, catalog)
+                        }
+                        size="xs"
+                      />
+                      <div className="min-w-0 flex-1">
                         <p className="text-xs font-medium text-[#3D3830] truncate">
                           {guide.displayName}
                         </p>
@@ -675,10 +734,21 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                         closeCustomizeMenu();
                         if (targetId) onReplaceTabWithClarity(targetId);
                       }}
-                      className="w-full flex items-start gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                      className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-[#F1ECE3] transition-colors cursor-pointer"
                     >
-                      <Lightbulb className="h-3.5 w-3.5 text-[#B8965A] mt-0.5 shrink-0" />
-                      <div className="min-w-0">
+                      <span
+                        className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center bg-[#F1ECE3] text-[#B8965A]"
+                        style={{
+                          backgroundImage:
+                            'linear-gradient(145deg, rgba(255,252,245,0.6) 0%, rgba(61,56,48,0.06) 100%)',
+                          boxShadow:
+                            '0 2px 5px rgba(61,56,48,0.12), inset 0 1px 0 rgba(255,252,245,0.7), inset 0 0 0 1px rgba(184,150,90,0.28)',
+                        }}
+                        aria-hidden="true"
+                      >
+                        <Lightbulb className="h-3.5 w-3.5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
                         <p className="text-xs font-medium text-[#3D3830] truncate">
                           Clarity
                         </p>

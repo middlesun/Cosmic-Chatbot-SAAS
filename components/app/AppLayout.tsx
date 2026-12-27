@@ -159,10 +159,13 @@ const AppLayout: React.FC = () => {
     return () => window.removeEventListener('keydown', handleEsc);
   }, [showMobileNavDrawer]);
 
-  // Reset right-pane scroll cleanly when switching standard pages
+  // Reset right-pane scroll cleanly when switching standard pages (and clear any stale desktop window scroll)
   useEffect(() => {
     if (!isFullBleedWorkspace && mainScrollRef.current) {
       mainScrollRef.current.scrollTop = 0;
+    }
+    if (window.innerWidth >= 768 && window.scrollY > 0) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     }
   }, [location.pathname, isFullBleedWorkspace]);
 
@@ -227,7 +230,7 @@ const AppLayout: React.FC = () => {
       }}
     >
       <div
-        className={`bg-[#FAF7F2] text-[#3D3830] font-sans flex overflow-x-clip ${
+        className={`relative bg-[#FAF7F2] text-[#3D3830] font-sans flex overflow-x-clip ${
           isFullBleedWorkspace ? 'h-[100dvh] overflow-hidden' : 'min-h-screen md:h-[100dvh] md:overflow-hidden'
         }`}
       >
@@ -808,7 +811,7 @@ const AppLayout: React.FC = () => {
               <Outlet />
             </main>
           ) : (
-            <div ref={mainScrollRef} className="flex-1 min-w-0 min-h-0 md:overflow-y-auto">
+            <div ref={mainScrollRef} className="relative flex-1 min-w-0 min-h-0 md:overflow-y-auto">
               {isPreviewMode && (
                 <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 md:px-10 pt-5">
                   <SurfaceCard

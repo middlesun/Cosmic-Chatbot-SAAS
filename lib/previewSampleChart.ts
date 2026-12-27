@@ -3,7 +3,7 @@ import { computeAllVargasFromPlanets } from './chartMetaAndVarga';
 
 export const SAMPLE_PREVIEW_CHART_JSON: CompiledChartJson = {
   meta: {
-    name: 'Aman Mehta (Sample)',
+    name: 'Aditya (Sample)',
     birthDate: '1992-08-14',
     birthTime: '09:15:00',
     location: {

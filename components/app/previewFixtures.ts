@@ -250,8 +250,8 @@ export const PREVIEW_CHAT_CATALOG: ChatCatalog = {
 export const PREVIEW_PROFILES: ChatProfile[] = [
   {
     id: 'preview-prof-1',
-    name: 'Aman Mehta (Sample)',
-    short_name: 'Aman',
+    name: 'Aditya (Sample)',
+    short_name: 'Aditya',
     is_default: true,
     birth_date: '1992-08-14',
     birth_city: 'Mumbai',
@@ -639,7 +639,7 @@ export const PREVIEW_FAVORITES: FavoriteMessageRecord[] = [
 export const PREVIEW_RADAR_SNAPSHOT = {
   mode: 'vedic' as const,
   profileId: 'preview-prof-1',
-  profileName: 'Aman Mehta (Sample)',
+  profileName: 'Aditya (Sample)',
   chartVersion: 'preview-aarav-v1',
   referenceDateIso: '2026-11-17',
   ascendantSign: 'Virgo',
@@ -865,7 +865,7 @@ export const PREVIEW_RADAR_SNAPSHOT = {
 export const PREVIEW_WESTERN_RADAR_SNAPSHOT = {
   mode: 'western' as const,
   profileId: 'preview-prof-1',
-  profileName: 'Aman Mehta (Sample)',
+  profileName: 'Aditya (Sample)',
   referenceDateIso: '2026-11-17',
   ascendantSign: 'Virgo',
   moonSign: 'Libra',

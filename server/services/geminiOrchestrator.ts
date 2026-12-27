@@ -3636,7 +3636,7 @@ export async function runCouncilStudioSandboxTurn(params: {
   ) {
     try {
       const localCompiled = compileBirthChartLocalDeterministicFallback({
-        name: userDefaultProfile.name || (isMayaSample ? 'Maya' : 'Aman'),
+        name: userDefaultProfile.name || (isMayaSample ? 'Maya' : 'Aditya'),
         birthDate: userDefaultProfile.birth_date!,
         birthTime: userDefaultProfile.birth_time || '09:30',
         birthCity: userDefaultProfile.birth_city || (isMayaSample ? 'London' : 'Bengaluru'),
@@ -3702,7 +3702,7 @@ export async function runCouncilStudioSandboxTurn(params: {
   const studioProfile: ConsultationProfileRecord | null = hasChartData
     ? {
         id: studioProfileId,
-        name: userDefaultProfile.name || (isMayaSample ? 'Maya' : 'Aman'),
+        name: userDefaultProfile.name || (isMayaSample ? 'Maya' : 'Aditya'),
         short_name: userDefaultProfile.short_name ?? null,
         is_activated: true,
         birth_date: userDefaultProfile.birth_date || '1993-08-19',

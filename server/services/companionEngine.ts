@@ -3690,8 +3690,8 @@ export async function generateContextualCompanionReturnGreeting(
 // ---------------- Admin V2 Testing Sandbox & Prompt Diagnostics ----------------
 
 export const SANDBOX_SAMPLE_CHART_PROFILE: CompanionPromptProfileContext = {
-  name: 'Aman',
-  short_name: 'Aman',
+  name: 'Aditya',
+  short_name: 'Aditya',
   has_birth_chart: true,
   birth_date: '1993-08-19',
   birth_time: '06:42',

@@ -37,8 +37,8 @@ const HeroInstantClarityCard: React.FC = () => {
 
   return (
     <AuthContext.Provider value={guestAuthValue}>
-      <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 sm:p-5 shadow-[0_18px_46px_-28px_rgba(61,56,48,0.28)]">
-        <div className="max-h-[640px] overflow-y-auto no-scrollbar overscroll-contain pr-0.5">
+      <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FAF7F2] p-2.5 sm:p-3.5 shadow-[0_18px_46px_-28px_rgba(61,56,48,0.28)]">
+        <div className="no-scrollbar lg:max-h-[680px] lg:overflow-y-auto lg:overscroll-contain lg:pr-0.5">
           <UniversalConsultationForm embedded fallbackToPreviewSamples />
         </div>
       </div>

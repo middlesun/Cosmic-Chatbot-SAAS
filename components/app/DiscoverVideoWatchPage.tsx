@@ -31,8 +31,8 @@ import {
 } from './discover/discoverTypes';
 import {
   WhatItMeansBlock,
-  getObservatoryActionButtonClass,
-  getObservatoryActionIconClass,
+  getEditorialActionButtonClass,
+  getEditorialActionIconClass,
   useSubjectInterpretationsBatch,
 } from './WhatItMeansBlock';
 import {
@@ -481,9 +481,9 @@ const DiscoverVideoWatchPage: React.FC = () => {
       )}
 
       {!loading && data?.video && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
           {/* Primary Video Column */}
-          <div className="lg:col-span-8 min-w-0 space-y-4">
+          <div className="order-1 lg:col-span-8 lg:col-start-1 lg:row-start-1 min-w-0 space-y-4">
             {/* Edge-to-edge on mobile, crisp rounded-2xl on desktop */}
             <div className="-mx-4 sm:-mx-6 lg:mx-0 overflow-hidden bg-[#1F2229] lg:rounded-2xl shadow-md">
               <div className="aspect-video w-full">
@@ -521,8 +521,8 @@ const DiscoverVideoWatchPage: React.FC = () => {
                   </a>
                 </div>
 
-                {/* Action Strip */}
-                <div className="flex flex-wrap items-center gap-2">
+                {/* Mobile single-row scrollable action strip */}
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 pb-0.5 max-w-full">
                   <AppButton
                     variant="secondary"
                     size="sm"
@@ -535,11 +535,11 @@ const DiscoverVideoWatchPage: React.FC = () => {
                         <Bookmark className="h-3.5 w-3.5 text-[#8B7355]" />
                       )
                     }
-                    className={
+                    className={`whitespace-nowrap shrink-0 ${
                       data.video.isWatchLater
                         ? '!bg-[#2D6A4F]/12 !border-[#2D6A4F]/30 !text-[#2D6A4F]'
                         : ''
-                    }
+                    }`}
                   >
                     {data.video.isWatchLater ? 'Saved' : 'Watch Later'}
                   </AppButton>
@@ -556,11 +556,11 @@ const DiscoverVideoWatchPage: React.FC = () => {
                         }`}
                       />
                     }
-                    className={
+                    className={`whitespace-nowrap shrink-0 ${
                       data.video.isFavourite
                         ? '!bg-[#7A3E36]/12 !border-[#7A3E36]/30 !text-[#7A3E36]'
                         : ''
-                    }
+                    }`}
                   >
                     {data.video.isFavourite ? 'Favourited' : 'Favourite'}
                   </AppButton>
@@ -570,6 +570,7 @@ const DiscoverVideoWatchPage: React.FC = () => {
                     size="sm"
                     onClick={handleShare}
                     leadingIcon={<Share2 className="h-3.5 w-3.5 text-[#8B7355]" />}
+                    className="whitespace-nowrap shrink-0"
                   >
                     Share
                   </AppButton>
@@ -586,39 +587,10 @@ const DiscoverVideoWatchPage: React.FC = () => {
                 </span>
               </div>
             </div>
-
-            {/* Curated Chapters / Timestamps */}
-            {data.video.timestamps.length > 0 && (
-              <SurfaceCard level="elevated" radius="xl" padding="md" className="space-y-2.5">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6E665B]">
-                  <Clock className="h-3.5 w-3.5" />
-                  <span>Key Timestamps</span>
-                </div>
-                <div className="divide-y divide-[#3D3830]/8">
-                  {data.video.timestamps.map((ts, idx) => (
-                    <button
-                      key={`${ts.start_seconds}-${idx}`}
-                      type="button"
-                      onClick={() => handleSeekChapter(ts.start_seconds, idx)}
-                      className={`w-full flex items-center justify-between gap-3 py-2 text-left text-xs transition-colors cursor-pointer ${
-                        activeChapterIdx === idx
-                          ? 'text-[#3D3830] font-bold'
-                          : 'text-[#5C5449] hover:text-[#3D3830] font-medium'
-                      }`}
-                    >
-                      <span className="truncate">{ts.label}</span>
-                      <span className="font-mono tabular-nums text-[#8B7355] shrink-0">
-                        {formatVideoDuration(ts.start_seconds) || '0:00'}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </SurfaceCard>
-            )}
           </div>
 
-          {/* Right Context Column: "How does this apply to your chart?" + Related Libraries */}
-          <div className="lg:col-span-4 min-w-0 space-y-5">
+          {/* Right Context Column (appears right beneath player on mobile, sticky right column on desktop) */}
+          <div className="order-2 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:row-span-3 lg:sticky lg:top-5 min-w-0 space-y-5">
             {/* The CosmicCouncil Chart Application Loop */}
             <SurfaceCard level="elevated" radius="2xl" padding="md" className="space-y-4">
               <div className="space-y-1">
@@ -663,6 +635,12 @@ const DiscoverVideoWatchPage: React.FC = () => {
                   subjectLabel={watchSubjectMatch.subjectLabel}
                   subjectSummary={watchSubjectMatch.subjectSummary}
                   themeVariant="learning"
+                  presentation="sheet"
+                  showTeaser
+                  stretchActions
+                  actionsClassName="flex items-center gap-2 min-w-0"
+                  sheetEyebrow="Personal Chart Context"
+                  onAskCouncil={handleAskCouncil}
                   creditCostLabel={watchCostLabel}
                   creditCost={interpretationsBatch.policy?.creditCost ?? null}
                   isAdminTestRun={Boolean(interpretationsBatch.policy?.isAdminTestRun)}
@@ -677,19 +655,17 @@ const DiscoverVideoWatchPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleAskCouncil}
-                      className={getObservatoryActionButtonClass({
+                      className={`${getEditorialActionButtonClass({
                         role: 'council',
-                        theme: 'learning',
-                      })}
+                      })} flex-1 sm:flex-none`}
                     >
                       <MessageSquare
-                        className={getObservatoryActionIconClass({
+                        className={getEditorialActionIconClass({
                           role: 'council',
-                          theme: 'learning',
                         })}
                         aria-hidden="true"
                       />
-                      <span>Ask Council</span>
+                      <span>Ask</span>
                     </button>
                   }
                 />
@@ -697,15 +673,13 @@ const DiscoverVideoWatchPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleAskCouncil}
-                  className={`${getObservatoryActionButtonClass({
+                  className={`${getEditorialActionButtonClass({
                     role: 'council',
-                    theme: 'learning',
                   })} w-full justify-center`}
                 >
                   <MessageSquare
-                    className={getObservatoryActionIconClass({
+                    className={getEditorialActionIconClass({
                       role: 'council',
-                      theme: 'learning',
                     })}
                     aria-hidden="true"
                   />
@@ -748,6 +722,37 @@ const DiscoverVideoWatchPage: React.FC = () => {
               </SurfaceCard>
             )}
           </div>
+
+          {/* Curated Chapters / Timestamps (under player on desktop, below Personal Context on mobile) */}
+          {data.video.timestamps.length > 0 && (
+            <div className="order-3 lg:col-span-8 lg:col-start-1 lg:row-start-2 min-w-0">
+              <SurfaceCard level="elevated" radius="xl" padding="md" className="space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6E665B]">
+                  <Clock className="h-3.5 w-3.5" />
+                  <span>Key Timestamps</span>
+                </div>
+                <div className="divide-y divide-[#3D3830]/8">
+                  {data.video.timestamps.map((ts, idx) => (
+                    <button
+                      key={`${ts.start_seconds}-${idx}`}
+                      type="button"
+                      onClick={() => handleSeekChapter(ts.start_seconds, idx)}
+                      className={`w-full flex items-center justify-between gap-3 py-2.5 text-left text-xs transition-colors cursor-pointer ${
+                        activeChapterIdx === idx
+                          ? 'text-[#3D3830] font-bold'
+                          : 'text-[#5C5449] hover:text-[#3D3830] font-medium'
+                      }`}
+                    >
+                      <span className="truncate">{ts.label}</span>
+                      <span className="font-mono tabular-nums text-[#8B7355] shrink-0">
+                        {formatVideoDuration(ts.start_seconds) || '0:00'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </SurfaceCard>
+            </div>
+          )}
         </div>
       )}
 

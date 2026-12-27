@@ -1,14 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
   AlertCircle,
+  ArrowRight,
   BookOpen,
   ChevronDown,
   ChevronUp,
   Eye,
   Loader2,
+  MessageSquare,
   RotateCcw,
+  X,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import QuickLanguagePopover from './QuickLanguagePopover';
@@ -74,6 +78,20 @@ export interface WhatItMeansBlockProps {
   trailingAction?: React.ReactNode;
   /** Compact mode slightly tightens trigger height while maintaining accessible tap targets. */
   compact?: boolean;
+  /** 'inline' expands directly below (default); 'sheet' opens a mobile bottom sheet / desktop right reading drawer. */
+  presentation?: 'inline' | 'sheet';
+  /** Optional handler to show an "Ask Council" CTA inside the Reading Sheet footer. */
+  onAskCouncil?: () => void;
+  /** Label for the sheet footer Council CTA. */
+  askCouncilLabel?: string;
+  /** Optional eyebrow displayed inside the Reading Sheet header. */
+  sheetEyebrow?: string;
+  /** In sheet mode, render a quiet 2-line clickable teaser strip when a reading is saved. */
+  showTeaser?: boolean;
+  /** Optional class override for the action row wrapper. */
+  actionsClassName?: string;
+  /** Allow primary button to flex on narrow screens for balanced two-button bars. */
+  stretchActions?: boolean;
   className?: string;
 }
 
@@ -145,6 +163,71 @@ export function getObservatoryActionIconClass(params: {
   if (params.role === 'council') return `${size} text-[#F5E6C8]`;
   if (params.role === 'videos') return `${size} text-[#8B704F]`;
   return `${size} text-[#7A634C]`;
+}
+
+export type EditorialActionRole =
+  | 'interpret'
+  | 'interpretActive'
+  | 'interpretSaved'
+  | 'council'
+  | 'utility';
+
+/**
+ * Calm flat editorial button grammar for Modern Observatory Journal headers (e.g. Discover Videos & Watch Page).
+ * Matches height, border weight, radius, and typography across personal actions and web-search utilities.
+ */
+export function getEditorialActionButtonClass(params: {
+  role: EditorialActionRole;
+  compact?: boolean;
+}): string {
+  const sizeClass = params.compact
+    ? 'min-h-[32px] px-2.5 py-1 text-[11px] sm:min-h-[34px] sm:px-3 sm:py-1.5 sm:text-xs'
+    : 'min-h-[34px] px-2.5 py-1 text-[11.5px] sm:min-h-[36px] sm:px-3.5 sm:py-1.5 sm:text-xs';
+  const baseClass =
+    'max-w-full inline-flex items-center justify-center gap-1.5 rounded-xl border font-semibold leading-none whitespace-nowrap shrink-0 cursor-pointer select-none transition-colors duration-150 disabled:opacity-55 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7E6549]';
+
+  switch (params.role) {
+    case 'interpretSaved':
+      return `${baseClass} ${sizeClass} border-[#35674C]/28 bg-[#F2F6EE] text-[#234733] hover:bg-[#E7EFE2] hover:border-[#35674C]/42`;
+    case 'interpretActive':
+      return `${baseClass} ${sizeClass} border-[#7E6549]/45 bg-[#EFE6D6] text-[#3D3830]`;
+    case 'interpret':
+      return `${baseClass} ${sizeClass} border-[#8B7355]/32 bg-[#FAF4E8] text-[#3D3830] hover:bg-[#F1E8D7] hover:border-[#7E6549]/48`;
+    case 'council':
+      return `${baseClass} ${sizeClass} border-[#71593F] bg-[#7E6549] text-[#FAF7F2] hover:bg-[#71593F] shadow-[inset_0_1px_0_rgba(255,250,242,0.18)]`;
+    case 'utility':
+      return `${baseClass} ${sizeClass} border-[#3D3830]/16 bg-[#FDFBF7] text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830]`;
+  }
+}
+
+export function getEditorialActionIconClass(params: {
+  role: EditorialActionRole;
+}): string {
+  const size = 'h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0';
+  if (params.role === 'interpretSaved') return `${size} text-[#2D6A4F]`;
+  if (params.role === 'council') return `${size} text-[#F5E6C8]`;
+  if (params.role === 'utility') return `${size} text-[#8B7355]`;
+  return `${size} text-[#7A634C]`;
+}
+
+function buildReadingExcerpt(markdown: string, maxLen = 165): string {
+  const plain = markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/^\s*\d+\.\s+/gm, '')
+    .replace(/^\s*>\s+/gm, '')
+    .replace(/(\*\*|__|\*|_)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!plain) return '';
+  if (plain.length <= maxLen) return plain;
+  const clipped = plain.slice(0, maxLen);
+  const lastSpace = clipped.lastIndexOf(' ');
+  return `${(lastSpace > 80 ? clipped.slice(0, lastSpace) : clipped).trim()}…`;
 }
 
 interface ThemeTokens {
@@ -449,6 +532,13 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
   leadingAction,
   trailingAction,
   compact = false,
+  presentation = 'inline',
+  onAskCouncil,
+  askCouncilLabel = 'Ask Council',
+  sheetEyebrow = 'Your Chart Reading',
+  showTeaser = false,
+  actionsClassName,
+  stretchActions = false,
   className = '',
 }) => {
   const { appUser, isPreviewMode: authPreviewMode, getAccessToken } = useAuth();
@@ -483,6 +573,9 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
   );
   const [translationNote, setTranslationNote] = useState<string | null>(null);
   const [previewExpanded, setPreviewExpanded] = useState(false);
+  const [sheetEntered, setSheetEntered] = useState(false);
+  const isSheetMode = presentation === 'sheet';
+  const isSheetOpen = isSheetMode && (isPreviewMode ? previewExpanded : expanded);
 
   const pollAttemptsRef = useRef(0);
   const pollTimerRef = useRef<number | null>(null);
@@ -497,6 +590,32 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
       if (translationPollRef.current !== null) window.clearTimeout(translationPollRef.current);
     };
   }, []);
+
+  // Reading sheet slide-in transition, Escape handling, and body scroll lock
+  useEffect(() => {
+    if (!isSheetOpen) {
+      setSheetEntered(false);
+      return;
+    }
+    const raf = window.requestAnimationFrame(() => setSheetEntered(true));
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isPreviewMode) {
+          setPreviewExpanded(false);
+        } else {
+          setExpanded(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isSheetOpen, isPreviewMode]);
 
   const identityKey = `${profileId || ''}|${scope}|${canonicalSubjectKey}|${resolvedIntervalKey}`;
   const lastIdentityKeyRef = useRef<string>(identityKey);
@@ -931,7 +1050,74 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
     ? 'interpretActive'
     : 'interpret';
 
-  const triggerButton = (
+  const closeSheet = useCallback(() => {
+    if (isPreviewMode) {
+      setPreviewExpanded(false);
+    } else {
+      setExpanded(false);
+    }
+  }, [isPreviewMode]);
+
+  const openSavedReading = useCallback(() => {
+    if (isPreviewMode) {
+      setPreviewExpanded(true);
+      return;
+    }
+    setExpanded(true);
+    if (record?.id && record.status === 'ready' && !activeContent && !loadingDetail) {
+      void fetchDetailAndDisplay(record.id, activeLanguage || defaultLang);
+    }
+  }, [
+    isPreviewMode,
+    record,
+    activeContent,
+    loadingDetail,
+    fetchDetailAndDisplay,
+    activeLanguage,
+    defaultLang,
+  ]);
+
+  const triggerButton = isSheetMode ? (
+    <button
+      type="button"
+      disabled={triggerDisabled}
+      aria-expanded={isSheetOpen || confirmingPaid}
+      aria-haspopup="dialog"
+      title={disabledReason || undefined}
+      onClick={handlePrimaryClick}
+      className={`${getEditorialActionButtonClass({
+        role: triggerRole === 'interpretSaved'
+          ? 'interpretSaved'
+          : triggerRole === 'interpretActive'
+          ? 'interpretActive'
+          : 'interpret',
+        compact,
+      })} ${stretchActions ? 'flex-1 sm:flex-none' : ''}`}
+    >
+      {isBusy ? (
+        <Loader2
+          className={`animate-spin ${getEditorialActionIconClass({ role: 'interpretActive' })}`}
+          aria-hidden="true"
+        />
+      ) : (
+        <BookOpen
+          className={getEditorialActionIconClass({
+            role: isSaved ? 'interpretSaved' : 'interpret',
+          })}
+          aria-hidden="true"
+        />
+      )}
+      <span>
+        {isBusy ? 'Preparing…' : isSaved ? 'Read analysis' : 'What it means'}
+      </span>
+      {isSaved && !isBusy && (
+        <span
+          aria-hidden="true"
+          className="h-1.5 w-1.5 rounded-full bg-[#2D6A4F] shrink-0"
+        />
+      )}
+    </button>
+  ) : (
     <button
       type="button"
       disabled={triggerDisabled}
@@ -981,18 +1167,296 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
     [activeContent, subjectLabel]
   );
 
+  const savedExcerpt = useMemo(
+    () => (displayContent ? buildReadingExcerpt(displayContent, 165) : ''),
+    [displayContent]
+  );
+
   const hasSiblingBar = Boolean(leadingAction || trailingAction);
+
+  const sheetPortal =
+    isSheetOpen && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`What it means: ${subjectLabel}`}
+            className="fixed inset-0 z-[260] flex flex-col justify-end md:flex-row md:justify-end"
+          >
+            {/* Backdrop — lighter on desktop so Watch Page video remains viewable alongside reading */}
+            <div
+              aria-hidden="true"
+              onClick={closeSheet}
+              className={`absolute inset-0 bg-[#3D3830]/35 backdrop-blur-[2px] lg:bg-[#3D3830]/14 lg:backdrop-blur-none transition-opacity duration-200 motion-reduce:transition-none ${
+                sheetEntered ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+
+            {/* Bottom Sheet on Mobile / Right Editorial Drawer on Desktop */}
+            <div
+              className={`relative flex flex-col w-full max-h-[86dvh] md:max-h-none md:h-dvh md:max-w-[520px] lg:max-w-[560px] rounded-t-3xl md:rounded-none md:rounded-l-2xl border-t md:border-t-0 md:border-l border-[#3D3830]/14 bg-[#FAF7F2] text-[#3D3830] shadow-2xl overflow-hidden transition-transform duration-300 ease-out motion-reduce:transition-none ${
+                sheetEntered
+                  ? 'translate-y-0 md:translate-x-0'
+                  : 'translate-y-full md:translate-y-0 md:translate-x-full'
+              }`}
+            >
+              {/* Mobile drag handle indicator */}
+              <div className="flex justify-center pt-2.5 pb-1 md:hidden shrink-0" aria-hidden="true">
+                <span className="h-1 w-10 rounded-full bg-[#3D3830]/20" />
+              </div>
+
+              {/* Sticky slim header */}
+              <header className="flex items-start justify-between gap-3 border-b border-[#3D3830]/10 bg-[#FDFBF7]/95 px-5 py-3.5 md:px-6 md:py-4 shrink-0">
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
+                    {sheetEyebrow}
+                  </p>
+                  <h2 className="font-cc-display text-lg md:text-xl font-bold leading-snug text-[#3D3830] break-words">
+                    {subjectLabel}
+                  </h2>
+                  {periodRangeLabel && (
+                    <p className="font-mono tabular-nums text-[11px] text-[#6E665B]">
+                      {periodRangeLabel}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 pt-0.5">
+                  {!isPreviewMode && isSaved && (
+                    <>
+                      {translating && (
+                        <Loader2
+                          className="h-3.5 w-3.5 animate-spin text-[#8B7355]"
+                          aria-label="Translating reading"
+                        />
+                      )}
+                      <QuickLanguagePopover
+                        value={activeLanguage}
+                        onChange={(slug) => void handleSelectLanguage(slug)}
+                        variant="pill"
+                        portal
+                        showAuto={false}
+                        disabled={translating || loadingDetail}
+                        ariaLabel={`Switch reading language for ${subjectLabel}`}
+                      />
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={closeSheet}
+                    aria-label="Close reading panel"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#3D3830]/12 bg-[#FAF7F2] text-[#5C5449] hover:bg-[#EFEAE0] hover:text-[#3D3830] transition-colors cursor-pointer shrink-0"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </header>
+
+              {/* Scrollable editorial reading canvas */}
+              <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-5 md:px-7 md:py-6">
+                <div className="mx-auto max-w-[62ch] space-y-4">
+                  {isPreviewMode ? (
+                    <div className="space-y-3">
+                      <span className="inline-block text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B7355]">
+                        Preview mode
+                      </span>
+                      <p className="text-[15px] leading-[1.72] text-[#3D3830]">
+                        In a signed-in chart, this opens a persistent, chart-grounded reading of{' '}
+                        <strong className="font-semibold">{subjectLabel}</strong> with cached
+                        multilingual switching. Preview mode never runs live AI generation or
+                        deducts credits.
+                      </p>
+                      {subjectSummary && (
+                        <p className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-4 py-3 text-xs leading-relaxed text-[#5C5449]">
+                          {subjectSummary}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      {showMismatchNotice && (
+                        <div
+                          className={`rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed flex items-start gap-2 ${theme.noticeSurface} ${theme.noticeText}`}
+                        >
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                          <span>
+                            {record?.applicability_reason ||
+                              'Generated for an earlier version of this chart.'}{' '}
+                            Your saved reading remains available below.
+                          </span>
+                        </div>
+                      )}
+
+                      {translationNote && (
+                        <p className="text-[11px] text-[#6E665B]">{translationNote}</p>
+                      )}
+
+                      {isInFlight && (
+                        <div className="space-y-4 py-3">
+                          <div className="flex items-start gap-3 text-sm text-[#5C5449]">
+                            <Loader2
+                              className="h-4 w-4 animate-spin shrink-0 mt-0.5 text-[#8B7355]"
+                              aria-hidden="true"
+                            />
+                            <p className="leading-relaxed">
+                              Preparing this personal interpretation from your verified chart. Feel
+                              free to close this sheet and keep exploring or watching — it will be
+                              ready here when you return.
+                            </p>
+                          </div>
+                          <div className="space-y-2.5 animate-pulse pt-2" aria-hidden="true">
+                            <div className="h-3.5 w-11/12 rounded bg-[#EFEAE0]" />
+                            <div className="h-3.5 w-full rounded bg-[#EFEAE0]" />
+                            <div className="h-3.5 w-4/5 rounded bg-[#EFEAE0]" />
+                            <div className="h-3.5 w-5/6 rounded bg-[#EFEAE0]/70 pt-2" />
+                            <div className="h-3.5 w-2/3 rounded bg-[#EFEAE0]/70" />
+                          </div>
+                        </div>
+                      )}
+
+                      {!isInFlight && loadingDetail && !activeContent && (
+                        <div className="space-y-3 py-3">
+                          <div className="flex items-center gap-2.5 text-sm text-[#6E665B]">
+                            <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
+                            <span>Loading your saved reading…</span>
+                          </div>
+                          <div className="space-y-2 animate-pulse pt-1" aria-hidden="true">
+                            <div className="h-3.5 w-full rounded bg-[#EFEAE0]" />
+                            <div className="h-3.5 w-10/12 rounded bg-[#EFEAE0]" />
+                            <div className="h-3.5 w-3/4 rounded bg-[#EFEAE0]/70" />
+                          </div>
+                        </div>
+                      )}
+
+                      {errorMsg && (
+                        <div
+                          className={`rounded-xl border px-3.5 py-3 text-xs flex flex-wrap items-center justify-between gap-2 ${theme.errorSurface} ${theme.errorText}`}
+                        >
+                          <span className="break-words">{errorMsg}</span>
+                          <div className="flex items-center gap-3 shrink-0">
+                            {Boolean(appUser?.is_admin) && record?.id && (
+                              <a
+                                href={`/app/admin/what-it-means?inspect=${encodeURIComponent(record.id)}`}
+                                className="inline-flex items-center gap-1 font-semibold underline underline-offset-2 cursor-pointer"
+                              >
+                                <Eye className="h-3 w-3" aria-hidden="true" />
+                                <span>Inspect</span>
+                              </a>
+                            )}
+                            {!isInFlight && (isFailedOrRefunded || !activeContent) && (
+                              <button
+                                type="button"
+                                onClick={() => void handleGenerate()}
+                                className="inline-flex items-center gap-1 font-semibold underline underline-offset-2 cursor-pointer"
+                              >
+                                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                                <span>Try again</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {displayContent && (
+                        <div
+                          dir={activeDir}
+                          className="text-[15px] md:text-[15.5px] leading-[1.78] break-words space-y-3 text-[#3D3830] [&_h2]:font-cc-display [&_h2]:text-[17px] [&_h2]:font-bold [&_h2]:text-[#3D3830] [&_h2]:mt-6 [&_h2]:mb-1.5 [&_h3]:text-[15px] [&_h3]:font-semibold [&_h3]:text-[#3D3830] [&_h3]:mt-4 [&_h3]:mb-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1.5 [&_strong]:font-semibold [&_blockquote]:border-l-2 [&_blockquote]:border-[#B8965A]/55 [&_blockquote]:pl-4 [&_blockquote]:text-[#5C5449]"
+                        >
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                            {displayContent}
+                          </ReactMarkdown>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Sticky footer with saved metadata + Council handoff */}
+              <footer className="border-t border-[#3D3830]/10 bg-[#FDFBF7]/95 backdrop-blur-sm px-5 py-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] md:px-6 shrink-0">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="min-w-0 text-[11px] text-[#6E665B]">
+                    {isPreviewMode ? (
+                      <span>Preview mode · no live credits used</span>
+                    ) : isSaved && record?.original_language ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate">
+                          Saved to this chart · {record.original_language}
+                          {record.is_admin_test_run ? ' · Admin test run' : ''}
+                        </span>
+                        {Boolean(appUser?.is_admin) && record?.id && (
+                          <a
+                            href={`/app/admin/what-it-means?inspect=${encodeURIComponent(record.id)}`}
+                            className="inline-flex items-center gap-1 font-semibold underline underline-offset-2 text-[#5C5449] hover:text-[#3D3830]"
+                          >
+                            <Eye className="h-3 w-3" aria-hidden="true" />
+                            <span>Inspect</span>
+                          </a>
+                        )}
+                      </div>
+                    ) : (
+                      <span>Grounded in your verified chart</span>
+                    )}
+                  </div>
+
+                  {onAskCouncil && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeSheet();
+                        onAskCouncil();
+                      }}
+                      className={getEditorialActionButtonClass({ role: 'council' })}
+                    >
+                      <MessageSquare
+                        className={getEditorialActionIconClass({ role: 'council' })}
+                        aria-hidden="true"
+                      />
+                      <span>{askCouncilLabel}</span>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </footer>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
 
   return (
     <div className={`min-w-0 max-w-full ${className}`}>
       {hasSiblingBar ? (
-        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+        <div className={actionsClassName || 'flex flex-wrap items-center gap-2 min-w-0'}>
           {leadingAction}
           {triggerButton}
           {trailingAction}
         </div>
       ) : (
         triggerButton
+      )}
+
+      {/* Quiet 2-line teaser strip in sheet mode once reading is saved */}
+      {isSheetMode && !isPreviewMode && showTeaser && isSaved && !confirmingPaid && (
+        <button
+          type="button"
+          onClick={openSavedReading}
+          className="mt-2.5 w-full group flex items-start justify-between gap-3 rounded-xl border border-[#35674C]/22 bg-[#F4F7F1]/85 hover:bg-[#ECF2E8] hover:border-[#35674C]/35 px-3.5 py-2.5 text-left transition-colors cursor-pointer"
+        >
+          <div className="min-w-0 space-y-0.5">
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[#2D6A4F]">
+              Your reading is ready
+            </p>
+            <p className="text-xs leading-relaxed text-[#3D3830] line-clamp-2">
+              {savedExcerpt ||
+                `Saved personal interpretation for ${subjectLabel} on this chart.`}
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#234733] whitespace-nowrap shrink-0 self-center">
+            <span>Read</span>
+            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          </span>
+        </button>
       )}
 
       {/* Pre-generation pricing disclosure (only shown for paid generations; button itself stays free of price/test labels) */}
@@ -1023,11 +1487,15 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
                 setConfirmingPaid(false);
                 void handleGenerate();
               }}
-              className={getObservatoryActionButtonClass({
-                role: 'council',
-                theme: themeVariant,
-                compact: true,
-              })}
+              className={
+                isSheetMode
+                  ? getEditorialActionButtonClass({ role: 'council', compact: true })
+                  : getObservatoryActionButtonClass({
+                      role: 'council',
+                      theme: themeVariant,
+                      compact: true,
+                    })
+              }
             >
               <span>Generate · {paidDisclosureText}</span>
             </button>
@@ -1035,8 +1503,8 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
         </div>
       )}
 
-      {/* Preview Mode inline notice — ZERO live API calls or debits */}
-      {isPreviewMode && previewExpanded && (
+      {/* Preview Mode inline notice — ZERO live API calls or debits (inline mode only) */}
+      {!isSheetMode && isPreviewMode && previewExpanded && (
         <div
           className={`mt-2.5 rounded-2xl border px-4 py-3.5 text-sm leading-relaxed space-y-1.5 ${theme.panelSurface} ${theme.bodyText}`}
         >
@@ -1083,8 +1551,8 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
         </div>
       )}
 
-      {/* Inline Generating / Saved Reading Panel (NO modal, NO popup, NO nested heavy white box) */}
-      {!isPreviewMode && expanded && (
+      {/* Inline Generating / Saved Reading Panel (inline mode only) */}
+      {!isSheetMode && !isPreviewMode && expanded && (
         <div
           className={`mt-2.5 rounded-2xl border px-4 py-3.5 sm:px-5 sm:py-4 space-y-3 min-w-0 max-w-full ${theme.panelSurface}`}
         >
@@ -1221,6 +1689,8 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
           )}
         </div>
       )}
+
+      {sheetPortal}
     </div>
   );
 };

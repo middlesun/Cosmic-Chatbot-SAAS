@@ -452,7 +452,7 @@ const TimingRadarDashboard: React.FC = () => {
                 {
                   id: previewSnap.profileId,
                   name: previewSnap.profileName,
-                  short_name: 'Aman',
+                  short_name: 'Aditya',
                   is_default: true,
                 },
               ];
