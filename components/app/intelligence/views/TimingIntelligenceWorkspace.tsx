@@ -1006,7 +1006,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           </div>
 
           {epistemicNotices.length > 0 && (
-            <div className="rounded-2xl border border-[#F4EFE6]/12 bg-[#FAF7F2]/[0.05] px-4 py-3 text-[11.5px] text-[#F4EFE6]/85 space-y-1">
+            <div className="rounded-2xl bg-[#332E28]/80 px-4 py-3 text-[11.5px] text-[#F4EFE6]/85 space-y-1">
               {epistemicNotices.map((n, idx) => (
                 <p key={idx}>• {n}</p>
               ))}
@@ -1464,7 +1464,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               <h2 className="ci-display ci-cq-text-hero font-semibold tracking-tight text-[#F4EFE6]">
                 {humanize(mccd.verdict || 'multi_method_evaluation')}
               </h2>
-              <p className="text-xs text-[#F4EFE6]/78 max-w-2xl leading-relaxed">
+              <p className="text-xs text-[#F4EFE6]/[0.78] max-w-2xl leading-relaxed">
                 {String(
                   mccd.lomoSummary ||
                     'Distinct timing clocks are lineage-de-duplicated so shared Moon-based calculations are never double-counted as independent confirmation.'
@@ -1497,7 +1497,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 return (
                   <div
                     key={String(m.methodId || idx)}
-                    className="rounded-2xl border border-[#F4EFE6]/12 bg-[#FAF7F2]/[0.05] p-3.5 text-xs space-y-1.5"
+                    className="rounded-2xl bg-[#332E28]/80 p-3.5 text-xs space-y-1.5"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <span className="font-semibold text-[#F4EFE6]">{String(m.displayName)}</span>
@@ -2523,14 +2523,16 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               }))}
               onSelectTrack={(tr) => tr.entityRef && onInspectEntity(tr.entityRef)}
             />
-            <AnalyticalKundliPanel
-              initialLens="timing-transit"
-              houseFrame={effectiveHouseFrame}
-              targetDate={effectiveTargetDate}
-              compact
-              title="Active Timing & Gochar Sky Map"
-              onInspectEntity={onInspectEntity}
-            />
+            <div className="ci-cq-sticky-side min-w-0">
+              <AnalyticalKundliPanel
+                initialLens="timing-transit"
+                houseFrame={effectiveHouseFrame}
+                targetDate={effectiveTargetDate}
+                compact
+                title="Active Timing & Gochar Sky Map"
+                onInspectEntity={onInspectEntity}
+              />
+            </div>
           </div>
         }
         metadata={[
@@ -2658,7 +2660,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
             )}
 
             {/* Upcoming Dasha Transitions */}
-            <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 space-y-3 text-xs">
+            <div className="rounded-3xl border border-[#3D3830]/[0.12] bg-[#FDFBF7] p-5 space-y-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
                   Upcoming Step Transitions

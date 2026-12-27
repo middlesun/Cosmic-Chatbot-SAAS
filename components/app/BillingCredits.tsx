@@ -18,11 +18,11 @@ import {
   formatBalanceUsd,
   formatFixedUsd,
   formatSignedDeltaUsd,
-  getFundingPackSavings,
 } from '../../lib/currency';
 import { formatLedgerTxLabel } from '../../lib/ledgerClassification';
+import AddFundsConsole from './billing/AddFundsConsole';
 
-type BillingCurrency = 'INR' | 'USD' | 'EUR';
+export type BillingCurrency = 'INR' | 'USD' | 'EUR' | 'AED';
 
 interface CreditPackItem {
   slug: string;
@@ -33,7 +33,7 @@ interface CreditPackItem {
   balanceValueUsd?: number;
   savingsUsd?: number;
   bonusLabel?: string | null;
-  prices: Record<BillingCurrency, number>;
+  prices: Partial<Record<BillingCurrency, number>> & { USD: number };
 }
 
 interface MembershipTierItem {
@@ -42,7 +42,7 @@ interface MembershipTierItem {
   profileLimit: number;
   activationCostCredits: number;
   includedMonthlyCredits: number;
-  prices: Record<BillingCurrency, number>;
+  prices: Partial<Record<BillingCurrency, number>> & { USD: number };
   features: string[];
 }
 
@@ -88,12 +88,13 @@ const CURRENCY_SYMBOLS: Record<BillingCurrency, string> = {
   INR: '₹',
   USD: '$',
   EUR: '€',
+  AED: 'AED ',
 };
 
-const SUPPORTED_CURRENCIES: BillingCurrency[] = ['INR', 'USD', 'EUR'];
+export const SUPPORTED_CURRENCIES: BillingCurrency[] = ['INR', 'USD', 'EUR', 'AED'];
 
-function normalizeCurrency(pref?: string | null): BillingCurrency {
-  if (pref === 'USD' || pref === 'EUR' || pref === 'INR') return pref;
+export function normalizeCurrency(pref?: string | null): BillingCurrency {
+  if (pref === 'USD' || pref === 'EUR' || pref === 'INR' || pref === 'AED') return pref;
   return 'INR';
 }
 
@@ -212,14 +213,22 @@ const PREVIEW_TRANSACTIONS: CreditTransaction[] = [
 
 interface BillingCreditsProps {
   embedded?: boolean;
+  currencyOverride?: BillingCurrency;
+  onCurrencyChange?: (next: BillingCurrency) => void | Promise<void>;
 }
 
-const BillingCredits: React.FC<BillingCreditsProps> = ({ embedded = false }) => {
+const BillingCredits: React.FC<BillingCreditsProps> = ({
+  embedded = false,
+  currencyOverride,
+  onCurrencyChange,
+}) => {
   const { appUser, isPreviewMode, getAccessToken, refreshUser } = useAuth();
-  const [currency, setCurrency] = useState<BillingCurrency>(() =>
+  const [internalCurrency, setInternalCurrency] = useState<BillingCurrency>(() =>
     normalizeCurrency(appUser?.currency_pref)
   );
+  const currency = currencyOverride ?? internalCurrency;
   const [creditPacks, setCreditPacks] = useState<CreditPackItem[]>([]);
+  const [selectedPackSlug, setSelectedPackSlug] = useState<string>('');
   const [tiers, setTiers] = useState<MembershipTierItem[]>([]);
   const [transactions, setTransactions] = useState<CreditTransaction[]>([]);
   const [referrals, setReferrals] = useState<ReferralItem[]>([]);
@@ -233,10 +242,10 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({ embedded = false }) => 
   const [copiedReferral, setCopiedReferral] = useState(false);
 
   useEffect(() => {
-    if (appUser?.currency_pref) {
-      setCurrency(normalizeCurrency(appUser.currency_pref));
+    if (currencyOverride === undefined && appUser?.currency_pref) {
+      setInternalCurrency(normalizeCurrency(appUser.currency_pref));
     }
-  }, [appUser?.currency_pref]);
+  }, [appUser?.currency_pref, currencyOverride]);
 
   const loadBillingData = useCallback(async () => {
     setIsLoading(true);
@@ -330,7 +339,11 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({ embedded = false }) => 
   }, [loadBillingData, refreshUser]);
 
   const handleCurrencySwitch = async (next: BillingCurrency) => {
-    setCurrency(next);
+    if (onCurrencyChange) {
+      await onCurrencyChange(next);
+      return;
+    }
+    setInternalCurrency(next);
     if (isPreviewMode) return;
     const token = await getAccessToken();
     if (!token) return;
@@ -387,9 +400,22 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({ embedded = false }) => 
     }
   };
 
-  const formatPrice = (amount: number) => {
+  const resolveTierPrice = (tier: MembershipTierItem, preferred: BillingCurrency) => {
+    const preferredPrice = tier.prices[preferred];
+    if (typeof preferredPrice === 'number' && Number.isFinite(preferredPrice)) {
+      return { amount: preferredPrice, currency: preferred, isFallbackUsd: false };
+    }
+    const usdPrice = Number(tier.prices.USD ?? 0);
+    return {
+      amount: Number.isFinite(usdPrice) ? usdPrice : 0,
+      currency: 'USD' as BillingCurrency,
+      isFallbackUsd: preferred !== 'USD',
+    };
+  };
+
+  const formatPrice = (amount: number, displayCurrency: BillingCurrency) => {
     if (amount === 0) return 'Free';
-    return `${CURRENCY_SYMBOLS[currency]}${amount.toLocaleString()}`;
+    return `${CURRENCY_SYMBOLS[displayCurrency]}${amount.toLocaleString()}`;
   };
 
   const pendingReferralsCount = referrals.filter((r) => r.status === 'pending').length;
@@ -618,79 +644,18 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({ embedded = false }) => 
           </div>
         )}
 
-        {/* Add Funds — Canonical USD Wallet Packs */}
-        <section id="top-up" className="space-y-4 scroll-mt-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-            <div>
-              <h2 className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D3830]">
-                Add funds
-              </h2>
-              <p className="mt-1 text-xs text-[#5C5449]">
-                Your wallet balance is denominated in USD, never expires, and works across Chat, Ask Question, Packages, and Reports.
-              </p>
-            </div>
-            <span className="inline-flex items-center self-start sm:self-auto rounded-xl border border-[#3D3830]/12 bg-[#F1ECE3] px-3 py-1.5 font-mono text-[11px] font-medium text-[#5C5449]">
-              Checkout in USD
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {creditPacks.map((pack) => {
-              const usdPrice = Number(pack.prices?.USD ?? 0);
-              const savings = getFundingPackSavings(pack.credits, usdPrice);
-              const badge = pack.bonusLabel ?? savings.savingsLabel ?? (pack.highlight || null);
-              return (
-                <div
-                  key={pack.slug}
-                  className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-6 flex flex-col justify-between space-y-6 hover:border-[#8B7355]/45 transition-colors"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2 min-h-[20px] text-xs">
-                      <span className="text-[#8B8275]">Wallet balance</span>
-                      {badge && (
-                        <span className="font-semibold text-[#2D6A4F]">{badge}</span>
-                      )}
-                    </div>
-
-                    <div className="pt-1">
-                      <p className="font-mono tabular-nums text-3xl font-medium text-[#3D3830] leading-tight">
-                        {formatFixedUsd(pack.credits)}
-                      </p>
-                      <p className="text-xs font-medium text-[#5C5449] mt-1">
-                        {savings.savingsUsd > 0
-                          ? `Added to your balance · Pay ${formatFixedUsd(usdPrice, { isUsd: true })}`
-                          : 'Added to your balance'}
-                      </p>
-                    </div>
-
-                    <p className="text-xs text-[#8B8275] pt-1">Funds never expire</p>
-                  </div>
-
-                  <div className="pt-4 border-t border-[#3D3830]/10 flex items-center justify-between gap-4">
-                    <div>
-                      <span className="block text-[10px] uppercase tracking-wider text-[#8B8275]">
-                        Pay
-                      </span>
-                      <span className="font-mono tabular-nums text-xl font-medium text-[#3D3830]">
-                        {formatFixedUsd(usdPrice, { isUsd: true })}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={checkoutLoadingSlug === pack.slug || isLoading}
-                      onClick={() => void handleStartCheckout('credit_pack', pack.slug)}
-                      className="inline-flex items-center gap-1.5 rounded-2xl bg-[#4A453D] px-5 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors disabled:opacity-50 cursor-pointer"
-                    >
-                      <span>
-                        {checkoutLoadingSlug === pack.slug ? 'Redirecting...' : 'Add funds'}
-                      </span>
-                      <ArrowUpRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+        {/* Add Funds — Compact Reusable Transaction Console (USD Checkout) */}
+        <section id="top-up" className="scroll-mt-8">
+          <AddFundsConsole
+            packs={creditPacks}
+            selectedSlug={selectedPackSlug || undefined}
+            onSelectSlug={setSelectedPackSlug}
+            onSubmit={(slug) => void handleStartCheckout('credit_pack', slug)}
+            loadingSlug={checkoutLoadingSlug}
+            isLoading={isLoading}
+            checkoutCurrency="USD"
+            disclosureNote="Checkout charged in USD"
+          />
         </section>
 
         {/* Plans for Consultants */}
@@ -705,27 +670,30 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({ embedded = false }) => 
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-1 rounded-2xl bg-[#F1ECE3] p-1 border border-[#3D3830]/10 self-start sm:self-auto">
-              {SUPPORTED_CURRENCIES.map((curr) => (
-                <button
-                  key={curr}
-                  type="button"
-                  onClick={() => void handleCurrencySwitch(curr)}
-                  className={`rounded-xl px-3.5 py-1.5 text-xs font-mono font-medium transition-colors cursor-pointer ${
-                    currency === curr
-                      ? 'bg-[#4A453D] text-[#FAF7F2]'
-                      : 'text-[#5C5449] hover:text-[#3D3830]'
-                  }`}
-                >
-                  {curr}
-                </button>
-              ))}
-            </div>
+            {!embedded && (
+              <div className="inline-flex items-center gap-1 rounded-2xl bg-[#F1ECE3] p-1 border border-[#3D3830]/10 self-start sm:self-auto">
+                {SUPPORTED_CURRENCIES.map((curr) => (
+                  <button
+                    key={curr}
+                    type="button"
+                    onClick={() => void handleCurrencySwitch(curr)}
+                    className={`rounded-xl px-3.5 py-1.5 text-xs font-mono font-medium transition-colors cursor-pointer ${
+                      currency === curr
+                        ? 'bg-[#4A453D] text-[#FAF7F2]'
+                        : 'text-[#5C5449] hover:text-[#3D3830]'
+                    }`}
+                  >
+                    {curr}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {tiers.map((tier) => {
               const isCurrent = appUser?.tier === tier.slug;
+              const resolvedPrice = resolveTierPrice(tier, currency);
               return (
                 <div
                   key={tier.slug}
@@ -750,11 +718,10 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({ embedded = false }) => 
                         {tier.name}
                       </h3>
                       <p className="mt-1 font-mono tabular-nums text-xl font-medium text-[#3D3830]">
-                        {formatPrice(tier.prices[currency] ?? tier.prices.INR)}
-                        {(tier.prices[currency] ?? tier.prices.INR) > 0 && (
+                        {formatPrice(resolvedPrice.amount, resolvedPrice.currency)}
+                        {resolvedPrice.amount > 0 && (
                           <span className="font-sans text-xs font-normal text-[#8B8275]">
-                            {' '}
-                            / month
+                            {resolvedPrice.isFallbackUsd ? ' USD' : ''} / month
                           </span>
                         )}
                       </p>

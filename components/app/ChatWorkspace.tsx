@@ -18,7 +18,6 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
-  Settings2,
   Sparkles,
   Star,
   UserCheck,
@@ -27,7 +26,6 @@ import {
 import { useAuth, type AstrologyMode } from './AuthContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import { useAppShell } from './AppLayout';
-import AstrologyModeToggle from './AstrologyModeToggle';
 import ChatSidebar from './ChatSidebar';
 import MessageThread, {
   type FailedTurnState,
@@ -42,11 +40,13 @@ import CompanionProfileSheet from './CompanionProfileSheet';
 import Tooltip from './Tooltip';
 import UserAvatar from './UserAvatar';
 import MyPromptsModal from './MyPromptsModal';
-import ChatSettingsModal, {
+import {
   CHAT_NUMERIC_FONT_STORAGE_KEY,
   type ChatFontSize,
   type UserNumericFontChoice,
 } from './ChatSettingsModal';
+import ChatSettingsDrawer from './ChatSettingsDrawer';
+import AccountDropdownCard from './AccountDropdownCard';
 import BirthChartModal from './BirthChartModal';
 import LifeContextModal from './LifeContextModal';
 import AskLaterDrawer from './AskLaterDrawer';
@@ -56,9 +56,6 @@ import CouncilToCompanionModal, {
 } from './CouncilToCompanionModal';
 import SharedReadingNotesModal from './SharedReadingNotesModal';
 import ChatBirthChartDrawer from './ChatBirthChartDrawer';
-import QuickLanguagePopover from './QuickLanguagePopover';
-import { ChatTypographyPopover } from './ChatTypographyPopover';
-import { ReadingModeButton } from './ui/ReadingModeButton';
 import {
   createUniqueTabId,
   normalizeAndDedupeTabs,
@@ -447,7 +444,12 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     astrologyMode,
     setAstrologyMode,
   } = useAuth();
-  const { openAccountSettings, openMobileNav } = useAppShell();
+  const {
+    openMobileNav,
+    closeMobileNav,
+    isMobileNavOpen,
+    mobileChatsHostEl,
+  } = useAppShell();
   const activeProfileCtx = useOptionalActiveProfile();
   const sharedActiveProfileId = activeProfileCtx?.activeProfileId || '';
 
@@ -891,6 +893,9 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
 
   const [showMyPrompts, setShowMyPrompts] = useState(false);
   const [showChatSettings, setShowChatSettings] = useState(false);
+  const [showAccountCard, setShowAccountCard] = useState(false);
+  const [isComposerMinimized, setIsComposerMinimized] = useState(false);
+  const accountBtnRef = useRef<HTMLButtonElement | null>(null);
   const [showMemoryInspector, setShowMemoryInspector] = useState(false);
   const [showHeaderThreadMenu, setShowHeaderThreadMenu] = useState(false);
   const [showCompanionChartMenu, setShowCompanionChartMenu] = useState(false);
@@ -955,6 +960,8 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
 
   // Phase 02B Admin-Only Consultation Intelligence Inspector Drawer state (lazy on-click lookup, 0 LLM calls)
   const canUseAdminInspector = Boolean(appUser?.is_admin && !isPreviewMode && !embeddedPreview);
+  // UI restriction only — server-side authorization on /api/chat/prompts must be audited separately (deferred security finding).
+  const canManagePrompts = Boolean(appUser?.is_admin && !isPreviewMode);
   const [inspectingMessage, setInspectingMessage] = useState<ChatMessageRecord | null>(null);
   const [inspectingFailedTurn, setInspectingFailedTurn] = useState<FailedTurnState | null>(null);
   const [inspectorLoading, setInspectorLoading] = useState(false);
@@ -962,6 +969,11 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   const [inspectorTrace, setInspectorTrace] = useState<ConsultationInspectorTrace | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  const bookmarkInFlightRef = useRef<Set<string>>(new Set());
+  const starInFlightRef = useRef<Set<string>>(new Set());
+  const excludeInFlightRef = useRef<Set<string>>(new Set());
+  const memoryInFlightRef = useRef<boolean>(false);
+  const saveNoteInFlightRef = useRef<Set<string>>(new Set());
   const inChatSearchInputRef = useRef<HTMLInputElement | null>(null);
   const headerThreadMenuRef = useRef<HTMLDivElement | null>(null);
   const companionChartMenuRef = useRef<HTMLDivElement | null>(null);
@@ -3916,23 +3928,64 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   }, [embeddedPreview, location.state, location.pathname, location.search, navigate]);
 
   const handleToggleBookmark = async (conv: ConversationRecord) => {
-    const token = await getAccessToken();
-    if (!token) return;
-    const res = await fetch(`/api/chat/conversations/${conv.id}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ is_bookmarked: !conv.is_bookmarked }),
-    });
-    if (res.ok) {
-      await loadConversations();
-      if (activeConversation?.id === conv.id) {
-        setActiveConversation((prev) =>
-          prev ? { ...prev, is_bookmarked: !conv.is_bookmarked } : prev
-        );
+    if (bookmarkInFlightRef.current.has(conv.id)) return;
+    const prevVal = Boolean(conv.is_bookmarked);
+    const nextVal = !prevVal;
+
+    setConversations((prev) =>
+      prev.map((c) => (c.id === conv.id ? { ...c, is_bookmarked: nextVal } : c))
+    );
+    if (activeConversation?.id === conv.id) {
+      setActiveConversation((prev) =>
+        prev ? { ...prev, is_bookmarked: nextVal } : prev
+      );
+    }
+
+    if (isPreviewMode) {
+      if (previewConvStoreRef.current[conv.id]) {
+        previewConvStoreRef.current[conv.id] = {
+          ...previewConvStoreRef.current[conv.id],
+          is_bookmarked: nextVal,
+        };
       }
+      return;
+    }
+
+    const revert = () => {
+      setConversations((prev) =>
+        prev.map((c) => (c.id === conv.id ? { ...c, is_bookmarked: prevVal } : c))
+      );
+      setActiveConversation((prev) =>
+        prev && prev.id === conv.id ? { ...prev, is_bookmarked: prevVal } : prev
+      );
+    };
+
+    bookmarkInFlightRef.current.add(conv.id);
+    try {
+      const token = await getAccessToken();
+      if (!token) {
+        revert();
+        setErrorBanner('Session expired. Could not update bookmark.');
+        return;
+      }
+      const res = await fetch(`/api/chat/conversations/${conv.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ is_bookmarked: nextVal }),
+      });
+      if (!res.ok) {
+        revert();
+        const errData = await res.json().catch(() => ({}));
+        setErrorBanner(errData.error || 'Could not update bookmark.');
+      }
+    } catch {
+      revert();
+      setErrorBanner('Network error while updating bookmark.');
+    } finally {
+      bookmarkInFlightRef.current.delete(conv.id);
     }
   };
 
@@ -4081,28 +4134,68 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       setPendingMemory((prev) => !prev);
       return;
     }
+    const convId = activeConversation.id;
+    const prevVal = Boolean(activeConversation.use_full_profile_memory);
+    const nextVal = !prevVal;
+
     if (isPreviewMode) {
       setActiveConversation((prev) =>
-        prev
-          ? { ...prev, use_full_profile_memory: !prev.use_full_profile_memory }
-          : prev
+        prev && prev.id === convId ? { ...prev, use_full_profile_memory: nextVal } : prev
       );
+      if (previewConvStoreRef.current[convId]) {
+        previewConvStoreRef.current[convId] = {
+          ...previewConvStoreRef.current[convId],
+          use_full_profile_memory: nextVal,
+        };
+      }
       return;
     }
-    const token = await getAccessToken();
-    if (!token) return;
-    const nextVal = !activeConversation.use_full_profile_memory;
-    const res = await fetch(`/api/chat/conversations/${activeConversation.id}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ use_full_profile_memory: nextVal }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setActiveConversation(data.conversation);
+
+    if (memoryInFlightRef.current) return;
+
+    setActiveConversation((prev) =>
+      prev && prev.id === convId ? { ...prev, use_full_profile_memory: nextVal } : prev
+    );
+
+    const revert = () => {
+      setActiveConversation((prev) =>
+        prev && prev.id === convId ? { ...prev, use_full_profile_memory: prevVal } : prev
+      );
+    };
+
+    memoryInFlightRef.current = true;
+    try {
+      const token = await getAccessToken();
+      if (!token) {
+        revert();
+        setErrorBanner('Session expired. Could not update memory setting.');
+        return;
+      }
+      const res = await fetch(`/api/chat/conversations/${convId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ use_full_profile_memory: nextVal }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.conversation) {
+          setActiveConversation((prev) =>
+            prev && prev.id === convId ? data.conversation : prev
+          );
+        }
+      } else {
+        revert();
+        const errData = await res.json().catch(() => ({}));
+        setErrorBanner(errData.error || 'Could not update memory setting.');
+      }
+    } catch {
+      revert();
+      setErrorBanner('Network error while updating memory setting.');
+    } finally {
+      memoryInFlightRef.current = false;
     }
   };
 
@@ -5393,36 +5486,120 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   };
 
   const handleToggleStar = async (msg: ChatMessageRecord) => {
-    const token = await getAccessToken();
-    if (!token) return;
-    const res = await fetch(`/api/chat/messages/${msg.id}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ is_starred: !msg.is_starred }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setMessages((prev) => prev.map((m) => (m.id === msg.id ? data.message : m)));
+    if (starInFlightRef.current.has(msg.id)) return;
+    const prevVal = Boolean(msg.is_starred);
+    const nextVal = !prevVal;
+
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msg.id ? { ...m, is_starred: nextVal } : m))
+    );
+
+    if (isPreviewMode) {
+      const convId = activeConversation?.id;
+      if (convId && previewMsgStoreRef.current[convId]) {
+        previewMsgStoreRef.current[convId] = previewMsgStoreRef.current[convId].map((m) =>
+          m.id === msg.id ? { ...m, is_starred: nextVal } : m
+        );
+      }
+      return;
+    }
+
+    const revert = () => {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msg.id ? { ...m, is_starred: prevVal } : m))
+      );
+    };
+
+    starInFlightRef.current.add(msg.id);
+    try {
+      const token = await getAccessToken();
+      if (!token) {
+        revert();
+        setErrorBanner('Session expired. Could not update star status.');
+        return;
+      }
+      const res = await fetch(`/api/chat/messages/${msg.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ is_starred: nextVal }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.message) {
+          setMessages((prev) => prev.map((m) => (m.id === msg.id ? data.message : m)));
+        }
+      } else {
+        revert();
+        const errData = await res.json().catch(() => ({}));
+        setErrorBanner(errData.error || 'Could not update star status.');
+      }
+    } catch {
+      revert();
+      setErrorBanner('Network error while updating star status.');
+    } finally {
+      starInFlightRef.current.delete(msg.id);
     }
   };
 
   const handleToggleExclude = async (msg: ChatMessageRecord) => {
-    const token = await getAccessToken();
-    if (!token) return;
-    const res = await fetch(`/api/chat/messages/${msg.id}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ excluded_from_context: !msg.excluded_from_context }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setMessages((prev) => prev.map((m) => (m.id === msg.id ? data.message : m)));
+    if (excludeInFlightRef.current.has(msg.id)) return;
+    const prevVal = Boolean(msg.excluded_from_context);
+    const nextVal = !prevVal;
+
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msg.id ? { ...m, excluded_from_context: nextVal } : m))
+    );
+
+    if (isPreviewMode) {
+      const convId = activeConversation?.id;
+      if (convId && previewMsgStoreRef.current[convId]) {
+        previewMsgStoreRef.current[convId] = previewMsgStoreRef.current[convId].map((m) =>
+          m.id === msg.id ? { ...m, excluded_from_context: nextVal } : m
+        );
+      }
+      return;
+    }
+
+    const revert = () => {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msg.id ? { ...m, excluded_from_context: prevVal } : m))
+      );
+    };
+
+    excludeInFlightRef.current.add(msg.id);
+    try {
+      const token = await getAccessToken();
+      if (!token) {
+        revert();
+        setErrorBanner('Session expired. Could not update message exclusion.');
+        return;
+      }
+      const res = await fetch(`/api/chat/messages/${msg.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ excluded_from_context: nextVal }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.message) {
+          setMessages((prev) => prev.map((m) => (m.id === msg.id ? data.message : m)));
+        }
+      } else {
+        revert();
+        const errData = await res.json().catch(() => ({}));
+        setErrorBanner(errData.error || 'Could not update message exclusion.');
+      }
+    } catch {
+      revert();
+      setErrorBanner('Network error while updating message exclusion.');
+    } finally {
+      excludeInFlightRef.current.delete(msg.id);
     }
   };
 
@@ -5440,7 +5617,13 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   };
 
   const handleSaveMessageToNotes = async (msg: ChatMessageRecord) => {
-    if (savingNoteMsgId === msg.id || savedNoteMsgIds.has(msg.id)) return;
+    if (
+      saveNoteInFlightRef.current.has(msg.id) ||
+      savingNoteMsgId === msg.id ||
+      savedNoteMsgIds.has(msg.id)
+    ) {
+      return;
+    }
 
     if (isPreviewMode) {
       setSavedNoteMsgIds((prev) => {
@@ -5451,11 +5634,16 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       return;
     }
 
-    const token = await getAccessToken();
-    if (!token) return;
-
+    // Immediate saving indicator BEFORE awaiting getAccessToken(); confirmed saved ONLY after server OK.
+    saveNoteInFlightRef.current.add(msg.id);
     setSavingNoteMsgId(msg.id);
     try {
+      const token = await getAccessToken();
+      if (!token) {
+        setErrorBanner('Session expired. Could not save this message to Notes.');
+        return;
+      }
+
       const sourceType =
         activePillar === 'companion'
           ? 'companion'
@@ -5520,7 +5708,8 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     } catch {
       setErrorBanner('Network error while saving to Notes.');
     } finally {
-      setSavingNoteMsgId(null);
+      saveNoteInFlightRef.current.delete(msg.id);
+      setSavingNoteMsgId((prev) => (prev === msg.id ? null : prev));
     }
   };
 
@@ -5535,9 +5724,11 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   useEffect(() => {
     if (!showQuestionIndex) return;
     const handleOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.('[data-question-index-trigger="true"]')) return;
       if (
         questionIndexRef.current &&
-        !questionIndexRef.current.contains(e.target as Node)
+        !questionIndexRef.current.contains(target as Node)
       ) {
         setShowQuestionIndex(false);
       }
@@ -6527,8 +6718,9 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         sortBy={sortBy}
         isLocked={isSidebarLocked}
         isCollapsed={isSidebarCollapsed}
-        showMobileDrawer={showMobileDrawer}
-        onCloseMobileDrawer={() => setShowMobileDrawer(false)}
+        showMobileDrawer={isMobileNavOpen}
+        onCloseMobileDrawer={closeMobileNav}
+        portalContainerEl={mobileChatsHostEl}
         onToggleCollapse={() => setIsSidebarCollapsed(true)}
         onToggleLock={handleToggleLock}
         onSearchChange={setSearchQuery}
@@ -6558,26 +6750,17 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
 
       {/* Main Consultation Studio Pane */}
       <div className="relative flex-1 flex flex-col min-w-0 h-full">
-        {/* Slim Single-Line Pillar-Aware Header Strip */}
-        <div className="flex items-center justify-between gap-1.5 sm:gap-3 border-b border-[#3D3830]/10 bg-[#FAF7F2] px-2.5 sm:px-4 md:px-6 py-2">
+        {/* Slim Single-Line Pillar-Aware Header Strip + Flush Pull-Down Settings Drawer */}
+        <div className="relative z-40 shrink-0">
+        <div className="relative z-40 flex items-center justify-between gap-1.5 sm:gap-3 border-b border-[#3D3830]/10 bg-[#FAF7F2] px-2.5 sm:px-4 md:px-6 py-2">
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={openMobileNav}
-              className="md:hidden p-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] text-[#3D3830] active:scale-[0.97] transition-all shrink-0"
-              aria-label="Open navigation menu"
+              className="lg:hidden p-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] text-[#3D3830] active:scale-[0.97] transition-all shrink-0 cursor-pointer"
+              aria-label="Open chats and navigation menu"
             >
               <Menu className="h-4 w-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowMobileDrawer(true)}
-              className="lg:hidden p-1.5 rounded-xl border border-[#3D3830]/12 text-[#5C5449] hover:text-[#3D3830] active:scale-[0.97] transition-all shrink-0"
-              aria-label="Open consultation threads"
-              title="Conversations & starred messages"
-            >
-              <PanelLeftOpen className="h-4 w-4" />
             </button>
 
             {isSidebarCollapsed && (
@@ -6585,7 +6768,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                 type="button"
                 onClick={() => setIsSidebarCollapsed(false)}
                 aria-label="Expand consultation folders"
-                className="hidden lg:inline-flex p-1.5 rounded-xl border border-[#3D3830]/12 text-[#5C5449] hover:text-[#3D3830] shrink-0"
+                className="hidden lg:inline-flex p-1.5 rounded-xl border border-[#3D3830]/12 text-[#5C5449] hover:text-[#3D3830] shrink-0 cursor-pointer"
               >
                 <PanelLeftOpen className="h-4 w-4" />
               </button>
@@ -6593,68 +6776,267 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
 
             {/* Pillar-Aware Title Region */}
             {activePillar === 'companion' ? (
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <div ref={headerThreadMenuRef} className="relative flex items-center gap-1 min-w-0 flex-1">
                 {activeCompanionPersona ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setProfileSheetCompanion(
-                        buildSheetCardFromPersona(activeCompanionPersona, activeCompanionCard)
-                      )
-                    }
-                    className="group flex items-center gap-2.5 min-w-0 rounded-xl px-1.5 py-0.5 -ml-1.5 hover:bg-[#F1ECE3]/80 transition-colors text-left cursor-pointer"
-                    aria-label={`View ${activeCompanionPersona.name}'s profile`}
-                  >
-                    <CompanionAvatar
-                      name={activeCompanionPersona.name}
-                      avatarUrl={
-                        activeCompanionCard?.avatar_url ?? activeCompanionPersona.avatar_url
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setProfileSheetCompanion(
+                          buildSheetCardFromPersona(activeCompanionPersona, activeCompanionCard)
+                        )
                       }
-                      palette={
-                        activeCompanionCard?.monogram_palette ??
-                        activeCompanionPersona.monogram_palette
-                      }
-                      size="sm"
-                      shape="circle"
-                    />
-                    <div className="min-w-0 flex items-center gap-2">
-                      <h1 className="font-cc-display text-[15px] sm:text-base font-medium text-[#3D3830] truncate">
-                        <span className="font-bold text-[#3D3830] group-hover:underline underline-offset-2">
-                          {activeCompanionPersona.name}
-                        </span>{' '}
-                        <span className="text-[#5C5449]">
-                          ·{' '}
-                          {activeCompanionCard?.primary_expertise ||
-                            activeCompanionPersona.role_label}
-                        </span>
+                      className="hidden md:flex group items-center gap-2.5 min-w-0 rounded-xl px-1.5 py-0.5 -ml-1.5 hover:bg-[#F1ECE3]/80 transition-colors text-left cursor-pointer"
+                      aria-label={`View ${activeCompanionPersona.name}'s profile`}
+                    >
+                      <CompanionAvatar
+                        name={activeCompanionPersona.name}
+                        avatarUrl={
+                          activeCompanionCard?.avatar_url ?? activeCompanionPersona.avatar_url
+                        }
+                        palette={
+                          activeCompanionCard?.monogram_palette ??
+                          activeCompanionPersona.monogram_palette
+                        }
+                        size="sm"
+                        shape="circle"
+                      />
+                      <div className="min-w-0 flex items-center gap-2">
+                        <h1 className="font-cc-display text-[15px] sm:text-base font-medium text-[#3D3830] truncate">
+                          <span className="font-bold text-[#3D3830] group-hover:underline underline-offset-2">
+                            {activeCompanionPersona.name}
+                          </span>{' '}
+                          <span className="text-[#5C5449]">
+                            ·{' '}
+                            {activeCompanionCard?.primary_expertise ||
+                              activeCompanionPersona.role_label}
+                          </span>
+                        </h1>
+                        {(activeCompanionCard?.is_admin_preview ||
+                          activeCompanionCard?.is_active === false ||
+                          activeConversation?.is_admin_preview ||
+                          activeConversation?.companion_is_active === false) && (
+                          <span className="inline-flex items-center rounded-md border border-[#8B7355]/30 bg-[#EAE3D7] px-2 py-0.5 text-[10px] font-medium text-[#8B7355] shrink-0">
+                            Admin Preview · Inactive
+                          </span>
+                        )}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowHeaderThreadMenu((v) => !v)}
+                      aria-expanded={showHeaderThreadMenu}
+                      aria-label={`${activeCompanionPersona.name} options`}
+                      className="md:hidden group inline-flex items-center gap-1.5 min-w-0 max-w-full rounded-xl px-1.5 py-0.5 -ml-1 hover:bg-[#F1ECE3]/80 transition-colors text-left cursor-pointer"
+                    >
+                      <CompanionAvatar
+                        name={activeCompanionPersona.name}
+                        avatarUrl={
+                          activeCompanionCard?.avatar_url ?? activeCompanionPersona.avatar_url
+                        }
+                        palette={
+                          activeCompanionCard?.monogram_palette ??
+                          activeCompanionPersona.monogram_palette
+                        }
+                        size="sm"
+                        shape="circle"
+                      />
+                      <h1 className="font-cc-display text-[15px] font-bold text-[#3D3830] truncate min-w-0">
+                        {activeCompanionPersona.name}
                       </h1>
-                      {(activeCompanionCard?.is_admin_preview ||
-                        activeCompanionCard?.is_active === false ||
-                        activeConversation?.is_admin_preview ||
-                        activeConversation?.companion_is_active === false) && (
-                        <span className="inline-flex items-center rounded-md border border-[#8B7355]/30 bg-[#EAE3D7] px-2 py-0.5 text-[10px] font-medium text-[#8B7355] shrink-0">
-                          Admin Preview · Inactive
-                        </span>
-                      )}
-                    </div>
-                  </button>
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 shrink-0 text-[#8B8275] transition-transform duration-150 ${
+                          showHeaderThreadMenu ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {showHeaderThreadMenu && (
+                      <div className="md:hidden animate-cc-dropdown-down absolute left-0 top-full mt-1.5 z-40 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-xl overflow-hidden">
+                        <div className="p-1.5 space-y-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowHeaderThreadMenu(false);
+                              setProfileSheetCompanion(
+                                buildSheetCardFromPersona(activeCompanionPersona, activeCompanionCard)
+                              );
+                            }}
+                            className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7]/70 cursor-pointer"
+                          >
+                            <HeartHandshake className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
+                            <span className="truncate">View {activeCompanionPersona.name}&apos;s profile</span>
+                          </button>
+
+                          {activeConversation && profiles.length > 0 && (
+                            <div className="border-t border-[#3D3830]/10 pt-1 mt-1">
+                              <p className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#8B8275]">
+                                Charts
+                              </p>
+                              <div className="max-h-40 overflow-y-auto space-y-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setShowHeaderThreadMenu(false);
+                                    void handleSwitchCompanionChart(null);
+                                  }}
+                                  className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left text-xs cursor-pointer ${
+                                    !activeConversation.profile_id
+                                      ? 'bg-[#F1ECE3] font-medium text-[#3D3830]'
+                                      : 'text-[#5C5449] hover:bg-[#F1ECE3]/65'
+                                  }`}
+                                >
+                                  <span className="truncate">Auto (You)</span>
+                                  {!activeConversation.profile_id && (
+                                    <Check className="h-3.5 w-3.5 text-[#2D6A4F] shrink-0" />
+                                  )}
+                                </button>
+                                {profiles.map((p) => {
+                                  const isSelected = activeConversation.profile_id === p.id;
+                                  return (
+                                    <button
+                                      key={p.id}
+                                      type="button"
+                                      onClick={() => {
+                                        setShowHeaderThreadMenu(false);
+                                        void handleSwitchCompanionChart(p.id);
+                                      }}
+                                      className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left text-xs cursor-pointer ${
+                                        isSelected
+                                          ? 'bg-[#F1ECE3] font-medium text-[#3D3830]'
+                                          : 'text-[#5C5449] hover:bg-[#F1ECE3]/65'
+                                      }`}
+                                    >
+                                      <span className="truncate">
+                                        {p.short_name?.trim() || p.name}
+                                        {p.is_default ? ' · You' : ''}
+                                      </span>
+                                      {isSelected && (
+                                        <Check className="h-3.5 w-3.5 text-[#2D6A4F] shrink-0" />
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {activeConversation && sharedReadingNotes.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowHeaderThreadMenu(false);
+                                setShowSharedReadingNotesModal(true);
+                              }}
+                              className="w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7]/70 cursor-pointer"
+                            >
+                              <span className="inline-flex items-center gap-2 truncate">
+                                <BookOpen className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
+                                <span>Council notes</span>
+                              </span>
+                              <span className="font-mono text-[10px] tabular-nums text-[#8B8275]">
+                                {sharedReadingNotes.length}
+                              </span>
+                            </button>
+                          )}
+
+                          {activeConversation && messages.length > 0 && (
+                            <button
+                              type="button"
+                              disabled={savingTranscriptConvId === activeConversation.id}
+                              onClick={() => {
+                                setShowHeaderThreadMenu(false);
+                                void handleSaveConversationToNotes(activeConversation);
+                              }}
+                              className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7]/70 disabled:opacity-50 cursor-pointer"
+                            >
+                              <BookmarkPlus className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
+                              <span>Save chat to Notes</span>
+                            </button>
+                          )}
+
+                          {activeConversation && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowHeaderThreadMenu(false);
+                                handleStartNewTopicWithCurrentCompanion();
+                              }}
+                              className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7]/70 cursor-pointer"
+                            >
+                              <MessageSquarePlus className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
+                              <span>New topic</span>
+                            </button>
+                          )}
+
+                          {activeConversation && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowHeaderThreadMenu(false);
+                                handleOpenNewCompanionSetup(null);
+                              }}
+                              className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7]/70 cursor-pointer"
+                            >
+                              <RefreshCw className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
+                              <span>All {COMPANION_LABEL_PLURAL.toLowerCase()}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </>
                 ) : (
                   <div className="flex items-center gap-2 min-w-0">
                     <HeartHandshake className="h-4 w-4 text-[#8B7355] shrink-0" />
                     <h1 className="font-cc-display text-[15px] sm:text-base font-medium text-[#3D3830] truncate">
                       <span className="font-bold text-[#3D3830]">{COMPANION_LABEL_PLURAL}</span>{' '}
-                      <span className="text-[#5C5449]">· Choose someone to talk to</span>
+                      <span className="hidden sm:inline text-[#5C5449]">· Choose someone to talk to</span>
                     </h1>
                   </div>
                 )}
               </div>
             ) : activePillar === 'clarity' ? (
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <Lightbulb className="h-4 w-4 text-[#B8965A] shrink-0" />
-                <h1 className="font-cc-display text-[15px] sm:text-base font-medium text-[#3D3830] truncate">
-                  <span className="font-bold text-[#3D3830]">Clarity</span>{' '}
-                  <span className="text-[#5C5449]">(Off-record sidekick)</span>
-                </h1>
+              <div ref={headerThreadMenuRef} className="relative flex items-center gap-2 min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (messages.length > 0) setShowHeaderThreadMenu((v) => !v);
+                  }}
+                  aria-expanded={messages.length > 0 ? showHeaderThreadMenu : undefined}
+                  className={`inline-flex items-center gap-1.5 min-w-0 rounded-xl px-1 py-0.5 -ml-1 ${
+                    messages.length > 0 ? 'md:pointer-events-none hover:bg-[#F1ECE3]/80 cursor-pointer' : ''
+                  }`}
+                >
+                  <Lightbulb className="h-4 w-4 text-[#B8965A] shrink-0" />
+                  <h1 className="font-cc-display text-[15px] sm:text-base font-medium text-[#3D3830] truncate">
+                    <span className="font-bold text-[#3D3830]">Clarity</span>{' '}
+                    <span className="hidden sm:inline text-[#5C5449]">(Off-record sidekick)</span>
+                  </h1>
+                  {messages.length > 0 && (
+                    <ChevronDown
+                      className={`md:hidden h-3.5 w-3.5 shrink-0 text-[#8B8275] transition-transform duration-150 ${
+                        showHeaderThreadMenu ? 'rotate-180' : ''
+                      }`}
+                    />
+                  )}
+                </button>
+                {showHeaderThreadMenu && messages.length > 0 && (
+                  <div className="md:hidden animate-cc-dropdown-down absolute left-0 top-full mt-1.5 z-40 w-52 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-xl p-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowHeaderThreadMenu(false);
+                        handleResetClarity();
+                      }}
+                      className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7]/70 cursor-pointer"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
+                      <span>Clear Clarity chat</span>
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               /* Council: Single-Line Profile (Chat Title) + Same-Profile Last-Chatted Switcher */
@@ -6793,6 +7175,31 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                         type="button"
                         onClick={() => {
                           setShowHeaderThreadMenu(false);
+                          setShowAskLaterDrawer(true);
+                        }}
+                        className="w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7]/70 transition-colors cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-2 truncate">
+                          <Star
+                            className={`h-3.5 w-3.5 shrink-0 ${
+                              askLaterItems.length > 0
+                                ? 'text-[#D4A017] fill-[#D4A017]'
+                                : 'text-[#8B7355]'
+                            }`}
+                          />
+                          <span>Ask later</span>
+                        </span>
+                        {askLaterItems.length > 0 && (
+                          <span className="font-mono text-[10px] tabular-nums font-semibold text-[#5C5449] bg-[#EAE3D7] rounded-full px-1.5 py-0.5">
+                            {askLaterItems.length}
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowHeaderThreadMenu(false);
                           if (isPreviewMode) {
                             handleNewChat();
                           } else {
@@ -6821,7 +7228,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
 
             {activePillar === 'companion' && activeConversation && profiles.length > 0 && (
-              <div ref={companionChartMenuRef} className="relative shrink-0">
+              <div ref={companionChartMenuRef} className="hidden md:block relative shrink-0">
                 <Tooltip
                   content={
                     messages.length > 0
@@ -6938,7 +7345,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                     type="button"
                     onClick={() => setShowSharedReadingNotesModal(true)}
                     aria-label="Council reading notes"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2 sm:px-2.5 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                    className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2 sm:px-2.5 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                   >
                     <BookOpen className="h-3.5 w-3.5 text-[#8B7355]" />
                     <span className="hidden md:inline">Council notes</span>
@@ -6955,7 +7362,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                   type="button"
                   onClick={handleStartNewTopicWithCurrentCompanion}
                   aria-label="Start a fresh topic thread"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2 sm:px-2.5 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                  className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2 sm:px-2.5 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 >
                   <MessageSquarePlus className="h-3.5 w-3.5 text-[#8B7355]" />
                   <span className="hidden sm:inline">New topic</span>
@@ -6968,7 +7375,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                 <button
                   type="button"
                   onClick={() => handleOpenNewCompanionSetup(null)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                  className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 >
                   <RefreshCw className="h-3.5 w-3.5 text-[#8B7355]" />
                   <span className="hidden sm:inline">All {COMPANION_LABEL_PLURAL.toLowerCase()}</span>
@@ -6981,7 +7388,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                 <button
                   type="button"
                   onClick={handleResetClarity}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                  className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
                 >
                   <RotateCcw className="h-3.5 w-3.5 text-[#8B7355]" />
                   <span className="hidden sm:inline">Clear</span>
@@ -6989,125 +7396,6 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
               </Tooltip>
             )}
 
-            {activePillar === 'council' && !isThreadLocked && (
-              <AstrologyModeToggle
-                size="xs"
-                value={astrologyMode}
-                onChange={handleChangeChatAstrologyMode}
-                className="max-sm:[&_button]:px-2 max-sm:text-[10.5px]"
-              />
-            )}
-
-            {activePillar === 'council' && isThreadLocked && (
-              <span className="hidden sm:inline-flex items-center rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#5C5449]">
-                {expertSlug === 'tarot_reader'
-                  ? 'Tarot'
-                  : expertSlug === 'numerologist'
-                  ? 'Numerology'
-                  : expertSlug === 'parashari'
-                  ? 'Parashari'
-                  : expertSlug === 'kp_precision'
-                  ? 'KP Astrology'
-                  : expertSlug === 'jaimini'
-                  ? 'Jaimini'
-                  : expertSlug === 'hellenistic_astrologer'
-                  ? 'Hellenistic'
-                  : expertSlug === 'western_astrologer' || expertSlug === 'modern_astrologer'
-                  ? 'Western'
-                  : 'Vedic'}
-              </span>
-            )}
-
-            {/* Compact stateful global ReadingModeButton (Essence / Analysis — 0 API calls, 0 credits) */}
-            {activePillar === 'council' && (
-              <ReadingModeButton
-                variant="toolbar"
-                effectiveMode={responseMode}
-                onToggle={handleChangeResponseMode}
-              />
-            )}
-
-            {activePillar === 'council' && (
-              <Tooltip
-                content={
-                  askLaterItems.length > 0
-                    ? `Ask later (${askLaterItems.length} saved)`
-                    : 'Ask later saved questions'
-                }
-                placement="bottom"
-              >
-                <button
-                  type="button"
-                  onClick={() => setShowAskLaterDrawer(true)}
-                  aria-label="Open Ask later saved questions"
-                  className={`inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1.5 rounded-xl border transition-all active:scale-[0.96] cursor-pointer ${
-                    askLaterItems.length > 0
-                      ? 'border-[#D4A017]/35 bg-[#FDFBF7] text-[#3D3830] hover:bg-[#F1ECE3]'
-                      : 'border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830]'
-                  }`}
-                >
-                  <Star
-                    className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${
-                      askLaterItems.length > 0
-                        ? 'text-[#D4A017] fill-[#D4A017]'
-                        : 'text-[#8B8275]'
-                    }`}
-                  />
-                  {askLaterItems.length > 0 && (
-                    <span className="font-mono text-[11px] tabular-nums font-medium text-[#3D3830]">
-                      {askLaterItems.length}
-                    </span>
-                  )}
-                </button>
-              </Tooltip>
-            )}
-
-            {((activePillar === 'council' && activeProfile) ||
-              (activePillar === 'companion' && activeConversation && companionFocusedProfile)) && (
-              <Tooltip content="Open main birth chart (no charge)" placement="bottom">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetProf =
-                      activePillar === 'companion' ? companionFocusedProfile : activeProfile;
-                    if (!targetProf) return;
-                    setBirthChartTarget({
-                      profileId: targetProf.id,
-                      profileLabel: targetProf.short_name?.trim() || targetProf.name,
-                    });
-                    setBirthChartOpen(true);
-                  }}
-                  aria-label="Chart"
-                  className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold whitespace-nowrap shrink-0 transition-all active:scale-[0.96] cursor-pointer ${
-                    birthChartOpen
-                      ? 'border-[#B8965A] bg-[#F1ECE3] text-[#3D3830]'
-                      : 'border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3]'
-                  }`}
-                >
-                  <Compass className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
-                  <span className="hidden sm:inline">Chart</span>
-                </button>
-              </Tooltip>
-            )}
-
-            <ChatTypographyPopover
-              readingFont={readingFont}
-              onChangeReadingFont={handleChangeReadingFont}
-              fontSize={chatFontSize}
-              onChangeFontSize={handleChangeChatFontSize}
-              numericFont={
-                userNumericFont === 'default'
-                  ? chatbotConfig?.chat_numeric_font || 'dm_sans'
-                  : userNumericFont
-              }
-              onChangeNumericFont={handleChangeChatNumericFont}
-            />
-
-            <QuickLanguagePopover
-              value={languageSlug}
-              availableLanguages={catalog?.languages}
-              onChange={handleQuickLanguageChange}
-            />
 
             {activePillar === 'companion' && activeConversation && messages.length > 0 && (() => {
               const rev = savedTranscriptRevisions[activeConversation.id];
@@ -7134,7 +7422,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                     disabled={isSavingThis}
                     onClick={() => void handleSaveConversationToNotes(activeConversation)}
                     aria-label={isSavedCurrent ? 'Saved to Notes' : 'Save chat to Notes'}
-                    className={`p-1.5 rounded-xl border transition-all disabled:opacity-50 active:scale-[0.96] cursor-pointer ${
+                    className={`hidden md:inline-flex p-1.5 rounded-xl border transition-all disabled:opacity-50 active:scale-[0.96] cursor-pointer ${
                       isSavedCurrent
                         ? 'border-[rgba(45,106,79,0.32)] bg-[#F2F7F4] text-[#2D6A4F]'
                         : 'border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3]'
@@ -7151,103 +7439,6 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                 </Tooltip>
               );
             })()}
-
-            {!isCompanionSetupMode && userQuestions.length >= 2 && (
-              <div ref={questionIndexRef} className="relative shrink-0">
-                <Tooltip content="Jump to any question" placement="bottom">
-                  <button
-                    type="button"
-                    onClick={() => setShowQuestionIndex((v) => !v)}
-                    aria-expanded={showQuestionIndex}
-                    aria-label={`Question index (${userQuestions.length} questions)`}
-                    className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1.5 rounded-xl border transition-all active:scale-[0.96] cursor-pointer ${
-                      showQuestionIndex
-                        ? 'border-[#B8965A] bg-[#F1ECE3] text-[#3D3830]'
-                        : 'border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    <ListOrdered className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#8B7355]" />
-                    <span className="font-mono text-[11px] tabular-nums font-medium text-[#3D3830]">
-                      {userQuestions.length}
-                    </span>
-                  </button>
-                </Tooltip>
-
-                {showQuestionIndex && (
-                  <>
-                    {/* Mobile bottom sheet */}
-                    <div
-                      className="md:hidden fixed inset-0 z-50 flex items-end bg-[#3D3830]/40 backdrop-blur-[1px]"
-                      onClick={(e) => {
-                        if (e.target === e.currentTarget) setShowQuestionIndex(false);
-                      }}
-                    >
-                      <div className="w-full max-h-[70dvh] flex flex-col rounded-t-3xl border-t border-[#3D3830]/15 bg-[#FAF7F2] shadow-2xl overflow-hidden">
-                        <div className="flex items-center justify-between px-4 py-3 border-b border-[#3D3830]/10 bg-[#FDFBF7]">
-                          <span className="text-xs font-medium text-[#3D3830]">
-                            Questions ({userQuestions.length})
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setShowQuestionIndex(false)}
-                            aria-label="Close question index"
-                            className="p-1 rounded-lg text-[#8B8275] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
-                          >
-                            <X className="h-4 w-4" />
-                          </button>
-                        </div>
-                        <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
-                          {userQuestions.map((q, i) => (
-                            <button
-                              key={q.id}
-                              type="button"
-                              onClick={() => handleJumpToQuestion(q.id)}
-                              className="w-full flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-left hover:bg-[#F1ECE3] active:bg-[#EAE3D7] transition-colors cursor-pointer"
-                            >
-                              <span className="font-mono tabular-nums text-[11px] font-medium text-[#B8965A] shrink-0 mt-0.5">
-                                {String(i + 1).padStart(2, '0')}
-                              </span>
-                              <span className="text-xs text-[#3D3830] line-clamp-2 leading-relaxed">
-                                {q.content.replace(/\s+/g, ' ').trim()}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Desktop floating popover */}
-                    <div className="hidden md:flex flex-col animate-cc-dropdown-down absolute right-0 top-full mt-1.5 z-40 w-80 max-h-80 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-xl overflow-hidden">
-                      <div className="flex items-center justify-between px-3.5 py-2 bg-[#F1ECE3]/80 border-b border-[#3D3830]/10">
-                        <span className="text-[11px] font-medium text-[#5C5449]">
-                          Conversation questions
-                        </span>
-                        <span className="font-mono tabular-nums text-[10px] text-[#8B8275]">
-                          {userQuestions.length}
-                        </span>
-                      </div>
-                      <div className="flex-1 min-h-0 overflow-y-auto p-1.5 space-y-0.5">
-                        {userQuestions.map((q, i) => (
-                          <button
-                            key={q.id}
-                            type="button"
-                            onClick={() => handleJumpToQuestion(q.id)}
-                            className="w-full flex items-start gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-[#F1ECE3] transition-colors cursor-pointer"
-                          >
-                            <span className="font-mono tabular-nums text-[11px] font-medium text-[#B8965A] shrink-0 mt-0.5">
-                              {String(i + 1).padStart(2, '0')}
-                            </span>
-                            <span className="text-xs text-[#3D3830] line-clamp-2 leading-snug">
-                              {q.content.replace(/\s+/g, ' ').trim()}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
 
             {!isCompanionSetupMode && (
               <Tooltip content="Search within conversation" placement="bottom">
@@ -7266,48 +7457,98 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
               </Tooltip>
             )}
 
-            <Tooltip content="Chat settings" placement="bottom">
-              <button
-                type="button"
-                onClick={() => setShowChatSettings(true)}
-                aria-label="Open chat settings"
-                className="p-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830] active:scale-[0.96] transition-all cursor-pointer"
-              >
-                <Settings2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-              </button>
-            </Tooltip>
-
-            <Tooltip
-              content={
-                isPreviewMode
-                  ? 'Design Preview Mode'
-                  : appUser?.email
-                  ? `Signed in as ${appUser.email}`
-                  : 'Account'
-              }
-              placement="bottom"
-            >
-              <button
-                type="button"
-                onClick={openAccountSettings}
-                aria-label={
+            <div className="relative shrink-0">
+              <Tooltip
+                content={
                   isPreviewMode
-                    ? 'Account preview settings'
+                    ? 'Design Preview Mode'
                     : appUser?.email
                     ? `Signed in as ${appUser.email}`
-                    : 'Open account settings'
+                    : 'Account'
                 }
-                className="inline-flex items-center gap-2 rounded-full border border-[#3D3830]/12 bg-[#FDFBF7] p-0.5 md:pr-2.5 text-[#3D3830] hover:border-[#8B7355]/45 active:scale-[0.97] transition-all cursor-pointer"
+                placement="bottom"
               >
-                <UserAvatar size="xs" />
-                <span className="hidden md:inline max-w-[160px] lg:max-w-[200px] truncate text-[11px] font-medium text-[#5C5449]">
-                  {isPreviewMode
-                    ? 'Preview'
-                    : getUserProfileDisplayLabel(appUser, 'Signed in')}
-                </span>
-              </button>
-            </Tooltip>
+                <button
+                  ref={accountBtnRef}
+                  type="button"
+                  aria-expanded={showAccountCard}
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    setShowAccountCard((prev) => {
+                      const next = !prev;
+                      if (next) setShowChatSettings(false);
+                      return next;
+                    });
+                  }}
+                  aria-label={
+                    isPreviewMode
+                      ? 'Account preview settings'
+                      : appUser?.email
+                      ? `Signed in as ${appUser.email}`
+                      : 'Open account settings'
+                  }
+                  className="inline-flex items-center gap-2 rounded-full border border-[#3D3830]/12 bg-[#FDFBF7] p-0.5 md:pr-2.5 text-[#3D3830] hover:border-[#8B7355]/45 active:scale-[0.97] transition-all cursor-pointer cc-focus-ring"
+                >
+                  <UserAvatar size="xs" />
+                  <span className="hidden md:inline max-w-[160px] lg:max-w-[200px] truncate text-[11px] font-medium text-[#5C5449]">
+                    {isPreviewMode
+                      ? 'Preview'
+                      : getUserProfileDisplayLabel(appUser, 'Signed in')}
+                  </span>
+                </button>
+              </Tooltip>
+
+              <AccountDropdownCard
+                isOpen={showAccountCard}
+                onClose={() => setShowAccountCard(false)}
+                triggerRef={accountBtnRef}
+                catalog={catalog}
+              />
+            </div>
           </div>
+        </div>
+
+        {/* Animated Pull-Down Settings Handle & Drawer (overlay — never shifts scroll) */}
+        <ChatSettingsDrawer
+          isOpen={showChatSettings}
+          onToggle={() => {
+            setShowChatSettings((prev) => {
+              const next = !prev;
+              if (next) setShowAccountCard(false);
+              return next;
+            });
+          }}
+          onClose={() => setShowChatSettings(false)}
+          activePillar={activePillar}
+          isThreadLocked={isThreadLocked}
+          catalog={catalog}
+          profiles={profiles}
+          activeProfileId={effectiveProfileId}
+          expertSlug={expertSlug}
+          astrologyMode={astrologyMode}
+          responseMode={responseMode}
+          readingFont={readingFont}
+          fontSize={chatFontSize}
+          userNumericFont={userNumericFont}
+          platformNumericFont={chatbotConfig?.chat_numeric_font || 'dm_sans'}
+          languageSlug={languageSlug}
+          suggestionsAutoExpand={suggestionsAutoExpand}
+          useFullProfileMemory={effectiveMemory}
+          onSwitchProfile={handleSwitchProfileBeforeStart}
+          onChangeExpert={(nextExpert) => {
+            seededExpertRef.current = true;
+            setExpertSlug(nextExpert);
+          }}
+          onChangeAstrologyMode={handleChangeChatAstrologyMode}
+          onChangeResponseMode={handleChangeResponseMode}
+          onChangeReadingFont={handleChangeReadingFont}
+          onChangeFontSize={handleChangeChatFontSize}
+          onChangeNumericFont={handleChangeChatNumericFont}
+          onChangeLanguage={handleQuickLanguageChange}
+          onToggleSuggestionsExpanded={handleToggleSuggestionsExpanded}
+          onToggleMemory={handleToggleMemory}
+          onOpenMemoryInspector={() => setShowMemoryInspector(true)}
+        />
         </div>
 
         {/* In-Chat Keyword Search Bar */}
@@ -7594,7 +7835,111 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             }
             onAskAnotherAstrologer={(msg) => setAskAnotherInitialQuestion(msg.content)}
             highlightedMsgId={highlightedMsgId}
+            onOpenBirthChart={
+              (activePillar === 'council' && activeProfile) ||
+              (activePillar === 'companion' && activeConversation && companionFocusedProfile)
+                ? () => {
+                    const targetProf =
+                      activePillar === 'companion' ? companionFocusedProfile : activeProfile;
+                    if (!targetProf) return;
+                    setBirthChartTarget({
+                      profileId: targetProf.id,
+                      profileLabel: targetProf.short_name?.trim() || targetProf.name,
+                    });
+                    setBirthChartOpen(true);
+                  }
+                : undefined
+            }
+            birthChartOpen={birthChartOpen}
+            questionCount={userQuestions.length}
+            onToggleQuestionIndex={
+              !isCompanionSetupMode ? () => setShowQuestionIndex((v) => !v) : undefined
+            }
+            questionIndexOpen={showQuestionIndex}
+            isComposerMinimized={isComposerMinimized}
+            floatingRailBottomClass={
+              isComposerMinimized ? 'bottom-14 sm:bottom-16' : 'bottom-32 sm:bottom-36'
+            }
           />
+        )}
+
+        {/* Question Index Overlay (opened from floating right reading rail — available from 1st question) */}
+        {!isCompanionSetupMode && showQuestionIndex && userQuestions.length >= 1 && (
+          <div ref={questionIndexRef}>
+            {/* Mobile bottom sheet */}
+            <div
+              className="md:hidden fixed inset-0 z-50 flex items-end bg-[#3D3830]/40 backdrop-blur-[1px]"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setShowQuestionIndex(false);
+              }}
+            >
+              <div className="w-full max-h-[70dvh] flex flex-col rounded-t-3xl border-t border-[#3D3830]/15 bg-[#FAF7F2] shadow-2xl overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-3 border-b border-[#3D3830]/10 bg-[#FDFBF7]">
+                  <span className="text-xs font-medium text-[#3D3830]">
+                    Questions ({userQuestions.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowQuestionIndex(false)}
+                    aria-label="Close question index"
+                    className="p-1 rounded-lg text-[#8B8275] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
+                  {userQuestions.map((q, i) => (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => handleJumpToQuestion(q.id)}
+                      className="w-full flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-left hover:bg-[#F1ECE3] active:bg-[#EAE3D7] transition-colors cursor-pointer"
+                    >
+                      <span className="font-mono tabular-nums text-[11px] font-medium text-[#B8965A] shrink-0 mt-0.5">
+                        {String(i + 1).padStart(2, '0')}
+                      </span>
+                      <span className="text-xs text-[#3D3830] line-clamp-2 leading-relaxed">
+                        {q.content.replace(/\s+/g, ' ').trim()}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Desktop popover anchored beside the floating right reading rail */}
+            <div
+              className={`hidden md:flex flex-col animate-cc-dropdown-down fixed right-14 ${
+                isComposerMinimized ? 'bottom-24' : 'bottom-44'
+              } z-40 w-80 max-h-80 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-xl overflow-hidden transition-[bottom] duration-200 motion-reduce:transition-none`}
+            >
+              <div className="flex items-center justify-between px-3.5 py-2 bg-[#F1ECE3]/80 border-b border-[#3D3830]/10">
+                <span className="text-[11px] font-medium text-[#5C5449]">
+                  Conversation questions
+                </span>
+                <span className="font-mono tabular-nums text-[10px] text-[#8B8275]">
+                  {userQuestions.length}
+                </span>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto p-1.5 space-y-0.5">
+                {userQuestions.map((q, i) => (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => handleJumpToQuestion(q.id)}
+                    className="w-full flex items-start gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                  >
+                    <span className="font-mono tabular-nums text-[11px] font-medium text-[#B8965A] shrink-0 mt-0.5">
+                      {String(i + 1).padStart(2, '0')}
+                    </span>
+                    <span className="text-xs text-[#3D3830] line-clamp-2 leading-snug">
+                      {q.content.replace(/\s+/g, ' ').trim()}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         )}
 
         {seededEntityContext && !isCompanionSetupMode && (
@@ -7696,6 +8041,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           replyTarget={replyTarget}
           activeFollowups={activeFollowups}
           customPrompts={customPrompts}
+          canManagePrompts={canManagePrompts}
           isStreaming={isStreaming}
           isThreadLocked={isThreadLocked}
           isPreviewMode={isPreviewMode}
@@ -7742,6 +8088,8 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           enableQuickTools={
             activeGuideUi?.features?.quick_tools ?? chatbotConfig?.features?.quick_tools ?? true
           }
+          isComposerMinimized={isComposerMinimized}
+          onToggleComposerMinimized={() => setIsComposerMinimized((prev) => !prev)}
         />
       </div>
 
@@ -7761,16 +8109,18 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         title={editingPendingChatDraft ? 'Edit Birth Details' : 'Add Birth Details'}
       />
 
-      {/* User Custom Prompts Modal ("My Prompts", max 10) */}
-      <MyPromptsModal
-        isOpen={showMyPrompts}
-        prompts={customPrompts}
-        maxLimit={10}
-        getAccessToken={getAccessToken}
-        onPromptsUpdated={setCustomPrompts}
-        onInsertPrompt={(text) => setDraftText(text)}
-        onClose={() => setShowMyPrompts(false)}
-      />
+      {/* User Custom Prompts Modal ("My Prompts", max 10) — admin-only UI gate; backend auth deferred */}
+      {canManagePrompts && (
+        <MyPromptsModal
+          isOpen={showMyPrompts}
+          prompts={customPrompts}
+          maxLimit={10}
+          getAccessToken={getAccessToken}
+          onPromptsUpdated={setCustomPrompts}
+          onInsertPrompt={(text) => setDraftText(text)}
+          onClose={() => setShowMyPrompts(false)}
+        />
+      )}
 
       {/* Per-Conversation Ask Later Drawer */}
       <AskLaterDrawer
@@ -7783,69 +8133,6 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         onRemoveItem={(item) => void handleRemoveAskLaterItem(item)}
       />
 
-      {/* Consultation & Chat Settings Modal */}
-      <ChatSettingsModal
-        isOpen={showChatSettings}
-        isPreviewMode={isPreviewMode}
-        catalog={catalog}
-        profiles={profiles}
-        activeProfileId={effectiveProfileId}
-        useFullProfileMemory={effectiveMemory}
-        expertSlug={expertSlug}
-        languageSlug={languageSlug}
-        isThreadLocked={isThreadLocked}
-        initialFontSize={chatFontSize}
-        initialNumericFont={userNumericFont}
-        platformNumericFont={chatbotConfig?.chat_numeric_font || 'dm_sans'}
-        initialSuggestionsAutoExpand={suggestionsAutoExpand}
-        getAccessToken={getAccessToken}
-        onSwitchProfile={handleSwitchProfileBeforeStart}
-        onChangeExpert={(nextExpert) => {
-          seededExpertRef.current = true;
-          setExpertSlug(nextExpert);
-        }}
-        onChangeLanguage={setLanguageSlug}
-        onToggleMemory={handleToggleMemory}
-        onOpenMemoryInspector={() => setShowMemoryInspector(true)}
-        onSaved={(updated) => {
-          setChatFontSize(updated.chatFontSize);
-          setUserNumericFont(updated.chatNumericFont);
-          setSuggestionsAutoExpand(updated.suggestionsAutoExpand);
-          if (!isPreviewMode && !embeddedPreview) {
-            try {
-              localStorage.setItem(
-                SUGGESTIONS_EXPANDED_STORAGE_KEY,
-                String(updated.suggestionsAutoExpand)
-              );
-            } catch {
-              // Ignore storage quota errors
-            }
-          }
-          if (!isThreadLocked) {
-            seededExpertRef.current = true;
-            setExpertSlug(updated.defaultExpert);
-            const updatedLabel =
-              updated.defaultAstrologyMode === 'western'
-                ? 'Western Astrologer'
-                : 'Vedic Astrologer';
-            setTabs((prev) =>
-              prev.map((t) =>
-                t.tabId === activeTabId &&
-                t.pillar === 'council' &&
-                !t.conversationId &&
-                !t.customLabel
-                  ? { ...t, label: updatedLabel, expertSlug: updated.defaultExpert }
-                  : t
-              )
-            );
-          }
-          setLanguageSlug(updated.defaultLanguage);
-          if (!isPreviewMode) {
-            void refreshUser();
-          }
-        }}
-        onClose={() => setShowChatSettings(false)}
-      />
 
       {/* User-Facing Living Context & Companion Memory Inspector */}
       <LifeContextModal

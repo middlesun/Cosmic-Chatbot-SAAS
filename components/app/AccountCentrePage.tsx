@@ -32,7 +32,12 @@ import {
   formatSignedDeltaUsd,
 } from '../../lib/currency';
 import { formatLedgerTxLabel } from '../../lib/ledgerClassification';
-import BillingCredits from './BillingCredits';
+import BillingCredits, {
+  type BillingCurrency,
+  SUPPORTED_CURRENCIES,
+  normalizeCurrency,
+} from './BillingCredits';
+import CustomSelect from './CustomSelect';
 import SettingsPage from './SettingsPage';
 import {
   AnimatedBalanceText,
@@ -209,7 +214,7 @@ interface AccountCentrePageProps {
 }
 
 const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'overview' }) => {
-  const { appUser, isPreviewMode, accountLoadState, getAccessToken, signOut } = useAuth();
+  const { appUser, isPreviewMode, accountLoadState, getAccessToken, refreshUser, signOut } = useAuth();
   const {
     notifications,
     unreadCount,
@@ -238,6 +243,48 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
   const [receiptBusyKey, setReceiptBusyKey] = useState<string | null>(null);
   const [receiptNotice, setReceiptNotice] = useState<string | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
+  const [currencyPref, setCurrencyPref] = useState<BillingCurrency>(() =>
+    normalizeCurrency(appUser?.currency_pref)
+  );
+  const [currencySaving, setCurrencySaving] = useState(false);
+
+  useEffect(() => {
+    if (appUser?.currency_pref) {
+      setCurrencyPref(normalizeCurrency(appUser.currency_pref));
+    }
+  }, [appUser?.currency_pref]);
+
+  const handleCurrencyChange = useCallback(
+    async (nextRaw: string) => {
+      const next = normalizeCurrency(nextRaw);
+      const prev = currencyPref;
+      setCurrencyPref(next);
+      if (isPreviewMode) return;
+      const token = await getAccessToken();
+      if (!token) return;
+      setCurrencySaving(true);
+      try {
+        const res = await fetch('/api/app/me/preferences', {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ currency_pref: next }),
+        });
+        if (!res.ok) {
+          setCurrencyPref(prev);
+          return;
+        }
+        await refreshUser();
+      } catch {
+        setCurrencyPref(prev);
+      } finally {
+        setCurrencySaving(false);
+      }
+    },
+    [currencyPref, getAccessToken, isPreviewMode, refreshUser]
+  );
 
   // Account Deletion Modal State
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -565,10 +612,13 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
             className="lg:col-span-5 flex flex-col justify-between gap-4"
           >
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#C8C0B4]">
-                  Available Balance
-                </p>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <Wallet className="h-4 w-4 text-[#B8965A] shrink-0" />
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#C8C0B4]">
+                    Available Balance
+                  </p>
+                </div>
                 <p className="mt-1.5 text-3xl sm:text-4xl font-bold tabular-nums text-[#F4EFE6] tracking-[-0.02em]">
                   <AnimatedBalanceText value={formattedBalance} />
                 </p>
@@ -576,7 +626,23 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
                   USD wallet · Never expires
                 </p>
               </div>
-              <Wallet className="h-5 w-5 text-[#B8965A] shrink-0 mt-1" />
+              <div className="shrink-0">
+                <CustomSelect
+                  value={currencyPref}
+                  onChange={(val) => void handleCurrencyChange(val)}
+                  options={SUPPORTED_CURRENCIES.map((curr) => ({
+                    value: curr,
+                    label: curr,
+                  }))}
+                  ariaLabel="Preferred display currency"
+                  variant="dark"
+                  size="xs"
+                  align="right"
+                  minMenuWidth={92}
+                  disabled={currencySaving}
+                  triggerClassName="min-w-[74px] justify-between font-mono font-semibold border-[rgba(244,239,230,0.15)] bg-[rgba(244,239,230,0.06)] hover:bg-[rgba(244,239,230,0.12)] hover:border-[#B8965A]/45"
+                />
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <AppButton
@@ -877,36 +943,38 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
         {activeTab === 'funds' && (
           <div className="space-y-6">
             {/* Commercial Ledger Clarity Strip: Paid vs Complimentary vs Refunds vs Adjustments */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <SurfaceCard level="elevated" radius="lg" padding="md">
-                <p className="text-xs font-medium text-[#6E665B]">Paid Top-Ups</p>
-                <p className="mt-1 text-xl font-bold tabular-nums text-[#2D6A4F]">
-                  {isSummaryAvailable ? formatFixedUsd(summary!.funds.totals.externalPaymentsCredits) : '—'}
-                </p>
-                <p className="mt-0.5 text-[11px] text-[#6E665B]">Online &amp; manual payments</p>
-              </SurfaceCard>
-              <SurfaceCard level="elevated" radius="lg" padding="md">
-                <p className="text-xs font-medium text-[#6E665B]">Complimentary Bonuses</p>
-                <p className="mt-1 text-xl font-bold tabular-nums text-[#3D3830]">
-                  {isSummaryAvailable ? formatFixedUsd(summary!.funds.totals.complimentaryCredits) : '—'}
-                </p>
-                <p className="mt-0.5 text-[11px] text-[#6E665B]">Welcome &amp; bonus balance</p>
-              </SurfaceCard>
-              <SurfaceCard level="elevated" radius="lg" padding="md">
-                <p className="text-xs font-medium text-[#6E665B]">Refunds</p>
-                <p className="mt-1 text-xl font-bold tabular-nums text-[#3D3830]">
-                  {isSummaryAvailable ? formatFixedUsd(summary!.funds.totals.refundsCredits) : '—'}
-                </p>
-                <p className="mt-0.5 text-[11px] text-[#6E665B]">Returned to wallet</p>
-              </SurfaceCard>
-              <SurfaceCard level="elevated" radius="lg" padding="md">
-                <p className="text-xs font-medium text-[#6E665B]">Adjustments (Net)</p>
-                <p className="mt-1 text-xl font-bold tabular-nums text-[#3D3830]">
-                  {isSummaryAvailable ? formatSignedDeltaUsd(summary!.funds.totals.adjustmentsNetCredits, true) : '—'}
-                </p>
-                <p className="mt-0.5 text-[11px] text-[#6E665B]">Reconciliations</p>
-              </SurfaceCard>
-            </div>
+            <SurfaceCard level="elevated" radius="xl" padding="none" className="overflow-hidden">
+              <div className="grid grid-cols-2 lg:grid-cols-4">
+                <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-r border-b lg:border-b-0 border-[rgba(61,56,48,0.08)] min-w-0">
+                  <p className="text-[11.5px] font-medium text-[#6E665B] truncate">Paid Top-Ups</p>
+                  <p className="mt-1 text-lg sm:text-[19px] font-bold tabular-nums text-[#2D6A4F] leading-tight">
+                    {isSummaryAvailable ? formatFixedUsd(summary!.funds.totals.externalPaymentsCredits) : '—'}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#6E665B] truncate">Online &amp; manual payments</p>
+                </div>
+                <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b lg:border-b-0 lg:border-r border-[rgba(61,56,48,0.08)] min-w-0">
+                  <p className="text-[11.5px] font-medium text-[#6E665B] truncate">Complimentary Bonuses</p>
+                  <p className="mt-1 text-lg sm:text-[19px] font-bold tabular-nums text-[#3D3830] leading-tight">
+                    {isSummaryAvailable ? formatFixedUsd(summary!.funds.totals.complimentaryCredits) : '—'}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#6E665B] truncate">Welcome &amp; bonus balance</p>
+                </div>
+                <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-r border-[rgba(61,56,48,0.08)] min-w-0">
+                  <p className="text-[11.5px] font-medium text-[#6E665B] truncate">Refunds</p>
+                  <p className="mt-1 text-lg sm:text-[19px] font-bold tabular-nums text-[#3D3830] leading-tight">
+                    {isSummaryAvailable ? formatFixedUsd(summary!.funds.totals.refundsCredits) : '—'}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#6E665B] truncate">Returned to wallet</p>
+                </div>
+                <div className="px-4 py-3.5 sm:px-5 sm:py-4 min-w-0">
+                  <p className="text-[11.5px] font-medium text-[#6E665B] truncate">Adjustments (Net)</p>
+                  <p className="mt-1 text-lg sm:text-[19px] font-bold tabular-nums text-[#3D3830] leading-tight">
+                    {isSummaryAvailable ? formatSignedDeltaUsd(summary!.funds.totals.adjustmentsNetCredits, true) : '—'}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#6E665B] truncate">Reconciliations</p>
+                </div>
+              </div>
+            </SurfaceCard>
 
             {/* Downloadable Receipts for Funding Orders */}
             {(summary?.funds.paymentOrders.length ?? 0) > 0 && (
@@ -949,7 +1017,11 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
             )}
 
             {/* Reused existing BillingCredits packs, plans, usage, and wallet activity */}
-            <BillingCredits embedded />
+            <BillingCredits
+              embedded
+              currencyOverride={currencyPref}
+              onCurrencyChange={handleCurrencyChange}
+            />
           </div>
         )}
 

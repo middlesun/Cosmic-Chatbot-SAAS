@@ -176,7 +176,7 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                     ? 'border-[#3D3830]/15 bg-[#F1ECE3]/70'
                     : axis.polarity === 'constraint' && normalized >= 0.55
                     ? 'border-[#9E4438]/30 bg-[rgba(158,68,56,0.06)] hover:border-[#9E4438]/55'
-                    : 'border-[#3D3830]/12 bg-[#F7F4EE]/85 hover:border-[#B8965A] hover:bg-[#FDFBF7]'
+                    : 'border-[#3D3830]/[0.12] bg-[#F7F4EE]/85 hover:border-[#B8965A] hover:bg-[#FDFBF7]'
                 } ${onSelectAxis ? 'cursor-pointer' : 'cursor-default'}`}
               >
                 <div className="flex items-start justify-between gap-2">

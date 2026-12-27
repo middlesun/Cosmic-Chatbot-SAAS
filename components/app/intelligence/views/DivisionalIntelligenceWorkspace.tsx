@@ -13,6 +13,7 @@ import DualChannelComparator from '../DualChannelComparator';
 import { useIntelligence } from '../IntelligenceContext';
 import { ComparativeMatrixArchetype } from '../PageArchetypeShells';
 import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
+import { CI_OBSIDIAN } from '../intelligenceDesignTokens';
 import { humanizeCopyText } from '../humanizeIntelligence';
 import {
   formatShortSign,
@@ -400,6 +401,26 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
   const erosionList = useMemo(() => unifiedRows.filter((r) => r.shiftKind === 'erosion'), [unifiedRows]);
 
   const returnedCount = asNum(vargasData.supportedCount) ?? divisions.length;
+  const shodashCatalogCodes = useMemo(
+    () => new Set(SHODASHVARGA_CATALOG.map((c) => c.code)),
+    []
+  );
+  const shodashLoadedCount = useMemo(
+    () => SHODASHVARGA_CATALOG.filter((c) => divisionsByCode.has(c.code)).length,
+    [divisionsByCode]
+  );
+  const extraDivisionCodes = useMemo(
+    () => Array.from(divisionsByCode.keys()).filter((code) => !shodashCatalogCodes.has(code)),
+    [divisionsByCode, shodashCatalogCodes]
+  );
+  const vargasSummaryLabel =
+    divisionsByCode.size > 0
+      ? `${shodashLoadedCount}/${SHODASHVARGA_CATALOG.length}`
+      : String(returnedCount);
+  const extraDivisionsTitle =
+    extraDivisionCodes.length > 0
+      ? `${shodashLoadedCount} of ${SHODASHVARGA_CATALOG.length} canonical Shodashavarga charts loaded, plus ${extraDivisionCodes.length} additional division${extraDivisionCodes.length === 1 ? '' : 's'}: ${extraDivisionCodes.join(', ')}`
+      : `${shodashLoadedCount} of ${SHODASHVARGA_CATALOG.length} canonical Shodashavarga charts loaded`;
 
   // Build 9-Planet × Divisional DiscreteHeatMatrix
   const vargaHeatMatrix = useMemo(() => {
@@ -511,7 +532,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
         </div>
       )}
       <section className="rounded-2xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830] border-t-[#C5A357]/70 ci-cq-card-pad text-[#F4EFE6]">
-      <div className="ci-cq-split-header border-b border-[#F4EFE6]/10 pb-3.5">
+      <div className={`ci-cq-split-header border-b ${CI_OBSIDIAN.dividerCls} pb-3.5`}>
         <div className="ci-cq-split-header-main space-y-1">
           <p className="ci-num tabular-nums text-[11px] font-bold uppercase tracking-wider text-[#B8965A]">
             {isLabMode ? 'Cross-Divisional Varga Matrix · Zero Equal-Weight Voting' : 'Divisional Harmonics · D1 × D9 × D10'}
@@ -519,14 +540,14 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
           <h2 className="ci-serif-display ci-cq-text-hero font-bold tracking-tight text-[#F4EFE6]">
             Natal Promise vs. Navamsa &amp; Dashamsa Resilience
           </h2>
-          <p className="text-xs text-[#F4EFE6]/78 max-w-2xl leading-relaxed">
+          <p className="text-xs text-[#F4EFE6]/[0.78] max-w-2xl leading-relaxed">
             Divisional frames refine inner commitment (D9) and public execution (D10) independently. D9 strength illuminates resilience without erasing D1 constraints.
           </p>
         </div>
 
         <div className="ci-cq-grid-6-auto ci-cq-div-stats gap-2">
           {[
-            { label: 'Vargas', val: `${returnedCount}/16`, tone: 'text-[#F4EFE6]' },
+            { label: 'Vargas', val: vargasSummaryLabel, tone: 'text-[#F4EFE6]', title: extraDivisionsTitle },
             { label: 'Vargottama', val: String(vargottamaList.length), tone: 'text-[#82A58A]' },
             { label: 'Pushkara', val: String(pushkaraList.length), tone: 'text-[#B8965A]' },
             { label: 'D9 Elevation', val: String(elevationList.length), tone: 'text-[#82A58A]' },
@@ -535,7 +556,8 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
           ].map((stat) => (
             <div
               key={stat.label}
-              className="rounded-xl border border-[#F4EFE6]/12 bg-[#1A1815]/60 px-3 py-2 text-left"
+              title={stat.title}
+              className={`${CI_OBSIDIAN.nestedTileCls} px-3 py-2 text-left`}
             >
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#F4EFE6]/75 whitespace-nowrap">
                 {stat.label}
@@ -1066,7 +1088,16 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
 
       <ComparativeMatrixArchetype
         metadata={[
-          { label: 'Divisions Loaded', value: `${returnedCount} / 16`, mono: true },
+          {
+            label: 'Divisions Loaded',
+            value:
+              divisionsByCode.size > 0
+                ? extraDivisionCodes.length > 0
+                  ? `${shodashLoadedCount} / ${SHODASHVARGA_CATALOG.length} (+${extraDivisionCodes.length})`
+                  : `${shodashLoadedCount} / ${SHODASHVARGA_CATALOG.length}`
+                : String(returnedCount),
+            mono: true,
+          },
           {
             label: 'D9 & D10',
             value:
@@ -1210,8 +1241,11 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                 Shodashvarga (D1–D60) Availability &amp; Chart Snapshots
               </h3>
             </div>
-            <span className="ci-num tabular-nums text-[11px] text-[#716B60]">
-              {returnedCount} / {SHODASHVARGA_CATALOG.length} active
+            <span className="ci-num tabular-nums text-[11px] text-[#716B60]" title={extraDivisionsTitle}>
+              {divisionsByCode.size > 0 ? shodashLoadedCount : returnedCount} / {SHODASHVARGA_CATALOG.length} active
+              {extraDivisionCodes.length > 0
+                ? ` · +${extraDivisionCodes.length} (${extraDivisionCodes.join(', ')})`
+                : ''}
             </span>
           </div>
 

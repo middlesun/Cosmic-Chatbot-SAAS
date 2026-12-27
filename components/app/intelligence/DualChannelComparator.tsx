@@ -57,7 +57,7 @@ function pctWidth(val: number, maxVal = 1): number {
 const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
   if (props.mode === 'pole_contrast') {
     return (
-      <div className="min-w-0 rounded-2xl border border-[#3D3830]/12 bg-[#F7F4EE]/85 p-4 space-y-2.5">
+      <div className="min-w-0 rounded-2xl border border-[#3D3830]/[0.12] bg-[#F7F4EE]/85 p-4 space-y-2.5">
         {(props.title || props.classificationLabel) && (
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             {props.title && <p className="text-xs font-semibold text-[#3D3830]">{props.title}</p>}
@@ -68,7 +68,7 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
         )}
 
         <div className="ci-cq-grid-2 gap-3">
-          <div className="min-w-0 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] p-3 space-y-1">
+          <div className="min-w-0 rounded-xl border border-[#3D3830]/[0.12] bg-[#FDFBF7] p-3 space-y-1">
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
               <span className="font-semibold text-[#3D3830]">
                 {props.poleALabel || 'D1 Rashi Pole'}
@@ -84,7 +84,7 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
             )}
           </div>
 
-          <div className="min-w-0 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] p-3 space-y-1">
+          <div className="min-w-0 rounded-xl border border-[#3D3830]/[0.12] bg-[#FDFBF7] p-3 space-y-1">
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
               <span className="font-semibold text-[#3D3830]">
                 {props.poleBLabel || 'D9 / D10 Divisional Pole'}
@@ -117,7 +117,7 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
     const conPct = pctWidth(props.constraintValue, maxVal);
 
     return (
-      <div className="min-w-0 rounded-2xl border border-[#3D3830]/12 bg-[#F7F4EE]/85 p-4 space-y-3">
+      <div className="min-w-0 rounded-2xl border border-[#3D3830]/[0.12] bg-[#F7F4EE]/85 p-4 space-y-3">
         {props.title && (
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <p className="text-xs font-semibold text-[#3D3830]">{props.title}</p>
@@ -129,7 +129,7 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
 
         <div className="ci-cq-grid-2 gap-3 items-stretch">
           {/* Supporting Channel */}
-          <div className="min-w-0 flex flex-col rounded-xl border border-[#2D6A4F]/22 bg-[#FDFBF7] p-3 gap-2 overflow-hidden">
+          <div className="min-w-0 flex flex-col rounded-xl border border-[#2D6A4F]/[0.22] bg-[#FDFBF7] p-3 gap-2 overflow-hidden">
             <div className="flex items-start justify-between gap-2 text-[11px] min-w-0">
               <span className="inline-flex items-start gap-1 font-semibold text-[#2D6A4F] min-w-0">
                 <span aria-hidden="true" className="ci-num tabular-nums shrink-0">
@@ -225,11 +225,11 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
       : {
           glyph: '◆',
           label: 'Baseline Unmodified',
-          tone: 'text-[#5C5449] bg-[#F1ECE3] border-[#3D3830]/14',
+          tone: 'text-[#5C5449] bg-[#F1ECE3] border-[#3D3830]/[0.14]',
         };
 
   return (
-    <div className="min-w-0 rounded-2xl border border-[#3D3830]/12 bg-[#F7F4EE]/85 p-4 space-y-2.5">
+    <div className="min-w-0 rounded-2xl border border-[#3D3830]/[0.12] bg-[#F7F4EE]/85 p-4 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {props.title && <p className="text-xs font-semibold text-[#3D3830]">{props.title}</p>}
         <span

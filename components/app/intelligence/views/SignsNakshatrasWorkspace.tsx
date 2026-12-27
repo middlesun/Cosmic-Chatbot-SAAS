@@ -709,14 +709,14 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                         <div
                           className={`absolute inset-y-0 left-0 ${
                             isFireSign(String(row.sign))
-                              ? 'bg-[#9E4438]/22 w-[11.1%]'
+                              ? 'bg-[#9E4438]/[0.22] w-[11.1%]'
                               : 'bg-[#B8965A]/25 w-[5%]'
                           }`}
                         />
                         <div
                           className={`absolute inset-y-0 right-0 ${
                             isWaterSign(String(row.sign))
-                              ? 'bg-[#9E4438]/22 w-[11.1%]'
+                              ? 'bg-[#9E4438]/[0.22] w-[11.1%]'
                               : 'bg-[#B8965A]/25 w-[5%]'
                           }`}
                         />
@@ -1578,7 +1578,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
           </h2>
         }
         subtitle={
-          <span className="text-[12.5px] text-[#F4EFE6]/78">
+          <span className="text-[12.5px] text-[#F4EFE6]/[0.78]">
             Evaluates natal emphasis across the four Tattvas, three Gunas, Purushartha triplicities, angularity quadrants, and twelve Rashi lordships.
           </span>
         }

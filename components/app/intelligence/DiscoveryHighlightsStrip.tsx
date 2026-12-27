@@ -5,6 +5,8 @@ import { type AnalyticalDiscoveryCard } from './discoveryEngine';
 
 export interface DiscoveryHighlightsStripProps {
   discoveries: AnalyticalDiscoveryCard[];
+  layout?: 'row' | 'grid-2';
+  compact?: boolean;
   onNavigateView?: (viewId: string) => void;
   onInspectEntity?: (entityRef: string) => void;
 }
@@ -25,12 +27,19 @@ const POLARITY_STYLES = {
 
 const DiscoveryHighlightsStrip: React.FC<DiscoveryHighlightsStripProps> = ({
   discoveries,
+  layout = 'row',
+  compact = false,
   onNavigateView,
   onInspectEntity,
 }) => {
   if (!discoveries || discoveries.length === 0) return null;
 
-  const gridClass = discoveries.length === 3 ? 'ci-cq-grid-3' : 'ci-cq-grid-4';
+  const gridClass =
+    layout === 'grid-2'
+      ? 'grid grid-cols-1 sm:grid-cols-2'
+      : discoveries.length === 3
+      ? 'ci-cq-grid-3'
+      : 'ci-cq-grid-4';
 
   return (
     <div className="space-y-2.5 min-w-0">
@@ -46,7 +55,7 @@ const DiscoveryHighlightsStrip: React.FC<DiscoveryHighlightsStripProps> = ({
         </span>
       </div>
 
-      <div className={`${gridClass} gap-3.5`}>
+      <div className={`${gridClass} ${compact ? 'gap-2.5' : 'gap-3.5'}`}>
         {discoveries.map((card) => {
           const Icon = CATEGORY_ICONS[card.category] || Compass;
           const styleCls = POLARITY_STYLES[card.polarity] || POLARITY_STYLES.mixed;
@@ -54,7 +63,7 @@ const DiscoveryHighlightsStrip: React.FC<DiscoveryHighlightsStripProps> = ({
           return (
             <div
               key={card.id}
-              className={`min-w-0 rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-[border-color,box-shadow] duration-200 hover:shadow-sm ${styleCls}`}
+              className={`min-w-0 rounded-2xl border ${compact ? 'p-3' : 'p-4'} flex flex-col gap-2.5 transition-[border-color,box-shadow] duration-200 hover:shadow-sm ${styleCls}`}
             >
               <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -63,7 +72,7 @@ const DiscoveryHighlightsStrip: React.FC<DiscoveryHighlightsStripProps> = ({
                     <span className="truncate">{card.category}</span>
                   </span>
                   {card.metric && (
-                    <span className="ci-num tabular-nums rounded-full bg-[#FDFBF7]/90 px-2.5 py-0.5 text-[11px] font-bold text-[#3D3830] border border-[#3D3830]/12 shrink-0">
+                    <span className="ci-num tabular-nums rounded-full bg-[#FDFBF7]/90 px-2.5 py-0.5 text-[11px] font-bold text-[#3D3830] border border-[#3D3830]/[0.12] shrink-0">
                       {card.metric}
                     </span>
                   )}
@@ -77,7 +86,7 @@ const DiscoveryHighlightsStrip: React.FC<DiscoveryHighlightsStripProps> = ({
                 </p>
               </div>
 
-              <div className="flex items-center justify-between pt-1.5 border-t border-[#3D3830]/10 text-xs">
+              <div className="mt-auto flex items-center justify-between pt-1.5 border-t border-[#3D3830]/10 text-xs">
                 {card.entityRef && onInspectEntity ? (
                   <button
                     type="button"

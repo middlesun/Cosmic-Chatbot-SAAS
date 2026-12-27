@@ -311,7 +311,7 @@ export const SlidingSegmentedControl: React.FC<SlidingSegmentedControlProps> = (
             ? 'text-[#25221E]'
             : 'text-[#3D3830]'
           : variant === 'dark-obsidian'
-          ? 'text-[#F4EFE6]/78 hover:text-[#F4EFE6]'
+          ? 'text-[#F4EFE6]/[0.78] hover:text-[#F4EFE6]'
           : 'text-[#5C5449] hover:text-[#3D3830]';
 
         return (

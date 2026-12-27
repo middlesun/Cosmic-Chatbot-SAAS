@@ -48,13 +48,17 @@ export const ReadingModeButton: React.FC<ReadingModeButtonProps> = ({
 
   const surfaceClass = isEssence
     ? 'border-[rgba(184,150,90,0.45)] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_3px_rgba(61,56,48,0.08)]'
-    : 'bg-[#FFFFFF] border-[rgba(61,56,48,0.14)] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.06)]';
+    : isLockedUnavailable
+      ? 'bg-[#F1ECE3]/55 border-[rgba(61,56,48,0.12)] text-[#8B8275] shadow-none'
+      : 'bg-[#FFFFFF] border-[rgba(61,56,48,0.14)] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.06)]';
 
   const interactiveClass = isInteractive
     ? isEssence
       ? 'hover:border-[rgba(184,150,90,0.68)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_2px_6px_rgba(61,56,48,0.11)] active:translate-y-[0.5px] cursor-pointer'
       : 'hover:bg-[#FAF7F2] hover:border-[rgba(61,56,48,0.24)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_2px_6px_rgba(61,56,48,0.09)] active:translate-y-[0.5px] cursor-pointer'
-    : 'opacity-70 cursor-not-allowed';
+    : isLockedUnavailable
+      ? 'cursor-default'
+      : 'opacity-70 cursor-not-allowed';
 
   return (
     <button
@@ -82,7 +86,7 @@ export const ReadingModeButton: React.FC<ReadingModeButtonProps> = ({
           isEssence
             ? 'bg-[#B8965A] ring-[1.5px] ring-[rgba(184,150,90,0.28)]'
             : isLockedUnavailable
-              ? 'border border-[rgba(61,56,48,0.32)] bg-transparent'
+              ? 'border border-[rgba(139,130,117,0.45)] bg-transparent'
               : 'border-[1.5px] border-[#8B7355] bg-transparent'
         }`}
       />

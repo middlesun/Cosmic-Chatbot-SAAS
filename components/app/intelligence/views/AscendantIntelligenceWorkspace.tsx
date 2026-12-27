@@ -552,7 +552,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           </h2>
         }
         subtitle={
-          <span className="ci-num tabular-nums text-[12.5px] font-medium text-[#F4EFE6]/82">
+          <span className="ci-num tabular-nums text-[12.5px] font-medium text-[#F4EFE6]/[0.82]">
             {ascDms} · <strong className="font-bold text-[#F4EFE6]">{ascNakshatra}</strong> Pada {String(ascPada)} ·{' '}
             <span className="font-sans text-[#F4EFE6]">
               <JyotishTerm term="Lagnesh">Lagnesh</JyotishTerm>:{' '}
@@ -566,7 +566,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               <button
                 type="button"
                 onClick={() => onInspectEntity(`planet:${lagneshName}`)}
-                className="whitespace-nowrap shrink-0 min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/8 px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#C5A357]/70 hover:bg-white/12 transition-[border-color,background-color] duration-150 cursor-pointer"
+                className="whitespace-nowrap shrink-0 min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-white/[0.10] bg-white/[0.08] px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#C5A357]/70 hover:bg-white/[0.12] transition-[border-color,background-color] duration-150 cursor-pointer"
               >
                 <span>Inspect {lagneshName}</span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#C5A357]" />
@@ -614,7 +614,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
       </TacticalHeroBand>
 
       {/* Side-by-Side Ascendant at a Glance Summary KPI Bento */}
-      <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)] p-4 space-y-2.5">
+      <section className="rounded-2xl border border-[#3D3830]/[0.12] bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)] p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2 border-b border-[#3D3830]/10 pb-2">
           <div>
             <p className="text-[11px] uppercase tracking-[0.07em] font-bold text-[#5C5449]">
@@ -624,7 +624,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               Ascendant at a Glance
             </h3>
           </div>
-          <span className="ci-num text-[11.5px] font-bold text-[#3D3830] rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] px-2 py-0.5">
+          <span className="ci-num text-[11.5px] font-bold text-[#3D3830] rounded-lg border border-[#3D3830]/[0.12] bg-[#FAF7F2] px-2 py-0.5">
             H1 · {formatShortSign(ascSign)}
           </span>
         </div>
@@ -1083,7 +1083,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 className={`rounded-2xl p-3.5 text-left transition-[border-color,background-color,color,box-shadow] duration-150 cursor-pointer space-y-1.5 ${
                   selected
                     ? CI_SELECTION.contextualActiveCls
-                    : 'border border-[#3D3830]/12 bg-[#FFFFFF] hover:border-[#C5A357]'
+                    : 'border border-[#3D3830]/[0.12] bg-[#FFFFFF] hover:border-[#C5A357]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
@@ -1296,7 +1296,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
             </h2>
           }
           subtitle={
-            <span className="text-[12.5px] text-[#F4EFE6]/78">
+            <span className="text-[12.5px] text-[#F4EFE6]/[0.78]">
               Structural coherence across 8 independent dimensions ·{' '}
               <span className="font-semibold text-[#E39A8E]">
                 {isLabMode ? 'AH-D05 Affliction Exposure' : 'Affliction Exposure'}
@@ -1310,7 +1310,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 <button
                   type="button"
                   onClick={() => onInspectEntity(`planet:${lagneshName}`)}
-                  className="min-h-[36px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/8 px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#C5A357]/70 hover:bg-white/12 transition-colors cursor-pointer"
+                  className="min-h-[36px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-white/[0.10] bg-white/[0.08] px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#C5A357]/70 hover:bg-white/[0.12] transition-colors cursor-pointer"
                 >
                   <span>Inspect Lagnesh ({lagneshName})</span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[#C5A357]" />
@@ -1768,7 +1768,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                       className={`rounded-2xl p-3 text-left transition-[border-color,background-color,color,box-shadow] duration-150 cursor-pointer space-y-1 ${
                         selected
                           ? CI_SELECTION.contextualActiveCls
-                          : 'border border-[#3D3830]/12 bg-[#FFFFFF] hover:border-[#C5A357]'
+                          : 'border border-[#3D3830]/[0.12] bg-[#FFFFFF] hover:border-[#C5A357]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
@@ -1866,7 +1866,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
 
             <div className="ci-cq-grid-3 gap-4">
               {/* Angular / Succedent / Cadent */}
-              <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] p-4 space-y-3">
+              <div className="rounded-2xl border border-[#3D3830]/[0.12] bg-[#FFFFFF] p-4 space-y-3">
                 <p className="text-[11px] uppercase tracking-[0.07em] text-[#8B6D34] font-bold">
                   Angular / Succedent / Cadent
                 </p>
@@ -1907,7 +1907,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               </div>
 
               {/* Hemisphere Balance */}
-              <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] p-4 space-y-3">
+              <div className="rounded-2xl border border-[#3D3830]/[0.12] bg-[#FFFFFF] p-4 space-y-3">
                 <p className="text-[11px] uppercase tracking-[0.07em] text-[#8B6D34] font-bold">
                   Hemisphere Balance (E/W &amp; N/S)
                 </p>
@@ -1939,7 +1939,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               </div>
 
               {/* Planetary Sect Balance */}
-              <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] p-4 space-y-3">
+              <div className="rounded-2xl border border-[#3D3830]/[0.12] bg-[#FFFFFF] p-4 space-y-3">
                 <p className="text-[11px] uppercase tracking-[0.07em] text-[#8B6D34] font-bold">
                   Planetary Sect Balance
                 </p>
@@ -1979,7 +1979,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
 
           {/* Lagnesh Placement & Alignment */}
           <div className="ci-cq-grid-2 gap-4">
-            <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)] p-4 sm:p-5 space-y-3 text-xs">
+            <div className="rounded-2xl border border-[#3D3830]/[0.12] bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)] p-4 sm:p-5 space-y-3 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="ci-display text-[17px] font-bold text-[#302E29]">
                   Lagnesh Placement &amp; Capacity ({lagneshName})

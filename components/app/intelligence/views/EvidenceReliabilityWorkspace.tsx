@@ -471,7 +471,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                   </div>
                 }
                 subtitle={
-                  <p className="text-xs text-[#F4EFE6]/78 leading-relaxed max-w-2xl">
+                  <p className="text-xs text-[#F4EFE6]/[0.78] leading-relaxed max-w-2xl">
                     Contrasting placements across D1, divisional charts, and house frames are
                     preserved explicitly side by side instead of cancelling them into a single net
                     score.
@@ -495,7 +495,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
 
               {/* Proportion bar: Reconciled vs Preserved Open */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] text-[#F4EFE6]/78">
+                <div className="flex items-center justify-between text-[11px] text-[#F4EFE6]/[0.78]">
                   <span>Contrast Resolution Balance</span>
                   <span className="ci-num tabular-nums font-semibold text-[#F4EFE6]">
                     {reconciledCount} contextually balanced · {unresolvedCount} preserved open
@@ -526,7 +526,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                   {activeNcsFingerprints.map((fp, idx) => (
                     <span
                       key={String(fp.fingerprintId || idx)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/14 bg-[#332E28]/90 px-2.5 py-1 text-[11px] text-[#F4EFE6]/90"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#332E28]/90 px-2.5 py-1 text-[11px] text-[#F4EFE6]/90"
                     >
                       <span className="h-1.5 w-1.5 rounded-full bg-[#B8965A]" />
                       <span>
@@ -796,7 +796,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                       {unresolvedRequirements.map((req, idx) => (
                         <div
                           key={String(req.requirementId || idx)}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#B8965A]/30 bg-[#B8965A]/8 px-3 py-2 text-xs"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#B8965A]/30 bg-[#B8965A]/[0.08] px-3 py-2 text-xs"
                         >
                           <span className="text-[#3D3830]">
                             {humanizeCopyText(req.note || req.summary, isLabMode)}
@@ -840,7 +840,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                   </div>
                 }
                 subtitle={
-                  <p className="text-xs text-[#F4EFE6]/78 leading-relaxed max-w-2xl">
+                  <p className="text-xs text-[#F4EFE6]/[0.78] leading-relaxed max-w-2xl">
                     {humanizeCopyText(
                       integrityRoot.summary ||
                         'Evaluates dataset completeness, birth-minute boundary stability, and convention sensitivity across house systems.',
@@ -866,7 +866,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
 
               {/* Completeness Bar */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] text-[#F4EFE6]/78">
+                <div className="flex items-center justify-between text-[11px] text-[#F4EFE6]/[0.78]">
                   <span>Foundational Chart Dataset Coverage</span>
                   <span className="ci-num tabular-nums font-semibold text-[#F4EFE6]">
                     {completenessPct}%
@@ -891,7 +891,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
 
               {/* Provenance KPI Grid */}
               <div className="ci-cq-grid-kpi gap-2.5">
-                <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/80 px-3 py-2.5">
+                <div className="rounded-xl bg-[#332E28]/80 px-3 py-2.5">
                   <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                     Time Window
                   </p>
@@ -902,7 +902,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                       : 'Recorded time'}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/80 px-3 py-2.5">
+                <div className="rounded-xl bg-[#332E28]/80 px-3 py-2.5">
                   <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                     Node Convention
                   </p>
@@ -914,7 +914,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                     )}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/80 px-3 py-2.5">
+                <div className="rounded-xl bg-[#332E28]/80 px-3 py-2.5">
                   <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                     Location Radius
                   </p>
@@ -924,7 +924,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                       : 'City resolved'}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/80 px-3 py-2.5">
+                <div className="rounded-xl bg-[#332E28]/80 px-3 py-2.5">
                   <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                     Cache Lineage
                   </p>
@@ -1023,7 +1023,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                           key={String(item.propositionId || idx)}
                           className={`rounded-xl border p-3 space-y-1 ${
                             isSensitive
-                              ? 'border-[#B8965A]/40 bg-[#B8965A]/8'
+                              ? 'border-[#B8965A]/40 bg-[#B8965A]/[0.08]'
                               : 'border-[#DED6C8] bg-[#FAF7F2]'
                           }`}
                         >

@@ -26,9 +26,14 @@ export const CI_OBSIDIAN = {
   gradientCls: 'bg-gradient-to-br from-[#25221E] to-[#2F2B26]',
   surfaceCls: 'bg-[#25221E]',
   elevatedCls: 'bg-[#332E28]',
-  borderCls: 'border-[#F4EFE6]/12',
+  borderCls: 'border-[#F4EFE6]/[0.07]',
+  nestedTileCls: 'rounded-xl bg-[#332E28]/80',
+  nestedTileInteractiveCls:
+    'transition-colors hover:bg-[#3B352E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A357]',
+  dividerCls: 'border-[#F4EFE6]/[0.07]',
+  dividerBgCls: 'bg-[#F4EFE6]/[0.06]',
   inkCls: 'text-[#F4EFE6]',
-  mutedInkCls: 'text-[#F4EFE6]/72',
+  mutedInkCls: 'text-[#F4EFE6]/[0.72]',
   brassCls: 'text-[#B8965A]',
   activePillCls: 'bg-[#25221E] text-[#FAF7F2]',
   pillButtonCls:
@@ -47,14 +52,14 @@ export const CI_SELECTION = {
   primaryNavHoverCls: 'hover:from-[#4C4337] hover:to-[#41392F]',
   /** Warm Taupe (#DED2BD) — contextual selection & selected rows/items */
   contextualRowCls:
-    'bg-[#DED2BD]/75 text-[#3D3830] border border-[#3D3830]/18 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]',
+    'bg-[#DED2BD]/75 text-[#3D3830] border border-[#3D3830]/[0.18] shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]',
   contextualActiveCls:
     'bg-gradient-to-b from-[#E6DCCB] to-[#DED2BD] text-[#3D3830] border border-[#3D3830]/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] font-bold',
   /** Champagne Stone (#CFC0A5) — active tabs, lenses & analytical selectors */
   activeTabCls:
     'bg-gradient-to-b from-[#D8CBB3] to-[#CFC0A5] text-[#2F2A22] border border-[#8B7355]/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_1px_2px_rgba(61,56,48,0.08)] font-bold',
   inactiveTabCls:
-    'bg-[#FFFFFF]/80 text-[#5C5449] border border-[#3D3830]/12 hover:bg-[#F3EDE2] hover:text-[#3D3830] font-semibold',
+    'bg-[#FFFFFF]/80 text-[#5C5449] border border-[#3D3830]/[0.12] hover:bg-[#F3EDE2] hover:text-[#3D3830] font-semibold',
   /** Aged Brass (#C5A357) — premium emphasis & special actions */
   specialActionCls:
     'bg-gradient-to-b from-[#CFAF66] to-[#C5A357] text-[#25221E] border border-[#9E7D36]/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_1px_3px_rgba(61,56,48,0.16)] hover:from-[#D6B874] hover:to-[#C8A65C] font-bold',
@@ -62,18 +67,18 @@ export const CI_SELECTION = {
     'bg-[#332E28]/90 text-[#F4EFE6] border border-[#C5A357]/60 shadow-[inset_0_1px_0_rgba(244,239,230,0.10)] hover:border-[#C5A357] hover:bg-[#3A342D] font-bold',
   /** Pure White (#FFFFFF) — primary analytical working surface */
   workingSurfaceCls:
-    'bg-[#FFFFFF] border border-[#3D3830]/12 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)]',
+    'bg-[#FFFFFF] border border-[#3D3830]/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)]',
 } as const;
 
 export const CI_SEMANTIC_PILLS = {
   supportive:
-    'bg-[rgba(45,106,79,0.10)] text-[#2D6A4F] border border-[#2D6A4F]/22',
+    'bg-[rgba(45,106,79,0.10)] text-[#2D6A4F] border border-[#2D6A4F]/[0.22]',
   mixed:
     'bg-[rgba(184,150,90,0.15)] text-[#8B6D34] border border-[#B8965A]/30',
   constrained:
-    'bg-[rgba(158,68,56,0.10)] text-[#9E4438] border border-[#9E4438]/22',
+    'bg-[rgba(158,68,56,0.10)] text-[#9E4438] border border-[#9E4438]/[0.22]',
   neutral:
-    'bg-[#F1ECE3] text-[#5C5449] border border-[#3D3830]/12',
+    'bg-[#F1ECE3] text-[#5C5449] border border-[#3D3830]/[0.12]',
   labOnly:
     'bg-[#5D3A58]/10 text-[#5D3A58] border border-[#5D3A58]/25',
 } as const;
@@ -98,10 +103,10 @@ export const CI_BENTO_GRID = {
   threeColStart: 'ci-cq-grid-3 gap-3.5 items-start',
   kpiStrip: 'ci-cq-grid-kpi gap-3 items-stretch',
   kpiStripStart: 'grid ci-cq-grid-4-kpi gap-2.5 items-stretch',
-  cardBase: 'min-w-0 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] ci-cq-card-pad',
+  cardBase: 'min-w-0 rounded-2xl border border-[#3D3830]/[0.12] bg-[#FDFBF7] ci-cq-card-pad',
   cardWorking:
-    'min-w-0 rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)]',
-  cardHero: 'min-w-0 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5',
+    'min-w-0 rounded-2xl border border-[#3D3830]/[0.12] bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)]',
+  cardHero: 'min-w-0 rounded-3xl border border-[#3D3830]/[0.12] bg-[#FDFBF7] p-5',
 } as const;
 
 export const CI_BANNER_SCRIM = {
@@ -110,9 +115,9 @@ export const CI_BANNER_SCRIM = {
   image:
     'absolute inset-0 h-full w-full object-cover object-right opacity-80 pointer-events-none select-none',
   scrim:
-    'absolute inset-0 bg-gradient-to-r from-[#25221E] via-[#25221E]/88 to-[#2F2B26]/38 pointer-events-none',
+    'absolute inset-0 bg-gradient-to-r from-[#25221E] via-[#25221E]/[0.88] to-[#2F2B26]/[0.38] pointer-events-none',
   subTile:
-    'rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/78 px-3 py-2 backdrop-blur-[2px]',
+    'rounded-xl bg-[#332E28]/80 px-3 py-2 backdrop-blur-[2px]',
   actionBtn:
     'inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#332E28]/85 px-3 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] hover:bg-[#332E28] transition-colors cursor-pointer shrink-0 whitespace-nowrap',
 } as const;

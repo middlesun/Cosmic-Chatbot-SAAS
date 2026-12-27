@@ -23,7 +23,7 @@ export const ArchetypeMetadataStrip: React.FC<{
   if (items.length === 0) return null;
   return (
     <div
-      className={`min-w-0 flex flex-wrap items-center gap-x-3.5 gap-y-1 border-b border-[#3D3830]/12 pb-2 text-[12px] text-[#5C5449] ${className}`}
+      className={`min-w-0 flex flex-wrap items-center gap-x-3.5 gap-y-1 border-b border-[#3D3830]/[0.12] pb-2 text-[12px] text-[#5C5449] ${className}`}
     >
       {items.map((item, idx) => (
         <React.Fragment key={`${item.label}-${idx}`}>

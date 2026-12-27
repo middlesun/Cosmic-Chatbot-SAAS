@@ -17,7 +17,7 @@ export interface CustomSelectProps {
   ariaLabel?: string;
   id?: string;
   disabled?: boolean;
-  variant?: 'light' | 'dark';
+  variant?: 'light' | 'dark' | 'violet';
   surface?: 'canvas' | 'elevated';
   size?: 'xs' | 'sm' | 'md';
   placement?: 'auto' | 'top' | 'bottom';
@@ -325,8 +325,15 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
   }[size];
 
   const isDark = variant === 'dark';
+  const isViolet = variant === 'violet';
 
-  const triggerTheme = isDark
+  const triggerTheme = isViolet
+    ? `border text-[#FAF7F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E0BF7A]/55 ${
+        isOpen
+          ? 'border-[#E0BF7A]/70 bg-[#1B152A] ring-2 ring-[#E0BF7A]/20'
+          : 'border-white/[0.12] bg-[#130E20] hover:border-[#E0BF7A]/45 hover:bg-[#1B152A]'
+      }`
+    : isDark
     ? `border text-[#F4EFE6] cc-focus-ring-dark ${
         isOpen
           ? 'border-[#B8965A]/75 bg-[#25221E] ring-2 ring-[#B8965A]/22'
@@ -364,7 +371,9 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
             className={`${
               coords.direction === 'up' ? 'animate-cc-dropdown-up' : 'animate-cc-dropdown-down'
             } rounded-[16px] p-1.5 focus:outline-none ${
-              isDark
+              isViolet
+                ? 'yt-violet bg-[#161124] text-[#FAF7F2] border border-white/[0.12] shadow-[0_24px_56px_-14px_rgba(13,10,22,0.78)]'
+                : isDark
                 ? 'bg-[#25221E] text-[#F4EFE6] border border-[#F4EFE6]/14 shadow-[inset_0_1px_0_rgba(244,239,230,0.08),0_20px_48px_-12px_rgba(37,34,30,0.65)]'
                 : 'bg-[#FFFFFF] text-[#3D3830] border border-[rgba(61,56,48,0.14)] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_18px_42px_-12px_rgba(61,56,48,0.18),0_4px_12px_-4px_rgba(61,56,48,0.07)]'
             }`}
@@ -372,14 +381,16 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
             {searchable && (
               <div
                 className={`flex items-center gap-2 px-2.5 py-2 mb-1 rounded-[10px] border ${
-                  isDark
+                  isViolet
+                    ? 'bg-[#110D1D] border-white/[0.1] text-[#FAF7F2]'
+                    : isDark
                     ? 'bg-[#2F2B26] border-[#F4EFE6]/12 text-[#F4EFE6]'
                     : 'bg-[#FAF7F2] border-[rgba(61,56,48,0.12)] text-[#3D3830]'
                 }`}
               >
                 <Search
                   className={`h-3.5 w-3.5 shrink-0 ${
-                    isDark ? 'text-[#C8C0B4]' : 'text-[#6E665B]'
+                    isViolet ? 'text-[#B3A8C5]' : isDark ? 'text-[#C8C0B4]' : 'text-[#6E665B]'
                   }`}
                 />
                 <input
@@ -412,7 +423,11 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
                   placeholder={searchPlaceholder}
                   aria-label={searchPlaceholder}
                   className={`w-full bg-transparent text-xs focus:outline-none ${
-                    isDark ? 'placeholder:text-[#C8C0B4]' : 'placeholder:text-[#6E665B]'
+                    isViolet
+                      ? 'placeholder:text-[#B3A8C5]'
+                      : isDark
+                      ? 'placeholder:text-[#C8C0B4]'
+                      : 'placeholder:text-[#6E665B]'
                   }`}
                 />
               </div>
@@ -420,13 +435,13 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
             <div
               style={{ maxHeight: `${coords.maxHeight}px` }}
               className={`overflow-y-auto overscroll-contain space-y-0.5 pr-0.5 ${
-                isDark ? 'observatory-dark-scroll' : ''
+                isViolet ? 'yt-violet-scroll' : isDark ? 'observatory-dark-scroll' : ''
               }`}
             >
               {filteredOptions.length === 0 ? (
                 <div
                   className={`px-3 py-4 text-center text-xs font-medium ${
-                    isDark ? 'text-[#C8C0B4]' : 'text-[#6E665B]'
+                    isViolet ? 'text-[#B3A8C5]' : isDark ? 'text-[#C8C0B4]' : 'text-[#6E665B]'
                   }`}
                 >
                   No matches found
@@ -436,7 +451,15 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
                   const isSelected = opt.value === value;
                   const isHighlighted = idx === highlightedIndex;
 
-                  const rowClasses = isDark
+                  const rowClasses = isViolet
+                    ? opt.disabled
+                      ? 'text-[#B3A8C5]/40 cursor-not-allowed'
+                      : isSelected
+                      ? 'bg-[#E0BF7A]/18 text-[#FBE4B4] font-bold'
+                      : isHighlighted
+                      ? 'bg-[#231B38] text-[#FAF7F2] font-semibold'
+                      : `text-[#D4CBE0] hover:bg-[#231B38] hover:text-[#FAF7F2] ${useBoldControls ? 'font-semibold' : 'font-medium'}`
+                    : isDark
                     ? opt.disabled
                       ? 'text-[#C8C0B4]/40 cursor-not-allowed'
                       : isSelected
@@ -471,7 +494,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
                         {opt.hint && (
                           <span
                             className={`block truncate text-[10.5px] font-normal mt-0.5 ${
-                              isDark ? 'text-[#C8C0B4]' : 'text-[#6E665B]'
+                              isViolet ? 'text-[#B3A8C5]' : isDark ? 'text-[#C8C0B4]' : 'text-[#6E665B]'
                             }`}
                           >
                             {opt.hint}
@@ -481,7 +504,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
                       {isSelected && (
                         <Check
                           className={`h-3.5 w-3.5 shrink-0 ${
-                            isDark ? 'text-[#B8965A]' : 'text-[#8B7355]'
+                            isViolet ? 'text-[#E0BF7A]' : isDark ? 'text-[#B8965A]' : 'text-[#8B7355]'
                           }`}
                         />
                       )}
@@ -518,7 +541,9 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
           <span
             className={`truncate ${
               !selectedOption
-                ? isDark
+                ? isViolet
+                  ? 'text-[#B3A8C5]'
+                  : isDark
                   ? 'text-[#C8C0B4]'
                   : 'text-[#6E665B]'
                 : ''
@@ -530,7 +555,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
         <ChevronDown
           className={`${chevronSize} shrink-0 transition-transform duration-[180ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
             isOpen ? 'rotate-180' : ''
-          } ${isDark ? 'text-[#C8C0B4]' : 'text-[#6E665B]'}`}
+          } ${isViolet ? 'text-[#B3A8C5]' : isDark ? 'text-[#C8C0B4]' : 'text-[#6E665B]'}`}
         />
       </button>
 

@@ -951,7 +951,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                   type="button"
                   onClick={() => setMobileExpanded((prev) => !prev)}
                   aria-label={mobileExpanded ? 'Collapse sheet height' : 'Expand full height'}
-                  className="md:hidden inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#F4EFE6]/80 hover:text-[#F4EFE6] cursor-pointer"
+                  className="md:hidden inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-white/[0.10] bg-white/[0.06] text-[#F4EFE6]/80 hover:text-[#F4EFE6] cursor-pointer"
                 >
                   {mobileExpanded ? (
                     <Minimize2 className="h-4 w-4" />
@@ -964,7 +964,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                   type="button"
                   onClick={onClose}
                   aria-label="Close contextual analytical inspector"
-                  className="inline-flex h-[44px] w-[44px] md:h-9 md:w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#F4EFE6]/80 hover:border-[#B8965A] hover:text-[#F4EFE6] transition-colors cursor-pointer"
+                  className="inline-flex h-[44px] w-[44px] md:h-9 md:w-9 items-center justify-center rounded-xl border border-white/[0.10] bg-white/[0.06] text-[#F4EFE6]/80 hover:border-[#B8965A] hover:text-[#F4EFE6] transition-colors cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>

@@ -714,8 +714,8 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
             }
           />
 
-          <div className="grid ci-cq-grid-4-kpi gap-2.5 text-xs border-t border-white/10 pt-3.5">
-            <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/70 px-3 py-2">
+          <div className="grid ci-cq-grid-4-kpi gap-2.5 text-xs border-t border-[#F4EFE6]/[0.07] pt-3.5">
+            <div className="rounded-xl bg-[#332E28]/80 px-3 py-2">
               <p className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">SAV Bindus (vs 28)</p>
               <p
                 className={`ci-num tabular-nums text-[17px] font-bold mt-0.5 ${
@@ -727,7 +727,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                 {activeHouse.savBindus != null ? `${String(activeHouse.savBindus)} pt` : '—'}
               </p>
             </div>
-            <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/70 px-3 py-2">
+            <div className="rounded-xl bg-[#332E28]/80 px-3 py-2">
               <p className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">Bhavabala Strength</p>
               <p className="ci-num tabular-nums text-[17px] font-bold text-[#F4EFE6] mt-0.5">
                 {activeHouse.bhavabalaVirupas != null
@@ -735,13 +735,13 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                   : '—'}
               </p>
             </div>
-            <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/70 px-3 py-2">
+            <div className="rounded-xl bg-[#332E28]/80 px-3 py-2">
               <p className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">Active Occupants</p>
               <p className="font-bold text-[13.5px] text-[#F4EFE6] mt-0.5">
                 {asArr<string>(activeHouse.activeOccupants).join(', ') || 'Empty'}
               </p>
             </div>
-            <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/70 px-3 py-2">
+            <div className="rounded-xl bg-[#332E28]/80 px-3 py-2">
               <p className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">Aspect Load ({activeAspecting.length})</p>
               <p className="font-bold text-[13.5px] text-[#F4EFE6] mt-0.5">
                 {activeAspecting.length > 0 ? activeAspecting.join(', ') : 'None'}
@@ -771,7 +771,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                         ? 'bg-gradient-to-b from-[#D8CBB3] to-[#CFC0A5] border border-[#8B7355]/40 text-[#2F2A22] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] cursor-pointer'
                         : isFilterHighlight
                         ? 'border border-[#C5A357] bg-[#F1ECE3] text-[#302E29] font-bold cursor-pointer'
-                        : 'border border-[#3D3830]/14 bg-[#FFFFFF] text-[#5C5449] hover:border-[#C5A357] hover:text-[#302E29] font-bold cursor-pointer'
+                        : 'border border-[#3D3830]/[0.14] bg-[#FFFFFF] text-[#5C5449] hover:border-[#C5A357] hover:text-[#302E29] font-bold cursor-pointer'
                     }`}
                   >
                     H{hn}
@@ -1015,7 +1015,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
               className={`min-h-[36px] rounded-xl px-3 py-1.5 text-[11.5px] cursor-pointer transition-[background-color,color,border-color] duration-150 ${
                 shiftedBodiesOnly
                   ? 'bg-gradient-to-b from-[#D8CBB3] to-[#CFC0A5] border border-[#8B7355]/40 text-[#2F2A22] font-bold'
-                  : 'border border-[#3D3830]/14 bg-[#FFFFFF] text-[#5C5449] hover:border-[#C5A357] font-bold'
+                  : 'border border-[#3D3830]/[0.14] bg-[#FFFFFF] text-[#5C5449] hover:border-[#C5A357] font-bold'
               }`}
             >
               {shiftedBodiesOnly
@@ -1053,7 +1053,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                     key={row.planet}
                     onClick={() => onInspectEntity(row.entityRef)}
                     className={`cursor-pointer transition-colors ${
-                      row.anyShift ? 'bg-[#B8965A]/[0.06] hover:bg-[#B8965A]/12' : 'hover:bg-[#FAF7F2]'
+                      row.anyShift ? 'bg-[#B8965A]/[0.06] hover:bg-[#B8965A]/[0.12]' : 'hover:bg-[#FAF7F2]'
                     }`}
                   >
                     <td className="ci-cq-sticky-col py-2.5 pl-3 pr-3 font-bold text-[#302E29] whitespace-nowrap">
@@ -1221,7 +1221,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                     ? 'border-[#3D3830]/25 bg-gradient-to-b from-[#E6DCCB] to-[#DED2BD] text-[#2F2A22] shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] cursor-pointer'
                     : isPresetFocus
                     ? 'border-[#C5A357] bg-[#F1ECE3]/75 text-[#3D3830] hover:border-[#3D3830] cursor-pointer'
-                    : 'border-[#3D3830]/12 bg-[#FFFFFF] text-[#3D3830] hover:border-[#C5A357] cursor-pointer'
+                    : 'border-[#3D3830]/[0.12] bg-[#FFFFFF] text-[#3D3830] hover:border-[#C5A357] cursor-pointer'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">

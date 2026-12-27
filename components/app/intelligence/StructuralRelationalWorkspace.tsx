@@ -718,7 +718,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad space-y-4">
           <AdaptiveSplitHeader
             align="start"
-            className="border-b border-[#F4EFE6]/12 pb-4"
+            className="border-b border-[#F4EFE6]/[0.07] pb-4"
             eyebrow={
               <span className="ci-num tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
                 {isLabMode
@@ -750,7 +750,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           />
 
           <div className="ci-cq-grid-5-kpi gap-3">
-            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+            <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
               <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 {isLabMode ? 'D1 Herfindahl DCI' : 'D1 Hub Concentration'}
               </p>
@@ -762,7 +762,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+            <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
               <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 {isLabMode ? 'D9 Herfindahl DCI' : 'D9 Hub Concentration'}
               </p>
@@ -776,7 +776,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+            <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
               <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 Self-Disposited
               </p>
@@ -788,7 +788,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+            <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
               <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 Redundancy Routes
               </p>
@@ -798,7 +798,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               <p className="text-[11px] text-[#F4EFE6]/70">Disjoint backup paths</p>
             </div>
 
-            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+            <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
               <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 Multi-Factor Cohesion
               </p>
@@ -1522,7 +1522,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
         {/* Level-1 Observatory Strip */}
         <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#25221E] via-[#2A2622] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/30 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-[#C5A357]/75 before:to-transparent p-3.5 sm:p-4 grid ci-cq-grid-4-kpi gap-2.5">
-          <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/75 px-3.5 py-2.5 space-y-0.5">
+          <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-0.5">
             <p className="ci-num tabular-nums text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">
               Bottlenecks (▲)
             </p>
@@ -1530,7 +1530,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               {bottlenecks.length}
             </p>
           </div>
-          <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/75 px-3.5 py-2.5 space-y-0.5">
+          <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-0.5">
             <p className="ci-num tabular-nums text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">
               Criticality Probes
             </p>
@@ -1538,7 +1538,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               {criticalityProfile.length}
             </p>
           </div>
-          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+          <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
             <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Disjoint Backups (✓)
             </p>
@@ -1546,7 +1546,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               {alternativePathways.length}
             </p>
           </div>
-          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+          <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
             <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Resilience Domains
             </p>
@@ -2205,7 +2205,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         {/* Selected Pair Multi-Channel Detail Strip */}
         {selectedPlanetPair && selectedInter && (
           <div className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad space-y-3 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F4EFE6]/12 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F4EFE6]/[0.07] pb-3">
               <div>
                 <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#B8965A]">
                   Planetary Pair Audit
@@ -2221,7 +2221,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     setLockedKundliPlanet(selectedPlanetPair.source);
                     onInspectEntity(`planet:${selectedPlanetPair.source}`);
                   }}
-                  className="min-h-[38px] rounded-xl border border-[#F4EFE6]/25 px-3 py-1 font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+                  className="min-h-[38px] rounded-xl border border-[#F4EFE6]/[0.12] px-3 py-1 font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
                 >
                   Inspect {selectedPlanetPair.source} ↗
                 </button>
@@ -2657,7 +2657,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         <RelationalTopologyArchetype
           summaryStrip={
             <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#25221E] via-[#2A2622] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/30 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-[#C5A357]/75 before:to-transparent p-3.5 sm:p-4 grid ci-cq-grid-4-kpi gap-2.5">
-              <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/75 px-3.5 py-2.5 space-y-0.5">
+              <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-0.5">
                 <p className="ci-num tabular-nums text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">
                   Final <JyotishTerm term="Dispositor">Dispositor</JyotishTerm> Basin
                 </p>
@@ -2667,7 +2667,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     : 'Distributed'}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/75 px-3.5 py-2.5 space-y-0.5">
+              <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-0.5">
                 <p className="ci-num tabular-nums text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">
                   <JyotishTerm term="Parivartana">Parivartana</JyotishTerm> Pairs
                 </p>
@@ -2675,7 +2675,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                   {parivartana.length}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+              <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
                 <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                   {isLabMode ? 'Tarjan Cycles' : 'Closed Cycle Basins'}
                 </p>
@@ -2683,7 +2683,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                   {cycles.length}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+              <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
                 <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                   {isLabMode
                     ? `Herfindahl DCI (${dispositorFrame})`
@@ -2937,7 +2937,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
           <div className="space-y-4 min-w-0">
             <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad ci-cq-him-summary gap-4 items-center">
-              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+              <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
                 <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                   {isLabMode ? 'Non-Zero HIM Links' : 'Active House Connections'}
                 </p>
@@ -2961,7 +2961,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                           setLockedKundliHouse(Number(tc.houseNumber));
                           onInspectEntity(`house:${String(tc.houseNumber)}`);
                         }}
-                        className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/20 bg-[#332E28]/80 px-3 py-1 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+                        className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-[#332E28]/80 px-3 py-1 text-xs font-bold text-[#F4EFE6] ring-1 ring-inset ring-transparent hover:ring-[#B8965A]/60 hover:bg-[#3B352E] transition-colors cursor-pointer"
                       >
                         <span className="ci-num tabular-nums font-bold text-[#B8965A]">
                           H{String(tc.houseNumber)}

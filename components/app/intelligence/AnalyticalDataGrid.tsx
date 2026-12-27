@@ -256,7 +256,7 @@ function AnalyticalDataGrid<T>({
   return (
     <div
       ref={containerRef}
-      className="ci-cq min-w-0 max-w-full rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden"
+      className="ci-cq min-w-0 max-w-full rounded-3xl border border-[#3D3830]/[0.12] bg-[#FDFBF7] overflow-hidden"
     >
       {(caption ||
         (lenses && lenses.length > 0) ||
@@ -264,7 +264,7 @@ function AnalyticalDataGrid<T>({
         sortRules.length > 0 ||
         selectedRows.length > 0 ||
         canToggleCardMode) && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#3D3830]/12 ci-cq-card-header-pad">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#3D3830]/[0.12] ci-cq-card-header-pad">
           <div className="min-w-0 space-y-0.5">
             {caption && (
               <p className="text-xs font-medium text-[#5C5449]">{caption}</p>

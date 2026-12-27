@@ -40,6 +40,9 @@ interface AppShellContextValue {
   openBackup: () => void;
   openAccountSettings: () => void;
   openMobileNav: () => void;
+  closeMobileNav: () => void;
+  isMobileNavOpen: boolean;
+  mobileChatsHostEl: HTMLDivElement | null;
 }
 
 const AppShellContext = createContext<AppShellContextValue>({
@@ -47,6 +50,9 @@ const AppShellContext = createContext<AppShellContextValue>({
   openBackup: () => {},
   openAccountSettings: () => {},
   openMobileNav: () => {},
+  closeMobileNav: () => {},
+  isMobileNavOpen: false,
+  mobileChatsHostEl: null,
 });
 
 export const useAppShell = () => useContext(AppShellContext);
@@ -112,6 +118,10 @@ const AppLayout: React.FC = () => {
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showAccountSettingsModal, setShowAccountSettingsModal] = useState(false);
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
+  const [mobileDrawerTab, setMobileDrawerTab] = useState<'chats' | 'app'>(
+    isChatRoute ? 'chats' : 'app'
+  );
+  const [mobileChatsHostEl, setMobileChatsHostEl] = useState<HTMLDivElement | null>(null);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
   const activeProfileCtx = useOptionalActiveProfile();
   const activeProfileId = activeProfileCtx?.activeProfileId || '';
@@ -136,6 +146,18 @@ const AppLayout: React.FC = () => {
   useEffect(() => {
     setShowMobileNavDrawer(false);
   }, [location.pathname, location.search, location.hash]);
+
+  // Close mobile drawer on Escape (defer if a nested menu, listbox, or dialog is open)
+  useEffect(() => {
+    if (!showMobileNavDrawer) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('[role="menu"], [role="listbox"]')) return;
+      setShowMobileNavDrawer(false);
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [showMobileNavDrawer]);
 
   // Reset right-pane scroll cleanly when switching standard pages
   useEffect(() => {
@@ -195,7 +217,13 @@ const AppLayout: React.FC = () => {
         openSupport: () => setShowSupportModal(true),
         openBackup: () => setShowBackupModal(true),
         openAccountSettings: () => setShowAccountSettingsModal(true),
-        openMobileNav: () => setShowMobileNavDrawer(true),
+        openMobileNav: () => {
+          setMobileDrawerTab(location.pathname.startsWith('/app/chat') ? 'chats' : 'app');
+          setShowMobileNavDrawer(true);
+        },
+        closeMobileNav: () => setShowMobileNavDrawer(false),
+        isMobileNavOpen: showMobileNavDrawer,
+        mobileChatsHostEl: showMobileNavDrawer && isChatRoute ? mobileChatsHostEl : null,
       }}
     >
       <div
@@ -535,25 +563,68 @@ const AppLayout: React.FC = () => {
 
           {/* Unified Mobile Slide-Over Navigation Drawer Across All /app/* Routes */}
           {showMobileNavDrawer && (
-            <div className="fixed inset-0 z-[60] flex md:hidden">
+            <div className={`fixed inset-0 z-[60] flex ${isChatRoute ? 'lg:hidden' : 'md:hidden'}`}>
               <div
                 className="fixed inset-0 bg-[#25221E]/45 backdrop-blur-xs"
                 onClick={() => setShowMobileNavDrawer(false)}
               />
-              <aside className="relative z-10 flex w-[296px] max-w-[85vw] h-full flex-col bg-[#EFEAE0] border-r border-[rgba(61,56,48,0.12)] shadow-[0_18px_42px_-12px_rgba(37,34,30,0.32)]">
-                <div className="flex items-center justify-between px-4 py-3.5 border-b border-[rgba(61,56,48,0.10)]">
-                  <Link
-                    to="/app/home"
-                    onClick={() => setShowMobileNavDrawer(false)}
-                    className="font-cc-display text-xl font-bold tracking-[-0.02em] text-[#3D3830] truncate"
-                  >
-                    Cosmic Council
-                  </Link>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <NotificationBell
-                      placement="mobile-header"
-                      onAfterNavigate={() => setShowMobileNavDrawer(false)}
-                    />
+              <aside className="relative z-10 flex w-[312px] max-w-[88vw] h-full flex-col bg-[#EFEAE0] border-r border-[rgba(61,56,48,0.12)] shadow-[0_18px_42px_-12px_rgba(37,34,30,0.32)]">
+                <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-[rgba(61,56,48,0.10)] shrink-0">
+                  {isChatRoute ? (
+                    <div
+                      role="tablist"
+                      aria-label="Mobile drawer view"
+                      onKeyDown={(e) => {
+                        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                          e.preventDefault();
+                          setMobileDrawerTab((prev) => (prev === 'chats' ? 'app' : 'chats'));
+                        }
+                      }}
+                      className="flex flex-1 items-center gap-1 rounded-xl bg-[#EAE3D7]/80 p-0.5 border border-[#3D3830]/10"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={mobileDrawerTab === 'chats'}
+                        onClick={() => setMobileDrawerTab('chats')}
+                        className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                          mobileDrawerTab === 'chats'
+                            ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
+                            : 'text-[#5C5449] hover:text-[#3D3830]'
+                        }`}
+                      >
+                        Chats
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={mobileDrawerTab === 'app'}
+                        onClick={() => setMobileDrawerTab('app')}
+                        className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                          mobileDrawerTab === 'app'
+                            ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
+                            : 'text-[#5C5449] hover:text-[#3D3830]'
+                        }`}
+                      >
+                        App
+                      </button>
+                    </div>
+                  ) : (
+                    <Link
+                      to="/app/home"
+                      onClick={() => setShowMobileNavDrawer(false)}
+                      className="font-cc-display text-xl font-bold tracking-[-0.02em] text-[#3D3830] truncate"
+                    >
+                      Cosmic Council
+                    </Link>
+                  )}
+                  <div className="flex items-center gap-1 shrink-0">
+                    {!isChatRoute && (
+                      <NotificationBell
+                        placement="mobile-header"
+                        onAfterNavigate={() => setShowMobileNavDrawer(false)}
+                      />
+                    )}
                     <button
                       type="button"
                       onClick={() => setShowMobileNavDrawer(false)}
@@ -565,13 +636,47 @@ const AppLayout: React.FC = () => {
                   </div>
                 </div>
 
-                <SidebarProfileSwitcher onNavigate={() => setShowMobileNavDrawer(false)} />
+                {/* Persistent Chats portal slot (kept mounted via CSS hidden to preserve search, folders, Starred & scroll) */}
+                {isChatRoute && (
+                  <div
+                    ref={setMobileChatsHostEl}
+                    className={
+                      mobileDrawerTab === 'chats' ? 'flex-1 min-h-0 flex flex-col' : 'hidden'
+                    }
+                  />
+                )}
 
-                <SidebarNavTree
-                  showAdminLink={Boolean(appUser?.is_admin && !isPreviewMode)}
-                  onNavigate={() => setShowMobileNavDrawer(false)}
-                  scrollActiveIntoView={showMobileNavDrawer}
-                />
+                {/* App navigation view (kept mounted via CSS hidden when viewing Chats) */}
+                <div
+                  className={
+                    !isChatRoute || mobileDrawerTab === 'app'
+                      ? 'flex-1 min-h-0 flex flex-col overflow-y-auto'
+                      : 'hidden'
+                  }
+                >
+                  {isChatRoute && (
+                    <div className="flex items-center justify-between px-4 py-2.5 border-b border-[rgba(61,56,48,0.08)]">
+                      <Link
+                        to="/app/home"
+                        onClick={() => setShowMobileNavDrawer(false)}
+                        className="font-cc-display text-lg font-bold tracking-[-0.02em] text-[#3D3830] truncate"
+                      >
+                        Cosmic Council
+                      </Link>
+                      <NotificationBell
+                        placement="mobile-header"
+                        onAfterNavigate={() => setShowMobileNavDrawer(false)}
+                      />
+                    </div>
+                  )}
+
+                  <SidebarProfileSwitcher onNavigate={() => setShowMobileNavDrawer(false)} />
+
+                  <SidebarNavTree
+                    showAdminLink={Boolean(appUser?.is_admin && !isPreviewMode)}
+                    onNavigate={() => setShowMobileNavDrawer(false)}
+                    scrollActiveIntoView={showMobileNavDrawer && mobileDrawerTab === 'app'}
+                  />
 
                 <div className="mt-auto border-t border-[#3D3830]/10 p-3 space-y-1.5">
                   {!isPreviewMode && (
@@ -692,6 +797,7 @@ const AppLayout: React.FC = () => {
                     <LogOut className="h-4 w-4" />
                     <span>{isPreviewMode ? 'Exit Preview' : 'Sign Out'}</span>
                   </button>
+                </div>
                 </div>
               </aside>
             </div>

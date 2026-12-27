@@ -362,7 +362,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                           onClick={() => void handleQuickSave()}
                           className={`flex-1 inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs transition-colors motion-reduce:transition-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                             quickSavedPulse
-                              ? 'border-[#2D6A4F]/40 bg-[#2D6A4F]/12 font-extrabold text-[#2D6A4F]'
+                              ? 'border-[#2D6A4F]/40 bg-[#2D6A4F]/[0.12] font-extrabold text-[#2D6A4F]'
                               : isWorkspaceDirty
                               ? 'border-[#B8965A]/60 bg-[#E9DDC7]/60 font-extrabold text-[#3D3830]'
                               : 'border-[#DED6C8] bg-[#FAF7F2] font-bold text-[#716B60]'
@@ -525,7 +525,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                         onClick={() => void handleQuickSave()}
                         className={`inline-flex min-h-[38px] items-center gap-1 rounded-xl border px-2.5 text-xs transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                           quickSavedPulse
-                            ? 'border-[#2D6A4F]/40 bg-[#2D6A4F]/12 font-extrabold text-[#2D6A4F]'
+                            ? 'border-[#2D6A4F]/40 bg-[#2D6A4F]/[0.12] font-extrabold text-[#2D6A4F]'
                             : isWorkspaceDirty
                             ? 'border-[#B8965A]/60 bg-[#E9DDC7]/60 font-extrabold text-[#3D3830] hover:bg-[#E9DDC7]'
                             : 'border-[#DED6C8] bg-[#FDFBF7] font-bold text-[#716B60]'

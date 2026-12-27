@@ -411,7 +411,7 @@ const PortableExportModal: React.FC<PortableExportModalProps> = ({
                         </p>
                       </div>
                       {status?.isNatalUnlocked ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-2.5 py-1 text-[11px] font-medium text-[#2D6A4F]">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#2D6A4F]/25 bg-[#2D6A4F]/[0.08] px-2.5 py-1 text-[11px] font-medium text-[#2D6A4F]">
                           <Check className="h-3 w-3" />
                           Unlocked · Free Re-Download
                         </span>
@@ -427,7 +427,7 @@ const PortableExportModal: React.FC<PortableExportModalProps> = ({
                       )}
                     </div>
 
-                    <div className="divide-y divide-[#3D3830]/8 border-t border-[#3D3830]/8 pt-1">
+                    <div className="divide-y divide-[#3D3830]/[0.08] border-t border-[#3D3830]/[0.08] pt-1">
                       {(status?.sectionsSummary ?? []).map((sec) => (
                         <div key={sec.id} className="flex items-start gap-2.5 py-2 text-xs">
                           <span className="font-mono tabular-nums font-semibold text-[#B8965A] shrink-0 w-6">
@@ -517,7 +517,7 @@ const PortableExportModal: React.FC<PortableExportModalProps> = ({
                         </p>
                       </div>
                       {isSelectedDateUnlocked ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-2.5 py-1 text-[11px] font-medium text-[#2D6A4F]">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#2D6A4F]/25 bg-[#2D6A4F]/[0.08] px-2.5 py-1 text-[11px] font-medium text-[#2D6A4F]">
                           <Check className="h-3 w-3" />
                           Unlocked · Free
                         </span>
@@ -546,7 +546,7 @@ const PortableExportModal: React.FC<PortableExportModalProps> = ({
                     </div>
 
                     {status && status.unlockedTemporalDates.length > 0 && (
-                      <div className="pt-2 border-t border-[#3D3830]/8">
+                      <div className="pt-2 border-t border-[#3D3830]/[0.08]">
                         <p className="text-[11px] text-[#8B8275] mb-1.5">
                           Previously unlocked dates (free re-download):
                         </p>

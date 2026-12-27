@@ -327,7 +327,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
         <button
           type="button"
           onClick={() => setFocusedId(null)}
-          className="min-h-[34px] rounded-lg border border-[#F4EFE6]/25 px-2.5 py-1 text-[11px] font-semibold text-[#F4EFE6]/85 hover:border-[#B8965A] cursor-pointer"
+          className="min-h-[34px] rounded-lg border border-[#F4EFE6]/[0.14] px-2.5 py-1 text-[11px] font-semibold text-[#F4EFE6]/85 hover:border-[#B8965A] cursor-pointer"
         >
           Clear Focus
         </button>

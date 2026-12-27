@@ -21,8 +21,10 @@ import {
   ZODIAC_SIGNS,
   extractNatalLagnaIndex,
   formatDateOnlyInTz,
+  formatTimeHHmmInTz,
   getBrowserTimezone,
   loadTransitPrefs,
+  localPartsToUtcDate,
   saveTransitPrefs,
   shiftInstant,
   type TimeStepUnit,
@@ -32,6 +34,15 @@ import { TransitDateBar } from './TransitDateBar';
 import { TransitKundliChart, type ActiveDashaHighlights } from './TransitKundliChart';
 import { TransitTablesPanel } from './TransitTablesPanel';
 import { TransitInspectorPanel } from './TransitInspectorPanel';
+import type { YourTimeOpenTabFn } from '../yourTime/yourTimeTheme';
+
+export interface TransitTrackerPageProps {
+  embedded?: boolean;
+  theme?: 'default' | 'violet';
+  handoffDateIso?: string | null;
+  onConsumeHandoffDate?: () => void;
+  onOpenTab?: YourTimeOpenTabFn;
+}
 
 interface ProfileSummaryItem {
   id: string;
@@ -55,7 +66,13 @@ const asTransitPlanet = (value: string | null | undefined): TransitPlanetName | 
   return (PLANET_ORDER as readonly string[]).includes(value) ? (value as TransitPlanetName) : null;
 };
 
-const TransitTrackerPage: React.FC = () => {
+const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
+  embedded = false,
+  theme = 'default',
+  handoffDateIso = null,
+  onConsumeHandoffDate,
+}) => {
+  const isViolet = theme === 'violet';
   const { isPreviewMode, isForcedDemoMode, getAccessToken, appUser } = useAuth();
   const activeProfileCtx = useOptionalActiveProfile();
   const hasSharedProfilesCtx = Boolean(activeProfileCtx);
@@ -113,6 +130,8 @@ const TransitTrackerPage: React.FC = () => {
   // Reference instant & timezone
   const [timezone] = useState<string>(() => getBrowserTimezone());
   const [referenceDate, setReferenceDate] = useState<Date>(() => new Date());
+  const referenceDateRef = useRef<Date>(referenceDate);
+  referenceDateRef.current = referenceDate;
   const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
 
   // Snapshot data & network hygiene
@@ -161,7 +180,7 @@ const TransitTrackerPage: React.FC = () => {
       prevCtxProfileIdRef.current = ctxId;
       if (ctxId !== selectedProfileId) {
         setSelectedProfileId(ctxId);
-        if (routeProfileId) {
+        if (routeProfileId && !embedded) {
           navigate(`/app/timing/transit-tracker/${encodeURIComponent(ctxId)}`, { replace: true });
         }
       }
@@ -177,7 +196,7 @@ const TransitTrackerPage: React.FC = () => {
         list[0].id;
       if (desired) setSelectedProfileId(desired);
     }
-  }, [activeProfileCtx, navigate, queryProfileId, routeProfileId, selectedProfileId]);
+  }, [activeProfileCtx, embedded, navigate, queryProfileId, routeProfileId, selectedProfileId]);
 
   // Fallback profile list fetch if rendered outside ActiveProfileContext
   useEffect(() => {
@@ -253,8 +272,22 @@ const TransitTrackerPage: React.FC = () => {
     prevCtxProfileIdRef.current = nextId;
     setSelectedProfileId(nextId);
     activeProfileCtx?.setActiveProfileId(nextId);
-    navigate(`/app/timing/transit-tracker/${encodeURIComponent(nextId)}`);
+    if (!embedded) {
+      navigate(`/app/timing/transit-tracker/${encodeURIComponent(nextId)}`);
+    }
   };
+
+  // Apply one-shot date handoff from another Your Time tab (preserving current HH:mm)
+  useEffect(() => {
+    if (!handoffDateIso || !/^\d{4}-\d{2}-\d{2}$/.test(handoffDateIso)) return;
+    const currentHHmm = formatTimeHHmmInTz(referenceDateRef.current, timezone) || '12:00';
+    const resolved = localPartsToUtcDate(handoffDateIso, currentHHmm, timezone);
+    if (resolved) {
+      updatePrefs((prev) => ({ ...prev, isRealTime: false }));
+      setReferenceDate(resolved);
+    }
+    onConsumeHandoffDate?.();
+  }, [handoffDateIso, onConsumeHandoffDate, timezone, updatePrefs]);
 
   // Fetch transit snapshot with LRU cache, debounce, cancellation & stale-response guard
   const fetchSnapshot = useCallback(
@@ -536,65 +569,69 @@ const TransitTrackerPage: React.FC = () => {
   const hasSelection = Boolean(selectedPlanetName || selectedHouse);
 
   return (
-    <div className="space-y-5 pb-12 min-w-0">
+    <div className={`${embedded ? 'space-y-4 min-w-0' : 'space-y-5 pb-12 min-w-0'} ${isViolet ? 'yt-violet' : ''}`}>
       {/* Native CosmicCouncil Light Header matching Dasha Tracker */}
-      <header className="border-b border-[#3D3830]/12 pb-5 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="min-w-0 space-y-1">
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#7A634C]">
-              Time Tracker · Sidereal Planetary Transits (Gochar)
-            </p>
-            <h1 className="font-cc-display text-3xl sm:text-4xl md:text-5xl font-bold text-[#3D3830] tracking-[-0.025em]">
-              Transit Tracker
-            </h1>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5C5449] pt-0.5">
-              <span className="inline-flex items-center gap-1.5">
-                <Compass className="h-3.5 w-3.5 text-[#92775B]" />
-                <span>
-                  {prefs.mode === 'personal' && natalLagnaIndex !== null
-                    ? `${profileLabel || 'Profile'} · ${ZODIAC_SIGNS[effectiveLagnaIndex]} Lagna`
-                    : `Universal · ${ZODIAC_SIGNS[effectiveLagnaIndex]} Lagna`}
+      {!embedded && (
+        <header className="border-b border-[#3D3830]/12 pb-5 space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+            <div className="min-w-0 space-y-1">
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#7A634C]">
+                Time Tracker · Sidereal Planetary Transits (Gochar)
+              </p>
+              <h1 className="font-cc-display text-3xl sm:text-4xl md:text-5xl font-bold text-[#3D3830] tracking-[-0.025em]">
+                Transit Tracker
+              </h1>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5C5449] pt-0.5">
+                <span className="inline-flex items-center gap-1.5">
+                  <Compass className="h-3.5 w-3.5 text-[#92775B]" />
+                  <span>
+                    {prefs.mode === 'personal' && natalLagnaIndex !== null
+                      ? `${profileLabel || 'Profile'} · ${ZODIAC_SIGNS[effectiveLagnaIndex]} Lagna`
+                      : `Universal · ${ZODIAC_SIGNS[effectiveLagnaIndex]} Lagna`}
+                  </span>
                 </span>
-              </span>
-              <span aria-hidden="true">·</span>
-              <Link
-                to={
-                  selectedProfileId
-                    ? `/app/timing/dasha-tracker/${encodeURIComponent(selectedProfileId)}`
-                    : '/app/timing/dasha-tracker'
-                }
-                className="font-semibold text-[#7A634C] hover:text-[#3D3830] underline underline-offset-4 transition-colors"
-              >
-                Open Dasha Tracker →
-              </Link>
-              <span aria-hidden="true">·</span>
-              <Link
-                to="/app/timing/time-tracker"
-                className="font-semibold text-[#7A634C] hover:text-[#3D3830] underline underline-offset-4 transition-colors"
-              >
-                Today →
-              </Link>
+                <span aria-hidden="true">·</span>
+                <Link
+                  to={
+                    selectedProfileId
+                      ? `/app/timing/dasha-tracker/${encodeURIComponent(selectedProfileId)}`
+                      : '/app/timing/dasha-tracker'
+                  }
+                  className="font-semibold text-[#7A634C] hover:text-[#3D3830] underline underline-offset-4 transition-colors"
+                >
+                  Open Dasha Tracker →
+                </Link>
+                <span aria-hidden="true">·</span>
+                <Link
+                  to="/app/timing/time-tracker"
+                  className="font-semibold text-[#7A634C] hover:text-[#3D3830] underline underline-offset-4 transition-colors"
+                >
+                  Today →
+                </Link>
+              </div>
             </div>
-          </div>
 
-          {profileOptions.length > 0 && (
-            <div className="w-full sm:w-64">
-              <CustomSelect
-                value={selectedProfileId}
-                onChange={handleProfileChange}
-                options={profileOptions}
-                placeholder="Select profile"
-                ariaLabel="Select birth profile for Transit Tracker"
-              />
-            </div>
-          )}
-        </div>
-      </header>
+            {profileOptions.length > 0 && (
+              <div className="w-full sm:w-64">
+                <CustomSelect
+                  value={selectedProfileId}
+                  onChange={handleProfileChange}
+                  options={profileOptions}
+                  placeholder="Select profile"
+                  ariaLabel="Select birth profile for Transit Tracker"
+                />
+              </div>
+            )}
+          </div>
+        </header>
+      )}
 
       {/* Full 2-Column Purple Celestial Workspace matching Dasha Tracker */}
       <section
         aria-label="Interactive Transit Tracker workspace"
-        className="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-white/[0.14] text-[#FAF7F2] font-['Plus_Jakarta_Sans',-apple-system,BlinkMacSystemFont,sans-serif] bg-[#1B152A] shadow-[0_24px_60px_-24px_rgba(17,13,29,0.55)]"
+        className={`relative rounded-2xl sm:rounded-3xl overflow-hidden text-[#FAF7F2] font-['Plus_Jakarta_Sans',-apple-system,BlinkMacSystemFont,sans-serif] bg-[#1B152A] shadow-[0_24px_60px_-24px_rgba(17,13,29,0.55)] ${
+          isViolet ? 'border border-white/[0.08]' : 'border border-white/[0.14]'
+        }`}
       >
         {/* Painted midnight-indigo & deep purple cosmic backdrop */}
         <img
@@ -724,6 +761,7 @@ const TransitTrackerPage: React.FC = () => {
                 manualAntardasha={prefs.manualAntardasha}
                 manualPratyantardasha={prefs.manualPratyantardasha}
                 onManualDashaChange={handleManualDashaChange}
+                theme={theme}
               />
             </aside>
 
@@ -738,6 +776,7 @@ const TransitTrackerPage: React.FC = () => {
                 onStep={handleStep}
                 onSetDate={handleSetDate}
                 onResetNow={handleResetNow}
+                theme={theme}
               />
 
               {snapshotError && (
@@ -915,7 +954,9 @@ const TransitTrackerPage: React.FC = () => {
       {/* Mobile Controls Slide-Over Sheet */}
       {mobileControlsOpen && (
         <div
-          className="fixed inset-0 z-50 lg:hidden flex items-end bg-black/65 backdrop-blur-sm"
+          className={`fixed inset-0 z-50 lg:hidden flex items-end backdrop-blur-sm ${
+            isViolet ? 'yt-violet bg-[#0D0A16]/75' : 'bg-black/65'
+          }`}
           onClick={() => setMobileControlsOpen(false)}
         >
           <div
@@ -965,6 +1006,7 @@ const TransitTrackerPage: React.FC = () => {
               manualAntardasha={prefs.manualAntardasha}
               manualPratyantardasha={prefs.manualPratyantardasha}
               onManualDashaChange={handleManualDashaChange}
+              theme={theme}
             />
           </div>
         </div>
@@ -973,7 +1015,9 @@ const TransitTrackerPage: React.FC = () => {
       {/* Mobile Inspector Bottom Sheet (< lg) */}
       {inspectorOpen && hasSelection && (
         <div
-          className="fixed inset-0 z-50 lg:hidden flex items-end bg-black/60 backdrop-blur-sm"
+          className={`fixed inset-0 z-50 lg:hidden flex items-end backdrop-blur-sm ${
+            isViolet ? 'yt-violet bg-[#0D0A16]/75' : 'bg-black/60'
+          }`}
           onClick={handleCloseInspector}
           role="dialog"
           aria-modal="true"

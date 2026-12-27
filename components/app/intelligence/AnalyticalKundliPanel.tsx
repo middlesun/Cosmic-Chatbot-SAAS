@@ -342,7 +342,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
     <section
       ref={containerRef}
       aria-label={title}
-      className={`ci-cq min-w-0 rounded-2xl bg-[#FFFFFF] border border-[#3D3830]/14 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_8px_rgba(61,56,48,0.04)] p-4 sm:p-5 space-y-3 ${className}`.trim()}
+      className={`ci-cq min-w-0 rounded-2xl bg-[#FFFFFF] border border-[#3D3830]/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_8px_rgba(61,56,48,0.04)] p-4 sm:p-5 space-y-3 ${className}`.trim()}
     >
       {/* Top Header Row: Title + Frame Provenance + Synchronized North/South Switcher */}
       <div className="ci-cq-split-header" data-align="start">
@@ -718,7 +718,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                         className={`min-h-[30px] rounded-xl px-2.5 py-1 text-[11.5px] transition-[background-color,color,border-color,box-shadow] duration-150 cursor-pointer ${
                           isFocused
                             ? CI_SELECTION.contextualActiveCls
-                            : 'bg-[#FFFFFF] text-[#3D3830] border border-[#3D3830]/14 font-bold hover:border-[#C5A357]'
+                            : 'bg-[#FFFFFF] text-[#3D3830] border border-[#3D3830]/[0.14] font-bold hover:border-[#C5A357]'
                         }`}
                       >
                         {KUNDLI_PLANET_CODE[pName] || pName.slice(0, 2)} · {pName}
@@ -807,7 +807,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
             )}
 
             {/* Contextual Entity Inspector Card */}
-            <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2]/70 p-3.5 space-y-2.5">
+            <div className="rounded-2xl border border-[#3D3830]/[0.12] bg-[#FAF7F2]/70 p-3.5 space-y-2.5">
               {activePlanetDetail ? (
                 <>
                   <div className="flex items-start justify-between gap-2">
@@ -822,7 +822,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => handleInspect(activePlanetDetail.entityRef)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/16 bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#C5A357] transition-[border-color] duration-150 cursor-pointer shrink-0"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/[0.16] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#C5A357] transition-[border-color] duration-150 cursor-pointer shrink-0"
                     >
                       <span>Lineage</span>
                       <ExternalLink className="h-3 w-3 text-[#8B6D34]" />
@@ -833,7 +833,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                     {activePlanetDetail.facts.map((fact) => (
                       <div
                         key={`${fact.label}-${fact.value}`}
-                        className="py-1 flex items-baseline justify-between gap-2 border-b border-[#3D3830]/8"
+                        className="py-1 flex items-baseline justify-between gap-2 border-b border-[#3D3830]/[0.08]"
                       >
                         <dt className="text-[11.5px] font-semibold text-[#5C5449] shrink-0">
                           {fact.label}
@@ -869,7 +869,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => handleInspect(activeHouseDetail.entityRef)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/16 bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#C5A357] transition-[border-color] duration-150 cursor-pointer shrink-0"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/[0.16] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#C5A357] transition-[border-color] duration-150 cursor-pointer shrink-0"
                     >
                       <span>Lineage</span>
                       <ExternalLink className="h-3 w-3 text-[#8B6D34]" />
@@ -880,7 +880,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                     {activeHouseDetail.facts.map((fact) => (
                       <div
                         key={`${fact.label}-${fact.value}`}
-                        className="py-1 flex items-baseline justify-between gap-2 border-b border-[#3D3830]/8"
+                        className="py-1 flex items-baseline justify-between gap-2 border-b border-[#3D3830]/[0.08]"
                       >
                         <dt className="text-[11.5px] font-semibold text-[#5C5449] shrink-0">
                           {fact.label}
@@ -894,7 +894,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                         </dd>
                       </div>
                     ))}
-                    <div className="py-1 flex items-baseline justify-between gap-2 border-b border-[#3D3830]/8">
+                    <div className="py-1 flex items-baseline justify-between gap-2 border-b border-[#3D3830]/[0.08]">
                       <dt className="text-[11.5px] font-semibold text-[#5C5449] shrink-0">
                         Occupants
                       </dt>

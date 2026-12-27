@@ -515,10 +515,10 @@ const MyWorkspacesModal: React.FC = () => {
               role="status"
               className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs ${
                 feedback.tone === 'success'
-                  ? 'border-[#2D6A4F]/30 bg-[#2D6A4F]/8 text-[#2D6A4F]'
+                  ? 'border-[#2D6A4F]/30 bg-[#2D6A4F]/[0.08] text-[#2D6A4F]'
                   : feedback.tone === 'auth'
                   ? 'border-[#B8965A]/40 bg-[#E9DDC7]/55 text-[#3D3830]'
-                  : 'border-[#7A3E36]/30 bg-[#7A3E36]/8 text-[#7A3E36]'
+                  : 'border-[#7A3E36]/30 bg-[#7A3E36]/[0.08] text-[#7A3E36]'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
@@ -780,7 +780,7 @@ const MyWorkspacesModal: React.FC = () => {
                               {ws.name}
                             </h3>
                             {isActive && (
-                              <span className="rounded-md bg-[#2D6A4F]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[#2D6A4F]">
+                              <span className="rounded-md bg-[#2D6A4F]/[0.12] px-1.5 py-0.5 text-[10px] font-semibold text-[#2D6A4F]">
                                 Active
                               </span>
                             )}
@@ -807,7 +807,7 @@ const MyWorkspacesModal: React.FC = () => {
                         {/* Actions / Inline Confirmations */}
                         <div className="ci-cq-split-header-actions flex flex-wrap items-center gap-1.5 shrink-0">
                           {isConfirmingDelete ? (
-                            <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#7A3E36]/30 bg-[#7A3E36]/8 px-2.5 py-1">
+                            <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#7A3E36]/30 bg-[#7A3E36]/[0.08] px-2.5 py-1">
                               <span className="text-[11px] font-medium text-[#7A3E36]">
                                 Delete?
                               </span>
@@ -950,7 +950,7 @@ const MyWorkspacesModal: React.FC = () => {
                           {preset.category}
                         </span>
                         {isActive && (
-                          <span className="rounded-md bg-[#2D6A4F]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[#2D6A4F]">
+                          <span className="rounded-md bg-[#2D6A4F]/[0.12] px-1.5 py-0.5 text-[10px] font-semibold text-[#2D6A4F]">
                             Active Preset
                           </span>
                         )}

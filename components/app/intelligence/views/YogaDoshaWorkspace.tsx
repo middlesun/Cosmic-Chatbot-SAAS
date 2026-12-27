@@ -827,7 +827,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('reliability', 'conflict-reconciliation')}
-              className="min-h-[40px] rounded-xl border border-[#F4EFE6]/25 px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+              className="min-h-[40px] rounded-xl border border-[#F4EFE6]/[0.14] px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
             >
               Unresolved Conditions ({asArr(modData.unresolvedRequirements).length}) ↗
             </button>
@@ -1290,7 +1290,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#25221E] via-[#2A2622] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/30 shadow-[inset_0_1px_0_rgba(244,239,230,0.10)] before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-[#C5A357]/75 before:to-transparent p-4 sm:p-5 space-y-3.5">
           <AdaptiveSplitHeader
             align="start"
-            className="border-b border-[#F4EFE6]/12 pb-3"
+            className="border-b border-[#F4EFE6]/[0.07] pb-3"
             eyebrow={
               <span className="ci-num tabular-nums text-[11px] font-bold uppercase tracking-[0.10em] text-[#C5A357]">
                 {lab
@@ -1311,7 +1311,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => onInspectEntity(String(primaryDosha.entityRef))}
-                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/25 px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#C5A357] cursor-pointer"
+                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/[0.14] px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#C5A357] cursor-pointer"
                   >
                     <span>Evidence Lineage</span>
                     <ArrowUpRight className="h-3.5 w-3.5 text-[#C5A357]" />
@@ -1330,7 +1330,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
           />
 
           <div className="grid ci-cq-grid-4-kpi gap-2.5">
-            <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/75 px-3.5 py-2.5 space-y-0.5">
+            <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-0.5">
               <p className="ci-num tabular-nums text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">
                 Doshas Evaluated
               </p>
@@ -1338,7 +1338,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                 {doshas.length}
               </p>
             </div>
-            <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/75 px-3.5 py-2.5 space-y-0.5">
+            <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-0.5">
               <p className="ci-num tabular-nums text-[11px] font-bold uppercase tracking-[0.05em] text-[#C8C0B4]">
                 Baseline Qualified
               </p>
@@ -1346,7 +1346,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                 {qualifiedDoshaCount}
               </p>
             </div>
-            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+            <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
               <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 {lab ? 'I05 / I06 Mitigated' : 'Mitigated'}
               </p>
@@ -1354,7 +1354,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                 {mitigatedCount}
               </p>
             </div>
-            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+            <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
               <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 Non-Subtraction Rule
               </p>
@@ -1861,7 +1861,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad space-y-4">
         <AdaptiveSplitHeader
           align="start"
-          className="border-b border-[#F4EFE6]/12 pb-4"
+          className="border-b border-[#F4EFE6]/[0.07] pb-4"
           eyebrow={
             <span className="ci-num tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
               {lab
@@ -1878,7 +1878,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('yogas-doshas', 'dosha-inventory')}
-              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/25 bg-[#332E28]/80 px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#332E28]/80 ring-1 ring-inset ring-[#F4EFE6]/[0.12] px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:ring-[#B8965A] transition-colors cursor-pointer"
             >
               <span>Independent Dosha Trace ({doshas.length})</span>
               <ArrowUpRight className="h-3.5 w-3.5 text-[#E28A7E]" />
@@ -1887,7 +1887,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         />
 
         <div className="ci-cq-grid-5-kpi gap-3">
-          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+          <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
             <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Evaluated
             </p>
@@ -1895,7 +1895,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
               {yogas.length}
             </p>
           </div>
-          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+          <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
             <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Fully Qualified
             </p>
@@ -1903,7 +1903,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
               {qualifiedCount}
             </p>
           </div>
-          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+          <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
             <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Partial / Modified
             </p>
@@ -1911,7 +1911,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
               {conditionalCount}
             </p>
           </div>
-          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+          <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
             <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Negated
             </p>
@@ -1919,7 +1919,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
               {negatedCount}
             </p>
           </div>
-          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+          <div className="rounded-xl bg-[#332E28]/80 px-3.5 py-2.5 space-y-1">
             <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Overlap Clusters
             </p>

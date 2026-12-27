@@ -1640,6 +1640,451 @@
         .card-grad-career { background: linear-gradient(145deg, #F0F9FF 0%, #E0F2FE 100%); }
         .card-grad-wealth { background: linear-gradient(145deg, #F0FDF4 0%, #DCFCE7 100%); }
         .card-grad-health { background: linear-gradient(145deg, #E0FEFC 0%, #B2F5EA 100%); }
+
+        /* Your Time — Scoped Celestial Violet & Brass Design System (strictly isolated) */
+        .yt-violet {
+            --yt-canvas: #FAF7F2;
+            --yt-surface-base: #1B152A;
+            --yt-surface-elevated: #161124;
+            --yt-surface-inner: #130E20;
+            --yt-surface-recessed: #110D1D;
+            --yt-surface-bed: #0D0A16;
+            --yt-hairline: rgba(255, 255, 255, 0.08);
+            --yt-hairline-brass: rgba(224, 191, 122, 0.22);
+            --yt-brass: #E0BF7A;
+            --yt-brass-bright: #FBE4B4;
+            --yt-brass-deep: #BC954E;
+            --yt-brass-ink: #171224;
+            --yt-violet: #A78BFA;
+            --yt-text-primary: #FAF7F2;
+            --yt-text-secondary: #D4CBE0;
+            --yt-text-muted: #B3A8C5;
+            --yt-support: #6EE7B7;
+            --yt-constraint: #FCA5A5;
+            --yt-constraint-bg: rgba(90, 33, 38, 0.38);
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+        .yt-violet .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        .yt-violet-scroll::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .yt-violet-scroll::-webkit-scrollbar-track {
+            background: rgba(13, 10, 22, 0.45);
+        }
+        .yt-violet-scroll::-webkit-scrollbar-thumb {
+            background: rgba(179, 168, 197, 0.28);
+            border-radius: 9999px;
+        }
+        .yt-violet-scroll::-webkit-scrollbar-thumb:hover {
+            background: rgba(224, 191, 122, 0.45);
+        }
+        /* Phase 05 polish — replace translucent black overlays and harsh white borders strictly inside .yt-violet */
+        .yt-violet .bg-black\/25,
+        .yt-violet .bg-black\/30,
+        .yt-violet .bg-black\/35 {
+            background-color: rgba(17, 13, 29, 0.72) !important;
+        }
+        .yt-violet .hover\:bg-black\/55:hover {
+            background-color: rgba(35, 27, 56, 0.90) !important;
+        }
+        .yt-violet .border-white\/\[0\.16\],
+        .yt-violet .border-white\/\[0\.18\],
+        .yt-violet .border-white\/\[0\.2\],
+        .yt-violet .border-white\/\[0\.24\],
+        .yt-violet .border-white\/20,
+        .yt-violet .border-white\/22,
+        .yt-violet .border-white\/25 {
+            border-color: rgba(255, 255, 255, 0.10) !important;
+        }
+
+        /* Your Time Phase 03 — Scoped Celestial Violet & Brass overrides strictly for Deep Timing */
+        .yt-violet-deep {
+            color: #FAF7F2;
+            --ci-font-scale: 1;
+        }
+        .yt-violet-deep .ci-display,
+        .yt-violet-deep .ci-serif-display,
+        .yt-violet-deep .font-cc-display {
+            color: #FAF7F2;
+        }
+        .yt-violet-deep .ci-num,
+        .yt-violet-deep .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Hide duplicate internal 4-sub-view tab bar while keeping reference date / stack readout visible */
+        .yt-violet-deep [role="tablist"][aria-label="Switch timing intelligence sub-view"],
+        .yt-violet-deep button[aria-label^="Switch timing intelligence sub-view:"] {
+            display: none !important;
+        }
+
+        /* Tonal Surface Layering (no pure #000000; replace parchment surfaces with layered deep violet) */
+        .yt-violet-deep .bg-white,
+        .yt-violet-deep .bg-\[\#FFFFFF\],
+        .yt-violet-deep .bg-\[\#FDFBF7\] {
+            background-color: #161124 !important;
+        }
+        .yt-violet-deep .bg-\[\#FAF7F2\],
+        .yt-violet-deep .bg-\[\#F7F4EE\] {
+            background-color: #130E20 !important;
+        }
+        .yt-violet-deep .bg-\[\#FAF7F2\]\/60,
+        .yt-violet-deep .bg-\[\#FAF7F2\]\/65,
+        .yt-violet-deep .bg-\[\#FAF7F2\]\/70,
+        .yt-violet-deep .bg-\[\#FAF7F2\]\/85,
+        .yt-violet-deep .bg-\[\#F7F4EE\]\/60,
+        .yt-violet-deep .bg-\[\#F7F4EE\]\/85 {
+            background-color: rgba(19, 14, 32, 0.82) !important;
+        }
+        .yt-violet-deep .bg-\[\#F1ECE3\],
+        .yt-violet-deep .bg-\[\#EAE3D7\],
+        .yt-violet-deep .bg-\[\#EBE5DA\],
+        .yt-violet-deep .bg-\[\#ECE5D9\],
+        .yt-violet-deep .bg-\[\#E9DDC7\],
+        .yt-violet-deep .bg-\[\#F3EBD9\] {
+            background-color: #110D1D !important;
+        }
+        .yt-violet-deep .bg-\[\#F1ECE3\]\/65,
+        .yt-violet-deep .bg-\[\#F1ECE3\]\/75,
+        .yt-violet-deep .bg-\[\#F1ECE3\]\/80,
+        .yt-violet-deep .bg-\[\#F1ECE3\]\/85,
+        .yt-violet-deep .bg-\[\#EAE3D7\]\/70,
+        .yt-violet-deep .bg-\[\#EBE5DA\]\/75,
+        .yt-violet-deep .bg-\[\#EBE5DA\]\/80,
+        .yt-violet-deep .bg-\[\#EFE6D5\]\/55,
+        .yt-violet-deep .bg-\[\#E9DDC7\]\/35,
+        .yt-violet-deep .bg-\[\#E9DDC7\]\/40,
+        .yt-violet-deep .bg-\[\#E9DDC7\]\/45,
+        .yt-violet-deep .bg-\[\#DED6C8\]\/65 {
+            background-color: rgba(17, 13, 29, 0.86) !important;
+        }
+        .yt-violet-deep .bg-\[\#F6EEF4\] {
+            background-color: rgba(167, 139, 250, 0.14) !important;
+        }
+
+        /* Deep Observatory / Dark Header Bars */
+        .yt-violet-deep .bg-\[\#25221E\],
+        .yt-violet-deep .bg-\[\#1D1A17\],
+        .yt-violet-deep .bg-\[\#1F2229\] {
+            background-color: #0D0A16 !important;
+        }
+        .yt-violet-deep .bg-\[\#25221E\]\/35 {
+            background-color: rgba(13, 10, 22, 0.68) !important;
+        }
+        .yt-violet-deep .bg-\[\#25221E\]\/15 {
+            background-color: rgba(224, 191, 122, 0.18) !important;
+        }
+        .yt-violet-deep .bg-\[\#332E28\],
+        .yt-violet-deep .bg-\[\#38342E\],
+        .yt-violet-deep .bg-\[\#3D3830\],
+        .yt-violet-deep .bg-\[\#4A453D\],
+        .yt-violet-deep .bg-\[\#5C5449\],
+        .yt-violet-deep .bg-\[\#65513E\],
+        .yt-violet-deep .bg-\[\#7A634C\] {
+            background-color: #231B38 !important;
+        }
+        .yt-violet-deep .bg-\[\#3D3830\]\/10 {
+            background-color: rgba(255, 255, 255, 0.08) !important;
+        }
+        .yt-violet-deep .from-\[\#25221E\] {
+            --tw-gradient-from: #0D0A16 var(--tw-gradient-from-position) !important;
+            --tw-gradient-to: rgb(13 10 22 / 0) var(--tw-gradient-to-position) !important;
+        }
+        .yt-violet-deep .from-\[\#25221E\]\/55,
+        .yt-violet-deep .from-\[\#25221E\]\/60 {
+            --tw-gradient-from: rgba(13, 10, 22, 0.72) var(--tw-gradient-from-position) !important;
+        }
+        .yt-violet-deep .via-\[\#25221E\]\/90 {
+            --tw-gradient-via: rgba(19, 14, 32, 0.92) var(--tw-gradient-via-position) !important;
+        }
+        .yt-violet-deep .to-\[\#2F2B26\],
+        .yt-violet-deep .to-\[\#2F2B26\]\/22,
+        .yt-violet-deep .to-\[\#2F2B26\]\/35,
+        .yt-violet-deep .to-\[\#25221E\]\/25 {
+            --tw-gradient-to: #1B152A var(--tw-gradient-to-position) !important;
+        }
+
+        /* Semantic Dual-Channel & Accent Fills (I01 Support / Constraint strictly distinct) */
+        .yt-violet-deep .bg-\[\#2D6A4F\],
+        .yt-violet-deep .bg-\[\#477D64\] {
+            background-color: #34D399 !important;
+        }
+        .yt-violet-deep .bg-\[\#2D6A4F\]\/25,
+        .yt-violet-deep .bg-\[\#477D64\]\/15 {
+            background-color: rgba(16, 185, 129, 0.16) !important;
+        }
+        .yt-violet-deep .bg-\[\#9E4438\],
+        .yt-violet-deep .bg-\[\#7A3E36\] {
+            background-color: #F87171 !important;
+        }
+        .yt-violet-deep .bg-\[\#5D3A58\] {
+            background-color: #A78BFA !important;
+        }
+        .yt-violet-deep .bg-\[\#B8965A\],
+        .yt-violet-deep .bg-\[\#B99A53\] {
+            background-color: #E0BF7A !important;
+        }
+        .yt-violet-deep .bg-\[\#B8965A\]\/12,
+        .yt-violet-deep .bg-\[\#B8965A\]\/15,
+        .yt-violet-deep .bg-\[\#B8965A\]\/20,
+        .yt-violet-deep .bg-\[\#B8965A\]\/25,
+        .yt-violet-deep .bg-\[\#B8965A\]\/35 {
+            background-color: rgba(224, 191, 122, 0.16) !important;
+        }
+        .yt-violet-deep .bg-\[\#F4EFE6\]\/15,
+        .yt-violet-deep .bg-\[\#F4EFE6\]\/30 {
+            background-color: rgba(255, 255, 255, 0.10) !important;
+        }
+
+        /* Quiet Hairline Borders & Dividers (suppress stark nested white/parchment borders) */
+        .yt-violet-deep .border-\[\#DED6C8\],
+        .yt-violet-deep .border-\[\#DED6C8\]\/70,
+        .yt-violet-deep .border-\[\#DED6C8\]\/80,
+        .yt-violet-deep .border-\[\#DED6C8\]\/85,
+        .yt-violet-deep .border-\[\#3D3830\]\/8,
+        .yt-violet-deep .border-\[\#3D3830\]\/10,
+        .yt-violet-deep .border-\[\#3D3830\]\/12,
+        .yt-violet-deep .border-\[\#3D3830\]\/14,
+        .yt-violet-deep .border-\[\#3D3830\]\/15,
+        .yt-violet-deep .border-\[\#3D3830\]\/16,
+        .yt-violet-deep .border-\[\#3D3830\]\/18,
+        .yt-violet-deep .border-\[\#3D3830\]\/20,
+        .yt-violet-deep .border-\[\#8B8275\]\/45,
+        .yt-violet-deep .border-\[\#25221E\],
+        .yt-violet-deep .border-\[\#332E28\],
+        .yt-violet-deep .border-\[\#F4EFE6\]\/12,
+        .yt-violet-deep .border-\[\#F4EFE6\]\/15,
+        .yt-violet-deep .border-\[\#F4EFE6\]\/50,
+        .yt-violet-deep .border-white\/10,
+        .yt-violet-deep .border-white\/15,
+        .yt-violet-deep .border-white\/25 {
+            border-color: rgba(255, 255, 255, 0.08) !important;
+        }
+        .yt-violet-deep .divide-\[\#DED6C8\] > :not([hidden]) ~ :not([hidden]),
+        .yt-violet-deep .divide-\[\#DED6C8\]\/70 > :not([hidden]) ~ :not([hidden]),
+        .yt-violet-deep .divide-\[\#DED6C8\]\/80 > :not([hidden]) ~ :not([hidden]),
+        .yt-violet-deep .divide-\[\#3D3830\]\/12 > :not([hidden]) ~ :not([hidden]) {
+            border-color: rgba(255, 255, 255, 0.08) !important;
+        }
+        .yt-violet-deep .border-\[\#B8965A\],
+        .yt-violet-deep .border-\[\#B8965A\]\/30,
+        .yt-violet-deep .border-\[\#B8965A\]\/32,
+        .yt-violet-deep .border-\[\#B8965A\]\/35,
+        .yt-violet-deep .border-\[\#B8965A\]\/40,
+        .yt-violet-deep .border-\[\#B8965A\]\/45,
+        .yt-violet-deep .border-\[\#B8965A\]\/50,
+        .yt-violet-deep .border-\[\#B8965A\]\/60,
+        .yt-violet-deep .border-\[\#B99A53\]\/40,
+        .yt-violet-deep .border-\[\#B99A53\]\/45,
+        .yt-violet-deep .border-\[\#A68B5A\],
+        .yt-violet-deep .border-\[\#A68B5E\],
+        .yt-violet-deep .border-\[\#A68B5E\]\/40,
+        .yt-violet-deep .border-\[\#A68B5E\]\/60,
+        .yt-violet-deep .border-\[\#C5A357\] {
+            border-color: rgba(224, 191, 122, 0.30) !important;
+        }
+        .yt-violet-deep .border-\[\#2D6A4F\],
+        .yt-violet-deep .border-\[\#2D6A4F\]\/22,
+        .yt-violet-deep .border-\[\#2D6A4F\]\/25,
+        .yt-violet-deep .border-\[\#2D6A4F\]\/30,
+        .yt-violet-deep .border-\[\#2D6A4F\]\/60,
+        .yt-violet-deep .border-\[\#477D64\]\/30,
+        .yt-violet-deep .border-\[\#477D64\]\/35,
+        .yt-violet-deep .border-\[\#477D64\]\/45 {
+            border-color: rgba(110, 231, 183, 0.30) !important;
+        }
+        .yt-violet-deep .border-\[\#9E4438\]\/25,
+        .yt-violet-deep .border-\[\#9E4438\]\/28,
+        .yt-violet-deep .border-\[\#9E4438\]\/30,
+        .yt-violet-deep .border-\[\#9E4438\]\/32,
+        .yt-violet-deep .border-\[\#9E4438\]\/35,
+        .yt-violet-deep .border-\[\#9E4438\]\/55,
+        .yt-violet-deep .border-\[\#7A3E36\]\/25,
+        .yt-violet-deep .border-\[\#7A3E36\]\/30,
+        .yt-violet-deep .border-\[\#A65349\],
+        .yt-violet-deep .border-\[\#C47C6E\]\/45,
+        .yt-violet-deep .border-\[\#C47C6E\]\/55 {
+            border-color: rgba(252, 165, 165, 0.32) !important;
+        }
+        .yt-violet-deep .border-\[\#5D3A58\]\/25,
+        .yt-violet-deep .border-\[\#5D3A58\]\/28,
+        .yt-violet-deep .border-\[\#5D3A58\]\/50 {
+            border-color: rgba(167, 139, 250, 0.34) !important;
+        }
+        .yt-violet-deep .border-\[\#718B9B\]\/35 {
+            border-color: rgba(148, 163, 184, 0.30) !important;
+        }
+
+        /* High-Contrast Editorial Text Hierarchy */
+        .yt-violet-deep .text-\[\#3D3830\],
+        .yt-violet-deep .text-\[\#302E29\],
+        .yt-violet-deep .text-\[\#302E29\]\/85,
+        .yt-violet-deep .text-\[\#25221E\] {
+            color: #FAF7F2 !important;
+        }
+        .yt-violet-deep .text-\[\#5C5449\],
+        .yt-violet-deep .text-\[\#6E665B\] {
+            color: #D4CBE0 !important;
+        }
+        .yt-violet-deep .text-\[\#716B60\],
+        .yt-violet-deep .text-\[\#8B8275\],
+        .yt-violet-deep .text-\[\#8B8275\]\/55,
+        .yt-violet-deep .text-\[\#8B8275\]\/60 {
+            color: #B3A8C5 !important;
+        }
+        .yt-violet-deep .text-\[\#C9C3B8\],
+        .yt-violet-deep .text-\[\#DED6C8\],
+        .yt-violet-deep .text-\[\#F4EFE6\],
+        .yt-violet-deep .text-\[\#F4EFE6\]\/85,
+        .yt-violet-deep .text-\[\#F4EFE6\]\/80,
+        .yt-violet-deep .text-\[\#F4EFE6\]\/78,
+        .yt-violet-deep .text-\[\#F4EFE6\]\/75,
+        .yt-violet-deep .text-\[\#F4EFE6\]\/70,
+        .yt-violet-deep .text-\[\#F4EFE6\]\/65,
+        .yt-violet-deep .text-\[\#F4EFE6\]\/60 {
+            color: #EAE2F4 !important;
+        }
+        .yt-violet-deep .text-\[\#B8965A\],
+        .yt-violet-deep .text-\[\#B99A53\],
+        .yt-violet-deep .text-\[\#C5A357\],
+        .yt-violet-deep .text-\[\#A68B5E\],
+        .yt-violet-deep .text-\[\#8B6D34\],
+        .yt-violet-deep .text-\[\#8B6B35\],
+        .yt-violet-deep .text-\[\#7A5E21\],
+        .yt-violet-deep .text-\[\#6E5629\],
+        .yt-violet-deep .text-\[\#E9DDC7\] {
+            color: #E0BF7A !important;
+        }
+        .yt-violet-deep .text-\[\#2D6A4F\],
+        .yt-violet-deep .text-\[\#23533D\],
+        .yt-violet-deep .text-\[\#2F5946\],
+        .yt-violet-deep .text-\[\#477D64\],
+        .yt-violet-deep .text-\[\#7DD3A8\],
+        .yt-violet-deep .text-\[\#9FD6B9\] {
+            color: #6EE7B7 !important;
+        }
+        .yt-violet-deep .text-\[\#9E4438\],
+        .yt-violet-deep .text-\[\#A65349\],
+        .yt-violet-deep .text-\[\#7A3E36\],
+        .yt-violet-deep .text-\[\#E5988B\] {
+            color: #FCA5A5 !important;
+        }
+        .yt-violet-deep .text-\[\#5D3A58\] {
+            color: #C4B5FD !important;
+        }
+        .yt-violet-deep .text-\[\#718B9B\] {
+            color: #93C5FD !important;
+        }
+
+        /* Active brass pills keep dark ink text for crisp AA/AAA contrast */
+        .yt-violet-deep .bg-\[\#B8965A\].text-\[\#25221E\],
+        .yt-violet-deep .bg-\[\#B8965A\] .text-\[\#25221E\],
+        .yt-violet-deep .yt-brass-pill,
+        .yt-violet-deep .yt-brass-pill * {
+            color: #171224 !important;
+        }
+
+        /* Inputs, textareas & hover/focus affordances */
+        .yt-violet-deep input[type="text"],
+        .yt-violet-deep input[type="search"],
+        .yt-violet-deep input[type="number"],
+        .yt-violet-deep textarea {
+            background-color: #110D1D !important;
+            border-color: rgba(255, 255, 255, 0.12) !important;
+            color: #FAF7F2 !important;
+        }
+        .yt-violet-deep input::placeholder,
+        .yt-violet-deep textarea::placeholder {
+            color: #9D91B0 !important;
+        }
+        .yt-violet-deep .hover\:bg-\[\#38342E\]:hover,
+        .yt-violet-deep .hover\:bg-\[\#EBE5DA\]\/80:hover,
+        .yt-violet-deep .hover\:bg-\[\#FDFBF7\]:hover {
+            background-color: #2A2142 !important;
+        }
+        .yt-violet-deep .hover\:text-\[\#3D3830\]:hover,
+        .yt-violet-deep .hover\:text-\[\#302E29\]:hover,
+        .yt-violet-deep .hover\:text-\[\#F4EFE6\]:hover {
+            color: #FAF7F2 !important;
+        }
+        .yt-violet-deep .hover\:border-\[\#B8965A\]:hover,
+        .yt-violet-deep .hover\:border-\[\#B8965A\]\/50:hover,
+        .yt-violet-deep .focus\:border-\[\#B8965A\]:focus {
+            border-color: rgba(224, 191, 122, 0.55) !important;
+        }
+        .yt-violet-deep .ring-\[\#B8965A\],
+        .yt-violet-deep .ring-\[\#B8965A\]\/40,
+        .yt-violet-deep .ring-\[\#B8965A\]\/45 {
+            --tw-ring-color: rgba(224, 191, 122, 0.45) !important;
+        }
+
+        /* Ensure embedded KundliChartCanvas & MultiaxisRadarChart SVGs stay crisp on deep violet */
+        .yt-violet-deep svg rect[fill="#FDFBF7"],
+        .yt-violet-deep svg rect[fill="#FAF7F2"] {
+            fill: #130E20;
+        }
+        .yt-violet-deep svg rect[fill="#F1ECE3"],
+        .yt-violet-deep svg circle[fill="#F1ECE3"] {
+            fill: #1B152A;
+        }
+        .yt-violet-deep svg circle[fill="#FAF7F2"] {
+            fill: #161124;
+        }
+        .yt-violet-deep svg circle[fill="#C9BFA9"] {
+            fill: #7F7296;
+        }
+        .yt-violet-deep svg [stroke="#FDFBF7"] {
+            stroke: #161124;
+        }
+        .yt-violet-deep svg [stroke="rgba(61,56,48,0.34)"] {
+            stroke: rgba(224, 191, 122, 0.38);
+        }
+        .yt-violet-deep svg [stroke="rgba(61,56,48,0.22)"],
+        .yt-violet-deep svg [stroke="rgba(61,56,48,0.25)"] {
+            stroke: rgba(212, 203, 224, 0.24);
+        }
+        .yt-violet-deep svg [stroke="#B8965A"] {
+            stroke: #E0BF7A;
+        }
+        .yt-violet-deep svg [stroke="#8B7355"] {
+            stroke: #C4B5FD;
+        }
+        .yt-violet-deep svg [stroke="#A65349"] {
+            stroke: #FCA5A5;
+        }
+        .yt-violet-deep svg text[fill="#3D3830"] {
+            fill: #FAF7F2;
+        }
+        .yt-violet-deep svg text[fill="#5C5449"] {
+            fill: #D4CBE0;
+        }
+        .yt-violet-deep svg text[fill="#8B8275"],
+        .yt-violet-deep svg text[fill="#8B7355"] {
+            fill: #B3A8C5;
+        }
+        .yt-violet-deep svg text[fill="#8B6D34"] {
+            fill: #E0BF7A;
+        }
+        .yt-violet-deep svg [fill="#8B7355"]:not(text) {
+            fill: #C4B5FD;
+        }
+        .yt-violet-deep svg [fill="#8B6D34"]:not(text) {
+            fill: #E0BF7A;
+        }
+
+        /* Hatch pattern override for unavailable/provisional cells on dark ground */
+        .yt-violet-deep [style*="repeating-linear-gradient(-45deg"] {
+            background-image: repeating-linear-gradient(-45deg, rgba(212, 203, 224, 0.08) 0px, rgba(212, 203, 224, 0.08) 4px, transparent 4px, transparent 8px) !important;
+        }
+
+        /* Prevent horizontal overflow inside deep timing analytical grids on small viewports */
+        .yt-violet-deep {
+            max-width: 100%;
+            overflow-x: clip;
+        }
     </style>
 </head>
 <body>

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
   Bookmark,
@@ -12,6 +13,7 @@ import {
   Lightbulb,
   Lock,
   MessageSquarePlus,
+  MoreHorizontal,
   PanelLeftClose,
   Pencil,
   Search,
@@ -68,6 +70,8 @@ interface ChatSidebarProps {
   onDeleteConversation: (conversationId: string) => void;
   onLoadFavorites: (profileId?: string) => void;
   onOpenAddChartModal?: () => void;
+  /** Optional portal target inside AppLayout's unified mobile drawer (reuses this single instance to preserve state). */
+  portalContainerEl?: HTMLDivElement | null;
 }
 
 const getProfileDisplayLabel = (p: ChatProfile): string => {
@@ -109,6 +113,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
   onDeleteConversation,
   onLoadFavorites,
   onOpenAddChartModal,
+  portalContainerEl = null,
 }) => {
   const [sidebarTab, setSidebarTab] = useState<'folders' | 'favorites'>('folders');
   const [pillarFilter, setPillarFilter] = useState<'all' | 'council' | 'companion'>('all');
@@ -122,6 +127,18 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
   const [editingConvTitle, setEditingConvTitle] = useState<string>('');
   const [favFilterProfile, setFavFilterProfile] = useState<string>('');
   const [showNewMenu, setShowNewMenu] = useState(false);
+  const [openRowMenu, setOpenRowMenu] = useState<{
+    rowId: string;
+    conv: ConversationRecord;
+    displayTitle: string;
+    top: number;
+    left: number;
+    placeAbove: boolean;
+  } | null>(null);
+  const newMenuRef = useRef<HTMLDivElement | null>(null);
+  const rowMenuRef = useRef<HTMLDivElement | null>(null);
+  const rowMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const deleteCancelBtnRef = useRef<HTMLButtonElement | null>(null);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
 
   const companionCatalogBySlug = useMemo(() => {
@@ -140,6 +157,62 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
     });
     return () => window.cancelAnimationFrame(raf);
   }, [editingRowId]);
+
+  useEffect(() => {
+    if (!confirmDeleteId) return;
+    const raf = window.requestAnimationFrame(() => {
+      deleteCancelBtnRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [confirmDeleteId]);
+
+  useEffect(() => {
+    if (!openRowMenu) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (rowMenuRef.current?.contains(target)) return;
+      if (rowMenuTriggerRef.current?.contains(target)) return;
+      setOpenRowMenu(null);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        const trigger = rowMenuTriggerRef.current;
+        setOpenRowMenu(null);
+        trigger?.focus();
+      }
+    };
+    const handleClose = () => setOpenRowMenu(null);
+    document.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleClose);
+    window.addEventListener('scroll', handleClose, true);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleClose);
+      window.removeEventListener('scroll', handleClose, true);
+    };
+  }, [openRowMenu]);
+
+  useEffect(() => {
+    if (!showNewMenu) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (newMenuRef.current && !newMenuRef.current.contains(e.target as Node)) {
+        setShowNewMenu(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowNewMenu(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showNewMenu]);
 
   const startRenameConversation = (rowId: string, convId: string, currentTitle: string) => {
     setConfirmDeleteId(null);
@@ -174,12 +247,19 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
 
   const isFolderOpen = (key: string) => expandedFolders[key] !== false;
 
-  const sortByBookmarkThenUpdated = (list: ConversationRecord[]) =>
-    list.slice().sort((a, b) => {
+  const sortConversations = (list: ConversationRecord[]) => {
+    if (sortBy === 'longest') {
+      // Preserve server-returned longest ordering within bookmarked vs regular groups
+      return list
+        .slice()
+        .sort((a, b) => Number(Boolean(b.is_bookmarked)) - Number(Boolean(a.is_bookmarked)));
+    }
+    return list.slice().sort((a, b) => {
       const bmDiff = Number(Boolean(b.is_bookmarked)) - Number(Boolean(a.is_bookmarked));
       if (bmDiff !== 0) return bmDiff;
       return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
     });
+  };
 
   const groupedConversations = useMemo(() => {
     const general: ConversationRecord[] = [];
@@ -206,18 +286,18 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
     }
 
     for (const key of Object.keys(byProfile)) {
-      byProfile[key] = sortByBookmarkThenUpdated(byProfile[key]);
+      byProfile[key] = sortConversations(byProfile[key]);
     }
 
     return {
-      general: sortByBookmarkThenUpdated(general),
-      companions: sortByBookmarkThenUpdated(companions),
+      general: sortConversations(general),
+      companions: sortConversations(companions),
       byProfile,
     };
-  }, [conversations, profiles]);
+  }, [conversations, profiles, sortBy]);
 
   const recentConversations = useMemo(() => {
-    return sortByBookmarkThenUpdated(
+    return sortConversations(
       conversations.filter((conv) => {
         if (conv.pillar === 'clarity') return false;
         const isComp = conv.pillar === 'companion' || Boolean(conv.companion_persona_json);
@@ -226,7 +306,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
         return true;
       })
     ).slice(0, 5);
-  }, [conversations, pillarFilter]);
+  }, [conversations, pillarFilter, sortBy]);
 
   const handleOpenFavoritesTab = () => {
     setSidebarTab('favorites');
@@ -369,11 +449,14 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
               />
             )}
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 min-w-0">
                 {conv.is_bookmarked && (
-                  <Bookmark className="h-3 w-3 shrink-0 fill-[#8B7355] text-[#8B7355]" />
+                  <Bookmark
+                    aria-label="Pinned conversation"
+                    className="h-3 w-3 shrink-0 fill-[#8B7355] text-[#8B7355]"
+                  />
                 )}
-                <span className="truncate text-xs font-bold text-[#3D3830]">
+                <span className="truncate text-[14px] leading-snug font-medium text-[#3D3830]">
                   {displayTitle}
                 </span>
               </div>
@@ -387,9 +470,13 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
         )}
 
         {!isEditing && (
-          <div className="flex items-center gap-0.5 shrink-0 pt-0.5">
+          <div className="flex items-center shrink-0 pt-0.5">
             {isConfirming ? (
-              <div className="flex items-center gap-1">
+              <div
+                role="alert"
+                aria-live="polite"
+                className="flex items-center gap-1"
+              >
                 <button
                   type="button"
                   onClick={(e) => {
@@ -397,118 +484,60 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     onDeleteConversation(conv.id);
                     setConfirmDeleteId(null);
                   }}
-                  className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-[#7A3E36] text-[#FAF7F2] cursor-pointer"
+                  className="rounded px-1.5 py-0.5 text-[10px] font-bold bg-[#7A3E36] text-[#FAF7F2] hover:opacity-90 cursor-pointer"
                 >
                   Delete
                 </button>
                 <button
+                  ref={deleteCancelBtnRef}
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     setConfirmDeleteId(null);
                   }}
-                  className="rounded px-1 py-0.5 text-[10px] text-[#8B8275] hover:text-[#3D3830] cursor-pointer"
+                  className="rounded px-1.5 py-0.5 text-[10px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#3D3830]/10 cursor-pointer"
                 >
                   No
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-0.5 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-opacity">
-                <Tooltip
-                  content={isPinnedTab ? 'Remove from chat' : 'Add to chat'}
-                  placement="top"
-                >
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggleActiveTab(conv);
-                    }}
-                    aria-label={isPinnedTab ? 'Remove from chat' : 'Add to chat'}
-                    className={`p-1 rounded hover:bg-[#3D3830]/10 transition-colors cursor-pointer ${
-                      isPinnedTab
-                        ? 'text-[#B8965A] bg-[#B8965A]/12'
-                        : 'text-[#8B8275] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    <Layers className="h-3 w-3" />
-                  </button>
-                </Tooltip>
-                {onRenameConversation && (
-                  <Tooltip content="Rename" placement="top">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        startRenameConversation(rowId, conv.id, displayTitle);
-                      }}
-                      aria-label={`Rename ${displayTitle}`}
-                      className="p-1 rounded hover:bg-[#3D3830]/10 text-[#8B8275] hover:text-[#3D3830] transition-colors cursor-pointer"
-                    >
-                      <Pencil className="h-3 w-3" />
-                    </button>
-                  </Tooltip>
-                )}
-                {onSaveConversationToNotes && (() => {
-                  const isSaved = Boolean(savedConversationIds?.has(conv.id));
-                  return (
-                    <Tooltip
-                      content={isSaved ? 'Saved to Notes' : 'Save chat to Notes'}
-                      placement="top"
-                    >
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSaveConversationToNotes(conv);
-                        }}
-                        aria-label={
-                          isSaved
-                            ? `${displayTitle} saved to Notes`
-                            : `Save ${displayTitle} to Notes`
-                        }
-                        className={`p-1 rounded hover:bg-[#3D3830]/10 transition-colors cursor-pointer ${
-                          isSaved
-                            ? 'text-[#2D6A4F]'
-                            : 'text-[#8B8275] hover:text-[#3D3830]'
-                        }`}
-                      >
-                        {isSaved ? (
-                          <BookmarkCheck className="h-3 w-3" />
-                        ) : (
-                          <BookmarkPlus className="h-3 w-3" />
-                        )}
-                      </button>
-                    </Tooltip>
-                  );
-                })()}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleBookmark(conv);
-                  }}
-                  aria-label={conv.is_bookmarked ? 'Remove bookmark' : 'Pin to top'}
-                  className={`p-1 rounded hover:bg-[#3D3830]/10 transition-colors cursor-pointer ${
-                    conv.is_bookmarked
-                      ? 'text-[#8B7355]'
-                      : 'text-[#8B8275] hover:text-[#3D3830]'
-                  }`}
-                >
-                  <Bookmark className={`h-3 w-3 ${conv.is_bookmarked ? 'fill-current' : ''}`} />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setConfirmDeleteId(rowId);
-                  }}
-                  aria-label="Delete chat"
-                  className="p-1 rounded text-[#8B8275] hover:text-[#7A3E36] hover:bg-[#3D3830]/10 transition-colors cursor-pointer"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </div>
+              <button
+                type="button"
+                aria-label={`More actions for ${displayTitle}`}
+                aria-haspopup="menu"
+                aria-expanded={openRowMenu?.rowId === rowId}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (openRowMenu?.rowId === rowId) {
+                    setOpenRowMenu(null);
+                    return;
+                  }
+                  const btn = e.currentTarget;
+                  rowMenuTriggerRef.current = btn;
+                  const rect = btn.getBoundingClientRect();
+                  const menuWidth = 184;
+                  const spaceBelow = window.innerHeight - rect.bottom;
+                  const placeAbove = spaceBelow < 220;
+                  const rawLeft = rect.right - menuWidth;
+                  const left = Math.max(8, Math.min(rawLeft, window.innerWidth - menuWidth - 8));
+                  const top = placeAbove ? rect.top - 4 : rect.bottom + 4;
+                  setOpenRowMenu({
+                    rowId,
+                    conv,
+                    displayTitle,
+                    top,
+                    left,
+                    placeAbove,
+                  });
+                }}
+                className={`inline-flex h-6 w-6 items-center justify-center rounded-lg text-[#5C5449] hover:text-[#3D3830] hover:bg-[#3D3830]/10 transition-opacity cursor-pointer ${
+                  openRowMenu?.rowId === rowId
+                    ? 'opacity-100 bg-[#3D3830]/10 text-[#3D3830]'
+                    : 'opacity-55 sm:opacity-35 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
+                }`}
+              >
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </button>
             )}
           </div>
         )}
@@ -520,83 +549,94 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
     <aside className="flex h-full w-full flex-col bg-[#F1ECE3] border-r border-[#3D3830]/10">
       {/* Header Controls */}
       <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-[#3D3830]/10">
-        <div className="relative flex-1 min-w-0">
+        <div ref={newMenuRef} className="relative flex-1 min-w-0">
           <button
             type="button"
             onClick={() => setShowNewMenu((v) => !v)}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-3.5 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] active:scale-[0.98] transition-all"
+            aria-expanded={showNewMenu}
+            aria-haspopup="menu"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-3.5 py-2 text-xs font-bold text-[#FAF7F2] hover:bg-[#38342E] active:scale-[0.98] transition-all cursor-pointer"
           >
             <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">New Consultation</span>
+            <span className="truncate">New</span>
           </button>
 
           {showNewMenu && (
-            <div className="animate-cc-dropdown-down absolute left-0 right-0 top-11 z-30 rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/15 shadow-lg p-2 space-y-1 max-h-72 overflow-y-auto">
-              <p className="px-2.5 py-1 text-[10px] font-medium text-[#8B8275]">
-                Choose Profile Folder
-              </p>
+            <div
+              role="menu"
+              aria-label="Create new conversation"
+              className="animate-cc-dropdown-down absolute left-0 right-0 top-11 z-30 rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/15 shadow-lg p-2 space-y-1 max-h-80 overflow-y-auto"
+            >
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => {
                   setShowNewMenu(false);
                   onCreateConversation(null, 'reading');
                   onCloseMobileDrawer();
                 }}
-                className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-[#3D3830] hover:bg-[#F1ECE3]"
+                className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
               >
-                <Sparkles className="h-3.5 w-3.5 text-[#8B8275]" />
-                <span>General Consultation</span>
+                <Sparkles className="h-3.5 w-3.5 text-[#8B8275] shrink-0" />
+                <span>New Chat</span>
               </button>
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => {
                   setShowNewMenu(false);
                   onCreateConversation(null, 'learn_astrology');
                   onCloseMobileDrawer();
                 }}
-                className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
               >
-                <FolderOpen className="h-3.5 w-3.5 text-[#8B8275]" />
+                <FolderOpen className="h-3.5 w-3.5 text-[#8B8275] shrink-0" />
                 <span>Learn Astrology</span>
               </button>
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => {
                   setShowNewMenu(false);
                   onStartNewCompanion();
                   onCloseMobileDrawer();
                 }}
-                className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
               >
-                <HeartHandshake className="h-3.5 w-3.5 text-[#8B7355]" />
-                <span>New {COMPANION_LABEL_SINGULAR}</span>
+                <HeartHandshake className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
+                <span>{COMPANION_LABEL_PLURAL}</span>
               </button>
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => {
                   setShowNewMenu(false);
                   onOpenClarity();
                   onCloseMobileDrawer();
                 }}
-                className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
               >
-                <Lightbulb className="h-3.5 w-3.5 text-[#B8965A]" />
-                <span>Open Clarity</span>
+                <Lightbulb className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
+                <span>Clarity</span>
               </button>
               {profiles.length > 0 && (
-                <div className="border-t border-[#3D3830]/10 my-1 pt-1">
+                <div className="border-t border-[#3D3830]/10 my-1 pt-1 space-y-0.5">
+                  <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#8B8275]">
+                    Profiles
+                  </p>
                   {profiles.map((p) => (
                     <button
                       key={p.id}
                       type="button"
+                      role="menuitem"
                       onClick={() => {
                         setShowNewMenu(false);
                         onCreateConversation(p.id, 'reading');
                         onCloseMobileDrawer();
                       }}
-                      className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-[#3D3830] hover:bg-[#F1ECE3]"
+                      className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
                     >
-                      <span className="truncate font-medium">
+                      <span className="truncate font-bold">
                         {getProfileDisplayLabel(p)}
                       </span>
                     </button>
@@ -607,12 +647,13 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 {onOpenAddChartModal ? (
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       setShowNewMenu(false);
                       onOpenAddChartModal();
                       onCloseMobileDrawer();
                     }}
-                    className="w-full min-h-[40px] flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-[#3D3830] bg-[#F1ECE3]/75 hover:bg-[#EAE3D7] transition-colors"
+                    className="w-full min-h-[40px] flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-[#3D3830] bg-[#F1ECE3]/75 hover:bg-[#EAE3D7] transition-colors cursor-pointer"
                   >
                     <UserPlus className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
                     <span>Add Birth Details</span>
@@ -620,11 +661,12 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 ) : (
                   <Link
                     to="/app/profiles"
+                    role="menuitem"
                     onClick={() => {
                       setShowNewMenu(false);
                       onCloseMobileDrawer();
                     }}
-                    className="w-full min-h-[40px] flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-[#3D3830] bg-[#F1ECE3]/75 hover:bg-[#EAE3D7] transition-colors"
+                    className="w-full min-h-[40px] flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-[#3D3830] bg-[#F1ECE3]/75 hover:bg-[#EAE3D7] transition-colors cursor-pointer"
                   >
                     <UserPlus className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
                     <span>Add Birth Details</span>
@@ -659,14 +701,16 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={onCloseMobileDrawer}
-          className="lg:hidden p-2 rounded-xl text-[#8B8275] hover:text-[#3D3830]"
-          aria-label="Close sidebar"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        {!portalContainerEl && (
+          <button
+            type="button"
+            onClick={onCloseMobileDrawer}
+            className="lg:hidden p-2 rounded-xl text-[#8B8275] hover:text-[#3D3830]"
+            aria-label="Close sidebar"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       {/* Mode Switch: Folders vs Starred Favorites */}
@@ -674,7 +718,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
         <button
           type="button"
           onClick={() => setSidebarTab('folders')}
-          className={`flex-1 rounded-xl py-1.5 text-xs font-medium transition-colors ${
+          className={`flex-1 rounded-xl py-1.5 text-xs font-bold transition-colors cursor-pointer ${
             sidebarTab === 'folders'
               ? 'bg-[#FAF7F2] text-[#3D3830] border border-[#3D3830]/10'
               : 'text-[#8B8275] hover:text-[#3D3830]'
@@ -685,7 +729,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
         <button
           type="button"
           onClick={handleOpenFavoritesTab}
-          className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs font-medium transition-colors ${
+          className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs font-bold transition-colors cursor-pointer ${
             sidebarTab === 'favorites'
               ? 'bg-[#FAF7F2] text-[#3D3830] border border-[#3D3830]/10'
               : 'text-[#8B8275] hover:text-[#3D3830]'
@@ -713,7 +757,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   key={seg.id}
                   type="button"
                   onClick={() => setPillarFilter(seg.id)}
-                  className={`flex-1 rounded-lg py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                  className={`flex-1 rounded-lg py-1 text-[11px] font-bold transition-colors cursor-pointer ${
                     pillarFilter === seg.id
                       ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
                       : 'text-[#5C5449] hover:text-[#3D3830]'
@@ -1176,11 +1220,16 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
 
   return (
     <>
-      {/* Desktop Rail */}
-      <div className="hidden lg:block w-80 shrink-0 h-full">{sidebarBody}</div>
+      {/* Desktop Rail (stays empty while portaled into the unified mobile drawer below lg) */}
+      {!(portalContainerEl && showMobileDrawer) && (
+        <div className="hidden lg:block w-80 shrink-0 h-full">{sidebarBody}</div>
+      )}
 
-      {/* Mobile & Tablet Slide-Over Drawer */}
-      {showMobileDrawer && (
+      {/* Unified AppLayout Mobile/Tablet Drawer Portal Target */}
+      {portalContainerEl && showMobileDrawer && createPortal(sidebarBody, portalContainerEl)}
+
+      {/* Standalone Fallback Mobile & Tablet Slide-Over Drawer */}
+      {!portalContainerEl && showMobileDrawer && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
             className="fixed inset-0 bg-[#1F2229]/40 backdrop-blur-xs"
@@ -1191,6 +1240,127 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
           </div>
         </div>
       )}
+
+      {/* Portaled Row Overflow Menu (prevents clipping inside scrollable sidebar) */}
+      {openRowMenu &&
+        typeof document !== 'undefined' &&
+        (() => {
+          const { rowId, conv, displayTitle, top, left, placeAbove } = openRowMenu;
+          const isPinnedTab = activeTabConversationIds.includes(conv.id);
+          const isSaved = Boolean(savedConversationIds?.has(conv.id));
+          return createPortal(
+            <div
+              ref={rowMenuRef}
+              role="menu"
+              aria-label={`Actions for ${displayTitle}`}
+              style={{
+                position: 'fixed',
+                top: `${top}px`,
+                left: `${left}px`,
+                transform: placeAbove ? 'translateY(-100%)' : undefined,
+                width: '184px',
+              }}
+              className="z-[240] rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] p-1 shadow-xl space-y-0.5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenRowMenu(null);
+                  onToggleActiveTab(conv);
+                }}
+                className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
+                  isPinnedTab
+                    ? 'text-[#B8965A] bg-[#B8965A]/12 hover:bg-[#B8965A]/18'
+                    : 'text-[#3D3830] hover:bg-[#F1ECE3]'
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {isPinnedTab ? 'Remove from chat' : 'Add to chat'}
+                </span>
+              </button>
+
+              {onRenameConversation && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpenRowMenu(null);
+                    startRenameConversation(rowId, conv.id, displayTitle);
+                  }}
+                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                >
+                  <Pencil className="h-3.5 w-3.5 shrink-0 text-[#8B8275]" />
+                  <span>Rename</span>
+                </button>
+              )}
+
+              {onSaveConversationToNotes && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpenRowMenu(null);
+                    onSaveConversationToNotes(conv);
+                  }}
+                  className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
+                    isSaved
+                      ? 'text-[#2D6A4F] hover:bg-[#F1ECE3]'
+                      : 'text-[#3D3830] hover:bg-[#F1ECE3]'
+                  }`}
+                >
+                  {isSaved ? (
+                    <BookmarkCheck className="h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <BookmarkPlus className="h-3.5 w-3.5 shrink-0 text-[#8B8275]" />
+                  )}
+                  <span className="truncate">
+                    {isSaved ? 'Saved to Notes' : 'Save chat to Notes'}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenRowMenu(null);
+                  onToggleBookmark(conv);
+                }}
+                className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
+                  conv.is_bookmarked
+                    ? 'text-[#8B7355] hover:bg-[#F1ECE3]'
+                    : 'text-[#3D3830] hover:bg-[#F1ECE3]'
+                }`}
+              >
+                <Bookmark
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    conv.is_bookmarked ? 'fill-current' : 'text-[#8B8275]'
+                  }`}
+                />
+                <span>{conv.is_bookmarked ? 'Remove bookmark' : 'Pin to top'}</span>
+              </button>
+
+              <div className="my-1 border-t border-[#3D3830]/10" />
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenRowMenu(null);
+                  setConfirmDeleteId(rowId);
+                }}
+                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#7A3E36] hover:bg-[#EAE3D7]/60 transition-colors cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                <span>Delete chat</span>
+              </button>
+            </div>,
+            document.body
+          );
+        })()}
     </>
   );
 };

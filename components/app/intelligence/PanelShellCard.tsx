@@ -329,7 +329,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                 className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 ci-num text-[10.5px] font-bold truncate max-w-full min-w-0 cursor-pointer transition-[background-color,color] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                   resolvedEntity.isDynamic
                     ? 'bg-[#B8965A]/15 text-[#7A5E21] hover:bg-[#B8965A]/25'
-                    : 'bg-[#25221E]/8 text-[#3D3830] hover:bg-[#25221E]/14'
+                    : 'bg-[#25221E]/[0.08] text-[#3D3830] hover:bg-[#25221E]/[0.14]'
                 }`}
               >
                 <span className="truncate">{resolvedEntity.label}</span>
@@ -347,7 +347,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
           )}
 
           {activeHouseFrameOverride && (
-            <span className="inline-flex items-center gap-1 rounded-lg border border-[#B8965A]/45 bg-[#B8965A]/12 pl-2 pr-1 py-0.5 ci-num text-[10.5px] font-bold text-[#7A5E21] shrink-0">
+            <span className="inline-flex items-center gap-1 rounded-lg border border-[#B8965A]/45 bg-[#B8965A]/[0.12] pl-2 pr-1 py-0.5 ci-num text-[10.5px] font-bold text-[#7A5E21] shrink-0">
               <span>
                 {INLINE_HOUSE_FRAME_OPTIONS.find((f) => f.id === activeHouseFrameOverride)?.label ||
                   activeHouseFrameOverride}
@@ -365,7 +365,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
           )}
 
           {activeTargetDateOverride && (
-            <span className="inline-flex items-center gap-1 rounded-lg border border-[#B8965A]/45 bg-[#B8965A]/12 pl-2 pr-1 py-0.5 ci-num tabular-nums text-[10.5px] font-bold text-[#7A5E21] shrink-0">
+            <span className="inline-flex items-center gap-1 rounded-lg border border-[#B8965A]/45 bg-[#B8965A]/[0.12] pl-2 pr-1 py-0.5 ci-num tabular-nums text-[10.5px] font-bold text-[#7A5E21] shrink-0">
               <span>{activeTargetDateOverride}</span>
               <button
                 type="button"

@@ -36,6 +36,7 @@ const AdminPanel = React.lazy(() => import('../admin/AdminPanel'));
 import TimeTrackerPage from './timetracker/TimeTrackerPage';
 import DashaTrackerPage from './dasha/DashaTrackerPage';
 import TransitTrackerPage from './transits/TransitTrackerPage';
+const YourTimePage = React.lazy(() => import('./yourTime/YourTimePage'));
 
 const DemoBridgeAndGuard: React.FC = () => {
   const { isForcedDemoMode, isEmbeddedDemoMode } = useAuth();
@@ -209,6 +210,39 @@ const AppRoutes: React.FC = () => {
             <Route path=":pillar/:view" element={null} />
             <Route path=":profileId" element={null} />
           </Route>
+          <Route
+            path="your-time"
+            element={
+              <React.Suspense
+                fallback={
+                  <div className="min-h-full bg-[#FAF7F2] flex items-center justify-center px-6 py-20 text-center">
+                    <p className="font-['Plus_Jakarta_Sans',sans-serif] text-base font-bold text-[#3D3830]">
+                      Loading Your Time…
+                    </p>
+                  </div>
+                }
+              >
+                <YourTimePage />
+              </React.Suspense>
+            }
+          />
+          <Route
+            path="your-time/:tab"
+            element={
+              <React.Suspense
+                fallback={
+                  <div className="min-h-full bg-[#FAF7F2] flex items-center justify-center px-6 py-20 text-center">
+                    <p className="font-['Plus_Jakarta_Sans',sans-serif] text-base font-bold text-[#3D3830]">
+                      Loading Your Time…
+                    </p>
+                  </div>
+                }
+              >
+                <YourTimePage />
+              </React.Suspense>
+            }
+          />
+          <Route path="timing" element={<Navigate to="/app/your-time" replace />} />
           <Route path="timing/time-tracker" element={<TimeTrackerPage />} />
           <Route path="time-tracker" element={<Navigate to="/app/timing/time-tracker" replace />} />
           <Route path="timing/dasha-tracker" element={<DashaTrackerPage />} />

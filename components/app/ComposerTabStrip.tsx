@@ -37,8 +37,7 @@ interface ComposerTabStripProps {
   pastCompanionConversations: ConversationRecord[];
   recentConversations: ConversationRecord[];
   isStreamingTabId?: string | null;
-  isExpanded: boolean;
-  onToggleExpand: () => void;
+  onMinimizeComposer: () => void;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
   onReorderTabs: (orderedTabIds: string[]) => void;
@@ -65,12 +64,20 @@ interface PopoverCoords {
 }
 
 const MOBILE_MAX_VISIBLE_TABS = 3;
-const MIN_DESKTOP_TAB_WIDTH = 128;
-const MAX_DESKTOP_TAB_WIDTH = 188;
+const MIN_DESKTOP_TAB_WIDTH = 96;
+const MAX_DESKTOP_TAB_WIDTH = 168;
+const MIN_DESKTOP_ACTIVE_TAB_WIDTH = 140;
+const MAX_DESKTOP_ACTIVE_TAB_WIDTH = 320;
 
-function estimateDesktopTabWidth(tab: ActiveChatTab): number {
+function estimateDesktopTabWidth(tab: ActiveChatTab, isActive: boolean): number {
   const cleanLen = tab.label.trim().length;
-  return Math.max(MIN_DESKTOP_TAB_WIDTH, Math.min(MAX_DESKTOP_TAB_WIDTH, cleanLen * 7.2 + 64));
+  if (isActive) {
+    return Math.max(
+      MIN_DESKTOP_ACTIVE_TAB_WIDTH,
+      Math.min(MAX_DESKTOP_ACTIVE_TAB_WIDTH, cleanLen * 7.6 + 76)
+    );
+  }
+  return Math.max(MIN_DESKTOP_TAB_WIDTH, Math.min(MAX_DESKTOP_TAB_WIDTH, cleanLen * 6.8 + 52));
 }
 
 const COMPANION_QUICK_TYPES: Array<{
@@ -97,8 +104,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
   pastCompanionConversations,
   recentConversations,
   isStreamingTabId = null,
-  isExpanded,
-  onToggleExpand,
+  onMinimizeComposer,
   onSelectTab,
   onCloseTab,
   onReorderTabs,
@@ -204,12 +210,13 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
     }
 
     // Desktop width-aware partitioning
-    const addControlReserve = 30;
+    const addControlReserve = 32;
     const overflowControlReserve = 28;
     const gapPx = 1;
 
     const totalAllWidth = tabs.reduce(
-      (sum, t, idx) => sum + estimateDesktopTabWidth(t) + (idx > 0 ? gapPx : 0),
+      (sum, t, idx) =>
+        sum + estimateDesktopTabWidth(t, t.tabId === activeTabId) + (idx > 0 ? gapPx : 0),
       0
     );
 
@@ -217,19 +224,19 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
       return { visibleTabs: tabs, overflowTabs: [] as ActiveChatTab[] };
     }
 
-    const budget = Math.max(150, trackWidth - addControlReserve - overflowControlReserve);
+    const budget = Math.max(180, trackWidth - addControlReserve - overflowControlReserve);
     const activeTab = tabs.find((t) => t.tabId === activeTabId) || tabs[0];
     const chosenIds = new Set<string>();
     let usedWidth = 0;
 
     if (activeTab) {
       chosenIds.add(activeTab.tabId);
-      usedWidth = estimateDesktopTabWidth(activeTab);
+      usedWidth = estimateDesktopTabWidth(activeTab, true);
     }
 
     for (const tab of tabs) {
       if (chosenIds.has(tab.tabId)) continue;
-      const w = estimateDesktopTabWidth(tab) + gapPx;
+      const w = estimateDesktopTabWidth(tab, false) + gapPx;
       if (usedWidth + w <= budget || chosenIds.size < 2) {
         chosenIds.add(tab.tabId);
         usedWidth += w;
@@ -1135,8 +1142,12 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                 }}
                 className={`group relative flex items-center gap-1.5 h-[32px] text-[11.5px] rounded-t-[10px] transition-all duration-150 ${
                   isMobile
-                    ? 'flex-1 basis-0 min-w-[84px] max-w-[160px]'
-                    : 'min-w-[128px] max-w-[196px] shrink-0'
+                    ? isActive
+                      ? 'flex-[2.4] basis-0 min-w-[118px] max-w-[65%]'
+                      : 'flex-[0.8] basis-0 min-w-[44px] max-w-[112px]'
+                    : isActive
+                    ? 'min-w-[140px] max-w-[320px] shrink-0'
+                    : 'min-w-[96px] max-w-[168px] shrink'
                 } ${
                   isActive
                     ? 'z-10 bg-[#FFFFFF] text-[#3D3830] font-bold border border-b-0 border-[rgba(61,56,48,0.18)] shadow-[inset_0_2px_0_#B8965A,0_-2px_6px_rgba(61,56,48,0.08)]'
@@ -1144,10 +1155,10 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                 } ${isBeingDragged ? 'opacity-45' : ''} ${
                   isDropTarget ? 'ring-1 ring-inset ring-[#B8965A] bg-[#FAF7F2]' : ''
                 } ${
-                  !isEditing && canCustomizeTab && isClosable
-                    ? 'pl-2.5 pr-11'
-                    : !isEditing && (canCustomizeTab || isClosable)
-                    ? 'pl-2.5 pr-7'
+                  !isEditing && isActive && canCustomizeTab && isClosable
+                    ? 'pl-2.5 pr-9'
+                    : !isEditing && (canCustomizeTab || (isActive && isClosable))
+                    ? 'pl-2.5 pr-6'
                     : 'px-2.5'
                 }`}
               >
@@ -1179,15 +1190,48 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                   <Tooltip content={tabTooltip} placement="top" className="min-w-0 flex-1 max-w-full">
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      tabIndex={isActive ? 0 : -1}
+                      data-composer-tab-btn="true"
                       onClick={() => {
                         if (touchMetaRef.current?.suppressNextClick) return;
                         onSelectTab(tab.tabId);
+                      }}
+                      onKeyDown={(e) => {
+                        if (
+                          e.key !== 'ArrowLeft' &&
+                          e.key !== 'ArrowRight' &&
+                          e.key !== 'Home' &&
+                          e.key !== 'End'
+                        ) {
+                          return;
+                        }
+                        if (visibleTabs.length < 2) return;
+                        e.preventDefault();
+                        let nextIdx = idx;
+                        if (e.key === 'ArrowRight') {
+                          nextIdx = (idx + 1) % visibleTabs.length;
+                        } else if (e.key === 'ArrowLeft') {
+                          nextIdx = (idx - 1 + visibleTabs.length) % visibleTabs.length;
+                        } else if (e.key === 'Home') {
+                          nextIdx = 0;
+                        } else if (e.key === 'End') {
+                          nextIdx = visibleTabs.length - 1;
+                        }
+                        const targetTab = visibleTabs[nextIdx];
+                        if (!targetTab) return;
+                        onSelectTab(targetTab.tabId);
+                        const buttons = trackRef.current?.querySelectorAll<HTMLButtonElement>(
+                          '[data-composer-tab-btn="true"]'
+                        );
+                        buttons?.[nextIdx]?.focus();
                       }}
                       onDoubleClick={(e) => {
                         e.stopPropagation();
                         startEditingTab(tab);
                       }}
-                      className="inline-flex items-center gap-1.5 w-full min-w-0 cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 w-full min-w-0 cursor-pointer whitespace-nowrap cc-focus-ring rounded-md"
                     >
                       {renderTabIcon(tab, isActive)}
                       <span className="truncate">{tab.label}</span>
@@ -1203,7 +1247,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
 
                 {!isEditing && (canCustomizeTab || isClosable) && (
                   <div
-                    className={`absolute right-1.5 top-1/2 -translate-y-1/2 z-10 flex items-center gap-0.5 rounded-full px-0.5 py-0.5 transition-opacity ${
+                    className={`absolute right-1 top-1/2 -translate-y-1/2 z-10 flex items-center gap-0.5 rounded-full px-0.5 py-0.5 transition-opacity ${
                       isActive
                         ? 'bg-[#FFFFFF]/95'
                         : 'bg-[#EFEAE0]/90 group-hover:bg-[#FAF7F2]/90'
@@ -1339,7 +1383,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                 onQuickAddTab();
               }}
               aria-label="Open a new chat tab"
-              className={`inline-flex h-[31px] w-7 items-center justify-center transition-colors duration-150 ${
+              className={`inline-flex h-[32px] w-9 sm:w-8 items-center justify-center transition-colors duration-150 ${
                 canAddMore
                   ? 'text-[#5C5449] hover:bg-[#FDFBF7]/55 hover:text-[#3D3830] cursor-pointer'
                   : 'text-[#8B8275]/40 cursor-not-allowed'
@@ -1351,28 +1395,16 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
         </div>
       </div>
 
-      {/* Far Right End of Tray: Expand / Collapse Composer Chevron */}
-      <div className="shrink-0 flex items-stretch border-l border-[#3D3830]/10">
-        <Tooltip
-          content={isExpanded ? 'Hide tools & settings' : 'Show tools & settings'}
-          placement="top"
-        >
+      {/* Far Right End of Tray: Dedicated Minimize Composer Chevron (Option 1) */}
+      <div className="shrink-0 flex items-stretch border-l border-[#3D3830]/12">
+        <Tooltip content="Minimize composer for reading" placement="top">
           <button
             type="button"
-            onClick={onToggleExpand}
-            aria-expanded={isExpanded}
-            aria-label={
-              isExpanded
-                ? 'Collapse composer tools and controls'
-                : 'Expand composer tools and controls'
-            }
-            className="inline-flex h-[31px] w-7 items-center justify-center text-[#5C5449] hover:bg-[#FDFBF7]/55 hover:text-[#3D3830] transition-colors duration-150 cursor-pointer"
+            onClick={onMinimizeComposer}
+            aria-label="Minimize composer for reading"
+            className="inline-flex h-[32px] min-w-[36px] w-9 items-center justify-center text-[#5C5449] hover:bg-[#FDFBF7]/70 hover:text-[#3D3830] active:bg-[#EAE3D7]/60 transition-colors duration-150 cursor-pointer cc-focus-ring"
           >
-            {isExpanded ? (
-              <ChevronDown className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronUp className="h-3.5 w-3.5" />
-            )}
+            <ChevronDown className="h-4 w-4" />
           </button>
         </Tooltip>
       </div>

@@ -341,8 +341,8 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                             ? 'bg-gradient-to-b from-[#D8CBB3] to-[#CFC0A5] border-[#8B7355]/40 font-bold text-[#2F2A22] shadow-[inset_0_1px_0_rgba(255,255,255,0.55)]'
                             : 'bg-[#25221E] border-[#25221E] font-extrabold text-[#FAF7F2]'
                           : isTactical
-                          ? 'bg-[#FFFFFF] border-[#3D3830]/14 font-bold text-[#3D3830] hover:border-[#C5A357]'
-                          : 'bg-[#FAF7F2] border-[#3D3830]/14 font-bold text-[#3D3830] hover:border-[#B8965A]'
+                          ? 'bg-[#FFFFFF] border-[#3D3830]/[0.14] font-bold text-[#3D3830] hover:border-[#C5A357]'
+                          : 'bg-[#FAF7F2] border-[#3D3830]/[0.14] font-bold text-[#3D3830] hover:border-[#B8965A]'
                       }`}
                     >
                       {entity.label}
@@ -442,7 +442,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
       {effectiveViewMode === 'grid' && (
         <div
           className={`ci-cq-table-scroll rounded-xl border ${
-            isTactical ? 'border-[#3D3830]/14 bg-[#FFFFFF]' : 'border-[#DED6C8]'
+            isTactical ? 'border-[#3D3830]/[0.14] bg-[#FFFFFF]' : 'border-[#DED6C8]'
           }`}
         >
           <div
@@ -569,7 +569,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                             ? 'ring-2 ring-inset ring-[#C5A357]'
                             : isCrosshair
                             ? isTactical
-                              ? 'bg-[#DED2BD]/28'
+                              ? 'bg-[#DED2BD]/[0.28]'
                               : 'brightness-[0.96]'
                             : ''
                         } ${onCellClick ? 'cursor-pointer' : 'cursor-default'}`}

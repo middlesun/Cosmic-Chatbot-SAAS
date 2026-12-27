@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -17,6 +18,7 @@ import {
   Languages,
   Layers,
   Lightbulb,
+  ListOrdered,
   Loader2,
   Pencil,
   Plus,
@@ -225,6 +227,14 @@ interface MessageThreadProps {
     targetLangSlug: string
   ) => void;
   onShowOriginalMessage?: (messageId: string) => void;
+  /** Optional floating right-rail actions (Birth Chart & Question Index above scroll arrows). */
+  onOpenBirthChart?: () => void;
+  birthChartOpen?: boolean;
+  questionCount?: number;
+  onToggleQuestionIndex?: () => void;
+  questionIndexOpen?: boolean;
+  floatingRailBottomClass?: string;
+  isComposerMinimized?: boolean;
 }
 
 
@@ -624,6 +634,13 @@ const MessageThread: React.FC<MessageThreadProps> = ({
   activeLangOverrideByMsg,
   onTranslateMessage,
   onShowOriginalMessage,
+  onOpenBirthChart,
+  birthChartOpen = false,
+  questionCount = 0,
+  onToggleQuestionIndex,
+  questionIndexOpen = false,
+  floatingRailBottomClass = 'bottom-32 sm:bottom-36',
+  isComposerMinimized = false,
 }) => {
   const normalizedExpertSlug = normalizeCouncilSlug(expertSlug);
   const isWesternSystem =
@@ -667,7 +684,19 @@ const MessageThread: React.FC<MessageThreadProps> = ({
   const [isScrollingActive, setIsScrollingActive] = useState(false);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const lastScrollTopRef = useRef<number>(0);
   const emptyDropdownRef = useRef<HTMLDivElement | null>(null);
+  const emptyCouncilBtnRef = useRef<HTMLButtonElement | null>(null);
+  const emptyProfileBtnRef = useRef<HTMLButtonElement | null>(null);
+  const emptyPortalMenuRef = useRef<HTMLDivElement | null>(null);
+  const [emptyMenuCoords, setEmptyMenuCoords] = useState<{
+    left: number;
+    width: number;
+    top?: number;
+    bottom?: number;
+    maxHeight: number;
+    direction: 'up' | 'down';
+  } | null>(null);
   const holdRafRef = useRef<number | null>(null);
   const holdTimerRef = useRef<number | null>(null);
   const scrollIdleTimerRef = useRef<number | null>(null);
@@ -688,26 +717,91 @@ const MessageThread: React.FC<MessageThreadProps> = ({
     setOpenTranslatePickerMsgId(null);
   }, [conversation?.id]);
 
-  // Dismiss New Chat dropdowns on outside pointerdown or Escape
+  const computeEmptyMenuCoords = useCallback((kind: 'council' | 'profile') => {
+    if (typeof window === 'undefined') return null;
+    const anchorEl =
+      kind === 'council' ? emptyCouncilBtnRef.current : emptyProfileBtnRef.current;
+    if (!anchorEl) return null;
+
+    const rect = anchorEl.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 12;
+    const gap = 8;
+    const isNarrow = vw < 640;
+
+    const width = Math.min(isNarrow ? 304 : 288, vw - margin * 2);
+    let left = isNarrow ? Math.round((vw - width) / 2) : rect.left;
+    if (kind === 'profile' && !isNarrow) {
+      left = rect.right - width;
+    }
+    if (left + width > vw - margin) {
+      left = vw - margin - width;
+    }
+    if (left < margin) {
+      left = margin;
+    }
+
+    const spaceBelow = vh - rect.bottom - margin - gap;
+    const spaceAbove = rect.top - margin - gap;
+    const direction: 'up' | 'down' =
+      spaceBelow < 220 && spaceAbove > spaceBelow ? 'up' : 'down';
+    const availableV = direction === 'up' ? spaceAbove : spaceBelow;
+    const maxHeight = Math.max(150, Math.min(280, availableV));
+
+    return direction === 'up'
+      ? { left, width, bottom: vh - rect.top + gap, maxHeight, direction }
+      : { left, width, top: rect.bottom + gap, maxHeight, direction };
+  }, []);
+
+  // Keep portaled empty-state dropdown positioned on open/resize/scroll; dismiss on outside click or Escape
   useEffect(() => {
-    if (!openEmptyDropdown) return;
+    if (!openEmptyDropdown) {
+      setEmptyMenuCoords(null);
+      return;
+    }
+
+    const syncCoords = () => {
+      const next = computeEmptyMenuCoords(openEmptyDropdown);
+      if (next) setEmptyMenuCoords(next);
+    };
+    syncCoords();
+
     const handlePointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null;
-      if (emptyDropdownRef.current && target && emptyDropdownRef.current.contains(target)) {
-        return;
-      }
+      if (!target) return;
+      if (emptyDropdownRef.current?.contains(target)) return;
+      if (emptyPortalMenuRef.current?.contains(target)) return;
       setOpenEmptyDropdown(null);
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenEmptyDropdown(null);
+      if (e.key === 'Escape') {
+        const trigger =
+          openEmptyDropdown === 'council'
+            ? emptyCouncilBtnRef.current
+            : emptyProfileBtnRef.current;
+        setOpenEmptyDropdown(null);
+        trigger?.focus();
+      }
     };
+    const handleScrollOrResize = (e: Event) => {
+      if (e.target instanceof Node && emptyPortalMenuRef.current?.contains(e.target)) {
+        return;
+      }
+      syncCoords();
+    };
+
     document.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleScrollOrResize);
+    window.addEventListener('scroll', handleScrollOrResize, true);
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleScrollOrResize);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
     };
-  }, [openEmptyDropdown]);
+  }, [openEmptyDropdown, computeEmptyMenuCoords]);
 
   // Dismiss per-message translate picker on outside pointerdown or Escape
   useEffect(() => {
@@ -885,10 +979,25 @@ const MessageThread: React.FC<MessageThreadProps> = ({
   }, []);
 
   const handleThreadScroll = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (el) {
+      lastScrollTopRef.current = el.scrollTop;
+    }
     updateScrollState();
     setIsScrollingActive(true);
     scheduleHideScrollControls();
   }, [updateScrollState, scheduleHideScrollControls]);
+
+  // Preserve reading scroll position synchronously when composer minimizes/restores
+  useLayoutEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const savedTop = lastScrollTopRef.current;
+    if (Math.abs(el.scrollTop - savedTop) > 1) {
+      el.scrollTop = savedTop;
+    }
+    updateScrollState();
+  }, [isComposerMinimized, updateScrollState]);
 
   useEffect(() => {
     updateScrollState();
@@ -1246,133 +1355,79 @@ const MessageThread: React.FC<MessageThreadProps> = ({
       );
     }
 
-    const newChatActionButtons = (
-      <div
-        ref={emptyDropdownRef}
-        className="relative flex flex-wrap items-center justify-center gap-2.5 pt-1 w-full"
-      >
-        {/* 1. Council Guide Dropdown */}
-        <div className="sm:relative">
-          <button
-            type="button"
-            onClick={() =>
-              setOpenEmptyDropdown((prev) => (prev === 'council' ? null : 'council'))
-            }
-            aria-expanded={openEmptyDropdown === 'council'}
-            aria-haspopup="listbox"
-            className={`min-h-[44px] inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors cursor-pointer ${
-              openEmptyDropdown === 'council'
-                ? 'border-[#3D3830]/35 bg-[#F1ECE3] text-[#3D3830]'
-                : 'border-[#3D3830]/15 bg-[#FDFBF7] text-[#3D3830] hover:bg-[#F1ECE3]'
-            }`}
-          >
-            <span className="truncate max-w-[160px]">{activeExpertLabel}</span>
-            <ChevronDown
-              className={`h-3.5 w-3.5 text-[#8B7355] shrink-0 transition-transform duration-150 ${
-                openEmptyDropdown === 'council' ? 'rotate-180' : ''
-              }`}
-            />
-          </button>
-
-          {openEmptyDropdown === 'council' && (
+    const emptyDropdownPortal =
+      openEmptyDropdown && emptyMenuCoords && typeof document !== 'undefined'
+        ? createPortal(
             <div
+              ref={emptyPortalMenuRef}
               role="listbox"
-              aria-label="Choose Council Guide"
-              className="animate-cc-dropdown-down absolute left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0 mt-2 w-[min(18rem,calc(100vw-2.5rem))] sm:w-72 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-xl overflow-hidden text-left z-30"
+              aria-label={
+                openEmptyDropdown === 'council'
+                  ? 'Choose Council Guide'
+                  : 'Choose Birth Chart Profile'
+              }
+              onKeyDown={(e) => {
+                if (
+                  e.key !== 'ArrowDown' &&
+                  e.key !== 'ArrowUp' &&
+                  e.key !== 'Home' &&
+                  e.key !== 'End'
+                ) {
+                  return;
+                }
+                const items = Array.from(
+                  emptyPortalMenuRef.current?.querySelectorAll<HTMLButtonElement>(
+                    '[role="option"]'
+                  ) || []
+                );
+                if (items.length === 0) return;
+                e.preventDefault();
+                const currentIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+                let nextIdx = 0;
+                if (e.key === 'ArrowDown') {
+                  nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % items.length;
+                } else if (e.key === 'ArrowUp') {
+                  nextIdx = currentIdx <= 0 ? items.length - 1 : currentIdx - 1;
+                } else if (e.key === 'Home') {
+                  nextIdx = 0;
+                } else if (e.key === 'End') {
+                  nextIdx = items.length - 1;
+                }
+                items[nextIdx]?.focus();
+              }}
+              style={{
+                position: 'fixed',
+                left: `${emptyMenuCoords.left}px`,
+                width: `${emptyMenuCoords.width}px`,
+                zIndex: 240,
+                ...(emptyMenuCoords.direction === 'up'
+                  ? { bottom: `${emptyMenuCoords.bottom}px` }
+                  : { top: `${emptyMenuCoords.top}px` }),
+              }}
+              className={`${
+                emptyMenuCoords.direction === 'up'
+                  ? 'animate-cc-dropdown-up'
+                  : 'animate-cc-dropdown-down'
+              } motion-reduce:animate-none rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-[0_20px_48px_-12px_rgba(61,56,48,0.24),0_4px_12px_-4px_rgba(61,56,48,0.08)] overflow-hidden text-left`}
             >
-              <div className="max-h-64 overflow-y-auto p-1.5 space-y-0.5">
-                {(catalog?.experts || []).map((opt) => {
-                  const isSelected = expertSlug === opt.slug;
-                  return (
-                    <button
-                      key={opt.slug}
-                      type="button"
-                      role="option"
-                      aria-selected={isSelected}
-                      onClick={() => {
-                        setOpenEmptyDropdown(null);
-                        onChangeExpert?.(opt.slug);
-                      }}
-                      className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left transition-colors cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#F1ECE3] text-[#3D3830]'
-                          : 'hover:bg-[#F1ECE3]/75 text-[#3D3830]'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-medium text-[#3D3830] truncate">
-                          {opt.displayName}
-                        </p>
-                        {opt.subtitle && (
-                          <p className="text-[11px] text-[#8B8275] truncate mt-0.5">
-                            {opt.subtitle}
-                          </p>
-                        )}
-                      </div>
-                      {isSelected && <Check className="h-3.5 w-3.5 text-[#2D6A4F] shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 2. Profile / Chart Scrollable Dropdown with Pinned Bottom "Add New" */}
-        <div className="sm:relative">
-          <button
-            type="button"
-            onClick={() =>
-              setOpenEmptyDropdown((prev) => (prev === 'profile' ? null : 'profile'))
-            }
-            aria-expanded={openEmptyDropdown === 'profile'}
-            aria-haspopup="listbox"
-            className={`min-h-[44px] inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors cursor-pointer ${
-              profile
-                ? 'border-[#4A453D] bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
-                : openEmptyDropdown === 'profile'
-                ? 'border-[#3D3830]/35 bg-[#F1ECE3] text-[#3D3830]'
-                : 'border-[#3D3830]/15 bg-[#FDFBF7] text-[#3D3830] hover:bg-[#F1ECE3]'
-            }`}
-          >
-            <UserCheck
-              className={`h-3.5 w-3.5 shrink-0 ${
-                profile ? 'text-[#FAF7F2]/85' : 'text-[#8B7355]'
-              }`}
-            />
-            <span className="truncate max-w-[150px]">{activeProfileButtonLabel}</span>
-            <ChevronDown
-              className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
-                profile ? 'text-[#FAF7F2]/80' : 'text-[#8B7355]'
-              } ${openEmptyDropdown === 'profile' ? 'rotate-180' : ''}`}
-            />
-          </button>
-
-          {openEmptyDropdown === 'profile' && (
-            <div
-              role="listbox"
-              aria-label="Choose Birth Chart Profile"
-              className="animate-cc-dropdown-down absolute left-1/2 -translate-x-1/2 mt-2 w-[min(18rem,calc(100vw-2.5rem))] sm:w-72 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-xl overflow-hidden text-left z-30"
-            >
-              <div className="max-h-56 overflow-y-auto p-1.5 space-y-0.5">
-                {profiles.length === 0 ? (
-                  <p className="px-3 py-3 text-xs text-[#8B8275] text-center">
-                    No saved birth charts yet — optional for companionship, used for natal astrology readings.
-                  </p>
-                ) : (
-                  profiles.map((p) => {
-                    const isSelected = profile?.id === p.id;
+              {openEmptyDropdown === 'council' ? (
+                <div
+                  style={{ maxHeight: `${emptyMenuCoords.maxHeight}px` }}
+                  className="overflow-y-auto overscroll-contain p-1.5 space-y-0.5"
+                >
+                  {(catalog?.experts || []).map((opt) => {
+                    const isSelected = expertSlug === opt.slug;
                     return (
                       <button
-                        key={p.id}
+                        key={opt.slug}
                         type="button"
                         role="option"
                         aria-selected={isSelected}
                         onClick={() => {
                           setOpenEmptyDropdown(null);
-                          onSelectProfile(p.id);
+                          onChangeExpert?.(opt.slug);
                         }}
-                        className={`w-full min-h-[42px] flex items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left transition-colors cursor-pointer ${
+                        className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left transition-colors cursor-pointer ${
                           isSelected
                             ? 'bg-[#F1ECE3] text-[#3D3830]'
                             : 'hover:bg-[#F1ECE3]/75 text-[#3D3830]'
@@ -1380,53 +1435,163 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                       >
                         <div className="min-w-0 flex-1">
                           <p className="text-xs font-medium text-[#3D3830] truncate">
-                            {getProfileDisplayLabel(p)}
+                            {opt.displayName}
                           </p>
-                          <p className="text-[11px] text-[#8B8275] truncate">
-                            {formatReadableDate(p.birth_date)} · {p.birth_city}
-                            {p.birth_country ? `, ${p.birth_country}` : ''}
-                          </p>
+                          {opt.subtitle && (
+                            <p className="text-[11px] text-[#8B8275] truncate mt-0.5">
+                              {opt.subtitle}
+                            </p>
+                          )}
                         </div>
                         {isSelected && <Check className="h-3.5 w-3.5 text-[#2D6A4F] shrink-0" />}
                       </button>
                     );
-                  })
-                )}
-              </div>
+                  })}
+                </div>
+              ) : (
+                <>
+                  <div
+                    style={{ maxHeight: `${Math.max(120, emptyMenuCoords.maxHeight - 58)}px` }}
+                    className="overflow-y-auto overscroll-contain p-1.5 space-y-0.5"
+                  >
+                    {profiles.length === 0 ? (
+                      <p className="px-3 py-3 text-xs text-[#8B8275] text-center">
+                        No saved birth charts yet — optional for companionship, used for natal astrology readings.
+                      </p>
+                    ) : (
+                      profiles.map((p) => {
+                        const isSelected = profile?.id === p.id;
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            onClick={() => {
+                              setOpenEmptyDropdown(null);
+                              onSelectProfile(p.id);
+                            }}
+                            className={`w-full min-h-[42px] flex items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#F1ECE3] text-[#3D3830]'
+                                : 'hover:bg-[#F1ECE3]/75 text-[#3D3830]'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-medium text-[#3D3830] truncate">
+                                {getProfileDisplayLabel(p)}
+                              </p>
+                              <p className="text-[11px] text-[#8B8275] truncate">
+                                {formatReadableDate(p.birth_date)} · {p.birth_city}
+                                {p.birth_country ? `, ${p.birth_country}` : ''}
+                              </p>
+                            </div>
+                            {isSelected && <Check className="h-3.5 w-3.5 text-[#2D6A4F] shrink-0" />}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
 
-              <div className="border-t border-[#3D3830]/10 p-1.5 bg-[#FAF7F2]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpenEmptyDropdown(null);
-                    onOpenAddChartModal();
-                  }}
-                  className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] px-3 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5 shrink-0" />
-                  <span>Add New</span>
-                </button>
-              </div>
-            </div>
-          )}
+                  <div className="border-t border-[#3D3830]/10 p-1.5 bg-[#FAF7F2]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenEmptyDropdown(null);
+                        onOpenAddChartModal();
+                      }}
+                      className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] px-3 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5 shrink-0" />
+                      <span>Add New</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>,
+            document.body
+          )
+        : null;
+
+    const newChatActionButtons = (
+      <div
+        ref={emptyDropdownRef}
+        className="flex flex-col items-center gap-2.5 pt-1 w-full max-w-md mx-auto"
+      >
+        {/* Row 1: Primary Council Guide + Birth Profile pair cleanly side-by-side */}
+        <div className="flex items-center justify-center gap-2 w-full">
+          <button
+            ref={emptyCouncilBtnRef}
+            type="button"
+            onClick={() =>
+              setOpenEmptyDropdown((prev) => (prev === 'council' ? null : 'council'))
+            }
+            aria-expanded={openEmptyDropdown === 'council'}
+            aria-haspopup="listbox"
+            className={`flex-1 sm:flex-initial min-w-0 min-h-[44px] inline-flex items-center justify-between sm:justify-center gap-2 rounded-full border px-3.5 sm:px-4 py-2 text-xs font-medium transition-colors cursor-pointer cc-focus-ring ${
+              openEmptyDropdown === 'council'
+                ? 'border-[#3D3830]/35 bg-[#F1ECE3] text-[#3D3830]'
+                : 'border-[#3D3830]/15 bg-[#FDFBF7] text-[#3D3830] hover:bg-[#F1ECE3]'
+            }`}
+          >
+            <span className="truncate">{activeExpertLabel}</span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 text-[#8B7355] shrink-0 transition-transform duration-150 ${
+                openEmptyDropdown === 'council' ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          <button
+            ref={emptyProfileBtnRef}
+            type="button"
+            onClick={() =>
+              setOpenEmptyDropdown((prev) => (prev === 'profile' ? null : 'profile'))
+            }
+            aria-expanded={openEmptyDropdown === 'profile'}
+            aria-haspopup="listbox"
+            className={`flex-1 sm:flex-initial min-w-0 min-h-[44px] inline-flex items-center justify-between sm:justify-center gap-2 rounded-full border px-3.5 sm:px-4 py-2 text-xs font-medium transition-colors cursor-pointer cc-focus-ring ${
+              profile
+                ? 'border-[#4A453D] bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
+                : openEmptyDropdown === 'profile'
+                ? 'border-[#3D3830]/35 bg-[#F1ECE3] text-[#3D3830]'
+                : 'border-[#3D3830]/15 bg-[#FDFBF7] text-[#3D3830] hover:bg-[#F1ECE3]'
+            }`}
+          >
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              <UserCheck
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  profile ? 'text-[#FAF7F2]/85' : 'text-[#8B7355]'
+                }`}
+              />
+              <span className="truncate">{activeProfileButtonLabel}</span>
+            </span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+                profile ? 'text-[#FAF7F2]/80' : 'text-[#8B7355]'
+              } ${openEmptyDropdown === 'profile' ? 'rotate-180' : ''}`}
+            />
+          </button>
         </div>
 
-        {/* 3. General Chart */}
+        {/* Row 2: Quiet General Chart secondary action tucked cleanly beneath */}
         <button
           type="button"
           onClick={() => {
             setOpenEmptyDropdown(null);
             onSelectGeneralChart();
           }}
-          className={`min-h-[44px] inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-medium transition-colors cursor-pointer cc-focus-ring ${
             generalReadyMode && !profile
-              ? 'border-[#4A453D]/40 bg-[#F1ECE3] text-[#3D3830]'
-              : 'border-[#3D3830]/15 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3]'
+              ? 'bg-[#F1ECE3] text-[#3D3830] border border-[#4A453D]/30'
+              : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3]/70'
           }`}
         >
-          <Sparkles className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
+          <Sparkles className="h-3 w-3 text-[#8B7355] shrink-0" />
           <span>General Chart</span>
         </button>
+
+        {emptyDropdownPortal}
       </div>
     );
 
@@ -1493,7 +1658,11 @@ const MessageThread: React.FC<MessageThreadProps> = ({
         ref={scrollContainerRef}
         onScroll={handleThreadScroll}
         key={conversation?.id || 'thread'}
-        className="animate-cc-tab-panel flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 md:px-8 pt-6 pb-36 sm:pb-40"
+        className={`animate-cc-tab-panel flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 ${
+          onOpenBirthChart || (onToggleQuestionIndex && questionCount >= 1)
+            ? 'pr-12 sm:px-6 sm:pr-14 md:px-8'
+            : 'md:px-8'
+        } pt-6 ${isComposerMinimized ? 'pb-20 sm:pb-24' : 'pb-36 sm:pb-40'}`}
       >
         <div className={`mx-auto max-w-2xl ${isBubbleThread ? 'space-y-4' : 'space-y-7'}`}>
           {/* Quiet Companion Identity Strip at top of Companion conversations */}
@@ -3360,55 +3529,105 @@ const MessageThread: React.FC<MessageThreadProps> = ({
         </div>
       </div>
 
-      {/* Smart Floating Scroll Controls — hidden by default, visible only while actively scrolling */}
-      {isScrollable && messages.length > 0 && (canScrollUp || canScrollDown) && (
+      {/* Floating Right Reading Rail: Birth Chart + Question Index (always visible) above Scroll Arrows (fade-on-idle, fixed anchor so icons above never jump) */}
+      {(onOpenBirthChart ||
+        (onToggleQuestionIndex && questionCount >= 1) ||
+        (isScrollable && messages.length > 0 && (canScrollUp || canScrollDown))) && (
         <div
-          onMouseEnter={() => {
-            isScrollHoveredRef.current = true;
-            if (scrollIdleTimerRef.current !== null) {
-              window.clearTimeout(scrollIdleTimerRef.current);
-              scrollIdleTimerRef.current = null;
-            }
-          }}
-          onMouseLeave={() => {
-            isScrollHoveredRef.current = false;
-            scheduleHideScrollControls();
-          }}
-          className={`absolute right-4 bottom-32 sm:bottom-36 z-20 transition-all duration-200 ${
-            isScrollingActive
-              ? 'opacity-100 pointer-events-auto translate-y-0'
-              : 'opacity-0 pointer-events-none translate-y-1'
-          }`}
+          className={`absolute right-2 sm:right-3.5 ${floatingRailBottomClass} z-20 flex flex-col items-center gap-2 pointer-events-none transition-[bottom] duration-200 motion-reduce:transition-none`}
         >
-          <Tooltip content="Tap to jump top/bottom · Hold to glide smoothly" placement="left">
-            <div className="flex flex-col rounded-2xl bg-[#EAE3D7]/90 backdrop-blur-md border border-[#3D3830]/15 shadow-md overflow-hidden">
+          {onOpenBirthChart && (
+            <Tooltip content="Open main birth chart (no charge)" placement="left">
               <button
                 type="button"
-                disabled={!canScrollUp}
-                onPointerDown={() => startHoldScroll('up')}
-                onPointerUp={() => handleScrollTap('up')}
-                onPointerLeave={stopHoldScroll}
-                onPointerCancel={stopHoldScroll}
-                aria-label="Scroll to top or hold to scroll up"
-                className="p-2 text-[#3D3830] hover:bg-[#FAF7F2]/70 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                onClick={onOpenBirthChart}
+                aria-label="Open main birth chart"
+                className={`pointer-events-auto inline-flex h-9 w-9 items-center justify-center rounded-2xl border backdrop-blur-md shadow-md transition-all active:scale-[0.95] cursor-pointer ${
+                  birthChartOpen
+                    ? 'border-[#B8965A] bg-[#F1ECE3] text-[#3D3830]'
+                    : 'border-[#3D3830]/15 bg-[#EAE3D7]/90 text-[#5C5449] hover:text-[#3D3830] hover:bg-[#FAF7F2]'
+                }`}
               >
-                <ChevronUp className="h-4 w-4" />
+                <Compass className="h-4 w-4 text-[#B8965A]" />
               </button>
-              <div className="h-px bg-[#3D3830]/10" />
+            </Tooltip>
+          )}
+
+          {onToggleQuestionIndex && questionCount >= 1 && (
+            <Tooltip content="Jump to any question" placement="left">
               <button
                 type="button"
-                disabled={!canScrollDown}
-                onPointerDown={() => startHoldScroll('down')}
-                onPointerUp={() => handleScrollTap('down')}
-                onPointerLeave={stopHoldScroll}
-                onPointerCancel={stopHoldScroll}
-                aria-label="Scroll to bottom or hold to scroll down"
-                className="p-2 text-[#3D3830] hover:bg-[#FAF7F2]/70 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                data-question-index-trigger="true"
+                onClick={onToggleQuestionIndex}
+                aria-expanded={questionIndexOpen}
+                aria-label={`Question index (${questionCount} ${questionCount === 1 ? 'question' : 'questions'})`}
+                className={`pointer-events-auto relative inline-flex h-9 w-9 items-center justify-center rounded-2xl border backdrop-blur-md shadow-md transition-all active:scale-[0.95] cursor-pointer ${
+                  questionIndexOpen
+                    ? 'border-[#B8965A] bg-[#F1ECE3] text-[#3D3830]'
+                    : 'border-[#3D3830]/15 bg-[#EAE3D7]/90 text-[#5C5449] hover:text-[#3D3830] hover:bg-[#FAF7F2]'
+                }`}
               >
-                <ChevronDown className="h-4 w-4" />
+                <ListOrdered className="h-4 w-4 text-[#8B7355]" />
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#3D3830] text-[#FAF7F2] font-mono text-[9.5px] leading-[16px] text-center font-bold tabular-nums">
+                  {questionCount > 99 ? '99+' : questionCount}
+                </span>
               </button>
-            </div>
-          </Tooltip>
+            </Tooltip>
+          )}
+
+          {/* Fixed-height slot keeps Birth Chart & Question Index stationary while scroll arrows fade in/out */}
+          <div className="h-[68px] flex items-end justify-center">
+            {isScrollable && messages.length > 0 && (canScrollUp || canScrollDown) && (
+              <div
+                onMouseEnter={() => {
+                  isScrollHoveredRef.current = true;
+                  if (scrollIdleTimerRef.current !== null) {
+                    window.clearTimeout(scrollIdleTimerRef.current);
+                    scrollIdleTimerRef.current = null;
+                  }
+                }}
+                onMouseLeave={() => {
+                  isScrollHoveredRef.current = false;
+                  scheduleHideScrollControls();
+                }}
+                className={`transition-all duration-200 ${
+                  isScrollingActive
+                    ? 'opacity-100 pointer-events-auto translate-y-0'
+                    : 'opacity-0 pointer-events-none translate-y-1'
+                }`}
+              >
+                <Tooltip content="Tap to jump top/bottom · Hold to glide smoothly" placement="left">
+                  <div className="flex flex-col rounded-2xl bg-[#EAE3D7]/90 backdrop-blur-md border border-[#3D3830]/15 shadow-md overflow-hidden">
+                    <button
+                      type="button"
+                      disabled={!canScrollUp}
+                      onPointerDown={() => startHoldScroll('up')}
+                      onPointerUp={() => handleScrollTap('up')}
+                      onPointerLeave={stopHoldScroll}
+                      onPointerCancel={stopHoldScroll}
+                      aria-label="Scroll to top or hold to scroll up"
+                      className="h-[33px] w-9 flex items-center justify-center text-[#3D3830] hover:bg-[#FAF7F2]/70 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                    >
+                      <ChevronUp className="h-4 w-4" />
+                    </button>
+                    <div className="h-px bg-[#3D3830]/10" />
+                    <button
+                      type="button"
+                      disabled={!canScrollDown}
+                      onPointerDown={() => startHoldScroll('down')}
+                      onPointerUp={() => handleScrollTap('down')}
+                      onPointerLeave={stopHoldScroll}
+                      onPointerCancel={stopHoldScroll}
+                      aria-label="Scroll to bottom or hold to scroll down"
+                      className="h-[33px] w-9 flex items-center justify-center text-[#3D3830] hover:bg-[#FAF7F2]/70 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                    >
+                      <ChevronDown className="h-4 w-4" />
+                    </button>
+                  </div>
+                </Tooltip>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

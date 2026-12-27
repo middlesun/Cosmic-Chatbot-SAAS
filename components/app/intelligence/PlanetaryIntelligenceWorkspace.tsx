@@ -1312,7 +1312,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     isLockedOut
                       ? 'border-[#DED6C8]/60 bg-[#FFFFFF]/60 text-[#8B8275] opacity-55 cursor-not-allowed'
                       : active
-                      ? 'border-[#3D3830]/28 bg-gradient-to-b from-[#D7C9B0] to-[#CFC0A5] text-[#2F2A22] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_1px_3px_rgba(45,38,28,0.08)] cursor-pointer'
+                      ? 'border-[#3D3830]/[0.28] bg-gradient-to-b from-[#D7C9B0] to-[#CFC0A5] text-[#2F2A22] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_1px_3px_rgba(45,38,28,0.08)] cursor-pointer'
                       : isPinned
                       ? 'border-[#B8965A] bg-[#F1ECE3] text-[#2F2A22] cursor-pointer'
                       : 'border-[#DED6C8] bg-[#FFFFFF] text-[#3D3830] hover:border-[#B8965A] cursor-pointer'
@@ -1376,16 +1376,16 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 <h2 className="ci-serif-display ci-cq-title-xl font-semibold tracking-tight text-[#F4EFE6]">
                   {activeRow.name}
                 </h2>
-                <span className="text-xs text-[#F4EFE6]/72 ci-num">
+                <span className="text-xs text-[#F4EFE6]/[0.72] ci-num">
                   {activeRow.fullSign} {activeRow.dms} · House {activeRow.house ?? '—'}
                 </span>
               </div>
-              <p className="text-[12.5px] text-[#F4EFE6]/78 leading-relaxed">
+              <p className="text-[12.5px] text-[#F4EFE6]/[0.78] leading-relaxed">
                 {glyphInfo.tagline}
               </p>
             </div>
 
-            <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#F4EFE6]/12 pt-3">
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#F4EFE6]/[0.07] pt-3">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -1403,8 +1403,8 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     isPinnedActive
                       ? 'border-[#B8965A] bg-[#B8965A] font-extrabold text-[#25221E] cursor-pointer'
                       : disablePinActive
-                      ? 'border-[#F4EFE6]/12 font-semibold text-[#F4EFE6]/40 cursor-not-allowed'
-                      : 'border-[#F4EFE6]/18 bg-[#FAF7F2]/[0.05] font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer'
+                      ? 'border-[#F4EFE6]/[0.06] font-semibold text-[#F4EFE6]/40 cursor-not-allowed'
+                      : 'border-[#F4EFE6]/[0.12] bg-[#FAF7F2]/[0.05] font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer'
                   }`}
                 >
                   <Pin className="h-3.5 w-3.5" />
@@ -2028,7 +2028,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                             }}
                             className={`min-h-[28px] rounded-lg border px-2 py-0.5 text-[11px] cursor-pointer ${
                               activeOverlayRows.length === 0
-                                ? 'border-[#3D3830]/28 bg-gradient-to-b from-[#D7C9B0] to-[#CFC0A5] font-bold text-[#2F2A22]'
+                                ? 'border-[#3D3830]/[0.28] bg-gradient-to-b from-[#D7C9B0] to-[#CFC0A5] font-bold text-[#2F2A22]'
                                 : 'border-transparent bg-[#EBE5DA] font-semibold text-[#5C5449] hover:text-[#3D3830]'
                             }`}
                           >
@@ -2960,7 +2960,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                         isLockedOut
                           ? 'bg-[#F1ECE3]/60 font-semibold text-[#8B8275] opacity-55 cursor-not-allowed'
                           : p.name === activeRow.name
-                          ? 'border border-[#3D3830]/28 bg-gradient-to-b from-[#D7C9B0] to-[#CFC0A5] font-bold text-[#2F2A22] cursor-pointer'
+                          ? 'border border-[#3D3830]/[0.28] bg-gradient-to-b from-[#D7C9B0] to-[#CFC0A5] font-bold text-[#2F2A22] cursor-pointer'
                           : 'bg-[#F1ECE3] font-semibold text-[#5C5449] hover:text-[#3D3830] cursor-pointer'
                       }`}
                     >
@@ -3054,7 +3054,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                           }}
                           className={`min-h-[28px] rounded-lg border px-2 py-0.5 text-[11px] cursor-pointer ${
                             activeOverlayRows.length === 0
-                              ? 'border-[#3D3830]/28 bg-gradient-to-b from-[#D7C9B0] to-[#CFC0A5] font-bold text-[#2F2A22]'
+                              ? 'border-[#3D3830]/[0.28] bg-gradient-to-b from-[#D7C9B0] to-[#CFC0A5] font-bold text-[#2F2A22]'
                               : 'border-transparent bg-[#EBE5DA] font-semibold text-[#5C5449] hover:text-[#3D3830]'
                           }`}
                         >

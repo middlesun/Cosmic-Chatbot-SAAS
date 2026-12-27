@@ -454,6 +454,52 @@ export function sortLanguagesEnglishFirst<
 }
 
 /**
+ * Merges a potentially partial language list (for example legacy 3-language DB rows
+ * or preview fixtures) with the full canonical 28-language catalog, preserving any
+ * custom entries and keeping English pinned first.
+ */
+export function mergeWithLanguageCatalog<
+  T extends { slug: string; displayName?: string; englishName?: string }
+>(items?: T[] | null): Array<{ slug: string; displayName: string; englishName?: string }> {
+  const bySlug = new Map<
+    string,
+    { slug: string; displayName: string; englishName?: string }
+  >();
+
+  for (const entryItem of LANGUAGE_CATALOG) {
+    bySlug.set(entryItem.slug.toLowerCase(), {
+      slug: entryItem.slug,
+      displayName: entryItem.englishName,
+      englishName: entryItem.englishName,
+    });
+  }
+
+  if (Array.isArray(items)) {
+    for (const item of items) {
+      const slug = String(item?.slug || '').trim();
+      if (!slug) continue;
+      const meta = resolveLanguageMeta(slug);
+      const key = (meta?.slug || slug).toLowerCase();
+      const existing = bySlug.get(key);
+      if (existing) {
+        // Keep canonical entry intact so English/native metadata stay consistent
+        if (item.displayName && item.displayName.trim() && !meta) {
+          existing.displayName = item.displayName.trim();
+        }
+      } else {
+        bySlug.set(key, {
+          slug,
+          displayName: (item.displayName || item.englishName || slug).trim(),
+          englishName: item.englishName,
+        });
+      }
+    }
+  }
+
+  return sortLanguagesEnglishFirst(Array.from(bySlug.values()));
+}
+
+/**
  * Universal Native-Language Editorial Doctrine.
  * One reusable instruction block ensuring non-English consultations and report editions read
  * like calm, thoughtful native editorial writing while preserving classical terms, exact numbers,

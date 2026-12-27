@@ -18,6 +18,7 @@ interface TransitDateBarProps {
   onStep: (unit: TimeStepUnit, delta: number) => void;
   onSetDate: (nextUtcDate: Date) => void;
   onResetNow: () => void;
+  theme?: 'default' | 'violet';
 }
 
 const STEP_BTN_CLS =
@@ -32,7 +33,9 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
   onStep,
   onSetDate,
   onResetNow,
+  theme = 'default',
 }) => {
+  const isViolet = theme === 'violet';
   const dateIso = formatDateOnlyInTz(referenceDate, timezone);
   const timeHHmm = formatTimeHHmmInTz(referenceDate, timezone);
   const tzShort = getTimezoneShortLabel(referenceDate, timezone);
@@ -57,7 +60,13 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
     : 'Future Reference';
 
   return (
-    <div className="rounded-2xl border border-white/[0.13] bg-[#161124]/72 px-3 py-2.5 sm:px-4 backdrop-blur-md space-y-2">
+    <div
+      className={`rounded-2xl backdrop-blur-md space-y-2 px-3 py-2.5 sm:px-4 ${
+        isViolet
+          ? 'bg-[#161124] border border-white/[0.08]'
+          : 'border border-white/[0.13] bg-[#161124]/72'
+      }`}
+    >
       <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-1.5 sm:gap-2">
         {/* Backward steps */}
         <div className="flex items-center gap-1">
@@ -99,7 +108,7 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
             <CustomDatePicker
               value={dateIso}
               onChange={handleDatePick}
-              tone="obsidian"
+              tone={isViolet ? 'violet' : 'obsidian'}
               size="sm"
               minYear={1900}
               maxYear={2100}
@@ -109,7 +118,13 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
             />
           </div>
 
-          <div className="inline-flex items-center gap-1 rounded-lg border border-white/[0.14] bg-[#25221E] px-1.5 py-1">
+          <div
+            className={`inline-flex items-center gap-1 rounded-lg px-1.5 py-1 ${
+              isViolet
+                ? 'border border-white/[0.08] bg-[#130E20]'
+                : 'border border-white/[0.14] bg-[#25221E]'
+            }`}
+          >
             <button
               type="button"
               onClick={() => onStep('hour', -1)}

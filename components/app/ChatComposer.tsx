@@ -6,6 +6,7 @@ import {
   Brain,
   Check,
   ChevronRight,
+  ChevronUp,
   FileText,
   HeartHandshake,
   HelpCircle,
@@ -91,6 +92,8 @@ interface ChatComposerProps {
   replyTarget: ChatMessageRecord | null;
   activeFollowups: string[];
   customPrompts: CustomPromptRecord[];
+  // UI restriction only — server-side authorization on /api/chat/prompts must be audited separately (deferred security finding).
+  canManagePrompts?: boolean;
   isStreaming: boolean;
   isThreadLocked?: boolean;
   isPreviewMode?: boolean;
@@ -117,6 +120,8 @@ interface ChatComposerProps {
   enableVoiceInput?: boolean;
   enableAttachments?: boolean;
   enableQuickTools?: boolean;
+  isComposerMinimized?: boolean;
+  onToggleComposerMinimized?: () => void;
 }
 
 interface SpeechRecognitionAlternativeLike {
@@ -273,6 +278,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
   replyTarget,
   activeFollowups,
   customPrompts,
+  canManagePrompts = false,
   isStreaming,
   isThreadLocked = false,
   isPreviewMode = false,
@@ -299,6 +305,8 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
   enableVoiceInput = true,
   enableAttachments = true,
   enableQuickTools = true,
+  isComposerMinimized = false,
+  onToggleComposerMinimized,
 }) => {
   const [isListening, setIsListening] = useState(false);
   const [composerNotice, setComposerNotice] = useState<string | null>(null);
@@ -384,20 +392,20 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
         return;
       }
 
-      // Clicked anywhere outside composer -> close '+', expanded drawer, and question suggestions
+      // Clicked anywhere outside composer -> close '+' and question suggestions.
+      // Intentionally preserve AI drafting tools (isExpanded) so scrolling/reading never collapses them.
       setIsPlusOpen(false);
       setPlusSubMenu(null);
-      setIsExpanded(false);
       setShowQuestionResults(false);
     };
 
     const handleKeyDownWindow = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsPlusOpen(false);
-        setPlusSubMenu(null);
-        setShowQuestionResults(false);
-        setIsExpanded(false);
-      }
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('[role="listbox"], [role="menu"]')) return;
+      setIsPlusOpen(false);
+      setPlusSubMenu(null);
+      setShowQuestionResults(false);
+      setIsExpanded(false);
     };
 
     document.addEventListener('pointerdown', handlePointerDown);
@@ -408,10 +416,15 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
     };
   }, []);
 
+  const isFinePointerHover = () =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
   const showSlashPrompts = useMemo(() => {
-    if (!draftText.startsWith('/')) return false;
+    if (!canManagePrompts || !draftText.startsWith('/')) return false;
     return !draftText.includes('\n') && draftText.length <= 24 && customPrompts.length > 0;
-  }, [draftText, customPrompts.length]);
+  }, [canManagePrompts, draftText, customPrompts.length]);
 
   const filteredSlashPrompts = useMemo(() => {
     if (!showSlashPrompts) return [];
@@ -748,17 +761,82 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
     composerPlaceholder,
   ]);
 
+  const minimizedPreviewText = draftText.trim();
+  const minimizedHintLabel = minimizedPreviewText
+    ? minimizedPreviewText
+    : attachments.length > 0 && replyTarget
+    ? `Reply + ${attachments.length} attachment${attachments.length > 1 ? 's' : ''}`
+    : attachments.length > 0
+    ? `${attachments.length} attachment${attachments.length > 1 ? 's' : ''} ready`
+    : replyTarget
+    ? 'Reply attached · Ask a follow-up…'
+    : 'Ask a follow-up…';
+
+  // Mark full composer wrapper inert while minimized without unmounting state/draft/attachments
+  useEffect(() => {
+    const el = composerRootRef.current?.querySelector<HTMLElement>('[data-composer-full="true"]');
+    if (!el) return;
+    (el as HTMLElement & { inert: boolean }).inert = isComposerMinimized;
+  }, [isComposerMinimized]);
+
   return (
-    <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-30 bg-transparent px-2.5 sm:px-4 md:px-6 pb-3 pt-1">
+    <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-30 bg-transparent px-2.5 sm:px-4 md:px-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1">
       {/* Seamless #FAF7F2 canvas floor from behind lower half of input box to viewport bottom so scrolled text vanishes behind the box and never peeks underneath */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[58px] bg-gradient-to-t from-[#FAF7F2] from-50% to-transparent"
+        className={`pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#FAF7F2] from-50% to-transparent transition-[height] duration-200 motion-reduce:transition-none ${
+          isComposerMinimized ? 'h-[48px]' : 'h-[58px]'
+        }`}
       />
       <div
         ref={composerRootRef}
-        className="pointer-events-auto mx-auto max-w-3xl min-w-0 space-y-1.5 relative"
+        className="pointer-events-auto mx-auto max-w-3xl min-w-0 relative"
       >
+        {/* Slim Option 1 Reading Bar (only visible when fully minimized) */}
+        {isComposerMinimized && (
+          <div className="animate-cc-tab-panel motion-reduce:animate-none flex items-center h-[40px] rounded-2xl border border-[#3D3830]/[0.18] bg-[#FDFBF7]/98 backdrop-blur-sm shadow-[0_8px_24px_-10px_rgba(31,34,41,0.22)] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => onToggleComposerMinimized?.()}
+              aria-label="Restore chat composer"
+              className="flex-1 min-w-0 h-full px-3.5 flex items-center gap-2 text-left hover:bg-[#F1ECE3]/55 active:bg-[#EAE3D7]/55 transition-colors cursor-pointer cc-focus-ring"
+            >
+              {minimizedPreviewText && (
+                <span className="shrink-0 rounded-md border border-[#B8965A]/40 bg-[#F7F1E5] px-1.5 py-0.5 text-[10px] font-bold text-[#8B7355] leading-none">
+                  Draft
+                </span>
+              )}
+              {!minimizedPreviewText && attachments.length > 0 && (
+                <span className="shrink-0 rounded-md border border-[#3D3830]/15 bg-[#F1ECE3] px-1.5 py-0.5 text-[10px] font-bold text-[#5C5449] leading-none tabular-nums">
+                  {attachments.length}
+                </span>
+              )}
+              <span
+                className={`truncate text-[13px] ${
+                  minimizedPreviewText ? 'text-[#3D3830] font-medium' : 'text-[#8B8275]'
+                }`}
+              >
+                {minimizedHintLabel}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onToggleComposerMinimized?.()}
+              aria-label="Restore chat composer"
+              className="shrink-0 h-full min-w-[38px] w-10 border-l border-[#3D3830]/10 inline-flex items-center justify-center text-[#5C5449] hover:bg-[#F1ECE3]/75 hover:text-[#3D3830] active:bg-[#EAE3D7]/70 transition-colors cursor-pointer cc-focus-ring"
+            >
+              <ChevronUp className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Full Composer Wrapper (non-destructively hidden via CSS when minimized so draft/tab/tools state survive verbatim) */}
+        <div
+          data-composer-full="true"
+          aria-hidden={isComposerMinimized}
+          className={isComposerMinimized ? 'hidden' : 'space-y-1.5'}
+        >
         {/* Hidden File Inputs */}
         <input
           ref={imageInputRef}
@@ -999,17 +1077,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
             pastCompanionConversations={pastCompanionConversations}
             recentConversations={recentConversations}
             isStreamingTabId={isStreamingTabId}
-            isExpanded={isExpanded}
-            onToggleExpand={() => {
-              setIsExpanded((prev) => {
-                const next = !prev;
-                if (next) {
-                  setIsPlusOpen(false);
-                  setPlusSubMenu(null);
-                }
-                return next;
-              });
-            }}
+            onMinimizeComposer={() => onToggleComposerMinimized?.()}
             onSelectTab={onSelectTab}
             onCloseTab={onCloseTab}
             onReorderTabs={onReorderTabs}
@@ -1400,7 +1468,8 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
 
             {/* Bottom Row: Bottom-Left '+' Menu | Bottom-Right Voice + Send */}
             <div className="flex items-center justify-between gap-2 pt-0.5">
-              {/* Bottom-Left: '+' Button + Dropup + Attached Side Mega-Menu (Desktop) / Inline Drawer (Mobile) */}
+              {/* Bottom-Left: '+' Menu + AI Drafting Tools Toggle */}
+              <div className="flex items-center gap-1.5">
               <div ref={plusMenuRef} className="relative">
                 <button
                   type="button"
@@ -1415,7 +1484,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                   }}
                   aria-expanded={isPlusOpen}
                   aria-label="Add image, PDF, profile, saved prompt, or start new chat"
-                  className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
+                  className={`inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full border transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
                     isPlusOpen
                       ? 'border-[#3D3830]/30 bg-[#4A453D] text-[#FAF7F2]'
                       : 'border-[#3D3830]/12 bg-[#F1ECE3] text-[#3D3830] hover:bg-[#EAE3D7]'
@@ -1431,7 +1500,8 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                 {isPlusOpen && (
                   <div className="animate-cc-dropdown-up absolute bottom-full left-0 mb-2.5 z-40">
                     {/* Mobile Inline Drawer View when sub-menu active on < md */}
-                    {plusSubMenu !== null && (
+                    {(plusSubMenu === 'profiles' ||
+                      (canManagePrompts && plusSubMenu === 'prompts')) && (
                       <div className="md:hidden w-64 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] p-1.5 shadow-xl">
                         <div className="flex items-center justify-between px-2 py-1.5 border-b border-[#3D3830]/10 mb-1">
                           <button
@@ -1567,7 +1637,10 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                     {/* Main '+' Dropup Menu (Always visible on md+, hidden on mobile only when sub-drawer is open) */}
                     <div
                       className={`relative ${
-                        plusSubMenu !== null ? 'hidden md:block' : 'block'
+                        plusSubMenu === 'profiles' ||
+                        (canManagePrompts && plusSubMenu === 'prompts')
+                          ? 'hidden md:block'
+                          : 'block'
                       } w-56 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] p-1.5 shadow-xl`}
                     >
                       <div className="space-y-0.5">
@@ -1575,7 +1648,9 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                           <>
                             <button
                               type="button"
-                              onMouseEnter={() => setPlusSubMenu(null)}
+                              onMouseEnter={() => {
+                                if (isFinePointerHover()) setPlusSubMenu(null);
+                              }}
                               onClick={() => {
                                 setIsPlusOpen(false);
                                 setPlusSubMenu(null);
@@ -1589,7 +1664,9 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
 
                             <button
                               type="button"
-                              onMouseEnter={() => setPlusSubMenu(null)}
+                              onMouseEnter={() => {
+                                if (isFinePointerHover()) setPlusSubMenu(null);
+                              }}
                               onClick={() => {
                                 setIsPlusOpen(false);
                                 setPlusSubMenu(null);
@@ -1606,7 +1683,9 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                         {activePillar === 'council' && (
                           <button
                             type="button"
-                            onMouseEnter={() => setPlusSubMenu('profiles')}
+                            onMouseEnter={() => {
+                              if (isFinePointerHover()) setPlusSubMenu('profiles');
+                            }}
                             onClick={() =>
                               setPlusSubMenu((s) => (s === 'profiles' ? null : 'profiles'))
                             }
@@ -1624,30 +1703,37 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                           </button>
                         )}
 
-                        <button
-                          type="button"
-                          onMouseEnter={() => setPlusSubMenu('prompts')}
-                          onClick={() =>
-                            setPlusSubMenu((s) => (s === 'prompts' ? null : 'prompts'))
-                          }
-                          className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors text-left cursor-pointer ${
-                            plusSubMenu === 'prompts'
-                              ? 'bg-[#F1ECE3] text-[#3D3830]'
-                              : 'text-[#3D3830] hover:bg-[#F1ECE3]'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-2.5">
-                            <Bookmark className="h-3.5 w-3.5 text-[#8B7355]" />
-                            <span>My Prompts ({customPrompts.length})</span>
-                          </span>
-                          <ChevronRight className="h-3.5 w-3.5 text-[#8B8275]" />
-                        </button>
+                        {/* UI restriction only — server-side authorization on /api/chat/prompts must be audited separately (deferred security finding). */}
+                        {canManagePrompts && (
+                          <button
+                            type="button"
+                            onMouseEnter={() => {
+                              if (isFinePointerHover()) setPlusSubMenu('prompts');
+                            }}
+                            onClick={() =>
+                              setPlusSubMenu((s) => (s === 'prompts' ? null : 'prompts'))
+                            }
+                            className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors text-left cursor-pointer ${
+                              plusSubMenu === 'prompts'
+                                ? 'bg-[#F1ECE3] text-[#3D3830]'
+                                : 'text-[#3D3830] hover:bg-[#F1ECE3]'
+                            }`}
+                          >
+                            <span className="inline-flex items-center gap-2.5">
+                              <Bookmark className="h-3.5 w-3.5 text-[#8B7355]" />
+                              <span>My Prompts ({customPrompts.length})</span>
+                            </span>
+                            <ChevronRight className="h-3.5 w-3.5 text-[#8B8275]" />
+                          </button>
+                        )}
 
                         <div className="my-1 border-t border-[#3D3830]/10" />
 
                         <button
                           type="button"
-                          onMouseEnter={() => setPlusSubMenu(null)}
+                          onMouseEnter={() => {
+                            if (isFinePointerHover()) setPlusSubMenu(null);
+                          }}
                           onClick={() => {
                             setIsPlusOpen(false);
                             setPlusSubMenu(null);
@@ -1673,7 +1759,8 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                       </div>
 
                       {/* Desktop Attached Scrollable Mega-Menu (Side Flyout) */}
-                      {plusSubMenu !== null && (
+                      {(plusSubMenu === 'profiles' ||
+                        (canManagePrompts && plusSubMenu === 'prompts')) && (
                         <div className="hidden md:block animate-cc-drawer-in absolute left-full bottom-0 ml-2 z-50 w-64 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-2xl overflow-hidden">
                           <div className="flex items-center justify-between px-3 py-2 bg-[#F1ECE3]/85 border-b border-[#3D3830]/10">
                             <span className="text-[11px] font-medium text-[#3D3830]">
@@ -1806,6 +1893,37 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                 )}
               </div>
 
+              {/* Dedicated AI Drafting Tools Toggle (separated from tab-strip Minimize button) */}
+              <Tooltip
+                content={isExpanded ? 'Hide drafting tools' : 'Drafting tools (Discover, Expand, Refine)'}
+                placement="top"
+              >
+                <button
+                  type="button"
+                  disabled={composerDisabled}
+                  onClick={() => {
+                    setIsExpanded((prev) => {
+                      const next = !prev;
+                      if (next) {
+                        setIsPlusOpen(false);
+                        setPlusSubMenu(null);
+                      }
+                      return next;
+                    });
+                  }}
+                  aria-expanded={isExpanded}
+                  aria-label={isExpanded ? 'Hide drafting tools' : 'Show drafting tools'}
+                  className={`inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full border transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer cc-focus-ring ${
+                    isExpanded
+                      ? 'border-[#B8965A]/55 bg-[#F7F1E5] text-[#3D3830]'
+                      : 'border-[#3D3830]/12 bg-[#F1ECE3] text-[#5C5449] hover:bg-[#EAE3D7] hover:text-[#3D3830]'
+                  }`}
+                >
+                  <Wand2 className="h-3.5 w-3.5" />
+                </button>
+              </Tooltip>
+              </div>
+
               {/* Bottom-Right: Voice + Send/Stop */}
               <div className="flex items-center gap-1.5 shrink-0">
                 {enableVoiceInput && (
@@ -1818,7 +1936,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                       disabled={composerDisabled}
                       onClick={toggleVoiceInput}
                       aria-label={isListening ? 'Stop voice dictation' : 'Voice dictation'}
-                      className={`inline-flex h-7 w-7 items-center justify-center rounded-full active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
+                      className={`inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
                         isListening
                           ? 'bg-[#7A3E36] text-[#FAF7F2] animate-pulse'
                           : 'bg-[#F1ECE3] text-[#5C5449] hover:bg-[#EAE3D7] hover:text-[#3D3830]'
@@ -1838,7 +1956,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                     type="button"
                     onClick={onStopGeneration}
                     aria-label="Stop response"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#7A3E36] text-[#FAF7F2] hover:bg-[#64322B] active:scale-95 transition-all cursor-pointer"
+                    className="inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-[#7A3E36] text-[#FAF7F2] hover:bg-[#64322B] active:scale-95 transition-all cursor-pointer"
                   >
                     <Square className="h-2.5 w-2.5 fill-current" />
                   </button>
@@ -1859,7 +1977,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                       }
                     }}
                     aria-label="Send message"
-                    className={`inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#4A453D] text-[#FAF7F2] transition-all cursor-pointer ${
+                    className={`inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-[#4A453D] text-[#FAF7F2] transition-all cursor-pointer ${
                       isPreviewMode && !composerDisabled
                         ? 'opacity-45 hover:opacity-65'
                         : 'hover:bg-[#38342E] active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed'
@@ -1871,6 +1989,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
               </div>
             </div>
           </div>
+        </div>
         </div>
       </div>
     </div>

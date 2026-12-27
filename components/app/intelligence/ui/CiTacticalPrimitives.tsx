@@ -1,5 +1,5 @@
 import React from 'react';
-import { CI_BENTO_GRID } from '../intelligenceDesignTokens';
+import { CI_BENTO_GRID, CI_OBSIDIAN } from '../intelligenceDesignTokens';
 
 /**
  * Reusable, CI-only tactical workstation primitives.
@@ -75,7 +75,7 @@ export const TacticalHeroBand: React.FC<TacticalHeroBandProps> = ({
               {title}
             </div>
             {subtitle && (
-              <div className="text-[12.5px] font-normal leading-snug text-[#F4EFE6]/78">
+              <div className="text-[12.5px] font-normal leading-snug text-[#F4EFE6]/[0.78]">
                 {subtitle}
               </div>
             )}
@@ -141,9 +141,9 @@ export const CompactMetricRail: React.FC<CompactMetricRailProps> = ({
     <div
       className={[
         'grid ci-cq-grid-4-kpi min-w-0',
-        divided ? 'gap-0 overflow-hidden rounded-xl border' : 'gap-2.5',
-        divided && isObsidian ? 'border-[#F4EFE6]/12 bg-[#332E28]/70' : '',
-        divided && !isObsidian ? 'border-[#3D3830]/12 bg-[#FFFFFF]' : '',
+        divided ? 'gap-0 overflow-hidden rounded-xl' : 'gap-2.5',
+        divided && isObsidian ? 'bg-[#332E28]/70' : '',
+        divided && !isObsidian ? 'border border-[#3D3830]/[0.12] bg-[#FFFFFF]' : '',
         className,
       ]
         .filter(Boolean)
@@ -154,11 +154,11 @@ export const CompactMetricRail: React.FC<CompactMetricRailProps> = ({
         const valueColor = isObsidian ? OBSIDIAN_TONE_VALUE[tone] : LIGHT_TONE_VALUE[tone];
         const cellBase = divided
           ? isObsidian
-            ? 'px-3 py-2.5 border-[#F4EFE6]/10'
+            ? `px-3 py-2.5 ${CI_OBSIDIAN.dividerCls}`
             : 'px-3 py-2.5 border-[#3D3830]/10'
           : isObsidian
-          ? 'rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/75 shadow-[inset_0_1px_0_rgba(244,239,230,0.06)] px-3 py-2.5'
-          : 'rounded-xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_2px_rgba(61,56,48,0.03)] px-3 py-2.5';
+          ? `${CI_OBSIDIAN.nestedTileCls} px-3 py-2.5`
+          : 'rounded-xl border border-[#3D3830]/[0.12] bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_2px_rgba(61,56,48,0.03)] px-3 py-2.5';
 
         const dividerBorder = divided
           ? idx > 0
@@ -168,8 +168,8 @@ export const CompactMetricRail: React.FC<CompactMetricRailProps> = ({
 
         const interactiveCls = item.onClick
           ? isObsidian
-            ? 'text-left transition-colors hover:bg-[#3B352E] hover:border-[#C5A357]/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A357] cursor-pointer'
-            : 'text-left transition-colors hover:bg-[#F7F3EC] hover:border-[#3D3830]/24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A357] cursor-pointer'
+            ? `text-left ${CI_OBSIDIAN.nestedTileInteractiveCls} ring-1 ring-inset ring-transparent hover:ring-[#C5A357]/45 cursor-pointer`
+            : 'text-left transition-colors hover:bg-[#F7F3EC] hover:border-[#3D3830]/[0.24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A357] cursor-pointer'
           : '';
 
         const content = (
@@ -194,7 +194,7 @@ export const CompactMetricRail: React.FC<CompactMetricRailProps> = ({
               <div
                 className={[
                   'mt-0.5 text-[11px] font-medium leading-tight truncate',
-                  isObsidian ? 'text-[#F4EFE6]/68' : 'text-[#6E665B]',
+                  isObsidian ? 'text-[#F4EFE6]/[0.68]' : 'text-[#6E665B]',
                 ].join(' ')}
               >
                 {item.subtext}
@@ -253,7 +253,7 @@ export const AnalyticalSectionStrip: React.FC<AnalyticalSectionStripProps> = ({
   return (
     <div
       className={[
-        'min-w-0 overflow-hidden rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF]',
+        'min-w-0 overflow-hidden rounded-2xl border border-[#3D3830]/[0.12] bg-[#FFFFFF]',
         'shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)]',
         className,
       ]

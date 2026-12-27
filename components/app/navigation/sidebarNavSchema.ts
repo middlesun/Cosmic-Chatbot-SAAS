@@ -464,6 +464,14 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
           ],
         },
         {
+          kind: 'link',
+          id: 'nav-your-time',
+          label: 'Your Time',
+          to: '/app/your-time',
+          icon: 'clock',
+          activeMatchPaths: ['/app/your-time'],
+        },
+        {
           kind: 'group',
           id: 'group-life-timing',
           label: 'Time Tracker',
@@ -493,20 +501,19 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
               activeMatchPaths: ['/app/timing/transit-tracker'],
               implemented: true,
             },
-            { kind: 'link', id: 'timing-radar', label: 'Timing Radar', to: '/app/home#timing-radar' },
+            {
+              kind: 'link',
+              id: 'timing-radar',
+              label: 'Timing Radar',
+              to: '/app/your-time/overview',
+              implemented: true,
+            },
             {
               kind: 'link',
               id: 'timing-intelligence',
               label: 'Timing Intelligence',
               to: '/app/intelligence/timing/current-period-overview',
-            },
-            // Architectural future slots (filtered cleanly when implemented === false)
-            {
-              kind: 'link',
-              id: 'timing-upcoming-transits',
-              label: 'Upcoming Transits',
-              to: '/app/timing/upcoming-transits',
-              implemented: false,
+              implemented: true,
             },
           ],
         },
@@ -673,12 +680,8 @@ export function isSidebarLinkActive(
   const target = parseTargetUrl(link.to);
   const currentParams = new URLSearchParams(currentSearch);
 
-  // Special case: top shortcut Home should NOT highlight when specifically targeting #timing-radar unless on plain /app/home
   if (target.hash) {
     return currentPathname === target.pathname && currentHash === target.hash;
-  }
-  if (link.id === 'shortcut-home' && currentHash === '#timing-radar') {
-    return false;
   }
 
   // Exact match or prefix match for activeMatchPaths

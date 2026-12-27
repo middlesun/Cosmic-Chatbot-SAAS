@@ -36,6 +36,15 @@ import WarmObsidianTimeline, { type TimelineLayerVisibility } from './WarmObsidi
 import MomentInspectorCard from './MomentInspectorCard';
 import DeepWindowDrawer from './DeepWindowDrawer';
 import AlmanacReadingPanels from './AlmanacReadingPanels';
+import type { YourTimeOpenTabFn } from '../yourTime/yourTimeTheme';
+
+export interface TimeTrackerPageProps {
+  embedded?: boolean;
+  theme?: 'default' | 'violet';
+  handoffDateIso?: string | null;
+  onConsumeHandoffDate?: () => void;
+  onOpenTab?: YourTimeOpenTabFn;
+}
 
 const DEFAULT_PREVIEW_LOCATION: TimeTrackerLocationContext = {
   ...LOCATION_PRESETS[0],
@@ -65,7 +74,14 @@ function buildLocationQueryParams(customLocation: TimeTrackerLocationContext | n
   return qs;
 }
 
-export const TimeTrackerPage: React.FC = () => {
+export const TimeTrackerPage: React.FC<TimeTrackerPageProps> = ({
+  embedded = false,
+  theme = 'default',
+  handoffDateIso = null,
+  onConsumeHandoffDate,
+  onOpenTab,
+}) => {
+  const isViolet = theme === 'violet';
   const { isLoading: authLoading, isPreviewMode, session, getAccessToken } = useAuth();
   const activeProfileCtx = useOptionalActiveProfile();
 
@@ -153,6 +169,13 @@ export const TimeTrackerPage: React.FC = () => {
       setFocusedDateIso(todayLocalIso);
     }
   }, [todayLocalIso]);
+
+  useEffect(() => {
+    if (!handoffDateIso || !/^\d{4}-\d{2}-\d{2}$/.test(handoffDateIso)) return;
+    hasManualDateNavRef.current = true;
+    setFocusedDateIso(handoffDateIso);
+    onConsumeHandoffDate?.();
+  }, [handoffDateIso, onConsumeHandoffDate]);
 
   const locCacheSignature = customLocation
     ? `${customLocation.latitude.toFixed(3)},${customLocation.longitude.toFixed(3)},${customLocation.ianaTimezone}`
@@ -577,6 +600,25 @@ export const TimeTrackerPage: React.FC = () => {
 
   // Initial auth/profile loading gate on authenticated sessions
   if (authLoading || (!isPreviewMode && session && profilesLoading && !liveDashboard)) {
+    if (isViolet) {
+      return (
+        <div
+          className={`yt-violet flex items-center justify-center px-4 py-16 ${
+            embedded ? '' : 'min-h-full bg-[#FAF7F2]'
+          }`}
+        >
+          <div className="rounded-2xl sm:rounded-3xl bg-[#1B152A] border border-white/[0.08] p-7 text-center space-y-3 max-w-md w-full shadow-[0_24px_60px_-28px_rgba(13,10,22,0.85)]">
+            <Loader2 className="h-6 w-6 animate-spin text-[#E0BF7A] mx-auto" />
+            <div className="text-base font-bold text-[#FAF7F2]">
+              Preparing Today
+            </div>
+            <p className="text-xs text-[#D4CBE0]">
+              Loading your active natal chart, 5-level Vimshottari chronology, and local sunrise rhythm.
+            </p>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="min-h-full bg-[#FAF7F2] text-[#3D3830] flex items-center justify-center px-4 py-20">
         <SurfaceCard level="elevated" radius="2xl" padding="lg" className="text-center space-y-3 max-w-md w-full">
@@ -593,73 +635,142 @@ export const TimeTrackerPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-full bg-[#FAF7F2] text-[#3D3830]">
-      <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
+    <div
+      className={
+        embedded
+          ? isViolet
+            ? 'yt-violet min-w-0'
+            : 'min-w-0'
+          : 'min-h-full bg-[#FAF7F2] text-[#3D3830]'
+      }
+    >
+      <div
+        className={
+          embedded
+            ? 'space-y-5 sm:space-y-6'
+            : 'mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6'
+        }
+      >
         {/* Pending-Snapshot, Error, or Missing-Profile Notices */}
         {isLiveMode && snapshotPendingMsg ? (
-          <SurfaceCard
-            level="feature"
-            radius="xl"
-            padding="sm"
-            className="border-[#B8965A]/45 text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-3"
-          >
-            <div className="flex items-start gap-2.5">
-              <Loader2 className="h-4 w-4 animate-spin text-[#B8965A] shrink-0 mt-0.5" />
-              <div>
-                <div className="font-bold text-[#3D3830]">
-                  Chart Intelligence Snapshot Preparing
+          isViolet ? (
+            <div className="rounded-2xl bg-[#1B152A] border border-[#E0BF7A]/25 px-4 py-3.5 text-xs text-[#D4CBE0] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <Loader2 className="h-4 w-4 animate-spin text-[#E0BF7A] shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-bold text-[#FAF7F2]">
+                    Chart Intelligence Snapshot Preparing
+                  </div>
+                  <p className="mt-0.5">{snapshotPendingMsg}</p>
                 </div>
-                <p className="mt-0.5">{snapshotPendingMsg}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReloadNonce((n) => n + 1)}
+                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-3.5 py-1.5 text-xs font-bold text-[#171224] hover:brightness-105 transition-all"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Retry check</span>
+              </button>
+            </div>
+          ) : (
+            <SurfaceCard
+              level="feature"
+              radius="xl"
+              padding="sm"
+              className="border-[#B8965A]/45 text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="flex items-start gap-2.5">
+                <Loader2 className="h-4 w-4 animate-spin text-[#B8965A] shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-bold text-[#3D3830]">
+                    Chart Intelligence Snapshot Preparing
+                  </div>
+                  <p className="mt-0.5">{snapshotPendingMsg}</p>
+                </div>
+              </div>
+              <AppButton
+                variant="primary"
+                size="sm"
+                onClick={() => setReloadNonce((n) => n + 1)}
+                leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
+              >
+                Retry check
+              </AppButton>
+            </SurfaceCard>
+          )
+        ) : isLiveMode && liveError ? (
+          isViolet ? (
+            <div className="rounded-2xl border border-[#FCA5A5]/30 bg-[rgba(90,33,38,0.35)] px-4 py-3 text-xs text-[#FCA5A5] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="h-4 w-4 text-[#FCA5A5] shrink-0" />
+                <span>{liveError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReloadNonce((n) => n + 1)}
+                className="min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-[#FCA5A5]/40 bg-[#1B152A]/60 px-3 py-1 text-xs font-bold text-[#FAF7F2] hover:bg-[#1B152A]"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Retry</span>
+              </button>
+            </div>
+          ) : (
+            <SurfaceCard
+              level="elevated"
+              radius="xl"
+              padding="sm"
+              className="border-[#7A3E36]/30 bg-[#FBF5F3] text-xs text-[#7A3E36] flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="h-4 w-4 text-[#9E4438] shrink-0" />
+                <span>{liveError}</span>
+              </div>
+              <AppButton
+                variant="destructive"
+                size="xs"
+                onClick={() => setReloadNonce((n) => n + 1)}
+                leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
+              >
+                Retry
+              </AppButton>
+            </SurfaceCard>
+          )
+        ) : !isPreviewMode && session && profiles.length === 0 ? (
+          isViolet ? (
+            <div className="rounded-2xl bg-[#1B152A] border border-white/[0.08] px-4 py-3 text-xs text-[#D4CBE0] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-3.5 w-3.5 text-[#E0BF7A] shrink-0" />
+                <span>
+                  <strong className="font-bold text-[#FAF7F2]">No active birth profile yet:</strong>{' '}
+                  Showing verified preview sandbox ({fixture.label}).{' '}
+                  <Link to="/app/profiles" className="underline font-semibold text-[#FBE4B4]">
+                    Create a birth profile
+                  </Link>{' '}
+                  to unlock your personal live timeline.
+                </span>
               </div>
             </div>
-            <AppButton
-              variant="primary"
-              size="sm"
-              onClick={() => setReloadNonce((n) => n + 1)}
-              leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
+          ) : (
+            <SurfaceCard
+              level="structural"
+              radius="xl"
+              padding="sm"
+              className="text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-2"
             >
-              Retry check
-            </AppButton>
-          </SurfaceCard>
-        ) : isLiveMode && liveError ? (
-          <SurfaceCard
-            level="elevated"
-            radius="xl"
-            padding="sm"
-            className="border-[#7A3E36]/30 bg-[#FBF5F3] text-xs text-[#7A3E36] flex flex-wrap items-center justify-between gap-3"
-          >
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="h-4 w-4 text-[#9E4438] shrink-0" />
-              <span>{liveError}</span>
-            </div>
-            <AppButton
-              variant="destructive"
-              size="xs"
-              onClick={() => setReloadNonce((n) => n + 1)}
-              leadingIcon={<RefreshCw className="h-3.5 w-3.5" />}
-            >
-              Retry
-            </AppButton>
-          </SurfaceCard>
-        ) : !isPreviewMode && session && profiles.length === 0 ? (
-          <SurfaceCard
-            level="structural"
-            radius="xl"
-            padding="sm"
-            className="text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-2"
-          >
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
-              <span>
-                <strong className="font-bold text-[#3D3830]">No active birth profile yet:</strong>{' '}
-                Showing verified preview sandbox ({fixture.label}).{' '}
-                <Link to="/app/profiles" className="underline font-semibold text-[#3D3830]">
-                  Create a birth profile
-                </Link>{' '}
-                to unlock your personal live timeline.
-              </span>
-            </div>
-          </SurfaceCard>
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
+                <span>
+                  <strong className="font-bold text-[#3D3830]">No active birth profile yet:</strong>{' '}
+                  Showing verified preview sandbox ({fixture.label}).{' '}
+                  <Link to="/app/profiles" className="underline font-semibold text-[#3D3830]">
+                    Create a birth profile
+                  </Link>{' '}
+                  to unlock your personal live timeline.
+                </span>
+              </div>
+            </SurfaceCard>
+          )
         ) : null}
 
         {/* Section 1: Today + Week Glance + Live City Search + Intraday Rhythm + Domains */}
@@ -688,6 +799,9 @@ export const TimeTrackerPage: React.FC = () => {
             setFocusedDomainId((prev) => (prev === domId ? null : domId))
           }
           terminology={terminology}
+          embedded={embedded}
+          theme={theme}
+          onOpenTab={onOpenTab}
         />
 
         {/* Section 2: Bold Warm Obsidian Multi-Horizon Charting Instrument */}
@@ -707,6 +821,7 @@ export const TimeTrackerPage: React.FC = () => {
           terminology={terminology}
           onChangeTerminology={setTerminology}
           isLoadingHorizon={isLoadingHorizon}
+          theme={theme}
         />
 
         {/* Section 3: Synchronised Moment Inspector Card */}
@@ -722,6 +837,8 @@ export const TimeTrackerPage: React.FC = () => {
             activeLens={activeLensObj}
             focusedDomainId={focusedDomainId}
             onInspectDeepWindow={handleInspectDeepWindow}
+            theme={theme}
+            onOpenTab={onOpenTab}
           />
         )}
 
@@ -740,6 +857,7 @@ export const TimeTrackerPage: React.FC = () => {
           activeLens={activeLensObj}
           currentMoment={currentMoment}
           getAccessToken={getAccessToken}
+          theme={theme}
         />
       </div>
 
@@ -754,6 +872,7 @@ export const TimeTrackerPage: React.FC = () => {
         activeLens={activeLensObj}
         terminology={terminology}
         isPreviewSimulation={!usingLivePayloads}
+        theme={theme}
       />
     </div>
   );

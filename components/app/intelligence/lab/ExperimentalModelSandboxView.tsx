@@ -419,7 +419,7 @@ export const ExperimentalModelSandboxView: React.FC<{
 
         <div className="ci-cq-grid-2 gap-5">
           {/* PHI 5D Probe */}
-          <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 space-y-3.5 text-xs min-w-0">
+          <div className="rounded-2xl border border-[#3D3830]/[0.12] bg-[#FAF7F2] p-4 space-y-3.5 text-xs min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
               <span className="font-semibold text-[#3D3830]">PHI_C3_HYB50 vs PHI_C5_FLRHYB Probe</span>
               <SlidingSegmentedControl
@@ -513,7 +513,7 @@ export const ExperimentalModelSandboxView: React.FC<{
           </div>
 
           {/* AHI & House Strength Probes */}
-          <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 space-y-3.5 text-xs">
+          <div className="rounded-2xl border border-[#3D3830]/[0.12] bg-[#FAF7F2] p-4 space-y-3.5 text-xs">
             <span className="font-semibold text-[#3D3830] block">
               AHI_HIER_CHYB_7030 (OAR-04 / OAR-09) &amp; House Strength (OAR-08)
             </span>
@@ -658,7 +658,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       {/* 4. YSI & DSI Summary Cards */}
       {evaluation && (evaluation.ysiByConfig.length > 0 || evaluation.dsiByConfig.length > 0) && (
         <section className="ci-cq-grid-2 gap-4 text-xs">
-          <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] ci-cq-card-pad space-y-3 min-w-0">
+          <div className="rounded-3xl border border-[#3D3830]/[0.12] bg-[#FDFBF7] ci-cq-card-pad space-y-3 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <h4 className="ci-display text-xl font-medium text-[#3D3830]">
                 YSI_GATED_HYB50 Evaluations ({evaluation.ysiByConfig.length})
@@ -686,7 +686,7 @@ export const ExperimentalModelSandboxView: React.FC<{
             </div>
           </div>
 
-          <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] ci-cq-card-pad space-y-3 min-w-0">
+          <div className="rounded-3xl border border-[#3D3830]/[0.12] bg-[#FDFBF7] ci-cq-card-pad space-y-3 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <h4 className="ci-display text-xl font-medium text-[#3D3830]">
                 DSI_A06_BOUNDED Evaluations ({evaluation.dsiByConfig.length})
@@ -733,7 +733,7 @@ export const ExperimentalModelSandboxView: React.FC<{
             {zeroVsNullAudits.map((audit) => (
               <div
                 key={audit.auditId}
-                className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 space-y-2"
+                className="rounded-2xl border border-[#3D3830]/[0.12] bg-[#FDFBF7] p-4 space-y-2"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-0.5 min-w-0">

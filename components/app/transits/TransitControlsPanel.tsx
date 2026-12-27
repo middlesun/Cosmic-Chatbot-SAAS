@@ -34,6 +34,7 @@ interface TransitControlsPanelProps {
     level: 'md' | 'ad' | 'pd',
     planet: TransitPlanetName | null
   ) => void;
+  theme?: 'default' | 'violet';
 }
 
 const FEATURE_ACTIVE_CLS =
@@ -67,7 +68,9 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
   manualAntardasha,
   manualPratyantardasha,
   onManualDashaChange,
+  theme = 'default',
 }) => {
+  const isViolet = theme === 'violet';
   const signOptions = useMemo<CustomSelectOption[]>(
     () =>
       ZODIAC_SIGNS.map((sign, idx) => ({
@@ -94,7 +97,13 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
   return (
     <div className="space-y-4 min-w-0">
       {/* Mode Switcher: Personal vs Universal */}
-      <div className="rounded-2xl border border-white/[0.13] bg-[#161124]/68 p-3.5 backdrop-blur-md space-y-2.5">
+      <div
+        className={`rounded-2xl p-3.5 backdrop-blur-md space-y-2.5 ${
+          isViolet
+            ? 'border border-white/[0.08] bg-[#161124]'
+            : 'border border-white/[0.13] bg-[#161124]/68'
+        }`}
+      >
         <div className="flex items-center justify-between gap-2">
           <span className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#E0BF7A]">
             Reference Frame
@@ -104,7 +113,13 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-black/25 p-1 border border-white/[0.08]">
+        <div
+          className={`grid grid-cols-2 gap-1 rounded-xl p-1 border ${
+            isViolet
+              ? 'bg-[#110D1D] border-white/[0.06]'
+              : 'bg-black/25 border-white/[0.08]'
+          }`}
+        >
           {(['personal', 'universal'] as const).map((item) => {
             const active = mode === item;
             return (
@@ -142,7 +157,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
             value={String(effectiveLagnaIndex)}
             onChange={(val) => onUniversalLagnaChange(Number(val))}
             options={signOptions}
-            variant="dark"
+            variant={isViolet ? 'violet' : 'dark'}
             size="sm"
             disabled={isPersonalLocked}
             ariaLabel="Select Ascendant sign"
@@ -158,7 +173,13 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
       </div>
 
       {/* Display Features 2×2 Grid */}
-      <div className="rounded-2xl border border-white/[0.13] bg-[#161124]/68 p-3.5 backdrop-blur-md space-y-3">
+      <div
+        className={`rounded-2xl p-3.5 backdrop-blur-md space-y-3 ${
+          isViolet
+            ? 'border border-white/[0.08] bg-[#161124]'
+            : 'border border-white/[0.13] bg-[#161124]/68'
+        }`}
+      >
         <div className="flex items-center justify-between">
           <span className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#C8C0B4]">
             Display Features
@@ -273,7 +294,13 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
       </div>
 
       {/* Dasha Planets / Manual Highlight Panel */}
-      <div className="rounded-2xl border border-white/[0.13] bg-[#161124]/68 p-3.5 backdrop-blur-md space-y-3">
+      <div
+        className={`rounded-2xl p-3.5 backdrop-blur-md space-y-3 ${
+          isViolet
+            ? 'border border-white/[0.08] bg-[#161124]'
+            : 'border border-white/[0.13] bg-[#161124]/68'
+        }`}
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             {mode === 'personal' ? (
@@ -321,7 +348,11 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
                   ].map((item) => (
                     <div
                       key={item.code}
-                      className="rounded-xl border border-white/[0.1] bg-black/25 px-2 py-2 text-center"
+                      className={`rounded-xl px-2 py-2 text-center ${
+                        isViolet
+                          ? 'border border-white/[0.06] bg-[#130E20]'
+                          : 'border border-white/[0.1] bg-black/25'
+                      }`}
                     >
                       <div className="flex items-center justify-center gap-1 text-[9.5px] font-bold uppercase tracking-wider text-[#C8C0B4]">
                         <span
@@ -358,7 +389,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
                           onManualDashaChange(row.level, (val || null) as TransitPlanetName | null)
                         }
                         options={planetOptions}
-                        variant="dark"
+                        variant={isViolet ? 'violet' : 'dark'}
                         size="xs"
                         ariaLabel={row.label}
                       />

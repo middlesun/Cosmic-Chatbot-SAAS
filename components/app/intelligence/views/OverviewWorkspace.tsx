@@ -25,7 +25,7 @@ import RankedBenchmarkStrip, {
 } from '../RankedBenchmarkStrip';
 import { AdaptiveSplitHeader } from '../ui/AdaptiveSplitHeader';
 import { ModuleTabBar } from '../ui/ModuleTabBar';
-import { CI_SELECTION } from '../intelligenceDesignTokens';
+import { CI_OBSIDIAN, CI_SELECTION } from '../intelligenceDesignTokens';
 import {
   formatShortSign,
   resolvePillarAndView,
@@ -49,6 +49,21 @@ import {
   PanelContextBar,
   type AnyRec,
 } from './sharedHelpers';
+
+function formatNakshatraDisplay(raw: unknown, explicitPada?: unknown): string {
+  if (typeof raw === 'string') {
+    const name = raw.trim() || '—';
+    return explicitPada != null && name !== '—' ? `${name} P${String(explicitPada)}` : name;
+  }
+  const obj = asRec(raw);
+  const name =
+    (typeof obj.name === 'string' && obj.name.trim()) ||
+    (typeof obj.nakshatra === 'string' && obj.nakshatra.trim()) ||
+    (typeof obj.label === 'string' && obj.label.trim()) ||
+    '—';
+  const pada = explicitPada ?? obj.pada ?? null;
+  return pada != null && name !== '—' ? `${name} P${String(pada)}` : name;
+}
 
 export interface OverviewWorkspaceProps {
   destination?: IntelligenceViewDef;
@@ -1065,7 +1080,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                           <span
                             className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                               cir.unresolved
-                                ? 'border border-[#B8965A]/40 bg-[#B8965A]/12 text-[#8B6D34]'
+                                ? 'border border-[#B8965A]/40 bg-[#B8965A]/[0.12] text-[#8B6D34]'
                                 : 'border border-[#2D6A4F]/25 bg-[rgba(45,106,79,0.08)] text-[#2D6A4F]'
                             }`}
                           >
@@ -1369,7 +1384,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
         <section className="relative overflow-hidden min-w-0 rounded-2xl bg-gradient-to-br from-[#25221E] via-[#2A2622] to-[#2F2B26] p-4 sm:p-5 text-[#F4EFE6] border border-[#3D3830]/30 shadow-[inset_0_1px_0_rgba(244,239,230,0.10),0_6px_18px_-10px_rgba(37,34,30,0.36)] before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-[#C5A357]/75 before:to-transparent flex flex-col gap-3.5">
           <div className="space-y-3.5 min-w-0">
             {/* Top Ascendant Identity Row */}
-            <div className="ci-cq-split-header border-b border-[#F4EFE6]/12 pb-3" data-align="start">
+            <div className={`ci-cq-split-header border-b ${CI_OBSIDIAN.dividerCls} pb-3`} data-align="start">
               <button
                 type="button"
                 onClick={() => onInspectEntity('ascendant:Ascendant')}
@@ -1386,11 +1401,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                     {String(asc.dms || '—')}
                   </span>
                   <span className="text-xs text-[#F4EFE6]/70">
-                    · {String(asc.nakshatra || '—')}
-                    {asc.pada != null ? ` P${String(asc.pada)}` : ''}
+                    · {formatNakshatraDisplay(asc.nakshatra, asc.pada)}
                   </span>
                 </div>
-                <p className="text-xs text-[#F4EFE6]/72">
+                <p className={`text-xs ${CI_OBSIDIAN.mutedInkCls}`}>
                   Lagnesh:{' '}
                   <strong className="text-[#F4EFE6] font-semibold">
                     {String(asc.lagnesh || '—')}
@@ -1404,7 +1418,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateView('foundations', 'ascendant-profile')}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#F4EFE6]/[0.12] bg-[#FAF7F2]/[0.06] px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>Ascendant &amp; Lagnesh</span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -1417,7 +1431,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => onInspectEntity('planet:Sun')}
-                className="min-h-[44px] rounded-2xl border border-[#F4EFE6]/10 bg-[#FAF7F2]/[0.05] px-3.5 py-2.5 text-left hover:border-[#B8965A]/55 transition-[border-color] duration-150 cursor-pointer space-y-1.5"
+                className={`min-h-[44px] ${CI_OBSIDIAN.nestedTileCls} ${CI_OBSIDIAN.nestedTileInteractiveCls} ring-1 ring-inset ring-transparent hover:ring-[#B8965A]/45 px-3.5 py-2.5 text-left cursor-pointer space-y-1.5`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2 min-w-0">
@@ -1436,12 +1450,12 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   <span className="ci-display text-lg font-bold text-[#F4EFE6]">
                     {formatShortSign(sun.sign)}
                   </span>
-                  <span className="ci-num text-[10.5px] text-[#F4EFE6]/72">
+                  <span className={`ci-num text-[10.5px] ${CI_OBSIDIAN.mutedInkCls}`}>
                     H{String(sun.house ?? '—')} · {String(sun.dms || '—')}
                   </span>
                 </div>
                 <p className="text-[10.5px] text-[#F4EFE6]/65 truncate">
-                  {String(sun.nakshatra || '—')} · {String(sun.dignity || 'Baseline')}
+                  {formatNakshatraDisplay(sun.nakshatra)} · {String(sun.dignity || 'Baseline')}
                 </p>
               </button>
 
@@ -1449,7 +1463,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => onInspectEntity('planet:Moon')}
-                className="min-h-[44px] rounded-2xl border border-[#F4EFE6]/10 bg-[#FAF7F2]/[0.05] px-3.5 py-2.5 text-left hover:border-[#B8965A]/55 transition-[border-color] duration-150 cursor-pointer space-y-1.5"
+                className={`min-h-[44px] ${CI_OBSIDIAN.nestedTileCls} ${CI_OBSIDIAN.nestedTileInteractiveCls} ring-1 ring-inset ring-transparent hover:ring-[#B8965A]/45 px-3.5 py-2.5 text-left cursor-pointer space-y-1.5`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2 min-w-0">
@@ -1468,18 +1482,17 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   <span className="ci-display text-lg font-bold text-[#F4EFE6]">
                     {formatShortSign(moon.sign)}
                   </span>
-                  <span className="ci-num text-[10.5px] text-[#F4EFE6]/72">
+                  <span className={`ci-num text-[10.5px] ${CI_OBSIDIAN.mutedInkCls}`}>
                     H{String(moon.house ?? '—')} · {String(moon.dms || '—')}
                   </span>
                 </div>
                 <p className="text-[10.5px] text-[#F4EFE6]/65 truncate">
-                  {String(moon.nakshatra || '—')}
-                  {moon.pada != null ? ` P${String(moon.pada)}` : ''} · {String(moon.dignity || 'Baseline')}
+                  {formatNakshatraDisplay(moon.nakshatra, moon.pada)} · {String(moon.dignity || 'Baseline')}
                 </p>
               </button>
 
               {/* Tile 3: Active Dasha Stack */}
-              <div className="rounded-2xl border border-[#F4EFE6]/10 bg-[#FAF7F2]/[0.05] px-3.5 py-2.5 flex flex-col justify-between gap-2">
+              <div className={`${CI_OBSIDIAN.nestedTileCls} px-3.5 py-2.5 flex flex-col gap-2`}>
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A]">
@@ -1515,7 +1528,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   </p>
                   {primaryDasha?.progressFraction != null ? (
                     <div className="space-y-1">
-                      <div className="h-2 w-full rounded-full bg-[#F4EFE6]/12 overflow-hidden">
+                      <div className="h-2 w-full rounded-full bg-[#F4EFE6]/[0.08] overflow-hidden">
                         <div
                           className="h-full rounded-full bg-[#B8965A]"
                           style={{
@@ -1539,7 +1552,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
           </div>
 
           {/* Bottom 4 Dense Clickable KPI Readouts */}
-          <div className="ci-cq-grid-western-big4 gap-px bg-[#F4EFE6]/12 rounded-xl border border-[#F4EFE6]/12 overflow-hidden">
+          <div className={`ci-cq-grid-western-big4 gap-px ${CI_OBSIDIAN.dividerBgCls} rounded-xl overflow-hidden`}>
             <button
               type="button"
               onClick={() => onNavigateView('yogas-doshas', 'qualified-yoga-inventory')}
@@ -1621,7 +1634,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
 
         {/* Relocated Structural Profile Summary: fills left column beside Kundli with high-signal chart metadata */}
         {Object.keys(structProfile).length > 0 && (
-          <div className="min-w-0 overflow-hidden rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)] divide-y divide-[#3D3830]/10">
+          <div className="min-w-0 overflow-hidden rounded-2xl border border-[#3D3830]/[0.12] bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)] divide-y divide-[#3D3830]/10">
             <button
               type="button"
               onClick={() => setActiveTab('structural-signature')}
@@ -1737,6 +1750,17 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             </div>
           </div>
         )}
+        {/* Deterministic Analytical Highlights Strip (compact 2×2 balancing the Kundli column) */}
+        <DiscoveryHighlightsStrip
+          discoveries={discoveryHighlights}
+          layout="grid-2"
+          compact
+          onNavigateView={(targetView) => {
+            const resolved = resolvePillarAndView(undefined, targetView, effectiveLabMode);
+            onNavigateView(resolved.pillar.id, resolved.view.id);
+          }}
+          onInspectEntity={onInspectEntity}
+        />
         </div>
 
         {/* Right: Synchronized 10-Lens Analytical Kundli Surface */}
@@ -1749,16 +1773,6 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
           onInspectEntity={onInspectEntity}
         />
       </div>
-
-      {/* Deterministic Analytical Highlights Strip (Integrated inside Overview Tab 1) */}
-      <DiscoveryHighlightsStrip
-        discoveries={discoveryHighlights}
-        onNavigateView={(targetView) => {
-          const resolved = resolvePillarAndView(undefined, targetView, effectiveLabMode);
-          onNavigateView(resolved.pillar.id, resolved.view.id);
-        }}
-        onInspectEntity={onInspectEntity}
-      />
 
       {/* ══ BAND 2: TWO-COLUMN COMPARATIVE CORE ══ */}
       <section className="ci-cq-chart-pair gap-4 items-start">
@@ -1847,7 +1861,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       {/* ══ BAND 3: STRUCTURAL FOOTPRINT & BALANCE ══ */}
       {footprintRows.length > 0 && (
         <section className="space-y-3 min-w-0">
-          <div className="min-w-0 rounded-2xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)] ci-cq-card-pad">
+          <div className="min-w-0 rounded-2xl border border-[#3D3830]/[0.12] bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(61,56,48,0.04)] ci-cq-card-pad">
             <DiscreteHeatMatrix
               appearance="tactical"
               title="9 × 12 Planetary Influence Footprint"

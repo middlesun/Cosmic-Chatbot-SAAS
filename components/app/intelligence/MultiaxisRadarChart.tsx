@@ -256,7 +256,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
     <div className="ci-cq space-y-3 min-w-0">
       {/* Header Row */}
       {(title || subtitle || dimensionTag || headerAction) && (
-        <div className="ci-cq-split-header border-b border-[#3D3830]/12 pb-2.5" data-align="start">
+        <div className="ci-cq-split-header border-b border-[#3D3830]/[0.12] pb-2.5" data-align="start">
           <div className="ci-cq-split-header-main space-y-0.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               {dimensionTag && (
@@ -325,7 +325,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
           }`}
         >
           {/* SVG Observatory Polygon */}
-          <div className="relative min-w-0 flex items-center justify-center rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-2">
+          <div className="relative min-w-0 flex items-center justify-center rounded-2xl border border-[#3D3830]/[0.12] bg-[#FAF7F2] p-2">
             <svg
               viewBox={`${-padX} ${-padY} ${size + padX * 2} ${size + padY * 2}`}
               role="img"
@@ -525,7 +525,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
           </div>
 
           {/* External Tabular-Nums Axis Readout Strip (Hairline-separated, zero boxed clutter) */}
-          <div className="min-w-0 divide-y divide-[#3D3830]/12 border-t border-b border-[#3D3830]/12">
+          <div className="min-w-0 divide-y divide-[#3D3830]/[0.12] border-t border-b border-[#3D3830]/[0.12]">
             {axes.map((ax) => {
               const isSelected = activeAxis?.id === ax.id;
               const isConstraint = ax.polarity === 'constraint';

@@ -448,7 +448,7 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
   return (
     <div className="ci-cq relative flex h-full min-h-0 min-w-0 flex-col bg-[#FAF7F2] text-[#3D3830] overflow-x-hidden">
       {/* Header */}
-      <header className="shrink-0 border-b border-[#3D3830]/12 bg-[#F1ECE3]/90 backdrop-blur-md ci-cq-explorer-header-pad">
+      <header className="shrink-0 border-b border-[#3D3830]/[0.12] bg-[#F1ECE3]/90 backdrop-blur-md ci-cq-explorer-header-pad">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-[#8B8275]">
@@ -520,7 +520,7 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
                 type="button"
                 disabled={refreshing}
                 onClick={() => void refreshSnapshot()}
-                className="min-h-[32px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-bold text-[#5C5449] hover:text-[#3D3830] disabled:opacity-50 cursor-pointer"
+                className="min-h-[32px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/[0.12] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-bold text-[#5C5449] hover:text-[#3D3830] disabled:opacity-50 cursor-pointer"
               >
                 <RefreshCw className={`h-3 w-3 ${refreshing ? 'animate-spin' : ''}`} />
                 <span>Refresh Snapshot</span>
@@ -570,7 +570,7 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
         )}
 
         {effectiveSliceKey === 'temporal' && (
-          <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-3.5 py-2.5 text-xs text-[#5C5449]">
+          <div className="rounded-2xl border border-[#3D3830]/[0.12] bg-[#FDFBF7] px-3.5 py-2.5 text-xs text-[#5C5449]">
             <span className="font-semibold text-[#3D3830]">
               {isLabMode ? 'Unified T01–T08 Timing Intelligence' : 'Unified Timing Intelligence'}
             </span>{' '}

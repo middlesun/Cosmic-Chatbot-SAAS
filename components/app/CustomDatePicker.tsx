@@ -11,7 +11,7 @@ interface CustomDatePickerProps {
   minYear?: number;
   maxYear?: number;
   surface?: 'canvas' | 'elevated';
-  tone?: 'light' | 'obsidian';
+  tone?: 'light' | 'obsidian' | 'violet';
   size?: 'xs' | 'sm' | 'md';
   align?: 'left' | 'right';
   showClear?: boolean;
@@ -218,8 +218,12 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
       ? 'min-h-[36px] px-3 py-1.5 text-xs gap-2 rounded-xl'
       : 'min-h-[44px] px-3.5 py-2.5 text-sm gap-2 rounded-xl';
 
+  const isViolet = tone === 'violet';
+
   const toneClasses =
-    tone === 'obsidian'
+    isViolet
+      ? 'border-white/[0.12] bg-[#130E20] text-[#FAF7F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E0BF7A]/55 hover:border-[#E0BF7A]/50 hover:bg-[#1B152A]'
+      : tone === 'obsidian'
       ? 'border-[rgba(244,239,230,0.12)] bg-[#25221E]/95 text-[#F4EFE6] cc-focus-ring-dark shadow-[inset_0_1px_0_rgba(244,239,230,0.06)] hover:border-[#B8965A]/60'
       : surface === 'elevated'
       ? 'border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] text-[#3D3830] cc-focus-ring shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_1px_2px_rgba(61,56,48,0.05)] hover:border-[rgba(61,56,48,0.28)] hover:bg-[#FDFBF7]'
@@ -231,25 +235,35 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
       data-popover-keep-open="true"
       style={
         usePortal && portalCoords
-          ? { position: 'fixed', top: `${portalCoords.top}px`, left: `${portalCoords.left}px`, zIndex: 90 }
+          ? { position: 'fixed', top: `${portalCoords.top}px`, left: `${portalCoords.left}px`, zIndex: 240 }
           : undefined
       }
       className={`animate-cc-dropdown-down ${
         usePortal
           ? 'w-[308px] max-w-[calc(100vw-24px)]'
           : `absolute ${align === 'right' ? 'right-0' : 'left-0'} top-full mt-2 z-50 w-[308px] max-w-[calc(100vw-2rem)]`
-      } rounded-[16px] border border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_18px_42px_-12px_rgba(61,56,48,0.18),0_4px_12px_-4px_rgba(61,56,48,0.07)] p-4`}
+      } rounded-[16px] p-4 ${
+        isViolet
+          ? 'yt-violet border border-white/[0.12] bg-[#161124] text-[#FAF7F2] shadow-[0_24px_56px_-14px_rgba(13,10,22,0.82)]'
+          : 'border border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_18px_42px_-12px_rgba(61,56,48,0.18),0_4px_12px_-4px_rgba(61,56,48,0.07)]'
+      }`}
     >
           {/* Calendar Header: Quick Month & Year Jump */}
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#3D3830]/10">
+          <div className={`flex items-center justify-between gap-2 pb-3 border-b ${isViolet ? 'border-white/[0.08]' : 'border-[#3D3830]/10'}`}>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setViewMode((m) => (m === 'months' ? 'days' : 'months'))}
-                className={`rounded-[8px] px-2.5 py-1 text-xs cc-control-transition cc-focus-ring motion-reduce:transition-none ${
-                  viewMode === 'months'
-                    ? 'font-bold bg-[#4A453D] text-[#FAF7F2]'
-                    : 'font-semibold bg-[#EFEAE0] text-[#3D3830] hover:bg-[#E7E0D4]'
+                className={`rounded-[8px] px-2.5 py-1 text-xs cc-control-transition motion-reduce:transition-none ${
+                  isViolet
+                    ? viewMode === 'months'
+                      ? 'font-bold bg-[#E0BF7A] text-[#171224]'
+                      : 'font-semibold bg-[#130E20] text-[#F2EBDD] hover:bg-[#231B38]'
+                    : `cc-focus-ring ${
+                        viewMode === 'months'
+                          ? 'font-bold bg-[#4A453D] text-[#FAF7F2]'
+                          : 'font-semibold bg-[#EFEAE0] text-[#3D3830] hover:bg-[#E7E0D4]'
+                      }`
                 }`}
               >
                 {MONTH_NAMES[viewMonth]}
@@ -257,10 +271,16 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode((m) => (m === 'years' ? 'days' : 'years'))}
-                className={`rounded-[8px] px-2.5 py-1 text-xs font-mono tabular-nums cc-control-transition cc-focus-ring motion-reduce:transition-none ${
-                  viewMode === 'years'
-                    ? 'font-bold bg-[#4A453D] text-[#FAF7F2]'
-                    : 'font-semibold bg-[#EFEAE0] text-[#3D3830] hover:bg-[#E7E0D4]'
+                className={`rounded-[8px] px-2.5 py-1 text-xs font-mono tabular-nums cc-control-transition motion-reduce:transition-none ${
+                  isViolet
+                    ? viewMode === 'years'
+                      ? 'font-bold bg-[#E0BF7A] text-[#171224]'
+                      : 'font-semibold bg-[#130E20] text-[#F2EBDD] hover:bg-[#231B38]'
+                    : `cc-focus-ring ${
+                        viewMode === 'years'
+                          ? 'font-bold bg-[#4A453D] text-[#FAF7F2]'
+                          : 'font-semibold bg-[#EFEAE0] text-[#3D3830] hover:bg-[#E7E0D4]'
+                      }`
                 }`}
               >
                 {viewYear}
@@ -273,7 +293,11 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                   type="button"
                   onClick={() => stepMonth(-1)}
                   aria-label="Previous month"
-                  className="p-1.5 rounded-lg text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830] transition-colors"
+                  className={`p-1.5 rounded-lg transition-colors ${
+                    isViolet
+                      ? 'text-[#B3A8C5] hover:bg-[#231B38] hover:text-[#FAF7F2]'
+                      : 'text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830]'
+                  }`}
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                 </button>
@@ -281,7 +305,11 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                   type="button"
                   onClick={() => stepMonth(1)}
                   aria-label="Next month"
-                  className="p-1.5 rounded-lg text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830] transition-colors"
+                  className={`p-1.5 rounded-lg transition-colors ${
+                    isViolet
+                      ? 'text-[#B3A8C5] hover:bg-[#231B38] hover:text-[#FAF7F2]'
+                      : 'text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830]'
+                  }`}
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
                 </button>
@@ -305,7 +333,11 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                     className={`rounded-xl py-2 text-xs ${
                       useBoldControls ? (active ? 'font-bold' : 'font-semibold') : 'font-medium'
                     } transition-colors ${
-                      active
+                      isViolet
+                        ? active
+                          ? 'bg-[#E0BF7A] text-[#171224] font-bold'
+                          : 'text-[#D4CBE0] hover:bg-[#231B38] hover:text-[#FAF7F2]'
+                        : active
                         ? 'bg-[#4A453D] text-[#FAF7F2]'
                         : 'text-[#3D3830] hover:bg-[#F1ECE3]'
                     }`}
@@ -319,7 +351,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
 
           {/* View 2: Fast Scrollable Year Selector */}
           {viewMode === 'years' && (
-            <div className="grid grid-cols-4 gap-1.5 pt-3 max-h-56 overflow-y-auto pr-1">
+            <div className={`grid grid-cols-4 gap-1.5 pt-3 max-h-56 overflow-y-auto pr-1 ${isViolet ? 'yt-violet-scroll' : ''}`}>
               {yearsList.map((yr) => {
                 const active = yr === viewYear;
                 return (
@@ -331,7 +363,11 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                       setViewMode('months');
                     }}
                     className={`rounded-xl py-1.5 text-xs font-mono tabular-nums transition-colors ${
-                      active
+                      isViolet
+                        ? active
+                          ? 'bg-[#E0BF7A] text-[#171224] font-bold'
+                          : `text-[#D4CBE0] hover:bg-[#231B38] hover:text-[#FAF7F2] ${useBoldControls ? 'font-semibold' : ''}`
+                        : active
                         ? `bg-[#4A453D] text-[#FAF7F2] ${useBoldControls ? 'font-bold' : 'font-medium'}`
                         : `text-[#3D3830] hover:bg-[#F1ECE3] ${useBoldControls ? 'font-semibold' : ''}`
                     }`}
@@ -350,7 +386,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                 {WEEKDAYS.map((wd) => (
                   <span
                     key={wd}
-                    className="py-1 text-[11px] font-semibold text-[#6E665B] tracking-wide"
+                    className={`py-1 text-[11px] font-semibold tracking-wide ${isViolet ? 'text-[#B3A8C5]' : 'text-[#6E665B]'}`}
                   >
                     {wd}
                   </span>
@@ -373,12 +409,20 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                         setIsOpen(false);
                         setViewMode('days');
                       }}
-                      className={`h-8 w-full rounded-[10px] text-xs font-mono tabular-nums cc-control-transition cc-focus-ring motion-reduce:transition-none ${
-                        isSelected
-                          ? 'font-bold bg-[#4A453D] text-[#FAF7F2] shadow-[0_1px_3px_rgba(61,56,48,0.18)]'
-                          : isToday
-                          ? 'font-bold border border-[#B8965A] bg-[#F7F1E5]/60 text-[#3D3830] hover:bg-[#EFEAE0]'
-                          : 'font-medium text-[#3D3830] hover:bg-[#EFEAE0]'
+                      className={`h-8 w-full rounded-[10px] text-xs font-mono tabular-nums cc-control-transition motion-reduce:transition-none ${
+                        isViolet
+                          ? isSelected
+                            ? 'font-bold bg-[#E0BF7A] text-[#171224] shadow-[0_2px_8px_rgba(224,191,122,0.28)]'
+                            : isToday
+                            ? 'font-bold border border-[#E0BF7A]/55 bg-[#E0BF7A]/12 text-[#FBE4B4] hover:bg-[#231B38]'
+                            : 'font-medium text-[#D4CBE0] hover:bg-[#231B38] hover:text-[#FAF7F2]'
+                          : `cc-focus-ring ${
+                              isSelected
+                                ? 'font-bold bg-[#4A453D] text-[#FAF7F2] shadow-[0_1px_3px_rgba(61,56,48,0.18)]'
+                                : isToday
+                                ? 'font-bold border border-[#B8965A] bg-[#F7F1E5]/60 text-[#3D3830] hover:bg-[#EFEAE0]'
+                                : 'font-medium text-[#3D3830] hover:bg-[#EFEAE0]'
+                            }`
                       }`}
                     >
                       {cell.day}
@@ -390,7 +434,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
           )}
 
           {/* Footer Quick Actions */}
-          <div className="mt-3 pt-2.5 border-t border-[#3D3830]/10 flex items-center justify-between text-[11px]">
+          <div className={`mt-3 pt-2.5 border-t flex items-center justify-between text-[11px] ${isViolet ? 'border-white/[0.08]' : 'border-[#3D3830]/10'}`}>
             {showClear ? (
               <button
                 type="button"
@@ -398,12 +442,14 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                   onChange('');
                   setIsOpen(false);
                 }}
-                className="font-semibold text-[#6E665B] hover:text-[#3D3830] cc-control-transition cc-focus-ring rounded px-1 py-0.5 cursor-pointer"
+                className={`font-semibold cc-control-transition rounded px-1 py-0.5 cursor-pointer ${
+                  isViolet ? 'text-[#B3A8C5] hover:text-[#FAF7F2]' : 'text-[#6E665B] hover:text-[#3D3830] cc-focus-ring'
+                }`}
               >
                 Clear
               </button>
             ) : (
-              <span className="text-[11px] font-normal text-[#6E665B]">Select analysis date</span>
+              <span className={`text-[11px] font-normal ${isViolet ? 'text-[#B3A8C5]' : 'text-[#6E665B]'}`}>Select analysis date</span>
             )}
             <button
               type="button"
@@ -411,7 +457,9 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                 onChange(todayIso);
                 setIsOpen(false);
               }}
-              className="font-bold text-[#3D3830] hover:text-[#2E2B26] cc-control-transition cc-focus-ring rounded px-1 py-0.5 cursor-pointer"
+              className={`font-bold cc-control-transition rounded px-1 py-0.5 cursor-pointer ${
+                isViolet ? 'text-[#E0BF7A] hover:text-[#FBE4B4]' : 'text-[#3D3830] hover:text-[#2E2B26] cc-focus-ring'
+              }`}
             >
               Today
             </button>
@@ -457,13 +505,15 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
         <div className="flex items-center gap-2 min-w-0">
           <Calendar
             className={`${size === 'xs' ? 'h-3 w-3' : 'h-3.5 w-3.5'} ${
-              tone === 'obsidian' ? 'text-[#B8965A]' : 'text-[#6E665B]'
+              isViolet ? 'text-[#E0BF7A]' : tone === 'obsidian' ? 'text-[#B8965A]' : 'text-[#6E665B]'
             } shrink-0`}
           />
           <span
             className={`truncate ${
               value
-                ? `font-mono tabular-nums ${tone === 'obsidian' ? 'text-[#F4EFE6]' : 'text-[#3D3830]'}`
+                ? `font-mono tabular-nums ${isViolet ? 'text-[#FAF7F2]' : tone === 'obsidian' ? 'text-[#F4EFE6]' : 'text-[#3D3830]'}`
+                : isViolet
+                ? 'text-[#B3A8C5]'
                 : tone === 'obsidian'
                 ? 'text-[#C8C0B4]'
                 : 'text-[#6E665B]'
@@ -483,7 +533,9 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
               }}
               aria-label="Clear date"
               className={`p-0.5 rounded cc-control-transition ${
-                tone === 'obsidian'
+                isViolet
+                  ? 'text-[#B3A8C5] hover:text-[#FAF7F2]'
+                  : tone === 'obsidian'
                   ? 'text-[#C8C0B4] hover:text-[#F4EFE6] cc-focus-ring-dark'
                   : 'text-[#6E665B] hover:text-[#3D3830] cc-focus-ring'
               }`}
@@ -493,7 +545,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
           )}
           <ChevronDown
             className={`${size === 'xs' ? 'h-3 w-3' : 'h-3.5 w-3.5'} ${
-              tone === 'obsidian' ? 'text-[#C8C0B4]' : 'text-[#6E665B]'
+              isViolet ? 'text-[#B3A8C5]' : tone === 'obsidian' ? 'text-[#C8C0B4]' : 'text-[#6E665B]'
             } transition-transform duration-[180ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`}
           />
         </div>

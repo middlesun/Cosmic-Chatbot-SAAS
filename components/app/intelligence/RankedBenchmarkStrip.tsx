@@ -88,7 +88,7 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
   return (
     <div ref={containerRef} className="space-y-2.5 min-w-0">
       {(title || subtitle || headerAction) && (
-        <div className="ci-cq-split-header border-b border-[#3D3830]/12 pb-2" data-align="end">
+        <div className="ci-cq-split-header border-b border-[#3D3830]/[0.12] pb-2" data-align="end">
           <div className="ci-cq-split-header-main min-w-0">
             {title && (
               <h3 className="ci-display text-[17px] font-semibold tracking-tight text-[#3D3830]">
@@ -253,7 +253,7 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
 
       {/* Dedicated Shadow Node / Not Applicable Footer Tray */}
       {excludedItems.length > 0 && (
-        <div className="rounded-xl border border-[#3D3830]/12 bg-[#F1ECE3]/65 px-3 py-2.5 space-y-1.5">
+        <div className="rounded-xl border border-[#3D3830]/[0.12] bg-[#F1ECE3]/65 px-3 py-2.5 space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <AvailabilityStateBadge state="not_applicable" label={excludedLabel} compact />
             <span className="ci-num tabular-nums text-[10px] text-[#8B8275]">

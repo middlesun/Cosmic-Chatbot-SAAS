@@ -1,49 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Brain,
-  FileText,
-  Heart,
   HeartHandshake,
-  LayoutGrid,
   MessageCircle,
   MessageSquare,
   Plus,
-  UserPlus,
 } from 'lucide-react';
 import { countLivingContextSignals } from '../../lib/lifeContextSchema';
-import { DEFAULT_COMPANION_SPECIALIZATIONS } from '../../lib/companionV2Schema';
 import { useAuth } from './AuthContext';
 import { formatBalanceUsd } from '../../lib/currency';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import AstrologyModeToggle from './AstrologyModeToggle';
 import type { CompiledChartJson } from './ChartViewer';
 import CompanionAvatar from './CompanionAvatar';
-import CompanionDiscoveryControls from './CompanionDiscoveryControls';
 import LifeContextModal from './LifeContextModal';
-import TimingRadarDashboard from './TimingRadarDashboard';
 import { VimshottariDashaExplorer } from './dasha/VimshottariDashaExplorer';
 import { getUserProfileDisplayLabel } from './chatUtilities';
-import {
-  COMPANION_LABEL_PLURAL,
-  isConsultantCatalogEntryAllowed,
-  matchesCompanionDiscoveryFilter,
-  type CompanionDiscoveryTabId,
-} from './chatTypes';
-import { PREVIEW_CHART_JSON, PREVIEW_PUBLIC_COMPANIONS } from './previewFixtures';
-import {
-  CLIENT_MINI_APPS,
-  PREVIEW_HOME_SUMMARY,
-  renderMiniAppIcon,
-} from './miniAppsClientData';
-import {
-  DEFAULT_MINI_APP_CATEGORY_RECORDS,
-  type HomeSummaryResponse,
-  type MiniAppCategory,
-  type MiniAppCategoryRecord,
-  type MiniAppDefinition,
-} from './miniAppsTypes';
+import { PREVIEW_CHART_JSON } from './previewFixtures';
+import { PREVIEW_HOME_SUMMARY } from './miniAppsClientData';
+import type { HomeSummaryResponse } from './miniAppsTypes';
 import { getSupabaseImageUrl } from '../../lib/supabaseAssets';
 
 const aboutHorizonArt = '/assets/dashboard/about-council.jpg?v=1';
@@ -62,8 +39,6 @@ const westernGuideArt = getSupabaseImageUrl('guide_western_v2_1797513106961.jpg'
 const tarotGuideArt = getSupabaseImageUrl('guide_tarot_1797512488409.jpg');
 const numerologyGuideArt = getSupabaseImageUrl('guide_numerology_v2_1797513104658.jpg');
 
-const FAVORITES_STORAGE_KEY = 'cc_favorite_apps_v1';
-
 const formatRelativeDate = (iso: string): string => {
   const ts = new Date(iso).getTime();
   if (!Number.isFinite(ts)) return '';
@@ -78,9 +53,7 @@ const formatRelativeDate = (iso: string): string => {
 };
 
 const AppDashboardHome: React.FC = () => {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { appUser, stats, isPreviewMode, isForcedDemoMode, getAccessToken, astrologyMode, setAstrologyMode } = useAuth();
+  const { appUser, stats, isPreviewMode, getAccessToken, astrologyMode, setAstrologyMode } = useAuth();
   const activeProfileCtx = useOptionalActiveProfile();
   const activeCtxProfile = activeProfileCtx?.activeProfile || null;
   const [summary, setSummary] = useState<HomeSummaryResponse | null>(() =>
@@ -105,71 +78,14 @@ const AppDashboardHome: React.FC = () => {
     chart_json: CompiledChartJson | null;
   } | null>(null);
   const [loadingActiveProfileDetail, setLoadingActiveProfileDetail] = useState(false);
-  const [catalogApps, setCatalogApps] = useState<MiniAppDefinition[]>(CLIENT_MINI_APPS);
-  const [appCategories, setAppCategories] = useState<MiniAppCategoryRecord[]>(
-    DEFAULT_MINI_APP_CATEGORY_RECORDS
-  );
   const [summaryLoading, setSummaryLoading] = useState<boolean>(!isPreviewMode);
   const [calibrationOpen, setCalibrationOpen] = useState(false);
   const [calibrationTab, setCalibrationTab] = useState<'context' | 'memory'>('context');
-  const [activeCompanionGroup, setActiveCompanionGroup] =
-    useState<CompanionDiscoveryTabId>('spiritual_guides');
-  const [activeCompanionChip, setActiveCompanionChip] = useState<string | null>(null);
-  const [activeCompanionSpecialization, setActiveCompanionSpecialization] = useState<string | null>(null);
-  const [companionSearchQuery, setCompanionSearchQuery] = useState('');
-  const [showAllDashboardCompanions, setShowAllDashboardCompanions] = useState(false);
-  const [activeAppCategory, setActiveAppCategory] = useState<
-    'all' | 'popular' | MiniAppCategory | 'favorites'
-  >(() => (isPreviewMode ? 'all' : 'popular'));
-  const [favoriteSlugs, setFavoriteSlugs] = useState<string[]>(() => {
-    if (isPreviewMode) return PREVIEW_HOME_SUMMARY.favoriteAppSlugs;
-    try {
-      const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
-      if (raw) return JSON.parse(raw) as string[];
-    } catch {
-      // Ignore storage errors
-    }
-    return [];
-  });
-
-  useEffect(() => {
-    if (isPreviewMode) {
-      setActiveAppCategory('all');
-    }
-  }, [isPreviewMode]);
-
-  useEffect(() => {
-    if (location.hash === '#timing-radar') {
-      const timer = window.setTimeout(() => {
-        const el = document.getElementById('timing-radar');
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-      }, 60);
-      return () => window.clearTimeout(timer);
-    }
-  }, [location.hash, summaryLoading]);
 
   const loadHomeSummary = useCallback(async () => {
     if (isPreviewMode) {
       setSummary(PREVIEW_HOME_SUMMARY);
-      setCatalogApps(CLIENT_MINI_APPS);
-      setFavoriteSlugs(PREVIEW_HOME_SUMMARY.favoriteAppSlugs);
       setSummaryLoading(false);
-      if (isForcedDemoMode) {
-        return;
-      }
-      fetch('/api/public/apps')
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data && Array.isArray(data.apps) && data.apps.length > 0) {
-            setCatalogApps(data.apps as MiniAppDefinition[]);
-          }
-          if (data && Array.isArray(data.categories) && data.categories.length > 0) {
-            setAppCategories(data.categories as MiniAppCategoryRecord[]);
-          }
-        })
-        .catch(() => {});
       return;
     }
     setSummaryLoading(true);
@@ -185,27 +101,13 @@ const AppDashboardHome: React.FC = () => {
       if (res.ok) {
         const data = (await res.json()) as HomeSummaryResponse;
         setSummary(data);
-        if (Array.isArray(data.categories)) {
-          setAppCategories(data.categories);
-        }
-        if (Array.isArray(data.apps)) {
-          setCatalogApps(data.apps);
-        }
-        if (Array.isArray(data.favoriteAppSlugs)) {
-          setFavoriteSlugs(data.favoriteAppSlugs);
-          try {
-            localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(data.favoriteAppSlugs));
-          } catch {
-            // Ignore quota
-          }
-        }
       }
     } catch {
-      // Non-fatal — hub renders cleanly with default guides & featured apps
+      // Non-fatal — hub renders cleanly with default guides & recent threads
     } finally {
       setSummaryLoading(false);
     }
-  }, [getAccessToken, isForcedDemoMode, isPreviewMode]);
+  }, [getAccessToken, isPreviewMode]);
 
   useEffect(() => {
     void loadHomeSummary();
@@ -314,55 +216,6 @@ const AppDashboardHome: React.FC = () => {
     ? `/app/chat?profileId=${encodeURIComponent(effectivePrimaryProfile.id)}`
     : '/app/chat';
 
-  useEffect(() => {
-    if (activeAppCategory === 'favorites' && favoriteSlugs.length === 0) {
-      setActiveAppCategory('all');
-    }
-  }, [activeAppCategory, favoriteSlugs.length]);
-
-  const homeAppCategoryTabs = useMemo(() => {
-    const tabs: Array<{ id: 'all' | 'popular' | MiniAppCategory | 'favorites'; label: string }> = [
-      { id: 'all', label: 'All' },
-      { id: 'popular', label: 'Most Popular' },
-    ];
-    if (favoriteSlugs.length > 0) {
-      tabs.push({ id: 'favorites', label: `Favourites (${favoriteSlugs.length})` });
-    }
-    for (const cat of appCategories) {
-      if (!cat.isActive) continue;
-      tabs.push({ id: cat.slug, label: cat.label });
-    }
-    return tabs;
-  }, [appCategories, favoriteSlugs.length]);
-
-  const handleToggleFavorite = async (e: React.MouseEvent, appSlug: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const currentlyFav = favoriteSlugs.includes(appSlug);
-    const nextFavs = currentlyFav
-      ? favoriteSlugs.filter((s) => s !== appSlug)
-      : [...favoriteSlugs, appSlug];
-
-    setFavoriteSlugs(nextFavs);
-    try {
-      localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(nextFavs));
-    } catch {
-      // Ignore storage
-    }
-
-    if (isPreviewMode) return;
-    const token = await getAccessToken();
-    if (!token) return;
-    await fetch('/api/apps/favorites/toggle', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ appSlug, desired: !currentlyFav }),
-    }).catch(() => {});
-  };
-
   const tierProfileLimit =
     appUser?.tier === 'guru' ? 200 : appUser?.tier === 'pro' ? 100 : 10;
 
@@ -372,19 +225,6 @@ const AppDashboardHome: React.FC = () => {
       : appUser?.tier === 'pro'
       ? 'Professional Plan'
       : 'Personal Plan';
-
-  const displayedApps = useMemo(() => {
-    if (activeAppCategory === 'all') {
-      return catalogApps;
-    }
-    if (activeAppCategory === 'popular') {
-      return catalogApps.filter((a) => a.popular).slice(0, 8);
-    }
-    if (activeAppCategory === 'favorites') {
-      return catalogApps.filter((a) => favoriteSlugs.includes(a.slug));
-    }
-    return catalogApps.filter((a) => a.category === activeAppCategory);
-  }, [catalogApps, activeAppCategory, favoriteSlugs]);
 
   const lowCreditsThreshold =
     appUser?.tier === 'guru' ? 8000 : appUser?.tier === 'pro' ? 2500 : 500;
@@ -735,199 +575,6 @@ const AppDashboardHome: React.FC = () => {
         </div>
       </section>
 
-      {/* SECTION 2B: COMPANIONS — Pillar Tabs, Situation Search & Calm Portrait Strip */}
-      {(() => {
-        const baseCompanions = (() => {
-          if (
-            !isPreviewMode &&
-            summary?.featuredCompanions &&
-            summary.featuredCompanions.length > 0
-          ) {
-            return summary.featuredCompanions;
-          }
-          const previewFeatured = PREVIEW_HOME_SUMMARY.featuredCompanions || [];
-          const bySlug = new Map(
-            PREVIEW_PUBLIC_COMPANIONS.map((c) => [c.slug.toLowerCase(), c])
-          );
-          const merged: NonNullable<HomeSummaryResponse['featuredCompanions']> = [];
-          const seen = new Set<string>();
-          for (const item of previewFeatured) {
-            const full = bySlug.get(item.slug.toLowerCase());
-            seen.add(item.slug.toLowerCase());
-            merged.push({
-              ...full,
-              ...item,
-              sex: item.sex || full?.sex,
-              card_subtitle: item.card_subtitle || full?.card_subtitle,
-              how_conversations_feel: item.how_conversations_feel || full?.how_conversations_feel,
-              companion_group: item.companion_group || full?.companion_group,
-              situation_tags: item.situation_tags || full?.situation_tags,
-              specialization_slugs: item.specialization_slugs || full?.specialization_slugs,
-              secondary_expertise: item.secondary_expertise || full?.secondary_expertise,
-              skill_level: item.skill_level || full?.skill_level,
-              category_tag: item.category_tag || full?.category_tag,
-              short_bio: item.short_bio || full?.short_bio,
-            });
-          }
-          for (const full of PREVIEW_PUBLIC_COMPANIONS) {
-            if (!seen.has(full.slug.toLowerCase())) {
-              seen.add(full.slug.toLowerCase());
-              merged.push(full);
-            }
-          }
-          return merged;
-        })().filter(isConsultantCatalogEntryAllowed);
-
-        if (baseCompanions.length === 0) return null;
-
-        const filteredCompanions = baseCompanions.filter((comp) =>
-          matchesCompanionDiscoveryFilter(comp, {
-            groupTab: activeCompanionGroup,
-            situationChipId: activeCompanionChip,
-            specializationSlug: activeCompanionSpecialization,
-            searchQuery: companionSearchQuery,
-          })
-        );
-
-        const isDefaultView =
-          !activeCompanionSpecialization &&
-          !activeCompanionChip &&
-          !companionSearchQuery.trim();
-
-        const displayedCompanions =
-          isDefaultView && !showAllDashboardCompanions
-            ? filteredCompanions.slice(0, 6)
-            : filteredCompanions;
-
-        return (
-          <section className="space-y-3 sm:space-y-4">
-            <div className="flex items-end justify-between gap-3 sm:gap-4">
-              <h2 className="font-cc-display text-xl sm:text-2xl md:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em]">
-                {COMPANION_LABEL_PLURAL}
-              </h2>
-              <Link
-                to="/app/companions"
-                className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] transition-colors whitespace-nowrap shrink-0"
-              >
-                <span>Browse all</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-
-            <CompanionDiscoveryControls
-              cards={baseCompanions}
-              activeGroup={activeCompanionGroup}
-              onChangeGroup={(group) => {
-                setActiveCompanionGroup(group);
-                setShowAllDashboardCompanions(false);
-              }}
-              activeSituationChip={activeCompanionChip}
-              onChangeSituationChip={(chipId) => {
-                setActiveCompanionChip(chipId);
-                setShowAllDashboardCompanions(false);
-              }}
-              specializations={
-                summary?.companionSpecializations && summary.companionSpecializations.length > 0
-                  ? summary.companionSpecializations
-                  : DEFAULT_COMPANION_SPECIALIZATIONS
-              }
-              activeSpecialization={activeCompanionSpecialization}
-              onChangeSpecialization={(slug) => {
-                setActiveCompanionSpecialization(slug);
-                setShowAllDashboardCompanions(false);
-              }}
-              searchQuery={companionSearchQuery}
-              onChangeSearchQuery={setCompanionSearchQuery}
-              tabSurface="white"
-              showCounts
-              singleRowFiltersOnMobile
-            />
-
-            {displayedCompanions.length === 0 ? (
-              <div className="rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-4 sm:p-6 text-center space-y-2.5">
-                <p className="font-cc-display text-lg text-[#3D3830]">
-                  No {COMPANION_LABEL_PLURAL.toLowerCase()} match this filter or search
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveCompanionSpecialization(null);
-                    setActiveCompanionChip(null);
-                    setCompanionSearchQuery('');
-                  }}
-                  className="min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-4 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
-                >
-                  Reset filters
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3 sm:space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
-                  {displayedCompanions.map((comp) => {
-                    const targetHref = comp.last_conversation_id
-                      ? `/app/chat/${comp.last_conversation_id}`
-                      : `/app/chat?pillar=companion&companion=${encodeURIComponent(comp.slug)}`;
-                    return (
-                      <Link
-                        key={comp.slug}
-                        to={targetHref}
-                        className="group flex items-start justify-between gap-2.5 sm:gap-3.5 rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-3.5 sm:p-5 transition-all hover:bg-[#F1ECE3]/80 hover:border-[#3D3830]/28"
-                      >
-                        <div className="flex items-start gap-3 sm:gap-3.5 min-w-0">
-                          <CompanionAvatar
-                            name={comp.name}
-                            avatarUrl={comp.avatar_url}
-                            palette={comp.monogram_palette}
-                            size="md"
-                            shape="circle"
-                          />
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex items-baseline gap-1.5 min-w-0">
-                              <h3 className="font-cc-display text-lg font-medium text-[#3D3830] truncate">
-                                {comp.name}
-                              </h3>
-                              {comp.display_age_publicly !== false && (
-                                <span className="font-mono tabular-nums text-[11px] text-[#8B8275] shrink-0">
-                                  {comp.age}
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11px] font-medium text-[#8B7355] truncate">
-                              {comp.card_subtitle || comp.primary_expertise}
-                              {comp.last_conversation_id ? ' · Active' : ''}
-                            </p>
-                            <p className="text-xs text-[#5C5449] leading-snug line-clamp-2 pt-0.5">
-                              {comp.short_bio || comp.tagline}
-                            </p>
-                          </div>
-                        </div>
-                        <ArrowRight className="mt-1 h-4 w-4 text-[#8B8275] group-hover:text-[#3D3830] group-hover:translate-x-0.5 transition-all shrink-0" />
-                      </Link>
-                    );
-                  })}
-                </div>
-
-                {isDefaultView && filteredCompanions.length > 6 && (
-                  <div className="flex justify-center">
-                    <button
-                      type="button"
-                      onClick={() => setShowAllDashboardCompanions((prev) => !prev)}
-                      className="min-h-[44px] sm:min-h-[38px] inline-flex items-center gap-2 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-4 py-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
-                    >
-                      <span>
-                        {showAllDashboardCompanions
-                          ? 'Show fewer'
-                          : `Show all ${filteredCompanions.length} ${COMPANION_LABEL_PLURAL.toLowerCase()}`}
-                      </span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
-        );
-      })()}
-
       {/* Gentle Living Context & Memory Inspector Card (Charted & Chartless Users) */}
       {effectivePrimaryProfile ? (
         (effectivePrimaryProfile.life_context_completeness ?? 0) < 80 ? (
@@ -1061,114 +708,6 @@ const AppDashboardHome: React.FC = () => {
           </div>
         </section>
       )}
-
-      {/* SECTION 3: PERSONAL TIMING OVERVIEW CARD */}
-      <TimingRadarDashboard />
-
-      {/* SECTION 4: APPS BY CATEGORY + GO TO APPS (Moved below Overview Card) */}
-      <section className="space-y-3 sm:space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 sm:gap-4">
-          <div>
-            <p className="text-xs text-[#8B8275]">Daily & Chart Tools</p>
-            <h2 className="font-cc-display text-xl sm:text-2xl md:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em]">
-              Apps
-            </h2>
-          </div>
-          <Link
-            to="/app/apps"
-            className="min-h-[44px] sm:min-h-[40px] inline-flex items-center gap-2 rounded-full border border-[#3D3830]/18 bg-[#FDFBF7] px-4 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap self-start sm:self-auto"
-          >
-            <span>Go to All Apps ({catalogApps.length})</span>
-            <ArrowRight className="h-3.5 w-3.5 text-[#8B7355]" />
-          </Link>
-        </div>
-
-        {/* Dynamic Category Tabs */}
-        <div
-          role="tablist"
-          aria-label="Filter home apps by category"
-          className="flex items-center gap-1 overflow-x-auto no-scrollbar p-1 rounded-2xl bg-[#F1ECE3] border border-[#3D3830]/8 w-full sm:w-fit max-w-full"
-        >
-          {homeAppCategoryTabs.map((cat) => {
-            const isActive = activeAppCategory === cat.id;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setActiveAppCategory(cat.id)}
-                className={`min-h-[40px] sm:min-h-0 px-3 sm:px-3.5 py-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  isActive
-                    ? 'bg-[#4A453D] text-[#FAF7F2] shadow-xs'
-                    : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#FAF7F2]/60'
-                }`}
-              >
-                {cat.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {displayedApps.length === 0 ? (
-          <div className="rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-6 sm:p-8 text-center space-y-2">
-            <p className="font-cc-display text-xl text-[#3D3830]">No favourite apps saved yet</p>
-            <p className="text-xs text-[#5C5449]">
-              Tap the heart icon on any app to keep quick access right here.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
-            {displayedApps.map((app) => {
-              const isFav = favoriteSlugs.includes(app.slug);
-              return (
-                <div
-                  key={app.slug}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => navigate(`/app/apps/${app.slug}`)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      navigate(`/app/apps/${app.slug}`);
-                    }
-                  }}
-                  className="group rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-3.5 sm:p-7 flex flex-col items-start gap-2.5 sm:gap-4 cc-card-hover cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] min-w-0"
-                >
-                  <div className="flex items-start justify-between gap-2 sm:gap-3 w-full">
-                    <span className="h-9 w-9 sm:h-11 sm:w-11 rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 flex items-center justify-center text-[#8B7355] shrink-0 transition-colors group-hover:bg-[#EAE3D7]">
-                      {renderMiniAppIcon(app.iconKey, 'h-4 w-4 sm:h-5 sm:w-5')}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => void handleToggleFavorite(e, app.slug)}
-                      aria-label={isFav ? `Remove ${app.title} from favourites` : `Add ${app.title} to favourites`}
-                      className={`min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-full cc-control-transition cc-btn-press cursor-pointer ${
-                        isFav
-                          ? 'text-[#B8965A] bg-[#B8965A]/12'
-                          : 'text-[#8B8275] hover:text-[#3D3830] hover:bg-[#EAE3D7]/60'
-                      }`}
-                    >
-                      <Heart
-                        key={isFav ? 'fav-on' : 'fav-off'}
-                        className={`h-3.5 w-3.5 ${isFav ? 'fill-current animate-cc-heart-pop' : ''}`}
-                      />
-                    </button>
-                  </div>
-                  <div className="space-y-0.5 sm:space-y-1 min-w-0 w-full">
-                    <span className="block font-sans text-sm sm:text-[17px] font-medium tracking-[-0.015em] text-[#3D3830] leading-snug">
-                      {app.title}
-                    </span>
-                    <span className="block text-[11px] sm:text-[13px] text-[#6B6256] leading-snug sm:leading-relaxed line-clamp-2 sm:line-clamp-none">
-                      {app.tagline}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
 
       {/* SECTION 5: WALLET BALANCE SNAPSHOT */}
       <section className="rounded-2xl sm:rounded-3xl bg-[#F1ECE3] p-4 sm:p-7 md:p-8 border border-[#3D3830]/10 text-[#3D3830]">

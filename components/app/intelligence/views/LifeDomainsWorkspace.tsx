@@ -422,7 +422,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                   <h2 className="ci-serif-display ci-cq-title-xl font-semibold tracking-tight text-[#F4EFE6]">
                     {String(dom.title)}
                   </h2>
-                  <p className="text-xs text-[#F4EFE6]/78 leading-relaxed">
+                  <p className="text-xs text-[#F4EFE6]/[0.78] leading-relaxed">
                     {humanizeCopyText(
                       String(dom.subtitle || DOMAIN_LENS_SUBTITLES[id] || ''),
                       isLabMode
@@ -453,14 +453,14 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
             </div>
 
             {primaryHouses.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-3 border-t border-[#F4EFE6]/12 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5 pt-3 border-t border-[#F4EFE6]/[0.07] text-[11px]">
                 <span className="text-[#F4EFE6]/65 mr-1">Primary Houses:</span>
                 {primaryHouses.map((h) => (
                   <button
                     key={h}
                     type="button"
                     onClick={() => onInspectEntity(`house:${h}`)}
-                    className="min-h-[30px] rounded-lg border border-[#F4EFE6]/18 bg-[#332E28] px-2.5 py-0.5 ci-num tabular-nums text-[11px] font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+                    className="min-h-[30px] rounded-lg bg-[#332E28]/80 px-2.5 py-0.5 ci-num tabular-nums text-[11px] font-bold text-[#F4EFE6] ring-1 ring-inset ring-transparent hover:ring-[#B8965A]/60 hover:bg-[#3B352E] transition-colors cursor-pointer"
                   >
                     H{h}
                   </button>
@@ -756,7 +756,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                 − Constraint Signals: {activeCon.join(' · ') || 'No acute temporal strain'}
               </p>
               {activeTransits.length > 0 && (
-                <p className="text-[#F4EFE6]/78">Transits: {activeTransits.join(' · ')}</p>
+                <p className="text-[#F4EFE6]/[0.78]">Transits: {activeTransits.join(' · ')}</p>
               )}
             </div>
           </div>
@@ -891,7 +891,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
             <h2 className="ci-serif-display ci-cq-title-xl font-semibold tracking-tight text-[#F4EFE6] leading-tight">
               All Nine Life Domains — Uncollapsed Dual Channels
             </h2>
-            <p className="text-xs text-[#F4EFE6]/78 leading-relaxed max-w-3xl">
+            <p className="text-xs text-[#F4EFE6]/[0.78] leading-relaxed max-w-3xl">
               Supporting pathways (D_S) and constraining pressures (D_C) are preserved side by side across all 9 domains — never collapsed into one net score or medical/financial guarantee. Select any domain to open its detailed tearsheet.
             </p>
           </div>

@@ -14,6 +14,13 @@ import { AppButton, SurfaceCard } from '../ui/primitives';
 import { VimshottariDashaExplorer } from './VimshottariDashaExplorer';
 import type { CompiledChartJson } from '../ChartViewer';
 import { PREVIEW_CHART_JSON, PREVIEW_PROFILES } from '../previewFixtures';
+import type { YourTimeOpenTabFn } from '../yourTime/yourTimeTheme';
+
+export interface DashaTrackerPageProps {
+  embedded?: boolean;
+  theme?: 'default' | 'violet';
+  onOpenTab?: YourTimeOpenTabFn;
+}
 
 interface ProfileSummaryItem {
   id: string;
@@ -30,7 +37,12 @@ interface LoadedProfileDetail extends ProfileSummaryItem {
   chart_json?: CompiledChartJson | null;
 }
 
-const DashaTrackerPage: React.FC = () => {
+const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
+  embedded = false,
+  theme = 'default',
+  onOpenTab,
+}) => {
+  const isViolet = theme === 'violet';
   const { isPreviewMode, getAccessToken } = useAuth();
   const activeProfileCtx = useOptionalActiveProfile();
   const hasSharedProfilesCtx = Boolean(activeProfileCtx);
@@ -96,7 +108,7 @@ const DashaTrackerPage: React.FC = () => {
       prevCtxProfileIdRef.current = ctxId;
       if (ctxId !== selectedProfileId) {
         setSelectedProfileId(ctxId);
-        if (routeProfileId) {
+        if (routeProfileId && !embedded) {
           navigate(`/app/timing/dasha-tracker/${encodeURIComponent(ctxId)}`, { replace: true });
         }
       }
@@ -116,6 +128,7 @@ const DashaTrackerPage: React.FC = () => {
     }
   }, [
     activeProfileCtx,
+    embedded,
     errorMsg,
     navigate,
     queryProfileId,
@@ -234,7 +247,9 @@ const DashaTrackerPage: React.FC = () => {
     prevCtxProfileIdRef.current = nextId;
     setSelectedProfileId(nextId);
     activeProfileCtx?.setActiveProfileId(nextId);
-    navigate(`/app/timing/dasha-tracker/${encodeURIComponent(nextId)}`);
+    if (!embedded) {
+      navigate(`/app/timing/dasha-tracker/${encodeURIComponent(nextId)}`);
+    }
   };
 
   const handleNavigateIntelligence = useCallback(
@@ -271,6 +286,30 @@ const DashaTrackerPage: React.FC = () => {
     loadedProfile?.short_name || loadedProfile?.name || 'Selected Profile';
 
   if (!loadingProfiles && profiles.length === 0 && !isPreviewMode) {
+    if (isViolet) {
+      return (
+        <div className={embedded ? 'yt-violet py-4' : 'max-w-3xl mx-auto py-12 px-4 yt-violet'}>
+          <div className="rounded-2xl sm:rounded-3xl bg-[#1B152A] border border-white/[0.08] p-8 sm:p-10 text-center space-y-4 shadow-[0_24px_60px_-28px_rgba(13,10,22,0.85)]">
+            <div className="mx-auto h-12 w-12 rounded-2xl bg-[#130E20] border border-[#E0BF7A]/25 flex items-center justify-center text-[#E0BF7A]">
+              <Clock className="h-6 w-6" />
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-bold text-[#FAF7F2] tracking-tight">
+              Add a Birth Profile to Unlock Life Chapters
+            </h2>
+            <p className="text-sm sm:text-base text-[#D4CBE0] max-w-lg mx-auto leading-relaxed">
+              Explore your full Vimshottari Mahadasha, Antardasha, and Pratyantardasha timeline from birth through age 80+ with interactive life scrubbing.
+            </p>
+            <Link
+              to="/app/profiles?new=1"
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-6 py-2.5 text-sm font-bold text-[#171224] hover:brightness-105 transition-all"
+            >
+              <UserPlus className="h-4 w-4" />
+              <span>Create Birth Profile</span>
+            </Link>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="max-w-3xl mx-auto py-12 px-4">
         <SurfaceCard level="elevated" radius="2xl" padding="lg" className="text-center space-y-4">
@@ -296,94 +335,135 @@ const DashaTrackerPage: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6 pb-12 min-w-0">
-      <header className="border-b border-[#3D3830]/12 pb-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="min-w-0 space-y-1">
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#7A634C]">
-              Time Tracker · Planetary Timing Arc (Birth to Age 80+)
-            </p>
-            <h1 className="font-cc-display text-3xl sm:text-4xl md:text-5xl font-bold text-[#3D3830] tracking-[-0.025em]">
-              Dasha Tracker
-            </h1>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5C5449] pt-0.5">
-              <span className="inline-flex items-center gap-1.5">
-                <Layers className="h-3.5 w-3.5 text-[#92775B]" />
-                <span>Mahadasha › Antardasha › Pratyantardasha</span>
-              </span>
-              <span aria-hidden="true">·</span>
-              <Link
-                to="/app/timing/time-tracker"
-                className="font-semibold text-[#7A634C] hover:text-[#3D3830] underline underline-offset-4 transition-colors"
-              >
-                Open Today →
-              </Link>
+    <div className={`${embedded ? 'space-y-5 min-w-0' : 'space-y-6 pb-12 min-w-0'} ${isViolet ? 'yt-violet' : ''}`}>
+      {!embedded && (
+        <header className="border-b border-[#3D3830]/12 pb-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+            <div className="min-w-0 space-y-1">
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#7A634C]">
+                Time Tracker · Planetary Timing Arc (Birth to Age 80+)
+              </p>
+              <h1 className="font-cc-display text-3xl sm:text-4xl md:text-5xl font-bold text-[#3D3830] tracking-[-0.025em]">
+                Dasha Tracker
+              </h1>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5C5449] pt-0.5">
+                <span className="inline-flex items-center gap-1.5">
+                  <Layers className="h-3.5 w-3.5 text-[#92775B]" />
+                  <span>Mahadasha › Antardasha › Pratyantardasha</span>
+                </span>
+                <span aria-hidden="true">·</span>
+                <Link
+                  to="/app/timing/time-tracker"
+                  className="font-semibold text-[#7A634C] hover:text-[#3D3830] underline underline-offset-4 transition-colors"
+                >
+                  Open Today →
+                </Link>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full lg:w-auto">
+              {profileOptions.length > 0 && (
+                <div className="w-full sm:w-64">
+                  <CustomSelect
+                    value={selectedProfileId}
+                    onChange={handleProfileChange}
+                    options={profileOptions}
+                    placeholder="Select profile"
+                    ariaLabel="Select birth profile for Dasha Tracker"
+                  />
+                </div>
+              )}
             </div>
           </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full lg:w-auto">
-            {profileOptions.length > 0 && (
-              <div className="w-full sm:w-64">
-                <CustomSelect
-                  value={selectedProfileId}
-                  onChange={handleProfileChange}
-                  options={profileOptions}
-                  placeholder="Select profile"
-                  ariaLabel="Select birth profile for Dasha Tracker"
-                />
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       {errorMsg && (
-        <SurfaceCard
-          level="elevated"
-          radius="xl"
-          padding="md"
-          className="border-[#7A3E36]/30 bg-[#FBF5F3] text-sm sm:text-base text-[#7A3E36] flex flex-wrap items-center justify-between gap-3"
-        >
-          <span>{errorMsg}</span>
-          {selectedProfileId && !isPreviewMode && (
-            <AppButton
-              variant="destructive"
-              size="sm"
-              onClick={() => setReloadNonce((n) => n + 1)}
-            >
-              Retry
-            </AppButton>
-          )}
-        </SurfaceCard>
+        isViolet ? (
+          <div className="rounded-2xl border border-[#FCA5A5]/30 bg-[rgba(90,33,38,0.35)] px-4 py-3 text-sm text-[#FCA5A5] flex flex-wrap items-center justify-between gap-3">
+            <span>{errorMsg}</span>
+            {selectedProfileId && !isPreviewMode && (
+              <button
+                type="button"
+                onClick={() => setReloadNonce((n) => n + 1)}
+                className="min-h-[36px] inline-flex items-center rounded-xl border border-[#FCA5A5]/40 bg-[#1B152A]/60 px-3.5 py-1.5 text-xs font-bold text-[#FAF7F2] hover:bg-[#1B152A]"
+              >
+                Retry
+              </button>
+            )}
+          </div>
+        ) : (
+          <SurfaceCard
+            level="elevated"
+            radius="xl"
+            padding="md"
+            className="border-[#7A3E36]/30 bg-[#FBF5F3] text-sm sm:text-base text-[#7A3E36] flex flex-wrap items-center justify-between gap-3"
+          >
+            <span>{errorMsg}</span>
+            {selectedProfileId && !isPreviewMode && (
+              <AppButton
+                variant="destructive"
+                size="sm"
+                onClick={() => setReloadNonce((n) => n + 1)}
+              >
+                Retry
+              </AppButton>
+            )}
+          </SurfaceCard>
+        )
       )}
 
       {loadingDetail && (
-        <SurfaceCard
-          level="feature"
-          radius="xl"
-          padding="md"
-          className="border-[#B8965A]/35 flex items-center gap-3 text-sm sm:text-base text-[#3D3830]"
-        >
-          <RefreshCw className="h-4 w-4 animate-spin text-[#7A634C] shrink-0" />
-          <span>Loading Vimshottari Dasha timeline…</span>
-        </SurfaceCard>
+        isViolet ? (
+          <div className="rounded-2xl bg-[#1B152A] border border-white/[0.08] px-5 py-4 flex items-center gap-3 text-sm text-[#F2EBDD]">
+            <RefreshCw className="h-4 w-4 animate-spin text-[#E0BF7A] shrink-0" />
+            <span>Loading Vimshottari Dasha timeline…</span>
+          </div>
+        ) : (
+          <SurfaceCard
+            level="feature"
+            radius="xl"
+            padding="md"
+            className="border-[#B8965A]/35 flex items-center gap-3 text-sm sm:text-base text-[#3D3830]"
+          >
+            <RefreshCw className="h-4 w-4 animate-spin text-[#7A634C] shrink-0" />
+            <span>Loading Vimshottari Dasha timeline…</span>
+          </SurfaceCard>
+        )
       )}
 
       {!loadingDetail && loadedProfile && !chart && (
-        <SurfaceCard level="elevated" radius="2xl" padding="lg" className="text-center space-y-3">
-          <h2 className="font-cc-display text-2xl font-bold text-[#3D3830]">
-            Chart Not Compiled Yet
-          </h2>
-          <p className="text-base text-[#5C5449] max-w-lg mx-auto leading-relaxed">
-            Open Birth Charts to compile {profileLabel}’s astronomical positions, or update their birth details.
-          </p>
-          <Link
-            to="/app/profiles"
-            className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-[#4A453D] px-5 py-2.5 text-sm font-bold text-[#FAF7F2] hover:bg-[#38342E] shadow-[var(--cc-shadow-sm)] transition-colors"
-          >
-            <span>Open Birth Charts</span>
-          </Link>
-        </SurfaceCard>
+        isViolet ? (
+          <div className="rounded-2xl sm:rounded-3xl bg-[#1B152A] border border-white/[0.08] p-8 text-center space-y-3">
+            <h2 className="text-2xl font-bold text-[#FAF7F2]">
+              Chart Not Compiled Yet
+            </h2>
+            <p className="text-sm sm:text-base text-[#D4CBE0] max-w-lg mx-auto leading-relaxed">
+              Open Birth Charts to compile {profileLabel}’s astronomical positions, or update their birth details.
+            </p>
+            <Link
+              to="/app/profiles"
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-5 py-2.5 text-sm font-bold text-[#171224] hover:brightness-105 transition-all"
+            >
+              <span>Open Birth Charts</span>
+            </Link>
+          </div>
+        ) : (
+          <SurfaceCard level="elevated" radius="2xl" padding="lg" className="text-center space-y-3">
+            <h2 className="font-cc-display text-2xl font-bold text-[#3D3830]">
+              Chart Not Compiled Yet
+            </h2>
+            <p className="text-base text-[#5C5449] max-w-lg mx-auto leading-relaxed">
+              Open Birth Charts to compile {profileLabel}’s astronomical positions, or update their birth details.
+            </p>
+            <Link
+              to="/app/profiles"
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-[#4A453D] px-5 py-2.5 text-sm font-bold text-[#FAF7F2] hover:bg-[#38342E] shadow-[var(--cc-shadow-sm)] transition-colors"
+            >
+              <span>Open Birth Charts</span>
+            </Link>
+          </SurfaceCard>
+        )
       )}
 
       {chart && (
@@ -398,32 +478,67 @@ const DashaTrackerPage: React.FC = () => {
             onNavigateIntelligence={handleNavigateIntelligence}
           />
 
-          <SurfaceCard
-            level="feature"
-            radius="2xl"
-            padding="md"
-            className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-[#B8965A]/30"
-          >
-            <div className="space-y-1">
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#7A634C]">
-                Practitioner Observatory
-              </p>
-              <p className="text-base text-[#3D3830] font-medium">
-                Want deeper transit convergence, period activation, or temporal evaluation windows?
-              </p>
+          {isViolet ? (
+            <div className="rounded-2xl sm:rounded-3xl bg-[#1B152A] border border-white/[0.08] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_24px_60px_-32px_rgba(13,10,22,0.85)]">
+              <div className="space-y-1">
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#E0BF7A]">
+                  Deep Timing Convergence
+                </p>
+                <p className="text-sm sm:text-base text-[#F2EBDD] font-medium">
+                  Want multi-clock convergence, period activation, or temporal evaluation windows?
+                </p>
+              </div>
+              {onOpenTab ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenTab('deep', { source: 'chapters' })}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-5 py-2.5 text-sm font-bold text-[#171224] hover:brightness-105 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Compass className="h-4 w-4 text-[#171224]" />
+                  <span>Explore Deep Timing →</span>
+                </button>
+              ) : (
+                <Link
+                  to={`/app/intelligence/timing/current-period-overview${
+                    loadedProfile?.id
+                      ? `?profileId=${encodeURIComponent(loadedProfile.id)}`
+                      : ''
+                  }`}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-5 py-2.5 text-sm font-bold text-[#171224] hover:brightness-105 transition-all whitespace-nowrap shrink-0"
+                >
+                  <Compass className="h-4 w-4 text-[#171224]" />
+                  <span>Open Timing Intelligence</span>
+                </Link>
+              )}
             </div>
-            <Link
-              to={`/app/intelligence/timing/current-period-overview${
-                loadedProfile?.id
-                  ? `?profileId=${encodeURIComponent(loadedProfile.id)}`
-                  : ''
-              }`}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#4A453D] px-5 py-2.5 text-sm font-bold text-[#FAF7F2] hover:bg-[#38342E] shadow-[var(--cc-shadow-sm)] transition-colors whitespace-nowrap shrink-0"
+          ) : (
+            <SurfaceCard
+              level="feature"
+              radius="2xl"
+              padding="md"
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-[#B8965A]/30"
             >
-              <Compass className="h-4 w-4 text-[#D6C39B]" />
-              <span>Open Timing Intelligence</span>
-            </Link>
-          </SurfaceCard>
+              <div className="space-y-1">
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#7A634C]">
+                  Practitioner Observatory
+                </p>
+                <p className="text-base text-[#3D3830] font-medium">
+                  Want deeper transit convergence, period activation, or temporal evaluation windows?
+                </p>
+              </div>
+              <Link
+                to={`/app/intelligence/timing/current-period-overview${
+                  loadedProfile?.id
+                    ? `?profileId=${encodeURIComponent(loadedProfile.id)}`
+                    : ''
+                }`}
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#4A453D] px-5 py-2.5 text-sm font-bold text-[#FAF7F2] hover:bg-[#38342E] shadow-[var(--cc-shadow-sm)] transition-colors whitespace-nowrap shrink-0"
+              >
+                <Compass className="h-4 w-4 text-[#D6C39B]" />
+                <span>Open Timing Intelligence</span>
+              </Link>
+            </SurfaceCard>
+          )}
         </div>
       )}
     </div>

@@ -88,14 +88,14 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
       </div>
 
       {activeClocks.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-3.5 text-[11px]">
+        <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] pb-3.5 text-[11px]">
           <span className="text-[#F4EFE6]/65 uppercase tracking-wider text-[10px] mr-1">
             Active in Snapshot:
           </span>
           {activeClocks.map((clk) => (
             <span
               key={clk.clockId}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#B8965A]/45 bg-[#B8965A]/12 px-2.5 py-1 text-[#F4EFE6]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#B8965A]/45 bg-[#B8965A]/[0.12] px-2.5 py-1 text-[#F4EFE6]"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[#2D6A4F]" />
               <span>{humanizeCopyText(clk.methodologyName, isLabMode)}</span>
@@ -129,7 +129,7 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
               key={track.clockId}
               type="button"
               onClick={() => onSelectTrack?.(track)}
-              className={`w-full min-h-[44px] rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-left transition-colors hover:border-[#B8965A]/45 ${
+              className={`w-full min-h-[44px] rounded-2xl border border-white/[0.06] bg-white/[0.04] p-3 text-left transition-colors hover:border-[#B8965A]/45 ${
                 onSelectTrack ? 'cursor-pointer' : 'cursor-default'
               }`}
             >
@@ -166,7 +166,7 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
 
       {/* Diverging T_S(t) / T_C(t) Ribbon + Core vs Envelope Markers */}
       {windows.length > 0 && (
-        <div className="space-y-2.5 pt-1 border-t border-white/10">
+        <div className="space-y-2.5 pt-1 border-t border-white/[0.06]">
           <p className="text-[11px] uppercase tracking-wider text-[#F4EFE6]/70">
             Snapshot Activation Ribbon —{' '}
             {isLabMode
@@ -254,7 +254,7 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
       )}
 
       {futureClocks.length > 0 && (
-        <div className="border-t border-white/10 pt-3 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#F4EFE6]/65">
+        <div className="border-t border-white/[0.06] pt-3 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#F4EFE6]/65">
           <span className="uppercase tracking-wider text-[10px]">
             Supporting Lenses &amp; Input-Limited Clocks:
           </span>

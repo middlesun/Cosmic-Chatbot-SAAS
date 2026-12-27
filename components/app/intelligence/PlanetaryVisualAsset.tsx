@@ -653,7 +653,7 @@ const PlanetaryVisualAsset: React.FC<PlanetaryVisualAssetProps> = ({
         <>
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-[#25221E] via-[#25221E]/90 to-[#2F2B26]/22"
+            className="absolute inset-0 bg-gradient-to-r from-[#25221E] via-[#25221E]/90 to-[#2F2B26]/[0.22]"
           />
           <div
             aria-hidden="true"

@@ -34,7 +34,7 @@ function getEpistemicSpecs(isLabMode: boolean): Record<EpistemicCategoryCode, Ep
     description:
       'Evaluated deterministically using codified Parashari, KP, or Jaimini classical criteria.',
     containerClass:
-      'border border-[#3D3830]/14 bg-[#F1ECE3] text-[#5C5449]',
+      'border border-[#3D3830]/[0.14] bg-[#F1ECE3] text-[#5C5449]',
   },
     a08_vector: {
       glyph: '◐',
