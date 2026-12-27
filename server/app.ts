@@ -744,6 +744,7 @@ export function createExpressApp(): Express {
   });
 
   app.use('/api/transits', lazyRouter(() => import('./routes/transits')));
+  app.use('/api/interpretations', lazyRouter(() => import('./routes/interpretations')));
 
   app.get('/api/transits/today', lazyRequireAuth, async (_req, res) => {
     try {

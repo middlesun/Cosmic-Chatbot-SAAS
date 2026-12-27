@@ -8,6 +8,14 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import WhatItMeansBlock, {
+  type WhatItMeansContextValue,
+  type WhatItMeansRowConfig,
+} from '../WhatItMeansBlock';
+import {
+  formatWhatItMeansCostLabel,
+  makeSubjectLookupKey,
+} from '../../../lib/subjectInterpretationKey';
 
 export type StatusTone = 'olive' | 'sand' | 'clay' | 'neutral';
 
@@ -37,6 +45,7 @@ export interface InsightsComparisonRow {
   suggestedQuestions?: Array<{ label: string; url: string }>;
   exploreVideosUrl?: string;
   askCouncilUrl?: string;
+  whatItMeans?: WhatItMeansRowConfig | null;
 }
 
 export interface InsightsComparisonTableProps {
@@ -50,6 +59,7 @@ export interface InsightsComparisonTableProps {
   nowrapHeaders?: boolean;
   defaultExpandedIds?: string[];
   highlightedRowId?: string | null;
+  interpretationContext?: WhatItMeansContextValue;
 }
 
 function stripRawFactPrefix(line: string): string {
@@ -112,6 +122,7 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
   nowrapHeaders = false,
   defaultExpandedIds = [],
   highlightedRowId = null,
+  interpretationContext,
 }) => {
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
@@ -141,7 +152,8 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
         cleanDetails.length > 0 ||
         (row.suggestedQuestions && row.suggestedQuestions.length > 0) ||
         row.exploreVideosUrl ||
-        row.askCouncilUrl
+        row.askCouncilUrl ||
+        Boolean(row.whatItMeans && interpretationContext?.isVisible)
     );
   };
 
@@ -229,9 +241,11 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
           </div>
         )}
 
-        {(row.exploreVideosUrl || row.askCouncilUrl) && (
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
-            {row.exploreVideosUrl && (
+        {(row.exploreVideosUrl ||
+          row.askCouncilUrl ||
+          (row.whatItMeans && interpretationContext?.isVisible)) &&
+          (() => {
+            const videosButton = row.exploreVideosUrl ? (
               <Link
                 to={row.exploreVideosUrl}
                 className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full border border-[#92775B]/35 bg-[#FDFBF7] px-4 py-2 text-xs font-semibold text-[#7A634C] hover:bg-[#E9DDCA]/55 transition-colors whitespace-nowrap shrink-0"
@@ -239,8 +253,9 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
                 <PlayCircle className="h-3.5 w-3.5 text-[#92775B]" />
                 <span>Explore Videos</span>
               </Link>
-            )}
-            {row.askCouncilUrl && (
+            ) : null;
+
+            const askButton = row.askCouncilUrl ? (
               <Link
                 to={row.askCouncilUrl}
                 className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-[#7A634C] px-4 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors whitespace-nowrap shrink-0"
@@ -248,9 +263,51 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
                 <MessageSquare className="h-3.5 w-3.5" />
                 <span>Ask Council</span>
               </Link>
-            )}
-          </div>
-        )}
+            ) : null;
+
+            if (row.whatItMeans && interpretationContext?.isVisible) {
+              const scope = row.whatItMeans.scope || 'natal';
+              const lookupKey = makeSubjectLookupKey({
+                canonicalSubjectKey: row.whatItMeans.canonicalSubjectKey,
+                scope,
+                temporalIntervalKey: row.whatItMeans.temporalIntervalKey,
+              });
+              const initialStatus = interpretationContext.itemsByKey[lookupKey] || null;
+              const costLabel = formatWhatItMeansCostLabel({
+                policy: interpretationContext.policy,
+                isPreviewMode: interpretationContext.isPreviewMode,
+              });
+
+              return (
+                <div className="pt-1 min-w-0">
+                  <WhatItMeansBlock
+                    profileId={interpretationContext.profileId}
+                    chartVersion={interpretationContext.chartVersion}
+                    conventionsHash={interpretationContext.conventionsHash}
+                    canonicalSubjectKey={row.whatItMeans.canonicalSubjectKey}
+                    scope={scope}
+                    temporalIntervalKey={row.whatItMeans.temporalIntervalKey}
+                    subjectLabel={row.whatItMeans.subjectLabel}
+                    subjectSummary={row.whatItMeans.subjectSummary}
+                    themeVariant="ivory"
+                    creditCostLabel={costLabel}
+                    isPreviewMode={interpretationContext.isPreviewMode}
+                    initialStatus={initialStatus}
+                    onStatusChange={interpretationContext.onStatusChange}
+                    leadingAction={videosButton}
+                    trailingAction={askButton}
+                  />
+                </div>
+              );
+            }
+
+            return (
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                {videosButton}
+                {askButton}
+              </div>
+            );
+          })()}
       </div>
     );
   };

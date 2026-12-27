@@ -26,6 +26,14 @@ import {
   PREVIEW_NATAL_DOSSIER_V3,
   PREVIEW_PROFILES,
 } from './previewFixtures';
+import {
+  useSubjectInterpretationsBatch,
+  type WhatItMeansContextValue,
+} from './WhatItMeansBlock';
+import {
+  resolveNatalSubjectKey,
+  type SubjectLookupKeyInput,
+} from '../../lib/subjectInterpretationKey';
 
 type InsightSectionId =
   | 'overview'
@@ -873,6 +881,171 @@ const ChartInsightsPage: React.FC = () => {
     return buildChartInsightsViewModel({ dossier, chart });
   }, [dossier, chart]);
 
+  // Collect visible canonical subject keys for the active tab (single batched status lookup — zero N+1)
+  const visibleInterpretationKeys = useMemo<SubjectLookupKeyInput[]>(() => {
+    if (!vm) return [];
+    const keys: SubjectLookupKeyInput[] = [];
+    const addKey = (canonicalSubjectKey: string | null) => {
+      if (canonicalSubjectKey) {
+        keys.push({
+          canonicalSubjectKey,
+          scope: 'natal',
+          temporalIntervalKey: 'natal',
+        });
+      }
+    };
+
+    if (activeTab === 'overview') {
+      addKey(
+        resolveNatalSubjectKey({
+          factRef: vm.ascendantSummary.factRef || 'fact:ascendant',
+        })
+      );
+      for (const r of vm.d9SnapshotAndMatrix.d1D9Matrix) {
+        addKey(resolveNatalSubjectKey({ factRef: `fact:planet_d1_d9:${r.planet.toLowerCase()}` }));
+      }
+      for (const item of vm.strengthsBundle.specialPlanetaryStrengths) {
+        addKey(
+          resolveNatalSubjectKey({
+            factRef: item.factRef,
+            fallbackPrefix: 'formation',
+            formationId: item.id,
+          })
+        );
+      }
+      for (const item of [
+        ...vm.strengthsBundle.validatedYogasAndExchanges.filter((y) => !y.isConditioned),
+        ...vm.strengthsBundle.pushkaraAndHighHouses,
+      ]) {
+        addKey(
+          resolveNatalSubjectKey({
+            factRef: item.factRef,
+            fallbackPrefix: 'yoga',
+            formationId: item.id,
+          })
+        );
+      }
+      for (const row of vm.challengesBundle.planetaryChallenges) {
+        addKey(
+          resolveNatalSubjectKey({
+            factRef: row.factRef,
+            fallbackPrefix: 'sensitivity',
+            formationId: row.id,
+          })
+        );
+      }
+      for (const row of vm.challengesBundle.doshasAndHiddenWeaknesses) {
+        addKey(
+          resolveNatalSubjectKey({
+            factRef: row.factRef,
+            fallbackPrefix: row.category === 'hidden_weakness' ? 'weakness' : 'dosha',
+            formationId: row.id,
+          })
+        );
+      }
+      for (const st of vm.distinctivePatterns.stelliums) {
+        addKey(resolveNatalSubjectKey({ factRef: st.factRef, fallbackPrefix: 'formation', formationId: st.id }));
+      }
+      for (const gy of vm.distinctivePatterns.grahaYuddha) {
+        addKey(resolveNatalSubjectKey({ factRef: gy.factRef, fallbackPrefix: 'formation', formationId: gy.id }));
+      }
+      for (const ma of vm.distinctivePatterns.mutualAspects) {
+        addKey(resolveNatalSubjectKey({ factRef: ma.factRef, fallbackPrefix: 'formation', formationId: ma.id }));
+      }
+      for (const sf of vm.distinctivePatterns.specialFormationsList) {
+        addKey(resolveNatalSubjectKey({ factRef: sf.factRef, fallbackPrefix: 'formation', formationId: sf.id }));
+      }
+    } else if (activeTab === 'strengths') {
+      addKey(resolveNatalSubjectKey({ factRef: vm.ascendantSummary.factRef || 'fact:ascendant' }));
+      for (const p of vm.d1Rankings.planetsRanked) {
+        addKey(resolveNatalSubjectKey({ factRef: p.factRef || `fact:planet:${p.planet.toLowerCase()}` }));
+      }
+      for (const item of vm.strengthsBundle.validatedYogasAndExchanges) {
+        addKey(resolveNatalSubjectKey({ factRef: item.factRef, fallbackPrefix: 'yoga', formationId: item.id }));
+      }
+      for (const h of vm.d1Rankings.housesRanked) {
+        addKey(resolveNatalSubjectKey({ factRef: h.factRef || `fact:house:${h.house}` }));
+      }
+    } else if (activeTab === 'challenges') {
+      for (const row of vm.challengesBundle.planetaryChallenges) {
+        addKey(resolveNatalSubjectKey({ factRef: row.factRef, fallbackPrefix: 'sensitivity', formationId: row.id }));
+      }
+      for (const row of vm.challengesBundle.doshasAndHiddenWeaknesses) {
+        addKey(
+          resolveNatalSubjectKey({
+            factRef: row.factRef,
+            fallbackPrefix: row.category === 'hidden_weakness' ? 'weakness' : 'dosha',
+            formationId: row.id,
+          })
+        );
+      }
+    } else if (activeTab === 'planets') {
+      for (const p of vm.d1Rankings.planetsRanked) {
+        addKey(resolveNatalSubjectKey({ factRef: p.factRef || `fact:planet:${p.planet.toLowerCase()}` }));
+      }
+    } else if (activeTab === 'houses') {
+      for (const h of vm.d1Rankings.housesRanked) {
+        addKey(resolveNatalSubjectKey({ factRef: h.factRef || `fact:house:${h.house}` }));
+      }
+    } else if (activeTab === 'navamsa') {
+      for (const r of vm.d9SnapshotAndMatrix.d1D9Matrix) {
+        addKey(resolveNatalSubjectKey({ factRef: `fact:planet_d1_d9:${r.planet.toLowerCase()}` }));
+      }
+      for (const entry of (dossier?.layer_a?.d1_lord_in_varga_house || []).filter((x) => x.varga === 'D9')) {
+        addKey(resolveNatalSubjectKey({ factRef: entry.factRef || `fact:house_lord:${entry.d1House}` }));
+      }
+      for (const k of vm.coreTriadAndKarakas.charaKarakas) {
+        addKey(resolveNatalSubjectKey({ factRef: k.factRef || `fact:karaka:${k.code.toLowerCase()}` }));
+      }
+    } else if (activeTab === 'special_patterns') {
+      for (const [idx, conj] of (dossier?.layer_a?.aspects_matrix?.conjunctions || []).entries()) {
+        addKey(resolveNatalSubjectKey({ factRef: conj.factRef, fallbackPrefix: 'formation', formationId: `conjunction_${idx + 1}` }));
+      }
+      for (const [idx, ma] of (dossier?.layer_a?.aspects_matrix?.mutual_aspects || []).entries()) {
+        addKey(resolveNatalSubjectKey({ factRef: ma.factRef, fallbackPrefix: 'formation', formationId: `mutual_aspect_${idx + 1}` }));
+      }
+      for (const [idx, gy] of (dossier?.layer_a?.aspects_matrix?.graha_yuddha || []).entries()) {
+        addKey(resolveNatalSubjectKey({ factRef: gy.factRef, fallbackPrefix: 'formation', formationId: `graha_yuddha_${idx + 1}` }));
+      }
+      for (const [idx, ex] of (dossier?.layer_a?.aspects_matrix?.parivartana_exchanges || []).entries()) {
+        addKey(resolveNatalSubjectKey({ factRef: ex.factRef, fallbackPrefix: 'formation', formationId: `parivartana_${idx + 1}` }));
+      }
+      for (const sf of vm.distinctivePatterns.specialFormationsList) {
+        addKey(resolveNatalSubjectKey({ factRef: sf.factRef, fallbackPrefix: 'formation', formationId: sf.id }));
+      }
+    }
+    return keys;
+  }, [vm, dossier?.layer_a, activeTab]);
+
+  const interpretationsBatch = useSubjectInterpretationsBatch({
+    profileId: loadedProfile?.id,
+    keys: visibleInterpretationKeys,
+    enabled: Boolean(loadedProfile?.id && chart && vm),
+  });
+
+  const interpretationContext = useMemo<WhatItMeansContextValue>(
+    () => ({
+      profileId: loadedProfile?.id,
+      chartVersion: interpretationsBatch.chartVersion,
+      conventionsHash: interpretationsBatch.conventionsHash,
+      policy: interpretationsBatch.policy,
+      itemsByKey: interpretationsBatch.itemsByKey,
+      isPreviewMode,
+      isVisible: interpretationsBatch.isVisible,
+      onStatusChange: interpretationsBatch.onStatusChange,
+    }),
+    [
+      loadedProfile?.id,
+      interpretationsBatch.chartVersion,
+      interpretationsBatch.conventionsHash,
+      interpretationsBatch.policy,
+      interpretationsBatch.itemsByKey,
+      interpretationsBatch.isVisible,
+      interpretationsBatch.onStatusChange,
+      isPreviewMode,
+    ]
+  );
+
   // Empty / Unloaded State
   if (!loadingProfiles && profiles.length === 0 && !isPreviewMode) {
     return (
@@ -1037,6 +1210,7 @@ const ChartInsightsPage: React.FC = () => {
               birthDate={loadedProfile?.birth_date}
               isAiHeroSynthesis={isAiHeroSynthesis}
               onSelectTab={handleSelectTab}
+              interpretationContext={interpretationContext}
             />
           )}
 
@@ -1048,6 +1222,7 @@ const ChartInsightsPage: React.FC = () => {
               profileId={loadedProfile?.id}
               profileLabel={profileLabel}
               isAiHeroSynthesis={isAiHeroSynthesis}
+              interpretationContext={interpretationContext}
             />
           )}
 
@@ -1059,6 +1234,7 @@ const ChartInsightsPage: React.FC = () => {
               profileId={loadedProfile?.id}
               profileLabel={profileLabel}
               isAiHeroSynthesis={isAiHeroSynthesis}
+              interpretationContext={interpretationContext}
             />
           )}
 
@@ -1070,6 +1246,7 @@ const ChartInsightsPage: React.FC = () => {
               profileId={loadedProfile?.id}
               profileLabel={profileLabel}
               isAiHeroSynthesis={isAiHeroSynthesis}
+              interpretationContext={interpretationContext}
             />
           )}
 
@@ -1081,6 +1258,7 @@ const ChartInsightsPage: React.FC = () => {
               profileId={loadedProfile?.id}
               profileLabel={profileLabel}
               isAiHeroSynthesis={isAiHeroSynthesis}
+              interpretationContext={interpretationContext}
             />
           )}
 
@@ -1092,6 +1270,7 @@ const ChartInsightsPage: React.FC = () => {
               profileId={loadedProfile?.id}
               profileLabel={profileLabel}
               isAiHeroSynthesis={isAiHeroSynthesis}
+              interpretationContext={interpretationContext}
             />
           )}
 
@@ -1103,6 +1282,7 @@ const ChartInsightsPage: React.FC = () => {
               profileId={loadedProfile?.id}
               profileLabel={profileLabel}
               isAiHeroSynthesis={isAiHeroSynthesis}
+              interpretationContext={interpretationContext}
             />
           )}
 

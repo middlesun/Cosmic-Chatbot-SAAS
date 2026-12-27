@@ -13349,4 +13349,70 @@ router.put('/notifications/brand-settings', async (req: AuthenticatedRequest, re
   }
 });
 
+// ============================================================================
+// "What it means" — Admin Config & Privacy-Safe Cost Telemetry
+// (Behind existing router.use(requireAuth, requireAdmin) guard)
+// ============================================================================
+router.get('/subject-interpretations/config', async (_req: AuthenticatedRequest, res) => {
+  try {
+    const {
+      getChatbotConfig,
+      getSubjectInterpretationConfig,
+      sanitizeAdaptiveCiConfig,
+    } = await import('../services/platformSettings');
+    const [config, chatbotCfg] = await Promise.all([
+      getSubjectInterpretationConfig(),
+      getChatbotConfig(),
+    ]);
+    const adaptive = sanitizeAdaptiveCiConfig(chatbotCfg.adaptive_ci_config);
+    res.json({
+      ok: true,
+      config,
+      inherited: {
+        masterPromptSlug: (adaptive.master_prompt_slug || 'aci_master').trim(),
+        generalModifierSlug: (adaptive.general_cartridge_slug || 'aci_general').trim(),
+        temporalModifierSlug: (adaptive.temporal_modifier_slug || 'aci_temporal').trim(),
+      },
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to load What it means configuration.',
+    });
+  }
+});
+
+router.put('/subject-interpretations/config', async (req: AuthenticatedRequest, res) => {
+  try {
+    const { saveSubjectInterpretationConfig } = await import('../services/platformSettings');
+    const out = await saveSubjectInterpretationConfig(req.body || {}, req.appUser!.id);
+    if (!out.ok) {
+      res.status(out.code === 'COMMERCIAL_PRICE_REQUIRED' ? 400 : 500).json({
+        error: out.error,
+        code: out.code || 'CONFIG_SAVE_FAILED',
+      });
+      return;
+    }
+    invalidateAllPlatformCaches();
+    res.json({ ok: true, config: out.config });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to save What it means configuration.',
+    });
+  }
+});
+
+router.get('/subject-interpretations/telemetry', async (_req: AuthenticatedRequest, res) => {
+  try {
+    const { getSubjectInterpretationTelemetrySummary } = await import(
+      '../services/subjectInterpretations'
+    );
+    const summary = await getSubjectInterpretationTelemetrySummary();
+    res.json({ ok: true, summary });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to load What it means telemetry.',
+    });
+  }
+});
+
 export default router;

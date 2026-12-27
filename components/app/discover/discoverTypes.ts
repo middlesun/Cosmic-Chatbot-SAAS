@@ -44,14 +44,32 @@ import {
   type KnowledgeVideoTimestamp,
 } from '../../../lib/knowledgeTypes';
 
+import {
+  resolveDiscoverSubjectMatch,
+  resolvePlanetSnapshotSubjectMatch,
+  type DiscoverActiveProfileMatchInput,
+  type DiscoverSubjectMatchKind,
+  type DiscoverSubjectMatchResult,
+  type DiscoverTopicMatchInput,
+} from '../../../lib/discoverSubjectMatch';
+
 export {
   COSMIC_AREA_DEFINITIONS,
   buildExploreFurtherLinks,
   buildExploreFurtherQuery,
   matchesChartSearchQuery,
   normalizeKnowledgeDiscoveryLens,
+  resolveDiscoverSubjectMatch,
+  resolvePlanetSnapshotSubjectMatch,
   resolveSupportingFoundationSlugs,
   slugifyKnowledgeThemeGroupKey,
+};
+
+export type {
+  DiscoverActiveProfileMatchInput,
+  DiscoverSubjectMatchKind,
+  DiscoverSubjectMatchResult,
+  DiscoverTopicMatchInput,
 };
 
 export type {

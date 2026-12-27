@@ -27,6 +27,18 @@ import {
   type ChartJsonLike,
   type VimshottariNode,
 } from '../../../lib/vimshottariHelpers';
+import {
+  buildDashaPeriodStackIdentities,
+  formatWhatItMeansCostLabel,
+  makeSubjectLookupKey,
+  type DashaPeriodLevel,
+  type DashaPeriodSubjectIdentity,
+} from '../../../lib/subjectInterpretationKey';
+import {
+  WhatItMeansBlock,
+  useSubjectInterpretationsBatch,
+} from '../WhatItMeansBlock';
+import { useOptionalAuth } from '../AuthContext';
 
 export type CompactDashaPreviewLevel = 'mahadasha' | 'antardasha' | 'pratyantardasha';
 
@@ -37,6 +49,235 @@ export interface CompactDashaTimelinePreviewProps {
   birthDate?: string | null;
   onClose?: () => void;
 }
+
+export interface DashaPeriodInterpretationPanelProps {
+  profileId?: string | null;
+  profileName?: string | null;
+  selectedMd: VimshottariNode | null;
+  selectedAd: VimshottariNode | null;
+  selectedPd: VimshottariNode | null;
+  selectedDateIso?: string | null;
+  themeVariant?: 'ivory' | 'violet';
+  previewMode?: boolean;
+  compact?: boolean;
+  className?: string;
+  leadingAction?: React.ReactNode;
+  buildAskCouncilAction?: (identity: DashaPeriodSubjectIdentity) => React.ReactNode;
+}
+
+/**
+ * Shared inline "What it means" panel for selected Vimshottari Dasha chapters
+ * (Mahadasha / Antardasha / Pratyantardasha). Uses one batched status lookup,
+ * strict half-open `[start, end)` canonical identities, and zero cross-period bleed.
+ */
+export const DashaPeriodInterpretationPanel: React.FC<
+  DashaPeriodInterpretationPanelProps
+> = ({
+  profileId,
+  profileName,
+  selectedMd,
+  selectedAd,
+  selectedPd,
+  selectedDateIso,
+  themeVariant = 'violet',
+  previewMode: previewModeProp,
+  compact = false,
+  className = '',
+  leadingAction,
+  buildAskCouncilAction,
+}) => {
+  const auth = useOptionalAuth();
+  const isPreviewMode = previewModeProp ?? Boolean(auth?.isPreviewMode);
+  const isViolet = themeVariant === 'violet';
+
+  const stack = useMemo(
+    () =>
+      buildDashaPeriodStackIdentities({
+        mahadasha: selectedMd,
+        antardasha: selectedAd,
+        pratyantardasha: selectedPd,
+      }),
+    [selectedMd, selectedAd, selectedPd]
+  );
+
+  const [preferredLevel, setPreferredLevel] = React.useState<DashaPeriodLevel>(() =>
+    selectedPd ? 'pd' : selectedAd ? 'ad' : 'md'
+  );
+
+  const activeIdentity = useMemo<DashaPeriodSubjectIdentity | null>(() => {
+    if (preferredLevel === 'pd' && stack.pd) return stack.pd;
+    if (preferredLevel === 'ad' && stack.ad) return stack.ad;
+    if (preferredLevel === 'md' && stack.md) return stack.md;
+    return stack.pd || stack.ad || stack.md;
+  }, [preferredLevel, stack]);
+
+  const batchKeys = useMemo(
+    () =>
+      stack.all.map((item) => ({
+        canonicalSubjectKey: item.canonicalSubjectKey,
+        scope: 'dasha' as const,
+        temporalIntervalKey: item.temporalIntervalKey,
+      })),
+    [stack.all]
+  );
+
+  const batch = useSubjectInterpretationsBatch({
+    profileId: profileId || undefined,
+    keys: batchKeys,
+    enabled: !isPreviewMode && Boolean(profileId) && batchKeys.length > 0,
+  });
+
+  if (!activeIdentity) return null;
+
+  const activeLookupKey = makeSubjectLookupKey({
+    canonicalSubjectKey: activeIdentity.canonicalSubjectKey,
+    scope: 'dasha',
+    temporalIntervalKey: activeIdentity.temporalIntervalKey,
+  });
+  const activeStatusItem = batch.itemsByKey[activeLookupKey] || null;
+  const periodRangeLabel = `${formatDashaDateRange(
+    activeIdentity.startIsoDate,
+    activeIdentity.endExclIsoDate
+  )} · ${formatDurationLabel(activeIdentity.startIsoDate, activeIdentity.endExclIsoDate)}`;
+  const halfOpenBoundsLabel = `${formatDashaDate(
+    activeIdentity.startIsoDate
+  )} – ${formatDashaDate(activeIdentity.endExclIsoDate)} [${activeIdentity.startIsoDate}, ${
+    activeIdentity.endExclIsoDate
+  })`;
+
+  const costLabel = formatWhatItMeansCostLabel({
+    policy: batch.policy,
+    isPreviewMode,
+  });
+
+  const subjectSummary = [
+    profileName ? `Profile: ${profileName}` : '',
+    `Vimshottari ${activeIdentity.levelLabel}: ${activeIdentity.lordsDisplay}`,
+    `Exact window: [${activeIdentity.startIsoDate}, ${activeIdentity.endExclIsoDate}) UTC (${formatDurationLabel(
+      activeIdentity.startIsoDate,
+      activeIdentity.endExclIsoDate
+    )})`,
+  ]
+    .filter(Boolean)
+    .join('. ');
+
+  const askCouncilAction = buildAskCouncilAction
+    ? buildAskCouncilAction(activeIdentity)
+    : undefined;
+
+  const levelTabs: Array<{
+    level: DashaPeriodLevel;
+    shortLabel: string;
+    identity: DashaPeriodSubjectIdentity;
+  }> = [];
+  if (stack.md) levelTabs.push({ level: 'md', shortLabel: 'Mahadasha', identity: stack.md });
+  if (stack.ad) levelTabs.push({ level: 'ad', shortLabel: 'Antardasha', identity: stack.ad });
+  if (stack.pd) levelTabs.push({ level: 'pd', shortLabel: 'Pratyantardasha', identity: stack.pd });
+
+  // When feature flag hides "What it means" (e.g. non-admin during internal testing),
+  // keep Explore Videos & Ask Council cleanly visible with zero empty chrome.
+  if (!batch.isVisible) {
+    if (!leadingAction && !askCouncilAction) return null;
+    return (
+      <div className={`flex flex-wrap items-center gap-2 min-w-0 ${className}`}>
+        {leadingAction}
+        {askCouncilAction}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`min-w-0 space-y-2.5 ${
+        isViolet
+          ? 'rounded-2xl bg-[#110D1D]/72 border border-white/[0.08] p-3.5 sm:p-4'
+          : 'rounded-2xl bg-[#F5EFE4]/65 border border-[#3D3830]/12 p-3.5 sm:p-4'
+      } ${className}`}
+    >
+      {/* Chapter Level Selector (Mahadasha / Antardasha / Pratyantardasha) */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          role="tablist"
+          aria-label="Select Dasha chapter level for What it means"
+          className="flex flex-wrap items-center gap-1.5 min-w-0"
+        >
+          {levelTabs.map((tab) => {
+            const isSelected = activeIdentity.level === tab.level;
+            const tabKey = makeSubjectLookupKey({
+              canonicalSubjectKey: tab.identity.canonicalSubjectKey,
+              scope: 'dasha',
+              temporalIntervalKey: tab.identity.temporalIntervalKey,
+            });
+            const isSaved = batch.itemsByKey[tabKey]?.status === 'ready';
+
+            return (
+              <button
+                key={`${tab.identity.canonicalSubjectKey}|${tab.identity.temporalIntervalKey}`}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setPreferredLevel(tab.level)}
+                className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  isViolet
+                    ? isSelected
+                      ? 'border-[#E0BF7A]/55 bg-[#261D3A] text-[#FAF7F2]'
+                      : 'border-white/[0.10] bg-white/[0.04] text-[#D4CBE0] hover:bg-white/[0.09] hover:text-[#FAF7F2]'
+                    : isSelected
+                    ? 'border-[#3D3830] bg-[#25221E] text-[#F4EFE6]'
+                    : 'border-[#3D3830]/14 bg-[#FAF7F2] text-[#3D3830] hover:bg-[#EFE7DA]'
+                }`}
+              >
+                <span>{tab.shortLabel}</span>
+                {isSaved && (
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                      isViolet ? 'bg-[#7EE0B0]' : 'bg-[#35674C]'
+                    }`}
+                    title="Saved interpretation available"
+                    aria-label="saved"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <span
+          className={`font-mono tabular-nums text-[11px] truncate ${
+            isViolet ? 'text-[#B8AECB]' : 'text-[#6B6256]'
+          }`}
+        >
+          {activeIdentity.lordsDisplay} · {periodRangeLabel}
+        </span>
+      </div>
+
+      {/* Inline "What it means" + permanently accessible Videos / Ask Council */}
+      <WhatItMeansBlock
+        key={`${profileId || ''}|${activeIdentity.canonicalSubjectKey}|${activeIdentity.temporalIntervalKey}`}
+        profileId={profileId || undefined}
+        chartVersion={batch.chartVersion || undefined}
+        conventionsHash={batch.conventionsHash || undefined}
+        canonicalSubjectKey={activeIdentity.canonicalSubjectKey}
+        scope="dasha"
+        temporalIntervalKey={activeIdentity.temporalIntervalKey}
+        temporalStart={activeIdentity.temporalStart}
+        temporalEndExcl={activeIdentity.temporalEndExcl}
+        targetDateIso={selectedDateIso || undefined}
+        periodRangeLabel={halfOpenBoundsLabel}
+        subjectLabel={activeIdentity.subjectLabel}
+        subjectSummary={subjectSummary}
+        themeVariant={themeVariant}
+        creditCostLabel={costLabel}
+        isPreviewMode={isPreviewMode}
+        initialStatus={activeStatusItem}
+        onStatusChange={batch.onStatusChange}
+        leadingAction={leadingAction}
+        trailingAction={askCouncilAction}
+        compact={compact}
+      />
+    </div>
+  );
+};
 
 function findCurrentAndNextIndex<T extends { status: 'past' | 'current' | 'future' }>(
   items: T[]
@@ -679,32 +920,11 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
       ? `vedic-dasha-${selectedMd.lord.toLowerCase()}-md-${selectedAd.lord.toLowerCase()}-ad`
       : `vedic-mahadasha-${selectedMd.lord.toLowerCase()}`;
 
-  const askCouncilPrompt = `Interpret this active Vimshottari period for ${
-    profileName || chart?.meta?.name || 'this chart'
-  }: ${selectedMd.lord} Mahadasha${
-    selectedAd ? ` › ${selectedAd.lord} Antardasha` : ''
-  }${selectedPd ? ` › ${selectedPd.lord} Pratyantardasha` : ''} (${
-    focusedNode ? formatDashaDateRange(focusedNode.startDate, focusedNode.endDate) : ''
-  }${
-    selectedAgeYears !== null ? `, around age ${selectedAgeYears} yrs` : ''
-  }). Focus on natal lordships, placement strength, and grounded practical timing themes.`;
-
-  const entityRef = `period:dasha:${selectedMd.lord}${
-    selectedAd ? `-${selectedAd.lord}` : ''
-  }${selectedPd ? `-${selectedPd.lord}` : ''}`;
-
   const exploreVideosUrl = buildExploreVideosUrl({
     profileId,
     lens: 'my_chart',
     category: 'dashas',
     topic: videosTopicSlug,
-  });
-
-  const askCouncilUrl = buildAskCouncilUrl({
-    profileId,
-    prompt: askCouncilPrompt,
-    entityRef,
-    chartVersion: chartVersion || chart?.meta?.ayanamsha || null,
   });
 
   return (
@@ -774,20 +994,6 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Link
-            to={exploreVideosUrl}
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border border-white/20 bg-white/[0.08] px-4 py-2 text-xs sm:text-sm font-medium text-[#FAF7F2] hover:bg-white/[0.15] transition-colors whitespace-nowrap"
-          >
-            <PlayCircle className="h-4 w-4 text-[#FBE4B4]" />
-            <span>Explore Videos</span>
-          </Link>
-          <Link
-            to={askCouncilUrl}
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-4 py-2 text-xs sm:text-sm font-semibold text-[#231B11] shadow-[inset_0_1px_0_rgba(255,250,235,0.65),0_6px_14px_-4px_rgba(12,9,5,0.45)] hover:brightness-105 transition-all whitespace-nowrap"
-          >
-            <MessageSquare className="h-4 w-4" />
-            <span>Ask Council</span>
-          </Link>
           {onClose && (
             <button
               type="button"
@@ -800,6 +1006,49 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
           )}
         </div>
       </div>
+
+      {/* Inline "What it means" for Active Mahadasha / Antardasha / Pratyantardasha */}
+      <DashaPeriodInterpretationPanel
+        profileId={profileId}
+        profileName={profileName || chart?.meta?.name || null}
+        selectedMd={selectedMd}
+        selectedAd={selectedAd}
+        selectedPd={selectedPd}
+        selectedDateIso={todayIso}
+        themeVariant="violet"
+        compact
+        leadingAction={
+          <Link
+            to={exploreVideosUrl}
+            className="min-h-[40px] inline-flex items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.07] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-white/[0.14] transition-colors whitespace-nowrap"
+          >
+            <PlayCircle className="h-3.5 w-3.5 text-[#E0BF7A]" />
+            <span>Explore Videos</span>
+          </Link>
+        }
+        buildAskCouncilAction={(identity) => {
+          const periodPrompt = `Interpret my active ${identity.subjectLabel} (${formatDashaDateRange(
+            identity.startIsoDate,
+            identity.endExclIsoDate
+          )}${
+            selectedAgeYears !== null ? `, around age ${selectedAgeYears} yrs` : ''
+          }) for ${profileName || chart?.meta?.name || 'this chart'}. Focus on natal lordships, placement strength, and grounded practical timing themes.`;
+          return (
+            <Link
+              to={buildAskCouncilUrl({
+                profileId,
+                prompt: periodPrompt,
+                entityRef: `period:dasha:${identity.lordsDisplay.replace(/–/g, '-')}`,
+                chartVersion: chartVersion || chart?.meta?.ayanamsha || null,
+              })}
+              className="min-h-[40px] inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-4 py-2 text-xs font-semibold text-[#171224] shadow-[inset_0_1px_0_rgba(255,250,235,0.65),0_6px_14px_-4px_rgba(12,9,5,0.45)] hover:brightness-105 transition-all whitespace-nowrap"
+            >
+              <MessageSquare className="h-3.5 w-3.5" />
+              <span>Ask Council</span>
+            </Link>
+          );
+        }}
+      />
 
       {/* 3 Active Lord Insight Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">

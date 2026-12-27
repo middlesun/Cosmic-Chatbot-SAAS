@@ -8,6 +8,13 @@ import {
   normalizeChatBillingWeights,
   type ChatBillingWeights,
 } from '../../lib/chatBilling';
+import {
+  DEFAULT_SUBJECT_INTERPRETATION_CONFIG,
+  validateSubjectInterpretationCommercialGuard,
+  type SubjectInterpretationAdminConfig,
+  type SubjectInterpretationFormat,
+  type SubjectInterpretationVerificationMode,
+} from '../../lib/subjectInterpretationKey';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import {
   ALL_GUIDE_CATALOG_META,
@@ -1506,6 +1513,11 @@ let instantClarityGlobalSettingsCache: {
   expiresAt: number;
 } | null = null;
 
+let subjectInterpretationConfigCache: {
+  value: SubjectInterpretationAdminConfig;
+  expiresAt: number;
+} | null = null;
+
 export function invalidateAllPlatformCaches(): void {
   aiSettingsCache = null;
   pipelineFlagCache = null;
@@ -1524,6 +1536,7 @@ export function invalidateAllPlatformCaches(): void {
   lifePortraitConfigCache = null;
   storeCatalogConfigCache = null;
   instantClarityGlobalSettingsCache = null;
+  subjectInterpretationConfigCache = null;
 }
 
 export function invalidateRecipesCache(): void {
@@ -1540,6 +1553,10 @@ export function invalidateStoreCatalogConfigCache(): void {
 
 export function invalidateInstantClarityGlobalSettingsCache(): void {
   instantClarityGlobalSettingsCache = null;
+}
+
+export function invalidateSubjectInterpretationConfigCache(): void {
+  subjectInterpretationConfigCache = null;
 }
 
 export function getStoreCatalogConfigCache(): { value: unknown; expiresAt: number } | null {
@@ -1590,7 +1607,8 @@ export type PlatformSettingKey =
   | 'knowledge_discovery_config'
   | 'life_portrait_config'
   | 'store_catalog_config'
-  | 'instant_clarity_global_settings';
+  | 'instant_clarity_global_settings'
+  | 'subject_interpretation_config';
 
 export async function readPlatformSettingJson<T>(
   key: PlatformSettingKey
@@ -1666,6 +1684,9 @@ export async function savePlatformSetting(
   }
   if (key === 'instant_clarity_global_settings') {
     instantClarityGlobalSettingsCache = null;
+  }
+  if (key === 'subject_interpretation_config') {
+    subjectInterpretationConfigCache = null;
   }
   return { ok: true };
 }
@@ -3731,4 +3752,148 @@ export async function saveInstantClarityGlobalSettings(
   };
   return { ok: true, settings: sanitized };
 }
+
+export function sanitizeSubjectInterpretationConfig(
+  raw: unknown,
+  fallback: SubjectInterpretationAdminConfig = DEFAULT_SUBJECT_INTERPRETATION_CONFIG
+): SubjectInterpretationAdminConfig {
+  const src = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const scopeRaw =
+    src.scope_instructions && typeof src.scope_instructions === 'object'
+      ? (src.scope_instructions as Record<string, unknown>)
+      : {};
+
+  const formatRaw = String(src.output_format || fallback.output_format).trim().toLowerCase();
+  const output_format: SubjectInterpretationFormat =
+    formatRaw === 'structured_dossier' ? 'structured_dossier' : 'narrative';
+
+  const reasoningRaw = String(src.reasoning_effort || fallback.reasoning_effort)
+    .trim()
+    .toLowerCase();
+  const allowedReasoning = ['none', 'minimal', 'low', 'medium', 'high'] as const;
+  const reasoning_effort = (allowedReasoning as readonly string[]).includes(reasoningRaw)
+    ? (reasoningRaw as SubjectInterpretationAdminConfig['reasoning_effort'])
+    : fallback.reasoning_effort;
+
+  const verifyRaw = String(src.verification_mode || fallback.verification_mode)
+    .trim()
+    .toLowerCase();
+  const verification_mode: SubjectInterpretationVerificationMode =
+    verifyRaw === 'off' ? 'off' : 'deterministic_only';
+
+  const tempNum = Number(src.temperature);
+  const temperature = Number.isFinite(tempNum)
+    ? Math.max(0, Math.min(1.5, Number(tempNum.toFixed(2))))
+    : fallback.temperature;
+
+  const maxTokNum = Number(src.max_tokens);
+  const max_tokens = Number.isFinite(maxTokNum)
+    ? Math.max(256, Math.min(4096, Math.round(maxTokNum)))
+    : fallback.max_tokens;
+
+  const costNum = Number(src.credit_cost);
+  const credit_cost = Number.isFinite(costNum)
+    ? Math.max(0, Math.min(100000, Math.round(costNum)))
+    : fallback.credit_cost;
+
+  const rlNum = Number(src.translation_rate_limit_per_min);
+  const translation_rate_limit_per_min = Number.isFinite(rlNum)
+    ? Math.max(1, Math.min(120, Math.round(rlNum)))
+    : fallback.translation_rate_limit_per_min;
+
+  const strOr = (val: unknown, fb: string, maxLen: number) =>
+    typeof val === 'string' ? val.trim().slice(0, maxLen) : fb;
+
+  return {
+    enabled: typeof src.enabled === 'boolean' ? src.enabled : fallback.enabled,
+    admin_only_testing:
+      typeof src.admin_only_testing === 'boolean'
+        ? src.admin_only_testing
+        : fallback.admin_only_testing,
+    credit_cost,
+    natal_modifier_slug: strOr(src.natal_modifier_slug, fallback.natal_modifier_slug, 140),
+    temporal_modifier_slug:
+      strOr(src.temporal_modifier_slug, fallback.temporal_modifier_slug, 140) || 'aci_temporal',
+    output_format,
+    model: strOr(src.model, fallback.model, 160),
+    reasoning_effort,
+    temperature,
+    max_tokens,
+    target_length_guidance: strOr(
+      src.target_length_guidance,
+      fallback.target_length_guidance,
+      1000
+    ),
+    verification_mode,
+    shared_editorial_instructions: strOr(
+      src.shared_editorial_instructions,
+      fallback.shared_editorial_instructions,
+      4000
+    ),
+    scope_instructions: {
+      natal: strOr(scopeRaw.natal, fallback.scope_instructions.natal, 2000),
+      dasha: strOr(scopeRaw.dasha, fallback.scope_instructions.dasha, 2000),
+      transit: strOr(scopeRaw.transit, fallback.scope_instructions.transit, 2000),
+    },
+    translation_rate_limit_per_min,
+  };
+}
+
+export async function getSubjectInterpretationConfig(): Promise<SubjectInterpretationAdminConfig> {
+  const now = Date.now();
+  if (subjectInterpretationConfigCache && subjectInterpretationConfigCache.expiresAt > now) {
+    return subjectInterpretationConfigCache.value;
+  }
+
+  const stored = await readSettingRow<SubjectInterpretationAdminConfig>(
+    'subject_interpretation_config'
+  );
+  const merged = sanitizeSubjectInterpretationConfig(
+    stored,
+    DEFAULT_SUBJECT_INTERPRETATION_CONFIG
+  );
+  subjectInterpretationConfigCache = { value: merged, expiresAt: now + CACHE_TTL_MS };
+  return merged;
+}
+
+export async function saveSubjectInterpretationConfig(
+  raw: unknown,
+  adminUserId?: string | null
+): Promise<
+  | { ok: true; config: SubjectInterpretationAdminConfig }
+  | { ok: false; code?: string; error: string }
+> {
+  const current = await getSubjectInterpretationConfig();
+  const patch = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const merged = sanitizeSubjectInterpretationConfig(
+    {
+      ...current,
+      ...patch,
+      scope_instructions: {
+        ...current.scope_instructions,
+        ...(patch.scope_instructions && typeof patch.scope_instructions === 'object'
+          ? (patch.scope_instructions as Record<string, unknown>)
+          : {}),
+      },
+    },
+    DEFAULT_SUBJECT_INTERPRETATION_CONFIG
+  );
+
+  // HARD GUARD: refuse enabling publicly with placeholder credit_cost <= 0
+  const guard = validateSubjectInterpretationCommercialGuard(merged);
+  if (!guard.ok) {
+    return { ok: false, code: 'COMMERCIAL_PRICE_REQUIRED', error: guard.error };
+  }
+
+  const res = await savePlatformSetting('subject_interpretation_config', merged, adminUserId);
+  if (!res.ok) {
+    return { ok: false, error: res.error || 'Failed to save What it means configuration.' };
+  }
+  subjectInterpretationConfigCache = {
+    value: merged,
+    expiresAt: Date.now() + CACHE_TTL_MS,
+  };
+  return { ok: true, config: merged };
+}
+
 

@@ -324,6 +324,21 @@ export interface BuildAdaptiveCiSystemPromptParams {
   turnCount: number;
   /** Opt-out for callers (e.g., Instant Clarity Signature Dossier) that must not emit ChatBot's `<<<SIMPLE_READING>>>` block. Default false. */
   disableDualReading?: boolean;
+  /**
+   * Opt-in editorial delivery mandate exclusively for "What it means" persistent inline interpretations.
+   * Subordinate to Master Prompt, General Modifier, pinned Birth Chart / Temporal Modifiers, and integrity floor.
+   * NEVER passed by Chat, Companions, or Instant Clarity.
+   */
+  subjectInterpretationMandate?: {
+    canonicalSubjectKey: string;
+    scope: 'natal' | 'dasha' | 'transit';
+    temporalIntervalKey: string;
+    subjectLabel?: string | null;
+    structuredSubjectText: string;
+    editorialDeliveryInstructions: string;
+    outputFormat: 'narrative' | 'structured_dossier';
+    targetLengthGuidance?: string | null;
+  } | null;
 }
 
 /**
@@ -696,6 +711,49 @@ export function buildAdaptiveCiSystemPrompt(
       heading: 'COMPREHENSIVE CONSULTATION MANDATE & SYNTHESIS INSTRUCTIONS',
       body: compMod.promptBody,
       trackSlug: true,
+    });
+  }
+
+  // 8c. Opt-in "What it means" editorial delivery mandate (NEVER passed by Chat/Companions/Instant Clarity)
+  if (params.subjectInterpretationMandate) {
+    const m = params.subjectInterpretationMandate;
+    const formatBlock =
+      m.outputFormat === 'structured_dossier'
+        ? [
+            'DELIVERY FORMAT: STRUCTURED DOSSIER (ANALYSIS ONLY).',
+            'Use 2–4 clean, scannable Markdown subheadings tailored naturally to this specific subject (do NOT repeat identical boilerplate headings across unrelated placements).',
+            'Omit greetings, closing pleasantries, conversational filler, follow-up questions, and any dual-reading tags.',
+          ].join(' ')
+        : [
+            'DELIVERY FORMAT: NARRATIVE (ANALYSIS ONLY).',
+            'Write cohesive, refined editorial prose in 2–4 focused paragraphs (use light subheadings only where genuinely clarifying for a complex configuration).',
+            'Omit greetings, closing pleasantries, conversational filler, follow-up questions, and any dual-reading tags.',
+          ].join(' ');
+    const mandateBody = [
+      'DELIVERY PRECEDENCE: The instructions below govern ONLY the scope and editorial delivery format for this inline persisted interpretation. They are strictly subordinate to the analytical doctrine, Mandatory Integrity Floor, and pinned Birth Chart / Temporal Modifiers above.',
+      `### Structured Subject Mandate\n${m.structuredSubjectText.trim()}`,
+      `### Editorial Format Contract\n${formatBlock}`,
+      m.targetLengthGuidance?.trim()
+        ? `### Length Guidance (Flexible — Never Dilute Depth)\n${m.targetLengthGuidance.trim()}`
+        : '',
+      m.editorialDeliveryInstructions.trim()
+        ? `### Feature Editorial Delivery Instructions\n${m.editorialDeliveryInstructions.trim()}`
+        : '',
+      'OVERRIDE ANY CONVERSATIONAL HABITS ABOVE: Do NOT greet the user, do NOT invite further questions, do NOT end with a follow-up question, and do NOT emit `<<<SIMPLE_READING>>>`, `<<<TECH_BREAKDOWN>>>`, or `<<<SUGGESTIONS_JSON>>>` blocks.',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    pushComponent({
+      source: 'override',
+      inspectorSource: 'preset_override',
+      key: `aci_subject_interpretation_${m.scope}`,
+      label: `What it means Mandate (${m.scope} · ${m.outputFormat})`,
+      slug: null,
+      versionOrHash: `${m.scope}:${m.outputFormat}`,
+      role: 'subject_interpretation_mandate',
+      heading: 'WHAT IT MEANS — FOCUSED EDITORIAL INTERPRETATION MANDATE',
+      body: mandateBody,
     });
   }
 

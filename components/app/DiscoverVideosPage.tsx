@@ -37,6 +37,16 @@ import {
   buildPreviewDiscoverLibraryDetail,
 } from './previewFixtures';
 import {
+  WhatItMeansBlock,
+  useSubjectInterpretationsBatch,
+  type WhatItMeansContextValue,
+} from './WhatItMeansBlock';
+import {
+  formatWhatItMeansCostLabel,
+  makeSubjectLookupKey,
+  type SubjectLookupKeyInput,
+} from '../../lib/subjectInterpretationKey';
+import {
   DISCOVER_ACTIVE_PROFILE_KEY,
   DISCOVER_NAV_STYLE_PREF_KEY,
   DISCOVER_PRESENTATION_PREF_KEY,
@@ -52,6 +62,8 @@ import {
   groupTopicCardsByCategory,
   normalizeKnowledgeDiscoveryLens,
   orderDiscoveryCategories,
+  resolveDiscoverSubjectMatch,
+  resolvePlanetSnapshotSubjectMatch,
   safeFetchJson,
   shouldShowLibraryViewAll,
   slugifyKnowledgeThemeGroupKey,
@@ -240,6 +252,10 @@ const DiscoverVideosPage: React.FC = () => {
   const [basePage, setBasePage] = useState<number>(1);
   const [focusedLibraryDetail, setFocusedLibraryDetail] =
     useState<KnowledgeSeekerLibraryDetailResponse | null>(null);
+  // Strictly keyed by `profile.id` so switching profiles never leaks Profile A's placements onto Profile B
+  const [planetProfilesByProfile, setPlanetProfilesByProfile] = useState<
+    Record<string, KnowledgeDiscoverPlanetProfile[]>
+  >({});
 
   const [loadingContext, setLoadingContext] = useState<boolean>(
     Boolean(routeLibrarySlug) && !isPreviewMode
@@ -1507,6 +1523,159 @@ const DiscoverVideosPage: React.FC = () => {
     effectivePresentationMode === 'feed' &&
     feedVideos.length > 1;
 
+  // Cache planetProfiles strictly under the matching server-confirmed `baseFeedData.profile.id`
+  useEffect(() => {
+    const ownerId = baseFeedData?.profile?.id;
+    const list = baseFeedData?.planetProfiles;
+    if (!ownerId || !Array.isArray(list) || list.length === 0) return;
+    setPlanetProfilesByProfile((prev) =>
+      prev[ownerId] === list ? prev : { ...prev, [ownerId]: list }
+    );
+  }, [baseFeedData?.profile?.id, baseFeedData?.planetProfiles]);
+
+  const activeProfileIdForInterpretations =
+    (routeLibrarySlug ? focusedLibraryDetail?.profile?.id : null) ||
+    derivedFeed?.profile?.id ||
+    profileId ||
+    undefined;
+
+  const activePlanetProfilesForMatch = useMemo<KnowledgeDiscoverPlanetProfile[] | null>(() => {
+    if (
+      activeProfileIdForInterpretations &&
+      baseFeedData?.profile?.id === activeProfileIdForInterpretations &&
+      Array.isArray(baseFeedData.planetProfiles) &&
+      baseFeedData.planetProfiles.length > 0
+    ) {
+      return baseFeedData.planetProfiles;
+    }
+    if (activeProfileIdForInterpretations && planetProfilesByProfile[activeProfileIdForInterpretations]) {
+      return planetProfilesByProfile[activeProfileIdForInterpretations];
+    }
+    return null;
+  }, [
+    activeProfileIdForInterpretations,
+    baseFeedData?.profile?.id,
+    baseFeedData?.planetProfiles,
+    planetProfilesByProfile,
+  ]);
+
+  // Compute deduplicated canonical keys for visible Discover surfaces (zero N+1, zero auto-generation)
+  const visibleInterpretationKeys = useMemo<SubjectLookupKeyInput[]>(() => {
+    const seen = new Set<string>();
+    const out: SubjectLookupKeyInput[] = [];
+    const pushKey = (canonicalSubjectKey: string) => {
+      if (!canonicalSubjectKey || seen.has(canonicalSubjectKey)) return;
+      seen.add(canonicalSubjectKey);
+      out.push({
+        canonicalSubjectKey,
+        scope: 'natal',
+        temporalIntervalKey: 'natal',
+      });
+    };
+
+    if (routeLibrarySlug && focusedLibraryDetail?.library) {
+      const m = resolveDiscoverSubjectMatch({
+        topic: focusedLibraryDetail.library,
+        activeProfile: focusedLibraryDetail.profile || activeProfileSummary,
+        planetProfiles: activePlanetProfilesForMatch,
+      });
+      if (m.matched) pushKey(m.canonicalSubjectKey);
+      return out;
+    }
+
+    if (
+      lens === 'my_chart' &&
+      activeCategory === 'planets' &&
+      activeSnapshotProfile &&
+      activeProfileIdForInterpretations === (baseFeedData?.profile?.id || profileId || undefined)
+    ) {
+      const d1 = resolvePlanetSnapshotSubjectMatch(activeSnapshotProfile, { variant: 'd1' });
+      if (d1.matched) pushKey(d1.canonicalSubjectKey);
+      const d9 = resolvePlanetSnapshotSubjectMatch(activeSnapshotProfile, { variant: 'd1_d9' });
+      if (d9.matched) pushKey(d9.canonicalSubjectKey);
+    }
+
+    if (focusedFeedOrLibrarySection) {
+      const m = resolveDiscoverSubjectMatch({
+        topic: focusedFeedOrLibrarySection,
+        activeProfile: activeProfileSummary,
+        planetProfiles: activePlanetProfilesForMatch,
+      });
+      if (m.matched) pushKey(m.canonicalSubjectKey);
+      return out;
+    }
+
+    if (
+      navStyle !== 'grid' &&
+      effectivePresentationMode === 'library' &&
+      lens !== 'astrology'
+    ) {
+      for (const sec of librarySections) {
+        const m = resolveDiscoverSubjectMatch({
+          topic: sec,
+          activeProfile: activeProfileSummary,
+          planetProfiles: activePlanetProfilesForMatch,
+        });
+        if (m.matched) pushKey(m.canonicalSubjectKey);
+      }
+    }
+
+    return out;
+  }, [
+    activeCategory,
+    activePlanetProfilesForMatch,
+    activeProfileIdForInterpretations,
+    activeProfileSummary,
+    activeSnapshotProfile,
+    baseFeedData?.profile?.id,
+    effectivePresentationMode,
+    focusedFeedOrLibrarySection,
+    focusedLibraryDetail,
+    lens,
+    librarySections,
+    navStyle,
+    profileId,
+    routeLibrarySlug,
+  ]);
+
+  const interpretationsBatch = useSubjectInterpretationsBatch({
+    profileId: activeProfileIdForInterpretations,
+    keys: visibleInterpretationKeys,
+    enabled: Boolean(activeProfileIdForInterpretations || isPreviewMode),
+  });
+
+  const interpretationContext = useMemo<WhatItMeansContextValue>(
+    () => ({
+      profileId: activeProfileIdForInterpretations,
+      chartVersion: interpretationsBatch.chartVersion,
+      conventionsHash: interpretationsBatch.conventionsHash,
+      policy: interpretationsBatch.policy,
+      itemsByKey: interpretationsBatch.itemsByKey,
+      isPreviewMode,
+      isVisible: interpretationsBatch.isVisible,
+      onStatusChange: interpretationsBatch.onStatusChange,
+    }),
+    [
+      activeProfileIdForInterpretations,
+      interpretationsBatch.chartVersion,
+      interpretationsBatch.conventionsHash,
+      interpretationsBatch.isVisible,
+      interpretationsBatch.itemsByKey,
+      interpretationsBatch.onStatusChange,
+      interpretationsBatch.policy,
+      isPreviewMode,
+    ]
+  );
+
+  const sectionCostLabel = useMemo(
+    () =>
+      formatWhatItMeansCostLabel({
+        policy: interpretationContext.policy,
+        isPreviewMode: interpretationContext.isPreviewMode,
+      }),
+    [interpretationContext.isPreviewMode, interpretationContext.policy]
+  );
+
   // Keep sticky navigation revealed whenever the user switches lens, category, subcategory, topic, profile, route, or nav style
   useEffect(() => {
     setMobileNavHidden(false);
@@ -1965,6 +2134,7 @@ const DiscoverVideosPage: React.FC = () => {
                   onSelectTopic={handleSelectSnapshotCrossLinkTopic}
                   planetsTopics={unfilteredPlanetsFeed?.topics || []}
                   allChartTopics={baseFeedData?.topics || []}
+                  interpretationContext={interpretationContext}
                 />
                 <div ref={planetGalleryAnchorRef} className="sr-only" aria-hidden="true" />
               </>
@@ -1976,6 +2146,8 @@ const DiscoverVideosPage: React.FC = () => {
               <PersonalisedTopicGalleryBanner
                 section={focusedLibraryDetail.library}
                 profile={activeProfileSummary}
+                planetProfiles={activePlanetProfilesForMatch}
+                interpretationContext={interpretationContext}
                 onAskCouncil={handleAskCouncil}
                 onCopied={() => showToast('Search phrase copied')}
               />
@@ -2139,6 +2311,8 @@ const DiscoverVideosPage: React.FC = () => {
                   <PersonalisedTopicGalleryBanner
                     section={focusedFeedOrLibrarySection}
                     profile={activeProfileSummary}
+                    planetProfiles={activePlanetProfilesForMatch}
+                    interpretationContext={interpretationContext}
                     onAskCouncil={handleAskCouncil}
                     onCopied={() => showToast('Search phrase copied')}
                   />
@@ -2339,43 +2513,88 @@ const DiscoverVideosPage: React.FC = () => {
                 <PersonalisedTopicGalleryBanner
                   section={focusedFeedOrLibrarySection}
                   profile={activeProfileSummary}
+                  planetProfiles={activePlanetProfilesForMatch}
+                  interpretationContext={interpretationContext}
                   onAskCouncil={handleAskCouncil}
                   onCopied={() => showToast('Search phrase copied')}
                 />
               )}
 
-              {librarySections.map((section: KnowledgeSeekerLibrarySection) => (
+              {librarySections.map((section: KnowledgeSeekerLibrarySection) => {
+                const sectionMatch =
+                  !focusedFeedOrLibrarySection &&
+                  lens !== 'astrology' &&
+                  interpretationContext.isVisible
+                    ? resolveDiscoverSubjectMatch({
+                        topic: section,
+                        activeProfile: activeProfileSummary,
+                        planetProfiles: activePlanetProfilesForMatch,
+                      })
+                    : null;
+                const sectionLookupKey = sectionMatch?.matched
+                  ? makeSubjectLookupKey({
+                      canonicalSubjectKey: sectionMatch.canonicalSubjectKey,
+                      scope: 'natal',
+                      temporalIntervalKey: 'natal',
+                    })
+                  : null;
+                return (
                 <section key={section.libraryId} className="space-y-3">
                   {!focusedFeedOrLibrarySection && (
-                    <div className="flex items-end justify-between gap-3 border-b border-[#3D3830]/10 pb-2">
-                      <div className="min-w-0">
-                        {(section.cosmicAreaLabel || section.themeGroup) && (
-                          <div className="text-[10px] font-bold uppercase tracking-wider text-[#8B7355] mb-0.5 truncate">
-                            {section.cosmicSubcategoryLabel
-                              ? `${section.cosmicAreaLabel} · ${section.cosmicSubcategoryLabel}`
-                              : section.cosmicAreaLabel || section.themeGroup}
-                          </div>
+                    <div className="space-y-2 border-b border-[#3D3830]/10 pb-2.5">
+                      <div className="flex items-end justify-between gap-3">
+                        <div className="min-w-0">
+                          {(section.cosmicAreaLabel || section.themeGroup) && (
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-[#8B7355] mb-0.5 truncate">
+                              {section.cosmicSubcategoryLabel
+                                ? `${section.cosmicAreaLabel} · ${section.cosmicSubcategoryLabel}`
+                                : section.cosmicAreaLabel || section.themeGroup}
+                            </div>
+                          )}
+                          <h2 className="text-base sm:text-lg font-bold text-[#3D3830] truncate">
+                            {section.title}
+                          </h2>
+                          <p className="text-xs text-[#5C5449] truncate">
+                            {section.collectionScope === 'astrology' || lens === 'astrology'
+                              ? section.coverAccent
+                                ? `${section.coverAccent} · ${section.subtitle || section.chartFactLabel}`
+                                : section.subtitle || section.chartFactLabel
+                              : section.chartFactLabel || section.subtitle}
+                          </p>
+                        </div>
+                        {shouldShowLibraryViewAll(section) && (
+                          <button
+                            type="button"
+                            onClick={() => handleExploreLibrary(section.slug)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B7355] hover:text-[#3D3830] whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            <span>View all {section.totalVideos}</span>
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </button>
                         )}
-                        <h2 className="text-base sm:text-lg font-bold text-[#3D3830] truncate">
-                          {section.title}
-                        </h2>
-                        <p className="text-xs text-[#5C5449] truncate">
-                          {section.collectionScope === 'astrology' || lens === 'astrology'
-                            ? section.coverAccent
-                              ? `${section.coverAccent} · ${section.subtitle || section.chartFactLabel}`
-                              : section.subtitle || section.chartFactLabel
-                            : section.chartFactLabel || section.subtitle}
-                        </p>
                       </div>
-                      {shouldShowLibraryViewAll(section) && (
-                        <button
-                          type="button"
-                          onClick={() => handleExploreLibrary(section.slug)}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B7355] hover:text-[#3D3830] whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          <span>View all {section.totalVideos}</span>
-                          <ChevronRight className="h-3.5 w-3.5" />
-                        </button>
+
+                      {sectionMatch?.matched && (
+                        <WhatItMeansBlock
+                          profileId={interpretationContext.profileId}
+                          chartVersion={interpretationContext.chartVersion}
+                          conventionsHash={interpretationContext.conventionsHash}
+                          canonicalSubjectKey={sectionMatch.canonicalSubjectKey}
+                          scope="natal"
+                          temporalIntervalKey="natal"
+                          subjectLabel={sectionMatch.subjectLabel}
+                          subjectSummary={sectionMatch.subjectSummary}
+                          themeVariant="learning"
+                          compact
+                          creditCostLabel={sectionCostLabel}
+                          isPreviewMode={interpretationContext.isPreviewMode}
+                          initialStatus={
+                            sectionLookupKey
+                              ? interpretationContext.itemsByKey[sectionLookupKey] || null
+                              : null
+                          }
+                          onStatusChange={interpretationContext.onStatusChange}
+                        />
                       )}
                     </div>
                   )}
@@ -2405,7 +2624,8 @@ const DiscoverVideosPage: React.FC = () => {
                     ))}
                   </div>
                 </section>
-              ))}
+                );
+              })}
 
               {focusedFeedOrLibrarySection && (
                 <TopicLibraryFooterBlock
@@ -2953,13 +3173,17 @@ const ExploreFurtherActionButtons: React.FC<ExploreFurtherActionButtonsProps> = 
 interface PersonalisedTopicGalleryBannerProps {
   section: KnowledgeSeekerLibrarySection;
   profile: { name: string; shortName: string | null; isDefault: boolean; ascendantSign: string | null } | null;
+  planetProfiles?: KnowledgeDiscoverPlanetProfile[] | null;
+  interpretationContext?: WhatItMeansContextValue;
   onAskCouncil: (prompt: string) => void;
   onCopied: () => void;
 }
 
 const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerProps> = ({
   section,
-  profile: _profile,
+  profile,
+  planetProfiles,
+  interpretationContext,
   onAskCouncil,
   onCopied,
 }) => {
@@ -2974,6 +3198,31 @@ const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerPro
       : section.subtitle || section.chartFactLabel || ''
     : section.chartFactLabel || section.subtitle || '';
 
+  const subjectMatch = useMemo(
+    () =>
+      resolveDiscoverSubjectMatch({
+        topic: section,
+        activeProfile: profile,
+        planetProfiles,
+      }),
+    [section, profile, planetProfiles]
+  );
+
+  const showWhatItMeans = Boolean(interpretationContext?.isVisible && subjectMatch.matched);
+  const lookupKey = subjectMatch.matched
+    ? makeSubjectLookupKey({
+        canonicalSubjectKey: subjectMatch.canonicalSubjectKey,
+        scope: 'natal',
+        temporalIntervalKey: 'natal',
+      })
+    : null;
+  const costLabel = interpretationContext
+    ? formatWhatItMeansCostLabel({
+        policy: interpretationContext.policy,
+        isPreviewMode: interpretationContext.isPreviewMode,
+      })
+    : null;
+
   const handleAskTopicCouncil = () => {
     const prompt = isAstrologyCollection
       ? `Explain "${section.title}" (${section.subtitle || 'Vedic astrology'}) and how it applies specifically in my Vedic birth chart.`
@@ -2983,12 +3232,23 @@ const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerPro
     onAskCouncil(prompt);
   };
 
+  const askCouncilBtn = (
+    <button
+      type="button"
+      onClick={handleAskTopicCouncil}
+      className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#7A634C] bg-[#7A634C] hover:bg-[#65513E] px-3.5 py-1.5 text-xs font-semibold text-[#FAF7F2] whitespace-nowrap shrink-0 transition-colors shadow-2xs cursor-pointer"
+    >
+      <MessageSquare className="h-3.5 w-3.5" />
+      <span>Ask Council</span>
+    </button>
+  );
+
   return (
     <section
       aria-label={`Gallery header for ${section.title}`}
-      className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-4 sm:px-5 sm:py-4.5 shadow-xs space-y-3"
+      className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-4 sm:px-5 sm:py-4.5 shadow-xs space-y-3 min-w-0"
     >
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3.5 min-w-0">
         <div className="min-w-0 space-y-1">
           {contextHeading && (
             <div className="text-[11px] font-semibold text-[#8B7355] truncate">
@@ -3003,17 +3263,13 @@ const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerPro
               {explanationText}
             </p>
           )}
+          {!subjectMatch.matched && subjectMatch.truthLine && (
+            <p className="text-xs text-[#6E665B] pt-0.5">{subjectMatch.truthLine}</p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleAskTopicCouncil}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#7A634C] bg-[#7A634C] hover:bg-[#65513E] px-3 py-1.5 text-xs font-semibold text-[#FAF7F2] whitespace-nowrap shrink-0 transition-colors shadow-2xs cursor-pointer"
-          >
-            <MessageSquare className="h-3.5 w-3.5" />
-            <span>Ask Council</span>
-          </button>
+          {!showWhatItMeans && askCouncilBtn}
 
           <ExploreFurtherActionButtons
             slug={section.slug}
@@ -3023,6 +3279,29 @@ const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerPro
           />
         </div>
       </div>
+
+      {showWhatItMeans && subjectMatch.matched && interpretationContext && (
+        <div className="pt-1 border-t border-[#3D3830]/8">
+          <WhatItMeansBlock
+            profileId={interpretationContext.profileId}
+            chartVersion={interpretationContext.chartVersion}
+            conventionsHash={interpretationContext.conventionsHash}
+            canonicalSubjectKey={subjectMatch.canonicalSubjectKey}
+            scope="natal"
+            temporalIntervalKey="natal"
+            subjectLabel={subjectMatch.subjectLabel}
+            subjectSummary={subjectMatch.subjectSummary}
+            themeVariant="learning"
+            creditCostLabel={costLabel}
+            isPreviewMode={interpretationContext.isPreviewMode}
+            initialStatus={
+              lookupKey ? interpretationContext.itemsByKey[lookupKey] || null : null
+            }
+            onStatusChange={interpretationContext.onStatusChange}
+            trailingAction={askCouncilBtn}
+          />
+        </div>
+      )}
     </section>
   );
 };

@@ -475,6 +475,8 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
             profileName={profileLabel}
             birthDate={loadedProfile?.birth_date}
             chartVersion={chart.meta?.ayanamsha}
+            previewMode={isPreviewMode}
+            themeVariant={isViolet ? 'violet' : 'ivory'}
             onNavigateIntelligence={handleNavigateIntelligence}
           />
 

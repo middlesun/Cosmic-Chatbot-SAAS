@@ -4,11 +4,20 @@ import {
   DISCOVER_PLANET_ORDER,
   buildAskCouncilPlanetPrompt,
   findMatchingPlanetTopicSlug,
+  resolvePlanetSnapshotSubjectMatch,
   type KnowledgeDiscoverPlanetName,
   type KnowledgeDiscoverPlanetProfile,
   type KnowledgeSeekerTopicChip,
   type PlanetSnapshotCrossLinkKind,
 } from './discoverTypes';
+import {
+  WhatItMeansBlock,
+  type WhatItMeansContextValue,
+} from '../WhatItMeansBlock';
+import {
+  formatWhatItMeansCostLabel,
+  makeSubjectLookupKey,
+} from '../../../lib/subjectInterpretationKey';
 
 export const SNAPSHOT_PLANET_GLYPHS: Record<KnowledgeDiscoverPlanetName, string> = {
   Sun: '☉',
@@ -63,6 +72,7 @@ interface PlanetSnapshotCardProps {
   onSelectTopic: (topicSlug: string) => void;
   planetsTopics: KnowledgeSeekerTopicChip[];
   allChartTopics: KnowledgeSeekerTopicChip[];
+  interpretationContext?: WhatItMeansContextValue;
 }
 
 const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
@@ -76,6 +86,7 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
   onSelectTopic,
   planetsTopics,
   allChartTopics,
+  interpretationContext,
 }) => {
   const planetStripRef = useRef<HTMLDivElement | null>(null);
 
@@ -145,6 +156,41 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
     activeProfile.aspects.housesAspected.length > 0 ||
     activeProfile.aspects.planetsAspected.length > 0 ||
     activeProfile.aspects.aspectedBy.length > 0;
+
+  const showWhatItMeans = Boolean(interpretationContext?.isVisible);
+  const d1Match = resolvePlanetSnapshotSubjectMatch(activeProfile, { variant: 'd1' });
+  const d9Match = resolvePlanetSnapshotSubjectMatch(activeProfile, { variant: 'd1_d9' });
+  const costLabel = interpretationContext
+    ? formatWhatItMeansCostLabel({
+        policy: interpretationContext.policy,
+        isPreviewMode: interpretationContext.isPreviewMode,
+      })
+    : null;
+  const d1LookupKey = d1Match.matched
+    ? makeSubjectLookupKey({
+        canonicalSubjectKey: d1Match.canonicalSubjectKey,
+        scope: 'natal',
+        temporalIntervalKey: 'natal',
+      })
+    : null;
+  const d9LookupKey = d9Match.matched
+    ? makeSubjectLookupKey({
+        canonicalSubjectKey: d9Match.canonicalSubjectKey,
+        scope: 'natal',
+        temporalIntervalKey: 'natal',
+      })
+    : null;
+
+  const askCouncilBtn = (
+    <button
+      type="button"
+      onClick={() => onAskCouncil(buildAskCouncilPlanetPrompt(activeProfile))}
+      className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#7A634C] hover:bg-[#65513E] px-4 py-2 text-xs font-semibold text-[#FAF7F2] shadow-2xs transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+    >
+      <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+      <span>Ask Council about {activeProfile.planet}</span>
+    </button>
+  );
 
   return (
     <section
@@ -222,33 +268,51 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
         </div>
       </div>
 
-      {/* Snapshot Top Header + Ask Council CTA */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[#3D3830]/10 min-w-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <span
-            aria-hidden="true"
-            className="h-10 w-10 rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 flex items-center justify-center text-lg font-medium text-[#3D3830] shrink-0 select-none"
-          >
-            {SNAPSHOT_PLANET_GLYPHS[activeProfile.planet]}
-          </span>
-          <div className="min-w-0">
-            <h2 className="font-cc-display text-lg sm:text-xl font-bold text-[#3D3830] leading-tight truncate">
-              {activeProfile.planet} Intelligence Snapshot
-            </h2>
-            <p className="mt-0.5 text-xs text-[#5C5449] truncate">
-              {activeProfile.sign} · {activeProfile.house} · {activeProfile.dignity}
-            </p>
+      {/* Snapshot Top Header + What it means / Ask Council CTAs */}
+      <div className="pt-2 border-t border-[#3D3830]/10 space-y-3 min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <span
+              aria-hidden="true"
+              className="h-10 w-10 rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 flex items-center justify-center text-lg font-medium text-[#3D3830] shrink-0 select-none"
+            >
+              {SNAPSHOT_PLANET_GLYPHS[activeProfile.planet]}
+            </span>
+            <div className="min-w-0">
+              <h2 className="font-cc-display text-lg sm:text-xl font-bold text-[#3D3830] leading-tight truncate">
+                {activeProfile.planet} Intelligence Snapshot
+              </h2>
+              <p className="mt-0.5 text-xs text-[#5C5449] truncate">
+                {activeProfile.sign} · {activeProfile.house} · {activeProfile.dignity}
+              </p>
+            </div>
           </div>
+
+          {!(showWhatItMeans && d1Match.matched && interpretationContext) && (
+            <div className="shrink-0">{askCouncilBtn}</div>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => onAskCouncil(buildAskCouncilPlanetPrompt(activeProfile))}
-          className="min-h-[40px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#7A634C] hover:bg-[#65513E] px-4 py-2 text-xs font-semibold text-[#FAF7F2] shadow-2xs transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-        >
-          <MessageSquare className="h-3.5 w-3.5 shrink-0" />
-          <span>Ask Council about {activeProfile.planet}</span>
-        </button>
+        {showWhatItMeans && d1Match.matched && interpretationContext && (
+          <WhatItMeansBlock
+            profileId={interpretationContext.profileId}
+            chartVersion={interpretationContext.chartVersion}
+            conventionsHash={interpretationContext.conventionsHash}
+            canonicalSubjectKey={d1Match.canonicalSubjectKey}
+            scope="natal"
+            temporalIntervalKey="natal"
+            subjectLabel={d1Match.subjectLabel}
+            subjectSummary={d1Match.subjectSummary}
+            themeVariant="learning"
+            creditCostLabel={costLabel}
+            isPreviewMode={interpretationContext.isPreviewMode}
+            initialStatus={
+              d1LookupKey ? interpretationContext.itemsByKey[d1LookupKey] || null : null
+            }
+            onStatusChange={interpretationContext.onStatusChange}
+            trailingAction={askCouncilBtn}
+          />
+        )}
       </div>
 
       {/* 14-Row Deterministic Planet Intelligence Grid */}
@@ -640,6 +704,28 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
                     </span>
                   );
                 })}
+              </div>
+            )}
+            {showWhatItMeans && d9Match.matched && interpretationContext && (
+              <div className="mt-2.5 pt-2 border-t border-[#3D3830]/8">
+                <WhatItMeansBlock
+                  profileId={interpretationContext.profileId}
+                  chartVersion={interpretationContext.chartVersion}
+                  conventionsHash={interpretationContext.conventionsHash}
+                  canonicalSubjectKey={d9Match.canonicalSubjectKey}
+                  scope="natal"
+                  temporalIntervalKey="natal"
+                  subjectLabel={d9Match.subjectLabel}
+                  subjectSummary={d9Match.subjectSummary}
+                  themeVariant="learning"
+                  compact
+                  creditCostLabel={costLabel}
+                  isPreviewMode={interpretationContext.isPreviewMode}
+                  initialStatus={
+                    d9LookupKey ? interpretationContext.itemsByKey[d9LookupKey] || null : null
+                  }
+                  onStatusChange={interpretationContext.onStatusChange}
+                />
               </div>
             )}
           </dd>

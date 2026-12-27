@@ -47,6 +47,7 @@ import AdminLifePortraitManager from './AdminLifePortraitManager';
 import AdminWorkingNotesManager from './AdminWorkingNotesManager';
 import AdminStoreManager from './AdminStoreManager';
 import AdminNotificationCentre from './AdminNotificationCentre';
+import AdminWhatItMeansManager from './AdminWhatItMeansManager';
 import { DEFAULT_OPENROUTER_MODEL, isRetiredOpenRouterModel } from '../../lib/modelDefaults';
 
 type AdminSectionKey =
@@ -60,6 +61,7 @@ type AdminSectionKey =
   | 'apps'
   | 'knowledge'
   | 'life-portrait'
+  | 'what-it-means'
   | 'working-notes'
   | 'ai-settings'
   | 'birth-chart'
@@ -182,6 +184,13 @@ const PRIMARY_ADMIN_NAV: SidebarNavItem[] = [
     icon: ScrollText,
   },
   {
+    key: 'what-it-means',
+    label: 'What it means',
+    path: '/app/admin/what-it-means',
+    description: 'Rollout flags, pinned modifiers, editorial instructions, pricing guard & cost telemetry.',
+    icon: BookOpen,
+  },
+  {
     key: 'working-notes',
     label: 'Working Notes',
     path: '/app/admin/working-notes',
@@ -266,6 +275,8 @@ function resolveSectionFromPath(pathname: string): AdminSectionKey {
       return 'knowledge';
     case 'life-portrait':
       return 'life-portrait';
+    case 'what-it-means':
+      return 'what-it-means';
     case 'working-notes':
       return 'working-notes';
     case 'ai-settings':
@@ -1005,6 +1016,15 @@ const AdminPanel: React.FC = () => {
           {activeSection === 'life-portrait' && (
             <AdminLifePortraitManager
               getAccessToken={getAccessToken}
+              modelOptions={modelOptions}
+            />
+          )}
+
+          {/* SECTION 5D2: What it means Configuration & Evaluation Telemetry */}
+          {activeSection === 'what-it-means' && (
+            <AdminWhatItMeansManager
+              getAccessToken={getAccessToken}
+              prompts={prompts}
               modelOptions={modelOptions}
             />
           )}

@@ -26,6 +26,8 @@ import InsightsComparisonTable, {
   type InsightsComparisonRow,
   type StatusTone,
 } from './InsightsComparisonTable';
+import type { WhatItMeansContextValue } from '../WhatItMeansBlock';
+import { resolveNatalSubjectKey } from '../../../lib/subjectInterpretationKey';
 
 export interface InsightsDetailSharedProps {
   vm: ChartInsightsViewModel;
@@ -35,6 +37,7 @@ export interface InsightsDetailSharedProps {
   profileLabel: string;
   isAiHeroSynthesis: boolean;
   selectedPlanet?: string | null;
+  interpretationContext?: WhatItMeansContextValue;
 }
 
 function bandToStatusTone(band: 'Strong' | 'Moderate' | 'Challenged'): StatusTone {
@@ -75,6 +78,7 @@ export const StrengthsDetailView: React.FC<InsightsDetailSharedProps> = ({
   dossier,
   profileId,
   profileLabel,
+  interpretationContext,
 }) => {
   const layerA = dossier?.layer_a ?? null;
   const insightsBundle = dossier?.insights_bundle ?? null;
@@ -137,6 +141,20 @@ export const StrengthsDetailView: React.FC<InsightsDetailSharedProps> = ({
           prompt: `Explain the Ascendant strength (${vm.ascendantSummary.sign}, ${qualNotes}) in ${profileLabel}'s chart.`,
           entityRef: vm.ascendantSummary.factRef,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: vm.ascendantSummary.factRef || 'fact:ascendant',
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: `${vm.ascendantSummary.sign} Ascendant · Lagnesh ${vm.ascendantSummary.lagnesh}`,
+                subjectSummary: `${vm.ascendantSummary.sign} ${vm.ascendantSummary.dms}, ${qualNotes}`,
+              }
+            : null;
+        })(),
       });
     }
 
@@ -221,6 +239,20 @@ export const StrengthsDetailView: React.FC<InsightsDetailSharedProps> = ({
           prompt: `How do ${p.planet}'s D1 (${p.sign} H${p.house}, ${p.dignity}) and D9 (${p.d9Sign}, ${p.d9Dignity}) strengths express in ${profileLabel}'s chart?`,
           entityRef: p.factRef,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: p.factRef || `fact:planet:${p.planet.toLowerCase()}`,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: `${p.planet} in ${p.sign} (H${p.house})`,
+                subjectSummary: `D1 ${p.sign} H${p.house} (${p.dignity}), D9 ${p.d9Sign} (${p.d9Dignity})${quals ? ` · ${quals}` : ''}`,
+              }
+            : null;
+        })(),
       });
     }
 
@@ -276,6 +308,22 @@ export const StrengthsDetailView: React.FC<InsightsDetailSharedProps> = ({
             entityRef: item.factRef || `yoga:${item.id}`,
             formationId: item.id,
           }),
+          whatItMeans: (() => {
+            const key = resolveNatalSubjectKey({
+              factRef: item.factRef,
+              fallbackPrefix: 'yoga',
+              formationId: item.id,
+            });
+            return key
+              ? {
+                  canonicalSubjectKey: key,
+                  scope: 'natal' as const,
+                  temporalIntervalKey: 'natal',
+                  subjectLabel: item.title,
+                  subjectSummary: `${item.categoryLabel} · ${item.placementLabel}`,
+                }
+              : null;
+          })(),
         };
       });
   }, [vm.strengthsBundle.validatedYogasAndExchanges, insightsBundle?.suggested_questions_by_id, profileId, profileLabel]);
@@ -306,6 +354,22 @@ export const StrengthsDetailView: React.FC<InsightsDetailSharedProps> = ({
         entityRef: item.factRef || `yoga:${item.id}`,
         formationId: item.id,
       }),
+      whatItMeans: (() => {
+        const key = resolveNatalSubjectKey({
+          factRef: item.factRef,
+          fallbackPrefix: 'yoga',
+          formationId: item.id,
+        });
+        return key
+          ? {
+              canonicalSubjectKey: key,
+              scope: 'natal' as const,
+              temporalIntervalKey: 'natal',
+              subjectLabel: item.title,
+              subjectSummary: item.conditionedNote || item.categoryLabel,
+            }
+          : null;
+      })(),
     }));
 
     for (const [idx, sy] of (layerA?.suppressed_or_cosmetic_yogas || []).entries()) {
@@ -393,6 +457,20 @@ export const StrengthsDetailView: React.FC<InsightsDetailSharedProps> = ({
             prompt: `Walk me through ${profileLabel}'s strong ${formatOrdinal(h.house)} house (${h.houseSign}, SAV ${h.sav}, KP ${h.kpVerdict}).`,
             entityRef: h.factRef,
           }),
+          whatItMeans: (() => {
+            const key = resolveNatalSubjectKey({
+              factRef: h.factRef || `fact:house:${h.house}`,
+            });
+            return key
+              ? {
+                  canonicalSubjectKey: key,
+                  scope: 'natal' as const,
+                  temporalIntervalKey: 'natal',
+                  subjectLabel: `${formatOrdinal(h.house)} House · ${h.domainLabel}`,
+                  subjectSummary: `${h.houseSign}, lord ${h.lordPlanet} in H${h.lordPlacedInHouse ?? '?'}, ${h.sav} SAV, KP ${h.kpVerdict}`,
+                }
+              : null;
+          })(),
         };
       });
   }, [vm, layerA?.planetary_facts, profileId, profileLabel]);
@@ -443,6 +521,7 @@ export const StrengthsDetailView: React.FC<InsightsDetailSharedProps> = ({
             ]}
             rows={dignityMatrixRows}
             emptyMessage="Strength distributes steadily across functional house lordships rather than single-planet exaltation peaks."
+            interpretationContext={interpretationContext}
           />
         </div>
 
@@ -462,6 +541,7 @@ export const StrengthsDetailView: React.FC<InsightsDetailSharedProps> = ({
             ]}
             rows={activeYogaRows}
             emptyMessage="This chart expresses strength primarily through house lordships and Dasha pacing rather than classical Yoga stacks."
+            interpretationContext={interpretationContext}
           />
         </div>
 
@@ -480,6 +560,7 @@ export const StrengthsDetailView: React.FC<InsightsDetailSharedProps> = ({
                 { key: 'condition', label: 'Conditioning Note' },
               ]}
               rows={conditionedYogaRows}
+              interpretationContext={interpretationContext}
             />
           </div>
         )}
@@ -500,6 +581,7 @@ export const StrengthsDetailView: React.FC<InsightsDetailSharedProps> = ({
             ]}
             rows={strongHouseRows}
             emptyMessage="No houses crossed the SAV ≥ 28 or supportive KP threshold in this baseline audit."
+            interpretationContext={interpretationContext}
           />
         </div>
       </section>
@@ -515,6 +597,7 @@ export const ChallengesDetailView: React.FC<InsightsDetailSharedProps> = ({
   dossier,
   profileId,
   profileLabel,
+  interpretationContext,
 }) => {
   const layerA = dossier?.layer_a ?? null;
   const insightsBundle = dossier?.insights_bundle ?? null;
@@ -578,6 +661,22 @@ export const ChallengesDetailView: React.FC<InsightsDetailSharedProps> = ({
             entityRef: row.factRef || `dosha:${row.id}`,
             formationId: row.id,
           }),
+          whatItMeans: (() => {
+            const key = resolveNatalSubjectKey({
+              factRef: row.factRef,
+              fallbackPrefix: 'dosha',
+              formationId: row.id,
+            });
+            return key
+              ? {
+                  canonicalSubjectKey: key,
+                  scope: 'natal' as const,
+                  temporalIntervalKey: 'natal',
+                  subjectLabel: row.title,
+                  subjectSummary: `${row.triggerDetail} · Offset: ${row.offset}`,
+                }
+              : null;
+          })(),
         };
       });
   }, [
@@ -637,6 +736,22 @@ export const ChallengesDetailView: React.FC<InsightsDetailSharedProps> = ({
             entityRef: row.factRef || `sensitivity:${row.id}`,
             formationId: row.id,
           }),
+          whatItMeans: (() => {
+            const key = resolveNatalSubjectKey({
+              factRef: row.factRef,
+              fallbackPrefix: 'sensitivity',
+              formationId: row.id,
+            });
+            return key
+              ? {
+                  canonicalSubjectKey: key,
+                  scope: 'natal' as const,
+                  temporalIntervalKey: 'natal',
+                  subjectLabel: row.subject,
+                  subjectSummary: `${exactSignals.join(' · ')} · Balancing: ${row.mitigatingInfluence}`,
+                }
+              : null;
+          })(),
         };
       }
     );
@@ -689,6 +804,22 @@ export const ChallengesDetailView: React.FC<InsightsDetailSharedProps> = ({
             entityRef: row.factRef || `weakness:${row.id}`,
             formationId: row.id,
           }),
+          whatItMeans: (() => {
+            const key = resolveNatalSubjectKey({
+              factRef: row.factRef,
+              fallbackPrefix: 'weakness',
+              formationId: row.id,
+            });
+            return key
+              ? {
+                  canonicalSubjectKey: key,
+                  scope: 'natal' as const,
+                  temporalIntervalKey: 'natal',
+                  subjectLabel: row.title,
+                  subjectSummary: `${row.triggerDetail} · Offset: ${row.offset}`,
+                }
+              : null;
+          })(),
         };
       });
 
@@ -736,6 +867,7 @@ export const ChallengesDetailView: React.FC<InsightsDetailSharedProps> = ({
             ]}
             rows={doshaAuditRows}
             emptyMessage="No classical Dosha signatures were flagged in this chart's structural audit."
+            interpretationContext={interpretationContext}
           />
         </div>
 
@@ -755,6 +887,7 @@ export const ChallengesDetailView: React.FC<InsightsDetailSharedProps> = ({
             ]}
             rows={sensitivityAndHiddenRows}
             emptyMessage="No debilitations, tight combustions, planetary wars, or sensitive degree junctions require special caution here."
+            interpretationContext={interpretationContext}
           />
         </div>
       </section>
@@ -772,6 +905,7 @@ export const PlanetsDetailView: React.FC<InsightsDetailSharedProps> = ({
   profileLabel,
   isAiHeroSynthesis,
   selectedPlanet = null,
+  interpretationContext,
 }) => {
   const hasHealthScores = useMemo(
     () => vm.d1Rankings.planetsRanked.some((p) => p.healthScore !== null),
@@ -901,6 +1035,20 @@ export const PlanetsDetailView: React.FC<InsightsDetailSharedProps> = ({
           prompt: `Interpret ${pfRow.planet} in ${pfRow.sign} House ${pfRow.house} (${pfRow.nakshatra}${pfRow.pada ? ` Pada ${pfRow.pada}` : ''}, ${pfRow.dignity}) in ${profileLabel}'s chart.`,
           entityRef: pfRow.factRef,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: pfRow.factRef || `fact:planet:${pfRow.planet.toLowerCase()}`,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: `${pfRow.planet} in ${pfRow.sign} (H${pfRow.house})`,
+                subjectSummary: `${pfRow.sign} ${pfRow.dms}, H${pfRow.house}, ${pfRow.nakshatra}${pfRow.pada ? ` P${pfRow.pada}` : ''}, ${pfRow.dignity} · D9 ${pfRow.d9Sign} (${pfRow.d9Dignity})`,
+              }
+            : null;
+        })(),
       };
     });
   }, [
@@ -969,6 +1117,7 @@ export const PlanetsDetailView: React.FC<InsightsDetailSharedProps> = ({
           { key: 'conditions', label: 'Conditions' },
         ]}
         rows={planetRows}
+        interpretationContext={interpretationContext}
       />
     </section>
   );
@@ -983,6 +1132,7 @@ export const HousesDetailView: React.FC<InsightsDetailSharedProps> = ({
   profileId,
   profileLabel,
   isAiHeroSynthesis,
+  interpretationContext,
 }) => {
   const [sortMode, setSortMode] = useState<'ranked' | 'traditional'>('ranked');
   const layerA = dossier?.layer_a ?? null;
@@ -1055,6 +1205,20 @@ export const HousesDetailView: React.FC<InsightsDetailSharedProps> = ({
           prompt: `Walk me through ${profileLabel}'s ${formatOrdinal(h.house)} house (${h.houseSign}, lord ${h.lordPlanet} in H${h.lordPlacedInHouse ?? '?'}, SAV ${h.sav}, KP ${h.kpVerdict}).`,
           entityRef: h.factRef,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: h.factRef || `fact:house:${h.house}`,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: `${formatOrdinal(h.house)} House · ${h.domainLabel}`,
+                subjectSummary: `${h.houseSign}, lord ${h.lordPlanet} in H${h.lordPlacedInHouse ?? '?'}, occupants ${h.occupants.join(', ') || 'none'}, ${h.sav} SAV, KP ${h.kpVerdict}`,
+              }
+            : null;
+        })(),
       };
     });
   }, [
@@ -1132,6 +1296,7 @@ export const HousesDetailView: React.FC<InsightsDetailSharedProps> = ({
           { key: 'sav', label: 'SAV', align: 'right' },
         ]}
         rows={houseRows}
+        interpretationContext={interpretationContext}
       />
     </section>
   );
@@ -1145,6 +1310,7 @@ export const NavamsaDetailView: React.FC<InsightsDetailSharedProps> = ({
   dossier,
   profileId,
   profileLabel,
+  interpretationContext,
 }) => {
   const layerA = dossier?.layer_a ?? null;
 
@@ -1198,6 +1364,20 @@ export const NavamsaDetailView: React.FC<InsightsDetailSharedProps> = ({
           prompt: `Compare ${row.planet}'s D1 (${row.d1Sign} H${row.d1House}, ${row.d1Dignity}) and D9 Navamsa (${row.d9Sign}, ${row.d9Dignity}) placements in ${profileLabel}'s chart.`,
           entityRef: row.factRef,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: `fact:planet_d1_d9:${row.planet.toLowerCase()}`,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: `${row.planet} · D1 → D9 Transition`,
+                subjectSummary: `D1 ${row.d1Sign} H${row.d1House} (${row.d1Dignity}) → D9 ${row.d9Sign}${row.d9House ? ` H${row.d9House}` : ''} (${row.d9Dignity}) · ${row.shiftLabel}`,
+              }
+            : null;
+        })(),
       };
     });
   }, [vm.d9SnapshotAndMatrix.d1D9Matrix, profileId, profileLabel]);
@@ -1234,6 +1414,20 @@ export const NavamsaDetailView: React.FC<InsightsDetailSharedProps> = ({
           prompt: `What does D1 ${formatOrdinal(entry.d1House)} lord ${entry.lordPlanet} occupying D9 House ${entry.vargaHouse} (${entry.vargaSign}, ${entry.vargaDignity}) indicate in ${profileLabel}'s chart?`,
           entityRef: entry.factRef,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: entry.factRef || `fact:house_lord:${entry.d1House}`,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: `${formatOrdinal(entry.d1House)} House Lord (${entry.lordPlanet})`,
+                subjectSummary: `D1 H${entry.d1House} lord ${entry.lordPlanet} in D9 H${entry.vargaHouse} (${entry.vargaSign}, ${entry.vargaDignity})`,
+              }
+            : null;
+        })(),
       };
     });
   }, [layerA?.d1_lord_in_varga_house, profileId, profileLabel]);
@@ -1272,6 +1466,20 @@ export const NavamsaDetailView: React.FC<InsightsDetailSharedProps> = ({
           prompt: `Explain ${k.role} (${k.code}: ${k.planet} in D1 ${k.d1Sign} H${k.d1House} and D9 ${k.d9Sign}) in ${profileLabel}'s chart.`,
           entityRef: k.factRef,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: k.factRef || `fact:karaka:${k.code.toLowerCase()}`,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: `${k.code} · ${k.role} (${k.planet})`,
+                subjectSummary: `${k.planet} (${k.dms}) in D1 ${k.d1Sign} H${k.d1House}, D9 ${k.d9Sign}`,
+              }
+            : null;
+        })(),
       };
     });
   }, [vm.coreTriadAndKarakas.charaKarakas, profileId, profileLabel]);
@@ -1363,6 +1571,7 @@ export const NavamsaDetailView: React.FC<InsightsDetailSharedProps> = ({
               { key: 'd9Dig', label: 'D9 Dignity' },
             ]}
             rows={matrixRows}
+            interpretationContext={interpretationContext}
           />
         </div>
 
@@ -1381,6 +1590,7 @@ export const NavamsaDetailView: React.FC<InsightsDetailSharedProps> = ({
                 { key: 'd9Placement', label: 'D9 House & Sign' },
               ]}
               rows={d1LordInD9Rows}
+              interpretationContext={interpretationContext}
             />
           </div>
         )}
@@ -1412,6 +1622,7 @@ export const NavamsaDetailView: React.FC<InsightsDetailSharedProps> = ({
                 { key: 'd9', label: 'D9 Placement' },
               ]}
               rows={karakaRows}
+              interpretationContext={interpretationContext}
             />
 
             {vm.coreTriadAndKarakas.arudhas.length > 0 && (
@@ -1451,6 +1662,7 @@ export const SpecialPatternsDetailView: React.FC<InsightsDetailSharedProps> = ({
   dossier,
   profileId,
   profileLabel,
+  interpretationContext,
 }) => {
   const layerA = dossier?.layer_a ?? null;
   const insightsBundle = dossier?.insights_bundle ?? null;
@@ -1485,6 +1697,22 @@ export const SpecialPatternsDetailView: React.FC<InsightsDetailSharedProps> = ({
           entityRef: conj.factRef,
           formationId: fId,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: conj.factRef,
+            fallbackPrefix: 'formation',
+            formationId: fId,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: `House ${conj.house} Conjunction (${conj.sign})`,
+                subjectSummary: `${conj.planets.join(' + ')} in ${conj.sign} H${conj.house}`,
+              }
+            : null;
+        })(),
       });
     }
 
@@ -1510,6 +1738,22 @@ export const SpecialPatternsDetailView: React.FC<InsightsDetailSharedProps> = ({
           entityRef: ma.factRef,
           formationId: fId,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: ma.factRef,
+            fallbackPrefix: 'formation',
+            formationId: fId,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: `Mutual Aspect: ${ma.planets[0]} ↔ ${ma.planets[1]}`,
+                subjectSummary: `${ma.planets[0]} and ${ma.planets[1]} exchange direct 7th aspect`,
+              }
+            : null;
+        })(),
       });
     }
 
@@ -1535,6 +1779,22 @@ export const SpecialPatternsDetailView: React.FC<InsightsDetailSharedProps> = ({
           entityRef: gy.factRef,
           formationId: fId,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: gy.factRef,
+            fallbackPrefix: 'formation',
+            formationId: fId,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: `Graha Yuddha: ${gy.planets.join(' vs ')}`,
+                subjectSummary: `${gy.orbDeg.toFixed(2)}° orb in ${gy.sign} House ${gy.house}`,
+              }
+            : null;
+        })(),
       });
     }
 
@@ -1560,6 +1820,22 @@ export const SpecialPatternsDetailView: React.FC<InsightsDetailSharedProps> = ({
           entityRef: ex.factRef,
           formationId: fId,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: ex.factRef,
+            fallbackPrefix: 'formation',
+            formationId: fId,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: `Parivartana: ${ex.planets[0]} ↔ ${ex.planets[1]}`,
+                subjectSummary: `H${ex.houses[0]} (${ex.signs[0]}) ↔ H${ex.houses[1]} (${ex.signs[1]})`,
+              }
+            : null;
+        })(),
       });
     }
 
@@ -1593,6 +1869,22 @@ export const SpecialPatternsDetailView: React.FC<InsightsDetailSharedProps> = ({
           entityRef: sf.factRef || `formation:${sf.id}`,
           formationId: sf.id,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: sf.factRef,
+            fallbackPrefix: 'formation',
+            formationId: sf.id,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: sf.title,
+                subjectSummary: sf.involvedPlanets.join(', ') || 'Special Formation',
+              }
+            : null;
+        })(),
       });
     }
 
@@ -1729,6 +2021,7 @@ export const SpecialPatternsDetailView: React.FC<InsightsDetailSharedProps> = ({
             ]}
             rows={meetingsRows}
             emptyMessage="No multi-planet conjunctions, mutual aspects, planetary wars, or Parivartana exchanges recorded."
+            interpretationContext={interpretationContext}
           />
         </div>
 

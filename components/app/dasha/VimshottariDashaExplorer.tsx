@@ -51,6 +51,7 @@ import { PREVIEW_CHART_JSON } from '../previewFixtures';
 import {
   CompactActivePeriodDetailsDrawer,
   CompactDashaTimelinePreview,
+  DashaPeriodInterpretationPanel,
   type CompactDashaPreviewLevel,
 } from './CompactDashaPreviewDrawers';
 
@@ -67,6 +68,7 @@ export interface VimshottariDashaExplorerProps {
   loading?: boolean;
   mobileCompactLayout?: boolean;
   previewMode?: boolean;
+  themeVariant?: 'ivory' | 'violet';
   onNavigateIntelligence?: (
     pillar: 'timing',
     view: 'current-period-overview',
@@ -234,6 +236,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
   loading = false,
   mobileCompactLayout = false,
   previewMode = false,
+  themeVariant = 'ivory',
   onNavigateIntelligence,
 }) => {
   const auth = useOptionalAuth();
@@ -1509,11 +1512,23 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
       {/* BOTTOM DYNAMIC "SELECTED LIFE PERIOD" INSIGHT PANEL */}
       <section
         aria-label="Selected Life Period Insight"
-        className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-5 sm:p-7 space-y-5"
+        className={
+          themeVariant === 'violet'
+            ? 'rounded-3xl border border-white/[0.08] bg-[#1B152A] p-5 sm:p-7 space-y-5 text-[#FAF7F2] shadow-[0_24px_60px_-32px_rgba(13,10,22,0.85)]'
+            : 'rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-5 sm:p-7 space-y-5'
+        }
       >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#3D3830]/10 pb-4">
+        <div
+          className={`flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b pb-4 ${
+            themeVariant === 'violet' ? 'border-white/[0.10]' : 'border-[#3D3830]/10'
+          }`}
+        >
           <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#8B7355]">
+            <div
+              className={`flex flex-wrap items-center gap-2 text-xs ${
+                themeVariant === 'violet' ? 'text-[#E0BF7A]' : 'text-[#8B7355]'
+              }`}
+            >
               <Sparkles className="h-3.5 w-3.5" />
               <span className="font-semibold uppercase tracking-[0.14em]">
                 Selected Life Period
@@ -1521,7 +1536,11 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
               {selectedAgeYears !== null && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums font-medium text-[#3D3830]">
+                  <span
+                    className={`font-mono tabular-nums font-medium ${
+                      themeVariant === 'violet' ? 'text-[#FAF7F2]' : 'text-[#3D3830]'
+                    }`}
+                  >
                     Age {selectedAgeYears} yrs
                   </span>
                 </>
@@ -1530,9 +1549,15 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
               <span
                 className={`font-semibold ${
                   focusedProgress.status === 'current'
-                    ? 'text-[#2D6A4F]'
+                    ? themeVariant === 'violet'
+                      ? 'text-[#7EE0B0]'
+                      : 'text-[#2D6A4F]'
                     : focusedProgress.status === 'future'
-                    ? 'text-[#7A3E36]'
+                    ? themeVariant === 'violet'
+                      ? 'text-[#FBE4B4]'
+                      : 'text-[#7A3E36]'
+                    : themeVariant === 'violet'
+                    ? 'text-[#B8AECB]'
                     : 'text-[#5C5449]'
                 }`}
               >
@@ -1544,16 +1569,28 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
               </span>
             </div>
 
-            <h3 className="font-cc-display text-2xl sm:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+            <h3
+              className={`font-cc-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] ${
+                themeVariant === 'violet' ? 'text-[#FAF7F2]' : 'text-[#3D3830]'
+              }`}
+            >
               {selectedMd?.lord} Mahadasha
               {selectedAd ? ` · ${selectedAd.lord} Antardasha` : ''}
               {selectedPd ? ` · ${selectedPd.lord} Pratyantardasha` : ''}
             </h3>
 
             {focusedNode && (
-              <p className="text-base text-[#5C5449]">
+              <p
+                className={`text-base ${
+                  themeVariant === 'violet' ? 'text-[#D4CBE0]' : 'text-[#5C5449]'
+                }`}
+              >
                 Window:{' '}
-                <span className="font-mono tabular-nums font-medium text-[#3D3830]">
+                <span
+                  className={`font-mono tabular-nums font-medium ${
+                    themeVariant === 'violet' ? 'text-[#FBE4B4]' : 'text-[#3D3830]'
+                  }`}
+                >
                   {formatDashaDateRange(focusedNode.startDate, focusedNode.endDate)}
                 </span>{' '}
                 ({formatDurationLabel(focusedNode.startDate, focusedNode.endDate)})
@@ -1561,33 +1598,87 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <Link
-              to={buildExploreVideosUrl({
-                profileId,
-                lens: 'my_chart',
-                category: 'dashas',
-                topic: videosTopicSlug,
-              })}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border border-[#3D3830]/20 bg-[#FAF7F2] px-5 py-2.5 text-sm font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap"
-            >
-              <PlayCircle className="h-4 w-4 text-[#B8965A]" />
-              <span>Explore Videos</span>
-            </Link>
-            <Link
-              to={buildAskCouncilUrl({
-                profileId,
-                prompt: askCouncilPrompt,
-                entityRef,
-                chartVersion,
-              })}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap"
-            >
-              <MessageSquare className="h-4 w-4" />
-              <span>Ask Council</span>
-            </Link>
-          </div>
+          {themeVariant !== 'violet' && (
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <Link
+                to={buildExploreVideosUrl({
+                  profileId,
+                  lens: 'my_chart',
+                  category: 'dashas',
+                  topic: videosTopicSlug,
+                })}
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border border-[#3D3830]/20 bg-[#FAF7F2] px-5 py-2.5 text-sm font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap"
+              >
+                <PlayCircle className="h-4 w-4 text-[#B8965A]" />
+                <span>Explore Videos</span>
+              </Link>
+              <Link
+                to={buildAskCouncilUrl({
+                  profileId,
+                  prompt: askCouncilPrompt,
+                  entityRef,
+                  chartVersion,
+                })}
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap"
+              >
+                <MessageSquare className="h-4 w-4" />
+                <span>Ask Council</span>
+              </Link>
+            </div>
+          )}
         </div>
+
+        {/* Your Time — Life Chapters: Inline "What it means" for selected MD / AD / PD */}
+        {themeVariant === 'violet' && (
+          <DashaPeriodInterpretationPanel
+            profileId={profileId}
+            profileName={profileName || chart?.meta?.name || null}
+            selectedMd={selectedMd}
+            selectedAd={selectedAd}
+            selectedPd={selectedPd}
+            selectedDateIso={selectedDateIso}
+            themeVariant="violet"
+            previewMode={previewMode || isPreviewMode}
+            leadingAction={
+              <Link
+                to={buildExploreVideosUrl({
+                  profileId,
+                  lens: 'my_chart',
+                  category: 'dashas',
+                  topic: videosTopicSlug,
+                })}
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.07] px-4 py-2 text-xs sm:text-sm font-medium text-[#FAF7F2] hover:bg-white/[0.14] transition-colors whitespace-nowrap"
+              >
+                <PlayCircle className="h-4 w-4 text-[#E0BF7A]" />
+                <span>Explore Videos</span>
+              </Link>
+            }
+            buildAskCouncilAction={(identity) => {
+              const periodPrompt = `Interpret this Vimshottari period for ${
+                profileName || chart?.meta?.name || 'this chart'
+              }: ${identity.subjectLabel} (${formatDashaDateRange(
+                identity.startIsoDate,
+                identity.endExclIsoDate
+              )}${
+                selectedAgeYears !== null ? `, around age ${selectedAgeYears} yrs` : ''
+              }). Focus on natal lordships, placement strength, and grounded practical timing themes.`;
+              return (
+                <Link
+                  to={buildAskCouncilUrl({
+                    profileId,
+                    prompt: periodPrompt,
+                    entityRef: `period:dasha:${identity.lordsDisplay.replace(/–/g, '-')}`,
+                    chartVersion,
+                  })}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-5 py-2 text-xs sm:text-sm font-semibold text-[#171224] shadow-[inset_0_1px_0_rgba(255,250,235,0.65),0_6px_14px_-4px_rgba(12,9,5,0.45)] hover:brightness-105 transition-all whitespace-nowrap"
+                >
+                  <MessageSquare className="h-4 w-4" />
+                  <span>Ask Council</span>
+                </Link>
+              );
+            }}
+          />
+        )}
 
         {/* Deterministic Natal Placement Cards for Active MD / AD / PD Lords */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1602,11 +1693,19 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
             return (
               <div
                 key={`${role}-${insight.planet}`}
-                className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 space-y-2.5 min-w-0"
+                className={
+                  themeVariant === 'violet'
+                    ? 'rounded-2xl border border-white/[0.08] bg-[#130E21]/88 p-4 space-y-2.5 min-w-0'
+                    : 'rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 space-y-2.5 min-w-0'
+                }
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
+                    <span
+                      className={`text-[11px] font-semibold uppercase tracking-[0.12em] ${
+                        themeVariant === 'violet' ? 'text-[#B8AECB]' : 'text-[#8B8275]'
+                      }`}
+                    >
                       {role}
                     </span>
                     <div className="mt-0.5 flex items-center gap-2">
@@ -1615,21 +1714,39 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                         style={{ backgroundColor: pTheme.accent }}
                         aria-hidden="true"
                       />
-                      <span className="font-cc-display text-xl font-semibold text-[#3D3830]">
+                      <span
+                        className={`font-cc-display text-xl font-semibold ${
+                          themeVariant === 'violet' ? 'text-[#FAF7F2]' : 'text-[#3D3830]'
+                        }`}
+                      >
                         {insight.planet}
                       </span>
                     </div>
                   </div>
                   {insight.house !== null && (
-                    <span className="font-mono tabular-nums text-xs font-semibold rounded-lg bg-[#EAE3D7] px-2.5 py-1 text-[#3D3830] shrink-0">
+                    <span
+                      className={`font-mono tabular-nums text-xs font-semibold rounded-lg px-2.5 py-1 shrink-0 ${
+                        themeVariant === 'violet'
+                          ? 'bg-white/[0.08] border border-white/[0.10] text-[#FBE4B4]'
+                          : 'bg-[#EAE3D7] text-[#3D3830]'
+                      }`}
+                    >
                       House {insight.house}
                     </span>
                   )}
                 </div>
 
-                <div className="space-y-1 text-sm text-[#5C5449]">
+                <div
+                  className={`space-y-1 text-sm ${
+                    themeVariant === 'violet' ? 'text-[#D4CBE0]' : 'text-[#5C5449]'
+                  }`}
+                >
                   {insight.sign && (
-                    <p className="font-medium text-[#3D3830]">
+                    <p
+                      className={`font-medium ${
+                        themeVariant === 'violet' ? 'text-[#FAF7F2]' : 'text-[#3D3830]'
+                      }`}
+                    >
                       {insight.sign}
                       {insight.dms ? ` · ${insight.dms}` : ''}
                     </p>
@@ -1644,7 +1761,11 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                     {insight.ownedHouses.length > 0 ? (
                       <>
                         Rules{' '}
-                        <span className="font-medium text-[#3D3830]">
+                        <span
+                          className={`font-medium ${
+                            themeVariant === 'violet' ? 'text-[#FAF7F2]' : 'text-[#3D3830]'
+                          }`}
+                        >
                           {insight.ownedHouses.map((h) => formatOrdinal(h)).join(' & ')}{' '}
                           {insight.ownedHouses.length > 1 ? 'houses' : 'house'}
                         </span>
@@ -1654,18 +1775,32 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                     )}
                   </p>
                   {flags.length > 0 && (
-                    <p className="text-xs font-medium text-[#775B2B]">
+                    <p
+                      className={`text-xs font-medium ${
+                        themeVariant === 'violet' ? 'text-[#FBE4B4]' : 'text-[#775B2B]'
+                      }`}
+                    >
                       {flags.join(' · ')}
                     </p>
                   )}
                   {insight.kpSignifiesHouses.length > 0 && (
-                    <p className="text-xs text-[#6B6256] font-mono tabular-nums">
+                    <p
+                      className={`text-xs font-mono tabular-nums ${
+                        themeVariant === 'violet' ? 'text-[#B8AECB]' : 'text-[#6B6256]'
+                      }`}
+                    >
                       KP Houses: {insight.kpSignifiesHouses.join(', ')}
                     </p>
                   )}
                 </div>
 
-                <p className="pt-2 border-t border-[#3D3830]/10 text-sm text-[#5C5449] leading-relaxed">
+                <p
+                  className={`pt-2 border-t text-sm leading-relaxed ${
+                    themeVariant === 'violet'
+                      ? 'border-white/[0.08] text-[#D4CBE0]'
+                      : 'border-[#3D3830]/10 text-[#5C5449]'
+                  }`}
+                >
                   {insight.archetypeNote}.
                 </p>
               </div>
@@ -1673,9 +1808,17 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
           })}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B6256] pt-1">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 text-xs pt-1 ${
+            themeVariant === 'violet' ? 'text-[#B8AECB]' : 'text-[#6B6256]'
+          }`}
+        >
           <span className="inline-flex items-center gap-1.5">
-            <Compass className="h-3.5 w-3.5 text-[#8B7355]" />
+            <Compass
+              className={`h-3.5 w-3.5 ${
+                themeVariant === 'violet' ? 'text-[#E0BF7A]' : 'text-[#8B7355]'
+              }`}
+            />
             <span>
               Deterministic Lahiri Vimshottari calculation ({chart?.meta?.ayanamsha ? 'Sidereal' : '365.2425d/yr'}). Planetary periods signal developmental timing themes rather than fixed outcomes.
             </span>

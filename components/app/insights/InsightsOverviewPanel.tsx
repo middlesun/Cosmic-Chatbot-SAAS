@@ -31,6 +31,14 @@ import InsightsComparisonTable, {
   type InsightsComparisonRow,
   type StatusTone,
 } from './InsightsComparisonTable';
+import WhatItMeansBlock, {
+  type WhatItMeansContextValue,
+} from '../WhatItMeansBlock';
+import {
+  formatWhatItMeansCostLabel,
+  makeSubjectLookupKey,
+  resolveNatalSubjectKey,
+} from '../../../lib/subjectInterpretationKey';
 
 export interface InsightsOverviewPanelProps {
   vm: ChartInsightsViewModel;
@@ -41,6 +49,7 @@ export interface InsightsOverviewPanelProps {
   birthDate?: string | null;
   isAiHeroSynthesis: boolean;
   onSelectTab: (tabId: 'strengths' | 'challenges' | 'navamsa' | 'planets' | 'houses' | 'special_patterns') => void;
+  interpretationContext?: WhatItMeansContextValue;
 }
 
 function d9TierTone(tier: D9DignityTier): StatusTone {
@@ -76,6 +85,7 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
   birthDate,
   isAiHeroSynthesis,
   onSelectTab,
+  interpretationContext,
 }) => {
   const [showConditionedYogas, setShowConditionedYogas] = useState(false);
 
@@ -155,6 +165,20 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
           prompt: `Compare ${row.planet}'s D1 placement (${row.d1Sign} H${row.d1House}, ${row.d1Dignity}) with D9 Navamsa (${row.d9Sign}, ${row.d9Dignity}) in ${profileLabel}'s chart.`,
           entityRef: row.factRef,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: `fact:planet_d1_d9:${row.planet.toLowerCase()}`,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: `${row.planet} · D1 → D9 Transition`,
+                subjectSummary: `D1 ${row.d1Sign} H${row.d1House} (${row.d1Dignity}) → D9 ${row.d9Sign}${row.d9House ? ` H${row.d9House}` : ''} (${row.d9Dignity}) · ${row.shiftLabel}`,
+              }
+            : null;
+        })(),
       };
     });
   }, [vm.d9SnapshotAndMatrix.d1D9Matrix, profileId, profileLabel]);
@@ -203,6 +227,22 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
           entityRef: item.factRef || `strength:${item.id}`,
           formationId: item.id,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: item.factRef,
+            fallbackPrefix: 'formation',
+            formationId: item.id,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: item.title,
+                subjectSummary: `${item.categoryLabel} · ${item.placementLabel}`,
+              }
+            : null;
+        })(),
       };
     });
   }, [
@@ -248,6 +288,20 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
             prompt: `How does ${row.planet}'s D9 Navamsa position (${row.d9Sign}, ${row.d9Dignity}) reinforce its D1 placement (${row.d1Sign} H${row.d1House}) in ${profileLabel}'s chart?`,
             entityRef: row.factRef,
           }),
+          whatItMeans: (() => {
+            const key = resolveNatalSubjectKey({
+              factRef: `fact:planet_d1_d9:${row.planet.toLowerCase()}`,
+            });
+            return key
+              ? {
+                  canonicalSubjectKey: key,
+                  scope: 'natal' as const,
+                  temporalIntervalKey: 'natal',
+                  subjectLabel: `${row.planet} · D1 → D9 Transition`,
+                  subjectSummary: `D1 ${row.d1Sign} H${row.d1House} (${row.d1Dignity}) → D9 ${row.d9Sign}${row.d9House ? ` H${row.d9House}` : ''} (${row.d9Dignity}) · ${row.shiftLabel}`,
+                }
+              : null;
+          })(),
         };
       });
   }, [vm.d9SnapshotAndMatrix.d1D9Matrix, profileId, profileLabel]);
@@ -300,6 +354,22 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
           entityRef: item.factRef || `yoga:${item.id}`,
           formationId: item.id,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: item.factRef,
+            fallbackPrefix: 'yoga',
+            formationId: item.id,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: item.title,
+                subjectSummary: `${item.categoryLabel} · ${item.placementLabel}`,
+              }
+            : null;
+        })(),
       };
     });
   }, [
@@ -363,6 +433,22 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
           entityRef: row.factRef || `challenge:${row.id}`,
           formationId: row.id,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: row.factRef,
+            fallbackPrefix: 'sensitivity',
+            formationId: row.id,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: row.subject,
+                subjectSummary: `${row.challengeDetail} · Mitigation: ${row.mitigatingInfluence}`,
+              }
+            : null;
+        })(),
       };
     });
 
@@ -409,6 +495,22 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
           entityRef: row.factRef || `challenge:${row.id}`,
           formationId: row.id,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: row.factRef,
+            fallbackPrefix: row.category === 'hidden_weakness' ? 'weakness' : 'dosha',
+            formationId: row.id,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: row.title,
+                subjectSummary: `${row.triggerDetail} · Offset: ${row.offset}`,
+              }
+            : null;
+        })(),
       };
     });
 
@@ -446,6 +548,22 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
           entityRef: st.factRef || `stellium:${st.id}`,
           formationId: st.id,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: st.factRef,
+            fallbackPrefix: 'formation',
+            formationId: st.id,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: `Stellium in ${st.sign} (H${st.house})`,
+                subjectSummary: `${st.planets.join(' + ')} in ${st.sign} House ${st.house}`,
+              }
+            : null;
+        })(),
       });
     }
 
@@ -470,6 +588,22 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
           entityRef: gy.factRef || `graha_yuddha:${gy.id}`,
           formationId: gy.id,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: gy.factRef,
+            fallbackPrefix: 'formation',
+            formationId: gy.id,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: `Graha Yuddha: ${gy.planets.join(' vs ')}`,
+                subjectSummary: `${gy.orbDeg.toFixed(2)}° separation in ${gy.sign} House ${gy.house}`,
+              }
+            : null;
+        })(),
       });
     }
 
@@ -494,6 +628,22 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
           entityRef: ma.factRef || `mutual_aspect:${ma.id}`,
           formationId: ma.id,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: ma.factRef,
+            fallbackPrefix: 'formation',
+            formationId: ma.id,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: `Mutual Aspect: ${ma.planets[0]} ↔ ${ma.planets[1]}`,
+                subjectSummary: `${ma.planets[0]} and ${ma.planets[1]} exchange direct 7th aspect`,
+              }
+            : null;
+        })(),
       });
     }
 
@@ -525,6 +675,22 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
           entityRef: sf.factRef || `formation:${sf.id}`,
           formationId: sf.id,
         }),
+        whatItMeans: (() => {
+          const key = resolveNatalSubjectKey({
+            factRef: sf.factRef,
+            fallbackPrefix: 'formation',
+            formationId: sf.id,
+          });
+          return key
+            ? {
+                canonicalSubjectKey: key,
+                scope: 'natal' as const,
+                temporalIntervalKey: 'natal',
+                subjectLabel: sf.title,
+                subjectSummary: sf.involvedPlanets.join(', ') || 'Special Formation',
+              }
+            : null;
+        })(),
       });
     }
 
@@ -686,30 +852,74 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
-            <Link
-              to={buildExploreVideosUrl({
-                profileId,
-                lens: 'my_chart',
-                category: 'ascendant',
-              })}
-              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full border border-[#92775B]/40 bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#7A634C] hover:bg-[#E9DDCA]/60 transition-colors whitespace-nowrap shrink-0"
-            >
-              <PlayCircle className="h-4 w-4 text-[#92775B]" />
-              <span>Explore Videos</span>
-            </Link>
-            <Link
-              to={buildAskCouncilUrl({
-                profileId,
-                prompt: `Give me an executive overview of ${profileLabel}'s ${ascendantSummary.sign} Ascendant, Lagnesh ${ascendantSummary.lagnesh}, core strengths, and priorities.`,
-                entityRef: ascendantSummary.factRef || 'ascendant:lagnesh',
-              })}
-              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-[#7A634C] px-4 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors whitespace-nowrap shrink-0"
-            >
-              <MessageSquare className="h-4 w-4" />
-              <span>Ask Council</span>
-            </Link>
-          </div>
+          {(() => {
+            const videosLink = (
+              <Link
+                to={buildExploreVideosUrl({
+                  profileId,
+                  lens: 'my_chart',
+                  category: 'ascendant',
+                })}
+                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full border border-[#92775B]/40 bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#7A634C] hover:bg-[#E9DDCA]/60 transition-colors whitespace-nowrap shrink-0"
+              >
+                <PlayCircle className="h-4 w-4 text-[#92775B]" />
+                <span>Explore Videos</span>
+              </Link>
+            );
+            const askLink = (
+              <Link
+                to={buildAskCouncilUrl({
+                  profileId,
+                  prompt: `Give me an executive overview of ${profileLabel}'s ${ascendantSummary.sign} Ascendant, Lagnesh ${ascendantSummary.lagnesh}, core strengths, and priorities.`,
+                  entityRef: ascendantSummary.factRef || 'ascendant:lagnesh',
+                })}
+                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-[#7A634C] px-4 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors whitespace-nowrap shrink-0"
+              >
+                <MessageSquare className="h-4 w-4" />
+                <span>Ask Council</span>
+              </Link>
+            );
+            const ascKey = resolveNatalSubjectKey({
+              factRef: ascendantSummary.factRef || 'fact:ascendant',
+            });
+            if (ascKey && interpretationContext?.isVisible) {
+              const lookupKey = makeSubjectLookupKey({
+                canonicalSubjectKey: ascKey,
+                scope: 'natal',
+                temporalIntervalKey: 'natal',
+              });
+              return (
+                <div className="pt-1 min-w-0">
+                  <WhatItMeansBlock
+                    profileId={interpretationContext.profileId}
+                    chartVersion={interpretationContext.chartVersion}
+                    conventionsHash={interpretationContext.conventionsHash}
+                    canonicalSubjectKey={ascKey}
+                    scope="natal"
+                    temporalIntervalKey="natal"
+                    subjectLabel={`${ascendantSummary.sign} Ascendant · Lagnesh ${ascendantSummary.lagnesh}`}
+                    subjectSummary={`Lagna ${ascendantSummary.sign} ${ascendantSummary.dms} (${ascendantSummary.nakshatra}${ascendantSummary.pada ? ` P${ascendantSummary.pada}` : ''}), Lagnesh ${ascendantSummary.lagnesh} (${ascendantSummary.d1State} → ${ascendantSummary.d9State}), D9 ${ascendantSummary.d9Sign}`}
+                    themeVariant="ivory"
+                    creditCostLabel={formatWhatItMeansCostLabel({
+                      policy: interpretationContext.policy,
+                      isPreviewMode: interpretationContext.isPreviewMode,
+                    })}
+                    isPreviewMode={interpretationContext.isPreviewMode}
+                    initialStatus={interpretationContext.itemsByKey[lookupKey] || null}
+                    onStatusChange={interpretationContext.onStatusChange}
+                    leadingAction={videosLink}
+                    trailingAction={askLink}
+                  />
+                </div>
+              );
+            }
+            return (
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                {videosLink}
+                {askLink}
+              </div>
+            );
+          })()}
         </div>
       </section>
 
@@ -1003,6 +1213,7 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
             { key: 'd9', label: 'D9 Navamsa Placement' },
           ]}
           rows={matrixRows}
+          interpretationContext={interpretationContext}
         />
       </section>
 
@@ -1074,6 +1285,7 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
             ]}
             rows={activeYogasAndSupportRows}
             emptyMessage="This chart builds momentum through steady house lordships and Dasha pacing rather than dramatic Yoga stacks."
+            interpretationContext={interpretationContext}
           />
 
           {conditionedStrengthItems.length > 0 && (
@@ -1126,6 +1338,7 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
                 { key: 'd9', label: 'D9 Navamsa' },
               ]}
               rows={reinforcementRows}
+              interpretationContext={interpretationContext}
             />
           </div>
         )}
@@ -1145,6 +1358,7 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
             ]}
             rows={specialStrengthRows}
             emptyMessage="No single-planet exaltation or Vargottama peaks recorded; strength distributes through house lordships."
+            interpretationContext={interpretationContext}
           />
         </div>
       </section>
@@ -1184,6 +1398,7 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
           ]}
           rows={challengeRows}
           emptyMessage="No high-severity classical Doshas, planetary debilitations, or hidden vulnerabilities were flagged in this audit."
+          interpretationContext={interpretationContext}
         />
       </section>
 
@@ -1259,6 +1474,7 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
               { key: 'detail', label: 'Planets & Placement' },
             ]}
             rows={distinctiveRows}
+            interpretationContext={interpretationContext}
           />
         )}
 
